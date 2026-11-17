@@ -113,6 +113,18 @@
     .app[data-sidebar='open'] .scrim { display: block; position: fixed; inset: 0; background: color-mix(in oklch, var(--ink) 55%, transparent); z-index: 20; }
     .only-compact { display: grid; }
   }
+
+  /* Modalità focus: restano il nucleo, la conversazione e il messaggio. La barra in alto resta (trascina la
+     finestra e ospita i controlli finestra), ma mostra solo l'uscita dal focus. */
+  .app[data-focus='true'][data-collapsed][data-panel] { grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 840px) { .app[data-focus='true'][data-collapsed][data-panel='true'] { grid-template-columns: minmax(0, 1fr) minmax(380px, 42%); } }
+  .app[data-focus='true'] :is(.sidebar, .scrim) { display: none; }
+  .app[data-focus='true'] .topbar > :not(.focus-exit, .window-controls) { visibility: hidden; }
+  .app[data-focus='true'] .topbar > .focus-exit { margin-left: auto; animation: focus-exit-in .4s var(--ease-emphasized) both; }
+  .app[data-focus='true'] .welcome > :not(.core-slot) { visibility: hidden; }
+  .app[data-focus='true'] .scroll { mask-image: linear-gradient(to bottom, transparent 0, #000 18%); }
+  @keyframes focus-exit-in { from { opacity: 0; scale: .8; } }
+  @media (prefers-reduced-motion: reduce) { .app[data-focus='true'] .topbar > .focus-exit { animation: none; } }
 }
 
 @layer components {
@@ -228,6 +240,18 @@
   .app[data-live='true'] .core-layer.hero { transform: translateY(-6vh) scale(1); }
   .app[data-live='true'] .scroll { mask-image: linear-gradient(to bottom, transparent 0, #000 55%); opacity: .55; transition: opacity .4s; }
   .app[data-live='true'] .welcome { visibility: hidden; }
+  /* Sottotitoli della voce: sotto il nucleo, sopra la barra del messaggio; le parole si accendono mentre le dice. */
+  .voice-caption { --voice: 0; position: absolute; left: 50%; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 132px); z-index: 4;
+    width: min(680px, calc(100% - 48px)); translate: -50% 0; margin: 0; text-align: center; text-wrap: balance;
+    font-size: clamp(1rem, .9rem + .5vw, 1.25rem); line-height: 1.5; letter-spacing: -.005em; pointer-events: none;
+    color: color-mix(in oklch, var(--mist) 55%, transparent); text-shadow: 0 2px 18px var(--ink);
+    transition: opacity .3s var(--ease-standard); }
+  .voice-caption[data-visible='false'] { opacity: 0; }
+  .voice-caption span { transition: color .22s var(--ease-standard), text-shadow .22s var(--ease-standard); }
+  .voice-caption span[data-spoken='true'] { color: var(--ice);
+    text-shadow: 0 2px 18px var(--ink), 0 0 calc(4px + var(--voice) * 14px) color-mix(in oklch, oklch(88% .14 165) calc(var(--voice) * 70%), transparent); }
+  .app[data-live='true'] .voice-caption { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 80px); }
+  @media (prefers-reduced-motion: reduce) { .voice-caption span { transition: none; } .voice-caption span[data-spoken='true'] { text-shadow: 0 2px 18px var(--ink); } }
   .live-panel { width: min(560px, calc(100% - 32px)); margin: 0 auto max(16px, env(safe-area-inset-bottom)); border-radius: 99px; padding: 8px 8px 8px 20px; z-index: 6; display: flex; align-items: center; gap: 12px; }
   /* Il pallino pulsa con un alone di 8px: il contenitore non taglia, solo il testo va in ellissi. */
   .live-state { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 12px; font-size: .92rem; color: var(--ice); }

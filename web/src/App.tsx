@@ -16,6 +16,9 @@ import { Core, type CoreState } from './Core';
 import { Markdown } from './Markdown';
 import { Icon, type IconName } from './Icon';
 import { CATEGORIES, SLASH_COMMANDS, greeting, matchSlash, mixedSuggestions, needsInput, sample, type SlashCommand } from './prompts';
+import { useFocusMode } from './focus';
+import { splitSentences } from './caption';
+import { VoiceCaption, type CaptionSource } from './VoiceCaption';
 import { createPlayer, isNoiseTranscript, listMicrophones, listenForBargeIn, preferredMicrophone, setPreferredMicrophone, speakableText, startRecording, type Recording } from './voice';
 import { Tooltips } from './Tooltips';
 import { loadChunk } from './chunks';
@@ -70,8 +73,8 @@ const timeLabel = (at: number) => new Date(at).toLocaleString('it-IT', { day: 'n
 
 const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl+K', 'Comandi e conversazioni'], ['Ctrl+Maiusc+O', 'Nuova conversazione'], ['Ctrl+B', 'Mostra o nascondi la barra laterale'],
-  ['Ctrl+Maiusc+L', 'Voce live'], ['Ctrl+Maiusc+Spazio', 'Barra rapida da qualsiasi programma (app desktop)'], ['Ctrl+,', 'Impostazioni e preferenze'], ['Ctrl+/', 'Scorciatoie da tastiera'], ['/', 'Comandi rapidi nel messaggio'],
-  ['Invio', 'Invia'], ['Maiusc+Invio', 'Vai a capo'], ['Esc', 'Chiudi pannelli o interrompi la risposta']
+  ['Ctrl+Maiusc+L', 'Voce live'], ['Ctrl+Maiusc+Spazio', 'Barra rapida da qualsiasi programma (app desktop)'], ['Ctrl+,', 'Impostazioni e preferenze'], ['Ctrl+.', 'Scorciatoie da tastiera'], ['Ctrl+Maiusc+F', 'Modalità focus: solo nucleo e messaggio'], ['/', 'Comandi rapidi nel messaggio'],
+  ['Invio', 'Invia'], ['Maiusc+Invio', 'Vai a capo'], ['Esc', 'Chiudi pannelli, interrompi o esci dal focus']
 ];
 
 /** Scarica la conversazione come Markdown: resta sul dispositivo, nessun invio in rete. */
@@ -167,6 +170,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [controlOpen, setControlOpen] = useState<boolean | 'memory'>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [focusMode, setFocusMode] = useFocusMode();
   const pinned = useStore((state) => state.pinned);
   const projects = useStore((state) => state.projects);
   const projectView = useStore((state) => state.projectView);
@@ -205,6 +209,7 @@ export function App() {
   const player = useRef<{ stop: () => void; abort: AbortController; level: () => number } | null>(null);
   // Voce letta dal nucleo: il microfono solo mentre ascolta (l'ultimo livello non resta acceso), la sintesi mentre parla.
   const listeningRef = useRef(false);
+  const captionRef = useRef<CaptionSource | null>(null);
   const voiceLevel = useMemo(() => ({ get current() { return Math.max(listeningRef.current ? micLevel.current : 0, player.current?.level() ?? 0); } }), []);
 
   useEffect(() => { void platform.capabilities().then(setCaps); }, []);
@@ -237,6 +242,7 @@ export function App() {
     player.current?.abort.abort();
     player.current?.stop();
     player.current = null;
+    captionRef.current = null;
     setSpeakingId(null);
   }, []);
 
@@ -248,14 +254,18 @@ export function App() {
     const abort = new AbortController();
     const audio = createPlayer();
     player.current = { stop: audio.stop, abort, level: audio.level };
+    const caption: CaptionSource = { sentences: splitSentences(text), audioSeconds: null, elapsed: audio.elapsed, level: audio.level };
+    captionRef.current = caption;
     setSpeakingId(id);
     try {
       await platform.synthesize(text, { signal: abort.signal, onSegment: (wav) => audio.enqueue(wav) });
+      caption.audioSeconds = audio.scheduled();
       await audio.finish();
     } catch (error) {
       if (!abort.signal.aborted) notify(String((error as Error)?.message || 'Voce non disponibile.'));
     } finally {
       if (player.current?.abort === abort) { player.current = null; setSpeakingId(null); }
+      if (captionRef.current === caption) captionRef.current = null;
     }
   }, [notify, stopSpeaking]);
 
@@ -487,7 +497,9 @@ export function App() {
       else if (meta && event.shiftKey && event.key.toLowerCase() === 'o') { event.preventDefault(); startNew(); }
       else if (meta && !event.shiftKey && event.key.toLowerCase() === 'b') { event.preventDefault(); if (window.matchMedia('(min-width: 840px)').matches) toggleSidebar(); else setSidebarOpen((open) => !open); }
       else if (meta && event.shiftKey && event.key.toLowerCase() === 'l') { event.preventDefault(); if (liveRef.current) endLive(); else void startLive(); }
-      else if (meta && event.key === '/') { event.preventDefault(); setShortcutsOpen((open) => !open); }
+      // Ctrl+. (tasto diretto anche sulla tastiera italiana); Ctrl+/ resta come alias.
+      else if (meta && !event.shiftKey && (event.key === '.' || event.code === 'Period' || event.key === '/')) { event.preventDefault(); setShortcutsOpen((open) => !open); }
+      else if (meta && event.shiftKey && event.key.toLowerCase() === 'f') { event.preventDefault(); setFocusMode((on) => !on); }
       // Ctrl+, apre le impostazioni come in ogni app desktop (anche dalla tastiera italiana).
       else if (meta && !event.shiftKey && (event.key === ',' || event.code === 'Comma')) { event.preventDefault(); setPaletteOpen(false); setSettingsOpen((open) => !open); }
       else if (event.key === 'Escape') {
@@ -497,12 +509,13 @@ export function App() {
         else if (panelDoc) closePanel();
         else if (recording) recording.cancel();
         else if (getState().generating) stop();
-        else stopSpeaking();
+        else if (player.current) stopSpeaking();
+        else if (focusMode) setFocusMode(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [controlOpen, endLive, paletteOpen, panelDoc, projectSheet, recording, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
+  }, [controlOpen, endLive, focusMode, paletteOpen, panelDoc, projectSheet, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
 
   useSwipeGestures({ sidebarOpen, panelOpen: Boolean(panelDoc) }, { openSidebar: () => setSidebarOpen(true), closeSidebar: () => setSidebarOpen(false), closePanel });
 
@@ -575,7 +588,7 @@ export function App() {
 
   return (
     <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion="user">
-      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-panel={Boolean(panelDoc)}>
+      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-panel={Boolean(panelDoc)} data-focus={focusMode}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
           {/* Desktop con barra chiusa: colonna di icone come in Claude, mai un vuoto. */}
           <nav className="sidebar-rail" aria-label="Barra compatta" inert={compact || !sidebarHidden ? true : undefined}>
@@ -622,10 +635,12 @@ export function App() {
               <i aria-hidden="true" /><span className="status-text sr-only">{status === 'ready' ? 'Online' : status === 'preparing' ? 'In preparazione' : status === 'offline' ? 'Offline' : 'Connessione…'}</span>
             </span>
             <button type="button" className="icon-button" aria-label="Comandi (Ctrl+K)" onClick={() => setPaletteOpen(true)}><Icon name="command" /></button>
+            {focusMode && <button type="button" className="icon-button focus-exit" aria-label="Esci dalla modalità focus (Esc)" title="Esci dalla modalità focus" onClick={() => setFocusMode(false)}><Icon name="focus" /></button>}
             {typeof desktopBridge?.windowAction === 'function' && <Suspense fallback={<span className="window-controls" aria-hidden="true" data-placeholder="true" />}><WindowControls /></Suspense>}
           </header>
 
           <div ref={coreLayerRef} className={`core-layer ${empty || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div></div>
+          {speakingId && <VoiceCaption source={captionRef} />}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 
           <div className="scroll" ref={scrollRef}
@@ -825,7 +840,8 @@ export function App() {
             ...SLASH_COMMANDS.map((item) => ({ id: `s-${item.command}`, label: `Comando rapido: ${item.label}`, hint: `/${item.command}`, icon: item.icon, run: () => applySlash(item) })),
             { id: 'sidebar', label: sidebarHidden ? 'Mostra barra laterale' : 'Nascondi barra laterale', hint: 'Ctrl+B', icon: 'sidebar', run: toggleSidebar },
             { id: 'prefs', label: 'Impostazioni e preferenze', hint: 'Ctrl+,', icon: 'sliders', run: () => setSettingsOpen(true) },
-            { id: 'keys', label: 'Scorciatoie da tastiera', hint: 'Ctrl+/', icon: 'keyboard', run: () => setShortcutsOpen(true) },
+            { id: 'focus', label: focusMode ? 'Esci dalla modalità focus' : 'Modalità focus (solo nucleo e messaggio)', hint: 'Ctrl+Maiusc+F', icon: 'focus', run: () => setFocusMode((on) => !on) },
+            { id: 'keys', label: 'Scorciatoie da tastiera', hint: 'Ctrl+.', icon: 'keyboard', run: () => setShortcutsOpen(true) },
             ...(desktopBridge ? [{ id: 'control', label: 'Centro di controllo (modelli, telefono, memoria, sistema)', icon: 'classic' as const, run: () => setControlOpen(true) }] : []),
             ...conversations.slice(0, 12).map((item) => ({ id: `c-${item.id}`, label: item.title, hint: 'Apri', icon: (pinned.includes(item.id) ? 'pin' : 'clock') as IconName, run: () => transition(() => setState((state) => ({ ...state, activeId: item.id }))) }))
           ]} />}
@@ -1294,7 +1310,7 @@ function ProfileMenu({ status, compactRail = false, onSettings, onControl, onSho
           <m.div className="profile-menu glass" role="menu" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}>
             <button type="button" role="menuitem" autoFocus onClick={() => run(onSettings)}><Icon name="sliders" size={18} />Impostazioni<kbd>Ctrl+,</kbd></button>
             {onControl && <button type="button" role="menuitem" onClick={() => run(onControl)}><Icon name="classic" size={18} />Centro di controllo</button>}
-            <button type="button" role="menuitem" onClick={() => run(onShortcuts)}><Icon name="keyboard" size={18} />Scorciatoie<kbd>Ctrl+/</kbd></button>
+            <button type="button" role="menuitem" onClick={() => run(onShortcuts)}><Icon name="keyboard" size={18} />Scorciatoie<kbd>Ctrl+.</kbd></button>
           </m.div>
         )}
       </AnimatePresence>

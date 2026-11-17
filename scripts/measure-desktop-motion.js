@@ -136,7 +136,7 @@ app.whenReady().then(async () => {
   await measure('fogli e palette ×5 (apri/chiudi)', { run: async (js, win) => {
     for (let i = 0; i < 5; i += 1) {
       await js(`document.querySelector('[aria-label="Comandi (Ctrl+K)"]')?.click()`); await wait(450); key(win, 'Escape'); await wait(350);
-      key(win, '/', ['control']); await wait(500); key(win, 'Escape'); await wait(400);
+      key(win, '.', ['control']); await wait(500); key(win, 'Escape'); await wait(400);
     }
   } });
   await measure('invio e risposta in streaming (~6 s)', { run: async (js) => {

@@ -1,3 +1,25 @@
+## Voice captions, focus mode, Ctrl+. shortcuts — 17 November 2026 (in publication)
+
+- Shortcuts sheet: `Ctrl+.`, a single key on the Italian keyboard (`Ctrl+/` stays as an alias). Updated in the
+  palette, the profile menu and the list.
+- Focus mode (`Ctrl+Maiusc+F`, the palette, the topbar exit icon, `Esc`):
+  - hides the sidebar, the topbar contents and the welcome text;
+  - keeps the core, the conversation, the composer and the window controls;
+  - stored per device in `localStorage` (`web/src/focus.ts`).
+- Voice captions (`caption.ts`, `VoiceCaption.tsx`):
+  - while NexusNXS speaks, the current sentence appears under the core and the words light up as they are
+    spoken; the glow follows the voice level;
+  - the position is estimated from the seconds of audio played (`Player.elapsed()`): 14.5 characters/s until
+    synthesis completes, then the measured rate;
+  - hidden from screen readers, since the answer text is already on the page.
+- Bug fixed: `stop()` after `finish()` closed the AudioContext twice ("Cannot close a closed AudioContext").
+- Verified:
+  - `npm test` 1350 pass / 0 fail (2 skipped);
+  - `check:ui` 39/39; visual web 24/24 and core 91/91;
+  - browser probe (mocked synthesis, 1440 and 390): `Ctrl+.` opens the sheet, focus on and off with `Esc`,
+    captions 6/6 visible and advancing, 0 errors.
+- Phone: re-paired by the owner, ADB connected (wireless).
+
 ## Full check-up after the PC restart — 17 November 2026
 
 - Server: readyz is 200 both private and public after the reboot. The Core runtime is on the port derived from

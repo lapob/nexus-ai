@@ -186,7 +186,18 @@ export interface Playback { stop: () => void; done: Promise<void> }
  * Riproduce i segmenti man mano che arrivano, senza pause udibili tra l'uno e l'altro. `level()` è l'intensità
  * della voce in uscita (0..1), letta dal nucleo mentre l'entità parla.
  */
-export function createPlayer(): { enqueue: (wav: ArrayBuffer) => Promise<void>; finish: () => Promise<void>; stop: () => void; level: () => number } {
+export interface Player {
+  enqueue: (wav: ArrayBuffer) => Promise<void>;
+  finish: () => Promise<void>;
+  stop: () => void;
+  level: () => number;
+  /** Secondi di voce già riprodotti (le pause tra i segmenti non contano). */
+  elapsed: () => number;
+  /** Secondi di voce ricevuti finora. */
+  scheduled: () => number;
+}
+
+export function createPlayer(): Player {
   const context = new AudioContext();
   const analyser = context.createAnalyser();
   analyser.fftSize = 512;
@@ -194,8 +205,17 @@ export function createPlayer(): { enqueue: (wav: ArrayBuffer) => Promise<void>; 
   const samples = new Float32Array(analyser.fftSize);
   let cursor = 0;
   const sources = new Set<AudioBufferSourceNode>();
+  const timeline: Array<{ start: number; duration: number }> = [];
   let stopped = false;
+  // stop() e finish() possono chiudere entrambi: una seconda close() rifiuterebbe con InvalidStateError.
+  const close = () => { if (context.state !== 'closed') context.close().catch(() => undefined); };
   return {
+    elapsed: () => {
+      if (context.state === 'closed') return timeline.reduce((sum, item) => sum + item.duration, 0);
+      const now = context.currentTime;
+      return timeline.reduce((sum, item) => sum + Math.min(item.duration, Math.max(0, now - item.start)), 0);
+    },
+    scheduled: () => timeline.reduce((sum, item) => sum + item.duration, 0),
     enqueue: async (wav) => {
       if (stopped) return;
       const buffer = await context.decodeAudioData(wav);
@@ -205,15 +225,16 @@ export function createPlayer(): { enqueue: (wav: ArrayBuffer) => Promise<void>; 
       source.connect(analyser);
       cursor = Math.max(cursor, context.currentTime + 0.03);
       source.start(cursor);
+      timeline.push({ start: cursor, duration: buffer.duration });
       cursor += buffer.duration;
       sources.add(source);
       source.onended = () => sources.delete(source);
     },
     finish: () => new Promise<void>((resolve) => {
-      const wait = () => { if (stopped || (sources.size === 0 && context.currentTime >= cursor)) { void context.close(); resolve(); } else window.setTimeout(wait, 120); };
+      const wait = () => { if (stopped || (sources.size === 0 && context.currentTime >= cursor)) { close(); resolve(); } else window.setTimeout(wait, 120); };
       wait();
     }),
-    stop: () => { stopped = true; for (const source of sources) { try { source.stop(); } catch { /* già terminato */ } } sources.clear(); void context.close(); },
+    stop: () => { stopped = true; for (const source of sources) { try { source.stop(); } catch { /* già terminato */ } } sources.clear(); close(); },
     level: () => {
       if (stopped || context.state !== 'running') return 0;
       analyser.getFloatTimeDomainData(samples);
