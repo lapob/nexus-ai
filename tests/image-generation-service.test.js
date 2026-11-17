@@ -207,3 +207,17 @@ test('ComfyUI rejects an oversized binary stream and removes only its described 
     assert.equal(fs.existsSync(unrelated), true);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('Z-Image-Turbo: workflow ufficiale e disponibilità solo con encoder e VAE validi', () => {
+  const workflow = buildComfyWorkflow({ prompt: 'Faro', size: '1024x1536', model: 'z_image_turbo_bf16.safetensors', family: 'z-image', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'ae.safetensors', seed: 7 });
+  assert.equal(workflow[1].inputs.unet_name, 'z_image_turbo_bf16.safetensors');
+  assert.deepEqual([workflow[2].inputs.clip_name, workflow[2].inputs.type], ['qwen_3_4b_fp8_mixed.safetensors', 'lumina2']);
+  assert.equal(workflow[4].inputs.shift, 3);
+  assert.deepEqual([workflow[7].inputs.width, workflow[7].inputs.height], [1024, 1536]);
+  assert.deepEqual([workflow[8].inputs.steps, workflow[8].inputs.cfg, workflow[8].inputs.sampler_name, workflow[8].inputs.seed], [8, 1, 'res_multistep', 7]);
+  const base = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z_image_turbo_bf16.safetensors', family: 'z-image' };
+  assert.equal(new ImageGenerationService({ ...base, textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'ae.safetensors' }).available, true);
+  assert.equal(new ImageGenerationService({ ...base, textEncoder: '../segreto.safetensors', vae: 'ae.safetensors' }).available, false, 'niente percorsi');
+  assert.equal(new ImageGenerationService({ ...base, vae: 'ae.safetensors' }).available, false, 'encoder obbligatorio');
+  assert.equal(new ImageGenerationService({ ...base, family: 'sconosciuta' }).family, 'sdxl');
+});

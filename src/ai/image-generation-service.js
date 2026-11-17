@@ -40,8 +40,26 @@ function detectImageMime(buffer) {
   return '';
 }
 
-function buildComfyWorkflow({ prompt, size, model, seed = Math.floor(Math.random() * 2_147_483_647) }) {
+const IMAGE_FAMILIES = new Set(['sdxl', 'z-image']);
+const COMPONENT_NAME = /^[\w.-]{1,160}\.safetensors$/;
+
+function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder = '', vae = '', seed = Math.floor(Math.random() * 2_147_483_647) }) {
   const [width, height] = size.split('x').map(Number);
+  if (family === 'z-image') {
+    // Z-Image-Turbo (template ufficiale ComfyUI): DiT distillato, encoder Qwen3-4B, VAE Flux, 8 passi senza CFG.
+    return {
+      1: { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } },
+      2: { class_type: 'CLIPLoader', inputs: { clip_name: textEncoder, type: 'lumina2', device: 'default' } },
+      3: { class_type: 'VAELoader', inputs: { vae_name: vae } },
+      4: { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['1', 0], shift: 3 } },
+      5: { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['2', 0] } },
+      6: { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['5', 0] } },
+      7: { class_type: 'EmptySD3LatentImage', inputs: { width, height, batch_size: 1 } },
+      8: { class_type: 'KSampler', inputs: { seed, steps: 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: 1, model: ['4', 0], positive: ['5', 0], negative: ['6', 0], latent_image: ['7', 0] } },
+      9: { class_type: 'VAEDecode', inputs: { samples: ['8', 0], vae: ['3', 0] } },
+      10: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['9', 0] } }
+    };
+  }
   return {
     3: { class_type: 'KSampler', inputs: { seed, steps: 4, cfg: 1, sampler_name: 'euler_ancestral', scheduler: 'sgm_uniform', denoise: 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
     4: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: model } },
@@ -63,13 +81,17 @@ function endpointUrl(endpoint, relativePath) {
 // #region 02 - Adapter provider
 
 class ImageGenerationService {
-  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
+  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
     this.endpoint = cleanEndpoint(endpoint);
     this.apiKey = String(apiKey || '').trim();
     this.model = String(model || '').trim().slice(0, 160);
     this.protocol = IMAGE_PROTOCOLS.has(String(protocol || '').trim().toLowerCase())
       ? String(protocol).trim().toLowerCase()
       : 'openai';
+    // Famiglia del modello ComfyUI: componenti separati (encoder, VAE) solo con nomi file semplici.
+    this.family = IMAGE_FAMILIES.has(String(family || '').trim().toLowerCase()) ? String(family).trim().toLowerCase() : 'sdxl';
+    this.textEncoder = COMPONENT_NAME.test(String(textEncoder || '').trim()) ? String(textEncoder).trim() : '';
+    this.vae = COMPONENT_NAME.test(String(vae || '').trim()) ? String(vae).trim() : '';
     this.outputRoot = String(outputRoot || '').trim() ? path.resolve(String(outputRoot).trim()) : '';
     this.timeoutMs = Math.max(5_000, Math.min(180_000, Number(timeoutMs) || 90_000));
     this.retryWindowMs = Math.max(10_000, Math.min(900_000, Number(retryWindowMs) || 300_000));
@@ -85,6 +107,9 @@ class ImageGenerationService {
       apiKey: env.NEXUS_IMAGE_API_KEY || '',
       model: env.NEXUS_IMAGE_MODEL || '',
       protocol: env.NEXUS_IMAGE_API_MODE || 'openai',
+      family: env.NEXUS_IMAGE_FAMILY || 'sdxl',
+      textEncoder: env.NEXUS_IMAGE_TEXT_ENCODER || '',
+      vae: env.NEXUS_IMAGE_VAE || '',
       outputRoot: env.NEXUS_IMAGE_OUTPUT_ROOT || '',
       timeoutMs: env.NEXUS_IMAGE_TIMEOUT_MS
     });
@@ -93,6 +118,7 @@ class ImageGenerationService {
   get available() {
     const localEndpoint = endpointIsLoopback(this.endpoint);
     return Boolean(this.endpoint && this.model && typeof this.fetchImpl === 'function'
+      && (this.family !== 'z-image' || (this.textEncoder && this.vae))
       && (this.protocol === 'comfyui' ? localEndpoint : (this.apiKey || localEndpoint)));
   }
 
@@ -172,7 +198,7 @@ class ImageGenerationService {
     const queued = await this.fetchImpl(endpointUrl(this.endpoint, 'prompt'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: clientId, prompt: buildComfyWorkflow({ prompt, size, model: this.model }) }),
+      body: JSON.stringify({ client_id: clientId, prompt: buildComfyWorkflow({ prompt, size, model: this.model, family: this.family, textEncoder: this.textEncoder, vae: this.vae }) }),
       signal
     });
     const queuedPayload = await this.providerJson(queued, MAX_METADATA_BYTES, signal);

@@ -18,7 +18,14 @@ if (-not (Test-Path -LiteralPath $runtimeConfigPath -PathType Leaf)) { throw 'Co
 $runtimeConfig = [IO.File]::ReadAllText($runtimeConfigPath) | ConvertFrom-Json
 $modelName = [string]$runtimeConfig.model.name
 $expectedModelBytes = [long]$runtimeConfig.model.expectedBytes
-$modelPath = Join-Path $appRoot "models\checkpoints\$modelName"
+$modelFamily = if ($runtimeConfig.model.family) { [string]$runtimeConfig.model.family } else { 'sdxl' }
+# SDXL: checkpoint unico. Z-Image: modello di diffusione, encoder di testo e VAE separati.
+$modelPath = if ($modelFamily -eq 'z-image') { Join-Path $appRoot "models\diffusion_models\$modelName" } else { Join-Path $appRoot "models\checkpoints\$modelName" }
+$componentChecks = @()
+if ($modelFamily -eq 'z-image') {
+  $componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\text_encoders\$([string]$runtimeConfig.model.textEncoder.name)"; Bytes = [long]$runtimeConfig.model.textEncoder.expectedBytes }
+  $componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\vae\$([string]$runtimeConfig.model.vae.name)"; Bytes = [long]$runtimeConfig.model.vae.expectedBytes }
+}
 $pidPath = Join-Path $serviceRoot 'nexusnxs-image.pid'
 $logDirectory = Join-Path $serviceRoot 'logs'
 $stdoutPath = Join-Path $logDirectory 'service.stdout.log'
@@ -87,6 +94,9 @@ if ($Action -eq 'start') {
   if (-not (Test-Path -LiteralPath (Join-Path $appRoot 'main.py') -PathType Leaf)) { throw 'Applicazione ComfyUI non installata.' }
   if (-not (Test-Path -LiteralPath $modelPath -PathType Leaf)) { throw "Modello immagini non installato: $modelName" }
   if ((Get-Item -LiteralPath $modelPath).Length -ne $expectedModelBytes) { throw "Modello immagini incompleto: $modelName" }
+  foreach ($component in $componentChecks) {
+    if (-not (Test-Path -LiteralPath $component.Path -PathType Leaf) -or (Get-Item -LiteralPath $component.Path).Length -ne $component.Bytes) { throw "Componente immagini mancante o incompleto: $(Split-Path $component.Path -Leaf)" }
+  }
   [IO.Directory]::CreateDirectory($logDirectory) | Out-Null
   $arguments = @(
     "`"$(Join-Path $neutralAppRoot 'main.py')`"",
