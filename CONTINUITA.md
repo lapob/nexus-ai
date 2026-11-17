@@ -5,6 +5,15 @@
   - the live probe rewrote an Italian request into a rich English prompt: 23.6 s cold, 12.4 s warm,
     including the LLM;
   - site shell `index-B9tifvOg.js` committed on `.SITE` (b7837c1); `verify:release` is running.
+- Live after the promotion (server restarted twice, about 60 s each):
+  - public request for "logo minimal di un gufo blu … ORBIT": 20.7 s warm, the text "ORBIT" is correct;
+  - the first request after the restart took 122 s, because it waited for the cold load and the warm-up
+    queue;
+  - the refiner sometimes drifted into Chinese (e.g. "线条"). CJK is now stripped unless the request
+    contains it;
+  - `npm test` 1355 pass / 0 fail (2 skipped); typecheck clean.
+- Still to do: desktop and paired image generation (an IPC path). The VRAM is shared: qwen3:14b plus
+  Z-Image fp8 swap between requests, so warm times measure 12–21 s.
 - Z-Image-Turbo PROMOTED (config `local-image-runtime.json`, previous SDXL kept under `previous` for rollback):
   - downloaded and verified: sizes and SHA-256 match the Hugging Face linked ETags; files are in
     `diffusion_models`, `text_encoders` and `vae`;

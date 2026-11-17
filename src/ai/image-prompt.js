@@ -15,7 +15,10 @@ const IMAGE_PROMPT_SYSTEM = [
 /** Pulisce la risposta del modello; se non è un prompt plausibile torna alla richiesta originale. */
 function cleanImagePrompt(output, fallback) {
   const original = String(fallback || '').trim().slice(0, 2_000);
+  // Il modello a volte scivola in cinese a metà frase: si tolgono i caratteri CJK se la richiesta non ne contiene.
+  const cjk = /[　-〿぀-ヿ㐀-䶿一-鿿가-힯＀-￯]+/g;
   let text = String(output || '')
+    .replace(cjk.test(original) ? /$^/ : cjk, ' ')
     .replace(/<think>[\s\S]*?<\/think>/gi, ' ')
     .replace(/```[a-z]*|```/gi, ' ')
     .replace(/^\s*(?:prompt|image prompt)\s*:\s*/i, '')

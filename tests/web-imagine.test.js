@@ -51,5 +51,7 @@ test('prompt migliorato: pulito, senza ragionamento, link o virgolette; ripiego 
   assert.equal(cleanImagePrompt('A cat https://evil.example/x on a sofa, cozy light', 'gatto'), 'A cat on a sofa, cozy light');
   assert.equal(cleanImagePrompt('ok', 'un gatto sul divano'), 'un gatto sul divano', 'risposta troppo corta');
   assert.equal(cleanImagePrompt('', 'un gatto'), 'un gatto');
+  assert.equal(cleanImagePrompt('Minimal owl logo, simple线条 and modern shapes, flat vector', 'logo gufo'), 'Minimal owl logo, simple and modern shapes, flat vector');
+  assert.equal(cleanImagePrompt('A tea house with a sign reading "茶屋", warm light, detailed', 'una casa del tè con insegna 茶屋'), 'A tea house with a sign reading "茶屋", warm light, detailed', 'CJK richiesto resta');
   assert.equal(cleanImagePrompt('x '.repeat(900), 'un gatto'), 'un gatto', 'risposta troppo lunga');
 });
