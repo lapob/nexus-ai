@@ -1,4 +1,14 @@
-# AI shell: images in the chat — 17 November 2026 (in release)
+# AI shell: images in the chat — 17 November 2026 (published f2d2e7ec)
+
+- `verify:release` passed:
+  - the security gate passed with the picomatch build-only exception;
+  - e2e 118 passed (2 skipped) on chromium, firefox and webkit;
+  - dry-run 806 KiB.
+- Promoted: `f2d2e7ec-a800-4e23-8409-d995e1071100`, with the cron still `*/5`.
+- Live: the entry is `index-B9tifvOg.js` and `image-generation: available`.
+- Public end-to-end: 200 image/png, and `x-nexus-image-prompt` reaches the browser through the Worker.
+- When the GPU is busy, the refiner can exceed 25 s. The image is then created from the original text,
+  which is the designed fallback.
 
 - `sync-ai-shell`: 27 assets, entry `index-B9tifvOg.js` (AI commit 07c8bde).
 - The public chat now creates images. `/immagine …` or a natural request ("genera un'immagine di…") calls
