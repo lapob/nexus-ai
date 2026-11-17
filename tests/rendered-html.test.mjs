@@ -324,6 +324,11 @@ test("ships a restrictive content security policy", async () => {
   }
 
   assert.doesNotMatch(policy, /'unsafe-inline'/);
+  assert.match(policy, /; upgrade-insecure-requests$/);
+  // Only plain-http loopback (local preview, browser gate) drops the upgrade: WebKit would rewrite assets to https.
+  const local = (await fetchWorker("http://127.0.0.1:41793/")).headers.get("content-security-policy") ?? "";
+  assert.doesNotMatch(local, /upgrade-insecure-requests/);
+  assert.match(local, /frame-ancestors 'none'/);
   const scriptNonce = policy.match(/script-src 'self' 'nonce-([^']+)'/)?.[1];
   const styleNonce = policy.match(/style-src 'self' 'nonce-([^']+)'/)?.[1];
   assert.ok(scriptNonce);

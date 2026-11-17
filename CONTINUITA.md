@@ -1,3 +1,31 @@
+# 90-day availability history, cross-browser gate, AI shell sync — 17 November 2026 (in release)
+
+- Availability history:
+  - a Worker cron `*/5 * * * *` checks NexusNXS AI readiness;
+  - it stores only (UTC day, 5-minute slot, reachable yes/no) in a new `uptime_probe` table of the existing D1
+    `nexusnxs-update-health`. The table is created lazily and rows older than 95 days are deleted;
+  - `/status` shows 90 daily bars (operational ≥ 99.5%, short interruptions ≥ 95%, interruptions, not
+    measured) and a percentage that only counts measured slots and is never rounded up;
+  - before the first measurement the page still says "Raccolta dati in corso". No simulated percentages, no
+    addresses, nothing about the server.
+- Cross-browser gate: `test:e2e` also runs Firefox and WebKit whenever their builds are in
+  `.toolchains/playwright` (`run-playwright.mjs` detects them; CI stays Chromium-only).
+- Fixes the cross-browser gate found:
+  - the CSP omits `upgrade-insecure-requests` only on plain-http loopback. WebKit upgraded the local preview's
+    assets to https, so it loaded no CSS/JS. Production is unchanged and covered by a test;
+  - the image-zoom dialog returns focus to its trigger: Safari does not focus clicked buttons;
+  - `.desktop-home-preview` sizes the capture inside the zoom button (the old `> img` selector no longer
+    matched).
+- Test-only adjustments:
+  - Firefox and WebKit load lazy captures later, so the test waits for decode;
+  - the frozen-frame scroll uses `instant`;
+  - CSP messages emitted while Playwright takes a screenshot are ignored, because Playwright injects a style;
+  - the shortcut listener is retried after reload in WebKit;
+  - one slow test is marked `slow`;
+  - the pixel-identical `?nxs-still` frame is a Chromium baseline contract. Firefox frames differed between
+    loads; the cause has not been investigated.
+- AI shell synced: entry `index-AylxO5gu.js` (voice captions, focus mode, Ctrl+. shortcuts).
+
 # Shared versioned NexusNXS core on the site — 16 November 2026 (released, 109c26b5)
 
 - Gates and live checks:

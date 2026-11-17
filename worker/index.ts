@@ -2,6 +2,8 @@
 import handler from "./site-handler";
 import { publicAiShell, publicAiManifest, publicAiServiceWorker } from "./public-ai-shell";
 import publicRelease from "../app/data/public-release.json";
+import { checkNexusNxsAi } from "../app/lib/service-status";
+import { recordProbe } from "../app/lib/uptime-history";
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -175,8 +177,11 @@ function createCspNonce(): string {
   return crypto.randomUUID().replaceAll("-", "");
 }
 
-function contentSecurityPolicy(nonce: string): string {
-  return `default-src 'self'; script-src 'self' 'nonce-${nonce}'; script-src-attr 'none'; style-src 'self' 'nonce-${nonce}'; style-src-attr 'none'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests`;
+/** Plain-http loopback (local preview and the browser gate): Safari/WebKit would upgrade every asset to https. */
+const isLoopbackHttp = (url?: URL) => url?.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+
+function contentSecurityPolicy(nonce: string, url?: URL): string {
+  return `default-src 'self'; script-src 'self' 'nonce-${nonce}'; script-src-attr 'none'; style-src 'self' 'nonce-${nonce}'; style-src-attr 'none'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'${isLoopbackHttp(url) ? "" : "; upgrade-insecure-requests"}`;
 }
 
 function aiUiContentSecurityPolicy(nonce: string): string {
@@ -295,7 +300,7 @@ function secureResponse(response: Response, url: URL, nonce: string, versionId?:
   if (versionId) {
     secured.headers.set("X-NexusNXS-Worker-Version", versionId);
   }
-  secured.headers.set("Content-Security-Policy", contentSecurityPolicy(nonce));
+  secured.headers.set("Content-Security-Policy", contentSecurityPolicy(nonce, url));
   if (url.pathname === "/sw.js") {
     secured.headers.set("Cache-Control", "no-cache, no-store, must-revalidate");
     secured.headers.set("Service-Worker-Allowed", "/");
@@ -353,6 +358,14 @@ const worker = {
     }
 
     return secureResponse(await handler.fetch(securedRequest, env, ctx), url, nonce, env.CF_VERSION_METADATA?.id);
+  },
+
+  /** Cron ogni 5 minuti: registra se NexusNXS AI è pronto, per lo storico pubblico della pagina Stato. */
+  async scheduled(controller: { scheduledTime: number }, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (!env.UPDATE_HEALTH) return;
+    const db = env.UPDATE_HEALTH;
+    ctx.waitUntil(checkNexusNxsAi().then((status) => recordProbe(db, new Date(controller.scheduledTime || Date.now()), status.online))
+      .catch(() => console.warn("NEXUSNXS_UPTIME_RECORD_FAILED")));
   },
 };
 

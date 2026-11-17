@@ -78,8 +78,11 @@ test('sidebar hides on wide screens, persists, and the command palette opens wit
   await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'true');
   await page.reload();
   await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'true');
-  await page.keyboard.press('Control+b');
-  await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'false');
+  // After a reload WebKit can deliver the first key before React has attached the shortcut listener.
+  await expect(async () => {
+    await page.keyboard.press('Control+b');
+    await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'false', { timeout: 1_000 });
+  }).toPass({ timeout: 7_500 });
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');

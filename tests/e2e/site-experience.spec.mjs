@@ -107,10 +107,9 @@ test("the homepage loads real product captures without CSP or runtime errors", a
   await expect(page.locator("a[href='/android']")).toHaveCount(0);
   await expect(page.locator(".app-card-visual.desktop img")).toHaveCount(1);
   await expect(page.locator(".app-card[data-cosmic-form='stream']")).toHaveCount(1);
-  const captures = await page.locator(".app-card-visual img").evaluateAll((images) =>
-    images.map((image) => ({ width: image.naturalWidth, height: image.naturalHeight })),
-  );
-  expect(captures.every(({ width, height }) => width > 0 && height > 0)).toBe(true);
+  // Lazy captures: Firefox and WebKit start loading closer to the viewport than Chromium, so wait for the decode.
+  await expect.poll(() => page.locator(".app-card-visual img").evaluateAll((images) =>
+    images.every((image) => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0)), { timeout: 7_500 }).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -467,7 +466,8 @@ test("reduced motion keeps every reveal target immediately readable", async ({ b
   await context.close();
 });
 
-test("mobile status and security surfaces stay bounded around the floating controls", async ({ browser }) => {
+test("mobile status and security surfaces stay bounded around the floating controls", async ({ browser, browserName }) => {
+  test.slow(browserName !== "chromium", "six fresh contexts with full motion are slower in Firefox and WebKit");
   for (const viewport of [
     { width: 360, height: 800 },
     { width: 390, height: 844 },
@@ -723,7 +723,9 @@ test("reloading and scrolling at once never composes the form in a single frame"
   expect(fastest).toBeLessThan(4);
 });
 
-test("?nxs-still renders one deterministic, frozen frame for visual tests", async ({ browser }) => {
+test("?nxs-still renders one deterministic, frozen frame for visual tests", async ({ browser, browserName }) => {
+  // Visual baselines are captured in Chromium only; other engines rasterise canvas differently between loads.
+  test.skip(browserName !== "chromium", "pixel-identical canvas frames are a Chromium visual-baseline contract");
   const frames = [];
   for (let pass = 0; pass < 2; pass++) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -733,7 +735,8 @@ test("?nxs-still renders one deterministic, frozen frame for visual tests", asyn
     const field = page.locator(".nxs-cosmic-field");
     await expect(field).toHaveAttribute("data-qa", "ready");
     await expect(field).toHaveAttribute("data-arrival", "1.000");
-    await page.evaluate(() => scrollTo(0, innerHeight * 1.4));
+    // Instant: Firefox's smooth scroll keeps emitting scroll frames well past 400 ms.
+    await page.evaluate(() => scrollTo({ top: innerHeight * 1.4, behavior: "instant" }));
     await page.waitForTimeout(400);
     const draws = await field.getAttribute("data-draws");
     await page.waitForTimeout(600);

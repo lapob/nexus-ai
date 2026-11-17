@@ -4,6 +4,7 @@ import { SiteFooter } from "../components/SiteChrome";
 import { NEXUSNXS_AI_ORIGIN } from "../lib/service-endpoints";
 import type { StatusSnapshot } from "../lib/site-metadata";
 import { ClientPerformancePanel } from "../components/ClientPerformancePanel";
+import { UptimeHistory } from "../components/UptimeHistory";
 
 export const metadata: Metadata = { title: "NexusNXS Status — Stato dei servizi", description: "Disponibilità in tempo reale dell’infrastruttura pubblica NexusNXS.", alternates:{canonical:"/status"}, openGraph: { title: "NexusNXS Status", description: "Stato dei servizi NexusNXS.", images: [] }, twitter: { title: "NexusNXS Status", description: "Stato dei servizi NexusNXS.", images: [] } };
 
@@ -17,7 +18,7 @@ export default function Status({ status }: { status: StatusSnapshot }) { const c
   return <main className="inner-page" id="main-content">
     <section className="status-hero"><p className="eyebrow"><Activity size={14} /> NEXUSNXS STATUS</p><h1>{status.online ? "Servizi pubblici" : "Verifica della rete"}<br /><em>{status.online ? "raggiungibili." : "in corso."}</em></h1><div className={`status-banner ${status.online ? "" : "degraded"}`}><i /><span>{status.online ? "PUBLIC SERVICES OPERATIONAL" : "PUBLIC API CHECK PENDING"}</span><time dateTime={status.checkedAt}>{checkedAt}</time></div></section>
     <section className="service-list" aria-label="Componenti monitorati">{services.map(({ Icon, name, detail, state, note }) => <div key={name}><Icon /><strong>{name}</strong><span>{detail}</span><small>{note}</small><b className={state}><i />{state === "ok" ? "OPERATIVO" : state === "warn" ? "IN VERIFICA" : "PRIVATO"}</b></div>)}</section>
-    <section className="uptime-panel"><div><History /><p className="section-label">STORICO DISPONIBILITÀ</p><h2>Misurare prima<br /><em>di dichiarare.</em></h2></div><div className="uptime-empty"><strong>Raccolta dati in corso</strong><p>Non mostriamo percentuali simulate. Lo storico a 30 e 90 giorni verrà pubblicato quando esisterà una base di misurazione continua e verificabile.</p><span>NESSUN INCIDENTE PUBBLICO REGISTRATO</span></div></section>
+    <section className="uptime-panel"><div><History /><p className="section-label">STORICO DISPONIBILITÀ</p><h2>Misurare prima<br /><em>di dichiarare.</em></h2></div><UptimeHistory timeline={status.uptime} /></section>
     <ClientPerformancePanel />
     <section className="status-note"><CheckCircle2 /><div><h2>Origine protetta</h2><p>Il server non espone direttamente le funzioni amministrative. Il dominio pubblico raggiunge soltanto il servizio guest previsto dall’architettura.</p></div></section>
     <SiteFooter />

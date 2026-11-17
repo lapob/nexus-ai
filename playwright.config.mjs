@@ -6,7 +6,12 @@ const launchOptions = localBrowser && fs.existsSync(localBrowser)
   ? { executablePath: localBrowser }
   : undefined;
 
+// Cross-browser: Chromium always; Firefox and WebKit (Safari's engine) whenever their builds are installed
+// (run-playwright.mjs detects them in the workstation cache). CI keeps its Chromium-only install.
+const engines = ["chromium", ...String(process.env.NEXUS_E2E_EXTRA_ENGINES || "").split(",").filter((name) => name === "firefox" || name === "webkit")];
+
 export default defineConfig({
+  projects: engines.map((name) => ({ name, use: { browserName: name, ...(name === "chromium" ? { launchOptions } : {}) } })),
   testDir: "./tests/e2e",
   outputDir: "./outputs/playwright",
   fullyParallel: false,
@@ -22,7 +27,6 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:41793",
     viewport: { width: 1280, height: 800 },
     colorScheme: "dark",
-    launchOptions,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",

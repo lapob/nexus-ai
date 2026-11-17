@@ -1,3 +1,5 @@
+import type { UptimeTimeline } from "./uptime-history";
+
 type SocialImage = string | { url: string; width?: number; height?: number; alt?: string };
 export type Metadata = {
   title?: string;
@@ -9,5 +11,5 @@ export type Metadata = {
 };
 
 export type SiteAssets = { script: string; styles: string[] };
-export type StatusSnapshot = { online: boolean; latencyMs: number | null; checkedAt: string; checkedAtLabel: string };
+export type StatusSnapshot = { online: boolean; latencyMs: number | null; checkedAt: string; checkedAtLabel: string; uptime?: UptimeTimeline | null };
 export type SiteDocumentData = { pathname: string; nonce?: string; assets: SiteAssets; status?: StatusSnapshot; failed?: boolean; globalFailed?: boolean };
