@@ -1,4 +1,14 @@
-# 90-day availability history, cross-browser gate, AI shell sync — 17 November 2026 (in release)
+# AI shell: images in the chat — 17 November 2026 (in release)
+
+- `sync-ai-shell`: 27 assets, entry `index-B9tifvOg.js` (AI commit 07c8bde).
+- The public chat now creates images. `/immagine …` or a natural request ("genera un'immagine di…") calls
+  `/api/guest/images/generate`, with the existing guest quotas unchanged.
+- The image is kept only in the browser (IndexedDB).
+- Server-side prompt refinement, and ComfyUI at 3.5 s warm.
+- Uptime cron verified in D1: the first probes were recorded (2/2 reachable, slots 252–253 on 2026-11-17).
+- Release gates: `verify:release` → `release:prepare` → `release:promote`. Results follow.
+
+# 90-day availability history, cross-browser gate, AI shell sync — 17 November 2026 (published 08088443)
 
 - Availability history:
   - a Worker cron `*/5 * * * *` checks NexusNXS AI readiness;
