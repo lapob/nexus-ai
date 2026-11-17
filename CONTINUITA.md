@@ -23,7 +23,17 @@
     only, since the emulator is not paired;
   - the emulator closed afterwards (processes stopped, adb stopped). An emulator started from a tool command
     that then ends can be killed with it, so start and test it in the same command.
-- Firefox/WebKit: not tested. The Playwright builds are not installed and a download needs the owner's OK.
+- Cross-browser (Playwright 1.62.1: Chromium, Firefox 1538, WebKit 2336, downloaded with the owner's OK into
+  `.toolchains/playwright`):
+  - web app (web-dist, closed network; home + conversation at 1440 and 390): core visible, palette, no
+    overflow, 0 page errors in all three. In WebKit the core runs on the main thread;
+  - live site (`/`, `/desktop`, `/downloads`, `/security` at 1440 and 390): 0 overflow, 0 page errors;
+  - in WebKit there are two console messages, both benign and not site bugs:
+    - the app's viewport says `interactive-widget`, a Chromium/Android key that Safari ignores. It is kept;
+    - "Refused to apply a stylesheet" appears only after `page.screenshot()`. Playwright injects an inline
+      `<style>` and the nonce CSP correctly blocks it; loading and scrolling without screenshots give 0 errors.
+  - The Windows build of WebKit renders Inter slightly lighter, but the computed weights match Chromium. This
+    is no substitute for a test on real Safari/iOS.
 
 ## Shared versioned core, reactive core, `?nxs-qa-time` — 16 November 2026 (published: Server restarted, edge 109c26b5)
 
