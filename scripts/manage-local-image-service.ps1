@@ -93,7 +93,11 @@ if ($Action -eq 'start') {
     '--listen', '127.0.0.1',
     '--port', '8188',
     '--disable-auto-launch',
-    '--disable-metadata'
+    '--disable-metadata',
+    # Misurato su RX 9070 XT: il campionamento dura <1 s, il tempo andava in ricarica del checkpoint
+    # (cache a pressione RAM) e nella decodifica VAE con split attention. SDPA + cache LRU dei nodi.
+    '--use-pytorch-cross-attention',
+    '--cache-lru', '12'
   )
   # Windows PowerShell interpreta [AI] come wildcard nei parametri di
   # Start-Process. L'alias e una junction verificata sullo stesso volume: non

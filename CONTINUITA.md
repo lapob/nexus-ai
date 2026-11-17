@@ -1,4 +1,28 @@
-## Voice captions, focus mode, Ctrl+. shortcuts — 17 November 2026 (server restarted; edge blocked)
+## Image generation in the chat, 25× faster images — 17 November 2026 (in progress: commit, restart, release)
+
+- Cause of "it cannot generate images": the server endpoint `/api/guest/images/generate` worked, but the web
+  UI never called it.
+- Web chat:
+  - `web/src/imagine.ts` recognises `/immagine …` and natural requests ("genera un'immagine di…",
+    "disegnami…", "create an image of…"); questions, diagrams/charts and code (SVG/HTML) stay in the chat;
+  - the format comes from the words: portrait 1024×1536, landscape 1536×1024, square by default;
+  - `GeneratedImage.tsx` shows an aurora canvas with elapsed seconds, then the image with zoom, download,
+    a variant and the prompt actually used;
+  - images are stored only on the device (IndexedDB) and deleted with their conversation or with "clear all".
+  - Desktop and paired: `generateImage: null` for now (no IPC path yet).
+- Server: `src/ai/image-prompt.js` plus `gateway.onImagePrompt` (wired in register-ipc). The fast model rewrites
+  the request, in any language, into a detailed English SDXL prompt (no thinking, 220 tokens). Any error or a
+  25 s timeout falls back to the original text. The result is returned in `X-Nexus-Image-Prompt`.
+- Speed (`manage-local-image-service.ps1`): `--use-pytorch-cross-attention --cache-lru 12`.
+  - Measured: sampling took <1 s; the time went into reloading the checkpoint and the split-attention VAE.
+  - 1024²: 82 s → 11.5 s cold, 3.5 s warm. 768²: 2.6 s. ComfyUI service restarted (only the image
+    service).
+- Verified:
+  - focused tests 85/85; typecheck clean; `check:ui` 39/39;
+  - browser probe (1440 and 390): create, refined prompt, zoom, Esc, download, reload from IndexedDB;
+    0 errors.
+
+## Voice captions, focus mode, Ctrl+. shortcuts — 17 November 2026 (server restarted; edge published 08088443)
 
 - Publication:
   - coordinated restart with `maintenance.flag` (removed afterwards): ready in 50 s, readyz 200;

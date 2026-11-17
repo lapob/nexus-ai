@@ -4,13 +4,16 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { ChatMode, PlanStep, Preferences, Source } from './api';
+import { clearImages, deleteImages } from './imagine.ts';
 
 /** Degli allegati si conservano solo nome, tipo e dimensione: i contenuti non vengono salvati. */
 export interface AttachmentMeta { name: string; mime: string; size: number }
 /** `steps`: passaggi visibili dell'agente (mai ragionamento interno), `sources`: fonti citate. */
 /** Ricordo salvato, aggiornato o dimenticato durante il turno (avviso con Vedi / Annulla). */
 export interface MemoryNotice { action: 'remember' | 'update' | 'forget'; id?: number | null; content?: string; count: number; undone?: boolean }
-export interface Message { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Source[]; steps?: string[]; plan?: PlanStep[]; memory?: MemoryNotice; error?: boolean; interrupted?: boolean; attachments?: AttachmentMeta[]; voice?: boolean; rating?: 'up' | 'down'; requestId?: string }
+/** Immagine generata: il file resta in IndexedDB su questo dispositivo, qui solo riferimento e prompt. */
+export interface ImageNotice { id: string; prompt: string; refined?: string; size: string; status: 'generating' | 'done' | 'error'; startedAt: number; seconds?: number }
+export interface Message { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Source[]; steps?: string[]; plan?: PlanStep[]; memory?: MemoryNotice; error?: boolean; interrupted?: boolean; attachments?: AttachmentMeta[]; voice?: boolean; rating?: 'up' | 'down'; requestId?: string; image?: ImageNotice }
 export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number; messages: Message[] }
 /** File di un progetto: solo testo estratto, conservato su questo dispositivo. */
 export interface ProjectFile { id: string; name: string; size: number; text: string }
@@ -50,7 +53,10 @@ function load(): State {
     const known = new Set(projects.map((project) => project.id));
     const projectOf = Object.fromEntries(Object.entries(parsed.projectOf && typeof parsed.projectOf === 'object' ? parsed.projectOf : {})
       .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && known.has(entry[1])));
-    return { ...DEFAULT_STATE, ...parsed, pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
+    // Un'immagine rimasta "in creazione" alla chiusura della pagina non arriverà più.
+    const conversations = (parsed.conversations as Conversation[]).map((item) => item.messages?.some((message) => message.image?.status === 'generating')
+      ? { ...item, messages: item.messages.map((message) => message.image?.status === 'generating' ? { ...message, image: { ...message.image, status: 'error' as const } } : message) } : item);
+    return { ...DEFAULT_STATE, ...parsed, conversations, pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
       projects, projectOf, projectView: known.has(parsed.projectView) ? parsed.projectView : null, generating: false, phase: '' };
   } catch { return DEFAULT_STATE; }
 }
@@ -131,6 +137,8 @@ export function appendMessage(conversationId: string, message: Message) {
 }
 
 export function deleteConversation(id: string) {
+  const images = state.conversations.find((item) => item.id === id)?.messages.flatMap((message) => message.image ? [message.image.id] : []) ?? [];
+  if (images.length) void deleteImages(images);
   setState((current) => {
     const { [id]: _removed, ...projectOf } = current.projectOf;
     return { ...current, projectOf, pinned: current.pinned.filter((item) => item !== id), conversations: current.conversations.filter((item) => item.id !== id), activeId: current.activeId === id ? null : current.activeId };
@@ -221,6 +229,7 @@ export function projectContext(project: Project, budget: number): string {
 // #endregion
 
 export function clearAll() {
+  void clearImages();
   setState((current) => ({ ...DEFAULT_STATE, preferences: current.preferences, mode: current.mode }));
 }
 

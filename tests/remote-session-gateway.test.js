@@ -871,6 +871,32 @@ test('la generazione immagini pubblica resta server-side, autenticata e fail-clo
     assert.equal(calls[0].prompt, 'Un nucleo cosmico');
     assert.equal(calls[0].size, '512x512');
     assert.ok(calls[0].signal instanceof AbortSignal);
+    assert.equal(response.headers.get('x-nexus-image-prompt'), null, 'nessun riscrittore: nessun prompt esposto');
+
+    // Riscrittore attivo: il generatore riceve il prompt migliorato, l'interfaccia lo legge dall'intestazione.
+    const seen = [];
+    gateway.onImagePrompt = async ({ prompt, signal }) => { seen.push({ prompt, signal }); return 'A cosmic core of cyan light, “NXS” text, highly detailed'; };
+    const refined = await fetch(`${baseUrl}/api/guest/images/generate`, {
+      method: 'POST', headers: { Authorization: `Bearer ${guest.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Un nucleo cosmico con la scritta NXS', size: '1024x1024' })
+    });
+    assert.equal(refined.status, 200);
+    assert.equal(seen[0].prompt, 'Un nucleo cosmico con la scritta NXS');
+    assert.ok(seen[0].signal instanceof AbortSignal);
+    assert.equal(calls[1].prompt, 'A cosmic core of cyan light, “NXS” text, highly detailed');
+    assert.equal(decodeURIComponent(refined.headers.get('x-nexus-image-prompt')), calls[1].prompt);
+    await refined.arrayBuffer();
+
+    // Riscrittore in errore: si genera comunque con la descrizione originale.
+    gateway.onImagePrompt = async () => { throw new Error('modello occupato'); };
+    const fallback = await fetch(`${baseUrl}/api/guest/images/generate`, {
+      method: 'POST', headers: { Authorization: `Bearer ${guest.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Un gatto astronauta' })
+    });
+    assert.equal(fallback.status, 200);
+    assert.equal(calls[2].prompt, 'Un gatto astronauta');
+    assert.equal(fallback.headers.get('x-nexus-image-prompt'), null);
+    await fallback.arrayBuffer();
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 
   const unavailableRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-guest-image-off-'));

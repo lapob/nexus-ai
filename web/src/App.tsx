@@ -27,6 +27,8 @@ const WindowControls = lazy(loadChunk(() => import('./WindowControls').then((mod
 import { confirmDialog, currentConfirm, subscribeConfirm } from './confirm';
 import { useSwipeGestures } from './gestures';
 import { mergeStep } from './steps';
+import { parseImageRequest, saveImage, type ImageRequest, type ImageSize } from './imagine';
+import { GeneratedImage } from './GeneratedImage';
 import { activeConversation, appendMessage, assignProject, createProject, clearAll, deleteConversation, forkConversation, getState, groupConversations, newConversation, openProject, projectContext, projectFor, renameConversation, setState, togglePin, uid, updateConversation, useStore, type Conversation, type Message } from './store';
 import { ProjectNav, ProjectSheet } from './Projects';
 // Fuori dal primo caricamento: il pannello documenti si apre su richiesta, la scheda di aggiornamento esiste solo sul desktop.
@@ -282,12 +284,54 @@ export function App() {
     return current.filter((item) => item.id !== id);
   });
 
+  /** Crea un'immagine sul server e la mostra nel thread; il file resta solo su questo dispositivo. */
+  const createImage = useCallback(async (text: string, request: ImageRequest) => {
+    if (getState().generating || !platform.generateImage) return;
+    stopSpeaking();
+    const conversationId = activeConversation()?.id ?? newConversation();
+    appendMessage(conversationId, { id: uid(), role: 'user', content: text, createdAt: Date.now() });
+    const startedAt = Date.now();
+    const assistant: Message = { id: uid(), role: 'assistant', createdAt: startedAt,
+      // Il testo entra nella cronologia del modello: così può parlare dell'immagine nei turni successivi.
+      content: `Ho creato un'immagine: ${request.prompt}`,
+      image: { id: uid(), prompt: request.prompt, size: request.size, status: 'generating', startedAt } };
+    appendMessage(conversationId, assistant);
+    setDraft('');
+    stickToBottom.current = true;
+    const abort = new AbortController();
+    controller.current = abort;
+    pendingId.current = '';
+    setState((state) => ({ ...state, generating: true, phase: 'Creo l’immagine…' }), { durable: false });
+    const patch = (update: (message: Message) => Message) => updateConversation(conversationId, (item) => ({
+      ...item, messages: item.messages.map((message) => message.id === assistant.id ? update(message) : message)
+    }));
+    try {
+      const result = await platform.generateImage(request.prompt, request.size, abort.signal);
+      await saveImage(assistant.image!.id, result.blob);
+      const seconds = (Date.now() - startedAt) / 1000;
+      patch((message) => ({ ...message, image: { ...message.image!, status: 'done', seconds, ...(result.prompt !== request.prompt ? { refined: result.prompt } : {}) } }));
+    } catch (error) {
+      const aborted = abort.signal.aborted;
+      const reason = aborted ? 'Immagine annullata.' : String((error as Error)?.message || 'Generazione immagine non riuscita.');
+      patch((message) => ({ ...message, content: reason, image: { ...message.image!, status: 'error' } }));
+      if (!aborted) notify(reason);
+    } finally {
+      if (controller.current === abort) controller.current = null;
+      setState((state) => ({ ...state, generating: false, phase: '' }));
+      inputRef.current?.focus();
+    }
+  }, [notify, stopSpeaking]);
+
   const send = useCallback(async (raw: string, { voice = false, autoSpeak = true, forceDeep = false, attach }: { voice?: boolean; autoSpeak?: boolean; forceDeep?: boolean; attach?: Pending[] } = {}): Promise<{ id: string; text: string } | null> => {
     const attachments = attach ?? pending;
     const text = raw.trim() || (attachments.length ? 'Analizza gli allegati.' : '');
     if (!text || getState().generating) return null;
     // Offline nessun invio: il testo resta nel composer e si invia quando il PC torna raggiungibile.
     if (offlineRef.current) { notify('Server non raggiungibile: il messaggio resta qui e lo invio appena torna disponibile.'); return null; }
+    // Richiesta di immagine ("genera un'immagine di…", "disegnami…", /immagine): la crea il generatore del server.
+    const imageRequest = attachments.length ? null : parseImageRequest(text);
+    if (imageRequest && platform.generateImage && caps.images) { void createImage(text, imageRequest); return null; }
+    if (imageRequest && text.startsWith('/')) { notify('La creazione di immagini non è disponibile in questo momento.'); return null; }
     stopSpeaking();
     const conversationId = activeConversation()?.id ?? newConversation();
     const history = (activeConversation()?.messages ?? []).filter((message) => !message.error).map(({ role, content }) => ({ role, content }));
@@ -347,7 +391,7 @@ export function App() {
     // Conversazione vocale: se hai parlato, l'entità risponde a voce.
     if (voice && autoSpeak && finalText && caps.voiceOutput) void speak(assistant.id, finalText);
     return finalText ? { id: assistant.id, text: finalText } : null;
-  }, [caps.voiceOutput, notify, pending, speak, stopSpeaking]);
+  }, [caps.images, caps.voiceOutput, createImage, notify, pending, speak, stopSpeaking]);
 
   // Riferimenti sempre aggiornati: il ciclo live dura molti turni e non deve usare chiusure vecchie.
   const sendRef = useRef(send); sendRef.current = send;
@@ -703,7 +747,13 @@ export function App() {
                           void send(text);
                         }} />
                       ) : (
-                        <div className="answer">
+                        message.image ? (
+                          <div className="answer">
+                            <GeneratedImage notice={message.image}
+                              onVariant={generating ? undefined : () => void createImage(`Variante: ${message.image!.prompt}`, { prompt: message.image!.prompt, size: message.image!.size as ImageSize })}
+                              onRetry={generating ? undefined : () => void createImage(message.image!.prompt, { prompt: message.image!.prompt, size: message.image!.size as ImageSize })} />
+                          </div>
+                        ) : <div className="answer">
                           {message.plan?.length ? <PlanCard plan={message.plan} live={generating && message.id === conversation!.messages.at(-1)?.id} /> : null}
                           <AgentTrail steps={message.steps} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
                           {message.content ? <Markdown text={message.content} sources={message.sources} /> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}

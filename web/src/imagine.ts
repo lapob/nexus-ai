@@ -1,0 +1,110 @@
+/**
+ * @module web/imagine
+ * @description Generazione immagini nella chat: riconosce la richiesta (comando o linguaggio naturale), sceglie il
+ * formato e conserva le immagini create solo su questo dispositivo (IndexedDB, mai nel localStorage della cronologia).
+ */
+
+export type ImageSize = '1024x1024' | '1024x1536' | '1536x1024' | '768x768';
+export interface ImageRequest { prompt: string; size: ImageSize }
+
+const COMMAND = /^\/(?:immagine|img|image|imagine|disegna)\b\s*/i;
+// Verbo + (articolo) + oggetto visivo all'inizio della frase, in italiano o inglese.
+const VERB = String.raw`(?:genera(?:mi|re)?|crea(?:mi|re)?|disegna(?:mi|re)?|fammi|fai(?:mi)?|fare|realizza(?:mi|re)?|produci(?:mi)?|illustra(?:mi)?|dipingi(?:mi)?|mostrami|voglio|vorrei|generate|create|draw|paint|make(?:\s+me)?|render|design)`;
+const OBJECT = String.raw`(?:immagin[ei]|foto(?:grafi[ae])?|illustrazion[ei]|disegn[oi]|dipint[oi]|ritratt[oi]|poster|locandin[ae]|copertin[ae]|sfondo|wallpaper|logo|icona|render|artwork|image|picture|photo|illustration|drawing|painting|portrait)`;
+const INTENT = new RegExp(String.raw`^(?:per\s+favore\s+|please\s+|puoi\s+|potresti\s+|can\s+you\s+|could\s+you\s+)?${VERB}\s+(?:(?:un['’]|l['’]|una|uno|un|la|il|lo|delle|degli|dei|an?|the|some|me\s+an?)\s*)?(?:\w+\s+){0,2}?${OBJECT}\b[\s,:.-]*(?:(?:di|del|della|dello|dei|delle|degli|con|che\s+raffigura|che\s+mostra|raffigurante|of|with|showing)\s+)?`, 'i');
+// Verbi che chiedono già un'immagine anche senza nominarla ("disegnami un gatto").
+const DRAW = /^(?:per\s+favore\s+|please\s+)?(?:disegna(?:mi)?|dipingi(?:mi)?|draw|paint|sketch)\s+\S/i;
+// Domande e analisi di immagini esistenti: non sono richieste di generazione.
+const NOT_GENERATION = /^(?:come|perch[eé]|cosa|quale|quali|chi|dove|quando|spiega|analizza|descrivi|leggi|how|why|what|which|who|where|when|explain|analy[sz]e|describe)\b/i;
+// Diagrammi, grafici e formati di codice li prepara meglio la chat (Mermaid, SVG, HTML).
+const BETTER_AS_TEXT = /\b(?:schem[ai]|diagramm[ai]|grafic[oi]|tabell[ae]|flowchart|diagram|chart|graph|table|mermaid|svg|html|css|codice|code|ascii)\b/i;
+
+/** Formato dalle parole della richiesta: verticale, orizzontale o quadrato (predefinito). */
+export function sizeFor(text: string): ImageSize {
+  if (/\b(?:verticale|ritratto|portrait|vertical|story|storie|9:16|2:3|telefono|smartphone|poster|locandina)\b/i.test(text)) return '1024x1536';
+  if (/\b(?:orizzontale|panoram\w*|landscape|horizontal|widescreen|16:9|3:2|sfondo\s+desktop|desktop|banner|copertina|cover|header)\b/i.test(text)) return '1536x1024';
+  return '1024x1024';
+}
+
+/**
+ * Riconosce una richiesta di immagine. `/immagine …` è sempre una richiesta; in linguaggio naturale serve
+ * verbo + oggetto visivo all'inizio ("genera un'immagine di…", "disegnami un gatto…", "create a logo…").
+ */
+export function parseImageRequest(raw: string): ImageRequest | null {
+  const text = raw.trim();
+  if (!text || text.length > 2_000) return null;
+  const command = text.match(COMMAND);
+  if (command) {
+    const prompt = text.slice(command[0].length).trim();
+    return prompt ? { prompt, size: sizeFor(prompt) } : null;
+  }
+  if (NOT_GENERATION.test(text) || BETTER_AS_TEXT.test(text) || text.includes('```')) return null;
+  if (DRAW.test(text)) return { prompt: text, size: sizeFor(text) };
+  const intent = text.match(INTENT);
+  if (!intent) return null;
+  const rest = text.slice(intent[0].length).trim();
+  // Senza soggetto ("crea un'immagine") si passa alla chat, che chiede cosa disegnare.
+  if (rest.split(/\s+/).filter(Boolean).length < 1) return null;
+  return { prompt: text, size: sizeFor(text) };
+}
+
+// #region Archivio locale
+
+const DB_NAME = 'nxs-images';
+const STORE = 'images';
+let opening: Promise<IDBDatabase> | null = null;
+
+function database(): Promise<IDBDatabase> {
+  opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => { request.result.createObjectStore(STORE); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }).catch((error) => { opening = null; throw error; });
+  return opening;
+}
+
+async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await database();
+  return new Promise<T>((resolve, reject) => {
+    const request = action(db.transaction(STORE, mode).objectStore(STORE));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+const urls = new Map<string, string>();
+
+/** Salva l'immagine; se l'archivio non è disponibile resta solo in memoria per questa sessione. */
+export async function saveImage(id: string, blob: Blob): Promise<string> {
+  const url = URL.createObjectURL(blob);
+  urls.set(id, url);
+  try { await run('readwrite', (store) => store.put(blob, id)); } catch { /* sessione privata o spazio esaurito */ }
+  return url;
+}
+
+/** URL locale dell'immagine (null se è stata cancellata o creata su un altro dispositivo). */
+export async function imageUrl(id: string): Promise<string | null> {
+  const cached = urls.get(id);
+  if (cached) return cached;
+  try {
+    const blob = await run<Blob | undefined>('readonly', (store) => store.get(id) as IDBRequest<Blob | undefined>);
+    if (!(blob instanceof Blob)) return null;
+    const url = URL.createObjectURL(blob);
+    urls.set(id, url);
+    return url;
+  } catch { return null; }
+}
+
+export async function deleteImages(ids: string[]): Promise<void> {
+  for (const id of ids) { const url = urls.get(id); if (url) URL.revokeObjectURL(url); urls.delete(id); }
+  try { await Promise.all(ids.map((id) => run('readwrite', (store) => store.delete(id)))); } catch { /* niente da cancellare */ }
+}
+
+export async function clearImages(): Promise<void> {
+  for (const url of urls.values()) URL.revokeObjectURL(url);
+  urls.clear();
+  try { await run('readwrite', (store) => store.clear()); } catch { /* archivio assente */ }
+}
+
+// #endregion

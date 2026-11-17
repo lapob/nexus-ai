@@ -720,6 +720,8 @@ class RemoteSessionGateway {
     this.imageGenerationService = imageGenerationService && typeof imageGenerationService.generate === 'function'
       ? imageGenerationService
       : null;
+    /** ({ prompt, signal }) => Promise<string>: impostato dal runtime chat, null finché non è pronto. */
+    this.onImagePrompt = null;
     this.modelProvider = modelProvider;
     this.readinessProvider = typeof readinessProvider === 'function' ? readinessProvider : null;
     this.runtimeHealthProvider = typeof runtimeHealthProvider === 'function' ? runtimeHealthProvider : null;
@@ -1902,6 +1904,28 @@ class RemoteSessionGateway {
     return session;
   }
 
+  /**
+   * Migliora la descrizione con il modello rapido entro 25 s; qualunque errore, timeout o risposta vuota
+   * lascia il prompt originale: la generazione non dipende mai dal riscrittore.
+   */
+  async refineImagePrompt(prompt, signal) {
+    if (typeof this.onImagePrompt !== 'function') return prompt;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener?.('abort', abort, { once: true });
+    const timer = setTimeout(abort, 25_000);
+    timer.unref?.();
+    try {
+      const refined = String(await this.onImagePrompt({ prompt, signal: controller.signal }) || '').trim();
+      return refined && refined.length <= 2_000 ? refined : prompt;
+    } catch {
+      return prompt;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', abort);
+    }
+  }
+
   guestAllowed(key, limit = GUEST_REQUEST_LIMIT, windowMs = REQUEST_WINDOW_MS) {
     return slidingWindowAllowed(this.guestBootstrapBuckets, key, { limit, windowMs });
   }
@@ -2322,12 +2346,15 @@ class RemoteSessionGateway {
         const disconnect = () => { if (!response.writableFinished) imageController.abort(); };
         response.once('close', disconnect);
         try {
-          const result = await this.imageGenerationService.generate({ prompt, size, signal: imageController.signal });
+          const refined = body.enhance === false ? prompt : await this.refineImagePrompt(prompt, imageController.signal);
+          const result = await this.imageGenerationService.generate({ prompt: refined, size, signal: imageController.signal });
           if (imageController.signal.aborted || response.destroyed) return;
           this.assertServing();
           response.writeHead(200, {
             'Content-Type': result.mimeType,
             'Content-Length': result.image.length,
+            // Prompt effettivo (solo testo descrittivo, codificato): l'interfaccia lo mostra e lo riusa per le varianti.
+            ...(refined !== prompt ? { 'X-Nexus-Image-Prompt': encodeURIComponent(refined.slice(0, 1_200)) } : {}),
             'Cache-Control': 'no-store',
             'Content-Security-Policy': "default-src 'none'",
             'Cross-Origin-Resource-Policy': 'same-origin',

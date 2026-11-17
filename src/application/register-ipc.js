@@ -35,6 +35,7 @@ const { mergeSettings, validateSettings } = require('../core/config');
 const { publicErrorMessage } = require('../core/errors');
 const { normalizeAIError, AI_ERROR_CODES } = require('../ai/ai-errors');
 const { assertRuntimeAdmission } = require('../ai/managed-ollama-runtime');
+const { IMAGE_PROMPT_SYSTEM, cleanImagePrompt } = require('../ai/image-prompt');
 const { SpeechArbiter } = require('../voice/speech-arbiter');
 const { createInAppDialog } = require('../infrastructure/electron/in-app-dialog');
 const { createChunkRelay, synthesizeWithRelay } = require('../voice/speech-stream');
@@ -2428,6 +2429,19 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     { subjectId: String(device?.id || ''), requireSubject: true }
   );
   remoteGateway.onMessage = remoteChat;
+  // Prompt immagine migliorato dal modello rapido già residente: niente ragionamento, risposta breve.
+  remoteGateway.onImagePrompt = async ({ prompt, signal }) => {
+    const settings = await adaptiveSettings();
+    const model = settings.fastModel || settings.chatModel;
+    if (!model) return prompt;
+    await ensureRuntime(settings);
+    const result = await aiRuntime.chat({
+      requestId: `image-prompt-${randomUUID()}`, model, mode: 'quick', think: false, temperature: 0.5, maxTokens: 220,
+      numCtx: Math.min(2048, runtimeTuning.contextTokens), keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'),
+      messages: [{ role: 'system', content: IMAGE_PROMPT_SYSTEM }, { role: 'user', content: formatUntrustedData('IMAGE_REQUEST', prompt, 2_000) }]
+    });
+    return cleanImagePrompt(result.message.content, prompt);
+  };
   remoteGateway.onActionPlan = remoteActionPlan;
   remoteGateway.onActionExecute = remoteActionExecute;
   remoteGateway.onWorkflowCreate = remoteWorkflowCreate;
@@ -2454,6 +2468,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     senderRequests.clear();
     attachmentStore.clear();
     remoteGateway.onMessage = null;
+    remoteGateway.onImagePrompt = null;
     remoteGateway.onActionPlan = null;
     remoteGateway.onActionExecute = null;
     remoteGateway.onWorkflowCreate = null;

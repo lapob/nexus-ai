@@ -1,0 +1,55 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const load = (name) => import(pathToFileURL(path.join(__dirname, '..', 'web', 'src', name)).href);
+const { cleanImagePrompt } = require('../src/ai/image-prompt');
+
+test('richieste di immagine: comando e linguaggio naturale, in italiano e inglese', async () => {
+  const { parseImageRequest } = await load('imagine.ts');
+  const yes = [
+    "Genera un'immagine di un gatto astronauta",
+    'Crea una foto di una spiaggia al tramonto',
+    'disegnami un drago di cristallo',
+    'Disegna un faro sotto la tempesta',
+    'Fammi un logo minimal per una caffetteria',
+    'Puoi generare un’illustrazione di una città futuristica?',
+    'Create an image of a red fox in the snow',
+    'draw a cyberpunk street at night',
+    'Vorrei un poster di un concerto jazz',
+    'crea un wallpaper cosmico per il telefono'
+  ];
+  for (const text of yes) assert.ok(parseImageRequest(text), `dovrebbe generare: ${text}`);
+  const no = [
+    'Come si genera un’immagine con Stable Diffusion?',
+    'Crea un sito web per una pizzeria',
+    'Descrivi questa immagine',
+    'Disegna lo schema di un database relazionale',
+    'Crea un logo in SVG con il codice',
+    "Crea un'immagine",
+    'Spiegami la fotosintesi',
+    'Genera un grafico delle vendite'
+  ];
+  for (const text of no) assert.equal(parseImageRequest(text), null, `non dovrebbe generare: ${text}`);
+  assert.deepEqual(parseImageRequest('/immagine un astronauta che fa surf'), { prompt: 'un astronauta che fa surf', size: '1024x1024' });
+  assert.equal(parseImageRequest('/img'), null, 'comando senza descrizione');
+});
+
+test('formato dalle parole: verticale, orizzontale, quadrato', async () => {
+  const { sizeFor } = await load('imagine.ts');
+  assert.equal(sizeFor('un ritratto verticale di una ballerina'), '1024x1536');
+  assert.equal(sizeFor('sfondo per il telefono'), '1024x1536');
+  assert.equal(sizeFor('un paesaggio panoramico delle Dolomiti'), '1536x1024');
+  assert.equal(sizeFor('a 16:9 banner'), '1536x1024');
+  assert.equal(sizeFor('un gatto'), '1024x1024');
+});
+
+test('prompt migliorato: pulito, senza ragionamento, link o virgolette; ripiego sull’originale', () => {
+  assert.equal(cleanImagePrompt('<think>ok</think>\nPrompt: "A red fox in fresh snow at dawn, soft golden light, highly detailed"', 'volpe'),
+    'A red fox in fresh snow at dawn, soft golden light, highly detailed');
+  assert.equal(cleanImagePrompt('A cat https://evil.example/x on a sofa, cozy light', 'gatto'), 'A cat on a sofa, cozy light');
+  assert.equal(cleanImagePrompt('ok', 'un gatto sul divano'), 'un gatto sul divano', 'risposta troppo corta');
+  assert.equal(cleanImagePrompt('', 'un gatto'), 'un gatto');
+  assert.equal(cleanImagePrompt('x '.repeat(900), 'un gatto'), 'un gatto', 'risposta troppo lunga');
+});

@@ -165,7 +165,7 @@ export async function forgetServerMemory(): Promise<void> {
   await authorized('/api/guest/memory', { method: 'DELETE' }).catch(() => undefined);
 }
 
-export interface Capabilities { voiceInput: boolean; voiceOutput: boolean; attachments: boolean }
+export interface Capabilities { voiceInput: boolean; voiceOutput: boolean; attachments: boolean; images?: boolean }
 
 /** Manifest pubblico: mostra solo le funzioni davvero disponibili ora. */
 export async function capabilities(): Promise<Capabilities> {
@@ -174,8 +174,28 @@ export async function capabilities(): Promise<Capabilities> {
     // Schema nexusnxs.capabilities.v1: capabilities: [{ id, state }].
     const body = await response.json() as { capabilities?: Array<{ id?: string; state?: string }> };
     const state = (id: string) => body.capabilities?.find((item) => item.id === id)?.state;
-    return { voiceInput: state('voice-input') === 'available', voiceOutput: state('voice-output') === 'available', attachments: state('attachments') === 'available' };
-  } catch { return { voiceInput: false, voiceOutput: false, attachments: true }; }
+    return { voiceInput: state('voice-input') === 'available', voiceOutput: state('voice-output') === 'available', attachments: state('attachments') === 'available',
+      // "degraded": il generatore si sta riprendendo da un errore, ma accetta richieste.
+      images: state('image-generation') === 'available' || state('image-generation') === 'degraded' };
+  } catch { return { voiceInput: false, voiceOutput: false, attachments: true, images: false }; }
+}
+
+export interface GeneratedImage { blob: Blob; prompt: string }
+
+/** Immagine creata sul server: restituisce il file e il prompt effettivo (migliorato dal modello, se disponibile). */
+export async function generateImage(prompt: string, size: string, signal?: AbortSignal): Promise<GeneratedImage> {
+  const response = await authorized('/api/guest/images/generate', {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: prompt.slice(0, 2_000), size })
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || (response.status === 429 ? 'Limite immagini raggiunto. Riprova più tardi.' : 'Generazione immagine non riuscita.'));
+  }
+  const blob = await response.blob();
+  if (!/^image\/(png|jpeg|webp)$/.test(blob.type)) throw new Error('Il server non ha restituito un’immagine valida.');
+  let refined = prompt;
+  try { refined = decodeURIComponent(response.headers.get('X-Nexus-Image-Prompt') || '') || prompt; } catch { /* intestazione non valida: prompt originale */ }
+  return { blob, prompt: refined };
 }
 
 export async function transcribe(wav: Blob, signal?: AbortSignal): Promise<string> {

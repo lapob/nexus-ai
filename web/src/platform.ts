@@ -3,7 +3,7 @@
  * @description Una sola interfaccia cosmica, due trasporti: API pubbliche sul web, ponte IPC sicuro (motore locale, cronologia su disco, voce locale) nell'app desktop.
  */
 import * as api from './api';
-import type { Capabilities, ChatMode, Preferences, StreamEvent, Turn } from './api';
+import type { Capabilities, ChatMode, GeneratedImage, Preferences, StreamEvent, Turn } from './api';
 import type { Pending } from './attachments';
 import type { Conversation } from './store';
 import { isPairedIngress, pairedPlatform } from './paired';
@@ -28,6 +28,8 @@ export interface Platform {
   cancel(clientMessageId: string): Promise<void>;
   transcribe(wav: Blob): Promise<string>;
   synthesize(text: string, options: { signal: AbortSignal; onSegment: (wav: ArrayBuffer) => Promise<void> | void }): Promise<void>;
+  /** Generatore immagini del server; null dove il trasporto non lo espone. */
+  generateImage: ((prompt: string, size: string, signal: AbortSignal) => Promise<GeneratedImage>) | null;
   /** Desktop: selettore nativo (estrazione nel main process). Web: null → input file del browser. */
   pickAttachments: (() => Promise<Pending[]>) | null;
   /** File trascinati o incollati: solo dove il contenuto può essere letto nel renderer. */
@@ -57,6 +59,7 @@ const webPlatform: Platform = {
   cancel: api.cancelMessage,
   transcribe: (wav) => api.transcribe(wav),
   synthesize: (text, options) => api.synthesize(text, options),
+  generateImage: (prompt, size, signal) => api.generateImage(prompt, size, signal),
   pickAttachments: null,
   acceptsDroppedFiles: true,
   loadConversations: async () => null,
@@ -178,6 +181,7 @@ function desktopPlatform(bridge: Bridge): Platform {
         }
       } finally { signal.removeEventListener('abort', stop); unsubscribe?.(); }
     },
+    generateImage: null,
     pickAttachments: async () => {
       const selected = await bridge.selectAttachments() as Array<{ id: string; name: string; kind?: string; size?: number }>;
       return selected.map((item) => ({ id: item.id, name: item.name, mime: item.kind === 'image' ? 'image/*' : 'application/octet-stream', size: Number(item.size) || 0, data: '' }));

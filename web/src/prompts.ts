@@ -77,6 +77,7 @@ export const needsInput = (prompt: string) => /:\s$/.test(prompt);
 export interface SlashCommand { command: string; label: string; icon: IconName; template: string }
 
 export const SLASH_COMMANDS: SlashCommand[] = [
+  { command: 'immagine', label: 'Crea un’immagine (descrivila anche in italiano)', icon: 'image', template: '/immagine ' },
   { command: 'riassumi', label: 'Riassumi in punti chiave', icon: 'list', template: 'Riassumi in punti chiave, con una frase di sintesi finale:\n\n' },
   { command: 'traduci', label: 'Traduci in inglese (o indica la lingua)', icon: 'translate', template: 'Traduci in inglese mantenendo tono e formattazione:\n\n' },
   { command: 'spiega', label: 'Spiega in modo semplice', icon: 'bulb', template: 'Spiegamelo in modo semplice, con un esempio concreto:\n\n' },

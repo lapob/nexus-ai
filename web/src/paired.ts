@@ -151,6 +151,7 @@ export function pairedPlatform(): Platform {
   return {
     kind: 'paired',
     capabilities: async () => NO_VOICE,
+    generateImage: null,
     status: async () => {
       try { return await readStatus(await fetch('/readyz', { cache: 'no-store' })); } catch { return 'offline'; }
     },
