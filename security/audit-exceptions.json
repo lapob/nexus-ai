@@ -1,0 +1,13 @@
+{
+  "$comment": "Time-limited, owner-approved exceptions to the dependency gate. Each applies to one advisory and the named packages only, expires automatically, and never covers anything shipped in dist/. Remove an entry as soon as a fixed version exists.",
+  "exceptions": [
+    {
+      "id": "GHSA-fc5q-39xc-vjpf",
+      "packages": ["picomatch"],
+      "approved": "2026-11-17",
+      "expires": "2026-12-17",
+      "scope": "build-only",
+      "reason": "ReDoS in picomatch <= 4.0.7 (latest release, no fixed version). Reached only through vite/tinyglobby at build time with project-authored globs; absent from the deployed Worker bundle (verified by the gate)."
+    }
+  ]
+}

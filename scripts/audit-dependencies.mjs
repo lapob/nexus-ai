@@ -4,13 +4,42 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Owner-approved exceptions (security/audit-exceptions.json): one advisory, named packages, an expiry date, and
+// only for code that is not shipped. Expired or malformed entries are ignored, so the gate fails closed again.
+export function activeExceptions(config, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  return (Array.isArray(config?.exceptions) ? config.exceptions : []).filter((entry) =>
+    /^GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$/.test(entry?.id || '') && Array.isArray(entry.packages) && entry.packages.length
+    && entry.scope === 'build-only' && /^\d{4}-\d{2}-\d{2}$/.test(entry.expires || '') && entry.expires >= today);
+}
+
+const excepted = (exceptions, name, id) => exceptions.some((entry) => entry.id === id && entry.packages.includes(name));
+
+/** High/critical advisories in an npm audit report that no active exception covers. */
+export function unexceptedAdvisories(report, exceptions) {
+  const open = [];
+  for (const [name, vulnerability] of Object.entries(report?.vulnerabilities || {})) {
+    for (const via of vulnerability?.via || []) {
+      if (typeof via === 'string') continue; // derived from another package's advisory, checked there
+      if (via?.severity !== 'high' && via?.severity !== 'critical') continue;
+      const id = String(via.url || '').split('/').at(-1);
+      if (!excepted(exceptions, name, id)) open.push(`${name}: ${id || via.title || 'unknown advisory'}`);
+    }
+  }
+  return open;
+}
+
 // npm remains authoritative when available. Only a transport failure permits
 // an independently documented OSV check; findings and malformed data fail closed.
-export function nativeAuditOutcome(result) {
+export function nativeAuditOutcome(result, exceptions = []) {
   let report;
   try { report = JSON.parse(result.stdout); } catch { /* Transport errors may not be JSON. */ }
   if (report?.metadata?.vulnerabilities) {
-    if (result.status !== 0) throw new Error('npm found vulnerabilities above the release threshold.');
+    if (result.status !== 0) {
+      const open = unexceptedAdvisories(report, exceptions);
+      if (open.length || !report.vulnerabilities) throw new Error(`npm found vulnerabilities above the release threshold.${open.length ? ` ${open.join(', ')}` : ''}`);
+      return 'excepted';
+    }
     return 'passed';
   }
   const detail = `${result.error?.code || ''} ${result.stdout || ''} ${result.stderr || ''}`;
@@ -75,21 +104,40 @@ export async function queryOsv(queries, request = fetch) {
   return findings;
 }
 
+function reportExceptions(exceptions) {
+  for (const entry of exceptions) console.warn(`Owner-approved build-only exception: ${entry.id} (${entry.packages.join(', ')}), expires ${entry.expires}.`);
+  console.log('npm vulnerability audit passed with time-limited build-only exceptions.');
+}
+
+/** A build-only exception is void if the package's code reaches the deployed bundle. */
+async function assertNotShipped(exceptions) {
+  const bundle = await readFile('dist/server/index.js', 'utf8').catch(() => null);
+  if (bundle === null) throw new Error('Build the site before the audit: build-only exceptions are verified against dist/.');
+  for (const entry of exceptions) for (const name of entry.packages) {
+    if (bundle.includes(`node_modules/${name}/`) || new RegExp(`\\b${name}\\b`, 'i').test(bundle)) throw new Error(`${name} appears in the deployed bundle: exception ${entry.id} does not apply.`);
+  }
+}
+
 async function main() {
   if (!process.env.npm_execpath) throw new Error('Run through npm run verify:security.');
+  const exceptions = activeExceptions(JSON.parse(await readFile('security/audit-exceptions.json', 'utf8').catch(() => '{}')));
+  if (exceptions.length) await assertNotShipped(exceptions);
   const result = spawnSync(process.execPath, [process.env.npm_execpath, 'audit', '--json', '--audit-level=high', '--omit=optional', '--fetch-retries=0', '--fetch-timeout=12000'], { encoding: 'utf8', timeout: 35000, windowsHide: true });
-  const outcome = nativeAuditOutcome(result);
+  const outcome = nativeAuditOutcome(result, exceptions);
   if (outcome === 'passed') { console.log('npm vulnerability audit passed.'); return; }
+  if (outcome === 'excepted') { reportExceptions(exceptions); return; }
   console.warn('npm audit transport unavailable; auditing every locked dependency with OSV (including optional and development packages).');
   const source = await readFile('package-lock.json', 'utf8');
   const queries = lockQueries(JSON.parse(source));
   const findings = await queryOsv(queries);
   await mkdir('.qa-artifacts', { recursive: true });
   await writeFile('.qa-artifacts/dependency-audit.json', JSON.stringify({ provider: 'https://api.osv.dev/v1/querybatch', timestamp: new Date().toISOString(), lockSha256: createHash('sha256').update(source).digest('hex'), checked: queries.length, findings }, null, 2));
-  if (findings.length) {
-    for (const row of findings) console.error(`${row.name}@${row.version}: ${row.id}`);
+  const open = findings.filter((row) => !excepted(exceptions, row.name, row.id));
+  if (open.length) {
+    for (const row of open) console.error(`${row.name}@${row.version}: ${row.id}`);
     throw new Error('OSV found vulnerabilities. All severities block the fallback release gate.');
   }
+  if (findings.length) reportExceptions(exceptions);
   console.log(`OSV audit passed: ${queries.length} exact package versions, no known findings. Registry signature verification remains mandatory.`);
 }
 

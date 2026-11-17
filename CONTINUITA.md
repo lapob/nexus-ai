@@ -25,6 +25,13 @@
   - the pixel-identical `?nxs-still` frame is a Chromium baseline contract. Firefox frames differed between
     loads; the cause has not been investigated.
 - AI shell synced: entry `index-AylxO5gu.js` (voice captions, focus mode, Ctrl+. shortcuts).
+- Dependency gate, owner-approved exception (17 Nov), recorded in `security/audit-exceptions.json`:
+  - GHSA-fc5q-39xc-vjpf (ReDoS) affects picomatch ≤ 4.0.7, the latest release, so no fixed version exists. It
+    is reached only through vite/tinyglobby at build time;
+  - the exception covers only that advisory and `picomatch`, build-only, and expires 2026-12-17. It is void if
+    picomatch appears in `dist/server/index.js`, which the gate checks;
+  - any other advisory, package or severity still blocks;
+  - remove the entry as soon as picomatch ships a fix.
 
 # Shared versioned NexusNXS core on the site — 16 November 2026 (released, 109c26b5)
 

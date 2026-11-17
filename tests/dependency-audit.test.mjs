@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lockQueries, nativeAuditOutcome, queryOsv } from '../scripts/audit-dependencies.mjs';
+import { activeExceptions, lockQueries, nativeAuditOutcome, queryOsv, unexceptedAdvisories } from '../scripts/audit-dependencies.mjs';
 
 const query = { package: { ecosystem: 'npm', name: 'react' }, version: '19.2.8' };
 const response = results => ({ ok: true, json: async () => ({ results }) });
@@ -11,6 +11,27 @@ test('npm findings never fall back; only transport failures do', () => {
   assert.equal(nativeAuditOutcome({ status: 1, stderr: 'network timeout at registry.npmjs.org' }), 'unavailable');
   assert.throws(() => nativeAuditOutcome({ status: 1, stderr: 'E401' }));
   assert.throws(() => nativeAuditOutcome({ status: 0, stdout: '{}' }));
+});
+
+test('owner exceptions are narrow: one advisory, named packages, build-only, unexpired', () => {
+  const config = { exceptions: [
+    { id: 'GHSA-fc5q-39xc-vjpf', packages: ['picomatch'], scope: 'build-only', expires: '2026-12-17' },
+    { id: 'GHSA-aaaa-bbbb-cccc', packages: ['old'], scope: 'build-only', expires: '2026-01-01' },
+    { id: 'GHSA-dddd-eeee-ffff', packages: ['runtime'], scope: 'runtime', expires: '2027-01-01' },
+    { id: 'not-an-id', packages: ['x'], scope: 'build-only', expires: '2027-01-01' },
+  ] };
+  const active = activeExceptions(config, new Date('2026-11-17T12:00:00Z'));
+  assert.deepEqual(active.map((entry) => entry.id), ['GHSA-fc5q-39xc-vjpf']);
+  assert.deepEqual(activeExceptions(config, new Date('2026-12-18T00:00:00Z')), []);
+  const advisory = (name, id, severity = 'high') => ({ [name]: { via: [{ url: `https://github.com/advisories/${id}`, severity }] } });
+  const report = (vulnerabilities) => JSON.stringify({ metadata: { vulnerabilities: { high: 1 } }, vulnerabilities });
+  // Covered advisory plus derived entries (string via) pass as "excepted".
+  assert.equal(nativeAuditOutcome({ status: 1, stdout: report({ ...advisory('picomatch', 'GHSA-fc5q-39xc-vjpf'), vite: { via: ['picomatch'] } }) }, active), 'excepted');
+  // Same advisory on another package, another advisory, or no exceptions: still blocked.
+  assert.throws(() => nativeAuditOutcome({ status: 1, stdout: report(advisory('minimatch', 'GHSA-fc5q-39xc-vjpf')) }, active));
+  assert.throws(() => nativeAuditOutcome({ status: 1, stdout: report({ ...advisory('picomatch', 'GHSA-fc5q-39xc-vjpf'), ...advisory('react', 'GHSA-zzzz-zzzz-zzzz', 'critical') }) }, active));
+  assert.throws(() => nativeAuditOutcome({ status: 1, stdout: report(advisory('picomatch', 'GHSA-fc5q-39xc-vjpf')) }, []));
+  assert.deepEqual(unexceptedAdvisories({ vulnerabilities: advisory('picomatch', 'GHSA-xxxx-yyyy-zzzz') }, active), ['picomatch: GHSA-xxxx-yyyy-zzzz']);
 });
 
 test('every locked package is queried including optional/dev; aliases use real names', () => {
