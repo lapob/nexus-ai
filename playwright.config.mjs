@@ -11,7 +11,8 @@ const launchOptions = localBrowser && fs.existsSync(localBrowser)
 const engines = ["chromium", ...String(process.env.NEXUS_E2E_EXTRA_ENGINES || "").split(",").filter((name) => name === "firefox" || name === "webkit")];
 
 export default defineConfig({
-  projects: engines.map((name) => ({ name, use: { browserName: name, ...(name === "chromium" ? { launchOptions } : {}) } })),
+  // Firefox and WebKit run the same motion-heavy pages noticeably slower on this machine: double budget, same checks.
+  projects: engines.map((name) => ({ name, ...(name === "chromium" ? {} : { timeout: 60_000 }), use: { browserName: name, ...(name === "chromium" ? { launchOptions } : {}) } })),
   testDir: "./tests/e2e",
   outputDir: "./outputs/playwright",
   fullyParallel: false,
