@@ -1,4 +1,14 @@
-## Voice captions, focus mode, Ctrl+. shortcuts — 17 November 2026 (in publication)
+## Voice captions, focus mode, Ctrl+. shortcuts — 17 November 2026 (server restarted; edge blocked)
+
+- Publication:
+  - coordinated restart with `maintenance.flag` (removed afterwards): ready in 50 s, readyz 200;
+  - the public web (edge) gets the new shell with the site release;
+  - the site release is BLOCKED by `verify:security`. Advisory GHSA-fc5q-39xc-vjpf (high, ReDoS) affects
+    picomatch ≤ 4.0.7, the latest release, so no fixed version exists;
+  - picomatch comes only through vite/tinyglobby at build time and is absent from `dist/` (grep: 0). It is
+    not suppressed: this needs the owner's decision, or an upstream fix.
+- Control on the phone: the installed 1.29.1 (versionCode 58) equals `release-android/NexusNXS-Control.apk`.
+  The device gate stopped at the start because the phone is locked (no settings changed, no PIN entered).
 
 - Shortcuts sheet: `Ctrl+.`, a single key on the Italian keyboard (`Ctrl+/` stays as an alias). Updated in the
   palette, the profile menu and the list.
