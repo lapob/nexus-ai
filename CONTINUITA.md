@@ -12,6 +12,9 @@
   - the refiner sometimes drifted into Chinese (e.g. "线条"). CJK is now stripped unless the request
     contains it;
   - `npm test` 1355 pass / 0 fail (2 skipped); typecheck clean.
+- PC power-off at the end of the block, explicitly requested by the owner on 17/11. Everything was committed
+  first; the site and edge are published. While the PC is off, the public app shows the server as
+  unreachable, as expected.
 - Still to do: desktop and paired image generation (an IPC path). The VRAM is shared: qwen3:14b plus
   Z-Image fp8 swap between requests, so warm times measure 12–21 s.
 - Z-Image-Turbo PROMOTED (config `local-image-runtime.json`, previous SDXL kept under `previous` for rollback):
