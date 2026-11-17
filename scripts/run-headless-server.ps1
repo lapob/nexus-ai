@@ -23,7 +23,8 @@ $env:NEXUS_IMAGE_MODEL = [string]$imageRuntimeConfig.model.name
 $env:NEXUS_IMAGE_TIMEOUT_MS = [string]$imageRuntimeConfig.timeoutMs
 $env:NEXUS_IMAGE_FAMILY = if ($imageRuntimeConfig.model.family) { [string]$imageRuntimeConfig.model.family } else { 'sdxl' }
 $env:NEXUS_IMAGE_TEXT_ENCODER = if ($imageRuntimeConfig.model.textEncoder) { [string]$imageRuntimeConfig.model.textEncoder.name } else { '' }
-$env:NEXUS_IMAGE_VAE = if ($imageRuntimeConfig.model.vae) { [string]$imageRuntimeConfig.model.vae.name } else { '' }
+$env:NEXUS_IMAGE_WEIGHT_DTYPE = if ($imageRuntimeConfig.model.weightDtype) { [string]$imageRuntimeConfig.model.weightDtype } else { 'default' }
+$env:NEXUS_IMAGE_VAE =if ($imageRuntimeConfig.model.vae) { [string]$imageRuntimeConfig.model.vae.name } else { '' }
 $env:NEXUS_IMAGE_OUTPUT_ROOT = Join-Path $workspaceRoot '.services\comfyui\app\output'
 # The dedicated public listener binds only to loopback behind cloudflared.
 $env:NEXUS_TRUST_PUBLIC_CLOUDFLARE = '1'

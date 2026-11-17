@@ -118,6 +118,13 @@ if ($Action -eq 'start') {
     $tail = if (Test-Path -LiteralPath $stderrPath) { (Get-Content -LiteralPath $stderrPath -Tail 8 -ErrorAction SilentlyContinue) -join ' ' } else { '' }
     throw "ComfyUI non e diventato disponibile entro 180 secondi. $tail"
   }
+  # Riscaldamento in background: una generazione 512² carica pesi ed encoder (a freddo ~2 min con Z-Image),
+  # così la prima richiesta reale non attende il caricamento. Fallire qui non blocca il servizio.
+  $nodeExe = if ($env:NEXUS_NODE_EXECUTABLE -and (Test-Path -LiteralPath $env:NEXUS_NODE_EXECUTABLE -PathType Leaf)) { $env:NEXUS_NODE_EXECUTABLE } else { (Get-Command node.exe -ErrorAction SilentlyContinue).Source }
+  if ($nodeExe) {
+    $warmScript = Join-Path $neutralWorkspaceRoot ((Split-Path $projectRoot -Leaf) + '\scripts\verify-local-image-generation.js')
+    Start-Process -FilePath $nodeExe -ArgumentList "`"$warmScript`"" -WindowStyle Hidden -WorkingDirectory $neutralServiceRoot | Out-Null
+  }
   Write-Output "NexusNXS Images disponibile su 127.0.0.1:8188 con $modelName."
   exit 0
 }

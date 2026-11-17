@@ -1,4 +1,30 @@
-## Image generation in the chat, 25× faster images — 17 November 2026 (in progress: commit, restart, release)
+## Image generation in the chat, 25× faster images — 17 November 2026 (07c8bde + acb29e8; server restarted)
+
+- Publication:
+  - coordinated restart with `maintenance.flag` (removed): ready in 60 s;
+  - the live probe rewrote an Italian request into a rich English prompt: 23.6 s cold, 12.4 s warm,
+    including the LLM;
+  - site shell `index-B9tifvOg.js` committed on `.SITE` (b7837c1); `verify:release` is running.
+- Z-Image-Turbo PROMOTED (config `local-image-runtime.json`, previous SDXL kept under `previous` for rollback):
+  - downloaded and verified: sizes and SHA-256 match the Hugging Face linked ETags; files are in
+    `diffusion_models`, `text_encoders` and `vae`;
+  - isolated comparison: 4 prompts, same seeds, 1024²;
+    - SDXL Turbo: 4.5–5.6 s warm;
+    - Z-Image fp8: 11.9–13.3 s warm, 119 s cold;
+    - Z-Image follows instructions much better (flat minimal logo, window light, natural photos); text
+      rendering is good on both;
+  - `weightDtype: fp8_e4m3fn` halves the diffusion VRAM, so it coexists with the LLM in 16 GB;
+  - licence: Apache 2.0, replacing SDXL Turbo's non-commercial licence;
+  - the image-service start now launches a hidden 512² warm-up (`verify-local-image-generation.js`, now
+    family-aware: 4.6 s warm).
+- Z-Image-Turbo download notes (authorised by the owner on 17/11, about 18.3 GB):
+  - support committed (acb29e8): family `z-image` with a separate encoder and VAE, file names validated;
+  - the config stays on SDXL Turbo until an isolated comparison is done;
+  - download in `.services/comfyui/downloads/z-image-turbo`: parallel ranged chunks, because the xet
+    bridge stalls on a full GET; sizes are checked after assembly;
+  - next step: move the files to `diffusion_models`, `text_encoders` and `vae`, compare quality and time
+    on the same prompts, then update `config/local-image-runtime.json` (family, textEncoder, vae with
+    `expectedBytes`) and restart the image service.
 
 - Cause of "it cannot generate images": the server endpoint `/api/guest/images/generate` worked, but the web
   UI never called it.

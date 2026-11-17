@@ -7,10 +7,29 @@
     "revision": "e80c1570b6b44a2557d5d8e341e05782d18c9bbb"
   },
   "model": {
+    "family": "z-image",
+    "name": "z_image_turbo_bf16.safetensors",
+    "source": "https://huggingface.co/Comfy-Org/z_image_turbo",
+    "license": "apache-2.0",
+    "expectedBytes": 12309866400,
+    "sha256": "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6",
+    "weightDtype": "fp8_e4m3fn",
+    "textEncoder": {
+      "name": "qwen_3_4b_fp8_mixed.safetensors",
+      "expectedBytes": 5631994051,
+      "sha256": "72450b19758172c5a7273cf7de729d1c17e7f434a104a00167624cba94f68f15"
+    },
+    "vae": {
+      "name": "ae.safetensors",
+      "expectedBytes": 335304388,
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+    }
+  },
+  "previous": {
+    "family": "sdxl",
     "name": "sd_xl_turbo_1.0_fp16.safetensors",
-    "source": "https://huggingface.co/stabilityai/sdxl-turbo",
     "license": "sai-nc-community",
     "expectedBytes": 6938081905,
-    "sha256": "e869ac7d6942cb327d68d5ed83a40447aadf20e0c3358d98b2cc9e270db0da26"
+    "note": "Rollback: copy these fields back into model and restart the image service."
   }
 }

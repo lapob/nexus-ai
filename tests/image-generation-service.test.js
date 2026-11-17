@@ -221,3 +221,11 @@ test('Z-Image-Turbo: workflow ufficiale e disponibilità solo con encoder e VAE 
   assert.equal(new ImageGenerationService({ ...base, vae: 'ae.safetensors' }).available, false, 'encoder obbligatorio');
   assert.equal(new ImageGenerationService({ ...base, family: 'sconosciuta' }).family, 'sdxl');
 });
+
+test('Z-Image in fp8: il tipo dei pesi arriva al loader, valori sconosciuti tornano a default', () => {
+  const fp8 = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: 'fp8_e4m3fn' });
+  assert.equal(fp8[1].inputs.weight_dtype, 'fp8_e4m3fn');
+  const odd = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: '; rm' });
+  assert.equal(odd[1].inputs.weight_dtype, 'default');
+  assert.equal(new ImageGenerationService({ weightDtype: 'int3' }).weightDtype, 'default');
+});
