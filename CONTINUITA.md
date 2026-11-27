@@ -42,7 +42,12 @@
   - APK 1.30.4 (versionCode 63) installed via ADB, SHA256 723435AD…4759.
   - 4d88c2b committed; coordinated restart (ready 70 s, flag removed).
   - Phone measure: 27.7 s, because the 30 s window had closed before Crea (prompt typed 40 s after opening). Fix: a window opened by priming lasts 120 s (`primeGraceMs`); a chat request still takes the GPU back at once.
-  - Operation now: commit the fix, coordinated restart, re-measure, edge sync and promote.
+  - 2e15f1e committed; coordinated restart (ready 172 s, flag removed). First image after opening, 3 min after the restart: 18.0 s (27.7 s before the fix; the chat model was still loading after boot).
+  - `.SITE` 4594f71 shell `index-CLq7N18d.js`:
+    - verify:release 118/118 (a first run was interrupted by the session teardown: browser workers exited, not test failures);
+    - promoted version 9f8b5865 (13 routes);
+    - live: 200, CSP/HSTS/nosniff/frame present; `/api/images/warm` and `/generate` give 401 without auth.
+  - Root folders `Z:\NXS` and `Z:\NexusNXS-Runtime` are junctions into `[AI]`. `Z:\NexusNXS-Models` holds only small catalogs; its `blobs` is a junction to `.ollama\blobs`. All three are needed: the GPU loader and Ollama reject paths with square brackets (see `docs/SERVER_OPERATIONS.md`).
 - Power buttons were never tapped and no PIN was entered.
 - Live check: ai.nexusnxs.com 200 with the new entry, CSP/HSTS/nosniff/frame headers present; `/api/images/generate` and `/api/images/capabilities` answer 401 without auth; no secrets or PC references in the diff.
 - Next steps:
