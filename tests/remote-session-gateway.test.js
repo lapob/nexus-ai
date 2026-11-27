@@ -250,6 +250,12 @@ test('Control crea e modifica immagini con lo scope console, senza quote ospite'
     const headers = { Authorization: `Bearer ${consoleDevice.token}`, 'Content-Type': 'application/json' };
     assert.equal((await fetch(`${baseUrl}/api/images/generate`, { method: 'POST', body: '{}' })).status, 401);
     assert.deepEqual(await (await fetch(`${baseUrl}/api/images/capabilities`, { headers })).json(), { available: true, editable: true });
+    let primed = 0;
+    gateway.imageGenerationService.prime = async () => { primed += 1; return true; };
+    assert.equal((await fetch(`${baseUrl}/api/images/warm`, { method: 'POST', body: '{}' })).status, 401);
+    const warm = await fetch(`${baseUrl}/api/images/warm`, { method: 'POST', headers, body: '{}' });
+    assert.equal(warm.status, 202);
+    assert.equal(primed, 1, 'aprire la sezione Immagini precarica il modello');
     // Oltre il limite ospite (4 per finestra): il proprietario non ha quote.
     for (let index = 0; index < 6; index += 1) {
       const response = await fetch(`${baseUrl}/api/images/generate`, { method: 'POST', headers, body: JSON.stringify({ prompt: `Faro ${index}`, size: '1024x1536' }) });

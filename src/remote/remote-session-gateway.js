@@ -2760,6 +2760,13 @@ class RemoteSessionGateway {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         return this.json(response, 200, { available: Boolean(this.imageGenerationService?.available), editable: Boolean(this.imageGenerationService?.editable) });
       }
+      if (request.method === 'POST' && url.pathname === '/api/images/warm') {
+        // Control apre la sezione Immagini: GPU al generatore in sottofondo. Mai bloccante, mai un errore visibile.
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        const prime = this.imageGenerationService?.prime;
+        if (typeof prime === 'function') void Promise.resolve().then(() => prime.call(this.imageGenerationService)).catch(() => null);
+        return this.json(response, 202, { accepted: typeof prime === 'function' });
+      }
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         return this.json(response, 200, await this.telemetrySnapshot());

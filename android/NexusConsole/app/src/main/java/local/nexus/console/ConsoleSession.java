@@ -226,6 +226,11 @@ final class ConsoleSession {
      * Crea, modifica o ingrandisce un'immagine sul server (owner, nessuna quota). Risposta binaria fino a 24 MB;
      * l'eventuale prompt migliorato arriva nell'intestazione X-Nexus-Image-Prompt.
      */
+    /** Sezione Immagini aperta: il server prepara generatore e GPU in sottofondo (risposta 202, errori ignorati). */
+    void warmImages() {
+        request("POST", "/api/images/warm", new JSONObject(), true, result -> { }, true);
+    }
+
     void requestImage(JSONObject body, ImageCallback done) {
         if (host.isClosed() || images.isShutdown()) return;
         final String requestToken = token;

@@ -203,6 +203,19 @@ final class ImagesSection {
         showCurrent();
     }
 
+    private long lastWarm = -120_000L;
+
+    /**
+     * La scheda Immagini diventa visibile: il server prepara generatore e GPU, così la prima immagine è rapida.
+     * Al massimo ogni 90 s: la dashboard si ridisegna di continuo e restare sulla scheda non deve tenere la GPU per sempre.
+     */
+    void onShown() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (busy || now - lastWarm < 90_000L) return;
+        lastWarm = now;
+        session.warmImages();
+    }
+
     private Button actionButton(String label, String glyph, String description, View.OnClickListener listener) {
         Button button = ui.action(label, glyph, NexusUi.ACCENT, false, false);
         button.setTextSize(14);
@@ -329,6 +342,8 @@ final class ImagesSection {
                 draft = "";
                 if (input != null) input.setText("");
                 note = String.format(Locale.ITALIAN, "Pronta in %.1f s · %s", seconds, dimensions(current));
+                // Uscito dall'app mentre disegnava (un 2K dura ~40 s): avviso opaco, il tocco riporta qui.
+                if (!ConsoleNotifications.appInForeground) ConsoleNotifications.show(ui.context(), ConsoleNotifications.KIND_IMAGE);
             } catch (Exception failure) {
                 note = "Spazio insufficiente per salvare l'immagine.";
             }

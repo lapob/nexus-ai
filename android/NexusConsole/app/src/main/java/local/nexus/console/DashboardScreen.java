@@ -86,11 +86,12 @@ final class DashboardScreen {
     }
 
     /** Scorciatoia dall'icona dell'app: sezione Immagini, con tastiera o dettatura pronta. */
-    boolean openImages(boolean voice) {
+    /** mode: "text" tastiera pronta, "voice" dettatura, "view" solo la sezione (dalla notifica "Immagine pronta"). */
+    boolean openImages(String mode) {
         if (dashboardPanels.isEmpty()) return false;
         selectDashboardSection(IMAGES);
-        if (voice) images.listen();
-        else images.focusComposer();
+        if ("voice".equals(mode)) images.listen();
+        else if ("text".equals(mode)) images.focusComposer();
         return true;
     }
 
@@ -234,6 +235,7 @@ final class DashboardScreen {
         int direction = Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
         if (changed) rememberDashboardPosition();
         dashboardSection = name;
+        if (IMAGES.equals(name)) images.onShown();
         if (changed) {
             dashboardPositions.put(name, 0);
             // Una nuova sequenza touch interrompe lo scroller nativo; uno

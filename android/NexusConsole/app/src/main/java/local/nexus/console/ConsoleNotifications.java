@@ -26,8 +26,13 @@ final class ConsoleNotifications {
     static final String KIND_CONSENT = "consent-required";
     static final String LINK_RESPONSE = "nexusnxs-control://open/response";
     static final String LINK_CONSENT = "nexusnxs-control://open/consent";
+    /** Immagine terminata mentre Control era in background (tipica dell'ingrandimento 2K). Evento locale. */
+    static final String CHANNEL_IMAGE = "nexus_image_ready";
+    static final String KIND_IMAGE = "image-ready";
+    static final String LINK_IMAGE = "nexusnxs-control://open/images";
     private static final int NOTIFICATION_RESPONSE = 3104;
     private static final int NOTIFICATION_CONSENT = 3105;
+    private static final int NOTIFICATION_IMAGE = 3106;
     private static final String PREFS = "nexus_notification_watch";
 
     /** Vero mentre l'Activity è in primo piano (stesso processo del JobService). */
@@ -45,8 +50,13 @@ final class ConsoleNotifications {
         consent.setDescription("Un'azione di NexusNXS attende la tua conferma");
         consent.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         consent.setShowBadge(true);
+        NotificationChannel image = new NotificationChannel(CHANNEL_IMAGE, "Immagini pronte", NotificationManager.IMPORTANCE_DEFAULT);
+        image.setDescription("Un'immagine o un ingrandimento 2K è pronto mentre l'app era chiusa");
+        image.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        image.setShowBadge(true);
         manager.createNotificationChannel(response);
         manager.createNotificationChannel(consent);
+        manager.createNotificationChannel(image);
     }
 
     static boolean canPost(Context context) {
@@ -58,19 +68,20 @@ final class ConsoleNotifications {
     static boolean show(Context context, String kind) {
         if (!canPost(context)) return false;
         boolean consent = KIND_CONSENT.equals(kind);
-        if (!consent && !KIND_RESPONSE.equals(kind)) return false;
-        String channel = consent ? CHANNEL_CONSENT : CHANNEL_RESPONSE;
-        String title = consent ? "Consenso richiesto" : "Risposta pronta";
-        String text = consent ? "Un'azione di NexusNXS attende la tua conferma." : "NexusNXS ha completato la risposta.";
-        int id = consent ? NOTIFICATION_CONSENT : NOTIFICATION_RESPONSE;
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(consent ? LINK_CONSENT : LINK_RESPONSE))
+        boolean image = KIND_IMAGE.equals(kind);
+        if (!consent && !image && !KIND_RESPONSE.equals(kind)) return false;
+        String channel = consent ? CHANNEL_CONSENT : image ? CHANNEL_IMAGE : CHANNEL_RESPONSE;
+        String title = consent ? "Consenso richiesto" : image ? "Immagine pronta" : "Risposta pronta";
+        String text = consent ? "Un'azione di NexusNXS attende la tua conferma." : image ? "Tocca per vederla nella galleria di Control." : "NexusNXS ha completato la risposta.";
+        int id = consent ? NOTIFICATION_CONSENT : image ? NOTIFICATION_IMAGE : NOTIFICATION_RESPONSE;
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(consent ? LINK_CONSENT : image ? LINK_IMAGE : LINK_RESPONSE))
             .setClass(context, NativeMainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(context, id, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification publicVersion = new Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_control_monochrome)
             .setContentTitle("NexusNXS")
-            .setContentText(consent ? "Conferma richiesta" : "Nuova risposta")
+            .setContentText(consent ? "Conferma richiesta" : image ? "Nuova immagine" : "Nuova risposta")
             .build();
         Notification value = new Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_control_monochrome)
@@ -96,10 +107,14 @@ final class ConsoleNotifications {
         context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_CONSENT);
     }
 
+    static void cancelImage(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_IMAGE);
+    }
+
     static boolean isKnownLink(Uri data) {
         if (data == null) return false;
         String value = data.toString();
-        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value);
+        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_IMAGE.equals(value);
     }
 
     // Cursore condiviso tra Activity e JobService.

@@ -262,6 +262,14 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void captureImageShortcut(Intent intent) {
         String action = intent == null ? null : intent.getAction();
+        Uri data = intent == null ? null : intent.getData();
+        // Notifica "Immagine pronta": apre la sezione sull'immagine, senza tastiera.
+        if (data != null && ConsoleNotifications.LINK_IMAGE.equals(data.toString())) {
+            intent.setData(null);
+            ConsoleNotifications.cancelImage(this);
+            pendingImageShortcut = "view";
+            return;
+        }
         if (ACTION_CREATE_IMAGE.equals(action)) pendingImageShortcut = "text";
         else if (ACTION_VOICE_IMAGE.equals(action)) pendingImageShortcut = "voice";
         else return;
@@ -270,9 +278,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void openPendingImageShortcut() {
         if (pendingImageShortcut.isEmpty() || destroyed || currentScreen != SCREEN_DASHBOARD) return;
-        boolean voice = "voice".equals(pendingImageShortcut);
         // Pannelli non ancora costruiti (transizione in corso): la richiesta resta per il prossimo disegno.
-        if (dashboard.openImages(voice)) pendingImageShortcut = "";
+        if (dashboard.openImages(pendingImageShortcut)) pendingImageShortcut = "";
         else main.postDelayed(this::openPendingImageShortcut, 250);
     }
 

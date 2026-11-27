@@ -14,7 +14,12 @@ export interface MemoryNotice { action: 'remember' | 'update' | 'forget'; id?: n
 /** Immagine generata: il file resta in IndexedDB su questo dispositivo, qui solo riferimento e prompt. */
 export interface ImageNotice { id: string; prompt: string; refined?: string; size: string; status: 'generating' | 'done' | 'error'; startedAt: number; seconds?: number;
   /** Modifica o ingrandimento di un'immagine precedente (id della sorgente). */
-  kind?: 'edit' | 'upscale'; source?: string; base?: string }
+  kind?: 'edit' | 'upscale'; source?: string; base?: string;
+  /** Modifica: altre intensità della stessa modifica e quella mostrata (id); la scelta è la base delle modifiche successive. */
+  alternatives?: ImageAlternative[]; selected?: string }
+export interface ImageAlternative { id: string; strength: number; status: 'generating' | 'done' | 'error'; seconds?: number }
+/** Immagine mostrata (e sorgente delle modifiche successive): l'intensità scelta, altrimenti l'originale. */
+export const shownImageId = (image: ImageNotice) => image.selected && image.alternatives?.some((item) => item.id === image.selected && item.status === 'done') ? image.selected : image.id;
 export interface Message { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Source[]; steps?: string[]; plan?: PlanStep[]; memory?: MemoryNotice; error?: boolean; interrupted?: boolean; attachments?: AttachmentMeta[]; voice?: boolean; rating?: 'up' | 'down'; requestId?: string; image?: ImageNotice }
 export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number; messages: Message[] }
 /** File di un progetto: solo testo estratto, conservato su questo dispositivo. */
@@ -56,8 +61,11 @@ function load(): State {
     const projectOf = Object.fromEntries(Object.entries(parsed.projectOf && typeof parsed.projectOf === 'object' ? parsed.projectOf : {})
       .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && known.has(entry[1])));
     // Un'immagine rimasta "in creazione" alla chiusura della pagina non arriverà più.
-    const conversations = (parsed.conversations as Conversation[]).map((item) => item.messages?.some((message) => message.image?.status === 'generating')
-      ? { ...item, messages: item.messages.map((message) => message.image?.status === 'generating' ? { ...message, image: { ...message.image, status: 'error' as const } } : message) } : item);
+    const stale = (image?: ImageNotice) => image?.status === 'generating' || Boolean(image?.alternatives?.some((item) => item.status === 'generating'));
+    const settle = (image: ImageNotice): ImageNotice => ({ ...image, status: image.status === 'generating' ? 'error' : image.status,
+      ...(image.alternatives ? { alternatives: image.alternatives.map((item) => item.status === 'generating' ? { ...item, status: 'error' as const } : item) } : {}) });
+    const conversations = (parsed.conversations as Conversation[]).map((item) => item.messages?.some((message) => stale(message.image))
+      ? { ...item, messages: item.messages.map((message) => stale(message.image) ? { ...message, image: settle(message.image!) } : message) } : item);
     return { ...DEFAULT_STATE, ...parsed, conversations, pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
       projects, projectOf, projectView: known.has(parsed.projectView) ? parsed.projectView : null, generating: false, phase: '' };
   } catch { return DEFAULT_STATE; }
@@ -139,7 +147,8 @@ export function appendMessage(conversationId: string, message: Message) {
 }
 
 export function deleteConversation(id: string) {
-  const images = state.conversations.find((item) => item.id === id)?.messages.flatMap((message) => message.image ? [message.image.id] : []) ?? [];
+  const images = state.conversations.find((item) => item.id === id)?.messages
+    .flatMap((message) => message.image ? [message.image.id, ...(message.image.alternatives ?? []).map((item) => item.id)] : []) ?? [];
   if (images.length) void deleteImages(images);
   setState((current) => {
     const { [id]: _removed, ...projectOf } = current.projectOf;

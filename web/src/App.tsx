@@ -31,6 +31,7 @@ import { imageBlob, parseImageEdit, parseImageRequest, saveImage, type ImageEdit
 // Le immagini compaiono solo dopo una richiesta: il componente resta fuori dal modulo d'ingresso.
 const loadGeneratedImage = loadChunk(() => import('./GeneratedImage').then((module) => ({ default: module.GeneratedImage })));
 const GeneratedImage = lazy(loadGeneratedImage);
+import { shownImageId } from './store';
 import { activeConversation, appendMessage, assignProject, createProject, clearAll, deleteConversation, forkConversation, getState, groupConversations, newConversation, openProject, projectContext, projectFor, renameConversation, setState, togglePin, uid, updateConversation, useStore, type Conversation, type Message } from './store';
 import { ProjectNav, ProjectSheet } from './Projects';
 // Fuori dal primo caricamento: il pannello documenti si apre su richiesta, la scheda di aggiornamento esiste solo sul desktop.
@@ -338,6 +339,11 @@ export function App() {
     }
   }, [notify, stopSpeaking]);
 
+  /** Intensità Leggera · Media · Forte di una modifica (modulo caricato al primo tocco). */
+  const intensify = useCallback((messageId: string, strength: number) => import('./intensify')
+    .then((module) => module.intensify(messageId, strength, controller, notify))
+    .catch(() => notify('Modifica non riuscita.')), [notify]);
+
   const send = useCallback(async (raw: string, { voice = false, autoSpeak = true, forceDeep = false, attach }: { voice?: boolean; autoSpeak?: boolean; forceDeep?: boolean; attach?: Pending[] } = {}): Promise<{ id: string; text: string } | null> => {
     const attachments = attach ?? pending;
     const text = raw.trim() || (attachments.length ? 'Analizza gli allegati.' : '');
@@ -350,7 +356,7 @@ export function App() {
     const edit = attachments.length || !lastImage ? null : parseImageEdit(text);
     if (edit && lastImage && platform.generateImage && caps.imageEdit) {
       const base = lastImage.refined || lastImage.base || lastImage.prompt;
-      void createImage(text, { prompt: edit.kind === 'upscale' ? base : edit.instruction, size: lastImage.size as ImageSize }, { kind: edit.kind, source: lastImage.id, base });
+      void createImage(text, { prompt: edit.kind === 'upscale' ? base : edit.instruction, size: lastImage.size as ImageSize }, { kind: edit.kind, source: shownImageId(lastImage), base });
       return null;
     }
     if (/^\/(?:modifica|edit|2k|upscale|ingrandisci)\b/i.test(text)) {
@@ -794,6 +800,7 @@ export function App() {
                           <div className="answer">
                             <Suspense fallback={<div className="gen-canvas" role="img" aria-label="Immagine in caricamento" />}>
                             <GeneratedImage notice={message.image}
+                              onIntensity={generating || !caps.imageEdit || message.image.kind !== 'edit' ? undefined : (strength) => void intensify(message.id, strength)}
                               onVariant={generating ? undefined : () => {
                                 // Una variante ridisegna da zero la descrizione completa (anche dopo una modifica).
                                 const description = message.image!.refined || message.image!.base || message.image!.prompt;

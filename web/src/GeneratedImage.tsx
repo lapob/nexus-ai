@@ -8,9 +8,31 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { imageUrl } from './imagine';
-import type { ImageNotice } from './store';
+import { shownImageId, type ImageNotice } from './store';
 
 const SIZE_CLASS: Record<string, string> = { '1024x1536': 'tall', '1536x1024': 'wide' };
+/** Intensità di una modifica: la media è quella consegnata per prima (forza predefinita del server). */
+const INTENSITIES = [{ label: 'Leggera', strength: 0.55 }, { label: 'Media', strength: 0 }, { label: 'Forte', strength: 0.88 }] as const;
+
+function IntensityPicker({ notice, onIntensity }: { notice: ImageNotice; onIntensity?: (strength: number) => void }) {
+  const shown = shownImageId(notice);
+  return (
+    <div className="gen-intensity" role="radiogroup" aria-label="Intensità della modifica">
+      {INTENSITIES.map(({ label, strength }) => {
+        const item = strength ? notice.alternatives?.find((alternative) => alternative.strength === strength) : null;
+        const active = strength ? item?.status === 'done' && item.id === shown : shown === notice.id;
+        const busy = item?.status === 'generating';
+        return (
+          <button key={label} type="button" role="radio" aria-checked={active} className={`gen-intensity-option${active ? ' active' : ''}${busy ? ' busy' : ''}`}
+            disabled={busy || (!active && !onIntensity)} onClick={() => { if (!active) onIntensity?.(strength); }}>
+            {active && <m.span layoutId={`intensity-${notice.id}`} className="gen-intensity-thumb" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+            <span className="gen-intensity-label">{busy ? <span className="gen-intensity-spinner" aria-hidden="true" /> : null}{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function useElapsed(since: number, active: boolean) {
   const [now, setNow] = useState(() => Date.now());
@@ -22,7 +44,8 @@ function useElapsed(since: number, active: boolean) {
   return Math.max(0, (now - since) / 1000);
 }
 
-export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale }: { notice: ImageNotice; onVariant?: () => void; onRetry?: () => void; onEdit?: () => void; onUpscale?: () => void }) {
+export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale, onIntensity }: { notice: ImageNotice; onVariant?: () => void; onRetry?: () => void; onEdit?: () => void; onUpscale?: () => void; onIntensity?: (strength: number) => void }) {
+  const shownId = shownImageId(notice);
   const [url, setUrl] = useState<string | null>(null);
   // Dimensioni reali del file (dopo un ingrandimento non coincidono con il formato richiesto).
   const [natural, setNatural] = useState<string | null>(null);
@@ -35,9 +58,9 @@ export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale }
   useEffect(() => {
     if (notice.status !== 'done') return;
     let alive = true;
-    void imageUrl(notice.id).then((value) => { if (!alive) return; setUrl(value); setMissing(!value); });
+    void imageUrl(shownId).then((value) => { if (!alive) return; setUrl(value); setMissing(!value); });
     return () => { alive = false; };
-  }, [notice.id, notice.status]);
+  }, [shownId, notice.status]);
 
   useEffect(() => {
     if (!zoomed) return;
@@ -75,9 +98,10 @@ export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale }
   return (
     <figure className={`gen-image ${shape}`}>
       <button ref={trigger} type="button" className="gen-open" aria-label="Apri l’immagine a schermo intero" onClick={() => setZoomed(true)}>
-        {url ? <img src={url} alt={notice.refined || notice.base || notice.prompt} width={Number(notice.size.split('x')[0])} height={Number(notice.size.split('x')[1])} decoding="async"
+        {url ? <img key={shownId} src={url} alt={notice.refined || notice.base || notice.prompt} width={Number(notice.size.split('x')[0])} height={Number(notice.size.split('x')[1])} decoding="async"
           onLoad={(event) => setNatural(`${event.currentTarget.naturalWidth} × ${event.currentTarget.naturalHeight}`)} /> : <span className="gen-canvas" />}
       </button>
+      {notice.kind === 'edit' && (onIntensity || notice.alternatives?.length) ? <IntensityPicker notice={notice} onIntensity={onIntensity} /> : null}
       <figcaption>
         <span className="gen-meta"><Icon name={notice.kind === 'upscale' ? 'maximize' : notice.kind === 'edit' ? 'pencil' : 'image'} size={15} />
           {natural ?? notice.size.replace('x', ' × ')}{notice.seconds ? ` · ${notice.seconds.toLocaleString('it-IT', { maximumFractionDigits: 1 })} s` : ''}</span>

@@ -190,6 +190,20 @@ class ImageGenerationService {
     if (restore && (wasReleased || !this.gpuGraceMs)) Promise.resolve().then(() => this.active === 0 && !this.warming ? this.restoreChatMemory?.() : null).catch(() => null);
   }
 
+  /**
+   * Il proprietario apre la sezione Immagini: la GPU passa subito al generatore (pesi caricati, chat fuori dalla
+   * VRAM) e la finestra immagini parte da qui, così anche la prima immagine resta sotto i 10 s. Se la finestra è già
+   * aperta la prolunga soltanto. Una risposta in arrivo riprende comunque la GPU.
+   */
+  async prime() {
+    if (!this.available || this.protocol !== 'comfyui' || typeof this.releaseChatMemory !== 'function' || this.active > 0 || this.warming) return false;
+    if (this.chatReleased) { this.releaseGpu(); return true; }
+    await this.prepareGpu();
+    if (this.active > 0 || this.warming) return true;
+    this.lastWarmAt = 0;
+    return this.warm();
+  }
+
   /** Modifica e ingrandimento richiedono il workflow Z-Image su ComfyUI locale. */
   get editable() {
     return this.available && this.protocol === 'comfyui' && this.family === 'z-image';

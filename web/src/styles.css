@@ -417,6 +417,21 @@
   .gen-image.pending figcaption, .gen-image.failed figcaption { display: block; overflow-wrap: anywhere; }
   .gen-meta { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
   .gen-actions { display: inline-flex; gap: 2px; }
+  /* Intensità della modifica: segmento unico, il cursore scorre (layoutId) sull'opzione scelta. */
+  .gen-intensity { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: 999px;
+    background: color-mix(in oklch, var(--ink) 70%, transparent); border: 1px solid var(--glass-border); }
+  .gen-intensity-option { position: relative; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--mist);
+    font: inherit; font-size: .86rem; cursor: pointer; transition: color .2s; }
+  .gen-intensity-option:hover:not(:disabled):not(.active) { color: var(--ice); }
+  .gen-intensity-option.active { color: var(--ink); cursor: default; }
+  .gen-intensity-option:disabled:not(.active) { cursor: not-allowed; opacity: .55; }
+  .gen-intensity-option:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+  .gen-intensity-thumb { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(135deg, var(--cyan), color-mix(in oklch, var(--cyan) 55%, var(--ice)));
+    box-shadow: 0 6px 22px -10px color-mix(in oklch, var(--cyan) 70%, transparent); }
+  .gen-intensity-label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .gen-intensity-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid color-mix(in oklch, var(--cyan) 30%, transparent); border-top-color: var(--cyan);
+    animation: gen-spin .8s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .gen-intensity-spinner { animation-duration: 2.4s; } }
   .gen-prompt { margin: 0; overflow: hidden; color: var(--mist); font-size: .85rem; line-height: 1.5; border-left: 2px solid color-mix(in oklch, var(--cyan) 45%, transparent); padding-left: 10px; }
   .gen-zoom { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px; cursor: zoom-out;
     background: color-mix(in oklch, var(--ink) 88%, transparent); backdrop-filter: blur(14px); }

@@ -30,6 +30,17 @@
   - a fresh launch (also after removal from recents) always opens Panoramica from the top; section and scroll are restored only when Android recreates a backgrounded app;
   - a cold launcher shortcut pre-selects Images before the first draw (before, it could land on Panoramica);
   - 2×2 action grid and gallery checked visually.
+- Control 1.30.4 / web (source, uncommitted, base 0a1179b) — three new features:
+  - web: edit intensity Leggera · Media · Forte (denoise 0.55 / default / 0.88). Each alternative sits beside the original, so the next edit starts from the image you chose. The logic is an on-demand `intensify` chunk (entry 378.9 kB);
+  - Control: a "Immagine pronta" notification when an image finishes with the app in the background; tapping it opens Images;
+  - server: `POST /api/images/warm` (console scope only) calls `prime()` — GPU to ComfyUI and weights loaded when Images opens, at most every 90 s.
+  - Panoramica charts fixed (`SparklineView`):
+    - the right edge used to cut the halo of the last point and the area below the curve sharply;
+    - now there is right headroom, the area fades at both ends, and the curve is one smooth stroke with no seams between segments;
+    - verified on the phone with a zoomed screenshot.
+  - Gates: npm test 1372 pass / 0 fail / 2 skip; typecheck; check:ui 39/39 + 15/15; check:overlap PASS; Android contract 12/12.
+  - APK 1.30.4 (versionCode 63) installed via ADB, SHA256 723435AD…4759.
+  - Operation now: commit, coordinated restart, phone check of the first image, edge sync and promote.
 - Power buttons were never tapped and no PIN was entered.
 - Live check: ai.nexusnxs.com 200 with the new entry, CSP/HSTS/nosniff/frame headers present; `/api/images/generate` and `/api/images/capabilities` answer 401 without auth; no secrets or PC references in the diff.
 - Next steps:
