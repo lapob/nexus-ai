@@ -20,7 +20,8 @@
 - Web: GeneratedImage is now an on-demand chunk (entry 378 kB < 380 kB budget).
 - Gates (27 Nov): npm test 1368 pass / 0 fail / 2 skip; typecheck; check:ui 39/39 + 15/15; cloud:check; check:overlap PASS.
 - qwen3.5:9b downloaded (pull resumed after a stall at 100%). Agent eval running on the CPU-only 11435 runtime: `qwen3.5:9b qwen3:14b gpt-oss:20b`, log in the session scratchpad. Reference: gpt-oss:20b already scored 34/39 FAIL (8 Nov, GPU).
-- Operation now: commit by path, coordinated restart (maintenance.flag), `.SITE` sync + verify:release + promote.
+- Published: source 4a4772b; coordinated restart (ready 96 s, flag removed); `.SITE` 33471c9 shell `index-DKULpJYp.js`, verify:release PASS, promoted version 448e07e8 (13 routes verified).
+- Live check: ai.nexusnxs.com 200 with the new entry, CSP/HSTS/nosniff/frame headers present; `/api/images/generate` and `/api/images/capabilities` answer 401 without auth; no secrets or PC references in the diff.
 - Next steps:
   1. Android install once ADB is re-paired;
   2. eval result → promote only if better;
