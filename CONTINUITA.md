@@ -47,6 +47,12 @@
     - verify:release 118/118 (a first run was interrupted by the session teardown: browser workers exited, not test failures);
     - promoted version 9f8b5865 (13 routes);
     - live: 200, CSP/HSTS/nosniff/frame present; `/api/images/warm` and `/generate` give 401 without auth.
+  - Cleanup authorised by the owner ("Sì, elimina tutto"):
+    - via the runtime API: models `gemma4:26b-a4b-it-qat`, `gpt-oss:20b`, `qwen3.5:9b` and the duplicate tag `hf.co/unsloth/Qwen3.8-27B-GGUF:UD-Q3_K_XL`; the deep model `qwen3.8:27b-ud-q3_K_XL` is kept;
+    - files: installers 0.3.38–0.3.41, APKs 1.28.0–1.30.3, qa-artifacts, user Temp older than 7 days, recycle bin of Z:.
+    - Done: 34.7 GB freed on Z: (33.51 GB models + 1.16 GB files); Z: now has 263 GB free.
+    - Verified: 0 missing blobs across all remaining manifests (qwen3.8 kept intact), chat qwen3:14b answers, `/readyz` 200, ComfyUI 200.
+    - User Temp had nothing older than 7 days.
   - Root folders `Z:\NXS` and `Z:\NexusNXS-Runtime` are junctions into `[AI]`. `Z:\NexusNXS-Models` holds only small catalogs; its `blobs` is a junction to `.ollama\blobs`. All three are needed: the GPU loader and Ollama reject paths with square brackets (see `docs/SERVER_OPERATIONS.md`).
 - Power buttons were never tapped and no PIN was entered.
 - Live check: ai.nexusnxs.com 200 with the new entry, CSP/HSTS/nosniff/frame headers present; `/api/images/generate` and `/api/images/capabilities` answer 401 without auth; no secrets or PC references in the diff.
