@@ -103,7 +103,7 @@ function endpointUrl(endpoint, relativePath) {
 // #region 02 - Adapter provider
 
 class ImageGenerationService {
-  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
+  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 30_000, fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
     this.endpoint = cleanEndpoint(endpoint);
     this.apiKey = String(apiKey || '').trim();
     this.model = String(model || '').trim().slice(0, 160);
@@ -130,10 +130,21 @@ class ImageGenerationService {
     // restituisce quella di ComfyUI subito dopo, così chat e immagini girano entrambe a piena velocità.
     this.releaseChatMemory = null;
     this.restoreChatMemory = null;
+    // Finestra immagini: dopo un'immagine la GPU resta a ComfyUI per qualche secondo, così una
+    // variante o una modifica partono subito invece di rimbalzare col modello linguistico.
+    this.gpuGraceMs = Math.max(0, Math.min(300_000, Number(gpuGraceMs) || 0));
+    this.graceTimer = null;
+    this.chatReleased = false;
   }
+
+  /** Vero mentre il modello linguistico è fuori dalla VRAM per le immagini: niente riscrittura col LLM. */
+  get holdingGpu() { return this.chatReleased; }
 
   async prepareGpu(signal) {
     if (typeof this.releaseChatMemory !== 'function' || this.protocol !== 'comfyui') return;
+    this.cancelGrace();
+    if (this.chatReleased) return;
+    this.chatReleased = true;
     const timer = new AbortController();
     const timeout = setTimeout(() => timer.abort(), 8_000);
     timeout.unref?.();
@@ -148,12 +159,35 @@ class ImageGenerationService {
   /** Sposta i pesi di ComfyUI in RAM (restano in cache: la prossima immagine li ricarica in pochi secondi). */
   releaseGpu() {
     if (typeof this.releaseChatMemory !== 'function' || this.protocol !== 'comfyui' || this.active > 0 || this.warming) return;
-    void Promise.resolve().then(() => this.fetchImpl(endpointUrl(this.endpoint, 'free'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true }), signal: AbortSignal.timeout(5_000)
-    })).then((response) => response?.body?.cancel?.()).catch(() => null)
-      // Il modello linguistico torna in VRAM mentre l'utente guarda l'immagine: la chat resta pronta.
-      .then(() => { if (this.active === 0 && !this.warming) return this.restoreChatMemory?.(); })
-      .catch(() => null);
+    this.cancelGrace();
+    if (!this.chatReleased || !this.gpuGraceMs) { void this.yieldGpu(); return; }
+    this.graceTimer = setTimeout(() => { this.graceTimer = null; void this.yieldGpu(); }, this.gpuGraceMs);
+    this.graceTimer.unref?.();
+  }
+
+  cancelGrace() {
+    if (this.graceTimer) clearTimeout(this.graceTimer);
+    this.graceTimer = null;
+  }
+
+  /**
+   * Restituisce la GPU alla chat: ComfyUI sposta i pesi in RAM, poi il modello linguistico torna in VRAM.
+   * Chiamata alla fine della finestra immagini o appena arriva una richiesta di chat. Mai durante un disegno.
+   */
+  async yieldGpu({ restore = true } = {}) {
+    if (typeof this.releaseChatMemory !== 'function' || this.protocol !== 'comfyui' || this.active > 0 || this.warming) return;
+    this.cancelGrace();
+    const wasReleased = this.chatReleased;
+    this.chatReleased = false;
+    try {
+      const response = await this.fetchImpl(endpointUrl(this.endpoint, 'free'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true }), signal: AbortSignal.timeout(5_000)
+      });
+      await response?.body?.cancel?.();
+    } catch { /* ComfyUI irraggiungibile: la chat riparte comunque. */ }
+    // Il modello linguistico torna in VRAM in sottofondo: la chat resta pronta. Se a chiedere la GPU è
+    // una risposta, sarà lei a caricarlo: un secondo caricamento in parallelo la rallenterebbe.
+    if (restore && (wasReleased || !this.gpuGraceMs)) Promise.resolve().then(() => this.active === 0 && !this.warming ? this.restoreChatMemory?.() : null).catch(() => null);
   }
 
   /** Modifica e ingrandimento richiedono il workflow Z-Image su ComfyUI locale. */

@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
  * dal thread dell'interfaccia.
  */
 final class ImagesSection {
-    private static final String[][] FORMATS = { { "1024x1024", "Quadrata" }, { "1024x1536", "Verticale" }, { "1536x1024", "Orizzontale" } };
+    private static final String[][] FORMATS = { { "1024x1024", "Quadrata" }, { "1024x1536", "Verticale" }, { "1536x1024", "Larga" } };
     private static final int GALLERY_LIMIT = 40;
 
     private final NexusUi ui;
@@ -80,7 +80,9 @@ final class ImagesSection {
     private LinearLayout gallery;
     private LinearLayout galleryCard;
     private Button create;
+    private Button dictate;
     private final List<Button> formatButtons = new ArrayList<>();
+    private final List<Button> actionButtons = new ArrayList<>();
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -146,6 +148,7 @@ final class ImagesSection {
         LinearLayout row = new LinearLayout(context);
         row.setPadding(0, ui.dp(10), 0, 0);
         Button voice = ui.action("Detta", "mic", NexusUi.ACCENT, false, false);
+        dictate = voice;
         voice.setContentDescription("Detta la descrizione con il microfono della tastiera");
         voice.setOnClickListener(v -> listen());
         create = ui.action("Crea", "create", NexusUi.ACCENT, true, false);
@@ -167,14 +170,19 @@ final class ImagesSection {
         preview.setBackground(ui.rounded(NexusUi.BG, 18, Color.TRANSPARENT));
         preview.setClipToOutline(true);
         resultCard.addView(preview, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout actions = new LinearLayout(context);
-        actions.setPadding(0, ui.dp(10), 0, 0);
-        actions.addView(actionButton("Modifica", "edit", "Modifica l'immagine a parole", v -> startEdit()), new LinearLayout.LayoutParams(0, -2, 1));
-        actions.addView(actionButton("2K", "upscale", "Ingrandisci in 2K", v -> upscale()), ui.spaced(0, -2, 1, 6));
-        actions.addView(actionButton("Invia", "share", "Condividi l'immagine", v -> share()), ui.spaced(0, -2, 1, 6));
+        // Griglia 2×2: quattro pulsanti affiancati lasciavano al testo una colonna di una lettera.
+        actionButtons.clear();
+        LinearLayout first = new LinearLayout(context);
+        first.setPadding(0, ui.dp(12), 0, 0);
+        first.addView(actionButton("Modifica", "edit", "Modifica l'immagine a parole", v -> startEdit()), new LinearLayout.LayoutParams(0, -2, 1));
+        first.addView(actionButton("2K", "upscale", "Ingrandisci in 2K", v -> upscale()), ui.spaced(0, -2, 1, 8));
+        resultCard.addView(first);
+        LinearLayout second = new LinearLayout(context);
+        second.setPadding(0, ui.dp(8), 0, 0);
+        second.addView(actionButton("Invia", "share", "Condividi l'immagine", v -> share()), new LinearLayout.LayoutParams(0, -2, 1));
         if (Build.VERSION.SDK_INT >= 29)
-            actions.addView(actionButton("Salva", "download", "Salva nella Galleria del telefono", v -> saveToPhotos()), ui.spaced(0, -2, 1, 6));
-        resultCard.addView(actions);
+            second.addView(actionButton("Salva", "download", "Salva nella Galleria del telefono", v -> saveToPhotos()), ui.spaced(0, -2, 1, 8));
+        resultCard.addView(second);
         panel.addView(resultCard, ui.wrapBlock());
 
         galleryCard = ui.card();
@@ -197,9 +205,11 @@ final class ImagesSection {
 
     private Button actionButton(String label, String glyph, String description, View.OnClickListener listener) {
         Button button = ui.action(label, glyph, NexusUi.ACCENT, false, false);
-        button.setTextSize(13);
+        button.setTextSize(14);
+        button.setSingleLine(true);
         button.setContentDescription(description);
         button.setOnClickListener(listener);
+        actionButtons.add(button);
         return button;
     }
 
@@ -224,11 +234,8 @@ final class ImagesSection {
         if (!busy && status != null) status.setText(note);
         resultCard.setVisibility(current == null ? View.GONE : View.VISIBLE);
         galleryCard.setVisibility(galleryFiles().size() > 1 ? View.VISIBLE : View.GONE);
-        for (int index = 0; resultCard != null && index < resultCard.getChildCount(); index++) {
-            View child = resultCard.getChildAt(index);
-            if (child instanceof LinearLayout) for (int item = 0; item < ((LinearLayout) child).getChildCount(); item++)
-                ((LinearLayout) child).getChildAt(item).setEnabled(!busy);
-        }
+        for (Button button : actionButtons) button.setEnabled(!busy);
+        if (dictate != null) dictate.setEnabled(!busy);
     }
 
     // #endregion

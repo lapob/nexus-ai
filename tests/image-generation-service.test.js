@@ -321,7 +321,7 @@ test('preriscaldamento fallito non degrada la capability', async () => {
 
 test('arbitro GPU: libera la VRAM della chat prima di disegnare, poi restituisce quella di ComfyUI e ricarica la chat', async () => {
   const events = [];
-  const service = new ImageGenerationService({ ...zBase, sleep: async () => {}, fetchImpl: async (url) => {
+  const service = new ImageGenerationService({ ...zBase, gpuGraceMs: 0, sleep: async () => {}, fetchImpl: async (url) => {
     if (url.endsWith('/free')) { events.push('comfy-free'); return Response.json({}); }
     if (url.endsWith('/prompt')) { events.push('render'); return Response.json({ prompt_id: 'g' }); }
     if (url.endsWith('/history/g')) return Response.json({ g: { outputs: { 10: { images: [{ filename: 'g.png', type: 'output' }] } } } });
@@ -334,6 +334,44 @@ test('arbitro GPU: libera la VRAM della chat prima di disegnare, poi restituisce
   await service.generate({ prompt: 'faro' });
   await restoredOnce;
   assert.deepEqual(events, ['chat-release', 'render', 'comfy-free', 'chat-restore']);
+});
+
+function graceService(events, gpuGraceMs) {
+  const service = new ImageGenerationService({ ...zBase, gpuGraceMs, sleep: async () => {}, fetchImpl: async (url) => {
+    if (url.endsWith('/free')) { events.push('comfy-free'); return Response.json({}); }
+    if (url.endsWith('/prompt')) { events.push('render'); return Response.json({ prompt_id: 'w' }); }
+    if (url.endsWith('/history/w')) return Response.json({ w: { outputs: { 10: { images: [{ filename: 'w.png', type: 'output' }] } } } });
+    return new Response(png, { headers: { 'content-type': 'image/png' } });
+  } });
+  service.releaseChatMemory = async () => { events.push('chat-release'); };
+  return service;
+}
+
+test('finestra immagini: immagini ravvicinate non rimbalzano col modello linguistico, poi la chat torna', async () => {
+  const events = [];
+  const service = graceService(events, 40);
+  let restored;
+  const restoredOnce = new Promise((resolve) => { restored = resolve; });
+  service.restoreChatMemory = () => { events.push('chat-restore'); restored(); };
+  await service.generate({ prompt: 'faro' });
+  assert.equal(service.holdingGpu, true, 'la GPU resta alle immagini durante la finestra');
+  await service.generate({ prompt: 'volpe' });
+  assert.deepEqual(events, ['chat-release', 'render', 'render'], 'un solo rilascio, nessun /free tra le due');
+  await restoredOnce;
+  assert.deepEqual(events.slice(3), ['comfy-free', 'chat-restore']);
+  assert.equal(service.holdingGpu, false);
+});
+
+test('finestra immagini: una risposta in arrivo riprende subito la GPU senza doppio caricamento', async () => {
+  const events = [];
+  const service = graceService(events, 60_000);
+  service.restoreChatMemory = () => { events.push('chat-restore'); };
+  await service.generate({ prompt: 'faro' });
+  await service.yieldGpu({ restore: false });
+  assert.equal(service.holdingGpu, false);
+  assert.equal(service.graceTimer, null, 'finestra chiusa');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ['chat-release', 'render', 'comfy-free'], 'la chat carica da sé il suo modello');
 });
 
 test('arbitro GPU: un rilascio bloccato o fallito non ferma la generazione', async () => {

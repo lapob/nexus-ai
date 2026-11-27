@@ -21,6 +21,11 @@
 - Gates (27 Nov): npm test 1368 pass / 0 fail / 2 skip; typecheck; check:ui 39/39 + 15/15; cloud:check; check:overlap PASS.
 - qwen3.5:9b downloaded (pull resumed after a stall at 100%). Agent eval running on the CPU-only 11435 runtime: `qwen3.5:9b qwen3:14b gpt-oss:20b`, log in the session scratchpad. Reference: gpt-oss:20b already scored 34/39 FAIL (8 Nov, GPU).
 - Published: source 4a4772b; coordinated restart (ready 96 s, flag removed); `.SITE` 33471c9 shell `index-DKULpJYp.js`, verify:release PASS, promoted version 448e07e8 (13 routes verified).
+- Phone re-paired by the owner; Control 1.30.0 installed and verified on device: launcher shortcut opens Images with the keyboard, real images created (cold 61.7 s, then 34.5 s).
+- Diagnosis of 34.5 s: render itself ~9 s; the rest was the chat model reloading right after every image (21–47 s) and the next image's prompt rewrite waiting for it.
+- Fix (in progress): 30 s "image window" — ComfyUI keeps the GPU between close images, prompt rewrite skipped while the chat model is out, any chat request takes the GPU back at once (`aiRuntime.beforeRequest`), keep-warm paused. Rewrite budget 25 s → 12 s.
+- Control 1.30.2: power dock hides while the keyboard is open; actions in a 2×2 grid (labels no longer wrap per letter); bottom glass replaced by a continuous dark fade (the quarter-resolution blur drew a lighter band with a hard edge over buttons); "Larga" format label.
+- Operation now: commit, coordinated restart, phone timing re-test.
 - Live check: ai.nexusnxs.com 200 with the new entry, CSP/HSTS/nosniff/frame headers present; `/api/images/generate` and `/api/images/capabilities` answer 401 without auth; no secrets or PC references in the diff.
 - Next steps:
   1. Android install once ADB is re-paired;

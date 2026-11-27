@@ -9,7 +9,9 @@ import local.nexus.motion.NexusSystemBars;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.view.Gravity;
+import android.view.WindowInsets;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -121,12 +123,17 @@ final class ConsoleShell {
             content.setPadding(horizontal, dp(6), horizontal, dp(18));
             @SuppressWarnings("deprecation") int topInset = insets.getSystemWindowInsetTop();
             @SuppressWarnings("deprecation") int bottomInset = insets.getSystemWindowInsetBottom();
+            // Con la tastiera aperta il dock di alimentazione si ritira: non deve salire sopra i tasti né coprire il campo.
+            boolean ime = Build.VERSION.SDK_INT >= 30 ? insets.isVisible(WindowInsets.Type.ime()) : bottomInset > dp(160);
+            if (ime != imeVisible) { imeVisible = ime; view.post(this::applyDock); }
             boolean navigationVisible = navigation.getVisibility() == View.VISIBLE;
             boolean dockVisible = powerDock.getVisibility() == View.VISIBLE;
             navigation.setPadding(horizontal, topInset + dp(8), horizontal, dp(16));
             int navigationHeight = navigationVisible ? navigation.getHeight() : topInset;
             scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (dockVisible ? powerDock.getHeight() : 0));
-            backdrop.setBands(navigationVisible ? navigationHeight : 0, dockVisible ? powerDock.getHeight() : 0);
+            // Vetro solo in alto. In basso una dissolvenza scura continua (il dock stesso): la banda sfocata a
+            // un quarto di risoluzione mostrava sopra i pulsanti chiari una fascia più luminosa con bordo netto.
+            backdrop.setBands(navigationVisible ? navigationHeight : 0, 0);
             powerDock.setPadding(horizontal, dp(32), horizontal, dp(8) + bottomInset);
             FrameLayout.LayoutParams frostParams = (FrameLayout.LayoutParams) statusFrostOverlay.getLayoutParams();
             frostParams.height = topInset + dp(14);
@@ -135,8 +142,9 @@ final class ConsoleShell {
         });
         root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         powerDock.setPadding(dp(18), dp(32), dp(18), dp(12));
+        // Dissolvenza morbida a più tappe (curva ease-out): nessun gradino visibile sopra i pulsanti.
         powerDock.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{Color.TRANSPARENT, Color.argb(225, 2, 6, 7), NexusUi.BG, NexusUi.BG}));
+            new int[]{Color.TRANSPARENT, Color.argb(70, 2, 6, 7), Color.argb(165, 2, 6, 7), Color.argb(232, 2, 6, 7), NexusUi.BG, NexusUi.BG}));
         powerDock.setVisibility(View.GONE);
         viewport.addView(powerDock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         powerDock.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -189,12 +197,23 @@ final class ConsoleShell {
 
     /** Il dock compare solo sulla dashboard e i comandi solo con sessione e server raggiungibile. */
     void setDock(boolean visible, boolean enabled) {
+        dockRequested = visible;
+        dockEnabled = enabled;
+        applyDock();
+    }
+
+    private boolean dockRequested;
+    private boolean dockEnabled;
+    private boolean imeVisible;
+
+    private void applyDock() {
+        boolean visible = dockRequested && !imeVisible;
         int visibility = visible ? View.VISIBLE : View.GONE;
         if (powerDock.getVisibility() != visibility) {
             powerDock.setVisibility(visibility);
             powerDock.getRootView().requestApplyInsets();
         }
-        for (int i = 0; i < powerDock.getChildCount(); i++) powerDock.getChildAt(i).setEnabled(visible && enabled);
+        for (int i = 0; i < powerDock.getChildCount(); i++) powerDock.getChildAt(i).setEnabled(visible && dockEnabled);
     }
 
     /**

@@ -26,6 +26,8 @@ class AIRuntime {
     this.registry = registry; this.logger = logger; this.provider = null; this.providerName = null; this.requests = new Map();
     this.externalAbortCleanup = new Map();
     this.activityListeners = new Set(); this.activity = new Map(); this.lastActivity = 'idle';
+    // Facoltativo: chi tiene la GPU (le immagini) la restituisce prima di una risposta. Mai oltre 6 s.
+    this.beforeRequest = null;
     this.breakerOptions = breakerOptions;
     this.breakers = this.createBreakers();
   }
@@ -107,6 +109,16 @@ class AIRuntime {
     this.activity.set(requestId, 'thinking'); this.publishActivity();
     return controller;
   }
+  async yieldGpu(signal) {
+    if (typeof this.beforeRequest !== 'function') return;
+    let timer;
+    try {
+      await Promise.race([
+        Promise.resolve().then(() => this.beforeRequest({ signal })).catch(() => null),
+        new Promise((resolve) => { timer = setTimeout(resolve, 6_000); timer.unref?.(); })
+      ]);
+    } finally { clearTimeout(timer); }
+  }
   assertActive(requestId, controller) {
     if (controller.signal.aborted || this.requests.get(requestId) !== controller) {
       throw cancelledRequest(this.providerName);
@@ -117,6 +129,7 @@ class AIRuntime {
     const controller = this.begin(valid.requestId, valid.signal), providerName = this.providerName;
     try {
       this.assertActive(valid.requestId, controller);
+      if (typeof this.beforeRequest === 'function') { await this.yieldGpu(controller.signal); this.assertActive(valid.requestId, controller); }
       const result = await this.requireProvider().chat({ ...valid, signal: controller.signal });
       this.assertActive(valid.requestId, controller);
       this.record('chat', null, breaker); return result;
@@ -142,6 +155,7 @@ class AIRuntime {
     };
     try {
       this.assertActive(valid.requestId, controller);
+      if (typeof this.beforeRequest === 'function') { await this.yieldGpu(controller.signal); this.assertActive(valid.requestId, controller); }
       const result = await this.requireProvider().streamChat({ ...valid, signal: controller.signal }, {
         ...handlers,
         onStart: (...args) => emit('onStart', args),

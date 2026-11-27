@@ -1962,11 +1962,13 @@ class RemoteSessionGateway {
    * lascia il prompt originale: la generazione non dipende mai dal riscrittore.
    */
   async refineImagePrompt(prompt, signal, base = '') {
-    if (typeof this.onImagePrompt !== 'function') return base ? `${base}. ${prompt}`.slice(0, 2_000) : prompt;
+    // Finestra immagini aperta (modello linguistico fuori dalla VRAM): ricaricarlo costerebbe più del disegno,
+    // e il generatore capisce già l'italiano. Si disegna subito con la richiesta così com'è.
+    if (typeof this.onImagePrompt !== 'function' || this.imageGenerationService?.holdingGpu) return base ? `${base}. ${prompt}`.slice(0, 2_000) : prompt;
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener?.('abort', abort, { once: true });
-    const timer = setTimeout(abort, 25_000);
+    const timer = setTimeout(abort, 12_000);
     timer.unref?.();
     // Senza riscrittore, la modifica unisce descrizione originale e richiesta: il generatore vede entrambe.
     const fallback = base ? `${base}. ${prompt}`.slice(0, 2_000) : prompt;
