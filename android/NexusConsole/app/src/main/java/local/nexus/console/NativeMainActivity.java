@@ -160,7 +160,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         images = new ImagesSection(ui, session);
         dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, images, this);
         captureImageShortcut(getIntent());
-        dashboard.restoreNavigation();
+        dashboard.restoreNavigation(saved != null);
+        if (!pendingImageShortcut.isEmpty()) dashboard.preselectImages();
         gate = new OfflineGate(this, shell, ui, session, authenticator, main);
         setContentView(shell.root);
         registerSystemBackNavigation();
@@ -244,6 +245,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         super.onNewIntent(intent);
         setIntent(intent);
         captureImageShortcut(intent);
+        if (!pendingImageShortcut.isEmpty()) dashboard.preselectImages();
         // App già aperta sulla dashboard: la scorciatoia apre subito le Immagini.
         if (!pendingImageShortcut.isEmpty() && currentScreen == SCREEN_DASHBOARD && dashboardVisible) {
             main.post(this::openPendingImageShortcut);
@@ -269,8 +271,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private void openPendingImageShortcut() {
         if (pendingImageShortcut.isEmpty() || destroyed || currentScreen != SCREEN_DASHBOARD) return;
         boolean voice = "voice".equals(pendingImageShortcut);
-        pendingImageShortcut = "";
-        dashboard.openImages(voice);
+        // Pannelli non ancora costruiti (transizione in corso): la richiesta resta per il prossimo disegno.
+        if (dashboard.openImages(voice)) pendingImageShortcut = "";
+        else main.postDelayed(this::openPendingImageShortcut, 250);
     }
 
     // #endregion

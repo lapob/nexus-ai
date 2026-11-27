@@ -25,7 +25,12 @@
 - Diagnosis of 34.5 s: render itself ~9 s; the rest was the chat model reloading right after every image (21–47 s) and the next image's prompt rewrite waiting for it.
 - Fix (in progress): 30 s "image window" — ComfyUI keeps the GPU between close images, prompt rewrite skipped while the chat model is out, any chat request takes the GPU back at once (`aiRuntime.beforeRequest`), keep-warm paused. Rewrite budget 25 s → 12 s.
 - Control 1.30.2: power dock hides while the keyboard is open; actions in a 2×2 grid (labels no longer wrap per letter); bottom glass replaced by a continuous dark fade (the quarter-resolution blur drew a lighter band with a hard edge over buttons); "Larga" format label.
-- Operation now: commit, coordinated restart, phone timing re-test.
+- a109fe3 published with a coordinated restart (ready 69 s). Phone re-test: first image after the restart 35.1 s (chat model still loading after boot), next image inside the window **7.9 s**.
+- Control 1.30.3 installed and verified on the phone:
+  - a fresh launch (also after removal from recents) always opens Panoramica from the top; section and scroll are restored only when Android recreates a backgrounded app;
+  - a cold launcher shortcut pre-selects Images before the first draw (before, it could land on Panoramica);
+  - 2×2 action grid and gallery checked visually.
+- Power buttons were never tapped and no PIN was entered.
 - Live check: ai.nexusnxs.com 200 with the new entry, CSP/HSTS/nosniff/frame headers present; `/api/images/generate` and `/api/images/capabilities` answer 401 without auth; no secrets or PC references in the diff.
 - Next steps:
   1. Android install once ADB is re-paired;

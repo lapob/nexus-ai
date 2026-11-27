@@ -86,12 +86,16 @@ final class DashboardScreen {
     }
 
     /** Scorciatoia dall'icona dell'app: sezione Immagini, con tastiera o dettatura pronta. */
-    void openImages(boolean voice) {
-        if (dashboardPanels.isEmpty()) return;
+    boolean openImages(boolean voice) {
+        if (dashboardPanels.isEmpty()) return false;
         selectDashboardSection(IMAGES);
         if (voice) images.listen();
         else images.focusComposer();
+        return true;
     }
+
+    /** Avvio a freddo da scorciatoia: la prima dashboard disegnata è già quella delle Immagini. */
+    void preselectImages() { dashboardSection = IMAGES; }
 
     NexusUi ui() { return ui; }
     JSONObject snapshot() { return lastDashboardSnapshot; }
@@ -117,7 +121,16 @@ final class DashboardScreen {
         });
     }
 
-    void restoreNavigation() {
+    /**
+     * Avvio nuovo (app chiusa, anche tolta dai recenti): sempre Panoramica dall'alto. Solo quando Android
+     * ricrea l'app che aveva sospeso in background si torna alla sezione e alla posizione lasciate.
+     */
+    void restoreNavigation(boolean resumed) {
+        if (!resumed) {
+            dashboardSection = HOME;
+            dashboardPositions.clear();
+            return;
+        }
         String section = preferences.getString("navigation.section", HOME);
         if (Arrays.asList(SECTIONS).contains(section)) dashboardSection = section;
         for (String key : SECTIONS)
