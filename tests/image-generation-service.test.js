@@ -371,6 +371,7 @@ test('apertura della sezione Immagini: GPU al generatore, pesi caricati, poi sol
   assert.deepEqual(events, ['chat-release', 'render'], 'chat fuori dalla VRAM, passo di riscaldamento');
   assert.equal(service.holdingGpu, true);
   assert.ok(service.graceTimer, 'la finestra immagini è aperta');
+  assert.ok(service.primedUntil - Date.now() > 100_000, 'dopo l’apertura la finestra copre il tempo di scrivere');
   assert.equal(await service.prime(), true);
   assert.deepEqual(events, ['chat-release', 'render'], 'a finestra aperta nessun nuovo lavoro');
   await service.yieldGpu({ restore: false });

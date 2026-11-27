@@ -40,7 +40,9 @@
     - verified on the phone with a zoomed screenshot.
   - Gates: npm test 1372 pass / 0 fail / 2 skip; typecheck; check:ui 39/39 + 15/15; check:overlap PASS; Android contract 12/12.
   - APK 1.30.4 (versionCode 63) installed via ADB, SHA256 723435AD…4759.
-  - Operation now: commit, coordinated restart, phone check of the first image, edge sync and promote.
+  - 4d88c2b committed; coordinated restart (ready 70 s, flag removed).
+  - Phone measure: 27.7 s, because the 30 s window had closed before Crea (prompt typed 40 s after opening). Fix: a window opened by priming lasts 120 s (`primeGraceMs`); a chat request still takes the GPU back at once.
+  - Operation now: commit the fix, coordinated restart, re-measure, edge sync and promote.
 - Power buttons were never tapped and no PIN was entered.
 - Live check: ai.nexusnxs.com 200 with the new entry, CSP/HSTS/nosniff/frame headers present; `/api/images/generate` and `/api/images/capabilities` answer 401 without auth; no secrets or PC references in the diff.
 - Next steps:
