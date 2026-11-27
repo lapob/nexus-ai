@@ -1,3 +1,33 @@
+## Image edits, GPU arbiter, live site preview, LLM eval — 27 November 2026 (IN PROGRESS, source not committed)
+
+- Source (uncommitted, base 4bf5713), focused tests green:
+  - image edit by words and 2K upscale (Z-Image img2img, denoise 0.75 / 0.33 at 4 MP);
+  - `/api/guest/images/warm` pre-warm while typing;
+  - GPU arbiter: Ollama models released before rendering, ComfyUI `/free` after, chat model reloaded in background;
+  - measured live: 59 s → 9.6 s per image, edit 7–10 s, 2K about 40 s;
+  - live site panel: auto-opens while an HTML page is written, versions v1…vN, desktop/tablet/phone widths.
+- Operation now: `ollama pull gpt-oss:20b` (12.85 GB) and `qwen3.5:9b` (6.10 GB), authorised by the owner ("Fai tutto").
+  - Then the agent eval suite on the dedicated 11435 runtime against qwen3:14b.
+  - Promote only if better.
+- Android Control 1.30.0 (versionCode 59), source written:
+  - fifth section "Immagini" (owner-only `POST /api/images/generate`): create, edit, 2K, voice, gallery, share via FileProvider, save to Pictures/NexusNXS;
+  - launcher shortcuts "Crea immagine" and "Immagine a voce".
+  - Voice: Control never captures audio (contract "senza voce"), so "Detta" opens the keyboard for system dictation; RecognizerIntent removed.
+  - Contract narrowed on purpose: EditText allowed only in ImagesSection, which opens no endpoint of its own (only `ConsoleSession.requestImage` → `/api/images/generate`).
+  - Icons Share/Edit/OpenInFull added to the pinned Material Symbols catalog via `generate-android-symbols.js --refresh` (only 3 additions).
+  - Preview APK built and signed (`release-android/NexusNXS-Control-1.30.0-nexus-control.apk`); lint PASS.
+  - ADB install PENDING: the phone is visible over mDNS but `adb connect` is refused → wireless debugging needs re-pairing by the owner.
+- Web: GeneratedImage is now an on-demand chunk (entry 378 kB < 380 kB budget).
+- Gates (27 Nov): npm test 1368 pass / 0 fail / 2 skip; typecheck; check:ui 39/39 + 15/15; cloud:check; check:overlap PASS.
+- qwen3.5:9b downloaded (pull resumed after a stall at 100%). Agent eval running on the CPU-only 11435 runtime: `qwen3.5:9b qwen3:14b gpt-oss:20b`, log in the session scratchpad. Reference: gpt-oss:20b already scored 34/39 FAIL (8 Nov, GPU).
+- Operation now: commit by path, coordinated restart (maintenance.flag), `.SITE` sync + verify:release + promote.
+- Next steps:
+  1. Android install once ADB is re-paired;
+  2. eval result → promote only if better;
+  3. commit;
+  4. coordinated restart;
+  5. edge sync and promote.
+
 ## Image generation in the chat, 25× faster images — 17 November 2026 (07c8bde + acb29e8; server restarted)
 
 - Publication:

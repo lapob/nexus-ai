@@ -83,6 +83,11 @@ function responseRequirements(question = '') {
   const requirements = [];
   const arithmetic = simpleArithmeticSolution(text);
   const words = wordCountConstraint(text);
+  // Siti e pagine: un file unico, completo e autonomo che l'interfaccia mostra subito in anteprima live.
+  if (/\b(?:sito(?:\s+web)?|pagina\s+(?:web|html)|landing(?:\s+page)?|homepage|portfolio\s+(?:web|online)|website|web\s*page)\b/iu.test(text)
+    && /\b(?:crea|creami|fai|fammi|realizza|costruisci|genera|progetta|disegna|scrivi|prepara|rifai|create|build|make|design|generate|write)\w*\b/iu.test(text)) {
+    requirements.push('Consegna il sito come un unico file HTML completo e funzionante (<!doctype html>, CSS e JavaScript inline, nessuna risorsa esterna obbligatoria, immagini come SVG inline o gradienti) in un solo blocco ```html, con design moderno, responsive e accessibile; fuori dal blocco al massimo due frasi.');
+  }
   if (NUMERIC_ONLY_REQUEST.test(text)) requirements.push('Restituisci soltanto il valore numerico finale con l’unità pertinente: niente formula, passaggi, prefissi o spiegazioni.');
   if (arithmetic) requirements.push(`Usa il risultato aritmetico verificato: ${arithmetic.normalizedExpression} = ${arithmetic.formatted}.`);
   if (/\b(?:solo|soltanto)\s+(?:json|un json)|json valido\b/iu.test(text)) requirements.push('Restituisci JSON valido senza testo esterno.');

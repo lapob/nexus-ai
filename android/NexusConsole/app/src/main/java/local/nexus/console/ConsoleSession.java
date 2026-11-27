@@ -217,6 +217,66 @@ final class ConsoleSession {
         }
     }
 
+    interface ImageCallback { void accept(int status, byte[] image, String refinedPrompt, String error); }
+
+    // Le immagini richiedono fino a qualche minuto: un esecutore dedicato non blocca telemetria e comandi.
+    private final ExecutorService images = Executors.newSingleThreadExecutor();
+
+    /**
+     * Crea, modifica o ingrandisce un'immagine sul server (owner, nessuna quota). Risposta binaria fino a 24 MB;
+     * l'eventuale prompt migliorato arriva nell'intestazione X-Nexus-Image-Prompt.
+     */
+    void requestImage(JSONObject body, ImageCallback done) {
+        if (host.isClosed() || images.isShutdown()) return;
+        final String requestToken = token;
+        try {
+            images.execute(() -> {
+                int lastStatus = -1;
+                String lastError = "";
+                for (String candidate : connectionCandidates()) {
+                    HttpURLConnection connection = null;
+                    try {
+                        connection = open(candidate + "/api/images/generate", "POST", 200_000, requestToken, body);
+                        int status = connection.getResponseCode();
+                        lastStatus = status;
+                        if (status == 401) {
+                            host.runOnUi(() -> { rejectSession(requestToken); done.accept(401, null, "", "Sessione scaduta: riprova."); });
+                            return;
+                        }
+                        if (status >= 200 && status < 300) {
+                            byte[] image = readBytes(connection.getInputStream(), 24 * 1024 * 1024);
+                            String header = connection.getHeaderField("X-Nexus-Image-Prompt");
+                            String refined = header == null ? "" : java.net.URLDecoder.decode(header, "UTF-8");
+                            rememberServer(candidate);
+                            host.runOnUi(() -> done.accept(200, image, refined, ""));
+                            return;
+                        }
+                        String text = readBody(connection, status, 4_096);
+                        try { lastError = new JSONObject(text).optString("error"); } catch (Exception ignored) { }
+                        if (status >= 400 && status < 500) break;
+                    } catch (Exception ignored) { }
+                    finally { release(connection); }
+                }
+                final int status = lastStatus;
+                final String error = lastError;
+                host.runOnUi(() -> done.accept(status, null, "", error));
+            });
+        } catch (RejectedExecutionException ignored) { }
+    }
+
+    private static byte[] readBytes(InputStream stream, int limit) throws Exception {
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream(2 * 1024 * 1024);
+        byte[] buffer = new byte[64 * 1024];
+        int read;
+        try (InputStream input = stream) {
+            while ((read = input.read(buffer)) != -1) {
+                if (output.size() + read > limit) throw new Exception("too large");
+                output.write(buffer, 0, read);
+            }
+        }
+        return output.toByteArray();
+    }
+
     /**
      * Richiesta al punto di ripristino del Desktop Bridge. A differenza di
      * request() non porta mai al varco offline né tocca la sessione: riporta
@@ -315,6 +375,7 @@ final class ConsoleSession {
     }
 
     void shutdown() {
+        images.shutdownNow();
         for (HttpURLConnection connection : activeConnections) connection.disconnect();
         activeConnections.clear();
         network.shutdownNow();

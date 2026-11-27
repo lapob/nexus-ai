@@ -237,6 +237,32 @@ test('il gateway limita i piani operativi senza bloccare la lettura dello stato'
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('Control crea e modifica immagini con lo scope console, senza quote ospite', async () => {
+  const { root, gateway } = fixture();
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 9, 9, 9, 9]);
+  const calls = [];
+  gateway.imageGenerationService = { available: true, editable: true, generate: async (request) => { calls.push(request); return { image: png, mimeType: 'image/png' }; } };
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, allowLan: false, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const consoleDevice = await pair(baseUrl, gateway.createPairingCode({ scope: 'console' }).code, 'console');
+    const headers = { Authorization: `Bearer ${consoleDevice.token}`, 'Content-Type': 'application/json' };
+    assert.equal((await fetch(`${baseUrl}/api/images/generate`, { method: 'POST', body: '{}' })).status, 401);
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/images/capabilities`, { headers })).json(), { available: true, editable: true });
+    // Oltre il limite ospite (4 per finestra): il proprietario non ha quote.
+    for (let index = 0; index < 6; index += 1) {
+      const response = await fetch(`${baseUrl}/api/images/generate`, { method: 'POST', headers, body: JSON.stringify({ prompt: `Faro ${index}`, size: '1024x1536' }) });
+      assert.equal(response.status, 200);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+    }
+    const edit = await fetch(`${baseUrl}/api/images/generate`, { method: 'POST', headers, body: JSON.stringify({ prompt: 'rendila notturna', mode: 'edit', base: 'Faro', image: png.toString('base64') }) });
+    assert.equal(edit.status, 200);
+    await edit.arrayBuffer();
+    assert.deepEqual([calls.length, calls[6].mode, calls[0].size], [7, 'edit', '1024x1536']);
+  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('il gateway privato espone il ciclo workflow con ticket, consenso e ricevuta', async () => {
   const { root, gateway } = fixture();
   const workflowId = '019fa53a-63c1-79b1-bf97-08fdf3bb5c9e';
@@ -897,7 +923,71 @@ test('la generazione immagini pubblica resta server-side, autenticata e fail-clo
     assert.equal(calls[2].prompt, 'Un gatto astronauta');
     assert.equal(fallback.headers.get('x-nexus-image-prompt'), null);
     await fallback.arrayBuffer();
+
+    // Modifica non supportata dal generatore: rifiutata prima di leggere o generare.
+    const post = (payload) => fetch(`${baseUrl}/api/guest/images/generate`, {
+      method: 'POST', headers: { Authorization: `Bearer ${guest.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    const notEditable = await post({ prompt: 'rendila notturna', mode: 'edit', base: 'Un gatto', image: image.toString('base64') });
+    assert.equal(notEditable.status, 503);
+    assert.equal((await notEditable.json()).code, 'IMAGE_EDIT_UNAVAILABLE');
+    assert.equal(calls.length, 3);
+
+    // Preriscaldamento: richiede la sessione, non genera nulla di visibile.
+    assert.equal((await fetch(`${baseUrl}/api/guest/images/warm`, { method: 'POST' })).status, 401);
+    const warmNone = await fetch(`${baseUrl}/api/guest/images/warm`, { method: 'POST', headers: { Authorization: `Bearer ${guest.token}` } });
+    assert.equal(warmNone.status, 202);
+    assert.deepEqual(await warmNone.json(), { warming: false });
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+
+  // Generatore che sa modificare: la sorgente arriva decodificata, la descrizione viene riscritta con l'originale.
+  const editRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-guest-image-edit-'));
+  const editCalls = []; let warms = 0;
+  const editing = new RemoteSessionGateway({
+    statePath: path.join(editRoot, 'remote-access.json'),
+    conversationStore: { list: () => [], save: (record) => record },
+    imageGenerationService: {
+      available: true, editable: true,
+      warm: () => { warms++; return true; },
+      generate: async (request) => { editCalls.push(request); return { image, mimeType: 'image/png' }; }
+    },
+    logger: { info() {}, warn() {} }
+  });
+  try {
+    const port = await freePort();
+    await editing.configure({ enabled: true, allowLan: false, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const guest = await bootstrapGuest(baseUrl, '019fa53a-63c1-79b1-bf97-08fdf3bb5d03');
+    const headers = { Authorization: `Bearer ${guest.token}`, 'Content-Type': 'application/json' };
+    const rewrites = [];
+    editing.onImagePrompt = async ({ prompt, base }) => { rewrites.push({ prompt, base }); return 'A cat astronaut at night, moonlit, highly detailed'; };
+    const edited = await fetch(`${baseUrl}/api/guest/images/generate`, { method: 'POST', headers, body: JSON.stringify({ prompt: 'rendila notturna', mode: 'edit', base: 'A cat astronaut', image: image.toString('base64'), strength: 0.5 }) });
+    assert.equal(edited.status, 200);
+    await edited.arrayBuffer();
+    assert.deepEqual(rewrites[0], { prompt: 'rendila notturna', base: 'A cat astronaut' });
+    assert.equal(editCalls[0].mode, 'edit');
+    assert.deepEqual(editCalls[0].source, image);
+    assert.equal(editCalls[0].strength, 0.5);
+    assert.equal(editCalls[0].prompt, 'A cat astronaut at night, moonlit, highly detailed');
+
+    // Ingrandimento: nessuna riscrittura, la descrizione è quella originale.
+    const upscaled = await fetch(`${baseUrl}/api/guest/images/generate`, { method: 'POST', headers, body: JSON.stringify({ mode: 'upscale', base: 'A cat astronaut', image: image.toString('base64') }) });
+    assert.equal(upscaled.status, 200);
+    await upscaled.arrayBuffer();
+    assert.equal(rewrites.length, 1);
+    assert.deepEqual([editCalls[1].mode, editCalls[1].prompt], ['upscale', 'A cat astronaut']);
+
+    const broken = await fetch(`${baseUrl}/api/guest/images/generate`, { method: 'POST', headers, body: JSON.stringify({ prompt: 'x', mode: 'edit', base: 'y', image: '<svg onload=1>' }) });
+    assert.equal(broken.status, 400);
+    assert.equal((await broken.json()).code, 'IMAGE_SOURCE_INVALID');
+    assert.equal(editCalls.length, 2);
+
+    // Preriscaldamento con limite per ospite.
+    const warm = () => fetch(`${baseUrl}/api/guest/images/warm`, { method: 'POST', headers: { Authorization: `Bearer ${guest.token}` } }).then((r) => r.json());
+    assert.deepEqual(await warm(), { warming: true });
+    await warm(); await warm();
+    assert.equal(warms, 2, 'massimo due per finestra');
+  } finally { await editing.stop(); fs.rmSync(editRoot, { recursive: true, force: true }); }
 
   const unavailableRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-guest-image-off-'));
   const unavailable = new RemoteSessionGateway({

@@ -140,15 +140,15 @@ test('ComfyUI elimina soltanto il proprio output locale dopo averlo letto', asyn
 });
 
 test('chunked image JSON is rejected before an oversized body is materialized', async () => {
-  const fixture = providerStream({ length: 24 * 1024 * 1024 });
+  const fixture = providerStream({ length: 48 * 1024 * 1024 });
   await assert.rejects(imageService(async () => fixture.response).generate({ prompt: 'Core' }), { code: 'IMAGE_RESPONSE_INVALID' });
-  assert.ok(fixture.produced() < 18 * 1024 * 1024);
+  assert.ok(fixture.produced() < 34 * 1024 * 1024);
   assert.equal(fixture.cancelled(), true);
 });
 
 test('declared oversized JSON and HTTP failure cancel unread bodies', async () => {
-  for (const options of [{ declaredLength: 32 * 1024 * 1024, status: 200 }, { status: 503 }]) {
-    const fixture = providerStream({ length: 32 * 1024 * 1024, ...options });
+  for (const options of [{ declaredLength: 64 * 1024 * 1024, status: 200 }, { status: 503 }]) {
+    const fixture = providerStream({ length: 64 * 1024 * 1024, ...options });
     await assert.rejects(imageService(async () => fixture.response).generate({ prompt: 'Core' }), {
       code: options.status === 503 ? 'IMAGE_PROVIDER_ERROR' : 'IMAGE_RESPONSE_INVALID'
     });
@@ -193,7 +193,7 @@ test('ComfyUI rejects an oversized binary stream and removes only its described 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-image-output-'));
   const output = path.join(root, 'nexus.png'); const unrelated = path.join(root, 'keep.png');
   fs.writeFileSync(output, png); fs.writeFileSync(unrelated, png);
-  const fixture = providerStream({ length: 24 * 1024 * 1024 });
+  const fixture = providerStream({ length: 48 * 1024 * 1024 });
   const service = imageService(async (url) => {
     if (url.endsWith('/prompt')) return Response.json({ prompt_id: 'job-1' });
     if (url.endsWith('/history/job-1')) return Response.json({ 'job-1': { outputs: { 9: { images: [{ filename: 'nexus.png', type: 'output' }] } } } });
@@ -202,7 +202,7 @@ test('ComfyUI rejects an oversized binary stream and removes only its described 
   try {
     await assert.rejects(service.generate({ prompt: 'Core' }), { code: 'IMAGE_RESPONSE_INVALID' });
     assert.equal(fixture.cancelled(), true);
-    assert.ok(fixture.produced() < 13 * 1024 * 1024);
+    assert.ok(fixture.produced() < 26 * 1024 * 1024);
     assert.equal(fs.existsSync(output), false);
     assert.equal(fs.existsSync(unrelated), true);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
@@ -228,4 +228,120 @@ test('Z-Image in fp8: il tipo dei pesi arriva al loader, valori sconosciuti torn
   const odd = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: '; rm' });
   assert.equal(odd[1].inputs.weight_dtype, 'default');
   assert.equal(new ImageGenerationService({ weightDtype: 'int3' }).weightDtype, 'default');
+});
+
+const zBase = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
+
+test('modifica e 2K: il workflow parte dall immagine caricata e ridisegna solo in parte', () => {
+  const zArgs = { prompt: 'notte', size: '1024x1024', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
+  const edit = buildComfyWorkflow({ ...zArgs, mode: 'edit', source: 'in.png', strength: 2 });
+  assert.equal(edit[11].inputs.image, 'in.png');
+  assert.equal(edit[12].inputs.megapixels, 1);
+  assert.equal(edit[7].class_type, 'VAEEncode');
+  assert.deepEqual(edit[7].inputs.pixels, ['12', 0]);
+  assert.equal(edit[8].inputs.denoise, 0.85, 'intensità limitata');
+  const upscale = buildComfyWorkflow({ ...zArgs, mode: 'upscale', source: 'in.png' });
+  assert.equal(upscale[12].inputs.megapixels, 4);
+  assert.equal(buildComfyWorkflow({ ...zArgs, mode: 'edit', source: 'in.png' })[8].inputs.denoise, 0.75, 'intensità predefinita');
+  assert.deepEqual([upscale[8].inputs.steps, upscale[8].inputs.denoise, upscale[8].inputs.scheduler], [5, 0.33, 'beta']);
+  assert.equal(buildComfyWorkflow({ ...zArgs, mode: 'edit' })[11], undefined, 'senza sorgente resta una creazione');
+});
+
+test('modifica: capability "edit" solo con Z-Image su ComfyUI, sorgente validata prima di contattare il provider', async () => {
+  let requests = 0;
+  const service = new ImageGenerationService({ ...zBase, fetchImpl: async () => { requests++; return Response.json({}); } });
+  assert.deepEqual(service.capabilityState(), { state: 'available', mode: 'edit' });
+  assert.equal(imageService(async () => Response.json({})).editable, false);
+  await assert.rejects(service.generate({ prompt: 'notte', mode: 'edit', source: Buffer.from('non immagine') }), { code: 'IMAGE_SOURCE_INVALID' });
+  await assert.rejects(service.generate({ prompt: 'notte', mode: 'rubare' }), { code: 'IMAGE_MODE_INVALID' });
+  await assert.rejects(imageService(async () => Response.json({})).generate({ prompt: 'notte', mode: 'edit', source: png }), { code: 'IMAGE_EDIT_UNAVAILABLE' });
+  assert.equal(requests, 0);
+});
+
+test('modifica: carica la sorgente, usa il nome restituito e la cancella dall input', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-image-edit-'));
+  const outputRoot = path.join(root, 'output'); const inputRoot = path.join(root, 'input');
+  fs.mkdirSync(outputRoot); fs.mkdirSync(inputRoot);
+  let workflow = null; let uploadedName = '';
+  const service = new ImageGenerationService({ ...zBase, outputRoot, sleep: async () => {}, fetchImpl: async (url, init) => {
+    if (url.endsWith('/upload/image')) {
+      const file = init.body.get('image');
+      uploadedName = file.name;
+      fs.writeFileSync(path.join(inputRoot, uploadedName), png);
+      return Response.json({ name: uploadedName, subfolder: '', type: 'input' });
+    }
+    if (url.endsWith('/prompt')) { workflow = JSON.parse(init.body).prompt; return Response.json({ prompt_id: 'job-2' }); }
+    if (url.endsWith('/history/job-2')) return Response.json({ 'job-2': { outputs: { 10: { images: [{ filename: 'out.png', type: 'output' }] } } } });
+    return new Response(png, { headers: { 'content-type': 'image/png' } });
+  } });
+  try {
+    const result = await service.generate({ prompt: 'notte', mode: 'edit', source: png, strength: 0.5 });
+    assert.equal(result.mimeType, 'image/png');
+    assert.match(uploadedName, /^nexusnxs-source-[\w-]+\.png$/);
+    assert.equal(workflow[11].inputs.image, uploadedName);
+    assert.equal(workflow[8].inputs.denoise, 0.5);
+    assert.equal(fs.existsSync(path.join(inputRoot, uploadedName)), false, 'sorgente rimossa');
+    assert.equal(service.active, 0);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('modifica: un nome di upload con percorso viene rifiutato', async () => {
+  const service = new ImageGenerationService({ ...zBase, sleep: async () => {}, fetchImpl: async () => Response.json({ name: '../escape.png' }) });
+  await assert.rejects(service.generate({ prompt: 'notte', mode: 'edit', source: png }), { code: 'IMAGE_PROVIDER_ERROR' });
+});
+
+test('preriscaldamento: un passo leggero, mai in parallelo né più di uno ogni 30 s', async () => {
+  let clock = 1_000_000; const workflows = [];
+  const service = new ImageGenerationService({ ...zBase, now: () => clock, sleep: async () => {}, fetchImpl: async (url, init) => {
+    if (url.endsWith('/prompt')) { workflows.push(JSON.parse(init.body).prompt); return Response.json({ prompt_id: 'warm' }); }
+    if (url.endsWith('/history/warm')) return Response.json({ warm: { outputs: { 10: { images: [{ filename: 'w.png', type: 'output' }] } } } });
+    return new Response(png, { headers: { 'content-type': 'image/png' } });
+  } });
+  assert.equal(service.warm(), true);
+  assert.equal(service.warm(), false, 'già in corso');
+  await service.warming;
+  assert.equal(workflows.length, 1);
+  assert.deepEqual([workflows[0][7].inputs.width, workflows[0][8].inputs.steps], [512, 1]);
+  assert.equal(service.warm(), false, 'limite di 30 s');
+  clock += 31_000;
+  service.active = 1;
+  assert.equal(service.warm(), false, 'mai durante una generazione');
+  service.active = 0;
+  assert.equal(service.warm(), true);
+  await service.warming;
+  assert.equal(imageService(async () => Response.json({})).warm(), false, 'solo ComfyUI');
+});
+
+test('preriscaldamento fallito non degrada la capability', async () => {
+  const service = new ImageGenerationService({ ...zBase, sleep: async () => {}, fetchImpl: async () => new Response('no', { status: 503 }) });
+  assert.equal(service.warm(), true);
+  await service.warming;
+  assert.deepEqual(service.capabilityState(), { state: 'available', mode: 'edit' });
+});
+
+test('arbitro GPU: libera la VRAM della chat prima di disegnare, poi restituisce quella di ComfyUI e ricarica la chat', async () => {
+  const events = [];
+  const service = new ImageGenerationService({ ...zBase, sleep: async () => {}, fetchImpl: async (url) => {
+    if (url.endsWith('/free')) { events.push('comfy-free'); return Response.json({}); }
+    if (url.endsWith('/prompt')) { events.push('render'); return Response.json({ prompt_id: 'g' }); }
+    if (url.endsWith('/history/g')) return Response.json({ g: { outputs: { 10: { images: [{ filename: 'g.png', type: 'output' }] } } } });
+    return new Response(png, { headers: { 'content-type': 'image/png' } });
+  } });
+  let restored;
+  const restoredOnce = new Promise((resolve) => { restored = resolve; });
+  service.releaseChatMemory = async () => { events.push('chat-release'); };
+  service.restoreChatMemory = () => { events.push('chat-restore'); restored(); };
+  await service.generate({ prompt: 'faro' });
+  await restoredOnce;
+  assert.deepEqual(events, ['chat-release', 'render', 'comfy-free', 'chat-restore']);
+});
+
+test('arbitro GPU: un rilascio bloccato o fallito non ferma la generazione', async () => {
+  const service = new ImageGenerationService({ ...zBase, sleep: async () => {}, fetchImpl: async (url) => {
+    if (url.endsWith('/prompt')) return Response.json({ prompt_id: 'h' });
+    if (url.endsWith('/history/h')) return Response.json({ h: { outputs: { 10: { images: [{ filename: 'h.png', type: 'output' }] } } } });
+    return new Response(png, { headers: { 'content-type': 'image/png' } });
+  } });
+  service.releaseChatMemory = async () => { throw new Error('ollama spento'); };
+  assert.equal((await service.generate({ prompt: 'faro' })).mimeType, 'image/png');
 });

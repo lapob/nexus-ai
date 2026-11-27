@@ -12,7 +12,9 @@ export interface AttachmentMeta { name: string; mime: string; size: number }
 /** Ricordo salvato, aggiornato o dimenticato durante il turno (avviso con Vedi / Annulla). */
 export interface MemoryNotice { action: 'remember' | 'update' | 'forget'; id?: number | null; content?: string; count: number; undone?: boolean }
 /** Immagine generata: il file resta in IndexedDB su questo dispositivo, qui solo riferimento e prompt. */
-export interface ImageNotice { id: string; prompt: string; refined?: string; size: string; status: 'generating' | 'done' | 'error'; startedAt: number; seconds?: number }
+export interface ImageNotice { id: string; prompt: string; refined?: string; size: string; status: 'generating' | 'done' | 'error'; startedAt: number; seconds?: number;
+  /** Modifica o ingrandimento di un'immagine precedente (id della sorgente). */
+  kind?: 'edit' | 'upscale'; source?: string; base?: string }
 export interface Message { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Source[]; steps?: string[]; plan?: PlanStep[]; memory?: MemoryNotice; error?: boolean; interrupted?: boolean; attachments?: AttachmentMeta[]; voice?: boolean; rating?: 'up' | 'down'; requestId?: string; image?: ImageNotice }
 export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number; messages: Message[] }
 /** File di un progetto: solo testo estratto, conservato su questo dispositivo. */

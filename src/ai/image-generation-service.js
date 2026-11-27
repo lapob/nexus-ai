@@ -8,7 +8,10 @@ const { setTimeout: sleepWithSignal } = require('node:timers/promises');
 const { boundedResponseBytes, boundedResponseText } = require('../security/bounded-response');
 
 const ALLOWED_SIZES = new Set(['512x512', '768x768', '1024x1024', '1024x1536', '1536x1024']);
-const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+// Un PNG 2048² fotografico arriva a ~10 MB: margine per gli ingrandimenti.
+const MAX_IMAGE_BYTES = 24 * 1024 * 1024;
+/** Immagine di partenza per modifica e ingrandimento. */
+const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
 const MAX_IMAGE_JSON_BYTES = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 64 * 1024;
 const MAX_METADATA_BYTES = 2 * 1024 * 1024;
 const IMAGE_PROTOCOLS = new Set(['openai', 'comfyui']);
@@ -45,11 +48,17 @@ const COMPONENT_NAME = /^[\w.-]{1,160}\.safetensors$/;
 
 const WEIGHT_DTYPES = new Set(['default', 'fp8_e4m3fn', 'fp8_e5m2']);
 
-function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', seed = Math.floor(Math.random() * 2_147_483_647) }) {
+const IMAGE_MODES = new Set(['generate', 'edit', 'upscale']);
+
+/** Forza della modifica: 0.35 conserva la composizione, 0.85 la reinventa. */
+// 0,75: cambia luce, stagione o stile mantenendo la composizione (misurato su Z-Image-Turbo).
+const clampStrength = (value) => Math.min(0.85, Math.max(0.35, Number(value) || 0.75));
+
+function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', mode = 'generate', source = '', strength = 0.75, steps = null, seed = Math.floor(Math.random() * 2_147_483_647) }) {
   const [width, height] = size.split('x').map(Number);
   if (family === 'z-image') {
     // Z-Image-Turbo (template ufficiale ComfyUI): DiT distillato, encoder Qwen3-4B, VAE Flux, 8 passi senza CFG.
-    return {
+    const workflow = {
       1: { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: WEIGHT_DTYPES.has(weightDtype) ? weightDtype : 'default' } },
       2: { class_type: 'CLIPLoader', inputs: { clip_name: textEncoder, type: 'lumina2', device: 'default' } },
       3: { class_type: 'VAELoader', inputs: { vae_name: vae } },
@@ -57,10 +66,21 @@ function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder 
       5: { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['2', 0] } },
       6: { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['5', 0] } },
       7: { class_type: 'EmptySD3LatentImage', inputs: { width, height, batch_size: 1 } },
-      8: { class_type: 'KSampler', inputs: { seed, steps: 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: 1, model: ['4', 0], positive: ['5', 0], negative: ['6', 0], latent_image: ['7', 0] } },
+      8: { class_type: 'KSampler', inputs: { seed, steps: steps || 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: 1, model: ['4', 0], positive: ['5', 0], negative: ['6', 0], latent_image: ['7', 0] } },
       9: { class_type: 'VAEDecode', inputs: { samples: ['8', 0], vae: ['3', 0] } },
       10: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['9', 0] } }
     };
+    if ((mode === 'edit' || mode === 'upscale') && source) {
+      // Immagine di partenza caricata nell'input di ComfyUI: ridimensionata (≈1 MP per la modifica, ≈4 MP
+      // per l'ingrandimento), codificata nel latente e ridisegnata solo in parte.
+      workflow[11] = { class_type: 'LoadImage', inputs: { image: source } };
+      workflow[12] = { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['11', 0], upscale_method: 'lanczos', megapixels: mode === 'upscale' ? 4 : 1, resolution_steps: 1 } };
+      workflow[7] = { class_type: 'VAEEncode', inputs: { pixels: ['12', 0], vae: ['3', 0] } };
+      Object.assign(workflow[8].inputs, mode === 'upscale'
+        ? { steps: 5, sampler_name: 'dpmpp_2m_sde', scheduler: 'beta', denoise: 0.33 }
+        : { denoise: clampStrength(strength) });
+    }
+    return workflow;
   }
   return {
     3: { class_type: 'KSampler', inputs: { seed, steps: 4, cfg: 1, sampler_name: 'euler_ancestral', scheduler: 'sgm_uniform', denoise: 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
@@ -103,6 +123,58 @@ class ImageGenerationService {
     this.now = now;
     this.sleep = sleep || ((milliseconds, signal) => sleepWithSignal(milliseconds, undefined, { signal }));
     this.lastFailureAt = 0;
+    this.active = 0;
+    this.lastWarmAt = 0;
+    this.warming = null;
+    // Arbitro GPU (facoltativo): libera la VRAM del modello linguistico prima di disegnare e
+    // restituisce quella di ComfyUI subito dopo, così chat e immagini girano entrambe a piena velocità.
+    this.releaseChatMemory = null;
+    this.restoreChatMemory = null;
+  }
+
+  async prepareGpu(signal) {
+    if (typeof this.releaseChatMemory !== 'function' || this.protocol !== 'comfyui') return;
+    const timer = new AbortController();
+    const timeout = setTimeout(() => timer.abort(), 8_000);
+    timeout.unref?.();
+    try {
+      await Promise.race([
+        Promise.resolve(this.releaseChatMemory({ signal })).catch(() => null),
+        new Promise((resolve) => timer.signal.addEventListener('abort', resolve, { once: true }))
+      ]);
+    } finally { clearTimeout(timeout); }
+  }
+
+  /** Sposta i pesi di ComfyUI in RAM (restano in cache: la prossima immagine li ricarica in pochi secondi). */
+  releaseGpu() {
+    if (typeof this.releaseChatMemory !== 'function' || this.protocol !== 'comfyui' || this.active > 0 || this.warming) return;
+    void Promise.resolve().then(() => this.fetchImpl(endpointUrl(this.endpoint, 'free'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true }), signal: AbortSignal.timeout(5_000)
+    })).then((response) => response?.body?.cancel?.()).catch(() => null)
+      // Il modello linguistico torna in VRAM mentre l'utente guarda l'immagine: la chat resta pronta.
+      .then(() => { if (this.active === 0 && !this.warming) return this.restoreChatMemory?.(); })
+      .catch(() => null);
+  }
+
+  /** Modifica e ingrandimento richiedono il workflow Z-Image su ComfyUI locale. */
+  get editable() {
+    return this.available && this.protocol === 'comfyui' && this.family === 'z-image';
+  }
+
+  /**
+   * Preriscaldamento: un passo a 512² carica pesi ed encoder in VRAM mentre l'utente scrive.
+   * Mai durante una generazione, al massimo uno ogni 30 s; gli errori non contano come guasti.
+   */
+  warm() {
+    if (!this.available || this.protocol !== 'comfyui' || this.active > 0 || this.warming || this.now() - this.lastWarmAt < 30_000) return false;
+    this.lastWarmAt = this.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    timer.unref?.();
+    this.warming = this.generateWithComfyUi({ prompt: 'warm-up', size: '512x512', steps: 1, signal: controller.signal })
+      .catch(() => null)
+      .finally(() => { clearTimeout(timer); this.warming = null; this.releaseGpu(); });
+    return true;
   }
 
   static fromEnvironment(env = process.env) {
@@ -136,14 +208,23 @@ class ImageGenerationService {
     if (this.lastFailureAt && this.now() - this.lastFailureAt < this.retryWindowMs) {
       return { state: 'degraded', mode: 'retrying' };
     }
-    return { state: 'available', mode: 'server-side' };
+    // "edit": oltre a creare, sa modificare e ingrandire un'immagine esistente.
+    return { state: 'available', mode: this.editable ? 'edit' : 'server-side' };
   }
 
-  async generate({ prompt, size = '1024x1024', signal } = {}) {
+  async generate({ prompt, size = '1024x1024', signal, mode = 'generate', source = null, strength = 0.75 } = {}) {
     if (!this.available) throw Object.assign(new Error('Generazione immagini non configurata.'), { code: 'IMAGE_BACKEND_UNAVAILABLE' });
-    const normalizedPrompt = String(prompt || '').trim();
+    const normalizedPrompt = String(prompt || '').trim() || (mode === 'upscale' ? 'high resolution, sharp details, clean textures' : '');
     if (!normalizedPrompt || normalizedPrompt.length > 2_000) throw Object.assign(new Error('Prompt immagine non valido.'), { code: 'IMAGE_PROMPT_INVALID' });
     if (!ALLOWED_SIZES.has(size)) throw Object.assign(new Error('Formato immagine non supportato.'), { code: 'IMAGE_SIZE_INVALID' });
+    if (!IMAGE_MODES.has(mode)) throw Object.assign(new Error('Operazione immagine non supportata.'), { code: 'IMAGE_MODE_INVALID' });
+    if (mode !== 'generate') {
+      if (!this.editable) throw Object.assign(new Error('Modifica immagini non disponibile.'), { code: 'IMAGE_EDIT_UNAVAILABLE' });
+      if (!Buffer.isBuffer(source) || !source.length || source.length > MAX_SOURCE_BYTES || !detectImageMime(source)) {
+        throw Object.assign(new Error('Immagine di partenza non valida.'), { code: 'IMAGE_SOURCE_INVALID' });
+      }
+    }
+    this.active += 1;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
     timeout.unref?.();
@@ -152,8 +233,10 @@ class ImageGenerationService {
     if (signal?.aborted) abort();
     try {
       controller.signal.throwIfAborted();
+      if (this.protocol === 'comfyui') await this.prepareGpu(controller.signal);
+      controller.signal.throwIfAborted();
       const result = this.protocol === 'comfyui'
-        ? await this.generateWithComfyUi({ prompt: normalizedPrompt, size, signal: controller.signal })
+        ? await this.generateWithComfyUi({ prompt: normalizedPrompt, size, signal: controller.signal, mode, source, strength })
         : await this.generateWithOpenAi({ prompt: normalizedPrompt, size, signal: controller.signal });
       controller.signal.throwIfAborted();
       this.lastFailureAt = 0;
@@ -164,9 +247,34 @@ class ImageGenerationService {
       if (controller.signal.aborted || error?.name === 'AbortError') throw Object.assign(new Error('Generazione immagine scaduta.'), { code: 'IMAGE_TIMEOUT' });
       throw error;
     } finally {
+      this.active -= 1;
       clearTimeout(timeout);
       signal?.removeEventListener?.('abort', abort);
+      this.releaseGpu();
     }
+  }
+
+  /** Carica l'immagine di partenza nell'input di ComfyUI con un nome casuale; restituisce il nome assegnato. */
+  async uploadSource(source, signal) {
+    const mime = detectImageMime(source);
+    const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[mime];
+    const form = new FormData();
+    form.append('image', new Blob([source], { type: mime }), `nexusnxs-source-${Date.now()}-${Math.random().toString(16).slice(2)}.${extension}`);
+    form.append('type', 'input');
+    form.append('overwrite', 'true');
+    const response = await this.fetchImpl(endpointUrl(this.endpoint, 'upload/image'), { method: 'POST', body: form, signal });
+    const payload = await this.providerJson(response, MAX_METADATA_BYTES, signal);
+    const name = String(payload?.name || '');
+    if (!name || path.basename(name) !== name || payload?.subfolder) throw Object.assign(new Error('ComfyUI non ha accettato l’immagine di partenza.'), { code: 'IMAGE_PROVIDER_ERROR' });
+    return name;
+  }
+
+  cleanupComfyInput(name) {
+    if (!this.outputRoot || !name || path.basename(name) !== name) return;
+    const inputRoot = path.join(path.dirname(this.outputRoot), 'input');
+    const target = path.resolve(inputRoot, name);
+    if (!target.startsWith(`${inputRoot}${path.sep}`)) return;
+    try { fs.rmSync(target, { force: true }); } catch {}
   }
 
   async providerJson(response, limit, signal) {
@@ -198,12 +306,21 @@ class ImageGenerationService {
     return this.validateImage(Buffer.from(encoded, 'base64'));
   }
 
-  async generateWithComfyUi({ prompt, size, signal }) {
+  async generateWithComfyUi({ prompt, size, signal, mode = 'generate', source = null, strength = 0.75, steps = null }) {
+    const uploaded = mode !== 'generate' && source ? await this.uploadSource(source, signal) : '';
+    try {
+      return await this.runComfyWorkflow({ prompt, size, signal, mode, source: uploaded, strength, steps });
+    } finally {
+      if (uploaded) this.cleanupComfyInput(uploaded);
+    }
+  }
+
+  async runComfyWorkflow({ prompt, size, signal, mode, source, strength, steps }) {
     const clientId = `nexusnxs-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const queued = await this.fetchImpl(endpointUrl(this.endpoint, 'prompt'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: clientId, prompt: buildComfyWorkflow({ prompt, size, model: this.model, family: this.family, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype }) }),
+      body: JSON.stringify({ client_id: clientId, prompt: buildComfyWorkflow({ prompt, size, model: this.model, family: this.family, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, strength, steps }) }),
       signal
     });
     const queuedPayload = await this.providerJson(queued, MAX_METADATA_BYTES, signal);
@@ -269,4 +386,4 @@ class ImageGenerationService {
 
 // #endregion
 
-module.exports = { ALLOWED_SIZES, IMAGE_PROTOCOLS, ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, endpointIsLoopback, endpointUrl };
+module.exports = { ALLOWED_SIZES, IMAGE_MODES, IMAGE_PROTOCOLS, MAX_SOURCE_BYTES, ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, endpointIsLoopback, endpointUrl };

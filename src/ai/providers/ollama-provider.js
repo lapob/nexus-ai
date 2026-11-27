@@ -240,6 +240,22 @@ class OllamaProvider {
     if (data?.done !== true) throw new AIError(AI_ERROR_CODES.PROVIDER_INVALID_RESPONSE, 'Preparazione rapida del modello non riuscita.', { provider: this.name, retryable: true });
     return { status: 'ready', model, loadDurationNs: data.load_duration };
   }
+  /**
+   * Libera la VRAM scaricando i modelli residenti (keep_alive 0): serve al generatore di immagini.
+   * Ollama li ricarica da solo alla richiesta successiva, di norma dalla cache RAM del sistema.
+   */
+  async releaseMemory({ signal, timeoutMs = 8000 } = {}) {
+    const active = await this.request('/api/ps', { signal, timeoutMs: Math.min(timeoutMs, 3000) });
+    const loaded = (await active.json())?.models;
+    const names = Array.isArray(loaded)
+      ? [...new Set(loaded.map((entry) => String(entry?.model || entry?.name || '')))].filter((name) => /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u.test(name)).slice(0, 8)
+      : [];
+    for (const model of names) {
+      const response = await this.request('/api/generate', { method: 'POST', body: { model, keep_alive: 0 }, signal, timeoutMs });
+      await response.arrayBuffer().catch(() => null);
+    }
+    return { released: names };
+  }
   async resolveRequestModel(requested, { mode = 'quick', reuseLoadedModel = false, reusableModels = [], signal } = {}) {
     const model = this.requireModel(requested);
     // Il modello principale non viene mai declassato solo perché il rapido è

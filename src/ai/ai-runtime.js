@@ -55,6 +55,14 @@ class AIRuntime {
   createModel(specification) { return this.requireProvider().createModel(specification); }
   pullModel(model, options) { return this.requireProvider().pullModel(model, options); }
   preloadModel(model, options) { return this.requireProvider().preloadModel(model, options); }
+  /** Richieste chat in corso: finché ce ne sono, la VRAM del modello linguistico non va liberata. */
+  get busy() { return this.requests.size > 0; }
+  /** Facoltativo per i provider: libera la VRAM dei modelli residenti (mai durante una risposta). */
+  async releaseMemory(options = {}) {
+    const provider = this.requireProvider();
+    if (this.busy || typeof provider.releaseMemory !== 'function') return { released: [] };
+    return provider.releaseMemory(options);
+  }
   getCapabilities() { return this.requireProvider().getCapabilities(); }
 
   // #endregion

@@ -5,7 +5,7 @@
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
 import { MESSAGE, SHEET, SPRING, VEIL, loadMotionFeatures } from './motion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { Capabilities, PlanStep, Preferences } from './api';
+import type { Capabilities, ImageOperation, PlanStep, Preferences } from './api';
 import { highlight, lexicalSearch, semanticSearch, type SearchDoc, type SearchHit } from './search';
 import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
 import { desktopBridge, platform } from './platform';
@@ -27,14 +27,16 @@ const WindowControls = lazy(loadChunk(() => import('./WindowControls').then((mod
 import { confirmDialog, currentConfirm, subscribeConfirm } from './confirm';
 import { useSwipeGestures } from './gestures';
 import { mergeStep } from './steps';
-import { parseImageRequest, saveImage, type ImageRequest, type ImageSize } from './imagine';
-import { GeneratedImage } from './GeneratedImage';
+import { imageBlob, parseImageEdit, parseImageRequest, saveImage, type ImageEdit, type ImageRequest, type ImageSize } from './imagine';
+// Le immagini compaiono solo dopo una richiesta: il componente resta fuori dal modulo d'ingresso.
+const loadGeneratedImage = loadChunk(() => import('./GeneratedImage').then((module) => ({ default: module.GeneratedImage })));
+const GeneratedImage = lazy(loadGeneratedImage);
 import { activeConversation, appendMessage, assignProject, createProject, clearAll, deleteConversation, forkConversation, getState, groupConversations, newConversation, openProject, projectContext, projectFor, renameConversation, setState, togglePin, uid, updateConversation, useStore, type Conversation, type Message } from './store';
 import { ProjectNav, ProjectSheet } from './Projects';
 // Fuori dal primo caricamento: il pannello documenti si apre su richiesta, la scheda di aggiornamento esiste solo sul desktop.
 const Panel = lazy(loadChunk(() => import('./Panel').then((module) => ({ default: module.Panel }))));
 const UpdateCard = lazy(loadChunk(() => import('./UpdateCard').then((module) => ({ default: module.UpdateCard }))));
-import { closePanel, openPanel, usePanel } from './panelStore';
+import { closePanel, openPanel, siteVersions, syncSite, usePanel } from './panelStore';
 
 // Centro di controllo solo desktop (protocollo nexus://, script-src 'self'): caricato alla prima apertura, fuori dal bundle iniziale.
 const ControlCenter = lazy(loadChunk(() => import('./ControlCenter').then((module) => ({ default: module.ControlCenter }))));
@@ -142,6 +144,12 @@ export function App() {
   const phase = useStore((state) => state.phase);
   const preferences = useStore((state) => state.preferences);
   const conversation = useMemo(() => conversations.find((item) => item.id === activeId) ?? null, [conversations, activeId]);
+  // Siti costruiti in chat: il pannello si apre da solo mentre nasce una pagina e segue ogni nuova versione,
+  // anche quando la modifica è chiesta a voce ("rendi il titolo più grande").
+  useEffect(() => {
+    if (conversation) syncSite(conversation.id, siteVersions(conversation.messages), generating);
+    else syncSite('', [], false);
+  }, [conversation, generating]);
   const status = useServiceStatus();
   const offline = status === 'offline';
   const offlineRef = useRef(offline);
@@ -285,28 +293,36 @@ export function App() {
   });
 
   /** Crea un'immagine sul server e la mostra nel thread; il file resta solo su questo dispositivo. */
-  const createImage = useCallback(async (text: string, request: ImageRequest) => {
+  const createImage = useCallback(async (text: string, request: ImageRequest, edit?: { kind: ImageEdit['kind']; source: string; base: string }) => {
     if (getState().generating || !platform.generateImage) return;
+    void loadGeneratedImage().catch(() => {});
     stopSpeaking();
     const conversationId = activeConversation()?.id ?? newConversation();
     appendMessage(conversationId, { id: uid(), role: 'user', content: text, createdAt: Date.now() });
     const startedAt = Date.now();
     const assistant: Message = { id: uid(), role: 'assistant', createdAt: startedAt,
       // Il testo entra nella cronologia del modello: così può parlare dell'immagine nei turni successivi.
-      content: `Ho creato un'immagine: ${request.prompt}`,
-      image: { id: uid(), prompt: request.prompt, size: request.size, status: 'generating', startedAt } };
+      content: edit?.kind === 'upscale' ? `Ho ingrandito l'immagine in 2K: ${edit.base}`
+        : edit ? `Ho modificato l'immagine (${request.prompt}): ${edit.base}` : `Ho creato un'immagine: ${request.prompt}`,
+      image: { id: uid(), prompt: request.prompt, size: request.size, status: 'generating', startedAt, ...(edit ? { kind: edit.kind, source: edit.source, base: edit.base } : {}) } };
     appendMessage(conversationId, assistant);
     setDraft('');
     stickToBottom.current = true;
     const abort = new AbortController();
     controller.current = abort;
     pendingId.current = '';
-    setState((state) => ({ ...state, generating: true, phase: 'Creo l’immagine…' }), { durable: false });
+    setState((state) => ({ ...state, generating: true, phase: edit?.kind === 'upscale' ? 'Ingrandisco l’immagine…' : edit ? 'Modifico l’immagine…' : 'Creo l’immagine…' }), { durable: false });
     const patch = (update: (message: Message) => Message) => updateConversation(conversationId, (item) => ({
       ...item, messages: item.messages.map((message) => message.id === assistant.id ? update(message) : message)
     }));
     try {
-      const result = await platform.generateImage(request.prompt, request.size, abort.signal);
+      let operation: ImageOperation | undefined;
+      if (edit) {
+        const image = await imageBlob(edit.source);
+        if (!image) throw new Error('L’immagine di partenza non è più disponibile su questo dispositivo.');
+        operation = { mode: edit.kind, image, base: edit.base };
+      }
+      const result = await platform.generateImage(request.prompt, request.size, abort.signal, operation);
       await saveImage(assistant.image!.id, result.blob);
       const seconds = (Date.now() - startedAt) / 1000;
       patch((message) => ({ ...message, image: { ...message.image!, status: 'done', seconds, ...(result.prompt !== request.prompt ? { refined: result.prompt } : {}) } }));
@@ -328,6 +344,19 @@ export function App() {
     if (!text || getState().generating) return null;
     // Offline nessun invio: il testo resta nel composer e si invia quando il PC torna raggiungibile.
     if (offlineRef.current) { notify('Server non raggiungibile: il messaggio resta qui e lo invio appena torna disponibile.'); return null; }
+    // Modifica dell'immagine appena creata ("rendila notturna", "ingrandiscila in 2K", /modifica, /2k).
+    const lastMessage = activeConversation()?.messages.at(-1);
+    const lastImage = lastMessage?.role === 'assistant' && lastMessage.image?.status === 'done' ? lastMessage.image : null;
+    const edit = attachments.length || !lastImage ? null : parseImageEdit(text);
+    if (edit && lastImage && platform.generateImage && caps.imageEdit) {
+      const base = lastImage.refined || lastImage.base || lastImage.prompt;
+      void createImage(text, { prompt: edit.kind === 'upscale' ? base : edit.instruction, size: lastImage.size as ImageSize }, { kind: edit.kind, source: lastImage.id, base });
+      return null;
+    }
+    if (/^\/(?:modifica|edit|2k|upscale|ingrandisci)\b/i.test(text)) {
+      notify(lastImage ? 'La modifica delle immagini non è disponibile in questo momento.' : 'Crea prima un’immagine: poi puoi modificarla a parole o ingrandirla in 2K.');
+      return null;
+    }
     // Richiesta di immagine ("genera un'immagine di…", "disegnami…", /immagine): la crea il generatore del server.
     const imageRequest = attachments.length ? null : parseImageRequest(text);
     if (imageRequest && platform.generateImage && caps.images) { void createImage(text, imageRequest); return null; }
@@ -391,7 +420,7 @@ export function App() {
     // Conversazione vocale: se hai parlato, l'entità risponde a voce.
     if (voice && autoSpeak && finalText && caps.voiceOutput) void speak(assistant.id, finalText);
     return finalText ? { id: assistant.id, text: finalText } : null;
-  }, [caps.images, caps.voiceOutput, createImage, notify, pending, speak, stopSpeaking]);
+  }, [caps.imageEdit, caps.images, caps.voiceOutput, createImage, notify, pending, speak, stopSpeaking]);
 
   // Riferimenti sempre aggiornati: il ciclo live dura molti turni e non deve usare chiusure vecchie.
   const sendRef = useRef(send); sendRef.current = send;
@@ -526,6 +555,20 @@ export function App() {
     window.requestAnimationFrame(() => { const input = inputRef.current; if (input) { input.focus(); input.setSelectionRange(text.length, text.length); } });
   }, []);
   const applySlash = useCallback((command: SlashCommand) => { prefill(command.template); setSlashIndex(0); }, [prefill]);
+
+  // Mentre si scrive una richiesta di immagine il server carica già il generatore: al momento
+  // dell'invio resta solo il disegno. Al massimo un preriscaldamento al minuto, nessun testo inviato.
+  const lastWarm = useRef(0);
+  useEffect(() => {
+    if (!caps.images || !platform.warmImages || Date.now() - lastWarm.current < 60_000) return;
+    const text = draft.trim();
+    if (text.length < 6) return;
+    const last = activeConversation()?.messages.at(-1);
+    const wantsImage = parseImageRequest(text) || (last?.image?.status === 'done' && parseImageEdit(text));
+    if (!wantsImage) return;
+    const timer = window.setTimeout(() => { lastWarm.current = Date.now(); platform.warmImages?.(); }, 600);
+    return () => window.clearTimeout(timer);
+  }, [caps.images, draft]);
   const branch = useCallback((messageId: string) => {
     const current = activeConversation();
     if (!current || getState().generating) return;
@@ -749,9 +792,22 @@ export function App() {
                       ) : (
                         message.image ? (
                           <div className="answer">
+                            <Suspense fallback={<div className="gen-canvas" role="img" aria-label="Immagine in caricamento" />}>
                             <GeneratedImage notice={message.image}
-                              onVariant={generating ? undefined : () => void createImage(`Variante: ${message.image!.prompt}`, { prompt: message.image!.prompt, size: message.image!.size as ImageSize })}
-                              onRetry={generating ? undefined : () => void createImage(message.image!.prompt, { prompt: message.image!.prompt, size: message.image!.size as ImageSize })} />
+                              onVariant={generating ? undefined : () => {
+                                // Una variante ridisegna da zero la descrizione completa (anche dopo una modifica).
+                                const description = message.image!.refined || message.image!.base || message.image!.prompt;
+                                void createImage(`Variante: ${description}`, { prompt: description, size: message.image!.size as ImageSize });
+                              }}
+                              onRetry={generating ? undefined : () => {
+                                const image = message.image!;
+                                void createImage(image.prompt, { prompt: image.prompt, size: image.size as ImageSize },
+                                  image.kind && image.source && image.base ? { kind: image.kind, source: image.source, base: image.base } : undefined);
+                              }}
+                              // Modifica e 2K agiscono sull'ultima immagine: i pulsanti compaiono solo lì.
+                              onEdit={generating || !caps.imageEdit || message.id !== conversation!.messages.at(-1)?.id ? undefined : () => prefill('Rendila ')}
+                              onUpscale={generating || !caps.imageEdit || message.image.kind === 'upscale' || message.id !== conversation!.messages.at(-1)?.id ? undefined : () => void send('Ingrandiscila in 2K')} />
+                            </Suspense>
                           </div>
                         ) : <div className="answer">
                           {message.plan?.length ? <PlanCard plan={message.plan} live={generating && message.id === conversation!.messages.at(-1)?.id} /> : null}

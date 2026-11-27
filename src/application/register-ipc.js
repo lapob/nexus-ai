@@ -35,7 +35,7 @@ const { mergeSettings, validateSettings } = require('../core/config');
 const { publicErrorMessage } = require('../core/errors');
 const { normalizeAIError, AI_ERROR_CODES } = require('../ai/ai-errors');
 const { assertRuntimeAdmission } = require('../ai/managed-ollama-runtime');
-const { IMAGE_PROMPT_SYSTEM, cleanImagePrompt } = require('../ai/image-prompt');
+const { cleanImagePrompt, imagePromptMessages } = require('../ai/image-prompt');
 const { SpeechArbiter } = require('../voice/speech-arbiter');
 const { createInAppDialog } = require('../infrastructure/electron/in-app-dialog');
 const { createChunkRelay, synthesizeWithRelay } = require('../voice/speech-stream');
@@ -2430,7 +2430,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   );
   remoteGateway.onMessage = remoteChat;
   // Prompt immagine migliorato dal modello rapido già residente: niente ragionamento, risposta breve.
-  remoteGateway.onImagePrompt = async ({ prompt, signal }) => {
+  remoteGateway.onImagePrompt = async ({ prompt, base = '', signal }) => {
     const settings = await adaptiveSettings();
     const model = settings.fastModel || settings.chatModel;
     if (!model) return prompt;
@@ -2438,9 +2438,9 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     const result = await aiRuntime.chat({
       requestId: `image-prompt-${randomUUID()}`, model, mode: 'quick', think: false, temperature: 0.5, maxTokens: 220,
       numCtx: Math.min(2048, runtimeTuning.contextTokens), keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'),
-      messages: [{ role: 'system', content: IMAGE_PROMPT_SYSTEM }, { role: 'user', content: formatUntrustedData('IMAGE_REQUEST', prompt, 2_000) }]
+      messages: imagePromptMessages(prompt, base, (label, text) => formatUntrustedData(label, text, 2_000))
     });
-    return cleanImagePrompt(result.message.content, prompt);
+    return cleanImagePrompt(result.message.content, base ? `${base}. ${prompt}` : prompt);
   };
   remoteGateway.onActionPlan = remoteActionPlan;
   remoteGateway.onActionExecute = remoteActionExecute;

@@ -4,18 +4,91 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export interface PanelDocument { id: string; language: string; text: string; title: string }
+/** Versione di un sito costruito in chat: una per risposta che contiene la pagina. */
+export interface SiteVersion { id: string; html: string; complete: boolean }
+export interface PanelDocument { id: string; language: string; text: string; title: string;
+  /** Sito live: tutte le versioni della conversazione, quella mostrata e se la risposta è ancora in scrittura. */
+  site?: { conversationId: string; versions: SiteVersion[]; index: number; streaming: boolean } }
 export type PreviewKind = 'markdown' | 'svg' | 'csv' | 'html' | null;
 
 let current: PanelDocument | null = null;
 const listeners = new Set<() => void>();
 const emit = () => { for (const listener of listeners) listener(); };
+// Risposta il cui sito l'utente ha chiuso: non si riapre finché non arriva una versione nuova.
+let dismissedSite = '';
 
 export function openPanel(document: Omit<PanelDocument, 'id' | 'title'> & { title?: string }) {
   current = { id: crypto.randomUUID(), title: document.title || titleFor(document.language, document.text), language: document.language, text: document.text };
   emit();
 }
-export function closePanel() { if (current) { current = null; emit(); } }
+export function closePanel() {
+  if (!current) return;
+  if (current.site) dismissedSite = current.site.versions.at(-1)?.id ?? '';
+  current = null; emit();
+}
+
+/** Ultima pagina HTML completa (anche ancora in scrittura) di una risposta in Markdown. */
+export function extractSite(markdown: string): { html: string; complete: boolean } | null {
+  if (!markdown.includes('```htm')) return null;
+  let found: { html: string; complete: boolean } | null = null;
+  const fence = /```html?[^\n]*\n([\s\S]*?)(```|$)/gi;
+  for (let match = fence.exec(markdown); match; match = fence.exec(markdown)) {
+    if (/<(?:!doctype\s+html|html)[\s>]/i.test(match[1])) found = { html: match[1], complete: match[2] === '```' };
+    if (!match[0].length) break;
+  }
+  return found;
+}
+
+/** Versioni del sito nelle risposte di una conversazione, dalla più vecchia. */
+export function siteVersions(messages: Array<{ id: string; role: string; content: string }>): SiteVersion[] {
+  const versions: SiteVersion[] = [];
+  for (const message of messages) {
+    if (message.role !== 'assistant') continue;
+    const site = extractSite(message.content);
+    if (site) versions.push({ id: message.id, ...site });
+  }
+  return versions.slice(-20);
+}
+
+/**
+ * Sincronizza il pannello con il sito della conversazione: si apre da solo quando nasce una versione nuova,
+ * segue la scrittura e passa all'ultima versione; se l'utente sta guardando una versione precedente la rispetta.
+ */
+export function syncSite(conversationId: string, versions: SiteVersion[], streaming: boolean) {
+  const latest = versions.at(-1);
+  const showing = current?.site?.conversationId === conversationId ? current.site : null;
+  if (!latest) { if (current?.site) { current = null; emit(); } return; }
+  if (!showing) {
+    // Si apre da solo soltanto mentre nasce una versione nuova; sfogliando le conversazioni il sito di un'altra si chiude.
+    if (current?.site) { current = null; emit(); }
+    if (!streaming || latest.id === dismissedSite || current) return;
+  }
+  const grew = !showing || showing.versions.length !== versions.length;
+  const index = grew || showing.index >= versions.length ? versions.length - 1 : showing.index;
+  const version = versions[index];
+  const previous = showing?.versions[index];
+  // Nessun cambiamento visibile: niente nuovo render (gli effetti girano a ogni token).
+  if (showing && !grew && showing.index === index && showing.streaming === streaming && previous?.html === version.html && previous.complete === version.complete) return;
+  current = { id: showing ? current!.id : crypto.randomUUID(), language: 'html', text: version.html, title: titleOfSite(version.html),
+    site: { conversationId, versions, index, streaming: streaming && index === versions.length - 1 } };
+  emit();
+}
+
+/** Passa a un'altra versione del sito (frecce del pannello). */
+export function showSiteVersion(index: number) {
+  if (!current?.site) return;
+  const version = current.site.versions[index];
+  if (!version) return;
+  current = { ...current, text: version.html, title: titleOfSite(version.html), site: { ...current.site, index, streaming: false } };
+  emit();
+}
+
+function titleOfSite(html: string): string {
+  const title = /<title[^>]*>([^<]{1,80})<\/title>/i.exec(html)?.[1]?.trim();
+  return title || 'Sito';
+}
+/** Documento aperto adesso (fuori da React). */
+export const peekPanel = (): PanelDocument | null => current;
 export function usePanel(): PanelDocument | null {
   return useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, () => current);
 }

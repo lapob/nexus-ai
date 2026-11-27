@@ -165,27 +165,44 @@ export async function forgetServerMemory(): Promise<void> {
   await authorized('/api/guest/memory', { method: 'DELETE' }).catch(() => undefined);
 }
 
-export interface Capabilities { voiceInput: boolean; voiceOutput: boolean; attachments: boolean; images?: boolean }
+export interface Capabilities { voiceInput: boolean; voiceOutput: boolean; attachments: boolean; images?: boolean; imageEdit?: boolean }
 
 /** Manifest pubblico: mostra solo le funzioni davvero disponibili ora. */
 export async function capabilities(): Promise<Capabilities> {
   try {
     const response = await fetch('/api/capabilities', { cache: 'no-store', credentials: 'omit' });
     // Schema nexusnxs.capabilities.v1: capabilities: [{ id, state }].
-    const body = await response.json() as { capabilities?: Array<{ id?: string; state?: string }> };
-    const state = (id: string) => body.capabilities?.find((item) => item.id === id)?.state;
+    const body = await response.json() as { capabilities?: Array<{ id?: string; state?: string; mode?: string }> };
+    const find = (id: string) => body.capabilities?.find((item) => item.id === id);
+    const state = (id: string) => find(id)?.state;
+    // "degraded": il generatore si sta riprendendo da un errore, ma accetta richieste.
+    const images = state('image-generation') === 'available' || state('image-generation') === 'degraded';
     return { voiceInput: state('voice-input') === 'available', voiceOutput: state('voice-output') === 'available', attachments: state('attachments') === 'available',
-      // "degraded": il generatore si sta riprendendo da un errore, ma accetta richieste.
-      images: state('image-generation') === 'available' || state('image-generation') === 'degraded' };
+      images, imageEdit: images && find('image-generation')?.mode === 'edit' };
   } catch { return { voiceInput: false, voiceOutput: false, attachments: true, images: false }; }
 }
 
 export interface GeneratedImage { blob: Blob; prompt: string }
+/** Modifica ("rendila notturna") o ingrandimento di un'immagine esistente. */
+export interface ImageOperation { mode: 'edit' | 'upscale'; image: Blob; base: string; strength?: number }
+
+async function blobBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return btoa(binary);
+}
+
+/** Carica il generatore mentre l'utente scrive: nessun contenuto inviato, errori ignorati. */
+export async function warmImages(): Promise<void> {
+  await authorized('/api/guest/images/warm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => undefined);
+}
 
 /** Immagine creata sul server: restituisce il file e il prompt effettivo (migliorato dal modello, se disponibile). */
-export async function generateImage(prompt: string, size: string, signal?: AbortSignal): Promise<GeneratedImage> {
+export async function generateImage(prompt: string, size: string, signal?: AbortSignal, operation?: ImageOperation): Promise<GeneratedImage> {
+  const extra = operation ? { mode: operation.mode, base: operation.base.slice(0, 2_000), image: await blobBase64(operation.image), ...(operation.strength ? { strength: operation.strength } : {}) } : {};
   const response = await authorized('/api/guest/images/generate', {
-    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: prompt.slice(0, 2_000), size })
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: prompt.slice(0, 2_000), size, ...extra })
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

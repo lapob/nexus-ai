@@ -55,3 +55,15 @@ test('prompt migliorato: pulito, senza ragionamento, link o virgolette; ripiego 
   assert.equal(cleanImagePrompt('A tea house with a sign reading "茶屋", warm light, detailed', 'una casa del tè con insegna 茶屋'), 'A tea house with a sign reading "茶屋", warm light, detailed', 'CJK richiesto resta');
   assert.equal(cleanImagePrompt('x '.repeat(900), 'un gatto'), 'un gatto', 'risposta troppo lunga');
 });
+
+test('modifiche a parole dell ultima immagine: modifica, 2K e comandi', async () => {
+  const { parseImageEdit } = await load('imagine.ts');
+  const edits = ['Rendila notturna', 'ora rendila in stile acquerello', 'Falla più colorata', 'Togli lo sfondo', 'cambia il cielo in un tramonto',
+    'aggiungi un arcobaleno', 'Trasformala in un dipinto a olio', 'make it snowy', 'Puoi renderla notturna?'.replace('renderla', 'rendila'), '/modifica cielo viola'];
+  for (const text of edits) assert.equal(parseImageEdit(text)?.kind, 'edit', text);
+  const upscales = ['Ingrandiscila in 2K', 'ingrandiscila', 'Portala in alta risoluzione', '2K', 'in 4k', 'upscale it', '/2k'];
+  for (const text of upscales) assert.equal(parseImageEdit(text)?.kind, 'upscale', text);
+  const none = ['Cosa rappresenta?', 'Grazie, bellissima!', 'Spiegami la fotosintesi', 'Come la rendo più nitida?', '/modifica', 'Perché è così scura?'];
+  for (const text of none) assert.equal(parseImageEdit(text), null, text);
+  assert.equal(parseImageEdit('/modifica cielo viola').instruction, 'cielo viola');
+});

@@ -55,6 +55,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private LiveTelemetry live;
     private ConsoleShell shell;
     private DashboardScreen dashboard;
+    private ImagesSection images;
     private DesktopApps apps;
     private OfflineGate gate;
     private PowerConfirmations power;
@@ -156,7 +157,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         shell = new ConsoleShell(this, ui, power.powerActions(), this);
         power.attach(shell);
         apps = new DesktopApps(ui, session, history, main, this);
-        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, this);
+        images = new ImagesSection(ui, session);
+        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, images, this);
+        captureImageShortcut(getIntent());
         dashboard.restoreNavigation();
         gate = new OfflineGate(this, shell, ui, session, authenticator, main);
         setContentView(shell.root);
@@ -240,8 +243,37 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        captureImageShortcut(intent);
+        // App già aperta sulla dashboard: la scorciatoia apre subito le Immagini.
+        if (!pendingImageShortcut.isEmpty() && currentScreen == SCREEN_DASHBOARD && dashboardVisible) {
+            main.post(this::openPendingImageShortcut);
+            return;
+        }
         reconnect.run();
     }
+
+    // #region Immagini: scorciatoie e dettatura
+
+    static final String ACTION_CREATE_IMAGE = "local.nexus.console.CREATE_IMAGE";
+    static final String ACTION_VOICE_IMAGE = "local.nexus.console.VOICE_IMAGE";
+    private String pendingImageShortcut = "";
+
+    private void captureImageShortcut(Intent intent) {
+        String action = intent == null ? null : intent.getAction();
+        if (ACTION_CREATE_IMAGE.equals(action)) pendingImageShortcut = "text";
+        else if (ACTION_VOICE_IMAGE.equals(action)) pendingImageShortcut = "voice";
+        else return;
+        intent.setAction(Intent.ACTION_MAIN);
+    }
+
+    private void openPendingImageShortcut() {
+        if (pendingImageShortcut.isEmpty() || destroyed || currentScreen != SCREEN_DASHBOARD) return;
+        boolean voice = "voice".equals(pendingImageShortcut);
+        pendingImageShortcut = "";
+        dashboard.openImages(voice);
+    }
+
+    // #endregion
 
     @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {
         dashboard.rememberDashboardPosition();
@@ -270,6 +302,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback); } catch (Exception ignored) { }
         session.shutdown();
         live.shutdown();
+        images.shutdown();
         super.onDestroy();
     }
 
@@ -383,6 +416,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void renderDashboard(JSONObject snapshot) {
         dashboard.render(snapshot, lastSecuritySummary);
+        if (!pendingImageShortcut.isEmpty()) main.post(this::openPendingImageShortcut);
     }
 
     /** Ritorno istantaneo da una conferma: la dashboard in cache, poi i dati freschi. */

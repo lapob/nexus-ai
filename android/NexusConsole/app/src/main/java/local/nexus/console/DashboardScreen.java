@@ -31,7 +31,7 @@ import java.util.WeakHashMap;
 
 /**
  * Cruscotto della workstation: titolo e tab a pillola nella barra sovrapposta,
- * quattro sezioni (Panoramica, Sistema, App, Servizi) costruite ciascuna dalla
+ * cinque sezioni (Panoramica, Sistema, App, Servizi, Immagini) costruite ciascuna dalla
  * propria classe. La telemetria aggiorna i valori sul posto per tag, senza
  * ricostruire le viste; la posizione di scorrimento è ricordata per sezione.
  */
@@ -47,7 +47,8 @@ final class DashboardScreen {
     }
 
     static final String HOME = "Panoramica";
-    private static final String[] SECTIONS = { "Panoramica", "Sistema", "App", "Servizi" };
+    static final String IMAGES = "Immagini";
+    private static final String[] SECTIONS = { "Panoramica", "Sistema", "App", "Servizi", IMAGES };
 
     private final ConsoleShell shell;
     private final NexusUi ui;
@@ -58,6 +59,7 @@ final class DashboardScreen {
     private final OverviewSection overview;
     private final SystemSection system;
     private final ServicesSection services;
+    private final ImagesSection images;
     private final Map<String, LinearLayout> dashboardPanels = new LinkedHashMap<>();
     private final Map<String, Button> dashboardTabs = new LinkedHashMap<>();
     private final Map<String, Integer> dashboardPositions = new HashMap<>();
@@ -70,16 +72,25 @@ final class DashboardScreen {
     private JSONObject lastDashboardSnapshot;
 
     DashboardScreen(ConsoleShell shell, NexusUi ui, SharedPreferences preferences, DesktopApps apps,
-                    SafeActionHistory history, Runnable planServerStop, Host host) {
+                    SafeActionHistory history, Runnable planServerStop, ImagesSection images, Host host) {
         this.shell = shell;
         this.ui = ui;
         this.motion = ui.motion();
         this.preferences = preferences;
         this.apps = apps;
         this.host = host;
+        this.images = images;
         overview = new OverviewSection(this, ui);
         system = new SystemSection(this, ui);
         services = new ServicesSection(this, ui, history, planServerStop);
+    }
+
+    /** Scorciatoia dall'icona dell'app: sezione Immagini, con tastiera o dettatura pronta. */
+    void openImages(boolean voice) {
+        if (dashboardPanels.isEmpty()) return;
+        selectDashboardSection(IMAGES);
+        if (voice) images.listen();
+        else images.focusComposer();
     }
 
     NexusUi ui() { return ui; }
@@ -175,6 +186,7 @@ final class DashboardScreen {
         system.build(dashboardPanels.get("Sistema"), snapshot, securitySummary);
         apps.renderApplicationsPanel(dashboardPanels.get("App"), content);
         services.build(dashboardPanels.get("Servizi"), snapshot);
+        images.build(dashboardPanels.get(IMAGES));
         apps.applyDesktopControlState();
 
         selectDashboardSection(dashboardSection);
@@ -186,6 +198,7 @@ final class DashboardScreen {
             case "Panoramica": return "dashboard";
             case "Sistema": return "system";
             case "Servizi": return "services";
+            case IMAGES: return "images";
             default: return "apps";
         }
     }

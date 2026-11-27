@@ -113,3 +113,12 @@ test('non aggiunge formattazione alle richieste di output letterale', () => {
   }
   assert.match(responsePresentationDirective('Rispondi solo con una spiegazione del fenomeno'), /FORMA DELLA RISPOSTA/);
 });
+
+test('siti: richiesta di creazione → file HTML unico per l anteprima live; le domande sui siti no', () => {
+  const site = (text) => responseRequirements(text).some((item) => item.includes('unico file HTML completo'));
+  assert.equal(site('Creami un sito web per una pizzeria con menu e contatti'), true);
+  assert.equal(site('Fammi una landing page per una app di meditazione'), true);
+  assert.equal(site('Build a portfolio website for a photographer'), true);
+  assert.equal(site('Come funziona un sito web?'), false);
+  assert.equal(site('Qual è il miglior hosting per un sito?'), false);
+});

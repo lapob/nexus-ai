@@ -161,7 +161,16 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(secureStore, /AES\/GCM\/NoPadding/);
   assert.match(secureStore, /remove\("token"\)/);
   assert.equal(fs.existsSync(path.join(root, 'android', 'NexusConsole', 'app', 'src', 'main', 'java', 'local', 'nexus', 'console', 'ConnectionHealthWorker.java')), false);
-  assert.doesNotMatch(activity, /EditText|\/api\/system\/processes|ProcessBuilder|Runtime\.getRuntime\(\)\.exec/);
+  assert.doesNotMatch(activity, /\/api\/system\/processes|ProcessBuilder|Runtime\.getRuntime\(\)\.exec/);
+  // Unico campo di testo ammesso: la descrizione di un'immagine, inviata solo all'endpoint immagini.
+  const outsideImages = fs.readdirSync(controlDir, { recursive: true })
+    .filter((file) => String(file).endsWith('.java') && path.basename(String(file)) !== 'ImagesSection.java')
+    .map((file) => fs.readFileSync(path.join(controlDir, String(file)), 'utf8')).join('\n');
+  assert.doesNotMatch(outsideImages, /EditText/);
+  const images = controlFile('ImagesSection.java');
+  assert.doesNotMatch(images, /\/api\//, 'la sezione Immagini non apre endpoint propri: passa da ConsoleSession.requestImage');
+  assert.doesNotMatch(images, /executePower|requestPower|authenticateThen/);
+  assert.match(controlFile('ConsoleSession.java'), /candidate \+ "\/api\/images\/generate", "POST"/);
 });
 
 test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri', () => {

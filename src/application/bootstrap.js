@@ -664,6 +664,11 @@ function bootstrapElectron({ env = process.env } = {}) {
         keepAlive: tuning.keepAlive
       });
       const imageGenerationService = ImageGenerationService.fromEnvironment(env);
+      // Una sola GPU per chat e immagini: il modello linguistico cede la VRAM mentre si disegna
+      // (mai durante una risposta) e la riprende dalla cache RAM al messaggio successivo.
+      imageGenerationService.releaseChatMemory = (options) => aiRuntime.releaseMemory(options);
+      imageGenerationService.restoreChatMemory = () => ipcServices?.warmupAI?.({ preserveLoadedModel: true })
+        ?.catch?.((error) => logger.warn('Ripristino del modello dopo l’immagine rimandato.', { error }));
       const remoteGateway = new RemoteSessionGateway({
         statePath: path.join(localData.root, 'remote-access.json'),
         conversationStore,
@@ -998,6 +1003,8 @@ function bootstrapElectron({ env = process.env } = {}) {
       // primo turno quotidiano non paga nuovamente l'intero cold start.
       aiKeepWarm = aiWarmupPolicy.keepWarm
         ? setInterval(() => {
+          // Mentre si genera un'immagine la VRAM è del generatore: il mantenimento aspetta il giro successivo.
+          if (imageGenerationService.active > 0 || imageGenerationService.warming) return;
           ipcServices.warmupAI({ preserveLoadedModel: true })
             .catch((error) => logger.warn('Mantenimento AI rimandato.', { error }));
         }, aiWarmupPolicy.keepWarmIntervalMs)

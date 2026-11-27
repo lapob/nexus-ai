@@ -22,8 +22,10 @@ function useElapsed(since: number, active: boolean) {
   return Math.max(0, (now - since) / 1000);
 }
 
-export function GeneratedImage({ notice, onVariant, onRetry }: { notice: ImageNotice; onVariant?: () => void; onRetry?: () => void }) {
+export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale }: { notice: ImageNotice; onVariant?: () => void; onRetry?: () => void; onEdit?: () => void; onUpscale?: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
+  // Dimensioni reali del file (dopo un ingrandimento non coincidono con il formato richiesto).
+  const [natural, setNatural] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
@@ -53,9 +55,10 @@ export function GeneratedImage({ notice, onVariant, onRetry }: { notice: ImageNo
       <figure className={`gen-image pending ${shape}`} data-ratio={notice.size} aria-busy="true">
         <div className="gen-canvas" role="img" aria-label="Immagine in creazione">
           <span className="gen-aurora" aria-hidden="true" /><span className="gen-grain" aria-hidden="true" />
-          <span className="gen-status"><Icon name="sparkles" size={16} />Creo l’immagine… <b>{elapsed.toFixed(0)} s</b></span>
+          <span className="gen-status"><Icon name={notice.kind === 'upscale' ? 'maximize' : notice.kind === 'edit' ? 'pencil' : 'sparkles'} size={16} />
+            {notice.kind === 'upscale' ? 'Ingrandisco in 2K…' : notice.kind === 'edit' ? 'Modifico l’immagine…' : 'Creo l’immagine…'} <b>{elapsed.toFixed(0)} s</b></span>
         </div>
-        <figcaption>{notice.prompt}</figcaption>
+        <figcaption>{notice.kind === 'upscale' ? notice.base : notice.prompt}</figcaption>
       </figure>
     );
   }
@@ -72,11 +75,15 @@ export function GeneratedImage({ notice, onVariant, onRetry }: { notice: ImageNo
   return (
     <figure className={`gen-image ${shape}`}>
       <button ref={trigger} type="button" className="gen-open" aria-label="Apri l’immagine a schermo intero" onClick={() => setZoomed(true)}>
-        {url ? <img src={url} alt={notice.prompt} width={Number(notice.size.split('x')[0])} height={Number(notice.size.split('x')[1])} decoding="async" /> : <span className="gen-canvas" />}
+        {url ? <img src={url} alt={notice.refined || notice.base || notice.prompt} width={Number(notice.size.split('x')[0])} height={Number(notice.size.split('x')[1])} decoding="async"
+          onLoad={(event) => setNatural(`${event.currentTarget.naturalWidth} × ${event.currentTarget.naturalHeight}`)} /> : <span className="gen-canvas" />}
       </button>
       <figcaption>
-        <span className="gen-meta"><Icon name="image" size={15} />{notice.size.replace('x', ' × ')}{notice.seconds ? ` · ${notice.seconds.toLocaleString('it-IT', { maximumFractionDigits: 1 })} s` : ''}</span>
+        <span className="gen-meta"><Icon name={notice.kind === 'upscale' ? 'maximize' : notice.kind === 'edit' ? 'pencil' : 'image'} size={15} />
+          {natural ?? notice.size.replace('x', ' × ')}{notice.seconds ? ` · ${notice.seconds.toLocaleString('it-IT', { maximumFractionDigits: 1 })} s` : ''}</span>
         <span className="gen-actions">
+          {onEdit && <button type="button" className="icon-button" aria-label="Modifica a parole" data-tip="Modifica" onClick={onEdit}><Icon name="pencil" size={17} /></button>}
+          {onUpscale && <button type="button" className="icon-button" aria-label="Ingrandisci in 2K" data-tip="2K" onClick={onUpscale}><Icon name="maximize" size={17} /></button>}
           {url && <a className="icon-button" href={url} download={fileName} aria-label="Scarica l’immagine" data-tip="Scarica"><Icon name="download" size={17} /></a>}
           {onVariant && <button type="button" className="icon-button" aria-label="Crea una variante" data-tip="Variante" onClick={onVariant}><Icon name="shuffle" size={17} /></button>}
           {notice.refined && <button type="button" className="icon-button" aria-label="Mostra il prompt usato" aria-expanded={showPrompt} data-tip="Prompt" onClick={() => setShowPrompt((value) => !value)}><Icon name="wand" size={17} /></button>}

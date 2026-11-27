@@ -48,6 +48,31 @@ export function parseImageRequest(raw: string): ImageRequest | null {
   return { prompt: text, size: sizeFor(text) };
 }
 
+export interface ImageEdit { kind: 'edit' | 'upscale'; instruction: string }
+
+const EDIT_COMMAND = /^\/(?:modifica|edit)\b\s*/i;
+const UPSCALE_COMMAND = /^\/(?:2k|upscale|ingrandisci)\b\s*/i;
+// Ingrandimento: "ingrandiscila in 2K", "portala in alta risoluzione", "upscale it", "in 4K".
+const UPSCALE = /^(?:(?:ora|adesso|e|poi|puoi|potresti|per\s+favore)\s+)*(?:ingrandisci(?:la|lo|mela|melo)?|porta(?:la|lo)|aumenta(?:ne)?\s+la\s+risoluzione|rendila\s+(?:pi[uù]\s+)?(?:nitida|definita|grande)|upscale|enlarge|make\s+it\s+(?:bigger|sharper))\b|^(?:in\s+)?(?:2k|4k|alta\s+risoluzione|hd)[\s.!]*$/i;
+// Modifica della precedente: imperativo con pronome o verbo di ritocco all'inizio della frase.
+const EDIT = /^(?:(?:ora|adesso|e|poi|puoi|potresti|per\s+favore)\s+)*(?:rendi(?:la|lo|mela|melo)|fa(?:lla|llo|mmela|mmelo)|trasforma(?:la|lo)|modifica(?:la|lo)|ritocca(?:la|lo)|colora(?:la|lo)|cambia(?:le|gli)?|togli(?:le|gli)?|rimuovi|aggiungi(?:le|gli)?|metti(?:le|gli)?|sostituisci|make\s+it|turn\s+it|change|add|remove|replace|put)\b/i;
+
+/**
+ * Riconosce una modifica dell'immagine appena creata ("rendila notturna", "ingrandiscila in 2K", "/modifica …").
+ * Va usata solo quando l'ultimo messaggio dell'assistente è un'immagine completata.
+ */
+export function parseImageEdit(raw: string): ImageEdit | null {
+  const text = raw.trim();
+  if (!text || text.length > 600 || text.includes('```')) return null;
+  if (UPSCALE_COMMAND.test(text)) return { kind: 'upscale', instruction: text.replace(UPSCALE_COMMAND, '').trim() };
+  const command = text.match(EDIT_COMMAND);
+  if (command) { const instruction = text.slice(command[0].length).trim(); return instruction ? { kind: 'edit', instruction } : null; }
+  if (NOT_GENERATION.test(text) || (/\?\s*$/.test(text) && !/^(?:puoi|potresti)\b/i.test(text))) return null;
+  if (UPSCALE.test(text) && !/\b(?:e|and)\s+(?:rendi|fa|metti|aggiungi|cambia|togli)/i.test(text)) return { kind: 'upscale', instruction: text };
+  if (EDIT.test(text)) return { kind: 'edit', instruction: text };
+  return null;
+}
+
 // #region Archivio locale
 
 const DB_NAME = 'nxs-images';
@@ -94,6 +119,17 @@ export async function imageUrl(id: string): Promise<string | null> {
     urls.set(id, url);
     return url;
   } catch { return null; }
+}
+
+/** File originale dell'immagine, per modificarla o ingrandirla. */
+export async function imageBlob(id: string): Promise<Blob | null> {
+  try {
+    const blob = await run<Blob | undefined>('readonly', (store) => store.get(id) as IDBRequest<Blob | undefined>);
+    if (blob instanceof Blob) return blob;
+  } catch { /* archivio non disponibile: si prova con la copia in memoria */ }
+  const url = urls.get(id);
+  if (!url) return null;
+  try { return await (await fetch(url)).blob(); } catch { return null; }
 }
 
 export async function deleteImages(ids: string[]): Promise<void> {

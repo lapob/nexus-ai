@@ -1905,21 +1905,76 @@ class RemoteSessionGateway {
   }
 
   /**
+   * Creazione, modifica o ingrandimento di un'immagine (ospiti dopo le quote, Control del proprietario senza limiti):
+   * il corpo porta prompt, formato e, per modifica e 2K, l'immagine di partenza in base64 (≤ 12 MB decodificati).
+   */
+  async serveImageGeneration(request, response, { address, event }) {
+    const body = await this.body(request, 17 * 1024 * 1024);
+    const mode = ['edit', 'upscale'].includes(body.mode) ? body.mode : 'generate';
+    const base = String(body.base || '').trim().slice(0, 2_000);
+    const prompt = String(body.prompt || '').trim() || (mode === 'upscale' ? base : '');
+    const size = String(body.size || '1024x1024');
+    if (!prompt || prompt.length > 2_000) return this.json(response, 400, { error: 'Descrizione immagine non valida.', code: 'IMAGE_PROMPT_INVALID' });
+    let source = null;
+    if (mode !== 'generate') {
+      if (!this.imageGenerationService.editable) return this.json(response, 503, { error: 'La modifica delle immagini non è disponibile.', code: 'IMAGE_EDIT_UNAVAILABLE' });
+      source = typeof body.image === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(body.image) ? Buffer.from(body.image, 'base64') : null;
+      if (!source?.length) return this.json(response, 400, { error: 'Immagine di partenza non valida.', code: 'IMAGE_SOURCE_INVALID' });
+    }
+    const imageController = new AbortController();
+    const disconnect = () => { if (!response.writableFinished) imageController.abort(); };
+    response.once('close', disconnect);
+    try {
+      // Ingrandimento: stessa descrizione, nessuna riscrittura. Modifica: descrizione nuova completa.
+      const refined = body.enhance === false || mode === 'upscale' ? prompt : await this.refineImagePrompt(prompt, imageController.signal, mode === 'edit' ? base : '');
+      const result = await this.imageGenerationService.generate({ prompt: refined, size, signal: imageController.signal, mode, source, strength: body.strength });
+      if (imageController.signal.aborted || response.destroyed) return;
+      this.assertServing();
+      response.writeHead(200, {
+        'Content-Type': result.mimeType,
+        'Content-Length': result.image.length,
+        // Prompt effettivo (solo testo descrittivo, codificato): l'interfaccia lo mostra e lo riusa per le varianti.
+        ...(refined !== prompt ? { 'X-Nexus-Image-Prompt': encodeURIComponent(refined.slice(0, 1_200)) } : {}),
+        'Cache-Control': 'no-store',
+        'Content-Security-Policy': "default-src 'none'",
+        'Cross-Origin-Resource-Policy': 'same-origin',
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY'
+      });
+      response.end(result.image);
+      this.securityEvents.append(event, { address, detail: `Formato ${size}${mode === 'generate' ? '' : ` · ${mode}`}` });
+    } catch (error) {
+      if (imageController.signal.aborted || response.destroyed) return;
+      this.logger.warn?.('Generazione immagine non completata.', { code: error?.code });
+      const invalid = ['IMAGE_PROMPT_INVALID', 'IMAGE_SIZE_INVALID', 'IMAGE_SOURCE_INVALID', 'IMAGE_MODE_INVALID'].includes(error?.code);
+      return this.json(response, invalid ? 400 : 503, {
+        error: error?.code === 'IMAGE_SIZE_INVALID' ? 'Formato immagine non supportato.' : 'La generazione immagini NexusNXS non è pronta.',
+        code: error?.code || 'IMAGE_PROVIDER_ERROR'
+      });
+    } finally {
+      response.off('close', disconnect);
+    }
+  }
+
+  /**
    * Migliora la descrizione con il modello rapido entro 25 s; qualunque errore, timeout o risposta vuota
    * lascia il prompt originale: la generazione non dipende mai dal riscrittore.
    */
-  async refineImagePrompt(prompt, signal) {
-    if (typeof this.onImagePrompt !== 'function') return prompt;
+  async refineImagePrompt(prompt, signal, base = '') {
+    if (typeof this.onImagePrompt !== 'function') return base ? `${base}. ${prompt}`.slice(0, 2_000) : prompt;
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener?.('abort', abort, { once: true });
     const timer = setTimeout(abort, 25_000);
     timer.unref?.();
+    // Senza riscrittore, la modifica unisce descrizione originale e richiesta: il generatore vede entrambe.
+    const fallback = base ? `${base}. ${prompt}`.slice(0, 2_000) : prompt;
     try {
-      const refined = String(await this.onImagePrompt({ prompt, signal: controller.signal }) || '').trim();
-      return refined && refined.length <= 2_000 ? refined : prompt;
+      const refined = String(await this.onImagePrompt({ prompt, base, signal: controller.signal }) || '').trim();
+      return refined && refined.length <= 2_000 ? refined : fallback;
     } catch {
-      return prompt;
+      return fallback;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener?.('abort', abort);
@@ -2326,6 +2381,14 @@ class RemoteSessionGateway {
           return this.json(response, 503, { error: 'Ricerca immagini temporaneamente non disponibile.' });
         } finally { response.off('close', disconnect); this.activeWebImageRequests.delete(controller); }
       }
+      if (request.method === 'POST' && url.pathname === '/api/guest/images/warm') {
+        // Preriscaldamento mentre l'utente scrive una richiesta di immagine: nessun contenuto, nessun risultato.
+        const guest = this.guestSession(request);
+        if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
+        if (!this.imageGenerationService?.available || typeof this.imageGenerationService.warm !== 'function') return this.json(response, 202, { warming: false });
+        if (!this.guestAllowed(`image-warm:${guest.id}`, 2, REQUEST_WINDOW_MS)) return this.json(response, 202, { warming: false });
+        return this.json(response, 202, { warming: this.imageGenerationService.warm() });
+      }
       if (request.method === 'POST' && url.pathname === '/api/guest/images/generate') {
         const guest = this.guestSession(request);
         if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
@@ -2338,43 +2401,7 @@ class RemoteSessionGateway {
           this.securityEvents.append('guest.image.blocked', { severity: 'warning', address, detail: 'Quota immagini superata' });
           return this.json(response, 429, { error: 'Limite immagini raggiunto. Riprova più tardi.' });
         }
-        const body = await this.body(request);
-        const prompt = String(body.prompt || '').trim();
-        const size = String(body.size || '1024x1024');
-        if (!prompt || prompt.length > 2_000) return this.json(response, 400, { error: 'Descrizione immagine non valida.', code: 'IMAGE_PROMPT_INVALID' });
-        const imageController = new AbortController();
-        const disconnect = () => { if (!response.writableFinished) imageController.abort(); };
-        response.once('close', disconnect);
-        try {
-          const refined = body.enhance === false ? prompt : await this.refineImagePrompt(prompt, imageController.signal);
-          const result = await this.imageGenerationService.generate({ prompt: refined, size, signal: imageController.signal });
-          if (imageController.signal.aborted || response.destroyed) return;
-          this.assertServing();
-          response.writeHead(200, {
-            'Content-Type': result.mimeType,
-            'Content-Length': result.image.length,
-            // Prompt effettivo (solo testo descrittivo, codificato): l'interfaccia lo mostra e lo riusa per le varianti.
-            ...(refined !== prompt ? { 'X-Nexus-Image-Prompt': encodeURIComponent(refined.slice(0, 1_200)) } : {}),
-            'Cache-Control': 'no-store',
-            'Content-Security-Policy': "default-src 'none'",
-            'Cross-Origin-Resource-Policy': 'same-origin',
-            'Referrer-Policy': 'no-referrer',
-            'X-Content-Type-Options': 'nosniff',
-            'X-Frame-Options': 'DENY'
-          });
-          response.end(result.image);
-          this.securityEvents.append('guest.image.generated', { address, detail: `Formato ${size}` });
-          return;
-        } catch (error) {
-          if (imageController.signal.aborted || response.destroyed) return;
-          this.logger.warn?.('Generazione immagine non completata.', { code: error?.code });
-          return this.json(response, error?.code === 'IMAGE_PROMPT_INVALID' || error?.code === 'IMAGE_SIZE_INVALID' ? 400 : 503, {
-            error: error?.code === 'IMAGE_SIZE_INVALID' ? 'Formato immagine non supportato.' : 'La generazione immagini NexusNXS non è pronta.',
-            code: error?.code || 'IMAGE_PROVIDER_ERROR'
-          });
-        } finally {
-          response.off('close', disconnect);
-        }
+        return this.serveImageGeneration(request, response, { address, event: 'guest.image.generated' });
       }
       if (request.method === 'POST' && url.pathname === '/api/guest/messages/cancel') {
         const guest = this.guestSession(request);
@@ -2719,6 +2746,17 @@ class RemoteSessionGateway {
         // Il token può essere stato revocato durante l'attesa.
         this.assertRequestAuthorized(request);
         return this.json(response, 200, { ...result, serverTime: Date.now() });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/images/generate') {
+        // Control del proprietario: stesse garanzie del percorso ospite (sorgente validata, prompt riscritto,
+        // arbitro GPU), senza quote. Mai dall'ingresso pubblico con credenziali di un altro ambito.
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.imageGenerationService?.available) return this.json(response, 503, { error: 'La generazione immagini NexusNXS non è disponibile.', code: 'IMAGE_BACKEND_UNAVAILABLE' });
+        return this.serveImageGeneration(request, response, { address: requestAddress(request), event: 'console.image.generated' });
+      }
+      if (request.method === 'GET' && url.pathname === '/api/images/capabilities') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        return this.json(response, 200, { available: Boolean(this.imageGenerationService?.available), editable: Boolean(this.imageGenerationService?.editable) });
       }
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

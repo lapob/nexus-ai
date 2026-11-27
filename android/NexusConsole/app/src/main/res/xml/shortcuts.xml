@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scorciatoie dall'icona di Control (pressione lunga, o aggiunte alla schermata Home come widget). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="create_image"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_image"
+        android:shortcutShortLabel="@string/shortcut_image_short"
+        android:shortcutLongLabel="@string/shortcut_image_long">
+        <intent
+            android:action="local.nexus.console.CREATE_IMAGE"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="voice_image"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_voice"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="local.nexus.console.VOICE_IMAGE"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
+</shortcuts>
