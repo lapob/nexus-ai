@@ -14,7 +14,8 @@
 - Operation now: coordinated restart (image service), install 1.32.2, check keyboard and zone, commit, `.SITE` not affected (no web change).
 - Zone check with denoise 1 (lighthouse + "una grande luna piena"): the moon appears, edge blended, but the zone becomes a night-sky panel out of tone with the sunset. Denoise 0.93 tried on the phone: still a blue panel. Moved to DifferentialDiffusion (noise mask = blurred mask, denoise 1) + edit rewriter that keeps lighting/time of day/palette: verified on the phone, the full moon blends into the sunset sky with no edge, ready in 34.9 s. Tests: android-client/security contract, visual-android, server-console, image-generation-service 58/58. Server restarted (coordinated procedure) and ready.
 - Control 1.32.3 (versionCode 68): composer button "Modifica zona" on one line (maxLines 1 + ellipsis), new Material "Gesture" icon (catalog refreshed from the pinned revision, other hashes unchanged) for "Disegna la zona" and the zone edit. Built, installed on the phone and checked: "Modifica zona" on one line with the full edge, new icon visible on both buttons. Symbol check OK; android-symbols/client/security/visual + image tests 51/51.
-- Still open: reactive sky too subtle; the prompt stays in the field during generation.
+- Control 1.32.4 (versionCode 69): more visible reactive sky. BUSY colours brighter (centre 36,118,124), halo widens up to +45%, GPU peaks decay by half per reading, and an image generation started from Control lights the sky immediately (local load 0.85). Checked on the phone: backdrop 10,30,31 → 22,78,83 during a generation, back to 12,34,36 when finished. Android tests 22/22.
+- Still open: the prompt stays in the field during generation (it is cleared at the end); "volpe artica" produced a canid closer to a coyote (prompt fidelity to evaluate).
 
 - Server:
   - edit restricted to a drawn zone (`mask`: LoadImageMask + SetLatentNoiseMask + ImageCompositeMasked);

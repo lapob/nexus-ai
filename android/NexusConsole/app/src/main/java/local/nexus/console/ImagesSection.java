@@ -85,6 +85,7 @@ final class ImagesSection {
     private Bitmap currentBitmap;
     private boolean editing;
     private boolean busy;
+    private java.util.function.Consumer<Boolean> onWorking;
     private long startedAt;
     private String busyLabel = "";
     private String note = "";
@@ -547,8 +548,14 @@ final class ImagesSection {
         }
     }
 
+    /** Avvisa chi disegna il fondale quando una generazione parte o finisce. */
+    void setOnWorking(java.util.function.Consumer<Boolean> listener) { onWorking = listener; }
+
+    private void notifyWorking(boolean working) { if (onWorking != null) onWorking.accept(working); }
+
     private void run(JSONObject body, String label, String fallbackPrompt, File source) {
         busy = true;
+        notifyWorking(true);
         busyLabel = label;
         startedAt = System.currentTimeMillis();
         progressShown = false;
@@ -557,6 +564,7 @@ final class ImagesSection {
         main.post(ticker);
         session.requestImage(body, (code, image, refined, error) -> {
             busy = false;
+            notifyWorking(false);
             main.removeCallbacks(ticker);
             if (progressShown) { ConsoleNotifications.cancelImageProgress(ui.context()); progressShown = false; }
             if (image == null || image.length == 0) {

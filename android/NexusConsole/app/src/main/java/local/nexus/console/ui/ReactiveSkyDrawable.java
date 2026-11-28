@@ -19,7 +19,8 @@ import android.graphics.drawable.Drawable;
  */
 public final class ReactiveSkyDrawable extends Drawable {
     private static final int[] REST = { Color.rgb(13, 36, 38), Color.rgb(6, 16, 18) };
-    private static final int[] BUSY = { Color.rgb(24, 74, 79), Color.rgb(9, 30, 34) };
+    // Sotto carico l'alone deve vedersi davvero: sul telefono il vecchio passo (+11 livelli) era impercettibile.
+    private static final int[] BUSY = { Color.rgb(36, 118, 124), Color.rgb(13, 50, 56) };
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private final int ink;
@@ -65,7 +66,7 @@ public final class ReactiveSkyDrawable extends Drawable {
         float quantized = Math.round(level * 64f) / 64f;
         if (quantized != shaderLevel) {
             shaderLevel = quantized;
-            float radius = Math.max(bounds.width(), bounds.height()) * (.85f + .25f * quantized);
+            float radius = Math.max(bounds.width(), bounds.height()) * (.85f + .45f * quantized);
             paint.setShader(new RadialGradient(bounds.exactCenterX(), bounds.top, radius,
                 new int[] { mix(REST[0], BUSY[0], quantized), mix(REST[1], BUSY[1], quantized), ink },
                 new float[] { 0f, .5f, 1f }, Shader.TileMode.CLAMP));

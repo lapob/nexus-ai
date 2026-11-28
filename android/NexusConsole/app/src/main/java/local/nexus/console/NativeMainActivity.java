@@ -158,6 +158,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         power.attach(shell);
         apps = new DesktopApps(ui, session, history, main, this);
         images = new ImagesSection(ui, session);
+        images.setOnWorking(shell::setLocalWork);
         dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, images, this);
         captureImageShortcut(getIntent());
         dashboard.restoreNavigation(saved != null);
