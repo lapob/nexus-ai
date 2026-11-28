@@ -1,5 +1,12 @@
 ## Control 1.32.2 + server: checks on the phone — 28 November 2026
 
+- Control 1.33.1 (versionCode 71):
+  - long press on the server name → chip with version, commit (`BuildConfig.GIT_COMMIT` from the build script, "+" when there are local changes) and tag;
+  - shortcut "Ripeti l'ultima" (REPEAT_IMAGE): new variant of the most recent image, queued if busy;
+  - `android:tag` archives the APK in `release-android/archivio/` with SHA-256 (refused when it was compiled before the commit or would overwrite something different);
+  - updated "Novità" notes.
+- Operation now: test build on the phone, commit, clean rebuild, install, `android:tag -- --push` + archive, push.
+
 - Control 1.33.0 (versionCode 70), owner's suggestions applied:
   - "Novità" card at the top of Panoramica on first open after an update (local fixed notes, closes with "Ho capito", key `whatsnew.seen`);
   - `check:publication` now also checks the Material Symbols catalog (`generate-android-symbols.js --check`);

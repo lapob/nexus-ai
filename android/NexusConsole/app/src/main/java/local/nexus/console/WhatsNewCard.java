@@ -20,9 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Il cielo si accende mentre il server lavora, e torna calmo a fine lavoro.",
-        "Modifica di una zona: il nuovo dettaglio si fonde con la scena, senza bordi.",
-        "«Modifica zona» ha la sua icona e sta sempre su una riga.",
+        "Tieni premuto il nome del server: vedi versione e commit di Control.",
+        "Tieni premuta l'icona di Control: nuova scorciatoia «Ripeti l'ultima».",
     };
 
     private WhatsNewCard() {}

@@ -26,6 +26,16 @@ $gradle = Resolve-NexusGradleExecutable -Layout $developmentLayout -Version '9.7
 if (-not $gradle) {
     throw 'Gradle 9.7.1 non trovato. Imposta NEXUS_GRADLE_HOME/NEXUS_GRADLE_USER_HOME oppure prepara la toolchain sul volume del progetto.'
 }
+# Commit del codice compilato, mostrato in Control con un tocco lungo sul nome del server.
+# "+" segnala modifiche Android non ancora committate: l'APK non coincide con un tag.
+$env:NEXUS_GIT_COMMIT = ''
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $commit = (& git -C $projectRoot rev-parse --short=7 HEAD 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $commit -match '^[0-9a-f]{7}$') {
+        $dirty = (& git -C $projectRoot status --porcelain -- android 2>$null)
+        $env:NEXUS_GIT_COMMIT = if ($dirty) { "$commit+" } else { $commit }
+    }
+}
 $signedRelease = $env:NEXUS_ANDROID_KEYSTORE -and $env:NEXUS_ANDROID_STORE_PASSWORD -and $env:NEXUS_ANDROID_KEY_ALIAS -and $env:NEXUS_ANDROID_KEY_PASSWORD
 $variant = if ($signedRelease) { "Release" } else { "Preview" }
 & $gradle.FullName -p $androidProject --no-daemon --offline --console=plain "assemble$variant" "lint$variant"

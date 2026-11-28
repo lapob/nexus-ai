@@ -4,17 +4,22 @@
  * @description Segna con un tag Git il codice dell'APK di Control appena installato: `control-<versione>` sul commit
  * corrente, così si sa sempre quale codice gira sul telefono. Rifiuta se l'app Android ha modifiche non
  * committate (il tag non descriverebbe l'APK) o se il tag esiste già su un altro commit.
- * Uso: npm run android:tag            crea il tag locale
- *      npm run android:tag -- --push  lo invia anche a origin
+ * Archivia anche l'APK di quella versione in `release-android/archivio/` (con il suo SHA-256), così si
+ * torna indietro in un minuto; la pulizia delle release ignora le sottocartelle e non lo tocca.
+ * Uso: npm run android:tag            crea il tag locale e archivia l'APK
+ *      npm run android:tag -- --push  invia anche il tag a origin
  */
 'use strict';
 
+// #region Percorsi e versione
 const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const gradle = path.join(root, 'android', 'NexusConsole', 'app', 'build.gradle');
+const releaseRoot = path.join(root, 'release-android');
 
 function git(...args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -25,7 +30,34 @@ function controlVersion(source) {
   if (!match) throw new Error('versionName di Control non trovato in build.gradle.');
   return match[1];
 }
+// #endregion
 
+// #region Archivio APK
+/**
+ * Copia l'APK della versione nell'archivio. Rifiuta un APK compilato prima del commit taggato (il codice
+ * non coinciderebbe) e non sovrascrive mai un archivio esistente con un contenuto diverso.
+ */
+function archiveApk({ version, commitTime, releaseDir = releaseRoot }) {
+  const source = path.join(releaseDir, `NexusNXS-Control-${version}-nexus-control.apk`);
+  if (!fs.existsSync(source)) return { archived: false, reason: `APK ${version} non trovato: compila con npm run android:console.` };
+  if (fs.statSync(source).mtimeMs < commitTime * 1000) return { archived: false, reason: 'APK compilato prima del commit: ricompila, poi ripeti android:tag.' };
+  const data = fs.readFileSync(source);
+  const sha256 = createHash('sha256').update(data).digest('hex');
+  const archiveDir = path.join(releaseDir, 'archivio');
+  const target = path.join(archiveDir, `NexusNXS-Control-${version}.apk`);
+  fs.mkdirSync(archiveDir, { recursive: true });
+  if (fs.existsSync(target)) {
+    const previous = createHash('sha256').update(fs.readFileSync(target)).digest('hex');
+    if (previous !== sha256) return { archived: false, reason: `Archivio ${version} già presente con un APK diverso: lasciato intatto.` };
+    return { archived: true, target, sha256, already: true };
+  }
+  fs.writeFileSync(target, data);
+  fs.writeFileSync(`${target}.sha256`, `${sha256}  ${path.basename(target)}\n`);
+  return { archived: true, target, sha256 };
+}
+// #endregion
+
+// #region Tag
 function main() {
   const version = controlVersion(fs.readFileSync(gradle, 'utf8'));
   const tag = `control-${version}`;
@@ -37,14 +69,17 @@ function main() {
   if (existing && existing !== head) throw new Error(`${tag} esiste già su un altro commit (${existing.slice(0, 7)}).`);
   if (!existing) git('tag', '-a', tag, '-m', `Control ${version}`);
   console.log(`${existing ? 'Tag già presente' : 'Tag creato'}: ${tag} → ${head.slice(0, 7)}`);
+  const archive = archiveApk({ version, commitTime: Number(git('log', '-1', '--format=%ct', head)) });
+  console.log(archive.archived ? `APK archiviato: ${path.relative(root, archive.target)} (SHA-256 ${archive.sha256.slice(0, 12)}…)` : archive.reason);
   if (process.argv.includes('--push')) {
     git('push', 'origin', `refs/tags/${tag}`);
     console.log(`Inviato a origin: ${tag}`);
   }
 }
+// #endregion
 
 if (require.main === module) {
   try { main(); } catch (error) { console.error(error.message); process.exit(1); }
 }
 
-module.exports = { controlVersion };
+module.exports = { archiveApk, controlVersion };

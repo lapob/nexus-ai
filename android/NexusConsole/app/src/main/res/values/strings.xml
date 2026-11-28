@@ -2,6 +2,8 @@
 <resources>
     <string name="shortcut_image_short">Crea immagine</string>
     <string name="shortcut_image_long">Crea un\'immagine con NexusNXS</string>
+    <string name="shortcut_repeat_short">Ripeti l\'ultima</string>
+    <string name="shortcut_repeat_long">Ripeti l\'ultima immagine</string>
     <string name="shortcut_voice_short">Immagine a voce</string>
     <string name="shortcut_voice_long">Detta un\'immagine con la tastiera</string>
     <string name="widget_label">Stato server</string>

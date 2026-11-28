@@ -264,6 +264,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     static final String ACTION_CREATE_IMAGE = "local.nexus.console.CREATE_IMAGE";
     static final String ACTION_VOICE_IMAGE = "local.nexus.console.VOICE_IMAGE";
+    static final String ACTION_REPEAT_IMAGE = "local.nexus.console.REPEAT_IMAGE";
     private String pendingImageShortcut = "";
     private String pendingSection = "";
 
@@ -306,6 +307,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         }
         if (ACTION_CREATE_IMAGE.equals(action)) pendingImageShortcut = "text";
         else if (ACTION_VOICE_IMAGE.equals(action)) pendingImageShortcut = "voice";
+        else if (ACTION_REPEAT_IMAGE.equals(action)) pendingImageShortcut = "repeat";
         else return;
         intent.setAction(Intent.ACTION_MAIN);
     }

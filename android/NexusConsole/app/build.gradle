@@ -17,7 +17,9 @@ def localNexusUrl = providers.gradleProperty("NEXUS_LAN_URL")
     .orElse(providers.environmentVariable("NEXUS_LAN_URL"))
     .orElse("")
     .get()
-def quotedBuildValue = { value -> '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+def gitCommit = providers.environmentVariable("NEXUS_GIT_COMMIT").orElse("").get()
+if (!(gitCommit ==~ /^([0-9a-f]{7,12}\+?)?$/)) gitCommit = ""
+def quotedBuildValue ={ value -> '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' }
 def requireHttpsEndpoint = { name, value, allowedPaths ->
     if (!value) return
     URI endpoint
@@ -45,12 +47,14 @@ android {
         applicationId "local.nexus.console"
         minSdk 26
         targetSdk 36
-        versionCode 70
-        versionName "1.33.0-nexus-control"
+        versionCode 71
+        versionName "1.33.1-nexus-control"
         buildConfigField "String", "NEXUS_URL", quotedBuildValue(consoleUrl)
         buildConfigField "String", "NEXUS_FALLBACK_URL", quotedBuildValue(fallbackUrl)
         buildConfigField "String", "NEXUS_LAN_URL", quotedBuildValue(localNexusUrl)
         buildConfigField "String", "APP_MODE", '"console"'
+        // Commit del codice (passato dallo script di build): solo esadecimale e "+" per le modifiche locali.
+        buildConfigField "String", "GIT_COMMIT", quotedBuildValue(gitCommit)
     }
 
     buildFeatures { buildConfig true }

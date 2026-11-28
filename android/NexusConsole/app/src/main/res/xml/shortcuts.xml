@@ -13,6 +13,17 @@
             android:targetClass="local.nexus.console.NativeMainActivity" />
     </shortcut>
     <shortcut
+        android:shortcutId="repeat_image"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_repeat"
+        android:shortcutShortLabel="@string/shortcut_repeat_short"
+        android:shortcutLongLabel="@string/shortcut_repeat_long">
+        <intent
+            android:action="local.nexus.console.REPEAT_IMAGE"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
+    <shortcut
         android:shortcutId="voice_image"
         android:enabled="true"
         android:icon="@drawable/shortcut_voice"

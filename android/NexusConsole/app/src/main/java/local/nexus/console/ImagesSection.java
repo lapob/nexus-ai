@@ -450,6 +450,38 @@ final class ImagesSection {
         focusComposer();
     }
 
+    /**
+     * Scorciatoia "Ripeti l'ultima": una nuova variante dell'immagine più recente, stessa descrizione e
+     * formato ma nuovo seme. Se il server è occupato va in coda; se non c'è nulla da ripetere apre il campo.
+     */
+    void repeatLast() {
+        List<File> files = galleryFiles();
+        if (files.isEmpty()) {
+            note = "Nessuna immagine da ripetere: descrivine una e premi Crea.";
+            refresh();
+            focusComposer();
+            return;
+        }
+        File last = files.get(0);
+        String prompt = promptOf(last);
+        String label = "Ripeto l'ultima immagine";
+        try {
+            JSONObject body = ConsoleSession.json("prompt", prompt, "size", sizeOf(last));
+            if (busy) {
+                if (queue.size() >= QUEUE_LIMIT) return;
+                queue.add(new Object[] { body, label, prompt, null });
+                Toast.makeText(ui.context(), String.format(Locale.ITALIAN, "In coda: %d", queue.size()), Toast.LENGTH_SHORT).show();
+                refresh();
+                return;
+            }
+            if (editing) { editing = false; setMasking(false); }
+            run(body, label, prompt, null);
+        } catch (Exception error) {
+            note = "Ultima immagine non leggibile.";
+            refresh();
+        }
+    }
+
     private void startEdit() {
         if (busy || current == null) return;
         editing = !editing;

@@ -4,7 +4,45 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { controlVersion } = require('../scripts/tag-control-release');
+const os = require('node:os');
+const { archiveApk, controlVersion } = require('../scripts/tag-control-release');
+const { cleanupAndroidReleases } = require('../scripts/clean-android-releases');
+
+const androidMain = path.join(__dirname, '..', 'android', 'NexusConsole', 'app', 'src', 'main');
+
+test('l\'APK taggato finisce in archivio, mai sovrascritto e ignorato dalla pulizia', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-android-'));
+  const releaseDir = path.join(dir, 'release-android');
+  fs.mkdirSync(releaseDir);
+  try {
+    assert.match(archiveApk({ version: '9.9.9', commitTime: 0, releaseDir }).reason, /non trovato/);
+    const apk = path.join(releaseDir, 'NexusNXS-Control-9.9.9-nexus-control.apk');
+    fs.writeFileSync(apk, 'apk-1');
+    assert.match(archiveApk({ version: '9.9.9', commitTime: Date.now() / 1000 + 60, releaseDir }).reason, /prima del commit/);
+    const first = archiveApk({ version: '9.9.9', commitTime: 0, releaseDir });
+    assert.equal(first.archived, true);
+    assert.equal(fs.readFileSync(first.target, 'utf8'), 'apk-1');
+    assert.match(fs.readFileSync(`${first.target}.sha256`, 'utf8'), /^[0-9a-f]{64} {2}NexusNXS-Control-9\.9\.9\.apk\n$/);
+    assert.equal(archiveApk({ version: '9.9.9', commitTime: 0, releaseDir }).already, true, 'stesso APK: nessuna copia doppia');
+    fs.writeFileSync(apk, 'apk-2');
+    assert.match(archiveApk({ version: '9.9.9', commitTime: 0, releaseDir }).reason, /lasciato intatto/);
+    assert.equal(fs.readFileSync(first.target, 'utf8'), 'apk-1');
+    const plan = cleanupAndroidReleases({ releaseRoot: releaseDir, dryRun: true });
+    assert.ok(!plan.planned.some(name => name.includes('archivio')), 'la pulizia non tocca l\'archivio');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('scorciatoia «Ripeti l\'ultima» collegata dall\'icona fino alla sezione Immagini', () => {
+  const shortcuts = fs.readFileSync(path.join(androidMain, 'res', 'xml', 'shortcuts.xml'), 'utf8');
+  assert.match(shortcuts, /android:shortcutId="repeat_image"[\s\S]*?local\.nexus\.console\.REPEAT_IMAGE/);
+  const activity = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'NativeMainActivity.java'), 'utf8');
+  assert.match(activity, /ACTION_REPEAT_IMAGE\.equals\(action\)\) pendingImageShortcut = "repeat"/);
+  const dashboard = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'DashboardScreen.java'), 'utf8');
+  assert.match(dashboard, /"repeat"\.equals\(mode\)\) images\.repeatLast\(\)/);
+  assert.match(dashboard, /setOnLongClickListener\(view -> \{ showBuildIdentity/, 'tocco lungo sul nome del server');
+});
 
 test('il tag di Control nasce dalla versione in build.gradle', () => {
   assert.equal(controlVersion('versionCode 70\n        versionName "1.33.0-nexus-control"'), '1.33.0');

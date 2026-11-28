@@ -56,6 +56,42 @@ final class DashboardScreen {
     private final SharedPreferences preferences;
 
     SharedPreferences preferences() { return preferences; }
+
+    /** Testo dell'identità della build: versione, commit del codice e tag Git corrispondente. */
+    static String buildIdentity(String versionName, String commit) {
+        String version = versionName.replaceFirst("-nexus-control$", "");
+        if (commit == null || commit.isEmpty()) return "Control " + version + " · commit non registrato";
+        if (commit.endsWith("+")) return "Control " + version + " · " + commit.substring(0, commit.length() - 1) + " + modifiche";
+        return "Control " + version + " · " + commit + " · tag control-" + version;
+    }
+
+    private TextView buildIdentityChip;
+
+    /** Tocco lungo sul nome del server: per qualche secondo mostra quale codice gira sul telefono. */
+    private void showBuildIdentity(LinearLayout navigation, TextView title) {
+        title.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        if (buildIdentityChip != null && buildIdentityChip.getParent() != null) return;
+        TextView chip = ui.chip(buildIdentity(BuildConfig.VERSION_NAME, BuildConfig.GIT_COMMIT), Color.rgb(150, 220, 218),
+            Color.rgb(7, 30, 31), Color.argb(60, 101, 221, 218));
+        // Testo tecnico: niente maiuscoletto spaziato del chip, una riga sola e compatta.
+        chip.setAllCaps(false);
+        chip.setLetterSpacing(0f);
+        chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        chip.setMaxLines(1);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.bottomMargin = ui.dp(12);
+        navigation.addView(chip, navigation.indexOfChild(title) + 1, params);
+        buildIdentityChip = chip;
+        boolean animate = ui.motion().enabled();
+        if (animate) { chip.setAlpha(0f); chip.setTranslationY(-ui.dp(6)); chip.animate().alpha(1f).translationY(0f).setDuration(200).start(); }
+        chip.postDelayed(() -> {
+            if (chip.getParent() == null) return;
+            if (!animate) { navigation.removeView(chip); return; }
+            chip.animate().alpha(0f).setDuration(220).withEndAction(() -> navigation.removeView(chip)).start();
+        }, 5000);
+    }
     private final DesktopApps apps;
     private final Host host;
     private final OverviewSection overview;
@@ -94,6 +130,7 @@ final class DashboardScreen {
         selectDashboardSection(IMAGES);
         if ("voice".equals(mode)) images.listen();
         else if ("text".equals(mode)) images.focusComposer();
+        else if ("repeat".equals(mode)) images.repeatLast();
         return true;
     }
 
@@ -181,6 +218,8 @@ final class DashboardScreen {
         title.setContentDescription(host);
         title.setPadding(0, 0, 0, ui.dp(compactHeader ? 6 : 12));
         navigation.addView(title);
+        title.setLongClickable(true);
+        title.setOnLongClickListener(view -> { showBuildIdentity(navigation, title); return true; });
 
         dashboardPanels.clear();
         dashboardTabs.clear();
