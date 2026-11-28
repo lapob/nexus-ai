@@ -29,6 +29,7 @@ final class OverviewSection {
     }
 
     void build(LinearLayout overview, JSONObject snapshot, String corePulseSummary) {
+        if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
         LinearLayout presence = ui.card();
         LinearLayout presenceRow = new LinearLayout(ui.context());
         presenceRow.setGravity(Gravity.CENTER_VERTICAL);

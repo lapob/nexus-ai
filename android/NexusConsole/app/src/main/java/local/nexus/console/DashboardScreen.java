@@ -54,6 +54,8 @@ final class DashboardScreen {
     private final NexusUi ui;
     private final Motion motion;
     private final SharedPreferences preferences;
+
+    SharedPreferences preferences() { return preferences; }
     private final DesktopApps apps;
     private final Host host;
     private final OverviewSection overview;

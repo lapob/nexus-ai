@@ -1,5 +1,11 @@
 ## Control 1.32.2 + server: checks on the phone — 28 November 2026
 
+- Control 1.33.0 (versionCode 70), owner's suggestions applied:
+  - "Novità" card at the top of Panoramica on first open after an update (local fixed notes, closes with "Ho capito", key `whatsnew.seen`);
+  - `check:publication` now also checks the Material Symbols catalog (`generate-android-symbols.js --check`);
+  - `npm run android:tag [-- --push]`: tag `control-<version>` on HEAD, refused when there are uncommitted Android changes or the tag already points to another commit.
+- Checked on the phone: card at the top of Panoramica with bullets aligned to the text; after "Ho capito" it does not come back even after a force-stop and relaunch. Tests 24/24, `check:publication` OK (1062 files + symbols). Operation now: commit, tag `control-1.33.0`, push commit and tag.
+
 - 1.32.0 installed on the phone, then 1.32.1 and 1.32.2. Checks on the phone:
   - real generation (48.7 s, cold start after the restart);
   - "Metti in coda" during generation;
@@ -15,6 +21,7 @@
 - Zone check with denoise 1 (lighthouse + "una grande luna piena"): the moon appears, edge blended, but the zone becomes a night-sky panel out of tone with the sunset. Denoise 0.93 tried on the phone: still a blue panel. Moved to DifferentialDiffusion (noise mask = blurred mask, denoise 1) + edit rewriter that keeps lighting/time of day/palette: verified on the phone, the full moon blends into the sunset sky with no edge, ready in 34.9 s. Tests: android-client/security contract, visual-android, server-console, image-generation-service 58/58. Server restarted (coordinated procedure) and ready.
 - Control 1.32.3 (versionCode 68): composer button "Modifica zona" on one line (maxLines 1 + ellipsis), new Material "Gesture" icon (catalog refreshed from the pinned revision, other hashes unchanged) for "Disegna la zona" and the zone edit. Built, installed on the phone and checked: "Modifica zona" on one line with the full edge, new icon visible on both buttons. Symbol check OK; android-symbols/client/security/visual + image tests 51/51.
 - Control 1.32.4 (versionCode 69): more visible reactive sky. BUSY colours brighter (centre 36,118,124), halo widens up to +45%, GPU peaks decay by half per reading, and an image generation started from Control lights the sky immediately (local load 0.85). Checked on the phone: backdrop 10,30,31 → 22,78,83 during a generation, back to 12,34,36 when finished. Android tests 22/22.
+- Publication check OK (1059 files) and push of main to origin (c14f278..828cfff, 22 commits). This checkpoint line stays local until the next commit.
 - Still open: the prompt stays in the field during generation (it is cleared at the end); "volpe artica" produced a canid closer to a coyote (prompt fidelity to evaluate).
 
 - Server:
