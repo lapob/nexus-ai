@@ -1,3 +1,26 @@
+## Control 1.31.0 + web: living charts, grid gallery, before/after, progress notifications — 28 November 2026
+
+- Control 1.31.0 (versionCode 64), installed via ADB (wireless debugging is now on a new port, found via `adb mdns services`). Each item checked on the phone with screenshots:
+  - Panoramica:
+    - each new sample scrolls in continuously, and the end point slides to the new value along the curve;
+    - CPU/GPU/RAM values count up like a counter (`Motion.countTo`);
+    - reduced motion is respected.
+  - Gallery:
+    - 4-column grid (first 2 rows, then "Mostra tutte");
+    - opening is a shared transition: the thumbnail flies in the window overlay to the preview, which scrolls to just under the tab bar.
+  - Before/after:
+    - for an edit or 2K, the source is stored in `img-*.src`;
+    - "Confronta con l'originale" (Material `compare` icon added to the pinned catalog) or hold the image: the original fades in with a PRIMA badge.
+  - Notifications:
+    - "Modifico l'immagine…" while in background: silent, indeterminate, with a timer;
+    - then "Immagine pronta" with a preview (private visibility; the public version has no image).
+  - Fixes found on the phone:
+    - empty band under the image (the original layer took its natural height);
+    - "Modifica" left the text field under the tab bar.
+- Web: "Prima/dopo" slider on edits and 2K, in the lazy GeneratedImage chunk; entry 378.9 kB.
+- Gates: typecheck; budget and Android contract 19/19; APK built (lint OK).
+- Operation now: commit, coordinated restart (serve the new web-dist), browser check of the web slider, `.SITE` sync and promote.
+
 ## Image edits, GPU arbiter, live site preview, LLM eval — 27 November 2026 (IN PROGRESS, source not committed)
 
 - Source (uncommitted, base 4bf5713), focused tests green:

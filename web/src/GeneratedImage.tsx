@@ -4,7 +4,7 @@
  * l'immagine con zoom a schermo intero, download, variante e prompt effettivo.
  */
 import { AnimatePresence, m } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { imageUrl } from './imagine';
@@ -34,6 +34,33 @@ function IntensityPicker({ notice, onIntensity }: { notice: ImageNotice; onInten
   );
 }
 
+/**
+ * Confronto prima/dopo: l'originale a sinistra della linea, la modifica a destra. Si trascina con dito o
+ * mouse ovunque sull'immagine; da tastiera è un normale cursore (frecce, Home, Fine).
+ */
+function CompareSlider({ after, before, alt, width, height }: { after: string; before: string; alt: string; width: number; height: number }) {
+  const [split, setSplit] = useState(50);
+  const box = useRef<HTMLDivElement>(null);
+  const follow = (clientX: number) => {
+    const rect = box.current?.getBoundingClientRect();
+    if (!rect?.width) return;
+    setSplit(Math.round(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)) * 10) / 10);
+  };
+  return (
+    <div ref={box} className="gen-compare" style={{ '--split': `${split}%` } as CSSProperties}
+      onPointerDown={(event) => { if ((event.target as HTMLElement).tagName === 'INPUT') return; event.currentTarget.setPointerCapture(event.pointerId); follow(event.clientX); }}
+      onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) follow(event.clientX); }}>
+      <img src={after} alt={alt} width={width} height={height} decoding="async" draggable={false} />
+      <img className="gen-compare-before" src={before} alt="" aria-hidden="true" width={width} height={height} decoding="async" draggable={false} />
+      <span className="gen-compare-tag before" aria-hidden="true">Prima</span>
+      <span className="gen-compare-tag after" aria-hidden="true">Dopo</span>
+      <span className="gen-compare-line" aria-hidden="true"><span className="gen-compare-knob"><Icon name="chevrons" size={16} /></span></span>
+      <input className="gen-compare-range" type="range" min={0} max={100} step={1} value={split} aria-label="Confronto prima e dopo"
+        aria-valuetext={`${Math.round(split)}% originale`} onChange={(event) => setSplit(Number(event.currentTarget.value))} />
+    </div>
+  );
+}
+
 function useElapsed(since: number, active: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -52,7 +79,18 @@ export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale, 
   const [missing, setMissing] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [beforeUrl, setBeforeUrl] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const comparable = (notice.kind === 'edit' || notice.kind === 'upscale') && !!notice.source;
+
+  // L'originale si carica solo quando si apre il confronto.
+  useEffect(() => {
+    if (!comparing || !notice.source || beforeUrl) return;
+    let alive = true;
+    void imageUrl(notice.source).then((value) => { if (!alive) return; if (value) setBeforeUrl(value); else setComparing(false); });
+    return () => { alive = false; };
+  }, [comparing, notice.source, beforeUrl]);
   const elapsed = useElapsed(notice.startedAt, notice.status === 'generating');
 
   useEffect(() => {
@@ -97,15 +135,22 @@ export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale, 
 
   return (
     <figure className={`gen-image ${shape}`}>
-      <button ref={trigger} type="button" className="gen-open" aria-label="Apri l’immagine a schermo intero" onClick={() => setZoomed(true)}>
-        {url ? <img key={shownId} src={url} alt={notice.refined || notice.base || notice.prompt} width={Number(notice.size.split('x')[0])} height={Number(notice.size.split('x')[1])} decoding="async"
-          onLoad={(event) => setNatural(`${event.currentTarget.naturalWidth} × ${event.currentTarget.naturalHeight}`)} /> : <span className="gen-canvas" />}
-      </button>
+      {comparing && url && beforeUrl ? (
+        <CompareSlider after={url} before={beforeUrl} alt={notice.refined || notice.base || notice.prompt}
+          width={Number(notice.size.split('x')[0])} height={Number(notice.size.split('x')[1])} />
+      ) : (
+        <button ref={trigger} type="button" className="gen-open" aria-label="Apri l’immagine a schermo intero" onClick={() => setZoomed(true)}>
+          {url ? <img key={shownId} src={url} alt={notice.refined || notice.base || notice.prompt} width={Number(notice.size.split('x')[0])} height={Number(notice.size.split('x')[1])} decoding="async"
+            onLoad={(event) => setNatural(`${event.currentTarget.naturalWidth} × ${event.currentTarget.naturalHeight}`)} /> : <span className="gen-canvas" />}
+        </button>
+      )}
       {notice.kind === 'edit' && (onIntensity || notice.alternatives?.length) ? <IntensityPicker notice={notice} onIntensity={onIntensity} /> : null}
       <figcaption>
         <span className="gen-meta"><Icon name={notice.kind === 'upscale' ? 'maximize' : notice.kind === 'edit' ? 'pencil' : 'image'} size={15} />
           {natural ?? notice.size.replace('x', ' × ')}{notice.seconds ? ` · ${notice.seconds.toLocaleString('it-IT', { maximumFractionDigits: 1 })} s` : ''}</span>
         <span className="gen-actions">
+          {comparable && <button type="button" className={`icon-button${comparing ? ' active' : ''}`} aria-label="Confronta prima e dopo" aria-pressed={comparing} data-tip="Prima/dopo"
+            onClick={() => setComparing((value) => !value)}><Icon name="eye" size={17} /></button>}
           {onEdit && <button type="button" className="icon-button" aria-label="Modifica a parole" data-tip="Modifica" onClick={onEdit}><Icon name="pencil" size={17} /></button>}
           {onUpscale && <button type="button" className="icon-button" aria-label="Ingrandisci in 2K" data-tip="2K" onClick={onUpscale}><Icon name="maximize" size={17} /></button>}
           {url && <a className="icon-button" href={url} download={fileName} aria-label="Scarica l’immagine" data-tip="Scarica"><Icon name="download" size={17} /></a>}

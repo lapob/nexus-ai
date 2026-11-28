@@ -33,6 +33,9 @@ final class ConsoleNotifications {
     private static final int NOTIFICATION_RESPONSE = 3104;
     private static final int NOTIFICATION_CONSENT = 3105;
     private static final int NOTIFICATION_IMAGE = 3106;
+    /** Immagine in corso con l'app in background: silenziosa, con il tempo che scorre. */
+    static final String CHANNEL_IMAGE_PROGRESS = "nexus_image_progress";
+    private static final int NOTIFICATION_IMAGE_PROGRESS = 3107;
     private static final String PREFS = "nexus_notification_watch";
 
     /** Vero mentre l'Activity è in primo piano (stesso processo del JobService). */
@@ -57,6 +60,75 @@ final class ConsoleNotifications {
         manager.createNotificationChannel(response);
         manager.createNotificationChannel(consent);
         manager.createNotificationChannel(image);
+        NotificationChannel progress = new NotificationChannel(CHANNEL_IMAGE_PROGRESS, "Immagini in corso", NotificationManager.IMPORTANCE_LOW);
+        progress.setDescription("Avanzamento di un'immagine mentre l'app è in background");
+        progress.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        progress.setShowBadge(false);
+        manager.createNotificationChannel(progress);
+    }
+
+    private static PendingIntent openImages(Context context, int id) {
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_IMAGE))
+            .setClass(context, NativeMainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(context, id, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Lavoro in corso: titolo generico (nessuna descrizione dell'immagine), cronometro dall'inizio, nessun suono. */
+    static boolean showImageProgress(Context context, String label, long startedAt) {
+        if (!canPost(context)) return false;
+        ensureChannels(context);
+        Notification value = new Notification.Builder(context, CHANNEL_IMAGE_PROGRESS)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle(label == null || label.isEmpty() ? "Immagine in corso" : label + "…")
+            .setContentText("NexusNXS sta disegnando sul server.")
+            .setProgress(0, 0, true)
+            .setWhen(startedAt)
+            .setUsesChronometer(true)
+            .setShowWhen(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setContentIntent(openImages(context, NOTIFICATION_IMAGE_PROGRESS))
+            .setTimeoutAfter(5 * 60_000L)
+            .build();
+        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_IMAGE_PROGRESS, value);
+        return true;
+    }
+
+    static void cancelImageProgress(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_IMAGE_PROGRESS);
+    }
+
+    /**
+     * Immagine pronta con anteprima grande. L'immagine è del proprietario e resta sul telefono; sulla
+     * schermata di blocco compare solo la versione pubblica generica, senza anteprima.
+     */
+    static boolean showImage(Context context, android.graphics.Bitmap preview) {
+        if (preview == null) return show(context, KIND_IMAGE);
+        if (!canPost(context)) return false;
+        Notification publicVersion = new Notification.Builder(context, CHANNEL_IMAGE)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("NexusNXS")
+            .setContentText("Nuova immagine")
+            .build();
+        Notification value = new Notification.Builder(context, CHANNEL_IMAGE)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("Immagine pronta")
+            .setContentText("Tocca per vederla nella galleria di Control.")
+            .setLargeIcon(preview)
+            .setStyle(new Notification.BigPictureStyle().bigPicture(preview).bigLargeIcon((android.graphics.drawable.Icon) null))
+            .setContentIntent(openImages(context, NOTIFICATION_IMAGE))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(30 * 60_000L)
+            .build();
+        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_IMAGE, value);
+        return true;
     }
 
     static boolean canPost(Context context) {

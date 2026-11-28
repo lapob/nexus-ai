@@ -442,7 +442,29 @@
   @keyframes gen-reveal { from { opacity: 0; filter: blur(18px) saturate(1.6); scale: 1.04; } }
   @keyframes gen-spin { to { rotate: 1turn; } }
   @keyframes gen-breathe { from { opacity: .9; } to { opacity: .55; } }
-  @media (prefers-reduced-motion: reduce) { .gen-image, .gen-open img, .gen-aurora, .gen-grain { animation: none; } }
+  /* Confronto prima/dopo: originale ritagliato a sinistra della linea, maniglia di vetro trascinabile. */
+  .gen-compare { position: relative; width: 100%; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden; touch-action: pan-y; cursor: ew-resize;
+    border: 1px solid color-mix(in oklch, var(--cyan) 30%, var(--glass-border)); background: var(--ink); user-select: none; animation: gen-reveal .5s cubic-bezier(.2, .8, .2, 1) both; }
+  .gen-image.tall .gen-compare { aspect-ratio: 2 / 3; }
+  .gen-image.wide .gen-compare { aspect-ratio: 3 / 2; }
+  .gen-compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .gen-compare-before { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+  .gen-compare-line { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; translate: -1px 0; pointer-events: none;
+    background: linear-gradient(transparent, var(--cyan) 18%, var(--cyan) 82%, transparent); box-shadow: 0 0 18px color-mix(in oklch, var(--cyan) 70%, transparent); }
+  .gen-compare-knob { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+    color: var(--ice); background: color-mix(in oklch, var(--ink) 55%, transparent); backdrop-filter: blur(10px) saturate(1.4);
+    border: 1px solid color-mix(in oklch, var(--cyan) 55%, transparent); box-shadow: 0 8px 28px -10px color-mix(in oklch, var(--cyan) 70%, transparent);
+    transition: scale .2s cubic-bezier(.2, .8, .2, 1); }
+  .gen-compare:active .gen-compare-knob, .gen-compare-range:focus-visible ~ .gen-compare-line .gen-compare-knob { scale: 1.12; }
+  .gen-compare-tag { position: absolute; top: 10px; padding: 4px 10px; border-radius: 999px; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; pointer-events: none;
+    color: var(--ice); background: color-mix(in oklch, var(--ink) 70%, transparent); border: 1px solid var(--glass-border); backdrop-filter: blur(8px); transition: opacity .2s; }
+  .gen-compare-tag.before { left: 10px; }
+  .gen-compare-tag.after { right: 10px; }
+  .gen-compare-range { position: absolute; inset: auto 0 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; pointer-events: none; }
+  .gen-compare-range:focus-visible { outline: none; }
+  .gen-compare:has(.gen-compare-range:focus-visible) { outline: 2px solid var(--cyan); outline-offset: 3px; }
+  .icon-button.active { color: var(--cyan); background: color-mix(in oklch, var(--cyan) 14%, transparent); }
+  @media (prefers-reduced-motion: reduce) { .gen-image, .gen-open img, .gen-aurora, .gen-grain, .gen-compare { animation: none; } .gen-compare-knob { transition: none; } }
   .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .sources a, .sources li > span { display: inline-flex; align-items: center; gap: 7px; max-width: 280px; padding: 5px 10px 5px 5px; border-radius: 10px; color: var(--ice); text-decoration: none; background: color-mix(in oklch, var(--surface) 70%, transparent); border: 1px solid var(--glass-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sources a:hover { border-color: color-mix(in oklch, var(--cyan) 45%, transparent); }

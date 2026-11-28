@@ -85,6 +85,7 @@ public final class NexusGlyphDrawable extends Drawable {
             case "edit": return "Edit";
             case "upscale": return "OpenInFull";
             case "download": return "Download";
+            case "compare": return "Compare";
             default: return "Apps";
         }
     }

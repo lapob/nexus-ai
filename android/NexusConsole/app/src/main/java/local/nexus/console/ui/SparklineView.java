@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.Shader;
+import android.animation.ValueAnimator;
 import android.view.View;
 
 /**
@@ -32,6 +33,8 @@ public final class SparklineView extends View {
     private final Paint head = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix fadeMatrix = new Matrix();
     private float shaderStart = Float.NaN;
+    private float progress = 1f;
+    private final ValueAnimator slide = ValueAnimator.ofFloat(0f, 1f);
 
     public SparklineView(Context context) {
         super(context);
@@ -43,6 +46,15 @@ public final class SparklineView extends View {
             paint.setStrokeJoin(Paint.Join.ROUND);
         }
         head.setColor(NexusUi.ACCENT);
+        slide.setDuration(760);
+        slide.setInterpolator(new android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f));
+        slide.addUpdateListener(animation -> { progress = (float) animation.getAnimatedValue(); invalidate(); });
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        slide.cancel();
+        progress = 1f;
+        super.onDetachedFromWindow();
     }
 
     private float dp(float value) { return value * getResources().getDisplayMetrics().density; }
@@ -52,13 +64,18 @@ public final class SparklineView extends View {
 
     public void add(int value) {
         float bounded = Math.max(0, Math.min(100, value));
+        boolean animate = sampleCount >= 1 && isAttachedToWindow() && ValueAnimator.areAnimatorsEnabled() && isShown();
+        slide.cancel();
         if (sampleCount < SAMPLE_CAPACITY) {
             samples[sampleCount++] = bounded;
         } else {
             System.arraycopy(samples, 1, samples, 0, SAMPLE_CAPACITY - 1);
             samples[SAMPLE_CAPACITY - 1] = bounded;
         }
-        invalidate();
+        // Scorrimento continuo: la curva entra da destra di un passo e il punto sale o scende fino al nuovo
+        // valore, invece di saltare a ogni campione. Con movimento ridotto il grafico si aggiorna e basta.
+        progress = animate ? 0f : 1f;
+        if (animate) slide.start(); else invalidate();
     }
 
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
@@ -84,22 +101,30 @@ public final class SparklineView extends View {
         float plot = getWidth() - headroom();
         float step = plot / (SAMPLE_CAPACITY - 1);
         // Il buffer si riempie da destra: il valore più recente è sempre sul bordo del grafico.
-        float start = plot - (sampleCount - 1) * step;
+        // Durante lo scorrimento tutta la curva è spostata a destra di (1 - progress) passi.
+        float start = plot - (sampleCount - 1) * step + (1f - progress) * step;
         float inset = dp(6); // anche a 0% o 100% l'alone resta dentro la vista
         float span = getHeight() - inset * 2;
         curve.reset();
         float previousX = start, previousY = yOf(0, inset, span);
+        float beforeLastY = previousY;
         curve.moveTo(previousX, previousY);
         for (int index = 1; index < sampleCount; index++) {
             float x = start + index * step, y = yOf(index, inset, span);
             float middle = (previousX + x) / 2f;
             curve.cubicTo(middle, previousY, middle, y, x, y);
+            beforeLastY = previousY;
             previousX = x; previousY = y;
         }
         area.set(curve);
         area.lineTo(previousX, getHeight());
         area.lineTo(start, getHeight());
         area.close();
+        // Punto luminoso fermo sul bordo: segue l'ultimo tratto della curva mentre entra.
+        float headX = Math.min(previousX, plot);
+        float headY = progress >= 1f ? previousY : beforeLastY + (previousY - beforeLastY) * easeAlong(progress);
+        canvas.save();
+        canvas.clipRect(0, 0, plot, getHeight());
         // La sfumatura orizzontale segue la curva reale, anche mentre il buffer si riempie.
         Shader shader = fill.getShader();
         if (shader != null && start != shaderStart) {
@@ -111,9 +136,24 @@ public final class SparklineView extends View {
         canvas.drawPath(area, fill);
         canvas.drawPath(curve, glow);
         canvas.drawPath(curve, line);
+        canvas.restore();
         head.setAlpha(60);
-        canvas.drawCircle(previousX, previousY, dp(5), head);
+        canvas.drawCircle(headX, headY, dp(5), head);
         head.setAlpha(255);
-        canvas.drawCircle(previousX, previousY, dp(2.25f), head);
+        canvas.drawCircle(headX, headY, dp(2.25f), head);
+    }
+
+    /**
+     * Altezza lungo l'ultimo tratto (cubica con controlli al punto medio) nel punto in cui attraversa il
+     * bordo: x avanza come t³ + 1,5·t·(1 − t), y come 3t² − 2t³. Pochi passi di bisezione bastano.
+     */
+    private static float easeAlong(float fraction) {
+        float low = 0f, high = 1f, t = fraction;
+        for (int step = 0; step < 12; step++) {
+            t = (low + high) / 2f;
+            float x = t * t * t + 1.5f * t * (1f - t);
+            if (x < fraction) low = t; else high = t;
+        }
+        return t * t * (3f - 2f * t);
     }
 }

@@ -130,6 +130,32 @@ public final class Motion {
         }, 1_600L);
     }
 
+    /**
+     * Numero che scorre fino al nuovo valore come un contatore (es. "51%" -> "66%") invece di cambiare
+     * di colpo. Riparte dal valore mostrato in quel momento; con movimento ridotto il testo cambia subito.
+     */
+    public void countTo(android.widget.TextView view, int value, String suffix) {
+        Object previous = view.getTag(R.id.nexus_count_animator);
+        if (previous instanceof ValueAnimator) ((ValueAnimator) previous).cancel();
+        int from = leadingNumber(view.getText());
+        if (!enabled() || from == Integer.MIN_VALUE || from == value || !view.isAttachedToWindow()) {
+            view.setText(value + suffix);
+            return;
+        }
+        ValueAnimator counter = ValueAnimator.ofInt(from, value);
+        counter.setDuration(duration(Math.min(720, 260 + Math.abs(value - from) * 12)));
+        counter.setInterpolator(standard());
+        counter.addUpdateListener(animation -> view.setText(animation.getAnimatedValue() + suffix));
+        view.setTag(R.id.nexus_count_animator, counter);
+        counter.start();
+    }
+
+    private static int leadingNumber(CharSequence text) {
+        int index = 0, value = 0;
+        while (index < text.length() && Character.isDigit(text.charAt(index))) value = value * 10 + (text.charAt(index++) - '0');
+        return index == 0 ? Integer.MIN_VALUE : value;
+    }
+
     private static void settle(View child) {
         child.setAlpha(1f); child.setTranslationY(0f); child.setScaleX(1f); child.setScaleY(1f);
     }

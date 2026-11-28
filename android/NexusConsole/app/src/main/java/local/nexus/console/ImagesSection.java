@@ -24,7 +24,8 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
+import android.widget.FrameLayout;
+import android.graphics.Rect;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -76,6 +77,16 @@ final class ImagesSection {
     private EditText input;
     private TextView status;
     private ImageView preview;
+    private ImageView original;
+    private LinearLayout composerCard;
+    private TextView beforeBadge;
+    private Button compare;
+    private boolean peeking;
+    private File originalFor;
+    private boolean galleryExpanded;
+    private boolean progressShown;
+    private static final int GALLERY_COLUMNS = 4;
+    private static final int GALLERY_PREVIEW = 8;
     private LinearLayout resultCard;
     private LinearLayout gallery;
     private LinearLayout galleryCard;
@@ -88,6 +99,10 @@ final class ImagesSection {
         @Override public void run() {
             if (!busy) return;
             if (status != null) status.setText(String.format(Locale.ITALIAN, "%s… %d s", busyLabel, (System.currentTimeMillis() - startedAt) / 1000));
+            // Uscito dall'app mentre disegna: una notifica silenziosa con il tempo che scorre; rientrando sparisce.
+            boolean background = !ConsoleNotifications.appInForeground;
+            if (background && !progressShown) progressShown = ConsoleNotifications.showImageProgress(ui.context(), busyLabel, startedAt);
+            else if (!background && progressShown) { ConsoleNotifications.cancelImageProgress(ui.context()); progressShown = false; }
             main.postDelayed(this, 500);
         }
     };
@@ -107,6 +122,7 @@ final class ImagesSection {
     void build(LinearLayout panel) {
         Context context = ui.context();
         LinearLayout composer = ui.card();
+        composerCard = composer;
         TextView title = ui.bold(ui.text("Crea un'immagine", 16, NexusUi.TEXT));
         title.setPadding(0, 0, 0, ui.dp(10));
         composer.addView(title);
@@ -164,12 +180,52 @@ final class ImagesSection {
         panel.addView(composer, ui.wrapBlock());
 
         resultCard = ui.card();
+        // Immagine e, sopra, l'originale di una modifica: tenendo premuto si vede com'era prima.
+        FrameLayout stage = new FrameLayout(context);
         preview = new ImageView(context);
         preview.setAdjustViewBounds(true);
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         preview.setBackground(ui.rounded(NexusUi.BG, 18, Color.TRANSPARENT));
         preview.setClipToOutline(true);
-        resultCard.addView(preview, new LinearLayout.LayoutParams(-1, -2));
+        stage.addView(preview, new FrameLayout.LayoutParams(-1, -2));
+        original = new ImageView(context);
+        original.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        original.setBackground(ui.rounded(NexusUi.BG, 18, Color.TRANSPARENT));
+        original.setClipToOutline(true);
+        original.setAlpha(0f);
+        original.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Altezza presa dall'anteprima: con MATCH_PARENT in un contenitore a contenuto, l'originale imponeva
+        // la sua altezza naturale e lasciava una fascia vuota sotto l'immagine.
+        stage.addView(original, new FrameLayout.LayoutParams(-1, 0));
+        preview.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int height = bottom - top;
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) original.getLayoutParams();
+            if (params.height != height) original.post(() -> { params.height = height; original.setLayoutParams(params); });
+        });
+        TextView badge = ui.bold(ui.text("PRIMA", 11, NexusUi.TEXT));
+        badge.setLetterSpacing(.14f);
+        badge.setBackground(ui.rounded(Color.argb(190, 3, 12, 13), 10, Color.argb(70, 120, 236, 233)));
+        badge.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
+        badge.setAlpha(0f);
+        beforeBadge = badge;
+        FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+        badgeParams.setMargins(ui.dp(10), ui.dp(10), 0, 0);
+        stage.addView(badge, badgeParams);
+        preview.setOnTouchListener((view, event) -> {
+            if (sourceOf(current) == null) return false;
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) { peek(true); return true; }
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) { peek(false); view.performClick(); return true; }
+            return true;
+        });
+        resultCard.addView(stage, new LinearLayout.LayoutParams(-1, -2));
+        compare = ui.action("Confronta con l'originale", "compare", NexusUi.ACCENT, false, false);
+        compare.setTextSize(13);
+        compare.setContentDescription("Mostra o nascondi l'immagine prima della modifica. Puoi anche tenere premuta l'immagine.");
+        compare.setOnClickListener(v -> peek(!peeking));
+        LinearLayout.LayoutParams compareParams = new LinearLayout.LayoutParams(-1, -2);
+        compareParams.topMargin = ui.dp(10);
+        resultCard.addView(compare, compareParams);
         // Griglia 2×2: quattro pulsanti affiancati lasciavano al testo una colonna di una lettera.
         actionButtons.clear();
         LinearLayout first = new LinearLayout(context);
@@ -189,13 +245,10 @@ final class ImagesSection {
         TextView galleryTitle = ui.eyebrow("GALLERIA");
         galleryTitle.setPadding(0, 0, 0, ui.dp(8));
         galleryCard.addView(galleryTitle);
-        HorizontalScrollView strip = new HorizontalScrollView(context);
-        strip.setHorizontalScrollBarEnabled(false);
-        strip.setHorizontalFadingEdgeEnabled(true);
-        strip.setFadingEdgeLength(ui.dp(20));
+        // Griglia a quattro colonne: le prime due righe, poi "Mostra tutte".
         gallery = new LinearLayout(context);
-        strip.addView(gallery);
-        galleryCard.addView(strip, new LinearLayout.LayoutParams(-1, -2));
+        gallery.setOrientation(LinearLayout.VERTICAL);
+        galleryCard.addView(gallery, new LinearLayout.LayoutParams(-1, -2));
         panel.addView(galleryCard, ui.wrapBlock());
 
         refresh();
@@ -258,6 +311,9 @@ final class ImagesSection {
     /** Dalla scorciatoia "Crea immagine": testo pronto con la tastiera aperta. */
     void focusComposer() {
         if (input == null) return;
+        // Il campo è nel primo riquadro: se la sezione è scorsa più in basso restava sotto la barra delle sezioni.
+        android.widget.ScrollView scroller = scroller();
+        if (scroller != null && scroller.getScrollY() > 0) scroller.smoothScrollTo(0, 0);
         input.requestFocus();
         input.post(() -> {
             InputMethodManager keyboard = ui.context().getSystemService(InputMethodManager.class);
@@ -300,7 +356,7 @@ final class ImagesSection {
                 body.put("base", promptOf(current));
                 body.put("image", base64(current));
             }
-            run(body, edit ? "Modifico l'immagine" : "Creo l'immagine", text);
+            run(body, edit ? "Modifico l'immagine" : "Creo l'immagine", text, edit ? current : null);
         } catch (Exception error) {
             note = "Immagine di partenza non leggibile.";
             refresh();
@@ -312,23 +368,25 @@ final class ImagesSection {
         try {
             String base = promptOf(current);
             JSONObject body = ConsoleSession.json("prompt", base, "size", sizeOf(current), "mode", "upscale", "base", base, "image", base64(current));
-            run(body, "Ingrandisco in 2K", base);
+            run(body, "Ingrandisco in 2K", base, current);
         } catch (Exception error) {
             note = "Immagine di partenza non leggibile.";
             refresh();
         }
     }
 
-    private void run(JSONObject body, String label, String fallbackPrompt) {
+    private void run(JSONObject body, String label, String fallbackPrompt, File source) {
         busy = true;
         busyLabel = label;
         startedAt = System.currentTimeMillis();
+        progressShown = false;
         hideKeyboard();
         refresh();
         main.post(ticker);
         session.requestImage(body, (code, image, refined, error) -> {
             busy = false;
             main.removeCallbacks(ticker);
+            if (progressShown) { ConsoleNotifications.cancelImageProgress(ui.context()); progressShown = false; }
             if (image == null || image.length == 0) {
                 note = !error.isEmpty() ? error : code == -1 ? "Server non raggiungibile: riprova tra poco." : "Immagine non completata. Riprova.";
                 refresh();
@@ -336,14 +394,21 @@ final class ImagesSection {
             }
             float seconds = (System.currentTimeMillis() - startedAt) / 1000f;
             try {
-                current = save(image, refined.isEmpty() ? fallbackPrompt : refined);
+                current = save(image, refined.isEmpty() ? fallbackPrompt : refined, source != null && source.isFile() ? source : null);
                 currentBitmap = null;
                 editing = false;
                 draft = "";
                 if (input != null) input.setText("");
                 note = String.format(Locale.ITALIAN, "Pronta in %.1f s · %s", seconds, dimensions(current));
-                // Uscito dall'app mentre disegnava (un 2K dura ~40 s): avviso opaco, il tocco riporta qui.
-                if (!ConsoleNotifications.appInForeground) ConsoleNotifications.show(ui.context(), ConsoleNotifications.KIND_IMAGE);
+                // Uscito dall'app mentre disegnava (un 2K dura ~40 s): avviso con l'anteprima, solo a telefono
+                // sbloccato (sulla schermata di blocco la versione pubblica non mostra l'immagine).
+                if (!ConsoleNotifications.appInForeground) {
+                    File ready = current;
+                    decoder.execute(() -> {
+                        Bitmap thumb = decode(ready, 512);
+                        main.post(() -> ConsoleNotifications.showImage(ui.context(), thumb));
+                    });
+                }
             } catch (Exception failure) {
                 note = "Spazio insufficiente per salvare l'immagine.";
             }
@@ -407,10 +472,12 @@ final class ImagesSection {
         return list;
     }
 
-    private File save(byte[] image, String prompt) throws Exception {
+    private File save(byte[] image, String prompt, File source) throws Exception {
         File file = new File(directory, "img-" + System.currentTimeMillis() + ".png");
         try (FileOutputStream output = new FileOutputStream(file)) { output.write(image); }
         try (FileOutputStream output = new FileOutputStream(promptFile(file))) { output.write(prompt.getBytes(StandardCharsets.UTF_8)); }
+        if (source != null)
+            try (FileOutputStream output = new FileOutputStream(sourceFile(file))) { output.write(source.getName().getBytes(StandardCharsets.UTF_8)); }
         List<File> files = galleryFiles();
         for (int index = GALLERY_LIMIT; index < files.size(); index++) {
             thumbnails.remove(files.get(index).getName());
@@ -418,6 +485,8 @@ final class ImagesSection {
             files.get(index).delete();
             //noinspection ResultOfMethodCallIgnored
             promptFile(files.get(index)).delete();
+            //noinspection ResultOfMethodCallIgnored
+            sourceFile(files.get(index)).delete();
         }
         return file;
     }
@@ -453,9 +522,17 @@ final class ImagesSection {
         return size[0] + " × " + size[1];
     }
 
-    private void showCurrent() {
+    private void showCurrent() { showCurrent(true); }
+
+    /** fade=false quando la miniatura è già al suo posto (apertura dalla galleria): la piena risoluzione la sostituisce. */
+    private void showCurrent(boolean fade) {
         if (preview == null || current == null) return;
         preview.setContentDescription("Immagine: " + promptOf(current));
+        boolean comparable = sourceOf(current) != null;
+        if (compare != null) compare.setVisibility(comparable ? View.VISIBLE : View.GONE);
+        if (original != null) { original.animate().cancel(); original.setAlpha(0f); beforeBadge.setAlpha(0f); }
+        peeking = false;
+        if (compare != null) compare.setText("Confronta con l'originale");
         if (currentBitmap != null) { preview.setImageBitmap(currentBitmap); return; }
         File file = current;
         int width = Math.max(480, ui.context().getResources().getDisplayMetrics().widthPixels);
@@ -465,6 +542,7 @@ final class ImagesSection {
                 if (file != current || preview == null) return;
                 currentBitmap = bitmap;
                 preview.setImageBitmap(bitmap);
+                if (!fade) return;
                 preview.setAlpha(0f);
                 preview.animate().alpha(1f).setDuration(ui.motion().enabled() ? 320 : 0).start();
             });
@@ -474,37 +552,205 @@ final class ImagesSection {
     private void renderGallery() {
         if (gallery == null) return;
         gallery.removeAllViews();
-        int edge = ui.dp(76);
-        for (File file : galleryFiles()) {
-            ImageView thumb = new ImageView(ui.context());
+        List<File> files = galleryFiles();
+        int shown = galleryExpanded ? files.size() : Math.min(files.size(), GALLERY_PREVIEW);
+        int edge = ui.dp(96);
+        int gap = ui.dp(8);
+        LinearLayout row = null;
+        for (int index = 0; index < shown; index++) {
+            if (index % GALLERY_COLUMNS == 0) {
+                row = new LinearLayout(ui.context());
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                if (index > 0) rowParams.topMargin = gap;
+                gallery.addView(row, rowParams);
+            }
+            File file = files.get(index);
+            ImageView thumb = new SquareImageView(ui.context());
             thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            thumb.setBackground(ui.rounded(NexusUi.BG, 14, file.equals(current) ? Color.argb(160, 120, 236, 233) : Color.argb(30, 120, 236, 233)));
+            boolean selected = file.equals(current);
+            thumb.setBackground(ui.rounded(NexusUi.BG, 14, selected ? Color.argb(170, 120, 236, 233) : Color.argb(30, 120, 236, 233)));
             thumb.setClipToOutline(true);
             thumb.setPadding(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2));
-            thumb.setContentDescription("Apri immagine: " + promptOf(file));
+            thumb.setContentDescription((selected ? "Immagine aperta: " : "Apri immagine: ") + promptOf(file));
             thumb.setFocusable(true);
-            thumb.setOnClickListener(v -> {
-                if (busy) return;
-                current = file;
-                currentBitmap = null;
-                editing = false;
-                note = dimensions(file);
-                refresh();
-                renderGallery();
-                showCurrent();
-            });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(edge, edge);
-            params.setMargins(0, 0, ui.dp(8), 0);
-            gallery.addView(thumb, params);
+            thumb.setOnClickListener(v -> open(file, (ImageView) v));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+            if (index % GALLERY_COLUMNS > 0) params.leftMargin = gap;
+            row.addView(thumb, params);
             Bitmap cached = thumbnails.get(file.getName());
             if (cached != null) thumb.setImageBitmap(cached);
             else decoder.execute(() -> {
                 Bitmap bitmap = decode(file, edge);
                 if (bitmap == null) return;
                 thumbnails.put(file.getName(), bitmap);
-                main.post(() -> thumb.setImageBitmap(bitmap));
+                main.post(() -> {
+                    thumb.setImageBitmap(bitmap);
+                    if (!ui.motion().enabled()) return;
+                    thumb.setAlpha(0f);
+                    thumb.animate().alpha(1f).setDuration(ui.motion().duration(220)).start();
+                });
             });
         }
+        // Riga incompleta: spazi vuoti per tenere le colonne allineate.
+        for (int index = shown; row != null && index % GALLERY_COLUMNS != 0; index++) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, 1, 1);
+            params.leftMargin = gap;
+            row.addView(new View(ui.context()), params);
+        }
+        if (files.size() > GALLERY_PREVIEW) {
+            Button more = ui.button(galleryExpanded ? "Mostra meno" : String.format(Locale.ITALIAN, "Mostra tutte (%d)", files.size()), false, false);
+            more.setTextSize(13);
+            more.setOnClickListener(v -> { galleryExpanded = !galleryExpanded; renderGallery(); });
+            LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(-1, -2);
+            moreParams.topMargin = ui.dp(10);
+            gallery.addView(more, moreParams);
+        }
+    }
+
+    /**
+     * Apre un'immagine della galleria con una transizione condivisa: la miniatura toccata si espande fino
+     * all'anteprima grande (che scorre in vista), poi la versione a piena risoluzione la sostituisce.
+     */
+    private void open(File file, ImageView thumb) {
+        if (busy) return;
+        if (file.equals(current)) { revealPreview(); return; }
+        int[] from = new int[2];
+        thumb.getLocationInWindow(from);
+        float fromWidth = thumb.getWidth(), fromHeight = thumb.getHeight();
+        Bitmap placeholder = thumbnails.get(file.getName());
+        current = file;
+        currentBitmap = null;
+        editing = false;
+        peeking = false;
+        note = dimensions(file);
+        refresh();
+        renderGallery();
+        if (placeholder != null && preview != null) preview.setImageBitmap(placeholder);
+        showCurrent(false);
+        revealPreview();
+        if (!ui.motion().enabled() || preview == null || placeholder == null || fromWidth <= 0) return;
+        // Il "fantasma" vive nell'overlay della finestra: nessun contenitore lo ritaglia mentre vola.
+        preview.setAlpha(0f);
+        preview.post(() -> {
+            View rootView = preview.getRootView();
+            if (!(rootView instanceof android.view.ViewGroup) || preview.getWidth() <= 0) { preview.setAlpha(1f); return; }
+            android.view.ViewGroup root = (android.view.ViewGroup) rootView;
+            int[] origin = new int[2], to = new int[2];
+            root.getLocationInWindow(origin);
+            preview.getLocationInWindow(to);
+            float aspect = placeholder.getHeight() / (float) Math.max(1, placeholder.getWidth());
+            // Partenza: la miniatura (ritaglio quadrato) estesa alle proporzioni vere, centrata dov'era.
+            float startW = fromWidth, startH = fromWidth * aspect;
+            float startX = from[0] - origin[0], startY = from[1] - origin[1] + (fromHeight - startH) / 2f;
+            float endX = to[0] - origin[0], endY = to[1] - origin[1], endW = preview.getWidth(), endH = preview.getHeight();
+            android.graphics.drawable.BitmapDrawable ghost = new android.graphics.drawable.BitmapDrawable(ui.context().getResources(), placeholder);
+            ghost.setBounds(Math.round(startX), Math.round(startY), Math.round(startX + startW), Math.round(startY + startH));
+            root.getOverlay().add(ghost);
+            android.animation.ValueAnimator flight = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            flight.setDuration(ui.motion().duration(480));
+            flight.setInterpolator(ui.motion().emphasized());
+            flight.addUpdateListener(animation -> {
+                float t = (float) animation.getAnimatedValue();
+                float x = startX + (endX - startX) * t, y = startY + (endY - startY) * t;
+                float w = startW + (endW - startW) * t, h = startH + (endH - startH) * t;
+                ghost.setBounds(Math.round(x), Math.round(y), Math.round(x + w), Math.round(y + h));
+                root.invalidate();
+            });
+            flight.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) { finish(); }
+                @Override public void onAnimationCancel(android.animation.Animator animation) { finish(); }
+                private void finish() {
+                    root.getOverlay().remove(ghost);
+                    preview.setAlpha(1f);
+                }
+            });
+            flight.start();
+        });
+    }
+
+    /**
+     * Porta l'anteprima subito sotto la barra delle sezioni, senza animare lo scorrimento: il movimento lo fa
+     * l'immagine. Il riferimento è il riquadro "Crea", che a scorrimento zero sta proprio lì.
+     */
+    private void revealPreview() {
+        if (resultCard == null || composerCard == null) return;
+        android.widget.ScrollView scroller = scroller();
+        if (scroller == null) {
+            resultCard.requestRectangleOnScreen(new Rect(0, 0, resultCard.getWidth(), Math.max(1, resultCard.getHeight())), true);
+            return;
+        }
+        int target = offsetIn(resultCard, scroller) - offsetIn(composerCard, scroller);
+        scroller.scrollTo(0, Math.max(0, target));
+    }
+
+    private android.widget.ScrollView scroller() {
+        android.view.ViewParent parent = composerCard == null ? null : composerCard.getParent();
+        while (parent != null && !(parent instanceof android.widget.ScrollView)) parent = parent.getParent();
+        return parent instanceof android.widget.ScrollView ? (android.widget.ScrollView) parent : null;
+    }
+
+    private static int offsetIn(View view, View ancestor) {
+        int offset = 0;
+        View node = view;
+        while (node != null && node != ancestor) {
+            offset += node.getTop();
+            android.view.ViewParent parent = node.getParent();
+            node = parent instanceof View ? (View) parent : null;
+        }
+        return offset;
+    }
+
+    /** Miniatura quadrata a larghezza di colonna. */
+    private static final class SquareImageView extends ImageView {
+        SquareImageView(Context context) { super(context); }
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, widthSpec);
+            setMeasuredDimension(getMeasuredWidth(), getMeasuredWidth());
+        }
+    }
+
+    // #endregion
+
+    // #region Confronto prima/dopo
+
+    /** File di partenza di una modifica o di un 2K, se è ancora nella galleria. */
+    private static File sourceOf(File image) {
+        if (image == null) return null;
+        try {
+            String name = new String(Files.readAllBytes(sourceFile(image).toPath()), StandardCharsets.UTF_8).trim();
+            if (!name.matches("img-\\d+\\.png")) return null;
+            File source = new File(image.getParentFile(), name);
+            return source.isFile() ? source : null;
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private static File sourceFile(File image) { return new File(image.getParentFile(), image.getName().replace(".png", ".src")); }
+
+    /** Mostra (o nasconde) l'originale sopra la modifica con una dissolvenza; l'etichetta PRIMA chiarisce cosa si vede. */
+    private void peek(boolean show) {
+        File source = sourceOf(current);
+        if (original == null || (show && source == null)) return;
+        peeking = show;
+        if (show && !source.equals(originalFor)) {
+            originalFor = source;
+            original.setImageDrawable(null);
+            int width = Math.max(480, ui.context().getResources().getDisplayMetrics().widthPixels);
+            File target = current;
+            decoder.execute(() -> {
+                Bitmap bitmap = decode(source, width);
+                main.post(() -> { if (target == current && source.equals(originalFor)) original.setImageBitmap(bitmap); });
+            });
+        }
+        long duration = ui.motion().duration(show ? 160 : 220);
+        original.animate().alpha(show ? 1f : 0f).setDuration(duration).start();
+        beforeBadge.animate().alpha(show ? 1f : 0f).setDuration(duration).start();
+        if (compare != null) {
+            compare.setText(show ? "Mostra la modifica" : "Confronta con l'originale");
+            if (Build.VERSION.SDK_INT >= 30) compare.setStateDescription(show ? "originale visibile" : null);
+        }
+        if (preview != null) preview.setContentDescription((show ? "Originale prima della modifica: " : "Immagine: ") + promptOf(current));
     }
 
     private static Bitmap decode(File file, int targetWidth) {

@@ -110,11 +110,18 @@ final class OverviewSection {
         addChartValue("RAM", ram);
         updateHealthSummary(cpu, ram, gpu);
         dashboard.setTaggedText("live-updated", "Dati in tempo reale · " + Formats.formatUpdated(snapshot.optLong("updatedAt")));
-        dashboard.setTaggedText("metric:CPU", cpu + "%");
-        dashboard.setTaggedText("metric:GPU", gpu + "%");
+        count("metric:CPU", cpu);
+        count("metric:GPU", gpu);
         setGauge("CPU", cpu);
         setGauge("GPU", gpu);
-        dashboard.setTaggedText("metric:RAM", ram + "%");
+        count("metric:RAM", ram);
+    }
+
+    /** I valori scorrono come un contatore insieme a anelli e grafici. */
+    private void count(String tag, int value) {
+        View target = dashboard.findTagged(tag);
+        if (target instanceof TextView) ui.motion().countTo((TextView) target, value, "%");
+        else dashboard.setTaggedText(tag, value + "%");
     }
 
     private void setGauge(String label, int value) {
@@ -127,7 +134,7 @@ final class OverviewSection {
     private void addChartValue(String label, int value) {
         View target = dashboard.findTagged("chart:" + label);
         if (target instanceof SparklineView) ((SparklineView) target).add(value);
-        dashboard.setTaggedText("chart-value:" + label, value + "%");
+        count("chart-value:" + label, value);
     }
 
     private void updateHealthSummary(int cpu, int ram, int gpu) {
