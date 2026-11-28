@@ -1,4 +1,19 @@
-## Control 1.32.0 + server + web: zone edits, queue, styles, widget, share, safer pairing — 28 November 2026
+## Control 1.32.2 + server: checks on the phone — 28 November 2026
+
+- 1.32.0 installed on the phone, then 1.32.1 and 1.32.2. Checks on the phone:
+  - real generation (48.7 s, cold start after the restart);
+  - "Metti in coda" during generation;
+  - zone edit end to end (only the zone changes);
+  - "Annulla" in Modifica mode.
+- Fixes:
+  - section transition ghost misaligned when the tab strip scrolled (position re-read every frame);
+  - predictive back brings Panoramica into view;
+  - the keyboard closes when scrolling (owner's request);
+  - zone edit with denoise 1, GrowMask 12 and the composite on a blurred mask (no straight edge; the requested content now appears).
+- Background reacting to load: on the phone the colour changes only by 1–3 levels during a generation (server GPU telemetry low/peaky): too subtle, to be strengthened.
+- Operation now: coordinated restart (image service), install 1.32.2, check keyboard and zone, commit, `.SITE` not affected (no web change).
+- Zone check with denoise 1 (lighthouse + "una grande luna piena"): the moon appears, edge blended, but the zone becomes a night-sky panel out of tone with the sunset. Denoise 0.93 tried on the phone: still a blue panel. Moved to DifferentialDiffusion (noise mask = blurred mask, denoise 1) + edit rewriter that keeps lighting/time of day/palette: verified on the phone, the full moon blends into the sunset sky with no edge, ready in 34.9 s. Tests: android-client/security contract, visual-android, server-console, image-generation-service 58/58. Server restarted (coordinated procedure) and ready.
+- Still open: reactive sky too subtle; the composer button "Modifica la zona" wraps to 2 lines and looks clipped at the bottom; "Disegna la zona" and "Modifica" share the same pencil icon; the prompt stays in the field during generation.
 
 - Server:
   - edit restricted to a drawn zone (`mask`: LoadImageMask + SetLatentNoiseMask + ImageCompositeMasked);

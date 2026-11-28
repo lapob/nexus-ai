@@ -131,6 +131,12 @@ final class ConsoleShell {
             updateStatusFrost(step / 24f);
         });
         updateStatusFrost(0f);
+        // Scorrere chiude la tastiera, come nelle app di messaggi: prima restava aperta e copriva metà pagina.
+        // Lo ScrollView riceve il tocco solo dopo aver preso il trascinamento, quindi i tocchi sul campo non la chiudono.
+        scroll.setOnTouchListener((view, event) -> {
+            if (imeVisible && event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) dismissKeyboard();
+            return false;
+        });
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int horizontal = activity.getResources().getDisplayMetrics().widthPixels < dp(360) ? dp(12) : dp(18);
             content.setPadding(horizontal, dp(6), horizontal, dp(18));
@@ -218,6 +224,15 @@ final class ConsoleShell {
     private boolean dockRequested;
     private boolean dockEnabled;
     private boolean imeVisible;
+
+    /**
+     * Chiude solo la tastiera: il campo resta selezionato (toccarlo la riapre) e niente clearFocus, che
+     * passerebbe il focus al primo elemento e farebbe saltare la pagina in cima.
+     */
+    private void dismissKeyboard() {
+        android.view.inputmethod.InputMethodManager keyboard = activity.getSystemService(android.view.inputmethod.InputMethodManager.class);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(scroll.getWindowToken(), 0);
+    }
 
     private void applyDock() {
         boolean visible = dockRequested && !imeVisible;

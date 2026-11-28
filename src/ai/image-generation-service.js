@@ -107,11 +107,23 @@ function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder 
       if (mode === 'edit' && mask) {
         // Modifica di una zona: il rumore entra solo dove il proprietario ha disegnato (bianco = cambia),
         // poi la zona ridisegnata si ricompone sull'originale, così fuori dalla maschera i pixel restano identici.
+        // Provato sul telefono: con denoise 0,85 la zona conservava i colori di prima (la luna chiesta non
+        // compariva) e la maschera netta lasciava un bordo dritto; con denoise 1 la luna compariva ma la
+        // zona perdeva la tinta del cielo (riquadro notturno su un tramonto), anche a 0,93. Ora Differential
+        // Diffusion usa la maschera sfumata come intensità per pixel: piena al centro, sempre più debole verso
+        // il bordo, così la zona nuova sfuma nei colori di quella intorno. La zona è un po' allargata
+        // (maschera → immagine → sfocatura → maschera) e la stessa maschera sfumata ricompone l'originale.
         workflow[13] = { class_type: 'LoadImageMask', inputs: { image: mask, channel: 'red' } };
-        workflow[14] = { class_type: 'SetLatentNoiseMask', inputs: { samples: ['7', 0], mask: ['13', 0] } };
+        workflow[16] = { class_type: 'GrowMask', inputs: { mask: ['13', 0], expand: 12, tapered_corners: true } };
+        workflow[20] = { class_type: 'DifferentialDiffusion', inputs: { model: ['4', 0], strength: 1 } };
+        workflow[14] = { class_type: 'SetLatentNoiseMask', inputs: { samples: ['7', 0], mask: ['19', 0] } };
+        workflow[8].inputs.model = ['20', 0];
         workflow[8].inputs.latent_image = ['14', 0];
-        workflow[8].inputs.denoise = Math.max(0.85, clampStrength(strength));
-        workflow[15] = { class_type: 'ImageCompositeMasked', inputs: { destination: ['12', 0], source: ['9', 0], x: 0, y: 0, resize_source: false, mask: ['13', 0] } };
+        workflow[8].inputs.denoise = 1;
+        workflow[17] = { class_type: 'MaskToImage', inputs: { mask: ['16', 0] } };
+        workflow[18] = { class_type: 'ImageBlur', inputs: { image: ['17', 0], blur_radius: 24, sigma: 8 } };
+        workflow[19] = { class_type: 'ImageToMask', inputs: { image: ['18', 0], channel: 'red' } };
+        workflow[15] = { class_type: 'ImageCompositeMasked', inputs: { destination: ['12', 0], source: ['9', 0], x: 0, y: 0, resize_source: false, mask: ['19', 0] } };
         workflow[10].inputs.images = ['15', 0];
       }
     }

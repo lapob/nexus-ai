@@ -427,8 +427,17 @@ test('modifica di una zona: rumore solo nella maschera e ricomposizione sull’o
   const zoned = buildComfyWorkflow({ ...base, mask: 'mask.png', strength: 0.5 });
   assert.deepEqual(zoned[13], { class_type: 'LoadImageMask', inputs: { image: 'mask.png', channel: 'red' } });
   assert.deepEqual(zoned[8].inputs.latent_image, ['14', 0]);
-  assert.ok(zoned[8].inputs.denoise >= 0.85, 'la zona si ridisegna davvero');
+  assert.equal(zoned[8].inputs.denoise, 1, 'intensità piena al centro della zona');
+  assert.deepEqual(zoned[14].inputs.mask, ['19', 0], 'il rumore segue la maschera sfumata');
+  assert.equal(zoned[16].class_type, 'GrowMask');
+  assert.equal(zoned[20].class_type, 'DifferentialDiffusion', 'intensità per pixel: la zona sfuma nei colori intorno');
+  assert.deepEqual(zoned[8].inputs.model, ['20', 0]);
+  assert.deepEqual(plain[8].inputs.model, ['4', 0], 'senza maschera il modello resta quello normale');
   assert.deepEqual(zoned[10].inputs.images, ['15', 0]);
   assert.deepEqual(zoned[15].inputs.destination, ['12', 0]);
+  // Bordo sfumato: la fusione usa la maschera sfocata, non quella netta (niente bordo dritto visibile).
+  assert.deepEqual(zoned[15].inputs.mask, ['19', 0]);
+  assert.equal(zoned[18].class_type, 'ImageBlur');
+  assert.ok(zoned[18].inputs.blur_radius <= 31, 'ImageBlur accetta al massimo 31 px');
   assert.equal(buildComfyWorkflow({ ...base, mode: 'upscale', mask: 'mask.png' })[13], undefined, 'la maschera vale solo per la modifica');
 });

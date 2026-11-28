@@ -302,10 +302,9 @@ final class DashboardScreen {
                 tab.draw(new android.graphics.Canvas(copy));
             } catch (RuntimeException error) { return; }
             int[] origin = new int[2], at = new int[2];
-            root.getLocationInWindow(origin);
-            tab.getLocationInWindow(at);
-            float x = at[0] - origin[0], y = at[1] - origin[1], w = tab.getWidth(), h = tab.getHeight();
+            float w = tab.getWidth(), h = tab.getHeight();
             android.graphics.drawable.BitmapDrawable ghost = new android.graphics.drawable.BitmapDrawable(tab.getResources(), copy);
+            ghost.setAlpha(0);
             root.getOverlay().add(ghost);
             android.animation.ValueAnimator bloom = android.animation.ValueAnimator.ofFloat(0f, 1f);
             bloom.setDuration(motion.duration(NexusMotion.WAVE_ENTER));
@@ -314,7 +313,11 @@ final class DashboardScreen {
             bloom.addUpdateListener(animation -> {
                 float t = (float) animation.getAnimatedValue();
                 float scale = 1f + .7f * t;
-                float cx = x + w / 2f, cy = y + h / 2f + travel * t;
+                // La barra delle sezioni scorre per centrare la scheda mentre il fantasma sboccia: la posizione
+                // si rilegge a ogni fotogramma, altrimenti la copia restava indietro sfalsata (visto sul telefono).
+                root.getLocationInWindow(origin);
+                tab.getLocationInWindow(at);
+                float cx = at[0] - origin[0] + w / 2f, cy = at[1] - origin[1] + h / 2f + travel * t;
                 ghost.setBounds(Math.round(cx - w * scale / 2f), Math.round(cy - h * scale / 2f), Math.round(cx + w * scale / 2f), Math.round(cy + h * scale / 2f));
                 ghost.setAlpha(Math.round(200 * (1f - t) * (1f - t)));
                 root.invalidate();
@@ -331,10 +334,17 @@ final class DashboardScreen {
      * Indietro predittivo: mentre il dito scorre, la sezione corrente si ritira e la scheda Panoramica
      * (dove porterà il gesto) si accende in proporzione. progress = 0 riporta tutto com'era.
      */
+    private boolean backRevealedHome;
+
     void previewBack(float progress) {
         if (atHome() || !motion.enabled()) return;
         LinearLayout panel = dashboardPanels.get(dashboardSection);
         Button home = dashboardTabs.get(HOME);
+        // Panoramica è la prima scheda: con la barra scorsa resta fuori schermo e il suo bagliore non si vedeva.
+        if (!backRevealedHome && progress > .05f && dashboardTabScroll != null && dashboardTabScroll.getScrollX() > 0) {
+            backRevealedHome = true;
+            dashboardTabScroll.smoothScrollTo(0, 0);
+        }
         if (panel != null) panel.setAlpha(1f - .35f * progress);
         if (home != null) {
             home.setScaleX(1f + .08f * progress);
@@ -344,6 +354,10 @@ final class DashboardScreen {
     }
 
     void resetBackPreview() {
+        if (backRevealedHome) {
+            backRevealedHome = false;
+            revealSelectedDashboardTab();
+        }
         LinearLayout panel = dashboardPanels.get(dashboardSection);
         Button home = dashboardTabs.get(HOME);
         if (panel != null) panel.animate().alpha(1f).setDuration(motion.duration(NexusMotion.EXIT)).start();
