@@ -5,7 +5,7 @@
   - shortcut "Ripeti l'ultima" (REPEAT_IMAGE): new variant of the most recent image, queued if busy;
   - `android:tag` archives the APK in `release-android/archivio/` with SHA-256 (refused when it was compiled before the commit or would overwrite something different);
   - updated "Novità" notes.
-- Operation now: test build on the phone, commit, clean rebuild, install, `android:tag -- --push` + archive, push.
+- Done: commit bfd3995, clean rebuild installed on the phone. Checked: the chip shows "Control 1.33.1 · bfd3995 · tag control-1.33.1" on one line (the test build showed "+ modifiche"); the REPEAT_IMAGE shortcut opens Immagini, "Ripeto l'ultima immagine…", sky lit, variant ready in 60.5 s. The entry in the launcher icon menu was not visually checked (dumpsys/aapt2 unavailable). Tag control-1.33.1 created, APK archived (SHA-256 4b76f9b9…), same as the installed build. Tests 28/28.
 
 - Control 1.33.0 (versionCode 70), owner's suggestions applied:
   - "Novità" card at the top of Panoramica on first open after an update (local fixed notes, closes with "Ho capito", key `whatsnew.seen`);
