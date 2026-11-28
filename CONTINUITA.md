@@ -26,13 +26,24 @@
     - "Aggiornato" time clipped in the 1-row widget (moved next to the header);
     - generic widget preview and duplicate name (`previewLayout`, label "Stato server").
   - Limit: qemu crashes on the host (access violation, no FATAL in the app) after a few minutes, more often with animations on and the PC's RAM at 81–96%. So the sky, bloom and predictive back are checked on the phone, not on the emulator.
-- Operation now:
-  - full `npm test`;
-  - commit by path;
-  - coordinated restart (new gateway, image service, web-dist);
-  - `.SITE` sync and promote;
-  - live and security check;
-  - install on the phone as soon as wireless debugging is reachable.
+- Gates:
+  - `npm test` 1375/1377, 0 failures;
+  - `check:ui` 39/39, 15/15 resolutions;
+  - `check:overlap`;
+  - `check:sections`.
+- Published:
+  - `.AI` 7b19f6f;
+  - coordinated restart, Server ready in 87 s;
+  - `.SITE` 4ff1877;
+  - `verify:release` green (e2e 118 passed);
+  - production f15ac58f.
+- Live checks:
+  - entry `index-Chzd9l5s.js` 357,702 B and lazy chunks reachable;
+  - CSP with nonce, HSTS preload, nosniff;
+  - `/.env` and `/.git/config` 404, `/api/admin` 401.
+- Still open:
+  - install 1.32.0 on the phone (wireless debugging not discoverable via mDNS);
+  - on the phone, check the sky, bloom, predictive back, the "Nuovo dispositivo" notification and a real zone edit on ComfyUI (the mask path is covered by unit tests, not yet by a real generation).
 
 ## Control 1.31.0 + web: living charts, grid gallery, before/after, progress notifications — 28 November 2026
 
