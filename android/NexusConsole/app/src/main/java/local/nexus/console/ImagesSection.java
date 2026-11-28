@@ -231,6 +231,9 @@ final class ImagesSection {
         voice.setOnClickListener(v -> listen());
         create = ui.action("Crea", "create", NexusUi.ACCENT, true, false);
         create.setOnClickListener(v -> submit());
+        // Etichette su una sola riga: a capo il pulsante cresceva e il bordo inferiore risultava tagliato.
+        create.setMaxLines(1);
+        create.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(voice, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(create, ui.spaced(0, -2, 1.5f, 8));
         composer.addView(row);
@@ -298,7 +301,7 @@ final class ImagesSection {
         LinearLayout.LayoutParams compareParams = new LinearLayout.LayoutParams(-1, -2);
         compareParams.topMargin = ui.dp(10);
         resultCard.addView(compare, compareParams);
-        zone = ui.action("Disegna la zona", "edit", NexusUi.ACCENT, false, false);
+        zone = ui.action("Disegna la zona", "zone", NexusUi.ACCENT, false, false);
         zone.setTextSize(13);
         zone.setContentDescription("Limita la modifica alla zona che disegni sull'immagine");
         zone.setOnClickListener(v -> toggleMasking());
@@ -376,8 +379,9 @@ final class ImagesSection {
         input.setHint(canEdit ? "Cosa cambio? Per esempio: rendila notturna" : "Descrivi l'immagine: soggetto, luogo, stile, luce…");
         // Mentre il server disegna si può già scrivere la prossima: va in coda e parte da sola.
         input.setEnabled(!busy || queue.size() < QUEUE_LIMIT);
-        create.setText(busy ? "Metti in coda" : canEdit ? (masking ? "Modifica la zona" : "Modifica") : "Crea");
-        ui.decorateButton(create, canEdit && !busy ? "edit" : "create", NexusUi.ACCENT);
+        create.setText(busy ? "Metti in coda" : canEdit ? (masking ? "Modifica zona" : "Modifica") : "Crea");
+        create.setContentDescription(!busy && canEdit && masking ? "Modifica solo la zona disegnata" : null);
+        ui.decorateButton(create, busy || !canEdit ? "create" : masking ? "zone" : "edit", NexusUi.ACCENT);
         create.setEnabled(!busy || queue.size() < QUEUE_LIMIT);
         for (Button chip : styleButtons) {
             boolean selected = chip.getTag().equals(style);
