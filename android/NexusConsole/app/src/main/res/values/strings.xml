@@ -4,4 +4,11 @@
     <string name="shortcut_image_long">Crea un\'immagine con NexusNXS</string>
     <string name="shortcut_voice_short">Immagine a voce</string>
     <string name="shortcut_voice_long">Detta un\'immagine con la tastiera</string>
+    <string name="widget_label">Stato server</string>
+    <string name="widget_eyebrow">NEXUSNXS · SERVER</string>
+    <string name="widget_open">Apri Control</string>
+    <string name="widget_image">Ultima immagine creata</string>
+    <string name="widget_create">Crea un\'immagine</string>
+    <string name="widget_description">Stato del server e ultima immagine creata</string>
+    <string name="share_label">Modifica con NexusNXS</string>
 </resources>

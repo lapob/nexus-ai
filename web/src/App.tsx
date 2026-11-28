@@ -6,20 +6,19 @@ import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
 import { MESSAGE, SHEET, SPRING, VEIL, loadMotionFeatures } from './motion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Capabilities, ImageOperation, PlanStep, Preferences } from './api';
-import { highlight, lexicalSearch, semanticSearch, type SearchDoc, type SearchHit } from './search';
+import type { SearchDoc, SearchHit } from './search';
 import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
 import { desktopBridge, platform } from './platform';
 import { pairDevice, pairedToken } from './paired';
 import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
 import { Core, type CoreState } from './Core';
-import { Markdown } from './Markdown';
 import { Icon, type IconName } from './Icon';
 import { CATEGORIES, SLASH_COMMANDS, greeting, matchSlash, mixedSuggestions, needsInput, sample, type SlashCommand } from './prompts';
 import { useFocusMode } from './focus';
 import { splitSentences } from './caption';
-import { VoiceCaption, type CaptionSource } from './VoiceCaption';
-import { createPlayer, isNoiseTranscript, listMicrophones, listenForBargeIn, preferredMicrophone, setPreferredMicrophone, speakableText, startRecording, type Recording } from './voice';
+import type { CaptionSource } from './VoiceCaption';
+import type { Recording } from './voice';
 import { Tooltips } from './Tooltips';
 import { loadChunk } from './chunks';
 // Solo desktop: caricati a parte, così la web app non ne paga il peso all'avvio.
@@ -33,7 +32,23 @@ const loadGeneratedImage = loadChunk(() => import('./GeneratedImage').then((modu
 const GeneratedImage = lazy(loadGeneratedImage);
 import { shownImageId } from './store';
 import { activeConversation, appendMessage, assignProject, createProject, clearAll, deleteConversation, forkConversation, getState, groupConversations, newConversation, openProject, projectContext, projectFor, renameConversation, setState, togglePin, uid, updateConversation, useStore, type Conversation, type Message } from './store';
-import { ProjectNav, ProjectSheet } from './Projects';
+// Fuori dal modulo d'ingresso ma precaricati appena il browser è libero: Markdown (risposte), progetti e sottotitoli vocali.
+// Voce e microfono: modulo a parte, precaricato a browser libero; il primo uso lo attende se serve.
+const loadVoiceModule = loadChunk(() => import('./voice'));
+let voiceApi: typeof import('./voice') | null = null;
+const loadVoice = async () => voiceApi ?? (voiceApi = await loadVoiceModule());
+const loadSearch = loadChunk(() => import('./search'));
+let searchApi: typeof import('./search') | null = null;
+const loadMarkdown = loadChunk(() => import('./Markdown'));
+const Markdown = lazy(() => loadMarkdown().then((module) => ({ default: module.Markdown })));
+const loadProjects = loadChunk(() => import('./Projects'));
+const ProjectNav = lazy(() => loadProjects().then((module) => ({ default: module.ProjectNav })));
+const ProjectSheet = lazy(() => loadProjects().then((module) => ({ default: module.ProjectSheet })));
+const VoiceCaption = lazy(loadChunk(() => import('./VoiceCaption').then((module) => ({ default: module.VoiceCaption }))));
+if (typeof window !== 'undefined') {
+  const warm = () => { void loadMarkdown().catch(() => null); void loadProjects().catch(() => null); void loadVoice().catch(() => null); };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 2_500 }); else setTimeout(warm, 1_200);
+}
 // Fuori dal primo caricamento: il pannello documenti si apre su richiesta, la scheda di aggiornamento esiste solo sul desktop.
 const Panel = lazy(loadChunk(() => import('./Panel').then((module) => ({ default: module.Panel }))));
 const UpdateCard = lazy(loadChunk(() => import('./UpdateCard').then((module) => ({ default: module.UpdateCard }))));
@@ -260,10 +275,11 @@ export function App() {
   /** Legge una risposta con la voce NexusNXS, riproducendo i segmenti man mano che arrivano. */
   const speak = useCallback(async (id: string, markdown: string) => {
     stopSpeaking();
-    const text = speakableText(markdown);
+    const voice = voiceApi ?? await loadVoice();
+    const text = voice.speakableText(markdown);
     if (!text) return;
     const abort = new AbortController();
-    const audio = createPlayer();
+    const audio = voice.createPlayer();
     player.current = { stop: audio.stop, abort, level: audio.level };
     const caption: CaptionSource = { sentences: splitSentences(text), audioSeconds: null, elapsed: audio.elapsed, level: audio.level };
     captionRef.current = caption;
@@ -459,7 +475,7 @@ export function App() {
     while (liveRef.current) {
       let wav: Blob;
       try {
-        const session = await startRecording((level) => { micLevel.current = level; });
+        const session = await (await loadVoice()).startRecording((level) => { micLevel.current = level; });
         liveRecording.current = session;
         setRecording(session);
         wav = await session.done.finally(() => { setRecording(null); liveRecording.current = null; });
@@ -478,10 +494,10 @@ export function App() {
         continue;
       } finally { setTranscribing(false); }
       if (!liveRef.current) break;
-      if (isNoiseTranscript(text)) continue;
+      if ((await loadVoice()).isNoiseTranscript(text)) continue;
       const reply = await sendRef.current(text, { voice: true, autoSpeak: false });
       if (!liveRef.current || !reply || !caps.voiceOutput) continue;
-      stopBargeIn.current = await listenForBargeIn(() => { stopBargeIn.current = null; stopSpeaking(); }).catch(() => null);
+      stopBargeIn.current = await (await loadVoice()).listenForBargeIn(() => { stopBargeIn.current = null; stopSpeaking(); }).catch(() => null);
       await speakRef.current(reply.id, reply.text);
       stopBargeIn.current?.();
       stopBargeIn.current = null;
@@ -534,7 +550,7 @@ export function App() {
     if (getState().generating || transcribing) return;
     stopSpeaking();
     try {
-      const session = await startRecording((level) => { micLevel.current = level; });
+      const session = await (await loadVoice()).startRecording((level) => { micLevel.current = level; });
       setRecording(session);
       const wav = await session.done.finally(() => setRecording(null));
       setTranscribing(true);
@@ -700,7 +716,7 @@ export function App() {
             </span>
           </div>
           <button type="button" className="new-chat" aria-label="Nuova conversazione" onClick={startNew} disabled={generating}><Icon name="plus" size={18} /><span>Nuova conversazione</span><kbd className="only-wide">Ctrl+Maiusc+O</kbd></button>
-          <ProjectNav onEdit={setProjectSheet} disabled={generating} />
+          <Suspense fallback={null}><ProjectNav onEdit={setProjectSheet} disabled={generating} /></Suspense>
           <ConversationList onEditProject={setProjectSheet} onPick={(id) => transition(() => { setState((state) => ({ ...state, activeId: id })); setSidebarOpen(false); })} disabled={generating} />
           <div className="sidebar-foot">
             <ProfileMenu status={status} onSettings={() => setSettingsOpen(true)} onControl={desktopBridge ? () => setControlOpen(true) : undefined} onShortcuts={() => setShortcutsOpen(true)} />
@@ -733,7 +749,7 @@ export function App() {
           </header>
 
           <div ref={coreLayerRef} className={`core-layer ${empty || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div></div>
-          {speakingId && <VoiceCaption source={captionRef} />}
+          {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 
           <div className="scroll" ref={scrollRef}
@@ -819,7 +835,7 @@ export function App() {
                         ) : <div className="answer">
                           {message.plan?.length ? <PlanCard plan={message.plan} live={generating && message.id === conversation!.messages.at(-1)?.id} /> : null}
                           <AgentTrail steps={message.steps} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
-                          {message.content ? <Markdown text={message.content} sources={message.sources} /> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}
+                          {message.content ? <Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}
                           <SourceList sources={message.sources} />
                           {message.memory && <MemoryChip notice={message.memory} onView={desktopBridge ? () => setControlOpen('memory') : undefined}
                             onUndo={desktopBridge && message.memory.action === 'remember' && message.memory.id && !message.memory.undone ? async () => {
@@ -958,7 +974,7 @@ export function App() {
             ...(desktopBridge ? [{ id: 'control', label: 'Centro di controllo (modelli, telefono, memoria, sistema)', icon: 'classic' as const, run: () => setControlOpen(true) }] : []),
             ...conversations.slice(0, 12).map((item) => ({ id: `c-${item.id}`, label: item.title, hint: 'Apri', icon: (pinned.includes(item.id) ? 'pin' : 'clock') as IconName, run: () => transition(() => setState((state) => ({ ...state, activeId: item.id }))) }))
           ]} />}
-          {projectSheet && <ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} />}
+          {projectSheet && <Suspense fallback={null}><ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} /></Suspense>}
           {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
           {settingsOpen && <Settings preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} />}
           {controlOpen && desktopBridge && <Suspense key="control" fallback={null}><ControlCenter initialTab={controlOpen === 'memory' ? 'memory' : undefined} onClose={() => setControlOpen(false)} notify={notify} /></Suspense>}
@@ -1187,15 +1203,24 @@ function ConversationList({ onPick, onEditProject, disabled }: { onPick: (id: st
     ...conversations.map((item) => ({ id: item.id, title: item.title, text: item.messages.map((message) => message.content).join('\n').slice(0, 40_000), updatedAt: item.updatedAt })),
     ...(project ? project.files.map((file) => ({ id: `file:${file.id}`, title: file.name, text: file.text.slice(0, 40_000), updatedAt: 0 })) : [])
   ], [conversations, project]);
-  const lexical = useMemo(() => (needle ? lexicalSearch(needle, docs) : []), [needle, docs]);
+  // Il motore di ricerca arriva al primo carattere digitato: chi non cerca non lo scarica.
+  const [searchReady, setSearchReady] = useState(() => Boolean(searchApi));
+  useEffect(() => {
+    if (!needle || searchApi) return;
+    let alive = true;
+    void loadSearch().then((module) => { searchApi = module; if (alive) setSearchReady(true); }).catch(() => null);
+    return () => { alive = false; };
+  }, [needle]);
+  const lexical = useMemo(() => (needle && searchReady && searchApi ? searchApi.lexicalSearch(needle, docs) : []), [needle, docs, searchReady]);
   const [hits, setHits] = useState<SearchHit[]>([]);
   useEffect(() => {
     setHits(lexical);
-    if (!needle || needle.length < 3 || !desktopBridge?.embedTexts) return;
+    if (!needle || needle.length < 3 || !desktopBridge?.embedTexts || !searchApi) return;
+    const api = searchApi;
     const abort = new AbortController();
     const timer = window.setTimeout(() => {
       const embed = async (texts: string[]) => { const result = await desktopBridge!.embedTexts(texts); return Array.isArray(result?.vectors) ? result.vectors as number[][] : []; };
-      semanticSearch(needle, docs, lexical, embed, abort.signal).then((ranked) => { if (!abort.signal.aborted) setHits(ranked); }).catch(() => {});
+      api.semanticSearch(needle, docs, lexical, embed, abort.signal).then((ranked) => { if (!abort.signal.aborted) setHits(ranked); }).catch(() => {});
     }, 280);
     return () => { abort.abort(); window.clearTimeout(timer); };
   }, [needle, docs, lexical]);
@@ -1342,20 +1367,20 @@ function PairingScreen({ onPaired }: { onPaired: () => void }) {
 
 /** Estratto con le parole trovate evidenziate (stessa tolleranza della ricerca). */
 function Marked({ text, query }: { text: string; query: string }) {
-  const parts = useMemo(() => highlight(text, query), [text, query]);
+  const parts = useMemo(() => (searchApi ? searchApi.highlight(text, query) : [{ text, match: false }]), [text, query]);
   return <>{parts.map((part, index) => (part.match ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>))}</>;
 }
 
 /** Scelta del microfono per dettatura e voce live; resta solo su questo dispositivo. */
 function MicrophonePicker() {
   const [devices, setDevices] = useState<Array<{ id: string; label: string }>>([]);
-  const [selected, setSelected] = useState(preferredMicrophone);
-  useEffect(() => { void listMicrophones().then(setDevices); }, []);
+  const [selected, setSelected] = useState(() => voiceApi?.preferredMicrophone() ?? '');
+  useEffect(() => { void loadVoice().then((voice) => { setSelected(voice.preferredMicrophone()); return voice.listMicrophones(); }).then(setDevices).catch(() => null); }, []);
   if (devices.length < 2) return null;
   return (
     <>
       <label htmlFor="microphone">Microfono</label>
-      <Suspense fallback={<div className="field select-trigger" aria-hidden="true" />}><Select id="microphone" className="field" value={selected} onChange={(value) => { setPreferredMicrophone(value); setSelected(value); }}
+      <Suspense fallback={<div className="field select-trigger" aria-hidden="true" />}><Select id="microphone" className="field" value={selected} onChange={(value) => { voiceApi?.setPreferredMicrophone(value); setSelected(value); }}
         options={[{ value: '', label: 'Predefinito di sistema' }, ...devices.map((device) => ({ value: device.id, label: device.label }))]} /></Suspense>
     </>
   );

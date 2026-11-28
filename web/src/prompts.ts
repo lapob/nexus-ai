@@ -9,11 +9,11 @@ export interface Category { id: string; label: string; icon: IconName; prompts: 
 export const CATEGORIES: Category[] = [
   { id: 'write', label: 'Scrivi', icon: 'pen', prompts: [
     'Scrivi un’email cortese per spostare una riunione a giovedì',
-    'Migliora questo testo rendendolo più chiaro e scorrevole: ',
+    'Rendi più chiaro e scorrevole questo testo ',
     'Scrivi un post LinkedIn per annunciare un nuovo progetto',
-    'Crea tre titoli accattivanti per un articolo su questo tema: ',
+    'Crea tre titoli accattivanti per un articolo su ',
     'Scrivi un messaggio di auguri originale per un collega',
-    'Riscrivi questo paragrafo con un tono più professionale: '
+    'Riscrivi con un tono più professionale '
   ] },
   { id: 'learn', label: 'Impara', icon: 'book', prompts: [
     'Spiegami come funziona la fusione nucleare in modo semplice',
@@ -25,10 +25,10 @@ export const CATEGORIES: Category[] = [
   ] },
   { id: 'code', label: 'Codice', icon: 'code', prompts: [
     'Scrivi una funzione TypeScript che deduplica un array di oggetti',
-    'Spiegami questo errore e come risolverlo: ',
+    'Spiegami come risolvere questo errore ',
     'Crea uno script PowerShell che rinomina i file di una cartella con la data',
     'Scrivi una query SQL per i 10 clienti con più ordini nell’ultimo mese',
-    'Rivedi questo codice e suggerisci miglioramenti: ',
+    'Suggerisci miglioramenti per questo codice ',
     'Spiegami la differenza tra async/await e Promise.then con esempi'
   ] },
   { id: 'plan', label: 'Pianifica', icon: 'calendar', prompts: [
@@ -37,13 +37,13 @@ export const CATEGORIES: Category[] = [
     'Prepara un itinerario di 3 giorni a Roma con budget medio',
     'Crea un piano di studio di 4 settimane per imparare Python',
     'Pianifica una cena per 6 persone con menu e lista della spesa',
-    'Dividi questo progetto in attività con priorità e scadenze: '
+    'Dividi in attività con priorità e scadenze il progetto '
   ] },
   { id: 'analyze', label: 'Analizza', icon: 'chart', prompts: [
     'Quali sono le novità tecnologiche di questa settimana?',
     'Confronta pro e contro di lavorare da remoto',
-    'Analizza i punti di forza e di debolezza di questa idea: ',
-    'Riassumi i punti chiave di questo testo: ',
+    'Analizza punti di forza e debolezze dell’idea ',
+    'Riassumi i punti chiave del testo ',
     'Quali domande dovrei fare prima di comprare un’auto usata?',
     'Confronta tre modi per risparmiare sulla bolletta della luce'
   ] }
@@ -71,23 +71,23 @@ export function mixedSuggestions(count = 4, random = Math.random): Array<{ text:
   return sample(CATEGORIES, count, random).map((category) => ({ text: sample(category.prompts, 1, random)[0], icon: category.icon }));
 }
 
-/** Un prompt che finisce con «: » chiede di incollare il testo: va nel composer invece di partire. */
-export const needsInput = (prompt: string) => /:\s$/.test(prompt);
+/** Un prompt che finisce con uno spazio va completato (testo da incollare o tema): va nel composer invece di partire. */
+export const needsInput = (prompt: string) => /\s$/.test(prompt);
 
 export interface SlashCommand { command: string; label: string; icon: IconName; template: string }
 
 export const SLASH_COMMANDS: SlashCommand[] = [
   { command: 'immagine', label: 'Crea un’immagine (descrivila anche in italiano)', icon: 'image', template: '/immagine ' },
-  { command: 'riassumi', label: 'Riassumi in punti chiave', icon: 'list', template: 'Riassumi in punti chiave, con una frase di sintesi finale:\n\n' },
-  { command: 'traduci', label: 'Traduci in inglese (o indica la lingua)', icon: 'translate', template: 'Traduci in inglese mantenendo tono e formattazione:\n\n' },
-  { command: 'spiega', label: 'Spiega in modo semplice', icon: 'bulb', template: 'Spiegamelo in modo semplice, con un esempio concreto:\n\n' },
-  { command: 'migliora', label: 'Migliora un testo', icon: 'wand', template: 'Migliora questo testo: più chiaro, scorrevole e senza errori. Mostra solo la versione finale.\n\n' },
-  { command: 'codice', label: 'Scrivi o correggi codice', icon: 'code', template: 'Scrivi codice pulito e commentato per:\n\n' },
-  { command: 'email', label: 'Scrivi un’email', icon: 'mail', template: 'Scrivi un’email breve e cortese per:\n\n' },
-  { command: 'piano', label: 'Crea un piano passo passo', icon: 'calendar', template: 'Crea un piano passo passo, con priorità e tempi stimati, per:\n\n' },
-  { command: 'confronta', label: 'Confronta pro e contro', icon: 'scale', template: 'Confronta pro e contro, poi dammi una raccomandazione motivata:\n\n' },
-  { command: 'quiz', label: 'Mettimi alla prova con un quiz', icon: 'quiz', template: 'Fammi un quiz di 5 domande a risposta multipla, una alla volta, su:\n\n' },
-  { command: 'web', label: 'Cerca sul web con fonti', icon: 'globe', template: 'Cerca sul web informazioni aggiornate, con fonti, su:\n\n' }
+  { command: 'riassumi', label: 'Riassumi in punti chiave', icon: 'list', template: 'Riassumi in punti chiave, con una sintesi finale, ' },
+  { command: 'traduci', label: 'Traduci in inglese (o indica la lingua)', icon: 'translate', template: 'Traduci in inglese, mantenendo tono e formattazione, ' },
+  { command: 'spiega', label: 'Spiega in modo semplice', icon: 'bulb', template: 'Spiegami in modo semplice e con un esempio concreto ' },
+  { command: 'migliora', label: 'Migliora un testo', icon: 'wand', template: 'Migliora, mostrando solo la versione finale, questo testo ' },
+  { command: 'codice', label: 'Scrivi o correggi codice', icon: 'code', template: 'Scrivi codice pulito e commentato per ' },
+  { command: 'email', label: 'Scrivi un’email', icon: 'mail', template: 'Scrivi un’email breve e cortese per ' },
+  { command: 'piano', label: 'Crea un piano passo passo', icon: 'calendar', template: 'Crea un piano passo passo, con priorità e tempi stimati, per ' },
+  { command: 'confronta', label: 'Confronta pro e contro', icon: 'scale', template: 'Confronta pro e contro, con una raccomandazione motivata, di ' },
+  { command: 'quiz', label: 'Mettimi alla prova con un quiz', icon: 'quiz', template: 'Fammi un quiz di 5 domande a risposta multipla, una alla volta, su ' },
+  { command: 'web', label: 'Cerca sul web con fonti', icon: 'globe', template: 'Cerca sul web informazioni aggiornate, con fonti, su ' }
 ];
 
 /** Comandi che corrispondono a «/parola» all'inizio della bozza (null se la bozza non è un comando). */

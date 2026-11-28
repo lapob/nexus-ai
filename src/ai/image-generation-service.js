@@ -43,6 +43,31 @@ function detectImageMime(buffer) {
   return '';
 }
 
+/**
+ * Chunk PNG che possono descrivere il server: ComfyUI scrive in `tEXt` l'intero workflow (nomi dei
+ * modelli, prompt interno, seed). Tolti prima che l'immagine lasci il processo; i chunk di colore e
+ * di pixel restano intatti, quindi CRC e resa non cambiano.
+ */
+const PNG_PRIVATE_CHUNKS = new Set(['tEXt', 'iTXt', 'zTXt', 'eXIf', 'tIME']);
+
+function stripPngMetadata(buffer) {
+  if (!Buffer.isBuffer(buffer) || detectImageMime(buffer) !== 'image/png') return buffer;
+  const kept = [buffer.subarray(0, 8)];
+  let offset = 8;
+  let removed = false;
+  while (offset + 12 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const end = offset + 12 + length;
+    if (end > buffer.length) return buffer; // PNG troncato: lo valida chi lo usa, qui non si tocca.
+    const type = buffer.toString('latin1', offset + 4, offset + 8);
+    if (PNG_PRIVATE_CHUNKS.has(type)) removed = true;
+    else kept.push(buffer.subarray(offset, end));
+    offset = end;
+    if (type === 'IEND') break;
+  }
+  return removed ? Buffer.concat(kept) : buffer;
+}
+
 const IMAGE_FAMILIES = new Set(['sdxl', 'z-image']);
 const COMPONENT_NAME = /^[\w.-]{1,160}\.safetensors$/;
 
@@ -54,7 +79,7 @@ const IMAGE_MODES = new Set(['generate', 'edit', 'upscale']);
 // 0,75: cambia luce, stagione o stile mantenendo la composizione (misurato su Z-Image-Turbo).
 const clampStrength = (value) => Math.min(0.85, Math.max(0.35, Number(value) || 0.75));
 
-function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', mode = 'generate', source = '', strength = 0.75, steps = null, seed = Math.floor(Math.random() * 2_147_483_647) }) {
+function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', mode = 'generate', source = '', mask = '', strength = 0.75, steps = null, seed = Math.floor(Math.random() * 2_147_483_647) }) {
   const [width, height] = size.split('x').map(Number);
   if (family === 'z-image') {
     // Z-Image-Turbo (template ufficiale ComfyUI): DiT distillato, encoder Qwen3-4B, VAE Flux, 8 passi senza CFG.
@@ -79,6 +104,16 @@ function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder 
       Object.assign(workflow[8].inputs, mode === 'upscale'
         ? { steps: 5, sampler_name: 'dpmpp_2m_sde', scheduler: 'beta', denoise: 0.33 }
         : { denoise: clampStrength(strength) });
+      if (mode === 'edit' && mask) {
+        // Modifica di una zona: il rumore entra solo dove il proprietario ha disegnato (bianco = cambia),
+        // poi la zona ridisegnata si ricompone sull'originale, così fuori dalla maschera i pixel restano identici.
+        workflow[13] = { class_type: 'LoadImageMask', inputs: { image: mask, channel: 'red' } };
+        workflow[14] = { class_type: 'SetLatentNoiseMask', inputs: { samples: ['7', 0], mask: ['13', 0] } };
+        workflow[8].inputs.latent_image = ['14', 0];
+        workflow[8].inputs.denoise = Math.max(0.85, clampStrength(strength));
+        workflow[15] = { class_type: 'ImageCompositeMasked', inputs: { destination: ['12', 0], source: ['9', 0], x: 0, y: 0, resize_source: false, mask: ['13', 0] } };
+        workflow[10].inputs.images = ['15', 0];
+      }
     }
     return workflow;
   }
@@ -267,7 +302,7 @@ class ImageGenerationService {
     return { state: 'available', mode: this.editable ? 'edit' : 'server-side' };
   }
 
-  async generate({ prompt, size = '1024x1024', signal, mode = 'generate', source = null, strength = 0.75 } = {}) {
+  async generate({ prompt, size = '1024x1024', signal, mode = 'generate', source = null, mask = null, strength = 0.75 } = {}) {
     if (!this.available) throw Object.assign(new Error('Generazione immagini non configurata.'), { code: 'IMAGE_BACKEND_UNAVAILABLE' });
     const normalizedPrompt = String(prompt || '').trim() || (mode === 'upscale' ? 'high resolution, sharp details, clean textures' : '');
     if (!normalizedPrompt || normalizedPrompt.length > 2_000) throw Object.assign(new Error('Prompt immagine non valido.'), { code: 'IMAGE_PROMPT_INVALID' });
@@ -278,6 +313,9 @@ class ImageGenerationService {
       if (!Buffer.isBuffer(source) || !source.length || source.length > MAX_SOURCE_BYTES || !detectImageMime(source)) {
         throw Object.assign(new Error('Immagine di partenza non valida.'), { code: 'IMAGE_SOURCE_INVALID' });
       }
+    }
+    if (mask !== null && (mode !== 'edit' || !Buffer.isBuffer(mask) || !mask.length || mask.length > MAX_SOURCE_BYTES || detectImageMime(mask) !== 'image/png')) {
+      throw Object.assign(new Error('Maschera della zona non valida.'), { code: 'IMAGE_SOURCE_INVALID' });
     }
     this.active += 1;
     const controller = new AbortController();
@@ -291,7 +329,7 @@ class ImageGenerationService {
       if (this.protocol === 'comfyui') await this.prepareGpu(controller.signal);
       controller.signal.throwIfAborted();
       const result = this.protocol === 'comfyui'
-        ? await this.generateWithComfyUi({ prompt: normalizedPrompt, size, signal: controller.signal, mode, source, strength })
+        ? await this.generateWithComfyUi({ prompt: normalizedPrompt, size, signal: controller.signal, mode, source, mask, strength })
         : await this.generateWithOpenAi({ prompt: normalizedPrompt, size, signal: controller.signal });
       controller.signal.throwIfAborted();
       this.lastFailureAt = 0;
@@ -361,21 +399,24 @@ class ImageGenerationService {
     return this.validateImage(Buffer.from(encoded, 'base64'));
   }
 
-  async generateWithComfyUi({ prompt, size, signal, mode = 'generate', source = null, strength = 0.75, steps = null }) {
+  async generateWithComfyUi({ prompt, size, signal, mode = 'generate', source = null, mask = null, strength = 0.75, steps = null }) {
     const uploaded = mode !== 'generate' && source ? await this.uploadSource(source, signal) : '';
+    let maskName = '';
     try {
-      return await this.runComfyWorkflow({ prompt, size, signal, mode, source: uploaded, strength, steps });
+      maskName = mode === 'edit' && uploaded && mask ? await this.uploadSource(mask, signal) : '';
+      return await this.runComfyWorkflow({ prompt, size, signal, mode, source: uploaded, mask: maskName, strength, steps });
     } finally {
       if (uploaded) this.cleanupComfyInput(uploaded);
+      if (maskName) this.cleanupComfyInput(maskName);
     }
   }
 
-  async runComfyWorkflow({ prompt, size, signal, mode, source, strength, steps }) {
+  async runComfyWorkflow({ prompt, size, signal, mode, source, mask = '', strength, steps }) {
     const clientId = `nexusnxs-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const queued = await this.fetchImpl(endpointUrl(this.endpoint, 'prompt'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: clientId, prompt: buildComfyWorkflow({ prompt, size, model: this.model, family: this.family, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, strength, steps }) }),
+      body: JSON.stringify({ client_id: clientId, prompt: buildComfyWorkflow({ prompt, size, model: this.model, family: this.family, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, mask, strength, steps }) }),
       signal
     });
     const queuedPayload = await this.providerJson(queued, MAX_METADATA_BYTES, signal);
@@ -430,15 +471,15 @@ class ImageGenerationService {
     try { fs.rmSync(target, { force: true }); } catch {}
   }
 
-  validateImage(image) {
-    const mimeType = detectImageMime(image);
-    if (!image.length || image.length > MAX_IMAGE_BYTES || !mimeType) {
+  validateImage(raw) {
+    const mimeType = detectImageMime(raw);
+    if (!raw.length || raw.length > MAX_IMAGE_BYTES || !mimeType) {
       throw Object.assign(new Error('Formato immagine restituito non valido.'), { code: 'IMAGE_RESPONSE_INVALID' });
     }
-    return { image, mimeType };
+    return { image: stripPngMetadata(raw), mimeType };
   }
 }
 
 // #endregion
 
-module.exports = { ALLOWED_SIZES, IMAGE_MODES, IMAGE_PROTOCOLS, MAX_SOURCE_BYTES, ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, endpointIsLoopback, endpointUrl };
+module.exports = { ALLOWED_SIZES, IMAGE_MODES, IMAGE_PROTOCOLS, MAX_SOURCE_BYTES, ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, endpointIsLoopback, endpointUrl, stripPngMetadata };

@@ -36,6 +36,11 @@ final class ConsoleNotifications {
     /** Immagine in corso con l'app in background: silenziosa, con il tempo che scorre. */
     static final String CHANNEL_IMAGE_PROGRESS = "nexus_image_progress";
     private static final int NOTIFICATION_IMAGE_PROGRESS = 3107;
+    /** Nuovo dispositivo collegato al server: avviso di sicurezza, senza nome né indirizzo. */
+    static final String CHANNEL_SECURITY = "nexus_security";
+    static final String KIND_DEVICE = "device-paired";
+    static final String LINK_DEVICES = "nexusnxs-control://open/devices";
+    private static final int NOTIFICATION_DEVICE = 3108;
     private static final String PREFS = "nexus_notification_watch";
 
     /** Vero mentre l'Activity è in primo piano (stesso processo del JobService). */
@@ -65,6 +70,42 @@ final class ConsoleNotifications {
         progress.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         progress.setShowBadge(false);
         manager.createNotificationChannel(progress);
+        NotificationChannel security = new NotificationChannel(CHANNEL_SECURITY, "Sicurezza", NotificationManager.IMPORTANCE_HIGH);
+        security.setDescription("Un nuovo dispositivo si è collegato al server NexusNXS");
+        security.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        security.setShowBadge(true);
+        manager.createNotificationChannel(security);
+    }
+
+    /** Avviso di nuovo dispositivo: tocca per aprire Sistema e verificare i dispositivi autorizzati. */
+    static boolean showDevicePaired(Context context) {
+        if (!canPost(context)) return false;
+        ensureChannels(context);
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_DEVICES))
+            .setClass(context, NativeMainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification publicVersion = new Notification.Builder(context, CHANNEL_SECURITY)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("NexusNXS")
+            .setContentText("Avviso di sicurezza")
+            .build();
+        Notification value = new Notification.Builder(context, CHANNEL_SECURITY)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("Nuovo dispositivo collegato")
+            .setContentText("Se non sei stato tu, revoca l'accesso dal server.")
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_DEVICE, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setAutoCancel(true)
+            .setTimeoutAfter(60 * 60_000L)
+            .build();
+        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_DEVICE, value);
+        return true;
+    }
+
+    static void cancelDevicePaired(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_DEVICE);
     }
 
     private static PendingIntent openImages(Context context, int id) {
@@ -186,7 +227,7 @@ final class ConsoleNotifications {
     static boolean isKnownLink(Uri data) {
         if (data == null) return false;
         String value = data.toString();
-        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_IMAGE.equals(value);
+        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_IMAGE.equals(value) || LINK_DEVICES.equals(value);
     }
 
     // Cursore condiviso tra Activity e JobService.
@@ -227,14 +268,18 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
                 if (event == null) continue;
                 if (sameInstance && event.optLong("cursor", 0L) <= known) continue;
                 String kind = event.optString("kind", "");
-                if (KIND_CONSENT.equals(kind) && !consentShown) {
+                if (KIND_DEVICE.equals(kind) && !deviceShown) {
+                    // Anche in primo piano: è un avviso di sicurezza, non un promemoria.
+                    deviceShown = showDevicePaired(context);
+                    if (deviceShown) shown++;
+                } else if (KIND_CONSENT.equals(kind) && !consentShown) {
                     consentShown = show(context, KIND_CONSENT);
                     if (consentShown) shown++;
                 } else if (KIND_RESPONSE.equals(kind) && !foreground && !responseShown) {

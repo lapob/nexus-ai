@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime } = require('../src/ai/image-generation-service');
+const { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, stripPngMetadata } = require('../src/ai/image-generation-service');
 
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 
@@ -398,4 +398,37 @@ test('arbitro GPU: un rilascio bloccato o fallito non ferma la generazione', asy
   } });
   service.releaseChatMemory = async () => { throw new Error('ollama spento'); };
   assert.equal((await service.generate({ prompt: 'faro' })).mimeType, 'image/png');
+});
+
+test('PNG: il workflow di ComfyUI e gli altri metadati testuali non lasciano il server', () => {
+  const chunk = (type, data) => {
+    const body = Buffer.from(data, 'latin1');
+    const header = Buffer.alloc(8);
+    header.writeUInt32BE(body.length, 0);
+    header.write(type, 4, 'latin1');
+    return Buffer.concat([header, body, Buffer.from([1, 2, 3, 4])]);
+  };
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdr = chunk('IHDR', '\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0');
+  const idat = chunk('IDAT', 'pixels');
+  const iend = chunk('IEND', '');
+  const dirty = Buffer.concat([signature, ihdr, chunk('tEXt', 'prompt\0{"ckpt_name":"segreto.safetensors"}'), chunk('iTXt', 'workflow\0\0\0\0\0{}'), idat, chunk('tIME', '1234567'), iend]);
+  const clean = stripPngMetadata(dirty);
+  assert.deepEqual(clean, Buffer.concat([signature, ihdr, idat, iend]));
+  assert.ok(!clean.includes('segreto'));
+  const already = Buffer.concat([signature, ihdr, idat, iend]);
+  assert.equal(stripPngMetadata(already), already, 'nessuna copia se non c’è nulla da togliere');
+  assert.equal(stripPngMetadata(Buffer.concat([signature, ihdr.subarray(0, 10)])).length, 18, 'PNG troncato: invariato');
+});
+test('modifica di una zona: rumore solo nella maschera e ricomposizione sull’originale', () => {
+  const base = { prompt: 'cielo al tramonto', size: '1024x1024', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors', mode: 'edit', source: 'src.png', seed: 1 };
+  const plain = buildComfyWorkflow(base);
+  assert.equal(plain[13], undefined, 'senza maschera il workflow di modifica non cambia');
+  const zoned = buildComfyWorkflow({ ...base, mask: 'mask.png', strength: 0.5 });
+  assert.deepEqual(zoned[13], { class_type: 'LoadImageMask', inputs: { image: 'mask.png', channel: 'red' } });
+  assert.deepEqual(zoned[8].inputs.latent_image, ['14', 0]);
+  assert.ok(zoned[8].inputs.denoise >= 0.85, 'la zona si ridisegna davvero');
+  assert.deepEqual(zoned[10].inputs.images, ['15', 0]);
+  assert.deepEqual(zoned[15].inputs.destination, ['12', 0]);
+  assert.equal(buildComfyWorkflow({ ...base, mode: 'upscale', mask: 'mask.png' })[13], undefined, 'la maschera vale solo per la modifica');
 });

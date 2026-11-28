@@ -281,6 +281,7 @@ final class SystemSection {
             case "device.paired": return "Dispositivo associato";
             case "device.revoked": return "Accesso revocato";
             case "pairing.failed": return "Associazione rifiutata";
+            case "pairing.revoked": return "Codice di associazione annullato";
             case "authentication.denied": return "Accesso rifiutato";
             case "request.rate_limited": return "Traffico limitato";
             case "console.bootstrap.denied": return "Console bloccata";

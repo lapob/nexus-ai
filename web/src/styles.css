@@ -1112,3 +1112,7 @@
     .core-layer.ambient { transform: none; }
   }
 }
+
+/* Risposta mentre il modulo Markdown arriva (di solito già precaricato): testo semplice, stesse spaziature. */
+.markdown-pending { white-space: pre-wrap; }
+

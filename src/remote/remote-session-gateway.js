@@ -50,7 +50,10 @@ const MAX_DEVICE_TEXT_CHARS = 48_000;
 const MAX_PRIVATE_VOICE_BYTES = 512 * 1024;
 const PRIVATE_VOICE_SAMPLE_RATE = 16_000;
 const PRIVATE_VOICE_MAX_SECONDS = 12;
-const PAIRING_TTL_MS = 5 * 60 * 1000;
+// Codice a 6 cifre: vita breve e tetto globale ai tentativi errati, così nemmeno molti indirizzi
+// diversi insieme possono provare più di una minima frazione del milione di combinazioni.
+const PAIRING_TTL_MS = 2 * 60 * 1000;
+const PAIRING_MAX_FAILURES = 10;
 const REQUEST_WINDOW_MS = 60 * 1000;
 const REQUEST_LIMIT = 180;
 const ADMIN_TICKET_TTL_MS = 60 * 1000;
@@ -1612,7 +1615,7 @@ class RemoteSessionGateway {
     if (!this.server?.listening) throw new Error('Attiva prima la sessione remota.');
     const pairingScope = ['chat', 'console', 'remote'].includes(scope) ? scope : 'chat';
     const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
-    this.pairing = { hash: tokenHash(code), scope: pairingScope, expiresAt: Date.now() + PAIRING_TTL_MS };
+    this.pairing = { hash: tokenHash(code), scope: pairingScope, expiresAt: Date.now() + PAIRING_TTL_MS, failures: 0 };
     const bases = [
       ...(this.state.publicUrl ? [this.state.publicUrl] : []),
       ...(this.state.allowLan ? privateAddresses(this.state.port) : [`http://127.0.0.1:${this.state.port}`])
@@ -1921,13 +1924,19 @@ class RemoteSessionGateway {
       source = typeof body.image === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(body.image) ? Buffer.from(body.image, 'base64') : null;
       if (!source?.length) return this.json(response, 400, { error: 'Immagine di partenza non valida.', code: 'IMAGE_SOURCE_INVALID' });
     }
+    // Zona da modificare (solo modifica): PNG in bianco e nero alle proporzioni dell'immagine.
+    let mask = null;
+    if (body.mask !== undefined && body.mask !== null) {
+      mask = mode === 'edit' && typeof body.mask === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(body.mask) ? Buffer.from(body.mask, 'base64') : null;
+      if (!mask?.length) return this.json(response, 400, { error: 'Zona da modificare non valida.', code: 'IMAGE_SOURCE_INVALID' });
+    }
     const imageController = new AbortController();
     const disconnect = () => { if (!response.writableFinished) imageController.abort(); };
     response.once('close', disconnect);
     try {
       // Ingrandimento: stessa descrizione, nessuna riscrittura. Modifica: descrizione nuova completa.
       const refined = body.enhance === false || mode === 'upscale' ? prompt : await this.refineImagePrompt(prompt, imageController.signal, mode === 'edit' ? base : '');
-      const result = await this.imageGenerationService.generate({ prompt: refined, size, signal: imageController.signal, mode, source, strength: body.strength });
+      const result = await this.imageGenerationService.generate({ prompt: refined, size, signal: imageController.signal, mode, source, mask, strength: body.strength });
       if (imageController.signal.aborted || response.destroyed) return;
       this.assertServing();
       response.writeHead(200, {
@@ -1944,6 +1953,7 @@ class RemoteSessionGateway {
       });
       response.end(result.image);
       this.securityEvents.append(event, { address, detail: `Formato ${size}${mode === 'generate' ? '' : ` · ${mode}`}` });
+      if (event === 'console.image.generated') this.recordImageHabit();
     } catch (error) {
       if (imageController.signal.aborted || response.destroyed) return;
       this.logger.warn?.('Generazione immagine non completata.', { code: error?.code });
@@ -1956,6 +1966,50 @@ class RemoteSessionGateway {
       response.off('close', disconnect);
     }
   }
+
+  // #region Abitudini immagini (riscaldamento)
+
+  /**
+   * Quante immagini il proprietario crea da Control in ciascuna delle 168 ore della settimana. Solo
+   * contatori: nessun prompt, formato o immagine. Servono a preriscaldare il generatore quando Control si
+   * apre in un'ora abituale, così la prima immagine non paga la lettura dei pesi dal disco.
+   */
+  imageHabitPath() { return path.join(path.dirname(this.statePath), 'image-habits.json'); }
+
+  imageHabits() {
+    if (this.cachedImageHabits) return this.cachedImageHabits;
+    let slots = [];
+    try { slots = JSON.parse(fs.readFileSync(this.imageHabitPath(), 'utf8'))?.slots; } catch { slots = []; }
+    this.cachedImageHabits = Array.from({ length: 168 }, (_, index) => Math.max(0, Math.min(50, Number(slots?.[index]) || 0)));
+    return this.cachedImageHabits;
+  }
+
+  static habitSlot(date = new Date()) { return date.getDay() * 24 + date.getHours(); }
+
+  recordImageHabit(date = new Date()) {
+    const slots = this.imageHabits();
+    const slot = RemoteSessionGateway.habitSlot(date);
+    slots[slot] = Math.min(50, slots[slot] + 1);
+    try {
+      const target = this.imageHabitPath();
+      fs.writeFileSync(`${target}.tmp`, JSON.stringify({ schema: 1, slots }), { mode: 0o600 });
+      fs.renameSync(`${target}.tmp`, target);
+    } catch { /* abitudine non salvata: il riscaldamento resta solo una comodità */ }
+  }
+
+  /** Control si apre in un'ora (o subito prima di un'ora) in cui si creano spesso immagini: pesi in cache. */
+  warmImagesByHabit(date = new Date()) {
+    const service = this.imageGenerationService;
+    if (!service?.available || typeof service.warm !== 'function') return false;
+    if (Date.now() - (this.lastHabitWarmAt || 0) < 20 * 60 * 1000) return false;
+    const slots = this.imageHabits();
+    const slot = RemoteSessionGateway.habitSlot(date);
+    if (Math.max(slots[slot], slots[(slot + 1) % 168]) < 3) return false;
+    this.lastHabitWarmAt = Date.now();
+    try { return service.warm(); } catch { return false; }
+  }
+
+  // #endregion
 
   /**
    * Migliora la descrizione con il modello rapido entro 25 s; qualunque errore, timeout o risposta vuota
@@ -2565,6 +2619,10 @@ class RemoteSessionGateway {
         if (!valid) {
           this.failedPairings.set(address, [...(this.failedPairings.get(address) || []), Date.now()].slice(-5));
           this.securityEvents.append('pairing.failed', { severity: 'warning', address, detail: 'Codice non valido o scaduto' });
+          if (this.pairing && ++this.pairing.failures >= PAIRING_MAX_FAILURES) {
+            this.pairing = null;
+            this.securityEvents.append('pairing.revoked', { severity: 'critical', address, detail: 'Troppi tentativi errati: codice annullato' });
+          }
           return this.json(response, 403, { error: 'Codice non valido o scaduto.' });
         }
         const requestedScope = ['chat', 'console', 'remote'].includes(body.scope) ? body.scope : 'chat';
@@ -2589,6 +2647,8 @@ class RemoteSessionGateway {
         this.pairing = null;
         this.persist();
         this.securityEvents.append('device.paired', { address, deviceId: device.id, deviceName: device.name, detail: `${scope}:${identity ? 'verified-capable' : 'legacy'}` });
+        // Il telefono del proprietario lo sa subito: un collegamento inatteso si revoca da Control.
+        this.deviceNotifications?.publish?.('device-paired', { reference: `device:${device.id}` });
         return this.json(response, 201, {
           token,
           device: { id: device.id, name: device.name },
@@ -2732,6 +2792,7 @@ class RemoteSessionGateway {
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry/stream') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         this.openTelemetryStream(request, response, device.id);
+        this.warmImagesByHabit();
         return;
       }
       if (request.method === 'GET' && url.pathname === '/api/notifications/events') {

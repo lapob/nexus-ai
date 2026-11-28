@@ -44,6 +44,15 @@ final class ConsoleShell {
     final ScrollView scroll;
     final LinearLayout powerDock;
     final ControlBackdropView backdrop;
+    private final local.nexus.console.ui.ReactiveSkyDrawable sky;
+    private final local.nexus.console.ui.ReactiveSkyDrawable backdropSky;
+
+    /** Carico del server in [0, 1]: il fondale si accende e si allarga di conseguenza. */
+    void setServerLoad(float load) {
+        sky.setLoad(load);
+        backdropSky.setLoad(load);
+        backdrop.invalidate();
+    }
     private final MaterializationView materializationOverlay;
     private final View statusFrostOverlay;
     private final Activity activity;
@@ -74,7 +83,9 @@ final class ConsoleShell {
         root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, 0, 0, 0);
-        root.setBackground(ui.cosmicBackground());
+        sky = new local.nexus.console.ui.ReactiveSkyDrawable(NexusUi.BG, motion);
+        backdropSky = new local.nexus.console.ui.ReactiveSkyDrawable(NexusUi.BG, null);
+        root.setBackground(sky);
         content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(18), dp(6), dp(18), dp(18));
@@ -89,7 +100,7 @@ final class ConsoleShell {
         navigation.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{veil, veil, veil, veil, veil, veil, veil, Color.TRANSPARENT}));
         viewport.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        backdrop = new ControlBackdropView(activity, scroll, ui.cosmicBackground());
+        backdrop = new ControlBackdropView(activity, scroll, backdropSky);
         viewport.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
         viewport.addView(navigation, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         navigation.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -112,6 +123,8 @@ final class ConsoleShell {
         scroll.setOnScrollChangeListener((view, scrollX, scrollY, oldScrollX, oldScrollY) -> {
             backdrop.postInvalidateOnAnimation();
             float progress = Math.min(1f, Math.max(0f, scrollY) / (float) dp(56));
+            // Vetro dinamico: più contenuto scorre sotto la barra, più la sfocatura si fa profonda.
+            backdrop.setDepth(progress);
             int step = Math.round(progress * 24f);
             if (step == frostedStatusStep) return;
             frostedStatusStep = step;

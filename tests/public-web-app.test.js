@@ -116,6 +116,7 @@ test('la build attuale è la pagina pubblica: nessuna interfaccia classica', () 
   // Budget del modulo d'ingresso (prima 478 kB unico): le parti su richiesta restano fuori.
   const entry = /src="\/(assets\/index-[A-Za-z0-9_-]+\.js)"/.exec(PUBLIC_AI_HTML)[1];
   const size = fs.statSync(path.join(__dirname, '..', 'web-dist', entry)).size;
-  assert.ok(size < 380_000, `modulo d'ingresso ${size} byte`);
+  // 360 kB dal 28/11/2026: Markdown, progetti, voce, sottotitoli e ricerca arrivano a parte (precaricati a browser libero).
+  assert.ok(size < 360_000, `modulo d'ingresso ${size} byte`);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'web-dist', entry), 'utf8'), /control-title/);
 });

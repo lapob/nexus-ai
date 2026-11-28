@@ -162,6 +162,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         captureImageShortcut(getIntent());
         dashboard.restoreNavigation(saved != null);
         if (!pendingImageShortcut.isEmpty()) dashboard.preselectImages();
+        if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection);
         gate = new OfflineGate(this, shell, ui, session, authenticator, main);
         setContentView(shell.root);
         registerSystemBackNavigation();
@@ -246,6 +247,10 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         setIntent(intent);
         captureImageShortcut(intent);
         if (!pendingImageShortcut.isEmpty()) dashboard.preselectImages();
+        if (!pendingSection.isEmpty()) {
+            dashboard.preselect(pendingSection);
+            if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) { main.post(this::openPendingSection); return; }
+        }
         // App già aperta sulla dashboard: la scorciatoia apre subito le Immagini.
         if (!pendingImageShortcut.isEmpty() && currentScreen == SCREEN_DASHBOARD && dashboardVisible) {
             main.post(this::openPendingImageShortcut);
@@ -259,11 +264,39 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     static final String ACTION_CREATE_IMAGE = "local.nexus.console.CREATE_IMAGE";
     static final String ACTION_VOICE_IMAGE = "local.nexus.console.VOICE_IMAGE";
     private String pendingImageShortcut = "";
+    private String pendingSection = "";
 
+    private void openPendingSection() {
+        if (pendingSection.isEmpty() || destroyed || currentScreen != SCREEN_DASHBOARD) return;
+        if (dashboard.openSection(pendingSection)) pendingSection = "";
+        else main.postDelayed(this::openPendingSection, 250);
+    }
+
+    private Uri pendingShare;
+
+    @SuppressWarnings("deprecation")
     private void captureImageShortcut(Intent intent) {
         String action = intent == null ? null : intent.getAction();
         Uri data = intent == null ? null : intent.getData();
+        // "Condividi → NexusNXS Control" da Galleria o altre app: la foto si apre pronta da modificare.
+        if (Intent.ACTION_SEND.equals(action) && intent.getType() != null && intent.getType().startsWith("image/")) {
+            Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (stream == null && intent.getClipData() != null && intent.getClipData().getItemCount() > 0) stream = intent.getClipData().getItemAt(0).getUri();
+            intent.setAction(Intent.ACTION_MAIN);
+            if (stream != null) {
+                pendingShare = stream;
+                pendingImageShortcut = "view";
+            }
+            return;
+        }
         // Notifica "Immagine pronta": apre la sezione sull'immagine, senza tastiera.
+        // Notifica "Nuovo dispositivo collegato": la sezione Sistema con i dispositivi autorizzati.
+        if (data != null && ConsoleNotifications.LINK_DEVICES.equals(data.toString())) {
+            intent.setData(null);
+            ConsoleNotifications.cancelDevicePaired(this);
+            pendingSection = DashboardScreen.SYSTEM;
+            return;
+        }
         if (data != null && ConsoleNotifications.LINK_IMAGE.equals(data.toString())) {
             intent.setData(null);
             ConsoleNotifications.cancelImage(this);
@@ -279,7 +312,14 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private void openPendingImageShortcut() {
         if (pendingImageShortcut.isEmpty() || destroyed || currentScreen != SCREEN_DASHBOARD) return;
         // Pannelli non ancora costruiti (transizione in corso): la richiesta resta per il prossimo disegno.
-        if (dashboard.openImages(pendingImageShortcut)) pendingImageShortcut = "";
+        if (dashboard.openImages(pendingImageShortcut)) {
+            pendingImageShortcut = "";
+            if (pendingShare != null) {
+                Uri shared = pendingShare;
+                pendingShare = null;
+                images.importShared(shared, images::focusComposer);
+            }
+        }
         else main.postDelayed(this::openPendingImageShortcut, 250);
     }
 
@@ -333,12 +373,15 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             @Override public void handleOnBackProgressed(BackEventCompat event) {
                 float progress = Math.max(0f, Math.min(1f, event.getProgress()));
                 shell.backProgress(progress, event.getSwipeEdge() == BackEventCompat.EDGE_LEFT);
+                if (currentScreen == SCREEN_DASHBOARD) dashboard.previewBack(progress);
             }
             @Override public void handleOnBackCancelled() {
                 shell.backCancelled();
+                dashboard.resetBackPreview();
             }
             @Override public void handleOnBackPressed() {
                 shell.settleContent();
+                dashboard.resetBackPreview();
                 navigateBack();
             }
         };
@@ -418,6 +461,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         reconnectAttempt = 0;
         setState("Online", false);
         if (firstVisibleDashboard) shell.materializeNext();
+        reflectServerLoad(snapshot);
         shell.swapContent(() -> renderDashboard(snapshot));
         apps.refreshDesktopControlStatus(true);
         startLiveTelemetry();
@@ -427,6 +471,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private void renderDashboard(JSONObject snapshot) {
         dashboard.render(snapshot, lastSecuritySummary);
         if (!pendingImageShortcut.isEmpty()) main.post(this::openPendingImageShortcut);
+        if (!pendingSection.isEmpty()) main.post(this::openPendingSection);
     }
 
     /** Ritorno istantaneo da una conferma: la dashboard in cache, poi i dati freschi. */
@@ -477,6 +522,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboardVisible = false;
         telemetryInFlight = false;
         currentScreen = SCREEN_OFFLINE;
+        ControlWidget.recordOffline(this);
+        shell.setServerLoad(0f);
         main.removeCallbacks(reconnect);
         setState("Offline", true);
         if (enteringOffline && !gate.isRendered()) shell.materializeNext();
@@ -519,6 +566,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     }
 
     private void updateDashboard(JSONObject snapshot) {
+        reflectServerLoad(snapshot);
         telemetryFailures = 0;
         lastTelemetryAt = System.currentTimeMillis();
         dashboard.update(snapshot);
@@ -526,6 +574,15 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         setState("Online", false);
         main.removeCallbacks(refresh);
         if (!live.isActive()) main.postDelayed(refresh, LIVE_REFRESH_MS);
+    }
+
+    /** Fondale e widget seguono il carico: la GPU pesa di più (immagini e modelli), la CPU fa da base. */
+    private void reflectServerLoad(JSONObject snapshot) {
+        JSONObject cpu = snapshot.optJSONObject("cpu"), activity = snapshot.optJSONObject("activity");
+        double cpuLoad = cpu == null ? 0 : cpu.optDouble("percent", 0) / 100.0;
+        double gpuLoad = activity == null ? 0 : activity.optDouble("gpuPercent", 0) / 100.0;
+        shell.setServerLoad((float) Math.max(gpuLoad, cpuLoad * .7));
+        ControlWidget.recordSnapshot(this, snapshot);
     }
 
     private void startLiveTelemetry() { live.start(); }

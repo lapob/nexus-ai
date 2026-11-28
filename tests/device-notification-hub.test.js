@@ -332,6 +332,44 @@ test('gateway: long-poll autenticato, solo Console, e push sullo stream esistent
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('gateway: un nuovo dispositivo avvisa la Console; troppi codici errati annullano il pairing', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-device-paired-'));
+  const deviceNotificationHub = new DeviceNotificationHub({ consentGraceMs: 0, longGenerationMs: 0 });
+  const gateway = new RemoteSessionGateway({
+    statePath: path.join(root, 'remote-access.json'),
+    conversationStore: { list: () => [], save: (record) => record },
+    systemSnapshotProvider: async () => ({ memory: { percent: 10 } }),
+    logger: { info() {}, warn() {} },
+    deviceNotificationHub
+  });
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, allowLan: false, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const consoleDevice = await pair(baseUrl, gateway.createPairingCode({ scope: 'console' }).code, 'console');
+    const headers = { Authorization: `Bearer ${consoleDevice.token}` };
+    const base = await (await fetch(`${baseUrl}/api/notifications/events`, { headers })).json();
+    await pair(baseUrl, gateway.createPairingCode({ scope: 'chat' }).code, 'chat');
+    const after = await (await fetch(`${baseUrl}/api/notifications/events?since=${base.cursor}&instance=${base.instance}`, { headers })).json();
+    assert.deepEqual(after.events.map((event) => event.kind), ['device-paired']);
+    assert.equal(after.events[0].link, 'nexusnxs-control://open/devices');
+    assert.ok(!JSON.stringify(after).includes('Telefono personale'), 'nessun nome dispositivo nell’evento');
+
+    // Tetto globale: 10 errori (anche da indirizzi diversi) annullano il codice, che non vale più.
+    const { code } = gateway.createPairingCode({ scope: 'chat' });
+    const wrong = code === '000000' ? '000001' : '000000';
+    for (let attempt = 0; attempt < 10; attempt++) {
+      gateway.failedPairings.clear(); // simula indirizzi diversi: il limite per IP non interviene
+      const response = await fetch(`${baseUrl}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: wrong }) });
+      assert.equal(response.status, 403);
+    }
+    gateway.failedPairings.clear();
+    const late = await fetch(`${baseUrl}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, deviceName: 'Tardivo' }) });
+    assert.equal(late.status, 403, 'il codice corretto non vale dopo il tetto di errori');
+    assert.ok(gateway.createPairingCode().expiresAt - Date.now() <= 2 * 60 * 1000, 'vita del codice: 2 minuti');
+  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('gateway: una risposta remota lunga pubblica "risposta pronta"', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-response-ready-'));
   let record = { id: 'chat-1', title: 'Prova', createdAt: 1, updatedAt: 2, incomplete: false, turns: [] };
@@ -355,8 +393,8 @@ test('gateway: una risposta remota lunga pubblica "risposta pronta"', async () =
     });
     assert.equal(sent.status, 200);
     const after = deviceNotificationHub.list({ since: before.cursor, instance: before.instance });
-    assert.equal(after.events.length, 1);
-    assert.equal(after.events[0].kind, 'response-ready');
+    // Il collegamento del telefono chat è a sua volta un evento (avviso di sicurezza), poi la risposta.
+    assert.deepEqual(after.events.map((event) => event.kind), ['device-paired', 'response-ready']);
     assert.ok(!JSON.stringify(after).includes('riservato'));
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });

@@ -23,7 +23,15 @@ test('manifest minimizzano backup, debug e componenti esportati', () => {
     assert.match(manifest, /android:fullBackupContent="false"/);
     assert.match(manifest, /android:dataExtractionRules="@xml\/data_extraction_rules"/);
     assert.match(manifest, /android:usesCleartextTraffic="false"/);
-    assert.doesNotMatch(manifest, /<receiver/);
+    // Unico receiver ammesso: il widget della home. Esportato per forza (lo invoca il launcher), ma
+    // accetta solo APPWIDGET_UPDATE e ridisegna dati già locali: nessuna rete, nessun comando.
+    const receivers = manifest.match(/<receiver\b[\s\S]*?<\/receiver>/g) || [];
+    assert.equal(receivers.length, 1);
+    assert.match(receivers[0], /android:name="\.ControlWidget"/);
+    assert.deepEqual(receivers[0].match(/<action android:name="[^"]+"/g), ['<action android:name="android.appwidget.action.APPWIDGET_UPDATE"']);
+    // Condivisione in ingresso: solo immagini, mai link o URL (niente BROWSABLE, niente schemi).
+    assert.match(manifest, /<action android:name="android\.intent\.action\.SEND" \/>[\s\S]*?<data android:mimeType="image\/\*" \/>/);
+    assert.doesNotMatch(manifest, /<data android:scheme=/);
   }
   // Unico servizio ammesso: il JobService delle notifiche, non esportato e
   // invocabile soltanto da JobScheduler (BIND_JOB_SERVICE).

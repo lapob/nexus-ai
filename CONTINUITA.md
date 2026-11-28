@@ -1,3 +1,39 @@
+## Control 1.32.0 + server + web: zone edits, queue, styles, widget, share, safer pairing — 28 November 2026
+
+- Server:
+  - edit restricted to a drawn zone (`mask`: LoadImageMask + SetLatentNoiseMask + ImageCompositeMasked);
+  - PNG output without tEXt/iTXt/zTXt/eXIf/tIME (the ComfyUI workflow no longer leaves the server);
+  - pairing code 2 min, 10 total failures and it is cancelled (`pairing.revoked`);
+  - "Nuovo dispositivo" notification on the Console;
+  - image warm-up at habitual hours (`image-habits.json`).
+- Web:
+  - quick prompts and slash commands without trailing colons;
+  - Markdown/Projects/Search/Voice lazy-loaded, entry 357.7 kB (budget lowered to 360 kB).
+- Control 1.32.0 (versionCode 65):
+  - sky that reacts to load, dynamic glass while scrolling, bloom transition between sections, predictive back;
+  - Images: 8 styles, queue of 4, version history with comparison, "Disegna la zona";
+  - share target "Modifica con NexusNXS" (SEND image/*);
+  - "Stato server" widget 4×1 (local data only);
+  - expanded baseline profile.
+- Weekly scheduled task `nexusnxs-dependency-audit` (npm audit, read-only).
+- Emulator (swiftshader_indirect, without Vulkan, hosts mapped to the server):
+  - verified dashboard online;
+  - real share from Files → Images in Modifica mode with "Foto importata";
+  - zone drawing;
+  - widget in the picker and on the home screen with status, CPU/GPU/RAM and thumbnail.
+  - Fixes found:
+    - "Modifica" button that looked inactive after the import and turned it off (it is now "Annulla" while active);
+    - "Aggiornato" time clipped in the 1-row widget (moved next to the header);
+    - generic widget preview and duplicate name (`previewLayout`, label "Stato server").
+  - Limit: qemu crashes on the host (access violation, no FATAL in the app) after a few minutes, more often with animations on and the PC's RAM at 81–96%. So the sky, bloom and predictive back are checked on the phone, not on the emulator.
+- Operation now:
+  - full `npm test`;
+  - commit by path;
+  - coordinated restart (new gateway, image service, web-dist);
+  - `.SITE` sync and promote;
+  - live and security check;
+  - install on the phone as soon as wireless debugging is reachable.
+
 ## Control 1.31.0 + web: living charts, grid gallery, before/after, progress notifications — 28 November 2026
 
 - Control 1.31.0 (versionCode 64), installed via ADB (wireless debugging is now on a new port, found via `adb mdns services`). Each item checked on the phone with screenshots:

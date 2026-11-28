@@ -41,6 +41,15 @@ final class ControlBackdropView extends View {
         setFocusable(false);
     }
 
+    /** 0 = nulla sotto la barra (vetro leggero), 1 = contenuto pieno che scorre (sfocatura profonda). */
+    private float depth;
+
+    void setDepth(float value) {
+        float clamped = Math.max(0f, Math.min(1f, value));
+        if (Math.abs(clamped - depth) < .04f && clamped != 0f && clamped != 1f) return;
+        depth = clamped;
+    }
+
     void setBands(int top, int bottom) {
         if (topBand == top && bottomBand == bottom) return;
         topBand = top;
@@ -56,12 +65,12 @@ final class ControlBackdropView extends View {
         int width = getWidth(), height = getHeight();
         if (topBand > 0) {
             int bandBottom = Math.min(topBand, height);
-            hardware.top.capture(source, width, height, 0, Math.min(height, bandBottom + margin(density)), 0, bandBottom, true, density);
+            hardware.top.capture(source, width, height, 0, Math.min(height, bandBottom + margin(density)), 0, bandBottom, true, density, 2.5f + 3f * depth);
             drawBand(canvas, 0, bandBottom, hardware.top);
         }
         if (bottomBand > 0) {
             int bandTop = Math.max(0, height - bottomBand);
-            hardware.bottom.capture(source, width, height, Math.max(0, bandTop - margin(density)), height, bandTop, height, false, density);
+            hardware.bottom.capture(source, width, height, Math.max(0, bandTop - margin(density)), height, bandTop, height, false, density, 4f);
             drawBand(canvas, bandTop, height, hardware.bottom);
         }
     }
@@ -99,7 +108,7 @@ final class ControlBackdropView extends View {
             private final Drawable base;
             private final float fadeLength;
             private final Paint mask = new Paint();
-            private boolean configured;
+            private float radius = -1f;
             private int origin;
             private float maskStart = Float.NaN, maskEnd;
 
@@ -114,14 +123,16 @@ final class ControlBackdropView extends View {
              * La banda visibile è [bandTop, bandBottom): fuori da lì la maschera azzera
              * il contenuto, così la sfocatura non riporta dentro ciò che sta oltre.
              */
-            void capture(View source, int width, int height, int start, int end, int bandTop, int bandBottom, boolean upper, float density) {
+            void capture(View source, int width, int height, int start, int end, int bandTop, int bandBottom, boolean upper, float density, float blurDp) {
                 origin = start;
                 int sampledWidth = Math.max(1, (width + 3) / 4);
                 int sampledHeight = Math.max(1, (end - start + 3) / 4);
                 node.setPosition(0, 0, sampledWidth, sampledHeight);
-                if (!configured) {
-                    node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(4f * density, 4f * density, Shader.TileMode.CLAMP));
-                    configured = true;
+                // Raggio a passi di mezzo dp: l'effetto si ricrea solo quando cambia davvero.
+                float stepped = Math.round(blurDp * 2f) / 2f;
+                if (stepped != radius) {
+                    radius = stepped;
+                    node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(stepped * density, stepped * density, Shader.TileMode.CLAMP));
                 }
                 float from = upper ? Math.max(bandTop, bandBottom - fadeLength) : bandTop;
                 float to = upper ? bandBottom : Math.min(bandBottom, bandTop + fadeLength);

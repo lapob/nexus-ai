@@ -26,8 +26,24 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- "Condividi → Modifica con NexusNXS": una foto da un'altra app si apre pronta da modificare. -->
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <!-- Widget della home: solo stato già visto dall'app, nessuna rete propria. -->
+        <receiver
+            android:name=".ControlWidget"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/control_widget_info" />
+        </receiver>
         <!-- Condivisione delle immagini create: solo la cartella privata images/, accesso temporaneo in lettura. -->
         <provider
             android:name="androidx.core.content.FileProvider"

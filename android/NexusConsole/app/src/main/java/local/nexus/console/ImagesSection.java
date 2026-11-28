@@ -56,6 +56,21 @@ import java.util.concurrent.Executors;
 final class ImagesSection {
     private static final String[][] FORMATS = { { "1024x1024", "Quadrata" }, { "1024x1536", "Verticale" }, { "1536x1024", "Larga" } };
     private static final int GALLERY_LIMIT = 40;
+    /**
+     * Stili pronti: etichetta, suffisso aggiunto alla descrizione e due colori del campione (anteprima
+     * disegnata, nessuna immagine generata per mostrarli: zero GPU spesa solo per i pulsanti).
+     */
+    private static final String[][] STYLES = {
+        { "Libero", "", "#2B3A3B", "#1A2425" },
+        { "Foto", ", fotografia realistica, luce naturale, obiettivo 35 mm, dettagli nitidi", "#E8C07A", "#5B7C8A" },
+        { "Cinema", ", fotogramma cinematografico, luce drammatica, profondità di campo, color grading", "#F08A4B", "#1E3A5F" },
+        { "Acquerello", ", acquerello su carta, pennellate morbide, colori delicati", "#9AD1E8", "#F4C6D6" },
+        { "Illustrazione", ", illustrazione digitale pulita, linee nette, colori piatti", "#7BE0C3", "#F7D154" },
+        { "Isometrico", ", vista isometrica, diorama 3D, rendering morbido", "#8FA8FF", "#FFB38A" },
+        { "Neon", ", atmosfera cyberpunk, luci al neon, riflessi bagnati, notte", "#FF4FD8", "#21E6F2" },
+        { "Olio", ", dipinto a olio, pennellate materiche, luce calda", "#C9853B", "#5E3B22" }
+    };
+    private static final int QUEUE_LIMIT = 4;
 
     private final NexusUi ui;
     private final ConsoleSession session;
@@ -94,14 +109,26 @@ final class ImagesSection {
     private Button dictate;
     private final List<Button> formatButtons = new ArrayList<>();
     private final List<Button> actionButtons = new ArrayList<>();
+    private final List<Button> styleButtons = new ArrayList<>();
+    private String style = "Libero";
+    /** Richieste in attesa mentre il server disegna: partono da sole, una dopo l'altra. */
+    private final java.util.ArrayDeque<Object[]> queue = new java.util.ArrayDeque<>();
+    /** Versione scelta per il confronto (tieni premuta una versione); null = l'immediata origine. */
+    private File compareBase;
+    private LinearLayout versions;
+    private TextView versionsTitle;
+    private MaskView mask;
+    private Button zone;
+    private Button editAction;
+    private boolean masking;
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (!busy) return;
-            if (status != null) status.setText(String.format(Locale.ITALIAN, "%s… %d s", busyLabel, (System.currentTimeMillis() - startedAt) / 1000));
+            if (status != null) status.setText(String.format(Locale.ITALIAN, "%s… %d s%s", busyLabel, (System.currentTimeMillis() - startedAt) / 1000, queueSuffix()));
             // Uscito dall'app mentre disegna: una notifica silenziosa con il tempo che scorre; rientrando sparisce.
             boolean background = !ConsoleNotifications.appInForeground;
-            if (background && !progressShown) progressShown = ConsoleNotifications.showImageProgress(ui.context(), busyLabel, startedAt);
+            if (background && !progressShown) progressShown = ConsoleNotifications.showImageProgress(ui.context(), busyLabel + queueSuffix(), startedAt);
             else if (!background && progressShown) { ConsoleNotifications.cancelImageProgress(ui.context()); progressShown = false; }
             main.postDelayed(this, 500);
         }
@@ -161,6 +188,41 @@ final class ImagesSection {
         }
         composer.addView(formats);
 
+        // Stili pronti: scorrono in orizzontale, ognuno con un piccolo campione di colore.
+        android.widget.HorizontalScrollView styleScroll = new android.widget.HorizontalScrollView(context);
+        styleScroll.setHorizontalScrollBarEnabled(false);
+        styleScroll.setHorizontalFadingEdgeEnabled(true);
+        styleScroll.setFadingEdgeLength(ui.dp(20));
+        styleScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout styleRow = new LinearLayout(context);
+        styleButtons.clear();
+        for (String[] item : STYLES) {
+            Button chip = ui.button(item[0], false, false);
+            chip.setTextSize(13);
+            chip.setAllCaps(false);
+            chip.setMinHeight(ui.dp(38));
+            chip.setMinimumHeight(ui.dp(38));
+            chip.setPadding(ui.dp(12), 0, ui.dp(14), 0);
+            chip.setTag(item[0]);
+            android.graphics.drawable.GradientDrawable swatch = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] { Color.parseColor(item[2]), Color.parseColor(item[3]) });
+            swatch.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            swatch.setSize(ui.dp(14), ui.dp(14));
+            swatch.setStroke(ui.dp(1), Color.argb(90, 255, 255, 255));
+            chip.setCompoundDrawablesRelativeWithIntrinsicBounds(swatch, null, null, null);
+            chip.setCompoundDrawablePadding(ui.dp(8));
+            chip.setContentDescription("Stile " + item[0]);
+            chip.setOnClickListener(v -> { style = item[0]; refresh(); });
+            styleButtons.add(chip);
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, -2);
+            if (styleButtons.size() > 1) chipParams.leftMargin = ui.dp(6);
+            styleRow.addView(chip, chipParams);
+        }
+        styleScroll.addView(styleRow);
+        LinearLayout.LayoutParams styleParams = new LinearLayout.LayoutParams(-1, -2);
+        styleParams.topMargin = ui.dp(8);
+        composer.addView(styleScroll, styleParams);
+
         LinearLayout row = new LinearLayout(context);
         row.setPadding(0, ui.dp(10), 0, 0);
         Button voice = ui.action("Detta", "mic", NexusUi.ACCENT, false, false);
@@ -211,8 +273,18 @@ final class ImagesSection {
         FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         badgeParams.setMargins(ui.dp(10), ui.dp(10), 0, 0);
         stage.addView(badge, badgeParams);
+        // Zona da modificare: si disegna col dito sopra l'immagine (solo in modalità Modifica → Zona).
+        mask = new MaskView(context, ui.dp(30));
+        mask.setVisibility(masking ? View.VISIBLE : View.GONE);
+        mask.setContentDescription("Disegna col dito la zona da modificare");
+        stage.addView(mask, new FrameLayout.LayoutParams(-1, 0));
+        preview.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int height = bottom - top;
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) mask.getLayoutParams();
+            if (params.height != height) mask.post(() -> { params.height = height; mask.setLayoutParams(params); });
+        });
         preview.setOnTouchListener((view, event) -> {
-            if (sourceOf(current) == null) return false;
+            if (masking || comparisonBase() == null) return false;
             int action = event.getActionMasked();
             if (action == android.view.MotionEvent.ACTION_DOWN) { peek(true); return true; }
             if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) { peek(false); view.performClick(); return true; }
@@ -226,11 +298,29 @@ final class ImagesSection {
         LinearLayout.LayoutParams compareParams = new LinearLayout.LayoutParams(-1, -2);
         compareParams.topMargin = ui.dp(10);
         resultCard.addView(compare, compareParams);
+        zone = ui.action("Disegna la zona", "edit", NexusUi.ACCENT, false, false);
+        zone.setTextSize(13);
+        zone.setContentDescription("Limita la modifica alla zona che disegni sull'immagine");
+        zone.setOnClickListener(v -> toggleMasking());
+        LinearLayout.LayoutParams zoneParams = new LinearLayout.LayoutParams(-1, -2);
+        zoneParams.topMargin = ui.dp(10);
+        resultCard.addView(zone, zoneParams);
+        // Storico: tutte le versioni nate dalla stessa immagine, dalla prima all'ultima.
+        versionsTitle = ui.eyebrow("VERSIONI");
+        versionsTitle.setPadding(0, ui.dp(14), 0, ui.dp(6));
+        resultCard.addView(versionsTitle);
+        android.widget.HorizontalScrollView versionScroll = new android.widget.HorizontalScrollView(context);
+        versionScroll.setHorizontalScrollBarEnabled(false);
+        versionScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        versions = new LinearLayout(context);
+        versionScroll.addView(versions);
+        resultCard.addView(versionScroll, new LinearLayout.LayoutParams(-1, -2));
         // Griglia 2×2: quattro pulsanti affiancati lasciavano al testo una colonna di una lettera.
         actionButtons.clear();
         LinearLayout first = new LinearLayout(context);
         first.setPadding(0, ui.dp(12), 0, 0);
-        first.addView(actionButton("Modifica", "edit", "Modifica l'immagine a parole", v -> startEdit()), new LinearLayout.LayoutParams(0, -2, 1));
+        editAction = actionButton("Modifica", "edit", "Modifica l'immagine a parole", v -> startEdit());
+        first.addView(editAction, new LinearLayout.LayoutParams(0, -2, 1));
         first.addView(actionButton("2K", "upscale", "Ingrandisci in 2K", v -> upscale()), ui.spaced(0, -2, 1, 8));
         resultCard.addView(first);
         LinearLayout second = new LinearLayout(context);
@@ -284,10 +374,33 @@ final class ImagesSection {
         if (input == null) return;
         boolean canEdit = editing && current != null;
         input.setHint(canEdit ? "Cosa cambio? Per esempio: rendila notturna" : "Descrivi l'immagine: soggetto, luogo, stile, luce…");
-        input.setEnabled(!busy);
-        create.setText(canEdit ? "Modifica" : "Crea");
-        ui.decorateButton(create, canEdit ? "edit" : "create", NexusUi.ACCENT);
-        create.setEnabled(!busy);
+        // Mentre il server disegna si può già scrivere la prossima: va in coda e parte da sola.
+        input.setEnabled(!busy || queue.size() < QUEUE_LIMIT);
+        create.setText(busy ? "Metti in coda" : canEdit ? (masking ? "Modifica la zona" : "Modifica") : "Crea");
+        ui.decorateButton(create, canEdit && !busy ? "edit" : "create", NexusUi.ACCENT);
+        create.setEnabled(!busy || queue.size() < QUEUE_LIMIT);
+        for (Button chip : styleButtons) {
+            boolean selected = chip.getTag().equals(style);
+            chip.setSelected(selected);
+            chip.setTextColor(selected ? NexusUi.TEXT : Color.rgb(153, 188, 189));
+            chip.setBackground(ui.pressableSurface(selected ? Color.rgb(7, 35, 36) : Color.rgb(5, 17, 18),
+                selected ? Color.argb(110, 101, 221, 218) : Color.argb(26, 132, 190, 192), selected, false));
+            if (Build.VERSION.SDK_INT >= 30) chip.setStateDescription(selected ? "selezionato" : null);
+        }
+        if (zone != null) {
+            zone.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+            zone.setText(masking ? (mask != null && mask.hasStrokes() ? "Cancella la zona" : "Annulla la zona") : "Disegna la zona");
+            zone.setEnabled(!busy);
+        }
+        if (!canEdit && masking) setMasking(false);
+        // Il pulsante è un interruttore: in modalità Modifica (anche aperta da una foto condivisa) deve dirlo,
+        // altrimenti toccarlo per "modificare" la spegneva di nascosto, zona compresa.
+        if (editAction != null) {
+            editAction.setText(canEdit ? "Annulla" : "Modifica");
+            ui.decorateButton(editAction, canEdit ? "close-app" : "edit", NexusUi.ACCENT);
+            editAction.setContentDescription(canEdit ? "Esci dalla modifica e torna a creare" : "Modifica l'immagine a parole");
+            editAction.setSelected(canEdit);
+        }
         for (Button button : formatButtons) {
             boolean selected = button.getTag().equals(size);
             button.setSelected(selected);
@@ -335,13 +448,35 @@ final class ImagesSection {
     private void startEdit() {
         if (busy || current == null) return;
         editing = !editing;
-        note = editing ? "Scrivi o detta la modifica: luce, stagione, stile, colori…" : "";
+        if (!editing) setMasking(false);
+        note = editing ? "Scrivi o detta la modifica: luce, stagione, stile, colori… Con «Disegna la zona» cambia solo una parte." : "";
         refresh();
         if (editing) focusComposer();
     }
 
+    /** Zona: prima pressione apre il disegno; con tratti presenti li cancella; senza tratti chiude. */
+    private void toggleMasking() {
+        if (busy || current == null) return;
+        if (masking && mask != null && mask.hasStrokes()) { mask.clear(); refresh(); return; }
+        setMasking(!masking);
+        if (masking) {
+            hideKeyboard();
+            note = "Disegna col dito sulla parte da cambiare, poi scrivi la modifica.";
+            revealPreview();
+        }
+        refresh();
+    }
+
+    private void setMasking(boolean value) {
+        masking = value;
+        if (mask == null) return;
+        if (!value) mask.clear();
+        mask.setVisibility(value ? View.VISIBLE : View.GONE);
+        mask.setOnStrokesChanged(this::refresh);
+    }
+
     private void submit() {
-        if (busy) return;
+        if (busy && queue.size() >= QUEUE_LIMIT) return;
         String text = draft.trim();
         boolean edit = editing && current != null;
         if (text.isEmpty()) {
@@ -349,18 +484,51 @@ final class ImagesSection {
             refresh();
             return;
         }
+        String prompt = text + styleSuffix();
         try {
-            JSONObject body = ConsoleSession.json("prompt", text, "size", edit ? sizeOf(current) : size);
+            JSONObject body = ConsoleSession.json("prompt", prompt, "size", edit ? sizeOf(current) : size);
+            boolean zoned = false;
             if (edit) {
                 body.put("mode", "edit");
                 body.put("base", promptOf(current));
                 body.put("image", base64(current));
+                String zoneMask = masking && mask != null ? mask.export(bounds(current)) : null;
+                if (zoneMask != null) { body.put("mask", zoneMask); zoned = true; }
             }
-            run(body, edit ? "Modifico l'immagine" : "Creo l'immagine", text, edit ? current : null);
+            String label = zoned ? "Modifico la zona" : edit ? "Modifico l'immagine" : "Creo l'immagine";
+            if (busy) {
+                queue.add(new Object[] { body, label, prompt, edit ? current : null });
+                draft = "";
+                if (input != null) input.setText("");
+                if (edit) { editing = false; setMasking(false); }
+                progressShown = false; // la notifica in background si aggiorna con la coda
+                Toast.makeText(ui.context(), String.format(Locale.ITALIAN, "In coda: %d", queue.size()), Toast.LENGTH_SHORT).show();
+                refresh();
+                return;
+            }
+            if (edit) setMasking(false);
+            run(body, label, prompt, edit ? current : null);
         } catch (Exception error) {
             note = "Immagine di partenza non leggibile.";
             refresh();
         }
+    }
+
+    private String styleSuffix() {
+        for (String[] item : STYLES) if (item[0].equals(style)) return item[1];
+        return "";
+    }
+
+    private String queueSuffix() {
+        return queue.isEmpty() ? "" : String.format(Locale.ITALIAN, " · %d in coda", queue.size());
+    }
+
+    /** Fine di un lavoro: parte il prossimo in coda, se c'è. */
+    private void runNextQueued() {
+        Object[] next = queue.poll();
+        if (next == null) return;
+        File source = (File) next[3];
+        run((JSONObject) next[0], (String) next[1], (String) next[2], source != null && source.isFile() ? source : null);
     }
 
     private void upscale() {
@@ -390,12 +558,15 @@ final class ImagesSection {
             if (image == null || image.length == 0) {
                 note = !error.isEmpty() ? error : code == -1 ? "Server non raggiungibile: riprova tra poco." : "Immagine non completata. Riprova.";
                 refresh();
+                // Server irraggiungibile: inutile svuotare la coda a vuoto, resta per il prossimo Crea.
+                if (code != -1) runNextQueued();
                 return;
             }
             float seconds = (System.currentTimeMillis() - startedAt) / 1000f;
             try {
                 current = save(image, refined.isEmpty() ? fallbackPrompt : refined, source != null && source.isFile() ? source : null);
                 currentBitmap = null;
+                compareBase = null;
                 editing = false;
                 draft = "";
                 if (input != null) input.setText("");
@@ -415,6 +586,7 @@ final class ImagesSection {
             refresh();
             renderGallery();
             showCurrent();
+            runNextQueued();
         });
     }
 
@@ -488,6 +660,7 @@ final class ImagesSection {
             //noinspection ResultOfMethodCallIgnored
             sourceFile(files.get(index)).delete();
         }
+        ControlWidget.recordImage(ui.context(), file);
         return file;
     }
 
@@ -528,11 +701,12 @@ final class ImagesSection {
     private void showCurrent(boolean fade) {
         if (preview == null || current == null) return;
         preview.setContentDescription("Immagine: " + promptOf(current));
-        boolean comparable = sourceOf(current) != null;
+        boolean comparable = comparisonBase() != null;
         if (compare != null) compare.setVisibility(comparable ? View.VISIBLE : View.GONE);
         if (original != null) { original.animate().cancel(); original.setAlpha(0f); beforeBadge.setAlpha(0f); }
         peeking = false;
-        if (compare != null) compare.setText("Confronta con l'originale");
+        if (compare != null) compare.setText(compareLabel());
+        renderVersions();
         if (currentBitmap != null) { preview.setImageBitmap(currentBitmap); return; }
         File file = current;
         int width = Math.max(480, ui.context().getResources().getDisplayMetrics().widthPixels);
@@ -620,7 +794,9 @@ final class ImagesSection {
         Bitmap placeholder = thumbnails.get(file.getName());
         current = file;
         currentBitmap = null;
+        compareBase = null;
         editing = false;
+        setMasking(false);
         peeking = false;
         note = dimensions(file);
         refresh();
@@ -728,9 +904,97 @@ final class ImagesSection {
 
     private static File sourceFile(File image) { return new File(image.getParentFile(), image.getName().replace(".png", ".src")); }
 
+    /** Termine di confronto: la versione scelta tenendola premuta, altrimenti l'origine immediata. */
+    private File comparisonBase() {
+        if (compareBase != null && compareBase.isFile() && !compareBase.equals(current)) return compareBase;
+        return sourceOf(current);
+    }
+
+    private String compareLabel() {
+        if (compareBase == null || !compareBase.isFile() || compareBase.equals(current)) return "Confronta con l'originale";
+        int index = versionsOf(current).indexOf(compareBase);
+        return index >= 0 ? String.format(Locale.ITALIAN, "Confronta con la versione %d", index + 1) : "Confronta con la versione scelta";
+    }
+
+    /** Prima immagine della catena (l'originale da cui sono nate le modifiche). */
+    private static File rootOf(File image) {
+        File node = image;
+        for (int step = 0; step < GALLERY_LIMIT && node != null; step++) {
+            File parent = sourceOf(node);
+            if (parent == null) return node;
+            node = parent;
+        }
+        return node;
+    }
+
+    /** Tutte le versioni della stessa famiglia ancora in galleria, dalla più vecchia alla più recente. */
+    private List<File> versionsOf(File image) {
+        List<File> family = new ArrayList<>();
+        if (image == null) return family;
+        File root = rootOf(image);
+        for (File file : galleryFiles()) if (root != null && root.equals(rootOf(file))) family.add(file);
+        family.sort((a, b) -> a.getName().compareTo(b.getName()));
+        return family;
+    }
+
+    /**
+     * Striscia delle versioni sotto l'immagine: tocco = apre quella versione, pressione lunga = la usa come
+     * termine del confronto (così si confrontano due passaggi qualsiasi, non solo con l'originale).
+     */
+    private void renderVersions() {
+        if (versions == null) return;
+        versions.removeAllViews();
+        List<File> family = versionsOf(current);
+        boolean show = family.size() > 1;
+        versionsTitle.setVisibility(show ? View.VISIBLE : View.GONE);
+        ((View) versions.getParent()).setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        int edge = ui.dp(60);
+        for (int index = 0; index < family.size(); index++) {
+            File file = family.get(index);
+            boolean open = file.equals(current), base = file.equals(compareBase);
+            FrameLayout tile = new FrameLayout(ui.context());
+            ImageView thumb = new ImageView(ui.context());
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setBackground(ui.rounded(NexusUi.BG, 12, open ? Color.argb(190, 120, 236, 233) : base ? Color.argb(190, 247, 209, 84) : Color.argb(30, 120, 236, 233)));
+            thumb.setClipToOutline(true);
+            thumb.setPadding(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2));
+            tile.addView(thumb, new FrameLayout.LayoutParams(edge, edge));
+            TextView number = ui.bold(ui.text(String.valueOf(index + 1), 10, NexusUi.TEXT));
+            number.setBackground(ui.rounded(Color.argb(200, 3, 12, 13), 8, Color.TRANSPARENT));
+            number.setPadding(ui.dp(6), ui.dp(1), ui.dp(6), ui.dp(1));
+            FrameLayout.LayoutParams numberParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+            numberParams.setMargins(0, 0, ui.dp(4), ui.dp(4));
+            tile.addView(number, numberParams);
+            tile.setContentDescription(String.format(Locale.ITALIAN, "Versione %d%s", index + 1, open ? ", aperta" : base ? ", termine di confronto" : ""));
+            tile.setFocusable(true);
+            tile.setOnClickListener(v -> { if (!open) open(file, thumb); });
+            tile.setOnLongClickListener(v -> {
+                if (open) return false;
+                compareBase = file.equals(compareBase) ? null : file;
+                peek(false);
+                renderVersions();
+                Toast.makeText(ui.context(), compareBase == null ? "Confronto con l'originale" : compareLabel(), Toast.LENGTH_SHORT).show();
+                if (compare != null) compare.setVisibility(comparisonBase() != null ? View.VISIBLE : View.GONE);
+                return true;
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(edge, edge);
+            if (index > 0) params.leftMargin = ui.dp(8);
+            versions.addView(tile, params);
+            Bitmap cached = thumbnails.get(file.getName());
+            if (cached != null) thumb.setImageBitmap(cached);
+            else decoder.execute(() -> {
+                Bitmap bitmap = decode(file, ui.dp(96));
+                if (bitmap == null) return;
+                thumbnails.put(file.getName(), bitmap);
+                main.post(() -> thumb.setImageBitmap(bitmap));
+            });
+        }
+    }
+
     /** Mostra (o nasconde) l'originale sopra la modifica con una dissolvenza; l'etichetta PRIMA chiarisce cosa si vede. */
     private void peek(boolean show) {
-        File source = sourceOf(current);
+        File source = comparisonBase();
         if (original == null || (show && source == null)) return;
         peeking = show;
         if (show && !source.equals(originalFor)) {
@@ -747,7 +1011,7 @@ final class ImagesSection {
         original.animate().alpha(show ? 1f : 0f).setDuration(duration).start();
         beforeBadge.animate().alpha(show ? 1f : 0f).setDuration(duration).start();
         if (compare != null) {
-            compare.setText(show ? "Mostra la modifica" : "Confronta con l'originale");
+            compare.setText(show ? "Mostra la modifica" : compareLabel());
             if (Build.VERSION.SDK_INT >= 30) compare.setStateDescription(show ? "originale visibile" : null);
         }
         if (preview != null) preview.setContentDescription((show ? "Originale prima della modifica: " : "Immagine: ") + promptOf(current));
@@ -762,6 +1026,164 @@ final class ImagesSection {
     }
 
     void shutdown() { decoder.shutdownNow(); main.removeCallbacks(ticker); }
+
+    // #endregion
+
+    // #region Zona e importazione
+
+    /**
+     * Tratti a dito sopra l'anteprima. L'esportazione ridisegna gli stessi tratti alla risoluzione vera
+     * dell'immagine: bianco = da cambiare, nero = da conservare (canale rosso letto dal server).
+     */
+    static final class MaskView extends View {
+        private final List<android.graphics.Path> strokes = new ArrayList<>();
+        private final List<float[]> points = new ArrayList<>();
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float brush;
+        private android.graphics.Path active;
+        private float[] activePoints;
+        private Runnable onChanged;
+
+        MaskView(Context context, float brush) {
+            super(context);
+            this.brush = brush;
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            paint.setStrokeWidth(brush);
+            paint.setColor(Color.argb(120, 120, 236, 233));
+        }
+
+        void setOnStrokesChanged(Runnable listener) { onChanged = listener; }
+        boolean hasStrokes() { return !strokes.isEmpty(); }
+
+        void clear() {
+            if (strokes.isEmpty()) return;
+            strokes.clear();
+            points.clear();
+            invalidate();
+            if (onChanged != null) onChanged.run();
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            float x = event.getX(), y = event.getY();
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    active = new android.graphics.Path();
+                    active.moveTo(x, y);
+                    active.lineTo(x + .1f, y);
+                    activePoints = new float[] { x, y };
+                    boolean first = strokes.isEmpty();
+                    strokes.add(active);
+                    points.add(activePoints);
+                    invalidate();
+                    if (first && onChanged != null) onChanged.run();
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (active == null) return true;
+                    for (int index = 0; index < event.getHistorySize(); index++) active.lineTo(event.getHistoricalX(index), event.getHistoricalY(index));
+                    active.lineTo(x, y);
+                    float[] grown = Arrays.copyOf(activePoints, activePoints.length + 2);
+                    grown[grown.length - 2] = x;
+                    grown[grown.length - 1] = y;
+                    activePoints = grown;
+                    points.set(points.size() - 1, grown);
+                    invalidate();
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    active = null;
+                    performClick();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        @Override public boolean performClick() { return super.performClick(); }
+
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            for (android.graphics.Path stroke : strokes) canvas.drawPath(stroke, paint);
+        }
+
+        /** PNG base64 della maschera alla risoluzione {width, height}; null senza tratti. */
+        String export(int[] size) {
+            if (strokes.isEmpty() || getWidth() <= 0 || size[0] <= 0 || size[1] <= 0) return null;
+            float scale = size[0] / (float) getWidth();
+            Bitmap bitmap = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+            canvas.drawColor(Color.BLACK);
+            android.graphics.Paint white = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            white.setStyle(android.graphics.Paint.Style.STROKE);
+            white.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            white.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            white.setStrokeWidth(brush * scale);
+            white.setColor(Color.WHITE);
+            for (float[] stroke : points) {
+                android.graphics.Path path = new android.graphics.Path();
+                path.moveTo(stroke[0] * scale, stroke[1] * scale);
+                path.lineTo(stroke[0] * scale + .1f, stroke[1] * scale);
+                for (int index = 2; index + 1 < stroke.length; index += 2) path.lineTo(stroke[index] * scale, stroke[index + 1] * scale);
+                canvas.drawPath(path, white);
+            }
+            java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
+            bitmap.recycle();
+            return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP);
+        }
+    }
+
+    /**
+     * Foto condivisa da un'altra app ("Condividi → NexusNXS Control"): copiata nella galleria privata come
+     * PNG (lato lungo al massimo 1536 px, così resta sotto il limite del server) e aperta in modalità Modifica.
+     */
+    void importShared(Uri uri, Runnable onReady) {
+        Context context = ui.context();
+        decoder.execute(() -> {
+            File saved = null;
+            try {
+                BitmapFactory.Options probe = new BitmapFactory.Options();
+                probe.inJustDecodeBounds = true;
+                try (java.io.InputStream stream = context.getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(stream, null, probe); }
+                if (probe.outWidth <= 0 || probe.outHeight <= 0) throw new Exception("formato");
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = 1;
+                while (Math.max(probe.outWidth, probe.outHeight) / (options.inSampleSize * 2) >= 1536) options.inSampleSize *= 2;
+                Bitmap bitmap;
+                try (java.io.InputStream stream = context.getContentResolver().openInputStream(uri)) { bitmap = BitmapFactory.decodeStream(stream, null, options); }
+                if (bitmap == null) throw new Exception("decodifica");
+                float shrink = Math.min(1f, 1536f / Math.max(bitmap.getWidth(), bitmap.getHeight()));
+                if (shrink < 1f) {
+                    Bitmap scaled = Bitmap.createScaledBitmap(bitmap, Math.round(bitmap.getWidth() * shrink), Math.round(bitmap.getHeight() * shrink), true);
+                    if (scaled != bitmap) bitmap.recycle();
+                    bitmap = scaled;
+                }
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
+                bitmap.recycle();
+                saved = save(output.toByteArray(), "Foto importata", null);
+            } catch (Exception error) {
+                saved = null;
+            }
+            File ready = saved;
+            main.post(() -> {
+                if (ready == null) {
+                    Toast.makeText(context, "Questa immagine non si può importare.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                current = ready;
+                currentBitmap = null;
+                compareBase = null;
+                editing = true;
+                note = "Foto importata: scrivi la modifica, oppure disegna la zona da cambiare.";
+                refresh();
+                renderGallery();
+                showCurrent();
+                if (onReady != null) onReady.run();
+            });
+        });
+    }
 
     // #endregion
 }
