@@ -4069,7 +4069,7 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
   - modello qwen3:14b caricato in 105,6 s.
   - Causa comune: database Grype (3,5 GB) e modelli stanno su Z:, SSD esterno USB.
 - Correzione operativa:
-  - la cache Grype veloce prevista da `runtime/scanner-cache.json` (`C:\Users\…\.ollama\cache\nexusnxs-grype`) non esisteva, quindi il launcher ricadeva sulla cache USB;
+  - la cache Grype veloce prevista da `runtime/scanner-cache.json` (sul disco NVMe di sistema) non esisteva, quindi il launcher ricadeva sulla cache USB;
   - preparata copiando il database ufficiale (costruito il 29/11, valido); la cache portatile resta per il rollback;
   - stessi risultati sul binario reale: GO-2026-6860 High (eccezione revisionata, scade il 7/12), più due Medium e uno Unknown.
 - Modelli su NVMe: non fatto, serve la decisione del proprietario (la portabilità su Z: è voluta).
