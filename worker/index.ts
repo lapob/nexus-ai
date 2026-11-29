@@ -186,8 +186,12 @@ function contentSecurityPolicy(nonce: string, url?: URL): string {
 
 function aiUiContentSecurityPolicy(nonce: string): string {
   // 'strict-dynamic': the nonced entry module may load its own /assets chunks (static imports and import()).
-  return `default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; script-src-attr 'none'; style-src 'nonce-${nonce}'; style-src-attr 'none'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; frame-src https://nexusnxs.com/sandbox/; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  return `default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; script-src-attr 'none'; style-src 'nonce-${nonce}'; style-src-attr 'none'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; frame-src https://nexusnxs.com/sandbox/; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; report-uri ${AI_CSP_REPORT_PATH}; report-to csp`;
 }
+
+/** Violations reach the local server's security journal (sanitized there: no query, no extensions). */
+const AI_CSP_REPORT_PATH = "/api/csp-report";
+const AI_REPORTING_ENDPOINTS = `csp="${AI_CSP_REPORT_PATH}"`;
 
 function aiOfflineHtml(nonce: string): string {
   return publicAiShell.replace(/<(script|style)(?=[\s>])/g, `<$1 nonce="${nonce}"`);
@@ -222,6 +226,7 @@ function aiUnavailableResponse(request: Request, nonce: string, versionId?: stri
   if (isAiNavigation(request)) {
     headers.set("Content-Type", "text/html; charset=utf-8");
     headers.set("Content-Security-Policy", aiUiContentSecurityPolicy(nonce));
+    headers.set("Reporting-Endpoints", AI_REPORTING_ENDPOINTS);
     return secureAiResponse(new Response(aiOfflineHtml(nonce), { status: 503, headers }), versionId, "offline");
   }
   headers.set("Content-Type", "application/json; charset=utf-8");
@@ -251,6 +256,7 @@ async function proxyAi(request: Request, env: Env, nonce: string): Promise<Respo
     return secureAiResponse(new Response(request.method === "HEAD" ? null : aiOfflineHtml(nonce), {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
         "Content-Security-Policy": aiUiContentSecurityPolicy(nonce),
+        "Reporting-Endpoints": AI_REPORTING_ENDPOINTS,
         // Live voice needs the microphone on this origin only, after the browser prompt.
         "Permissions-Policy": "camera=(), microphone=(self), geolocation=(), payment=(), usb=()" },
     }), env.CF_VERSION_METADATA?.id, "shell");

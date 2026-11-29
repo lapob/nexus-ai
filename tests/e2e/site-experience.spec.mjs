@@ -561,7 +561,8 @@ test("the continuous field moves particles locally without scaling the interface
   await expect(core).toHaveAttribute('data-arrival','1.000',{timeout:15000});
   await page.mouse.move(before.width*.54,before.height*.5);
   await page.mouse.move(before.width*.54+6,before.height*.5+2,{steps:3});
-  await expect.poll(async()=>Number(await core.getAttribute('data-max-drift'))).toBeGreaterThan(.5);
+  // Sotto carico (motore AI in avvio sullo stesso PC) i fotogrammi rallentano: si attende la condizione, mai un tempo fisso.
+  await expect.poll(async()=>Number(await core.getAttribute('data-max-drift')),{timeout:12000}).toBeGreaterThan(.5);
   expect(await core.boundingBox()).toEqual(before);
   await page.mouse.move(before.x + before.width * .4, before.y + before.height * .5);
   await page.mouse.down();
@@ -578,9 +579,9 @@ test("the continuous field moves particles locally without scaling the interface
   await page.mouse.move(before.x + before.width * .65, before.y + before.height * .57, {steps:24});
   await expect(page.locator('html')).toHaveClass(/nxs-field-dragging/);
   await page.screenshot({ path: 'outputs/particles-during-stroke.png' });
-  await page.waitForTimeout(600);
-  expect(await page.evaluate(()=>{window.nxsGestureSampling=false;return window.nxsGesturePeak;})).toBeGreaterThan(3);
-  expect((await core.getAttribute('data-rotation')).split(',').some(v => Math.abs(Number(v)) > .01)).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>window.nxsGesturePeak),{timeout:12000}).toBeGreaterThan(3);
+  await expect.poll(async()=>(await core.getAttribute('data-rotation')).split(',').some(v => Math.abs(Number(v)) > .01),{timeout:12000}).toBe(true);
+  await page.evaluate(()=>{window.nxsGestureSampling=false;});
   await page.mouse.up();
   await expect(page.locator('html')).not.toHaveClass(/nxs-field-dragging/);
   await page.mouse.move(0,0);
