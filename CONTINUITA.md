@@ -4062,6 +4062,38 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
 - Pubblicato: commit a5beff0, server riavviato in modo coordinato (pronto in 168 s), sito cee8dac promosso (versione 30d56202), `ai.nexusnxs.com` serve `index-CIDw1qBg.js`.
   - Nel primo `verify:release` un test e2e Firefox delle particelle è fallito sotto carico (motore AI in avvio); isolato 9/9 su tre motori e verifica completa ripetuta 118/118.
 
+## Avvio, ripresa delle risposte, coda Control, CSP (29 novembre 2026)
+
+- Avvio misurato (riavvio delle 12:57):
+  - runtime pronto in 56 s, di cui 48 s nella scansione Grype;
+  - modello qwen3:14b caricato in 105,6 s.
+  - Causa comune: database Grype (3,5 GB) e modelli stanno su Z:, SSD esterno USB.
+- Correzione operativa:
+  - la cache Grype veloce prevista da `runtime/scanner-cache.json` (`C:\Users\…\.ollama\cache\nexusnxs-grype`) non esisteva, quindi il launcher ricadeva sulla cache USB;
+  - preparata copiando il database ufficiale (costruito il 29/11, valido); la cache portatile resta per il rollback;
+  - stessi risultati sul binario reale: GO-2026-6860 High (eccezione revisionata, scade il 7/12), più due Medium e uno Unknown.
+- Modelli su NVMe: non fatto, serve la decisione del proprietario (la portabilità su Z: è voluta).
+- Web (`web/src/stream-retry.ts`, `api.ts`):
+  - un calo di rete (fetch o lettura falliti, stream chiuso senza esito, 502/504, 503 offline dell'edge) riprende dallo stesso cursore con pause crescenti, circa 90 s in tutto;
+  - durante la preparazione del motore (503 not_ready, prima del primo token) il messaggio aspetta fino a 5 min e parte da solo.
+- Control 1.33.2 (versionCode 72): un'immagine che non è arrivata al server (-1 in meno di 20 s, 502/503/504) riparte da sola con 6 tentativi in circa 2 min; un timeout lungo non si ripete.
+- Gateway:
+  - `/api/csp-report` (`src/remote/csp-report.js`) registra `csp.violation` come info;
+  - niente query, niente estensioni, al massimo 3 rapporti per richiesta;
+  - limiti: 12 al minuto per indirizzo, 120 al minuto in totale.
+  - CSP del gateway e dell'edge con `report-uri`/`report-to` e `Reporting-Endpoints`.
+  - Pulizia ogni 5 min delle sessioni ospite scadute, prima tolte solo al tetto di 5.000.
+- Sito: test e2e delle particelle senza attese fisse (18/18 con 6 esecuzioni parallele).
+- Verifiche: `npm test` 1397 test, 0 falliti; typecheck, sections, build web ok.
+  - Control installato via ADB (versionName verificato); prova visiva non fatta, telefono bloccato.
+  - Percorso di ritentativo di Control coperto solo da test statico e revisione: non simulabile senza staccare la rete del telefono.
+- Operazione in corso:
+  1. commit;
+  2. APK ricompilato dal commit e `android:tag`;
+  3. riavvio coordinato del server con `maintenance.flag` (misurare il nuovo tempo di avvio);
+  4. `sync-ai-shell`, `verify:release`, `release:prepare`/`release:promote` del sito;
+  5. push.
+
 ## Resume
 
 Read AGENTS.md, this file, docs/STABILIZATION-STATUS.md and docs/ROADMAP.md; on the workstation read the parent operational checkpoint and RIPRESA.md. Inspect Git, process state, release hashes and logs before repeating an interrupted operation. Keep local inference as default and cloud disabled. Do not restart or shut down the PC without current explicit authorization.

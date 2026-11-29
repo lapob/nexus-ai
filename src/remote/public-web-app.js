@@ -4,6 +4,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const { cspReportDirectives } = require('./csp-report');
 
 // #region 01 — Contratto HTTP
 
@@ -25,7 +26,9 @@ function webAppCsp(nonce) {
     // 'strict-dynamic': il modulo d'ingresso con nonce può caricare i propri chunk di /assets (import statici e import()).
     "default-src 'none'", `script-src 'nonce-${nonce}' 'strict-dynamic'`, "script-src-attr 'none'", `style-src 'nonce-${nonce}'`, "style-src-attr 'none'",
     "font-src 'self'", "img-src 'self' blob:", "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'", "media-src 'self' blob:",
-    "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", "object-src 'none'"
+    "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", "object-src 'none'",
+    // Le violazioni arrivano al registro di sicurezza (ripulite, senza query): un'iniezione non passa inosservata.
+    cspReportDirectives()
   ].join('; ');
 }
 

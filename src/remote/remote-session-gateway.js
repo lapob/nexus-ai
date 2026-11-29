@@ -39,6 +39,7 @@ const { DeviceNotificationHub } = require('./device-notification-hub');
 const { MAX_SPEECH_TEXT, MAX_SPEECH_AUDIO } = require('../voice/speech-segments');
 const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
+const { CSP_REPORT_PATH, MAX_REPORT_BYTES, parseCspReports, cspReportDetail } = require('./csp-report');
 
 const execFileAsync = promisify(execFile);
 
@@ -74,6 +75,7 @@ const GUEST_RECONNECT_GRACE_MS = 15_000;
 const POWER_ACTION_DELAY_SECONDS = 15;
 const MAX_ADMIN_TICKETS = 64;
 const MAX_GUEST_SESSIONS = 5_000;
+const GUEST_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 const MAX_RATE_LIMIT_BUCKETS = 5_000;
 const MAX_PAIRING_BUCKETS = 2_000;
 const MAX_PRIVATE_ACTION_TICKETS = 256;
@@ -753,6 +755,8 @@ class RemoteSessionGateway {
     this.remoteReceiptPath = path.join(path.dirname(statePath), 'logs', 'remote-action-receipts.jsonl');
     this.completedRemoteMessages = new Map();
     this.guestSessions = new Map();
+    this.guestSweepTimer = null;
+    this.cspViolations = 0;
     this.guestBootstrapBuckets = new Map();
     this.guestConcurrency = runtimeGuestConcurrency(guestConcurrency);
     this.guestQueueLimit = Math.min(MAX_QUEUED_GUEST_REQUESTS, this.guestConcurrency * 6);
@@ -1703,7 +1707,20 @@ class RemoteSessionGateway {
       throw error;
     }
     this.logger.info?.('Sessione remota NexusNXS disponibile.', { host, port: this.state.port });
+    // Le sessioni ospite scadute non restano in memoria fino al tetto: pulizia periodica, conteggi onesti.
+    clearInterval(this.guestSweepTimer);
+    this.guestSweepTimer = setInterval(() => this.sweepGuestSessions(), GUEST_SWEEP_INTERVAL_MS);
+    this.guestSweepTimer.unref?.();
     return this.status();
+  }
+
+  /** Rimuove le sessioni ospite scadute non impegnate in una richiesta; restituisce quante ne ha tolte. */
+  sweepGuestSessions(now = Date.now()) {
+    let removed = 0;
+    for (const [hash, session] of this.guestSessions) {
+      if (session.expiresAt < now && !session.inFlight) { this.guestSessions.delete(hash); removed += 1; }
+    }
+    return removed;
   }
 
   stop() {
@@ -1719,6 +1736,8 @@ class RemoteSessionGateway {
   async stopOwned({ final = this.disposed } = {}) {
     this.stopping = true;
     this.pairing = null;
+    clearInterval(this.guestSweepTimer);
+    this.guestSweepTimer = null;
     const server = this.server;
     const publicServer = this.publicServer;
     this.server = null;
@@ -2094,6 +2113,21 @@ class RemoteSessionGateway {
       if (publicIngress && (url.pathname === '/console' || url.pathname.startsWith('/api/system/') || url.pathname.startsWith('/api/actions/') || url.pathname.startsWith('/api/workflows/') || url.pathname.startsWith('/api/security/') || url.pathname.startsWith('/api/device/') || url.pathname.startsWith('/api/presence/') || url.pathname.startsWith('/api/voice/'))) {
         return this.json(response, 404, { error: 'Risorsa non disponibile.' });
       }
+      if (request.method === 'POST' && url.pathname === CSP_REPORT_PATH) {
+        // Endpoint pubblico per browser sconosciuti: limiti per indirizzo e globali, corpo piccolo, risposta sempre 204.
+        const address = requestAddress(request, { trustedCloudflare: publicIngress && this.trustPublicCloudflare });
+        let reports = [];
+        if (this.guestAllowed(`csp:${address}`, 12, REQUEST_WINDOW_MS) && this.guestAllowed('csp:all', 120, REQUEST_WINDOW_MS)) {
+          try { reports = parseCspReports(await this.rawBody(request, MAX_REPORT_BYTES)); } catch { reports = []; }
+        } else request.resume();
+        for (const report of reports) {
+          this.cspViolations += 1;
+          this.securityEvents.append('csp.violation', { severity: 'info', address, detail: cspReportDetail(report) });
+        }
+        response.writeHead(204, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        response.end();
+        return;
+      }
       if (request.method === 'GET' && url.pathname === '/.well-known/assetlinks.json') {
         const fingerprints = ['C1:C2:C1:BD:C3:22:BD:BF:B2:B7:32:6F:BF:F6:4F:4E:5F:EB:E8:7D:3D:CA:1B:F8:0B:3E:88:66:E2:D2:78:C2'];
         const packages = publicIngress ? ['local.nexus.remote'] : ['local.nexus.remote', 'local.nexus.console'];
@@ -2150,6 +2184,7 @@ class RemoteSessionGateway {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           'Content-Security-Policy': webAppCsp(nonce),
+          'Reporting-Endpoints': `csp="${CSP_REPORT_PATH}"`,
           'Cross-Origin-Opener-Policy': 'same-origin',
           // Microfono solo sull'ingresso pubblico (voce live) e solo dopo il permesso del browser.
           'Permissions-Policy': `camera=(), microphone=${publicIngress ? '(self)' : '()'}, geolocation=(), payment=(), usb=()`,

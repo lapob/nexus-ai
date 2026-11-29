@@ -3,6 +3,7 @@
  * @description Client del contratto pubblico esistente (/api/guest/*): sessione anonima, streaming NDJSON con ripresa, annullamento e cancellazione.
  */
 import { readStatus } from './paired';
+import { pause, retryDelay, type RetryCause } from './stream-retry';
 
 export type ChatMode = 'fast' | 'deep';
 export interface Turn { role: 'user' | 'assistant'; content: string }
@@ -90,19 +91,51 @@ export interface StreamRequest {
 export async function streamMessage(request: StreamRequest): Promise<void> {
   let cursor = 0;
   let text = '';
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const response = await authorized('/api/guest/messages/stream', {
-      method: 'POST', signal: request.signal, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: request.text, history: request.history.slice(-24), mode: request.mode, clientMessageId: request.clientMessageId, conversationPreferences: request.conversationPreferences, cursor,
-        ...(request.attachments?.length ? { attachments: request.attachments.map(({ name, mime, data }) => ({ name, mime, data })) } : {}) })
-    });
+  let failures = 0;
+  let warmingSince = 0;
+  // Un calo di rete (fetch o lettura che falliscono, stream chiuso senza evento finale) non perde la risposta:
+  // si attende con pause crescenti e ci si ricollega dallo stesso cursore. Con il motore in preparazione il
+  // messaggio aspetta che sia pronto invece di fallire.
+  const waitAndRetry = async (cause: RetryCause, label: string): Promise<boolean> => {
+    const delay = retryDelay(cause, failures, warmingSince ? Date.now() - warmingSince : 0);
+    if (delay === null) return false;
+    if (cause === 'network') failures += 1;
+    request.onEvent({ type: 'phase', label });
+    try { await pause(delay, request.signal); } catch { return false; }
+    return true;
+  };
+  while (!request.signal.aborted) {
+    let response: Response;
+    try {
+      response = await authorized('/api/guest/messages/stream', {
+        method: 'POST', signal: request.signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: request.text, history: request.history.slice(-24), mode: request.mode, clientMessageId: request.clientMessageId, conversationPreferences: request.conversationPreferences, cursor,
+          ...(request.attachments?.length ? { attachments: request.attachments.map(({ name, mime, data }) => ({ name, mime, data })) } : {}) })
+      });
+    } catch (error) {
+      if (request.signal.aborted) return;
+      if (await waitAndRetry('network', 'Connessione persa: mi ricollego…')) continue;
+      throw error;
+    }
     if (!response.ok || !response.body) {
       const body = await response.json().catch(() => ({}));
+      // Solo prima del primo token: a risposta iniziata un riavvio del server ne ha perso il registro.
+      if (response.status === 503 && body.status === 'not_ready' && cursor === 0) {
+        warmingSince ||= Date.now();
+        if (await waitAndRetry('warming', 'Il motore si sta preparando: invio appena è pronto…')) continue;
+      }
+      // L'edge risponde 503 "offline" (o 502/504) quando il server non è raggiungibile: è un calo di rete.
+      if ((response.status === 503 && body.status === 'offline') || response.status === 502 || response.status === 504) {
+        if (await waitAndRetry('network', 'Server non raggiungibile: riprovo…')) continue;
+      }
+      if (request.signal.aborted) return;
       throw new Error(body.error || (response.status === 503 ? 'Il servizio AI si sta preparando. Riprova tra poco.' : 'Richiesta non riuscita.'));
     }
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    const cursorAtStart = cursor;
     let buffer = '';
     let terminal = false;
+    let dropped = false;
     try {
       while (true) {
         const { value, done } = await reader.read();
@@ -135,10 +168,14 @@ export async function streamMessage(request: StreamRequest): Promise<void> {
           }
         }
       }
+    } catch {
+      dropped = true;
     } finally { reader.releaseLock(); }
     if (terminal || request.signal.aborted) return;
+    if (cursor > cursorAtStart) failures = 0;
+    if (!await waitAndRetry('network', dropped ? 'Connessione persa: riprendo da dove ero…' : 'Riprendo la risposta…')) break;
   }
-  request.onEvent({ type: 'error', error: 'Connessione interrotta. Riprova.' });
+  if (!request.signal.aborted) request.onEvent({ type: 'error', error: 'Connessione interrotta. Riprova.' });
 }
 
 function normalizeSources(value: unknown): Source[] {

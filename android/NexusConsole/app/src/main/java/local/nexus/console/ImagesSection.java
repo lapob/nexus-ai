@@ -71,6 +71,10 @@ final class ImagesSection {
         { "Olio", ", dipinto a olio, pennellate materiche, luce calda", "#C9853B", "#5E3B22" }
     };
     private static final int QUEUE_LIMIT = 4;
+    /** Server irraggiungibile o in avvio: la richiesta riparte da sola invece di andare persa (~2 min in tutto). */
+    static final long[] RETRY_DELAYS_MS = { 4_000L, 8_000L, 15_000L, 30_000L, 30_000L, 30_000L };
+    /** Oltre questa durata un -1 è un timeout di un lavoro forse svolto: ripeterlo raddoppierebbe la GPU. */
+    static final long QUICK_FAILURE_MS = 20_000L;
 
     private final NexusUi ui;
     private final ConsoleSession session;
@@ -114,6 +118,8 @@ final class ImagesSection {
     private String style = "Libero";
     /** Richieste in attesa mentre il server disegna: partono da sole, una dopo l'altra. */
     private final java.util.ArrayDeque<Object[]> queue = new java.util.ArrayDeque<>();
+    private int retryAttempt;
+    private long retryAt;
     /** Versione scelta per il confronto (tieni premuta una versione); null = l'immediata origine. */
     private File compareBase;
     private LinearLayout versions;
@@ -126,7 +132,10 @@ final class ImagesSection {
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (!busy) return;
-            if (status != null) status.setText(String.format(Locale.ITALIAN, "%s… %d s%s", busyLabel, (System.currentTimeMillis() - startedAt) / 1000, queueSuffix()));
+            long now = System.currentTimeMillis();
+            if (status != null) status.setText(retryAt > now
+                ? String.format(Locale.ITALIAN, "Server non raggiungibile · riprovo tra %d s%s", (retryAt - now + 999) / 1000, queueSuffix())
+                : String.format(Locale.ITALIAN, "%s… %d s%s", busyLabel, (now - startedAt) / 1000, queueSuffix()));
             // Uscito dall'app mentre disegna: una notifica silenziosa con il tempo che scorre; rientrando sparisce.
             boolean background = !ConsoleNotifications.appInForeground;
             if (background && !progressShown) progressShown = ConsoleNotifications.showImageProgress(ui.context(), busyLabel + queueSuffix(), startedAt);
@@ -560,6 +569,15 @@ final class ImagesSection {
         return queue.isEmpty() ? "" : String.format(Locale.ITALIAN, " · %d in coda", queue.size());
     }
 
+    /**
+     * Ripetere da soli solo ciò che non è arrivato al server: rete assente o rifiutata in fretta (-1 rapido)
+     * oppure gateway/servizio momentaneamente giù (502/503/504). Un 4xx o un timeout lungo non si ripetono.
+     */
+    static boolean shouldRetry(int code, long elapsedMs, int attempt) {
+        if (attempt >= RETRY_DELAYS_MS.length) return false;
+        return (code == -1 && elapsedMs < QUICK_FAILURE_MS) || code == 502 || code == 503 || code == 504;
+    }
+
     /** Fine di un lavoro: parte il prossimo in coda, se c'è. */
     private void runNextQueued() {
         Object[] next = queue.poll();
@@ -600,12 +618,23 @@ final class ImagesSection {
             main.removeCallbacks(ticker);
             if (progressShown) { ConsoleNotifications.cancelImageProgress(ui.context()); progressShown = false; }
             if (image == null || image.length == 0) {
+                if (shouldRetry(code, System.currentTimeMillis() - startedAt, retryAttempt)) {
+                    long delay = RETRY_DELAYS_MS[retryAttempt++];
+                    // Resta "occupato": le nuove richieste vanno in coda dietro a questa, che riparte da sola.
+                    busy = true;
+                    retryAt = System.currentTimeMillis() + delay;
+                    main.post(ticker);
+                    main.postDelayed(() -> { retryAt = 0; run(body, label, fallbackPrompt, source); }, delay);
+                    return;
+                }
+                retryAttempt = 0;
                 note = !error.isEmpty() ? error : code == -1 ? "Server non raggiungibile: riprova tra poco." : "Immagine non completata. Riprova.";
                 refresh();
                 // Server irraggiungibile: inutile svuotare la coda a vuoto, resta per il prossimo Crea.
                 if (code != -1) runNextQueued();
                 return;
             }
+            retryAttempt = 0;
             float seconds = (System.currentTimeMillis() - startedAt) / 1000f;
             try {
                 current = save(image, refined.isEmpty() ? fallbackPrompt : refined, source != null && source.isFile() ? source : null);

@@ -20,8 +20,7 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Tieni premuto il nome del server: vedi versione e commit di Control.",
-        "Tieni premuta l'icona di Control: nuova scorciatoia «Ripeti l'ultima».",
+        "Server non raggiungibile? L'immagine richiesta riparte da sola, non va persa.",
     };
 
     private WhatsNewCard() {}
