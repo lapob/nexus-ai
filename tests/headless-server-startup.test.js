@@ -201,6 +201,33 @@ test('bootstrap logging preserves bracket paths and native exit status', { skip:
   } finally { fs.rmSync(fixture, { recursive: true, force: true }); }
 });
 
+test('model library selection uses a verified local copy, keeps explicit overrides and falls back to the portable library', { skip: !windows }, t => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-model-library-'));
+  t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
+  for (const directory of ['data/runtime', 'fast/blobs', 'fast/manifests', 'incomplete/blobs']) fs.mkdirSync(path.join(temporary, directory), { recursive: true });
+  const configure = (library) => `[IO.File]::WriteAllText((Join-Path $layout.DataRoot 'runtime/model-library.json'),'${JSON.stringify({ schemaVersion: 1, libraryDirectory: library }).replaceAll("'", "''")}');`;
+  const result = run(`${functions(['Resolve-NexusConfiguredPath', 'Initialize-NexusModelLibrary'], developmentPaths)}
+    $layout=@{DataRoot=${quote(path.join(temporary, 'data'))}};
+    $env:NEXUS_OLLAMA_MODELS=$null;Initialize-NexusModelLibrary $layout;$absent=[string]$env:NEXUS_OLLAMA_MODELS;
+    ${configure(path.join(temporary, 'fast'))}
+    $env:NEXUS_OLLAMA_MODELS=$null;Initialize-NexusModelLibrary $layout;$selected=$env:NEXUS_OLLAMA_MODELS;
+    $env:NEXUS_OLLAMA_MODELS='explicit-library';Initialize-NexusModelLibrary $layout;$explicit=$env:NEXUS_OLLAMA_MODELS;
+    ${configure(path.join(temporary, 'incomplete'))}
+    $env:NEXUS_OLLAMA_MODELS=$null;Initialize-NexusModelLibrary $layout 3>$null;$incomplete=[string]$env:NEXUS_OLLAMA_MODELS;
+    [IO.File]::WriteAllText((Join-Path $layout.DataRoot 'runtime/model-library.json'),'{bad');
+    $env:NEXUS_OLLAMA_MODELS=$null;Initialize-NexusModelLibrary $layout 3>$null;$invalid=[string]$env:NEXUS_OLLAMA_MODELS;
+    @{absent=$absent;selected=$selected;explicit=$explicit;incomplete=$incomplete;invalid=$invalid}|ConvertTo-Json -Compress`);
+  assert.equal(result.status, 0, result.stderr);
+  const values = JSON.parse(result.stdout);
+  assert.equal(values.absent, '');
+  assert.equal(values.selected, path.join(temporary, 'fast'));
+  assert.equal(values.explicit, 'explicit-library');
+  assert.equal(values.incomplete, '', 'senza manifests resta la libreria portatile');
+  assert.equal(values.invalid, '');
+  const launcher = fs.readFileSync(path.join(root, 'scripts/run-headless-server.ps1'), 'utf8');
+  assert.match(launcher, /Initialize-NexusScannerEnvironment -Layout \$developmentLayout\r?\nInitialize-NexusModelLibrary -Layout \$developmentLayout/);
+});
+
 test('portable scanner bootstrap discovers existing tools without changing PATH or explicit host settings', { skip: !windows }, () => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-scanner-bootstrap-'));
   try {

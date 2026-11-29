@@ -236,6 +236,31 @@ function Resolve-NexusOllamaModels {
   )
 }
 
+function Initialize-NexusModelLibrary {
+  param([Parameter(Mandatory)]$Layout)
+
+  # Copia operativa della libreria su un disco locale veloce, scelta con
+  # runtime/model-library.json sotto la radice dati privata:
+  # {"schemaVersion":1,"libraryDirectory":"<directory-con-blobs-e-manifests>"}.
+  # Seleziona solo dove leggere i pesi: i manifest restano verificati per hash.
+  # Un override esplicito vince; configurazione invalida o disco assente
+  # lasciano la libreria portatile del volume del progetto.
+  if (-not [string]::IsNullOrWhiteSpace($env:NEXUS_OLLAMA_MODELS)) { return }
+  $config = if ($Layout.DataRoot) { Join-Path $Layout.DataRoot 'runtime\model-library.json' } else { '' }
+  if (-not $config -or -not (Test-Path -LiteralPath $config -PathType Leaf)) { return }
+  try {
+    $settings = Get-Content -LiteralPath $config -Raw -Encoding utf8 | ConvertFrom-Json
+    if ($settings.schemaVersion -ne 1 -or $settings.libraryDirectory -isnot [string]) { throw 'Schema libreria non valido.' }
+    $library = Resolve-NexusConfiguredPath -Value $settings.libraryDirectory -BasePath $Layout.DataRoot
+    if (-not $library) { throw 'Libreria non indicata.' }
+    foreach ($required in @($library, (Join-Path $library 'blobs'), (Join-Path $library 'manifests'))) {
+      if (-not (Test-Path -LiteralPath $required -PathType Container)) { throw 'Libreria non disponibile.' }
+      if ((Get-Item -LiteralPath $required -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'La libreria deve essere una directory reale.' }
+    }
+    $env:NEXUS_OLLAMA_MODELS = $library
+  } catch { Write-Warning 'Libreria modelli configurata non disponibile: uso la libreria portatile del progetto.' }
+}
+
 function Resolve-NexusOllamaExecutable {
   param([Parameter(Mandatory)]$Layout)
 

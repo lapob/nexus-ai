@@ -4095,6 +4095,22 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
   - live: `index-CU6QgCB-.js`, CSP con `report-uri`, nessun errore in console.
   - Il rapporto di prova `probe.invalid` resta nel registro di sicurezza come info (catena hash, non si rimuove).
 
+## Modelli su NVMe (29 novembre 2026, autorizzato dal proprietario)
+
+- Copia della libreria portatile `.ollama` (solo `blobs`, `manifests`, `manifests-v2`) su un disco NVMe locale:
+  - 41 file, 62,16 GB, robocopy senza errori in 3 min;
+  - 32/32 blob verificati contro il nome `sha256-…`, manifest identici byte per byte.
+- Selezione: `runtime/model-library.json` nella radice dati privata (fuori da Git), letto da `Initialize-NexusModelLibrary` in `run-headless-server.ps1`.
+  - Imposta `NEXUS_OLLAMA_MODELS` solo se la directory e le sue `blobs`/`manifests` sono directory reali.
+  - Con file invalido o disco assente torna alla libreria portatile; la copia su Z: resta per il rollback.
+  - Test in `headless-server-startup.test.js`, documentazione in `docs/SERVER_OPERATIONS.md`.
+- Attenzione: i modelli scaricati dopo finiscono nella copia locale; vanno rispecchiati su Z: prima di usare il disco esterno da solo.
+- Riavvio coordinato:
+  - server pronto in 33 s (prima 119, all'inizio della giornata 168);
+  - qwen3:14b letto dalla copia NVMe in 13,6 s (prima 105,6 dall'USB), confermato dal log del runtime;
+  - risposta reale dalla pagina pubblica ok.
+- Rollback: rimuovere `runtime/model-library.json` e riavviare in modo coordinato; il server torna alla libreria su Z:.
+
 ## Resume
 
 Read AGENTS.md, this file, docs/STABILIZATION-STATUS.md and docs/ROADMAP.md; on the workstation read the parent operational checkpoint and RIPRESA.md. Inspect Git, process state, release hashes and logs before repeating an interrupted operation. Keep local inference as default and cloud disabled. Do not restart or shut down the PC without current explicit authorization.

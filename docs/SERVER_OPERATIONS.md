@@ -432,6 +432,19 @@ of Git, provision the official database before selection, and retain the
 portable cache for rollback. Neither scan verdicts nor admission checks are
 cached or skipped; Grype database validation and updates remain enabled.
 
+The model weights follow the same pattern. A copy of the portable `.ollama`
+library on a fast local disk can be selected with `runtime/model-library.json`:
+`{"schemaVersion":1,"libraryDirectory":"<directory-with-blobs-and-manifests>"}`.
+The launcher sets `NEXUS_OLLAMA_MODELS` only when the directory, `blobs` and
+`manifests` exist as real directories; an explicit `NEXUS_OLLAMA_MODELS` wins,
+and an invalid file or missing disk falls back to the portable library with a
+warning. Copy only `blobs`, `manifests` and `manifests-v2`, verify every blob
+against its `sha256-<digest>` name before selecting the copy, and keep the
+portable library for rollback. Models added later with `ollama pull` land in
+the selected copy: mirror them back to the portable library before relying on
+the external disk alone. Measured on 29 November 2026: qwen3:14b loaded in
+105.6 s from the USB SSD.
+
 Search and image managers start asynchronously after `/readyz` reports the AI
 ready. Their wait is bounded to ten minutes and tied to the launcher's PID and
 creation time, so an abandoned watcher cannot start services on a later boot.
