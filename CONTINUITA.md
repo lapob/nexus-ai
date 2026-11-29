@@ -4087,12 +4087,13 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
 - Verifiche: `npm test` 1397 test, 0 falliti; typecheck, sections, build web ok.
   - Control installato via ADB (versionName verificato); prova visiva non fatta, telefono bloccato.
   - Percorso di ritentativo di Control coperto solo da test statico e revisione: non simulabile senza staccare la rete del telefono.
-- Operazione in corso:
-  1. commit;
-  2. APK ricompilato dal commit e `android:tag`;
-  3. riavvio coordinato del server con `maintenance.flag` (misurare il nuovo tempo di avvio);
-  4. `sync-ai-shell`, `verify:release`, `release:prepare`/`release:promote` del sito;
-  5. push.
+- Pubblicato:
+  - commit 7def75b, tag `control-1.33.2`;
+  - APK archiviato (SHA-256 37e3810b…) e installato;
+  - server riavviato: Grype da 48 s a 3,2 s, gateway su circa 10 s dopo l'avvio, pronto in 119 s (prima 168), il resto è il modello da USB;
+  - sito cfec6cf promosso (versione 2b03f0f2), `verify:release` 118/118;
+  - live: `index-CU6QgCB-.js`, CSP con `report-uri`, nessun errore in console.
+  - Il rapporto di prova `probe.invalid` resta nel registro di sicurezza come info (catena hash, non si rimuove).
 
 ## Resume
 
