@@ -4059,7 +4059,8 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
   - Causa: rotella fluida e inerzia del touch salgono a piccoli passi; il primo passo resta entro 12 px dal fondo e la vecchia regola riagganciava.
 - Correzione: `web/src/follow-scroll.ts` (`nextFollowState`) decide con direzione e gesto recente (rotella, dito, tasti, barra di scorrimento): salire stacca, solo scendere fino in fondo riaggancia.
   - Test `tests/web-follow-scroll.test.js`; verificato nel preview con crescita simulata.
-- Operazione in corso: commit, riavvio coordinato del server con `maintenance.flag`, poi `sync-ai-shell` e `release:prepare`/`release:promote` del sito.
+- Pubblicato: commit a5beff0, server riavviato in modo coordinato (pronto in 168 s), sito cee8dac promosso (versione 30d56202), `ai.nexusnxs.com` serve `index-CIDw1qBg.js`.
+  - Nel primo `verify:release` un test e2e Firefox delle particelle è fallito sotto carico (motore AI in avvio); isolato 9/9 su tre motori e verifica completa ripetuta 118/118.
 
 ## Resume
 
