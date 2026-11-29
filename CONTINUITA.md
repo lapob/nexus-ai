@@ -4129,6 +4129,8 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
   - stato `fast` legato al pid attivo; `runtime.storage` = chat fast, immagini fast, riserva allineata.
   - Prima immagine a freddo: 54,6 s. Il gestore indicava circa 2 min dall'USB; non misurato oggi.
 - Rollback immagini: togliere `imageModelDirectory`, fermare il servizio immagini e riavviare in modo coordinato.
+- Pubblicato: commit 3bbff2e, tag `control-1.33.3`, APK archiviato (SHA-256 c92b23bd…) e installato.
+  - versionName verificato; riga «Archivio modelli» non vista sul telefono (bloccato).
 
 ## Resume
 
