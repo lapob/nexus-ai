@@ -441,9 +441,22 @@ and an invalid file or missing disk falls back to the portable library with a
 warning. Copy only `blobs`, `manifests` and `manifests-v2`, verify every blob
 against its `sha256-<digest>` name before selecting the copy, and keep the
 portable library for rollback. Models added later with `ollama pull` land in
-the selected copy: mirror them back to the portable library before relying on
-the external disk alone. Measured on 29 November 2026: qwen3:14b loaded in
-105.6 s from the USB SSD.
+the selected copy: `npm run models:mirror` (`-WhatIf` to preview) adds them to
+the portable library, verifying each weight through a `.partial` file and never
+deleting anything. NexusNXS Control shows, under Runtime AI → «Archivio
+modelli», which disk chat and images use and whether the portable copy is
+behind (checked at most every ten minutes; labels and counts only, no paths).
+
+The same file may also name `imageModelDirectory`: a ComfyUI model root with
+`diffusion_models`, `text_encoders` and `vae`. The image manager uses it only
+when every active component from `config/local-image-runtime.json` is present
+with its exact size; it then writes `runtime/comfyui-model-paths.yaml` with
+`is_default: true`, so the fast copy is searched first and the portable models
+remain the fallback. Copy only the active components and verify them against
+the SHA-256 values in that configuration. Restart the image service
+(`manage-local-image-service.ps1 -Action stop`, then the coordinated server
+restart) to apply a change. Measured on 29 November 2026: qwen3:14b loaded in
+105.6 s from the USB SSD and 13.6 s from NVMe.
 
 Search and image managers start asynchronously after `/readyz` reports the AI
 ready. Their wait is bounded to ten minutes and tied to the launcher's PID and

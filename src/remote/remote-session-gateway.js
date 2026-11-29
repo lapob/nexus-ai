@@ -686,6 +686,18 @@ function sanitizeRuntimeHealth(phase, raw) {
       ? { failures: count(raw.watchdog.failures), restartsLastHour: count(raw.watchdog.restartsLastHour), checkedAt: time(raw.watchdog.checkedAt) }
       : null;
   }
+  // Solo etichette e conteggi: da quale disco girano chat e immagini e se la copia portatile è completa.
+  if (raw.storage && typeof raw.storage === 'object') {
+    const label = (value, allowed) => (allowed.includes(value) ? value : 'unknown');
+    runtime.storage = {
+      chat: label(raw.storage.chat, ['fast', 'portable']),
+      images: label(raw.storage.images, ['fast', 'portable']),
+      portableInSync: raw.storage.portableInSync === true,
+      missingModels: count(raw.storage.missingModels),
+      missingBytes: bytes(raw.storage.missingBytes),
+      checkedAt: time(raw.storage.checkedAt)
+    };
+  }
   return runtime;
 }
 

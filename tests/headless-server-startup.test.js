@@ -206,7 +206,7 @@ test('model library selection uses a verified local copy, keeps explicit overrid
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
   for (const directory of ['data/runtime', 'fast/blobs', 'fast/manifests', 'incomplete/blobs']) fs.mkdirSync(path.join(temporary, directory), { recursive: true });
   const configure = (library) => `[IO.File]::WriteAllText((Join-Path $layout.DataRoot 'runtime/model-library.json'),'${JSON.stringify({ schemaVersion: 1, libraryDirectory: library }).replaceAll("'", "''")}');`;
-  const result = run(`${functions(['Resolve-NexusConfiguredPath', 'Initialize-NexusModelLibrary'], developmentPaths)}
+  const result = run(`${functions(['Resolve-NexusConfiguredPath', 'Read-NexusModelLibrarySettings', 'Assert-NexusRealDirectory', 'Initialize-NexusModelLibrary'], developmentPaths)}
     $layout=@{DataRoot=${quote(path.join(temporary, 'data'))}};
     $env:NEXUS_OLLAMA_MODELS=$null;Initialize-NexusModelLibrary $layout;$absent=[string]$env:NEXUS_OLLAMA_MODELS;
     ${configure(path.join(temporary, 'fast'))}

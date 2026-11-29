@@ -23,6 +23,7 @@
     "nexus:status": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-nexus.ps1 -Action status",
     "nexus:repair": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-nexus.ps1 -Action repair",
     "storage:audit": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/audit-portable-storage.ps1",
+    "models:mirror": "pwsh -NoProfile -File scripts/mirror-model-library.ps1",
     "search:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-self-hosted-search.ps1 -Action start",
     "search:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-self-hosted-search.ps1 -Action stop",
     "search:status": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-self-hosted-search.ps1 -Action status",

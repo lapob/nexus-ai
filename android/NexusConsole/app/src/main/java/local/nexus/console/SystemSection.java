@@ -111,6 +111,7 @@ final class SystemSection {
             health.addView(ui.infoRow("Salute", runtimeHealth(runtime)));
             health.addView(ui.infoRow("VRAM", runtimeVram(runtime)));
             health.addView(ui.infoRow("Modelli in memoria", runtimeModels(runtime)));
+            if (runtime.optJSONObject("storage") != null) health.addView(ui.infoRow("Archivio modelli", modelStorage(runtime)));
             styleRuntimeWarning(health, runtime);
         }
 
@@ -165,6 +166,7 @@ final class SystemSection {
             dashboard.setTaggedText("value:Salute", runtimeHealth(runtime));
             dashboard.setTaggedText("value:VRAM", runtimeVram(runtime));
             dashboard.setTaggedText("value:Modelli in memoria", runtimeModels(runtime));
+            if (runtime.optJSONObject("storage") != null) dashboard.setTaggedText("value:Archivio modelli", modelStorage(runtime));
             android.view.View card = dashboard.findTagged("runtime-health");
             if (card instanceof LinearLayout) styleRuntimeWarning((LinearLayout) card, runtime);
         }
@@ -196,7 +198,29 @@ final class SystemSection {
 
     static boolean runtimeWarning(JSONObject runtime) {
         JSONObject day = runtime.optJSONObject("last24h");
-        return day != null && (day.optInt("blocked") > 0 || day.optInt("recoveryFailed") > 0);
+        JSONObject storage = runtime.optJSONObject("storage");
+        // Copia portatile indietro: staccando il disco veloce mancherebbero dei modelli.
+        boolean mirrorBehind = storage != null && "fast".equals(storage.optString("chat")) && !storage.optBoolean("portableInSync", true);
+        return mirrorBehind || (day != null && (day.optInt("blocked") > 0 || day.optInt("recoveryFailed") > 0));
+    }
+
+    /** Da quale disco girano chat e immagini e se la riserva portatile è completa; mai percorsi. */
+    static String modelStorage(JSONObject runtime) {
+        JSONObject storage = runtime.optJSONObject("storage");
+        if (storage == null) return "Non disponibile";
+        String chat = storage.optString("chat");
+        String images = storage.optString("images");
+        String text;
+        if ("fast".equals(chat) && "fast".equals(images)) text = "Disco veloce per chat e immagini";
+        else text = "Chat: " + storageLabel(chat) + " · Immagini: " + ("unknown".equals(images) ? "non attive" : storageLabel(images));
+        if (!"fast".equals(chat)) return text;
+        int missing = Math.max(0, storage.optInt("missingModels"));
+        if (storage.optBoolean("portableInSync")) return text + " · riserva allineata";
+        return text + " · riserva indietro" + (missing > 0 ? " di " + missing + (missing == 1 ? " modello" : " modelli") : "") + ": npm run models:mirror";
+    }
+
+    private static String storageLabel(String value) {
+        return "fast".equals(value) ? "disco veloce" : "portable".equals(value) ? "copia portatile" : "non nota";
     }
 
     static String runtimeVram(JSONObject runtime) {

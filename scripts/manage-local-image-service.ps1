@@ -26,6 +26,13 @@ if ($modelFamily -eq 'z-image') {
   $componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\text_encoders\$([string]$runtimeConfig.model.textEncoder.name)"; Bytes = [long]$runtimeConfig.model.textEncoder.expectedBytes }
   $componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\vae\$([string]$runtimeConfig.model.vae.name)"; Bytes = [long]$runtimeConfig.model.vae.expectedBytes }
 }
+. (Join-Path $PSScriptRoot 'lib\development-paths.ps1')
+$developmentLayout = Get-NexusDevelopmentLayout -ProjectRoot $projectRoot
+# Componenti attivi relativi alla radice modelli: la copia veloce vale solo se li contiene tutti, con la dimensione esatta.
+$fastComponents = @([pscustomobject]@{ Relative = (Split-Path (Split-Path $modelPath -Parent) -Leaf) + "\$modelName"; Bytes = $expectedModelBytes })
+foreach ($component in $componentChecks) { $fastComponents += [pscustomobject]@{ Relative = (Split-Path (Split-Path $component.Path -Parent) -Leaf) + '\' + (Split-Path $component.Path -Leaf); Bytes = $component.Bytes } }
+$modelPathsConfig = Join-Path $developmentLayout.DataRoot 'runtime\comfyui-model-paths.yaml'
+$storageStatePath = Join-Path $developmentLayout.DataRoot 'runtime\image-model-storage.json'
 $pidPath = Join-Path $serviceRoot 'nexusnxs-image.pid'
 $logDirectory = Join-Path $serviceRoot 'logs'
 $stdoutPath = Join-Path $logDirectory 'service.stdout.log'
@@ -109,11 +116,22 @@ if ($Action -eq 'start') {
     '--use-pytorch-cross-attention',
     '--cache-lru', '12'
   )
+  # Copia veloce verificata dei pesi (runtime/model-library.json): cercata per prima, la portatile resta di riserva.
+  $fastRoot = Resolve-NexusImageModelRoot -Layout $developmentLayout -Components $fastComponents
+  if ($fastRoot) {
+    Write-NexusComfyModelPaths -ModelRoot $fastRoot -Path $modelPathsConfig
+    $neutralModelPaths = Join-Path $neutralWorkspaceRoot ($modelPathsConfig.Substring($workspaceRoot.Length).TrimStart('\'))
+    $arguments += @('--extra-model-paths-config', "`"$neutralModelPaths`"")
+  } elseif (Test-Path -LiteralPath $modelPathsConfig) { [IO.File]::Delete($modelPathsConfig) }
   # Windows PowerShell interpreta [AI] come wildcard nei parametri di
   # Start-Process. L'alias e una junction verificata sullo stesso volume: non
   # duplica dati e segue automaticamente la lettera corrente dell'SSD.
   $process = Start-Process -FilePath $neutralPython -ArgumentList $arguments -WorkingDirectory $neutralAppRoot -WindowStyle Hidden -RedirectStandardOutput $neutralStdoutPath -RedirectStandardError $neutralStderrPath -PassThru
   [IO.File]::WriteAllText($pidPath, [string]$process.Id, [Text.UTF8Encoding]::new($false))
+  # Stato letto dal server per Control: solo l'etichetta del disco e il processo a cui si riferisce, nessun percorso.
+  $storageState = [ordered]@{ schemaVersion = 1; storage = $(if ($fastRoot) { 'fast' } else { 'portable' }); pid = $process.Id } | ConvertTo-Json -Compress
+  [IO.Directory]::CreateDirectory((Split-Path $storageStatePath -Parent)) | Out-Null
+  [IO.File]::WriteAllText($storageStatePath, $storageState, [Text.UTF8Encoding]::new($false))
   if (-not (Wait-ImageReady)) {
     $tail = if (Test-Path -LiteralPath $stderrPath) { (Get-Content -LiteralPath $stderrPath -Tail 8 -ErrorAction SilentlyContinue) -join ' ' } else { '' }
     throw "ComfyUI non e diventato disponibile entro 180 secondi. $tail"
@@ -146,6 +164,7 @@ if ((Test-ImageReady) -and $listener -and $listener.LocalAddress -in @('127.0.0.
     ProcessId = if ($process) { $process.ProcessId } else { '' }
     Model = $modelName
     Storage = $serviceRoot
+    Weights = $(try { (Get-Content -LiteralPath $storageStatePath -Raw | ConvertFrom-Json).storage } catch { 'unknown' })
   } | Format-List
   exit 0
 }

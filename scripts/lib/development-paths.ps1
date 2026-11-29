@@ -236,29 +236,76 @@ function Resolve-NexusOllamaModels {
   )
 }
 
+# Copie operative dei modelli su un disco locale veloce, descritte da
+# runtime/model-library.json sotto la radice dati privata:
+# {"schemaVersion":1,"libraryDirectory":"<libreria Ollama con blobs e manifests>",
+#  "imageModelDirectory":"<radice ComfyUI con diffusion_models, text_encoders, vae>"}.
+# Entrambi i campi sono facoltativi. Selezionano solo dove leggere i pesi; un
+# override esplicito vince e una configurazione invalida o un disco assente
+# lasciano le copie portatili del volume del progetto.
+
+function Read-NexusModelLibrarySettings {
+  param([Parameter(Mandatory)]$Layout)
+  $config = if ($Layout.DataRoot) { Join-Path $Layout.DataRoot 'runtime\model-library.json' } else { '' }
+  if (-not $config -or -not (Test-Path -LiteralPath $config -PathType Leaf)) { return $null }
+  $settings = Get-Content -LiteralPath $config -Raw -Encoding utf8 | ConvertFrom-Json
+  if ($settings.schemaVersion -ne 1) { throw 'Schema libreria non valido.' }
+  foreach ($field in 'libraryDirectory', 'imageModelDirectory') {
+    if ($null -ne $settings.$field -and $settings.$field -isnot [string]) { throw 'Schema libreria non valido.' }
+  }
+  return $settings
+}
+
+function Assert-NexusRealDirectory {
+  param([Parameter(Mandatory)][string[]]$Paths)
+  foreach ($required in $Paths) {
+    if (-not (Test-Path -LiteralPath $required -PathType Container)) { throw 'Libreria non disponibile.' }
+    if ((Get-Item -LiteralPath $required -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'La libreria deve essere una directory reale.' }
+  }
+}
+
 function Initialize-NexusModelLibrary {
   param([Parameter(Mandatory)]$Layout)
 
-  # Copia operativa della libreria su un disco locale veloce, scelta con
-  # runtime/model-library.json sotto la radice dati privata:
-  # {"schemaVersion":1,"libraryDirectory":"<directory-con-blobs-e-manifests>"}.
-  # Seleziona solo dove leggere i pesi: i manifest restano verificati per hash.
-  # Un override esplicito vince; configurazione invalida o disco assente
-  # lasciano la libreria portatile del volume del progetto.
   if (-not [string]::IsNullOrWhiteSpace($env:NEXUS_OLLAMA_MODELS)) { return }
-  $config = if ($Layout.DataRoot) { Join-Path $Layout.DataRoot 'runtime\model-library.json' } else { '' }
-  if (-not $config -or -not (Test-Path -LiteralPath $config -PathType Leaf)) { return }
   try {
-    $settings = Get-Content -LiteralPath $config -Raw -Encoding utf8 | ConvertFrom-Json
-    if ($settings.schemaVersion -ne 1 -or $settings.libraryDirectory -isnot [string]) { throw 'Schema libreria non valido.' }
+    $settings = Read-NexusModelLibrarySettings -Layout $Layout
+    if (-not $settings -or [string]::IsNullOrWhiteSpace($settings.libraryDirectory)) { return }
     $library = Resolve-NexusConfiguredPath -Value $settings.libraryDirectory -BasePath $Layout.DataRoot
-    if (-not $library) { throw 'Libreria non indicata.' }
-    foreach ($required in @($library, (Join-Path $library 'blobs'), (Join-Path $library 'manifests'))) {
-      if (-not (Test-Path -LiteralPath $required -PathType Container)) { throw 'Libreria non disponibile.' }
-      if ((Get-Item -LiteralPath $required -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'La libreria deve essere una directory reale.' }
-    }
+    Assert-NexusRealDirectory -Paths @($library, (Join-Path $library 'blobs'), (Join-Path $library 'manifests'))
     $env:NEXUS_OLLAMA_MODELS = $library
   } catch { Write-Warning 'Libreria modelli configurata non disponibile: uso la libreria portatile del progetto.' }
+}
+
+function Resolve-NexusImageModelRoot {
+  param(
+    [Parameter(Mandatory)]$Layout,
+    # Componenti attesi: @{ Relative = 'diffusion_models\nome'; Bytes = <dimensione esatta> }.
+    [Parameter(Mandatory)][object[]]$Components
+  )
+  try {
+    $settings = Read-NexusModelLibrarySettings -Layout $Layout
+    if (-not $settings -or [string]::IsNullOrWhiteSpace($settings.imageModelDirectory)) { return $null }
+    $root = Resolve-NexusConfiguredPath -Value $settings.imageModelDirectory -BasePath $Layout.DataRoot
+    Assert-NexusRealDirectory -Paths @($root)
+    foreach ($component in $Components) {
+      $file = Join-Path $root $component.Relative
+      if (-not (Test-Path -LiteralPath $file -PathType Leaf) -or (Get-Item -LiteralPath $file -Force).Length -ne [long]$component.Bytes) { throw 'Copia incompleta.' }
+    }
+    return $root
+  } catch {
+    Write-Warning 'Copia veloce dei modelli immagini non disponibile o incompleta: uso i modelli portatili.'
+    return $null
+  }
+}
+
+function Write-NexusComfyModelPaths {
+  param([Parameter(Mandatory)][string]$ModelRoot, [Parameter(Mandatory)][string]$Path)
+  # is_default: la copia veloce viene cercata per prima; la cartella portatile resta come seconda scelta.
+  $base = $ModelRoot.Replace('\', '/').Replace("'", "''")
+  $yaml = "nexusnxs_fast:`n  base_path: '$base'`n  is_default: true`n  diffusion_models: diffusion_models`n  text_encoders: text_encoders`n  vae: vae`n  checkpoints: checkpoints`n"
+  [IO.Directory]::CreateDirectory((Split-Path $Path -Parent)) | Out-Null
+  [IO.File]::WriteAllText($Path, $yaml, [Text.UTF8Encoding]::new($false))
 }
 
 function Resolve-NexusOllamaExecutable {

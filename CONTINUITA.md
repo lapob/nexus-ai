@@ -4111,6 +4111,25 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
   - risposta reale dalla pagina pubblica ok.
 - Rollback: rimuovere `runtime/model-library.json` e riavviare in modo coordinato; il server torna alla libreria su Z:.
 
+## Pesi immagini su NVMe, archivio in Control, riallineamento (29 novembre 2026)
+
+- Copiati su NVMe solo i tre componenti attivi di z-image turbo (18,3 GB): dimensioni e SHA-256 corrispondono a `config/local-image-runtime.json`.
+  - Il vecchio SDXL di rollback resta solo su Z:.
+- `runtime/model-library.json` ha il campo facoltativo `imageModelDirectory`:
+  - il gestore immagini lo usa solo se tutti i componenti attivi hanno la dimensione esatta;
+  - in quel caso scrive `runtime/comfyui-model-paths.yaml` (`is_default: true`), altrimenti lo toglie;
+  - a ogni avvio scrive `runtime/image-model-storage.json` (etichetta e pid, nessun percorso).
+- Server: `src/ai/model-storage.js` confronta copia veloce e portatile (manifest per contenuto, pesi per nome e dimensione) al massimo ogni 10 min. Il rapporto passa da `runtime.storage` (solo etichette e conteggi).
+- Control 1.33.3 (versionCode 73): riga «Archivio modelli» in Sistema › Runtime AI, evidenziata se la riserva portatile è indietro.
+- `npm run models:mirror` (`-WhatIf` per l'anteprima): aggiunge alla libreria portatile ciò che manca, attraverso un file `.partial` verificato per SHA-256, senza cancellare nulla. Oggi: 0 da copiare.
+- Verifiche: `npm test` 1404 test, 0 falliti; typecheck e sections ok; test dedicati in `tests/model-storage.test.js`.
+- Riavvio coordinato (servizio immagini fermato prima):
+  - server pronto in 22 s, generatore immagini attivo a 62 s;
+  - ComfyUI registra i percorsi extra su NVMe per diffusion_models, text_encoders e vae;
+  - stato `fast` legato al pid attivo; `runtime.storage` = chat fast, immagini fast, riserva allineata.
+  - Prima immagine a freddo: 54,6 s. Il gestore indicava circa 2 min dall'USB; non misurato oggi.
+- Rollback immagini: togliere `imageModelDirectory`, fermare il servizio immagini e riavviare in modo coordinato.
+
 ## Resume
 
 Read AGENTS.md, this file, docs/STABILIZATION-STATUS.md and docs/ROADMAP.md; on the workstation read the parent operational checkpoint and RIPRESA.md. Inspect Git, process state, release hashes and logs before repeating an interrupted operation. Keep local inference as default and cloud disabled. Do not restart or shut down the PC without current explicit authorization.

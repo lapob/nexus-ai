@@ -20,6 +20,7 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
+        "Sistema › Runtime AI: «Archivio modelli» dice da che disco girano chat e immagini.",
         "Server non raggiungibile? L'immagine richiesta riparte da sola, non va persa.",
     };
 

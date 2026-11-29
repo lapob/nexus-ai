@@ -50,6 +50,7 @@ const {
   recommendedProfile
 } = require('../ai/model-manifest');
 const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-library');
+const { createModelStorageReporter } = require('../ai/model-storage');
 recordModuleStage('ai');
 const { ActionRuntime } = require('../agents/action-runtime');
 const { WorkflowRuntime } = require('../agents/workflow-runtime');
@@ -548,13 +549,20 @@ function bootstrapElectron({ env = process.env } = {}) {
       managedRuntime.configureHardware(tuning);
       const profileId = recommendedProfile(hardwareProfile);
       const requiredModels = publicClientMode ? [] : profileModels(MODEL_PROFILES[profileId]);
+      let modelStorageReport = null;
       if (managedRuntimeEnabled) {
-        const existingLibrary = resolveOllamaLibrary(requiredModels, {
-          env,
-          preferredDriveRoots: [path.resolve(appRoot, '..')]
-        });
+        const libraryOptions = { env, preferredDriveRoots: [path.resolve(appRoot, '..')] };
+        const existingLibrary = resolveOllamaLibrary(requiredModels, libraryOptions);
         if (existingLibrary.existing) {
           managedRuntime.setModelsPath(loaderSafeOllamaLibrary(existingLibrary.path, { projectRoot: appRoot }));
+          // La copia portatile è quella che si troverebbe senza l'override della copia veloce.
+          const portableLibrary = resolveOllamaLibrary(requiredModels, { ...libraryOptions, env: { ...env, NEXUS_OLLAMA_MODELS: '' } });
+          modelStorageReport = createModelStorageReporter({
+            activeLibrary: existingLibrary.path,
+            portableLibrary: portableLibrary.existing ? portableLibrary.path : existingLibrary.path,
+            imageStatePath: path.join(sharedDataRoot, 'runtime', 'image-model-storage.json'),
+            imagePidPath: path.resolve(appRoot, '..', '.services', 'comfyui', 'nexusnxs-image.pid')
+          });
         }
       }
       const managedRuntimeState = await managedRuntime.start();
@@ -720,7 +728,9 @@ function bootstrapElectron({ env = process.env } = {}) {
               checkedAt: Date.parse(saved.checkedAt) || null
             };
           } catch { watchdog = null; }
-          return { ...report, watchdog };
+          let storage = null;
+          try { storage = modelStorageReport ? modelStorageReport() : null; } catch { storage = null; }
+          return { ...report, watchdog, storage };
         },
         // Il server puo aprire le due applicazioni autorizzate anche quando la
         // Presence visiva e spenta; se viene avviata manualmente, il bridge
