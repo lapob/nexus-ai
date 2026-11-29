@@ -1,0 +1,29 @@
+/**
+ * @module web/follow-scroll
+ * @description Decide se la conversazione resta agganciata al fondo mentre arriva la risposta. Rotella fluida e
+ * inerzia del touch muovono a piccoli passi: il primo passo verso l'alto resta a pochi pixel dal fondo, e la vecchia
+ * regola («vicino al fondo = agganciato») riportava giù a ogni token. Qui conta la direzione e l'intenzione.
+ */
+
+/** Finestra in cui un gesto verso l'alto (rotella, dito, tasti, barra) prevale sulla vicinanza al fondo. */
+export const UP_GESTURE_WINDOW_MS = 900;
+/** Distanza dal fondo entro cui si considera «in fondo». */
+export const BOTTOM_EPSILON_PX = 12;
+
+export type FollowInput = {
+  stuck: boolean;
+  previousTop: number;
+  top: number;
+  distance: number;
+  sinceUpGestureMs: number;
+};
+
+/** Nuovo stato di aggancio dopo un evento di scorrimento. */
+export function nextFollowState({ stuck, previousTop, top, distance, sinceUpGestureMs }: FollowInput): boolean {
+  const movedUp = top < previousTop - 1;
+  const movedDown = top > previousTop + 1;
+  const recentUp = sinceUpGestureMs < UP_GESTURE_WINDOW_MS;
+  if (movedUp && recentUp) return false;
+  if (distance < BOTTOM_EPSILON_PX && (movedDown || !recentUp)) return true;
+  return stuck;
+}

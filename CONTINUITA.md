@@ -4053,6 +4053,14 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
   3. `release:prepare`/`release:promote` del sito.
   - L'ordine è sicuro: la vecchia pagina dell'edge è autonoma.
 
+## Chat: scorrimento libero durante la risposta (29 novembre 2026)
+
+- Problema: mentre arrivava la risposta, scorrendo verso l'alto la chat tornava in fondo a ogni token.
+  - Causa: rotella fluida e inerzia del touch salgono a piccoli passi; il primo passo resta entro 12 px dal fondo e la vecchia regola riagganciava.
+- Correzione: `web/src/follow-scroll.ts` (`nextFollowState`) decide con direzione e gesto recente (rotella, dito, tasti, barra di scorrimento): salire stacca, solo scendere fino in fondo riaggancia.
+  - Test `tests/web-follow-scroll.test.js`; verificato nel preview con crescita simulata.
+- Operazione in corso: commit, riavvio coordinato del server con `maintenance.flag`, poi `sync-ai-shell` e `release:prepare`/`release:promote` del sito.
+
 ## Resume
 
 Read AGENTS.md, this file, docs/STABILIZATION-STATUS.md and docs/ROADMAP.md; on the workstation read the parent operational checkpoint and RIPRESA.md. Inspect Git, process state, release hashes and logs before repeating an interrupted operation. Keep local inference as default and cloud disabled. Do not restart or shut down the PC without current explicit authorization.

@@ -25,6 +25,7 @@ import { loadChunk } from './chunks';
 const WindowControls = lazy(loadChunk(() => import('./WindowControls').then((module) => ({ default: module.WindowControls }))));
 import { confirmDialog, currentConfirm, subscribeConfirm } from './confirm';
 import { useSwipeGestures } from './gestures';
+import { nextFollowState } from './follow-scroll';
 import { mergeStep } from './steps';
 import { imageBlob, parseImageEdit, parseImageRequest, saveImage, type ImageEdit, type ImageRequest, type ImageSize } from './imagine';
 // Le immagini compaiono solo dopo una richiesta: il componente resta fuori dal modulo d'ingresso.
@@ -225,6 +226,10 @@ export function App() {
   const coreSlotRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const touchY = useRef(0);
+  // Ultimo gesto verso l'alto e ultima posizione: servono a non riagganciare il fondo mentre l'utente sale.
+  const upGestureAt = useRef(0);
+  const lastScrollTop = useRef(0);
+  const releaseBottom = useCallback(() => { stickToBottom.current = false; upGestureAt.current = Date.now(); }, []);
   const [caps, setCaps] = useState<Capabilities>({ voiceInput: false, voiceOutput: false, attachments: true });
   const [pending, setPending] = useState<Pending[]>([]);
   const [recording, setRecording] = useState<Recording | null>(null);
@@ -755,15 +760,22 @@ export function App() {
           <div className="scroll" ref={scrollRef}
             // Intenzione dell'utente, non posizione: il primo gesto verso l'alto stacca subito lo scorrimento
             // automatico (prima un piccolo scroll entro 80px veniva riportato giù a ogni token: effetto glitch).
-            onWheel={(event) => { if (event.deltaY < 0) stickToBottom.current = false; }}
+            onWheel={(event) => { if (event.deltaY < 0) releaseBottom(); }}
             onTouchStart={(event) => { touchY.current = event.touches[0]?.clientY ?? 0; }}
-            onTouchMove={(event) => { const y = event.touches[0]?.clientY ?? 0; if (y > touchY.current + 4) stickToBottom.current = false; touchY.current = y; }}
-            onKeyDown={(event) => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) stickToBottom.current = false; }}
+            onTouchMove={(event) => { const y = event.touches[0]?.clientY ?? 0; if (y > touchY.current + 4) releaseBottom(); touchY.current = y; }}
+            onKeyDown={(event) => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) releaseBottom(); }}
+            onPointerDown={(event) => {
+              // Trascinamento della barra di scorrimento: il puntatore è sulla barra, fuori dal contenuto.
+              const element = event.currentTarget;
+              if (event.clientX > element.getBoundingClientRect().left + element.clientWidth) releaseBottom();
+            }}
             onScroll={(event) => {
               const element = event.currentTarget;
-              const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
-              // Si riaggancia solo quando l'utente torna davvero in fondo.
-              if (distance < 12) stickToBottom.current = true;
+              const top = element.scrollTop;
+              const distance = element.scrollHeight - top - element.clientHeight;
+              // Si riaggancia solo scendendo davvero fino in fondo, o a gesto verso l'alto ormai concluso.
+              stickToBottom.current = nextFollowState({ stuck: stickToBottom.current, previousTop: lastScrollTop.current, top, distance, sinceUpGestureMs: Date.now() - upGestureAt.current });
+              lastScrollTop.current = top;
               const far = distance > 240;
               if (far !== showJump) setShowJump(far);
             }}>
