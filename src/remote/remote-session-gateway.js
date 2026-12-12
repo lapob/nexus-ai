@@ -767,6 +767,7 @@ class RemoteSessionGateway {
     this.loadAlertProvider = null;
     // Archivio delle APK di Control firmate e taggate: il canale privato di aggiornamento le legge da qui.
     this.controlReleaseDirectory = controlUpdateChannel.DEFAULT_DIRECTORY;
+    this.controlVersionReporter = null;
     this.powerExecutor = powerExecutor;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
@@ -2835,6 +2836,7 @@ class RemoteSessionGateway {
       // Canale privato di aggiornamento di Control: stesso ingresso autenticato (Tailscale o tunnel), solo scope console.
       if (request.method === 'GET' && url.pathname === '/api/console/control-update') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        try { this.controlVersionReporter?.(url.searchParams.get('current')); } catch { /* l'avviso è facoltativo */ }
         return this.json(response, 200, controlUpdateChannel.controlUpdateStatus(url.searchParams.get('current'), this.controlReleaseDirectory));
       }
       if (request.method === 'GET' && url.pathname === '/api/console/control-update/package') {

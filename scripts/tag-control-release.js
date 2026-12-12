@@ -20,6 +20,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const gradle = path.join(root, 'android', 'NexusConsole', 'app', 'build.gradle');
 const releaseRoot = path.join(root, 'release-android');
+const whatsNew = path.join(root, 'android', 'NexusConsole', 'app', 'src', 'main', 'java', 'local', 'nexus', 'console', 'WhatsNewCard.java');
 
 function git(...args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -55,6 +56,21 @@ function archiveApk({ version, commitTime, releaseDir = releaseRoot }) {
   fs.writeFileSync(`${target}.sha256`, `${sha256}  ${path.basename(target)}\n`);
   return { archived: true, target, sha256 };
 }
+
+/** Righe di `WhatsNewCard.NOTES`: le stesse novità che Control mostra dopo l'aggiornamento. */
+function controlNotes(source) {
+  const block = /static final String\[\] NOTES = \{([\s\S]*?)\};/.exec(source);
+  if (!block) return [];
+  return [...block[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => JSON.parse(`"${match[1]}"`));
+}
+
+/** Scrive le note accanto all'APK archiviato, per la scheda Aggiornamento del canale privato. */
+function writeReleaseNotes({ version, notes, releaseDir = releaseRoot }) {
+  if (!notes.length) return false;
+  const target = path.join(releaseDir, 'archivio', `NexusNXS-Control-${version}.notes.json`);
+  fs.writeFileSync(target, `${JSON.stringify(notes, null, 2)}\n`);
+  return true;
+}
 // #endregion
 
 // #region Tag
@@ -71,6 +87,10 @@ function main() {
   console.log(`${existing ? 'Tag già presente' : 'Tag creato'}: ${tag} → ${head.slice(0, 7)}`);
   const archive = archiveApk({ version, commitTime: Number(git('log', '-1', '--format=%ct', head)) });
   console.log(archive.archived ? `APK archiviato: ${path.relative(root, archive.target)} (SHA-256 ${archive.sha256.slice(0, 12)}…)` : archive.reason);
+  if (archive.archived) {
+    const notes = controlNotes(fs.readFileSync(whatsNew, 'utf8'));
+    if (writeReleaseNotes({ version, notes })) console.log(`Note archiviate: ${notes.length} righe.`);
+  }
   if (process.argv.includes('--push')) {
     git('push', 'origin', `refs/tags/${tag}`);
     console.log(`Inviato a origin: ${tag}`);
@@ -82,4 +102,4 @@ if (require.main === module) {
   try { main(); } catch (error) { console.error(error.message); process.exit(1); }
 }
 
-module.exports = { archiveApk, controlVersion };
+module.exports = { archiveApk, controlVersion, controlNotes, writeReleaseNotes };

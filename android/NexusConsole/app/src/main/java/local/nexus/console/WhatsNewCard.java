@@ -20,9 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Aggiornamenti dal tuo server: Control si aggiorna da Panoramica, senza ADB.",
-        "Panoramica: comandi rapidi per chat, Terminale, chiusura app e arresto server.",
-        "GPU o RAM oltre il 90% per 5 minuti: avviso e processo più pesante in Sistema.",
+        "Avviso quando una nuova versione di Control è pronta sul tuo server.",
+        "La scheda Aggiornamento mostra le novità prima di installare.",
     };
 
     private WhatsNewCard() {}

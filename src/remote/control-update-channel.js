@@ -45,13 +45,88 @@ function latestControlRelease(directory = DEFAULT_DIRECTORY) {
   return { versionName: best.version.join('.'), version: best.version, file, sizeBytes, sha256: declared };
 }
 
+const MAX_NOTES = 5;
+const MAX_NOTE_CHARS = 160;
+
+/**
+ * Note della versione archiviate da `npm run android:tag` accanto all'APK (`.notes.json`): solo righe di
+ * testo brevi, già pubbliche nel codice di Control. Un file assente o malformato non blocca l'aggiornamento.
+ */
+function releaseNotes(file) {
+  try {
+    const value = JSON.parse(fs.readFileSync(file.replace(/\.apk$/, '.notes.json'), 'utf8'));
+    if (!Array.isArray(value)) return [];
+    return value.filter((note) => typeof note === 'string' && note.trim())
+      .slice(0, MAX_NOTES).map((note) => note.trim().slice(0, MAX_NOTE_CHARS));
+  } catch { return []; }
+}
+
 /** Stato per la versione installata sul telefono: solo metadati, mai il percorso del file. */
 function controlUpdateStatus(currentVersion, directory = DEFAULT_DIRECTORY) {
   const current = parseVersion(currentVersion);
   const latest = latestControlRelease(directory);
   if (!current || !latest) return { available: false };
   if (compareVersions(latest.version, current) <= 0) return { available: false, latestVersion: latest.versionName };
-  return { available: true, latestVersion: latest.versionName, sizeBytes: latest.sizeBytes, sha256: latest.sha256 };
+  const status = { available: true, latestVersion: latest.versionName, sizeBytes: latest.sizeBytes, sha256: latest.sha256 };
+  const notes = releaseNotes(latest.file);
+  if (notes.length) status.notes = notes;
+  return status;
+}
+
+/**
+ * Avviso «aggiornamento pronto»: il server ricorda l'ultima versione che Control ha dichiarato controllando
+ * il canale e pubblica l'evento opaco `control-update` una sola volta per ogni versione archiviata più nuova.
+ * Senza una versione dichiarata non avvisa: il telefono la vedrà comunque all'apertura della Panoramica.
+ */
+function startControlUpdateWatch({
+  hub, directory = DEFAULT_DIRECTORY, stateFile, logger = null,
+  intervalMs = 10 * 60_000, firstCheckMs = 30_000,
+  setTimer = (callback, ms) => { const timer = setTimeout(callback, ms); timer.unref?.(); return timer; },
+  clearTimer = (timer) => clearTimeout(timer)
+} = {}) {
+  let state = { reported: '', announced: '' };
+  try { state = { ...state, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch { /* primo avvio */ }
+  const save = () => {
+    if (!stateFile) return;
+    try {
+      fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+      fs.writeFileSync(stateFile, JSON.stringify({ reported: state.reported, announced: state.announced }));
+    } catch (error) { logger?.warn?.(`Stato aggiornamenti Control non salvato: ${error.message}`); }
+  };
+  const check = () => {
+    const reported = parseVersion(state.reported);
+    const latest = latestControlRelease(directory);
+    if (!reported || !latest || compareVersions(latest.version, reported) <= 0) return null;
+    if (state.announced === latest.versionName) return null;
+    const event = hub?.publish?.('control-update', { reference: `control-${latest.versionName}` });
+    if (!event) return null;
+    state.announced = latest.versionName;
+    save();
+    return event;
+  };
+  let stopped = false;
+  let timer = null;
+  const loop = (delay) => {
+    timer = setTimer(() => {
+      if (stopped) return;
+      try { check(); } catch (error) { logger?.warn?.(`Controllo aggiornamenti Control non riuscito: ${error.message}`); }
+      loop(intervalMs);
+    }, delay);
+  };
+  loop(firstCheckMs);
+  return {
+    /** Versione dichiarata da Control quando interroga il canale (scope console già verificato). */
+    report(currentVersion) {
+      const parsed = parseVersion(currentVersion);
+      if (!parsed) return;
+      const value = parsed.join('.');
+      if (value === state.reported) return;
+      state.reported = value;
+      save();
+    },
+    check,
+    stop() { stopped = true; if (timer) clearTimer(timer); }
+  };
 }
 
 /** Pacchetto da consegnare: rifiuta un file cambiato dopo il tag (impronta diversa). */
@@ -64,4 +139,4 @@ function readControlPackage(versionName, directory = DEFAULT_DIRECTORY) {
   return { versionName: latest.versionName, sizeBytes: bytes.length, sha256: actual, data: bytes.toString('base64') };
 }
 
-module.exports = { latestControlRelease, controlUpdateStatus, readControlPackage, parseVersion, compareVersions, DEFAULT_DIRECTORY };
+module.exports = { latestControlRelease, controlUpdateStatus, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };

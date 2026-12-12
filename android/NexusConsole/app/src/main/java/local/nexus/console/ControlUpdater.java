@@ -19,10 +19,13 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.OutputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -44,6 +47,7 @@ final class ControlUpdater {
     private String availableVersion = "";
     private String availableSha256 = "";
     private long availableBytes;
+    private final List<String> availableNotes = new ArrayList<>();
     private long lastCheckAt;
     private boolean checking;
     private boolean installing;
@@ -75,6 +79,13 @@ final class ControlUpdater {
             availableVersion = available && sha.matches("[a-f0-9]{64}") ? result.optString("latestVersion") : "";
             availableSha256 = availableVersion.isEmpty() ? "" : sha;
             availableBytes = result.optLong("sizeBytes");
+            availableNotes.clear();
+            JSONArray notes = availableVersion.isEmpty() ? null : result.optJSONArray("notes");
+            // Al massimo cinque righe brevi: testo già pubblico nel codice di Control, mai HTML.
+            for (int index = 0; notes != null && index < notes.length() && availableNotes.size() < 5; index++) {
+                String note = notes.optString(index, "").trim();
+                if (!note.isEmpty()) availableNotes.add(note.length() > 160 ? note.substring(0, 160) : note);
+            }
             render();
         }, true, () -> checking = false);
     }
@@ -90,6 +101,26 @@ final class ControlUpdater {
         title.setPadding(0, ui.dp(4), 0, ui.dp(2));
         card.addView(title);
         card.addView(ui.text(installing ? "Scarico e verifico il pacchetto…" : "Dal tuo server, " + Formats.formatBytes(availableBytes) + " · firma verificata da Android", 13, NexusUi.MUTED));
+        if (!availableNotes.isEmpty()) {
+            LinearLayout notes = new LinearLayout(ui.context());
+            notes.setOrientation(LinearLayout.VERTICAL);
+            notes.setTag("control-update-notes");
+            notes.setContentDescription("Novità di Control " + availableVersion);
+            notes.setPadding(0, ui.dp(6), 0, 0);
+            for (String note : availableNotes) {
+                // Punto e testo in colonne separate, come la scheda Novità.
+                LinearLayout row = new LinearLayout(ui.context());
+                row.setPadding(0, ui.dp(6), 0, 0);
+                TextView dot = ui.text("●", 7, NexusUi.ACCENT);
+                dot.setPadding(0, ui.dp(5), ui.dp(10), 0);
+                TextView line = ui.text(note, 13, NexusUi.TEXT);
+                line.setLineSpacing(ui.dp(2), 1f);
+                row.addView(dot);
+                row.addView(line, new LinearLayout.LayoutParams(0, -2, 1));
+                notes.addView(row);
+            }
+            card.addView(notes);
+        }
         Button install = ui.action(installing ? "Installazione in corso…" : "Installa", "restart", Color.rgb(150, 220, 218), true, false);
         install.setEnabled(!installing);
         install.setContentDescription("Installa Control " + availableVersion + " dal server");

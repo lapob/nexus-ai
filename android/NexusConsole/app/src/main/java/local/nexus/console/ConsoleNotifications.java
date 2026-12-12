@@ -44,6 +44,11 @@ final class ConsoleNotifications {
     static final String KIND_HIGH_LOAD = "high-load";
     static final String LINK_LOAD = "nexusnxs-control://open/load";
     private static final int NOTIFICATION_HIGH_LOAD = 3110;
+    /** Nuova versione di Control sul server: apre la Panoramica, dove la scheda Aggiornamento mostra versione e novità. */
+    static final String CHANNEL_UPDATE = "nexus_control_update";
+    static final String KIND_CONTROL_UPDATE = "control-update";
+    static final String LINK_UPDATE = "nexusnxs-control://open/update";
+    private static final int NOTIFICATION_CONTROL_UPDATE = 3111;
     private static final String PREFS = "nexus_notification_watch";
 
     /** Vero mentre l'Activity è in primo piano (stesso processo del JobService). */
@@ -74,6 +79,43 @@ final class ConsoleNotifications {
         load.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         load.setShowBadge(false);
         manager.createNotificationChannel(load);
+        NotificationChannel update = new NotificationChannel(CHANNEL_UPDATE, "Aggiornamenti di Control", NotificationManager.IMPORTANCE_LOW);
+        update.setDescription("Una nuova versione di Control è pronta sul tuo server");
+        update.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        update.setShowBadge(true);
+        manager.createNotificationChannel(update);
+    }
+
+    /** Aggiornamento pronto: testo generico, versione e novità restano nella scheda della Panoramica. */
+    static boolean showControlUpdate(Context context) {
+        if (!canPost(context)) return false;
+        ensureChannels(context);
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_UPDATE))
+            .setClass(context, NativeMainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification publicVersion = new Notification.Builder(context, CHANNEL_UPDATE)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("NexusNXS")
+            .setContentText("Aggiornamento disponibile")
+            .build();
+        Notification value = new Notification.Builder(context, CHANNEL_UPDATE)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("Aggiornamento di Control pronto")
+            .setContentText("Dal tuo server. Tocca per vedere le novità e installare.")
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_CONTROL_UPDATE, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .setCategory(Notification.CATEGORY_RECOMMENDATION)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(24 * 60 * 60_000L)
+            .build();
+        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_CONTROL_UPDATE, value);
+        return true;
+    }
+
+    static void cancelControlUpdate(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_CONTROL_UPDATE);
     }
 
     /** Carico alto prolungato: testo generico, il processo responsabile si vede in Sistema. */
@@ -222,7 +264,7 @@ final class ConsoleNotifications {
     static boolean isKnownLink(Uri data) {
         if (data == null) return false;
         String value = data.toString();
-        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_DEVICES.equals(value) || LINK_SYSTEM.equals(value) || LINK_LOAD.equals(value);
+        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_DEVICES.equals(value) || LINK_SYSTEM.equals(value) || LINK_LOAD.equals(value) || LINK_UPDATE.equals(value);
     }
 
     // Cursore condiviso tra Activity e JobService.
@@ -263,7 +305,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -282,6 +324,10 @@ final class ConsoleNotifications {
                     // Anche in primo piano: l'utente può non essere sulla sezione Sistema.
                     loadShown = showHighLoad(context);
                     if (loadShown) shown++;
+                } else if (KIND_CONTROL_UPDATE.equals(kind) && !updateShown) {
+                    // Anche in primo piano: la scheda è solo in Panoramica, l'utente può essere altrove.
+                    updateShown = showControlUpdate(context);
+                    if (updateShown) shown++;
                 } else if (KIND_CONSENT.equals(kind) && !consentShown) {
                     consentShown = show(context, KIND_CONSENT);
                     if (consentShown) shown++;

@@ -43,3 +43,16 @@ test('high-load notifications stay opaque and open Sistema, which shows the heav
   assert.match(system, /optJSONObject\("loadAlert"\)[\s\S]{0,200}"CARICO ALTO"/);
   assert.match(system, /"Processo più pesante"/);
 });
+
+test('Control announces a ready update with an opaque notification and shows the notes in the card', () => {
+  const notifications = read('ConsoleNotifications.java');
+  const updater = read('ControlUpdater.java');
+  const activity = read('NativeMainActivity.java');
+  assert.match(notifications, /KIND_CONTROL_UPDATE = "control-update"/);
+  assert.match(notifications, /LINK_UPDATE = "nexusnxs-control:\/\/open\/update"/);
+  assert.match(notifications, /LINK_UPDATE\.equals\(value\)/, 'deep link accepted');
+  assert.doesNotMatch(notifications.slice(notifications.indexOf('showControlUpdate'), notifications.indexOf('cancelControlUpdate')), /availableVersion|versionName/, 'no version in the notification');
+  assert.match(updater, /optJSONArray\("notes"\)/);
+  assert.match(updater, /setTag\("control-update-notes"\)/);
+  assert.match(activity, /LINK_UPDATE\.equals[\s\S]{0,200}updater\.check\(true\)/);
+});

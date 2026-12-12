@@ -1,3 +1,16 @@
+## Control 1.36.0: release notes and ready-update alert — 12 December 2026
+
+- Owner request: carry out the suggested improvements (notes in the update card, rollback, ready-update notification).
+- Server:
+  - `npm run android:tag` writes `NexusNXS-Control-X.notes.json` from `WhatsNewCard.NOTES` next to the archived APK;
+  - the channel returns at most 5 lines of 160 chars, and broken notes never block an update;
+  - `startControlUpdateWatch` (headless only) remembers the version Control reports on the channel, in `control-update-state.json` in shared data;
+  - it publishes the opaque `control-update` event once per newer archived version (no version number in the event).
+- Control (versionCode 79): the "Aggiornamenti di Control" channel opens Panoramica and re-checks immediately; the update card lists the notes.
+- Rollback not implemented: Android refuses downgrades for regular installers, and uninstalling would wipe pairing and keys. The safe way back is a new version with a higher number.
+- Checks before build: `npm test` 1438 passed, 0 failed, 2 skipped; publication check OK; Control compiles.
+- In progress: commit, `npm run android:console`, `npm run android:tag`, push, coordinated server restart, emulator start, phone install (ADB authorized today).
+
 ## Control 1.35.0: private update channel over the server ingress — 12 December 2026
 
 - Owner request: send Control updates over the existing tunnel/Tailscale ingress, without ADB, alongside the public desktop updates.

@@ -54,6 +54,7 @@ const { createModelStorageReporter } = require('../ai/model-storage');
 const { reviewedExceptionStatus } = require('../ai/ollama-runtime-security');
 const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch');
 const { startLoadWatch } = require('../remote/load-watch');
+const { startControlUpdateWatch } = require('../remote/control-update-channel');
 recordModuleStage('ai');
 const { ActionRuntime } = require('../agents/action-runtime');
 const { WorkflowRuntime } = require('../agents/workflow-runtime');
@@ -776,8 +777,16 @@ function bootstrapElectron({ env = process.env } = {}) {
           logger
         });
         remoteGateway.loadAlertProvider = loadWatch.current;
+        // Nuova versione di Control archiviata: un avviso opaco, una volta per versione.
+        const controlUpdateWatch = startControlUpdateWatch({
+          hub: remoteGateway.deviceNotifications,
+          directory: remoteGateway.controlReleaseDirectory,
+          stateFile: path.join(sharedDataRoot, 'control-update-state.json'),
+          logger
+        });
+        remoteGateway.controlVersionReporter = controlUpdateWatch.report;
         const stopRelayAndWatches = stopNotificationRelay;
-        stopNotificationRelay = () => { loadWatch.stop(); stopRelayAndWatches?.(); };
+        stopNotificationRelay = () => { loadWatch.stop(); controlUpdateWatch.stop(); stopRelayAndWatches?.(); };
       }
       const deviceNotificationPublisher = createRelayPublisher({
         directory: notificationRelayDirectory,

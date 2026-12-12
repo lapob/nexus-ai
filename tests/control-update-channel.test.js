@@ -4,7 +4,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { controlUpdateStatus, readControlPackage, latestControlRelease, parseVersion } = require('../src/remote/control-update-channel');
+const { controlUpdateStatus, readControlPackage, latestControlRelease, parseVersion, startControlUpdateWatch } = require('../src/remote/control-update-channel');
+const { controlNotes, writeReleaseNotes } = require('../scripts/tag-control-release');
 
 function archive(entries) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-control-archive-'));
@@ -47,4 +48,49 @@ test('a release without a valid declared fingerprint is never offered', () => {
   const directory = archive([['1.35.0', 'x', 'not-a-hash']]);
   try { assert.deepEqual(controlUpdateStatus('1.34.0', directory), { available: false }); }
   finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('archived release notes reach the update card, trimmed and limited', () => {
+  const directory = archive([['1.36.0', 'apk']]);
+  try {
+    const source = 'static final String[] NOTES = {\n        "Prima riga.",\n        "Seconda \\"citata\\".",\n    };';
+    const notes = controlNotes(source);
+    assert.deepEqual(notes, ['Prima riga.', 'Seconda "citata".']);
+    fs.mkdirSync(path.join(directory, 'archivio'));
+    assert.equal(writeReleaseNotes({ version: '1.36.0', notes, releaseDir: directory }), true);
+    fs.renameSync(path.join(directory, 'archivio', 'NexusNXS-Control-1.36.0.notes.json'), path.join(directory, 'NexusNXS-Control-1.36.0.notes.json'));
+    assert.deepEqual(controlUpdateStatus('1.35.0', directory).notes, notes);
+    fs.writeFileSync(path.join(directory, 'NexusNXS-Control-1.36.0.notes.json'), JSON.stringify(['x'.repeat(400), 7, '', 'b', 'c', 'd', 'e', 'f']));
+    const trimmed = controlUpdateStatus('1.35.0', directory).notes;
+    assert.equal(trimmed.length, 5);
+    assert.equal(trimmed[0].length, 160);
+    fs.writeFileSync(path.join(directory, 'NexusNXS-Control-1.36.0.notes.json'), '{not json');
+    assert.equal(controlUpdateStatus('1.35.0', directory).available, true, 'broken notes never block the update');
+    assert.equal(controlUpdateStatus('1.35.0', directory).notes, undefined);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('the ready-update alert is published once per newer version, only after Control reported its own', () => {
+  const directory = archive([['1.36.0', 'apk']]);
+  const stateFile = path.join(directory, 'state', 'control-update-state.json');
+  const published = [];
+  const hub = { publish: (kind, options) => { published.push([kind, options.reference]); return { kind }; } };
+  const timers = [];
+  const options = { hub, directory, stateFile, setTimer: (callback) => { timers.push(callback); return timers.length; }, clearTimer: () => {} };
+  try {
+    const watch = startControlUpdateWatch(options);
+    assert.equal(watch.check(), null, 'no reported version: no alert');
+    watch.report('1.36.0-nexus-control');
+    assert.equal(watch.check(), null, 'already up to date');
+    watch.report('1.35.0-nexus-control');
+    assert.ok(watch.check());
+    assert.equal(watch.check(), null, 'once per version');
+    assert.deepEqual(published, [['control-update', 'control-1.36.0']]);
+    watch.stop();
+    const restarted = startControlUpdateWatch(options);
+    assert.equal(restarted.check(), null, 'the announcement survives a server restart');
+    restarted.report('garbage');
+    assert.deepEqual(JSON.parse(fs.readFileSync(stateFile, 'utf8')), { reported: '1.35.0', announced: '1.36.0' });
+    restarted.stop();
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });

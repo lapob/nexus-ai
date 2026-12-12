@@ -294,6 +294,14 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             pendingSection = DashboardScreen.SYSTEM;
             return;
         }
+        // Notifica "Aggiornamento di Control pronto": la Panoramica, con la scheda Aggiornamento ricontrollata subito.
+        if (data != null && ConsoleNotifications.LINK_UPDATE.equals(data.toString())) {
+            intent.setData(null);
+            ConsoleNotifications.cancelControlUpdate(this);
+            if (updater != null) updater.check(true);
+            pendingSection = DashboardScreen.HOME;
+            return;
+        }
         // Notifica "Runtime AI da aggiornare": la sezione Sistema, dove la riga Runtime AI spiega la scadenza.
         if (data != null && ConsoleNotifications.LINK_SYSTEM.equals(data.toString())) {
             intent.setData(null);
