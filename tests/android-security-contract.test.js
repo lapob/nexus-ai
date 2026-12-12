@@ -29,9 +29,8 @@ test('manifest minimizzano backup, debug e componenti esportati', () => {
     assert.equal(receivers.length, 1);
     assert.match(receivers[0], /android:name="\.ControlWidget"/);
     assert.deepEqual(receivers[0].match(/<action android:name="[^"]+"/g), ['<action android:name="android.appwidget.action.APPWIDGET_UPDATE"']);
-    // Condivisione in ingresso: solo immagini, mai link o URL (niente BROWSABLE, niente schemi).
-    assert.match(manifest, /<action android:name="android\.intent\.action\.SEND" \/>[\s\S]*?<data android:mimeType="image\/\*" \/>/);
-    assert.doesNotMatch(manifest, /<data android:scheme=/);
+    // Nessun contenuto in ingresso da altre app: niente SEND, MIME, schemi, provider di file o scorciatoie.
+    assert.doesNotMatch(manifest, /android\.intent\.action\.SEND|android:mimeType=|<data android:scheme=|<provider\b|android\.app\.shortcuts/);
   }
   // Unico servizio ammesso: il JobService delle notifiche, non esportato e
   // invocabile soltanto da JobScheduler (BIND_JOB_SERVICE).

@@ -20,7 +20,7 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "NexusNXS ora è open source (AGPL-3.0): Sistema › Open source apre codice e licenze.",
+        "Control è solo centro di comando: tolta la sezione Immagini, app più leggera.",
         "Sistema › Runtime AI: avviso prima che una deroga di sicurezza blocchi l'AI.",
     };
 

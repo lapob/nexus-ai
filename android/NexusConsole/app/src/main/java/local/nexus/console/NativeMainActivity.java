@@ -55,7 +55,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private LiveTelemetry live;
     private ConsoleShell shell;
     private DashboardScreen dashboard;
-    private ImagesSection images;
     private DesktopApps apps;
     private OfflineGate gate;
     private PowerConfirmations power;
@@ -146,6 +145,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             if (motion.setFrameConstrained(constrained) && shell != null) shell.invalidateMotion();
         });
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        retireImageData(preferences);
         ui = new NexusUi(this, motion);
         alerts = new OperationalAlerts(this);
         alerts.prepareNotifications();
@@ -157,12 +157,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         shell = new ConsoleShell(this, ui, power.powerActions(), this);
         power.attach(shell);
         apps = new DesktopApps(ui, session, history, main, this);
-        images = new ImagesSection(ui, session);
-        images.setOnWorking(shell::setLocalWork);
-        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, images, this);
-        captureImageShortcut(getIntent());
+        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, this);
+        captureSectionLink(getIntent());
         dashboard.restoreNavigation(saved != null);
-        if (!pendingImageShortcut.isEmpty()) dashboard.preselectImages();
         if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection);
         gate = new OfflineGate(this, shell, ui, session, authenticator, main);
         setContentView(shell.root);
@@ -246,26 +243,31 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        captureImageShortcut(intent);
-        if (!pendingImageShortcut.isEmpty()) dashboard.preselectImages();
+        captureSectionLink(intent);
         if (!pendingSection.isEmpty()) {
             dashboard.preselect(pendingSection);
             if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) { main.post(this::openPendingSection); return; }
         }
-        // App già aperta sulla dashboard: la scorciatoia apre subito le Immagini.
-        if (!pendingImageShortcut.isEmpty() && currentScreen == SCREEN_DASHBOARD && dashboardVisible) {
-            main.post(this::openPendingImageShortcut);
-            return;
-        }
         reconnect.run();
     }
 
-    // #region Immagini: scorciatoie e dettatura
+    /**
+     * Control 1.33.6 non crea più immagini: al primo avvio cancella una volta sola la cartella privata images/
+     * (immagini, descrizioni e originali). Le copie salvate dall'utente in Galleria restano dove sono.
+     */
+    private void retireImageData(SharedPreferences preferences) {
+        if (preferences.getBoolean("retired.images", false)) return;
+        java.io.File directory = new java.io.File(getFilesDir(), "images");
+        new Thread(() -> {
+            java.io.File[] files = directory.listFiles();
+            if (files != null) for (java.io.File file : files) if (file.isFile()) file.delete();
+            directory.delete();
+            if (!directory.exists()) preferences.edit().putBoolean("retired.images", true).apply();
+        }, "nexus-retire-images").start();
+    }
 
-    static final String ACTION_CREATE_IMAGE = "local.nexus.console.CREATE_IMAGE";
-    static final String ACTION_VOICE_IMAGE = "local.nexus.console.VOICE_IMAGE";
-    static final String ACTION_REPEAT_IMAGE = "local.nexus.console.REPEAT_IMAGE";
-    private String pendingImageShortcut = "";
+    // #region Notifiche che aprono una sezione
+
     private String pendingSection = "";
 
     private void openPendingSection() {
@@ -274,24 +276,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         else main.postDelayed(this::openPendingSection, 250);
     }
 
-    private Uri pendingShare;
-
-    @SuppressWarnings("deprecation")
-    private void captureImageShortcut(Intent intent) {
-        String action = intent == null ? null : intent.getAction();
+    private void captureSectionLink(Intent intent) {
         Uri data = intent == null ? null : intent.getData();
-        // "Condividi → NexusNXS Control" da Galleria o altre app: la foto si apre pronta da modificare.
-        if (Intent.ACTION_SEND.equals(action) && intent.getType() != null && intent.getType().startsWith("image/")) {
-            Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-            if (stream == null && intent.getClipData() != null && intent.getClipData().getItemCount() > 0) stream = intent.getClipData().getItemAt(0).getUri();
-            intent.setAction(Intent.ACTION_MAIN);
-            if (stream != null) {
-                pendingShare = stream;
-                pendingImageShortcut = "view";
-            }
-            return;
-        }
-        // Notifica "Immagine pronta": apre la sezione sull'immagine, senza tastiera.
         // Notifica "Nuovo dispositivo collegato": la sezione Sistema con i dispositivi autorizzati.
         if (data != null && ConsoleNotifications.LINK_DEVICES.equals(data.toString())) {
             intent.setData(null);
@@ -304,33 +290,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             intent.setData(null);
             ConsoleNotifications.cancelRuntimeSecurity(this);
             pendingSection = DashboardScreen.SYSTEM;
-            return;
         }
-        if (data != null && ConsoleNotifications.LINK_IMAGE.equals(data.toString())) {
-            intent.setData(null);
-            ConsoleNotifications.cancelImage(this);
-            pendingImageShortcut = "view";
-            return;
-        }
-        if (ACTION_CREATE_IMAGE.equals(action)) pendingImageShortcut = "text";
-        else if (ACTION_VOICE_IMAGE.equals(action)) pendingImageShortcut = "voice";
-        else if (ACTION_REPEAT_IMAGE.equals(action)) pendingImageShortcut = "repeat";
-        else return;
-        intent.setAction(Intent.ACTION_MAIN);
-    }
-
-    private void openPendingImageShortcut() {
-        if (pendingImageShortcut.isEmpty() || destroyed || currentScreen != SCREEN_DASHBOARD) return;
-        // Pannelli non ancora costruiti (transizione in corso): la richiesta resta per il prossimo disegno.
-        if (dashboard.openImages(pendingImageShortcut)) {
-            pendingImageShortcut = "";
-            if (pendingShare != null) {
-                Uri shared = pendingShare;
-                pendingShare = null;
-                images.importShared(shared, images::focusComposer);
-            }
-        }
-        else main.postDelayed(this::openPendingImageShortcut, 250);
     }
 
     // #endregion
@@ -362,7 +322,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback); } catch (Exception ignored) { }
         session.shutdown();
         live.shutdown();
-        images.shutdown();
         super.onDestroy();
     }
 
@@ -480,7 +439,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void renderDashboard(JSONObject snapshot) {
         dashboard.render(snapshot, lastSecuritySummary);
-        if (!pendingImageShortcut.isEmpty()) main.post(this::openPendingImageShortcut);
         if (!pendingSection.isEmpty()) main.post(this::openPendingSection);
     }
 
@@ -586,7 +544,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!live.isActive()) main.postDelayed(refresh, LIVE_REFRESH_MS);
     }
 
-    /** Fondale e widget seguono il carico: la GPU pesa di più (immagini e modelli), la CPU fa da base. */
+    /** Fondale e widget seguono il carico: la GPU pesa di più (modelli AI), la CPU fa da base. */
     private void reflectServerLoad(JSONObject snapshot) {
         JSONObject cpu = snapshot.optJSONObject("cpu"), activity = snapshot.optJSONObject("activity");
         double cpuLoad = cpu == null ? 0 : cpu.optDouble("percent", 0) / 100.0;

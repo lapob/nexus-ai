@@ -1995,7 +1995,6 @@ class RemoteSessionGateway {
       });
       response.end(result.image);
       this.securityEvents.append(event, { address, detail: `Formato ${size}${mode === 'generate' ? '' : ` · ${mode}`}` });
-      if (event === 'console.image.generated') this.recordImageHabit();
     } catch (error) {
       if (imageController.signal.aborted || response.destroyed) return;
       this.logger.warn?.('Generazione immagine non completata.', { code: error?.code });
@@ -2008,50 +2007,6 @@ class RemoteSessionGateway {
       response.off('close', disconnect);
     }
   }
-
-  // #region Abitudini immagini (riscaldamento)
-
-  /**
-   * Quante immagini il proprietario crea da Control in ciascuna delle 168 ore della settimana. Solo
-   * contatori: nessun prompt, formato o immagine. Servono a preriscaldare il generatore quando Control si
-   * apre in un'ora abituale, così la prima immagine non paga la lettura dei pesi dal disco.
-   */
-  imageHabitPath() { return path.join(path.dirname(this.statePath), 'image-habits.json'); }
-
-  imageHabits() {
-    if (this.cachedImageHabits) return this.cachedImageHabits;
-    let slots = [];
-    try { slots = JSON.parse(fs.readFileSync(this.imageHabitPath(), 'utf8'))?.slots; } catch { slots = []; }
-    this.cachedImageHabits = Array.from({ length: 168 }, (_, index) => Math.max(0, Math.min(50, Number(slots?.[index]) || 0)));
-    return this.cachedImageHabits;
-  }
-
-  static habitSlot(date = new Date()) { return date.getDay() * 24 + date.getHours(); }
-
-  recordImageHabit(date = new Date()) {
-    const slots = this.imageHabits();
-    const slot = RemoteSessionGateway.habitSlot(date);
-    slots[slot] = Math.min(50, slots[slot] + 1);
-    try {
-      const target = this.imageHabitPath();
-      fs.writeFileSync(`${target}.tmp`, JSON.stringify({ schema: 1, slots }), { mode: 0o600 });
-      fs.renameSync(`${target}.tmp`, target);
-    } catch { /* abitudine non salvata: il riscaldamento resta solo una comodità */ }
-  }
-
-  /** Control si apre in un'ora (o subito prima di un'ora) in cui si creano spesso immagini: pesi in cache. */
-  warmImagesByHabit(date = new Date()) {
-    const service = this.imageGenerationService;
-    if (!service?.available || typeof service.warm !== 'function') return false;
-    if (Date.now() - (this.lastHabitWarmAt || 0) < 20 * 60 * 1000) return false;
-    const slots = this.imageHabits();
-    const slot = RemoteSessionGateway.habitSlot(date);
-    if (Math.max(slots[slot], slots[(slot + 1) % 168]) < 3) return false;
-    this.lastHabitWarmAt = Date.now();
-    try { return service.warm(); } catch { return false; }
-  }
-
-  // #endregion
 
   /**
    * Migliora la descrizione con il modello rapido entro 25 s; qualunque errore, timeout o risposta vuota
@@ -2850,7 +2805,6 @@ class RemoteSessionGateway {
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry/stream') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         this.openTelemetryStream(request, response, device.id);
-        this.warmImagesByHabit();
         return;
       }
       if (request.method === 'GET' && url.pathname === '/api/notifications/events') {
@@ -2867,24 +2821,6 @@ class RemoteSessionGateway {
         // Il token può essere stato revocato durante l'attesa.
         this.assertRequestAuthorized(request);
         return this.json(response, 200, { ...result, serverTime: Date.now() });
-      }
-      if (request.method === 'POST' && url.pathname === '/api/images/generate') {
-        // Control del proprietario: stesse garanzie del percorso ospite (sorgente validata, prompt riscritto,
-        // arbitro GPU), senza quote. Mai dall'ingresso pubblico con credenziali di un altro ambito.
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.imageGenerationService?.available) return this.json(response, 503, { error: 'La generazione immagini NexusNXS non è disponibile.', code: 'IMAGE_BACKEND_UNAVAILABLE' });
-        return this.serveImageGeneration(request, response, { address: requestAddress(request), event: 'console.image.generated' });
-      }
-      if (request.method === 'GET' && url.pathname === '/api/images/capabilities') {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        return this.json(response, 200, { available: Boolean(this.imageGenerationService?.available), editable: Boolean(this.imageGenerationService?.editable) });
-      }
-      if (request.method === 'POST' && url.pathname === '/api/images/warm') {
-        // Control apre la sezione Immagini: GPU al generatore in sottofondo. Mai bloccante, mai un errore visibile.
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        const prime = this.imageGenerationService?.prime;
-        if (typeof prime === 'function') void Promise.resolve().then(() => prime.call(this.imageGenerationService)).catch(() => null);
-        return this.json(response, 202, { accepted: typeof prime === 'function' });
       }
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

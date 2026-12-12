@@ -40,10 +40,6 @@ Llocal/nexus/console/FrameBudgetMonitor;
 HSPLlocal/nexus/console/FrameBudgetMonitor;->**(**)**
 Llocal/nexus/console/FrameBudgetMonitor$*;
 HSPLlocal/nexus/console/FrameBudgetMonitor$*;->**(**)**
-Llocal/nexus/console/ImagesSection;
-HSPLlocal/nexus/console/ImagesSection;->**(**)**
-Llocal/nexus/console/ImagesSection$*;
-HSPLlocal/nexus/console/ImagesSection$*;->**(**)**
 Llocal/nexus/console/LiveTelemetry;
 HSPLlocal/nexus/console/LiveTelemetry;->**(**)**
 Llocal/nexus/console/LiveTelemetry$*;

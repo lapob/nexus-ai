@@ -48,7 +48,6 @@ final class ConsoleShell {
     private final local.nexus.console.ui.ReactiveSkyDrawable backdropSky;
 
     private float telemetryLoad;
-    private boolean localWork;
 
     /**
      * Carico del server in [0, 1]: il fondale si accende e si allarga di conseguenza. La GPU arriva a picchi
@@ -59,15 +58,8 @@ final class ConsoleShell {
         applySkyLoad();
     }
 
-    /** Lavoro avviato da Control (es. un'immagine): il cielo si accende subito, senza aspettare la telemetria. */
-    void setLocalWork(boolean working) {
-        if (localWork == working) return;
-        localWork = working;
-        applySkyLoad();
-    }
-
     private void applySkyLoad() {
-        float load = Math.max(telemetryLoad, localWork ? .85f : 0f);
+        float load = telemetryLoad;
         sky.setLoad(load);
         backdropSky.setLoad(load);
         backdrop.invalidate();

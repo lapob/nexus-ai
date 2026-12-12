@@ -34,27 +34,16 @@ test('l\'APK taggato finisce in archivio, mai sovrascritto e ignorato dalla puli
   }
 });
 
-test('Immagini: richieste non arrivate al server ripartono da sole, mai i timeout lunghi', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'android', 'NexusConsole', 'app', 'src', 'main', 'java', 'local', 'nexus', 'console', 'ImagesSection.java'), 'utf8');
-  const rule = source.match(/static boolean shouldRetry\(int code, long elapsedMs, int attempt\) \{([\s\S]*?)\n {4}\}/)?.[1] || '';
-  assert.match(rule, /attempt >= RETRY_DELAYS_MS\.length\) return false/);
-  assert.match(rule, /code == -1 && elapsedMs < QUICK_FAILURE_MS/);
-  assert.match(rule, /502[\s\S]*503[\s\S]*504/);
-  assert.doesNotMatch(rule, /code == 4\d\d|code >= 400/);
-  assert.match(source, /QUICK_FAILURE_MS = 20_000L/);
-  const callback = source.slice(source.indexOf('session.requestImage(body'), source.indexOf('private void share()'));
-  assert.ok(callback.indexOf('shouldRetry(') < callback.indexOf('runNextQueued()'), 'il ritentativo precede lo scorrimento della coda');
-  assert.match(callback, /retryAttempt = 0;[\s\S]*Pronta in/);
-});
-
-test('scorciatoia «Ripeti l\'ultima» collegata dall\'icona fino alla sezione Immagini', () => {
-  const shortcuts = fs.readFileSync(path.join(androidMain, 'res', 'xml', 'shortcuts.xml'), 'utf8');
-  assert.match(shortcuts, /android:shortcutId="repeat_image"[\s\S]*?local\.nexus\.console\.REPEAT_IMAGE/);
-  const activity = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'NativeMainActivity.java'), 'utf8');
-  assert.match(activity, /ACTION_REPEAT_IMAGE\.equals\(action\)\) pendingImageShortcut = "repeat"/);
+test('Control è un centro di comando: niente scorciatoie, condivisione o provider di immagini', () => {
+  const manifest = fs.readFileSync(path.join(androidMain, 'AndroidManifest.xml'), 'utf8');
+  assert.doesNotMatch(manifest, /android\.app\.shortcuts|ACTION_SEND|android\.intent\.action\.SEND|image\/\*|FileProvider/);
+  for (const retired of ['res/xml/shortcuts.xml', 'res/xml/image_paths.xml', 'res/drawable/shortcut_image.xml', 'res/drawable/widget_image_frame.xml'])
+    assert.equal(fs.existsSync(path.join(androidMain, retired)), false, retired);
   const dashboard = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'DashboardScreen.java'), 'utf8');
-  assert.match(dashboard, /"repeat"\.equals\(mode\)\) images\.repeatLast\(\)/);
+  assert.match(dashboard, /SECTIONS = \{ "Panoramica", "Sistema", "App", "Servizi" \}/);
   assert.match(dashboard, /setOnLongClickListener\(view -> \{ showBuildIdentity/, 'tocco lungo sul nome del server');
+  const notifications = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'ConsoleNotifications.java'), 'utf8');
+  assert.match(notifications, /deleteNotificationChannel\(retired\)/, 'i canali immagini spariscono dalle impostazioni del telefono');
 });
 
 test('il tag di Control nasce dalla versione in build.gradle', () => {

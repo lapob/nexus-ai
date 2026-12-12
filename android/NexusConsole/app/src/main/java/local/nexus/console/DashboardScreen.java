@@ -31,7 +31,7 @@ import java.util.WeakHashMap;
 
 /**
  * Cruscotto della workstation: titolo e tab a pillola nella barra sovrapposta,
- * cinque sezioni (Panoramica, Sistema, App, Servizi, Immagini) costruite ciascuna dalla
+ * quattro sezioni (Panoramica, Sistema, App, Servizi) costruite ciascuna dalla
  * propria classe. La telemetria aggiorna i valori sul posto per tag, senza
  * ricostruire le viste; la posizione di scorrimento è ricordata per sezione.
  */
@@ -47,8 +47,7 @@ final class DashboardScreen {
     }
 
     static final String HOME = "Panoramica";
-    static final String IMAGES = "Immagini";
-    private static final String[] SECTIONS = { "Panoramica", "Sistema", "App", "Servizi", IMAGES };
+    private static final String[] SECTIONS = { "Panoramica", "Sistema", "App", "Servizi" };
 
     private final ConsoleShell shell;
     private final NexusUi ui;
@@ -97,7 +96,6 @@ final class DashboardScreen {
     private final OverviewSection overview;
     private final SystemSection system;
     private final ServicesSection services;
-    private final ImagesSection images;
     private final Map<String, LinearLayout> dashboardPanels = new LinkedHashMap<>();
     private final Map<String, Button> dashboardTabs = new LinkedHashMap<>();
     private final Map<String, Integer> dashboardPositions = new HashMap<>();
@@ -110,36 +108,21 @@ final class DashboardScreen {
     private JSONObject lastDashboardSnapshot;
 
     DashboardScreen(ConsoleShell shell, NexusUi ui, SharedPreferences preferences, DesktopApps apps,
-                    SafeActionHistory history, Runnable planServerStop, ImagesSection images, Host host) {
+                    SafeActionHistory history, Runnable planServerStop, Host host) {
         this.shell = shell;
         this.ui = ui;
         this.motion = ui.motion();
         this.preferences = preferences;
         this.apps = apps;
         this.host = host;
-        this.images = images;
         overview = new OverviewSection(this, ui);
         system = new SystemSection(this, ui);
         services = new ServicesSection(this, ui, history, planServerStop);
     }
 
-    /** Scorciatoia dall'icona dell'app: sezione Immagini, con tastiera o dettatura pronta. */
-    /** mode: "text" tastiera pronta, "voice" dettatura, "view" solo la sezione (dalla notifica "Immagine pronta"). */
-    boolean openImages(String mode) {
-        if (dashboardPanels.isEmpty()) return false;
-        selectDashboardSection(IMAGES);
-        if ("voice".equals(mode)) images.listen();
-        else if ("text".equals(mode)) images.focusComposer();
-        else if ("repeat".equals(mode)) images.repeatLast();
-        return true;
-    }
-
-    /** Avvio a freddo da scorciatoia: la prima dashboard disegnata è già quella delle Immagini. */
-    void preselectImages() { dashboardSection = IMAGES; }
-
     static final String SYSTEM = "Sistema";
 
-    /** Notifica "Nuovo dispositivo collegato": la sezione Sistema, dove si vedono i dispositivi autorizzati. */
+    /** Notifiche di sicurezza (nuovo dispositivo, runtime AI da aggiornare): aprono la sezione Sistema. */
     boolean openSection(String name) {
         if (dashboardPanels.isEmpty() || !dashboardPanels.containsKey(name)) return false;
         selectDashboardSection(name);
@@ -252,7 +235,6 @@ final class DashboardScreen {
         system.build(dashboardPanels.get("Sistema"), snapshot, securitySummary);
         apps.renderApplicationsPanel(dashboardPanels.get("App"), content);
         services.build(dashboardPanels.get("Servizi"), snapshot);
-        images.build(dashboardPanels.get(IMAGES));
         apps.applyDesktopControlState();
 
         selectDashboardSection(dashboardSection);
@@ -264,7 +246,6 @@ final class DashboardScreen {
             case "Panoramica": return "dashboard";
             case "Sistema": return "system";
             case "Servizi": return "services";
-            case IMAGES: return "images";
             default: return "apps";
         }
     }
@@ -287,7 +268,6 @@ final class DashboardScreen {
         int direction = Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
         if (changed) rememberDashboardPosition();
         dashboardSection = name;
-        if (IMAGES.equals(name)) images.onShown();
         if (changed) {
             dashboardPositions.put(name, 0);
             // Una nuova sequenza touch interrompe lo scroller nativo; uno

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget Control: vetro scuro con bordo ciano, stato a sinistra, ultima immagine a destra. -->
+<!-- Widget Control: vetro scuro con bordo ciano, stato del server e carico, un tocco apre Control. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -60,30 +60,4 @@
             android:textColor="#E6F4F4"
             android:textSize="12sp" />
     </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="64dp"
-        android:layout_height="64dp"
-        android:layout_marginStart="10dp">
-
-        <ImageView
-            android:id="@+id/widget_image"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/widget_image_frame"
-            android:clipToOutline="true"
-            android:contentDescription="@string/widget_image"
-            android:scaleType="centerCrop"
-            android:visibility="gone" />
-
-        <ImageView
-            android:id="@+id/widget_create"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_gravity="bottom|end"
-            android:background="@drawable/widget_create_background"
-            android:contentDescription="@string/widget_create"
-            android:padding="5dp"
-            android:src="@drawable/shortcut_image" />
-    </FrameLayout>
 </LinearLayout>

@@ -150,7 +150,7 @@ function endpointUrl(endpoint, relativePath) {
 // #region 02 - Adapter provider
 
 class ImageGenerationService {
-  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 30_000, primeGraceMs = 120_000, fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
+  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 30_000, fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
     this.endpoint = cleanEndpoint(endpoint);
     this.apiKey = String(apiKey || '').trim();
     this.model = String(model || '').trim().slice(0, 160);
@@ -181,9 +181,6 @@ class ImageGenerationService {
     // variante o una modifica partono subito invece di rimbalzare col modello linguistico.
     this.gpuGraceMs = Math.max(0, Math.min(300_000, Number(gpuGraceMs) || 0));
     this.graceTimer = null;
-    // Apertura della sezione Immagini: finestra più lunga (il tempo di scrivere), una chat la interrompe comunque.
-    this.primeGraceMs = Math.max(this.gpuGraceMs, Math.min(300_000, Number(primeGraceMs) || 0));
-    this.primedUntil = 0;
     this.chatReleased = false;
   }
 
@@ -211,9 +208,7 @@ class ImageGenerationService {
     if (typeof this.releaseChatMemory !== 'function' || this.protocol !== 'comfyui' || this.active > 0 || this.warming) return;
     this.cancelGrace();
     if (!this.chatReleased || !this.gpuGraceMs) { void this.yieldGpu(); return; }
-    // Dopo un'apertura della sezione Immagini la finestra copre il tempo di scrivere la descrizione.
-    const graceMs = Math.max(this.gpuGraceMs, this.primedUntil - this.now());
-    this.graceTimer = setTimeout(() => { this.graceTimer = null; this.primedUntil = 0; void this.yieldGpu(); }, graceMs);
+    this.graceTimer = setTimeout(() => { this.graceTimer = null; void this.yieldGpu(); }, this.gpuGraceMs);
     this.graceTimer.unref?.();
   }
 
@@ -229,7 +224,6 @@ class ImageGenerationService {
   async yieldGpu({ restore = true } = {}) {
     if (typeof this.releaseChatMemory !== 'function' || this.protocol !== 'comfyui' || this.active > 0 || this.warming) return;
     this.cancelGrace();
-    this.primedUntil = 0;
     const wasReleased = this.chatReleased;
     this.chatReleased = false;
     try {
@@ -241,21 +235,6 @@ class ImageGenerationService {
     // Il modello linguistico torna in VRAM in sottofondo: la chat resta pronta. Se a chiedere la GPU è
     // una risposta, sarà lei a caricarlo: un secondo caricamento in parallelo la rallenterebbe.
     if (restore && (wasReleased || !this.gpuGraceMs)) Promise.resolve().then(() => this.active === 0 && !this.warming ? this.restoreChatMemory?.() : null).catch(() => null);
-  }
-
-  /**
-   * Il proprietario apre la sezione Immagini: la GPU passa subito al generatore (pesi caricati, chat fuori dalla
-   * VRAM) e la finestra immagini parte da qui, così anche la prima immagine resta sotto i 10 s. Se la finestra è già
-   * aperta la prolunga soltanto. Una risposta in arrivo riprende comunque la GPU.
-   */
-  async prime() {
-    if (!this.available || this.protocol !== 'comfyui' || typeof this.releaseChatMemory !== 'function' || this.active > 0 || this.warming) return false;
-    if (this.gpuGraceMs) this.primedUntil = this.now() + this.primeGraceMs;
-    if (this.chatReleased) { this.releaseGpu(); return true; }
-    await this.prepareGpu();
-    if (this.active > 0 || this.warming) return true;
-    this.lastWarmAt = 0;
-    return this.warm();
   }
 
   /** Modifica e ingrandimento richiedono il workflow Z-Image su ComfyUI locale. */

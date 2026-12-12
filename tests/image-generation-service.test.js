@@ -362,22 +362,6 @@ test('finestra immagini: immagini ravvicinate non rimbalzano col modello linguis
   assert.equal(service.holdingGpu, false);
 });
 
-test('apertura della sezione Immagini: GPU al generatore, pesi caricati, poi solo proroga della finestra', async () => {
-  const events = [];
-  const service = graceService(events, 60_000);
-  service.restoreChatMemory = () => { events.push('chat-restore'); };
-  assert.equal(await service.prime(), true);
-  await service.warming;
-  assert.deepEqual(events, ['chat-release', 'render'], 'chat fuori dalla VRAM, passo di riscaldamento');
-  assert.equal(service.holdingGpu, true);
-  assert.ok(service.graceTimer, 'la finestra immagini è aperta');
-  assert.ok(service.primedUntil - Date.now() > 100_000, 'dopo l’apertura la finestra copre il tempo di scrivere');
-  assert.equal(await service.prime(), true);
-  assert.deepEqual(events, ['chat-release', 'render'], 'a finestra aperta nessun nuovo lavoro');
-  await service.yieldGpu({ restore: false });
-  assert.equal(await imageService(async () => Response.json({})).prime(), false, 'solo ComfyUI con arbitro');
-});
-
 test('finestra immagini: una risposta in arrivo riprende subito la GPU senza doppio caricamento', async () => {
   const events = [];
   const service = graceService(events, 60_000);

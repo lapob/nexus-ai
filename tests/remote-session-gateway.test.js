@@ -237,35 +237,23 @@ test('il gateway limita i piani operativi senza bloccare la lettura dello stato'
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('Control crea e modifica immagini con lo scope console, senza quote ospite', async () => {
+test('lo scope console non espone più endpoint immagini: Control è un centro di comando', async () => {
   const { root, gateway } = fixture();
-  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 9, 9, 9, 9]);
-  const calls = [];
-  gateway.imageGenerationService = { available: true, editable: true, generate: async (request) => { calls.push(request); return { image: png, mimeType: 'image/png' }; } };
+  let used = 0;
+  gateway.imageGenerationService = { available: true, editable: true, warm: () => { used += 1; return true; }, prime: async () => { used += 1; return true; }, generate: async () => { used += 1; return { image: Buffer.alloc(8), mimeType: 'image/png' }; } };
   try {
     const port = await freePort();
     await gateway.configure({ enabled: true, allowLan: false, port });
     const baseUrl = `http://127.0.0.1:${port}`;
     const consoleDevice = await pair(baseUrl, gateway.createPairingCode({ scope: 'console' }).code, 'console');
     const headers = { Authorization: `Bearer ${consoleDevice.token}`, 'Content-Type': 'application/json' };
-    assert.equal((await fetch(`${baseUrl}/api/images/generate`, { method: 'POST', body: '{}' })).status, 401);
-    assert.deepEqual(await (await fetch(`${baseUrl}/api/images/capabilities`, { headers })).json(), { available: true, editable: true });
-    let primed = 0;
-    gateway.imageGenerationService.prime = async () => { primed += 1; return true; };
-    assert.equal((await fetch(`${baseUrl}/api/images/warm`, { method: 'POST', body: '{}' })).status, 401);
-    const warm = await fetch(`${baseUrl}/api/images/warm`, { method: 'POST', headers, body: '{}' });
-    assert.equal(warm.status, 202);
-    assert.equal(primed, 1, 'aprire la sezione Immagini precarica il modello');
-    // Oltre il limite ospite (4 per finestra): il proprietario non ha quote.
-    for (let index = 0; index < 6; index += 1) {
-      const response = await fetch(`${baseUrl}/api/images/generate`, { method: 'POST', headers, body: JSON.stringify({ prompt: `Faro ${index}`, size: '1024x1536' }) });
-      assert.equal(response.status, 200);
-      assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+    for (const [method, route] of [['POST', '/api/images/generate'], ['GET', '/api/images/capabilities'], ['POST', '/api/images/warm']]) {
+      const response = await fetch(`${baseUrl}${route}`, { method, headers, body: method === 'POST' ? JSON.stringify({ prompt: 'Faro', size: '1024x1536' }) : undefined });
+      assert.notEqual(response.status, 200, route);
+      assert.notEqual(response.status, 202, route);
+      await response.arrayBuffer();
     }
-    const edit = await fetch(`${baseUrl}/api/images/generate`, { method: 'POST', headers, body: JSON.stringify({ prompt: 'rendila notturna', mode: 'edit', base: 'Faro', image: png.toString('base64') }) });
-    assert.equal(edit.status, 200);
-    await edit.arrayBuffer();
-    assert.deepEqual([calls.length, calls[6].mode, calls[0].size], [7, 'edit', '1024x1536']);
+    assert.equal(used, 0, 'nessun lavoro GPU dal percorso Console');
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 

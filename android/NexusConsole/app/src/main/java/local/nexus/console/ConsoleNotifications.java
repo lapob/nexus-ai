@@ -26,16 +26,10 @@ final class ConsoleNotifications {
     static final String KIND_CONSENT = "consent-required";
     static final String LINK_RESPONSE = "nexusnxs-control://open/response";
     static final String LINK_CONSENT = "nexusnxs-control://open/consent";
-    /** Immagine terminata mentre Control era in background (tipica dell'ingrandimento 2K). Evento locale. */
-    static final String CHANNEL_IMAGE = "nexus_image_ready";
-    static final String KIND_IMAGE = "image-ready";
-    static final String LINK_IMAGE = "nexusnxs-control://open/images";
     private static final int NOTIFICATION_RESPONSE = 3104;
     private static final int NOTIFICATION_CONSENT = 3105;
-    private static final int NOTIFICATION_IMAGE = 3106;
-    /** Immagine in corso con l'app in background: silenziosa, con il tempo che scorre. */
-    static final String CHANNEL_IMAGE_PROGRESS = "nexus_image_progress";
-    private static final int NOTIFICATION_IMAGE_PROGRESS = 3107;
+    /** Canali della sezione Immagini, rimossa in Control 1.33.6: eliminati al primo avvio dopo l'aggiornamento. */
+    private static final String[] RETIRED_CHANNELS = { "nexus_image_ready", "nexus_image_progress" };
     /** Nuovo dispositivo collegato al server: avviso di sicurezza, senza nome né indirizzo. */
     static final String CHANNEL_SECURITY = "nexus_security";
     static final String KIND_DEVICE = "device-paired";
@@ -62,18 +56,9 @@ final class ConsoleNotifications {
         consent.setDescription("Un'azione di NexusNXS attende la tua conferma");
         consent.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         consent.setShowBadge(true);
-        NotificationChannel image = new NotificationChannel(CHANNEL_IMAGE, "Immagini pronte", NotificationManager.IMPORTANCE_DEFAULT);
-        image.setDescription("Un'immagine o un ingrandimento 2K è pronto mentre l'app era chiusa");
-        image.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        image.setShowBadge(true);
         manager.createNotificationChannel(response);
         manager.createNotificationChannel(consent);
-        manager.createNotificationChannel(image);
-        NotificationChannel progress = new NotificationChannel(CHANNEL_IMAGE_PROGRESS, "Immagini in corso", NotificationManager.IMPORTANCE_LOW);
-        progress.setDescription("Avanzamento di un'immagine mentre l'app è in background");
-        progress.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        progress.setShowBadge(false);
-        manager.createNotificationChannel(progress);
+        for (String retired : RETIRED_CHANNELS) manager.deleteNotificationChannel(retired);
         NotificationChannel security = new NotificationChannel(CHANNEL_SECURITY, "Sicurezza", NotificationManager.IMPORTANCE_HIGH);
         security.setDescription("Nuovi dispositivi collegati e scadenze di sicurezza del runtime AI");
         security.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
@@ -145,70 +130,6 @@ final class ConsoleNotifications {
         context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_DEVICE);
     }
 
-    private static PendingIntent openImages(Context context, int id) {
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_IMAGE))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        return PendingIntent.getActivity(context, id, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    /** Lavoro in corso: titolo generico (nessuna descrizione dell'immagine), cronometro dall'inizio, nessun suono. */
-    static boolean showImageProgress(Context context, String label, long startedAt) {
-        if (!canPost(context)) return false;
-        ensureChannels(context);
-        Notification value = new Notification.Builder(context, CHANNEL_IMAGE_PROGRESS)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle(label == null || label.isEmpty() ? "Immagine in corso" : label + "…")
-            .setContentText("NexusNXS sta disegnando sul server.")
-            .setProgress(0, 0, true)
-            .setWhen(startedAt)
-            .setUsesChronometer(true)
-            .setShowWhen(true)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setCategory(Notification.CATEGORY_PROGRESS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setContentIntent(openImages(context, NOTIFICATION_IMAGE_PROGRESS))
-            .setTimeoutAfter(5 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_IMAGE_PROGRESS, value);
-        return true;
-    }
-
-    static void cancelImageProgress(Context context) {
-        context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_IMAGE_PROGRESS);
-    }
-
-    /**
-     * Immagine pronta con anteprima grande. L'immagine è del proprietario e resta sul telefono; sulla
-     * schermata di blocco compare solo la versione pubblica generica, senza anteprima.
-     */
-    static boolean showImage(Context context, android.graphics.Bitmap preview) {
-        if (preview == null) return show(context, KIND_IMAGE);
-        if (!canPost(context)) return false;
-        Notification publicVersion = new Notification.Builder(context, CHANNEL_IMAGE)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("NexusNXS")
-            .setContentText("Nuova immagine")
-            .build();
-        Notification value = new Notification.Builder(context, CHANNEL_IMAGE)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("Immagine pronta")
-            .setContentText("Tocca per vederla nella galleria di Control.")
-            .setLargeIcon(preview)
-            .setStyle(new Notification.BigPictureStyle().bigPicture(preview).bigLargeIcon((android.graphics.drawable.Icon) null))
-            .setContentIntent(openImages(context, NOTIFICATION_IMAGE))
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setTimeoutAfter(30 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_IMAGE, value);
-        return true;
-    }
-
     static boolean canPost(Context context) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false;
         return context.getSystemService(NotificationManager.class).areNotificationsEnabled();
@@ -218,20 +139,19 @@ final class ConsoleNotifications {
     static boolean show(Context context, String kind) {
         if (!canPost(context)) return false;
         boolean consent = KIND_CONSENT.equals(kind);
-        boolean image = KIND_IMAGE.equals(kind);
-        if (!consent && !image && !KIND_RESPONSE.equals(kind)) return false;
-        String channel = consent ? CHANNEL_CONSENT : image ? CHANNEL_IMAGE : CHANNEL_RESPONSE;
-        String title = consent ? "Consenso richiesto" : image ? "Immagine pronta" : "Risposta pronta";
-        String text = consent ? "Un'azione di NexusNXS attende la tua conferma." : image ? "Tocca per vederla nella galleria di Control." : "NexusNXS ha completato la risposta.";
-        int id = consent ? NOTIFICATION_CONSENT : image ? NOTIFICATION_IMAGE : NOTIFICATION_RESPONSE;
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(consent ? LINK_CONSENT : image ? LINK_IMAGE : LINK_RESPONSE))
+        if (!consent && !KIND_RESPONSE.equals(kind)) return false;
+        String channel = consent ? CHANNEL_CONSENT : CHANNEL_RESPONSE;
+        String title = consent ? "Consenso richiesto" : "Risposta pronta";
+        String text = consent ? "Un'azione di NexusNXS attende la tua conferma." : "NexusNXS ha completato la risposta.";
+        int id = consent ? NOTIFICATION_CONSENT : NOTIFICATION_RESPONSE;
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(consent ? LINK_CONSENT : LINK_RESPONSE))
             .setClass(context, NativeMainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(context, id, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification publicVersion = new Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_control_monochrome)
             .setContentTitle("NexusNXS")
-            .setContentText(consent ? "Conferma richiesta" : image ? "Nuova immagine" : "Nuova risposta")
+            .setContentText(consent ? "Conferma richiesta" : "Nuova risposta")
             .build();
         Notification value = new Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_control_monochrome)
@@ -257,14 +177,10 @@ final class ConsoleNotifications {
         context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_CONSENT);
     }
 
-    static void cancelImage(Context context) {
-        context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_IMAGE);
-    }
-
     static boolean isKnownLink(Uri data) {
         if (data == null) return false;
         String value = data.toString();
-        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_IMAGE.equals(value) || LINK_DEVICES.equals(value) || LINK_SYSTEM.equals(value);
+        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_DEVICES.equals(value) || LINK_SYSTEM.equals(value);
     }
 
     // Cursore condiviso tra Activity e JobService.

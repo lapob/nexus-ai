@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nessun aggiornamento periodico: il widget cambia solo quando Control vede nuovi dati o una nuova immagine. -->
+<!-- Nessun aggiornamento periodico: il widget cambia solo quando Control vede nuovi dati del server. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_control"

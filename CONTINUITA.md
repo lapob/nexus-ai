@@ -1,3 +1,14 @@
+## Control 1.33.6: Images section removed (command center only) — 12 December 2026
+
+- Owner request: Control is a command center; the Images section and everything tied to it are removed. The owner confirmed deleting the private images on the phone.
+- Control (versionCode 76):
+  - sections are now Panoramica, Sistema, App, Servizi;
+  - removed: `ImagesSection`, launcher shortcuts (create, repeat, voice), share-in `SEND image/*`, FileProvider, "image ready" and "image in progress" notifications (their channels are deleted at startup), the widget thumbnail and create button, the image executor in `ConsoleSession`, and the sky "local work" hook;
+  - first start runs a one-shot cleanup of the private `files/images/` folder. Copies saved to the Gallery are not touched.
+- Server: console-scope `/api/images/generate|capabilities|warm`, habit-based warm-up and `ImageGenerationService.prime()` removed. The guest and web image paths are unchanged. `image-habits.json` was deleted from the local state.
+- Checks: Control compiles; focused tests 136/136; `npm test` 1421 passed, 0 failed, 2 skipped; `check:publication` OK.
+- Next: APK build, emulator smoke test, phone install, coordinated server restart for the gateway change, commit and tag `control-1.33.6`.
+
 ## agent-loop test independent of the date — 12 December 2026
 
 - `tests/agent-loop.test.js` now passes the same fixed clock (`2026-11-06T09:30:00Z`, Europe/Rome) to the tools and to `AgentLoop` through its existing `clock`/`timeZone` options. It asserts the exact system-prompt date line. No production code changed.
