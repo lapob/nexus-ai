@@ -285,6 +285,13 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             pendingSection = DashboardScreen.SYSTEM;
             return;
         }
+        // Notifica "Server sotto carico": la sezione Sistema, con risorsa e processo più pesante in cima.
+        if (data != null && ConsoleNotifications.LINK_LOAD.equals(data.toString())) {
+            intent.setData(null);
+            ConsoleNotifications.cancelHighLoad(this);
+            pendingSection = DashboardScreen.SYSTEM;
+            return;
+        }
         // Notifica "Runtime AI da aggiornare": la sezione Sistema, dove la riga Runtime AI spiega la scadenza.
         if (data != null && ConsoleNotifications.LINK_SYSTEM.equals(data.toString())) {
             intent.setData(null);
@@ -620,6 +627,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override public boolean onDashboard() { return foreground && currentScreen == SCREEN_DASHBOARD; }
 
+    @Override public void confirmThen(Runnable action) { authenticator.authenticateThen(action); }
     @Override public void onApplicationsChanged() { if (dashboard != null) dashboard.refreshCorePulse(); }
 
     @Override public boolean wantsLive() { return foreground && currentScreen == SCREEN_DASHBOARD; }

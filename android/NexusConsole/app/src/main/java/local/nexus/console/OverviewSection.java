@@ -17,15 +17,20 @@ import org.json.JSONObject;
 
 /**
  * Panoramica: presenza del PC che respira col nucleo, anelli di carico CPU e
- * GPU, memoria RAM e grafici sfumati dell'ultimo minuto.
+ * GPU, memoria RAM e grafici sfumati dell'ultimo minuto. In cima, i comandi
+ * rapidi: un tocco, sblocco del telefono, comando firmato verso il PC.
  */
 final class OverviewSection {
     private final DashboardScreen dashboard;
     private final NexusUi ui;
+    private final DesktopApps apps;
+    private final Runnable planServerStop;
 
-    OverviewSection(DashboardScreen dashboard, NexusUi ui) {
+    OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, Runnable planServerStop) {
         this.dashboard = dashboard;
         this.ui = ui;
+        this.apps = apps;
+        this.planServerStop = planServerStop;
     }
 
     void build(LinearLayout overview, JSONObject snapshot, String corePulseSummary) {
@@ -49,6 +54,7 @@ final class OverviewSection {
         presence.addView(corePulse);
         overview.addView(presence, ui.wrapBlock());
         ui.motion().breathe(dot);
+        overview.addView(quickActions(), ui.wrapBlock());
 
         LinearLayout liveMetrics = new LinearLayout(ui.context());
         liveMetrics.setOrientation(LinearLayout.HORIZONTAL);
@@ -74,6 +80,45 @@ final class OverviewSection {
         charts.addView(ui.chartRow("GPU", percent(snapshot, "activity", "gpuPercent")));
         charts.addView(ui.chartRow("DISCO", percent(snapshot, "activity", "diskPercent")));
         overview.addView(charts);
+    }
+
+    /** Griglia 2×2 dei comandi più usati. L'arresto passa dalla stessa conferma della sezione Servizi. */
+    private LinearLayout quickActions() {
+        LinearLayout grid = new LinearLayout(ui.context());
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setTag("quick-actions");
+        TextView heading = ui.eyebrow("COMANDI RAPIDI");
+        heading.setPadding(0, ui.dp(10), 0, ui.dp(8));
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        grid.addView(heading);
+        grid.addView(quickRow(
+            quickAction("Apri chat", "chat", "Apri la chat NexusNXS sul PC", apps::quickOpenChat),
+            quickAction("Terminale", "terminal", "Apri il Terminale sul PC", apps::quickOpenTerminal)));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(-1, -2);
+        second.topMargin = ui.dp(8);
+        grid.addView(quickRow(
+            quickAction("Chiudi app", "close-app", "Chiudi sul PC l'app autorizzata in primo piano", apps::quickCloseForeground),
+            quickAction("Arresta server", "stop", "Arresta il server NexusNXS dopo la conferma", planServerStop)), second);
+        return grid;
+    }
+
+    private LinearLayout quickRow(android.widget.Button left, android.widget.Button right) {
+        LinearLayout row = new LinearLayout(ui.context());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setBaselineAligned(false);
+        row.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(right, ui.spaced(0, -2, 1, 8));
+        return row;
+    }
+
+    private android.widget.Button quickAction(String label, String glyph, String description, Runnable action) {
+        android.widget.Button button = ui.action(label, glyph, Color.rgb(151, 190, 191), false, false);
+        button.setTag("quick:" + glyph);
+        button.setContentDescription(description);
+        button.setMaxLines(1);
+        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setOnClickListener(view -> action.run());
+        return button;
     }
 
     private LinearLayout metricCard(String label, int value) {

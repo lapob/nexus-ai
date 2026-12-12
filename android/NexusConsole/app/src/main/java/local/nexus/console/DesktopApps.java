@@ -40,6 +40,8 @@ final class DesktopApps {
         void setState(String value);
         /** Conteggio delle app aperte cambiato: aggiornare il riepilogo del nucleo. */
         void onApplicationsChanged();
+        /** Sblocco del telefono (biometria o PIN di sistema) prima di un comando rapido. */
+        void confirmThen(Runnable action);
     }
 
     private static final long PRESENCE_REFRESH_MS = 2_500L;
@@ -224,6 +226,21 @@ final class DesktopApps {
         button.setAlpha(button.isEnabled() ? 1f : .42f);
         button.setText(busy ? "Rilevo l’app in primo piano…" : "Chiudi app in primo piano");
     }
+
+    // #endregion
+
+    // #region Comandi rapidi della Panoramica
+
+    /** Apre la chat NexusNXS sul PC; il comando resta firmato con la chiave hardware come dalla sezione App. */
+    void quickOpenChat() { host.confirmThen(this::openNexusNxs); }
+
+    /** Apre (o riporta in primo piano) il Terminale autorizzato sul PC. */
+    void quickOpenTerminal() {
+        host.confirmThen(() -> controlDesktopApp("open-application", "terminal", "Apro Terminale…", "Terminale è già aperto", "Terminale aperto sul PC"));
+    }
+
+    /** Chiude l'app autorizzata in primo piano sul PC, ad esempio quella che blocca GPU o RAM. */
+    void quickCloseForeground() { host.confirmThen(this::closeForegroundApplication); }
 
     // #endregion
 

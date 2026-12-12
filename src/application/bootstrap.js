@@ -53,6 +53,7 @@ const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-
 const { createModelStorageReporter } = require('../ai/model-storage');
 const { reviewedExceptionStatus } = require('../ai/ollama-runtime-security');
 const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch');
+const { startLoadWatch } = require('../remote/load-watch');
 recordModuleStage('ai');
 const { ActionRuntime } = require('../agents/action-runtime');
 const { WorkflowRuntime } = require('../agents/workflow-runtime');
@@ -767,6 +768,16 @@ function bootstrapElectron({ env = process.env } = {}) {
           const stopRelay = stopNotificationRelay;
           stopNotificationRelay = () => { stopRuntimeSecurityWatch(); stopRelay?.(); };
         }
+        // GPU o RAM oltre il 90% da cinque minuti: avviso a Control con il processo più pesante in Sistema.
+        const loadWatch = startLoadWatch({
+          snapshot: () => remoteGateway.telemetrySnapshot(),
+          listProcesses: () => remoteGateway.processProvider(),
+          hub: remoteGateway.deviceNotifications,
+          logger
+        });
+        remoteGateway.loadAlertProvider = loadWatch.current;
+        const stopRelayAndWatches = stopNotificationRelay;
+        stopNotificationRelay = () => { loadWatch.stop(); stopRelayAndWatches?.(); };
       }
       const deviceNotificationPublisher = createRelayPublisher({
         directory: notificationRelayDirectory,

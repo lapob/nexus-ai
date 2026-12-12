@@ -1,3 +1,24 @@
+## Control 1.34.0: quick commands, high-load alert, core ignition — 12 December 2026
+
+- Owner request: carry out the suggested improvements.
+- Control (versionCode 77):
+  - Panoramica has a 2×2 "Comandi rapidi" grid: open chat, Terminal, close the foreground app, stop the server;
+  - every quick command asks for phone unlock first (`Host.confirmThen` → `DeviceAuthenticator`), then the usual hardware-signed command. Server stop reuses the Servizi confirmation;
+  - new notification channel "Carico del server" for the opaque `high-load` event; the deep link `open/load` opens Sistema;
+  - Sistema shows a "CARICO ALTO" card with the resource, the peak and the heaviest process.
+- Server: `src/remote/load-watch.js` samples telemetry every 60 s (headless only):
+  - GPU or RAM ≥ 90% for 5 minutes publishes `high-load`;
+  - at most one alert per hour per resource, re-armed below 85%;
+  - the heaviest process is taken from the GPU engine counters or the largest working set, and exposed only to console scope as `loadAlert` (30 min).
+- Web and desktop: when the first real word of an answer arrives, the core emits a single ignition wave and the text comes into focus. It uses compositor-only properties and is disabled under reduced motion.
+- Cleanup: the symbol catalog went from 52 to 17 vectors, keeping only those Control draws. A test now blocks unused symbols. The unused `src/shared/symbols.js` and its installer entries were removed.
+- Site (.SITE): `verify-worker-runtime.mjs` waits up to 90 s by time and restarts the local Workers runtime once on start-up timeout. Playwright `webServer` timeout is now 120 s. Assertions are unchanged.
+- Not done:
+  - weekly model comparison. The evaluator only accepts a dedicated runtime on 127.0.0.1:11435, which is not running, so it needs its own design: dedicated runtime, idle window, report only;
+  - the desktop installer is not rebuilt.
+- Checks: `npm test` 1430 passed, 0 failed, 2 skipped; typecheck OK; web build OK; `check:publication` OK (17 vectors); Control compiles; `.SITE verify:runtime` PASS.
+- In progress: commit, APK build, tag `control-1.34.0`, coordinated server restart, phone install.
+
 ## Control 1.33.6: Images section removed (command center only) — 12 December 2026
 
 - Owner request: Control is a command center; the Images section and everything tied to it are removed. The owner confirmed deleting the private images on the phone.

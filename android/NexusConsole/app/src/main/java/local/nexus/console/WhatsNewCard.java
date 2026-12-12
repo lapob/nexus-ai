@@ -20,8 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Control è solo centro di comando: tolta la sezione Immagini, app più leggera.",
-        "Sistema › Runtime AI: avviso prima che una deroga di sicurezza blocchi l'AI.",
+        "Panoramica: comandi rapidi per chat, Terminale, chiusura app e arresto server.",
+        "GPU o RAM oltre il 90% per 5 minuti: avviso e processo più pesante in Sistema.",
     };
 
     private WhatsNewCard() {}

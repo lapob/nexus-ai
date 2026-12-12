@@ -115,7 +115,7 @@ final class DashboardScreen {
         this.preferences = preferences;
         this.apps = apps;
         this.host = host;
-        overview = new OverviewSection(this, ui);
+        overview = new OverviewSection(this, ui, apps, planServerStop);
         system = new SystemSection(this, ui);
         services = new ServicesSection(this, ui, history, planServerStop);
     }

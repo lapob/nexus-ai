@@ -41,6 +41,16 @@ final class SystemSection {
         // Una scheda per argomento invece di un unico blocco lungo tre schermate:
         // gerarchia leggibile a colpo d'occhio e nodi di disegno più piccoli
         // (la scheda unica costava 13-14 ms di GPU a ogni frame di scorrimento).
+        JSONObject loadAlert = snapshot.optJSONObject("loadAlert");
+        if (loadAlert != null) {
+            LinearLayout load = group(system, "CARICO ALTO");
+            load.setTag("load-alert");
+            load.addView(ui.infoRow("Risorsa", loadSummary(loadAlert)));
+            load.addView(ui.infoRow("Processo più pesante", loadAlert.optString("process").isEmpty() ? "Non rilevato" : loadAlert.optString("process")));
+            load.addView(ui.infoRow("Rilevato", formatUpdated(loadAlert.optLong("at"))));
+            load.addView(ui.infoRow("Cosa fare", "Chiudi l'app da App o attendi la fine del lavoro"));
+        }
+
         LinearLayout workstation = group(system, "WORKSTATION");
         workstation.setTag("technical-details");
         JSONObject windows = snapshot.optJSONObject("windows");
@@ -134,6 +144,11 @@ final class SystemSection {
         openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));
         openSource.addView(openLink("Codice sorgente", "browser", SOURCE_URL));
         openSource.addView(openLink("Licenze di terze parti", "note", NOTICES_URL));
+    }
+
+    /** «GPU al 96% per 5 min»: risorsa, picco e durata dell'ultimo carico alto. */
+    static String loadSummary(JSONObject alert) {
+        return alert.optString("label", "Risorsa") + " al " + alert.optInt("percent") + "% per " + Math.max(1, alert.optInt("minutes", 5)) + " min";
     }
 
     static final String SOURCE_URL = "https://github.com/lapob/nexus-ai";

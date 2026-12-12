@@ -15,7 +15,9 @@ const NOTIFICATION_KINDS = Object.freeze({
   // Nuovo dispositivo collegato: nessun nome né indirizzo, solo il tipo di evento.
   'device-paired': Object.freeze({ link: 'nexusnxs-control://open/devices', ttlMs: 60 * 60 * 1000 }),
   // Eccezione di sicurezza del runtime AI in scadenza o scaduta: solo il tipo, mai advisory o versioni.
-  'runtime-security': Object.freeze({ link: 'nexusnxs-control://open/system', ttlMs: 12 * 60 * 60 * 1000 })
+  'runtime-security': Object.freeze({ link: 'nexusnxs-control://open/system', ttlMs: 12 * 60 * 60 * 1000 }),
+  // GPU o RAM oltre il 90% da cinque minuti: nessun nome di processo, i dettagli restano in Sistema.
+  'high-load': Object.freeze({ link: 'nexusnxs-control://open/load', ttlMs: 30 * 60 * 1000 })
 });
 const DEFAULT_LONG_GENERATION_MS = 20_000;
 const DEFAULT_CONSENT_GRACE_MS = 20_000;

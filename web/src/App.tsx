@@ -273,6 +273,14 @@ export function App() {
       : generating ? (phase && !conversation?.messages.at(-1)?.content ? 'thinking' : 'responding')
         : speakingId ? 'speaking' : 'idle';
 
+  // Accensione: quando il pensiero diventa risposta (prima parola vera) il nucleo emette una sola onda.
+  const [ignition, setIgnition] = useState(0);
+  const previousCoreState = useRef<CoreState>(coreState);
+  useEffect(() => {
+    if (previousCoreState.current === 'thinking' && coreState === 'responding') setIgnition((value) => value + 1);
+    previousCoreState.current = coreState;
+  }, [coreState]);
+
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(''), 4_000); }, []);
 
   const stopSpeaking = useCallback(() => {
@@ -759,7 +767,7 @@ export function App() {
             {typeof desktopBridge?.windowAction === 'function' && <Suspense fallback={<span className="window-controls" aria-hidden="true" data-placeholder="true" />}><WindowControls /></Suspense>}
           </header>
 
-          <div ref={coreLayerRef} className={`core-layer ${empty || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{empty && !live && <CoreTelemetry status={status} latency={latency} mode={mode} />}</div>
+          <div ref={coreLayerRef} className={`core-layer ${empty || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}{empty && !live && <CoreTelemetry status={status} latency={latency} mode={mode} />}</div>
           {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 
@@ -853,7 +861,7 @@ export function App() {
                         ) : <div className="answer">
                           {message.plan?.length ? <PlanCard plan={message.plan} live={generating && message.id === conversation!.messages.at(-1)?.id} /> : null}
                           <AgentTrail steps={message.steps} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
-                          {message.content ? <Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}
+                          {message.content ? <div className="answer-text" data-ignite={generating && message.id === conversation!.messages.at(-1)?.id ? '' : undefined}><Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense></div> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}
                           <SourceList sources={message.sources} />
                           {message.memory && <MemoryChip notice={message.memory} onView={desktopBridge ? () => setControlOpen('memory') : undefined}
                             onUndo={desktopBridge && message.memory.action === 'remember' && message.memory.id && !message.memory.undone ? async () => {

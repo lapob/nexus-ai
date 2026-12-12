@@ -763,6 +763,7 @@ class RemoteSessionGateway {
     this.communityFeedbackStore = communityFeedbackStore;
     this.systemSnapshotProvider = systemSnapshotProvider;
     this.processProvider = processProvider;
+    this.loadAlertProvider = null;
     this.powerExecutor = powerExecutor;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
@@ -1542,7 +1543,9 @@ class RemoteSessionGateway {
           connectedStreams: this.eventStreams.size + this.telemetryStreams.size
         },
         runtime: await this.runtimeHealth(this.runtimePhase(aiReady)),
-        performance: this.performanceStore?.summary?.() || null
+        performance: this.performanceStore?.summary?.() || null,
+        // Ultimo carico alto prolungato (GPU o RAM), con il processo più pesante: solo scope console.
+        loadAlert: (typeof this.loadAlertProvider === 'function' && this.loadAlertProvider()) || null
       };
       this.telemetryCache = { expiresAt: Date.now() + 1_000, value };
       return value;
