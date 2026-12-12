@@ -17,7 +17,14 @@
   - weekly model comparison. The evaluator only accepts a dedicated runtime on 127.0.0.1:11435, which is not running, so it needs its own design: dedicated runtime, idle window, report only;
   - the desktop installer is not rebuilt.
 - Checks: `npm test` 1430 passed, 0 failed, 2 skipped; typecheck OK; web build OK; `check:publication` OK (17 vectors); Control compiles; `.SITE verify:runtime` PASS.
-- In progress: commit, APK build, tag `control-1.34.0`, coordinated server restart, phone install.
+- Done:
+  - commit f3c24a3; tag `control-1.34.0` pushed; APK archived (SHA-256 0f07fb5ca5a5…, 630 KB);
+  - coordinated server restart: ready in 35 s, maintenance flag removed;
+  - emulator: install OK, versionCode 77, cold start 1.05 s, no crash;
+  - web shell live on ai.nexusnxs.com (`index-DEUasI-l.js`) through the `.SITE` release fee46cc3.
+- Open:
+  - phone install: wireless debugging dropped after the 1.33.6 install, and no mDNS service is found;
+  - the ignition effect and the real high-load alert have not been seen live (they need a streamed answer and sustained load).
 
 ## Control 1.33.6: Images section removed (command center only) — 12 December 2026
 
