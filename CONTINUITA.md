@@ -1,3 +1,14 @@
+# Dependency audit fixes — 12 December 2026 (source only, not deployed)
+
+- Trigger: the weekly dependency audit found 1 critical (`cross-spawn`) and 4 high (`wrangler`, `miniflare`, `ws`, `minimatch`). All of them are dev or build tooling.
+- Changes:
+  - `npm audit fix` (no `--force`);
+  - `wrangler` 4.149.0 → 4.173.1 (exact pin), which also fixes `miniflare` and `ws`;
+  - the `@typescript-eslint/typescript-estree` override for `minimatch` 11.0.4 → 11.0.12. The old pin was itself affected by the new minimatch advisories.
+- Result: `npm audit` 0/0/0/0; `verify:security` passed (signatures + dependency audit).
+- Checked: `npm test` 57/57 (lint, typecheck, build, performance budget) and `cloudflare:dry-run` OK.
+- Not run: e2e (`test:e2e`) and release promotion. The production Worker is unchanged; no deploy is needed for a tooling-only change.
+
 # AI shell: images in the chat — 17 November 2026 (published f2d2e7ec)
 
 - `verify:release` passed:
