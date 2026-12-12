@@ -11,7 +11,7 @@
   - commit ae26b86; tag `control-1.33.6` pushed; APK archived as `release-android/archivio/NexusNXS-Control-1.33.6.apk` (SHA-256 154f5d4c7000…). It is 621 KB, down from 647 KB;
   - emulator: install OK, versionCode 76, cold start 1.4 s, no crash. The offline gate shows because the emulator is not paired;
   - coordinated server restart: ready in 45 s, maintenance flag removed.
-- Open: phone install. Wireless debugging was off (the port refused the connection and no mDNS service was found). Install with `adb install -r` once the owner turns it back on.
+  - phone install over ADB wireless (install only): `adb install -r` Success, versionCode 76 / `1.33.6-nexus-control` verified, app launched, process running and crash log empty. The private-images cleanup cannot be inspected from ADB (release build not debuggable).
 
 ## agent-loop test independent of the date — 12 December 2026
 
