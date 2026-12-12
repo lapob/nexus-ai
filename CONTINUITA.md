@@ -1045,3 +1045,4 @@ Before resuming an interrupted operation, inspect Git and previous logs. Keep cu
 - 12/12: web app index-B43zhwxh (.AI 41566b7: token grafici comuni con Control, colore pericolo unico, formule LaTeX leggibili, nucleo piu discreto in conversazione). release:prepare + promote in corso.
 - 12/12 pubblicato: produzione 02140fa3 (candidata b09ee16b, e2e 3 motori OK). Dal vivo: index-B43zhwxh, formula 'c = 3.00 × 10⁸ m/s' resa correttamente, nucleo 0.14, --danger #ff9a91.
 - 12/12: web app con telemetria olografica (.AI commit restyle 1). release:prepare + promote in corso.
+- 12/12 pubblicato: produzione 39e8ebf8, 13 percorsi verificati. I primi due prepare si erano fermati da soli: timeout del server locale Wrangler, poi processo chiuso a metà e2e, senza test falliti. Il terzo è passato tutto. Dal vivo: index-D-25DHhs con la telemetria del nucleo (Stato, Latenza, Modalità, Ora locale).
