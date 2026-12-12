@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Aggiornamenti di Control dal server privato (APK firmata con la stessa chiave, impronta verificata). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -37,6 +40,10 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/control_widget_info" />
         </receiver>
+        <!-- Esito delle installazioni avviate da Control: non esportato, raggiungibile solo dal suo PendingIntent. -->
+        <receiver
+            android:name=".ControlUpdateReceiver"
+            android:exported="false" />
         <service
             android:name=".NotificationWatchJob"
             android:exported="false"

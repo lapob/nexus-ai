@@ -257,6 +257,30 @@ test('lo scope console non espone più endpoint immagini: Control è un centro d
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('il canale aggiornamenti di Control consegna l’APK solo allo scope console', async () => {
+  const { root, gateway } = fixture();
+  const archive = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'nexus-control-channel-'));
+  const bytes = Buffer.from('fake-apk');
+  fs.writeFileSync(path.join(archive, 'NexusNXS-Control-9.0.0.apk'), bytes);
+  fs.writeFileSync(path.join(archive, 'NexusNXS-Control-9.0.0.apk.sha256'), `${require('node:crypto').createHash('sha256').update(bytes).digest('hex')}  x\n`);
+  gateway.controlReleaseDirectory = archive;
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, allowLan: false, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const consoleDevice = await pair(baseUrl, gateway.createPairingCode({ scope: 'console' }).code, 'console');
+    const headers = { Authorization: `Bearer ${consoleDevice.token}` };
+    const status = await (await fetch(`${baseUrl}/api/console/control-update?current=1.34.0-nexus-control`, { headers })).json();
+    assert.equal(status.available, true);
+    assert.equal(status.latestVersion, '9.0.0');
+    const item = await (await fetch(`${baseUrl}/api/console/control-update/package?version=9.0.0`, { headers })).json();
+    assert.equal(Buffer.from(item.data, 'base64').toString(), 'fake-apk');
+    const anonymous = await fetch(`${baseUrl}/api/console/control-update/package?version=9.0.0`);
+    assert.notEqual(anonymous.status, 200);
+    await anonymous.arrayBuffer();
+  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(archive, { recursive: true, force: true }); }
+});
+
 test('il gateway privato espone il ciclo workflow con ticket, consenso e ricevuta', async () => {
   const { root, gateway } = fixture();
   const workflowId = '019fa53a-63c1-79b1-bf97-08fdf3bb5c9e';

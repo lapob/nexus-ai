@@ -1,0 +1,170 @@
+package local.nexus.console;
+
+import local.nexus.console.ui.NexusUi;
+
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.provider.Settings;
+import android.util.Base64;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.OutputStream;
+import java.security.MessageDigest;
+import java.util.Locale;
+
+/**
+ * Aggiornamenti di Control senza ADB né store: il server offre l'ultima APK taggata sullo stesso
+ * ingresso autenticato (Tailscale o tunnel). Prima dell'installazione Control verifica l'impronta
+ * SHA-256 annunciata; Android accetta il pacchetto solo se firmato con la stessa chiave dell'app.
+ * Dalla seconda volta (Control installatore di record, Android 12+) l'aggiornamento non chiede altro.
+ */
+final class ControlUpdater {
+    static final String ACTION_INSTALL_STATUS = "local.nexus.console.CONTROL_INSTALL_STATUS";
+    private static final String PREFS = "nexus_control_update";
+    private static final String PREF_SESSION = "session";
+    private static final long CHECK_INTERVAL_MS = 6 * 60 * 60_000L;
+
+    private final Activity activity;
+    private final NexusUi ui;
+    private final ConsoleSession session;
+    private final Handler main;
+    private String availableVersion = "";
+    private String availableSha256 = "";
+    private long availableBytes;
+    private long lastCheckAt;
+    private boolean checking;
+    private boolean installing;
+    private LinearLayout slot;
+
+    ControlUpdater(Activity activity, NexusUi ui, ConsoleSession session, Handler main) {
+        this.activity = activity;
+        this.ui = ui;
+        this.session = session;
+        this.main = main;
+    }
+
+    /** Collega lo spazio della Panoramica e controlla il server al massimo ogni sei ore. */
+    void attach(LinearLayout target) {
+        slot = target;
+        render();
+        check(false);
+    }
+
+    void check(boolean force) {
+        if (checking || installing || (!force && System.currentTimeMillis() - lastCheckAt < CHECK_INTERVAL_MS)) return;
+        checking = true;
+        String path = "/api/console/control-update?current=" + Uri.encode(BuildConfig.VERSION_NAME);
+        session.request("GET", path, null, true, result -> {
+            checking = false;
+            lastCheckAt = System.currentTimeMillis();
+            boolean available = result.optBoolean("available");
+            String sha = result.optString("sha256").toLowerCase(Locale.ROOT);
+            availableVersion = available && sha.matches("[a-f0-9]{64}") ? result.optString("latestVersion") : "";
+            availableSha256 = availableVersion.isEmpty() ? "" : sha;
+            availableBytes = result.optLong("sizeBytes");
+            render();
+        }, true, () -> checking = false);
+    }
+
+    private void render() {
+        if (slot == null) return;
+        slot.removeAllViews();
+        if (availableVersion.isEmpty()) return;
+        LinearLayout card = ui.card();
+        card.setTag("control-update");
+        card.addView(ui.eyebrow("AGGIORNAMENTO"));
+        TextView title = ui.bold(ui.text("Control " + availableVersion + " è pronto", 16, NexusUi.TEXT));
+        title.setPadding(0, ui.dp(4), 0, ui.dp(2));
+        card.addView(title);
+        card.addView(ui.text(installing ? "Scarico e verifico il pacchetto…" : "Dal tuo server, " + Formats.formatBytes(availableBytes) + " · firma verificata da Android", 13, NexusUi.MUTED));
+        Button install = ui.action(installing ? "Installazione in corso…" : "Installa", "restart", Color.rgb(150, 220, 218), true, false);
+        install.setEnabled(!installing);
+        install.setContentDescription("Installa Control " + availableVersion + " dal server");
+        install.setOnClickListener(view -> install());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = ui.dp(10);
+        card.addView(install, params);
+        slot.addView(card, ui.wrapBlock());
+    }
+
+    private void install() {
+        if (installing || availableVersion.isEmpty()) return;
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+            toast("Consenti a Control di installare i propri aggiornamenti, poi tocca di nuovo Installa.");
+            try {
+                activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.getPackageName())));
+            } catch (Exception ignored) { }
+            return;
+        }
+        final String version = availableVersion;
+        final String expected = availableSha256;
+        installing = true;
+        render();
+        session.request("GET", "/api/console/control-update/package?version=" + Uri.encode(version), null, true, result -> {
+            new Thread(() -> {
+                String failure = null;
+                try {
+                    byte[] bytes = Base64.decode(result.optString("data"), Base64.DEFAULT);
+                    if (!version.equals(result.optString("versionName")) || !expected.equals(sha256(bytes))) failure = "Pacchetto non corrispondente: aggiornamento annullato.";
+                    else commit(bytes);
+                } catch (Exception error) {
+                    failure = "Installazione non riuscita.";
+                }
+                final String message = failure;
+                main.post(() -> {
+                    if (message != null) { installing = false; render(); toast(message); }
+                });
+            }, "nexus-control-update").start();
+        }, true, () -> { installing = false; render(); toast("Server non raggiungibile: riprova più tardi."); });
+    }
+
+    private void commit(byte[] bytes) throws Exception {
+        PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(activity.getPackageName());
+        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        int id = installer.createSession(params);
+        prefs(activity).edit().putInt(PREF_SESSION, id).apply();
+        try (PackageInstaller.Session installSession = installer.openSession(id)) {
+            try (OutputStream out = installSession.openWrite("control.apk", 0, bytes.length)) {
+                out.write(bytes);
+                installSession.fsync(out);
+            }
+            // Ricevitore interno non esportato: nessuna app esterna può fingere un esito d'installazione.
+            Intent status = new Intent(activity, ControlUpdateReceiver.class).setAction(ACTION_INSTALL_STATUS);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+            installSession.commit(PendingIntent.getBroadcast(activity, id, status, flags).getIntentSender());
+        }
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Sessione d'installazione avviata da Control: l'unica di cui il ricevitore accetta l'esito. */
+    static int pendingSession(Context context) { return prefs(context).getInt(PREF_SESSION, -1); }
+
+    static void clearPending(Context context) { prefs(context).edit().remove(PREF_SESSION).apply(); }
+
+    static String sha256(byte[] bytes) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+        StringBuilder value = new StringBuilder(digest.length * 2);
+        for (byte item : digest) value.append(String.format(Locale.ROOT, "%02x", item));
+        return value.toString();
+    }
+
+    private void toast(String message) { Toast.makeText(activity, message, Toast.LENGTH_LONG).show(); }
+}

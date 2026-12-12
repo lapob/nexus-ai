@@ -11,6 +11,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { extractPdfText } = require('./pdf-extraction');
+const controlUpdateChannel = require('./control-update-channel');
 const { SecurityEventStore } = require('../security/security-event-store');
 const { PersistentQuotaStore, extractionRisk } = require('../security/abuse-guard');
 const { profileSafetyLimit, resolveAccessProfile } = require('../security/access-profile-policy');
@@ -764,6 +765,8 @@ class RemoteSessionGateway {
     this.systemSnapshotProvider = systemSnapshotProvider;
     this.processProvider = processProvider;
     this.loadAlertProvider = null;
+    // Archivio delle APK di Control firmate e taggate: il canale privato di aggiornamento le legge da qui.
+    this.controlReleaseDirectory = controlUpdateChannel.DEFAULT_DIRECTORY;
     this.powerExecutor = powerExecutor;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
@@ -2828,6 +2831,19 @@ class RemoteSessionGateway {
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         return this.json(response, 200, await this.telemetrySnapshot());
+      }
+      // Canale privato di aggiornamento di Control: stesso ingresso autenticato (Tailscale o tunnel), solo scope console.
+      if (request.method === 'GET' && url.pathname === '/api/console/control-update') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        return this.json(response, 200, controlUpdateChannel.controlUpdateStatus(url.searchParams.get('current'), this.controlReleaseDirectory));
+      }
+      if (request.method === 'GET' && url.pathname === '/api/console/control-update/package') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        let item = null;
+        try { item = controlUpdateChannel.readControlPackage(url.searchParams.get('version'), this.controlReleaseDirectory); }
+        catch { return this.json(response, 409, { error: 'Pacchetto Control non valido: aggiornamento sospeso.' }); }
+        if (!item) return this.json(response, 404, { error: 'Versione di Control non disponibile.' });
+        return this.json(response, 200, item);
       }
       if (request.method === 'GET' && url.pathname === '/api/system/processes') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

@@ -1,3 +1,19 @@
+## Control 1.35.0: private update channel over the server ingress — 12 December 2026
+
+- Owner request: send Control updates over the existing tunnel/Tailscale ingress, without ADB, alongside the public desktop updates.
+- Server (`src/remote/control-update-channel.js`):
+  - `GET /api/console/control-update?current=` returns availability, version, size and SHA-256 (console scope only, no path);
+  - `GET /api/console/control-update/package?version=` returns the latest archived APK (base64) only if its bytes match the `.sha256` written by `npm run android:tag`. Otherwise it answers 409.
+- Control:
+  - `ControlUpdater` shows an "AGGIORNAMENTO" card in Panoramica when a newer version exists, checking at most every 6 h;
+  - it downloads through `ConsoleSession` (same auth and no-redirect rules), verifies SHA-256 and installs with PackageInstaller (`setAppPackageName`, `USER_ACTION_NOT_REQUIRED` on Android 12+);
+  - the result arrives on the non-exported `ControlUpdateReceiver`, accepted only for the session Control started;
+  - the first time, Android asks to allow "install unknown apps" for Control and shows its confirmation. Later updates can be silent once Control is the installer of record;
+  - Android rejects any APK not signed with the same key.
+- Limit: the phone runs 1.33.6, which has no updater. It needs one last install of 1.35.0 (ADB, or opening the APK on the phone); from then on, updates come from Panoramica.
+- Checks: `npm test` 1435 passed, 0 failed, 2 skipped; Control compiles.
+- In progress: build 1.35.0, tag, coordinated server restart (enables the routes), emulator check.
+
 ## Control 1.34.0: quick commands, high-load alert, core ignition — 12 December 2026
 
 - Owner request: carry out the suggested improvements.

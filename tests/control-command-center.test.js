@@ -18,6 +18,19 @@ test('Panoramica offers four quick commands, each gated by phone unlock or the e
   assert.match(activity, /public void confirmThen\(Runnable action\) \{ authenticator\.authenticateThen\(action\); \}/);
 });
 
+test('Control updates itself from the private server channel, verified and without exported entry points', () => {
+  const manifest = fs.readFileSync(path.join(base, '../../../../AndroidManifest.xml'), 'utf8');
+  const updater = read('ControlUpdater.java');
+  const receiver = read('ControlUpdateReceiver.java');
+  assert.match(manifest, /android\.permission\.REQUEST_INSTALL_PACKAGES/);
+  assert.match(manifest, /android:name="\.ControlUpdateReceiver"\s+android:exported="false"/);
+  assert.match(updater, /"\/api\/console\/control-update\?current="/);
+  assert.match(updater, /expected\.equals\(sha256\(bytes\)\)/, 'fingerprint checked before install');
+  assert.match(updater, /new Intent\(activity, ControlUpdateReceiver\.class\)/, 'explicit internal status receiver');
+  assert.match(updater, /setAppPackageName\(activity\.getPackageName\(\)\)/, 'only Control itself can be installed');
+  assert.match(receiver, /sessionId != ControlUpdater\.pendingSession\(context\)/, 'only the session Control started');
+});
+
 test('high-load notifications stay opaque and open Sistema, which shows the heaviest process', () => {
   const notifications = read('ConsoleNotifications.java');
   const activity = read('NativeMainActivity.java');

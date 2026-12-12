@@ -59,6 +59,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private OfflineGate gate;
     private PowerConfirmations power;
     private DeviceAuthenticator authenticator;
+    private ControlUpdater updater;
     private OperationalAlerts alerts;
     private FrameBudgetMonitor frameBudgetMonitor;
     private OnBackPressedCallback backNavigation;
@@ -157,7 +158,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         shell = new ConsoleShell(this, ui, power.powerActions(), this);
         power.attach(shell);
         apps = new DesktopApps(ui, session, history, main, this);
-        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, this);
+        updater = new ControlUpdater(this, ui, session, main);
+        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, updater, this);
         captureSectionLink(getIntent());
         dashboard.restoreNavigation(saved != null);
         if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection);
