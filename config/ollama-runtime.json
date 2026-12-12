@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "version": "0.40.9",
+  "version": "0.40.22",
   "archives": {
     "base": {
-      "url": "https://github.com/ollama/ollama/releases/download/v0.40.9/ollama-windows-amd64.zip",
-      "bytes": 1586281618,
-      "sha256": "c35019c95679eae1cb28fda4732a7c97978b9fbcbd8adfb5cbcc8fe7c161ea0b"
+      "url": "https://github.com/ollama/ollama/releases/download/v0.40.22/ollama-windows-amd64.zip",
+      "bytes": 1770695005,
+      "sha256": "8c07d3b7cdc20d8d5a5e129b44f2001e1bd55a06623c448ddcfa91673103f0a8"
     },
     "rocm": {
-      "url": "https://github.com/ollama/ollama/releases/download/v0.40.9/ollama-windows-amd64-rocm.zip",
-      "bytes": 256578659,
-      "sha256": "6808f1e83459508cd4d711be7b6f75235c914c9fec4e7090270230c1c8d905b5"
+      "url": "https://github.com/ollama/ollama/releases/download/v0.40.22/ollama-windows-amd64-rocm.zip",
+      "bytes": 282148504,
+      "sha256": "6c605f1e61416c4e6dc105926459708962980bdead5a7d0fb09779f5bfce64dd"
     }
   }
 }

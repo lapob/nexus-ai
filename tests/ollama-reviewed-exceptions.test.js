@@ -85,10 +85,11 @@ test('file eccezioni: schema stretto, scadenza ≤ 30 giorni, mai Critical', (t)
   assert.throws(() => loadReviewedExceptions(broken), { code: 'OLLAMA_EXCEPTIONS_INVALID' });
 });
 
-test('il file di policy del repository è valido e copre solo GO-2026-6860', () => {
+test('il file di policy del repository è valido e non conserva eccezioni superate', () => {
   const entries = loadReviewedExceptions(REVIEWED_EXCEPTIONS_PATH);
-  assert.deepEqual(entries.map((entry) => entry.advisory), ['GO-2026-6860']);
-  assert.ok(entries[0].expiresMs - entries[0].reviewedMs <= 31 * 86_400_000);
+  // Ollama 0.40.22 usa x/net v0.63.0: l'eccezione per GO-2026-6860 è stata rimossa come chiede la policy.
+  assert.deepEqual(entries.map((entry) => entry.advisory), []);
+  for (const entry of entries) assert.ok(entry.expiresMs - entry.reviewedMs <= 31 * 86_400_000);
   assert.equal(packageLinked('x golang.org/x/net/html.Parse', 'golang.org/x/net/html'), true);
   assert.equal(packageLinked('x golang.org/x/net/http2.Framer', 'golang.org/x/net/html'), false);
 });

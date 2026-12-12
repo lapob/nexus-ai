@@ -33,9 +33,13 @@ security gate before and after publication. Cached archives may be supplied
 with `-BaseArchivePath` and `-RocmArchivePath`; use `-KeepBackup` for rollback.
 The development loopback exception is not accepted by provisioning.
 
-Ollama 0.40.9 passed the existing distribution gate on 23 October: official
-Authenticode signature and zero High/Critical Grype matches. One Unknown
-module-level OpenPGP match remains in the diagnostic evidence. This is not
+Ollama 0.40.22 passed the distribution gate on 12 December 2026: official
+Authenticode signature and zero High/Critical Grype matches. It replaced
+0.40.9, blocked once the reviewed exception for GO-2026-6860 (golang.org/x/net
+v0.61.0) expired; 0.40.22 ships x/net v0.63.0, so the exception was removed.
+A reviewed exception lasts at most 30 days: when one is close to expiry, check
+for a fixed official runtime and run `npm run prepare:ollama -- -ReplaceBlocked`
+before it lapses, otherwise the server stays not_ready. This is not
 proof that every native dependency or execution path is vulnerability-free.
 Malformed or incomplete scanner output is rejected. The owned runtime also
 sets `OLLAMA_NO_CLOUD=1`, independently of application-level preferences.
