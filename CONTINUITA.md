@@ -1,3 +1,9 @@
+# Release hardening + AI shell with core ignition — 12 December 2026
+
+- `scripts/verify-worker-runtime.mjs`: start-up waits up to 90 s by time and restarts the local Workers runtime once on timeout. Every assertion still runs once. Playwright `webServer` timeout is now 120 s. Reason: two of three release attempts earlier today stopped at start-up without any failed test.
+- Checked: `verify:runtime` PASS.
+- In progress: `release:prepare` then `release:promote`. They ship the `.AI` web shell f3c24a3 (core ignition wave and answer focus-in).
+
 # Dependency audit fixes — 12 December 2026 (source only, not deployed)
 
 - Trigger: the weekly dependency audit found 1 critical (`cross-spawn`) and 4 high (`wrangler`, `miniflare`, `ws`, `minimatch`). All of them are dev or build tooling.

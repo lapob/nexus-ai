@@ -36,6 +36,7 @@ export default defineConfig({
     command: "npm run start -- --hostname 127.0.0.1 --port 41793",
     url: "http://127.0.0.1:41793/",
     reuseExistingServer: false,
-    timeout: 60_000,
+    // Cold start of the production server on this workstation can exceed a minute; the tests keep their own budgets.
+    timeout: 120_000,
   },
 });
