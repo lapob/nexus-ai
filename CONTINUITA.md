@@ -7,7 +7,11 @@
   - first start runs a one-shot cleanup of the private `files/images/` folder. Copies saved to the Gallery are not touched.
 - Server: console-scope `/api/images/generate|capabilities|warm`, habit-based warm-up and `ImageGenerationService.prime()` removed. The guest and web image paths are unchanged. `image-habits.json` was deleted from the local state.
 - Checks: Control compiles; focused tests 136/136; `npm test` 1421 passed, 0 failed, 2 skipped; `check:publication` OK.
-- Next: APK build, emulator smoke test, phone install, coordinated server restart for the gateway change, commit and tag `control-1.33.6`.
+- Done:
+  - commit ae26b86; tag `control-1.33.6` pushed; APK archived as `release-android/archivio/NexusNXS-Control-1.33.6.apk` (SHA-256 154f5d4c7000…). It is 621 KB, down from 647 KB;
+  - emulator: install OK, versionCode 76, cold start 1.4 s, no crash. The offline gate shows because the emulator is not paired;
+  - coordinated server restart: ready in 45 s, maintenance flag removed.
+- Open: phone install. Wireless debugging was off (the port refused the connection and no mDNS service was found). Install with `adb install -r` once the owner turns it back on.
 
 ## agent-loop test independent of the date — 12 December 2026
 
