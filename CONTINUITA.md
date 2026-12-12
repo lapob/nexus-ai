@@ -12,7 +12,11 @@
   - Android rejects any APK not signed with the same key.
 - Limit: the phone runs 1.33.6, which has no updater. It needs one last install of 1.35.0 (ADB, or opening the APK on the phone); from then on, updates come from Panoramica.
 - Checks: `npm test` 1435 passed, 0 failed, 2 skipped; Control compiles.
-- In progress: build 1.35.0, tag, coordinated server restart (enables the routes), emulator check.
+- Done:
+  - commit bad7237; tag `control-1.35.0`; APK archived (SHA-256 791910e28dba…);
+  - coordinated server restart: ready in 45 s, flag removed. Without credentials the routes answer 401, both locally and on ai.nexusnxs.com;
+  - emulator: 1.35.0 installed, `REQUEST_INSTALL_PACKAGES` granted, start in 1.26 s, no crash.
+- Not verified on a device: download and install through the channel. That needs a paired phone; the emulator stays on the offline gate.
 
 ## Control 1.34.0: quick commands, high-load alert, core ignition — 12 December 2026
 
