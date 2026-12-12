@@ -221,6 +221,42 @@
   .core-layer[data-state='speaking'] .core-hud { --spin: 18s; --hud: oklch(88% .14 165); }
   .core-layer[data-state='error'] .core-hud { --hud: var(--attention); }
   .core-layer.ambient .core-hud { opacity: .5; }
+  /* Telemetria olografica (CoreTelemetry): richiami ai lati dell'anello, solo in home e su schermi larghi.
+     La linea si traccia dall'anello verso l'esterno, poi compaiono etichetta e valore; tutto sul compositor. */
+  .core-telemetry { grid-area: 1 / 1; width: min(80vmin, 760px); aspect-ratio: 1; position: relative; display: none; --hud: var(--cyan); }
+  @media (min-width: 1100px) and (min-height: 680px) { .core-layer.hero .core-telemetry { display: block; } }
+  .telemetry { position: absolute; display: flex; align-items: center; gap: 12px; --reach: clamp(40px, 4.4vw, 76px); --delay: calc(700ms + var(--i) * 110ms); }
+  .telemetry[data-slot='1'] { top: 31%; }
+  .telemetry[data-slot='2'] { top: 63%; }
+  /* Il livello del nucleo in home è scalato (--hero-scale, misurato in JS): i richiami si riportano a 1:1
+     partendo dal punto d'aggancio sull'anello, così testo e linee hanno sempre la dimensione reale. */
+  .telemetry { scale: calc(1 / var(--hero-scale, .82)); }
+  .telemetry[data-side='left'] { right: 97.5%; flex-direction: row-reverse; text-align: right; transform-origin: right center; }
+  .telemetry[data-side='right'] { left: 97.5%; transform-origin: left center; }
+  .telemetry-line { position: relative; width: var(--reach); height: 1px; flex: none;
+    background: linear-gradient(to right, color-mix(in oklch, var(--hud) 75%, transparent), color-mix(in oklch, var(--hud) 12%, transparent));
+    transform-origin: left center; animation: telemetry-draw var(--dur-swap) var(--ease-emphasized) var(--delay) both; }
+  .telemetry[data-side='left'] .telemetry-line { transform-origin: right center; background: linear-gradient(to left, color-mix(in oklch, var(--hud) 75%, transparent), color-mix(in oklch, var(--hud) 12%, transparent)); }
+  /* Ancoraggio sull'anello: un punto luminoso dove la linea tocca l'orbita. */
+  .telemetry-line::before { content: ''; position: absolute; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
+    background: var(--hud); box-shadow: 0 0 10px var(--hud); left: -2px; }
+  .telemetry[data-side='left'] .telemetry-line::before { left: auto; right: -2px; }
+  .telemetry-text { display: grid; gap: 3px; white-space: nowrap; animation: telemetry-text var(--dur-enter) var(--ease-emphasized) calc(var(--delay) + 220ms) both; }
+  .telemetry-label { font: 500 10.5px/1 'JetBrains Mono Variable', ui-monospace, monospace; letter-spacing: .18em; text-transform: uppercase;
+    color: color-mix(in oklch, var(--hud) 62%, var(--mist)); }
+  .telemetry-value { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 500; letter-spacing: -.01em; color: var(--ice);
+    font-variant-numeric: tabular-nums; text-shadow: 0 0 18px color-mix(in oklch, var(--hud) 38%, transparent); animation: telemetry-value var(--dur-enter) var(--ease-emphasized) both; }
+  .telemetry[data-side='left'] .telemetry-value { justify-content: flex-end; }
+  /* Stato: punto colorato che pulsa piano (pronto), resta fermo in avvio, si spegne offline. */
+  .telemetry[data-tone] .telemetry-value::before { content: ''; width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--mist); }
+  .telemetry[data-tone='ready'] .telemetry-value::before { background: var(--success); box-shadow: 0 0 10px var(--success); animation: telemetry-ping 2.4s var(--ease-standard) infinite; }
+  .telemetry[data-tone='preparing'] .telemetry-value::before { background: var(--attention); }
+  .telemetry[data-tone='offline'] .telemetry-value::before { background: var(--danger); }
+  @keyframes telemetry-draw { from { transform: scaleX(0); opacity: 0; } }
+  @keyframes telemetry-text { from { opacity: 0; translate: 0 6px; filter: blur(4px); } }
+  @keyframes telemetry-value { from { opacity: 0; translate: 0 4px; } }
+  @keyframes telemetry-ping { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .telemetry-line, .telemetry-text, .telemetry-value, .telemetry-value::before { animation: none !important; } }
   /* Home: l'entità si allinea al proprio spazio (.core-slot) misurato in JS, a ogni dimensione e scorrimento. */
   .core-layer.hero { transform: translate(var(--hero-x, 0px), var(--hero-y, -17vh)) scale(var(--hero-scale, .82)); }
   .core-slot { flex: none; width: clamp(150px, 34vh, 300px); aspect-ratio: 1; }

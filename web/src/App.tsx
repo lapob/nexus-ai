@@ -13,6 +13,7 @@ import { pairDevice, pairedToken } from './paired';
 import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
 import { Core, type CoreState } from './Core';
+import { CoreTelemetry } from './CoreTelemetry';
 import { Icon, type IconName } from './Icon';
 import { CATEGORIES, SLASH_COMMANDS, greeting, matchSlash, mixedSuggestions, needsInput, sample, type SlashCommand } from './prompts';
 import { useFocusMode } from './focus';
@@ -132,15 +133,19 @@ function useMedia(query: string) {
 
 function useServiceStatus() {
   const [status, setStatus] = useState<'ready' | 'preparing' | 'offline' | 'unknown'>('unknown');
+  // Latenza del controllo di stato (andata e ritorno): la mostra la telemetria del nucleo.
+  const [latency, setLatency] = useState<number | null>(null);
   useEffect(() => {
     let alive = true;
     let timer = 0;
     // Offline si riprova ogni 5 s per sbloccare l'invio appena il PC torna; online ogni 30 s.
     const check = async () => {
       window.clearTimeout(timer);
+      const started = performance.now();
       const next = navigator.onLine === false ? 'offline' : await platform.status().catch(() => 'offline' as const);
       if (!alive) return;
       setStatus(next);
+      setLatency(next === 'ready' ? performance.now() - started : null);
       timer = window.setTimeout(check, next === 'ready' ? 30_000 : 5_000);
     };
     const lost = () => { window.clearTimeout(timer); setStatus('offline'); timer = window.setTimeout(check, 5_000); };
@@ -151,7 +156,7 @@ function useServiceStatus() {
     document.addEventListener('visibilitychange', visible);
     return () => { alive = false; window.clearTimeout(timer); window.removeEventListener('online', check); window.removeEventListener('offline', lost); document.removeEventListener('visibilitychange', visible); };
   }, []);
-  return status;
+  return { status, latency };
 }
 
 export function App() {
@@ -168,7 +173,7 @@ export function App() {
     if (conversation) syncSite(conversation.id, siteVersions(conversation.messages), generating);
     else syncSite('', [], false);
   }, [conversation, generating]);
-  const status = useServiceStatus();
+  const { status, latency } = useServiceStatus();
   const offline = status === 'offline';
   const offlineRef = useRef(offline);
   offlineRef.current = offline;
@@ -754,7 +759,7 @@ export function App() {
             {typeof desktopBridge?.windowAction === 'function' && <Suspense fallback={<span className="window-controls" aria-hidden="true" data-placeholder="true" />}><WindowControls /></Suspense>}
           </header>
 
-          <div ref={coreLayerRef} className={`core-layer ${empty || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div></div>
+          <div ref={coreLayerRef} className={`core-layer ${empty || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{empty && !live && <CoreTelemetry status={status} latency={latency} mode={mode} />}</div>
           {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 
