@@ -101,9 +101,13 @@ test("keeps public product claims aligned with the current client architecture",
   assert.match(home, /Autorizzazioni esplicite, sessioni revocabili/);
   assert.doesNotMatch(`${home}\n${desktop}`, /modelli eseguiti sulla tua macchina|AI locale completo/i);
   assert.match(downloads, /4 GB di spazio libero consigliati/);
-  assert.match(privacy, /ultimi turni di contesto/);
-  assert.match(privacy, /massimo di 24 ore/);
-  assert.match(privacy, /non conserva il prompt completo/);
+  assert.match(privacy, /ultimi turni della conversazione/);
+  assert.match(privacy, /al massimo 24 ore/);
+  assert.match(privacy, /non conserva il testo completo della tua domanda/);
+  // Elementi obbligatori dell'informativa (art. 13 GDPR): titolare, basi giuridiche, conservazione, diritti, reclamo.
+  for (const required of [/titolare del trattamento/, /art\. 6, par\. 1, lett\. b/, /art\. 6, par\. 1, lett\. f/, /per 30 giorni/, /articoli 15–22 GDPR/, /Garante per la protezione dei dati personali/, /Cloudflare/]) {
+    assert.match(privacy, required);
+  }
   assert.match(security, /Distribuzione controllata/);
   assert.doesNotMatch(security, /Artefatti firmati,[^\n]+con ogni release pubblica/);
 });

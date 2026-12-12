@@ -1035,3 +1035,8 @@ The development dependency source-map-js is updated from1.2.1 to the patched1.2.
 Use Node 24 and `npm ci`, then `npm run cloud:check` for source checks. Production additionally requires `npm run verify:security`, the browser/performance checks and the existing prepare/promote pipeline. No Cloudflare credentials are needed for source work. Leave the agent's internet access disabled unless a task requires it; setup needs dependency access.
 
 Before resuming an interrupted operation, inspect Git and previous logs. Keep current production and rollback identifiers in the private workstation checkpoint. Update this public file with actual source checks and commits, excluding tokens, personal information and local data.
+
+## 2026-12-12 — Sito open source AGPL-3.0 e shell AI index-DycIMj_g (in corso)
+
+- LICENSE (AGPL-3.0 ufficiale) e NOTICE; package.json AGPL-3.0-only; footer con codice sorgente; privacy riscritta (titolare, basi giuridiche, conservazione 24 h / 30 giorni, Cloudflare, diritti, Garante) e termini con licenza e contenuti AI. Shell AI sincronizzata da .AI 115dbc3 (impostazioni a richiesta con link legali). npm test 57/57. In corso: verify:release, poi commit, release:prepare e release:promote.
+- verify:release superato (exit 0, inclusi e2e e dry-run Cloudflare); privacy controllata nel browser (3 voci di conservazione, footer con sorgente, console pulita). Prossimo: commit, release:prepare, release:promote, verifica live.

@@ -224,6 +224,37 @@ body {
   line-height: 1.65;
 }
 
+/* Elenchi delle pagine legali: stesso tono dei paragrafi, punto luminoso al posto del pallino nativo. */
+.legal-layout article ul {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.legal-layout article li {
+  position: relative;
+  padding-left: 20px;
+  font-size: var(--nxs-copy-size);
+  line-height: 1.65;
+  color: rgba(201, 238, 241, .62);
+}
+
+.legal-layout article li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: .72em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #52eef0;
+  box-shadow: 0 0 10px rgba(82, 238, 240, .55);
+}
+
+.legal-layout article li strong { color: rgba(226, 250, 252, .9); font-weight: 600; }
+
 .eyebrow,
 .section-label {
   font-size: 11px;

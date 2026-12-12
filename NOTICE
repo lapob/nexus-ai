@@ -1,0 +1,23 @@
+NexusNXS
+Copyright (C) 2026 The NexusNXS contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, version 3 (SPDX: AGPL-3.0-only). See LICENSE.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+Network use (AGPL section 13): if you run a modified version of NexusNXS as a
+service that users interact with over a network, you must offer those users the
+complete corresponding source of your modified version. The official web app
+links to its source from the "Codice sorgente" entry of its settings.
+
+Third-party components keep their own licenses: see THIRD_PARTY_NOTICES.md.
+AI model weights are not part of this repository and are governed by the
+licenses of their publishers, also listed in THIRD_PARTY_NOTICES.md.
+
+Trademarks: the AGPL grants rights to the code, not to the NexusNXS name and
+logo. Forks and modified deployments must use a different name and must not
+present themselves as the official NexusNXS service.
