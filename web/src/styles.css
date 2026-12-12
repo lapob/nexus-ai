@@ -225,7 +225,9 @@
   .core-layer.hero { transform: translate(var(--hero-x, 0px), var(--hero-y, -17vh)) scale(var(--hero-scale, .82)); }
   .core-slot { flex: none; width: clamp(150px, 34vh, 300px); aspect-ratio: 1; }
   .welcome h2, .welcome p { text-shadow: 0 2px 24px var(--ink); }
-  .core-layer.ambient { opacity: .22; transform: scale(1.25); }
+  /* In conversazione l'entità resta presenza di sfondo: tenue, così il testo al centro si legge pulito.
+     Solo opacità (niente maschere sul canvas animato: costerebbero un passaggio GPU a ogni fotogramma). */
+  .core-layer.ambient { opacity: .14; transform: scale(1.25); }
   @media (max-width: 599px) { .core-slot { width: clamp(140px, 28vh, 230px); } }
   /* Finestre basse (portatili, finestre affiancate): testo più compatto e meno suggerimenti. */
   @media (max-height: 760px) {

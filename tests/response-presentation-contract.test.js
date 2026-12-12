@@ -18,7 +18,8 @@ test('la UI unica (web e desktop) rende Markdown semantico anche durante lo stre
   assert.match(markdown, /start: ordered \? Number\.parseInt\(item\[2\], 10\) \|\| 1/);
   assert.match(markdown, /className="math-inline" role="math"/);
   assert.match(markdown, /className="math-block" role="math"/);
-  assert.match(markdown, /SUPERSCRIPTS/);
+  assert.match(markdown, /import \{ readableMath \} from '\.\/math-text';/);
+  assert.match(fs.readFileSync(path.join(root, 'web/src/math-text.ts'), 'utf8'), /SUPERSCRIPTS/);
   assert.match(markdown, /url\.protocol === 'https:'/);
   for (const selector of ['.callout', '.table-wrap', '.math-block']) assert.ok(styles.includes(selector), selector);
   assert.match(styles, /Cambria Math/);

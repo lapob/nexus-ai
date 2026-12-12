@@ -5,6 +5,8 @@
 import { createContext, memo, useContext, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { openPanel, worthPanel } from './panelStore';
+import { readableMath } from './math-text';
+export { readableMath };
 
 // #region 01 — Blocchi
 
@@ -137,21 +139,6 @@ function Cite({ numbers, raw }: { numbers: number[]; raw: string }) {
 
 function safeHref(value: string): string | null {
   try { const url = new URL(value); return url.protocol === 'https:' ? url.href : null; } catch { return null; }
-}
-
-const SUPERSCRIPTS: Record<string, string> = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', n: 'ⁿ' };
-/** Formula leggibile senza motore TeX: potenze semplici, operatori e radice resi in Unicode. */
-export function readableMath(source: string): string {
-  return source
-    .replace(/\\cdot/g, '·').replace(/\\times/g, '×').replace(/\\div/g, '÷').replace(/\\pm/g, '±')
-    .replace(/\\leq?/g, '≤').replace(/\\geq?/g, '≥').replace(/\\neq/g, '≠').replace(/\\approx/g, '≈')
-    .replace(/\\infty/g, '∞').replace(/\\pi/g, 'π').replace(/\\sum/g, '∑').replace(/\\int/g, '∫')
-    .replace(/\\sqrt\{([^}]+)\}/g, '√($1)').replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1)/($2)')
-    .replace(/\^\{([^}]+)\}|\^(\w)/g, (_, group: string | undefined, single: string | undefined) => {
-      const value = group ?? single ?? '';
-      return [...value].every((char) => SUPERSCRIPTS[char]) ? [...value].map((char) => SUPERSCRIPTS[char]).join('') : `^(${value})`;
-    })
-    .replace(/[{}]/g, '');
 }
 
 /** Inline: `codice`, **grassetto**, *corsivo*, $formula$, [testo](https://…) e URL nudi https. */
