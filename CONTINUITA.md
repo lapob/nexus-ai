@@ -9,7 +9,11 @@
 - Control (versionCode 79): the "Aggiornamenti di Control" channel opens Panoramica and re-checks immediately; the update card lists the notes.
 - Rollback not implemented: Android refuses downgrades for regular installers, and uninstalling would wipe pairing and keys. The safe way back is a new version with a higher number.
 - Checks before build: `npm test` 1438 passed, 0 failed, 2 skipped; publication check OK; Control compiles.
-- In progress: commit, `npm run android:console`, `npm run android:tag`, push, coordinated server restart, emulator start, phone install (ADB authorized today).
+- Done:
+  - commit c22d350; tag `control-1.36.0` pushed; APK archived (SHA-256 16230f78b307…) with 2 note lines;
+  - coordinated server restart: ready in 34 s, flag removed. Without credentials the channel answers 401;
+  - emulator: 1.36.0 installed, start in 1.54 s, no crash; emulator stopped.
+- Phone: still on 1.35.0. The server now offers 1.36.0, so this is the first real test of the channel and the alert. The owner decides between Panoramica and ADB.
 
 ## Control 1.35.0: private update channel over the server ingress — 12 December 2026
 
