@@ -1,3 +1,20 @@
+## Dependency audit fixes — 12 December 2026
+
+- Trigger: the weekly dependency audit found 1 critical (`cross-spawn`, runtime chain) and 8 high (build tooling).
+- Changes (tooling and lockfile only, no app source touched):
+  - `npm audit fix` (no `--force`): `cross-spawn` updated in the lockfile;
+  - `electron-builder` 26.15.3 → 26.18.0 (exact pin). `npm audit` suggested 23.0.6, which is a downgrade, so it was not used;
+  - overrides: `minimatch@>=7.0.0 <11.0.8` → 11.0.12; new `tar` → 8.1.7. This is a major version for `tar`, and every 7.x release is affected by the node-tar advisories.
+- Result: `audit:runtime` 0/0/0/0; `audit:tooling` 0 critical, 0 high, 10 moderate. All 10 are one chain: `glob` 7 inside `@electron/asar` 3.4.1, pinned by `app-builder-lib`. No upstream fix is available without a major version of glob, so it was left open.
+- Checked:
+  - typecheck and `build:renderer` OK;
+  - `electron-builder --dir --win` packaged into a scratch output (fuses applied, signing skipped) to exercise tar 8 and the new builder, then deleted. `release/` was not touched;
+  - `check-publication-safety` OK (1072 files);
+  - `security:regression` 180/180;
+  - `npm test` 1401 passed, 1 failed, 2 skipped.
+- The failure: `tests/agent-loop.test.js:69` expects the prompt date to be 2026-11-06, but `AgentLoop` reads the real clock. It depends on the date and is not related to this change; still open.
+- Not done: signed installer build and `verify:installer`. They are needed only for the next Windows release.
+
 ## Control 1.32.2 + server: checks on the phone — 28 November 2026
 
 - Control 1.33.1 (versionCode 71):
