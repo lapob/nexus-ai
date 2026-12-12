@@ -2,7 +2,10 @@
 
 - `scripts/verify-worker-runtime.mjs`: start-up waits up to 90 s by time and restarts the local Workers runtime once on timeout. Every assertion still runs once. Playwright `webServer` timeout is now 120 s. Reason: two of three release attempts earlier today stopped at start-up without any failed test.
 - Checked: `verify:runtime` PASS.
-- In progress: `release:prepare` then `release:promote`. They ship the `.AI` web shell f3c24a3 (core ignition wave and answer focus-in).
+- Release 1 (be68bd6): prepare 0, promote 0, e2e 118 passed and 2 skipped on 3 engines, production 64a7285f. It still served the old AI shell, because `sync-ai-shell` is a manual step.
+- Release 2 (AI shell f3c24a3 synced, entry `index-DEUasI-l.js`, 35 assets): prepare 0, promote 0, e2e 118 passed and 2 skipped, production fee46cc3. ai.nexusnxs.com serves `index-DEUasI-l.js`.
+- Not verified: the ignition effect itself, which only shows during a real streamed answer.
+- Next: run `node scripts/sync-ai-shell.mjs` before every release that must carry AI web changes.
 
 # Dependency audit fixes — 12 December 2026 (source only, not deployed)
 
