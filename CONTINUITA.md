@@ -4157,3 +4157,12 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
 ## Resume
 
 Read AGENTS.md, this file, docs/STABILIZATION-STATUS.md and docs/ROADMAP.md; on the workstation read the parent operational checkpoint and RIPRESA.md. Inspect Git, process state, release hashes and logs before repeating an interrupted operation. Keep local inference as default and cloud disabled. Do not restart or shut down the PC without current explicit authorization.
+
+## 2026-12-12 — Open source AGPL-3.0, avvisi legali e Control 1.33.4 (in corso)
+
+- Licenza scelta dal proprietario: AGPL-3.0-only (testo ufficiale gnu.org, SHA-256 0d96a4ff…). LICENSE e NOTICE in .AI e .SITE, CODE_OF_CONDUCT, CONTRIBUTING con DCO, THIRD_PARTY_NOTICES.md generato da scripts/generate-third-party-notices.mjs (80 pacchetti npm, 0 licenze fuori lista) e controllato da check:publication.
+- Web/desktop: impostazioni con link a codice sorgente, licenza, terze parti, privacy, termini (AGPL §13). Desktop: i link HTTPS con target _blank ora si aprono nel browser di sistema (prima venivano bloccati in silenzio).
+- Sito: privacy riscritta (titolare, basi giuridiche, conservazione 24 h / 30 giorni, Cloudflare, diritti, Garante), termini con licenza e contenuti AI, footer con codice sorgente.
+- Control 1.33.4 (versionCode 74): gruppo Sistema › Open source. Operazione in corso: build APK, prova su emulatore (ADB del telefono non disponibile), poi commit e pubblicazione.
+
+- Verifiche 12/12: npm test 1409 (1407 pass, 0 fail, 2 saltati); typecheck, check:sections e check:publication OK; Control 1.33.4 installato su emulatore (versionCode 74 verificato), matrice visiva Offline PASS su 5 profili senza crash. Sistema › Open source non visibile sull'emulatore perché non è associato al PC: coperto da test statico. Web: impostazioni spostate in un modulo a richiesta (Settings, 3,7 kB), modulo d'ingresso da 360,2 a 357,0 kB; link legali verificati nel browser anche a 375 px. Corretti lo script della matrice (etichetta «NEXUS · OFFLINE») e il banco di prova della finestra. Prossimo passo: commit, tag control-1.33.4, sincronizzazione shell e rilascio del sito.

@@ -71,3 +71,17 @@ test('le note Novità di Control sono brevi e locali', () => {
   for (const note of notes) assert.ok(note.length <= 90, `nota troppo lunga: ${note}`);
   assert.doesNotMatch(source, /https?:|session\.|request/, 'nessun dato dal server o dalla rete');
 });
+
+test('Control mostra licenza AGPL, componenti inclusi e link HTTPS a codice e licenze', () => {
+  const system = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'SystemSection.java'), 'utf8');
+  assert.match(system, /group\(system, "OPEN SOURCE"\)/);
+  assert.match(system, /SOURCE_URL = "https:\/\/github\.com\/lapob\/nexus-ai"/);
+  assert.match(system, /NOTICES_URL = SOURCE_URL \+ "\/blob\/main\/THIRD_PARTY_NOTICES\.md"/);
+  assert.match(system, /AGPL-3\.0/);
+  // Senza browser l'app mostra un avviso invece di chiudersi.
+  assert.match(system, /catch \(android\.content\.ActivityNotFoundException missing\)/);
+  // I testi delle licenze dei componenti inclusi viaggiano nell'APK.
+  for (const asset of ['licenses/Inter-OFL.txt', 'material-symbols-license.txt']) {
+    assert.ok(fs.existsSync(path.join(androidMain, 'assets', asset)), asset);
+  }
+});

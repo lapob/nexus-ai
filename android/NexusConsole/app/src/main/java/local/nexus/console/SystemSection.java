@@ -126,6 +126,35 @@ final class SystemSection {
 
         LinearLayout security = group(system, "SICUREZZA");
         appendSecurityOverview(security, lastSecuritySummary);
+
+        LinearLayout openSource = group(system, "OPEN SOURCE");
+        openSource.setTag("open-source");
+        openSource.addView(ui.infoRow("Licenza", PROJECT_LICENSE));
+        openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));
+        openSource.addView(openLink("Codice sorgente", "browser", SOURCE_URL));
+        openSource.addView(openLink("Licenze di terze parti", "note", NOTICES_URL));
+    }
+
+    static final String SOURCE_URL = "https://github.com/lapob/nexus-ai";
+    static final String NOTICES_URL = SOURCE_URL + "/blob/main/THIRD_PARTY_NOTICES.md";
+    static final String PROJECT_LICENSE = "AGPL-3.0 · software libero";
+    static final String THIRD_PARTY_SUMMARY = "Inter (OFL-1.1) · Material Symbols e AndroidX (Apache-2.0)";
+
+    /** Pulsante che apre un indirizzo HTTPS nel browser; senza browser resta un avviso, mai un crash. */
+    private android.widget.Button openLink(String label, String glyph, String url) {
+        android.widget.Button button = ui.action(label, glyph, android.graphics.Color.rgb(150, 220, 218), false, false);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = ui.dp(8);
+        button.setLayoutParams(params);
+        button.setOnClickListener(view -> {
+            try {
+                view.getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                        .addCategory(android.content.Intent.CATEGORY_BROWSABLE));
+            } catch (android.content.ActivityNotFoundException missing) {
+                android.widget.Toast.makeText(view.getContext(), "Nessun browser disponibile: " + url, android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+        return button;
     }
 
     /** Titoletto e scheda di un gruppo tecnico; restituisce la scheda da riempire. */

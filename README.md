@@ -171,7 +171,6 @@ the operational scripts described in [`docs/SERVER_OPERATIONS.md`](docs/SERVER_O
 
 - `src/` — desktop, AI runtime, voice, remote gateway, storage, and security
 - `android/` — private Android PC Control client
-- `knowledge-public/` — distributable public knowledge seed
 - `knowledge-packs/` — curated public knowledge manifests
 - `scripts/` — build, verification, provisioning, and operations
 - `tests/` — security, runtime, remote, storage, UI contract, and voice tests
@@ -196,6 +195,18 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a change. Security
 issues must follow [`SECURITY.md`](SECURITY.md) and must never be disclosed in a
 public issue.
 
-No open-source license has been granted yet. Public visibility does not grant
-permission to copy, redistribute, or commercially use the code. See
-[`LICENSE`](LICENSE) and the [`public release runbook`](docs/PUBLIC_RELEASE.md).
+Participation follows the [`code of conduct`](CODE_OF_CONDUCT.md).
+
+## License
+
+NexusNXS is free and open-source software under the
+[GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You may use,
+study, modify and redistribute it. If you run a modified version as a network
+service, you must offer its users the corresponding source code. See
+[`NOTICE`](NOTICE) for the copyright notice and the rules on the NexusNXS name.
+
+Third-party libraries, fonts, icons, bundled runtimes and AI models keep their
+own licenses, listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Model weights are never stored in this repository: whoever downloads them
+accepts the publisher's license. SDXL Turbo, kept only as a configuration
+rollback, is licensed for non-commercial use.

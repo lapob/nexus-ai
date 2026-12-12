@@ -113,7 +113,8 @@ test('lo smoke della finestra attende il cleanup invece di forzare uscita e dist
       ? { app: application, BrowserWindow: FakeWindow, screen: { getAllDisplays: () => [] } }
       : name === './window-state'
         ? { loadWindowState: () => ({}), saveWindowState() {} }
-        : require(name) };
+        // I percorsi relativi si risolvono dalla cartella del modulo, come farebbe Node.
+        : require(name.startsWith('.') ? path.resolve(path.dirname(filename), name) : name) };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), fixture, { filename });
   fixture.module.exports.createMainWindow({ rendererUrl: 'nexus://app/index.html', smokeTest: true });
   await finishSmoke();

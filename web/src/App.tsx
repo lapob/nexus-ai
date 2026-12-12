@@ -5,7 +5,7 @@
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
 import { MESSAGE, SHEET, SPRING, VEIL, loadMotionFeatures } from './motion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { Capabilities, ImageOperation, PlanStep, Preferences } from './api';
+import type { Capabilities, ImageOperation, PlanStep } from './api';
 import type { SearchDoc, SearchHit } from './search';
 import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
 import { desktopBridge, platform } from './platform';
@@ -32,7 +32,7 @@ import { imageBlob, parseImageEdit, parseImageRequest, saveImage, type ImageEdit
 const loadGeneratedImage = loadChunk(() => import('./GeneratedImage').then((module) => ({ default: module.GeneratedImage })));
 const GeneratedImage = lazy(loadGeneratedImage);
 import { shownImageId } from './store';
-import { activeConversation, appendMessage, assignProject, createProject, clearAll, deleteConversation, forkConversation, getState, groupConversations, newConversation, openProject, projectContext, projectFor, renameConversation, setState, togglePin, uid, updateConversation, useStore, type Conversation, type Message } from './store';
+import { activeConversation, appendMessage, assignProject, createProject, deleteConversation, forkConversation, getState, groupConversations, newConversation, openProject, projectContext, projectFor, renameConversation, setState, togglePin, uid, updateConversation, useStore, type Conversation, type Message } from './store';
 // Fuori dal modulo d'ingresso ma precaricati appena il browser è libero: Markdown (risposte), progetti e sottotitoli vocali.
 // Voce e microfono: modulo a parte, precaricato a browser libero; il primo uso lo attende se serve.
 const loadVoiceModule = loadChunk(() => import('./voice'));
@@ -47,7 +47,7 @@ const ProjectNav = lazy(() => loadProjects().then((module) => ({ default: module
 const ProjectSheet = lazy(() => loadProjects().then((module) => ({ default: module.ProjectSheet })));
 const VoiceCaption = lazy(loadChunk(() => import('./VoiceCaption').then((module) => ({ default: module.VoiceCaption }))));
 if (typeof window !== 'undefined') {
-  const warm = () => { void loadMarkdown().catch(() => null); void loadProjects().catch(() => null); void loadVoice().catch(() => null); };
+  const warm = () => { void loadMarkdown().catch(() => null); void loadProjects().catch(() => null); void loadVoice().catch(() => null); void loadSettings().catch(() => null); };
   if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 2_500 }); else setTimeout(warm, 1_200);
 }
 // Fuori dal primo caricamento: il pannello documenti si apre su richiesta, la scheda di aggiornamento esiste solo sul desktop.
@@ -57,8 +57,9 @@ import { closePanel, openPanel, siteVersions, syncSite, usePanel } from './panel
 
 // Centro di controllo solo desktop (protocollo nexus://, script-src 'self'): caricato alla prima apertura, fuori dal bundle iniziale.
 const ControlCenter = lazy(loadChunk(() => import('./ControlCenter').then((module) => ({ default: module.ControlCenter }))));
-// Il selettore serve solo nelle preferenze: resta fuori dal bundle di avvio.
-const Select = lazy(loadChunk(() => import('./Select').then((module) => ({ default: module.Select }))));
+// Impostazioni (con selettore e informazioni legali): caricate alla prima apertura, fuori dal bundle di avvio.
+const loadSettings = loadChunk(() => import('./Settings'));
+const Settings = lazy(() => loadSettings().then((module) => ({ default: module.Settings })));
 // Conferme: il dialogo si carica alla prima richiesta (montato alla radice: overlay fisso sopra ogni foglio).
 const ConfirmDialog = lazy(loadChunk(() => import('./ConfirmDialog').then((module) => ({ default: module.ConfirmDialog }))));
 function Confirmations() {
@@ -988,7 +989,7 @@ export function App() {
           ]} />}
           {projectSheet && <Suspense fallback={null}><ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} /></Suspense>}
           {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
-          {settingsOpen && <Settings preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} />}
+          {settingsOpen && <Suspense key="settings" fallback={null}><Settings preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
           {controlOpen && desktopBridge && <Suspense key="control" fallback={null}><ControlCenter initialTab={controlOpen === 'memory' ? 'memory' : undefined} onClose={() => setControlOpen(false)} notify={notify} /></Suspense>}
           {!paired && <PairingScreen onPaired={() => { setPaired(true); notify('Dispositivo collegato.'); }} />}
         </AnimatePresence>
@@ -1383,53 +1384,6 @@ function Marked({ text, query }: { text: string; query: string }) {
   return <>{parts.map((part, index) => (part.match ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>))}</>;
 }
 
-/** Scelta del microfono per dettatura e voce live; resta solo su questo dispositivo. */
-function MicrophonePicker() {
-  const [devices, setDevices] = useState<Array<{ id: string; label: string }>>([]);
-  const [selected, setSelected] = useState(() => voiceApi?.preferredMicrophone() ?? '');
-  useEffect(() => { void loadVoice().then((voice) => { setSelected(voice.preferredMicrophone()); return voice.listMicrophones(); }).then(setDevices).catch(() => null); }, []);
-  if (devices.length < 2) return null;
-  return (
-    <>
-      <label htmlFor="microphone">Microfono</label>
-      <Suspense fallback={<div className="field select-trigger" aria-hidden="true" />}><Select id="microphone" className="field" value={selected} onChange={(value) => { voiceApi?.setPreferredMicrophone(value); setSelected(value); }}
-        options={[{ value: '', label: 'Predefinito di sistema' }, ...devices.map((device) => ({ value: device.id, label: device.label }))]} /></Suspense>
-    </>
-  );
-}
-
-function Settings({ preferences, onClose, onCleared }: { preferences: Preferences; onClose: () => void; onCleared: () => void }) {
-  const set = (patch: Partial<Preferences>) => setState((state) => ({ ...state, preferences: { ...state.preferences, ...patch } }));
-  const option = <K extends keyof Preferences>(key: K, values: Array<[Preferences[K], string]>) => (
-    <div className="segmented" role="radiogroup">
-      {values.map(([value, label]) => (
-        <button key={String(value)} type="button" role="radio" aria-checked={preferences[key] === value} data-active={preferences[key] === value}
-          onClick={() => set({ [key]: value } as Partial<Preferences>)}>{label}</button>
-      ))}
-    </div>
-  );
-  return (
-    <m.div className="overlay" role="presentation" onMouseDown={onClose} {...VEIL}>
-      <m.section className="sheet glass" role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()}
-        {...SHEET}>
-        <header><h2 id="settings-title">Impostazioni e preferenze</h2><button type="button" className="icon-button" aria-label="Chiudi" onClick={onClose}><Icon name="close" /></button></header>
-        <label>Lunghezza delle risposte</label>
-        {option('responseStyle', [['concise', 'Concise'], ['natural', 'Naturali'], ['detailed', 'Dettagliate']])}
-        <label>Tono</label>
-        {option('tone', [['neutral', 'Equilibrato'], ['warm', 'Caloroso'], ['direct', 'Diretto']])}
-        <label>Lingua</label>
-        {option('responseLanguage', [['auto', 'Auto'], ['it', 'IT'], ['en', 'EN'], ['es', 'ES'], ['fr', 'FR'], ['de', 'DE']])}
-        <MicrophonePicker />
-        <p className="muted">Le preferenze accompagnano le richieste; nome e dati personali non vengono inviati.</p>
-        <button type="button" className="danger" onClick={async () => {
-          if (!await confirmDialog({ title: 'Cancellare tutte le conversazioni?', message: 'Le conversazioni salvate su questo dispositivo verranno eliminate. L’operazione non si può annullare.', confirmLabel: 'Cancella tutto', tone: 'danger' })) return;
-          for (const conversation of getState().conversations) platform.removeConversation(conversation.id);
-          clearAll(); await platform.forgetRemote(); onClose(); onCleared();
-        }}><Icon name="trash" />Cancella dati locali</button>
-      </m.section>
-    </m.div>
-  );
-}
 
 type ServiceStatus = 'ready' | 'preparing' | 'offline' | 'unknown';
 const STATUS_LABEL: Record<ServiceStatus, string> = { ready: 'Online', preparing: 'In preparazione', offline: 'Offline', unknown: 'Connessione…' };

@@ -4,9 +4,10 @@
  */
 // #region 01 — Dipendenze e stato finestra
 
-const { app, BrowserWindow, screen } = require('electron');
+const { app, BrowserWindow, screen, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const { parseExternalUrl } = require('../../application/ipc-contracts');
 const { loadWindowState, saveWindowState } = require('./window-state');
 
 // #endregion
@@ -54,7 +55,14 @@ function createMainWindow({ rendererUrl, smokeTest, startHidden = false, screens
   if (!smokeTest && state.isFullScreen) win.setFullScreen(true);
   else if (!smokeTest && state.isMaximized) win.maximize();
   win.setMenu(null);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Nessuna nuova finestra Electron: i link HTTPS (fonti, licenza, privacy) si aprono nel browser
+  // di sistema con la stessa validazione del canale IPC; tutto il resto viene ignorato.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    let target = '';
+    try { target = parseExternalUrl(url); } catch { /* collegamento non HTTPS o non valido: ignorato */ }
+    if (target) shell.openExternal(target).catch((error) => logger?.warn?.('Apertura collegamento esterno non riuscita.', { error: error?.message }));
+    return { action: 'deny' };
+  });
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   win.webContents.on('will-redirect', (event) => event.preventDefault());

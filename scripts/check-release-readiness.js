@@ -18,7 +18,7 @@ if (production && releaseChannel === 'preview') failures.push('il gate firmato n
 
 // #region 01 — Repository e metadati
 
-for (const relative of ['README.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md', 'docs/INCIDENT_RESPONSE.md', '.github/workflows/ci.yml', '.github/workflows/security.yml']) {
+for (const relative of ['README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'CODE_OF_CONDUCT.md', 'SECURITY.md', 'CONTRIBUTING.md', 'docs/INCIDENT_RESPONSE.md', '.github/workflows/ci.yml', '.github/workflows/security.yml']) {
   if (!fs.existsSync(path.join(root, relative))) failures.push(`${relative} mancante`);
 }
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));

@@ -147,7 +147,7 @@ try {
         Invoke-CheckedAdb -s $device pull $remotePng (Join-Path $OutputDirectory "$($profile.Name).png") | Out-Null
       }
       Write-Output "Control $($profile.Name): attesa readiness aggiuntiva $($readyWait.ElapsedMilliseconds) ms."
-      $offline = $null -ne $capturedXml.SelectSingleNode("//node[@package='$package' and @text='OFFLINE']")
+      $offline = $null -ne $capturedXml.SelectSingleNode("//node[@package='$package' and contains(@text,'OFFLINE')]")
       $dashboard = $null -ne $capturedXml.SelectSingleNode("//node[@package='$package' and @text='Riavvia']")
       if (($ControlState -eq 'Online' -and -not $dashboard) -or ($ControlState -eq 'Offline' -and -not $offline)) {
         throw "Control $($profile.Name): atteso stato $ControlState. La schermata di connessione non dimostra il layout della dashboard."

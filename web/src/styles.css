@@ -526,6 +526,14 @@
   .sheet header { display: flex; justify-content: space-between; align-items: center; }
   .sheet h2 { margin: 0; font-size: 1.1rem; }
   .sheet label { font-size: .82rem; color: var(--mist); margin-top: 6px; }
+  /* Legale e open source: piccoli chip con area attiva contenuta, mai sottolineature native. */
+  .legal-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 12px; border-top: 1px solid color-mix(in oklch, var(--hairline) 28%, transparent); }
+  .legal-links a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 11px; border-radius: 999px; font-size: .8rem; color: var(--mist); text-decoration: none; background: color-mix(in oklch, var(--ink) 40%, transparent); border: 1px solid color-mix(in oklch, var(--hairline) 26%, transparent); transition: color .18s, background-color .18s, border-color .18s, transform .18s cubic-bezier(.2, 0, 0, 1); }
+  .legal-links a:hover { color: var(--ice); background: color-mix(in oklch, var(--ink) 62%, transparent); border-color: color-mix(in oklch, var(--hairline) 46%, transparent); transform: translateY(-1px); }
+  .legal-links a:focus-visible { outline: 2px solid var(--accent, var(--ice)); outline-offset: -2px; }
+  .legal-links a:active { transform: scale(.97); }
+  .legal-note { font-size: .76rem; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .legal-links a { transition: none; } .legal-links a:hover, .legal-links a:active { transform: none; } }
   .sheet > .field { width: 100%; min-height: 42px; padding: 9px 12px; border-radius: 12px; color: var(--ice); background: color-mix(in oklch, var(--ink) 55%, transparent); border: 1px solid color-mix(in oklch, var(--hairline) 40%, transparent); font: inherit; }
   /* Conferme integrate (ConfirmDialog.tsx): sopra a ogni foglio, superficie piena, tono per colore. */
   .confirm-overlay { z-index: 70; place-items: center; padding: 16px; backdrop-filter: blur(6px); }
