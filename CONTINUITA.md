@@ -10,7 +10,7 @@
   - the result arrives on the non-exported `ControlUpdateReceiver`, accepted only for the session Control started;
   - the first time, Android asks to allow "install unknown apps" for Control and shows its confirmation. Later updates can be silent once Control is the installer of record;
   - Android rejects any APK not signed with the same key.
-- Limit: the phone runs 1.33.6, which has no updater. It needs one last install of 1.35.0 (ADB, or opening the APK on the phone); from then on, updates come from Panoramica.
+- Phone: 1.35.0 installed via ADB on owner request (archived APK, SHA-256 matches; versionCode 78, `REQUEST_INSTALL_PACKAGES` declared). From now on, updates come from Panoramica.
 - Checks: `npm test` 1435 passed, 0 failed, 2 skipped; Control compiles.
 - Done:
   - commit bad7237; tag `control-1.35.0`; APK archived (SHA-256 791910e28dba…);
