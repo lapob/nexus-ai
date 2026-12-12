@@ -7,8 +7,9 @@
  */
 import type { Transition } from 'framer-motion';
 import { loadChunk } from './chunks';
+import { DURATION, EMPHASIZED } from './design-tokens';
 
-const EMPHASIZED = [0.2, 0, 0, 1] as const;
+// Curve e durate vengono dagli stessi token di NexusNXS Control (config/nexus-design-tokens.json).
 const ACCELERATE = [0.4, 0, 1, 1] as const;
 
 /** Molla condivisa: assestamento rapido, nessun rimbalzo visibile. */
@@ -21,15 +22,15 @@ export const loadMotionFeatures = loadChunk(() => import('./motion-features').th
 export const SHEET = {
   initial: { opacity: 0, y: 22, scale: 0.97 },
   animate: { opacity: 1, y: 0, scale: 1 },
-  exit: { opacity: 0, y: 14, scale: 0.985, transition: { duration: 0.16, ease: ACCELERATE } },
+  exit: { opacity: 0, y: 14, scale: 0.985, transition: { duration: DURATION.quick, ease: ACCELERATE } },
   transition: SPRING
 };
 
 /** Velo dei fogli: dissolvenza morbida, più lunga in entrata che in uscita. */
 export const VEIL = {
   initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.24, ease: EMPHASIZED } },
-  exit: { opacity: 0, transition: { duration: 0.18, ease: ACCELERATE } }
+  animate: { opacity: 1, transition: { duration: DURATION.enter, ease: EMPHASIZED } },
+  exit: { opacity: 0, transition: { duration: DURATION.exit, ease: ACCELERATE } }
 };
 
 /**
@@ -54,6 +55,6 @@ export const MESSAGE = {
 export const SIDE_PANEL = {
   initial: { opacity: 0, x: 36 },
   animate: { opacity: 1, x: 0 },
-  exit: { opacity: 0, x: 28, transition: { duration: 0.18, ease: ACCELERATE } },
+  exit: { opacity: 0, x: 28, transition: { duration: DURATION.exit, ease: ACCELERATE } },
   transition: SPRING
 };

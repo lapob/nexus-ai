@@ -1,0 +1,28 @@
+/* Generated from config/nexus-design-tokens.json. Do not edit: npm run interaction:generate. */
+@layer tokens {
+  :root {
+    --ink: #020405;
+    --surface: #121718;
+    --raised: #242b2c;
+    --ice: #f7fbfb;
+    --mist: #abbabb;
+    --cyan: #4be7e9;
+    --hairline: #5b696a;
+    --success: #58e8bd;
+    --attention: #d69a58;
+    --danger: #ff9a91;
+    --danger-text: #f4c1b2;
+    --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
+    --dur-quick: 170ms;
+    --dur-exit: 180ms;
+    --dur-enter: 260ms;
+    --dur-swap: 320ms;
+    --dur-cursor: 520ms;
+    --dur-thinking: 760ms;
+    --dur-skeleton: 820ms;
+    --dur-voice: 1050ms;
+    --travel: 16px;
+    --scale-in: 0.987;
+  }
+}

@@ -9,7 +9,9 @@
     "cyan": "#4BE7E9",
     "hairline": "#5B696A",
     "success": "#58E8BD",
-    "attention": "#D69A58"
+    "attention": "#D69A58",
+    "danger": "#FF9A91",
+    "dangerText": "#F4C1B2"
   },
   "typography": {
     "interface": "Inter Variable",

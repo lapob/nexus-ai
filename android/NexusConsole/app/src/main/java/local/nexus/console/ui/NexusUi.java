@@ -36,8 +36,8 @@ public final class NexusUi {
     public static final int TEXT = NexusColors.ICE;
     public static final int MUTED = NexusColors.MIST;
     public static final int ACCENT = NexusColors.CYAN;
-    public static final int DANGER = Color.rgb(255, 154, 145);
-    public static final int DANGER_TEXT = Color.rgb(244, 193, 178);
+    public static final int DANGER = NexusColors.DANGER;
+    public static final int DANGER_TEXT = NexusColors.DANGER_TEXT;
     public static final int RIPPLE = Color.argb(42, 109, 224, 221);
 
     private final Context context;

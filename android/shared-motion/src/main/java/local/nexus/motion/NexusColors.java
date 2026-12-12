@@ -11,5 +11,7 @@ public final class NexusColors {
     public static final int HAIRLINE = 0xFF5B696A;
     public static final int SUCCESS = 0xFF58E8BD;
     public static final int ATTENTION = 0xFFD69A58;
+    public static final int DANGER = 0xFFFF9A91;
+    public static final int DANGER_TEXT = 0xFFF4C1B2;
     private NexusColors() {}
 }
