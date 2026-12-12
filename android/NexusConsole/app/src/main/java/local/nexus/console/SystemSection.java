@@ -112,6 +112,7 @@ final class SystemSection {
             health.addView(ui.infoRow("VRAM", runtimeVram(runtime)));
             health.addView(ui.infoRow("Modelli in memoria", runtimeModels(runtime)));
             if (runtime.optJSONObject("storage") != null) health.addView(ui.infoRow("Archivio modelli", modelStorage(runtime)));
+            if (runtime.optJSONObject("securityExceptions") != null) health.addView(ui.infoRow("Eccezioni sicurezza", securityExceptions(runtime)));
             styleRuntimeWarning(health, runtime);
         }
 
@@ -196,6 +197,7 @@ final class SystemSection {
             dashboard.setTaggedText("value:VRAM", runtimeVram(runtime));
             dashboard.setTaggedText("value:Modelli in memoria", runtimeModels(runtime));
             if (runtime.optJSONObject("storage") != null) dashboard.setTaggedText("value:Archivio modelli", modelStorage(runtime));
+            if (runtime.optJSONObject("securityExceptions") != null) dashboard.setTaggedText("value:Eccezioni sicurezza", securityExceptions(runtime));
             android.view.View card = dashboard.findTagged("runtime-health");
             if (card instanceof LinearLayout) styleRuntimeWarning((LinearLayout) card, runtime);
         }
@@ -230,7 +232,31 @@ final class SystemSection {
         JSONObject storage = runtime.optJSONObject("storage");
         // Copia portatile indietro: staccando il disco veloce mancherebbero dei modelli.
         boolean mirrorBehind = storage != null && "fast".equals(storage.optString("chat")) && !storage.optBoolean("portableInSync", true);
-        return mirrorBehind || (day != null && (day.optInt("blocked") > 0 || day.optInt("recoveryFailed") > 0));
+        return mirrorBehind || securityExceptionWarning(runtime) || (day != null && (day.optInt("blocked") > 0 || day.optInt("recoveryFailed") > 0));
+    }
+
+    /** Eccezione di sicurezza del runtime in scadenza, scaduta o policy illeggibile: il gate sta per fermare la chat. */
+    static boolean securityExceptionWarning(JSONObject runtime) {
+        JSONObject exceptions = runtime.optJSONObject("securityExceptions");
+        if (exceptions == null) return false;
+        String state = exceptions.optString("state");
+        return "expiring".equals(state) || "expired".equals(state) || "invalid".equals(state);
+    }
+
+    /** Stato delle eccezioni revisionate del runtime: conteggi e giorni, mai advisory o binari. */
+    static String securityExceptions(JSONObject runtime) {
+        JSONObject exceptions = runtime.optJSONObject("securityExceptions");
+        if (exceptions == null) return "Non disponibile";
+        String state = exceptions.optString("state");
+        int days = exceptions.isNull("daysLeft") ? -1 : Math.max(0, exceptions.optInt("daysLeft"));
+        String when = days == 0 ? "oggi" : days == 1 ? "domani" : "tra " + days + " giorni";
+        switch (state) {
+            case "none": return "Nessuna · runtime senza deroghe";
+            case "ok": return "Scade " + when;
+            case "expiring": return "Attenzione: scade " + when + " · aggiorna Ollama (npm run prepare:ollama)";
+            case "expired": return "Attenzione: scaduta · il gate blocca il runtime finché non aggiorni Ollama";
+            default: return "Attenzione: policy illeggibile · il gate rifiuta il runtime";
+        }
     }
 
     /** Da quale disco girano chat e immagini e se la riserva portatile è completa; mai percorsi. */
@@ -279,6 +305,8 @@ final class SystemSection {
     private void styleRuntimeWarning(LinearLayout card, JSONObject runtime) {
         android.view.View value = card.findViewWithTag("value:Salute");
         if (value instanceof TextView) ((TextView) value).setTextColor(runtimeWarning(runtime) ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
+        android.view.View exceptions = card.findViewWithTag("value:Eccezioni sicurezza");
+        if (exceptions instanceof TextView) ((TextView) exceptions).setTextColor(securityExceptionWarning(runtime) ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
     }
 
     // #endregion

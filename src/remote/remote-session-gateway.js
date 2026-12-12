@@ -686,6 +686,17 @@ function sanitizeRuntimeHealth(phase, raw) {
       ? { failures: count(raw.watchdog.failures), restartsLastHour: count(raw.watchdog.restartsLastHour), checkedAt: time(raw.watchdog.checkedAt) }
       : null;
   }
+  // Eccezioni di sicurezza del runtime: stato, conteggi e prossima scadenza; mai advisory o binari.
+  if (raw.securityExceptions && typeof raw.securityExceptions === 'object') {
+    const exceptions = raw.securityExceptions;
+    runtime.securityExceptions = {
+      state: ['none', 'ok', 'expiring', 'expired', 'invalid'].includes(exceptions.state) ? exceptions.state : 'invalid',
+      active: count(exceptions.active),
+      expired: count(exceptions.expired),
+      nextExpiresAt: time(exceptions.nextExpiresAt),
+      daysLeft: exceptions.daysLeft === null || exceptions.daysLeft === undefined ? null : count(exceptions.daysLeft)
+    };
+  }
   // Solo etichette e conteggi: da quale disco girano chat e immagini e se la copia portatile è completa.
   if (raw.storage && typeof raw.storage === 'object') {
     const label = (value, allowed) => (allowed.includes(value) ? value : 'unknown');

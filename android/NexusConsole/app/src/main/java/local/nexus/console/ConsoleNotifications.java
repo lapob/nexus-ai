@@ -41,6 +41,10 @@ final class ConsoleNotifications {
     static final String KIND_DEVICE = "device-paired";
     static final String LINK_DEVICES = "nexusnxs-control://open/devices";
     private static final int NOTIFICATION_DEVICE = 3108;
+    /** Eccezione di sicurezza del runtime AI in scadenza o scaduta: apre Sistema › Runtime AI. */
+    static final String KIND_RUNTIME_SECURITY = "runtime-security";
+    static final String LINK_SYSTEM = "nexusnxs-control://open/system";
+    private static final int NOTIFICATION_RUNTIME_SECURITY = 3109;
     private static final String PREFS = "nexus_notification_watch";
 
     /** Vero mentre l'Activity è in primo piano (stesso processo del JobService). */
@@ -71,7 +75,7 @@ final class ConsoleNotifications {
         progress.setShowBadge(false);
         manager.createNotificationChannel(progress);
         NotificationChannel security = new NotificationChannel(CHANNEL_SECURITY, "Sicurezza", NotificationManager.IMPORTANCE_HIGH);
-        security.setDescription("Un nuovo dispositivo si è collegato al server NexusNXS");
+        security.setDescription("Nuovi dispositivi collegati e scadenze di sicurezza del runtime AI");
         security.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         security.setShowBadge(true);
         manager.createNotificationChannel(security);
@@ -102,6 +106,39 @@ final class ConsoleNotifications {
             .build();
         context.getSystemService(NotificationManager.class).notify(NOTIFICATION_DEVICE, value);
         return true;
+    }
+
+    /** Scadenza di sicurezza del runtime: testo generico, i dettagli restano in Sistema. */
+    static boolean showRuntimeSecurity(Context context) {
+        if (!canPost(context)) return false;
+        ensureChannels(context);
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SYSTEM))
+            .setClass(context, NativeMainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification publicVersion = new Notification.Builder(context, CHANNEL_SECURITY)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("NexusNXS")
+            .setContentText("Avviso di sicurezza")
+            .build();
+        Notification value = new Notification.Builder(context, CHANNEL_SECURITY)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("Runtime AI da aggiornare")
+            .setContentText("Un'eccezione di sicurezza scade: aggiorna Ollama prima che la chat si fermi.")
+            .setStyle(new Notification.BigTextStyle().bigText("Un'eccezione di sicurezza del runtime AI scade o è scaduta. Aggiorna Ollama sul server prima che il gate lo blocchi e la chat pubblica si fermi. Tocca per i dettagli in Sistema."))
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_RUNTIME_SECURITY, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(12 * 60 * 60_000L)
+            .build();
+        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_RUNTIME_SECURITY, value);
+        return true;
+    }
+
+    static void cancelRuntimeSecurity(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_RUNTIME_SECURITY);
     }
 
     static void cancelDevicePaired(Context context) {
@@ -227,7 +264,7 @@ final class ConsoleNotifications {
     static boolean isKnownLink(Uri data) {
         if (data == null) return false;
         String value = data.toString();
-        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_IMAGE.equals(value) || LINK_DEVICES.equals(value);
+        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_IMAGE.equals(value) || LINK_DEVICES.equals(value) || LINK_SYSTEM.equals(value);
     }
 
     // Cursore condiviso tra Activity e JobService.
@@ -268,7 +305,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -279,6 +316,10 @@ final class ConsoleNotifications {
                     // Anche in primo piano: è un avviso di sicurezza, non un promemoria.
                     deviceShown = showDevicePaired(context);
                     if (deviceShown) shown++;
+                } else if (KIND_RUNTIME_SECURITY.equals(kind) && !runtimeShown) {
+                    // Come il nuovo dispositivo: avviso di sicurezza, anche in primo piano.
+                    runtimeShown = showRuntimeSecurity(context);
+                    if (runtimeShown) shown++;
                 } else if (KIND_CONSENT.equals(kind) && !consentShown) {
                     consentShown = show(context, KIND_CONSENT);
                     if (consentShown) shown++;

@@ -13,7 +13,9 @@ const NOTIFICATION_KINDS = Object.freeze({
   'response-ready': Object.freeze({ link: 'nexusnxs-control://open/response', ttlMs: 30 * 60 * 1000 }),
   'consent-required': Object.freeze({ link: 'nexusnxs-control://open/consent', ttlMs: 10 * 60 * 1000 }),
   // Nuovo dispositivo collegato: nessun nome né indirizzo, solo il tipo di evento.
-  'device-paired': Object.freeze({ link: 'nexusnxs-control://open/devices', ttlMs: 60 * 60 * 1000 })
+  'device-paired': Object.freeze({ link: 'nexusnxs-control://open/devices', ttlMs: 60 * 60 * 1000 }),
+  // Eccezione di sicurezza del runtime AI in scadenza o scaduta: solo il tipo, mai advisory o versioni.
+  'runtime-security': Object.freeze({ link: 'nexusnxs-control://open/system', ttlMs: 12 * 60 * 60 * 1000 })
 });
 const DEFAULT_LONG_GENERATION_MS = 20_000;
 const DEFAULT_CONSENT_GRACE_MS = 20_000;

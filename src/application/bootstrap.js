@@ -51,6 +51,8 @@ const {
 } = require('../ai/model-manifest');
 const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-library');
 const { createModelStorageReporter } = require('../ai/model-storage');
+const { reviewedExceptionStatus } = require('../ai/ollama-runtime-security');
+const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch');
 recordModuleStage('ai');
 const { ActionRuntime } = require('../agents/action-runtime');
 const { WorkflowRuntime } = require('../agents/workflow-runtime');
@@ -730,7 +732,9 @@ function bootstrapElectron({ env = process.env } = {}) {
           } catch { watchdog = null; }
           let storage = null;
           try { storage = modelStorageReport ? modelStorageReport() : null; } catch { storage = null; }
-          return { ...report, watchdog, storage };
+          // Scadenza delle eccezioni revisionate: Control avvisa prima che il gate blocchi il runtime.
+          const securityExceptions = managedRuntimeEnabled ? reviewedExceptionStatus() : null;
+          return { ...report, watchdog, storage, securityExceptions };
         },
         // Il server puo aprire le due applicazioni autorizzate anche quando la
         // Presence visiva e spenta; se viene avviata manualmente, il bridge
@@ -757,6 +761,12 @@ function bootstrapElectron({ env = process.env } = {}) {
       const coreLockPath = path.join(sharedDataRoot, 'headless-server.lock');
       if (headlessMode) {
         stopNotificationRelay = startRelayReader({ directory: notificationRelayDirectory, hub: remoteGateway.deviceNotifications, logger });
+        // Eccezioni del runtime in scadenza: avviso a Control prima che il gate fermi la chat.
+        if (managedRuntimeEnabled) {
+          const stopRuntimeSecurityWatch = startRuntimeSecurityWatch({ status: () => reviewedExceptionStatus(), hub: remoteGateway.deviceNotifications, logger });
+          const stopRelay = stopNotificationRelay;
+          stopNotificationRelay = () => { stopRuntimeSecurityWatch(); stopRelay?.(); };
+        }
       }
       const deviceNotificationPublisher = createRelayPublisher({
         directory: notificationRelayDirectory,

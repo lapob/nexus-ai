@@ -39,7 +39,12 @@ Authenticode signature and zero High/Critical Grype matches. It replaced
 v0.61.0) expired; 0.40.22 ships x/net v0.63.0, so the exception was removed.
 A reviewed exception lasts at most 30 days: when one is close to expiry, check
 for a fixed official runtime and run `npm run prepare:ollama -- -ReplaceBlocked`
-before it lapses, otherwise the server stays not_ready. This is not
+before it lapses, otherwise the server stays not_ready. The headless server
+checks the policy one minute after start and every 6 hours: when an exception
+expires within 7 days, has expired or the policy is unreadable, it logs a
+warning and sends NexusNXS Control an opaque `runtime-security` notification
+(at most once a day per state) that opens Sistema; the Runtime AI card shows
+"Eccezioni sicurezza" with the days left, never advisories or hashes. This is not
 proof that every native dependency or execution path is vulnerability-free.
 Malformed or incomplete scanner output is rejected. The owned runtime also
 sets `OLLAMA_NO_CLOUD=1`, independently of application-level preferences.

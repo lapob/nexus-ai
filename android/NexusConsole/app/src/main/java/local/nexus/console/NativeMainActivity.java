@@ -299,6 +299,13 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             pendingSection = DashboardScreen.SYSTEM;
             return;
         }
+        // Notifica "Runtime AI da aggiornare": la sezione Sistema, dove la riga Runtime AI spiega la scadenza.
+        if (data != null && ConsoleNotifications.LINK_SYSTEM.equals(data.toString())) {
+            intent.setData(null);
+            ConsoleNotifications.cancelRuntimeSecurity(this);
+            pendingSection = DashboardScreen.SYSTEM;
+            return;
+        }
         if (data != null && ConsoleNotifications.LINK_IMAGE.equals(data.toString())) {
             intent.setData(null);
             ConsoleNotifications.cancelImage(this);

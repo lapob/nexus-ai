@@ -82,6 +82,26 @@ function loadReviewedExceptions(filePath = REVIEWED_EXCEPTIONS_PATH) {
   });
 }
 
+/** Giorni prima della scadenza in cui Control avvisa: abbastanza per cercare e installare un runtime corretto. */
+const EXCEPTION_WARNING_DAYS = 7;
+
+/**
+ * Stato delle eccezioni revisionate per il pannello salute: solo conteggi e date, mai advisory o binari.
+ * "expiring" = la prima scade entro EXCEPTION_WARNING_DAYS; "expired" = una è già scaduta e il gate
+ * bloccherà il runtime al prossimo controllo; "invalid" = file di policy illeggibile.
+ */
+function reviewedExceptionStatus({ filePath = REVIEWED_EXCEPTIONS_PATH, now = Date.now(), warningDays = EXCEPTION_WARNING_DAYS } = {}) {
+  let exceptions;
+  try { exceptions = loadReviewedExceptions(filePath); }
+  catch { return Object.freeze({ state: 'invalid', active: 0, expired: 0, nextExpiresAt: null, daysLeft: null }); }
+  const active = exceptions.filter((entry) => now <= entry.expiresMs);
+  const expired = exceptions.length - active.length;
+  const nextExpiresAt = active.length ? Math.min(...active.map((entry) => entry.expiresMs)) : null;
+  const daysLeft = nextExpiresAt === null ? null : Math.max(0, Math.floor((nextExpiresAt - now) / 86_400_000));
+  const state = expired ? 'expired' : !active.length ? 'none' : daysLeft < warningDays ? 'expiring' : 'ok';
+  return Object.freeze({ state, active: active.length, expired, nextExpiresAt, daysLeft });
+}
+
 const normalizeModuleVersion = (value) => String(value || '').replace(/^v/, '');
 
 /** Eccezioni candidate per un finding: stesso advisory, modulo, versione e binario, non scadute. */
@@ -302,7 +322,7 @@ function assertOllamaRuntimeSecure(executablePath, options) {
 module.exports = {
   DEVELOPMENT_MINIMUM_VERSION, assertOllamaRuntimeSecure, auditOllamaRuntime, auditOllamaRuntimeAsync,
   blockingFindings, compareVersions, isLoopbackHost, parseOllamaVersion, verifyAuthenticode,
-  loadReviewedExceptions, packageLinked, REVIEWED_EXCEPTIONS_PATH
+  loadReviewedExceptions, packageLinked, REVIEWED_EXCEPTIONS_PATH, reviewedExceptionStatus, EXCEPTION_WARNING_DAYS
 };
 
 // #endregion
