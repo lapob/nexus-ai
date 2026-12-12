@@ -1040,3 +1040,4 @@ Before resuming an interrupted operation, inspect Git and previous logs. Keep cu
 
 - LICENSE (AGPL-3.0 ufficiale) e NOTICE; package.json AGPL-3.0-only; footer con codice sorgente; privacy riscritta (titolare, basi giuridiche, conservazione 24 h / 30 giorni, Cloudflare, diritti, Garante) e termini con licenza e contenuti AI. Shell AI sincronizzata da .AI 115dbc3 (impostazioni a richiesta con link legali). npm test 57/57. In corso: verify:release, poi commit, release:prepare e release:promote.
 - verify:release superato (exit 0, inclusi e2e e dry-run Cloudflare); privacy controllata nel browser (3 voci di conservazione, footer con sorgente, console pulita). Prossimo: commit, release:prepare, release:promote, verifica live.
+- release:prepare fermato da un solo e2e Firefox (ricarica + scorrimento, suite rallentata a 17,9 min); isolato 5/5. Attesa di arrivo portata da 6 a 15 s: il controllo resta sulla fluidità (velocità < 4/s). Ripeto release:prepare.

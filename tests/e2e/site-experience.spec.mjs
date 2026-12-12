@@ -716,7 +716,8 @@ test("reloading and scrolling at once never composes the form in a single frame"
   });
   // Several chapters at once, like a fast wheel right after the reload.
   await page.evaluate(async () => { for (let y = 0; y <= 2600; y += 90) { scrollTo(0, y); await new Promise(r => setTimeout(r, 16)); } });
-  await expect(field).toHaveAttribute("data-arrival", "1.000", { timeout: 6000 });
+  // The contract is smoothness (rate checked below), not total duration: a loaded machine may need longer to finish.
+  await expect(field).toHaveAttribute("data-arrival", "1.000", { timeout: 15_000 });
   const trace = await page.evaluate(() => window.nxsArrivalTrace);
   let fastest = 0;
   for (let i = 1; i < trace.length; i++) fastest = Math.max(fastest, (trace[i][1] - trace[i - 1][1]) / Math.max(4, trace[i][0] - trace[i - 1][0]) * 1000);
