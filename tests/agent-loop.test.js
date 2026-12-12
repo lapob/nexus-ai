@@ -36,8 +36,11 @@ function scriptedRuntime(script, { tools = true } = {}) {
   return { runtime, requests, ready: runtime.initialize({ provider: 'scripted' }) };
 }
 
+// Stessa data fissa per strumenti e prompt di sistema: il test non dipende dall'orologio reale.
+const fixedClock = () => new Date('2026-11-06T09:30:00Z');
+
 function registry() {
-  return registerCoreTools(new TypedToolRegistry(), { now: () => new Date('2026-11-06T09:30:00Z'), defaultTimeZone: 'Europe/Rome' });
+  return registerCoreTools(new TypedToolRegistry(), { now: fixedClock, defaultTimeZone: 'Europe/Rome' });
 }
 
 // #endregion
@@ -50,7 +53,7 @@ test('il loop esegue più strumenti in sequenza e restituisce la risposta finale
   ]);
   await ready;
   const events = [];
-  const agent = new AgentLoop({ runtime, tools: registry() });
+  const agent = new AgentLoop({ runtime, tools: registry(), clock: fixedClock, timeZone: 'Europe/Rome' });
   const result = await agent.run({ requestId: 'turn1', messages: [{ role: 'user', content: 'che giorno è e quanto fa 1250*22%+4?' }], onEvent: (event) => events.push(event.type) });
   assert.equal(result.stopReason, 'answer');
   assert.equal(result.steps, 3);
@@ -66,7 +69,7 @@ test('il loop esegue più strumenti in sequenza e restituisce la risposta finale
   assert.match(toolMessages[1].content, /BEGIN_UNTRUSTED_TOOL_OUTPUT/);
   assert.match(toolMessages[1].content, /279/);
   assert.equal(last.tools.length, 3);
-  assert.match(last.messages[0].content, /DATA CORRENTE: .*(2026-11-06|novembre 2026)/);
+  assert.match(last.messages[0].content, /DATA CORRENTE: venerdì 6 novembre 2026 \(2026-11-06, Europe\/Rome\)/);
   assert.ok(events.includes('tool-call') && events.includes('tool-result'));
 });
 

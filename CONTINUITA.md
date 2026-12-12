@@ -1,3 +1,8 @@
+## agent-loop test independent of the date — 12 December 2026
+
+- `tests/agent-loop.test.js` now passes the same fixed clock (`2026-11-06T09:30:00Z`, Europe/Rome) to the tools and to `AgentLoop` through its existing `clock`/`timeZone` options. It asserts the exact system-prompt date line. No production code changed.
+- Checked: focused test 16/16; `npm test` 1402 passed, 0 failed, 2 skipped; typecheck OK. This closes the open failure noted below.
+
 ## Dependency audit fixes — 12 December 2026
 
 - Trigger: the weekly dependency audit found 1 critical (`cross-spawn`, runtime chain) and 8 high (build tooling).
