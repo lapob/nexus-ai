@@ -6,16 +6,16 @@ import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
 import { MESSAGE, SHEET, SPRING, VEIL, loadMotionFeatures } from './motion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Capabilities, ImageOperation, PlanStep } from './api';
-import type { SearchDoc, SearchHit } from './search';
 import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
 import { desktopBridge, platform } from './platform';
 import { pairDevice, pairedToken } from './paired';
 import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
 import { Core, pulseCore, type CoreState } from './Core';
-import { Icon, type IconName } from './Icon';
+import { Icon } from './Icon';
 import { CATEGORIES, SLASH_COMMANDS, greeting, matchSlash, mixedSuggestions, needsInput, sample, type SlashCommand } from './prompts';
 import { useFocusMode } from './focus';
+import { getAppearance, onAppearance } from './appearance';
 import { splitSentences } from './caption';
 import type { CaptionSource } from './VoiceCaption';
 import type { Recording } from './voice';
@@ -29,24 +29,30 @@ import type { ImageEdit, ImageRequest, ImageSize } from './imagine';
 // Le immagini compaiono solo dopo una richiesta: il componente resta fuori dal modulo d'ingresso.
 const loadGeneratedImage = loadChunk(() => import('./GeneratedImage').then((module) => ({ default: module.GeneratedImage })));
 const GeneratedImage = lazy(loadGeneratedImage);
+// Cerca (popup come in Claude): modulo a parte con il motore di ricerca, caricato al primo uso.
+// Nexo, il compagno dello spazio Codice: arriva solo quando si apre Codice.
+const loadCompanion = loadChunk(() => import('./Companion'));
+const CompanionLazy = lazy(() => loadCompanion().then((module) => ({ default: function CompanionHost(props: { busy: boolean; thinking: boolean; failed: boolean }) {
+  return <module.Companion mood={module.useCompanionMood(props.busy, props.thinking, props.failed)} />;
+} })));
+const CommandPalette = lazy(loadChunk(() => import('./CommandPalette').then((module) => ({ default: module.CommandPalette }))));
+const SearchDialog = lazy(loadChunk(() => import('./SearchDialog').then((module) => ({ default: module.SearchDialog }))));
 // Telemetria HUD attorno al nucleo: decorativa, entra in dissolvenza; arriva subito dopo il primo disegno.
 const CoreTelemetry = lazy(loadChunk(() => import('./CoreTelemetry').then((module) => ({ default: module.CoreTelemetry }))));
 // Suggerimenti a comparsa: servono solo al primo passaggio del puntatore, non al primo disegno.
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
 import { activeConversation, appendMessage, assignProject, createProject, deleteConversation, forkConversation, getState, groupConversations, isCodeConversation, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
-import { SidebarDock, WorkspaceSwitch, type DockItem } from './Sidebar';
+import { SidebarDock, WorkspaceSwitch } from './Sidebar';
 // Fuori dal modulo d'ingresso ma precaricati appena il browser è libero: Markdown (risposte), progetti e sottotitoli vocali.
 // Voce e microfono: modulo a parte, precaricato a browser libero; il primo uso lo attende se serve.
 const loadVoiceModule = loadChunk(() => import('./voice'));
 let voiceApi: typeof import('./voice') | null = null;
 const loadVoice = async () => voiceApi ?? (voiceApi = await loadVoiceModule());
-const loadSearch = loadChunk(() => import('./search'));
 // Immagini (riconoscimento della richiesta e archivio locale): a parte, precaricate a browser libero.
 const loadImagineModule = loadChunk(() => import('./imagine'));
 let imagineApi: typeof import('./imagine') | null = null;
 const loadImagine = async () => imagineApi ?? (imagineApi = await loadImagineModule());
-let searchApi: typeof import('./search') | null = null;
 const loadMarkdown = loadChunk(() => import('./Markdown'));
 const Markdown = lazy(() => loadMarkdown().then((module) => ({ default: module.Markdown })));
 const loadProjects = loadChunk(() => import('./Projects'));
@@ -211,21 +217,15 @@ export function App() {
     return !hidden;
   }), []);
   // Dalla colonna di icone: apre la barra e porta il focus (o la vista) sull'elemento scelto.
-  const revealSidebar = useCallback((selector: string) => {
-    setSidebarHidden(false);
-    try { localStorage.setItem('nxs.sidebar', 'shown'); } catch { /* archiviazione non disponibile */ }
-    window.setTimeout(() => {
-      const target = document.querySelector<HTMLElement>(selector);
-      if (!target) return;
-      if (target.matches('input')) target.focus(); else { target.scrollIntoView({ block: 'nearest' }); target.querySelector<HTMLElement>('button')?.focus(); }
-    }, 340);
-  }, []);
   const [showJump, setShowJump] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [controlOpen, setControlOpen] = useState<boolean | 'memory'>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [focusMode, setFocusMode] = useFocusMode();
+  // Animazioni scelte nelle impostazioni: «auto» segue il sistema, le altre lo sovrascrivono anche per framer-motion.
+  const [motionPreference, setMotionPreference] = useState(() => getAppearance().motion);
+  useEffect(() => onAppearance((value) => setMotionPreference(value.motion)), []);
   const pinned = useStore((state) => state.pinned);
   const projects = useStore((state) => state.projects);
   const projectView = useStore((state) => state.projectView);
@@ -246,7 +246,16 @@ export function App() {
   // Pagina Progetti (al posto della conversazione) e ricerca nella cronologia, aperta da «Cerca» nel pannello in fondo.
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const chooseWorkspace = useCallback((next: Workspace) => transition(() => { setProjectsOpen(false); setWorkspace(next); setCategory(null); setRoll((value) => value + 1); }), []);
+  // Cambio Chat/Codice: «data-swap» accende per un attimo la scia e la scivolata nella direzione scelta.
+  const [swap, setSwap] = useState<Workspace | null>(null);
+  const swapTimer = useRef(0);
+  const chooseWorkspace = useCallback((next: Workspace) => {
+    if (next === getState().workspace) return;
+    window.clearTimeout(swapTimer.current);
+    setSwap(null);
+    requestAnimationFrame(() => { setSwap(next); swapTimer.current = window.setTimeout(() => setSwap(null), 700); });
+    transition(() => { setProjectsOpen(false); setWorkspace(next); setCategory(null); setRoll((value) => value + 1); });
+  }, []);
   const panelDoc = usePanel();
   // Home dinamica: categoria scelta e rotazione dei suggerimenti (nuova a ogni conversazione o con «Altre idee»).
   const [category, setCategory] = useState<string | null>(null);
@@ -661,7 +670,8 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const meta = event.metaKey || event.ctrlKey;
-      if (meta && event.key.toLowerCase() === 'k') { event.preventDefault(); setPaletteOpen((open) => !open); }
+      if (meta && event.shiftKey && event.key.toLowerCase() === 'k') { event.preventDefault(); setPaletteOpen(false); setSearchOpen((open) => !open); }
+      else if (meta && event.key.toLowerCase() === 'k') { event.preventDefault(); setPaletteOpen((open) => !open); }
       else if (meta && event.shiftKey && event.key.toLowerCase() === 'o') { event.preventDefault(); startNew(); }
       else if (meta && !event.shiftKey && event.key.toLowerCase() === 'b') { event.preventDefault(); if (window.matchMedia('(min-width: 840px)').matches) toggleSidebar(); else setSidebarOpen((open) => !open); }
       else if (meta && event.shiftKey && event.key.toLowerCase() === 'l') { event.preventDefault(); if (liveRef.current) endLive(); else void startLive(); }
@@ -736,6 +746,36 @@ export function App() {
   };
 
   const empty = !conversation || conversation.messages.length === 0;
+  const composerRef = useRef<HTMLFormElement>(null);
+  const composerSlotRef = useRef<HTMLDivElement>(null);
+
+  // Home come in Claude: la casella del messaggio si posa al centro, sotto il saluto, e al primo messaggio scivola in
+  // fondo. Solo se c'è spazio (schermi larghi e alti): altrimenti resta in basso e non copre mai nucleo o titolo.
+  useLayoutEffect(() => {
+    const form = composerRef.current;
+    const slot = composerSlotRef.current;
+    if (!form) return;
+    const place = () => {
+      if (!slot?.isConnected) { form.style.removeProperty('--home-y'); form.removeAttribute('data-home'); return; }
+      slot.style.height = `${form.offsetHeight}px`;
+      const roomy = window.innerWidth >= 700 && window.innerHeight >= 620;
+      // Posizione di layout (offsetTop ignora translate): stabile anche mentre la casella sta scivolando.
+      const parent = form.offsetParent as HTMLElement | null;
+      const resting = (parent?.getBoundingClientRect().top ?? 0) + form.offsetTop;
+      const target = slot.getBoundingClientRect().top;
+      const shift = Math.round(target - resting);
+      if (!roomy || shift > -40) { form.style.removeProperty('--home-y'); form.removeAttribute('data-home'); slot.dataset.active = 'false'; return; }
+      form.style.setProperty('--home-y', `${shift}px`); form.dataset.home = 'true'; slot.dataset.active = 'true';
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(form);
+    if (slot) observer.observe(slot.parentElement ?? slot);
+    const scroller = scrollRef.current;
+    scroller?.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place);
+    return () => { observer.disconnect(); scroller?.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
+  }, [empty, live, projectsOpen]);
 
   // L'entità della home si posa sul suo spazio nel layout: niente sovrapposizioni
   // con titolo e pulsanti, a qualsiasi dimensione e anche scorrendo.
@@ -765,14 +805,14 @@ export function App() {
   }, [empty, live, projectsOpen]);
 
   return (
-    <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion="user">
-      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen}>
+    <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion={motionPreference === 'auto' ? 'user' : motionPreference === 'reduced' ? 'always' : 'never'}>
+      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-swap={swap ?? undefined}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
           {/* Desktop con barra chiusa: colonna di icone come in Claude, mai un vuoto. */}
           <nav className="sidebar-rail" aria-label="Barra compatta" inert={compact || !sidebarHidden ? true : undefined}>
             <button type="button" className="icon-button rail-brand" aria-label="Mostra barra laterale (Ctrl+B)" title="Mostra barra laterale" onClick={toggleSidebar}><img src={brandIcon} alt="" width="22" height="22" /><Icon name="sidebar" /></button>
             <button type="button" className="icon-button rail-new" aria-label="Nuova conversazione" title="Nuova conversazione" onClick={startNew} disabled={generating}><Icon name="plus" /></button>
-            <button type="button" className="icon-button" aria-label="Cerca nelle conversazioni" title="Cerca" onClick={() => { setSearchOpen(true); revealSidebar('.sidebar-full input[type="search"]'); }}><Icon name="search" /></button>
+            <button type="button" className="icon-button" aria-label="Cerca nelle conversazioni" title="Cerca" onClick={() => setSearchOpen(true)}><Icon name="search" /></button>
             <button type="button" className="icon-button" aria-label={workspace === 'code' ? 'Passa alla chat' : 'Passa al codice'} title={workspace === 'code' ? 'Chat' : 'Codice'} onClick={() => chooseWorkspace(workspace === 'code' ? 'chat' : 'code')} disabled={generating}><Icon name={workspace === 'code' ? 'chat' : 'code'} /></button>
             <button type="button" className="icon-button" aria-label="Progetti" title="Progetti" aria-pressed={projectsOpen} onClick={() => transition(() => setProjectsOpen((open) => !open))}><Icon name="stack" /></button>
             <span className="rail-spacer" />
@@ -791,13 +831,11 @@ export function App() {
           <button type="button" className="new-chat" aria-label={workspace === 'code' ? 'Nuova sessione di codice' : 'Nuova chat'} onClick={startNew} disabled={generating}>
             <Icon name="compose" size={18} /><span>{workspace === 'code' ? 'Nuova sessione di codice' : 'Nuova chat'}</span><kbd className="only-wide">Ctrl+Maiusc+O</kbd>
           </button>
-          <ConversationList workspace={workspace} searching={searchOpen} onSearchDone={() => setSearchOpen(false)} onEditProject={setProjectSheet}
+          <ConversationList workspace={workspace} onEditProject={setProjectSheet}
             onPick={(id) => transition(() => { setProjectsOpen(false); setState((state) => ({ ...state, activeId: id })); setSidebarOpen(false); })} disabled={generating} />
           <SidebarDock items={[
             { id: 'projects', label: 'Progetti', icon: 'stack', pressed: projectsOpen, run: () => transition(() => { setProjectsOpen((open) => !open); setSidebarOpen(false); }) },
-            { id: 'search', label: 'Cerca', icon: 'search', pressed: searchOpen, run: () => setSearchOpen((open) => !open) },
-            ...(desktopBridge ? [{ id: 'control', label: 'Centro di controllo', icon: 'classic', run: () => setControlOpen(true) } satisfies DockItem] : []),
-            { id: 'settings', label: 'Impostazioni', icon: 'sliders', run: () => setSettingsOpen(true) }
+            { id: 'search', label: 'Cerca', icon: 'search', pressed: searchOpen, run: () => { setSearchOpen(true); setSidebarOpen(false); } }
           ]} profile={<ProfileMenu status={status} onSettings={() => setSettingsOpen(true)} onControl={desktopBridge ? () => setControlOpen(true) : undefined} onShortcuts={() => setShortcutsOpen(true)} />} />
           </div>
         </aside>
@@ -827,6 +865,7 @@ export function App() {
           </header>
 
           <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}<Suspense fallback={null}>{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</Suspense></div>
+          {workspace === 'code' && !live && !projectsOpen && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)} /></Suspense>}
           {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 
@@ -862,6 +901,7 @@ export function App() {
                 <m.h2 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.2, 0, 0, 1] }}>
                   {hello} <span className="accent" data-core-breath="">{workspace === 'code' ? 'Cosa costruiamo?' : 'Cosa creiamo?'}</span>
                 </m.h2>
+                {!live && <div ref={composerSlotRef} className="composer-slot" aria-hidden="true" />}
                 {caps.voiceInput && caps.voiceOutput && !live && workspace !== 'code' && (
                   <m.button type="button" className="live-cta" onClick={() => void startLive()}
                     initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15, duration: 0.4 }}>
@@ -977,7 +1017,7 @@ export function App() {
               </span>
             </m.section>
           ) : (
-          <form className="composer glass" data-core-breath="" data-recording={Boolean(recording)} data-offline={offline} data-generating={generating} onSubmit={(event) => { event.preventDefault(); void send(draft); }}>
+          <form ref={composerRef} className="composer glass" data-core-breath="" data-recording={Boolean(recording)} data-offline={offline} data-generating={generating} onSubmit={(event) => { event.preventDefault(); void send(draft); }}>
             <AnimatePresence>
               {showJump && !empty && (
                 <m.button key="jump" type="button" className="jump glass" aria-label="Torna in fondo" onClick={jumpToBottom}
@@ -1040,7 +1080,9 @@ export function App() {
         <AnimatePresence>{panelDoc && <Suspense key="panel" fallback={null}><Panel /></Suspense>}</AnimatePresence>
 
         <AnimatePresence>
-          {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} actions={[
+          {searchOpen && <Suspense fallback={null}><SearchDialog key="search" onClose={() => setSearchOpen(false)}
+            onPick={(id) => transition(() => { setProjectsOpen(false); setSidebarOpen(false); setState((state) => ({ ...state, workspace: state.workspaceOf[id] === 'code' ? 'code' : 'chat', projectView: state.projectOf[id] ?? null, activeId: id })); })} /></Suspense>}
+          {paletteOpen && <Suspense fallback={null}><CommandPalette onClose={() => setPaletteOpen(false)} actions={[
             { id: 'new', label: 'Nuova conversazione', hint: 'Ctrl+Maiusc+O', icon: 'plus', run: startNew },
             ...(caps.voiceInput && caps.voiceOutput ? [{ id: 'live', label: live ? 'Termina voce live' : 'Avvia voce live', hint: 'Ctrl+Maiusc+L', icon: 'wave' as const, run: () => { if (live) endLive(); else void startLive(); } }] : []),
             { id: 'project-new', label: 'Nuovo progetto', icon: 'folderPlus', run: () => setProjectSheet(createProject()) },
@@ -1056,12 +1098,12 @@ export function App() {
             ] : []),
             ...SLASH_COMMANDS.map((item) => ({ id: `s-${item.command}`, label: `Comando rapido: ${item.label}`, hint: `/${item.command}`, icon: item.icon, run: () => applySlash(item) })),
             { id: 'sidebar', label: sidebarHidden ? 'Mostra barra laterale' : 'Nascondi barra laterale', hint: 'Ctrl+B', icon: 'sidebar', run: toggleSidebar },
+            { id: 'search', label: 'Cerca nelle conversazioni', hint: 'Ctrl+Maiusc+K', icon: 'search', run: () => setSearchOpen(true) },
             { id: 'prefs', label: 'Impostazioni e preferenze', hint: 'Ctrl+,', icon: 'sliders', run: () => setSettingsOpen(true) },
             { id: 'focus', label: focusMode ? 'Esci dalla modalità focus' : 'Modalità focus (solo nucleo e messaggio)', hint: 'Ctrl+Maiusc+F', icon: 'focus', run: () => setFocusMode((on) => !on) },
             { id: 'keys', label: 'Scorciatoie da tastiera', hint: 'Ctrl+.', icon: 'keyboard', run: () => setShortcutsOpen(true) },
             ...(desktopBridge ? [{ id: 'control', label: 'Centro di controllo (modelli, telefono, memoria, sistema)', icon: 'classic' as const, run: () => setControlOpen(true) }] : []),
-            ...conversations.slice(0, 12).map((item) => ({ id: `c-${item.id}`, label: item.title, hint: 'Apri', icon: (pinned.includes(item.id) ? 'pin' : 'clock') as IconName, run: () => transition(() => setState((state) => ({ ...state, activeId: item.id }))) }))
-          ]} />}
+          ]} /></Suspense>}
           {projectSheet && <Suspense fallback={null}><ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} /></Suspense>}
           {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
           {settingsOpen && <Suspense key="settings" fallback={null}><Settings preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
@@ -1271,7 +1313,7 @@ function AnswerActions({ text, at, onBranch, onOpen, onRetry, onSpeak, speaking,
   );
 }
 
-function ConversationList({ onPick, onEditProject, disabled, workspace, searching, onSearchDone }: { onPick: (id: string) => void; onEditProject: (id: string) => void; disabled: boolean; workspace: Workspace; searching: boolean; onSearchDone: () => void }) {
+function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPick: (id: string) => void; onEditProject: (id: string) => void; disabled: boolean; workspace: Workspace }) {
   const allConversations = useStore((state) => state.conversations);
   const pinned = useStore((state) => state.pinned);
   const activeId = useStore((state) => state.activeId);
@@ -1283,41 +1325,10 @@ function ConversationList({ onPick, onEditProject, disabled, workspace, searchin
   // Dentro un progetto si vedono tutte le sue chat; fuori, solo quelle dello spazio attivo (Chat o Codice).
   const conversations = useMemo(() => projectView ? allConversations.filter((item) => projectOf[item.id] === projectView)
     : allConversations.filter((item) => (workspaceOf[item.id] === 'code') === (workspace === 'code')), [allConversations, projectOf, projectView, workspace, workspaceOf]);
-  const [query, setQuery] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   useEffect(() => { if (!confirming) return; const timer = window.setTimeout(() => setConfirming(null), 3_000); return () => window.clearTimeout(timer); }, [confirming]);
-  const needle = query.trim();
-  // Documenti ricercabili: conversazioni e, dentro un progetto, anche i suoi file.
-  const docs = useMemo<SearchDoc[]>(() => [
-    ...conversations.map((item) => ({ id: item.id, title: item.title, text: item.messages.map((message) => message.content).join('\n').slice(0, 40_000), updatedAt: item.updatedAt })),
-    ...(project ? project.files.map((file) => ({ id: `file:${file.id}`, title: file.name, text: file.text.slice(0, 40_000), updatedAt: 0 })) : [])
-  ], [conversations, project]);
-  // Il motore di ricerca arriva al primo carattere digitato: chi non cerca non lo scarica.
-  const [searchReady, setSearchReady] = useState(() => Boolean(searchApi));
-  useEffect(() => {
-    if (!needle || searchApi) return;
-    let alive = true;
-    void loadSearch().then((module) => { searchApi = module; if (alive) setSearchReady(true); }).catch(() => null);
-    return () => { alive = false; };
-  }, [needle]);
-  const lexical = useMemo(() => (needle && searchReady && searchApi ? searchApi.lexicalSearch(needle, docs) : []), [needle, docs, searchReady]);
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  useEffect(() => {
-    setHits(lexical);
-    if (!needle || needle.length < 3 || !desktopBridge?.embedTexts || !searchApi) return;
-    const api = searchApi;
-    const abort = new AbortController();
-    const timer = window.setTimeout(() => {
-      const embed = async (texts: string[]) => { const result = await desktopBridge!.embedTexts(texts); return Array.isArray(result?.vectors) ? result.vectors as number[][] : []; };
-      api.semanticSearch(needle, docs, lexical, embed, abort.signal).then((ranked) => { if (!abort.signal.aborted) setHits(ranked); }).catch(() => {});
-    }, 280);
-    return () => { abort.abort(); window.clearTimeout(timer); };
-  }, [needle, docs, lexical]);
-  const hitById = useMemo(() => new Map(hits.map((hit) => [hit.id, hit])), [hits]);
-  const visible = needle ? hits.map((hit) => conversations.find((item) => item.id === hit.id)).filter((item): item is NonNullable<typeof item> => Boolean(item)) : conversations;
-  const fileHits = needle && project ? hits.filter((hit) => hit.id.startsWith('file:')).map((hit) => ({ hit, file: project.files.find((file) => `file:${file.id}` === hit.id) })).filter((entry) => entry.file) : [];
-  const groups = useMemo(() => (needle ? (visible.length ? [{ label: 'Risultati', items: visible }] : []) : groupConversations(visible, pinned)), [needle, visible, pinned]);
+  const groups = useMemo(() => groupConversations(conversations, pinned), [conversations, pinned]);
   return (
     <>
       {project && (
@@ -1327,26 +1338,9 @@ function ConversationList({ onPick, onEditProject, disabled, workspace, searchin
           <button type="button" className="icon-button small" aria-label={`Istruzioni e file di ${project.name}`} title="Istruzioni e file" onClick={() => onEditProject(project.id)}><Icon name="sliders" size={16} /></button>
         </div>
       )}
-      {(searching || query) && (
-        <label className="search sidebar-search"><Icon name="search" size={18} />
-          <input type="search" autoFocus placeholder={project ? 'Cerca nel progetto' : workspace === 'code' ? 'Cerca nelle sessioni di codice' : 'Cerca nelle chat'} value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca nelle conversazioni"
-            onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setQuery(''); onSearchDone(); } }}
-            onBlur={(event) => { if (!event.currentTarget.value) onSearchDone(); }} />
-        </label>
-      )}
       {/* Su schermi bassi la lista scorre: deve restare raggiungibile da tastiera anche se vuota. */}
       <nav className="conversation-list" aria-label="Cronologia" tabIndex={0}>
-        {visible.length === 0 && fileHits.length === 0 && <p className="muted empty-list">{query ? 'Nessun risultato.' : project ? 'Le chat nuove aperte qui useranno istruzioni e file del progetto.' : workspace === 'code' ? 'Le sessioni di codice appariranno qui.' : 'Le tue chat appariranno qui.'}</p>}
-        {fileHits.length > 0 && (
-          <section className="conversation-group" aria-label="File del progetto">
-            <h3><Icon name="file" size={13} />File del progetto</h3>
-            {fileHits.map(({ hit, file }) => (
-              <div key={hit.id} className="conversation search-hit">
-                <button type="button" onClick={() => project && onEditProject(project.id)} title={file!.name}><span className="hit-title">{file!.name}</span><small className="snippet"><Marked text={hit.snippet} query={needle} /></small></button>
-              </div>
-            ))}
-          </section>
-        )}
+        {conversations.length === 0 && <p className="muted empty-list">{project ? 'Le chat nuove aperte qui useranno istruzioni e file del progetto.' : workspace === 'code' ? 'Le sessioni di codice appariranno qui.' : 'Le tue chat appariranno qui.'}</p>}
         {groups.map((group) => (
           <section key={group.label} className="conversation-group" aria-label={group.label}>
             <h3>{group.label === 'Fissate' && <Icon name="pin" size={13} />}{group.label}</h3>
@@ -1357,11 +1351,7 @@ function ConversationList({ onPick, onEditProject, disabled, workspace, searchin
                     onBlur={(event) => { rename(item.id, event.currentTarget.value); setRenaming(null); }}
                     onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } else if (event.key === 'Escape') { event.preventDefault(); setRenaming(null); } }} />
                 ) : (
-                  needle && hitById.get(item.id)
-                    ? <button type="button" className="search-hit-button" disabled={disabled} onClick={() => onPick(item.id)} title={item.title}>
-                        <span className="hit-title">{item.title}{hitById.get(item.id)!.semantic && <em className="hit-kind">simile</em>}</span><small className="snippet"><Marked text={hitById.get(item.id)!.snippet} query={needle} /></small>
-                      </button>
-                    : <button type="button" disabled={disabled} onClick={() => onPick(item.id)} title={item.title}>{item.title}</button>
+                  <button type="button" disabled={disabled} onClick={() => onPick(item.id)} title={item.title}>{item.title}</button>
                 )}
                 {renaming !== item.id && <span className="row-actions">
                   <button type="button" className="icon-button small" aria-label={pinned.includes(item.id) ? `Rimuovi ${item.title} dalle fissate` : `Fissa ${item.title}`} data-active={pinned.includes(item.id)} onClick={() => togglePin(item.id)}><Icon name="pin" size={16} /></button>
@@ -1379,7 +1369,6 @@ function ConversationList({ onPick, onEditProject, disabled, workspace, searchin
   );
 }
 
-interface Action { id: string; label: string; hint?: string; icon?: IconName; run: () => void }
 
 function Shortcuts({ onClose }: { onClose: () => void }) {
   return (
@@ -1393,36 +1382,6 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
   );
 }
 
-function CommandPalette({ actions, onClose }: { actions: Action[]; onClose: () => void }) {
-  const [query, setQuery] = useState('');
-  const [index, setIndex] = useState(0);
-  const needle = query.trim().toLocaleLowerCase('it');
-  const filtered = actions.filter((action) => `${action.label} ${action.hint ?? ''}`.toLocaleLowerCase('it').includes(needle));
-  const run = (action?: Action) => { if (!action) return; onClose(); action.run(); };
-  return (
-    <m.div className="overlay" role="presentation" onMouseDown={onClose} {...VEIL}>
-      <m.div className="palette glass" role="dialog" aria-modal="true" aria-label="Comandi" onMouseDown={(event) => event.stopPropagation()}
-        initial={{ opacity: 0, scale: 0.975, y: -10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.985, transition: { duration: 0.14 } }} transition={{ ...SPRING, stiffness: 520 }}>
-        <input autoFocus value={query} placeholder="Cerca un comando o una conversazione…" aria-label="Cerca comandi" role="combobox" aria-expanded="true" aria-controls="palette-list"
-          onChange={(event) => { setQuery(event.target.value); setIndex(0); }}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') { event.preventDefault(); setIndex((value) => Math.min(filtered.length - 1, value + 1)); }
-            else if (event.key === 'ArrowUp') { event.preventDefault(); setIndex((value) => Math.max(0, value - 1)); }
-            else if (event.key === 'Enter') { event.preventDefault(); run(filtered[index]); }
-          }} />
-        <ul id="palette-list" role="listbox">
-          {filtered.map((action, position) => (
-            <li key={action.id} role="option" aria-selected={position === index} data-selected={position === index}
-              onMouseEnter={() => setIndex(position)} onClick={() => run(action)}>
-              {action.icon && <Icon name={action.icon} size={18} />}<span>{action.label}</span>{action.hint && <kbd>{action.hint}</kbd>}
-            </li>
-          ))}
-          {filtered.length === 0 && <li className="muted">Nessun comando.</li>}
-        </ul>
-      </m.div>
-    </m.div>
-  );
-}
 
 /**
  * Associazione di questo dispositivo al PC (ingresso privato). Il link del QR
@@ -1461,13 +1420,6 @@ function PairingScreen({ onPaired }: { onPaired: () => void }) {
   );
 }
 
-/** Estratto con le parole trovate evidenziate (stessa tolleranza della ricerca). */
-function Marked({ text, query }: { text: string; query: string }) {
-  const parts = useMemo(() => (searchApi ? searchApi.highlight(text, query) : [{ text, match: false }]), [text, query]);
-  return <>{parts.map((part, index) => (part.match ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>))}</>;
-}
-
-
 type ServiceStatus = 'ready' | 'preparing' | 'offline' | 'unknown';
 const STATUS_LABEL: Record<ServiceStatus, string> = { ready: 'Online', preparing: 'In preparazione', offline: 'Offline', unknown: 'Connessione…' };
 
@@ -1488,9 +1440,10 @@ function ProfileMenu({ status, compactRail = false, onSettings, onControl, onSho
   return (
     <div className="profile" ref={root} data-rail={compactRail}>
       <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={`${who}, ${STATUS_LABEL[status]}: menu`} onClick={() => setOpen((value) => !value)}>
-        <span className="avatar" data-status={status}><Icon name="user" size={16} /></span>
-        {!compactRail && <span className="profile-text"><strong>{who}</strong><small>{STATUS_LABEL[status]}</small></span>}
-        {!compactRail && <span className="profile-more" aria-hidden="true"><Icon name="chevrons" size={16} /></span>}
+        {/* Avatar-orbita: l'anello gira con lo stato del servizio, l'icona dice da dove stai usando NexusNXS. */}
+        <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={15} /></span>
+        {!compactRail && <span className="profile-text"><strong>{who}</strong><small><i className="status-dot" data-status={status} />{STATUS_LABEL[status]}</small></span>}
+        {!compactRail && <span className="profile-more" aria-hidden="true"><Icon name="chevron" size={15} /></span>}
       </button>
       <AnimatePresence>
         {open && (

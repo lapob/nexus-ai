@@ -49,27 +49,50 @@ function readCompact() {
   try { return window.localStorage.getItem(DOCK_KEY) === 'compact'; } catch { return false; }
 }
 
+/** Molla morbida con un filo di rimbalzo, campionata per CSS/WAAPI `linear()` (dove manca, curva enfatizzata). */
+const SPRING_EASE = typeof CSS !== 'undefined' && CSS.supports?.('transition-timing-function', 'linear(0, 1)')
+  ? 'linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.1%, 1)'
+  : 'cubic-bezier(0.2, 0, 0, 1)';
+
 /**
- * FLIP: misura le voci, applica il cambio, poi anima ogni voce dalla posizione vecchia alla nuova
- * (solo transform e opacità, composte dalla GPU). Con movimento ridotto il cambio è immediato.
+ * FLIP: misura voci e pannello, applica il cambio, poi anima ogni voce dalla posizione e dalla dimensione vecchie
+ * alle nuove con una molla (solo transform e opacità, composte dalla GPU) e l'altezza del pannello senza scatti.
+ * Con movimento ridotto (sistema o impostazioni) il cambio è immediato.
  */
 function useFlip(root: RefObject<HTMLElement | null>) {
   const before = useRef(new Map<string, DOMRect>());
+  const height = useRef(0);
   const capture = useCallback(() => {
     before.current.clear();
+    height.current = root.current?.getBoundingClientRect().height ?? 0;
     root.current?.querySelectorAll<HTMLElement>('[data-flip]').forEach((element) => before.current.set(element.dataset.flip!, element.getBoundingClientRect()));
   }, [root]);
   const play = useCallback(() => {
-    if (!before.current.size || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { before.current.clear(); return; }
-    root.current?.querySelectorAll<HTMLElement>('[data-flip]').forEach((element, index) => {
+    const reduced = document.documentElement.dataset.motion === 'reduced'
+      || (document.documentElement.dataset.motion !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!before.current.size || reduced) { before.current.clear(); return; }
+    const dock = root.current;
+    if (dock && height.current) {
+      const next = dock.getBoundingClientRect().height;
+      if (Math.abs(next - height.current) > 1) dock.animate([{ height: `${height.current}px` }, { height: `${next}px` }], { duration: 420, easing: SPRING_EASE });
+    }
+    dock?.querySelectorAll<HTMLElement>('[data-flip]').forEach((element, index) => {
       const old = before.current.get(element.dataset.flip!);
       if (!old) return;
       const now = element.getBoundingClientRect();
       const dx = old.left - now.left, dy = old.top - now.top;
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
-      element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
-        { duration: 320, delay: index * 18, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'backwards' });
+      const sx = now.width ? old.width / now.width : 1, sy = now.height ? old.height / now.height : 1;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.01) return;
+      element.animate([
+        { transformOrigin: 'top left', transform: `translate(${dx}px, ${dy}px) scale(${Math.min(sx, 1.6)}, ${Math.min(sy, 1.6)})` },
+        { transformOrigin: 'top left', transform: 'none' }
+      ], { duration: 520, delay: index * 24, easing: SPRING_EASE, fill: 'backwards' });
+      // Le icone non si deformano: la scala si annulla sul loro contenuto.
+      element.querySelectorAll<SVGElement>('.icon').forEach((icon) => icon.animate([
+        { transform: `scale(${1 / Math.min(sx, 1.6)}, ${1 / Math.min(sy, 1.6)})` }, { transform: 'none' }
+      ], { duration: 520, delay: index * 24, easing: SPRING_EASE, fill: 'backwards' }));
     });
+    dock?.querySelector('.dock-divider i')?.animate([{ opacity: 1, boxShadow: '0 0 14px var(--cyan)' }, { opacity: 0, boxShadow: '0 0 0 transparent' }], { duration: 700, easing: 'ease-out' });
     before.current.clear();
   }, [root]);
   return { capture, play };

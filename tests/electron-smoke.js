@@ -133,7 +133,7 @@ async function inspectBridge(target) {
           const palettePresent = Boolean(document.querySelector('.palette[role=dialog] input'));
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await wait(200);
-          const historyPresent = Boolean(document.querySelector('.sidebar input[type=search], .sidebar input'));
+          const historyPresent = Boolean(document.querySelector('.sidebar .conversation-list') && document.querySelector('.sidebar [aria-label="Cerca"], .sidebar [aria-label="Cerca nelle conversazioni"]'));
           const composer = document.querySelector('.composer');
           const composerInput = composer?.querySelector('textarea');
           const composerFits = fits(composer) && Boolean(composer?.querySelector('[aria-label="Allega file"]'));

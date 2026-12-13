@@ -10,6 +10,23 @@
   - coordinated restart and `verifyRemoteReleaseFeed`.
 - Log: scratchpad `release-0344.log` (local only).
 - Expected check: `/updates/preview` serves 0.3.44, signed with `nxs-preview-1`.
+- First attempt failed at `verify` → `smoke`: the Electron smoke test was still looking for the sidebar search field, which had been moved into the Search popup. Fixed the test.
+- Added to the release, on owner request:
+  - Search as a central popup (Ctrl+Maiusc+K), with typo tolerance;
+  - Settings in sections (Generale, Aspetto, Voce, Dati e privacy, Informazioni), with conversation export;
+  - near-opaque popups with high-contrast support;
+  - composer centered on the home screen;
+  - animated Chat/Code switch;
+  - Nexo companion (draggable) in the Code workspace;
+  - profile card with a status ring;
+  - spring FLIP on the dock;
+  - duplicates removed (dock without Impostazioni/Centro di controllo; palette without conversations).
+- Checks so far:
+  - `npm run check` exit 0;
+  - smoke OK;
+  - `npm test` 1450/1453, 1 failure (View Transition banned by web-motion), fixed and the affected tests re-run;
+  - web entry 359.17 kB.
+- Next step: commit, `release:public:preview` again.
 
 ## Release completed — 13 December 2026
 

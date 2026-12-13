@@ -24,6 +24,17 @@ test('lessicale: accenti, maiuscole, desinenze e prefissi; il titolo pesa di pi�
   assert.match(lexicalSearch('pomodoro', docs)[0].snippet, /pomodoro/);
 });
 
+test('tollera errori di battitura senza confondere parole brevi o lontane', async () => {
+  const { lexicalSearch, near, highlight } = await load();
+  assert.deepEqual(lexicalSearch('lisbna', docs).map((hit) => hit.id), ['a', 'b'], 'una lettera mancante');
+  assert.deepEqual(lexicalSearch('pomodroo', docs).map((hit) => hit.id), ['c'], 'lettere scambiate');
+  assert.deepEqual(lexicalSearch('basilco frsco', docs).map((hit) => hit.id), ['c'], 'più parole con errori');
+  assert.deepEqual(lexicalSearch('vino', docs), [], 'parole brevi: nessuna corrispondenza forzata');
+  assert.deepEqual(lexicalSearch('madrid', docs), []);
+  assert.equal(near('abcdef', 'abcxyz', 2), false);
+  assert.ok(highlight('Pomodoro fresco', 'pomodroo').some((part) => part.match && part.text === 'Pomodoro'));
+});
+
 test('evidenzia le parole trovate senza perdere testo, anche con accenti e desinenze', async () => {
   const { highlight } = await load();
   const text = 'Le città più belle: Lisbona e Porto. Viaggiare!';
