@@ -1,4 +1,4 @@
-## Release 0.3.45 — desktop Preview (13 December 2026, IN PROGRESS)
+## Release 0.3.45 — desktop Preview (13 December 2026)
 
 - Owner request: "Sì, release 0.3.45", bringing the day's UI cycle to the installed app:
   - one Settings for everything (Control Center removed);
@@ -14,6 +14,18 @@
   5. site: sync-ai-shell, sync-public-release, prepare, promote, push;
   6. coordinated restart and feed check (`nexusnxs.com/updates/preview/latest.yml` = 0.3.45).
 - Log: scratchpad `release-0345.log` (local only).
+- Outcome:
+  - bump `25f9848`;
+  - `release:public:preview` green on the first attempt (verify, smoke, shutdown, build:win, verify:installer, SBOM with 326 components);
+  - manifest refresh (5 artifacts), verify-bundle OK, founder:package OK;
+  - `founder:publish`: v0.3.45-preview.1 on GitHub, every asset verified server-side (installer 121,235,189 bytes).
+- Site:
+  - sync-public-release `--tag=v0.3.45-preview.1`, commit `1c56ba1`;
+  - first prepare failed on a Firefox `page.goto` timeout (60 s) in an internal-pages test unrelated to the change; the retry passed;
+  - production b42b5f82-96c3-40f9-bc9f-7e03ab02364b.
+- Coordinated restart: ready in 27 s, flag removed.
+- Feed: `nexusnxs.com/updates/preview/latest.yml` and the signed manifest report 0.3.45 (channel preview); `/downloads` and `/desktop` show 0.3.45.
+- Not verified: installing or updating on a real PC from 0.3.44 (the installed app will pick up the update by itself); Windows signing still pending the publisher certificate.
 
 ## Agent with diff review (13 December 2026)
 
