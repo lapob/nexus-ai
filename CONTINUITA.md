@@ -1,3 +1,16 @@
+## Release 0.3.44 — desktop Preview (13 December 2026, IN PROGRESS)
+
+- Owner request: publish the desktop installer with the minimal shell, Chat/Code, synced Projects, Lucide and automatic model download resume.
+- Operation:
+  - bump 0.3.44 on main;
+  - `release:public:preview` with `NEXUS_SERVICE_URL=https://ai.nexusnxs.com` from the clean `.AI` checkout;
+  - manifest refresh, verify-bundle, founder:package;
+  - `publish-github-preview` → v0.3.44-preview.1;
+  - site: sync-ai-shell, sync-public-release, prepare, promote, push;
+  - coordinated restart and `verifyRemoteReleaseFeed`.
+- Log: scratchpad `release-0344.log` (local only).
+- Expected check: `/updates/preview` serves 0.3.44, signed with `nxs-preview-1`.
+
 ## Release completed — 13 December 2026
 
 - `.AI`:
