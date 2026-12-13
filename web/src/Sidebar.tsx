@@ -120,6 +120,11 @@ export function SidebarDock({ items, profile }: { items: DockItem[]; profile: Re
     const dock = root.current;
     const reduced = document.documentElement.dataset.motion === 'reduced'
       || (document.documentElement.dataset.motion !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!next && dock && dock.dataset.compact === 'true') {
+      // Riapertura: le scritte entrano sfumando solo ora, mai al caricamento della pagina.
+      dock.dataset.entering = 'true';
+      window.setTimeout(() => { delete dock.dataset.entering; }, 900);
+    }
     if (!next || !dock || reduced || dock.dataset.compact === 'true') { apply(next); return; }
     if (leaving.current) return;
     leaving.current = true;
