@@ -191,3 +191,14 @@ test('verifica automatica: una scrittura con errore di sintassi lo riporta all a
   assert.equal(note.check, undefined);
   assert.equal(checks.length, before);
 });
+test('strumenti pertinenti: aprire app o file sul desktop solo se la richiesta lo chiede', (t) => {
+  const { runtime } = workspace(t);
+  const names = (intentText) => { const registry = new TypedToolRegistry(); registerActionTools(registry, { actionRuntime: runtime, intentText }); return registry.list().map((tool) => tool.name); };
+  const edit = names('Aggiungi a calc.js la funzione media e verifica i test');
+  assert.equal(edit.includes('pc-open-application'), false);
+  assert.equal(edit.includes('pc-open-path'), false);
+  assert.ok(edit.includes('pc-read-file') && edit.includes('pc-write-file') && edit.includes('pc-run-command'));
+  assert.ok(names('Apri il blocco note').includes('pc-open-application'));
+  assert.ok(names('aprimi la cartella dei progetti').includes('pc-open-path'));
+  assert.ok(names('').includes('pc-open-application'), 'senza testo si offre tutto');
+});

@@ -174,7 +174,7 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
         else if (__DESKTOP_UI__ && event.type === 'approval') { const approval = desktopReview(event.approval); if (approval) request.onEvent({ type: 'approval', approval }); }
         else if (__DESKTOP_UI__ && event.type === 'approval-settled' && typeof event.ticketId === 'string') {
           const counts = Number.isInteger(event.applied) && Number.isInteger(event.total) && event.applied >= 0 && event.applied <= event.total ? { applied: event.applied, total: event.total } : {};
-          request.onEvent({ type: 'approval-settled', ticketId: event.ticketId, approved: event.approved === true, ...counts });
+          request.onEvent({ type: 'approval-settled', ticketId: event.ticketId, approved: event.approved === true, ...counts, ...(event.by === 'phone' && event.approved !== true ? { by: 'phone' as const } : {}) });
         }
         else if (__DESKTOP_UI__ && event.type === 'approval-check' && typeof event.ticketId === 'string' && ['passed', 'failed'].includes(event.check?.status)) {
           const errors = (Array.isArray(event.check.errors) ? event.check.errors : []).slice(0, 6).map((error: any) => ({

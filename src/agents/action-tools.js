@@ -106,16 +106,28 @@ async function executeAction({ actionRuntime, action, args, getApprovalMode, req
  * più uno strumento per ogni integrazione MCP/n8n pronta. Restituisce le
  * raccolte di artefatti e ricevute prodotte nel turno.
  */
-function registerActionTools(registry, { actionRuntime, getApprovalMode = () => 'always', requestApproval = null, onCheck = null } = {}) {
+// Azioni che aprono qualcosa sul desktop dell'utente: offerte al modello solo se la richiesta parla di aprire o avviare.
+// Misurato (prova reale 13/12/2026, qwen3:8b): per modificare un file il modello apriva il file o VS Code invece di leggerlo.
+const DESKTOP_OPENERS = new Set(['open_path', 'open_user_path', 'open_application']);
+const ASKS_TO_OPEN = /\b(?:apri|aprire|aprimi|aprilo|aprila|avvia|avviare|lancia|lanciare|esegui l['’]app|mostrami (?:il|la) (?:file|cartella)|open|launch|start)\b/i;
+
+/** Strumenti da non offrire per questa richiesta (testo dell'utente); senza testo si offre tutto. */
+function hiddenActionsFor(text) {
+  if (typeof text !== 'string' || !text.trim()) return new Set();
+  return ASKS_TO_OPEN.test(text) ? new Set() : new Set(DESKTOP_OPENERS);
+}
+
+function registerActionTools(registry, { actionRuntime, getApprovalMode = () => 'always', requestApproval = null, onCheck = null, intentText = '' } = {}) {
   const artifacts = [];
   const receipts = [];
   const readPaths = new Set();
   if (!actionRuntime || typeof actionRuntime.capabilities !== 'function') return { artifacts, receipts };
   const catalog = actionRuntime.capabilities();
   const applications = (catalog.applications || []).map((app) => app.id);
+  const hidden = hiddenActionsFor(intentText);
   for (const definition of catalog.tools || []) {
     const action = definition.name;
-    if (action === 'run_integration' || !ACTION_SCHEMAS[action]) continue;
+    if (action === 'run_integration' || !ACTION_SCHEMAS[action] || hidden.has(action)) continue;
     if (action === 'open_application' && !applications.length) continue;
     const schema = ACTION_SCHEMAS[action];
     const properties = action === 'open_application'
@@ -171,6 +183,8 @@ function createNativeActionApproval({ dialog, getWindow }) {
  */
 function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const pending = new Map();
+  const listeners = new Set();
+  const changed = () => { for (const listener of listeners) { try { listener(); } catch { /* osservatore guasto */ } } };
   const settle = (ticketId, approved, extra = {}) => {
     const entry = pending.get(ticketId);
     if (!entry) return false;
@@ -179,6 +193,7 @@ function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, c
     entry.signal?.removeEventListener?.('abort', entry.onAbort);
     try { entry.publish({ type: 'approval-settled', ticketId, approved, ...extra }); } catch { /* finestra chiusa */ }
     entry.resolve(approved);
+    changed();
     return true;
   };
   return {
@@ -189,9 +204,10 @@ function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, c
       return new Promise((resolve) => {
         const onAbort = () => settle(ticket.id, false);
         const timer = setTimer(onAbort, Math.max(1_000, Number(ticket.expiresAt || 0) - now() - 1_000));
-        pending.set(ticket.id, { ownerId, resolve, publish, timer, signal, onAbort });
+        pending.set(ticket.id, { ownerId, resolve, publish, timer, signal, onAbort, detail });
         signal?.addEventListener?.('abort', onAbort, { once: true });
-        try { publish({ type: 'approval', approval: detail }); } catch { settle(ticket.id, false); }
+        try { publish({ type: 'approval', approval: detail }); } catch { settle(ticket.id, false); return; }
+        changed();
       });
     },
     /**
@@ -209,6 +225,12 @@ function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, c
       }
       return settle(ticketId, approved === true);
     },
+    /** Richieste aperte (schede di revisione), dalla più vecchia: le legge il ponte verso il telefono. */
+    list() { return [...pending.values()].map((entry) => entry.detail).filter(Boolean); },
+    /** Rifiuto da Control sul telefono: mai un'approvazione; la scheda nella chat si chiude come rifiutata. */
+    denyRemote(ticketId) { return settle(ticketId, false, { by: 'phone' }); },
+    /** Osserva aperture e chiusure delle richieste; restituisce la funzione per smettere. */
+    onChange(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     /** Finestra chiusa o ricaricata: ogni sua richiesta aperta diventa un rifiuto. */
     dropOwner(ownerId) {
       for (const [ticketId, entry] of [...pending]) if (entry.ownerId === ownerId) settle(ticketId, false);
@@ -219,4 +241,4 @@ function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, c
 
 // #endregion
 
-module.exports = { ACTION_SCHEMAS, ACTION_TOOL_TIMEOUT_MS, approvalRequired, createApprovalBroker, createNativeActionApproval, observation, registerActionTools, toolName };
+module.exports = { ACTION_SCHEMAS, ACTION_TOOL_TIMEOUT_MS, approvalRequired, createApprovalBroker, createNativeActionApproval, hiddenActionsFor, observation, registerActionTools, toolName };

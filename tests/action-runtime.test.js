@@ -691,3 +691,66 @@ test('applicazione parziale: rifiutata se il file cambia dopo la revisione; tutt
     assert.throws(() => item.runtime.narrow(shell.id, { files: [{ path: 'a.txt', rejected: [0] }] }), /Solo le scritture/);
   } finally { item.cleanup(); }
 });
+test('linea del tempo: attività dalla più recente; tornare a un punto annulla anche le successive', async () => {
+  const item = fixture(async () => true);
+  try {
+    fs.writeFileSync(path.join(item.root, 'a.txt'), 'uno\n');
+    const write = async (args) => {
+      const ticket = item.runtime.propose({ summary: 'Scrittura', tool: args.files ? 'write_files' : 'write_file', arguments: args });
+      return item.runtime.execute(ticket.id, { approved: true });
+    };
+    await write({ path: 'a.txt', content: 'due\n' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await write({ files: [{ path: 'a.txt', content: 'tre\n' }, { path: 'nuovo/b.txt', content: 'b\n' }] });
+    const timeline = item.runtime.writeTimeline();
+    assert.equal(timeline.length, 2);
+    assert.deepEqual(timeline[0].files.sort(), ['a.txt', 'nuovo/b.txt']);
+    assert.equal(timeline[0].created, 1);
+    assert.ok(timeline.every((entry) => entry.restorable && !entry.restored && /^[a-f0-9]{64}$/.test(entry.id)));
+    // Torna al punto prima della prima attività: annulla entrambe, dalla più recente.
+    const result = item.runtime.rewindTo(timeline[1].id);
+    assert.equal(result.status, 'restored');
+    assert.equal(fs.readFileSync(path.join(item.root, 'a.txt'), 'utf8'), 'uno\n');
+    assert.equal(fs.existsSync(path.join(item.root, 'nuovo', 'b.txt')), false);
+    assert.ok(item.runtime.writeTimeline().every((entry) => entry.restored && !entry.restorable));
+    assert.throws(() => item.runtime.rewindTo(timeline[1].id), /già stato ripristinato/);
+    assert.throws(() => item.runtime.rewindTo('non-valido'), /non valido/);
+  } finally { item.cleanup(); }
+});
+
+test('linea del tempo: una modifica fatta fuori dall agente blocca il ripristino senza toccare nulla', async () => {
+  const item = fixture(async () => true);
+  try {
+    const ticket = item.runtime.propose({ summary: 'Scrittura', tool: 'write_file', arguments: { path: 'c.txt', content: 'agente\n' } });
+    await item.runtime.execute(ticket.id, { approved: true });
+    fs.writeFileSync(path.join(item.root, 'c.txt'), 'utente\n');
+    const [entry] = item.runtime.writeTimeline();
+    assert.equal(entry.restorable, false);
+    assert.throws(() => item.runtime.rewindTo(entry.id), /cambiato dopo l’agente/);
+    assert.equal(fs.readFileSync(path.join(item.root, 'c.txt'), 'utf8'), 'utente\n');
+  } finally { item.cleanup(); }
+});
+test('npm senza shell: su Windows node.exe + npm-cli.js della stessa installazione; altrove npm', () => {
+  const { npmInvocation } = require('../src/agents/action-runtime');
+  assert.deepEqual(npmInvocation('linux', { PATH: '/usr/bin' }), { command: 'npm', prefix: [] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-npm-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'node_modules', 'npm', 'bin'), { recursive: true });
+    for (const name of ['npm.cmd', 'node.exe', path.join('node_modules', 'npm', 'bin', 'npm-cli.js')]) fs.writeFileSync(path.join(dir, name), '');
+    const found = npmInvocation('win32', { PATH: `C:\\nessuna-cartella;${dir}` });
+    assert.equal(found.command, path.win32.join(dir, 'node.exe'));
+    assert.deepEqual(found.prefix, [path.win32.join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js')]);
+    assert.throws(() => npmInvocation('win32', { PATH: 'C:\\nessuna-cartella' }), /installa Node\.js/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('npm run test proposto dall agente parte davvero (spazio di lavoro reale)', { skip: process.platform !== 'win32' }, async () => {
+  const item = fixture(async () => true);
+  try {
+    fs.writeFileSync(path.join(item.root, 'package.json'), JSON.stringify({ name: 'prova', scripts: { test: 'node -e "console.log(42)"' } }));
+    const ticket = item.runtime.propose({ summary: 'Test', tool: 'run_command', arguments: { command: 'npm', args: ['run', 'test'] } });
+    const result = await item.runtime.execute(ticket.id, { approved: true });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /42/);
+  } finally { item.cleanup(); }
+});

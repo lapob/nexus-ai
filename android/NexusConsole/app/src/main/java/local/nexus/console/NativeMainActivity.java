@@ -60,6 +60,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private PowerConfirmations power;
     private DeviceAuthenticator authenticator;
     private ControlUpdater updater;
+    private AgentStatus agentStatus;
     private OperationalAlerts alerts;
     private FrameBudgetMonitor frameBudgetMonitor;
     private OnBackPressedCallback backNavigation;
@@ -159,7 +160,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         power.attach(shell);
         apps = new DesktopApps(ui, session, history, main, this);
         updater = new ControlUpdater(this, ui, session, main);
-        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, updater, this);
+        agentStatus = new AgentStatus(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
+        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, updater, agentStatus, this);
         captureSectionLink(getIntent());
         dashboard.restoreNavigation(saved != null);
         if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection);
@@ -201,6 +203,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         else main.post(reconnect);
         if (session.signedIn()) main.post(securityRefresh);
         if (session.signedIn()) syncNotificationCursor();
+        if (agentStatus != null) agentStatus.resume();
     }
 
     /**
@@ -230,6 +233,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override protected void onPause() {
         dashboard.persistNavigation();
         foreground = false;
+        if (agentStatus != null) agentStatus.pause();
         ConsoleNotifications.appInForeground = false;
         // Ascolto in background a bassa frequenza: solo con sessione e permesso.
         if (session.signedIn() && !isChangingConfigurations()) NotificationWatchJob.start(this);

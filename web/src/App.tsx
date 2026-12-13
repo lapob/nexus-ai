@@ -511,7 +511,7 @@ export function App() {
           // Decisa: resta il resoconto (file, righe, esito), non il diff intero, così la cronologia salvata resta leggera.
           else if (event.type === 'approval-settled') patch((message) => ({ ...message, approvals: message.approvals?.map((item) => item.ticketId === event.ticketId
             ? { ...item, status: event.approved ? 'approved' as const : 'denied' as const, files: item.files.map((file) => ({ ...file, hunks: [] })),
-              ...(event.applied !== undefined && event.total !== undefined ? { applied: event.applied, total: event.total } : {}) } : item) }), true);
+              ...(event.applied !== undefined && event.total !== undefined ? { applied: event.applied, total: event.total } : {}), ...(event.by ? { decidedBy: event.by } : {}) } : item) }), true);
           else if (event.type === 'approval-check') patch((message) => ({ ...message, approvals: message.approvals?.map((item) => item.ticketId === event.ticketId ? { ...item, check: event.check } : item) }), true);
           else if (event.type === 'complete') {
             cancelAnimationFrame(raf); finalText = event.message || buffered;

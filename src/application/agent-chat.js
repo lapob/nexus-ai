@@ -50,7 +50,7 @@ function toolPhaseLabel(name) {
  * Crea un registro per un singolo turno. Le fonti web restituite agli
  * strumenti vengono raccolte per consentire le citazioni nella risposta.
  */
-function createTurnTools({ getIndex, aiRuntime, embeddingModel = null, webResearchService = null, memoryStore = null, actionRuntime = null, getApprovalMode = () => 'always', requestActionApproval = null, onActionCheck = null, onMemory = null, onPlan = null, now } = {}) {
+function createTurnTools({ getIndex, aiRuntime, embeddingModel = null, webResearchService = null, memoryStore = null, actionRuntime = null, getApprovalMode = () => 'always', requestActionApproval = null, onActionCheck = null, intentText = '', onMemory = null, onPlan = null, now } = {}) {
   const sources = [];
   const seen = new Set();
   const webResearch = webResearchService && typeof webResearchService.search === 'function' ? {
@@ -73,7 +73,7 @@ function createTurnTools({ getIndex, aiRuntime, embeddingModel = null, webResear
   if (memoryStore) registerMemoryTools(registry, { memoryStore, embed, embeddingModel, onMemory });
   registerPlanTool(registry, { onPlan });
   // Azioni del PC e integrazioni: solo tramite ActionRuntime, con ticket e ricevute.
-  const actions = actionRuntime ? registerActionTools(registry, { actionRuntime, getApprovalMode, requestApproval: requestActionApproval, onCheck: onActionCheck }) : { artifacts: [], receipts: [] };
+  const actions = actionRuntime ? registerActionTools(registry, { actionRuntime, getApprovalMode, requestApproval: requestActionApproval, onCheck: onActionCheck, intentText }) : { artifacts: [], receipts: [] };
   return { registry, sources, artifacts: actions.artifacts, receipts: actions.receipts };
 }
 
@@ -176,6 +176,7 @@ async function runAgentTurn({ aiRuntime, logger, requestId, messages, model, mod
       if (event.type === 'tool-call') onPhase?.(toolPhaseLabel(event.name));
       if (event.type === 'budget-exhausted') onPhase?.('Concludo con i risultati raccolti');
       if (event.type === 'fix-reminder') onPhase?.('Correggo l’errore di sintassi trovato dalla verifica');
+      if (event.type === 'test-reminder') onPhase?.('Preparo i test del progetto');
     }
   });
   logger?.info?.('Turno agentico completato.', {

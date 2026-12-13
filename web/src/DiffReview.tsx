@@ -6,9 +6,10 @@
  * ogni blocco si può escludere (come in una revisione del codice): il processo principale ricostruisce il file con i soli
  * blocchi accettati. Caricata su richiesta.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ActionReview, ApprovalOutcome, HunkSelection, ReviewFile, WriteCheck } from './api';
 import { Icon } from './Icon';
+import { highlightLine, langOf, type LineState, type Segment } from './highlight';
 
 const RISK_LABEL: Record<ActionReview['risk'], string> = { low: 'Rischio basso', medium: 'Rischio medio', high: 'Rischio alto', critical: 'Rischio critico' };
 const STATUS_LABEL: Record<Exclude<ActionReview['status'], 'pending'>, string> = { approved: 'Autorizzata', denied: 'Rifiutata', expired: 'Scaduta' };
@@ -53,11 +54,20 @@ function CheckResult({ check }: { check: WriteCheck }) {
   );
 }
 
-type Decide =(ticketId: string, approved: boolean, selection?: HunkSelection) => Promise<ApprovalOutcome>;
+type Decide = (ticketId: string, approved: boolean, selection?: HunkSelection) => Promise<ApprovalOutcome>;
 
 function FileDiff({ file, open, onToggle, excluded, onExclude, settled = false }: { file: ReviewFile; open: boolean; onToggle: () => void; excluded?: Set<number>; onExclude?: (hunk: number) => void; settled?: boolean }) {
   const name = file.path.split('/').pop() || file.path;
   const folder = file.path.slice(0, file.path.length - name.length);
+  // Colori per linguaggio, calcolati una volta per file e solo quando il riquadro è aperto.
+  const colored = useMemo<Segment[][][] | null>(() => {
+    if (!open) return null;
+    const lang = langOf(file.path);
+    return file.hunks.map((hunk) => {
+      let state: LineState = { block: false };
+      return hunk.lines.map((line) => { const result = highlightLine(line.text, lang, state); state = result.state; return result.segments; });
+    });
+  }, [open, file]);
   const summary = (
     <>
       <Icon name="file" size={15} />
@@ -97,7 +107,7 @@ function FileDiff({ file, open, onToggle, excluded, onExclude, settled = false }
                   <span className="review-num" role="cell" aria-hidden="true">{line.old ?? ''}</span>
                   <span className="review-num" role="cell" aria-hidden="true">{line.new ?? ''}</span>
                   <span className="review-sign" role="cell" aria-label={line.kind === '+' ? 'aggiunta' : line.kind === '-' ? 'rimossa' : undefined}>{line.kind === ' ' ? '' : line.kind === '-' ? '−' : '+'}</span>
-                  <code role="cell">{line.text || ' '}</code>
+                  <code role="cell">{line.text ? (colored?.[index]?.[at] ?? [[null, line.text]]).map(([token, value], part) => token ? <span key={part} className={`tk-${token}`}>{value}</span> : value) : ' '}</code>
                 </div>
               ))}
             </div>
@@ -181,7 +191,7 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: Deci
       ) : (
         <div className="review-result" role="status"><Icon name={status === 'approved' ? 'check' : 'close'} size={15} />{status === 'approved'
           ? (review.applied !== undefined && review.total !== undefined && review.applied < review.total ? `Applicata in parte: ${plural(review.applied, 'blocco', 'blocchi')} su ${review.total}` : 'Autorizzata una volta ed eseguita')
-          : status === 'expired' ? 'Scaduta senza risposta: non eseguita' : 'Rifiutata: non eseguita'}</div>
+          : status === 'expired' ? 'Scaduta senza risposta: non eseguita' : review.decidedBy === 'phone' ? 'Rifiutata dal telefono: non eseguita' : 'Rifiutata: non eseguita'}</div>
       )}
       {status === 'approved' && review.check && <CheckResult check={review.check} />}
     </article>

@@ -98,13 +98,13 @@ const APPLICATIONS = Object.freeze({
 const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({ name: 'run_integration', label: 'Esegui integrazione locale', risk: 'critical', description: 'Invoca un solo strumento MCP o webhook n8n configurato dal proprietario, con consenso per ogni esecuzione.' }),
   Object.freeze({ name: 'open_application', label: 'Apri applicazione', risk: 'medium', description: 'Apre un’applicazione nota installata nel sistema.' }),
-  Object.freeze({ name: 'open_path', label: 'Apri file o cartella', risk: 'medium', description: 'Apre un percorso esistente contenuto nella vault NexusNXS.' }),
+  Object.freeze({ name: 'open_path', label: 'Apri file o cartella', risk: 'medium', description: 'Apre un file o una cartella nel programma predefinito, sul desktop dell’utente, solo se lui chiede di aprirlo. Non restituisce il contenuto: per leggere un file usa Leggi file.' }),
   Object.freeze({ name: 'open_user_path', label: 'Apri file personale', risk: 'medium', description: 'Apre un file o una cartella esistente nella home dell’utente.' }),
   Object.freeze({ name: 'run_script', label: 'Esegui script', risk: 'high', description: 'Esegue uno script supportato contenuto nella vault NexusNXS.' }),
-  Object.freeze({ name: 'run_command', label: 'Esegui comando', risk: 'high', description: 'Esegue un programma consentito con argomenti separati, senza shell implicita.' }),
+  Object.freeze({ name: 'run_command', label: 'Esegui comando', risk: 'high', description: 'Esegue uno script npm del progetto (args ["run", "nome"]), senza shell implicita. Usalo per i test quando l’utente chiede di verificare che il codice funzioni.' }),
   Object.freeze({ name: 'run_shell', label: 'Esegui comando di sistema', risk: 'critical', description: 'Esegue un comando di sistema (PowerShell su Windows) nella cartella di lavoro, mostrato per intero: consenso a ogni esecuzione, mai da remoto.' }),
   Object.freeze({ name: 'list_directory', label: 'Esamina cartella', risk: 'low', description: 'Elenca file e cartelle nello spazio di lavoro attivo.' }),
-  Object.freeze({ name: 'read_file', label: 'Leggi file', risk: 'low', description: 'Legge un file di testo nello spazio di lavoro attivo.' }),
+  Object.freeze({ name: 'read_file', label: 'Leggi file', risk: 'low', description: 'Legge e restituisce il contenuto di un file di testo nello spazio di lavoro attivo. Usalo prima di modificare un file.' }),
   Object.freeze({ name: 'write_file', label: 'Crea o modifica file', risk: 'high', description: 'Crea o sovrascrive un file di testo nello spazio di lavoro attivo.' }),
   Object.freeze({ name: 'write_files', label: 'Crea progetto', risk: 'high', description: 'Crea o aggiorna fino a 20 file di testo in una sola attività verificabile.' }),
   Object.freeze({ name: 'create_directory', label: 'Crea cartella', risk: 'medium', description: 'Crea una cartella nello spazio di lavoro attivo.' }),
@@ -310,6 +310,22 @@ function executableAvailable(command, environment = process.env) {
     const candidates = hasExtension ? [command] : extensions.map((extension) => `${command}${extension.toLowerCase()}`);
     return candidates.some((candidate) => fs.existsSync(path.join(directory, candidate)));
   });
+}
+
+/**
+ * Come avviare npm senza shell. Su Windows npm è `npm.cmd`, che non parte con shell:false (e Node blocca i .cmd
+ * diretti): si avvia `node.exe npm-cli.js` dalla stessa installazione di Node trovata nel PATH. Prova reale
+ * 13/12/2026: `npm run test` proposto dall'agente falliva con ENOENT.
+ */
+function npmInvocation(platform = process.platform, environment = process.env) {
+  if (platform !== 'win32') return { command: 'npm', prefix: [] };
+  const directories = String(environment.PATH || environment.Path || '').split(';').filter(Boolean);
+  for (const directory of directories) {
+    const node = path.win32.join(directory, 'node.exe');
+    const cli = path.win32.join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    if (fs.existsSync(path.win32.join(directory, 'npm.cmd')) && fs.existsSync(node) && fs.existsSync(cli)) return { command: node, prefix: [cli] };
+  }
+  throw Object.assign(new Error('npm non è disponibile su questo computer: installa Node.js per eseguire gli script del progetto.'), { code: 'NPM_UNAVAILABLE' });
 }
 
 function applicationAvailable(application) {
@@ -1190,6 +1206,84 @@ class ActionRuntime {
     };
   }
 
+  /**
+   * Linea del tempo delle scritture nello spazio di lavoro attivo: un elemento per attività (transazione), dalla più
+   * recente, con file, ora e stato. `restorable` dice se tornare a quel punto è ancora possibile senza toccare
+   * modifiche fatte dopo fuori da NexusNXS (stessa verifica a impronta del rollback, simulata in anticipo).
+   */
+  writeTimeline({ limit = 40 } = {}) {
+    const workspace = workspaceFingerprint(this.vaultPath);
+    const groups = new Map();
+    // L'ordine del registro dei checkpoint è la sequenza reale delle scritture (l'orologio può non distinguere).
+    for (const [order, item] of this.checkpointStates().entries()) {
+      if (item.workspaceId !== workspace || !item.committed) continue;
+      const group = groups.get(item.transactionId) || { id: item.transactionId, at: 0, order: 0, files: [], created: 0, restored: true, checkpoints: [] };
+      group.at = Math.max(group.at, Number(item.committedAt) || 0);
+      group.order = Math.max(group.order, order);
+      const file = String(item.relativePath).replaceAll('\\', '/');
+      if (!group.files.includes(file)) group.files.push(file);
+      if (!item.existed) group.created += 1;
+      group.restored = group.restored && item.restored;
+      group.checkpoints.push(item);
+      groups.set(item.transactionId, group);
+    }
+    const ordered = [...groups.values()].sort((a, b) => b.order - a.order).slice(0, Math.max(1, Math.min(200, limit)));
+    return ordered.map((group) => {
+      let restorable = false;
+      if (!group.restored) { try { this.rewindPlan(group.id); restorable = true; } catch { restorable = false; } }
+      return { id: group.id, at: group.at, files: group.files.slice(0, 20), fileCount: group.files.length, created: group.created, restored: group.restored, restorable };
+    });
+  }
+
+  /**
+   * Piano per tornare al punto precedente a un'attività: annulla lei e tutte quelle successive, dalla più recente.
+   * Valida tutto prima di toccare un file, simulando l'impronta attesa di ogni percorso dopo ogni passo.
+   */
+  rewindPlan(transactionKey) {
+    if (!/^[a-f0-9]{64}$/.test(String(transactionKey || ''))) throw Object.assign(new Error('Punto della cronologia non valido.'), { code: 'TIMELINE_INVALID' });
+    const workspace = workspaceFingerprint(this.vaultPath);
+    const live = this.checkpointStates().map((item, order) => ({ ...item, order }))
+      .filter((item) => item.workspaceId === workspace && item.committed && !item.restored);
+    const anchor = live.filter((item) => item.transactionId === transactionKey);
+    if (!anchor.length) throw Object.assign(new Error('Questo punto è già stato ripristinato o non esiste più.'), { code: 'TIMELINE_EMPTY' });
+    const since = Math.min(...anchor.map((item) => item.order));
+    const steps = live.filter((item) => item.order >= since).sort((a, b) => b.order - a.order);
+    const simulated = new Map();
+    for (const checkpoint of steps) {
+      const target = resolveWritableInsideRoot(this.vaultPath, checkpoint.relativePath);
+      const current = simulated.has(target) ? simulated.get(target) : fs.existsSync(target) ? fileFingerprint(target) : '';
+      if (current !== checkpoint.afterHash) throw Object.assign(new Error(`Il file ${checkpoint.relativePath} è cambiato dopo l’agente: ripristino interrotto per non perdere quelle modifiche.`), { code: 'ROLLBACK_STATE_MISMATCH' });
+      const backupPath = path.join(this.checkpointDirectory, `${checkpoint.id}.bak`);
+      if (checkpoint.existed && (!fs.existsSync(backupPath) || fileFingerprint(backupPath) !== checkpoint.beforeHash)) {
+        throw Object.assign(new Error('Un punto di ripristino è mancante o non integro.'), { code: 'ROLLBACK_CHECKPOINT_TAMPERED' });
+      }
+      simulated.set(target, checkpoint.existed ? checkpoint.beforeHash : '');
+    }
+    return steps;
+  }
+
+  /** Torna al punto precedente a un'attività della linea del tempo (validazione completa prima di scrivere). */
+  rewindTo(transactionKey) {
+    const steps = this.rewindPlan(transactionKey);
+    const paths = [];
+    try {
+      for (const checkpoint of steps) {
+        const target = resolveWritableInsideRoot(this.vaultPath, checkpoint.relativePath);
+        const backupPath = path.join(this.checkpointDirectory, `${checkpoint.id}.bak`);
+        const restored = this.restoreCheckpoint({ checkpoint, target, backupPath });
+        if (restored && !paths.includes(restored)) paths.push(restored);
+      }
+    } catch (error) {
+      this.audit({ event: 'rollback-failed', tool: 'write_file', error: error.message });
+      const recorded = this.rollbackReceipt({ actionId: transactionKey, transactionId: transactionKey, checkpointCount: steps.length, status: 'failed' });
+      error.receipt = recorded.receipt;
+      throw error;
+    }
+    this.audit({ event: 'timeline-rewound', tool: 'write_file', verification: `hash-verified ${steps.length}` });
+    const recorded = this.rollbackReceipt({ actionId: transactionKey, transactionId: transactionKey, checkpointCount: steps.length, status: 'restored' });
+    return { status: 'restored', message: `${paths.length} ${paths.length === 1 ? 'file ripristinato' : 'file ripristinati'}.`, paths: paths.map((item) => item.replaceAll('\\', '/')), receipt: recorded.receipt };
+  }
+
   async execute(ticketId, { approved = false, approvalMode = 'always', onOutput, transactionId = '', subjectId = '', deviceIdentity = null, requireSubject = false, requireVerifiedIdentity = false, signal } = {}) {
     if (!this.acceptingActions) throw new Error('NexusNXS è in fase di chiusura: nessuna nuova azione può essere avviata.');
     const canonicalTicketId = asText(ticketId, 'Il ticket', 128);
@@ -1416,11 +1510,12 @@ class ActionRuntime {
       if (fs.existsSync(ticket.args.path)) throw new Error('L’elemento non è stato spostato nel cestino.');
       return { message: 'Elemento spostato nel cestino.', verification: 'trashed' };
     }
-    const result = await runProcess(ticket.args.command, ticket.args.args, { cwd: ticket.args.cwd, onOutput, processRegistry: this.activeProcesses, platform: this.platform, signal });
+    const invocation = ticket.args.command === 'npm' ? npmInvocation(this.platform) : { command: ticket.args.command, prefix: [] };
+    const result = await runProcess(invocation.command, [...invocation.prefix, ...ticket.args.args], { cwd: ticket.args.cwd, onOutput, processRegistry: this.activeProcesses, platform: this.platform, signal });
     return { ...result, message: `Comando terminato con codice ${result.code}.`, verification: result.code === 0 ? 'exit-code-zero' : 'exit-code-failure' };
   }
 }
 
-module.exports = { ActionRuntime, TOOL_DEFINITIONS, TOOL_EFFECTS, actionCancelledError, outputDiagnostics, parseAgentPlan, resolveInsideRoot, sanitizeAuditEvent, sanitizedChildEnvironment, terminateOwnedProcessTree, textDiffPreview, validateCommandArguments, workspaceFingerprint };
+module.exports = { ActionRuntime, TOOL_DEFINITIONS, TOOL_EFFECTS, actionCancelledError, npmInvocation, outputDiagnostics, parseAgentPlan, resolveInsideRoot, sanitizeAuditEvent, sanitizedChildEnvironment, terminateOwnedProcessTree, textDiffPreview, validateCommandArguments, workspaceFingerprint };
 
 // #endregion

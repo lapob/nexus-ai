@@ -323,3 +323,22 @@ test('richiami limitati: dopo due tentativi senza correzione il turno si chiude 
   assert.equal(result.content, 'Mi fermo qui.');
   assert.equal(result.steps, 4);
 });
+test('test chiesti dall utente: un solo richiamo a proporre lo script, mai se non li ha chiesti', async () => {
+  const withTest = { message: 'File modificato.', check: { status: 'passed', checked: 1, errors: [] }, suggestedTest: { command: 'npm', args: ['run', 'test'], cwd: '.' } };
+  const { runtime, requests, ready } = scriptedRuntime([
+    { toolCalls: [{ name: 'pc-write-file', arguments: { path: 'calc.js', content: 'ok' } }] },
+    { content: 'Fatto. Puoi lanciare npm run test.' },
+    { content: 'Va bene così.' }
+  ]);
+  await ready;
+  const events = [];
+  const agent = new AgentLoop({ runtime, tools: writeRegistry([withTest]), clock: fixedClock, timeZone: 'Europe/Rome', maxSteps: 6 });
+  const result = await agent.run({ requestId: 'tests1', messages: [{ role: 'user', content: 'aggiungi media e verifica che i test passino' }], onEvent: (event) => events.push(event.type) });
+  assert.equal(result.content, 'Va bene così.');
+  assert.equal(events.filter((type) => type === 'test-reminder').length, 1);
+  assert.match(requests[2].messages.at(-1).content, /^VERIFICA DEL SISTEMA.*pc-run-command.*\["run","test"\]/);
+  const quiet = scriptedRuntime([{ toolCalls: [{ name: 'pc-write-file', arguments: { path: 'calc.js', content: 'ok' } }] }, { content: 'Fatto.' }]);
+  await quiet.ready;
+  const calm = new AgentLoop({ runtime: quiet.runtime, tools: writeRegistry([withTest]), clock: fixedClock, timeZone: 'Europe/Rome', maxSteps: 6 });
+  assert.equal((await calm.run({ requestId: 'tests2', messages: [{ role: 'user', content: 'aggiungi la funzione media' }] })).content, 'Fatto.');
+});

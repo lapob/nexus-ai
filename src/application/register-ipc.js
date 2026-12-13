@@ -45,6 +45,7 @@ const { agentModelFor, createNativeToolConsent, createTurnTools, runAgentTurn } 
 const { MemoryConsolidator } = require('./memory-consolidation');
 const { isClockQuestion, TIME_SENSITIVE_PATTERN } = require('../research/research-policy');
 const { createApprovalBroker } = require('../agents/action-tools');
+const { attachApprovalRelay } = require('../agents/approval-relay');
 const { extractAttachmentAsync } = require('./attachments');
 const { fitAttachmentContext } = require('./attachment-context');
 const { decryptArchive, encryptArchive } = require('../infrastructure/storage/encrypted-backup');
@@ -357,7 +358,7 @@ function publicSettings(settings) {
 
 // #region 02 — Handler IPC privilegiati
 
-function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRendererUrl, vaultPath, vaultLocation, runtimeConfig, runtimeEndpointLocked = false, distributionMode = 'developer', logger, getIndex, aiRuntime, actionRuntime, workflowRuntime, speechService, neuralSpeechService, voicePackController = null, expressiveSpeechService, trainingStore, memoryStore, conversationStore, projectStore = null, performanceStore, responseCache, remoteGateway, webResearchService = null, hardwareProfile, runtimeTuning = { contextTokens: 4096, plannerTokens: 256, quickTokens: 768, deepTokens: 1536, keepAlive: '10m' }, managedRuntimeState, managedRuntime, presenceStateSynchronizer }) {
+function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRendererUrl, vaultPath, vaultLocation, runtimeConfig, runtimeEndpointLocked = false, distributionMode = 'developer', logger, getIndex, aiRuntime, actionRuntime, workflowRuntime, speechService, neuralSpeechService, voicePackController = null, expressiveSpeechService, trainingStore, memoryStore, conversationStore, projectStore = null, performanceStore, responseCache, remoteGateway, webResearchService = null, hardwareProfile, runtimeTuning = { contextTokens: 4096, plannerTokens: 256, quickTokens: 768, deepTokens: 1536, keepAlive: '10m' }, managedRuntimeState, managedRuntime, presenceStateSynchronizer, approvalRelay = null }) {
   if (!workflowRuntime) throw new TypeError('WorkflowRuntime non disponibile.');
   // Consensi e conferme nel dialogo integrato dell'interfaccia; il dialogo di sistema resta come riserva.
   const consentDialog = createInAppDialog({ ipcMain, nativeDialog: dialog, channels: CHANNELS, logger });
@@ -877,6 +878,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   };
   // Richieste di consenso dell'agente in attesa della scheda nella chat (monouso, legate alla finestra).
   const approvalBroker = createApprovalBroker();
+  // Control sul telefono vede le richieste aperte e può rifiutarle (mai approvarle) tramite il server headless.
+  if (approvalRelay) attachApprovalRelay(approvalBroker, approvalRelay, { logger });
 
   ipcMain.handle(CHANNELS.bootstrap, async (event) => {
     assertTrustedSender(event);
@@ -1439,6 +1442,27 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     assertTrustedSender(event);
     return actionRuntime.undoLastWrite();
   });
+  // Linea del tempo delle modifiche dell'agente: elenco e ritorno a un punto, confermato da un dialogo nativo.
+  ipcMain.handle(CHANNELS.actionTimeline, (event) => {
+    assertTrustedSender(event);
+    return actionRuntime.writeTimeline();
+  });
+  ipcMain.handle(CHANNELS.actionRewind, async (event, value) => {
+    assertTrustedSender(event);
+    const id = String(value?.id || '');
+    const steps = actionRuntime.rewindPlan(id);
+    const files = [...new Set(steps.map((step) => String(step.relativePath).replaceAll('\\', '/')))];
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    const confirmation = await consentDialog.showMessageBox(parentWindow, {
+      type: 'warning', buttons: ['Annulla', 'Ripristina'], defaultId: 0, cancelId: 0, noLink: true,
+      title: 'Tornare a questo punto?',
+      message: `Verranno annullate ${steps.length === 1 ? '1 modifica' : `${steps.length} modifiche`} dell’agente su ${files.length === 1 ? '1 file' : `${files.length} file`}.`,
+      detail: `${files.slice(0, 8).join('\n')}${files.length > 8 ? `\n… e altri ${files.length - 8}` : ''}\n\nI file creati dall’agente verranno rimossi. Non si può ripetere dopo.`
+    });
+    if (confirmation.response !== 1) return { status: 'cancelled' };
+    const result = actionRuntime.rewindTo(id);
+    return { status: result.status, message: result.message, paths: result.paths };
+  });
   ipcMain.handle(CHANNELS.workflowCreate, (event, value) => {
     assertTrustedSender(event);
     const workflow = workflowRuntime.create(parseWorkflowCreate(value));
@@ -1930,6 +1954,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
           inferenceStartedAt = performance.now();
           const tools = createTurnTools({
             getIndex, aiRuntime, embeddingModel: settings.embeddingModel, webResearchService, memoryStore, actionRuntime,
+            // Strumenti che aprono app o file sul desktop: offerti solo se la richiesta parla di aprire o avviare.
+            intentText: question,
             onMemory: (memory) => emit(event, { type: 'memory', requestId, memory: { ...memory, count: 1, content: String(memory.content || '').slice(0, 240) } }),
             onPlan: (plan) => emit(event, { type: 'plan', requestId, plan }),
             // Esito della verifica automatica dopo una scrittura: compare nella scheda di revisione di quel ticket.

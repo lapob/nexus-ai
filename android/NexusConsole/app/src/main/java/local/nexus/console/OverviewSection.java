@@ -26,9 +26,11 @@ final class OverviewSection {
     private final DesktopApps apps;
     private final Runnable planServerStop;
     private final ControlUpdater updater;
+    private final AgentStatus agentStatus;
 
-    OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, Runnable planServerStop, ControlUpdater updater) {
+    OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, Runnable planServerStop, ControlUpdater updater, AgentStatus agentStatus) {
         this.updater = updater;
+        this.agentStatus = agentStatus;
         this.dashboard = dashboard;
         this.ui = ui;
         this.apps = apps;
@@ -42,6 +44,11 @@ final class OverviewSection {
         updateSlot.setOrientation(LinearLayout.VERTICAL);
         overview.addView(updateSlot, new LinearLayout.LayoutParams(-1, -2));
         updater.attach(updateSlot);
+        // Consenso chiesto dall'agente sul PC: in cima, perché è l'unica cosa che aspetta te.
+        LinearLayout agentSlot = new LinearLayout(ui.context());
+        agentSlot.setOrientation(LinearLayout.VERTICAL);
+        overview.addView(agentSlot, new LinearLayout.LayoutParams(-1, -2));
+        if (agentStatus != null) agentStatus.attach(agentSlot);
         LinearLayout presence = ui.card();
         LinearLayout presenceRow = new LinearLayout(ui.context());
         presenceRow.setGravity(Gravity.CENTER_VERTICAL);

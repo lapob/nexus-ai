@@ -32,6 +32,7 @@ web/src/ControlCenter.tsx   Sezioni desktop: modelli, profilo, voce, telefono, m
 web/src/ComposerContext.tsx Riga sotto il messaggio: progetto, Locale/Cloud in Codice, modalità
 web/src/Companion.tsx       Nexo: compagno animato dello spazio Codice, mai sopra la casella né sulle decisioni
 web/src/DiffReview.tsx      Desktop: scheda di revisione delle azioni dell'agente (diff a righe, comando, consenso, blocchi includibili)
+web/src/highlight.ts        Colori della sintassi nel diff (js, json, css, py, ps, sh), riga per riga, senza dipendenze
 web/src/RowMenu.tsx         Menu «…» delle conversazioni (fissa, rinomina, elimina)
 web/src/AgentExtras.tsx     Su richiesta: piano di lavoro dell'agente e avviso di memoria
 web/src/PairingScreen.tsx   Su richiesta: associazione del telefono al server
@@ -53,6 +54,7 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `agents/typed-tools.js` | strumenti con schema JSON validato, sopra il ToolBus |
 | `agents/core-tools.js` | strumenti base: ora, calcolo esatto, giorni tra date, knowledge locale, ricerca web |
 | `agents/action-tools.js` | azioni PC e integrazioni MCP/n8n come strumenti `pc-*`/`mcp-*`, solo via ActionRuntime; lettura obbligatoria prima di sovrascrivere; mediatore del consenso nella chat |
+| `agents/approval-relay.js` | ponte locale finestra ↔ server: richieste di consenso aperte verso Control e rifiuto dal telefono (mai approvazione) |
 | `agents/syntax-check.js` | verifica automatica dopo le scritture: sintassi JSON/JS/TS in un worker che compila senza eseguire, script npm di test più vicino |
 | `agents/text-diff.js` | diff a righe con blocchi, contesto e numeri di riga; `mergeHunks` ricostruisce il file coi soli blocchi accettati |
 | `remote/public-web-app.js` | web app pubblica unica: incorpora `web-dist` in un documento firmato con nonce (gateway ed edge), serve `/assets/*`, `/next` → `/` |

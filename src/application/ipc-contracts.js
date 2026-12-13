@@ -72,6 +72,8 @@ const CHANNELS = Object.freeze({
   backupImport: 'nexus:backup-import',
   actionHistory: 'nexus:action-history',
   actionUndo: 'nexus:action-undo',
+  actionTimeline: 'nexus:action-timeline',
+  actionRewind: 'nexus:action-rewind',
   windowCompact: 'nexus:window-compact',
   presenceSync: 'nexus:presence-sync',
   provisioningStatus: 'nexus:provisioning-status',

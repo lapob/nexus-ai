@@ -309,12 +309,15 @@ function System({ notify }: { notify: (text: string) => void }) {
   const [diagnostics, setDiagnostics] = useState<Any>(null);
   const [cache, setCache] = useState<Any>(null);
   const [history, setHistory] = useState<Any[]>([]);
+  const [timeline, setTimeline] = useState<Any[]>([]);
+  const loadTimeline = () => void bridge().actionTimeline?.().then((items: Any[]) => setTimeline(Array.isArray(items) ? items.slice(0, 12) : [])).catch(() => null);
   useEffect(() => {
     void bridge().startupStatus().then(setStartup).catch(() => null);
     void bridge().updateStatus().then(setUpdate).catch(() => null);
     void bridge().diagnostics().then(setDiagnostics).catch(() => null);
     void bridge().responseCacheStats().then(setCache).catch(() => null);
-    void bridge().actionHistory().then((items: Any[]) => setHistory(items.slice(-6).reverse())).catch(() => null);
+    void bridge().actionHistory().then((items: Any[]) => setHistory(items.slice(0, 6))).catch(() => null);
+    loadTimeline();
     const off = bridge().onUpdateEvent?.(setUpdate) as unknown as (() => void) | undefined;
     return () => off?.();
   }, []);
@@ -340,11 +343,24 @@ function System({ notify }: { notify: (text: string) => void }) {
           <button type="button" className="secondary" disabled={!cache?.entries} onClick={async () => { const result = await bridge().clearResponseCache(); setCache({ entries: 0, hits: 0 }); notify(`Cache svuotata (${result.removed}).`); }}>Svuota cache ({cache?.entries ?? 0})</button>
         </Row>
       </div>
+      <label>Modifiche dell’agente</label>
+      {timeline.length ? <ol className="timeline">{timeline.map((entry) => (
+        <li key={entry.id} data-restored={entry.restored || undefined} data-blocked={(!entry.restored && !entry.restorable) || undefined}>
+          <span className="timeline-dot" aria-hidden="true" />
+          <span className="timeline-body">
+            <strong title={entry.files.join('\n')}>{entry.files.slice(0, 2).join(', ')}{entry.fileCount === 3 ? ' e un altro' : entry.fileCount > 3 ? ` e altri ${entry.fileCount - 2}` : ''}</strong>
+            <small>{formatDate(entry.at)} · {entry.fileCount === 1 ? '1 file' : `${entry.fileCount} file`}{entry.created ? ` · ${entry.created === 1 ? '1 nuovo' : `${entry.created} nuovi`}` : ''}{entry.restored ? ' · ripristinata' : !entry.restorable ? ' · file cambiati dopo: non ripristinabile' : ''}</small>
+          </span>
+          {!entry.restored && <button type="button" className="secondary" disabled={!entry.restorable}
+            aria-label={`Torna a prima di questa modifica: ${entry.files.slice(0, 2).join(', ')}`}
+            onClick={async () => { try { const result = await bridge().rewindActions(entry.id); if (result?.status !== 'cancelled') notify(result?.message || 'Fatto.'); } catch (error) { notify((error as Error)?.message || 'Ripristino non riuscito.'); } loadTimeline(); }}>Torna qui</button>}
+        </li>
+      ))}</ol> : <p className="muted">Nessuna modifica dell’agente in questo spazio di lavoro.</p>}
       <label>Ultime azioni sul computer</label>
       {history.length ? <ul className="list">{history.map((entry, index) => (
         <li key={`${entry.timestamp}-${index}`}><span><strong>{entry.tool} · {entry.event}</strong><small>{entry.preview || formatDate(Date.parse(entry.timestamp))}</small></span></li>
       ))}</ul> : <p className="muted">Nessuna azione registrata.</p>}
-      <button type="button" className="secondary" onClick={async () => { const result = await bridge().undoLastAction(); notify(result?.message || 'Fatto.'); }}>Annulla l’ultima modifica a un file</button>
+      <button type="button" className="secondary" onClick={async () => { const result = await bridge().undoLastAction(); notify(result?.message || 'Fatto.'); loadTimeline(); }}>Annulla l’ultima modifica a un file</button>
     </>
   );
 }

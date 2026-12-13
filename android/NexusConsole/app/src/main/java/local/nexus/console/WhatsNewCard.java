@@ -20,8 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Tieni premuta l'icona di Control per aprire subito Sistema, Servizi, App o Panoramica.",
-        "Icone delle scorciatoie nello stesso stile lineare della web app.",
+        "Se l'agente sul PC chiede il consenso, la Panoramica mostra cosa vuole cambiare.",
+        "«Rifiuta dal telefono» lo ferma; per autorizzare serve il computer.",
     };
 
     private WhatsNewCard() {}

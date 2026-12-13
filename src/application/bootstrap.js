@@ -32,6 +32,7 @@ recordModuleStage('storage-paths');
 const { loadRuntimeConfig } = require('../core/config');
 const { createLogger } = require('../services/logger');
 const { registerIpcHandlers } = require('./register-ipc');
+const { createApprovalRelay } = require('../agents/approval-relay');
 const { createMainWindow } = require('../infrastructure/electron/create-main-window');
 const { createSafeStorageSecretProtection } = require('../infrastructure/electron/safe-storage-secret');
 const { shouldKeepApplicationAlive, startAppLifecycle } = require('../infrastructure/electron/app-lifecycle');
@@ -687,7 +688,10 @@ function bootstrapElectron({ env = process.env } = {}) {
         ?.catch?.((error) => logger.warn('Ripristino del modello dopo l’immagine rimandato.', { error }));
       // Durante la finestra immagini una risposta in arrivo riprende subito la GPU (ComfyUI torna in RAM).
       aiRuntime.beforeRequest = () => (imageGenerationService.holdingGpu ? imageGenerationService.yieldGpu({ restore: false }) : null);
+      // Ponte locale finestra ↔ server per le richieste di consenso dell'agente (vedi agents/approval-relay).
+      const approvalRelay = createApprovalRelay({ directory: path.join(localData.root, 'agent-relay') });
       const remoteGateway = new RemoteSessionGateway({
+        agentApprovals: approvalRelay,
         statePath: path.join(localData.root, 'remote-access.json'),
         conversationStore,
         performanceStore,
@@ -827,6 +831,8 @@ function bootstrapElectron({ env = process.env } = {}) {
         checkpointDirectory: path.join(localData.root, 'workflow-checkpoints')
       });
       ipcServices = registerIpcHandlers({
+        // Solo la finestra desktop pubblica le richieste; il server headless le legge per Control.
+        approvalRelay: headlessMode ? null : approvalRelay,
         deviceNotificationPublisher,
         trustedRendererUrl: RENDERER_ENTRY_URL,
         vaultPath: vaultLocation.vaultPath,

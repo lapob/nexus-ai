@@ -22,6 +22,8 @@ export interface ActionReview {
   applied?: number; total?: number;
   /** Verifica automatica dopo la scrittura (sintassi, senza eseguire codice). */
   check?: WriteCheck;
+  /** Chi ha deciso, se non la scheda stessa: rifiuto arrivato da Control sul telefono. */
+  decidedBy?: 'phone';
 }
 export interface WriteCheck { status: 'passed' | 'failed'; checked: number; errors: Array<{ file: string; line: number; message: string }> }
 /** Blocchi esclusi dall'utente, per file (percorso relativo come nella revisione, indici dei blocchi). */
@@ -37,7 +39,7 @@ export type StreamEvent =
   | { type: 'memory'; memory: { action: 'remember' | 'update' | 'forget'; id?: number | null; content?: string; count: number } }
   | { type: 'plan'; plan: PlanStep[] }
   | { type: 'approval'; approval: ActionReview }
-  | { type: 'approval-settled'; ticketId: string; approved: boolean; applied?: number; total?: number }
+  | { type: 'approval-settled'; ticketId: string; approved: boolean; applied?: number; total?: number; by?: 'phone' }
   | { type: 'approval-check'; ticketId: string; check: WriteCheck }
   | { type: 'complete'; message: string; sources: Source[] }
   | { type: 'error'; error: string };

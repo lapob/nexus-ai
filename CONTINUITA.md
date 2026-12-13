@@ -1,3 +1,17 @@
+## Agente più preciso, diff a colori, linea del tempo e stato su Control (13 December 2026)
+
+- Owner request: "Fai tutto." (all the suggestions from the previous cycle).
+- Agent (real tests with qwen3:8b on the CPU evaluation runtime; qwen3:14b not possible, 9 GiB RAM free):
+  - read with pc-read-file and open on the desktop only on request; tools that open apps or files are offered only if the request says to open or launch (`hiddenActionsFor`);
+  - one `test-reminder` when the user asked to verify and a suggestedTest exists;
+  - `npm run <script>` now starts on Windows without a shell (`npmInvocation`: node.exe + npm-cli.js), before it failed with ENOENT;
+  - round 5: read → write → syntax passed → test-reminder → run_command (then ENOENT, now fixed and covered by a real npm test).
+- Review: syntax colors in the diff (`web/src/highlight.ts`, js/json/css/py/ps/sh), DiffReview lazy chunk 10.7 kB.
+- Timeline: `ActionRuntime.writeTimeline/rewindPlan/rewindTo`, IPC `nexus:action-timeline` / `nexus:action-rewind` with a native confirmation; Settings › Sistema shows the timeline with "Torna qui". Rewinding undoes the chosen activity and all later ones, validated by hash before touching any file.
+- Control: `src/agents/approval-relay.js` links the desktop window (where approvals are created) and the headless server through `agent-relay/` in the shared data folder. Routes `GET /api/agent/approvals` and `POST /api/agent/approvals/deny` (Console scope, deny only, security event `agent.denied`). Control 1.38.0 (versionCode 81) adds the `AgentStatus` card to the Overview; approval stays on the PC.
+- Checks: npm test 1493 (1491 pass after shortening the notes, 0 fail, 2 skipped); npm run check OK (entry 356,807 bytes desktop, 358.89 kB web); UI scenarios 44/44 with matrix 15/15; smoke and web visual regression OK.
+- APK: built and installed on the emulator (versionCode 81, starts without crash). The phone was not reachable over ADB (no device, no mDNS): installation on the phone pending; the card's rendering on the paired phone is not verified.
+- Operation: commit by explicit paths, push main, rebuilt APK + tag control-1.38.0, site sync-ai-shell/prepare/promote/push, coordinated server restart (maintenance flag, readyz 200).
 ## Release 0.3.47 — desktop Preview (13 December 2026)
 
 - Owner request: "Release 0.3.47", bringing to the installed app:

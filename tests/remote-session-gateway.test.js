@@ -1799,7 +1799,24 @@ test('pairing monouso, autenticazione e continuazione conversazione funzionano e
     assert.equal(securitySummary.currentDeviceId, consolePaired.device.id);
     assert.ok(securitySummary.events.some((event) => event.type === 'device.paired'));
     assert.equal((await fetch(`${baseUrl}/api/security/summary`, { headers })).status, 403);
-    const processes = await (await fetch(`${baseUrl}/api/system/processes`, { headers: consoleHeaders })).json();
+    // Stato dell'agente su Control: lettura delle richieste aperte e solo rifiuto, con ambito Console.
+    const idle = await (await fetch(`${baseUrl}/api/agent/approvals`, { headers: consoleHeaders })).json();
+    assert.deepEqual([idle.available, idle.approvals], [false, []]);
+    const { createApprovalRelay } = require('../src/agents/approval-relay');
+    const relay = createApprovalRelay({ directory: path.join(root, 'agent-relay') });
+    gateway.agentApprovals = relay;
+    relay.publish([{ ticketId: '1234abcd-0000-4000-8000-000000000001', tool: 'write_file', label: 'Scrivi file', risk: 'medium', expiresAt: Date.now() + 60_000,
+      files: [{ path: 'src/a.js', status: 'modified', added: 1, removed: 1, hunks: [{ lines: [{ kind: '-', text: 'old' }, { kind: '+', text: 'new' }] }] }] }]);
+    const open = await (await fetch(`${baseUrl}/api/agent/approvals`, { headers: consoleHeaders })).json();
+    assert.equal(open.approveOn, 'desktop');
+    assert.deepEqual(open.approvals[0].files[0].lines, ['-old', '+new']);
+    assert.equal((await fetch(`${baseUrl}/api/agent/approvals`, { headers })).status, 403, 'serve l’ambito Console');
+    assert.equal((await fetch(`${baseUrl}/api/agent/approvals/deny`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: 'x' }) })).status, 400);
+    assert.equal((await fetch(`${baseUrl}/api/agent/approvals/deny`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: '1234abcd-0000-4000-8000-000000000009' }) })).status, 404);
+    assert.equal((await fetch(`${baseUrl}/api/agent/approvals/deny`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: '1234abcd-0000-4000-8000-000000000001' }) })).status, 202);
+    assert.deepEqual(relay.takeDenials(['1234abcd-0000-4000-8000-000000000001']), ['1234abcd-0000-4000-8000-000000000001']);
+    gateway.agentApprovals = null;
+    const processes =await (await fetch(`${baseUrl}/api/system/processes`, { headers: consoleHeaders })).json();
     assert.equal(processes.processes[0].name, 'nexus');
     assert.equal((await fetch(`${baseUrl}/api/system/power/plan`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ action: 'hibernate' }) })).status, 400);
     const powerPlan = await (await fetch(`${baseUrl}/api/system/power/plan`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ action: 'restart' }) })).json();
