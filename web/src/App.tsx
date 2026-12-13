@@ -36,6 +36,8 @@ const CompanionLazy = lazy(() => loadCompanion().then((module) => ({ default: fu
   return <module.Companion mood={module.useCompanionMood(props.busy, props.thinking, props.failed)} />;
 } })));
 const CommandPalette = lazy(loadChunk(() => import('./CommandPalette').then((module) => ({ default: module.CommandPalette }))));
+// Palette e Cerca si precaricano a browser libero (import semplice: un errore qui non ricarica la pagina).
+if (typeof window !== 'undefined') (window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1_500)))(() => { void import('./CommandPalette').catch(() => null); void import('./SearchDialog').catch(() => null); });
 const SearchDialog = lazy(loadChunk(() => import('./SearchDialog').then((module) => ({ default: module.SearchDialog }))));
 // Telemetria HUD attorno al nucleo: decorativa, entra in dissolvenza; arriva subito dopo il primo disegno.
 const CoreTelemetry = lazy(loadChunk(() => import('./CoreTelemetry').then((module) => ({ default: module.CoreTelemetry }))));

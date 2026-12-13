@@ -129,8 +129,9 @@ async function inspectBridge(target) {
           await wait(160);
           const corePresent = Boolean(document.querySelector('canvas.core'));
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true }));
-          await wait(200);
-          const palettePresent = Boolean(document.querySelector('.palette[role=dialog] input'));
+          // La palette arriva su richiesta (modulo separato): si attende il suo caricamento, al massimo 4 s.
+          let palettePresent = false;
+          for (let tries = 0; tries < 40 && !palettePresent; tries += 1) { await wait(100); palettePresent = Boolean(document.querySelector('.palette[role=dialog] input')); }
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await wait(200);
           const historyPresent = Boolean(document.querySelector('.sidebar .conversation-list') && document.querySelector('.sidebar [aria-label="Cerca"], .sidebar [aria-label="Cerca nelle conversazioni"]'));

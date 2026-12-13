@@ -27,7 +27,8 @@
   - `npm test` 1450/1453, 1 failure (View Transition banned by web-motion), fixed and the affected tests re-run;
   - web entry 359.17 kB.
 - Second attempt failed at `design-tokens-parity`: `@property --cyan` hard-coded the token colour. Now uses `initial-value: transparent`. Full `npm test` 1451 pass, 0 fail.
-- Next step: third `release:public:preview`.
+- Third attempt failed at `smoke`: the palette is now loaded on demand, and the test checked after 200 ms. The test now waits up to 4 s, and the app preloads palette and Search when the browser is idle. Smoke, verify:shutdown, soak 250 and audit:runtime all green.
+- Next step: fourth `release:public:preview`.
 
 ## Release completed — 13 December 2026
 
