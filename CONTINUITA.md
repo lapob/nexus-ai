@@ -22,6 +22,11 @@
   2. site: sync-ai-shell, prepare, promote, push;
   3. coordinated restart.
 - The desktop app gets it in the next release (the feature only exists in the desktop UI).
+- Outcome:
+  - commit `a357fb2` pushed;
+  - site: shell sync `1a7fbdd`, prepare (candidate 767193e9), production c609b545, ai.nexusnxs.com serves `index-JAdlWX42.js`;
+  - coordinated restart: server ready in 27 s, flag removed, public readyz 200.
+- Not verified: a real agent test of a partial apply with the local model.
 
 ## Release 0.3.46 — desktop Preview (13 December 2026)
 
