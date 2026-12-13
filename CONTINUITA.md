@@ -13,7 +13,7 @@
   - commit c22d350; tag `control-1.36.0` pushed; APK archived (SHA-256 16230f78b307…) with 2 note lines;
   - coordinated server restart: ready in 34 s, flag removed. Without credentials the channel answers 401;
   - emulator: 1.36.0 installed, start in 1.54 s, no crash; emulator stopped.
-- Phone: still on 1.35.0. The server now offers 1.36.0, so this is the first real test of the channel and the alert. The owner decides between Panoramica and ADB.
+- Phone, 13 December 2026: the owner updated 1.35.0 → 1.36.0 from Panoramica through the private channel (download, SHA-256 check, PackageInstaller) and reports that everything works. This is the first real update without ADB. The ready-update notification will be exercised by the next version, now that the server knows the phone's version.
 
 ## Control 1.35.0: private update channel over the server ingress — 12 December 2026
 
