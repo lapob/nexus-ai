@@ -15,6 +15,17 @@
   5. site: sync-public-release, prepare, promote, push;
   6. coordinated restart and feed check (`nexusnxs.com/updates/preview/latest.yml` = 0.3.46).
 - Log: scratchpad `release-0346.log` (local only).
+- Outcome:
+  - bump `c0a2a15`;
+  - `release:public:preview` green on the first attempt (verify, smoke, installer, SBOM with 326 components);
+  - manifest refresh (5 artifacts), verify-bundle OK, founder:package OK;
+  - `founder:publish`: v0.3.46-preview.1 on GitHub, every asset verified server-side.
+- Site:
+  - sync-public-release, commit `96a114f`;
+  - prepare green (candidate 5a3dbf2e), production 0cdfc8a8.
+- Coordinated restart: ready in 31 s, flag removed.
+- Feed: `latest.yml` and `release-manifest.json` show 0.3.46 preview; `/downloads` and `/desktop` show 0.3.46.
+- Not verified: the update from 0.3.45 on a real PC; the installer is still unsigned (no publisher certificate).
 
 ## Real agent test and UI fixes (13 December 2026)
 
