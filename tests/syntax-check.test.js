@@ -57,8 +57,8 @@ test('script di test più vicino, cercato solo dentro lo spazio di lavoro', () =
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('nota per l agente: errore da correggere oppure sintassi corretta e test da proporre', () => {
-  assert.match(checkNote({ status: 'failed', checked: 1, errors: [{ file: 'a.js', line: 3, message: 'Unexpected token' }] }, null), /errore di sintassi in a\.js riga 3: Unexpected token\. Correggilo subito/);
-  assert.match(checkNote({ status: 'passed', checked: 2, errors: [] }, { script: 'test', cwd: 'app' }), /sintassi corretta in 2 file\..*\["run", "test"\] e cwd "app"/);
+test('nota per l agente: solo fatti, senza istruzioni (i risultati degli strumenti non sono fidati)', () => {
+  assert.match(checkNote({ status: 'failed', checked: 1, errors: [{ file: 'a.js', line: 3, message: 'Unexpected token' }] }, null), /errore di sintassi in a\.js riga 3: Unexpected token\. Il file è stato scritto con l’errore\./);
+  assert.match(checkNote({ status: 'passed', checked: 2, errors: [] }, { script: 'test', cwd: 'app' }), /sintassi corretta in 2 file\. Script di test del progetto: npm run test \(cartella app\)\./);
   assert.equal(checkNote({ status: 'skipped', checked: 0, errors: [] }, null), '');
 });

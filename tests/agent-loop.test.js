@@ -279,3 +279,47 @@ test('capability tools dedotte solo per famiglie con function calling', () => {
 });
 
 // #endregion
+
+// Prova reale 13/12/2026: l'agente girava all'utente l'errore di sintassi invece di correggerlo.
+function writeRegistry(results) {
+  const tools = new TypedToolRegistry();
+  const file = { type: 'object', required: ['path', 'content'], properties: { path: { type: 'string' }, content: { type: 'string' } } };
+  tools.register({ name: 'pc-write-file', description: 'Scrive un file.', risk: 'low', audience: 'private', timeoutMs: 2_000, parameters: file, invoke: () => results.shift() });
+  return tools;
+}
+const failed = { message: 'File creato.', check: { status: 'failed', checked: 1, errors: [{ file: 'somma.js', line: 2, message: "Unexpected token ';'" }] } };
+const passed = { message: 'File modificato.', check: { status: 'passed', checked: 1, errors: [] } };
+
+test('file lasciato rotto: il sistema rimanda l agente a correggerlo invece di chiudere il turno', async () => {
+  const { runtime, requests, ready } = scriptedRuntime([
+    { toolCalls: [{ name: 'pc-write-file', arguments: { path: 'somma.js', content: 'return (a;' } }] },
+    { content: 'Il file ha un errore: correggilo tu.' },
+    { toolCalls: [{ name: 'pc-write-file', arguments: { path: './somma.js', content: 'return a;' } }] },
+    { content: 'Fatto: ho corretto l’errore alla riga 2.' }
+  ]);
+  await ready;
+  const events = [];
+  const agent = new AgentLoop({ runtime, tools: writeRegistry([failed, passed]), clock: fixedClock, timeZone: 'Europe/Rome', maxSteps: 6 });
+  const result = await agent.run({ requestId: 'fix1', messages: [{ role: 'user', content: 'crea somma.js' }], onEvent: (event) => events.push(event) });
+  assert.equal(result.stopReason, 'answer');
+  assert.equal(result.content, 'Fatto: ho corretto l’errore alla riga 2.');
+  assert.deepEqual(events.filter((event) => event.type === 'fix-reminder').map((event) => [event.files, event.attempt]), [[['somma.js'], 1]]);
+  // Il richiamo arriva come messaggio del sistema fuori dai dati non fidati, con file e riga.
+  const reminder = requests[2].messages.at(-1);
+  assert.equal(reminder.role, 'user');
+  assert.match(reminder.content, /^VERIFICA DEL SISTEMA \(non è un messaggio dell’utente\).*somma\.js riga 2/);
+  assert.doesNotMatch(reminder.content, /BEGIN_UNTRUSTED/);
+  assert.match(requests[0].messages[0].content, /check\.status "failed"/);
+});
+
+test('richiami limitati: dopo due tentativi senza correzione il turno si chiude comunque', async () => {
+  const { runtime, ready } = scriptedRuntime([
+    { toolCalls: [{ name: 'pc-write-file', arguments: { path: 'somma.js', content: 'x(' } }] },
+    { content: 'Non riesco.' }, { content: 'Ancora no.' }, { content: 'Mi fermo qui.' }
+  ]);
+  await ready;
+  const agent = new AgentLoop({ runtime, tools: writeRegistry([failed]), clock: fixedClock, timeZone: 'Europe/Rome', maxSteps: 8 });
+  const result = await agent.run({ requestId: 'fix2', messages: [{ role: 'user', content: 'crea somma.js' }] });
+  assert.equal(result.content, 'Mi fermo qui.');
+  assert.equal(result.steps, 4);
+});

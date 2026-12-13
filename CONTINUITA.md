@@ -1,3 +1,26 @@
+## Real agent test of automatic verification (13 December 2026)
+
+- Owner request: "Prova reale agente".
+- Setup:
+  - scratchpad script with the real ActionRuntime in a temporary folder, AgentLoop, approvals granted automatically;
+  - evaluation Ollama on 11435, CPU only.
+- qwen3:14b could not run: the isolation gate requires 12.8 GiB free, with 9.8 free (an 8.6 GiB `llama-server` not started by me, left untouched). Used **qwen3:8b**.
+- Run 1 found two real defects:
+  1. the check flagged `somma.js:2`, but the agent passed "correggilo" on to the user. Cause: the instruction was inside the tool output, which the guidance (correctly) treats as untrusted data;
+  2. to read `calc.js` the agent used `pc-open-path`, which opens the file on the desktop.
+- Fixes:
+  - `AGENT_GUIDANCE` gains a trusted rule to fix when `check.status` is "failed" and a rule to read with `pc-read-file`, open only on request;
+  - `checkNote` states facts only;
+  - `AgentLoop` tracks open syntax errors (`trackWriteCheck`); if the agent closes with broken files, it sends a "VERIFICA DEL SISTEMA" reminder (at most 2, only while steps remain), shown as the phase "Correggo l'errore di sintassi…".
+- Run 2:
+  - syntax case: write, check failed, read, rewrite, check passed; `somma.js` correct (65 s);
+  - edit case: `media()` written correctly, check passed (33 s).
+- Still open with qwen3:8b:
+  - it calls `pc-open-path` first;
+  - it does not run the tests on its own, only suggests them.
+  - To be re-measured with qwen3:14b when RAM allows.
+- Checks: `npm test` 1479 pass / 0 fail. One run had 1 failure while the real test was loading the CPU; it did not recur. `npm run check`, smoke and `check:publication` OK.
+
 ## Automatic agent verification after writes (13 December 2026)
 
 - Owner request: "Verifica automatica agente".

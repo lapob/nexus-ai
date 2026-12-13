@@ -178,18 +178,21 @@ function findTestScript(paths, root) {
   return null;
 }
 
-/** Frase per l'agente: esito della verifica e, se c'è, come provare il comportamento con i test. */
+/**
+ * Frase sull'esito, solo fatti: i risultati degli strumenti sono dati non fidati per il modello, quindi cosa fare
+ * (correggere, proporre i test) lo dicono la guida di sistema e il ciclo agentico, non questo testo.
+ */
 function checkNote(check, test) {
   if (!check) return '';
   if (check.status === 'failed') {
     const first = check.errors[0];
     const where = `${first.file}${first.line ? ` riga ${first.line}` : ''}`;
     const more = check.errors.length > 1 ? ` (e altri ${check.errors.length - 1})` : '';
-    return ` Verifica automatica: errore di sintassi in ${where}: ${first.message}${more}. Correggilo subito: rileggi il file e riscrivilo intero, senza chiedere conferma.`;
+    return ` Verifica automatica: errore di sintassi in ${where}: ${first.message}${more}. Il file è stato scritto con l’errore.`;
   }
   const parts = [];
   if (check.status === 'passed') parts.push(` Verifica automatica: sintassi corretta in ${check.checked} file.`);
-  if (test) parts.push(` Per verificarne il comportamento puoi proporre pc-run-command con args ["run", "${test.script}"]${test.cwd !== '.' ? ` e cwd "${test.cwd}"` : ''}.`);
+  if (test) parts.push(` Script di test del progetto: npm run ${test.script}${test.cwd !== '.' ? ` (cartella ${test.cwd})` : ''}.`);
   return parts.join('');
 }
 

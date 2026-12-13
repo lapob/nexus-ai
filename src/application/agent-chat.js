@@ -175,6 +175,7 @@ async function runAgentTurn({ aiRuntime, logger, requestId, messages, model, mod
     onEvent: (event) => {
       if (event.type === 'tool-call') onPhase?.(toolPhaseLabel(event.name));
       if (event.type === 'budget-exhausted') onPhase?.('Concludo con i risultati raccolti');
+      if (event.type === 'fix-reminder') onPhase?.('Correggo l’errore di sintassi trovato dalla verifica');
     }
   });
   logger?.info?.('Turno agentico completato.', {
