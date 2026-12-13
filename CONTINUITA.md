@@ -1,3 +1,20 @@
+## Release 0.3.45 — desktop Preview (13 December 2026, IN PROGRESS)
+
+- Owner request: "Sì, release 0.3.45", bringing the day's UI cycle to the installed app:
+  - one Settings for everything (Control Center removed);
+  - composer context row, Claude-style sidebar, «…» conversation menu;
+  - Nexo across the whole app;
+  - `run_shell` system command;
+  - diff review for agent actions.
+- Operation (same as 0.3.44):
+  1. bump 0.3.45 on main;
+  2. `release:public:preview` with `NEXUS_SERVICE_URL=https://ai.nexusnxs.com` from the clean checkout;
+  3. `release:manifest:refresh`, `release:verify-bundle`, `founder:package`;
+  4. `founder:publish` → v0.3.45-preview.1;
+  5. site: sync-ai-shell, sync-public-release, prepare, promote, push;
+  6. coordinated restart and feed check (`nexusnxs.com/updates/preview/latest.yml` = 0.3.45).
+- Log: scratchpad `release-0345.log` (local only).
+
 ## Agent with diff review (13 December 2026)
 
 - Owner request: "Agente con revisione diff". When the agent wants to touch files or run commands, the owner reviews the change line by line in the chat and authorizes it once, as in the best coding agents.
