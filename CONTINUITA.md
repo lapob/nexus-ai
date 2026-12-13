@@ -26,7 +26,8 @@
   - smoke OK;
   - `npm test` 1450/1453, 1 failure (View Transition banned by web-motion), fixed and the affected tests re-run;
   - web entry 359.17 kB.
-- Next step: commit, `release:public:preview` again.
+- Second attempt failed at `design-tokens-parity`: `@property --cyan` hard-coded the token colour. Now uses `initial-value: transparent`. Full `npm test` 1451 pass, 0 fail.
+- Next step: third `release:public:preview`.
 
 ## Release completed — 13 December 2026
 

@@ -5,7 +5,7 @@
 /* Angolo animabile per la luce che percorre i bordi (fuori dai layer: @property è globale). */
 @property --trail-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 /* Accento animabile: le scelte in Impostazioni › Aspetto sfumano invece di scattare. */
-@property --cyan { syntax: '<color>'; inherits: true; initial-value: #4be7e9; }
+@property --cyan { syntax: '<color>'; inherits: true; initial-value: transparent; }
 
 @layer tokens {
   :root {
