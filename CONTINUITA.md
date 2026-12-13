@@ -12,6 +12,17 @@
   4. `founder:publish` → v0.3.47-preview.1;
   5. site: sync-public-release, prepare, promote, push;
   6. coordinated restart and feed check.
+- Outcome:
+  - bump `d6363bd`;
+  - `release:public:preview` green (model gate, smoke, installer still unsigned, SBOM 326 components);
+  - manifest refresh (5 artifacts), verify-bundle and founder:package OK;
+  - `founder:publish`: v0.3.47-preview.1 on GitHub, every asset verified server-side.
+- Site:
+  - sync-public-release, commit `c3332ae`;
+  - prepare green (candidate cf3c2c59), production 05b0c976.
+- Restart: ready, public readyz 200.
+- Feed: `latest.yml` and `release-manifest.json` show 0.3.47; `/downloads` and `/desktop` show 0.3.47.
+- Not verified: the update from 0.3.46 on a real PC.
 
 ## Real agent test of automatic verification (13 December 2026)
 
