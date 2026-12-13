@@ -1,3 +1,21 @@
+## Release 0.3.46 — desktop Preview (13 December 2026)
+
+- Owner request: "Sì, release 0.3.46", bringing the real-agent-test fixes to the installed app:
+  - diff review card on phone;
+  - Nexo only in Code;
+  - empty chats hidden;
+  - Android sidebar/Settings fixes;
+  - gesture-driven bottom panel;
+  - profile menu.
+- Operation (same as 0.3.45):
+  1. bump 0.3.46 on main;
+  2. `release:public:preview` with `NEXUS_SERVICE_URL=https://ai.nexusnxs.com`;
+  3. `release:manifest:refresh`, `release:verify-bundle`, `founder:package`;
+  4. `founder:publish` → v0.3.46-preview.1;
+  5. site: sync-public-release, prepare, promote, push;
+  6. coordinated restart and feed check (`nexusnxs.com/updates/preview/latest.yml` = 0.3.46).
+- Log: scratchpad `release-0346.log` (local only).
+
 ## Real agent test and UI fixes (13 December 2026)
 
 - Real agent test (local model qwen3:14b on the dedicated evaluation runtime 11435, CPU only, without touching the active service):
