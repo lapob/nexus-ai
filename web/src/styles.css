@@ -305,10 +305,7 @@
   .live-end .icon, .live-actions .icon { width: 16px; height: 16px; }
   .live-cta { justify-self: center; display: inline-flex; align-items: center; gap: 10px; margin-top: 6px; height: 46px; padding: 0 20px; border-radius: 99px; color: var(--ink); background: linear-gradient(100deg, var(--cyan), oklch(85% .12 165)); font-weight: 600; box-shadow: 0 0 32px color-mix(in oklch, var(--cyan) 35%, transparent); transition: box-shadow var(--dur-quick), translate var(--dur-quick); }
   .live-cta:hover { box-shadow: 0 0 48px color-mix(in oklch, var(--cyan) 55%, transparent); translate: 0 -1px; }
-  /* Sul pulsante chiaro la scorciatoia eredita il colore inchiostro: il grigio generico dei kbd era illeggibile. */
-  .live-cta kbd { font: 600 .72rem 'Geist Mono Variable', ui-monospace, monospace; line-height: 1.5; padding: 2px 7px; border-radius: 7px; color: color-mix(in oklch, var(--ink) 82%, transparent);
-    border: 1px solid color-mix(in oklch, var(--ink) 22%, transparent); background: color-mix(in oklch, var(--ink) 10%, transparent); white-space: nowrap; }
-  @media (max-width: 599px) { .live-cta kbd { display: none; } .live-state { font-size: .84rem; } }
+  @media (max-width: 599px) { .live-state { font-size: .84rem; } }
 
   /* `safe center`: se il benvenuto supera lo schermo (telefono) parte dall'alto invece di uscire sopra, dove non si scorre. */
   .welcome { position: relative; min-height: 100%; display: grid; align-content: safe center; justify-items: center; text-align: center; padding: 2vh 0 6vh; gap: 14px; }

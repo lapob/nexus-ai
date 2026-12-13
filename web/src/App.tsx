@@ -902,12 +902,6 @@ export function App() {
                   {hello} <span className="accent" data-core-breath="">{workspace === 'code' ? 'Cosa costruiamo?' : 'Cosa creiamo?'}</span>
                 </m.h2>
                 {!live && <div ref={composerSlotRef} className="composer-slot" aria-hidden="true" />}
-                {caps.voiceInput && caps.voiceOutput && !live && workspace !== 'code' && (
-                  <m.button type="button" className="live-cta" onClick={() => void startLive()}
-                    initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15, duration: 0.4 }}>
-                    <Icon name="wave" />Parla con l’entità<kbd>Ctrl+Maiusc+L</kbd>
-                  </m.button>
-                )}
                 {workspace !== 'code' && <div className="categories" role="group" aria-label="Categorie di suggerimenti">
                   {CATEGORIES.map((item) => (
                     <button key={item.id} type="button" className="category" aria-pressed={category === item.id} data-active={category === item.id}
