@@ -98,7 +98,9 @@ const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
   Object.freeze({ id: 'presence-plan', method: 'POST', pattern: /^\/api\/presence\/plan$/, limit: 12 }),
   Object.freeze({ id: 'presence-execute', method: 'POST', pattern: /^\/api\/presence\/execute$/, limit: 24 }),
   Object.freeze({ id: 'voice-transcribe', method: 'POST', pattern: /^\/api\/voice\/transcribe$/, limit: 8 }),
-  Object.freeze({ id: 'conversation-write', method: 'POST', pattern: /^\/api\/conversations(?:\/[^/]+\/messages)?$/, limit: 30 })
+  Object.freeze({ id: 'conversation-write', method: 'POST', pattern: /^\/api\/conversations(?:\/[^/]+\/messages)?$/, limit: 30 }),
+  Object.freeze({ id: 'project-write', method: 'PUT', pattern: /^\/api\/projects\/[^/]+$/, limit: 60 }),
+  Object.freeze({ id: 'project-remove', method: 'DELETE', pattern: /^\/api\/projects\/[^/]+$/, limit: 30 })
 ]);
 
 function authenticatedRouteLimit(method, pathname) {
@@ -717,6 +719,8 @@ class RemoteSessionGateway {
   constructor({ statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null } = {}) {
     this.statePath = statePath;
     this.conversationStore = conversationStore;
+    /** Progetti condivisi con il desktop (ProjectStore); null finché il bootstrap non lo assegna. */
+    this.projectStore = null;
     this.logger = logger;
     this.onMessage = onMessage;
     this.onActionPlan = onActionPlan;
@@ -3287,6 +3291,29 @@ class RemoteSessionGateway {
         this.persist();
         this.broadcast({ type: 'preferences', preferences: this.state.preferences, updatedAt: Date.now() }, 'chat');
         return this.json(response, 200, this.state.preferences);
+      }
+      // Progetti: solo dispositivi con accesso alla chat; stesso archivio dell'app desktop.
+      if (url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) {
+        if (!this.hasScope(device, 'chat')) return this.json(response, 403, { error: 'Questa sessione non può accedere ai progetti.' });
+        if (!this.projectStore) return this.json(response, 503, { error: 'Progetti non disponibili su questo server.' });
+        if (request.method === 'GET' && url.pathname === '/api/projects') return this.json(response, 200, this.projectStore.list());
+        const projectMatch = url.pathname.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,128})$/);
+        if (!projectMatch) return this.json(response, 404, { error: 'Progetto non trovato.' });
+        if (request.method === 'PUT') {
+          const body = await this.body(request, 4 * 1024 * 1024);
+          if (body?.id !== projectMatch[1]) return this.json(response, 400, { error: 'Progetto non valido.' });
+          let result;
+          try { result = this.projectStore.save(body); }
+          catch (error) { return this.json(response, error?.code === 'PROJECT_LIMIT' ? 409 : 400, { error: error?.code === 'PROJECT_LIMIT' ? error.message : 'Progetto non valido.' }); }
+          if (result.saved) this.broadcast({ type: 'projects', updatedAt: Date.now() }, 'chat');
+          return this.json(response, 200, result);
+        }
+        if (request.method === 'DELETE') {
+          const removed = this.projectStore.remove(projectMatch[1]);
+          if (removed) this.broadcast({ type: 'projects', updatedAt: Date.now() }, 'chat');
+          return this.json(response, 200, { removed });
+        }
+        return this.json(response, 405, { error: 'Metodo non consentito.' });
       }
       if (url.pathname.startsWith('/api/conversations') && !this.hasScope(device, 'chat')) return this.json(response, 403, { error: 'Questa sessione non può accedere alle conversazioni.' });
       if (request.method === 'GET' && url.pathname === '/api/conversations') return this.json(response, 200, this.conversationStore.list({ limit: 100 }).map(({ turns, ...record }) => ({ ...record, preview: turns.at(-1)?.content?.slice(0, 180) || '' })));

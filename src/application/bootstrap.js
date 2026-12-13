@@ -70,6 +70,7 @@ recordModuleStage('agents-voice');
 const { TrainingStore } = require('../infrastructure/storage/training-store');
 const { PersonalMemoryStore } = require('../infrastructure/storage/personal-memory-store');
 const { ConversationStore } = require('../infrastructure/storage/conversation-store');
+const { ProjectStore } = require('../infrastructure/storage/project-store');
 const { PerformanceMetricsStore } = require('../infrastructure/storage/performance-metrics-store');
 const { PrivacyTelemetry, createPrivacySpan } = require('../infrastructure/privacy-telemetry');
 const { createAvailabilityMonitor } = require('../infrastructure/storage/availability-monitor');
@@ -634,6 +635,9 @@ function bootstrapElectron({ env = process.env } = {}) {
       const conversationStore = new ConversationStore({
         filePath: path.join(localData.database, 'conversations.sqlite3')
       });
+      const projectStore = new ProjectStore({
+        filePath: path.join(localData.database, 'projects.sqlite3')
+      });
       const securityEventStore = new SecurityEventStore({
         filePath: path.join(localData.logs, 'security-audit.jsonl')
       });
@@ -757,6 +761,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         publicPort: serverMode ? Number(env.NEXUS_PUBLIC_PORT || 32147) : 0
       });
       remoteGatewayInstance = remoteGateway;
+      remoteGateway.projectStore = projectStore;
       // Il Core headless possiede il gateway letto da NexusNXS Control: la UI
       // desktop, processo separato, gli inoltra gli eventi tramite il relay locale.
       const notificationRelayDirectory = path.join(sharedDataRoot, 'device-notifications');
@@ -841,6 +846,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         trainingStore,
         memoryStore,
         conversationStore,
+        projectStore,
         performanceStore,
         remoteGateway,
         webResearchService,

@@ -20,8 +20,9 @@ export const BUNDLED_DEV_PACKAGES = Object.freeze([
   'react',
   'react-dom',
   'framer-motion',
-  '@fontsource-variable/inter',
-  '@fontsource-variable/jetbrains-mono',
+  '@fontsource-variable/geist',
+  '@fontsource-variable/geist-mono',
+  'lucide-react',
   'electron'
 ]);
 

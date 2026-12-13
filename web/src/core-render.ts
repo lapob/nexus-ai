@@ -6,7 +6,7 @@
  * Nessun accesso al DOM: dimensioni, area visibile, movimento ridotto e visibilità arrivano dall'host (Core.tsx).
  */
 import { breatheCorePoint, coreBreath, coreZoom, CORE_BREATH_WGSL } from './core-breath';
-import { CORE_ENERGY, coreMood, pointerInfluence, pointerTilt, POINTER_TILT } from './nexus-core';
+import { CORE_ENERGY, coreMood, corePulse, pulseLift } from './nexus-core';
 
 export type { CoreState } from './nexus-core';
 /** Energie degli stati: dal modulo condiviso `nexus-core` (stesse del sito e di Control). */
@@ -33,11 +33,11 @@ export const FEATHER = 64;
 // Frammento: punto nitido con bordo antialias più un alone leggero, mai una macchia.
 // Dissolvenza: oltre ~0,6 del canvas (cerchio) e a FEATHER px dai bordi visibili (u.clip, in NDC)
 // la particella perde luce e dimensione fino a sparire nel vuoto; mai un taglio netto.
-// Reazione (u.pointer): xy = puntatore in NDC, z = influenza che svanisce dopo l'ultimo movimento, w = luce
-// (più bassa con il server non raggiungibile). Il nucleo s'inclina verso il puntatore e i grani vicini si accendono.
+// Reazione (u.pulse): x = raggio del fronte d'onda, y = ampiezza (0 senza onda), w = luce (più bassa con il server
+// non raggiungibile). L'onda parte dal cuore: i grani sul fronte si sollevano appena e si accendono, poi tutto torna composto.
 // (I commenti stanno fuori dalla stringa: il testo WGSL entra intero nel bundle.)
 const SHADER = /* wgsl */ `
-struct U{time:f32,energy:f32,aspect:f32,scale:f32,tint:vec4f,clip:vec4f,feather:vec4f,pointer:vec4f};
+struct U{time:f32,energy:f32,aspect:f32,scale:f32,tint:vec4f,clip:vec4f,feather:vec4f,pulse:vec4f};
 @group(0)@binding(0)var<uniform>u:U;
 ${CORE_BREATH_WGSL}
 struct Out{@builtin(position)position:vec4f,@location(0)local:vec2f,@location(1)glow:f32,@location(2)white:f32};
@@ -93,8 +93,9 @@ sb=1.3;
 let b=u.tint.w*cb(u.time,e0*.16+g);
 p=bp(p,b,hash(i+3.),u.time)*mix(1.,cz(u.time),u.tint.w);
 br*=1.-.26*abs(b);
-let ta=clamp(u.pointer.xy,vec2f(-1.),vec2f(1.))*${POINTER_TILT}*u.pointer.z;
-p=rotX(rotY(p,ta.x),-ta.y);
+let pr=length(p)-u.pulse.x;
+let wv=u.pulse.y*exp(-pr*pr*36.);
+p*=1.+.09*wv;
 p=rotX(p,.35);
 let dp=1./(2.2-p.z);
 let cs=array<vec2f,4>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(-1.,1.),vec2f(1.,1.));
@@ -106,8 +107,7 @@ let size=(.0035+.006*hash(i+7.))*(1.+u.energy*.6)*u.scale*sb*${(1 / SPREAD).toFi
 var out:Out;
 out.position=select(vec4f(c+cn*vec2f(size/u.aspect,size),0.,1.),vec4f(0.,0.,2.,1.),fd<.002);
 out.local=cn;
-let hd=length((c-u.pointer.xy)*vec2f(u.aspect,1.));
-out.glow=(.35+.65*(p.z*.5+.5))*(.55+.45*u.energy)*br*fd*u.pointer.w*(1.+.55*u.pointer.z*exp(-hd*hd*18.));
+out.glow=(.35+.65*(p.z*.5+.5))*(.55+.45*u.energy)*br*fd*u.pulse.w*(1.+1.4*wv);
 out.white=white;
 return out;
 }
@@ -124,8 +124,8 @@ return vec4f(co*fo*ip.glow,fo*ip.glow);
 /** Area visibile del canvas in NDC [sinistra, basso, destra, alto] e sfumatura in NDC [x, y]. */
 export type Clip = { rect: [number, number, number, number]; feather: [number, number] };
 type Surface = HTMLCanvasElement | OffscreenCanvas;
-/** Reazione del nucleo in un fotogramma: puntatore (NDC), sua influenza, tinta e luce secondo lo stato del server. */
-type Reaction = { x: number; y: number; influence: number; tint: [number, number, number]; glow: number };
+/** Reazione del nucleo in un fotogramma: fronte e ampiezza dell'onda d'energia, tinta e luce secondo lo stato del server. */
+type Reaction = { front: number; amp: number; tint: [number, number, number]; glow: number };
 type Renderer = { frame: (time: number, energy: number, breath: number, clip: Clip, react: Reaction) => void; resize: (width: number, height: number) => void; destroy: () => void };
 
 // Tipi WebGPU minimi e locali: niente dipendenza @webgpu/types da installare.
@@ -164,7 +164,7 @@ async function webgpuRenderer(canvas: Surface): Promise<Renderer | null> {
       if (lost) return;
       const { tint } = react;
       data.set([time, energy, aspect, Math.min(1, aspect < 1 ? aspect * 1.25 : 1), tint[0], tint[1], tint[2], breath, ...clip.rect, ...clip.feather, 0, 0,
-        react.x, react.y, react.influence, react.glow]);
+        react.front, react.amp, 0, react.glow]);
       device.queue.writeBuffer(uniforms, 0, data);
       const encoder = device.createCommandEncoder();
       const pass = encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] });
@@ -188,10 +188,6 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
     resize: (w, h) => { width = w; height = h; },
     frame: (time, energy, breath, clip, react) => {
       const color = `rgb(${react.tint.map((value) => Math.round(value * 255)).join(' ')})`;
-      // Stessa inclinazione verso il puntatore e stessa accensione locale dello shader.
-      const [tiltY, tiltX] = pointerTilt(react.x, react.y, react.influence);
-      const cy = Math.cos(tiltY), sy0 = Math.sin(tiltY), cx = Math.cos(tiltX), sx0 = Math.sin(tiltX);
-      const pointerX = (react.x + 1) * width / 2, pointerY = (1 - react.y) * height / 2;
       context.clearRect(0, 0, width, height);
       context.fillStyle = color;
       context.globalCompositeOperation = 'lighter';
@@ -213,11 +209,9 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
         // Stesso respiro del percorso WebGPU: scomposizione a onda dall'alto verso il basso.
         const b = breath * coreBreath(time, seed * 0.16 + 0.04 + (1 - y) * 0.07);
         const p = breatheCorePoint(point, Math.cos(theta) * ring, y, Math.sin(theta) * ring, b, seed, time);
-        if (react.influence > 0) {
-          const x1 = cy * p.x + sy0 * p.z, z1 = -sy0 * p.x + cy * p.z;
-          const y2 = cx * p.y - sx0 * z1;
-          p.z = sx0 * p.y + cx * z1; p.x = x1; p.y = y2;
-        }
+        // Stessa onda d'energia dello shader: i grani sul fronte si sollevano e si accendono.
+        const wv = react.amp > 0 ? pulseLift(Math.hypot(p.x, p.y, p.z) * 0.62, react.front, react.amp) : 0;
+        if (wv > 0) { const lift = 1 + 0.09 * wv; p.x *= lift; p.y *= lift; p.z *= lift; }
         const wave = 1 + 0.06 * Math.sin(time * (0.6 + energy * 1.4) + i + y * 4) * (0.4 + energy);
         const depth = 1 / (2.2 - p.z);
         // Stessa resa del percorso WebGPU: particelle vicine più grandi e luminose.
@@ -226,8 +220,7 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
         const f = fade(sx, sy);
         if (f < 0.002) continue;
         const size = (1.2 + 2.4 * front) * dpr * (0.8 + 0.4 * energy) * (0.35 + 0.65 * f);
-        const near = react.influence > 0 ? Math.hypot((sx - pointerX) / (height / 2), (sy - pointerY) / (height / 2)) : 9;
-        const lift = react.glow * (1 + 0.55 * react.influence * Math.exp(-near * near * 18));
+        const lift = react.glow * (1 + 1.4 * wv);
         context.globalAlpha = Math.min(1, (0.35 + 0.65 * front) * (0.6 + 0.4 * energy) * (1 - 0.26 * Math.abs(b)) * f * lift);
         context.fillRect(sx - size / 2, sy - size / 2, size, size);
       }
@@ -258,7 +251,7 @@ export type CoreInput =
   | { type: 'energy'; target: number }
   | { type: 'reduced'; reduced: boolean }
   | { type: 'visible'; visible: boolean }
-  | { type: 'pointer'; x: number; y: number }
+  | { type: 'pulse'; strength: number }
   | { type: 'mood'; offline: boolean }
   | { type: 'stats' };
 /** Notizie dal motore all'host: backend scelto, qualità adattiva, istante QA disegnato, intervalli tra fotogrammi. */
@@ -267,15 +260,15 @@ export type CoreOutput = { type: 'info'; backend?: string; quality?: string; qa?
 /**
  * Avvia il motore su `canvas`. `startedAt` è un tempo assoluto (timeOrigin + now) condiviso con l'host,
  * così il respiro del nucleo e quello della UI (--core-breath) restano allineati anche tra thread.
- * `still` (secondi reali, da `?nxs-qa-time`): un solo istante fisso, energia assestata, nessuna reazione al puntatore.
+ * `still` (secondi reali, da `?nxs-qa-time`): un solo istante fisso, energia assestata, nessuna onda d'energia.
  */
 export function startCoreEngine(canvas: Surface, startedAt: number, energy0: number, reduced0: boolean, emit: (message: CoreOutput) => void, still: number | null = null) {
   const now = () => performance.timeOrigin + performance.now();
   let renderer: Renderer | null = null;
-  // Puntatore: ultima posizione nota (resta) e istante dell'ultimo movimento (l'influenza svanisce da lì).
-  const pointer = { x: 0, y: 0, at: -Infinity };
+  // Onda d'energia: istante d'avvio e intensità dell'ultima (una nuova più forte sostituisce quella in corso).
+  const pulse = { at: -Infinity, strength: 0 };
   let offlineTarget = 0, offline = 0, lastMood = 0;
-  const react: Reaction = { x: 0, y: 0, influence: 0, tint: coreMood(0).tint, glow: 1 };
+  const react: Reaction = { front: 0, amp: 0, tint: coreMood(0).tint, glow: 1 };
   let backend = 'webgpu';
   let disposed = false;
   let frame = 0;
@@ -335,8 +328,8 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     // Il respiro entra piano (~3 s) dopo l'avvio; con movimento ridotto il nucleo resta composto.
     const ramp = reduced ? 0 : Math.min(1, Math.max(0, (time - 1.2) / 3));
     const breath = ramp * ramp * (3 - 2 * ramp);
-    react.x = pointer.x; react.y = pointer.y;
-    react.influence = halted() ? 0 : pointerInfluence((clock - pointer.at) / 1000);
+    const wave = halted() ? { front: 0, amp: 0 } : corePulse((clock - pulse.at) / 1000, pulse.strength);
+    react.front = wave.front; react.amp = wave.amp;
     react.tint = mood.tint; react.glow = mood.glow;
     // Il nucleo respira sempre: fotogrammi pieni (60/120/144/240 Hz). Solo con la GPU
     // impegnata (es. dal modello) si dimezza il ritmo, mai la nitidezza.
@@ -363,7 +356,11 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
         case 'energy': target = message.target; if (halted()) { energy = target; wake(); } break;
         case 'reduced': reduced = message.reduced; wake(); break;
         case 'visible': visible = message.visible; wake(); break;
-        case 'pointer': if (!halted()) { pointer.x = message.x; pointer.y = message.y; pointer.at = now(); } break;
+        case 'pulse': if (!halted()) {
+          // Un'onda leggera (scrittura) non interrompe una più forte ancora visibile.
+          const running = corePulse((now() - pulse.at) / 1000, pulse.strength).amp;
+          if (message.strength >= running) { pulse.at = now(); pulse.strength = Math.max(0, Math.min(1, message.strength)); }
+        } break;
         case 'mood': offlineTarget = message.offline ? 1 : 0; if (halted()) wake(); break;
         case 'stats': emit({ type: 'stats', intervals: intervals.splice(0) }); break;
       }

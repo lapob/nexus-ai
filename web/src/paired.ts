@@ -4,7 +4,7 @@
  */
 import type { Capabilities, StreamEvent } from './api';
 import type { Conversation } from './store';
-import type { Platform, SendRequest } from './platform';
+import type { Platform, SendRequest, StoredProject } from './platform';
 
 /** Interpreta readyz: 200 pronto; un errore che dice offline (PC spento, gateway irraggiungibile) è offline, il resto è avvio. */
 export async function readStatus(response: Response): Promise<'ready' | 'preparing' | 'offline'> {
@@ -185,6 +185,12 @@ export function pairedPlatform(): Platform {
     synthesize: async () => { throw new Error('Voce non disponibile in modalità associata.'); },
     pickAttachments: null,
     acceptsDroppedFiles: true,
+    // Progetti sul tuo server: gli stessi dell'app desktop, da ogni dispositivo collegato.
+    projects: {
+      list: async () => (pairedToken() ? request<StoredProject[]>('/api/projects') : []),
+      save: async (project) => { await request(`/api/projects/${encodeURIComponent(project.id)}`, { method: 'PUT', body: JSON.stringify(project) }); },
+      remove: async (id) => { await request(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+    },
     loadConversations: async () => {
       if (!pairedToken()) return [];
       const rows = await request<Array<{ id: string }>>('/api/conversations');

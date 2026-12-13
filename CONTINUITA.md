@@ -1,3 +1,30 @@
+## Web app: Claude-style minimal shell, Chat/Code, synced Projects, Lucide icons — 13 December 2026
+
+- Owner request: minimal Claude-style left bar (bottom divider that shows on hover and drags), Chat separated from Code, projects (cloud on the web, local on desktop), most modern font, no hover tilt on the core, faster motion, best modern icons, everything adapted to the context.
+- Interface:
+  - Geist and Geist Mono (OFL) replace Inter and JetBrains Mono;
+  - motion tokens are shorter: enter 220, exit 150, quick 140, swap 260 ms (web and Android aligned);
+  - minimal bar: Chat/Code selector, "Nuova chat" row, dock (Progetti, Cerca, Impostazioni, profile) that shrinks to icons by click, keys or drag, with a FLIP animation;
+  - Projects page; Code space with its own history, a dedicated system prompt and its own suggestions.
+- Core 1.2.0: the pointer tilt is gone. An energy wave starts from the centre on send, when typing (weak, throttled) and on click.
+- Icons: Lucide (ISC) compiled into one path each by `scripts/generate-icon-paths.mjs` (`npm run icons:generate`). There is no runtime in the bundle.
+- Projects synced:
+  - SQLite `ProjectStore` (`projects.sqlite3`) with limits;
+  - desktop IPC (`projectsList/Save/Remove`);
+  - gateway `/api/projects` with the chat scope and per-route limits;
+  - client `project-sync`: newest version wins; the first sync uploads browser-only projects;
+  - guest: browser only.
+- Entry bundle back under budget: 359.8 kB. Tooltips, gestures (touch only) and image module load on demand.
+- Checks:
+  - typecheck OK, `npm test` 1442 passed, 0 failed, 2 skipped (before the last test additions), publication check OK;
+  - browser preview: desktop, collapsed rail, mobile 375 px, keyboard focus, Projects page; no console errors.
+- Next:
+  - commit and push;
+  - site sync (core 1.2.0 and AI shell), then a site release;
+  - visual baselines after the release;
+  - server restart so the gateway serves `/api/projects`;
+  - Control widget and shortcuts, then model download resume.
+
 ## Control 1.36.0: release notes and ready-update alert — 12 December 2026
 
 - Owner request: carry out the suggested improvements (notes in the update card, rollback, ready-update notification).

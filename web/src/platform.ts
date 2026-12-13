@@ -8,6 +8,11 @@ import type { Pending } from './attachments';
 import type { Conversation } from './store';
 import { isPairedIngress, pairedPlatform } from './paired';
 
+/** Progetto salvato fuori dal browser (disco del desktop o tuo server): dati del progetto più le chat che ne fanno parte. */
+export interface StoredProject { id: string; name: string; instructions: string; files: Array<{ id: string; name: string; size: number; text: string }>; conversations: string[]; createdAt: number; updatedAt: number }
+/** Archivio dei progetti del trasporto: null dove restano solo nel browser (ospite sul web). */
+export interface ProjectTarget { list(): Promise<StoredProject[]>; save(project: StoredProject): Promise<void>; remove(id: string): Promise<void> }
+
 /** Progetto visto dai trasporti: nome e contesto costruito entro il budget di ciascun canale. */
 export interface ProjectRef { name: string; context: (budget: number) => string }
 
@@ -42,6 +47,8 @@ export interface Platform {
   forgetRemote(): Promise<void>;
   /** Voto della risposta identificata dall'id della richiesta. */
   rate(requestId: string, rating: 'up' | 'down'): Promise<void>;
+  /** Progetti fuori dal browser: su disco nel desktop, sul tuo server con la web app collegata. */
+  projects: ProjectTarget | null;
 }
 
 // #region Web
@@ -49,7 +56,7 @@ export interface Platform {
 /** Il contesto del progetto apre la cronologia come scambio iniziale: resta anche nelle chat lunghe. */
 export function withProject(history: Turn[], project: ProjectRef | null | undefined, budget: number, keep: number): Turn[] {
   if (!project) return history.slice(-keep);
-  return [{ role: 'user', content: project.context(budget) }, { role: 'assistant', content: 'Va bene: seguo istruzioni e file del progetto.' }, ...history.slice(-(keep - 2))];
+  return [{ role: 'user', content: project.context(budget) }, { role: 'assistant', content: project.name === 'Codice' ? 'Va bene: lavoro in modalità Codice.' : 'Va bene: seguo istruzioni e file del progetto.' }, ...history.slice(-(keep - 2))];
 }
 
 const webPlatform: Platform = {
@@ -69,7 +76,9 @@ const webPlatform: Platform = {
   saveConversation: () => {},
   removeConversation: () => {},
   forgetRemote: api.forgetServerMemory,
-  rate: (requestId, rating) => api.rateMessage(requestId, rating === 'up' ? 1 : -1)
+  rate: (requestId, rating) => api.rateMessage(requestId, rating === 'up' ? 1 : -1),
+  // Ospite pubblico: i progetti restano in questo browser, nessun file sul server.
+  projects: null
 };
 
 // #endregion
@@ -202,7 +211,12 @@ function desktopPlatform(bridge: Bridge): Platform {
     },
     removeConversation: (id) => { void bridge.removeConversationHistory(id); },
     forgetRemote: async () => {},
-    rate: async (requestId, rating) => { await bridge.rateResponse({ requestId, rating, target: 'current' }); }
+    rate: async (requestId, rating) => { await bridge.rateResponse({ requestId, rating, target: 'current' }); },
+    projects: typeof bridge.listProjects === 'function' ? {
+      list: async () => { const items = await bridge.listProjects(); return Array.isArray(items) ? items as StoredProject[] : []; },
+      save: async (project) => { await bridge.saveProject(project); },
+      remove: async (id) => { await bridge.removeProject(id); }
+    } : null
   };
 }
 

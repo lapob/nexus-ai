@@ -14,8 +14,8 @@
     "dangerText": "#F4C1B2"
   },
   "typography": {
-    "interface": "Inter Variable",
-    "technical": "JetBrains Mono Variable",
+    "interface": "Geist Variable",
+    "technical": "Geist Mono Variable",
     "maximumFamilies": 2,
     "compactUppercasePolicy": "status-only"
   },
@@ -29,12 +29,12 @@
   "motion": {
     "authority": "android/shared-motion/src/main/java/local/nexus/motion/NexusMotion.java",
     "surfaceTransition": "fade-scale",
-    "modeEnterMs": 260,
-    "modeExitMs": 180,
+    "modeEnterMs": 220,
+    "modeExitMs": 150,
     "modeScaleIn": 0.987,
     "modeScaleOut": 1,
-    "quickMs": 170,
-    "contentSwapMs": 320,
+    "quickMs": 140,
+    "contentSwapMs": 260,
     "contentTravelDp": 16,
     "emphasizedCurve": [0.2, 0, 0, 1],
     "standardCurve": [0.2, 0, 0.2, 1],

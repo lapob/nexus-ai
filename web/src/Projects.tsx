@@ -1,8 +1,9 @@
 /**
  * @module web/Projects
- * @description Progetti come in Claude: cartelle di conversazioni con istruzioni e file propri, usati come contesto di ogni risposta. Tutto resta su questo dispositivo.
+ * @description Progetti come in Claude: cartelle di conversazioni con istruzioni e file propri, usati come contesto di ogni risposta.
+ * Sul desktop restano su disco, con la web app collegata stanno sul tuo server (project-sync), sul web ospite nel browser.
  */
-import { AnimatePresence, m } from 'framer-motion';
+import { m } from 'framer-motion';
 import { SHEET, VEIL } from './motion';
 import { useEffect, useRef, useState } from 'react';
 import { acceptedMime, formatSize } from './attachments';
@@ -30,38 +31,67 @@ export async function readProjectFiles(files: File[], current: ProjectFile[]): P
   return { accepted, errors };
 }
 
-/** Sezione «Progetti» della barra laterale: elenco, apertura (filtra la cronologia) e creazione. */
-export function ProjectNav({ onEdit, disabled }: { onEdit: (id: string) => void; disabled: boolean }) {
+/** Dove vivono i progetti, detto in parole semplici: cambia con il trasporto (desktop, server collegato, browser). */
+export function projectStorageNote(kind: 'web' | 'desktop' | 'paired') {
+  return kind === 'desktop' ? 'Salvati su questo computer, condivisi con i dispositivi collegati.'
+    : kind === 'paired' ? 'Salvati sul tuo server: li ritrovi da ogni dispositivo collegato.'
+    : 'Salvati in questo browser.';
+}
+
+const relative = new Intl.RelativeTimeFormat('it', { numeric: 'auto' });
+function updatedLabel(at: number) {
+  const days = Math.round((at - Date.now()) / 86_400_000);
+  if (days > -1) return 'Aggiornato oggi';
+  if (days > -30) return `Aggiornato ${relative.format(days, 'day')}`;
+  return `Aggiornato ${relative.format(Math.round(days / 30), 'month')}`;
+}
+
+/**
+ * Pagina «Progetti» come in Claude: cerca, crea, apri. Ogni scheda mostra istruzioni, chat e file;
+ * aprire un progetto filtra la cronologia e le chat nuove ne ereditano istruzioni e file.
+ */
+export function ProjectsPage({ onEdit, onClose, disabled, storage }: { onEdit: (id: string) => void; onClose: () => void; disabled: boolean; storage: string }) {
   const projects = useStore((state) => state.projects);
-  const projectView = useStore((state) => state.projectView);
   const projectOf = useStore((state) => state.projectOf);
-  const [open, setOpen] = useState(true);
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLocaleLowerCase('it');
   const count = (id: string) => Object.values(projectOf).filter((value) => value === id).length;
+  const visible = projects.filter((project) => !needle || `${project.name} ${project.instructions}`.toLocaleLowerCase('it').includes(needle))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const full = projects.length >= PROJECT_LIMITS.projects;
   return (
-    <section className="projects" aria-label="Progetti">
-      <header className="projects-head">
-        <button type="button" className="projects-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-          <Icon name="chevron" size={14} />Progetti
-        </button>
-        <button type="button" className="icon-button small" aria-label="Nuovo progetto" title="Nuovo progetto" disabled={disabled || projects.length >= PROJECT_LIMITS.projects}
-          onClick={() => onEdit(createProject())}><Icon name="folderPlus" size={17} /></button>
+    <section className="projects-page" aria-labelledby="projects-title">
+      <header className="projects-page-head">
+        <div>
+          <h2 id="projects-title">Progetti</h2>
+          <p className="muted">{storage}</p>
+        </div>
+        <button type="button" className="primary-small" disabled={disabled || full} onClick={() => { onEdit(createProject()); onClose(); }}><Icon name="plus" size={17} />Nuovo progetto</button>
       </header>
-      <AnimatePresence initial={false}>
-        {open && (
-          <m.ul className="project-list" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}>
-            {projects.length === 0 && <li className="muted project-empty">Raccogli chat, istruzioni e file per argomento.</li>}
-            {projects.map((project) => (
-              <li key={project.id} className="project-row" data-active={projectView === project.id}>
-                <button type="button" className="project-open" aria-pressed={projectView === project.id} disabled={disabled}
-                  onClick={() => openProject(projectView === project.id ? null : project.id)} title={project.name}>
-                  <Icon name="folder" size={17} /><span>{project.name}</span><small>{count(project.id) || ''}</small>
-                </button>
-                <button type="button" className="icon-button small" aria-label={`Impostazioni di ${project.name}`} title="Istruzioni e file" onClick={() => onEdit(project.id)}><Icon name="sliders" size={16} /></button>
-              </li>
-            ))}
-          </m.ul>
-        )}
-      </AnimatePresence>
+      {projects.length > 3 && (
+        <label className="search projects-search"><Icon name="search" size={18} /><input type="search" placeholder="Cerca un progetto" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca un progetto" /></label>
+      )}
+      {projects.length === 0 ? (
+        <div className="projects-empty">
+          <Icon name="stack" size={28} />
+          <p>Un progetto raccoglie chat, istruzioni e file su un argomento. Ogni chat aperta dentro il progetto li usa come contesto.</p>
+          <button type="button" className="row-button" disabled={disabled} onClick={() => { onEdit(createProject()); onClose(); }}><Icon name="folderPlus" size={18} />Crea il primo progetto</button>
+        </div>
+      ) : (
+        <ul className="project-grid">
+          {visible.map((project, index) => (
+            <m.li key={project.id} className="project-card" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 8) * 0.03, duration: 0.22, ease: [0.2, 0, 0, 1] }}>
+              <button type="button" className="project-card-open" disabled={disabled} onClick={() => { openProject(project.id); onClose(); }}>
+                <strong>{project.name}</strong>
+                <span className="project-card-text">{project.instructions.trim() || 'Nessuna istruzione: aggiungile per guidare le risposte.'}</span>
+                <small>{[count(project.id) ? `${count(project.id)} chat` : '', project.files.length ? `${project.files.length} file` : '', updatedLabel(project.updatedAt)].filter(Boolean).join(', ')}</small>
+              </button>
+              <button type="button" className="icon-button small project-card-edit" aria-label={`Istruzioni e file di ${project.name}`} title="Istruzioni e file" onClick={() => onEdit(project.id)}><Icon name="sliders" size={16} /></button>
+            </m.li>
+          ))}
+          {visible.length === 0 && <li className="muted">Nessun progetto corrisponde.</li>}
+        </ul>
+      )}
     </section>
   );
 }

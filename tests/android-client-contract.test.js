@@ -225,8 +225,8 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /new PathInterpolator\(NexusMotion\.EMPHASIZED_X1/);
   assert.match(activity, /content\.setAlpha\(materialize \? \.42f : NexusMotion\.CONTENT_START_ALPHA\)/);
   assert.match(consoleBuild, /shared-motion\/src\/main\/java/);
-  assert.match(sharedMotion, /public static final int ENTER = 260/);
-  assert.match(sharedMotion, /public static final int CONTENT_SWAP = 320/);
+  assert.match(sharedMotion, /public static final int ENTER = 220/);
+  assert.match(sharedMotion, /public static final int CONTENT_SWAP = 260/);
   assert.match(sharedMotion, /profileScale\(boolean lowRam, boolean powerSave, float refreshRate\)/);
   assert.doesNotMatch(activity, /motion(?:Duration|\.duration)\([0-9]/, 'le durate della Console non devono tornare a essere valori sparsi');
   assert.match(activity, /NexusSymbolPaths\.path\(name\)/, 'le icone devono provenire dal catalogo vettoriale condiviso');

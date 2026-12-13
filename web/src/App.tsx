@@ -12,7 +12,7 @@ import { desktopBridge, platform } from './platform';
 import { pairDevice, pairedToken } from './paired';
 import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
-import { Core, type CoreState } from './Core';
+import { Core, pulseCore, type CoreState } from './Core';
 import { CoreTelemetry } from './CoreTelemetry';
 import { Icon, type IconName } from './Icon';
 import { CATEGORIES, SLASH_COMMANDS, greeting, matchSlash, mixedSuggestions, needsInput, sample, type SlashCommand } from './prompts';
@@ -20,35 +20,40 @@ import { useFocusMode } from './focus';
 import { splitSentences } from './caption';
 import type { CaptionSource } from './VoiceCaption';
 import type { Recording } from './voice';
-import { Tooltips } from './Tooltips';
 import { loadChunk } from './chunks';
 // Solo desktop: caricati a parte, così la web app non ne paga il peso all'avvio.
 const WindowControls = lazy(loadChunk(() => import('./WindowControls').then((module) => ({ default: module.WindowControls }))));
 import { confirmDialog, currentConfirm, subscribeConfirm } from './confirm';
-import { useSwipeGestures } from './gestures';
 import { nextFollowState } from './follow-scroll';
 import { mergeStep } from './steps';
-import { imageBlob, parseImageEdit, parseImageRequest, saveImage, type ImageEdit, type ImageRequest, type ImageSize } from './imagine';
+import type { ImageEdit, ImageRequest, ImageSize } from './imagine';
 // Le immagini compaiono solo dopo una richiesta: il componente resta fuori dal modulo d'ingresso.
 const loadGeneratedImage = loadChunk(() => import('./GeneratedImage').then((module) => ({ default: module.GeneratedImage })));
 const GeneratedImage = lazy(loadGeneratedImage);
+// Suggerimenti a comparsa: servono solo al primo passaggio del puntatore, non al primo disegno.
+const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
-import { activeConversation, appendMessage, assignProject, createProject, deleteConversation, forkConversation, getState, groupConversations, newConversation, openProject, projectContext, projectFor, renameConversation, setState, togglePin, uid, updateConversation, useStore, type Conversation, type Message } from './store';
+import { activeConversation, appendMessage, assignProject, createProject, deleteConversation, forkConversation, getState, groupConversations, isCodeConversation, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
+import { SidebarDock, WorkspaceSwitch, type DockItem } from './Sidebar';
 // Fuori dal modulo d'ingresso ma precaricati appena il browser è libero: Markdown (risposte), progetti e sottotitoli vocali.
 // Voce e microfono: modulo a parte, precaricato a browser libero; il primo uso lo attende se serve.
 const loadVoiceModule = loadChunk(() => import('./voice'));
 let voiceApi: typeof import('./voice') | null = null;
 const loadVoice = async () => voiceApi ?? (voiceApi = await loadVoiceModule());
 const loadSearch = loadChunk(() => import('./search'));
+// Immagini (riconoscimento della richiesta e archivio locale): a parte, precaricate a browser libero.
+const loadImagineModule = loadChunk(() => import('./imagine'));
+let imagineApi: typeof import('./imagine') | null = null;
+const loadImagine = async () => imagineApi ?? (imagineApi = await loadImagineModule());
 let searchApi: typeof import('./search') | null = null;
 const loadMarkdown = loadChunk(() => import('./Markdown'));
 const Markdown = lazy(() => loadMarkdown().then((module) => ({ default: module.Markdown })));
 const loadProjects = loadChunk(() => import('./Projects'));
-const ProjectNav = lazy(() => loadProjects().then((module) => ({ default: module.ProjectNav })));
+const ProjectsPage = lazy(() => loadProjects().then((module) => ({ default: module.ProjectsPage })));
 const ProjectSheet = lazy(() => loadProjects().then((module) => ({ default: module.ProjectSheet })));
 const VoiceCaption = lazy(loadChunk(() => import('./VoiceCaption').then((module) => ({ default: module.VoiceCaption }))));
 if (typeof window !== 'undefined') {
-  const warm = () => { void loadMarkdown().catch(() => null); void loadProjects().catch(() => null); void loadVoice().catch(() => null); void loadSettings().catch(() => null); };
+  const warm = () => { void loadMarkdown().catch(() => null); void loadProjects().catch(() => null); void loadVoice().catch(() => null); void loadSettings().catch(() => null); void loadImagine().catch(() => null); };
   if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 2_500 }); else setTimeout(warm, 1_200);
 }
 // Fuori dal primo caricamento: il pannello documenti si apre su richiesta, la scheda di aggiornamento esiste solo sul desktop.
@@ -86,10 +91,26 @@ function rename(id: string, title: string) {
   if (updated?.messages.length) platform.saveConversation(updated);
 }
 
-/** Il progetto della conversazione per i trasporti: il contesto si costruisce al budget di ciascun canale. */
+/**
+ * Spazio Codice: come una sessione di codice di Claude, separata dalla chat. Il modello lavora da ingegnere del
+ * software: piano breve, codice completo e verificabile, rischi e test, nessuna API inventata.
+ */
+export const CODE_PREFACE = 'Spazio Codice di NexusNXS. Lavora come un ingegnere del software senior. Per compiti ampi apri con un piano di 2-4 punti. '
+  + 'Scrivi codice completo e funzionante in blocchi con il linguaggio indicato e il nome del file quando serve; spiega in poche righe le scelte, '
+  + 'segnala rischi, casi limite e come verificarlo (test o comandi). Non inventare API o pacchetti: se non sei sicuro, dillo. Rispondi in italiano.';
+
+/** Contesto della conversazione per i trasporti (Codice e progetto): si costruisce al budget di ciascun canale. */
 function projectRef(conversationId: string) {
   const project = projectFor(conversationId);
-  return project ? { name: project.name, context: (budget: number) => projectContext(project, budget) } : null;
+  const code = isCodeConversation(conversationId);
+  if (!project && !code) return null;
+  return {
+    name: project?.name ?? 'Codice',
+    context: (budget: number) => {
+      const preface = code ? `${CODE_PREFACE}\n\n` : '';
+      return (preface + (project ? projectContext(project, Math.max(0, budget - preface.length)) : '')).trim().slice(0, budget);
+    }
+  };
 }
 
 const timeLabel = (at: number) => new Date(at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -211,14 +232,29 @@ export function App() {
   const viewedProject = projects.find((item) => item.id === projectView) ?? null;
   const [projectSheet, setProjectSheet] = useState<string | null>(null);
   const closeProjectSheet = useCallback(() => setProjectSheet(null), []);
+  const workspace = useStore((state) => state.workspace);
+  // Progetti fuori dal browser (disco del desktop o tuo server): il modulo arriva dopo l'avvio, solo dove serve.
+  useEffect(() => {
+    const target = platform.projects;
+    if (!target) return;
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void import('./project-sync').then(({ startProjectSync }) => { if (!cancelled) stop = startProjectSync(target, notify); });
+    return () => { cancelled = true; stop?.(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pagina Progetti (al posto della conversazione) e ricerca nella cronologia, aperta da «Cerca» nel pannello in fondo.
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const chooseWorkspace = useCallback((next: Workspace) => transition(() => { setProjectsOpen(false); setWorkspace(next); setCategory(null); setRoll((value) => value + 1); }), []);
   const panelDoc = usePanel();
   // Home dinamica: categoria scelta e rotazione dei suggerimenti (nuova a ogni conversazione o con «Altre idee»).
   const [category, setCategory] = useState<string | null>(null);
   const [roll, setRoll] = useState(0);
   const suggestions = useMemo(() => {
-    const picked = CATEGORIES.find((item) => item.id === category);
+    // Nello spazio Codice le idee sono solo di codice.
+    const picked = CATEGORIES.find((item) => item.id === (workspace === 'code' ? 'code' : category));
     return picked ? sample(picked.prompts, 4).map((text) => ({ text, icon: picked.icon })) : mixedSuggestions(4);
-  }, [category, roll]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [category, roll, workspace]); // eslint-disable-line react-hooks/exhaustive-deps
   const hello = useMemo(() => greeting(), [roll]); // eslint-disable-line react-hooks/exhaustive-deps
   const [slashIndex, setSlashIndex] = useState(0);
   const slash = matchSlash(draft);
@@ -354,12 +390,12 @@ export function App() {
     try {
       let operation: ImageOperation | undefined;
       if (edit) {
-        const image = await imageBlob(edit.source);
+        const image = await (await loadImagine()).imageBlob(edit.source);
         if (!image) throw new Error('L’immagine di partenza non è più disponibile su questo dispositivo.');
         operation = { mode: edit.kind, image, base: edit.base };
       }
       const result = await platform.generateImage(request.prompt, request.size, abort.signal, operation);
-      await saveImage(assistant.image!.id, result.blob);
+      await (await loadImagine()).saveImage(assistant.image!.id, result.blob);
       const seconds = (Date.now() - startedAt) / 1000;
       patch((message) => ({ ...message, image: { ...message.image!, status: 'done', seconds, ...(result.prompt !== request.prompt ? { refined: result.prompt } : {}) } }));
     } catch (error) {
@@ -383,12 +419,15 @@ export function App() {
     const attachments = attach ?? pending;
     const text = raw.trim() || (attachments.length ? 'Analizza gli allegati.' : '');
     if (!text || getState().generating) return null;
+    // Invio: un'onda piena parte dal cuore del nucleo.
+    pulseCore(1);
     // Offline nessun invio: il testo resta nel composer e si invia quando il PC torna raggiungibile.
     if (offlineRef.current) { notify('Server non raggiungibile: il messaggio resta qui e lo invio appena torna disponibile.'); return null; }
     // Modifica dell'immagine appena creata ("rendila notturna", "ingrandiscila in 2K", /modifica, /2k).
     const lastMessage = activeConversation()?.messages.at(-1);
     const lastImage = lastMessage?.role === 'assistant' && lastMessage.image?.status === 'done' ? lastMessage.image : null;
-    const edit = attachments.length || !lastImage ? null : parseImageEdit(text);
+    const imagine = await loadImagine().catch(() => null);
+    const edit = attachments.length || !lastImage || !imagine ? null : imagine.parseImageEdit(text);
     if (edit && lastImage && platform.generateImage && caps.imageEdit) {
       const base = lastImage.refined || lastImage.base || lastImage.prompt;
       void createImage(text, { prompt: edit.kind === 'upscale' ? base : edit.instruction, size: lastImage.size as ImageSize }, { kind: edit.kind, source: shownImageId(lastImage), base });
@@ -399,7 +438,7 @@ export function App() {
       return null;
     }
     // Richiesta di immagine ("genera un'immagine di…", "disegnami…", /immagine): la crea il generatore del server.
-    const imageRequest = attachments.length ? null : parseImageRequest(text);
+    const imageRequest = attachments.length || !imagine ? null : imagine.parseImageRequest(text);
     if (imageRequest && platform.generateImage && caps.images) { void createImage(text, imageRequest); return null; }
     if (imageRequest && text.startsWith('/')) { notify('La creazione di immagini non è disponibile in questo momento.'); return null; }
     stopSpeaking();
@@ -588,7 +627,7 @@ export function App() {
     if (pendingId.current) void platform.cancel(pendingId.current);
   }, []);
 
-  const startNew = useCallback(() => { if (!getState().generating) transition(() => { newConversation(); setSidebarOpen(false); setCategory(null); setRoll((value) => value + 1); }); inputRef.current?.focus(); }, []);
+  const startNew = useCallback(() => { if (!getState().generating) transition(() => { setProjectsOpen(false); newConversation(); setSidebarOpen(false); setCategory(null); setRoll((value) => value + 1); }); inputRef.current?.focus(); }, []);
 
   /** Mette un testo nel composer con il cursore in fondo (suggerimenti da completare, comandi «/»). */
   const prefill = useCallback((text: string) => {
@@ -603,9 +642,9 @@ export function App() {
   useEffect(() => {
     if (!caps.images || !platform.warmImages || Date.now() - lastWarm.current < 60_000) return;
     const text = draft.trim();
-    if (text.length < 6) return;
+    if (text.length < 6 || !imagineApi) return;
     const last = activeConversation()?.messages.at(-1);
-    const wantsImage = parseImageRequest(text) || (last?.image?.status === 'done' && parseImageEdit(text));
+    const wantsImage = imagineApi.parseImageRequest(text) || (last?.image?.status === 'done' && imagineApi.parseImageEdit(text));
     if (!wantsImage) return;
     const timer = window.setTimeout(() => { lastWarm.current = Date.now(); platform.warmImages?.(); }, 600);
     return () => window.clearTimeout(timer);
@@ -634,6 +673,7 @@ export function App() {
         if (event.defaultPrevented) return;
         if (liveRef.current && !paletteOpen && !settingsOpen) endLive();
         else if (paletteOpen || settingsOpen || sidebarOpen || controlOpen || shortcutsOpen || projectSheet) { setPaletteOpen(false); setSettingsOpen(false); setSidebarOpen(false); setControlOpen(false); setShortcutsOpen(false); setProjectSheet(null); }
+        else if (projectsOpen) setProjectsOpen(false);
         else if (panelDoc) closePanel();
         else if (recording) recording.cancel();
         else if (getState().generating) stop();
@@ -643,9 +683,18 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [controlOpen, endLive, focusMode, paletteOpen, panelDoc, projectSheet, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
+  }, [controlOpen, endLive, focusMode, paletteOpen, panelDoc, projectSheet, projectsOpen, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
 
-  useSwipeGestures({ sidebarOpen, panelOpen: Boolean(panelDoc) }, { openSidebar: () => setSidebarOpen(true), closeSidebar: () => setSidebarOpen(false), closePanel });
+  // Gesti a scorrimento: solo su schermi touch, modulo caricato a parte (mouse e tastiera non lo scaricano).
+  const swipe = useRef({ state: { sidebarOpen, panelOpen: Boolean(panelDoc) }, actions: { openSidebar: () => setSidebarOpen(true), closeSidebar: () => setSidebarOpen(false), closePanel } });
+  swipe.current.state = { sidebarOpen, panelOpen: Boolean(panelDoc) };
+  useEffect(() => {
+    if (!window.matchMedia('(any-pointer: coarse)').matches) return;
+    let detach: (() => void) | null = null;
+    let cancelled = false;
+    void import('./gestures').then(({ attachSwipeGestures }) => { if (!cancelled) detach = attachSwipeGestures(swipe); }).catch(() => null);
+    return () => { cancelled = true; detach?.(); };
+  }, []);
 
   const jumpToBottom = useCallback(() => {
     const element = scrollRef.current;
@@ -712,18 +761,19 @@ export function App() {
     scroller?.addEventListener('scroll', place, { passive: true });
     window.addEventListener('resize', place);
     return () => { observer.disconnect(); scroller?.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
-  }, [empty, live]);
+  }, [empty, live, projectsOpen]);
 
   return (
     <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion="user">
-      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-panel={Boolean(panelDoc)} data-focus={focusMode}>
+      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
           {/* Desktop con barra chiusa: colonna di icone come in Claude, mai un vuoto. */}
           <nav className="sidebar-rail" aria-label="Barra compatta" inert={compact || !sidebarHidden ? true : undefined}>
             <button type="button" className="icon-button rail-brand" aria-label="Mostra barra laterale (Ctrl+B)" title="Mostra barra laterale" onClick={toggleSidebar}><img src={brandIcon} alt="" width="22" height="22" /><Icon name="sidebar" /></button>
             <button type="button" className="icon-button rail-new" aria-label="Nuova conversazione" title="Nuova conversazione" onClick={startNew} disabled={generating}><Icon name="plus" /></button>
-            <button type="button" className="icon-button" aria-label="Cerca nelle conversazioni" title="Cerca" onClick={() => revealSidebar('.sidebar-full input[type="search"]')}><Icon name="search" /></button>
-            <button type="button" className="icon-button" aria-label="Progetti" title="Progetti" onClick={() => revealSidebar('.sidebar-full .projects')}><Icon name="folder" /></button>
+            <button type="button" className="icon-button" aria-label="Cerca nelle conversazioni" title="Cerca" onClick={() => { setSearchOpen(true); revealSidebar('.sidebar-full input[type="search"]'); }}><Icon name="search" /></button>
+            <button type="button" className="icon-button" aria-label={workspace === 'code' ? 'Passa alla chat' : 'Passa al codice'} title={workspace === 'code' ? 'Chat' : 'Codice'} onClick={() => chooseWorkspace(workspace === 'code' ? 'chat' : 'code')} disabled={generating}><Icon name={workspace === 'code' ? 'chat' : 'code'} /></button>
+            <button type="button" className="icon-button" aria-label="Progetti" title="Progetti" aria-pressed={projectsOpen} onClick={() => transition(() => setProjectsOpen((open) => !open))}><Icon name="stack" /></button>
             <span className="rail-spacer" />
             <ProfileMenu compactRail status={status} onSettings={() => setSettingsOpen(true)} onControl={desktopBridge ? () => setControlOpen(true) : undefined} onShortcuts={() => setShortcutsOpen(true)} />
           </nav>
@@ -731,15 +781,21 @@ export function App() {
           <div className="sidebar-head">
             <span className="brand"><img src={brandIcon} alt="" width="22" height="22" />NexusNXS</span>
             <span className="sidebar-actions">
-              <button type="button" className="icon-button only-wide" aria-label="Nascondi barra laterale (Ctrl+B)" onClick={toggleSidebar}><Icon name="sidebar" /></button>
+              <WorkspaceSwitch value={workspace} onChange={chooseWorkspace} disabled={generating} />
+              <button type="button" className="icon-button only-wide" aria-label="Nascondi barra laterale (Ctrl+B)" title="Nascondi barra laterale" onClick={toggleSidebar}><Icon name="sidebar" /></button>
             </span>
           </div>
-          <button type="button" className="new-chat" aria-label="Nuova conversazione" onClick={startNew} disabled={generating}><Icon name="plus" size={18} /><span>Nuova conversazione</span><kbd className="only-wide">Ctrl+Maiusc+O</kbd></button>
-          <Suspense fallback={null}><ProjectNav onEdit={setProjectSheet} disabled={generating} /></Suspense>
-          <ConversationList onEditProject={setProjectSheet} onPick={(id) => transition(() => { setState((state) => ({ ...state, activeId: id })); setSidebarOpen(false); })} disabled={generating} />
-          <div className="sidebar-foot">
-            <ProfileMenu status={status} onSettings={() => setSettingsOpen(true)} onControl={desktopBridge ? () => setControlOpen(true) : undefined} onShortcuts={() => setShortcutsOpen(true)} />
-          </div>
+          <button type="button" className="new-chat" aria-label={workspace === 'code' ? 'Nuova sessione di codice' : 'Nuova chat'} onClick={startNew} disabled={generating}>
+            <Icon name="compose" size={18} /><span>{workspace === 'code' ? 'Nuova sessione di codice' : 'Nuova chat'}</span><kbd className="only-wide">Ctrl+Maiusc+O</kbd>
+          </button>
+          <ConversationList workspace={workspace} searching={searchOpen} onSearchDone={() => setSearchOpen(false)} onEditProject={setProjectSheet}
+            onPick={(id) => transition(() => { setProjectsOpen(false); setState((state) => ({ ...state, activeId: id })); setSidebarOpen(false); })} disabled={generating} />
+          <SidebarDock items={[
+            { id: 'projects', label: 'Progetti', icon: 'stack', pressed: projectsOpen, run: () => transition(() => { setProjectsOpen((open) => !open); setSidebarOpen(false); }) },
+            { id: 'search', label: 'Cerca', icon: 'search', pressed: searchOpen, run: () => setSearchOpen((open) => !open) },
+            ...(desktopBridge ? [{ id: 'control', label: 'Centro di controllo', icon: 'classic', run: () => setControlOpen(true) } satisfies DockItem] : []),
+            { id: 'settings', label: 'Impostazioni', icon: 'sliders', run: () => setSettingsOpen(true) }
+          ]} profile={<ProfileMenu status={status} onSettings={() => setSettingsOpen(true)} onControl={desktopBridge ? () => setControlOpen(true) : undefined} onShortcuts={() => setShortcutsOpen(true)} />} />
           </div>
         </aside>
         <button type="button" className="scrim" aria-label="Chiudi menu" tabIndex={sidebarOpen ? 0 : -1} onClick={() => setSidebarOpen(false)} />
@@ -767,7 +823,7 @@ export function App() {
             {typeof desktopBridge?.windowAction === 'function' && <Suspense fallback={<span className="window-controls" aria-hidden="true" data-placeholder="true" />}><WindowControls /></Suspense>}
           </header>
 
-          <div ref={coreLayerRef} className={`core-layer ${empty || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}{empty && !live && <CoreTelemetry status={status} latency={latency} mode={mode} />}</div>
+          <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</div>
           {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 
@@ -793,26 +849,29 @@ export function App() {
               const far = distance > 240;
               if (far !== showJump) setShowJump(far);
             }}>
-            {empty ? (
+            {projectsOpen ? (
+              <Suspense fallback={null}><ProjectsPage onEdit={setProjectSheet} onClose={() => transition(() => { setProjectsOpen(false); setSidebarOpen(false); })} disabled={generating}
+                storage={platform.kind === 'desktop' ? 'Salvati su questo computer, condivisi con i dispositivi collegati.' : platform.kind === 'paired' ? 'Salvati sul tuo server: li ritrovi da ogni dispositivo collegato.' : 'Salvati in questo browser.'} /></Suspense>
+            ) : empty ? (
               <section className="welcome" aria-label="Inizia">
-                <div ref={coreSlotRef} className="core-slot" aria-hidden="true" />
+                <div ref={coreSlotRef} className="core-slot" aria-hidden="true" onPointerDown={() => pulseCore(1)} />
                 {viewedProject && <m.p className="project-eyebrow" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><Icon name="folder" size={15} />{viewedProject.name}{viewedProject.files.length ? ` · ${viewedProject.files.length} file` : ''}{viewedProject.instructions.trim() ? ' · istruzioni attive' : ''}</m.p>}
                 <m.h2 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.2, 0, 0, 1] }}>
-                  {hello} <span className="accent" data-core-breath="">Cosa creiamo?</span>
+                  {hello} <span className="accent" data-core-breath="">{workspace === 'code' ? 'Cosa costruiamo?' : 'Cosa creiamo?'}</span>
                 </m.h2>
-                {caps.voiceInput && caps.voiceOutput && !live && (
+                {caps.voiceInput && caps.voiceOutput && !live && workspace !== 'code' && (
                   <m.button type="button" className="live-cta" onClick={() => void startLive()}
                     initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15, duration: 0.4 }}>
                     <Icon name="wave" />Parla con l’entità<kbd>Ctrl+Maiusc+L</kbd>
                   </m.button>
                 )}
-                <div className="categories" role="group" aria-label="Categorie di suggerimenti">
+                {workspace !== 'code' && <div className="categories" role="group" aria-label="Categorie di suggerimenti">
                   {CATEGORIES.map((item) => (
                     <button key={item.id} type="button" className="category" aria-pressed={category === item.id} data-active={category === item.id}
                       onClick={() => setCategory((current) => current === item.id ? null : item.id)}><Icon name={item.icon} size={17} />{item.label}</button>
                   ))}
                   <button type="button" className="category shuffle" aria-label="Altre idee" title="Altre idee" onClick={() => setRoll((value) => value + 1)}><Icon name="shuffle" size={17} /></button>
-                </div>
+                </div>}
                 <div className="suggestions" key={`${category ?? 'mix'}-${roll}`}>
                   {suggestions.map((suggestion, index) => (
                     <m.button key={suggestion.text} type="button" className="chip glass" onClick={() => offline || needsInput(suggestion.text) ? prefill(suggestion.text) : void send(suggestion.text)}
@@ -942,8 +1001,8 @@ export function App() {
               </li>
             ))}</ul>}
             <textarea ref={inputRef} value={draft} rows={1} maxLength={platform.kind === 'desktop' ? 48_000 : 12_000}
-              placeholder={offline ? 'Server non raggiungibile · riprovo da solo…' : recording ? 'Ti ascolto… parla, mi fermo quando fai una pausa' : transcribing ? 'Trascrivo…' : 'Scrivi a NexusNXS…   / per i comandi'} aria-label="Messaggio"
-              onChange={(event) => { setDraft(event.target.value); setSlashIndex(0); }} onKeyDown={onComposerKey} autoFocus readOnly={Boolean(recording) || transcribing}
+              placeholder={offline ? 'Server non raggiungibile · riprovo da solo…' : recording ? 'Ti ascolto… parla, mi fermo quando fai una pausa' : transcribing ? 'Trascrivo…' : workspace === 'code' ? 'Descrivi cosa costruire o incolla il codice…' : 'Scrivi a NexusNXS…   / per i comandi'} aria-label="Messaggio"
+              onChange={(event) => { setDraft(event.target.value); setSlashIndex(0); pulseCore(0.22); }} onKeyDown={onComposerKey} autoFocus readOnly={Boolean(recording) || transcribing}
               onPaste={(event) => { const files = [...event.clipboardData.files]; if (files.length && caps.attachments && platform.acceptsDroppedFiles) { event.preventDefault(); void addFiles(files); } }} />
             <div className="composer-bar">
               {caps.attachments && <>
@@ -1008,7 +1067,7 @@ export function App() {
         </AnimatePresence>
 
         <GpuWarmup />
-        <Tooltips />
+        <Suspense fallback={null}><Tooltips /></Suspense>
         <Confirmations />
         {update.state && <Suspense fallback={null}><UpdateCard update={update} hidden={Boolean(toast) && update.state?.status !== 'installing'} /></Suspense>}
         <AnimatePresence>{memoryReview > 0 && !update.visible && !toast && !controlOpen && (
@@ -1209,16 +1268,18 @@ function AnswerActions({ text, at, onBranch, onOpen, onRetry, onSpeak, speaking,
   );
 }
 
-function ConversationList({ onPick, onEditProject, disabled }: { onPick: (id: string) => void; onEditProject: (id: string) => void; disabled: boolean }) {
+function ConversationList({ onPick, onEditProject, disabled, workspace, searching, onSearchDone }: { onPick: (id: string) => void; onEditProject: (id: string) => void; disabled: boolean; workspace: Workspace; searching: boolean; onSearchDone: () => void }) {
   const allConversations = useStore((state) => state.conversations);
   const pinned = useStore((state) => state.pinned);
   const activeId = useStore((state) => state.activeId);
   const projectView = useStore((state) => state.projectView);
   const projectOf = useStore((state) => state.projectOf);
+  const workspaceOf = useStore((state) => state.workspaceOf);
   const projects = useStore((state) => state.projects);
   const project = projects.find((item) => item.id === projectView) ?? null;
-  // Dentro un progetto si vedono solo le sue chat; fuori, tutte.
-  const conversations = useMemo(() => projectView ? allConversations.filter((item) => projectOf[item.id] === projectView) : allConversations, [allConversations, projectOf, projectView]);
+  // Dentro un progetto si vedono tutte le sue chat; fuori, solo quelle dello spazio attivo (Chat o Codice).
+  const conversations = useMemo(() => projectView ? allConversations.filter((item) => projectOf[item.id] === projectView)
+    : allConversations.filter((item) => (workspaceOf[item.id] === 'code') === (workspace === 'code')), [allConversations, projectOf, projectView, workspace, workspaceOf]);
   const [query, setQuery] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -1263,10 +1324,16 @@ function ConversationList({ onPick, onEditProject, disabled }: { onPick: (id: st
           <button type="button" className="icon-button small" aria-label={`Istruzioni e file di ${project.name}`} title="Istruzioni e file" onClick={() => onEditProject(project.id)}><Icon name="sliders" size={16} /></button>
         </div>
       )}
-      <label className="search"><Icon name="search" size={18} /><input type="search" placeholder={project ? 'Cerca nel progetto' : 'Cerca nelle conversazioni'} value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca nelle conversazioni" /></label>
+      {(searching || query) && (
+        <label className="search sidebar-search"><Icon name="search" size={18} />
+          <input type="search" autoFocus placeholder={project ? 'Cerca nel progetto' : workspace === 'code' ? 'Cerca nelle sessioni di codice' : 'Cerca nelle chat'} value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca nelle conversazioni"
+            onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setQuery(''); onSearchDone(); } }}
+            onBlur={(event) => { if (!event.currentTarget.value) onSearchDone(); }} />
+        </label>
+      )}
       {/* Su schermi bassi la lista scorre: deve restare raggiungibile da tastiera anche se vuota. */}
       <nav className="conversation-list" aria-label="Cronologia" tabIndex={0}>
-        {visible.length === 0 && fileHits.length === 0 && <p className="muted empty-list">{query ? 'Nessun risultato.' : project ? 'Le chat nuove aperte qui useranno istruzioni e file del progetto.' : 'Le tue conversazioni appariranno qui.'}</p>}
+        {visible.length === 0 && fileHits.length === 0 && <p className="muted empty-list">{query ? 'Nessun risultato.' : project ? 'Le chat nuove aperte qui useranno istruzioni e file del progetto.' : workspace === 'code' ? 'Le sessioni di codice appariranno qui.' : 'Le tue chat appariranno qui.'}</p>}
         {fileHits.length > 0 && (
           <section className="conversation-group" aria-label="File del progetto">
             <h3><Icon name="file" size={13} />File del progetto</h3>

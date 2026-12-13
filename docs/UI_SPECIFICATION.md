@@ -44,7 +44,7 @@ locale. La selezione dei modelli ufficiali NEXUSNXS è disponibile con `Ctrl+M`.
 - fondo `#020405`;
 - testo ghiaccio, secondari cyan desaturati;
 - nessun rosso, verde, giallo, arancione, viola o magenta;
-- Inter Variable incluso nel bundle per la UI, JetBrains Mono Variable per log e scorciatoie;
+- Geist Variable incluso nel bundle per la UI, Geist Mono Variable per codice, log e scorciatoie;
 - separatori a un pixel e glow molto debole;
 - nessuna card permanente, nessun dato hardware decorativo.
 

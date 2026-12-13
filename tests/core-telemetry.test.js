@@ -13,7 +13,7 @@ test('la latenza viene misurata dal controllo di stato e passata alla telemetria
   const app = read('web/src/App.tsx');
   assert.match(app, /const started = performance\.now\(\);/);
   assert.match(app, /setLatency\(next === 'ready' \? performance\.now\(\) - started : null\)/);
-  assert.match(app, /\{empty && !live && <CoreTelemetry status=\{status\} latency=\{latency\} mode=\{mode\} \/>\}/);
+  assert.match(app, /\{empty && !live && !projectsOpen && <CoreTelemetry status=\{status\} latency=\{latency\} mode=\{mode\} \/>\}/);
 });
 
 test('etichette leggibili: stato, latenza arrotondata, modalità e ora; decorativa per i lettori di schermo', () => {

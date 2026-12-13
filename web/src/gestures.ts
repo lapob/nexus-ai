@@ -4,8 +4,6 @@
  * la cronologia (fuori dalla zona "Indietro" di sistema), verso sinistra per chiuderla, verso destra sul pannello documento per chiuderlo.
  * Le aree che scorrono in orizzontale (codice, suggerimenti, tabelle) mantengono il loro scroll.
  */
-import { useEffect, useRef } from 'react';
-
 export interface SwipeState { sidebarOpen: boolean; panelOpen: boolean }
 export interface SwipeActions { openSidebar: () => void; closeSidebar: () => void; closePanel: () => void }
 
@@ -24,10 +22,9 @@ export function swipeIntent(start: { x: number; y: number; t: number; inPanel: b
   return dx > 0 && compact && start.x >= SYSTEM_EDGE && !start.inScroller ? 'openSidebar' : null;
 }
 
-export function useSwipeGestures(state: SwipeState, actions: SwipeActions) {
-  const live = useRef({ state, actions });
-  live.current = { state, actions };
-  useEffect(() => {
+/** Collega i gesti al documento; `live` legge stato e azioni correnti. Restituisce la funzione che li stacca. */
+export function attachSwipeGestures(live: { current: { state: SwipeState; actions: SwipeActions } }): () => void {
+  {
     let start: Parameters<typeof swipeIntent>[0] | null = null;
     const compact = window.matchMedia('(max-width: 839px)');
     const down = (event: TouchEvent) => {
@@ -64,5 +61,5 @@ export function useSwipeGestures(state: SwipeState, actions: SwipeActions) {
       document.removeEventListener('touchend', up);
       document.removeEventListener('touchcancel', cancel);
     };
-  }, []);
+  }
 }

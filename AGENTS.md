@@ -17,5 +17,5 @@ Use Node 24 and `npm ci`. In an isolated environment run `npm run cloud:check` a
 - Votes are not training consent. Preserve authentication, subject isolation, permission checks, cancellation and receipts.
 - Never publish credentials, local configuration, private knowledge, chats, models, dependency folders, logs or generated builds. Run publication checks before pushing.
 - Do not restart or power off the owner's PC. Test power controls with simulated executors.
-- Common actions use accessible icons; retain text for important content, choices and warnings. Reuse Inter, design tokens and existing motion controllers. Verify narrow layouts, contrast, keyboard focus and reduced motion.
+- Common actions use accessible icons; retain text for important content, choices and warnings. Reuse Geist (UI) and Geist Mono (code), design tokens and existing motion controllers. Verify narrow layouts, contrast, keyboard focus and reduced motion.
 - Record the revision, actual checks, unfinished work and next step in `CONTINUITA.md` after each verified block. Keep the public checkpoint free of personal information. Never claim zero bugs or a completed platform test without evidence.

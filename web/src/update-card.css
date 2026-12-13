@@ -60,7 +60,7 @@
   }
 
   .update-actions { display: flex; align-items: center; gap: 6px; }
-  .update-percent { min-width: 44px; text-align: right; font: 600 1.05rem 'Inter Variable', system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--ice); letter-spacing: -.02em; }
+  .update-percent { min-width: 44px; text-align: right; font: 600 1.05rem 'Geist Variable', system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--ice); letter-spacing: -.02em; }
   .update-percent small { font-size: .72rem; color: var(--mist); margin-left: 1px; }
   .update-primary {
     position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 15px;

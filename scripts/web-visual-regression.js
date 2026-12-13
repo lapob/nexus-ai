@@ -163,7 +163,7 @@ const METRICS_EXPRESSION = `new Promise((resolve) => {
       interactiveCount: interactive.length,
       publicUi: location.hostname.startsWith('ai.') ? {
         ready: !!document.querySelector('.app .stage .composer'),
-        fontReady: document.fonts.check('16px "Inter Variable"'),
+        fontReady: document.fonts.check('16px "Geist Variable"'),
         heading: document.querySelector('.welcome h2, .topbar .title')?.textContent.trim() || '',
         assembled: !!document.querySelector('canvas.core')?.dataset.backend,
         controls: Object.entries({ core: 'canvas.core', attachment: '[aria-label="Allega file"]', command: '[aria-label^="Comandi"]', send: 'button.send' }).map(([id, selector]) => {
@@ -207,7 +207,7 @@ async function capture(entry) {
     if (entry.id.startsWith('ai-')) await evaluateWhenReady(client, `new Promise((resolve, reject) => {
       const deadline = performance.now() + 30000;
       function check() {
-        if (document.querySelector('.app .stage .composer') && document.fonts.check('16px "Inter Variable"')
+        if (document.querySelector('.app .stage .composer') && document.fonts.check('16px "Geist Variable"')
           && document.querySelector('canvas.core')?.dataset.backend) return resolve(true);
         if (performance.now() >= deadline) return reject(new Error('Interfaccia e Core non pronti per il confronto visivo'));
         setTimeout(check, 50);

@@ -14,10 +14,10 @@
     --danger-text: #f4c1b2;
     --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
     --ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
-    --dur-quick: 170ms;
-    --dur-exit: 180ms;
-    --dur-enter: 260ms;
-    --dur-swap: 320ms;
+    --dur-quick: 140ms;
+    --dur-exit: 150ms;
+    --dur-enter: 220ms;
+    --dur-swap: 260ms;
     --dur-cursor: 520ms;
     --dur-thinking: 760ms;
     --dur-skeleton: 820ms;

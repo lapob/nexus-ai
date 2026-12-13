@@ -12,10 +12,23 @@ import { NEXUS_CORE_VERSION, qaTime } from './nexus-core';
 
 export type { CoreState } from './core-render';
 
+const PULSE_EVENT = 'nxs-core-pulse';
+let lastPulseAt = 0;
+/**
+ * Fa partire un'onda d'energia dal cuore del nucleo: 1 = tocco o invio, ~0.2 = un tasto premuto.
+ * Le onde leggere sono distanziate (una ogni 140 ms) e non interrompono una forte ancora visibile.
+ */
+export function pulseCore(strength: number) {
+  const now = performance.now();
+  if (strength < 0.5 && now - lastPulseAt < 140) return;
+  lastPulseAt = now;
+  window.dispatchEvent(new CustomEvent(PULSE_EVENT, { detail: strength }));
+}
+
 /**
  * Il nucleo reagisce allo stato reale: energia dello stato (ascolto, pensiero, risposta, voce) interpolata, livello
- * della voce (`level`: microfono in ascolto, sintesi mentre parla), puntatore (s'inclina e si accende vicino alla
- * mano, poi torna composto) e stato del server (`offline`: più spento e freddo finché non risponde).
+ * della voce (`level`: microfono in ascolto, sintesi mentre parla), onda d'energia (`pulseCore`: tocco, invio,
+ * scrittura; il nucleo non insegue il mouse) e stato del server (`offline`: più spento e freddo finché non risponde).
  */
 export function Core({ state, className, level, offline = false }: { state: CoreState; className?: string; level?: { current: number }; offline?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -91,7 +104,6 @@ export function Core({ state, className, level, offline = false }: { state: Core
       tick += 1;
       const value = target.current;
       if (Math.abs(value - lastTarget) > 0.002) { lastTarget = value; send({ type: 'energy', target: value }); }
-      if (pointerMoved) { pointerMoved = false; sendPointer(); }
       const time = still ?? (reduced.matches ? 0 : (performance.timeOrigin + performance.now() - startedAt) / 1000);
       const ramp = reduced.matches ? 0 : Math.min(1, Math.max(0, (time - 1.2) / 3));
       const pulse = (ramp * ramp * (3 - 2 * ramp) * coreBreath(time, 0)).toFixed(3);
@@ -103,16 +115,9 @@ export function Core({ state, className, level, offline = false }: { state: Core
       if (pulse !== lastPulse) { lastPulse = pulse; breathing.forEach((element) => element.style.setProperty('--core-breath', pulse)); }
       if (!halted() && document.visibilityState === 'visible') frame = requestAnimationFrame(loop);
     };
-    // Puntatore: coordinate lette all'evento, inviate al motore una volta per fotogramma in NDC del canvas.
-    let pointerX = 0, pointerY = 0, pointerMoved = false;
-    const sendPointer = () => {
-      const box = canvas.getBoundingClientRect();
-      if (!box.width || !box.height) return;
-      send({ type: 'pointer', x: (pointerX - box.left) / box.width * 2 - 1, y: 1 - (pointerY - box.top) / box.height * 2 });
-    };
-    const onPointer = (event: PointerEvent) => { if (halted()) return; pointerX = event.clientX; pointerY = event.clientY; pointerMoved = true; };
-    window.addEventListener('pointermove', onPointer, { passive: true });
-    window.addEventListener('pointerdown', onPointer, { passive: true });
+    // Onda d'energia richiesta dalla pagina (pulseCore): niente puntatore, niente lavoro a ogni movimento del mouse.
+    const onPulse = (event: Event) => { if (!halted()) send({ type: 'pulse', strength: Number((event as CustomEvent<number>).detail) || 0 }); };
+    window.addEventListener(PULSE_EVENT, onPulse);
     let lastOffline: boolean | null = null;
     const syncMood = () => { if (offlineRef.current !== lastOffline) { lastOffline = offlineRef.current; send({ type: 'mood', offline: lastOffline }); } };
     const wake = () => {
@@ -183,8 +188,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
     return () => {
       density?.removeEventListener('change', onDensity);
       layer?.removeEventListener('transitionend', settle);
-      window.removeEventListener('pointermove', onPointer);
-      window.removeEventListener('pointerdown', onPointer);
+      window.removeEventListener(PULSE_EVENT, onPulse);
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();

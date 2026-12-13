@@ -40,6 +40,8 @@ export default defineConfig({
     // Niente <link modulepreload> inseriti da script: il CSS è già unico.
     modulePreload: false,
     chunkSizeWarningLimit: 400,
-    rollupOptions: { output: { codeSplitting: true } }
+    // Moduli condivisi solo da parti su richiesta (immagini: riconoscimento, anteprima, intensità) restano un chunk
+    // a sé invece di essere fusi nel punto d'ingresso.
+    rollupOptions: { output: { codeSplitting: { groups: [{ name: 'imagine', test: /[\\/]web[\\/]src[\\/]imagine\.ts$/ }] } } }
   }
 });

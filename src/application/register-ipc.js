@@ -356,7 +356,7 @@ function publicSettings(settings) {
 
 // #region 02 — Handler IPC privilegiati
 
-function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRendererUrl, vaultPath, vaultLocation, runtimeConfig, runtimeEndpointLocked = false, distributionMode = 'developer', logger, getIndex, aiRuntime, actionRuntime, workflowRuntime, speechService, neuralSpeechService, voicePackController = null, expressiveSpeechService, trainingStore, memoryStore, conversationStore, performanceStore, responseCache, remoteGateway, webResearchService = null, hardwareProfile, runtimeTuning = { contextTokens: 4096, plannerTokens: 256, quickTokens: 768, deepTokens: 1536, keepAlive: '10m' }, managedRuntimeState, managedRuntime, presenceStateSynchronizer }) {
+function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRendererUrl, vaultPath, vaultLocation, runtimeConfig, runtimeEndpointLocked = false, distributionMode = 'developer', logger, getIndex, aiRuntime, actionRuntime, workflowRuntime, speechService, neuralSpeechService, voicePackController = null, expressiveSpeechService, trainingStore, memoryStore, conversationStore, projectStore = null, performanceStore, responseCache, remoteGateway, webResearchService = null, hardwareProfile, runtimeTuning = { contextTokens: 4096, plannerTokens: 256, quickTokens: 768, deepTokens: 1536, keepAlive: '10m' }, managedRuntimeState, managedRuntime, presenceStateSynchronizer }) {
   if (!workflowRuntime) throw new TypeError('WorkflowRuntime non disponibile.');
   // Consensi e conferme nel dialogo integrato dell'interfaccia; il dialogo di sistema resta come riserva.
   const consentDialog = createInAppDialog({ ipcMain, nativeDialog: dialog, channels: CHANNELS, logger });
@@ -952,6 +952,21 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   ipcMain.handle(CHANNELS.historyReviseArtifact, (event, payload) => { assertTrustedSender(event); return conversationStore.reviseArtifact(payload); });
   ipcMain.handle(CHANNELS.historyRemove, (event, id) => { assertTrustedSender(event); return conversationStore.remove(id); });
   ipcMain.handle(CHANNELS.historyImport, (event, records) => { assertTrustedSender(event); return conversationStore.import(records); });
+  // Progetti: stesso archivio letto dal gateway, così desktop e web app collegata vedono gli stessi progetti.
+  ipcMain.handle(CHANNELS.projectsList, (event) => { assertTrustedSender(event); return projectStore ? projectStore.list() : []; });
+  ipcMain.handle(CHANNELS.projectsSave, (event, project) => {
+    assertTrustedSender(event);
+    if (!projectStore) return { saved: false };
+    const result = projectStore.save(project);
+    if (result.saved) remoteGateway?.broadcast?.({ type: 'projects', updatedAt: Date.now() }, 'chat');
+    return result;
+  });
+  ipcMain.handle(CHANNELS.projectsRemove, (event, id) => {
+    assertTrustedSender(event);
+    const removed = projectStore ? projectStore.remove(id) : false;
+    if (removed) remoteGateway?.broadcast?.({ type: 'projects', updatedAt: Date.now() }, 'chat');
+    return removed;
+  });
   ipcMain.handle(CHANNELS.remoteStatus, (event) => { assertTrustedSender(event); return remoteGateway.status(); });
   ipcMain.handle(CHANNELS.startupStatus, async (event) => {
     assertTrustedSender(event);

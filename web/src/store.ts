@@ -26,6 +26,8 @@ export interface Conversation { id: string; title: string; createdAt: number; up
 export interface ProjectFile { id: string; name: string; size: number; text: string }
 /** Progetto: cartella di conversazioni con istruzioni e file che diventano contesto di ogni risposta. */
 export interface Project { id: string; name: string; instructions: string; files: ProjectFile[]; createdAt: number; updatedAt: number }
+/** Spazio di lavoro, come in Claude: la chat per parlare, il codice per costruire. Ognuno ha la sua cronologia. */
+export type Workspace = 'chat' | 'code';
 export interface State {
   conversations: Conversation[];
   /** Conversazioni fissate in cima (id): restano anche quando la cronologia arriva dal disco o dal PC. */
@@ -35,6 +37,10 @@ export interface State {
   projectOf: Record<string, string>;
   /** Progetto aperto nella barra laterale (filtra la cronologia e accoglie le nuove chat). */
   projectView: string | null;
+  /** Spazio di lavoro attivo (Chat o Codice). */
+  workspace: Workspace;
+  /** Conversazioni di codice (id → 'code'). Separato come projectOf: sopravvive al ricaricamento dal disco o dal PC. */
+  workspaceOf: Record<string, 'code'>;
   activeId: string | null;
   mode: ChatMode;
   preferences: Preferences;
@@ -47,7 +53,7 @@ const MAX_CONVERSATIONS = 60;
 const MAX_MESSAGES = 120;
 
 const DEFAULT_STATE: State = {
-  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, activeId: null, mode: 'fast',
+  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, workspace: 'chat', workspaceOf: {}, activeId: null, mode: 'fast',
   preferences: { responseStyle: 'natural', tone: 'neutral', responseLanguage: 'auto' },
   generating: false, phase: ''
 };
@@ -66,7 +72,9 @@ function load(): State {
       ...(image.alternatives ? { alternatives: image.alternatives.map((item) => item.status === 'generating' ? { ...item, status: 'error' as const } : item) } : {}) });
     const conversations = (parsed.conversations as Conversation[]).map((item) => item.messages?.some((message) => stale(message.image))
       ? { ...item, messages: item.messages.map((message) => stale(message.image) ? { ...message, image: settle(message.image!) } : message) } : item);
-    return { ...DEFAULT_STATE, ...parsed, conversations, pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
+    const workspaceOf = Object.fromEntries(Object.entries(parsed.workspaceOf && typeof parsed.workspaceOf === 'object' ? parsed.workspaceOf : {})
+      .filter((entry): entry is [string, 'code'] => entry[1] === 'code'));
+    return { ...DEFAULT_STATE, ...parsed, conversations, workspaceOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
       projects, projectOf, projectView: known.has(parsed.projectView) ? parsed.projectView : null, generating: false, phase: '' };
   } catch { return DEFAULT_STATE; }
 }
@@ -103,6 +111,9 @@ export function setState(update: (current: State) => State, { durable = true } =
 
 export function getState() { return state; }
 
+/** Ascolta ogni cambio di stato (sincronizzazione dei progetti); restituisce la funzione che smette. */
+export function subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
+
 export function useStore<T>(select: (current: State) => T): T {
   return useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, () => select(state));
 }
@@ -114,10 +125,11 @@ export function activeConversation(current = state): Conversation | null {
 }
 
 export function newConversation(): string {
-  // Idempotente: una chat vuota nello stesso contesto (progetto o nessuno) viene riaperta,
+  // Idempotente: una chat vuota nello stesso contesto (progetto o nessuno, chat o codice) viene riaperta,
   // così premere più volte "+" non accumula conversazioni vuote.
   const scope = state.projectView ?? null;
-  const empty = state.conversations.find((item) => !item.messages.length && (state.projectOf[item.id] ?? null) === scope);
+  const code = state.workspace === 'code';
+  const empty = state.conversations.find((item) => !item.messages.length && (state.projectOf[item.id] ?? null) === scope && (state.workspaceOf[item.id] === 'code') === code);
   if (empty) {
     if (state.activeId !== empty.id) setState((current) => ({ ...current, activeId: empty.id }));
     return empty.id;
@@ -126,9 +138,22 @@ export function newConversation(): string {
   const now = Date.now();
   // Una chat nuova aperta dentro un progetto ne eredita istruzioni e file.
   setState((current) => ({ ...current, activeId: id, conversations: [{ id, title: 'Nuova conversazione', createdAt: now, updatedAt: now, messages: [] }, ...current.conversations].slice(0, MAX_CONVERSATIONS),
-    projectOf: current.projectView ? { ...current.projectOf, [id]: current.projectView } : current.projectOf }));
+    projectOf: current.projectView ? { ...current.projectOf, [id]: current.projectView } : current.projectOf,
+    workspaceOf: current.workspace === 'code' ? { ...current.workspaceOf, [id]: 'code' } : current.workspaceOf }));
   return id;
 }
+
+/** Passa da Chat a Codice (o viceversa): si apre l'ultima conversazione di quello spazio, se c'è. */
+export function setWorkspace(workspace: Workspace) {
+  setState((current) => {
+    if (current.workspace === workspace) return current;
+    const active = current.activeId && (current.workspaceOf[current.activeId] === 'code') === (workspace === 'code') ? current.activeId : null;
+    return { ...current, workspace, activeId: active };
+  });
+}
+
+/** Una conversazione appartiene allo spazio di codice? */
+export const isCodeConversation = (id: string | null | undefined, current = state) => Boolean(id && current.workspaceOf[id] === 'code');
 
 export function updateConversation(id: string, update: (conversation: Conversation) => Conversation, options?: { durable?: boolean }) {
   setState((current) => ({
@@ -152,7 +177,8 @@ export function deleteConversation(id: string) {
   if (images.length) void deleteImages(images);
   setState((current) => {
     const { [id]: _removed, ...projectOf } = current.projectOf;
-    return { ...current, projectOf, pinned: current.pinned.filter((item) => item !== id), conversations: current.conversations.filter((item) => item.id !== id), activeId: current.activeId === id ? null : current.activeId };
+    const { [id]: _kind, ...workspaceOf } = current.workspaceOf;
+    return { ...current, projectOf, workspaceOf, pinned: current.pinned.filter((item) => item !== id), conversations: current.conversations.filter((item) => item.id !== id), activeId: current.activeId === id ? null : current.activeId };
   });
 }
 
@@ -177,7 +203,8 @@ export function forkConversation(id: string, messageId: string): string | null {
   const messages = source.messages.slice(0, index + 1).map((message) => ({ ...message, id: uid(), rating: undefined }));
   setState((current) => ({ ...current, activeId: fork,
     conversations: [{ id: fork, title: `${source.title.slice(0, 66)} · ramo`, createdAt: now, updatedAt: now, messages }, ...current.conversations].slice(0, MAX_CONVERSATIONS),
-    projectOf: current.projectOf[id] ? { ...current.projectOf, [fork]: current.projectOf[id] } : current.projectOf }));
+    projectOf: current.projectOf[id] ? { ...current.projectOf, [fork]: current.projectOf[id] } : current.projectOf,
+    workspaceOf: current.workspaceOf[id] ? { ...current.workspaceOf, [fork]: current.workspaceOf[id] } : current.workspaceOf }));
   return fork;
 }
 
@@ -241,7 +268,7 @@ export function projectContext(project: Project, budget: number): string {
 
 export function clearAll() {
   void clearImages();
-  setState((current) => ({ ...DEFAULT_STATE, preferences: current.preferences, mode: current.mode }));
+  setState((current) => ({ ...DEFAULT_STATE, preferences: current.preferences, mode: current.mode, workspace: current.workspace }));
 }
 
 /** Gruppi della cronologia come nelle app di chat moderne: fissate, oggi, ieri, 7 e 30 giorni, prima. */

@@ -31,16 +31,22 @@ test('il modulo condiviso è versionato e riproduce esattamente il respiro dell 
   assert.deepEqual(local, shared);
 });
 
-test('reazione: il puntatore inclina e svanisce senza salti, il server offline spegne e raffredda il nucleo', async () => {
-  const { pointerInfluence, pointerTilt, POINTER_FADE, POINTER_TILT, coreMood, CORE_TINT_ONLINE } = await load();
-  assert.equal(pointerInfluence(0), 1);
-  assert.equal(pointerInfluence(POINTER_FADE), 0);
-  assert.equal(pointerInfluence(-Infinity), 0);
-  assert.equal(pointerInfluence(Number.NaN), 0);
-  let previous = 1;
-  for (let t = 0; t <= POINTER_FADE; t += POINTER_FADE / 200) { const value = pointerInfluence(t); assert.ok(value <= previous + 1e-12 && previous - value < 0.02); previous = value; }
-  assert.deepEqual(pointerTilt(5, -5, 1), [POINTER_TILT, POINTER_TILT]);
-  assert.deepEqual(pointerTilt(0.5, 0.5, 0), [0, -0]);
+test('reazione: l onda d energia parte dal cuore e svanisce senza salti, il server offline spegne il nucleo', async () => {
+  const { corePulse, pulseLift, PULSE_DURATION, PULSE_FROM, PULSE_TO, coreMood, CORE_TINT_ONLINE } = await load();
+  assert.deepEqual(corePulse(0, 1), { front: PULSE_FROM, amp: 1 });
+  assert.deepEqual(corePulse(PULSE_DURATION, 1), { front: 0, amp: 0 });
+  assert.deepEqual(corePulse(-1, 1), { front: 0, amp: 0 });
+  assert.deepEqual(corePulse(Number.NaN, 1), { front: 0, amp: 0 });
+  assert.deepEqual(corePulse(0.2, 0), { front: 0, amp: 0 });
+  assert.equal(corePulse(0, 5).amp, 1, 'intensità limitata a 1');
+  let previous = corePulse(0, 1);
+  for (let t = PULSE_DURATION / 200; t < PULSE_DURATION; t += PULSE_DURATION / 200) {
+    const value = corePulse(t, 1);
+    assert.ok(value.front >= previous.front && value.front <= PULSE_TO + 1e-9, 'il fronte avanza verso il bordo');
+    assert.ok(value.amp <= previous.amp + 1e-12 && previous.amp - value.amp < 0.03, 'l ampiezza cala morbida');
+    previous = value;
+  }
+  assert.ok(pulseLift(0.6, 0.6, 1) === 1 && pulseLift(1.2, 0.6, 1) < 0.01 && pulseLift(0.6, 0.6, 0) === 0);
   assert.deepEqual(coreMood(0), { tint: [...CORE_TINT_ONLINE], glow: 1, energyCap: 1 });
   const off = coreMood(1);
   assert.ok(off.glow < 0.6 && off.energyCap < 0.5 && off.tint[1] < CORE_TINT_ONLINE[1]);
@@ -62,15 +68,21 @@ test('il motore usa il modulo condiviso: stati, reazione e istante QA in WebGPU 
   const read = (name) => fs.readFileSync(path.join(__dirname, '../web/src', name), 'utf8');
   const render = read('core-render.ts');
   assert.match(render, /export const ENERGY = CORE_ENERGY;/);
-  assert.match(render, /pointer:vec4f\};/);
-  assert.match(render, /p=rotX\(rotY\(p,ta\.x\),-ta\.y\);/);
-  assert.match(render, /pointerTilt\(react\.x, react\.y, react\.influence\)/);
-  assert.match(render, /react\.influence = halted\(\) \? 0 : pointerInfluence/);
+  assert.match(render, /pulse:vec4f\};/);
+  assert.match(render, /let wv=u\.pulse\.y\*exp\(-pr\*pr\*36\.\);/);
+  assert.match(render, /pulseLift\(Math\.hypot\(p\.x, p\.y, p\.z\) \* 0\.62, react\.front, react\.amp\)/);
+  assert.match(render, /corePulse\(\(clock - pulse\.at\) \/ 1000, pulse\.strength\)/);
+  assert.doesNotMatch(render, /pointer/, 'il nucleo non insegue più il puntatore');
   assert.match(render, /emit\(\{ type: 'info', qa: 'ready' \}\)/);
   const host = read('Core.tsx');
   assert.match(host, /const still = qaTime\(window\.location\.search\);/);
   assert.match(host, /canvas\.dataset\.coreVersion = NEXUS_CORE_VERSION;/);
-  assert.match(host, /addEventListener\('pointermove', onPointer, \{ passive: true \}\)/);
+  assert.doesNotMatch(host, /pointermove/, 'nessun lavoro a ogni movimento del mouse');
+  assert.match(host, /window\.addEventListener\(PULSE_EVENT, onPulse\)/);
+  const app = read('App.tsx');
+  assert.match(app, /pulseCore\(1\);/, 'invio');
+  assert.match(app, /className="core-slot" aria-hidden="true" onPointerDown=\{\(\) => pulseCore\(1\)\}/, 'tocco del nucleo');
+  assert.match(app, /pulseCore\(0\.22\)/, 'scrittura');
   assert.match(read('App.tsx'), /<Core state=\{coreState\} className="core" level=\{voiceLevel\} offline=\{offline\} \/>/);
   assert.match(read('nexus-core.ts'), /^import|^\/\*\*/m);
   assert.doesNotMatch(read('nexus-core.ts'), /^import /m, 'il modulo condiviso non ha dipendenze');

@@ -10,9 +10,9 @@ package local.nexus.motion;
 public final class NexusMotion {
     private NexusMotion() {}
 
-    public static final int ENTER = 260;
-    public static final int EXIT = 180;
-    public static final int QUICK = 170;
+    public static final int ENTER = 220;
+    public static final int EXIT = 150;
+    public static final int QUICK = 140;
     public static final int FADE_DELAY = 12;
     public static final int REDUCED = 1;
     public static final int THINKING_PULSE = 760;
@@ -23,7 +23,7 @@ public final class NexusMotion {
     public static final int SKELETON_PULSE = 820;
     public static final int PARTICLE_BUDGET = 480;
     public static final int PARTICLE_TICK = 1000;
-    public static final int CONTENT_SWAP = 320;
+    public static final int CONTENT_SWAP = 260;
     public static final int MATERIALIZE = 430;
     public static final int STATUS_PULSE = 360;
     public static final int AMBIENT_PULSE = 950;

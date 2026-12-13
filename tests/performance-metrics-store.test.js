@@ -23,7 +23,7 @@ test('stage samples stay bounded and separate from response latency without priv
 
 test('il bootstrap collega le metriche reali agli handler desktop', () => {
   const bootstrap = fs.readFileSync(path.join(__dirname, '..', 'src', 'application', 'bootstrap.js'), 'utf8');
-  assert.match(bootstrap, /registerIpcHandlers\(\{[\s\S]*?conversationStore,\s*performanceStore,\s*remoteGateway,/);
+  assert.match(bootstrap, /registerIpcHandlers\(\{[\s\S]*?conversationStore,\s*projectStore,\s*performanceStore,\s*remoteGateway,/);
 });
 
 test('classifica la latenza soltanto con un campione sufficiente e soglie per modalita', () => {

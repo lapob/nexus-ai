@@ -21,7 +21,7 @@ src/main.js
 ## Interfaccia unica (web e desktop)
 
 ```text
-web/src/main.tsx            Mount React, font Inter e JetBrains Mono
+web/src/main.tsx            Mount React, font Geist e Geist Mono
 web/src/App.tsx             Shell: conversazioni, composer, voce live, palette, preferenze
 web/src/Core.tsx            Entità cosmica: particelle WebGPU (WGSL) con fallback Canvas
 web/src/voice.ts            Registrazione, barge-in, filtro rumore, riproduzione progressiva
