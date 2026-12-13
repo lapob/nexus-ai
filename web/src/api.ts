@@ -11,6 +11,14 @@ export interface Turn { role: 'user' | 'assistant'; content: string }
 export interface Source { title?: string; url: string; snippet?: string }
 /** Passo del piano visibile dell'agente. */
 export interface PlanStep { title: string; status: 'pending' | 'in_progress' | 'done' | 'skipped' }
+/** Revisione di un'azione dell'agente sul desktop: diff a righe dei file o comando esatto, da autorizzare una volta. */
+export interface DiffLine { kind: ' ' | '+' | '-'; text: string; old: number | null; new: number | null }
+export interface DiffHunk { oldStart: number; newStart: number; lines: DiffLine[] }
+export interface ReviewFile { path: string; status: 'created' | 'modified'; added: number; removed: number; truncated: boolean; hunks: DiffHunk[]; note?: string }
+export interface ActionReview {
+  ticketId: string; tool: string; label: string; risk: 'low' | 'medium' | 'high' | 'critical'; rollback: string; expiresAt: number;
+  files: ReviewFile[]; text: string; command?: string; cwd?: string; status: 'pending' | 'approved' | 'denied' | 'expired';
+}
 export interface Preferences { responseStyle: 'concise' | 'natural' | 'detailed'; tone: 'neutral' | 'warm' | 'direct'; responseLanguage: 'auto' | 'it' | 'en' | 'es' | 'fr' | 'de' }
 
 export type StreamEvent =
@@ -20,6 +28,8 @@ export type StreamEvent =
   | { type: 'sources'; sources: Source[] }
   | { type: 'memory'; memory: { action: 'remember' | 'update' | 'forget'; id?: number | null; content?: string; count: number } }
   | { type: 'plan'; plan: PlanStep[] }
+  | { type: 'approval'; approval: ActionReview }
+  | { type: 'approval-settled'; ticketId: string; approved: boolean }
   | { type: 'complete'; message: string; sources: Source[] }
   | { type: 'error'; error: string };
 

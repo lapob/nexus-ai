@@ -82,6 +82,8 @@ const Settings = lazy(() => loadSettings().then((module) => ({ default: module.S
 const ConfirmDialog = lazy(loadChunk(() => import('./ConfirmDialog').then((module) => ({ default: module.ConfirmDialog }))));
 // Menu «…» delle conversazioni: piccolo chunk caricato al primo clic.
 const RowMenu = lazy(loadChunk(() => import('./RowMenu')));
+// Revisione delle azioni dell'agente (diff, comando): solo sul desktop, caricata alla prima richiesta.
+const DiffReview = lazy(loadChunk(() => import('./DiffReview')));
 function Confirmations() {
   const request = useSyncExternalStore(subscribeConfirm, currentConfirm, () => null);
   // Desktop: consensi e conferme del processo principale. «shown» avvisa che il dialogo è visibile
@@ -501,6 +503,10 @@ export function App() {
           } else if (event.type === 'sources') patch((message) => ({ ...message, sources: event.sources }));
           else if (event.type === 'memory') patch((message) => ({ ...message, memory: event.memory }), true);
           else if (event.type === 'plan') patch((message) => ({ ...message, plan: event.plan }), true);
+          else if (event.type === 'approval') patch((message) => ({ ...message, approvals: [...(message.approvals ?? []).filter((item) => item.ticketId !== event.approval.ticketId), event.approval].slice(-12) }));
+          // Decisa: resta il resoconto (file, righe, esito), non il diff intero, così la cronologia salvata resta leggera.
+          else if (event.type === 'approval-settled') patch((message) => ({ ...message, approvals: message.approvals?.map((item) => item.ticketId === event.ticketId
+            ? { ...item, status: event.approved ? 'approved' as const : 'denied' as const, files: item.files.map((file) => ({ ...file, hunks: [] })) } : item) }), true);
           else if (event.type === 'complete') {
             cancelAnimationFrame(raf); finalText = event.message || buffered;
             patch((message) => ({ ...message, content: finalText, ...(event.sources.length ? { sources: event.sources } : {}) }), true);
@@ -969,6 +975,7 @@ export function App() {
                           </div>
                         ) : <div className="answer">
                           {message.plan?.length ? <PlanCard plan={message.plan} live={generating && message.id === conversation!.messages.at(-1)?.id} /> : null}
+                          {message.approvals?.length ? <Suspense fallback={null}><DiffReview reviews={message.approvals} onDecide={(ticketId, approved) => platform.decideApproval?.(ticketId, approved) ?? Promise.resolve(false)} /></Suspense> : null}
                           <AgentTrail steps={message.steps} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
                           {message.content ? <div className="answer-text" data-ignite={generating && message.id === conversation!.messages.at(-1)?.id ? '' : undefined}><Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense></div> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}
                           <SourceList sources={message.sources} />

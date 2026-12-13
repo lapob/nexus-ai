@@ -44,7 +44,7 @@ const { parseAgentPlan } = require('../agents/action-runtime');
 const { agentModelFor, createNativeToolConsent, createTurnTools, runAgentTurn } = require('./agent-chat');
 const { MemoryConsolidator } = require('./memory-consolidation');
 const { isClockQuestion, TIME_SENSITIVE_PATTERN } = require('../research/research-policy');
-const { createNativeActionApproval } = require('../agents/action-tools');
+const { createApprovalBroker } = require('../agents/action-tools');
 const { extractAttachmentAsync } = require('./attachments');
 const { fitAttachmentContext } = require('./attachment-context');
 const { decryptArchive, encryptArchive } = require('../infrastructure/storage/encrypted-backup');
@@ -875,6 +875,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       : payload;
     event.sender.send(CHANNELS.streamEvent, safePayload);
   };
+  // Richieste di consenso dell'agente in attesa della scheda nella chat (monouso, legate alla finestra).
+  const approvalBroker = createApprovalBroker();
 
   ipcMain.handle(CHANNELS.bootstrap, async (event) => {
     assertTrustedSender(event);
@@ -1726,6 +1728,12 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       return { error: normalized.message, errorInfo: normalized.toPublic(), proposal: null };
     }
   });
+  // Scheda di revisione nella chat: la decisione torna solo alla richiesta aperta da questa stessa finestra.
+  ipcMain.handle(CHANNELS.agentApproval, async (event, value) => {
+    assertTrustedSender(event);
+    const ticketId = parseActionTicket(value?.ticketId);
+    return { accepted: approvalBroker.decide({ ticketId, approved: value?.approved === true, ownerId: event.sender.id }) };
+  });
   ipcMain.handle(CHANNELS.agentExecute, async (event, value) => {
     assertTrustedSender(event);
     const ticketId = parseActionTicket(value?.ticketId);
@@ -1918,7 +1926,11 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
             onMemory: (memory) => emit(event, { type: 'memory', requestId, memory: { ...memory, count: 1, content: String(memory.content || '').slice(0, 240) } }),
             onPlan: (plan) => emit(event, { type: 'plan', requestId, plan }),
             getApprovalMode: () => getSettings().actionApprovalMode || 'dangerous-only',
-            requestActionApproval: createNativeActionApproval({ dialog: consentDialog, getWindow: () => BrowserWindow.fromWebContents(event.sender) })
+            // Consenso nella chat con diff e comando esatto (non più un dialogo di sistema solo testo).
+            requestActionApproval: ({ ticket, signal }) => approvalBroker.request({
+              ticket, signal, ownerId: event.sender.id, review: (id) => actionRuntime.review(id),
+              publish: (payload) => { if (!event.sender.isDestroyed()) emit(event, { ...payload, requestId }); else throw new Error('Finestra chiusa.'); }
+            })
           });
           const outcome = await runAgentTurn({
             aiRuntime, logger, requestId, messages: prepared.messages, model: agentModel,

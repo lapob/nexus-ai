@@ -118,7 +118,18 @@ const projects = { ...thread, projectView: 'p1', projectOf: { c1: 'p1', c4: 'p1'
   { id: 'p1', name: 'Tesi di laurea', instructions: 'Rispondi come relatore.', files: [{ id: 'f1', name: 'indice.md', size: 2048, text: '# Indice' }], createdAt: now, updatedAt: now },
   { id: 'p2', name: 'Casa nuova', instructions: '', files: [], createdAt: now, updatedAt: now }
 ] };
-const longCode = Array.from({ length: 16 }, (_, i) => `  const valore${i} = calcola(${i}); // passo ${i} di una funzione lunga`).join('\n');
+// Revisione delle azioni dell'agente: due file (uno nuovo, uno modificato) in attesa e un comando già rifiutato.
+const reviewLines = (start, kinds) => kinds.map((kind, index) => ({ kind, text: kind === '+' ? `  return somma(${index}) // nuova riga con un testo abbastanza lungo da scorrere` : `  const parte${index} = calcola(${index});`, old: kind === '+' ? null : start + index, new: kind === '-' ? null : start + index }));
+const reviews = { ...thread, activeId: 'c8', conversations: [{ id: 'c8', title: 'Revisione agente', createdAt: now, updatedAt: now, messages: [
+  msg('v1', 'user', 'Aggiungi la somma al modulo e crea il test', now - 9000),
+  msg('v2', 'assistant', 'Ecco le modifiche da approvare.', now - 8000, { approvals: [
+    { ticketId: '22222222-2222-4222-8222-222222222222', tool: 'write_files', label: 'Crea progetto', risk: 'high', rollback: 'automatic', expiresAt: now + 240_000, text: '', status: 'pending', files: [
+      { path: 'src/calcolo.js', status: 'modified', added: 2, removed: 1, truncated: false, hunks: [{ oldStart: 10, newStart: 10, lines: reviewLines(10, [' ', ' ', '-', '+', '+', ' ', ' ']) }] },
+      { path: 'test/calcolo.test.js', status: 'created', added: 3, removed: 0, truncated: false, hunks: [{ oldStart: 0, newStart: 1, lines: reviewLines(1, ['+', '+', '+']) }] }
+    ] },
+    { ticketId: '33333333-3333-4333-8333-333333333333', tool: 'run_shell', label: 'Esegui comando di sistema', risk: 'critical', rollback: 'manual', expiresAt: now - 1000, text: '', status: 'denied', command: 'npm test', cwd: '.', files: [] }
+  ] })
+] }, ...thread.conversations] };const longCode = Array.from({ length: 16 }, (_, i) => `  const valore${i} = calcola(${i}); // passo ${i} di una funzione lunga`).join('\n');
 const artifacts = { ...thread, activeId: 'c9', conversations: [{ id: 'c9', title: 'Artefatti', createdAt: now, updatedAt: now, messages: [
   msg('p1', 'user', 'Codice, SVG e CSV', now - 9000),
   msg('p2', 'assistant', `Codice:\n\n\`\`\`ts\nfunction lunga() {\n${longCode}\n}\n\`\`\`\n\nLogo:\n\n\`\`\`svg\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#5ee7df"/></svg>\n\`\`\`\n\nDati:\n\n\`\`\`csv\nmese,vendite\ngennaio,120\nfebbraio,"1.400"\n\`\`\``, now - 8000, { requestId: 'rq' })
@@ -322,7 +333,20 @@ const scenarios = [
     await icon.hover();
     await page.waitForSelector('.tooltip', { timeout: 2_000 });
   }, expect: ['.tooltip'] },
-  { name: 'row-menu', viewport: desktop, state: thread,
+  { name: 'diff-review', viewport: desktop, state: reviews,
+  run: async (page) => {
+    // Scheda di revisione: diff con numeri di riga, chiusura/apertura del file, esito del comando rifiutato.
+    await page.waitForSelector('.review-card[data-status="pending"] .review-line[data-kind="add"]');
+    const counts = await page.$eval('.review-card[data-status="pending"] .review-head .review-counts', (node) => node.textContent);
+    if (counts !== '+5−1') throw new Error(`conteggi della revisione: ${counts}`);
+    await page.click('.review-file-head');
+    await page.waitForFunction(() => document.querySelectorAll('.review-card[data-status="pending"] .review-code').length === 1);
+    await page.click('.review-file-head');
+    await page.waitForSelector('.review-card[data-status="denied"] .review-result');
+    const wide = await page.$eval('.review-card', (card) => card.scrollWidth <= card.clientWidth + 1);
+    if (!wide) throw new Error('la scheda di revisione deborda in orizzontale');
+  }, expect: ['.review-allow', '.review-deny', '.review-command code'] },
+  { name: 'diff-review-mobile', viewport: mobile, mobile: true, state: reviews, expect: ['.review-card .review-allow'] },  { name: 'row-menu', viewport: desktop, state: thread,
   run: async (page) => {
     // Un solo «…» per conversazione: menu sopra tutto con Fissa, Rinomina, Elimina; Esc chiude e ridà il fuoco.
     const row = page.locator('.conversation-list .conversation').first();

@@ -1,3 +1,14 @@
+## Agent with diff review (13 December 2026, IN PROGRESS)
+
+- Owner request: "Agente con revisione diff". When the agent wants to touch files or run commands, the owner reviews the change line by line in the chat and authorizes it once, as in the best coding agents.
+- Changes in `.AI`:
+  - `src/agents/text-diff.js`: line diff with hunks, 3 lines of context, old/new line numbers. Common head and tail are trimmed, then LCS on the middle; past 2M cells the middle becomes a full replacement. Preview line limit with exact statistics.
+  - `ActionRuntime.review(ticketId)`: read-only. Per-file diff for `write_file` and `write_files`; exact command and folder for `run_shell`, `run_command` and `run_script`.
+  - `createApprovalBroker` (action-tools): each request is bound to the window (`ownerId`) and single-use. Only `approved === true` authorizes. Expiry, turn abort, a review error or a closed window all mean denial.
+  - IPC: new channel `nexus:agent-approval` (`decideAgentApproval` in the preload, trusted sender). The agent's turn emits `approval` and `approval-settled` on the chat stream. This replaces the text-only dialog (`createNativeActionApproval` stays exported).
+  - Web: `DiffReview.tsx` (lazy chunk) is a review card in the message: files that collapse and expand, numbered diff, command, countdown, Rifiuta / Autorizza una volta, outcome. Once decided, only the summary is saved (no hunks). Platform sanitization and `decideApproval` are desktop-only (`__DESKTOP_UI__`): the web entry stays under 360 kB.
+  - Tests: text-diff (7), approval-broker (4), `review` in action-runtime, preload contract. UI scenarios `diff-review` and `diff-review-mobile`.
+
 ## UI cycle — Settings, composer context, Nexo, system command (13 December 2026)
 
 - Owner request: smoother Chat/Code transition; desktop Control Center moved into Settings; composer context row like Claude Code; Nexo never in the way and movable across the whole app; the desktop agent can run commands on the PC; test everything, then publish.

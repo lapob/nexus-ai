@@ -31,6 +31,8 @@ web/src/Settings.tsx        Impostazioni a sezioni (sul desktop anche le sezioni
 web/src/ControlCenter.tsx   Sezioni desktop: modelli, profilo, voce, telefono, memoria, cartella, sistema, backup
 web/src/ComposerContext.tsx Riga sotto il messaggio: progetto, Locale/Cloud in Codice, modalità
 web/src/Companion.tsx       Nexo: compagno animato sopra tutta l'app, mai sopra la casella
+web/src/DiffReview.tsx      Desktop: scheda di revisione delle azioni dell'agente (diff a righe, comando, consenso)
+web/src/RowMenu.tsx         Menu «…» delle conversazioni (fissa, rinomina, elimina)
 web/src/desktopPresence.ts  Desktop: parola di attivazione, Presence, avvisi proattivi
 vite.config.ts              Build desktop → renderer-dist (nexus://app)
 web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway e dall'edge
@@ -46,7 +48,8 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `agents/agent-loop.js` | ciclo multi-step con function calling nativo, consenso, budget e annullamento |
 | `agents/typed-tools.js` | strumenti con schema JSON validato, sopra il ToolBus |
 | `agents/core-tools.js` | strumenti base: ora, calcolo esatto, giorni tra date, knowledge locale, ricerca web |
-| `agents/action-tools.js` | azioni PC e integrazioni MCP/n8n come strumenti `pc-*`/`mcp-*`, solo via ActionRuntime; lettura obbligatoria prima di sovrascrivere |
+| `agents/action-tools.js` | azioni PC e integrazioni MCP/n8n come strumenti `pc-*`/`mcp-*`, solo via ActionRuntime; lettura obbligatoria prima di sovrascrivere; mediatore del consenso nella chat |
+| `agents/text-diff.js` | diff a righe con blocchi, contesto e numeri di riga per la revisione delle azioni |
 | `remote/public-web-app.js` | web app pubblica unica: incorpora `web-dist` in un documento firmato con nonce (gateway ed edge), serve `/assets/*`, `/next` → `/` |
 | `web/` | nuova web app pubblica React/TypeScript: streaming, nucleo WebGPU, palette ⌘K, Markdown sicuro |
 | `agents/tool-output-guard.js` | rimuove dagli output degli strumenti le frasi che istruiscono l'assistente |

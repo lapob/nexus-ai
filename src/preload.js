@@ -30,6 +30,7 @@ const CHANNELS = Object.freeze({
   integrationRevoke: 'nexus:integration-revoke',
   agentPlan: 'nexus:agent-plan',
   agentExecute: 'nexus:agent-execute',
+  agentApproval: 'nexus:agent-approval',
   workflowCreate: 'nexus:workflow-create',
   workflowNext: 'nexus:workflow-next',
   workflowDecide: 'nexus:workflow-decide',
@@ -142,6 +143,8 @@ contextBridge.exposeInMainWorld('nexus', {
   revokeIntegration: (id) => ipcRenderer.invoke(CHANNELS.integrationRevoke, id),
   planAction: (instruction) => ipcRenderer.invoke(CHANNELS.agentPlan, instruction),
   executeAction: (ticketId, approved) => ipcRenderer.invoke(CHANNELS.agentExecute, { ticketId, approved }),
+  // Decisione dalla scheda di revisione nella chat (diff, comando): vale solo per la richiesta aperta da questa finestra.
+  decideAgentApproval: (ticketId, approved) => ipcRenderer.invoke(CHANNELS.agentApproval, { ticketId, approved: approved === true }),
   createWorkflow: (workflow) => ipcRenderer.invoke(CHANNELS.workflowCreate, workflow),
   nextWorkflowStep: (workflowId) => ipcRenderer.invoke(CHANNELS.workflowNext, { workflowId }),
   decideWorkflowStep: (workflowId, ticketId, approved) => ipcRenderer.invoke(CHANNELS.workflowDecide, { workflowId, ticketId, approved }),

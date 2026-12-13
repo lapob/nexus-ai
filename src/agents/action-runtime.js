@@ -13,6 +13,7 @@ const { sanitizeLogValue } = require('../services/logger');
 const { createActionReceipt } = require('../security/action-receipt');
 const { assertVerifiedDeviceIdentity } = require('../security/device-identity');
 const { assertRemoteToolAllowed } = require('../security/remote-tool-policy');
+const { lineDiff } = require('./text-diff');
 
 const MAX_OUTPUT = 64 * 1024;
 const TICKET_TTL_MS = 5 * 60 * 1000;
@@ -761,6 +762,35 @@ class ActionRuntime {
     return `Esegui comando: ${args.command} ${args.args.join(' ')}\nCartella nella vault: ${relative(args.cwd)}`;
   }
 
+  /**
+   * Revisione strutturata di una proposta in attesa, per la scheda di consenso nell'app: per ogni file il diff a righe
+   * (blocchi con contesto e numeri di riga) rispetto al contenuto attuale; per i comandi la riga esatta. Sola lettura.
+   */
+  review(ticketId) {
+    const ticket = this.tickets.get(ticketId);
+    if (!ticket) throw new Error('Proposta non trovata o scaduta.');
+    const relative = (value) => path.relative(this.vaultPath, value).replaceAll('\\', '/') || '.';
+    const current = (target) => {
+      try { return fs.statSync(target).size <= 2 * 1024 * 1024 ? fs.readFileSync(target, 'utf8') : null; } catch { return ''; }
+    };
+    const fileReview = ({ path: target, content }, maxLines) => {
+      const exists = fs.existsSync(target);
+      const before = exists ? current(target) : '';
+      if (before === null) return { path: relative(target), status: 'modified', added: 0, removed: 0, truncated: true, hunks: [], note: 'File attuale troppo grande per il confronto.' };
+      return { path: relative(target), status: exists ? 'modified' : 'created', ...lineDiff(before, content, { maxLines }) };
+    };
+    const definition = TOOL_DEFINITIONS.find((item) => item.name === ticket.tool);
+    const base = {
+      ticketId: ticket.id, tool: ticket.tool, label: definition?.label || ticket.tool, risk: ticket.risk,
+      rollback: ticket.capability?.rollback || 'not-guaranteed', expiresAt: ticket.expiresAt, files: [], text: String(ticket.preview || '').slice(0, 4000)
+    };
+    if (ticket.tool === 'write_file') return { ...base, files: [fileReview(ticket.args, 600)] };
+    if (ticket.tool === 'write_files') return { ...base, files: ticket.args.files.map((file) => fileReview(file, Math.max(80, Math.floor(1200 / ticket.args.files.length)))) };
+    if (ticket.tool === 'run_shell') return { ...base, command: ticket.args.command, cwd: relative(ticket.args.cwd) };
+    if (ticket.tool === 'run_command') return { ...base, command: [ticket.args.command, ...(ticket.args.args || [])].join(' '), cwd: relative(ticket.args.cwd) };
+    if (ticket.tool === 'run_script') return { ...base, command: [relative(ticket.args.path), ...(ticket.args.args || [])].join(' '), cwd: relative(ticket.args.cwd) };
+    return base;
+  }
   propose(plan, { subjectId = '', deviceIdentity = null } = {}) {
     assertRemoteToolAllowed(plan.tool, Boolean(subjectId || deviceIdentity));
     if (!this.acceptingActions) throw new Error('NexusNXS è in fase di chiusura: nessuna nuova azione può essere pianificata.');

@@ -129,6 +129,31 @@ test('il comando di sistema è critico: testo intero nel consenso, una riga, mai
   } finally { item.cleanup(); }
 });
 
+test('la revisione mostra il diff a righe dei file e il comando esatto, senza scrivere nulla', () => {
+  const item = fixture(async () => false);
+  try {
+    fs.writeFileSync(path.join(item.root, 'note.txt'), 'uno\ndue\ntre\n');
+    const edit = item.runtime.propose({ summary: 'Modifica', tool: 'write_file', arguments: { path: 'note.txt', content: 'uno\nDUE\ntre\nquattro\n' } });
+    const review = item.runtime.review(edit.id);
+    assert.equal(review.ticketId, edit.id);
+    assert.equal(review.files.length, 1);
+    assert.equal(review.files[0].path, 'note.txt');
+    assert.equal(review.files[0].status, 'modified');
+    assert.equal(review.files[0].added, 2);
+    assert.equal(review.files[0].removed, 1);
+    const lines = review.files[0].hunks.flatMap((hunk) => hunk.lines);
+    assert.deepEqual(lines.filter((line) => line.kind !== ' ').map((line) => `${line.kind}${line.text}`), ['-due', '+DUE', '+quattro']);
+    assert.equal(fs.readFileSync(path.join(item.root, 'note.txt'), 'utf8'), 'uno\ndue\ntre\n');
+    const many = item.runtime.propose({ summary: 'Progetto', tool: 'write_files', arguments: { files: [{ path: 'app/a.js', content: 'a\n' }, { path: 'app/b.js', content: 'b\n' }] } });
+    assert.deepEqual(item.runtime.review(many.id).files.map((file) => [file.path, file.status, file.added]), [['app/a.js', 'created', 1], ['app/b.js', 'created', 1]]);
+    const shell = item.runtime.propose({ summary: 'Versione', tool: 'run_shell', arguments: { command: 'node --version' } });
+    const command = item.runtime.review(shell.id);
+    assert.equal(command.command, 'node --version');
+    assert.equal(command.risk, 'critical');
+    assert.throws(() => item.runtime.review('00000000-0000-4000-8000-000000000000'), /non trovata/);
+  } finally { item.cleanup(); }
+});
+
 test('nega senza eseguire e consuma il ticket monouso', async () => {
   const item = fixture(async () => false);
   try {

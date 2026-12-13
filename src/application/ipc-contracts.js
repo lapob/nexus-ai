@@ -27,6 +27,7 @@ const CHANNELS = Object.freeze({
   integrationRevoke: 'nexus:integration-revoke',
   agentPlan: 'nexus:agent-plan',
   agentExecute: 'nexus:agent-execute',
+  agentApproval: 'nexus:agent-approval',
   workflowCreate: 'nexus:workflow-create',
   workflowNext: 'nexus:workflow-next',
   workflowDecide: 'nexus:workflow-decide',

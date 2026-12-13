@@ -3,7 +3,7 @@
  * @description Una sola interfaccia cosmica, due trasporti: API pubbliche sul web, ponte IPC sicuro (motore locale, cronologia su disco, voce locale) nell'app desktop.
  */
 import * as api from './api';
-import type { Capabilities, ChatMode, GeneratedImage, ImageOperation, Preferences, StreamEvent, Turn } from './api';
+import type { ActionReview, Capabilities, ChatMode, DiffHunk, GeneratedImage, ImageOperation, Preferences, ReviewFile, StreamEvent, Turn } from './api';
 import type { Pending } from './attachments';
 import type { Conversation } from './store';
 import { isPairedIngress, pairedPlatform } from './paired';
@@ -49,6 +49,8 @@ export interface Platform {
   rate(requestId: string, rating: 'up' | 'down'): Promise<void>;
   /** Progetti fuori dal browser: su disco nel desktop, sul tuo server con la web app collegata. */
   projects: ProjectTarget | null;
+  /** Desktop: decisione sulla scheda di revisione di un'azione dell'agente. */
+  decideApproval?: (ticketId: string, approved: boolean) => Promise<boolean>;
 }
 
 // #region Web
@@ -98,8 +100,33 @@ function desktopSources(items: Array<{ title?: unknown; url?: unknown; heading?:
   });
 }
 
-function desktopPlatform(bridge: Bridge): Platform {
-  const requests = new Map<string, string>();
+const RISKS = ['low', 'medium', 'high', 'critical'] as const;
+/** Revisione dal processo principale, ricontrollata: solo campi attesi, testi e quantità limitati. */
+function desktopReview(raw: any): ActionReview | null {
+  const ticketId = String(raw?.ticketId || '');
+  if (!/^[a-f0-9-]{36}$/i.test(ticketId)) return null;
+  const count = (value: unknown) => Math.max(0, Math.floor(Number(value) || 0));
+  const lineNo = (value: unknown) => (Number.isInteger(value) && Number(value) > 0 ? Number(value) : null);
+  const files: ReviewFile[] = (Array.isArray(raw.files) ? raw.files : []).slice(0, 20).map((file: any) => ({
+    path: String(file?.path || '').slice(0, 300), status: file?.status === 'created' ? 'created' : 'modified',
+    added: count(file?.added), removed: count(file?.removed), truncated: file?.truncated === true,
+    note: file?.note ? String(file.note).slice(0, 200) : undefined,
+    hunks: (Array.isArray(file?.hunks) ? file.hunks : []).slice(0, 200).map((hunk: any): DiffHunk => ({
+      oldStart: count(hunk?.oldStart), newStart: count(hunk?.newStart),
+      lines: (Array.isArray(hunk?.lines) ? hunk.lines : []).slice(0, 1200).map((line: any) => ({
+        kind: line?.kind === '+' || line?.kind === '-' ? line.kind : ' ', text: String(line?.text ?? '').slice(0, 420), old: lineNo(line?.old), new: lineNo(line?.new)
+      }))
+    }))
+  })).filter((file: ReviewFile) => file.path);
+  return {
+    ticketId, tool: String(raw.tool || '').slice(0, 60), label: String(raw.label || raw.tool || 'Azione').slice(0, 80),
+    risk: RISKS.includes(raw.risk) ? raw.risk : 'high', rollback: String(raw.rollback || 'not-guaranteed').slice(0, 40),
+    expiresAt: Number(raw.expiresAt) || Date.now() + 300_000, files, text: String(raw.text || '').slice(0, 4000),
+    command: raw.command ? String(raw.command).slice(0, 4000) : undefined, cwd: raw.cwd ? String(raw.cwd).slice(0, 300) : undefined, status: 'pending'
+  };
+}
+
+function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<string, string>();
   const saveTimers = new Map<string, number>();
 
   const toRecord = (conversation: Conversation) => ({
@@ -143,6 +170,9 @@ function desktopPlatform(bridge: Bridge): Platform {
           const plan = event.plan.slice(0, 8).map((step: any) => ({ title: String(step?.title || '').slice(0, 90), status: statuses.includes(step?.status) ? step.status : 'pending' })).filter((step: { title: string }) => step.title);
           if (plan.length) request.onEvent({ type: 'plan', plan });
         }
+        // Revisione delle azioni dell'agente: esiste solo nell'app desktop (la build web non include questo codice).
+        else if (__DESKTOP_UI__ && event.type === 'approval') { const approval = desktopReview(event.approval); if (approval) request.onEvent({ type: 'approval', approval }); }
+        else if (__DESKTOP_UI__ && event.type === 'approval-settled' && typeof event.ticketId === 'string') request.onEvent({ type: 'approval-settled', ticketId: event.ticketId, approved: event.approved === true });
         else if (event.type === 'complete') { request.onEvent({ type: 'complete', message: String(event.result?.message?.content || content), sources: [] }); finish(); }
         else if (event.type === 'error') { request.onEvent({ type: 'error', error: String(event.error?.message || event.error || 'Risposta non completata.') }); finish(); }
         else if (event.type === 'cancel') finish(Object.assign(new Error('Richiesta annullata.'), { name: 'AbortError' }));
@@ -155,6 +185,10 @@ function desktopPlatform(bridge: Bridge): Platform {
       })).catch((error: Error) => finish(error));
     }),
     cancel: async (clientMessageId) => { const id = requests.get(clientMessageId); if (id) await bridge.cancel(id); },
+    ...(__DESKTOP_UI__ ? { decideApproval: async (ticketId: string, approved: boolean) => {
+      if (typeof bridge.decideAgentApproval !== 'function') return false;
+      try { return (await bridge.decideAgentApproval(ticketId, approved === true))?.accepted === true; } catch { return false; }
+    } } : {}),
     transcribe: async (wav) => {
       const result = await bridge.transcribeVoiceAudio(new Uint8Array(await wav.arrayBuffer()));
       if (result?.error || !result?.text) throw new Error(result?.error || 'Nessuna frase riconosciuta.');

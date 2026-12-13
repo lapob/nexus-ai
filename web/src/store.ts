@@ -3,7 +3,7 @@
  * @description Conversazioni solo locali (nessun account): stato esterno minimo con useSyncExternalStore e persistenza limitata.
  */
 import { useSyncExternalStore } from 'react';
-import type { ChatMode, PlanStep, Preferences, Source } from './api';
+import type { ActionReview, ChatMode, PlanStep, Preferences, Source } from './api';
 import { clearImages, deleteImages } from './imagine.ts';
 
 /** Degli allegati si conservano solo nome, tipo e dimensione: i contenuti non vengono salvati. */
@@ -20,7 +20,7 @@ export interface ImageNotice { id: string; prompt: string; refined?: string; siz
 export interface ImageAlternative { id: string; strength: number; status: 'generating' | 'done' | 'error'; seconds?: number }
 /** Immagine mostrata (e sorgente delle modifiche successive): l'intensità scelta, altrimenti l'originale. */
 export const shownImageId = (image: ImageNotice) => image.selected && image.alternatives?.some((item) => item.id === image.selected && item.status === 'done') ? image.selected : image.id;
-export interface Message { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Source[]; steps?: string[]; plan?: PlanStep[]; memory?: MemoryNotice; error?: boolean; interrupted?: boolean; attachments?: AttachmentMeta[]; voice?: boolean; rating?: 'up' | 'down'; requestId?: string; image?: ImageNotice }
+export interface Message { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Source[]; steps?: string[]; plan?: PlanStep[]; approvals?: ActionReview[]; memory?: MemoryNotice; error?: boolean; interrupted?: boolean; attachments?: AttachmentMeta[]; voice?: boolean; rating?: 'up' | 'down'; requestId?: string; image?: ImageNotice }
 export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number; messages: Message[] }
 /** File di un progetto: solo testo estratto, conservato su questo dispositivo. */
 export interface ProjectFile { id: string; name: string; size: number; text: string }

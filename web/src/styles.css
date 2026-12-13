@@ -429,6 +429,63 @@
   @keyframes plan-spin { to { rotate: 360deg; } }
   @keyframes plan-pop { 0% { scale: .6; } 60% { scale: 1.15; } }
   @media (prefers-reduced-motion: reduce) { .plan-card, .plan-steps li, .plan-steps li .plan-mark { animation: none !important; } .plan-progress > i { transition: none; } }
+  /* Revisione delle azioni dell'agente: scheda come una revisione del codice, diff leggibile, decisione in fondo. */
+  .review-stack { display: grid; gap: 10px; margin: 4px 0 10px; }
+  .review-card { display: grid; border-radius: 16px; overflow: hidden; font-size: .86rem;
+    background: color-mix(in oklch, var(--surface) 60%, transparent); border: 1px solid color-mix(in oklch, var(--ice) 9%, transparent);
+    animation: memory-in var(--dur-swap) var(--ease-emphasized) both; }
+  .review-card[data-status='pending'] { border-color: color-mix(in oklch, var(--cyan) 30%, transparent); box-shadow: 0 0 28px -14px color-mix(in oklch, var(--cyan) 70%, transparent); }
+  .review-card[data-status='pending'][data-risk='critical'] { border-color: color-mix(in oklch, var(--danger) 38%, transparent); box-shadow: 0 0 28px -14px color-mix(in oklch, var(--danger) 60%, transparent); }
+  .review-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+  .review-icon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: var(--cyan); background: color-mix(in oklch, var(--cyan) 12%, transparent); }
+  .review-card[data-risk='critical'] .review-icon { color: var(--danger); background: color-mix(in oklch, var(--danger) 12%, transparent); }
+  .review-title { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .review-title strong { color: var(--ice); font-weight: 600; }
+  .review-title small { color: var(--mist); font-size: .78rem; }
+  .review-counts { flex: none; display: inline-flex; gap: 6px; font: 500 .78rem 'Geist Mono Variable', ui-monospace, monospace; }
+  .review-counts b { font-weight: 500; color: var(--success); }
+  .review-counts i { font-style: normal; color: var(--danger); }
+  .review-command { display: grid; gap: 6px; margin: 0 12px 10px; padding: 10px 12px; border-radius: 11px; background: color-mix(in oklch, var(--ink) 70%, transparent); border: 1px solid color-mix(in oklch, var(--ice) 7%, transparent); }
+  .review-command code { font: .84rem/1.55 'Geist Mono Variable', ui-monospace, monospace; color: var(--ice); white-space: pre-wrap; word-break: break-all; }
+  .review-command small, .review-note { color: var(--mist); font-size: .76rem; }
+  .review-files { display: grid; border-top: 1px solid color-mix(in oklch, var(--ice) 7%, transparent); }
+  .review-file + .review-file { border-top: 1px solid color-mix(in oklch, var(--ice) 6%, transparent); }
+  .review-file-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 0 12px; color: var(--ice); text-align: left; transition: background-color var(--dur-quick) var(--ease-standard); }
+  .review-file-head:hover { background: color-mix(in oklch, var(--ice) 4%, transparent); }
+  .review-file-head:focus-visible { outline-offset: -2px; }
+  .review-file-head > .icon:first-child { flex: none; color: var(--mist); rotate: -90deg; transition: rotate var(--dur-enter) var(--ease-emphasized); }
+  .review-file[data-open='true'] .review-file-head > .icon:first-child { rotate: 0deg; }
+  .review-file-head > .icon:nth-child(2) { flex: none; color: var(--mist); }
+  .review-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: .82rem 'Geist Mono Variable', ui-monospace, monospace; }
+  .review-path small { color: var(--mist); font-size: inherit; }
+  .review-chip { flex: none; padding: 2px 8px; border-radius: 999px; font-size: .7rem; color: var(--mist); background: color-mix(in oklch, var(--ice) 7%, transparent); }
+  .review-chip[data-kind='created'] { color: var(--success); background: color-mix(in oklch, var(--success) 12%, transparent); }
+  .review-code { max-height: min(46vh, 420px); overflow: auto; padding-bottom: 6px; font: .78rem/1.6 'Geist Mono Variable', ui-monospace, monospace; background: color-mix(in oklch, var(--ink) 55%, transparent); overscroll-behavior: contain; }
+  .review-code .review-note { margin: 0; padding: 8px 12px; font-family: 'Geist Variable', system-ui, sans-serif; }
+  .review-hunk { position: sticky; left: 0; padding: 4px 12px; color: color-mix(in oklch, var(--cyan) 80%, var(--mist)); background: color-mix(in oklch, var(--cyan) 6%, transparent); font-size: .74rem; }
+  .review-line { display: grid; grid-template-columns: 40px 40px 18px minmax(max-content, 1fr); min-width: 100%; width: max-content; }
+  .review-num { padding-right: 8px; text-align: right; color: color-mix(in oklch, var(--mist) 55%, transparent); user-select: none; font-variant-numeric: tabular-nums; }
+  .review-sign { text-align: center; user-select: none; color: var(--mist); }
+  .review-line code { padding-right: 16px; white-space: pre; color: color-mix(in oklch, var(--ice) 86%, var(--mist)); tab-size: 2; }
+  .review-line[data-kind='add'] { background: color-mix(in oklch, var(--success) 11%, transparent); }
+  .review-line[data-kind='add'] :is(.review-sign, code) { color: color-mix(in oklch, var(--success) 70%, var(--ice)); }
+  .review-line[data-kind='del'] { background: color-mix(in oklch, var(--danger) 11%, transparent); }
+  .review-line[data-kind='del'] :is(.review-sign, code) { color: color-mix(in oklch, var(--danger) 65%, var(--ice)); }
+  .review-text { margin: 0 12px 10px; padding: 10px 12px; border-radius: 11px; white-space: pre-wrap; font: .8rem/1.55 'Geist Mono Variable', ui-monospace, monospace; color: var(--ice); background: color-mix(in oklch, var(--ink) 60%, transparent); }
+  .review-actions { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid color-mix(in oklch, var(--ice) 7%, transparent); }
+  .review-timer { flex: 1; color: var(--mist); font-size: .76rem; font-variant-numeric: tabular-nums; }
+  .review-actions button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 14px; border-radius: 10px; font-weight: 550;
+    transition: background-color var(--dur-quick) var(--ease-standard), box-shadow var(--dur-quick) var(--ease-standard), color var(--dur-quick) var(--ease-standard); }
+  .review-deny { color: var(--ice); background: color-mix(in oklch, var(--ice) 6%, transparent); }
+  .review-deny:hover:not(:disabled) { background: color-mix(in oklch, var(--ice) 11%, transparent); }
+  .review-allow { color: var(--ink); background: color-mix(in oklch, var(--cyan) 85%, var(--ice)); }
+  .review-allow:hover:not(:disabled) { box-shadow: 0 0 20px -4px color-mix(in oklch, var(--cyan) 70%, transparent); }
+  .review-actions button:disabled { opacity: .55; cursor: progress; }
+  .review-result { display: flex; align-items: center; gap: 8px; padding: 9px 12px; color: var(--mist); font-size: .8rem; border-top: 1px solid color-mix(in oklch, var(--ice) 6%, transparent); }
+  .review-card[data-status='approved'] .review-result .icon { color: var(--success); }
+  .review-card:is([data-status='denied'], [data-status='expired']) .review-result .icon { color: var(--danger); }
+  @media (max-width: 560px) { .review-line { grid-template-columns: 30px 30px 14px minmax(max-content, 1fr); } .review-timer { display: none; } .review-actions button { flex: 1; justify-content: center; } }
+  @media (prefers-reduced-motion: reduce) { .review-card { animation: none; } .review-file-head > .icon:first-child { transition: none; } }
 
   /* Immagini generate: tela con aurora mentre nasce, poi la foto con azioni sobrie. */
   .gen-image { margin: 0; width: min(100%, 520px); display: grid; gap: 10px; animation: gen-in .5s cubic-bezier(.2, .8, .2, 1) both; }

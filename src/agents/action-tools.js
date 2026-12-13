@@ -158,6 +158,50 @@ function createNativeActionApproval({ dialog, getWindow }) {
   };
 }
 
+/**
+ * Consenso dentro l'app: la revisione (diff a righe, comando esatto) va alla chat che ha avviato il turno e la
+ * decisione torna con `decide`. Ogni richiesta è legata alla finestra che l'ha ricevuta, vale una sola volta e si
+ * risolve in rifiuto alla scadenza del ticket, all'annullamento del turno o se la revisione non si può preparare.
+ */
+function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  const pending = new Map();
+  const settle = (ticketId, approved) => {
+    const entry = pending.get(ticketId);
+    if (!entry) return false;
+    pending.delete(ticketId);
+    clearTimer(entry.timer);
+    entry.signal?.removeEventListener?.('abort', entry.onAbort);
+    try { entry.publish({ type: 'approval-settled', ticketId, approved }); } catch { /* finestra chiusa */ }
+    entry.resolve(approved);
+    return true;
+  };
+  return {
+    request({ ticket, signal, ownerId, publish, review }) {
+      if (signal?.aborted || typeof publish !== 'function') return Promise.resolve(false);
+      let detail;
+      try { detail = review(ticket.id); } catch { return Promise.resolve(false); }
+      return new Promise((resolve) => {
+        const onAbort = () => settle(ticket.id, false);
+        const timer = setTimer(onAbort, Math.max(1_000, Number(ticket.expiresAt || 0) - now() - 1_000));
+        pending.set(ticket.id, { ownerId, resolve, publish, timer, signal, onAbort });
+        signal?.addEventListener?.('abort', onAbort, { once: true });
+        try { publish({ type: 'approval', approval: detail }); } catch { settle(ticket.id, false); }
+      });
+    },
+    /** Decisione dalla scheda: accettata solo dalla stessa finestra e solo con `approved === true`. */
+    decide({ ticketId, approved, ownerId }) {
+      const entry = pending.get(ticketId);
+      if (!entry || entry.ownerId !== ownerId) return false;
+      return settle(ticketId, approved === true);
+    },
+    /** Finestra chiusa o ricaricata: ogni sua richiesta aperta diventa un rifiuto. */
+    dropOwner(ownerId) {
+      for (const [ticketId, entry] of [...pending]) if (entry.ownerId === ownerId) settle(ticketId, false);
+    },
+    get size() { return pending.size; }
+  };
+}
+
 // #endregion
 
-module.exports = { ACTION_SCHEMAS, ACTION_TOOL_TIMEOUT_MS, approvalRequired, createNativeActionApproval, observation, registerActionTools, toolName };
+module.exports = { ACTION_SCHEMAS, ACTION_TOOL_TIMEOUT_MS, approvalRequired, createApprovalBroker, createNativeActionApproval, observation, registerActionTools, toolName };
