@@ -28,7 +28,8 @@
   - web entry 359.17 kB.
 - Second attempt failed at `design-tokens-parity`: `@property --cyan` hard-coded the token colour. Now uses `initial-value: transparent`. Full `npm test` 1451 pass, 0 fail.
 - Third attempt failed at `smoke`: the palette is now loaded on demand, and the test checked after 200 ms. The test now waits up to 4 s, and the app preloads palette and Search when the browser is idle. Smoke, verify:shutdown, soak 250 and audit:runtime all green.
-- Next step: fourth `release:public:preview`.
+- Fourth attempt: verify passed entirely, but `build:win` stopped at `audit:tooling`. New advisory GHSA-c6wh-w8c3-cv3g on `glob` 7 (via @electron/asar 3.4.1 pinned by app-builder-lib 26.18.x, and temp→rimraf 2). Fixed with overrides: `@electron/asar` 4.3.4 (same API; loaded with dynamic import) and `temp`→`rimraf` 6.1.5 (Squirrel-only code, not built). Result: audit 0 vulnerabilities; build:win and verify:installer OK. Remove the overrides when electron-builder pins an asar with patched glob.
+- Next step: fifth `release:public:preview`.
 
 ## Release completed — 13 December 2026
 
