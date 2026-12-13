@@ -1,3 +1,18 @@
+## Release 0.3.47 — desktop Preview (13 December 2026)
+
+- Owner request: "Release 0.3.47", bringing to the installed app:
+  - per-hunk review;
+  - automatic syntax verification after writes;
+  - agent self-correction;
+  - fixes to the completed review cards.
+- Operation (same as 0.3.46):
+  1. bump 0.3.47 on main;
+  2. `release:public:preview` with `NEXUS_SERVICE_URL=https://ai.nexusnxs.com`;
+  3. `release:manifest:refresh`, `release:verify-bundle`, `founder:package`;
+  4. `founder:publish` → v0.3.47-preview.1;
+  5. site: sync-public-release, prepare, promote, push;
+  6. coordinated restart and feed check.
+
 ## Real agent test of automatic verification (13 December 2026)
 
 - Owner request: "Prova reale agente".
