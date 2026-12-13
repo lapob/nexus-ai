@@ -48,6 +48,22 @@ final class ConsoleNotifications {
     static final String CHANNEL_UPDATE = "nexus_control_update";
     static final String KIND_CONTROL_UPDATE = "control-update";
     static final String LINK_UPDATE = "nexusnxs-control://open/update";
+    /** Scorciatoie dell'icona: nexusnxs-control://open/section/{home|system|apps|services}. */
+    static final String LINK_SECTION_PREFIX = "nexusnxs-control://open/section/";
+
+    /** Sezione della dashboard per un link di scorciatoia; vuota se il link non è una scorciatoia nota. */
+    static String sectionForLink(android.net.Uri data) {
+        if (data == null) return "";
+        String value = data.toString();
+        if (!value.startsWith(LINK_SECTION_PREFIX)) return "";
+        switch (value.substring(LINK_SECTION_PREFIX.length())) {
+            case "home": return "Panoramica";
+            case "system": return "Sistema";
+            case "apps": return "App";
+            case "services": return "Servizi";
+            default: return "";
+        }
+    }
     private static final int NOTIFICATION_CONTROL_UPDATE = 3111;
     private static final String PREFS = "nexus_notification_watch";
 

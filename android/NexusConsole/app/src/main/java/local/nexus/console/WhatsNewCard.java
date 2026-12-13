@@ -20,8 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Avviso quando una nuova versione di Control è pronta sul tuo server.",
-        "La scheda Aggiornamento mostra le novità prima di installare.",
+        "Tieni premuta l'icona di Control per aprire subito Sistema, Servizi, App o Panoramica.",
+        "Icone delle scorciatoie nello stesso stile lineare della web app.",
     };
 
     private WhatsNewCard() {}

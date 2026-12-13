@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Scorciatoie dell'icona (pressione lunga): aprono direttamente una sezione di Control. Solo navigazione:
+  nessuna azione sul server parte da qui, le conferme restano dentro l'app.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="system"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_system"
+        android:shortcutShortLabel="@string/shortcut_system_short"
+        android:shortcutLongLabel="@string/shortcut_system_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="nexusnxs-control://open/section/system"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="services"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_services"
+        android:shortcutShortLabel="@string/shortcut_services_short"
+        android:shortcutLongLabel="@string/shortcut_services_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="nexusnxs-control://open/section/services"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="apps"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_apps"
+        android:shortcutShortLabel="@string/shortcut_apps_short"
+        android:shortcutLongLabel="@string/shortcut_apps_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="nexusnxs-control://open/section/apps"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="home"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_home"
+        android:shortcutShortLabel="@string/shortcut_home_short"
+        android:shortcutLongLabel="@string/shortcut_home_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="nexusnxs-control://open/section/home"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
+</shortcuts>

@@ -1,3 +1,15 @@
+## Control 1.37.0: launcher shortcuts — 13 December 2026
+
+- Long-press on the Control icon offers Sistema, Servizi, App and Panoramica (static shortcuts, `nexusnxs-control://open/section/*`).
+- These are navigation only: the link is consumed and becomes a section, never a server action.
+- Icons are Lucide (ISC) vectors on the brand background, matching the web app.
+- The home-screen widget already existed (`ControlWidget`, since earlier versions): no change.
+- Checks:
+  - Android contract tests 13/13;
+  - Control compiles and the signed APK is built (SHA-256 01AFE87CE615…);
+  - emulator (swiftshader): 1.37.0 installed, start in 1.32 s, all 4 shortcuts registered from the manifest, `section/system` link opened with no crash; emulator stopped.
+- Next: commit, `android:tag`, push of main and the tag; install on the phone only if ADB is connected.
+
 ## Web app: Claude-style minimal shell, Chat/Code, synced Projects, Lucide icons — 13 December 2026
 
 - Owner request: minimal Claude-style left bar (bottom divider that shows on hover and drags), Chat separated from Code, projects (cloud on the web, local on desktop), most modern font, no hover tilt on the core, faster motion, best modern icons, everything adapted to the context.

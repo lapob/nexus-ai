@@ -370,3 +370,22 @@ test('Control 1.28: salute del runtime, accessibilità e nucleo allineato al cor
   assert.match(core, /\(1f - \.26f \* lift\) \* fade/, 'dissolvenza radiale invece del taglio sul bordo');
   assert.match(core, /Math\.exp\(-2\.45f \* dt\)/, 'energia che converge col tempo reale');
 });
+
+test('Control: le scorciatoie dell\'icona aprono solo sezioni note, senza azioni sul server', () => {
+  const shortcuts = read('android/NexusConsole/app/src/main/res/xml/shortcuts.xml');
+  const manifest = read('android/NexusConsole/app/src/main/AndroidManifest.xml');
+  const notifications = read('android/NexusConsole/app/src/main/java/local/nexus/console/ConsoleNotifications.java');
+  const activity = read('android/NexusConsole/app/src/main/java/local/nexus/console/NativeMainActivity.java');
+  assert.match(manifest, /<meta-data android:name="android.app.shortcuts" android:resource="@xml\/shortcuts" \/>/);
+  const links = [...shortcuts.matchAll(/android:data="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(links, ['system', 'services', 'apps', 'home'].map((name) => `nexusnxs-control://open/section/${name}`));
+  assert.equal((shortcuts.match(/android:targetClass="local.nexus.console.NativeMainActivity"/g) || []).length, 4);
+  for (const [key, section] of [['home', 'Panoramica'], ['system', 'Sistema'], ['apps', 'App'], ['services', 'Servizi']]) {
+    assert.match(notifications, new RegExp(`case "${key}": return "${section}";`));
+  }
+  // Solo navigazione: il link viene consumato e diventa una sezione, mai un'azione.
+  assert.match(activity, /String shortcut = ConsoleNotifications.sectionForLink\(data\);\s*if \(!shortcut.isEmpty\(\)\) \{\s*intent.setData\(null\);\s*pendingSection = shortcut;\s*return;/);
+  for (const icon of ['home', 'system', 'services', 'apps']) {
+    assert.match(read(`android/NexusConsole/app/src/main/res/drawable/ic_shortcut_${icon}.xml`), /Lucide .*ISC/);
+  }
+});

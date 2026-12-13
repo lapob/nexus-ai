@@ -4,4 +4,13 @@
     <string name="widget_eyebrow">NEXUSNXS · SERVER</string>
     <string name="widget_open">Apri Control</string>
     <string name="widget_description">Stato del server: online, CPU, GPU e RAM</string>
+    <!-- Scorciatoie dell'icona (pressione lunga). -->
+    <string name="shortcut_system_short">Sistema</string>
+    <string name="shortcut_system_long">Carico e dispositivi</string>
+    <string name="shortcut_services_short">Servizi</string>
+    <string name="shortcut_services_long">Servizi del server</string>
+    <string name="shortcut_apps_short">App</string>
+    <string name="shortcut_apps_long">App del server</string>
+    <string name="shortcut_home_short">Panoramica</string>
+    <string name="shortcut_home_long">Panoramica del server</string>
 </resources>

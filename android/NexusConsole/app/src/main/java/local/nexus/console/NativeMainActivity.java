@@ -280,6 +280,13 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void captureSectionLink(Intent intent) {
         Uri data = intent == null ? null : intent.getData();
+        // Scorciatoia dell'icona (pressione lunga): apre la sezione scelta, nient'altro.
+        String shortcut = ConsoleNotifications.sectionForLink(data);
+        if (!shortcut.isEmpty()) {
+            intent.setData(null);
+            pendingSection = shortcut;
+            return;
+        }
         // Notifica "Nuovo dispositivo collegato": la sezione Sistema con i dispositivi autorizzati.
         if (data != null && ConsoleNotifications.LINK_DEVICES.equals(data.toString())) {
             intent.setData(null);
