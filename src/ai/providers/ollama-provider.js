@@ -6,6 +6,17 @@ const { assertOllamaUrl } = require('../../core/security');
 const { AIError, AI_ERROR_CODES, normalizeAIError } = require('../ai-errors');
 const { validateChatRequest } = require('../ai-provider');
 
+/** Attese tra i tentativi di download (ms): ~6,5 minuti in tutto prima di arrendersi. */
+const PULL_RETRY_DELAYS_MS = Object.freeze([2_000, 5_000, 15_000, 30_000, 60_000, 120_000, 180_000]);
+function abortableSleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(Object.assign(new Error('annullato'), { name: 'AbortError' })); return; }
+    const timer = setTimeout(() => { signal?.removeEventListener?.('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(timer); reject(Object.assign(new Error('annullato'), { name: 'AbortError' })); };
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+  });
+}
+
 // #region 01 — Capability e specifiche modello
 
 // I nomi distribuiti da Ollama non espongono sempre le capability in /api/tags.
@@ -171,11 +182,29 @@ class OllamaProvider {
     this.currentModel = created.id;
     return created;
   }
-  async pullModel(modelName, { signal, onProgress } = {}) {
+  /**
+   * Scarica un modello e riprende da solo dopo un'interruzione di rete: Ollama conserva le parti già scaricate,
+   * quindi ogni nuovo tentativo continua da lì. Attese crescenti, nessun tentativo dopo un annullamento.
+   */
+  async pullModel(modelName, { signal, onProgress, retryDelaysMs = PULL_RETRY_DELAYS_MS, sleep = abortableSleep } = {}) {
     const model = String(modelName || '').trim();
     if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) {
       throw new AIError(AI_ERROR_CODES.CONFIGURATION_INVALID, 'Modello da preparare non valido.', { provider: this.name });
     }
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.pullOnce(model, { signal, onProgress });
+      } catch (raw) {
+        const error = raw instanceof AIError ? raw : new AIError(AI_ERROR_CODES.PROVIDER_UNAVAILABLE, 'Download del modello interrotto.', { provider: this.name, retryable: true, cause: raw });
+        const cancelled = signal?.aborted || this.lifecycleController.signal.aborted || error.code === AI_ERROR_CODES.REQUEST_CANCELLED;
+        if (cancelled || !error.retryable || attempt >= retryDelaysMs.length) throw error;
+        const waitMs = retryDelaysMs[attempt];
+        onProgress?.({ status: 'retrying', model, attempt: attempt + 1, waitMs, total: 0, completed: 0, percent: 0 });
+        await sleep(waitMs, signal);
+      }
+    }
+  }
+  async pullOnce(model, { signal, onProgress }) {
     const response = await this.request('/api/pull', {
       method: 'POST',
       body: { model, stream: true },

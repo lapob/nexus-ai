@@ -29,8 +29,15 @@ test('manifest minimizzano backup, debug e componenti esportati', () => {
     assert.equal(receivers.length, 1);
     assert.match(receivers[0], /android:name="\.ControlWidget"/);
     assert.deepEqual(receivers[0].match(/<action android:name="[^"]+"/g), ['<action android:name="android.appwidget.action.APPWIDGET_UPDATE"']);
-    // Nessun contenuto in ingresso da altre app: niente SEND, MIME, schemi, provider di file o scorciatoie.
-    assert.doesNotMatch(manifest, /android\.intent\.action\.SEND|android:mimeType=|<data android:scheme=|<provider\b|android\.app\.shortcuts/);
+    // Nessun contenuto in ingresso da altre app: niente SEND, MIME, schemi o provider di file.
+    assert.doesNotMatch(manifest, /android\.intent\.action\.SEND|android:mimeType=|<data android:scheme=|<provider\b/);
+    // Scorciatoie dell'icona (1.37.0): statiche, solo navigazione verso l'Activity già esportata come launcher.
+    const shortcuts = read('android/NexusConsole/app/src/main/res/xml/shortcuts.xml');
+    for (const intent of shortcuts.match(/<intent\b[\s\S]*?\/>/g) || []) {
+      assert.match(intent, /android:action="android\.intent\.action\.VIEW"/);
+      assert.match(intent, /android:data="nexusnxs-control:\/\/open\/section\/(?:home|system|apps|services)"/);
+      assert.match(intent, /android:targetClass="local\.nexus\.console\.NativeMainActivity"/);
+    }
   }
   // Unico servizio ammesso: il JobService delle notifiche, non esportato e
   // invocabile soltanto da JobScheduler (BIND_JOB_SERVICE).

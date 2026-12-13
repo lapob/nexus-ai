@@ -34,10 +34,12 @@ test('l\'APK taggato finisce in archivio, mai sovrascritto e ignorato dalla puli
   }
 });
 
-test('Control è un centro di comando: niente scorciatoie, condivisione o provider di immagini', () => {
+test('Control è un centro di comando: niente condivisione o provider di immagini, scorciatoie solo di navigazione', () => {
   const manifest = fs.readFileSync(path.join(androidMain, 'AndroidManifest.xml'), 'utf8');
-  assert.doesNotMatch(manifest, /android\.app\.shortcuts|ACTION_SEND|android\.intent\.action\.SEND|image\/\*|FileProvider/);
-  for (const retired of ['res/xml/shortcuts.xml', 'res/xml/image_paths.xml', 'res/drawable/shortcut_image.xml', 'res/drawable/widget_image_frame.xml'])
+  assert.doesNotMatch(manifest, /ACTION_SEND|android\.intent\.action\.SEND|image\/\*|FileProvider/);
+  // Le scorciatoie tornano in 1.37.0 solo per aprire una sezione: nessuna creazione di immagini.
+  assert.doesNotMatch(fs.readFileSync(path.join(androidMain, 'res/xml/shortcuts.xml'), 'utf8'), /image|immagin/i);
+  for (const retired of ['res/xml/image_paths.xml', 'res/drawable/shortcut_image.xml', 'res/drawable/widget_image_frame.xml'])
     assert.equal(fs.existsSync(path.join(androidMain, retired)), false, retired);
   const dashboard = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'DashboardScreen.java'), 'utf8');
   assert.match(dashboard, /SECTIONS = \{ "Panoramica", "Sistema", "App", "Servizi" \}/);

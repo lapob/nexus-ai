@@ -89,6 +89,8 @@ function Models({ settings, save, notify }: { settings: Any; save: (patch: Any) 
     void bridge().listModels().then((list: Any[]) => setModels(list.filter((item) => item?.capabilities?.chat !== false))).catch(() => setModels([]));
     void bridge().provisioningStatus().then(setProvisioning).catch(() => setProvisioning(null));
     const off = bridge().onProvisioningEvent?.((event: Any) => {
+      // Download interrotto: il server riprende da solo da dove era arrivato.
+      if (event.type === 'progress' && event.status === 'retrying') { setProgress(`${event.model || ''}: connessione persa, riprendo tra ${Math.max(1, Math.round((Number(event.waitMs) || 0) / 1000))} s`.trim()); return; }
       if (event.type === 'progress' || event.type === 'model-start') setProgress(`${event.model || ''} ${Number.isFinite(event.percent) ? `${Math.round(event.percent)}%` : ''}`.trim());
       if (event.type === 'complete' || event.type === 'cancelled' || event.type === 'error') {
         setProgress(event.type === 'error' ? message(event.error, 'Installazione non riuscita.') : '');
