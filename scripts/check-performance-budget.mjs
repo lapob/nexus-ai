@@ -27,7 +27,9 @@ const aiEntry = files.filter((file) => ai(file) && /^ai-assets\/index-[A-Za-z0-9
 const checks = [
   { label: "JavaScript client", actual: sum((file) => site(file) && file.relative.endsWith(".js")), maximum: 525 * 1024 },
   { label: "AI: modulo d'ingresso", actual: aiEntry.length === 1 ? aiEntry[0].bytes : 0, maximum: 380 * 1024 },
-  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js")), maximum: 520 * 1024 },
+  // 530 KiB dal 13/12/2026: progetti sincronizzati, spazio Codice e set completo di icone, tutti su richiesta
+  // (il modulo d'ingresso, che decide la velocità del primo disegno, è sceso e resta sotto il proprio tetto).
+  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js")), maximum: 530 * 1024 },
   // nexus-operational.css appartiene alla pagina statica di fallback e non
   // viene caricato insieme al bundle applicativo: sommarli falserebbe il peso
   // di una singola navigazione reale.
