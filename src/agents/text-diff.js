@@ -64,23 +64,35 @@ function operations(oldLines, newLines) {
  * Diff tra due testi. `maxLines` limita le righe mostrate (le statistiche restano esatte e `truncated` lo segnala).
  * @returns {{ added: number, removed: number, truncated: boolean, hunks: Array<{ oldStart: number, newStart: number, lines: Array<{ kind: ' '|'+'|'-', text: string, old: number|null, new: number|null }> }> }}
  */
+/**
+ * Raggruppa le operazioni in blocchi: ogni cambio con `context` righe uguali attorno; cambi vicini (contesto che si
+ * toccherebbe) restano nello stesso blocco. Unica fonte di verità per la revisione e per l'applicazione parziale.
+ */
+function groupHunks(ops, context) {
+  const changed = ops.map((op, index) => (op[0] === ' ' ? -1 : index)).filter((index) => index >= 0);
+  const groups = [];
+  let cursor = 0;
+  while (cursor < changed.length) {
+    const from = Math.max(0, changed[cursor] - context);
+    let to = Math.min(ops.length - 1, changed[cursor] + context);
+    let next = cursor + 1;
+    while (next < changed.length && changed[next] - context <= to + 1) { to = Math.min(ops.length - 1, changed[next] + context); next += 1; }
+    groups.push({ from, to, first: changed[cursor], last: changed[next - 1] });
+    cursor = next;
+  }
+  return groups;
+}
+
 function lineDiff(before, after, { context = 3, maxLines = 400 } = {}) {
   const oldLines = splitLines(before);
   const newLines = splitLines(after);
   const ops = operations(oldLines, newLines);
   const added = ops.filter((op) => op[0] === '+').length;
   const removed = ops.filter((op) => op[0] === '-').length;
-  const changed = ops.map((op, index) => (op[0] === ' ' ? -1 : index)).filter((index) => index >= 0);
   const hunks = [];
   let shown = 0;
   let truncated = false;
-  let cursor = 0;
-  while (cursor < changed.length) {
-    let from = Math.max(0, changed[cursor] - context);
-    let to = Math.min(ops.length - 1, changed[cursor] + context);
-    let next = cursor + 1;
-    // Cambi vicini (contesto che si toccherebbe) restano nello stesso blocco.
-    while (next < changed.length && changed[next] - context <= to + 1) { to = Math.min(ops.length - 1, changed[next] + context); next += 1; }
+  for (const { from, to } of groupHunks(ops, context)) {
     const lines = [];
     for (let index = from; index <= to; index += 1) {
       if (shown >= maxLines) { truncated = true; break; }
@@ -95,11 +107,42 @@ function lineDiff(before, after, { context = 3, maxLines = 400 } = {}) {
       hunks.push({ oldStart: firstOld, newStart: firstNew, lines });
     }
     if (truncated) break;
-    cursor = next;
   }
   return { added, removed, truncated, hunks };
 }
 
 // #endregion
+// #region 03 — Applicazione parziale
 
-module.exports = { lineDiff, splitLines };
+/**
+ * Ricostruisce il testo applicando solo i blocchi accettati: nei blocchi rifiutati restano le righe originali.
+ * Gli indici sono quelli di `lineDiff` con lo stesso `context`. Senza rifiuti restituisce `after` identico; con tutti
+ * i blocchi rifiutati restituisce `before` identico. Fine riga e a capo finale seguono il testo nuovo.
+ * @returns {{ text: string, total: number, applied: number }}
+ */
+function mergeHunks(before, after, rejected, { context = 3 } = {}) {
+  const oldText = String(before ?? '');
+  const newText = String(after ?? '');
+  const oldLines = splitLines(oldText);
+  const newLines = splitLines(newText);
+  const ops = operations(oldLines, newLines);
+  const groups = groupHunks(ops, context);
+  const skip = new Set([...(rejected || [])].filter((index) => Number.isInteger(index) && index >= 0 && index < groups.length));
+  if (!skip.size) return { text: newText, total: groups.length, applied: groups.length };
+  if (skip.size === groups.length) return { text: oldText, total: groups.length, applied: 0 };
+  const owner = new Int32Array(ops.length).fill(-1);
+  groups.forEach((group, index) => { for (let op = group.first; op <= group.last; op += 1) owner[op] = index; });
+  const lines = [];
+  ops.forEach(([kind, oldIndex, newIndex], index) => {
+    if (kind === ' ') lines.push(oldLines[oldIndex]);
+    else if (kind === '-' && skip.has(owner[index])) lines.push(oldLines[oldIndex]);
+    else if (kind === '+' && !skip.has(owner[index])) lines.push(newLines[newIndex]);
+  });
+  const eol = /\r\n/.test(newText) ? '\r\n' : /\r\n/.test(oldText) && !/\n/.test(newText) ? '\r\n' : '\n';
+  const trailing = /\r?\n$/.test(newText) || (!newText && /\r?\n$/.test(oldText));
+  return { text: lines.length ? lines.join(eol) + (trailing ? eol : '') : '', total: groups.length, applied: groups.length - skip.size };
+}
+
+// #endregion
+
+module.exports = { lineDiff, mergeHunks, splitLines };

@@ -647,3 +647,47 @@ test('crea un progetto multi-file annidato con una sola autorizzazione e checkpo
   assert.equal(item.runtime.undoTransaction(proposal.id).status, 'restored');
   assert.equal(fs.existsSync(path.join(workspace, 'sito', 'index.html')), false);
 });
+
+test('applicazione parziale: il ticket si restringe ai blocchi accettati e l agente lo sa', async () => {
+  const item = fixture(async () => true);
+  try {
+    const before = Array.from({ length: 30 }, (_, index) => `riga ${index + 1}`).join('\n') + '\n';
+    const after = before.replace('riga 2\n', 'riga DUE\n').replace('riga 28\n', 'riga VENTOTTO\n');
+    fs.writeFileSync(path.join(item.root, 'lungo.txt'), before);
+    const edit = item.runtime.propose({ summary: 'Modifica', tool: 'write_file', arguments: { path: 'lungo.txt', content: after } });
+    assert.equal(item.runtime.review(edit.id).files[0].hunks.length, 2);
+    assert.deepEqual(item.runtime.narrow(edit.id, { files: [{ path: 'lungo.txt', rejected: [1] }] }), { empty: false, applied: 1, total: 2 });
+    const result = await item.runtime.execute(edit.id, { approved: true });
+    const written = fs.readFileSync(path.join(item.root, 'lungo.txt'), 'utf8');
+    assert.match(written, /riga DUE/);
+    assert.doesNotMatch(written, /VENTOTTO/);
+    assert.match(result.message, /1 blocchi su 2/);
+  } finally { item.cleanup(); }
+});
+
+test('applicazione parziale: rifiutata se il file cambia dopo la revisione; tutto escluso non scrive', () => {
+  const item = fixture(async () => true);
+  try {
+    fs.writeFileSync(path.join(item.root, 'a.txt'), 'uno\ndue\n');
+    const edit = item.runtime.propose({ summary: 'Modifica', tool: 'write_file', arguments: { path: 'a.txt', content: 'uno\nDUE\n' } });
+    // Senza revisione non c'è un'impronta: nessuna applicazione parziale alla cieca.
+    assert.throws(() => item.runtime.narrow(edit.id, { files: [{ path: 'a.txt', rejected: [0] }] }), /cambiato dopo la revisione/);
+    item.runtime.review(edit.id);
+    fs.writeFileSync(path.join(item.root, 'a.txt'), 'uno\ndue\ntre\n');
+    assert.throws(() => item.runtime.narrow(edit.id, { files: [{ path: 'a.txt', rejected: [0] }] }), /cambiato dopo la revisione/);
+    fs.writeFileSync(path.join(item.root, 'a.txt'), 'uno\ndue\n');
+    item.runtime.review(edit.id);
+    assert.equal(item.runtime.narrow(edit.id, { files: [{ path: 'a.txt', rejected: [0] }] }).empty, true);
+    const many = item.runtime.propose({ summary: 'Progetto', tool: 'write_files', arguments: { files: [{ path: 'x.txt', content: 'x\n' }, { path: 'y.txt', content: 'y\n' }] } });
+    item.runtime.review(many.id);
+    assert.deepEqual(item.runtime.narrow(many.id, { files: [{ path: 'y.txt', rejected: [0] }] }), { empty: false, applied: 1, total: 2 });
+    // Sottocartelle col separatore della revisione; percorsi mai mostrati o in fuga dalla cartella sono rifiutati.
+    const nested = item.runtime.propose({ summary: 'Annidato', tool: 'write_files', arguments: { files: [{ path: 'app/sub/k.js', content: 'k\n' }, { path: 'app/z.js', content: 'z\n' }] } });
+    assert.deepEqual(item.runtime.review(nested.id).files.map((file) => file.path), ['app/sub/k.js', 'app/z.js']);
+    assert.deepEqual(item.runtime.narrow(nested.id, { files: [{ path: 'app/sub/k.js', rejected: [0] }] }), { empty: false, applied: 1, total: 2 });
+    assert.throws(() => item.runtime.narrow(nested.id, { files: [{ path: '../fuori.txt', rejected: [0] }] }));
+    assert.throws(() => item.runtime.narrow(nested.id, { files: [{ path: 'mai-visto.txt', rejected: [0] }] }));
+    const shell = item.runtime.propose({ summary: 'Versione', tool: 'run_shell', arguments: { command: 'node --version' } });
+    assert.throws(() => item.runtime.narrow(shell.id, { files: [{ path: 'a.txt', rejected: [0] }] }), /Solo le scritture/);
+  } finally { item.cleanup(); }
+});

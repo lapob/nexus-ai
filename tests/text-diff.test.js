@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { lineDiff } = require('../src/agents/text-diff');
+const { lineDiff, mergeHunks } = require('../src/agents/text-diff');
 
 const changes = (diff) => diff.hunks.flatMap((hunk) => hunk.lines).filter((line) => line.kind !== ' ').map((line) => `${line.kind}${line.text}`);
 
@@ -58,4 +58,31 @@ test('file enormi diversi restano istantanei (sostituzione intera)', () => {
   assert.ok(Date.now() - started < 1500);
   assert.equal(diff.added, 3000);
   assert.equal(diff.removed, 3000);
+});
+
+// Applicazione parziale: blocchi lontani (oltre il contesto) restano separati e si scelgono uno per uno.
+const LONG_OLD = Array.from({ length: 30 }, (_, index) => `riga ${index + 1}`).join('\n') + '\n';
+const LONG_NEW = LONG_OLD.replace('riga 2\n', 'riga DUE\n').replace('riga 28\n', 'riga VENTOTTO\n');
+
+test('mergeHunks: senza esclusioni è il testo nuovo, con tutte è il vecchio', () => {
+  assert.equal(lineDiff(LONG_OLD, LONG_NEW).hunks.length, 2);
+  assert.deepEqual(mergeHunks(LONG_OLD, LONG_NEW, []), { text: LONG_NEW, total: 2, applied: 2 });
+  assert.deepEqual(mergeHunks(LONG_OLD, LONG_NEW, [0, 1]), { text: LONG_OLD, total: 2, applied: 0 });
+});
+
+test('mergeHunks: escluso un blocco restano solo le righe dell altro', () => {
+  const merged = mergeHunks(LONG_OLD, LONG_NEW, [1]);
+  assert.equal(merged.applied, 1);
+  assert.match(merged.text, /riga DUE\n/);
+  assert.match(merged.text, /riga 28\n/);
+  assert.doesNotMatch(merged.text, /VENTOTTO/);
+  // Indici fuori intervallo o non interi sono ignorati.
+  assert.equal(mergeHunks(LONG_OLD, LONG_NEW, [7, -1, 0.5]).text, LONG_NEW);
+});
+
+test('mergeHunks: conserva fine riga CRLF e assenza di a capo finale', () => {
+  const before = 'a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh\r\ni\r\nj';
+  const after = 'A\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh\r\ni\r\nJ';
+  const merged = mergeHunks(before, after, [0]);
+  assert.equal(merged.text, 'a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh\r\ni\r\nJ');
 });

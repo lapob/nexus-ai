@@ -165,13 +165,13 @@ function createNativeActionApproval({ dialog, getWindow }) {
  */
 function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const pending = new Map();
-  const settle = (ticketId, approved) => {
+  const settle = (ticketId, approved, extra = {}) => {
     const entry = pending.get(ticketId);
     if (!entry) return false;
     pending.delete(ticketId);
     clearTimer(entry.timer);
     entry.signal?.removeEventListener?.('abort', entry.onAbort);
-    try { entry.publish({ type: 'approval-settled', ticketId, approved }); } catch { /* finestra chiusa */ }
+    try { entry.publish({ type: 'approval-settled', ticketId, approved, ...extra }); } catch { /* finestra chiusa */ }
     entry.resolve(approved);
     return true;
   };
@@ -188,10 +188,19 @@ function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, c
         try { publish({ type: 'approval', approval: detail }); } catch { settle(ticket.id, false); }
       });
     },
-    /** Decisione dalla scheda: accettata solo dalla stessa finestra e solo con `approved === true`. */
-    decide({ ticketId, approved, ownerId }) {
+    /**
+     * Decisione dalla scheda: accettata solo dalla stessa finestra e solo con `approved === true`. `prepare` (facoltativo)
+     * gira solo per il proprietario prima dell'esecuzione, es. l'applicazione parziale: se restituisce `{ empty: true }`
+     * non resta nulla da scrivere e la decisione diventa un rifiuto; se lancia, la richiesta resta aperta.
+     */
+    decide({ ticketId, approved, ownerId, prepare = null }) {
       const entry = pending.get(ticketId);
       if (!entry || entry.ownerId !== ownerId) return false;
+      if (approved === true && typeof prepare === 'function') {
+        const outcome = prepare();
+        if (outcome?.empty === true) return settle(ticketId, false);
+        if (Number.isInteger(outcome?.applied) && Number.isInteger(outcome?.total)) return settle(ticketId, true, { applied: outcome.applied, total: outcome.total });
+      }
       return settle(ticketId, approved === true);
     },
     /** Finestra chiusa o ricaricata: ogni sua richiesta aperta diventa un rifiuto. */

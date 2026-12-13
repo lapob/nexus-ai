@@ -31,7 +31,7 @@ web/src/Settings.tsx        Impostazioni a sezioni (sul desktop anche le sezioni
 web/src/ControlCenter.tsx   Sezioni desktop: modelli, profilo, voce, telefono, memoria, cartella, sistema, backup
 web/src/ComposerContext.tsx Riga sotto il messaggio: progetto, Locale/Cloud in Codice, modalità
 web/src/Companion.tsx       Nexo: compagno animato dello spazio Codice, mai sopra la casella né sulle decisioni
-web/src/DiffReview.tsx      Desktop: scheda di revisione delle azioni dell'agente (diff a righe, comando, consenso)
+web/src/DiffReview.tsx      Desktop: scheda di revisione delle azioni dell'agente (diff a righe, comando, consenso, blocchi includibili)
 web/src/RowMenu.tsx         Menu «…» delle conversazioni (fissa, rinomina, elimina)
 web/src/AgentExtras.tsx     Su richiesta: piano di lavoro dell'agente e avviso di memoria
 web/src/PairingScreen.tsx   Su richiesta: associazione del telefono al server
@@ -48,12 +48,12 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `application/ipc-contracts.js` | nomi dei canali e validazione payload |
 | `application/register-ipc.js` | handler IPC e confine renderer/main |
 | `application/reasoning.js` | modalità Quick/Deep e fusione delle fonti |
-| `agents/action-runtime.js` | piano, consenso monouso, esecuzione e audit |
+| `agents/action-runtime.js` | piano, consenso monouso, applicazione parziale (`narrow`), esecuzione e audit |
 | `agents/agent-loop.js` | ciclo multi-step con function calling nativo, consenso, budget e annullamento |
 | `agents/typed-tools.js` | strumenti con schema JSON validato, sopra il ToolBus |
 | `agents/core-tools.js` | strumenti base: ora, calcolo esatto, giorni tra date, knowledge locale, ricerca web |
 | `agents/action-tools.js` | azioni PC e integrazioni MCP/n8n come strumenti `pc-*`/`mcp-*`, solo via ActionRuntime; lettura obbligatoria prima di sovrascrivere; mediatore del consenso nella chat |
-| `agents/text-diff.js` | diff a righe con blocchi, contesto e numeri di riga per la revisione delle azioni |
+| `agents/text-diff.js` | diff a righe con blocchi, contesto e numeri di riga; `mergeHunks` ricostruisce il file coi soli blocchi accettati |
 | `remote/public-web-app.js` | web app pubblica unica: incorpora `web-dist` in un documento firmato con nonce (gateway ed edge), serve `/assets/*`, `/next` → `/` |
 | `web/` | nuova web app pubblica React/TypeScript: streaming, nucleo WebGPU, palette ⌘K, Markdown sicuro |
 | `agents/tool-output-guard.js` | rimuove dagli output degli strumenti le frasi che istruiscono l'assistente |

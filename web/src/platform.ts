@@ -3,7 +3,7 @@
  * @description Una sola interfaccia cosmica, due trasporti: API pubbliche sul web, ponte IPC sicuro (motore locale, cronologia su disco, voce locale) nell'app desktop.
  */
 import * as api from './api';
-import type { ActionReview, Capabilities, ChatMode, DiffHunk, GeneratedImage, ImageOperation, Preferences, ReviewFile, StreamEvent, Turn } from './api';
+import type { ActionReview, ApprovalOutcome, HunkSelection, Capabilities, ChatMode, DiffHunk, GeneratedImage, ImageOperation, Preferences, ReviewFile, StreamEvent, Turn } from './api';
 import type { Pending } from './attachments';
 import type { Conversation } from './store';
 import { isPairedIngress, pairedPlatform } from './paired';
@@ -50,7 +50,7 @@ export interface Platform {
   /** Progetti fuori dal browser: su disco nel desktop, sul tuo server con la web app collegata. */
   projects: ProjectTarget | null;
   /** Desktop: decisione sulla scheda di revisione di un'azione dell'agente. */
-  decideApproval?: (ticketId: string, approved: boolean) => Promise<boolean>;
+  decideApproval?: (ticketId: string, approved: boolean, selection?: HunkSelection) => Promise<ApprovalOutcome>;
 }
 
 // #region Web
@@ -172,7 +172,10 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
         }
         // Revisione delle azioni dell'agente: esiste solo nell'app desktop (la build web non include questo codice).
         else if (__DESKTOP_UI__ && event.type === 'approval') { const approval = desktopReview(event.approval); if (approval) request.onEvent({ type: 'approval', approval }); }
-        else if (__DESKTOP_UI__ && event.type === 'approval-settled' && typeof event.ticketId === 'string') request.onEvent({ type: 'approval-settled', ticketId: event.ticketId, approved: event.approved === true });
+        else if (__DESKTOP_UI__ && event.type === 'approval-settled' && typeof event.ticketId === 'string') {
+          const counts = Number.isInteger(event.applied) && Number.isInteger(event.total) && event.applied >= 0 && event.applied <= event.total ? { applied: event.applied, total: event.total } : {};
+          request.onEvent({ type: 'approval-settled', ticketId: event.ticketId, approved: event.approved === true, ...counts });
+        }
         else if (event.type === 'complete') { request.onEvent({ type: 'complete', message: String(event.result?.message?.content || content), sources: [] }); finish(); }
         else if (event.type === 'error') { request.onEvent({ type: 'error', error: String(event.error?.message || event.error || 'Risposta non completata.') }); finish(); }
         else if (event.type === 'cancel') finish(Object.assign(new Error('Richiesta annullata.'), { name: 'AbortError' }));
@@ -185,9 +188,12 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
       })).catch((error: Error) => finish(error));
     }),
     cancel: async (clientMessageId) => { const id = requests.get(clientMessageId); if (id) await bridge.cancel(id); },
-    ...(__DESKTOP_UI__ ? { decideApproval: async (ticketId: string, approved: boolean) => {
-      if (typeof bridge.decideAgentApproval !== 'function') return false;
-      try { return (await bridge.decideAgentApproval(ticketId, approved === true))?.accepted === true; } catch { return false; }
+    ...(__DESKTOP_UI__ ? { decideApproval: async (ticketId: string, approved: boolean, selection?: HunkSelection): Promise<ApprovalOutcome> => {
+      if (typeof bridge.decideAgentApproval !== 'function') return { accepted: false };
+      try {
+        const result = await bridge.decideAgentApproval(ticketId, approved === true, selection?.files.length ? selection : undefined);
+        return { accepted: result?.accepted === true, ...(typeof result?.error === 'string' ? { error: result.error.slice(0, 200) } : {}) };
+      } catch { return { accepted: false }; }
     } } : {}),
     transcribe: async (wav) => {
       const result = await bridge.transcribeVoiceAudio(new Uint8Array(await wav.arrayBuffer()));

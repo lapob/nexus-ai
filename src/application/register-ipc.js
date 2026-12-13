@@ -1732,7 +1732,14 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   ipcMain.handle(CHANNELS.agentApproval, async (event, value) => {
     assertTrustedSender(event);
     const ticketId = parseActionTicket(value?.ticketId);
-    return { accepted: approvalBroker.decide({ ticketId, approved: value?.approved === true, ownerId: event.sender.id }) };
+    // Blocchi esclusi: solo indici e percorsi relativi; il contenuto finale lo ricostruisce ActionRuntime.
+    const files = Array.isArray(value?.selection?.files) ? value.selection.files : [];
+    const prepare = files.length ? () => actionRuntime.narrow(ticketId, { files }) : null;
+    try {
+      return { accepted: approvalBroker.decide({ ticketId, approved: value?.approved === true, ownerId: event.sender.id, prepare }) };
+    } catch (error) {
+      return { accepted: false, error: String(error?.message || 'Applicazione parziale non riuscita.').slice(0, 200) };
+    }
   });
   ipcMain.handle(CHANNELS.agentExecute, async (event, value) => {
     assertTrustedSender(event);

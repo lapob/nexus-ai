@@ -394,7 +394,16 @@ const scenarios = [
     await page.waitForSelector('.review-card[data-status="denied"] .review-result');
     const wide = await page.$eval('.review-card', (card) => card.scrollWidth <= card.clientWidth + 1);
     if (!wide) throw new Error('la scheda di revisione deborda in orizzontale');
-  }, expect: ['.review-allow', '.review-deny', '.review-command code'] },
+    // Revisione per blocco: escluso un blocco, il pulsante dice quanti se ne applicano; reincluso torna «Autorizza».
+    const toggle = page.locator('.review-card[data-status="pending"] .review-hunk-toggle button').first();
+    await toggle.click();
+    await page.waitForSelector('.review-card[data-status="pending"] [data-excluded] .review-line');
+    const label = await page.$eval('.review-card[data-status="pending"] .review-allow', (button) => button.getAttribute('aria-label'));
+    if (!/^Applica \d+ blocc(?:o|hi) su \d+$/.test(label || '')) throw new Error(`pulsante dopo l'esclusione: ${label}`);
+    if (await toggle.getAttribute('aria-pressed') !== 'false') throw new Error('interruttore del blocco non aggiornato');
+    await toggle.click();
+    if (await page.$eval('.review-card[data-status="pending"] .review-allow', (button) => button.getAttribute('aria-label')) !== 'Autorizza una volta') throw new Error('reinclusione non ripristina il pulsante');
+  }, expect: ['.review-allow', '.review-deny', '.review-command code', '.review-hunk-toggle button'] },
   { name: 'diff-review-mobile', viewport: mobile, mobile: true, state: reviews,
   run: async (page) => {
     // Telefono: righe lunghe scorrono dentro il riquadro, scheda e pulsanti restano nello schermo.

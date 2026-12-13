@@ -510,7 +510,8 @@ export function App() {
           else if (event.type === 'approval') patch((message) => ({ ...message, approvals: [...(message.approvals ?? []).filter((item) => item.ticketId !== event.approval.ticketId), event.approval].slice(-12) }));
           // Decisa: resta il resoconto (file, righe, esito), non il diff intero, così la cronologia salvata resta leggera.
           else if (event.type === 'approval-settled') patch((message) => ({ ...message, approvals: message.approvals?.map((item) => item.ticketId === event.ticketId
-            ? { ...item, status: event.approved ? 'approved' as const : 'denied' as const, files: item.files.map((file) => ({ ...file, hunks: [] })) } : item) }), true);
+            ? { ...item, status: event.approved ? 'approved' as const : 'denied' as const, files: item.files.map((file) => ({ ...file, hunks: [] })),
+              ...(event.applied !== undefined && event.total !== undefined ? { applied: event.applied, total: event.total } : {}) } : item) }), true);
           else if (event.type === 'complete') {
             cancelAnimationFrame(raf); finalText = event.message || buffered;
             patch((message) => ({ ...message, content: finalText, ...(event.sources.length ? { sources: event.sources } : {}) }), true);
@@ -984,7 +985,7 @@ export function App() {
                           </div>
                         ) : <div className="answer">
                           {message.plan?.length ? <Suspense fallback={null}><PlanCard plan={message.plan} live={generating && message.id === conversation!.messages.at(-1)?.id} /></Suspense> : null}
-                          {message.approvals?.length ? <Suspense fallback={null}><DiffReview reviews={message.approvals} onDecide={(ticketId, approved) => platform.decideApproval?.(ticketId, approved) ?? Promise.resolve(false)} /></Suspense> : null}
+                          {message.approvals?.length ? <Suspense fallback={null}><DiffReview reviews={message.approvals} onDecide={(ticketId, approved, selection) => platform.decideApproval?.(ticketId, approved, selection) ?? Promise.resolve({ accepted: false })} /></Suspense> : null}
                           <AgentTrail steps={message.steps} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
                           {message.content ? <div className="answer-text" data-ignite={generating && message.id === conversation!.messages.at(-1)?.id ? '' : undefined}><Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense></div> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}
                           <SourceList sources={message.sources} />

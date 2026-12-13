@@ -144,7 +144,7 @@ contextBridge.exposeInMainWorld('nexus', {
   planAction: (instruction) => ipcRenderer.invoke(CHANNELS.agentPlan, instruction),
   executeAction: (ticketId, approved) => ipcRenderer.invoke(CHANNELS.agentExecute, { ticketId, approved }),
   // Decisione dalla scheda di revisione nella chat (diff, comando): vale solo per la richiesta aperta da questa finestra.
-  decideAgentApproval: (ticketId, approved) => ipcRenderer.invoke(CHANNELS.agentApproval, { ticketId, approved: approved === true }),
+  decideAgentApproval: (ticketId, approved, selection) => ipcRenderer.invoke(CHANNELS.agentApproval, { ticketId, approved: approved === true, ...(selection && Array.isArray(selection.files) ? { selection: { files: selection.files.slice(0, 20).map((file) => ({ path: String(file?.path || '').slice(0, 1024), rejected: Array.isArray(file?.rejected) ? file.rejected.filter(Number.isInteger).slice(0, 2000) : [] })) } } : {}) }),
   createWorkflow: (workflow) => ipcRenderer.invoke(CHANNELS.workflowCreate, workflow),
   nextWorkflowStep: (workflowId) => ipcRenderer.invoke(CHANNELS.workflowNext, { workflowId }),
   decideWorkflowStep: (workflowId, ticketId, approved) => ipcRenderer.invoke(CHANNELS.workflowDecide, { workflowId, ticketId, approved }),

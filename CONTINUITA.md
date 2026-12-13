@@ -1,3 +1,28 @@
+## Per-hunk review of agent writes (13 December 2026)
+
+- Owner request: "Continua, migliora ancora tutto e suggerisci altre modifiche". Novelty chosen for this cycle: **per-hunk review**, as in Cursor and Claude Code.
+- How it works:
+  - in the review card each hunk of a `write_file`/`write_files` proposal has an Incluso/Escluso toggle (only for files shown in full);
+  - the button becomes "Applica N su M";
+  - the main process rebuilds the file from the accepted hunks only (`mergeHunks` in `text-diff.js`) via `ActionRuntime.narrow`.
+- Narrowing safeguards:
+  - the file must be unchanged since the review (SHA-256 of `before`);
+  - unknown paths are an error;
+  - excluding every hunk counts as a denial.
+- The agent learns which hunks were applied (`narrowedNote`), and the broker publishes applied/total.
+- A narrowing error leaves the request open, with the message shown in the card.
+- Checks:
+  - `npm test` 1470 pass / 0 fail;
+  - `npm run check` exit 0 (startup 356,157 bytes);
+  - UI scenarios 44/44 (diff-review toggles a hunk), matrix 15/15;
+  - smoke and visual regression OK;
+  - web entry 358.74 kB.
+- Operation:
+  1. commit on main and push;
+  2. site: sync-ai-shell, prepare, promote, push;
+  3. coordinated restart.
+- The desktop app gets it in the next release (the feature only exists in the desktop UI).
+
 ## Release 0.3.46 — desktop Preview (13 December 2026)
 
 - Owner request: "Sì, release 0.3.46", bringing the real-agent-test fixes to the installed app:

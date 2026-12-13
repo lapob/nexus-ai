@@ -57,3 +57,20 @@ test('revisione impossibile o turno già annullato: rifiuto immediato senza pubb
   assert.equal(await item.request({ signal: controller.signal }), false);
   assert.equal(item.published.length, 0);
 });
+
+test('prepare: gira solo per il proprietario; vuoto diventa rifiuto, errore lascia aperta la richiesta', async () => {
+  const item = harness();
+  const pending = item.request();
+  let calls = 0;
+  assert.equal(item.broker.decide({ ticketId: item.ticket.id, approved: true, ownerId: 99, prepare: () => { calls += 1; } }), false);
+  assert.equal(calls, 0, 'altra finestra: nessuna preparazione');
+  assert.throws(() => item.broker.decide({ ticketId: item.ticket.id, approved: true, ownerId: 7, prepare: () => { throw new Error('cambiato'); } }), /cambiato/);
+  assert.equal(item.broker.size, 1, 'richiesta ancora aperta');
+  assert.equal(item.broker.decide({ ticketId: item.ticket.id, approved: true, ownerId: 7, prepare: () => ({ empty: false, applied: 1, total: 3 }) }), true);
+  assert.equal(await pending, true);
+  assert.deepEqual(item.published.at(-1), { type: 'approval-settled', ticketId: item.ticket.id, approved: true, applied: 1, total: 3 });
+  const second = harness();
+  const empty = second.request();
+  second.broker.decide({ ticketId: second.ticket.id, approved: true, ownerId: 7, prepare: () => ({ empty: true }) });
+  assert.equal(await empty, false, 'nulla da scrivere: rifiuto');
+});

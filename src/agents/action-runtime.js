@@ -13,7 +13,7 @@ const { sanitizeLogValue } = require('../services/logger');
 const { createActionReceipt } = require('../security/action-receipt');
 const { assertVerifiedDeviceIdentity } = require('../security/device-identity');
 const { assertRemoteToolAllowed } = require('../security/remote-tool-policy');
-const { lineDiff } = require('./text-diff');
+const { lineDiff, mergeHunks } = require('./text-diff');
 
 const MAX_OUTPUT = 64 * 1024;
 const TICKET_TTL_MS = 5 * 60 * 1000;
@@ -240,6 +240,13 @@ function workspaceFingerprint(root) {
 
 function contentFingerprint(value) {
   return createHash('sha256').update(value).digest('hex');
+}
+
+/** Nota per l'agente quando l'utente ha applicato solo una parte della modifica: non deve dare per scritto il resto. */
+function narrowedNote(ticket) {
+  const narrowed = ticket?.narrowed;
+  if (!narrowed || narrowed.applied >= narrowed.total) return '';
+  return ` L'utente ha applicato ${narrowed.applied} blocchi su ${narrowed.total}: le parti escluse NON sono state scritte.`;
 }
 
 function fileFingerprint(filePath) {
@@ -773,11 +780,15 @@ class ActionRuntime {
     const current = (target) => {
       try { return fs.statSync(target).size <= 2 * 1024 * 1024 ? fs.readFileSync(target, 'utf8') : null; } catch { return ''; }
     };
+    // Impronta di ciò che l'utente ha visto: l'applicazione parziale vale solo se il file è ancora quello.
+    ticket.reviewed = new Map();
     const fileReview = ({ path: target, content }, maxLines) => {
       const exists = fs.existsSync(target);
       const before = exists ? current(target) : '';
       if (before === null) return { path: relative(target), status: 'modified', added: 0, removed: 0, truncated: true, hunks: [], note: 'File attuale troppo grande per il confronto.' };
-      return { path: relative(target), status: exists ? 'modified' : 'created', ...lineDiff(before, content, { maxLines }) };
+      const diff = lineDiff(before, content, { maxLines });
+      if (!diff.truncated) ticket.reviewed.set(target, contentFingerprint(before));
+      return { path: relative(target), status: exists ? 'modified' : 'created', ...diff };
     };
     const definition = TOOL_DEFINITIONS.find((item) => item.name === ticket.tool);
     const base = {
@@ -791,6 +802,49 @@ class ActionRuntime {
     if (ticket.tool === 'run_script') return { ...base, command: [relative(ticket.args.path), ...(ticket.args.args || [])].join(' '), cwd: relative(ticket.args.cwd) };
     return base;
   }
+  /**
+   * Applicazione parziale decisa nella revisione: per ogni file l'utente esclude alcuni blocchi e il ticket viene
+   * ristretto al solo contenuto accettato, ricostruito qui dal testo proposto e da quello attuale (mai inviato dalla
+   * pagina). Vale solo per file mostrati per intero e rimasti identici dalla revisione; un file con tutti i blocchi
+   * esclusi esce dalla scrittura. Restituisce `{ empty: true }` se non resta nulla da scrivere.
+   */
+  narrow(ticketId, selection) {
+    const ticket = this.tickets.get(String(ticketId || ''));
+    if (!ticket || ticket.expiresAt < this.now()) throw new Error('Proposta non trovata o scaduta.');
+    if (ticket.tool !== 'write_file' && ticket.tool !== 'write_files') throw new Error('Solo le scritture di file si possono applicare in parte.');
+    const requested = new Map();
+    for (const item of Array.isArray(selection?.files) ? selection.files.slice(0, 20) : []) {
+      const rejected = Array.isArray(item?.rejected) ? [...new Set(item.rejected.filter((value) => Number.isInteger(value) && value >= 0 && value < 10_000))].slice(0, 2000) : [];
+      if (typeof item?.path === 'string' && rejected.length) requested.set(item.path, rejected);
+    }
+    if (!requested.size) return { empty: false, applied: null };
+    const relative = (value) => path.relative(this.vaultPath, value).replaceAll('\\', '/') || '.';
+    const files = ticket.tool === 'write_file' ? [ticket.args] : ticket.args.files;
+    // Un'esclusione su un file che la proposta non contiene non va persa in silenzio: meglio fermarsi.
+    const known = new Set(files.map((file) => relative(file.path)));
+    if ([...requested.keys()].some((name) => !known.has(name))) throw new Error('La selezione riguarda un file che non è nella proposta: rivedi di nuovo la proposta.');
+    let total = 0, applied = 0;
+    const kept = [];
+    for (const file of files) {
+      const rejected = requested.get(relative(file.path));
+      const exists = fs.existsSync(file.path);
+      const before = exists ? fs.readFileSync(file.path, 'utf8') : '';
+      if (!rejected) { const count = mergeHunks(before, file.content, []).total; total += count; applied += count; kept.push(file); continue; }
+      const seen = ticket.reviewed?.get(file.path);
+      if (!seen || seen !== contentFingerprint(before)) throw new Error('Il file è cambiato dopo la revisione: rivedi di nuovo la proposta.');
+      const merged = mergeHunks(before, file.content, rejected);
+      total += merged.total; applied += merged.applied;
+      if (merged.applied > 0 && merged.text !== before) kept.push({ ...file, content: merged.text });
+    }
+    this.audit({ event: 'ticket-narrowed', tool: ticket.tool, verification: `hunks ${applied}/${total}` });
+    if (!kept.length) return { empty: true, applied: 0, total };
+    if (ticket.tool === 'write_file') ticket.args = { ...ticket.args, content: kept[0].content };
+    else ticket.args = { ...ticket.args, files: kept };
+    ticket.preview = this.preview(ticket.tool, ticket.args);
+    ticket.narrowed = { applied, total };
+    return { empty: false, applied, total };
+  }
+
   propose(plan, { subjectId = '', deviceIdentity = null } = {}) {
     assertRemoteToolAllowed(plan.tool, Boolean(subjectId || deviceIdentity));
     if (!this.acceptingActions) throw new Error('NexusNXS è in fase di chiusura: nessuna nuova azione può essere pianificata.');
@@ -1292,7 +1346,7 @@ class ActionRuntime {
         JSON.parse(persisted);
         validation = 'json-valid';
       }
-      return { message: existed ? 'File modificato. Puoi annullare questa modifica dalla chat.' : 'File creato. Puoi annullare questa modifica dalla chat.', verification: 'write-complete', validation, canUndo: true, checkpointCount: 1 };
+      return { message: `${existed ? 'File modificato.' : 'File creato.'}${narrowedNote(ticket)} Puoi annullare questa modifica dalla chat.`, verification: 'write-complete', validation, canUndo: true, checkpointCount: 1 };
     }
     if (ticket.tool === 'write_files') {
       const operationId = transactionId || ticket.id;
@@ -1317,7 +1371,7 @@ class ActionRuntime {
           added: preview.added, removed: preview.removed, events: [{ label: 'Contenuto preparato', status: 'complete' }, { label: 'Scrittura verificata', status: 'complete' }]
         });
       }
-      return { message: `${artifacts.length} file creati o aggiornati e verificati. Puoi annullare l’intera attività.`, verification: 'project-written', canUndo: true, checkpointCount: artifacts.length, artifacts };
+      return { message: `${artifacts.length} file creati o aggiornati e verificati.${narrowedNote(ticket)} Puoi annullare l’intera attività.`, verification: 'project-written', canUndo: true, checkpointCount: artifacts.length, artifacts };
     }
     if (ticket.tool === 'create_directory') {
       fs.mkdirSync(ticket.args.path, { recursive: true });

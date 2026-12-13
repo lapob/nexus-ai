@@ -465,7 +465,22 @@
   .review-code:focus-visible { outline: 2px solid color-mix(in oklch, var(--cyan) 60%, transparent); outline-offset: -2px; }
   .review-code { max-height: min(46vh, 420px); overflow: auto; padding-bottom: 6px; font: .78rem/1.6 'Geist Mono Variable', ui-monospace, monospace; background: color-mix(in oklch, var(--ink) 55%, transparent); overscroll-behavior: contain; }
   .review-code .review-note { margin: 0; padding: 8px 12px; font-family: 'Geist Variable', system-ui, sans-serif; }
-  .review-hunk { position: sticky; left: 0; padding: 4px 12px; color: color-mix(in oklch, var(--cyan) 80%, var(--mist)); background: color-mix(in oklch, var(--cyan) 6%, transparent); font-size: .74rem; }
+  .review-hunk { position: sticky; left: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; padding: 2px 6px 2px 12px; color: color-mix(in oklch, var(--cyan) 80%, var(--mist)); background: color-mix(in oklch, var(--cyan) 6%, transparent); font-size: .74rem; }
+  /* Interruttore del blocco: pillola discreta, accesa quando il blocco entra nella scrittura. */
+  .review-hunk-toggle button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 10px; border-radius: 999px; font: 500 .72rem 'Geist Variable', system-ui, sans-serif; color: var(--cyan);
+    background: color-mix(in oklch, var(--cyan) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--cyan) 22%, transparent);
+    transition: background var(--dur-quick) var(--ease-standard), color var(--dur-quick) var(--ease-standard), box-shadow var(--dur-quick) var(--ease-standard); }
+  .review-hunk-toggle button:hover { background: color-mix(in oklch, var(--cyan) 16%, transparent); }
+  .review-hunk-toggle button[aria-pressed='false'] { color: var(--mist); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ice) 16%, transparent); }
+  /* Ogni gruppo è largo quanto le sue righe; scorrendo in orizzontale etichetta e interruttore restano agganciati ai bordi visibili. */
+  .review-code { display: grid; grid-template-columns: minmax(100%, max-content); align-content: start; }
+  .review-code .review-hunk { position: static; }
+  .review-code .review-hunk > span:first-child { position: sticky; left: 12px; }
+  .review-code .review-hunk > .review-hunk-toggle { position: sticky; right: 6px; }
+  .review-code [role='rowgroup'] > .review-line { transition: opacity var(--dur-quick) var(--ease-standard), filter var(--dur-quick) var(--ease-standard); }
+  [data-excluded] > .review-line { opacity: .38; filter: saturate(.2); }
+  [data-excluded] > .review-line[data-kind='add'] code { text-decoration: line-through; text-decoration-color: color-mix(in oklch, var(--mist) 60%, transparent); }
+  .review-error { flex: 1; min-width: 0; color: var(--danger); font-size: .78rem; line-height: 1.35; }
   .review-line { display: grid; grid-template-columns: 40px 40px 18px minmax(max-content, 1fr); min-width: 100%; width: max-content; }
   .review-num { padding-right: 8px; text-align: right; color: color-mix(in oklch, var(--mist) 55%, transparent); user-select: none; font-variant-numeric: tabular-nums; }
   .review-sign { text-align: center; user-select: none; color: var(--mist); }

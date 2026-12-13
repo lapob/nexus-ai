@@ -2,10 +2,12 @@
  * @module web/DiffReview
  * @description Scheda di revisione delle azioni dell'agente nella chat, come una revisione del codice: per ogni file
  * le righe aggiunte e rimosse con numeri di riga e contesto; per i comandi la riga esatta e la cartella. Autorizza una
- * volta o rifiuta; senza risposta la richiesta scade e viene rifiutata dal processo principale. Caricata su richiesta.
+ * volta o rifiuta; senza risposta la richiesta scade e viene rifiutata dal processo principale. Per le scritture di file
+ * ogni blocco si può escludere (come in una revisione del codice): il processo principale ricostruisce il file con i soli
+ * blocchi accettati. Caricata su richiesta.
  */
 import { useEffect, useState } from 'react';
-import type { ActionReview, ReviewFile } from './api';
+import type { ActionReview, ApprovalOutcome, HunkSelection, ReviewFile } from './api';
 import { Icon } from './Icon';
 
 const RISK_LABEL: Record<ActionReview['risk'], string> = { low: 'Rischio basso', medium: 'Rischio medio', high: 'Rischio alto', critical: 'Rischio critico' };
@@ -33,7 +35,9 @@ function useRemaining(expiresAt: number, active: boolean) {
   return Math.max(0, Math.round((expiresAt - now) / 1000));
 }
 
-function FileDiff({ file, open, onToggle }: { file: ReviewFile; open: boolean; onToggle: () => void }) {
+type Decide = (ticketId: string, approved: boolean, selection?: HunkSelection) => Promise<ApprovalOutcome>;
+
+function FileDiff({ file, open, onToggle, excluded, onExclude }: { file: ReviewFile; open: boolean; onToggle: () => void; excluded?: Set<number>; onExclude?: (hunk: number) => void }) {
   const name = file.path.split('/').pop() || file.path;
   const folder = file.path.slice(0, file.path.length - name.length);
   return (
@@ -51,8 +55,18 @@ function FileDiff({ file, open, onToggle }: { file: ReviewFile; open: boolean; o
           {file.note && <p className="review-note">{file.note}</p>}
           {!file.hunks.length && !file.note && <p className="review-note">Nessuna differenza nel contenuto.</p>}
           {file.hunks.map((hunk, index) => (
-            <div key={index} role="rowgroup">
-              <div className="review-hunk" role="row"><span role="cell">{file.status === 'created' ? 'Nuovo file' : `Dalla riga ${hunk.newStart || hunk.oldStart}`}</span></div>
+            <div key={index} role="rowgroup" data-excluded={excluded?.has(index) || undefined}>
+              <div className="review-hunk" role="row">
+                <span role="cell">{file.status === 'created' ? 'Nuovo file' : `Dalla riga ${hunk.newStart || hunk.oldStart}`}</span>
+                {onExclude && (
+                  <span role="cell" className="review-hunk-toggle">
+                    <button type="button" aria-pressed={!excluded?.has(index)} onClick={() => onExclude(index)}
+                      aria-label={`${excluded?.has(index) ? 'Includi' : 'Escludi'} il blocco ${index + 1} di ${file.path}`}>
+                      <Icon name={excluded?.has(index) ? 'plus' : 'check'} size={13} />{excluded?.has(index) ? 'Escluso' : 'Incluso'}
+                    </button>
+                  </span>
+                )}
+              </div>
               {hunk.lines.map((line, at) => (
                 <div key={at} className="review-line" data-kind={line.kind === '+' ? 'add' : line.kind === '-' ? 'del' : 'ctx'} role="row">
                   <span className="review-num" role="cell" aria-hidden="true">{line.old ?? ''}</span>
@@ -70,10 +84,21 @@ function FileDiff({ file, open, onToggle }: { file: ReviewFile; open: boolean; o
   );
 }
 
-function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: (ticketId: string, approved: boolean) => Promise<boolean> }) {
+function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: Decide }) {
   const pending = review.status === 'pending';
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState(false);
+  const [error, setError] = useState('');
+  // Blocchi esclusi per file. Si può scegliere solo su scritture di file mostrate per intero.
+  const [excluded, setExcluded] = useState<Record<string, number[]>>({});
+  const selectable = pending && (review.tool === 'write_file' || review.tool === 'write_files');
+  const choosable = (file: ReviewFile) => selectable && !file.truncated && !file.note && file.hunks.length > 0;
+  const total = review.files.reduce((sum, file) => sum + file.hunks.length, 0);
+  const skipped = Object.values(excluded).reduce((sum, list) => sum + list.length, 0);
+  const toggleHunk = (path: string, hunk: number) => setExcluded((current) => {
+    const list = current[path] ?? [];
+    return { ...current, [path]: list.includes(hunk) ? list.filter((item) => item !== hunk) : [...list, hunk].sort((a, b) => a - b) };
+  });
   const [open, setOpen] = useState<Set<string>>(() => new Set(review.files.length <= 3 ? review.files.map((file) => file.path) : review.files.slice(0, 1).map((file) => file.path)));
   const remaining = useRemaining(review.expiresAt, pending && !lost);
   const expired = pending && (lost || remaining === 0);
@@ -81,10 +106,13 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: (tic
   const added = review.files.reduce((total, file) => total + file.added, 0);
   const removed = review.files.reduce((total, file) => total + file.removed, 0);
   const decide = async (approved: boolean) => {
-    setBusy(true);
-    const accepted = await onDecide(review.ticketId, approved);
+    setBusy(true); setError('');
+    const files = Object.entries(excluded).filter(([, list]) => list.length).map(([path, rejected]) => ({ path, rejected }));
+    const outcome = await onDecide(review.ticketId, approved, approved && files.length ? { files } : undefined);
     setBusy(false);
-    if (!accepted) setLost(true);
+    // Un errore dell'applicazione parziale (es. file cambiato nel frattempo) lascia la richiesta aperta.
+    if (outcome.error) setError(outcome.error);
+    else if (!outcome.accepted) setLost(true);
   };
   return (
     <article className="review-card" data-status={status} data-risk={review.risk} data-nexo-avoid={status === 'pending' ? '' : undefined} aria-label={`Revisione: ${headline(review)}`}>
@@ -105,7 +133,8 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: (tic
       {review.files.length > 0 && (
         <div className="review-files">
           {review.files.map((file) => (
-            <FileDiff key={file.path} file={file} open={open.has(file.path)}
+            <FileDiff key={file.path} file={file} open={open.has(file.path)} excluded={new Set(excluded[file.path] ?? [])}
+              onExclude={choosable(file) && total > 1 ? (hunk) => toggleHunk(file.path, hunk) : undefined}
               onToggle={() => setOpen((current) => { const next = new Set(current); if (next.has(file.path)) next.delete(file.path); else next.add(file.path); return next; })} />
           ))}
         </div>
@@ -113,17 +142,25 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: (tic
       {!review.command && !review.files.length && review.text && <pre className="review-text">{review.text}</pre>}
       {status === 'pending' ? (
         <footer className="review-actions">
-          <span className="review-timer" aria-live="off">Scade tra {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</span>
+          {error ? <span className="review-error" role="alert">{error}</span>
+            : <span className="review-timer" aria-live="off">{skipped ? `${plural(total - skipped, 'blocco', 'blocchi')} su ${total}` : `Scade tra ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}</span>}
           <button type="button" className="review-deny" disabled={busy} onClick={() => void decide(false)}><Icon name="close" size={15} />Rifiuta</button>
-          <button type="button" className="review-allow" aria-label="Autorizza una volta" disabled={busy} onClick={() => void decide(true)}><Icon name="check" size={15} />Autorizza<span className="review-once"> una volta</span></button>
+          {skipped ? (
+            <button type="button" className="review-allow" disabled={busy || skipped >= total} onClick={() => void decide(true)}
+              aria-label={`Applica ${plural(total - skipped, 'blocco', 'blocchi')} su ${total}`}><Icon name="check" size={15} /><span>Applica {total - skipped}<span className="review-once"> su {total}</span></span></button>
+          ) : (
+            <button type="button" className="review-allow" aria-label="Autorizza una volta" disabled={busy} onClick={() => void decide(true)}><Icon name="check" size={15} /><span>Autorizza<span className="review-once"> una volta</span></span></button>
+          )}
         </footer>
       ) : (
-        <div className="review-result" role="status"><Icon name={status === 'approved' ? 'check' : 'close'} size={15} />{status === 'approved' ? 'Autorizzata una volta ed eseguita' : status === 'expired' ? 'Scaduta senza risposta: non eseguita' : 'Rifiutata: non eseguita'}</div>
+        <div className="review-result" role="status"><Icon name={status === 'approved' ? 'check' : 'close'} size={15} />{status === 'approved'
+          ? (review.applied !== undefined && review.total !== undefined && review.applied < review.total ? `Applicata in parte: ${plural(review.applied, 'blocco', 'blocchi')} su ${review.total}` : 'Autorizzata una volta ed eseguita')
+          : status === 'expired' ? 'Scaduta senza risposta: non eseguita' : 'Rifiutata: non eseguita'}</div>
       )}
     </article>
   );
 }
 
-export default function DiffReview({ reviews, onDecide }: { reviews: ActionReview[]; onDecide: (ticketId: string, approved: boolean) => Promise<boolean> }) {
+export default function DiffReview({ reviews, onDecide }: { reviews: ActionReview[]; onDecide: Decide }) {
   return <div className="review-stack">{reviews.map((review) => <ReviewCard key={review.ticketId} review={review} onDecide={onDecide} />)}</div>;
 }

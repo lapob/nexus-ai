@@ -18,7 +18,12 @@ export interface ReviewFile { path: string; status: 'created' | 'modified'; adde
 export interface ActionReview {
   ticketId: string; tool: string; label: string; risk: 'low' | 'medium' | 'high' | 'critical'; rollback: string; expiresAt: number;
   files: ReviewFile[]; text: string; command?: string; cwd?: string; status: 'pending' | 'approved' | 'denied' | 'expired';
+  /** Applicazione parziale: blocchi scritti su quelli proposti. */
+  applied?: number; total?: number;
 }
+/** Blocchi esclusi dall'utente, per file (percorso relativo come nella revisione, indici dei blocchi). */
+export interface HunkSelection { files: Array<{ path: string; rejected: number[] }> }
+export interface ApprovalOutcome { accepted: boolean; error?: string }
 export interface Preferences { responseStyle: 'concise' | 'natural' | 'detailed'; tone: 'neutral' | 'warm' | 'direct'; responseLanguage: 'auto' | 'it' | 'en' | 'es' | 'fr' | 'de' }
 
 export type StreamEvent =
@@ -29,7 +34,7 @@ export type StreamEvent =
   | { type: 'memory'; memory: { action: 'remember' | 'update' | 'forget'; id?: number | null; content?: string; count: number } }
   | { type: 'plan'; plan: PlanStep[] }
   | { type: 'approval'; approval: ActionReview }
-  | { type: 'approval-settled'; ticketId: string; approved: boolean }
+  | { type: 'approval-settled'; ticketId: string; approved: boolean; applied?: number; total?: number }
   | { type: 'complete'; message: string; sources: Source[] }
   | { type: 'error'; error: string };
 
