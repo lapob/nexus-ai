@@ -18,6 +18,11 @@
   - UI 44/44, matrix 15/15;
   - smoke, visual regression and `check:publication` OK;
   - checker proven inside Electron 43.8.3 main.
+- Outcome:
+  - commit `669b07d` pushed;
+  - site: shell sync `dd01540`, prepare (candidate da9badce), production 989ce50c, ai.nexusnxs.com serves `index-CBHrDomm.js`;
+  - coordinated restart: ready in 33 s, flag removed, public readyz 200.
+- Not verified: a real agent loop (local model) that fixes its own syntax error. The installed desktop app gets it in the next release.
 
 ## Per-hunk review of agent writes (13 December 2026)
 
