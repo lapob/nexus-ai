@@ -20,7 +20,10 @@ export interface ActionReview {
   files: ReviewFile[]; text: string; command?: string; cwd?: string; status: 'pending' | 'approved' | 'denied' | 'expired';
   /** Applicazione parziale: blocchi scritti su quelli proposti. */
   applied?: number; total?: number;
+  /** Verifica automatica dopo la scrittura (sintassi, senza eseguire codice). */
+  check?: WriteCheck;
 }
+export interface WriteCheck { status: 'passed' | 'failed'; checked: number; errors: Array<{ file: string; line: number; message: string }> }
 /** Blocchi esclusi dall'utente, per file (percorso relativo come nella revisione, indici dei blocchi). */
 export interface HunkSelection { files: Array<{ path: string; rejected: number[] }> }
 export interface ApprovalOutcome { accepted: boolean; error?: string }
@@ -35,6 +38,7 @@ export type StreamEvent =
   | { type: 'plan'; plan: PlanStep[] }
   | { type: 'approval'; approval: ActionReview }
   | { type: 'approval-settled'; ticketId: string; approved: boolean; applied?: number; total?: number }
+  | { type: 'approval-check'; ticketId: string; check: WriteCheck }
   | { type: 'complete'; message: string; sources: Source[] }
   | { type: 'error'; error: string };
 

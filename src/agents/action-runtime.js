@@ -14,6 +14,7 @@ const { createActionReceipt } = require('../security/action-receipt');
 const { assertVerifiedDeviceIdentity } = require('../security/device-identity');
 const { assertRemoteToolAllowed } = require('../security/remote-tool-policy');
 const { lineDiff, mergeHunks } = require('./text-diff');
+const { checkSyntax, checkNote, findTestScript } = require('./syntax-check');
 
 const MAX_OUTPUT = 64 * 1024;
 const TICKET_TTL_MS = 5 * 60 * 1000;
@@ -188,8 +189,11 @@ function compactArtifact(ticket, result, root, before = '') {
       events: [
         { label: before ? 'Versione precedente acquisita' : 'Nuovo file preparato', status: 'complete' },
         { label: before ? 'Modifica applicata' : 'File creato', status: 'complete' },
-        { label: result.validation === 'json-valid' ? 'JSON riletto e validato' : 'Scrittura riletta e verificata', status: result.verification === 'write-complete' ? 'complete' : 'warning' }
+        { label: result.validation === 'json-valid' ? 'JSON riletto e validato' : 'Scrittura riletta e verificata', status: result.verification === 'write-complete' ? 'complete' : 'warning' },
+        ...(result.check?.status === 'passed' ? [{ label: 'Sintassi verificata', status: 'complete' }] : []),
+        ...(result.check?.status === 'failed' ? [{ label: `Errore di sintassi${result.check.errors[0]?.line ? ` alla riga ${result.check.errors[0].line}` : ''}`, status: 'warning' }] : [])
       ],
+      ...(result.check?.status === 'failed' ? { diagnostics: result.check.errors.map((error) => ({ file: error.file, line: error.line, column: 0, message: error.message })) } : {}),
       truncated: content.length > ARTIFACT_CONTENT_LIMIT || before.length > ARTIFACT_CONTENT_LIMIT
     };
   }
@@ -803,6 +807,20 @@ class ActionRuntime {
     return base;
   }
   /**
+   * Verifica automatica dopo una scrittura: sintassi dei file scritti (senza eseguirli) e script npm di test più
+   * vicino. Non fa mai fallire la scrittura già confermata: l'esito va all'agente, che corregge, e alla chat.
+   */
+  async verifyWrites(files) {
+    const relative = (value) => path.relative(this.vaultPath, value).replaceAll('\\', '/');
+    let check = { status: 'skipped', checked: 0, errors: [] };
+    try { check = await checkSyntax(files.map((file) => ({ path: relative(file.path), content: file.content }))); } catch { /* verifica non disponibile */ }
+    let test = null;
+    try { test = check.status === 'failed' ? null : findTestScript(files.map((file) => file.path), this.vaultPath); } catch { test = null; }
+    this.audit({ event: 'writes-checked', verification: `syntax ${check.status} ${check.checked}` });
+    return { check, test };
+  }
+
+  /**
    * Applicazione parziale decisa nella revisione: per ogni file l'utente esclude alcuni blocchi e il ticket viene
    * ristretto al solo contenuto accettato, ricostruito qui dal testo proposto e da quello attuale (mai inviato dalla
    * pagina). Vale solo per file mostrati per intero e rimasti identici dalla revisione; un file con tutti i blocchi
@@ -1346,7 +1364,8 @@ class ActionRuntime {
         JSON.parse(persisted);
         validation = 'json-valid';
       }
-      return { message: `${existed ? 'File modificato.' : 'File creato.'}${narrowedNote(ticket)} Puoi annullare questa modifica dalla chat.`, verification: 'write-complete', validation, canUndo: true, checkpointCount: 1 };
+      const { check, test } = await this.verifyWrites([{ path: ticket.args.path, content: persisted }]);
+      return { message: `${existed ? 'File modificato.' : 'File creato.'}${narrowedNote(ticket)}${checkNote(check, test)} Puoi annullare questa modifica dalla chat.`, verification: 'write-complete', validation, check, ...(test ? { test } : {}), canUndo: true, checkpointCount: 1 };
     }
     if (ticket.tool === 'write_files') {
       const operationId = transactionId || ticket.id;
@@ -1371,7 +1390,8 @@ class ActionRuntime {
           added: preview.added, removed: preview.removed, events: [{ label: 'Contenuto preparato', status: 'complete' }, { label: 'Scrittura verificata', status: 'complete' }]
         });
       }
-      return { message: `${artifacts.length} file creati o aggiornati e verificati.${narrowedNote(ticket)} Puoi annullare l’intera attività.`, verification: 'project-written', canUndo: true, checkpointCount: artifacts.length, artifacts };
+      const { check, test } = await this.verifyWrites(ticket.args.files.map((file) => ({ path: file.path, content: file.content })));
+      return { message: `${artifacts.length} file creati o aggiornati e verificati.${narrowedNote(ticket)}${checkNote(check, test)} Puoi annullare l’intera attività.`, verification: 'project-written', check, ...(test ? { test } : {}), canUndo: true, checkpointCount: artifacts.length, artifacts };
     }
     if (ticket.tool === 'create_directory') {
       fs.mkdirSync(ticket.args.path, { recursive: true });

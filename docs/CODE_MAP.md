@@ -53,6 +53,7 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `agents/typed-tools.js` | strumenti con schema JSON validato, sopra il ToolBus |
 | `agents/core-tools.js` | strumenti base: ora, calcolo esatto, giorni tra date, knowledge locale, ricerca web |
 | `agents/action-tools.js` | azioni PC e integrazioni MCP/n8n come strumenti `pc-*`/`mcp-*`, solo via ActionRuntime; lettura obbligatoria prima di sovrascrivere; mediatore del consenso nella chat |
+| `agents/syntax-check.js` | verifica automatica dopo le scritture: sintassi JSON/JS/TS in un worker che compila senza eseguire, script npm di test più vicino |
 | `agents/text-diff.js` | diff a righe con blocchi, contesto e numeri di riga; `mergeHunks` ricostruisce il file coi soli blocchi accettati |
 | `remote/public-web-app.js` | web app pubblica unica: incorpora `web-dist` in un documento firmato con nonce (gateway ed edge), serve `/assets/*`, `/next` → `/` |
 | `web/` | nuova web app pubblica React/TypeScript: streaming, nucleo WebGPU, palette ⌘K, Markdown sicuro |

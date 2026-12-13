@@ -127,7 +127,11 @@ const reviews = { ...thread, activeId: 'c8', conversations: [{ id: 'c8', title: 
       { path: 'src/calcolo.js', status: 'modified', added: 2, removed: 1, truncated: false, hunks: [{ oldStart: 10, newStart: 10, lines: reviewLines(10, [' ', ' ', '-', '+', '+', ' ', ' ']) }] },
       { path: 'test/calcolo.test.js', status: 'created', added: 3, removed: 0, truncated: false, hunks: [{ oldStart: 0, newStart: 1, lines: reviewLines(1, ['+', '+', '+']) }] }
     ] },
-    { ticketId: '33333333-3333-4333-8333-333333333333', tool: 'run_shell', label: 'Esegui comando di sistema', risk: 'critical', rollback: 'manual', expiresAt: now - 1000, text: '', status: 'denied', command: 'npm test', cwd: '.', files: [] }
+    { ticketId: '33333333-3333-4333-8333-333333333333', tool: 'run_shell', label: 'Esegui comando di sistema', risk: 'critical', rollback: 'manual', expiresAt: now - 1000, text: '', status: 'denied', command: 'npm test', cwd: '.', files: [] },
+    // Scrittura già autorizzata con la verifica automatica fallita: l'agente sta correggendo.
+    { ticketId: '44444444-4444-4444-8444-444444444444', tool: 'write_file', label: 'Crea o modifica file', risk: 'high', rollback: 'automatic', expiresAt: now - 1000, text: '', status: 'approved', files: [
+      { path: 'src/somma.js', status: 'created', added: 3, removed: 0, truncated: false, hunks: [] }
+    ], check: { status: 'failed', checked: 1, errors: [{ file: 'src/somma.js', line: 2, message: "Unexpected token ';' con una spiegazione abbastanza lunga da andare a capo sul telefono" }] } }
   ] })
 ] }, ...thread.conversations] };const longCode = Array.from({ length: 16 }, (_, i) => `  const valore${i} = calcola(${i}); // passo ${i} di una funzione lunga`).join('\n');
 const artifacts = { ...thread, activeId: 'c9', conversations: [{ id: 'c9', title: 'Artefatti', createdAt: now, updatedAt: now, messages: [
@@ -403,7 +407,10 @@ const scenarios = [
     if (await toggle.getAttribute('aria-pressed') !== 'false') throw new Error('interruttore del blocco non aggiornato');
     await toggle.click();
     if (await page.$eval('.review-card[data-status="pending"] .review-allow', (button) => button.getAttribute('aria-label')) !== 'Autorizza una volta') throw new Error('reinclusione non ripristina il pulsante');
-  }, expect: ['.review-allow', '.review-deny', '.review-command code', '.review-hunk-toggle button'] },
+    // Verifica automatica: l'errore di sintassi compare sotto l'esito con file e riga.
+    const check = await page.$eval('.review-card[data-status="approved"] .review-check[data-status="failed"]', (node) => node.textContent);
+    if (!check.includes('src/somma.js:2')) throw new Error(`esito della verifica automatica: ${check}`);
+  }, expect: ['.review-allow', '.review-deny', '.review-command code', '.review-hunk-toggle button', '.review-check'] },
   { name: 'diff-review-mobile', viewport: mobile, mobile: true, state: reviews,
   run: async (page) => {
     // Telefono: righe lunghe scorrono dentro il riquadro, scheda e pulsanti restano nello schermo.

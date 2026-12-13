@@ -162,3 +162,32 @@ test('dialogo nativo: rifiuto predefinito, anteprima mostrata, finestra chiusa =
   assert.match(options.detail, /Crea file: todo\.md/);
   assert.equal(await createNativeActionApproval({ dialog, getWindow: () => null })({ ticket }), false);
 });
+
+test('verifica automatica: una scrittura con errore di sintassi lo riporta all agente e alla chat, senza annullarla', async (t) => {
+  const { root, runtime } = workspace(t);
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
+  const checks = [];
+  const registry = new TypedToolRegistry();
+  registerActionTools(registry, { actionRuntime: runtime, getApprovalMode: () => 'dangerous-only', requestApproval: async () => true, onCheck: (value) => checks.push(value) });
+  const broken = await registry.invoke('pc-write-file', { path: 'calc.js', content: 'module.exports = function add(a, b) {\n  return (a + b;\n};\n' });
+  assert.equal(broken.check.status, 'failed');
+  assert.deepEqual(broken.check.errors.map((error) => [error.file, error.line]), [['calc.js', 2]]);
+  assert.match(broken.message, /errore di sintassi in calc\.js riga 2/);
+  assert.equal(broken.suggestedTest, undefined, 'prima si corregge la sintassi');
+  assert.equal(fs.readFileSync(path.join(root, 'calc.js'), 'utf8').includes('(a + b;'), true, 'la scrittura confermata resta');
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].check.status, 'failed');
+  await registry.invoke('pc-read-file', { path: 'calc.js' });
+  const fixed = await registry.invoke('pc-write-file', { path: 'calc.js', content: 'module.exports = function add(a, b) {\n  return a + b;\n};\n' });
+  assert.deepEqual(fixed.check, { status: 'passed', checked: 1, errors: [] });
+  assert.deepEqual(fixed.suggestedTest, { command: 'npm', args: ['run', 'test'], cwd: '.' });
+  assert.match(fixed.message, /sintassi corretta in 1 file/);
+  const project = await registry.invoke('pc-write-files', { files: [{ path: 'lib/a.mjs', content: 'export const a = 1;\n' }, { path: 'lib/b.ts', content: 'export const b: number = ;\n' }] });
+  assert.equal(project.check.status, 'failed');
+  assert.deepEqual(project.check.errors.map((error) => [error.file, error.line]), [['lib/b.ts', 1]]);
+  // File senza analisi (testo): nessuna verifica e nessun avviso alla chat.
+  const before = checks.length;
+  const note = await registry.invoke('pc-write-file', { path: 'todo.txt', content: 'ciao\n' });
+  assert.equal(note.check, undefined);
+  assert.equal(checks.length, before);
+});

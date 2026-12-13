@@ -1,3 +1,24 @@
+## Automatic agent verification after writes (13 December 2026)
+
+- Owner request: "Verifica automatica agente".
+- After every `write_file`/`write_files`, `src/agents/syntax-check.js` checks the syntax of the files just written:
+  - JSON is parsed in the process;
+  - JS/MJS/CJS/TS/MTS/CTS go to an isolated worker (`--experimental-vm-modules`, 96 MB, 4 s) that compiles with `compileFunction`/`SourceTextModule` and never links or evaluates; TS goes through `stripTypeScriptTypes`;
+  - errors report file and line.
+- The confirmed write is never undone.
+- The agent gets the outcome (`check` in the observation plus a sentence telling it to fix immediately) and, if the syntax is valid, the nearest npm script to propose with consent (`suggestedTest`).
+- The chat gets the `approval-check` event: under the review card, "Sintassi verificata · N file" or "Errore di sintassi segnalato all'agente" with file:line.
+- Also fixed:
+  - toggles are hidden on expired cards;
+  - after the decision, file rows are a non-expandable summary (previously an empty table reading "Nessuna differenza", flagged by axe);
+  - Nexo also moves out of the way of completed cards.
+- Checks:
+  - `npm test` 1477 pass / 0 fail;
+  - `npm run check` exit 0 (startup 356,728 bytes);
+  - UI 44/44, matrix 15/15;
+  - smoke, visual regression and `check:publication` OK;
+  - checker proven inside Electron 43.8.3 main.
+
 ## Per-hunk review of agent writes (13 December 2026)
 
 - Owner request: "Continua, migliora ancora tutto e suggerisci altre modifiche". Novelty chosen for this cycle: **per-hunk review**, as in Cursor and Claude Code.

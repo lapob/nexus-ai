@@ -176,6 +176,12 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
           const counts = Number.isInteger(event.applied) && Number.isInteger(event.total) && event.applied >= 0 && event.applied <= event.total ? { applied: event.applied, total: event.total } : {};
           request.onEvent({ type: 'approval-settled', ticketId: event.ticketId, approved: event.approved === true, ...counts });
         }
+        else if (__DESKTOP_UI__ && event.type === 'approval-check' && typeof event.ticketId === 'string' && ['passed', 'failed'].includes(event.check?.status)) {
+          const errors = (Array.isArray(event.check.errors) ? event.check.errors : []).slice(0, 6).map((error: any) => ({
+            file: String(error?.file || '').slice(0, 300), line: Math.max(0, Number(error?.line) || 0), message: String(error?.message || '').slice(0, 240)
+          }));
+          request.onEvent({ type: 'approval-check', ticketId: event.ticketId, check: { status: event.check.status, checked: Math.max(0, Number(event.check.checked) || 0), errors } });
+        }
         else if (event.type === 'complete') { request.onEvent({ type: 'complete', message: String(event.result?.message?.content || content), sources: [] }); finish(); }
         else if (event.type === 'error') { request.onEvent({ type: 'error', error: String(event.error?.message || event.error || 'Risposta non completata.') }); finish(); }
         else if (event.type === 'cancel') finish(Object.assign(new Error('Richiesta annullata.'), { name: 'AbortError' }));

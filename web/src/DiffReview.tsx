@@ -7,7 +7,7 @@
  * blocchi accettati. Caricata su richiesta.
  */
 import { useEffect, useState } from 'react';
-import type { ActionReview, ApprovalOutcome, HunkSelection, ReviewFile } from './api';
+import type { ActionReview, ApprovalOutcome, HunkSelection, ReviewFile, WriteCheck } from './api';
 import { Icon } from './Icon';
 
 const RISK_LABEL: Record<ActionReview['risk'], string> = { low: 'Rischio basso', medium: 'Rischio medio', high: 'Rischio alto', critical: 'Rischio critico' };
@@ -35,23 +35,48 @@ function useRemaining(expiresAt: number, active: boolean) {
   return Math.max(0, Math.round((expiresAt - now) / 1000));
 }
 
-type Decide = (ticketId: string, approved: boolean, selection?: HunkSelection) => Promise<ApprovalOutcome>;
+/** Esito della verifica automatica dopo la scrittura: sintassi controllata senza eseguire il codice. */
+function CheckResult({ check }: { check: WriteCheck }) {
+  const failed = check.status === 'failed';
+  return (
+    <div className="review-check" data-status={check.status} role="status">
+      <Icon name={failed ? 'alert' : 'check'} size={14} />
+      <span>{failed ? `Errore di sintassi segnalato all’agente` : `Sintassi verificata · ${plural(check.checked, 'file', 'file')}`}</span>
+      {failed && (
+        <ul>
+          {check.errors.map((error, index) => (
+            <li key={index}><code>{error.file}{error.line ? `:${error.line}` : ''}</code>{error.message}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
-function FileDiff({ file, open, onToggle, excluded, onExclude }: { file: ReviewFile; open: boolean; onToggle: () => void; excluded?: Set<number>; onExclude?: (hunk: number) => void }) {
+type Decide =(ticketId: string, approved: boolean, selection?: HunkSelection) => Promise<ApprovalOutcome>;
+
+function FileDiff({ file, open, onToggle, excluded, onExclude, settled = false }: { file: ReviewFile; open: boolean; onToggle: () => void; excluded?: Set<number>; onExclude?: (hunk: number) => void; settled?: boolean }) {
   const name = file.path.split('/').pop() || file.path;
   const folder = file.path.slice(0, file.path.length - name.length);
+  const summary = (
+    <>
+      <Icon name="file" size={15} />
+      <span className="review-path" title={file.path}>{folder && <small>{folder}</small>}{name}</span>
+      <span className="review-chip" data-kind={file.status}>{file.status === 'created' ? 'Nuovo' : 'Modificato'}</span>
+      <span className="review-counts"><b>+{file.added}</b><i>−{file.removed}</i></span>
+    </>
+  );
+  // Dopo la decisione la cronologia conserva solo i conteggi: la riga del file resta un riepilogo, non si apre.
+  if (settled && !file.hunks.length && !file.note) return <section className="review-file" data-open={false}><div className="review-file-head" data-static="true">{summary}</div></section>;
   return (
     <section className="review-file" data-open={open}>
       <button type="button" className="review-file-head" aria-expanded={open} onClick={onToggle}>
         <Icon name="chevron" size={14} />
-        <Icon name="file" size={15} />
-        <span className="review-path" title={file.path}>{folder && <small>{folder}</small>}{name}</span>
-        <span className="review-chip" data-kind={file.status}>{file.status === 'created' ? 'Nuovo' : 'Modificato'}</span>
-        <span className="review-counts"><b>+{file.added}</b><i>−{file.removed}</i></span>
+        {summary}
       </button>
       {/* Riquadro scorrevole (righe lunghe, telefono): raggiungibile da tastiera per scorrere con le frecce. */}
       {open && (
-        <div className="review-code" role="table" tabIndex={0} aria-label={`Modifiche a ${file.path}`}>
+        <div className="review-code" role={file.hunks.length ? 'table' : undefined} tabIndex={0} aria-label={`Modifiche a ${file.path}`}>
           {file.note && <p className="review-note">{file.note}</p>}
           {!file.hunks.length && !file.note && <p className="review-note">Nessuna differenza nel contenuto.</p>}
           {file.hunks.map((hunk, index) => (
@@ -91,7 +116,6 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: Deci
   const [error, setError] = useState('');
   // Blocchi esclusi per file. Si può scegliere solo su scritture di file mostrate per intero.
   const [excluded, setExcluded] = useState<Record<string, number[]>>({});
-  const selectable = pending && (review.tool === 'write_file' || review.tool === 'write_files');
   const choosable = (file: ReviewFile) => selectable && !file.truncated && !file.note && file.hunks.length > 0;
   const total = review.files.reduce((sum, file) => sum + file.hunks.length, 0);
   const skipped = Object.values(excluded).reduce((sum, list) => sum + list.length, 0);
@@ -103,6 +127,8 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: Deci
   const remaining = useRemaining(review.expiresAt, pending && !lost);
   const expired = pending && (lost || remaining === 0);
   const status = expired ? 'expired' : review.status;
+  // Blocchi sceglibili solo finché la richiesta è davvero aperta (non scaduta né persa).
+  const selectable = status === 'pending' && (review.tool === 'write_file' || review.tool === 'write_files');
   const added = review.files.reduce((total, file) => total + file.added, 0);
   const removed = review.files.reduce((total, file) => total + file.removed, 0);
   const decide = async (approved: boolean) => {
@@ -115,7 +141,7 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: Deci
     else if (!outcome.accepted) setLost(true);
   };
   return (
-    <article className="review-card" data-status={status} data-risk={review.risk} data-nexo-avoid={status === 'pending' ? '' : undefined} aria-label={`Revisione: ${headline(review)}`}>
+    <article className="review-card" data-status={status} data-risk={review.risk} data-nexo-avoid="" aria-label={`Revisione: ${headline(review)}`}>
       <header className="review-head">
         <span className="review-icon" aria-hidden="true"><Icon name={review.command ? 'command' : 'code'} size={16} /></span>
         <span className="review-title">
@@ -133,7 +159,7 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: Deci
       {review.files.length > 0 && (
         <div className="review-files">
           {review.files.map((file) => (
-            <FileDiff key={file.path} file={file} open={open.has(file.path)} excluded={new Set(excluded[file.path] ?? [])}
+            <FileDiff key={file.path} file={file} open={open.has(file.path)} settled={status !== 'pending'} excluded={new Set(excluded[file.path] ?? [])}
               onExclude={choosable(file) && total > 1 ? (hunk) => toggleHunk(file.path, hunk) : undefined}
               onToggle={() => setOpen((current) => { const next = new Set(current); if (next.has(file.path)) next.delete(file.path); else next.add(file.path); return next; })} />
           ))}
@@ -157,6 +183,7 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: Deci
           ? (review.applied !== undefined && review.total !== undefined && review.applied < review.total ? `Applicata in parte: ${plural(review.applied, 'blocco', 'blocchi')} su ${review.total}` : 'Autorizzata una volta ed eseguita')
           : status === 'expired' ? 'Scaduta senza risposta: non eseguita' : 'Rifiutata: non eseguita'}</div>
       )}
+      {status === 'approved' && review.check && <CheckResult check={review.check} />}
     </article>
   );
 }

@@ -1932,6 +1932,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
             getIndex, aiRuntime, embeddingModel: settings.embeddingModel, webResearchService, memoryStore, actionRuntime,
             onMemory: (memory) => emit(event, { type: 'memory', requestId, memory: { ...memory, count: 1, content: String(memory.content || '').slice(0, 240) } }),
             onPlan: (plan) => emit(event, { type: 'plan', requestId, plan }),
+            // Esito della verifica automatica dopo una scrittura: compare nella scheda di revisione di quel ticket.
+            onActionCheck: ({ ticketId, check }) => emit(event, { type: 'approval-check', requestId, ticketId, check }),
             getApprovalMode: () => getSettings().actionApprovalMode || 'dangerous-only',
             // Consenso nella chat con diff e comando esatto (non più un dialogo di sistema solo testo).
             requestActionApproval: ({ ticket, signal }) => approvalBroker.request({

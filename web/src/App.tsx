@@ -512,6 +512,7 @@ export function App() {
           else if (event.type === 'approval-settled') patch((message) => ({ ...message, approvals: message.approvals?.map((item) => item.ticketId === event.ticketId
             ? { ...item, status: event.approved ? 'approved' as const : 'denied' as const, files: item.files.map((file) => ({ ...file, hunks: [] })),
               ...(event.applied !== undefined && event.total !== undefined ? { applied: event.applied, total: event.total } : {}) } : item) }), true);
+          else if (event.type === 'approval-check') patch((message) => ({ ...message, approvals: message.approvals?.map((item) => item.ticketId === event.ticketId ? { ...item, check: event.check } : item) }), true);
           else if (event.type === 'complete') {
             cancelAnimationFrame(raf); finalText = event.message || buffered;
             patch((message) => ({ ...message, content: finalText, ...(event.sources.length ? { sources: event.sources } : {}) }), true);

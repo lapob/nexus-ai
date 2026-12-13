@@ -454,6 +454,8 @@
   .review-file + .review-file { border-top: 1px solid color-mix(in oklch, var(--ice) 6%, transparent); }
   .review-file-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 0 12px; color: var(--ice); text-align: left; transition: background-color var(--dur-quick) var(--ease-standard); }
   .review-file-head:hover { background: color-mix(in oklch, var(--ice) 4%, transparent); }
+  .review-file-head[data-static='true'] { padding-left: 34px; }
+  .review-file-head[data-static='true']:hover { background: none; }
   .review-file-head:focus-visible { outline-offset: -2px; }
   .review-file-head > .icon:first-child { flex: none; color: var(--mist); rotate: -90deg; transition: rotate var(--dur-enter) var(--ease-emphasized); }
   .review-file[data-open='true'] .review-file-head > .icon:first-child { rotate: 0deg; }
@@ -480,6 +482,15 @@
   .review-code [role='rowgroup'] > .review-line { transition: opacity var(--dur-quick) var(--ease-standard), filter var(--dur-quick) var(--ease-standard); }
   [data-excluded] > .review-line { opacity: .38; filter: saturate(.2); }
   [data-excluded] > .review-line[data-kind='add'] code { text-decoration: line-through; text-decoration-color: color-mix(in oklch, var(--mist) 60%, transparent); }
+  /* Verifica automatica dopo la scrittura: riga discreta sotto l'esito, ambra con l'elenco degli errori se fallisce. */
+  .review-check { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; padding: 8px 14px 10px; font-size: .78rem; color: color-mix(in oklch, var(--success) 72%, var(--ice));
+    border-top: 1px solid color-mix(in oklch, var(--ice) 7%, transparent); animation: review-check-in var(--dur-enter) var(--ease-standard) both; }
+  .review-check[data-status='failed'] { color: color-mix(in oklch, var(--attention) 82%, var(--ice)); }
+  .review-check ul { grid-column: 1 / -1; display: grid; gap: 4px; margin: 2px 0 0; padding: 0; list-style: none; color: var(--mist); }
+  .review-check li { display: flex; flex-wrap: wrap; gap: 2px 8px; min-width: 0; overflow-wrap: anywhere; }
+  .review-check code { font: .74rem 'Geist Mono Variable', ui-monospace, monospace; color: var(--ice); }
+  @keyframes review-check-in { from { opacity: 0; translate: 0 -3px; } }
+  @media (prefers-reduced-motion: reduce) { .review-check { animation: none; } }
   .review-error { flex: 1; min-width: 0; color: var(--danger); font-size: .78rem; line-height: 1.35; }
   .review-line { display: grid; grid-template-columns: 40px 40px 18px minmax(max-content, 1fr); min-width: 100%; width: max-content; }
   .review-num { padding-right: 8px; text-align: right; color: color-mix(in oklch, var(--mist) 55%, transparent); user-select: none; font-variant-numeric: tabular-nums; }

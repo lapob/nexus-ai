@@ -55,6 +55,9 @@ function observation(result) {
     ...(Number.isInteger(result?.code) ? { exitCode: result.code } : {}),
     ...(output ? { output, truncated: String(result.stdout).length > OUTPUT_LIMIT } : {}),
     ...(result?.canUndo ? { canUndo: true } : {}),
+    // Verifica automatica della sintassi dopo le scritture: l'agente corregge da sé gli errori indicati.
+    ...(result?.check && result.check.status !== 'skipped' ? { check: { status: result.check.status, checked: result.check.checked, errors: (result.check.errors || []).slice(0, 6) } } : {}),
+    ...(result?.test ? { suggestedTest: { command: 'npm', args: ['run', result.test.script], cwd: result.test.cwd } } : {}),
     ...(Array.isArray(result?.artifacts) && result.artifacts.length ? { artifacts: result.artifacts.length } : {})
   };
 }
@@ -74,7 +77,7 @@ function assertReadBeforeWrite(actionRuntime, action, args, readPaths) {
   }
 }
 
-async function executeAction({ actionRuntime, action, args, getApprovalMode, requestApproval, signal, artifacts, receipts, readPaths }) {
+async function executeAction({ actionRuntime, action, args, getApprovalMode, requestApproval, onCheck = null, signal, artifacts, receipts, readPaths }) {
   assertReadBeforeWrite(actionRuntime, action, args, readPaths);
   const ticket = actionRuntime.propose({ tool: action, arguments: args, summary: `Azione richiesta dall’agente: ${action}`, reason: 'agent-tool' });
   const approvalMode = getApprovalMode();
@@ -92,6 +95,9 @@ async function executeAction({ actionRuntime, action, args, getApprovalMode, req
   if (result?.receipt) receipts.push(result.receipt);
   if (action === 'read_file' && result?.status === 'completed') readPaths.add(ticket.args.path);
   for (const artifact of result?.artifacts || []) if (artifacts.length < 12) artifacts.push(artifact);
+  if (result?.check && result.check.status !== 'skipped' && typeof onCheck === 'function') {
+    try { onCheck({ ticketId: ticket.id, check: result.check }); } catch { /* l'interfaccia non blocca l'agente */ }
+  }
   return observation(result);
 }
 
@@ -100,7 +106,7 @@ async function executeAction({ actionRuntime, action, args, getApprovalMode, req
  * più uno strumento per ogni integrazione MCP/n8n pronta. Restituisce le
  * raccolte di artefatti e ricevute prodotte nel turno.
  */
-function registerActionTools(registry, { actionRuntime, getApprovalMode = () => 'always', requestApproval = null } = {}) {
+function registerActionTools(registry, { actionRuntime, getApprovalMode = () => 'always', requestApproval = null, onCheck = null } = {}) {
   const artifacts = [];
   const receipts = [];
   const readPaths = new Set();
@@ -123,7 +129,7 @@ function registerActionTools(registry, { actionRuntime, getApprovalMode = () => 
       // consenso generico del ciclo agentico: il dialogo mostra diff e percorsi.
       requiresConsent: false,
       parameters: { type: 'object', ...(schema.required ? { required: schema.required } : {}), properties },
-      invoke: (args, { signal } = {}) => executeAction({ actionRuntime, action, args, getApprovalMode, requestApproval, signal, artifacts, receipts, readPaths })
+      invoke: (args, { signal } = {}) => executeAction({ actionRuntime, action, args, getApprovalMode, requestApproval, onCheck, signal, artifacts, receipts, readPaths })
     });
   }
   for (const integration of (catalog.integrations || []).filter((item) => item.ready)) {
