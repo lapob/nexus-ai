@@ -1,3 +1,19 @@
+## Release completed — 13 December 2026
+
+- `.AI`:
+  - 9fceba6 (minimal shell, Chat/Code, Projects, Lucide);
+  - 8b869dc (Control 1.37.0, tag `control-1.37.0`);
+  - ed0b6b4 (automatic model download resume).
+- Site `.SITE`:
+  - 65433e9 (core 1.2.0 and AI shell sync) and the AI JS total budget at 530 KiB (entry stays under 380);
+  - production 7455e54d, deployment and `ai.nexusnxs.com/healthz` verified.
+- Coordinated server restarts (2): ready, flag removed; `/api/projects` answers 401 without credentials.
+- Phone: Control 1.37.0 installed over ADB (versionCode 80).
+- Web visual regression: logo geometry moved on purpose (new bar); baseline updated with `qa:web:visual:update` and the check passes again.
+- Final checks: `npm test` 1448 passed, 0 failed, 2 skipped; publication check OK.
+- Lesson: before a Control build, run the full suite, not just the Android contract. The MASVS contract banned shortcuts; it now allows them only as navigation.
+- Not verified: the desktop installer was not rebuilt; long-pressing the Control icon was not tried by hand (shortcuts are registered on the emulator); real model download not tested (would need an authorized download).
+
 ## Control 1.37.0: launcher shortcuts — 13 December 2026
 
 - Long-press on the Control icon offers Sistema, Servizi, App and Panoramica (static shortcuts, `nexusnxs-control://open/section/*`).

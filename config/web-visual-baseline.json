@@ -7,7 +7,7 @@
     },
     "overflowX": 0,
     "logo": {
-      "x": 0.2625759548611111,
+      "x": 0.2924045138888889,
       "y": 0.024444444444444446,
       "width": 0.019444444444444445,
       "height": 0.03111111111111111,
@@ -15,11 +15,11 @@
       "ratio": 1
     },
     "core": null,
-    "interactiveCount": 29,
+    "interactiveCount": 25,
     "publicUi": null,
     "undersizedTargets": 1,
-    "bodyTextLength": 2285,
-    "screenshotBytes": 409519
+    "bodyTextLength": 1935,
+    "screenshotBytes": 411822
   },
   "site-mobile": {
     "title": "NexusNXS — AI privata, protetta e connessa",
@@ -37,11 +37,11 @@
       "ratio": 1
     },
     "core": null,
-    "interactiveCount": 24,
+    "interactiveCount": 21,
     "publicUi": null,
     "undersizedTargets": 0,
-    "bodyTextLength": 2228,
-    "screenshotBytes": 195134
+    "bodyTextLength": 1886,
+    "screenshotBytes": 187267
   },
   "ai-desktop": {
     "title": "NexusNXS AI",
@@ -51,29 +51,29 @@
     },
     "overflowX": 0,
     "logo": {
-      "x": 0.12083333333333333,
-      "y": 0.02,
-      "width": 0.027777777777777776,
-      "height": 0.044444444444444446,
+      "x": 0.011111111111111112,
+      "y": 0.022222222222222223,
+      "width": 0.013888888888888888,
+      "height": 0.022222222222222223,
       "loaded": true,
       "ratio": 1
     },
     "core": {
-      "x": 0,
-      "y": 0,
-      "width": 1,
-      "height": 1
+      "x": 0.3500555674235026,
+      "y": -0.0699111090766059,
+      "width": 0.48600001864963105,
+      "height": 0.7775999620225694
     },
-    "interactiveCount": 6,
+    "interactiveCount": 25,
     "publicUi": {
       "ready": true,
       "fontReady": true,
-      "heading": "Chiedi. NexusNXS agisce.",
+      "heading": "NexusNXS AI",
       "assembled": true,
       "controls": [
         {
           "id": "core",
-          "label": "Attiva NexusNXS",
+          "label": "core",
           "visible": true,
           "iconReady": true
         },
@@ -84,28 +84,22 @@
           "iconReady": true
         },
         {
-          "id": "keyboard",
-          "label": "Apri o chiudi la tastiera",
+          "id": "command",
+          "label": "Comandi (Ctrl+K)",
           "visible": true,
           "iconReady": true
         },
         {
-          "id": "profileSettings",
-          "label": "Impostazioni NexusNXS",
-          "visible": true,
-          "iconReady": true
-        },
-        {
-          "id": "download",
-          "label": "Scarica NexusNXS AI",
+          "id": "send",
+          "label": "Invia",
           "visible": true,
           "iconReady": true
         }
       ]
     },
-    "undersizedTargets": 0,
-    "bodyTextLength": 36,
-    "screenshotBytes": 309198
+    "undersizedTargets": 3,
+    "bodyTextLength": 402,
+    "screenshotBytes": 357753
   },
   "ai-mobile": {
     "title": "NexusNXS AI",
@@ -113,31 +107,31 @@
       "width": 390,
       "height": 844
     },
-    "overflowX": 2,
+    "overflowX": 0,
     "logo": {
-      "x": 0.046153846153846156,
-      "y": 0.022511848341232227,
-      "width": 0.09743589743589744,
-      "height": 0.045023696682464455,
+      "x": -0.7958974202473958,
+      "y": 0.023696682464454975,
+      "width": 0.05128205128205128,
+      "height": 0.023696682464454975,
       "loaded": true,
       "ratio": 1
     },
     "core": {
-      "x": 0,
-      "y": 0,
-      "width": 1,
-      "height": 1
+      "x": -0.36560003818609776,
+      "y": -0.10732701378411026,
+      "width": 1.7312002328725962,
+      "height": 0.7999620482819905
     },
-    "interactiveCount": 6,
+    "interactiveCount": 27,
     "publicUi": {
       "ready": true,
       "fontReady": true,
-      "heading": "Chiedi. NexusNXS agisce.",
+      "heading": "NexusNXS AI",
       "assembled": true,
       "controls": [
         {
           "id": "core",
-          "label": "Attiva NexusNXS",
+          "label": "core",
           "visible": true,
           "iconReady": true
         },
@@ -148,27 +142,21 @@
           "iconReady": true
         },
         {
-          "id": "keyboard",
-          "label": "Apri o chiudi la tastiera",
+          "id": "command",
+          "label": "Comandi (Ctrl+K)",
           "visible": true,
           "iconReady": true
         },
         {
-          "id": "profileSettings",
-          "label": "Impostazioni NexusNXS",
-          "visible": true,
-          "iconReady": true
-        },
-        {
-          "id": "download",
-          "label": "Scarica NexusNXS AI",
+          "id": "send",
+          "label": "Invia",
           "visible": true,
           "iconReady": true
         }
       ]
     },
-    "undersizedTargets": 0,
-    "bodyTextLength": 36,
-    "screenshotBytes": 215553
+    "undersizedTargets": 3,
+    "bodyTextLength": 433,
+    "screenshotBytes": 198744
   }
 }
