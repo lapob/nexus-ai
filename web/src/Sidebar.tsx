@@ -104,7 +104,8 @@ export function SidebarDock({ items, profile }: { items: DockItem[]; profile: Re
   const root = useRef<HTMLDivElement>(null);
   const flip = useFlip(root);
   const pending = useRef(false);
-  const setCompact = useCallback((next: boolean) => {
+  const leaving = useRef(false);
+  const apply = useCallback((next: boolean) => {
     setCompactState((current) => {
       if (current === next) return current;
       flip.capture();
@@ -113,6 +114,26 @@ export function SidebarDock({ items, profile }: { items: DockItem[]; profile: Re
       return next;
     });
   }, [flip]);
+  // Come in Claude: riducendo, prima le scritte svaniscono piano (dissolvenza e sfocatura, una dopo l'altra),
+  // poi le icone scivolano nella riga. Rialzando, le icone tornano in colonna e le scritte entrano sfumando.
+  const setCompact = useCallback((next: boolean) => {
+    const dock = root.current;
+    const reduced = document.documentElement.dataset.motion === 'reduced'
+      || (document.documentElement.dataset.motion !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!next || !dock || reduced || dock.dataset.compact === 'true') { apply(next); return; }
+    if (leaving.current) return;
+    leaving.current = true;
+    const fading = [...dock.querySelectorAll<HTMLElement>('.dock-label, .profile-text small, .profile-more')].map((element, index) => element.animate(
+      [{ opacity: 1, filter: 'blur(0px)', transform: 'translateX(0)' }, { opacity: 0, filter: 'blur(6px)', transform: 'translateX(-10px)' }],
+      { duration: 240, delay: index * 30, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' }));
+    // Limite di sicurezza: a finestra nascosta le animazioni non avanzano, il cambio avviene comunque.
+    const settled = Promise.all(fading.map((animation) => animation.finished.catch(() => null)));
+    void Promise.race([settled, new Promise((done) => window.setTimeout(done, 700))]).then(() => {
+      leaving.current = false;
+      apply(true);
+      requestAnimationFrame(() => fading.forEach((animation) => animation.cancel()));
+    });
+  }, [apply]);
   useLayoutEffect(() => { if (pending.current) { pending.current = false; flip.play(); } }, [compact, flip]);
 
   // Trascinamento del divisore: giù raccoglie, su espande. Un clic senza trascinare alterna.

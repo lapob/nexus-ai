@@ -1550,3 +1550,39 @@
   @keyframes dock-icon-pop { from { scale: .6; opacity: .3; } }
   @media (prefers-reduced-motion: reduce) { .sidebar-dock[data-compact='true'] .dock-item .icon { animation: none; } }
 }
+
+/* ── Ambiente dello spazio Codice: Locale / Cloud (13/12/2026) ─────────────────────────────────────────────── */
+@layer motion {
+  .code-env { position: relative; }
+  .code-env-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 10px; font-size: .82rem; color: var(--mist); max-width: 200px;
+    border: 1px solid color-mix(in oklch, var(--ice) 10%, transparent); transition: color var(--dur-quick), background var(--dur-quick), border-color var(--dur-quick); }
+  .code-env-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .code-env-chip:hover, .code-env-chip[aria-expanded='true'] { color: var(--ice); background: color-mix(in oklch, var(--ice) 6%, transparent); }
+  .code-env-chip[data-local='true'] { color: var(--ice); border-color: color-mix(in oklch, var(--cyan) 30%, transparent); background: color-mix(in oklch, var(--cyan) 8%, transparent); }
+  .code-env-chip[data-local='true'] > .icon:first-child { color: var(--cyan); }
+  .code-env-chip > .icon:last-child { opacity: .6; transition: rotate 260ms var(--ease-emphasized); rotate: 180deg; }
+  .code-env-chip[aria-expanded='true'] > .icon:last-child { rotate: 0deg; }
+  .code-env-menu { position: absolute; z-index: 20; left: 0; bottom: calc(100% + 10px); width: min(340px, calc(100vw - 40px)); display: grid; gap: 2px; padding: 8px; border-radius: 16px; transform-origin: 0 100%;
+    background: var(--popover); border: 1px solid var(--popover-border); box-shadow: var(--popover-shadow); backdrop-filter: blur(28px) saturate(1.4); -webkit-backdrop-filter: blur(28px) saturate(1.4); }
+  .code-env-title { margin: 4px 8px 6px; font-size: .76rem; color: var(--mist); }
+  .code-env-menu button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; text-align: left; color: var(--ice); transition: background var(--dur-quick); }
+  .code-env-menu button:hover:not(:disabled), .code-env-menu button:focus-visible { background: color-mix(in oklch, var(--cyan) 9%, transparent); }
+  .code-env-menu button:disabled { opacity: .55; cursor: default; }
+  .code-env-menu button > .icon { color: var(--cyan); }
+  .code-env-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--cyan); background: color-mix(in oklch, var(--cyan) 10%, transparent); }
+  .code-env-text { display: grid; gap: 2px; min-width: 0; }
+  .code-env-text strong { font-size: .9rem; font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .code-env-text small { font-size: .78rem; color: var(--mist); line-height: 1.4; }
+  .code-env-link { display: inline-flex; align-items: center; gap: 8px; margin: 4px 6px 2px; padding: 8px 10px; border-radius: 10px; font-size: .84rem; color: var(--cyan); text-decoration: none; }
+  .code-env-link:hover { background: color-mix(in oklch, var(--cyan) 8%, transparent); }
+  @container (max-width: 420px) { .code-env-chip span { display: none; } }
+}
+
+/* Pannello che si riapre: le scritte entrano piano, sfocate e sfumate, una dopo l'altra (come in Claude). */
+@layer motion {
+  .dock-label { animation: dock-label-soft 460ms cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i, 0) * 45ms + 140ms); }
+  .sidebar-dock[data-compact='false'] :is(.profile-text small, .profile-more) { animation: dock-label-soft 460ms cubic-bezier(.16, 1, .3, 1) both; animation-delay: 220ms; }
+  @keyframes dock-label-soft { from { opacity: 0; translate: -10px 0; filter: blur(6px); } }
+  @media (prefers-reduced-motion: reduce) { .dock-label, .sidebar-dock[data-compact='false'] :is(.profile-text small, .profile-more) { animation: none; } }
+  :root[data-motion='reduced'] .dock-label { animation: none; }
+}

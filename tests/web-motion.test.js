@@ -15,7 +15,7 @@ test('le feature di animazione restano fuori dal bundle di avvio', () => {
 });
 
 test('fogli, pannelli e messaggi usano lo stesso linguaggio di movimento', () => {
-  for (const file of ['App.tsx', 'ControlCenter.tsx', 'Projects.tsx']) assert.match(read(file), /\{\.\.\.SHEET\}/, file);
+  for (const file of ['CommandPalette.tsx', 'Settings.tsx', 'ControlCenter.tsx', 'Projects.tsx']) assert.match(read(file), /\{\.\.\.SHEET\}/, file);
   assert.match(read('Panel.tsx'), /\{\.\.\.SIDE_PANEL\}/);
   assert.match(read('App.tsx'), /\{\.\.\.MESSAGE\[message\.role\]\}/);
   // La risposta entra con opacità, corsa e scala: niente filtro blur, che costava fotogrammi al cambio conversazione.

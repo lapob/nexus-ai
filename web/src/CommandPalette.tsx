@@ -1,11 +1,11 @@
 /**
  * @module web/CommandPalette
- * @description Palette dei comandi (Ctrl+K): filtro immediato, frecce e Invio. Caricata alla prima apertura.
+ * @description Palette dei comandi (Ctrl+K) e foglio delle scorciatoie (Ctrl+.): caricati alla prima apertura.
  */
 import { m } from 'framer-motion';
 import { useState } from 'react';
 import { Icon, type IconName } from './Icon';
-import { SPRING, VEIL } from './motion';
+import { SHEET, SPRING, VEIL } from './motion';
 
 export interface Action { id: string; label: string; hint?: string; icon?: IconName; run: () => void }
 
@@ -36,6 +36,24 @@ export function CommandPalette({ actions, onClose }: { actions: Action[]; onClos
           {filtered.length === 0 && <li className="muted">Nessun comando.</li>}
         </ul>
       </m.div>
+    </m.div>
+  );
+}
+
+const SHORTCUTS: Array<[string, string]> = [
+  ['Ctrl+K', 'Comandi e conversazioni'], ['Ctrl+Maiusc+O', 'Nuova conversazione'], ['Ctrl+B', 'Mostra o nascondi la barra laterale'],
+  ['Ctrl+Maiusc+L', 'Voce live'], ['Ctrl+Maiusc+Spazio', 'Barra rapida da qualsiasi programma (app desktop)'], ['Ctrl+,', 'Impostazioni e preferenze'], ['Ctrl+.', 'Scorciatoie da tastiera'], ['Ctrl+Maiusc+F', 'Modalità focus: solo nucleo e messaggio'], ['/', 'Comandi rapidi nel messaggio'],
+  ['Invio', 'Invia'], ['Maiusc+Invio', 'Vai a capo'], ['Esc', 'Chiudi pannelli, interrompi o esci dal focus']
+];
+
+export function Shortcuts({ onClose }: { onClose: () => void }) {
+  return (
+    <m.div className="overlay" role="presentation" onMouseDown={onClose} {...VEIL}>
+      <m.section className="sheet glass" role="dialog" aria-modal="true" aria-labelledby="keys-title" onMouseDown={(event) => event.stopPropagation()}
+        {...SHEET}>
+        <header><h2 id="keys-title">Scorciatoie da tastiera</h2><button type="button" className="icon-button" aria-label="Chiudi" onClick={onClose}><Icon name="close" /></button></header>
+        <dl className="shortcuts">{SHORTCUTS.map(([keys, label]) => <div key={keys}><dt>{label}</dt><dd>{keys.split('+').map((key) => <kbd key={key}>{key}</kbd>)}</dd></div>)}</dl>
+      </m.section>
     </m.div>
   );
 }

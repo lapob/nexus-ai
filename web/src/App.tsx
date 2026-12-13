@@ -3,7 +3,7 @@
  * @description Shell della nuova web app NexusNXS AI: conversazioni locali, streaming con fasi, nucleo WebGPU, palette comandi e preferenze.
  */
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
-import { MESSAGE, SHEET, SPRING, VEIL, loadMotionFeatures } from './motion';
+import { MESSAGE, SHEET, SPRING, loadMotionFeatures } from './motion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Capabilities, ImageOperation, PlanStep } from './api';
 import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
@@ -35,9 +35,12 @@ const loadCompanion = loadChunk(() => import('./Companion'));
 const CompanionLazy = lazy(() => loadCompanion().then((module) => ({ default: function CompanionHost(props: { busy: boolean; thinking: boolean; failed: boolean }) {
   return <module.Companion mood={module.useCompanionMood(props.busy, props.thinking, props.failed)} />;
 } })));
+const Shortcuts = lazy(loadChunk(() => import('./CommandPalette').then((module) => ({ default: module.Shortcuts }))));
 const CommandPalette = lazy(loadChunk(() => import('./CommandPalette').then((module) => ({ default: module.CommandPalette }))));
 // Palette e Cerca si precaricano a browser libero (import semplice: un errore qui non ricarica la pagina).
 if (typeof window !== 'undefined') (window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1_500)))(() => { void import('./CommandPalette').catch(() => null); void import('./SearchDialog').catch(() => null); });
+// Ambiente dello spazio Codice (Locale sul desktop, Cloud ovunque): arriva solo in Codice.
+const CodeEnvironment = lazy(loadChunk(() => import('./CodeEnvironment').then((module) => ({ default: module.CodeEnvironment }))));
 const SearchDialog = lazy(loadChunk(() => import('./SearchDialog').then((module) => ({ default: module.SearchDialog }))));
 // Telemetria HUD attorno al nucleo: decorativa, entra in dissolvenza; arriva subito dopo il primo disegno.
 const CoreTelemetry = lazy(loadChunk(() => import('./CoreTelemetry').then((module) => ({ default: module.CoreTelemetry }))));
@@ -124,11 +127,6 @@ function projectRef(conversationId: string) {
 
 const timeLabel = (at: number) => new Date(at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-const SHORTCUTS: Array<[string, string]> = [
-  ['Ctrl+K', 'Comandi e conversazioni'], ['Ctrl+Maiusc+O', 'Nuova conversazione'], ['Ctrl+B', 'Mostra o nascondi la barra laterale'],
-  ['Ctrl+Maiusc+L', 'Voce live'], ['Ctrl+Maiusc+Spazio', 'Barra rapida da qualsiasi programma (app desktop)'], ['Ctrl+,', 'Impostazioni e preferenze'], ['Ctrl+.', 'Scorciatoie da tastiera'], ['Ctrl+Maiusc+F', 'Modalità focus: solo nucleo e messaggio'], ['/', 'Comandi rapidi nel messaggio'],
-  ['Invio', 'Invia'], ['Maiusc+Invio', 'Vai a capo'], ['Esc', 'Chiudi pannelli, interrompi o esci dal focus']
-];
 
 /** Scarica la conversazione come Markdown: resta sul dispositivo, nessun invio in rete. */
 function exportConversation(conversation: { title: string; messages: Message[] }) {
@@ -1063,6 +1061,7 @@ export function App() {
                 title="Approfondito: modello più grande e preciso, risposte più lente">
                 <Icon name={mode === 'deep' ? 'sparkles' : 'bolt'} />{mode === 'deep' ? 'Approfondito' : 'Rapido'}
               </button>
+              {workspace === 'code' && <Suspense fallback={null}><CodeEnvironment projectName={(currentProject ?? viewedProject)?.name ?? null} notify={notify} /></Suspense>}
               <span className="hint" aria-hidden="true" />
               {caps.voiceInput && caps.voiceOutput && !generating && !recording && !offline && (
                 <button type="button" className="icon-button small live-toggle" aria-label="Voce live (Ctrl+Maiusc+L)" title="Conversazione vocale continua" onClick={() => void startLive()}><Icon name="wave" /></button>
@@ -1107,7 +1106,7 @@ export function App() {
             ...(desktopBridge ? [{ id: 'control', label: 'Centro di controllo (modelli, telefono, memoria, sistema)', icon: 'classic' as const, run: () => setControlOpen(true) }] : []),
           ]} /></Suspense>}
           {projectSheet && <Suspense fallback={null}><ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} /></Suspense>}
-          {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
+          {shortcutsOpen && <Suspense fallback={null}><Shortcuts onClose={() => setShortcutsOpen(false)} /></Suspense>}
           {settingsOpen && <Suspense key="settings" fallback={null}><Settings preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
           {controlOpen && desktopBridge && <Suspense key="control" fallback={null}><ControlCenter initialTab={controlOpen === 'memory' ? 'memory' : undefined} onClose={() => setControlOpen(false)} notify={notify} /></Suspense>}
           {!paired && <PairingScreen onPaired={() => { setPaired(true); notify('Dispositivo collegato.'); }} />}
@@ -1372,17 +1371,6 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
 }
 
 
-function Shortcuts({ onClose }: { onClose: () => void }) {
-  return (
-    <m.div className="overlay" role="presentation" onMouseDown={onClose} {...VEIL}>
-      <m.section className="sheet glass" role="dialog" aria-modal="true" aria-labelledby="keys-title" onMouseDown={(event) => event.stopPropagation()}
-        {...SHEET}>
-        <header><h2 id="keys-title">Scorciatoie da tastiera</h2><button type="button" className="icon-button" aria-label="Chiudi" onClick={onClose}><Icon name="close" /></button></header>
-        <dl className="shortcuts">{SHORTCUTS.map(([keys, label]) => <div key={keys}><dt>{label}</dt><dd>{keys.split('+').map((key) => <kbd key={key}>{key}</kbd>)}</dd></div>)}</dl>
-      </m.section>
-    </m.div>
-  );
-}
 
 
 /**
