@@ -67,7 +67,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }
     await expect(page.locator('#coreCanvas, #prompt, .shell')).toHaveCount(0);
     expect(await page.locator('.scroll').evaluate(element => getComputedStyle(element).scrollbarWidth)).toBe('none');
     const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
-    expect(audit.violations.map(item => `${item.id}: ${item.nodes.length}`)).toEqual([]);
+    expect(audit.violations.map(item => `${item.id}: ${item.nodes.length} (${item.nodes.map(node => node.target.join(" ")).join(", ")})`)).toEqual([]);
     expect(errors).toEqual([]);
   });
 }
