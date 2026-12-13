@@ -1,4 +1,4 @@
-## UI cycle — Settings, composer context, Nexo, system command (13 December 2026, IN PROGRESS)
+## UI cycle — Settings, composer context, Nexo, system command (13 December 2026)
 
 - Owner request: smoother Chat/Code transition; desktop Control Center moved into Settings; composer context row like Claude Code; Nexo never in the way and movable across the whole app; the desktop agent can run commands on the PC; test everything, then publish.
 - Changes in `.AI`:
@@ -12,7 +12,9 @@
 - First site `release:prepare` failed the budget (AI total JS 554.1/550 KiB): the web build carried the desktop sections chunk. Fix: `__DESKTOP_UI__` define (true in `vite.config.ts`, false in `web/vite.config.ts`); on web the chunk is not emitted and the desktop tabs never appear.
 - Owner request (same day): sidebar head like Claude, with the Chat/Code capsule (with background) on the left and the sidebar button on the right; the brand moves out of the head (it stays on the rail). Follow-up request ("riordina tutta la navbar, più moderna e minimal"): each conversation row now has a single «…» button (`RowMenu.tsx`, lazy chunk, portal, fixed position, opens upward near the bottom) with Fissa / Rinomina / Elimina and in-menu confirmation; pinned rows show the pin; Nuova chat has its icon in a glowing disc. New UI scenario `row-menu`.
 - Committed `599ced5` (UI scenarios 40/40, matrix 15/15, `npm test` 1452 pass 0 fail, check, smoke). Site `f6a4692` promoted: production 6554740e-63dd-4c72-8bfa-f6d8c3253e88, AI JS 512/550 KiB.
-- Operation now: coordinated server restart (maintenance flag, `manage-headless-server-task.ps1 -Action restart`, wait for `/readyz`, remove the flag), then visual baselines.
+- The visual baseline flagged the missing logo on the AI home (brand left the sidebar head): the mark now sits next to the "NexusNXS AI" title (`a6513a3`). Site `c3c5f88` promoted: production 755aa20b-b9f9-4ade-a1a2-e9567386c309.
+- Two coordinated server restarts (flag, restart, `/readyz` 200, flag removed); ai.nexusnxs.com serves entry `index-BN-fUgM7.js`. Visual baselines updated: site and AI, desktop and mobile, all OK.
+- CLOSED. Desktop installer not rebuilt: these changes reach the desktop app with the next desktop release.
 
 ## Release 0.3.44 — desktop Preview (13 December 2026)
 

@@ -19,7 +19,7 @@
     "publicUi": null,
     "undersizedTargets": 1,
     "bodyTextLength": 1935,
-    "screenshotBytes": 411822
+    "screenshotBytes": 408362
   },
   "site-mobile": {
     "title": "NexusNXS — AI privata, protetta e connessa",
@@ -41,7 +41,7 @@
     "publicUi": null,
     "undersizedTargets": 0,
     "bodyTextLength": 1886,
-    "screenshotBytes": 187267
+    "screenshotBytes": 187342
   },
   "ai-desktop": {
     "title": "NexusNXS AI",
@@ -51,20 +51,20 @@
     },
     "overflowX": 0,
     "logo": {
-      "x": 0.011111111111111112,
-      "y": 0.022222222222222223,
-      "width": 0.013888888888888888,
-      "height": 0.022222222222222223,
+      "x": 0.19722222222222222,
+      "y": 0.021111111111111112,
+      "width": 0.0125,
+      "height": 0.02,
       "loaded": true,
       "ratio": 1
     },
     "core": {
       "x": 0.3500555674235026,
-      "y": -0.0699111090766059,
+      "y": -0.18102222018771702,
       "width": 0.48600001864963105,
       "height": 0.7775999620225694
     },
-    "interactiveCount": 25,
+    "interactiveCount": 24,
     "publicUi": {
       "ready": true,
       "fontReady": true,
@@ -97,9 +97,9 @@
         }
       ]
     },
-    "undersizedTargets": 3,
-    "bodyTextLength": 402,
-    "screenshotBytes": 357753
+    "undersizedTargets": 0,
+    "bodyTextLength": 358,
+    "screenshotBytes": 362481
   },
   "ai-mobile": {
     "title": "NexusNXS AI",
@@ -109,16 +109,16 @@
     },
     "overflowX": 0,
     "logo": {
-      "x": -0.7958974202473958,
-      "y": 0.023696682464454975,
-      "width": 0.05128205128205128,
-      "height": 0.023696682464454975,
+      "x": 0.18461538461538463,
+      "y": 0.022511848341232227,
+      "width": 0.046153846153846156,
+      "height": 0.02132701421800948,
       "loaded": true,
       "ratio": 1
     },
     "core": {
       "x": -0.36560003818609776,
-      "y": -0.10732701378411026,
+      "y": -0.14761137397368373,
       "width": 1.7312002328725962,
       "height": 0.7999620482819905
     },
@@ -155,8 +155,8 @@
         }
       ]
     },
-    "undersizedTargets": 3,
-    "bodyTextLength": 433,
-    "screenshotBytes": 198744
+    "undersizedTargets": 0,
+    "bodyTextLength": 418,
+    "screenshotBytes": 196688
   }
 }
