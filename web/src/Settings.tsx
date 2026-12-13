@@ -13,12 +13,15 @@ import { confirmDialog } from './confirm';
 import { desktopBridge, platform } from './platform';
 import { clearAll, getState, setState } from './store';
 import { loadChunk } from './chunks';
+import type { DesktopSectionId } from './ControlCenter';
 import { ACCENTS, getAppearance, onAppearance, setAppearance, type Appearance } from './appearance';
 
 const loadVoice = loadChunk(() => import('./voice'));
 const Select = lazy(loadChunk(() => import('./Select').then((module) => ({ default: module.Select }))));
 // Sezioni del desktop (ponte IPC): chunk separato, mai scaricato dalla web app.
-const DesktopSection = lazy(loadChunk(() => import('./ControlCenter').then((module) => ({ default: module.DesktopSection }))));
+const DesktopSection = lazy(__DESKTOP_UI__
+  ? loadChunk(() => import('./ControlCenter').then((module) => ({ default: module.DesktopSection })))
+  : () => Promise.resolve({ default: (_props: { section: DesktopSectionId; notify: (text: string) => void }): ReactNode => null }));
 
 /** AGPL §13: chi usa il servizio in rete deve poter raggiungere il codice sorgente corrispondente. */
 export const SOURCE_URL = 'https://github.com/lapob/nexus-ai';
@@ -46,7 +49,7 @@ const ALL_SECTIONS: ReadonlyArray<{ id: Section; label: string; icon: IconName; 
   { id: 'data', label: 'Dati e privacy', icon: 'shield' },
   { id: 'about', label: 'Informazioni', icon: 'info' }
 ];
-const SECTIONS = ALL_SECTIONS.filter((item) => !item.desktop || Boolean(desktopBridge));
+const SECTIONS = ALL_SECTIONS.filter((item) => !item.desktop || (__DESKTOP_UI__ && Boolean(desktopBridge)));
 const HINTS: Partial<Record<Section, string>> = {
   profile: 'Come ti chiami e cosa deve sapere di te l’assistente.',
   models: 'Modello di conversazione, modalità agente e motore locale.',
@@ -112,7 +115,7 @@ function exportConversations() {
 
 export function Settings({ preferences, onClose, onCleared, notify, initialSection }: { preferences: Preferences; onClose: () => void; onCleared: () => void; notify: (text: string) => void; initialSection?: Section }) {
   const [section, setSection] = useState<Section>(() => SECTIONS.some((item) => item.id === initialSection) ? initialSection as Section : 'general');
-  const desktop = (id: Parameters<typeof DesktopSection>[0]['section']) => (
+  const desktop = (id: DesktopSectionId) => (
     <>
       {HINTS[section] && <p className="settings-lead">{HINTS[section]}</p>}
       <Suspense fallback={<p className="muted settings-loading">Carico…</p>}><DesktopSection section={id} notify={notify} /></Suspense>

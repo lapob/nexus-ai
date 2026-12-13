@@ -12,6 +12,8 @@ export default defineConfig({
   root: resolve(__dirname),
   base: '/',
   plugins: [react()],
+  // Web app pubblica: le sezioni desktop delle Impostazioni (ponte IPC) non esistono, il loro chunk non viene emesso.
+  define: { __DESKTOP_UI__: 'false' },
   // Worker del nucleo (core-worker.ts): file a sé in /assets (CSP worker-src 'self'); se non si carica,
   // per esempio dal guscio offline dell'edge, il nucleo disegna sul thread principale.
   worker: { format: 'es' },
@@ -35,7 +37,7 @@ export default defineConfig({
     // vengono incorporati dal gateway con nonce (src/remote/public-web-app.js).
     assetsInlineLimit: 0,
     // Code-splitting: il punto d'ingresso è un modulo in /assets con nonce (non incorporabile: i chunk lo importano
-    // per URL e una copia inline verrebbe eseguita due volte); le parti su richiesta (Centro di controllo, pannello,
+    // per URL e una copia inline verrebbe eseguita due volte); le parti su richiesta (pannello,
     // aggiornamento, selettore, conferme, motion) arrivano con import(), ammesse da 'strict-dynamic'.
     // Niente <link modulepreload> inseriti da script: il CSS è già unico.
     modulePreload: false,

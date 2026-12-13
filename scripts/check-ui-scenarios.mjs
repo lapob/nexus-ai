@@ -317,9 +317,29 @@ const scenarios = [
     const target = page.locator('.message-actions button[aria-label]:visible, .msg-actions button[aria-label]:visible').first();
     const fallback = page.locator('button[aria-label]:not([title]):visible').filter({ hasNotText: /\S/ }).first();
     const icon = (await target.count()) ? target : fallback;
+    // Il puntatore resta dov'era il pulsante della barra: va spostato altrove, poi sopra l'icona.
+    await page.mouse.move(700, 450);
     await icon.hover();
     await page.waitForSelector('.tooltip', { timeout: 2_000 });
   }, expect: ['.tooltip'] },
+  { name: 'row-menu', viewport: desktop, state: thread,
+  run: async (page) => {
+    // Un solo «…» per conversazione: menu sopra tutto con Fissa, Rinomina, Elimina; Esc chiude e ridà il fuoco.
+    const row = page.locator('.conversation-list .conversation').first();
+    await row.hover();
+    await row.locator('.row-more').click();
+    await page.waitForSelector('.row-menu [role="menuitem"]');
+    const items = await page.$$eval('.row-menu [role="menuitem"]', (nodes) => nodes.map((node) => node.textContent.trim()));
+    if (items.length !== 3) throw new Error(`voci del menu: ${items.join(', ')}`);
+    const inside = await page.$eval('.row-menu', (menu) => { const box = menu.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; });
+    if (!inside) throw new Error('menu della riga fuori dallo schermo');
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(out, 'row-menu-open.png') });
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.row-menu', { state: 'detached' });
+    const focused = await page.evaluate(() => document.activeElement?.classList.contains('row-more'));
+    if (!focused) throw new Error('il fuoco non torna sul pulsante «…»');
+  }, expect: ['.conversation .row-more'] },
   { name: 'focus-contained', viewport: desktop, state: thread,
   run: async (page) => {
     await page.focus('.conversation-list .conversation button');
@@ -338,14 +358,13 @@ const scenarios = [
     const probe = await page.evaluate(() => { const b = document.createElement('button'); document.body.append(b); const r = getComputedStyle(b).borderRadius; b.remove(); return r; });
     if (probe === '0px') throw new Error(`pulsante senza raggio: ${bare}/${probe}`);
   }, expect: ['.conversation-list'] },
-  // Sezioni desktop dentro Impostazioni (ex Centro di controllo): ponte IPC simulato, ogni sezione deve restare
-  // dentro il foglio, il foglio non deve saltare e i selettori devono avere l'altezza di un campo.
+  // Impostazioni: ogni sezione resta dentro il foglio, il foglio non salta e i campi hanno l'altezza di un campo.
+  // La build web non contiene le sezioni desktop (__DESKTOP_UI__ falso): le verifica lo smoke di Electron.
   { name: 'control-center', viewport: { width: 1268, height: 958 }, init: fakeDesktopBridge, run: async (page) => {
     await page.waitForSelector('.composer textarea');
     await page.keyboard.press('Control+Comma');
-    await page.waitForSelector('#settings-tab-models');
-    await page.click('#settings-tab-models');
-    await page.waitForSelector('.settings-sheet [role="tabpanel"] .desktop-panel .field');
+    await page.waitForSelector('.settings-sheet [role="tabpanel"]');
+    if (await page.$('#settings-tab-models')) throw new Error('la web app pubblica mostra sezioni desktop');
     let firstTop = null;
     for (const tab of await page.$$eval('.settings-sheet [role="tab"]', (tabs) => tabs.map((node) => node.id))) {
       await page.click(`#${tab}`);
@@ -364,12 +383,7 @@ const scenarios = [
       if (layout.panelBottom > layout.sheetBottom + 1 || layout.panelTop < layout.sheetTop || layout.sheetBottom > layout.h) throw new Error(`${tab}: contenuto fuori dal foglio ${JSON.stringify(layout)}`);
       await page.screenshot({ path: path.join(out, `control-center-${tab.replace('settings-tab-', '')}.png`) });
     }
-    await page.click('#settings-tab-models');
-    await page.waitForSelector('#model-select');
-    await page.click('#model-select');
-    await page.waitForSelector('.select-panel li');
-    await page.keyboard.press('Escape');
-  }, expect: ['.settings-sheet #model-select'] },
+  }, expect: ['.settings-sheet #settings-tab-about'] },
   // Conferme integrate: niente window.confirm; fuoco su Annulla, Esc chiude solo il dialogo, consenso dal processo principale.
   { name: 'confirm-dialog', viewport: { width: 1280, height: 760 }, state: thread, init: fakeDesktopBridge, run: async (page) => {
     let native = 0;

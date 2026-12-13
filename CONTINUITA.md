@@ -8,7 +8,10 @@
   - Nexo: portal on `<body>` inside a labelled `aside`, in Chat and Code, slides off the composer, wheel scrolls the chat, hide option in Aspetto (`appearance.companion`).
   - New action `run_shell` (PowerShell, critical risk = consent on every run even in full access, single line, workspace cwd, sanitized env, 120 s timeout, local only via `remote-tool-policy`, planner requires an execution intent).
   - Cleanup: dead project-list CSS removed; small targets raised to 32 px.
-- Pending: full tests, UI scenarios, commit, site sync and release, coordinated restart, visual baselines.
+- Committed and pushed as `2c2a5d8` after `npm test` 1452/1454 (0 fail), `npm run check`, smoke, UI scenarios 39/39 and matrix 15/15. Fixed along the way: the sidebar entrance no longer slides (it was clipped at load), the microphone picker has a field shape and an accessible name, the search filters are 32 px, the profile menu covers the dock.
+- First site `release:prepare` failed the budget (AI total JS 554.1/550 KiB): the web build carried the desktop sections chunk. Fix: `__DESKTOP_UI__` define (true in `vite.config.ts`, false in `web/vite.config.ts`); on web the chunk is not emitted and the desktop tabs never appear.
+- Owner request (same day): sidebar head like Claude, with the Chat/Code capsule (with background) on the left and the sidebar button on the right; the brand moves out of the head (it stays on the rail). Follow-up request ("riordina tutta la navbar, più moderna e minimal"): each conversation row now has a single «…» button (`RowMenu.tsx`, lazy chunk, portal, fixed position, opens upward near the bottom) with Fissa / Rinomina / Elimina and in-menu confirmation; pinned rows show the pin; Nuova chat has its icon in a glowing disc. New UI scenario `row-menu`.
+- Pending: verification of the last changes, commit, site prepare/promote/push, coordinated restart, visual baselines.
 
 ## Release 0.3.44 — desktop Preview (13 December 2026)
 

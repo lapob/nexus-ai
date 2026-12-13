@@ -80,6 +80,8 @@ const loadSettings = loadChunk(() => import('./Settings'));
 const Settings = lazy(() => loadSettings().then((module) => ({ default: module.Settings })));
 // Conferme: il dialogo si carica alla prima richiesta (montato alla radice: overlay fisso sopra ogni foglio).
 const ConfirmDialog = lazy(loadChunk(() => import('./ConfirmDialog').then((module) => ({ default: module.ConfirmDialog }))));
+// Menu «…» delle conversazioni: piccolo chunk caricato al primo clic.
+const RowMenu = lazy(loadChunk(() => import('./RowMenu')));
 function Confirmations() {
   const request = useSyncExternalStore(subscribeConfirm, currentConfirm, () => null);
   // Desktop: consensi e conferme del processo principale. «shown» avvisa che il dialogo è visibile
@@ -831,9 +833,9 @@ export function App() {
           </nav>
           <div className="sidebar-full" inert={!compact && sidebarHidden ? true : undefined}>
           <div className="sidebar-head">
-            <span className="brand"><img src={brandIcon} alt="" width="22" height="22" />NexusNXS</span>
+            {/* Come in Claude: a sinistra la capsula Chat/Codice, a destra il pulsante della barra laterale. */}
+            <WorkspaceSwitch value={shownWorkspace} onChange={chooseWorkspace} disabled={generating} />
             <span className="sidebar-actions">
-              <WorkspaceSwitch value={shownWorkspace} onChange={chooseWorkspace} disabled={generating} />
               <button type="button" className="icon-button only-wide" aria-label="Nascondi barra laterale (Ctrl+B)" title="Nascondi barra laterale" onClick={toggleSidebar}><Icon name="sidebar" /></button>
               {/* Telefono: la stessa icona chiude il pannello, come su Claude. */}
               <button type="button" className="icon-button only-compact" aria-label="Chiudi barra laterale" onClick={() => setSidebarOpen(false)}><Icon name="sidebar" /></button>
@@ -1332,8 +1334,8 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
   const conversations = useMemo(() => projectView ? allConversations.filter((item) => projectOf[item.id] === projectView)
     : allConversations.filter((item) => (workspaceOf[item.id] === 'code') === (workspace === 'code')), [allConversations, projectOf, projectView, workspace, workspaceOf]);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
-  useEffect(() => { if (!confirming) return; const timer = window.setTimeout(() => setConfirming(null), 3_000); return () => window.clearTimeout(timer); }, [confirming]);
+  const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  const closeMenu = useCallback((refocus: boolean) => setMenu((current) => { if (refocus) current?.anchor.focus(); return null; }), []);
   const groups = useMemo(() => groupConversations(conversations, pinned), [conversations, pinned]);
   return (
     <>
@@ -1351,7 +1353,7 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
           <section key={group.label} className="conversation-group" aria-label={group.label}>
             <h3>{group.label === 'Fissate' && <Icon name="pin" size={13} />}{group.label}</h3>
             {group.items.map((item) => (
-              <div key={item.id} className="conversation" data-active={item.id === activeId} data-confirm={confirming === item.id}>
+              <div key={item.id} className="conversation" data-active={item.id === activeId} data-menu={menu?.id === item.id}>
                 {renaming === item.id ? (
                   <input className="rename" autoFocus defaultValue={item.title} maxLength={80} aria-label="Nuovo titolo"
                     onBlur={(event) => { rename(item.id, event.currentTarget.value); setRenaming(null); }}
@@ -1359,18 +1361,23 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
                 ) : (
                   <button type="button" disabled={disabled} onClick={() => onPick(item.id)} title={item.title}>{item.title}</button>
                 )}
-                {renaming !== item.id && <span className="row-actions">
-                  <button type="button" className="icon-button small" aria-label={pinned.includes(item.id) ? `Rimuovi ${item.title} dalle fissate` : `Fissa ${item.title}`} data-active={pinned.includes(item.id)} onClick={() => togglePin(item.id)}><Icon name="pin" size={16} /></button>
-                  <button type="button" className="icon-button small" aria-label={`Rinomina ${item.title}`} disabled={disabled} onClick={() => setRenaming(item.id)}><Icon name="pencil" size={16} /></button>
-                  <button type="button" className="icon-button small danger-icon" aria-label={confirming === item.id ? `Conferma eliminazione di ${item.title}` : `Elimina ${item.title}`} title={confirming === item.id ? 'Clicca di nuovo per eliminare' : 'Elimina'} disabled={disabled}
-                    onClick={() => { if (confirming !== item.id) { setConfirming(item.id); return; } setConfirming(null); platform.removeConversation(item.id); deleteConversation(item.id); }}>
-                    <Icon name={confirming === item.id ? 'check' : 'trash'} size={16} /></button>
-                </span>}
+                {renaming !== item.id && (
+                  <button type="button" className="icon-button small row-more" aria-label={`Opzioni per ${item.title}`} title="Opzioni"
+                    aria-haspopup="menu" aria-expanded={menu?.id === item.id} data-pinned={pinned.includes(item.id) || undefined}
+                    onClick={(event) => { const anchor = event.currentTarget; setMenu((current) => current?.id === item.id ? null : { id: item.id, anchor }); }}>
+                    <Icon name={pinned.includes(item.id) ? 'pin' : 'more'} size={16} />
+                  </button>
+                )}
               </div>
             ))}
           </section>
         ))}
       </nav>
+      {menu && (() => {
+        const item = conversations.find((entry) => entry.id === menu.id);
+        return item ? <Suspense fallback={null}><RowMenu anchor={menu.anchor} title={item.title} pinned={pinned.includes(item.id)} disabled={disabled} onClose={closeMenu}
+          onPin={() => togglePin(item.id)} onRename={() => setRenaming(item.id)} onDelete={() => { platform.removeConversation(item.id); deleteConversation(item.id); }} /></Suspense> : null;
+      })()}
     </>
   );
 }

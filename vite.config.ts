@@ -10,6 +10,8 @@ export default defineConfig({
   root: resolve(__dirname, 'web'),
   base: './',
   plugins: [react()],
+  // App desktop: le Impostazioni includono le sezioni del ponte IPC (modelli, memoria, telefono, sistema).
+  define: { __DESKTOP_UI__: 'true' },
   // Worker del nucleo (web/src/core-worker.ts): un file a sé in assets/, caricato da nexus://app.
   worker: { format: 'es' },
   build: {
