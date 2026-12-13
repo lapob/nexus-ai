@@ -135,6 +135,7 @@ function planAuthorization(plan, originalInstruction) {
     open_user_path: OPEN_INTENT.test(intent) && fileWork,
     run_script: EXECUTION_INTENT.test(intent) && fileWork,
     run_command: EXECUTION_INTENT.test(intent) && fileWork,
+    run_shell: EXECUTION_INTENT.test(intent),
     list_directory: fileWork && (INSPECTION_INTENT.test(intent) || MUTATION_INTENT.test(intent)),
     read_file: fileWork && (INSPECTION_INTENT.test(intent) || MUTATION_INTENT.test(intent)),
     write_file: fileWork && MUTATION_INTENT.test(intent),

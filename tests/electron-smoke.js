@@ -142,17 +142,19 @@ async function inspectBridge(target) {
           const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
           if (composerInput && setter) { setter.call(composerInput, draft); composerInput.dispatchEvent(new Event('input', { bubbles: true })); await wait(60); }
           const composerKeepsDraft = composer?.querySelector('textarea')?.value === draft;
-          // Il Centro di controllo si apre dal menu profilo in fondo alla barra laterale.
+          // Le sezioni desktop (modelli, memoria, telefono, sistema) vivono in Impostazioni, aperte dal menu profilo.
           document.querySelector('.profile-button')?.click();
           await wait(250);
-          [...document.querySelectorAll('.profile-menu [role=menuitem]')].find((item) => /Centro di controllo/.test(item.textContent))?.click();
+          [...document.querySelectorAll('.profile-menu [role=menuitem]')].find((item) => /Impostazioni/.test(item.textContent))?.click();
           // Il pannello entra con un'animazione: si attende che compaia e si fermi (max 3 s), non un tempo fisso.
           const controlStarted = performance.now();
-          for (let attempt = 0; attempt < 120 && !document.querySelector('.sheet.control'); attempt += 1) await wait(25);
+          for (let attempt = 0; attempt < 120 && !document.querySelector('.settings-sheet'); attempt += 1) await wait(25);
           const controlAppearedMs = Math.round(performance.now() - controlStarted);
           await wait(400);
-          const control = document.querySelector('.sheet.control');
-          const controlFits = fits(control) && document.querySelectorAll('.sheet.control [role=tab]').length >= 6;
+          document.querySelector('#settings-tab-models')?.click();
+          for (let attempt = 0; attempt < 120 && !document.querySelector('.settings-sheet .desktop-panel'); attempt += 1) await wait(25);
+          const control = document.querySelector('.settings-sheet');
+          const controlFits = fits(control) && document.querySelectorAll('.settings-sheet [role=tab]').length >= 10 && Boolean(document.querySelector('.settings-sheet .desktop-panel'));
           const controlGeometry = control ? (({ left, top, right, bottom }) => ({ left, top, right, bottom, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }))(settledRect(control))
             : { missing: true, controlAppearedMs, footButtons: [...document.querySelectorAll('.sidebar-foot button')].map((button) => button.textContent.trim()), sheets: [...document.querySelectorAll('.sheet, [role=dialog]')].map((element) => element.className || element.getAttribute('role')) };
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -227,7 +229,7 @@ async function inspectBridge(target) {
     if (!contract.historyPresent) throw new Error('La cronologia conversazioni non è visibile o ricercabile.');
     if (!contract.composerFits) throw new Error('Il composer o il controllo allegati non rientra nella finestra Electron.');
     if (!contract.composerKeepsDraft) throw new Error('Il composer non conserva la bozza.');
-    if (!contract.controlFits) throw new Error(`Il Centro di controllo non rientra nella finestra Electron: ${JSON.stringify(contract.controlGeometry)}.`);
+    if (!contract.controlFits) throw new Error(`Le sezioni desktop delle Impostazioni non rientrano nella finestra Electron: ${JSON.stringify(contract.controlGeometry)}.`);
     if (!contract.settingsByShortcut) throw new Error('Ctrl+, non apre le impostazioni nella finestra Electron.');
     if (!contract.settingsByMenu) throw new Error('Il menu profilo non apre le impostazioni nella finestra Electron.');
     if (!contract.windowControls) throw new Error('Controlli finestra integrati assenti o senza stato reale.');

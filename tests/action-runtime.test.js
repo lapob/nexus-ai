@@ -113,6 +113,22 @@ test('valida strumenti, applicazioni e confini della vault prima del ticket', ()
   } finally { item.cleanup(); }
 });
 
+test('il comando di sistema è critico: testo intero nel consenso, una riga, mai senza approvazione', async () => {
+  const item = fixture(async () => false);
+  try {
+    const proposal = item.runtime.propose({ summary: 'Versione di Node', tool: 'run_shell', arguments: { command: 'node --version' } });
+    assert.equal(proposal.risk, 'critical');
+    assert.match(proposal.preview, /PowerShell/);
+    assert.match(proposal.preview, /node --version/);
+    assert.throws(() => item.runtime.propose({ summary: 'Due righe', tool: 'run_shell', arguments: { command: 'dir\nwhoami' } }), /una sola riga/);
+    assert.throws(() => item.runtime.propose({ summary: 'Fuori', tool: 'run_shell', arguments: { command: 'dir', cwd: '..' } }), /vault NexusNXS/);
+    assert.throws(() => item.runtime.propose({ summary: 'Vuoto', tool: 'run_shell', arguments: { command: '  ' } }), /obbligatorio/);
+    // Anche in accesso completo il rischio critico richiede il consenso: senza, non parte nulla.
+    const result = await item.runtime.execute(proposal.id, { approved: false, approvalMode: 'full-access' });
+    assert.equal(result.status, 'denied');
+  } finally { item.cleanup(); }
+});
+
 test('nega senza eseguire e consuma il ticket monouso', async () => {
   const item = fixture(async () => false);
   try {

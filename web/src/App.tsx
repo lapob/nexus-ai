@@ -18,6 +18,7 @@ import { useFocusMode } from './focus';
 import { getAppearance, onAppearance } from './appearance';
 import { splitSentences } from './caption';
 import type { CaptionSource } from './VoiceCaption';
+import type { SettingsSection } from './Settings';
 import type { Recording } from './voice';
 import { loadChunk } from './chunks';
 // Solo desktop: caricati a parte, così la web app non ne paga il peso all'avvio.
@@ -40,7 +41,8 @@ const CommandPalette = lazy(loadChunk(() => import('./CommandPalette').then((mod
 // Palette e Cerca si precaricano a browser libero (import semplice: un errore qui non ricarica la pagina).
 if (typeof window !== 'undefined') (window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1_500)))(() => { void import('./CommandPalette').catch(() => null); void import('./SearchDialog').catch(() => null); });
 // Ambiente dello spazio Codice (Locale sul desktop, Cloud ovunque): arriva solo in Codice.
-const CodeEnvironment = lazy(loadChunk(() => import('./CodeEnvironment').then((module) => ({ default: module.CodeEnvironment }))));
+// Riga di contesto sotto il messaggio (progetto, ambiente di Codice, modalità): arriva subito dopo il primo disegno.
+const ComposerContext = lazy(loadChunk(() => import('./ComposerContext').then((module) => ({ default: module.ComposerContext }))));
 const SearchDialog = lazy(loadChunk(() => import('./SearchDialog').then((module) => ({ default: module.SearchDialog }))));
 // Telemetria HUD attorno al nucleo: decorativa, entra in dissolvenza; arriva subito dopo il primo disegno.
 const CoreTelemetry = lazy(loadChunk(() => import('./CoreTelemetry').then((module) => ({ default: module.CoreTelemetry }))));
@@ -73,8 +75,6 @@ const Panel = lazy(loadChunk(() => import('./Panel').then((module) => ({ default
 const UpdateCard = lazy(loadChunk(() => import('./UpdateCard').then((module) => ({ default: module.UpdateCard }))));
 import { closePanel, openPanel, siteVersions, syncSite, usePanel } from './panelStore';
 
-// Centro di controllo solo desktop (protocollo nexus://, script-src 'self'): caricato alla prima apertura, fuori dal bundle iniziale.
-const ControlCenter = lazy(loadChunk(() => import('./ControlCenter').then((module) => ({ default: module.ControlCenter }))));
 // Impostazioni (con selettore e informazioni legali): caricate alla prima apertura, fuori dal bundle di avvio.
 const loadSettings = loadChunk(() => import('./Settings'));
 const Settings = lazy(() => loadSettings().then((module) => ({ default: module.Settings })));
@@ -219,8 +219,8 @@ export function App() {
   // Dalla colonna di icone: apre la barra e porta il focus (o la vista) sull'elemento scelto.
   const [showJump, setShowJump] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [controlOpen, setControlOpen] = useState<boolean | 'memory'>(false);
+  // Impostazioni aperte su una sezione (sul desktop includono modelli, memoria, telefono e sistema).
+  const [settingsOpen, setSettingsOpen] = useState<false | SettingsSection>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [focusMode, setFocusMode] = useFocusMode();
   // Animazioni scelte nelle impostazioni: «auto» segue il sistema, le altre lo sovrascrivono anche per framer-motion.
@@ -246,16 +246,25 @@ export function App() {
   // Pagina Progetti (al posto della conversazione) e ricerca nella cronologia, aperta da «Cerca» nel pannello in fondo.
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  // Cambio Chat/Codice: «data-swap» accende per un attimo la scia e la scivolata nella direzione scelta.
-  const [swap, setSwap] = useState<Workspace | null>(null);
+  // Cambio Chat/Codice in due tempi, come in Claude: il contenuto attuale si dissolve (150 ms, sfocato verso il lato
+  // che lascia), poi arriva il nuovo spazio dal lato scelto. Il selettore risponde subito; con animazioni ridotte è istantaneo.
+  const [swap, setSwap] = useState<{ to: Workspace; phase: 'out' | 'in' } | null>(null);
   const swapTimer = useRef(0);
   const chooseWorkspace = useCallback((next: Workspace) => {
-    if (next === getState().workspace) return;
     window.clearTimeout(swapTimer.current);
-    setSwap(null);
-    requestAnimationFrame(() => { setSwap(next); swapTimer.current = window.setTimeout(() => setSwap(null), 700); });
-    transition(() => { setProjectsOpen(false); setWorkspace(next); setCategory(null); setRoll((value) => value + 1); });
+    if (next === getState().workspace) { setSwap(null); return; }
+    const apply = () => transition(() => { setProjectsOpen(false); setWorkspace(next); setCategory(null); setRoll((value) => value + 1); });
+    const motion = document.documentElement.dataset.motion;
+    if (motion === 'reduced' || (motion !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { setSwap(null); apply(); return; }
+    setSwap({ to: next, phase: 'out' });
+    swapTimer.current = window.setTimeout(() => {
+      apply();
+      setSwap({ to: next, phase: 'in' });
+      swapTimer.current = window.setTimeout(() => setSwap(null), 620);
+    }, 170);
   }, []);
+  useEffect(() => () => window.clearTimeout(swapTimer.current), []);
+  const shownWorkspace = swap?.to ?? workspace;
   const panelDoc = usePanel();
   // Home dinamica: categoria scelta e rotazione dei suggerimenti (nuova a ogni conversazione o con «Altre idee»).
   const [category, setCategory] = useState<string | null>(null);
@@ -679,11 +688,11 @@ export function App() {
       else if (meta && !event.shiftKey && (event.key === '.' || event.code === 'Period' || event.key === '/')) { event.preventDefault(); setShortcutsOpen((open) => !open); }
       else if (meta && event.shiftKey && event.key.toLowerCase() === 'f') { event.preventDefault(); setFocusMode((on) => !on); }
       // Ctrl+, apre le impostazioni come in ogni app desktop (anche dalla tastiera italiana).
-      else if (meta && !event.shiftKey && (event.key === ',' || event.code === 'Comma')) { event.preventDefault(); setPaletteOpen(false); setSettingsOpen((open) => !open); }
+      else if (meta && !event.shiftKey && (event.key === ',' || event.code === 'Comma')) { event.preventDefault(); setPaletteOpen(false); setSettingsOpen((open) => open ? false : 'general'); }
       else if (event.key === 'Escape') {
         if (event.defaultPrevented) return;
         if (liveRef.current && !paletteOpen && !settingsOpen) endLive();
-        else if (paletteOpen || settingsOpen || sidebarOpen || controlOpen || shortcutsOpen || projectSheet) { setPaletteOpen(false); setSettingsOpen(false); setSidebarOpen(false); setControlOpen(false); setShortcutsOpen(false); setProjectSheet(null); }
+        else if (paletteOpen || settingsOpen || sidebarOpen || shortcutsOpen || projectSheet) { setPaletteOpen(false); setSettingsOpen(false); setSidebarOpen(false); setShortcutsOpen(false); setProjectSheet(null); }
         else if (projectsOpen) setProjectsOpen(false);
         else if (panelDoc) closePanel();
         else if (recording) recording.cancel();
@@ -694,7 +703,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [controlOpen, endLive, focusMode, paletteOpen, panelDoc, projectSheet, projectsOpen, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
+  }, [endLive, focusMode, paletteOpen, panelDoc, projectSheet, projectsOpen, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
 
   // Gesti a scorrimento: solo su schermi touch, modulo caricato a parte (mouse e tastiera non lo scaricano).
   const swipe = useRef({ state: { sidebarOpen, panelOpen: Boolean(panelDoc) }, actions: { openSidebar: () => setSidebarOpen(true), closeSidebar: () => setSidebarOpen(false), closePanel } });
@@ -757,7 +766,9 @@ export function App() {
     if (!form) return;
     const place = () => {
       if (!slot?.isConnected) { form.style.removeProperty('--home-y'); form.removeAttribute('data-home'); return; }
-      slot.style.height = `${form.offsetHeight}px`;
+      // La riga di contesto sta sotto la casella (fuori dal riquadro): lo spazio della home la include.
+      const context = form.querySelector<HTMLElement>(':scope > .composer-context');
+      slot.style.height = `${form.offsetHeight + (context ? context.offsetHeight + 8 : 0)}px`;
       const roomy = window.innerWidth >= 700 && window.innerHeight >= 620;
       // Posizione di layout (offsetTop ignora translate): stabile anche mentre la casella sta scivolando.
       const parent = form.offsetParent as HTMLElement | null;
@@ -806,23 +817,23 @@ export function App() {
 
   return (
     <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion={motionPreference === 'auto' ? 'user' : motionPreference === 'reduced' ? 'always' : 'never'}>
-      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-swap={swap ?? undefined}>
+      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-swap={swap?.to} data-swap-phase={swap?.phase}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
           {/* Desktop con barra chiusa: colonna di icone come in Claude, mai un vuoto. */}
           <nav className="sidebar-rail" aria-label="Barra compatta" inert={compact || !sidebarHidden ? true : undefined}>
             <button type="button" className="icon-button rail-brand" aria-label="Mostra barra laterale (Ctrl+B)" title="Mostra barra laterale" onClick={toggleSidebar}><img src={brandIcon} alt="" width="22" height="22" /><Icon name="sidebar" /></button>
             <button type="button" className="icon-button rail-new" aria-label="Nuova conversazione" title="Nuova conversazione" onClick={startNew} disabled={generating}><Icon name="plus" /></button>
             <button type="button" className="icon-button" aria-label="Cerca nelle conversazioni" title="Cerca" onClick={() => setSearchOpen(true)}><Icon name="search" /></button>
-            <button type="button" className="icon-button" aria-label={workspace === 'code' ? 'Passa alla chat' : 'Passa al codice'} title={workspace === 'code' ? 'Chat' : 'Codice'} onClick={() => chooseWorkspace(workspace === 'code' ? 'chat' : 'code')} disabled={generating}><Icon name={workspace === 'code' ? 'chat' : 'code'} /></button>
+            <button type="button" className="icon-button" aria-label={shownWorkspace === 'code' ? 'Passa alla chat' : 'Passa al codice'} title={shownWorkspace === 'code' ? 'Chat' : 'Codice'} onClick={() => chooseWorkspace(shownWorkspace === 'code' ? 'chat' : 'code')} disabled={generating}><Icon name={shownWorkspace === 'code' ? 'chat' : 'code'} /></button>
             <button type="button" className="icon-button" aria-label="Progetti" title="Progetti" aria-pressed={projectsOpen} onClick={() => transition(() => setProjectsOpen((open) => !open))}><Icon name="stack" /></button>
             <span className="rail-spacer" />
-            <ProfileMenu compactRail status={status} onSettings={() => setSettingsOpen(true)} onControl={desktopBridge ? () => setControlOpen(true) : undefined} onShortcuts={() => setShortcutsOpen(true)} />
+            <ProfileMenu compactRail status={status} onSettings={() => setSettingsOpen('general')} onShortcuts={() => setShortcutsOpen(true)} />
           </nav>
           <div className="sidebar-full" inert={!compact && sidebarHidden ? true : undefined}>
           <div className="sidebar-head">
             <span className="brand"><img src={brandIcon} alt="" width="22" height="22" />NexusNXS</span>
             <span className="sidebar-actions">
-              <WorkspaceSwitch value={workspace} onChange={chooseWorkspace} disabled={generating} />
+              <WorkspaceSwitch value={shownWorkspace} onChange={chooseWorkspace} disabled={generating} />
               <button type="button" className="icon-button only-wide" aria-label="Nascondi barra laterale (Ctrl+B)" title="Nascondi barra laterale" onClick={toggleSidebar}><Icon name="sidebar" /></button>
               {/* Telefono: la stessa icona chiude il pannello, come su Claude. */}
               <button type="button" className="icon-button only-compact" aria-label="Chiudi barra laterale" onClick={() => setSidebarOpen(false)}><Icon name="sidebar" /></button>
@@ -836,7 +847,7 @@ export function App() {
           <SidebarDock items={[
             { id: 'projects', label: 'Progetti', icon: 'stack', pressed: projectsOpen, run: () => transition(() => { setProjectsOpen((open) => !open); setSidebarOpen(false); }) },
             { id: 'search', label: 'Cerca', icon: 'search', pressed: searchOpen, run: () => { setSearchOpen(true); setSidebarOpen(false); } }
-          ]} profile={<ProfileMenu status={status} onSettings={() => setSettingsOpen(true)} onControl={desktopBridge ? () => setControlOpen(true) : undefined} onShortcuts={() => setShortcutsOpen(true)} />} />
+          ]} profile={<ProfileMenu status={status} onSettings={() => setSettingsOpen('general')} onShortcuts={() => setShortcutsOpen(true)} />} />
           </div>
         </aside>
         <button type="button" className="scrim" aria-label="Chiudi menu" tabIndex={sidebarOpen ? 0 : -1} onClick={() => setSidebarOpen(false)} />
@@ -865,7 +876,7 @@ export function App() {
           </header>
 
           <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}<Suspense fallback={null}>{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</Suspense></div>
-          {workspace === 'code' && !live && !projectsOpen && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)} /></Suspense>}
+          {!live && !focusMode && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)} /></Suspense>}
           {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 
@@ -959,7 +970,7 @@ export function App() {
                           <AgentTrail steps={message.steps} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
                           {message.content ? <div className="answer-text" data-ignite={generating && message.id === conversation!.messages.at(-1)?.id ? '' : undefined}><Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense></div> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}
                           <SourceList sources={message.sources} />
-                          {message.memory && <MemoryChip notice={message.memory} onView={desktopBridge ? () => setControlOpen('memory') : undefined}
+                          {message.memory && <MemoryChip notice={message.memory} onView={desktopBridge ? () => setSettingsOpen('memory') : undefined}
                             onUndo={desktopBridge && message.memory.action === 'remember' && message.memory.id && !message.memory.undone ? async () => {
                               try {
                                 await desktopBridge!.forgetMemory(message.memory!.id);
@@ -1049,13 +1060,8 @@ export function App() {
                   if (!platform.pickAttachments) { fileRef.current?.click(); return; }
                   try { const picked = await platform.pickAttachments(); setPending((current) => [...current, ...picked]); }
                   catch { notify('Allegato non leggibile.'); }
-                }}><Icon name="paperclip" /></button>
+                }}><Icon name="plus" /></button>
               </>}
-              <button type="button" className="mode" data-mode={mode} onClick={toggleMode} aria-pressed={mode === 'deep'}
-                title="Approfondito: modello più grande e preciso, risposte più lente">
-                <Icon name={mode === 'deep' ? 'sparkles' : 'bolt'} />{mode === 'deep' ? 'Approfondito' : 'Rapido'}
-              </button>
-              {workspace === 'code' && <Suspense fallback={null}><CodeEnvironment projectName={(currentProject ?? viewedProject)?.name ?? null} notify={notify} /></Suspense>}
               <span className="hint" aria-hidden="true" />
               {caps.voiceInput && caps.voiceOutput && !generating && !recording && !offline && (
                 <button type="button" className="icon-button small live-toggle" aria-label="Voce live (Ctrl+Maiusc+L)" title="Conversazione vocale continua" onClick={() => void startLive()}><Icon name="wave" /></button>
@@ -1068,6 +1074,7 @@ export function App() {
                 ? <button type="button" className="send stop" aria-label="Interrompi" onClick={stop}><Icon name="stop" /></button>
                 : <button type="submit" className="send" aria-label={offline ? 'Invio non disponibile: offline' : 'Invia'} title={offline ? 'Server non raggiungibile' : undefined} disabled={offline || (!draft.trim() && !pending.length) || Boolean(recording) || transcribing}><Icon name="arrow" /></button>}
             </div>
+            <Suspense fallback={<div className="composer-context" aria-hidden="true" />}><ComposerContext code={workspace === 'code'} notify={notify} onEditProject={setProjectSheet} /></Suspense>
           </form>
           )}
         </main>
@@ -1094,15 +1101,19 @@ export function App() {
             ...SLASH_COMMANDS.map((item) => ({ id: `s-${item.command}`, label: `Comando rapido: ${item.label}`, hint: `/${item.command}`, icon: item.icon, run: () => applySlash(item) })),
             { id: 'sidebar', label: sidebarHidden ? 'Mostra barra laterale' : 'Nascondi barra laterale', hint: 'Ctrl+B', icon: 'sidebar', run: toggleSidebar },
             { id: 'search', label: 'Cerca nelle conversazioni', hint: 'Ctrl+Maiusc+K', icon: 'search', run: () => setSearchOpen(true) },
-            { id: 'prefs', label: 'Impostazioni e preferenze', hint: 'Ctrl+,', icon: 'sliders', run: () => setSettingsOpen(true) },
+            { id: 'prefs', label: 'Impostazioni e preferenze', hint: 'Ctrl+,', icon: 'sliders', run: () => setSettingsOpen('general') },
             { id: 'focus', label: focusMode ? 'Esci dalla modalità focus' : 'Modalità focus (solo nucleo e messaggio)', hint: 'Ctrl+Maiusc+F', icon: 'focus', run: () => setFocusMode((on) => !on) },
             { id: 'keys', label: 'Scorciatoie da tastiera', hint: 'Ctrl+.', icon: 'keyboard', run: () => setShortcutsOpen(true) },
-            ...(desktopBridge ? [{ id: 'control', label: 'Centro di controllo (modelli, telefono, memoria, sistema)', icon: 'classic' as const, run: () => setControlOpen(true) }] : []),
+            ...(desktopBridge ? [
+              { id: 'models', label: 'Modelli e motore locale', icon: 'sparkles' as const, run: () => setSettingsOpen('models') },
+              { id: 'memory', label: 'Memoria: cosa ricorda NexusNXS', icon: 'memory' as const, run: () => setSettingsOpen('memory') },
+              { id: 'phone', label: 'Collega un telefono', icon: 'phone' as const, run: () => setSettingsOpen('phone') },
+              { id: 'system', label: 'Sistema e aggiornamenti', icon: 'classic' as const, run: () => setSettingsOpen('system') }
+            ] : []),
           ]} /></Suspense>}
           {projectSheet && <Suspense fallback={null}><ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} /></Suspense>}
           {shortcutsOpen && <Suspense fallback={null}><Shortcuts onClose={() => setShortcutsOpen(false)} /></Suspense>}
-          {settingsOpen && <Suspense key="settings" fallback={null}><Settings preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
-          {controlOpen && desktopBridge && <Suspense key="control" fallback={null}><ControlCenter initialTab={controlOpen === 'memory' ? 'memory' : undefined} onClose={() => setControlOpen(false)} notify={notify} /></Suspense>}
+          {settingsOpen && <Suspense key="settings" fallback={null}><Settings initialSection={settingsOpen} notify={notify} preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
           {!paired && <PairingScreen onPaired={() => { setPaired(true); notify('Dispositivo collegato.'); }} />}
         </AnimatePresence>
 
@@ -1110,10 +1121,10 @@ export function App() {
         <Suspense fallback={null}><Tooltips /></Suspense>
         <Confirmations />
         {update.state && <Suspense fallback={null}><UpdateCard update={update} hidden={Boolean(toast) && update.state?.status !== 'installing'} /></Suspense>}
-        <AnimatePresence>{memoryReview > 0 && !update.visible && !toast && !controlOpen && (
+        <AnimatePresence>{memoryReview > 0 && !update.visible && !toast && !settingsOpen && (
           <m.div className="update-pill glass" role="status" initial={{ opacity: 0, y: -10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.98 }} transition={{ type: 'spring', stiffness: 420, damping: 32 }}>
             <Icon name="memory" size={16} /><span>{memoryReview === 1 ? '1 ricordo della settimana da rivedere' : `${memoryReview} ricordi della settimana da rivedere`}</span>
-            <button type="button" className="update-now" onClick={() => { setMemoryReview(0); setControlOpen('memory'); }}>Rivedi</button>
+            <button type="button" className="update-now" onClick={() => { setMemoryReview(0); setSettingsOpen('memory'); }}>Rivedi</button>
             <button type="button" className="icon-button small" aria-label="Più tardi" title="Più tardi" onClick={() => { setMemoryReview(0); try { localStorage.setItem('nxs.memory.reviewedAt', String(Date.now() - 6 * 86_400_000)); } catch { /* ricompare domani */ } }}><Icon name="close" size={15} /></button>
           </m.div>
         )}</AnimatePresence>
@@ -1392,7 +1403,7 @@ function PairingScreen({ onPaired }: { onPaired: () => void }) {
       <m.form className="sheet glass" role="dialog" aria-modal="true" aria-labelledby="pair-title" onSubmit={(event) => { event.preventDefault(); void pair(code, name); }}
         initial={SHEET.initial} animate={SHEET.animate} transition={SHEET.transition}>
         <header><h2 id="pair-title">Collega questo dispositivo</h2></header>
-        <p className="muted">Inserisci il codice di associazione mostrato nell’app desktop, in Centro di controllo → Telefono. Il collegamento è privato e revocabile.</p>
+        <p className="muted">Inserisci il codice di associazione mostrato nell’app desktop, in Impostazioni → Telefono. Il collegamento è privato e revocabile.</p>
         <label htmlFor="pair-code">Codice</label>
         <input id="pair-code" className="field" inputMode="numeric" autoComplete="one-time-code" maxLength={12} value={code} onChange={(event) => setCode(event.target.value)} required />
         <label htmlFor="pair-name">Nome del dispositivo</label>
@@ -1408,7 +1419,7 @@ type ServiceStatus = 'ready' | 'preparing' | 'offline' | 'unknown';
 const STATUS_LABEL: Record<ServiceStatus, string> = { ready: 'Online', preparing: 'In preparazione', offline: 'Offline', unknown: 'Connessione…' };
 
 /** Scheda profilo in fondo alla barra (stile Claude): chi sei, stato del PC e un menu con le impostazioni. */
-function ProfileMenu({ status, compactRail = false, onSettings, onControl, onShortcuts }: { status: ServiceStatus; compactRail?: boolean; onSettings: () => void; onControl?: () => void; onShortcuts: () => void }) {
+function ProfileMenu({ status, compactRail = false, onSettings, onShortcuts }: { status: ServiceStatus; compactRail?: boolean; onSettings: () => void; onShortcuts: () => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const who = platform.kind === 'desktop' ? 'Questo dispositivo' : platform.kind === 'paired' ? 'Dispositivo collegato' : 'Ospite';
@@ -1433,7 +1444,6 @@ function ProfileMenu({ status, compactRail = false, onSettings, onControl, onSho
         {open && (
           <m.div className="profile-menu glass" role="menu" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}>
             <button type="button" role="menuitem" autoFocus onClick={() => run(onSettings)}><Icon name="sliders" size={18} />Impostazioni<kbd>Ctrl+,</kbd></button>
-            {onControl && <button type="button" role="menuitem" onClick={() => run(onControl)}><Icon name="classic" size={18} />Centro di controllo</button>}
             <button type="button" role="menuitem" onClick={() => run(onShortcuts)}><Icon name="keyboard" size={18} />Scorciatoie<kbd>Ctrl+.</kbd></button>
           </m.div>
         )}
@@ -1441,7 +1451,7 @@ function ProfileMenu({ status, compactRail = false, onSettings, onControl, onSho
     </div>
   );
 }
-/** Avviso in linea "Memoria aggiornata": cosa è stato ricordato, con Vedi (Centro di controllo) e Annulla. */
+/** Avviso in linea "Memoria aggiornata": cosa è stato ricordato, con Vedi (Impostazioni → Memoria) e Annulla. */
 function MemoryChip({ notice, onView, onUndo }: { notice: NonNullable<Message['memory']>; onView?: () => void; onUndo?: () => void | Promise<void> }) {
   const label = notice.undone ? 'Ricordo annullato'
     : notice.action === 'forget' ? (notice.count === 1 ? 'Ho dimenticato 1 ricordo' : `Ho dimenticato ${notice.count} ricordi`)

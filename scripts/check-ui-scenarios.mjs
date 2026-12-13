@@ -137,9 +137,9 @@ const scenarios = [
   { name: 'edit-message', viewport: desktop, state: thread, run: async (page) => { await page.hover('.message.user >> nth=0'); await page.click('[aria-label="Modifica e reinvia"] >> nth=0'); }, expect: ['.edit-box textarea'] },
   { name: 'palette', viewport: desktop, state: thread, run: async (page) => { await page.keyboard.press('Control+k'); }, expect: ['.palette li'] },
   { name: 'shortcuts', viewport: desktop, run: async (page) => { await page.keyboard.press('Control+/'); }, expect: ['.shortcuts dt'] },
-  { name: 'project-thread', viewport: desktop, state: projects, expect: ['.project-banner', '.project-chip', '.project-row[data-active="true"]'] },
+  { name: 'project-thread', viewport: desktop, state: projects, expect: ['.project-banner', '.project-chip'] },
   { name: 'project-home', viewport: desktop, state: { ...projects, activeId: null }, expect: ['.project-eyebrow'] },
-  { name: 'project-sheet', viewport: desktop, state: projects, run: async (page) => { await page.click('[aria-label="Impostazioni di Tesi di laurea"]'); }, expect: ['.project-sheet #project-instructions'] },
+  { name: 'project-sheet', viewport: desktop, state: projects, run: async (page) => { await page.click('.project-chip'); }, expect: ['.project-sheet #project-instructions'] },
   { name: 'panel-code', viewport: { width: 1440, height: 860 }, state: artifacts, run: async (page) => { await page.click('.open-panel >> nth=0'); }, expect: ['.doc-panel .panel-code .line'] },
   { name: 'panel-svg', viewport: { width: 1440, height: 860 }, state: artifacts, run: async (page) => { await page.click('.open-panel >> nth=1'); }, expect: ['.panel-svg img'] },
   { name: 'panel-html', viewport: { width: 1440, height: 860 }, sandbox: true, state: { ...thread, activeId: 'h1', conversations: [{ id: 'h1', title: 'Pagina', createdAt: now, updatedAt: now, messages: [
@@ -186,17 +186,18 @@ const scenarios = [
     await page.click('[aria-label="Nascondi barra laterale (Ctrl+B)"]'); await page.waitForTimeout(500);
     const width = await page.$eval('.sidebar', (element) => Math.round(element.getBoundingClientRect().width));
     if (width < 56 || width > 72) throw new Error(`colonna icone larga ${width}px`);
-    await page.click('.sidebar-rail [aria-label="Cerca nelle conversazioni"]'); await page.waitForTimeout(600);
-    if (!(await page.evaluate(() => document.activeElement?.matches('.sidebar-full input[type="search"]')))) throw new Error('Cerca dalla colonna non porta alla ricerca');
-  }, expect: ['.sidebar-full .search'] },
+    // «Cerca» dalla colonna apre il popup di ricerca con il campo già attivo.
+    await page.click('.sidebar-rail [aria-label="Cerca"], .sidebar-rail [aria-label="Cerca nelle conversazioni"]'); await page.waitForTimeout(600);
+    if (!(await page.evaluate(() => document.activeElement?.matches('.search-dialog input[type="search"]')))) throw new Error('Cerca dalla colonna non porta alla ricerca');
+  }, expect: ['.search-dialog .search-field'] },
   { name: 'sidebar-rail-closed', viewport: desktop, state: thread, run: async (page) => {
     await page.click('[aria-label="Nascondi barra laterale (Ctrl+B)"]'); await page.waitForTimeout(500);
   }, expect: ['.sidebar-rail .rail-new', '.sidebar-rail .avatar'] },
   { name: 'profile-menu', viewport: desktop, state: thread, run: async (page) => {
-    await page.click('.sidebar-foot .profile-button'); await page.waitForTimeout(300);
+    await page.click('.sidebar-full .profile-button'); await page.waitForTimeout(300);
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     if (await page.locator('.profile-menu').count()) throw new Error('Esc non chiude il menu profilo');
-    await page.click('.sidebar-foot .profile-button');
+    await page.click('.sidebar-full .profile-button');
   }, expect: ['.profile-menu [role="menuitem"]'] },
   { name: 'profile-menu-rail', viewport: desktop, state: thread, run: async (page) => {
     await page.click('[aria-label="Nascondi barra laterale (Ctrl+B)"]'); await page.waitForTimeout(500);
@@ -247,19 +248,21 @@ const scenarios = [
     { id: 'q2', title: 'Città da visitare', createdAt: now, updatedAt: now - 2000, messages: [msg('q2a', 'assistant', 'Le città più belle: Siviglia, Lisbona e Valencia, perfette in primavera.', now - 2000)] },
     { id: 'q3', title: 'Ricetta veloce', createdAt: now, updatedAt: now - 3000, messages: [msg('q3a', 'user', 'Pasta al pomodoro', now - 3000)] }] },
   run: async (page) => {
-    await page.fill('.sidebar-full input[type="search"]', 'LISBONA');
+    await page.keyboard.press('Control+Shift+K');
+    await page.waitForSelector('.search-dialog input[type="search"]');
+    await page.fill('.search-dialog input[type="search"]', 'LISBONA');
     await page.waitForTimeout(350);
-    const hits = await page.$$eval('.search-hit-button', (items) => items.map((item) => ({ title: item.querySelector('.hit-title')?.textContent, snippet: item.querySelector('.snippet')?.textContent })));
+    const hits = await page.$$eval('.search-results [role="option"]', (items) => items.map((item) => ({ title: item.querySelector('.search-title')?.textContent, snippet: item.querySelector('.snippet')?.textContent })));
     if (hits.length !== 2 || !hits.every((hit) => /lisbona/i.test(hit.snippet || ''))) throw new Error(`risultati di ricerca errati: ${JSON.stringify(hits)}`);
-    await page.fill('.sidebar-full input[type="search"]', 'citta');
+    await page.fill('.search-dialog input[type="search"]', 'citta');
     await page.waitForTimeout(350);
-    const accent = await page.$$eval('.search-hit-button .hit-title', (items) => items.map((item) => item.textContent));
+    const accent = await page.$$eval('.search-results [role="option"] .search-title', (items) => items.map((item) => item.textContent));
     if (accent.length !== 1 || !/Città/.test(accent[0] || '')) throw new Error(`ricerca senza accenti non trova «Città»: ${accent.join(', ')}`);
-    await page.fill('.sidebar-full input[type="search"]', 'zzzz nessuno');
+    await page.fill('.search-dialog input[type="search"]', 'zzzz nessuno');
     await page.waitForTimeout(250);
-    if (!(await page.$('.empty-list'))) throw new Error('nessun messaggio «Nessun risultato»');
-    await page.fill('.sidebar-full input[type="search"]', 'treni');
-  }, expect: ['.search-hit-button .snippet'] },
+    if (!(await page.$('.search-results .search-empty'))) throw new Error('nessun messaggio «Nessun risultato»');
+    await page.fill('.search-dialog input[type="search"]', 'treni');
+  }, expect: ['.search-results .snippet'] },
   { name: 'live-voice', viewport: desktop,
   run: async (page) => {
     // La voce live richiede microfono e voce del PC: qui si monta lo stesso markup per verificare il CSS reale.
@@ -335,20 +338,21 @@ const scenarios = [
     const probe = await page.evaluate(() => { const b = document.createElement('button'); document.body.append(b); const r = getComputedStyle(b).borderRadius; b.remove(); return r; });
     if (probe === '0px') throw new Error(`pulsante senza raggio: ${bare}/${probe}`);
   }, expect: ['.conversation-list'] },
-  // Centro di controllo (solo desktop): ponte IPC simulato, ogni scheda deve restare dentro il foglio
-  // e i selettori devono avere l'altezza di un campo, non quella dello schermo.
+  // Sezioni desktop dentro Impostazioni (ex Centro di controllo): ponte IPC simulato, ogni sezione deve restare
+  // dentro il foglio, il foglio non deve saltare e i selettori devono avere l'altezza di un campo.
   { name: 'control-center', viewport: { width: 1268, height: 958 }, init: fakeDesktopBridge, run: async (page) => {
-    await page.keyboard.press('Control+k');
-    await page.keyboard.type('Centro di controllo');
-    await page.keyboard.press('Enter');
-    await page.waitForSelector('.sheet.control [role="tabpanel"] .field');
+    await page.waitForSelector('.composer textarea');
+    await page.keyboard.press('Control+Comma');
+    await page.waitForSelector('#settings-tab-models');
+    await page.click('#settings-tab-models');
+    await page.waitForSelector('.settings-sheet [role="tabpanel"] .desktop-panel .field');
     let firstTop = null;
-    for (const tab of await page.$$eval('.sheet.control [role="tab"]', (tabs) => tabs.map((node) => node.id))) {
+    for (const tab of await page.$$eval('.settings-sheet [role="tab"]', (tabs) => tabs.map((node) => node.id))) {
       await page.click(`#${tab}`);
       await page.waitForTimeout(450);
       const layout = await page.evaluate(() => {
-        const sheet = document.querySelector('.sheet.control').getBoundingClientRect();
-        const panel = document.querySelector('.sheet.control [role="tabpanel"]');
+        const sheet = document.querySelector('.settings-sheet').getBoundingClientRect();
+        const panel = document.querySelector('.settings-sheet [role="tabpanel"]');
         const box = panel.getBoundingClientRect();
         const tall = [...panel.querySelectorAll('.field, button, .select-trigger')].filter((node) => !node.matches('textarea'))
           .map((node) => ({ name: node.id || node.textContent.trim().slice(0, 20), h: node.getBoundingClientRect().height })).filter((item) => item.h > 64);
@@ -358,23 +362,25 @@ const scenarios = [
       firstTop ??= layout.sheetTop;
       if (Math.abs(layout.sheetTop - firstTop) > 1) throw new Error(`${tab}: il foglio salta cambiando scheda (${firstTop} → ${layout.sheetTop})`);
       if (layout.panelBottom > layout.sheetBottom + 1 || layout.panelTop < layout.sheetTop || layout.sheetBottom > layout.h) throw new Error(`${tab}: contenuto fuori dal foglio ${JSON.stringify(layout)}`);
-      await page.screenshot({ path: path.join(out, `control-center-${tab.replace('tab-', '')}.png`) });
+      await page.screenshot({ path: path.join(out, `control-center-${tab.replace('settings-tab-', '')}.png`) });
     }
-    await page.click('#tab-models');
+    await page.click('#settings-tab-models');
+    await page.waitForSelector('#model-select');
     await page.click('#model-select');
     await page.waitForSelector('.select-panel li');
     await page.keyboard.press('Escape');
-  }, expect: ['.sheet.control #model-select'] },
+  }, expect: ['.settings-sheet #model-select'] },
   // Conferme integrate: niente window.confirm; fuoco su Annulla, Esc chiude solo il dialogo, consenso dal processo principale.
   { name: 'confirm-dialog', viewport: { width: 1280, height: 760 }, state: thread, init: fakeDesktopBridge, run: async (page) => {
     let native = 0;
     page.on('dialog', (dialog) => { native += 1; void dialog.dismiss(); });
-    await page.keyboard.press('Control+k');
-    await page.keyboard.type('Impostazioni e preferenze');
-    await page.keyboard.press('Enter');
+    await page.waitForSelector('.composer textarea');
+    await page.keyboard.press('Control+Comma');
+    await page.waitForSelector('#settings-tab-data');
+    await page.click('#settings-tab-data');
     const conversations = () => page.evaluate(() => JSON.parse(localStorage.getItem('nxs.next.state.v1')).conversations.length);
     const before = await conversations();
-    await page.click('button.danger:has-text("Cancella dati locali")');
+    await page.click('.settings-button.danger-button');
     await page.waitForSelector('.confirm[role="alertdialog"]');
     await page.waitForTimeout(400);
     const shown = await page.evaluate(() => {
@@ -411,9 +417,10 @@ const scenarios = [
       const fake = [1, 2, 3, 4, 5].map((n) => ({ kind: 'audioinput', deviceId: `mic-${n}`, label: `Microfono studio ${n}`, groupId: 'g' }));
       Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { enumerateDevices: async () => fake } });
     });
-    await page.keyboard.press('Control+k');
-    await page.keyboard.type('Impostazioni e preferenze');
-    await page.keyboard.press('Enter');
+    await page.waitForSelector('.composer textarea');
+    await page.keyboard.press('Control+Comma');
+    await page.waitForSelector('#settings-tab-voice');
+    await page.click('#settings-tab-voice');
     await page.waitForSelector('#microphone');
     if (await page.$('select')) throw new Error('resta un <select> nativo');
     await page.click('#microphone');

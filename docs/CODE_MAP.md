@@ -27,7 +27,10 @@ web/src/Core.tsx            Entità cosmica: particelle WebGPU (WGSL) con fallba
 web/src/voice.ts            Registrazione, barge-in, filtro rumore, riproduzione progressiva
 web/src/Markdown.tsx        Markdown sicuro: codice, tabelle, callout, formule, checklist
 web/src/platform.ts         Web (API guest) o desktop (ponte IPC del preload)
-web/src/ControlCenter.tsx   Desktop: modelli, profilo, telefono, memoria, workspace, sistema, dati
+web/src/Settings.tsx        Impostazioni a sezioni (sul desktop anche le sezioni di ControlCenter)
+web/src/ControlCenter.tsx   Sezioni desktop: modelli, profilo, voce, telefono, memoria, cartella, sistema, backup
+web/src/ComposerContext.tsx Riga sotto il messaggio: progetto, Locale/Cloud in Codice, modalità
+web/src/Companion.tsx       Nexo: compagno animato sopra tutta l'app, mai sopra la casella
 web/src/desktopPresence.ts  Desktop: parola di attivazione, Presence, avvisi proattivi
 vite.config.ts              Build desktop → renderer-dist (nexus://app)
 web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway e dall'edge

@@ -12,7 +12,9 @@ test('legge l’aspetto salvato e scarta valori sconosciuti o archivio rotto', a
   assert.deepEqual(readAppearance(store(null)), DEFAULT_APPEARANCE);
   assert.deepEqual(readAppearance(store('{rotto')), DEFAULT_APPEARANCE);
   assert.deepEqual(readAppearance(store(JSON.stringify({ accent: 'violet', motion: 'reduced', text: 'enorme', density: 'compact', extra: 1 }))),
-    { accent: 'violet', motion: 'reduced', text: 'normal', density: 'compact' });
+    { accent: 'violet', motion: 'reduced', text: 'normal', density: 'compact', companion: 'on' });
+  assert.equal(readAppearance(store(JSON.stringify({ companion: 'off' }))).companion, 'off');
+  assert.equal(readAppearance(store(JSON.stringify({ companion: 'forse' }))).companion, 'on');
   assert.deepEqual(readAppearance({ getItem: () => { throw new Error('bloccato'); } }), DEFAULT_APPEARANCE);
 });
 

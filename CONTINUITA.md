@@ -1,4 +1,16 @@
-## Release 0.3.44 — desktop Preview (13 December 2026, IN PROGRESS)
+## UI cycle — Settings, composer context, Nexo, system command (13 December 2026, IN PROGRESS)
+
+- Owner request: smoother Chat/Code transition; desktop Control Center moved into Settings; composer context row like Claude Code; Nexo never in the way and movable across the whole app; the desktop agent can run commands on the PC; test everything, then publish.
+- Changes in `.AI`:
+  - Settings: desktop sections Profilo, Modelli, Memoria, Cartella di lavoro, Telefono, Sistema; Voce gains wake word and Qwen3 pack; Dati e privacy gains encrypted backup. `ControlCenter.tsx` now exports `DesktopSection` (lazy chunk, never loaded on web). Removed the "Centro di controllo" sheet, menu entry and palette entry; the palette opens the single sections.
+  - Chat/Code: two-phase switch (150 ms blur-out, 520 ms enter, composer +50 ms, sidebar list too); the switch responds immediately; reduced motion = instant.
+  - `ComposerContext.tsx`: project picker ("Inizia da zero" / project, new project), Locale/Cloud in Code, response mode on the right; menus open toward free space.
+  - Nexo: portal on `<body>` inside a labelled `aside`, in Chat and Code, slides off the composer, wheel scrolls the chat, hide option in Aspetto (`appearance.companion`).
+  - New action `run_shell` (PowerShell, critical risk = consent on every run even in full access, single line, workspace cwd, sanitized env, 120 s timeout, local only via `remote-tool-policy`, planner requires an execution intent).
+  - Cleanup: dead project-list CSS removed; small targets raised to 32 px.
+- Pending: full tests, UI scenarios, commit, site sync and release, coordinated restart, visual baselines.
+
+## Release 0.3.44 — desktop Preview (13 December 2026)
 
 - Owner request: publish the desktop installer with the minimal shell, Chat/Code, synced Projects, Lucide and automatic model download resume.
 - Operation:

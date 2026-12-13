@@ -14,7 +14,7 @@ test('remote policy rejects forbidden creation, legacy checkpoints and live tick
   const actions = new ActionRuntime({ vaultPath: root, userPath: root, auditPath: path.join(root, 'audit.jsonl'), shell: {}, logger: { warn() {} } });
   const workflow = new WorkflowRuntime({ actionRuntime: actions, checkpointDirectory: path.join(root, 'workflows') });
   const remote = { subjectId: 'phone', requireSubject: true };
-  for (const tool of ['run_script', 'run_command', 'open_path', 'open_user_path']) {
+  for (const tool of ['run_script', 'run_command', 'run_shell', 'open_path', 'open_user_path']) {
     assert.throws(() => workflow.create({ summary: 'Remote', steps: [{ tool }] }, remote), forbidden);
     assert.throws(() => actions.propose({ tool, summary: 'Remote', arguments: {} }, remote), forbidden);
   }

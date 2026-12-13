@@ -23,6 +23,7 @@ const ACTION_SCHEMAS = Object.freeze({
   open_user_path: { required: ['path'], properties: { path: { ...PATH, description: 'Percorso relativo alla cartella personale.' } } },
   open_application: { required: ['application'], properties: { application: { type: 'string', maxLength: 64 } } },
   run_script: { required: ['path'], properties: { path: PATH, args: ARGS, cwd: PATH } },
+  run_shell: { required: ['command'], properties: { command: { type: 'string', minLength: 1, maxLength: 4000, description: 'Comando di sistema su una riga (PowerShell su Windows). Usalo solo se l’utente chiede di eseguire qualcosa sul computer.' }, cwd: PATH } },
   run_command: { required: ['command', 'args'], properties: { command: { type: 'string', enum: ['npm'] }, args: { ...ARGS, description: 'Solo ["run", "nome-script"].' }, cwd: PATH } }
 });
 

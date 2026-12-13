@@ -1,7 +1,7 @@
 /**
  * @module web/appearance
  * @description Aspetto dell'interfaccia scelto su questo dispositivo: colore d'accento, movimento, dimensione del testo
- * e densità. Si applica come attributi su <html> prima del primo disegno (nessun lampo) e resta in localStorage;
+ * densità e presenza di Nexo. Si applica come attributi su <html> prima del primo disegno (nessun lampo) e resta in localStorage;
  * se l'archiviazione non è disponibile vale per la sola sessione. Non viaggia mai verso il server.
  */
 
@@ -9,10 +9,12 @@ export type Accent = 'cyan' | 'violet' | 'aurora' | 'solar';
 export type MotionLevel = 'auto' | 'full' | 'reduced';
 export type TextSize = 'small' | 'normal' | 'large';
 export type Density = 'comfortable' | 'compact';
-export interface Appearance { accent: Accent; motion: MotionLevel; text: TextSize; density: Density }
+/** Nexo, il compagno animato: visibile o nascosto su questo dispositivo. */
+export type CompanionVisibility = 'on' | 'off';
+export interface Appearance { accent: Accent; motion: MotionLevel; text: TextSize; density: Density; companion: CompanionVisibility }
 
 export const APPEARANCE_KEY = 'nxs.appearance';
-export const DEFAULT_APPEARANCE: Appearance = { accent: 'cyan', motion: 'auto', text: 'normal', density: 'comfortable' };
+export const DEFAULT_APPEARANCE: Appearance = { accent: 'cyan', motion: 'auto', text: 'normal', density: 'comfortable', companion: 'on' };
 export const ACCENTS: ReadonlyArray<{ id: Accent; label: string; color: string }> = [
   { id: 'cyan', label: 'Ciano', color: '#4be7e9' },
   { id: 'violet', label: 'Nebulosa', color: '#a99bff' },
@@ -20,7 +22,7 @@ export const ACCENTS: ReadonlyArray<{ id: Accent; label: string; color: string }
   { id: 'solar', label: 'Solare', color: '#ffc46b' }
 ];
 const VALID: { [K in keyof Appearance]: ReadonlyArray<Appearance[K]> } = {
-  accent: ['cyan', 'violet', 'aurora', 'solar'], motion: ['auto', 'full', 'reduced'], text: ['small', 'normal', 'large'], density: ['comfortable', 'compact']
+  accent: ['cyan', 'violet', 'aurora', 'solar'], motion: ['auto', 'full', 'reduced'], text: ['small', 'normal', 'large'], density: ['comfortable', 'compact'], companion: ['on', 'off']
 };
 
 /** Legge e convalida: valori sconosciuti o archivio rotto tornano ai predefiniti, campo per campo. */

@@ -252,6 +252,7 @@ open_path richiede {"path":"percorso relativo alla vault"}.
 open_user_path richiede {"path":"percorso relativo alla cartella personale"}.
 run_script richiede {"path":"percorso relativo alla vault","args":[],"cwd":"percorso relativo opzionale"}.
 run_command consente soltanto {"command":"npm","args":["run","nome-script"],"cwd":"percorso relativo opzionale"}.
+run_shell richiede {"command":"un solo comando su una riga","cwd":"percorso relativo opzionale"}: usalo solo quando l'utente chiede esplicitamente di eseguire un comando sul computer; mai per leggere o scrivere file (ci sono gli strumenti appositi).
 list_directory richiede {"path":"cartella relativa, oppure ."}.
 read_file richiede {"path":"file relativo"}.
 write_file richiede {"path":"file relativo","content":"contenuto completo"}.

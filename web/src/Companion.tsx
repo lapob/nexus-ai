@@ -6,17 +6,54 @@
  * si emoziona; dopo un po' di quiete si addormenta e si sveglia al primo gesto. Si trascina (si inclina nella
  * direzione del movimento e rimbalza quando lo lasci), un tocco lo fa girare, doppio clic lo riporta nell'angolo.
  * Solo SVG e CSS sul compositor; con movimento ridotto resta fermo e cambia soltanto espressione.
+ * Vive sopra tutta l'app (portale su <body>): si sposta ovunque, barra laterale compresa, ma non copre mai la casella
+ * del messaggio (se ci finisce sopra scivola nel punto libero più vicino), lascia scorrere la chat con la rotella
+ * e si può nascondere da Impostazioni → Aspetto.
  */
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { getAppearance, onAppearance } from './appearance';
 
 export type CompanionMood = 'idle' | 'thinking' | 'working' | 'done' | 'error';
 const LABEL: Record<CompanionMood, string> = { idle: 'Nexo è pronto', thinking: 'Nexo sta pensando', working: 'Nexo sta scrivendo', done: 'Nexo ha finito', error: 'Nexo ha trovato un problema' };
-const BUBBLE: Partial<Record<CompanionMood, string>> = { thinking: 'Ci penso…', working: 'Scrivo il codice', done: 'Fatto!', error: 'Qualcosa non va' };
+const BUBBLE: Partial<Record<CompanionMood, string>> = { thinking: 'Ci penso…', working: 'Sto scrivendo', done: 'Fatto!', error: 'Qualcosa non va' };
 const POSITION_KEY = 'nxs.companion.position';
 const SIZE = 64;
 const SLEEP_AFTER_MS = 45_000;
+const MARGIN = 8;
+type Point = { x: number; y: number };
 
-function readPosition(): { x: number; y: number } | null {
+/** Posto predefinito: in alto a destra sotto l'intestazione, lontano da casella e messaggi. */
+const homePosition = (): Point => ({ x: window.innerWidth - SIZE - 24, y: 84 });
+const clampPoint = (point: Point): Point => ({
+  x: Math.min(Math.max(MARGIN, point.x), window.innerWidth - SIZE - MARGIN),
+  y: Math.min(Math.max(MARGIN, point.y), window.innerHeight - SIZE - MARGIN)
+});
+
+/**
+ * Zone da non coprire mai: la casella del messaggio con la sua riga di contesto. Se Nexo ci cade sopra, va nel punto
+ * libero più vicino (sopra, a sinistra o a destra della casella) restando nella finestra.
+ */
+function avoid(point: Point): Point {
+  const form = document.querySelector<HTMLElement>('.stage > .composer');
+  const clamped = clampPoint(point);
+  if (!form) return clamped;
+  const box = form.getBoundingClientRect();
+  const context = form.querySelector<HTMLElement>(':scope > .composer-context')?.getBoundingClientRect();
+  const zone = { left: box.left - 10, top: box.top - 10, right: box.right + 10, bottom: Math.max(box.bottom, context?.bottom ?? 0) + 10 };
+  const hits = clamped.x < zone.right && clamped.x + SIZE > zone.left && clamped.y < zone.bottom && clamped.y + SIZE > zone.top;
+  if (!hits) return clamped;
+  const options = [
+    { x: clamped.x, y: zone.top - SIZE },
+    { x: zone.left - SIZE, y: clamped.y },
+    { x: zone.right, y: clamped.y },
+    { x: clamped.x, y: zone.bottom }
+  ].filter((option) => option.x >= MARGIN && option.y >= MARGIN && option.x <= window.innerWidth - SIZE - MARGIN && option.y <= window.innerHeight - SIZE - MARGIN);
+  if (!options.length) return clampPoint({ x: clamped.x, y: zone.top - SIZE });
+  return options.reduce((best, option) => Math.hypot(option.x - clamped.x, option.y - clamped.y) < Math.hypot(best.x - clamped.x, best.y - clamped.y) ? option : best);
+}
+
+function readPosition(): Point | null {
   try {
     const value = JSON.parse(localStorage.getItem(POSITION_KEY) || 'null');
     return value && Number.isFinite(value.x) && Number.isFinite(value.y) ? { x: value.x, y: value.y } : null;
@@ -42,10 +79,24 @@ export function useCompanionMood(busy: boolean, thinking: boolean, failed: boole
   return after ?? 'idle';
 }
 
+/** Nexo è visibile? Scelta in Impostazioni → Aspetto, valida su questo dispositivo. */
+function useCompanionVisible() {
+  const [visible, setVisible] = useState(() => getAppearance().companion !== 'off');
+  useEffect(() => onAppearance((value) => setVisible(value.companion !== 'off')), []);
+  return visible;
+}
+
 export function Companion({ mood }: { mood: CompanionMood }) {
+  const visible = useCompanionVisible();
+  // Area etichettata (complementary): fuori dal <main>, Nexo resta comunque dentro un punto di riferimento.
+  return visible ? createPortal(<aside className="companion-host" aria-label="Nexo, il compagno animato"><CompanionBody mood={mood} /></aside>, document.body) : null;
+}
+
+function CompanionBody({ mood }: { mood: CompanionMood }) {
   const root = useRef<HTMLDivElement>(null);
   const eyes = useRef<SVGGElement>(null);
-  const [position, setPosition] = useState(readPosition);
+  const [position, setPosition] = useState<Point>(() => avoid(readPosition() ?? homePosition()));
+  const [settling, setSettling] = useState(false);
   const [spin, setSpin] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [landed, setLanded] = useState(0);
@@ -53,7 +104,7 @@ export function Companion({ mood }: { mood: CompanionMood }) {
   const [loved, setLoved] = useState(false);
   const [bubble, setBubble] = useState<string | null>(null);
   const drag = useRef<{ dx: number; dy: number; startX: number; startY: number; lastX: number; moved: boolean } | null>(null);
-  const look = useRef<{ x: number; y: number } | null>(null);
+  const look = useRef<Point | null>(null);
 
   // Sguardo: segue il puntatore; mentre scrivi nella casella guarda lì. Al massimo 2,6 px, una volta per fotogramma.
   useEffect(() => {
@@ -104,12 +155,27 @@ export function Companion({ mood }: { mood: CompanionMood }) {
     return () => window.clearTimeout(timer);
   }, [mood]);
 
-  // Resta dentro la finestra anche quando questa si stringe.
+  // Resta nella finestra e fuori dalla casella anche quando questa si sposta (home → fondo) o la finestra si stringe.
+  // Controllo leggero: due rettangoli ogni 700 ms, mai durante il trascinamento.
   useEffect(() => {
-    const clamp = () => setPosition((current) => current && { x: Math.min(Math.max(8, current.x), window.innerWidth - SIZE - 8), y: Math.min(Math.max(8, current.y), window.innerHeight - SIZE - 8) });
-    window.addEventListener('resize', clamp);
-    return () => window.removeEventListener('resize', clamp);
+    const settle = () => {
+      if (drag.current) return;
+      setPosition((current) => {
+        const next = avoid(current);
+        if (next.x === current.x && next.y === current.y) return current;
+        setSettling(true);
+        return next;
+      });
+    };
+    window.addEventListener('resize', settle);
+    const timer = window.setInterval(settle, 700);
+    return () => { window.removeEventListener('resize', settle); window.clearInterval(timer); };
   }, []);
+  useEffect(() => {
+    if (!settling) return undefined;
+    const timer = window.setTimeout(() => setSettling(false), 480);
+    return () => window.clearTimeout(timer);
+  }, [settling]);
 
   // Carezza: il puntatore fermo sopra di lui per un attimo lo emoziona.
   const petTimer = useRef(0);
@@ -127,12 +193,12 @@ export function Companion({ mood }: { mood: CompanionMood }) {
     const state = drag.current;
     if (!state) return;
     if (!state.moved && Math.hypot(event.clientX - state.startX, event.clientY - state.startY) < 5) return;
-    if (!state.moved) { state.moved = true; setDragging(true); setLoved(false); }
+    if (!state.moved) { state.moved = true; setDragging(true); setLoved(false); setSettling(false); }
     // Si inclina nella direzione del movimento, come trascinato dall'aria.
     const tilt = Math.max(-22, Math.min(22, (event.clientX - state.lastX) * 1.6));
     state.lastX = event.clientX;
     root.current?.style.setProperty('--tilt', `${tilt}deg`);
-    setPosition({ x: Math.min(Math.max(8, event.clientX - state.dx), window.innerWidth - SIZE - 8), y: Math.min(Math.max(8, event.clientY - state.dy), window.innerHeight - SIZE - 8) });
+    setPosition(clampPoint({ x: event.clientX - state.dx, y: event.clientY - state.dy }));
   };
   const onPointerUp = () => {
     const state = drag.current;
@@ -142,19 +208,26 @@ export function Companion({ mood }: { mood: CompanionMood }) {
     if (state.moved) {
       setDragging(false);
       setLanded((value) => value + 1);
-      setPosition((current) => { try { if (current) localStorage.setItem(POSITION_KEY, JSON.stringify(current)); } catch { /* solo sessione */ } return current; });
+      setPosition((current) => {
+        const next = avoid(current);
+        if (next.x !== current.x || next.y !== current.y) setSettling(true);
+        try { localStorage.setItem(POSITION_KEY, JSON.stringify(next)); } catch { /* solo sessione */ }
+        return next;
+      });
     } else { setSpin((value) => value + 1); setAsleep(false); }
   };
-  const home = () => { setPosition(null); try { localStorage.removeItem(POSITION_KEY); } catch { /* solo sessione */ } };
+  const home = () => { setSettling(true); setPosition(avoid(homePosition())); try { localStorage.removeItem(POSITION_KEY); } catch { /* solo sessione */ } };
+  // La rotella sopra Nexo fa scorrere la conversazione sotto di lui, come se non ci fosse.
+  const onWheel = (event: ReactWheelEvent<HTMLDivElement>) => { document.querySelector<HTMLElement>('.stage > .scroll')?.scrollBy({ top: event.deltaY, left: 0 }); };
 
   const shownMood = asleep && mood === 'idle' ? 'sleep' : loved && mood === 'idle' ? 'love' : mood;
   return (
-    <div ref={root} className="companion" data-mood={shownMood} data-dragging={dragging} data-placed={Boolean(position)}
-      style={position ? { left: position.x, top: position.y } : undefined}
+    <div ref={root} className="companion" data-mood={shownMood} data-dragging={dragging} data-settling={settling || undefined}
+      data-side={position.x + SIZE / 2 > window.innerWidth / 2 ? 'left' : 'right'} style={{ left: position.x, top: position.y }}
       role="img" aria-label={`${LABEL[mood]}${asleep && mood === 'idle' ? ', sta riposando' : ''}`}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { drag.current = null; setDragging(false); root.current?.style.setProperty('--tilt', '0deg'); }}
-      onPointerEnter={onEnter} onPointerLeave={onLeave} onDoubleClick={home}>
+      onPointerEnter={onEnter} onPointerLeave={onLeave} onDoubleClick={home} onWheel={onWheel}>
       <span className="companion-shadow" aria-hidden="true" />
       {bubble && <span key={bubble} className="companion-bubble" aria-hidden="true">{bubble}</span>}
       <div className="companion-tilt">

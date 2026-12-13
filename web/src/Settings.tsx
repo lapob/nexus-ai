@@ -10,13 +10,15 @@ import { Suspense, lazy, useEffect, useState, type CSSProperties, type ReactNode
 import type { Preferences } from './api';
 import { Icon, type IconName } from './Icon';
 import { confirmDialog } from './confirm';
-import { platform } from './platform';
+import { desktopBridge, platform } from './platform';
 import { clearAll, getState, setState } from './store';
 import { loadChunk } from './chunks';
 import { ACCENTS, getAppearance, onAppearance, setAppearance, type Appearance } from './appearance';
 
 const loadVoice = loadChunk(() => import('./voice'));
 const Select = lazy(loadChunk(() => import('./Select').then((module) => ({ default: module.Select }))));
+// Sezioni del desktop (ponte IPC): chunk separato, mai scaricato dalla web app.
+const DesktopSection = lazy(loadChunk(() => import('./ControlCenter').then((module) => ({ default: module.DesktopSection }))));
 
 /** AGPL §13: chi usa il servizio in rete deve poter raggiungere il codice sorgente corrispondente. */
 export const SOURCE_URL = 'https://github.com/lapob/nexus-ai';
@@ -28,14 +30,31 @@ export const LEGAL_LINKS: ReadonlyArray<{ href: string; label: string; icon: Ico
   { href: 'https://nexusnxs.com/terms', label: 'Termini d’uso', icon: 'file' }
 ];
 
-type Section = 'general' | 'appearance' | 'voice' | 'data' | 'about';
-const SECTIONS: ReadonlyArray<{ id: Section; label: string; icon: IconName }> = [
+export type SettingsSection = 'general' | 'profile' | 'appearance' | 'voice' | 'models' | 'memory' | 'workspace' | 'phone' | 'system' | 'data' | 'about';
+type Section = SettingsSection;
+/** Ordine pensato per frequenza d'uso; le voci `desktop` (ex Centro di controllo) compaiono solo nell'app desktop. */
+const ALL_SECTIONS: ReadonlyArray<{ id: Section; label: string; icon: IconName; desktop?: boolean }> = [
   { id: 'general', label: 'Generale', icon: 'sliders' },
+  { id: 'profile', label: 'Profilo', icon: 'user', desktop: true },
   { id: 'appearance', label: 'Aspetto', icon: 'palette' },
   { id: 'voice', label: 'Voce', icon: 'mic' },
+  { id: 'models', label: 'Modelli', icon: 'sparkles', desktop: true },
+  { id: 'memory', label: 'Memoria', icon: 'memory', desktop: true },
+  { id: 'workspace', label: 'Cartella di lavoro', icon: 'folder', desktop: true },
+  { id: 'phone', label: 'Telefono', icon: 'phone', desktop: true },
+  { id: 'system', label: 'Sistema', icon: 'classic', desktop: true },
   { id: 'data', label: 'Dati e privacy', icon: 'shield' },
   { id: 'about', label: 'Informazioni', icon: 'info' }
 ];
+const SECTIONS = ALL_SECTIONS.filter((item) => !item.desktop || Boolean(desktopBridge));
+const HINTS: Partial<Record<Section, string>> = {
+  profile: 'Come ti chiami e cosa deve sapere di te l’assistente.',
+  models: 'Modello di conversazione, modalità agente e motore locale.',
+  memory: 'Cosa ricorda NexusNXS di te. Puoi correggere o dimenticare ogni ricordo.',
+  workspace: 'La cartella su cui Codice e l’agente lavorano sul computer.',
+  phone: 'Collega NexusNXS Control e gestisci i dispositivi autorizzati.',
+  system: 'Avvio, aggiornamenti, stato del motore e azioni eseguite sul computer.'
+};
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<[T, string]>; onChange: (value: T) => void }) {
   return (
@@ -69,7 +88,7 @@ function MicrophonePicker() {
   if (!devices) return <div className="field select-trigger" aria-hidden="true" />;
   if (devices.length < 2) return <span className="settings-value">Predefinito di sistema</span>;
   return (
-    <Suspense fallback={<div className="field select-trigger" aria-hidden="true" />}><Select id="microphone" className="field" value={selected} aria-label="Microfono"
+    <Suspense fallback={<div className="field select-trigger" aria-hidden="true" />}><Select id="microphone" className="field" value={selected} ariaLabel="Microfono"
       onChange={(value) => { void loadVoice().then((voice) => voice.setPreferredMicrophone(value)); setSelected(value); }}
       options={[{ value: '', label: 'Predefinito di sistema' }, ...devices.map((device) => ({ value: device.id, label: device.label }))]} /></Suspense>
   );
@@ -91,8 +110,14 @@ function exportConversations() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
-export function Settings({ preferences, onClose, onCleared }: { preferences: Preferences; onClose: () => void; onCleared: () => void }) {
-  const [section, setSection] = useState<Section>('general');
+export function Settings({ preferences, onClose, onCleared, notify, initialSection }: { preferences: Preferences; onClose: () => void; onCleared: () => void; notify: (text: string) => void; initialSection?: Section }) {
+  const [section, setSection] = useState<Section>(() => SECTIONS.some((item) => item.id === initialSection) ? initialSection as Section : 'general');
+  const desktop = (id: Parameters<typeof DesktopSection>[0]['section']) => (
+    <>
+      {HINTS[section] && <p className="settings-lead">{HINTS[section]}</p>}
+      <Suspense fallback={<p className="muted settings-loading">Carico…</p>}><DesktopSection section={id} notify={notify} /></Suspense>
+    </>
+  );
   const look = useAppearance();
   const set = (patch: Partial<Preferences>) => setState((state) => ({ ...state, preferences: { ...state.preferences, ...patch } }));
   const count = getState().conversations.length;
@@ -127,14 +152,24 @@ export function Settings({ preferences, onClose, onCleared }: { preferences: Pre
         <Row title="Densità" hint="Compatta mostra più conversazioni nella barra.">
           <Segmented label="Densità" value={look.density} onChange={(value) => setAppearance({ density: value })} options={[['comfortable', 'Comoda'], ['compact', 'Compatta']]} />
         </Row>
+        <Row title="Nexo" hint="Il compagno animato. Trascinalo ovunque; doppio clic lo riporta al suo posto.">
+          <Segmented label="Nexo" value={look.companion} onChange={(value) => setAppearance({ companion: value })} options={[['on', 'Visibile'], ['off', 'Nascosto']]} />
+        </Row>
       </>
     ),
     voice: (
       <>
         <Row title="Microfono" hint="Per dettatura e voce live. La scelta resta su questo dispositivo."><MicrophonePicker /></Row>
+        {desktopBridge && <Suspense fallback={null}><DesktopSection section="voice" notify={notify} /></Suspense>}
         <p className="settings-note">L’audio serve solo a trascrivere la richiesta e non viene conservato.</p>
       </>
     ),
+    profile: desktopBridge ? desktop('profile') : null,
+    models: desktopBridge ? desktop('models') : null,
+    memory: desktopBridge ? desktop('memory') : null,
+    workspace: desktopBridge ? desktop('workspace') : null,
+    phone: desktopBridge ? desktop('phone') : null,
+    system: desktopBridge ? desktop('system') : null,
     data: (
       <>
         <div className="settings-callout"><Icon name="shield" size={18} /><p>{where}</p></div>
@@ -148,6 +183,12 @@ export function Settings({ preferences, onClose, onCleared }: { preferences: Pre
             clearAll(); await platform.forgetRemote(); onClose(); onCleared();
           }}><Icon name="trash" size={16} />Cancella</button>
         </Row>
+        {desktopBridge && (
+          <>
+            <h3 className="settings-subhead">Backup cifrato</h3>
+            <Suspense fallback={null}><DesktopSection section="backup" notify={notify} /></Suspense>
+          </>
+        )}
       </>
     ),
     about: (

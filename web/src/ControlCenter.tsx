@@ -1,9 +1,8 @@
 /**
  * @module web/ControlCenter
- * @description Centro di controllo del desktop nella UI unica: modelli e motore, profilo, telefono (associazione QR), memoria, workspace, sistema e dati. Usa soltanto il ponte IPC del preload.
+ * @description Sezioni del desktop dentro Impostazioni: modelli e motore, profilo, voce, telefono (associazione QR),
+ * memoria, cartella di lavoro, sistema e backup cifrato. Usa soltanto il ponte IPC del preload.
  */
-import { m } from 'framer-motion';
-import { SHEET, VEIL } from './motion';
 import QRCode from 'qrcode';
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from './Icon';
@@ -16,11 +15,7 @@ import { desktopBridge } from './platform';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
-type Tab = 'models' | 'profile' | 'phone' | 'memory' | 'workspace' | 'system' | 'data';
-const TABS: Array<[Tab, string]> = [
-  ['models', 'Modelli'], ['profile', 'Profilo'], ['phone', 'Telefono'], ['memory', 'Memoria'],
-  ['workspace', 'Workspace'], ['system', 'Sistema'], ['data', 'Dati']
-];
+export type DesktopSectionId = 'models' | 'profile' | 'phone' | 'memory' | 'workspace' | 'system' | 'voice' | 'backup';
 
 const bridge = () => desktopBridge as Record<string, (...args: Any[]) => Promise<Any>>;
 const formatBytes = (bytes: number) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
@@ -31,8 +26,11 @@ const message = (error: unknown, fallback: string) => String((error as Error)?.m
 
 // #region 02 — Contenitore
 
-export function ControlCenter({ onClose, notify, initialTab }: { onClose: () => void; notify: (text: string) => void; initialTab?: Tab }) {
-  const [tab, setTab] = useState<Tab>(initialTab ?? 'models');
+/**
+ * Una sezione desktop dentro Impostazioni (non più un foglio a parte): stesso ponte IPC, contenuto
+ * che scorre con il pannello delle impostazioni. Caricata solo sul desktop, alla prima apertura.
+ */
+export function DesktopSection({ section, notify }: { section: DesktopSectionId; notify: (text: string) => void }) {
   const [settings, setSettings] = useState<Any>(null);
   const reload = useCallback(async () => { setSettings((await bridge().bootstrap())?.settings ?? null); }, []);
   useEffect(() => { void reload().catch(() => notify('Impostazioni non leggibili.')); }, [notify, reload]);
@@ -40,29 +38,18 @@ export function ControlCenter({ onClose, notify, initialTab }: { onClose: () => 
     try { setSettings(await bridge().saveSettings(patch)); notify('Salvato.'); }
     catch (error) { notify(message(error, 'Salvataggio non riuscito.')); }
   }, [notify]);
-
   return (
-    <m.div className="overlay" role="presentation" onMouseDown={onClose} {...VEIL}>
-      <m.section className="sheet control glass" role="dialog" aria-modal="true" aria-labelledby="control-title" onMouseDown={(event) => event.stopPropagation()}
-        {...SHEET}>
-        <header><h2 id="control-title">Centro di controllo</h2><button type="button" className="icon-button" aria-label="Chiudi" onClick={onClose}><Icon name="close" /></button></header>
-        <div className="tabs" role="tablist" aria-label="Sezioni">
-          {TABS.map(([id, label]) => (
-            <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`panel-${id}`} data-active={tab === id} onClick={() => setTab(id)}>{label}</button>
-          ))}
-        </div>
-        <div className="panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-          {!settings ? <p className="muted">Carico…</p>
-            : tab === 'models' ? <Models settings={settings} save={save} notify={notify} />
-              : tab === 'profile' ? <Profile settings={settings} save={save} />
-                : tab === 'phone' ? <Phone notify={notify} />
-                  : tab === 'memory' ? <Memory settings={settings} save={save} notify={notify} />
-                    : tab === 'workspace' ? <Workspace notify={notify} />
-                      : tab === 'system' ? <System notify={notify} />
-                        : <Data notify={notify} onImported={reload} />}
-        </div>
-      </m.section>
-    </m.div>
+    <div className="panel desktop-panel" data-section={section}>
+      {!settings ? <p className="muted">Carico…</p>
+        : section === 'models' ? <Models settings={settings} save={save} notify={notify} />
+          : section === 'profile' ? <Profile settings={settings} save={save} />
+            : section === 'phone' ? <Phone notify={notify} />
+              : section === 'memory' ? <Memory settings={settings} save={save} notify={notify} />
+                : section === 'workspace' ? <Workspace notify={notify} />
+                  : section === 'system' ? <System notify={notify} />
+                    : section === 'voice' ? <VoiceDesktop notify={notify} />
+                      : <Data notify={notify} onImported={reload} />}
+    </div>
   );
 }
 
@@ -149,9 +136,6 @@ function Profile({ settings, save }: { settings: Any; save: (patch: Any) => Prom
       {field('assistantName', 'Nome dell’assistente', 'NexusNXS')}
       {field('occupation', 'Di cosa ti occupi')}
       {field('interests', 'Interessi')}
-      <label htmlFor="p-style">Stile delle risposte</label>
-      <Select id="p-style" className="field" value={draft.responseStyle ?? 'natural'} onChange={(value) => setDraft({ ...draft, responseStyle: value })}
-        options={[{ value: 'concise', label: 'Concise', hint: 'Dritte al punto' }, { value: 'natural', label: 'Naturali', hint: 'Equilibrate, come una conversazione' }, { value: 'detailed', label: 'Dettagliate', hint: 'Approfondite, con esempi' }]} />
       <label htmlFor="p-custom">Istruzioni personali</label>
       <textarea id="p-custom" className="field" rows={4} maxLength={2000} value={draft.customInstructions ?? ''} onChange={(event) => setDraft({ ...draft, customInstructions: event.target.value })} />
       <button type="button" className="primary" onClick={() => void save({ personalization: draft })}>Salva profilo</button>
@@ -325,7 +309,6 @@ function System({ notify }: { notify: (text: string) => void }) {
   const [diagnostics, setDiagnostics] = useState<Any>(null);
   const [cache, setCache] = useState<Any>(null);
   const [history, setHistory] = useState<Any[]>([]);
-  const [wakeWord, setWakeWord] = useState(wakeWordEnabled);
   useEffect(() => {
     void bridge().startupStatus().then(setStartup).catch(() => null);
     void bridge().updateStatus().then(setUpdate).catch(() => null);
@@ -338,8 +321,6 @@ function System({ notify }: { notify: (text: string) => void }) {
   const updateLabel: Record<string, string> = { disabled: 'Aggiornamenti disattivati', checking: 'Controllo…', current: 'Aggiornato', available: `Disponibile la ${update?.version || 'nuova versione'}`, downloading: 'Scarico l’aggiornamento…', ready: 'Aggiornamento pronto', installing: 'Riavvio in corso…', paused: 'Distribuzione in pausa', deferred: 'In arrivo a breve', error: update?.phase === 'download' ? 'Download interrotto' : 'Controllo non riuscito' };
   return (
     <>
-      <Switch label="Parola di attivazione «Nexus»" hint="Dì «Nexus» e l’entità ti ascolta in voce live. Il riconoscimento è locale; si sospende mentre parli o ascolta."
-        checked={wakeWord} onChange={(value) => { setWakeWordEnabled(value); setWakeWord(value); }} />
       {startup?.available && <Switch label="Avvio con Windows" hint="Il motore resta attivo in background; l’interfaccia si apre quando serve."
         checked={startup.enabled === true} onChange={async (value) => setStartup(await bridge().configureStartup(value))} />}
       <div className="card">
@@ -351,21 +332,32 @@ function System({ notify }: { notify: (text: string) => void }) {
           {update?.status === 'ready' && <button type="button" className="primary" onClick={() => void bridge().installUpdate()}>Installa e riavvia l’app</button>}
         </Row>
       </div>
-      <VoicePack notify={notify} />
       <div className="card">
         <strong>Stato</strong>
         <small>AI {diagnostics?.ai?.ok ? 'pronta' : diagnostics?.ai?.status || '—'} · Voce {diagnostics?.voice?.available ? 'disponibile' : 'non disponibile'} · Motore {diagnostics?.runtime?.available ? 'attivo' : '—'}</small>
         <Row>
           <button type="button" className="secondary" onClick={async () => { const result = await bridge().reindex(); notify(`Indicizzate ${result.notes} note.`); }}>Reindicizza le note</button>
           <button type="button" className="secondary" disabled={!cache?.entries} onClick={async () => { const result = await bridge().clearResponseCache(); setCache({ entries: 0, hits: 0 }); notify(`Cache svuotata (${result.removed}).`); }}>Svuota cache ({cache?.entries ?? 0})</button>
-          <button type="button" className="secondary" onClick={() => void bridge().openVoiceSettings()}>Impostazioni voce di Windows</button>
         </Row>
       </div>
-      <label>Ultime azioni sul PC</label>
+      <label>Ultime azioni sul computer</label>
       {history.length ? <ul className="list">{history.map((entry, index) => (
         <li key={`${entry.timestamp}-${index}`}><span><strong>{entry.tool} · {entry.event}</strong><small>{entry.preview || formatDate(Date.parse(entry.timestamp))}</small></span></li>
       ))}</ul> : <p className="muted">Nessuna azione registrata.</p>}
       <button type="button" className="secondary" onClick={async () => { const result = await bridge().undoLastAction(); notify(result?.message || 'Fatto.'); }}>Annulla l’ultima modifica a un file</button>
+    </>
+  );
+}
+
+/** Voce sul desktop: parola di attivazione locale, pacchetto Qwen3 su GPU e impostazioni vocali di Windows. */
+function VoiceDesktop({ notify }: { notify: (text: string) => void }) {
+  const [wakeWord, setWakeWord] = useState(wakeWordEnabled);
+  return (
+    <>
+      <Switch label="Parola di attivazione «Nexus»" hint="Dì «Nexus» e l’entità ti ascolta in voce live. Il riconoscimento è locale; si sospende mentre parli o ascolta."
+        checked={wakeWord} onChange={(value) => { setWakeWordEnabled(value); setWakeWord(value); }} />
+      <VoicePack notify={notify} />
+      <Row><button type="button" className="secondary" onClick={() => void bridge().openVoiceSettings()}>Impostazioni voce di Windows</button></Row>
     </>
   );
 }

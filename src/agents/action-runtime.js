@@ -22,6 +22,11 @@ const SENSITIVE_FILE_NAME = /^(?:\.env(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)|cre
 // interpreti sono disponibili esclusivamente tramite run_script, che verifica
 // realpath, estensione e appartenenza alla vault prima dell'esecuzione.
 const COMMANDS = new Set(['npm']);
+// Unica eccezione voluta: run_shell, il comando di sistema scritto per intero e mostrato così com'è nel consenso.
+// Rischio critico (consenso a ogni esecuzione anche in accesso completo), solo dalla sessione locale, nella
+// cartella di lavoro, con ambiente ripulito, senza profilo utente e con tempo massimo.
+const SHELL_COMMAND_LIMIT = 4000;
+const SHELL_TIMEOUT_MS = 120_000;
 const ARTIFACT_CONTENT_LIMIT = 48 * 1024;
 const MAX_PENDING_TICKETS = 256;
 const MAX_CONTENT_TREE_ENTRIES = 10_000;
@@ -95,6 +100,7 @@ const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({ name: 'open_user_path', label: 'Apri file personale', risk: 'medium', description: 'Apre un file o una cartella esistente nella home dell’utente.' }),
   Object.freeze({ name: 'run_script', label: 'Esegui script', risk: 'high', description: 'Esegue uno script supportato contenuto nella vault NexusNXS.' }),
   Object.freeze({ name: 'run_command', label: 'Esegui comando', risk: 'high', description: 'Esegue un programma consentito con argomenti separati, senza shell implicita.' }),
+  Object.freeze({ name: 'run_shell', label: 'Esegui comando di sistema', risk: 'critical', description: 'Esegue un comando di sistema (PowerShell su Windows) nella cartella di lavoro, mostrato per intero: consenso a ogni esecuzione, mai da remoto.' }),
   Object.freeze({ name: 'list_directory', label: 'Esamina cartella', risk: 'low', description: 'Elenca file e cartelle nello spazio di lavoro attivo.' }),
   Object.freeze({ name: 'read_file', label: 'Leggi file', risk: 'low', description: 'Legge un file di testo nello spazio di lavoro attivo.' }),
   Object.freeze({ name: 'write_file', label: 'Crea o modifica file', risk: 'high', description: 'Crea o sovrascrive un file di testo nello spazio di lavoro attivo.' }),
@@ -112,6 +118,7 @@ const TOOL_EFFECTS = Object.freeze({
   open_user_path: Object.freeze({ effect: 'read', rollback: 'not-required' }),
   run_script: Object.freeze({ effect: 'execute', rollback: 'not-guaranteed' }),
   run_command: Object.freeze({ effect: 'execute', rollback: 'not-guaranteed' }),
+  run_shell: Object.freeze({ effect: 'execute', rollback: 'not-guaranteed' }),
   list_directory: Object.freeze({ effect: 'read', rollback: 'not-required' }),
   read_file: Object.freeze({ effect: 'read', rollback: 'not-required' }),
   write_file: Object.freeze({ effect: 'write', rollback: 'automatic' }),
@@ -185,10 +192,10 @@ function compactArtifact(ticket, result, root, before = '') {
       truncated: content.length > ARTIFACT_CONTENT_LIMIT || before.length > ARTIFACT_CONTENT_LIMIT
     };
   }
-  if (ticket.tool === 'run_command' || ticket.tool === 'run_script') {
+  if (ticket.tool === 'run_command' || ticket.tool === 'run_script' || ticket.tool === 'run_shell') {
     const command = ticket.tool === 'run_script'
       ? [relativePath, ...(ticket.args.args || [])].join(' ')
-      : [ticket.args.command, ...(ticket.args.args || [])].join(' ');
+      : ticket.tool === 'run_shell' ? ticket.args.command : [ticket.args.command, ...(ticket.args.args || [])].join(' ');
     const output = [result.stdout, result.stderr].filter(Boolean).join('\n').slice(0, ARTIFACT_CONTENT_LIMIT);
     const diagnostics = outputDiagnostics([result.stdout, result.stderr].filter(Boolean).join('\n'), root);
     return {
@@ -679,6 +686,12 @@ class ActionRuntime {
       const command = normalizeCommand(args.command);
       return { command, args: validateCommandArguments(command, args.args), cwd };
     }
+    if (tool === 'run_shell') {
+      const command = asText(args.command, 'Il comando', SHELL_COMMAND_LIMIT);
+      if (/[\r\n]/.test(command)) throw new Error('Il comando di sistema deve stare su una sola riga.');
+      const cwd = args.cwd ? resolveInsideRoot(this.vaultPath, args.cwd, { allowRoot: true }) : this.vaultPath;
+      return { command, cwd };
+    }
     if (tool === 'list_directory') {
       return { path: resolveInsideRoot(this.vaultPath, args.path || '.', { allowRoot: true, protectContent: true }) };
     }
@@ -732,6 +745,7 @@ class ActionRuntime {
     if (tool === 'open_path') return `Apri percorso nella vault: ${relative(args.path)}`;
     if (tool === 'open_user_path') return `Apri percorso personale: ${path.relative(this.userPath, args.path) || '.'}`;
     if (tool === 'run_script') return `Esegui script: ${relative(args.path)}\nArgomenti: ${args.args.join(' ') || '(nessuno)'}\nCartella: ${relative(args.cwd)}`;
+    if (tool === 'run_shell') return `Comando di sistema (${this.platform === 'win32' ? 'PowerShell' : 'sh'}), eseguito esattamente così:\n${args.command}\nCartella: ${relative(args.cwd)}\nGira con i tuoi permessi utente e può modificare il sistema: autorizza solo se lo riconosci.`;
     if (tool === 'list_directory') return `Esamina cartella: ${relative(args.path)}`;
     if (tool === 'read_file') return `Leggi file: ${relative(args.path)}`;
     if (tool === 'write_file') {
@@ -1215,6 +1229,13 @@ class ActionRuntime {
       const interpreter = interpreterFor(ticket.args.path);
       const result = await runProcess(interpreter.command, [...interpreter.prefix, ticket.args.path, ...ticket.args.args], { cwd: ticket.args.cwd, onOutput, processRegistry: this.activeProcesses, platform: this.platform, signal });
       return { ...result, message: `Script terminato con codice ${result.code}.`, verification: result.code === 0 ? 'exit-code-zero' : 'exit-code-failure' };
+    }
+    if (ticket.tool === 'run_shell') {
+      const [command, prefix] = this.platform === 'win32'
+        ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command']]
+        : ['/bin/sh', ['-c']];
+      const result = await runProcess(command, [...prefix, ticket.args.command], { cwd: ticket.args.cwd, timeoutMs: SHELL_TIMEOUT_MS, onOutput, processRegistry: this.activeProcesses, platform: this.platform, signal });
+      return { ...result, message: `Comando terminato con codice ${result.code}.`, verification: result.code === 0 ? 'exit-code-zero' : 'exit-code-failure' };
     }
     if (ticket.tool === 'list_directory') {
       const entries = fs.readdirSync(ticket.args.path, { withFileTypes: true })
