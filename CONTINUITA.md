@@ -1,4 +1,4 @@
-## Agent with diff review (13 December 2026, IN PROGRESS)
+## Agent with diff review (13 December 2026)
 
 - Owner request: "Agente con revisione diff". When the agent wants to touch files or run commands, the owner reviews the change line by line in the chat and authorizes it once, as in the best coding agents.
 - Changes in `.AI`:
@@ -8,6 +8,8 @@
   - IPC: new channel `nexus:agent-approval` (`decideAgentApproval` in the preload, trusted sender). The agent's turn emits `approval` and `approval-settled` on the chat stream. This replaces the text-only dialog (`createNativeActionApproval` stays exported).
   - Web: `DiffReview.tsx` (lazy chunk) is a review card in the message: files that collapse and expand, numbered diff, command, countdown, Rifiuta / Autorizza una volta, outcome. Once decided, only the summary is saved (no hunks). Platform sanitization and `decideApproval` are desktop-only (`__DESKTOP_UI__`): the web entry stays under 360 kB.
   - Tests: text-diff (7), approval-broker (4), `review` in action-runtime, preload contract. UI scenarios `diff-review` and `diff-review-mobile`.
+- Checks: `npm test` 1464 pass, 0 fail; UI 42/42 and matrix 15/15; `npm run check`; smoke. Commit `a42ea83`, site `3bca704` in production as e9b82758-2d8f-4758-b942-159610b3199c. Coordinated restart OK (flag removed); ai.nexusnxs.com serves `index-DwpgnA7X.js`; visual regression passes.
+- Not yet in the installed desktop app: it needs the next desktop release. Not tested end to end with a real local model (the agent was not run against Ollama): covered by unit tests, the preload contract and the UI scenario.
 
 ## UI cycle — Settings, composer context, Nexo, system command (13 December 2026)
 
