@@ -39,7 +39,7 @@ export function SearchDialog({ onPick, onClose, initialFilter = 'all' }: { onPic
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; const frame = requestAnimationFrame(() => field.current?.focus({ preventScroll: true })); return () => { cancelAnimationFrame(frame); if (previous?.isConnected) previous.focus({ preventScroll: true }); }; }, []);
   const needle = query.trim();
   const kindOf = (id: string): Workspace => (workspaceOf[id] === 'code' ? 'code' : 'chat');
-  const pool = useMemo(() => conversations.filter((item) => filter === 'all' || kindOf(item.id) === filter), [conversations, filter, workspaceOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pool = useMemo(() => conversations.filter((item) => item.messages.length > 0 && (filter === 'all' || kindOf(item.id) === filter)), [conversations, filter, workspaceOf]); // eslint-disable-line react-hooks/exhaustive-deps
   const docs = useMemo<SearchDoc[]>(() => pool.map((item) => ({ id: item.id, title: item.title, text: item.messages.map((message) => message.content).join('\n').slice(0, 40_000), updatedAt: item.updatedAt })), [pool]);
   const lexical = useMemo(() => (needle ? lexicalSearch(needle, docs) : []), [needle, docs]);
   const [hits, setHits] = useState<SearchHit[]>([]);

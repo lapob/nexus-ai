@@ -178,6 +178,9 @@ const scenarios = [
     for (let i = 0; i < 4; i += 1) { await page.click('.new-chat'); await page.waitForTimeout(450); }
     const before = (thread.conversations || []).length;
     if (await count() !== before + 1) throw new Error(`"+" ripetuto: ${await count()} chat invece di ${before + 1}`);
+    // La chat nuova e vuota non entra nell'elenco a sinistra finché non si scrive.
+    const rows = await page.locator('.conversation-group .conversation').count();
+    if (rows !== before) throw new Error(`chat vuota visibile in elenco: ${rows} righe invece di ${before}`);
   }, expect: ['.welcome h2'] },
   { name: 'swipe-sidebar', viewport: mobile, mobile: true, state: thread, run: async (page) => {
     const cdp = await page.context().newCDPSession(page);
@@ -193,6 +196,52 @@ const scenarios = [
     await swipe(300, 60);
     if (await page.locator('.app[data-sidebar="closed"]').count() !== 1) throw new Error('lo swipe a sinistra non chiude la cronologia');
   }, expect: ['.thread'] },
+  { name: 'dock-fast-moves', viewport: desktop, state: thread, run: async (page) => {
+    // Movimenti rapidi sul separatore del pannello: vince sempre l'ultima intenzione, nessuna scritta resta a metà.
+    const divider = page.locator('.sidebar-dock .dock-divider');
+    const box = await divider.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const settle = async () => { await page.waitForTimeout(1100); return page.evaluate(() => {
+      const dock = document.querySelector('.sidebar-dock');
+      const label = dock.querySelector('.dock-label');
+      const running = dock.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity).length;
+      return { compact: dock.dataset.compact, labelOpacity: Number(getComputedStyle(label).opacity), running };
+    }); };
+    // Giù e subito su, in un unico gesto veloce: il pannello resta espanso con le scritte visibili.
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x, y + 40, { steps: 2 }); await page.mouse.move(x, y - 30, { steps: 2 }); await page.mouse.up();
+    let state = await settle();
+    if (state.compact !== 'false' || state.labelOpacity < 0.99 || state.running) throw new Error(`giù-su veloce: ${JSON.stringify(state)}`);
+    // Clic ripetuti a raffica (numero dispari): alla fine ridotto, poi un altro clic lo riapre pulito.
+    for (let i = 0; i < 5; i += 1) { await divider.click(); await page.waitForTimeout(60); }
+    state = await settle();
+    if (state.compact !== 'true' || state.running) throw new Error(`clic a raffica: ${JSON.stringify(state)}`);
+    await divider.click();
+    state = await settle();
+    if (state.compact !== 'false' || state.labelOpacity < 0.99 || state.running) throw new Error(`riapertura dopo raffica: ${JSON.stringify(state)}`);
+  }, expect: ['.sidebar-dock[data-compact="false"]'] },
+  { name: 'settings-from-sidebar-mobile', viewport: mobile, mobile: true, state: thread, run: async (page) => {
+    // Con la cronologia aperta la pagina non deve allargarsi (Android la rimpicciolirebbe).
+    await page.click('button[aria-label="Apri barra laterale"]'); await page.waitForTimeout(600);
+    const widths = await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]);
+    if (widths[1] > widths[0]) throw new Error(`pagina più larga dello schermo con la cronologia aperta: ${widths[1]} su ${widths[0]}`);
+    await page.locator('.sidebar .profile-button:visible').first().click({ force: true }); await page.waitForTimeout(300);
+    await page.getByRole('menuitem', { name: /Impostazioni/ }).click(); await page.waitForTimeout(800);
+    if (await page.locator('.app[data-sidebar="open"]').count()) throw new Error('cronologia e impostazioni aperte insieme');
+    const box = await page.$eval('.settings-sheet', (element) => { const r = element.getBoundingClientRect(); return { left: r.left, right: r.right, vw: innerWidth }; });
+    if (box.left < 0 || box.right > box.vw) throw new Error(`impostazioni fuori schermo: ${Math.round(box.left)}..${Math.round(box.right)} su ${box.vw}`);
+    // Scorrere le schede (o il contenuto) da sinistra a destra non apre la cronologia né fa navigare il browser.
+    const cdp = await page.context().newCDPSession(page);
+    const nav = await page.locator('.settings-nav').boundingBox();
+    for (const y of [nav.y + nav.height / 2, nav.y + nav.height + 90]) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 50, y }] });
+      for (let step = 1; step <= 6; step += 1) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 50 + (240 * step) / 6, y: y + 2 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(500);
+    }
+    if (!page.url().startsWith(base)) throw new Error(`lo scorrimento ha fatto navigare il browser (${page.url()})`);
+    if (await page.locator('.app[data-sidebar="open"]').count()) throw new Error('scorrere nelle impostazioni apre la cronologia');
+  }, expect: ['.settings-sheet .settings-nav'] },
   { name: 'sidebar-rail', viewport: desktop, state: thread, run: async (page) => {
     await page.click('[aria-label="Nascondi barra laterale (Ctrl+B)"]'); await page.waitForTimeout(500);
     const width = await page.$eval('.sidebar', (element) => Math.round(element.getBoundingClientRect().width));
@@ -346,7 +395,16 @@ const scenarios = [
     const wide = await page.$eval('.review-card', (card) => card.scrollWidth <= card.clientWidth + 1);
     if (!wide) throw new Error('la scheda di revisione deborda in orizzontale');
   }, expect: ['.review-allow', '.review-deny', '.review-command code'] },
-  { name: 'diff-review-mobile', viewport: mobile, mobile: true, state: reviews, expect: ['.review-card .review-allow'] },  { name: 'row-menu', viewport: desktop, state: thread,
+  { name: 'diff-review-mobile', viewport: mobile, mobile: true, state: reviews,
+  run: async (page) => {
+    // Telefono: righe lunghe scorrono dentro il riquadro, scheda e pulsanti restano nello schermo.
+    await page.waitForSelector('.review-card[data-status="pending"] .review-allow');
+    const fits = await page.$eval('.review-card[data-status="pending"]', (card) => {
+      const box = card.getBoundingClientRect(); const allow = card.querySelector('.review-allow').getBoundingClientRect();
+      return card.scrollWidth <= card.clientWidth + 1 && box.right <= innerWidth && allow.right <= box.right + 0.5 && allow.height <= 40;
+    });
+    if (!fits) throw new Error('scheda di revisione fuori misura sul telefono');
+  }, expect: ['.review-card .review-allow'] },  { name: 'row-menu', viewport: desktop, state: thread,
   run: async (page) => {
     // Un solo «…» per conversazione: menu sopra tutto con Fissa, Rinomina, Elimina; Esc chiude e ridà il fuoco.
     const row = page.locator('.conversation-list .conversation').first();

@@ -155,6 +155,28 @@ function CompanionBody({ mood }: { mood: CompanionMood }) {
     return () => window.clearTimeout(timer);
   }, [mood]);
 
+  // Sopra qualcosa che chiede una decisione ([data-nexo-avoid], es. la revisione di un'azione) Nexo si fa da parte:
+  // quasi trasparente e attraversabile dai clic, senza saltare mentre la conversazione scorre.
+  const [yielding, setYielding] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const me = root.current?.getBoundingClientRect();
+      if (!me || drag.current) return;
+      const hit = [...document.querySelectorAll<HTMLElement>('[data-nexo-avoid]')].some((node) => {
+        const box = node.getBoundingClientRect();
+        return box.right > me.left && box.left < me.right && box.bottom > me.top && box.top < me.bottom;
+      });
+      setYielding((current) => (current === hit ? current : hit));
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(check); };
+    document.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('resize', schedule);
+    const timer = window.setInterval(schedule, 700);
+    return () => { cancelAnimationFrame(frame); document.removeEventListener('scroll', schedule, { capture: true }); window.removeEventListener('resize', schedule); window.clearInterval(timer); };
+  }, []);
+
   // Resta nella finestra e fuori dalla casella anche quando questa si sposta (home → fondo) o la finestra si stringe.
   // Controllo leggero: due rettangoli ogni 700 ms, mai durante il trascinamento.
   useEffect(() => {
@@ -222,7 +244,7 @@ function CompanionBody({ mood }: { mood: CompanionMood }) {
 
   const shownMood = asleep && mood === 'idle' ? 'sleep' : loved && mood === 'idle' ? 'love' : mood;
   return (
-    <div ref={root} className="companion" data-mood={shownMood} data-dragging={dragging} data-settling={settling || undefined}
+    <div ref={root} className="companion" data-mood={shownMood} data-dragging={dragging} data-settling={settling || undefined} data-yield={(yielding && !dragging) || undefined}
       data-side={position.x + SIZE / 2 > window.innerWidth / 2 ? 'left' : 'right'} style={{ left: position.x, top: position.y }}
       role="img" aria-label={`${LABEL[mood]}${asleep && mood === 'idle' ? ', sta riposando' : ''}`}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}

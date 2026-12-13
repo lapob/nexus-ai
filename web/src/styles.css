@@ -33,7 +33,7 @@
 
 @layer base {
   /* Gli swipe orizzontali sono gesti dell'app: niente "indietro" accidentale del browser. */
-  html, body { overscroll-behavior-x: none; }
+  html, body { overscroll-behavior-x: none; overflow-x: clip; }
   /* Sul telefono niente riquadro grigio/blu del browser al tocco: il feedback è la pressione morbida di press.ts,
      contenuta nel controllo stesso. */
   html { -webkit-tap-highlight-color: transparent; }
@@ -431,7 +431,8 @@
   @media (prefers-reduced-motion: reduce) { .plan-card, .plan-steps li, .plan-steps li .plan-mark { animation: none !important; } .plan-progress > i { transition: none; } }
   /* Revisione delle azioni dell'agente: scheda come una revisione del codice, diff leggibile, decisione in fondo. */
   .review-stack { display: grid; gap: 10px; margin: 4px 0 10px; }
-  .review-card { display: grid; border-radius: 16px; overflow: hidden; font-size: .86rem;
+  /* minmax(0, 1fr): le righe lunghe del diff scorrono dentro il riquadro, mai allargano la scheda (telefono). */
+  .review-card { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; border-radius: 16px; overflow: hidden; font-size: .86rem;
     background: color-mix(in oklch, var(--surface) 60%, transparent); border: 1px solid color-mix(in oklch, var(--ice) 9%, transparent);
     animation: memory-in var(--dur-swap) var(--ease-emphasized) both; }
   .review-card[data-status='pending'] { border-color: color-mix(in oklch, var(--cyan) 30%, transparent); box-shadow: 0 0 28px -14px color-mix(in oklch, var(--cyan) 70%, transparent); }
@@ -448,6 +449,7 @@
   .review-command { display: grid; gap: 6px; margin: 0 12px 10px; padding: 10px 12px; border-radius: 11px; background: color-mix(in oklch, var(--ink) 70%, transparent); border: 1px solid color-mix(in oklch, var(--ice) 7%, transparent); }
   .review-command code { font: .84rem/1.55 'Geist Mono Variable', ui-monospace, monospace; color: var(--ice); white-space: pre-wrap; word-break: break-all; }
   .review-command small, .review-note { color: var(--mist); font-size: .76rem; }
+  .review-files, .review-file { min-width: 0; }
   .review-files { display: grid; border-top: 1px solid color-mix(in oklch, var(--ice) 7%, transparent); }
   .review-file + .review-file { border-top: 1px solid color-mix(in oklch, var(--ice) 6%, transparent); }
   .review-file-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 0 12px; color: var(--ice); text-align: left; transition: background-color var(--dur-quick) var(--ease-standard); }
@@ -460,6 +462,7 @@
   .review-path small { color: var(--mist); font-size: inherit; }
   .review-chip { flex: none; padding: 2px 8px; border-radius: 999px; font-size: .7rem; color: var(--mist); background: color-mix(in oklch, var(--ice) 7%, transparent); }
   .review-chip[data-kind='created'] { color: var(--success); background: color-mix(in oklch, var(--success) 12%, transparent); }
+  .review-code:focus-visible { outline: 2px solid color-mix(in oklch, var(--cyan) 60%, transparent); outline-offset: -2px; }
   .review-code { max-height: min(46vh, 420px); overflow: auto; padding-bottom: 6px; font: .78rem/1.6 'Geist Mono Variable', ui-monospace, monospace; background: color-mix(in oklch, var(--ink) 55%, transparent); overscroll-behavior: contain; }
   .review-code .review-note { margin: 0; padding: 8px 12px; font-family: 'Geist Variable', system-ui, sans-serif; }
   .review-hunk { position: sticky; left: 0; padding: 4px 12px; color: color-mix(in oklch, var(--cyan) 80%, var(--mist)); background: color-mix(in oklch, var(--cyan) 6%, transparent); font-size: .74rem; }
@@ -484,7 +487,13 @@
   .review-result { display: flex; align-items: center; gap: 8px; padding: 9px 12px; color: var(--mist); font-size: .8rem; border-top: 1px solid color-mix(in oklch, var(--ice) 6%, transparent); }
   .review-card[data-status='approved'] .review-result .icon { color: var(--success); }
   .review-card:is([data-status='denied'], [data-status='expired']) .review-result .icon { color: var(--danger); }
-  @media (max-width: 560px) { .review-line { grid-template-columns: 30px 30px 14px minmax(max-content, 1fr); } .review-timer { display: none; } .review-actions button { flex: 1; justify-content: center; } }
+  @media (max-width: 560px) {
+    .review-line { grid-template-columns: 30px 30px 14px minmax(max-content, 1fr); }
+    .review-timer { display: none; }
+    .review-actions button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 10px; }
+    .review-chip, .review-once { display: none; }
+  }
+  .review-actions button { white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { .review-card { animation: none; } .review-file-head > .icon:first-child { transition: none; } }
 
   /* Immagini generate: tela con aurora mentre nasce, poi la foto con azioni sobrie. */
@@ -1089,7 +1098,8 @@
   .profile[data-rail='true'] .profile-menu { left: calc(100% + 12px); right: auto; bottom: 0; width: 240px; max-width: calc(100vw - 96px); transform-origin: 0 100%; }
   .profile-menu button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 9px; font-size: .9rem; color: var(--mist); text-align: left; transition: background var(--dur-quick), color var(--dur-quick); }
   .profile-menu button:hover, .profile-menu button:focus-visible { background: color-mix(in oklch, var(--cyan) 9%, transparent); color: var(--ice); }
-  .profile-menu kbd { margin-left: auto; font: 500 .7rem 'Geist Mono Variable', ui-monospace, monospace; color: color-mix(in oklch, var(--mist) 80%, transparent); }
+  .profile-menu button { white-space: nowrap; }
+  .profile-menu kbd { flex: none; padding-left: 12px; margin-left: auto; font: 500 .7rem 'Geist Mono Variable', ui-monospace, monospace; color: color-mix(in oklch, var(--mist) 80%, transparent); }
 
   /* Spotlight: una luce morbida segue il puntatore sulle superfici interattive (--mx/--my da Tooltips.tsx). */
   .chip, .category, .new-chat, .project-row, .profile-button, .conversation { position: relative; isolation: isolate; }
@@ -1305,6 +1315,8 @@
   .sidebar-dock[data-compact='true'] .dock-item { width: 32px; min-height: 32px; padding: 0; justify-content: center; }
   .sidebar-dock[data-compact='true'] .dock-label { display: none; }
   .sidebar-dock[data-compact='true'] .dock-profile { order: 1; flex: 1; min-width: 0; }
+  /* Pannello a icone: il profilo è stretto, quindi il menu si appoggia all'intera riga (icone comprese) e non taglia le scorciatoie. */
+  .sidebar-dock[data-compact='true'] :is(.dock-profile, .dock-profile .profile) { position: static; }
   .sidebar-dock[data-compact='true'] :is(.profile-text small, .profile-more) { display: none; }
   .sidebar-dock[data-compact='true'] .profile-button { min-height: 40px; gap: 8px; padding: 4px 6px; }
 
@@ -1342,7 +1354,10 @@
      con la stessa curva del pannello; l'icona del pannello si accende mentre è aperto. */
   @media (max-width: 839px) {
     .stage { transition: translate var(--dur-enter) var(--ease-emphasized), scale var(--dur-enter) var(--ease-emphasized), filter var(--dur-enter) var(--ease-emphasized); transform-origin: 100% 50%; }
-    .app[data-sidebar='open'] .stage { translate: 28px 0; scale: .965; filter: brightness(.62) saturate(.8); }
+    /* La scena arretra senza mai uscire dallo schermo: sul telefono un contenuto più largo della finestra
+       allarga la pagina (sembra rimpicciolita) e sposta anche i fogli aperti sopra (impostazioni). */
+    .app { overflow: clip; }
+    .app[data-sidebar='open'] .stage { translate: 14px 0; scale: .955; filter: brightness(.62) saturate(.8); }
     .sidebar-toggle .icon { transition: scale var(--dur-quick) var(--ease-standard); }
     .sidebar-toggle:active .icon { scale: .86; }
   }
@@ -1429,7 +1444,7 @@
   :root { transition: --cyan 520ms var(--ease-emphasized); }
 
   /* Altezza fissa: cambiando sezione il foglio non salta né si ridimensiona; il contenuto scorre dentro. */
-  .settings-sheet { width: min(820px, 100%); height: min(86dvh, 680px); margin-block: auto; padding: 0; gap: 0; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+  .settings-sheet { width: min(820px, 100%); min-width: 0; max-width: 100%; height: min(86dvh, 680px); margin-block: auto; padding: 0; gap: 0; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
   .settings-sheet > header { padding: 18px 20px 14px 24px; border-bottom: 1px solid color-mix(in oklch, var(--ice) 7%, transparent); }
   .settings-sheet h2 { margin: 0; font-size: 1.12rem; font-weight: 560; letter-spacing: -.01em; }
   .settings-layout { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 0; }
@@ -1474,9 +1489,10 @@
   .settings-about span { font-size: .86rem; color: var(--mist); line-height: 1.5; }
   @media (max-width: 680px) {
     .settings-sheet { height: auto; max-height: calc(100dvh - 24px); margin-top: auto; }
-    .settings-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-    .settings-nav { display: flex; overflow-x: auto; scrollbar-width: none; border-right: 0; border-bottom: 1px solid color-mix(in oklch, var(--ice) 6%, transparent); padding: 8px 12px; }
-    .settings-nav button { flex: none; }
+    /* minmax(0, 1fr): le schede scorrono dentro la propria riga, non allargano il foglio oltre lo schermo. */
+    .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
+    .settings-nav { display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 12px; scrollbar-width: none; border-right: 0; border-bottom: 1px solid color-mix(in oklch, var(--ice) 6%, transparent); padding: 8px 12px; }
+    .settings-nav button { flex: none; scroll-snap-align: start; }
     .settings-panel { padding: 4px 18px 20px; }
     .settings-row { flex-direction: column; align-items: stretch; gap: 10px; }
     .settings-row-control { max-width: none; justify-content: flex-start; }
@@ -1522,8 +1538,12 @@
      o torna a casa si sposta con una molla morbida; durante il trascinamento segue il dito senza ritardo. */
   .companion { position: fixed; z-index: 45; width: 64px; height: 64px; cursor: grab; touch-action: none; user-select: none;
     animation: companion-arrive 700ms cubic-bezier(.16, 1, .3, 1) both; }
-  .companion[data-settling='true'] { transition: left 460ms cubic-bezier(.34, 1.3, .64, 1), top 460ms cubic-bezier(.34, 1.3, .64, 1); }
+  .companion[data-settling='true'] { transition: left 460ms cubic-bezier(.34, 1.3, .64, 1), top 460ms cubic-bezier(.34, 1.3, .64, 1), opacity 220ms, filter 220ms; }
   .companion[data-dragging='true'] { cursor: grabbing; }
+  /* Sopra una decisione da prendere (revisione di un'azione) si fa da parte: quasi invisibile, clic attraverso. */
+  .companion { transition: opacity 220ms var(--ease-standard), filter 220ms var(--ease-standard); }
+  .companion[data-yield='true'] { opacity: .12; filter: saturate(.3); pointer-events: none; }
+  .companion[data-settling='true'][data-yield='true'] { transition: left 460ms cubic-bezier(.34, 1.3, .64, 1), top 460ms cubic-bezier(.34, 1.3, .64, 1), opacity 220ms, filter 220ms; }
   .companion-body { position: relative; width: 100%; height: 100%; animation: companion-float 4.2s ease-in-out infinite; transition: scale 260ms cubic-bezier(.34, 1.56, .64, 1); }
   .companion:hover .companion-body { scale: 1.08; }
   .companion[data-dragging='true'] .companion-body { scale: 1.14; animation-play-state: paused; }

@@ -3,12 +3,12 @@
  * @description Shell della nuova web app NexusNXS AI: conversazioni locali, streaming con fasi, nucleo WebGPU, palette comandi e preferenze.
  */
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
-import { MESSAGE, SHEET, SPRING, loadMotionFeatures } from './motion';
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { Capabilities, ImageOperation, PlanStep } from './api';
+import { MESSAGE, SPRING, loadMotionFeatures } from './motion';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { Capabilities, ImageOperation } from './api';
 import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
 import { desktopBridge, platform } from './platform';
-import { pairDevice, pairedToken } from './paired';
+import { pairedToken } from './paired';
 import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
 import { Core, pulseCore, type CoreState } from './Core';
@@ -22,6 +22,10 @@ import type { SettingsSection } from './Settings';
 import type { Recording } from './voice';
 import { loadChunk } from './chunks';
 // Solo desktop: caricati a parte, così la web app non ne paga il peso all'avvio.
+const PairingScreen = lazy(loadChunk(() => import('./PairingScreen').then((module) => ({ default: module.PairingScreen }))));
+const loadAgentExtras = loadChunk(() => import('./AgentExtras'));
+const PlanCard = lazy(() => loadAgentExtras().then((module) => ({ default: module.PlanCard })));
+const MemoryChip = lazy(() => loadAgentExtras().then((module) => ({ default: module.MemoryChip })));
 const WindowControls = lazy(loadChunk(() => import('./WindowControls').then((module) => ({ default: module.WindowControls }))));
 import { confirmDialog, currentConfirm, subscribeConfirm } from './confirm';
 import { nextFollowState } from './follow-scroll';
@@ -67,7 +71,7 @@ const ProjectsPage = lazy(() => loadProjects().then((module) => ({ default: modu
 const ProjectSheet = lazy(() => loadProjects().then((module) => ({ default: module.ProjectSheet })));
 const VoiceCaption = lazy(loadChunk(() => import('./VoiceCaption').then((module) => ({ default: module.VoiceCaption }))));
 if (typeof window !== 'undefined') {
-  const warm = () => { void loadMarkdown().catch(() => null); void loadProjects().catch(() => null); void loadVoice().catch(() => null); void loadSettings().catch(() => null); void loadImagine().catch(() => null); };
+  const warm = () => { void loadMarkdown().catch(() => null); void loadProjects().catch(() => null); void loadVoice().catch(() => null); void loadSettings().catch(() => null); void loadImagine().catch(() => null); void loadAgentExtras().catch(() => null); };
   if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 2_500 }); else setTimeout(warm, 1_200);
 }
 // Fuori dal primo caricamento: il pannello documenti si apre su richiesta, la scheda di aggiornamento esiste solo sul desktop.
@@ -714,8 +718,12 @@ export function App() {
   }, [endLive, focusMode, paletteOpen, panelDoc, projectSheet, projectsOpen, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
 
   // Gesti a scorrimento: solo su schermi touch, modulo caricato a parte (mouse e tastiera non lo scaricano).
-  const swipe = useRef({ state: { sidebarOpen, panelOpen: Boolean(panelDoc) }, actions: { openSidebar: () => setSidebarOpen(true), closeSidebar: () => setSidebarOpen(false), closePanel } });
-  swipe.current.state = { sidebarOpen, panelOpen: Boolean(panelDoc) };
+  // Un foglio aperto (impostazioni, ricerca, comandi…) è in primo piano: niente gesti sotto di lui e,
+  // sui telefoni, la barra laterale si chiude perché i due pannelli non stiano mai insieme.
+  const overlayOpen = Boolean(settingsOpen || searchOpen || paletteOpen || shortcutsOpen || projectSheet);
+  useEffect(() => { if (overlayOpen && window.matchMedia('(max-width: 839px)').matches) setSidebarOpen(false); }, [overlayOpen]);
+  const swipe = useRef({ state: { sidebarOpen, panelOpen: Boolean(panelDoc), overlayOpen }, actions: { openSidebar: () => setSidebarOpen(true), closeSidebar: () => setSidebarOpen(false), closePanel } });
+  swipe.current.state = { sidebarOpen, panelOpen: Boolean(panelDoc), overlayOpen };
   useEffect(() => {
     if (!window.matchMedia('(any-pointer: coarse)').matches) return;
     let detach: (() => void) | null = null;
@@ -884,7 +892,8 @@ export function App() {
           </header>
 
           <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}<Suspense fallback={null}>{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</Suspense></div>
-          {!live && !focusMode && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)} /></Suspense>}
+          {/* Nexo vive solo nello spazio Codice (scelta del proprietario): in Chat la scena resta pulita. */}
+          {!live && !focusMode && workspace === 'code' && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)} /></Suspense>}
           {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 
@@ -974,19 +983,19 @@ export function App() {
                             </Suspense>
                           </div>
                         ) : <div className="answer">
-                          {message.plan?.length ? <PlanCard plan={message.plan} live={generating && message.id === conversation!.messages.at(-1)?.id} /> : null}
+                          {message.plan?.length ? <Suspense fallback={null}><PlanCard plan={message.plan} live={generating && message.id === conversation!.messages.at(-1)?.id} /></Suspense> : null}
                           {message.approvals?.length ? <Suspense fallback={null}><DiffReview reviews={message.approvals} onDecide={(ticketId, approved) => platform.decideApproval?.(ticketId, approved) ?? Promise.resolve(false)} /></Suspense> : null}
                           <AgentTrail steps={message.steps} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
                           {message.content ? <div className="answer-text" data-ignite={generating && message.id === conversation!.messages.at(-1)?.id ? '' : undefined}><Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense></div> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}
                           <SourceList sources={message.sources} />
-                          {message.memory && <MemoryChip notice={message.memory} onView={desktopBridge ? () => setSettingsOpen('memory') : undefined}
+                          {message.memory && <Suspense fallback={null}><MemoryChip notice={message.memory} onView={desktopBridge ? () => setSettingsOpen('memory') : undefined}
                             onUndo={desktopBridge && message.memory.action === 'remember' && message.memory.id && !message.memory.undone ? async () => {
                               try {
                                 await desktopBridge!.forgetMemory(message.memory!.id);
                                 updateConversation(conversation!.id, (item) => ({ ...item, messages: item.messages.map((entry) => entry.id === message.id && entry.memory ? { ...entry, memory: { ...entry.memory, undone: true } } : entry) }));
                                 notify('Ricordo annullato');
                               } catch { notify('Non sono riuscito ad annullare il ricordo.'); }
-                            } : undefined} />}
+                            } : undefined} /></Suspense>}
                           {message.interrupted && <p className="note">Risposta interrotta.
                             {!generating && message.id === conversation!.messages.at(-1)?.id && <button type="button" className="inline-action" onClick={() => void send('Continua esattamente da dove ti sei fermato, senza ripetere.')}><Icon name="forward" size={16} />Continua</button>}
                           </p>}
@@ -1123,7 +1132,7 @@ export function App() {
           {projectSheet && <Suspense fallback={null}><ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} /></Suspense>}
           {shortcutsOpen && <Suspense fallback={null}><Shortcuts onClose={() => setShortcutsOpen(false)} /></Suspense>}
           {settingsOpen && <Suspense key="settings" fallback={null}><Settings initialSection={settingsOpen} notify={notify} preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
-          {!paired && <PairingScreen onPaired={() => { setPaired(true); notify('Dispositivo collegato.'); }} />}
+          {!paired && <Suspense fallback={null}><PairingScreen onPaired={() => { setPaired(true); notify('Dispositivo collegato.'); }} /></Suspense>}
         </AnimatePresence>
 
         <GpuWarmup />
@@ -1189,42 +1198,6 @@ function AgentTrail({ steps = [], live, writing }: { steps?: string[]; live: boo
       </button>
       <div className="trail-body" data-open={expanded}>
         <ol>{steps.map((step, index) => <li key={`${index}-${step}`} data-done={!live || index < steps.length - 1}>{step}</li>)}</ol>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Piano di lavoro dell'agente, aggiornato dal vivo: barra di avanzamento, passo corrente in luce scorrevole,
- * spunte che entrano con una molla. A lavoro finito si compatta nell'intestazione e resta apribile.
- */
-function PlanCard({ plan, live }: { plan: PlanStep[]; live: boolean }) {
-  const [open, setOpen] = useState<boolean | null>(null);
-  const done = plan.filter((step) => step.status === 'done' || step.status === 'skipped').length;
-  const complete = done === plan.length;
-  const expanded = open ?? (live || !complete);
-  const label = complete ? `Piano completato · ${plan.length} passi` : `Piano · ${done}/${plan.length}`;
-  return (
-    // Gruppo, non landmark: ogni risposta può avere il suo piano e più regioni omonime confondono la navigazione (axe landmark-unique).
-    <div role="group" className="plan-card" data-live={live} data-complete={complete} aria-label="Piano di lavoro">
-      <button type="button" className="plan-head" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
-        <Icon name={complete ? 'check' : 'sparkles'} size={15} />
-        <span>{label}</span>
-        <span className="plan-progress" role="progressbar" aria-valuemin={0} aria-valuemax={plan.length} aria-valuenow={done} aria-label="Avanzamento del piano">
-          <i style={{ '--plan-progress': `${(done / plan.length) * 100}%` } as CSSProperties} />
-        </span>
-        <span className="trail-chevron"><Icon name="chevron" size={14} /></span>
-      </button>
-      <div className="trail-body" data-open={expanded}>
-        <ol className="plan-steps">
-          {plan.map((step, index) => (
-            <li key={`${index}-${step.title}`} data-status={step.status} style={{ '--i': index } as CSSProperties}>
-              <span className="plan-mark" aria-hidden="true">{step.status === 'done' ? <Icon name="check" size={12} /> : null}</span>
-              <span className={step.status === 'in_progress' && live ? 'shimmer' : undefined}>{step.title}</span>
-              <span className="sr-only">{({ pending: 'da fare', in_progress: 'in corso', done: 'fatto', skipped: 'saltato' } as const)[step.status]}</span>
-            </li>
-          ))}
-        </ol>
       </div>
     </div>
   );
@@ -1338,8 +1311,9 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
   const projects = useStore((state) => state.projects);
   const project = projects.find((item) => item.id === projectView) ?? null;
   // Dentro un progetto si vedono tutte le sue chat; fuori, solo quelle dello spazio attivo (Chat o Codice).
-  const conversations = useMemo(() => projectView ? allConversations.filter((item) => projectOf[item.id] === projectView)
-    : allConversations.filter((item) => (workspaceOf[item.id] === 'code') === (workspace === 'code')), [allConversations, projectOf, projectView, workspace, workspaceOf]);
+  // Una chat appena aperta e ancora vuota non compare: entra in elenco con il primo messaggio.
+  const conversations = useMemo(() => allConversations.filter((item) => item.messages.length > 0 && (projectView ? projectOf[item.id] === projectView
+    : (workspaceOf[item.id] === 'code') === (workspace === 'code'))), [allConversations, projectOf, projectView, workspace, workspaceOf]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const closeMenu = useCallback((refocus: boolean) => setMenu((current) => { if (refocus) current?.anchor.focus(); return null; }), []);
@@ -1392,42 +1366,6 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
 
 
 
-/**
- * Associazione di questo dispositivo al PC (ingresso privato). Il link del QR
- * porta già il codice (#pair=…&device=…): in quel caso l'associazione parte da sola.
- */
-function PairingScreen({ onPaired }: { onPaired: () => void }) {
-  const fragment = new URLSearchParams(window.location.hash.slice(1));
-  const [code, setCode] = useState(fragment.get('pair') || '');
-  const [name, setName] = useState(fragment.get('device') || 'Telefono');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const pair = useCallback(async (value: string, device: string) => {
-    setBusy(true); setError('');
-    try {
-      await pairDevice(value, device);
-      history.replaceState(null, '', window.location.pathname);
-      onPaired();
-    } catch (failure) { setError(String((failure as Error)?.message || 'Associazione non riuscita.')); }
-    finally { setBusy(false); }
-  }, [onPaired]);
-  useEffect(() => { if (fragment.get('pair')) void pair(fragment.get('pair')!, fragment.get('device') || 'Telefono'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <div className="overlay" role="presentation">
-      <m.form className="sheet glass" role="dialog" aria-modal="true" aria-labelledby="pair-title" onSubmit={(event) => { event.preventDefault(); void pair(code, name); }}
-        initial={SHEET.initial} animate={SHEET.animate} transition={SHEET.transition}>
-        <header><h2 id="pair-title">Collega questo dispositivo</h2></header>
-        <p className="muted">Inserisci il codice di associazione mostrato nell’app desktop, in Impostazioni → Telefono. Il collegamento è privato e revocabile.</p>
-        <label htmlFor="pair-code">Codice</label>
-        <input id="pair-code" className="field" inputMode="numeric" autoComplete="one-time-code" maxLength={12} value={code} onChange={(event) => setCode(event.target.value)} required />
-        <label htmlFor="pair-name">Nome del dispositivo</label>
-        <input id="pair-name" className="field" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
-        {error && <p className="pair-error" role="alert">{error}</p>}
-        <button type="submit" className="live-cta pair-submit" disabled={busy || !code.trim()}>{busy ? 'Collego…' : 'Collega'}</button>
-      </m.form>
-    </div>
-  );
-}
 
 type ServiceStatus = 'ready' | 'preparing' | 'offline' | 'unknown';
 const STATUS_LABEL: Record<ServiceStatus, string> = { ready: 'Online', preparing: 'In preparazione', offline: 'Offline', unknown: 'Connessione…' };
@@ -1462,20 +1400,6 @@ function ProfileMenu({ status, compactRail = false, onSettings, onShortcuts }: {
           </m.div>
         )}
       </AnimatePresence>
-    </div>
-  );
-}
-/** Avviso in linea "Memoria aggiornata": cosa è stato ricordato, con Vedi (Impostazioni → Memoria) e Annulla. */
-function MemoryChip({ notice, onView, onUndo }: { notice: NonNullable<Message['memory']>; onView?: () => void; onUndo?: () => void | Promise<void> }) {
-  const label = notice.undone ? 'Ricordo annullato'
-    : notice.action === 'forget' ? (notice.count === 1 ? 'Ho dimenticato 1 ricordo' : `Ho dimenticato ${notice.count} ricordi`)
-    : notice.action === 'update' ? 'Memoria aggiornata' : 'Memoria aggiornata';
-  return (
-    <div className="memory-chip" role="status" data-undone={Boolean(notice.undone)}>
-      <Icon name={notice.undone ? 'undo' : 'memory'} size={15} />
-      <span className="memory-text"><strong>{label}</strong>{notice.content && !notice.undone && notice.action !== 'forget' ? <span title={notice.content}>{notice.content}</span> : null}</span>
-      {onView && <button type="button" className="memory-action" onClick={onView} title="Apri la memoria"><Icon name="eye" size={15} /><span>Vedi</span></button>}
-      {onUndo && <button type="button" className="memory-action" onClick={() => void onUndo()} title="Annulla questo ricordo"><Icon name="undo" size={15} /><span>Annulla</span></button>}
     </div>
   );
 }

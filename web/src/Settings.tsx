@@ -115,6 +115,12 @@ function exportConversations() {
 
 export function Settings({ preferences, onClose, onCleared, notify, initialSection }: { preferences: Preferences; onClose: () => void; onCleared: () => void; notify: (text: string) => void; initialSection?: Section }) {
   const [section, setSection] = useState<Section>(() => SECTIONS.some((item) => item.id === initialSection) ? initialSection as Section : 'general');
+  // Sul telefono le schede scorrono in orizzontale: quella attiva viene portata in vista con morbidezza.
+  useEffect(() => {
+    const active = document.querySelector<HTMLElement>('.settings-nav [data-active="true"]');
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    active?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }, [section]);
   const desktop = (id: DesktopSectionId) => (
     <>
       {HINTS[section] && <p className="settings-lead">{HINTS[section]}</p>}

@@ -45,8 +45,9 @@ function FileDiff({ file, open, onToggle }: { file: ReviewFile; open: boolean; o
         <span className="review-chip" data-kind={file.status}>{file.status === 'created' ? 'Nuovo' : 'Modificato'}</span>
         <span className="review-counts"><b>+{file.added}</b><i>−{file.removed}</i></span>
       </button>
+      {/* Riquadro scorrevole (righe lunghe, telefono): raggiungibile da tastiera per scorrere con le frecce. */}
       {open && (
-        <div className="review-code" role="table" aria-label={`Modifiche a ${file.path}`}>
+        <div className="review-code" role="table" tabIndex={0} aria-label={`Modifiche a ${file.path}`}>
           {file.note && <p className="review-note">{file.note}</p>}
           {!file.hunks.length && !file.note && <p className="review-note">Nessuna differenza nel contenuto.</p>}
           {file.hunks.map((hunk, index) => (
@@ -86,7 +87,7 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: (tic
     if (!accepted) setLost(true);
   };
   return (
-    <article className="review-card" data-status={status} data-risk={review.risk} aria-label={`Revisione: ${headline(review)}`}>
+    <article className="review-card" data-status={status} data-risk={review.risk} data-nexo-avoid={status === 'pending' ? '' : undefined} aria-label={`Revisione: ${headline(review)}`}>
       <header className="review-head">
         <span className="review-icon" aria-hidden="true"><Icon name={review.command ? 'command' : 'code'} size={16} /></span>
         <span className="review-title">
@@ -114,7 +115,7 @@ function ReviewCard({ review, onDecide }: { review: ActionReview; onDecide: (tic
         <footer className="review-actions">
           <span className="review-timer" aria-live="off">Scade tra {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</span>
           <button type="button" className="review-deny" disabled={busy} onClick={() => void decide(false)}><Icon name="close" size={15} />Rifiuta</button>
-          <button type="button" className="review-allow" disabled={busy} onClick={() => void decide(true)}><Icon name="check" size={15} />Autorizza una volta</button>
+          <button type="button" className="review-allow" aria-label="Autorizza una volta" disabled={busy} onClick={() => void decide(true)}><Icon name="check" size={15} />Autorizza<span className="review-once"> una volta</span></button>
         </footer>
       ) : (
         <div className="review-result" role="status"><Icon name={status === 'approved' ? 'check' : 'close'} size={15} />{status === 'approved' ? 'Autorizzata una volta ed eseguita' : status === 'expired' ? 'Scaduta senza risposta: non eseguita' : 'Rifiutata: non eseguita'}</div>

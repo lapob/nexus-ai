@@ -4,7 +4,8 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { ActionReview, ChatMode, PlanStep, Preferences, Source } from './api';
-import { clearImages, deleteImages } from './imagine.ts';
+// Archivio immagini caricato solo quando c'è qualcosa da cancellare: non pesa sull'avvio.
+const imageStore = () => import('./imagine.ts');
 
 /** Degli allegati si conservano solo nome, tipo e dimensione: i contenuti non vengono salvati. */
 export interface AttachmentMeta { name: string; mime: string; size: number }
@@ -70,11 +71,13 @@ function load(): State {
     const stale = (image?: ImageNotice) => image?.status === 'generating' || Boolean(image?.alternatives?.some((item) => item.status === 'generating'));
     const settle = (image: ImageNotice): ImageNotice => ({ ...image, status: image.status === 'generating' ? 'error' : image.status,
       ...(image.alternatives ? { alternatives: image.alternatives.map((item) => item.status === 'generating' ? { ...item, status: 'error' as const } : item) } : {}) });
-    const conversations = (parsed.conversations as Conversation[]).map((item) => item.messages?.some((message) => stale(message.image))
+    // Le chat vuote (aperte e mai scritte) non sopravvivono al riavvio: nessuna riga fantasma in elenco.
+    const conversations = (parsed.conversations as Conversation[]).filter((item) => Array.isArray(item?.messages) && item.messages.length > 0).map((item) => item.messages?.some((message) => stale(message.image))
       ? { ...item, messages: item.messages.map((message) => stale(message.image) ? { ...message, image: settle(message.image!) } : message) } : item);
     const workspaceOf = Object.fromEntries(Object.entries(parsed.workspaceOf && typeof parsed.workspaceOf === 'object' ? parsed.workspaceOf : {})
       .filter((entry): entry is [string, 'code'] => entry[1] === 'code'));
-    return { ...DEFAULT_STATE, ...parsed, conversations, workspaceOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
+    const activeId = conversations.some((item) => item.id === parsed.activeId) ? parsed.activeId : null;
+    return { ...DEFAULT_STATE, ...parsed, conversations, activeId, workspaceOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
       projects, projectOf, projectView: known.has(parsed.projectView) ? parsed.projectView : null, generating: false, phase: '' };
   } catch { return DEFAULT_STATE; }
 }
@@ -174,7 +177,7 @@ export function appendMessage(conversationId: string, message: Message) {
 export function deleteConversation(id: string) {
   const images = state.conversations.find((item) => item.id === id)?.messages
     .flatMap((message) => message.image ? [message.image.id, ...(message.image.alternatives ?? []).map((item) => item.id)] : []) ?? [];
-  if (images.length) void deleteImages(images);
+  if (images.length) void imageStore().then((module) => module.deleteImages(images)).catch(() => null);
   setState((current) => {
     const { [id]: _removed, ...projectOf } = current.projectOf;
     const { [id]: _kind, ...workspaceOf } = current.workspaceOf;
@@ -267,7 +270,7 @@ export function projectContext(project: Project, budget: number): string {
 // #endregion
 
 export function clearAll() {
-  void clearImages();
+  void imageStore().then((module) => module.clearImages()).catch(() => null);
   setState((current) => ({ ...DEFAULT_STATE, preferences: current.preferences, mode: current.mode, workspace: current.workspace }));
 }
 

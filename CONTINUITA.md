@@ -1,3 +1,29 @@
+## Real agent test and UI fixes (13 December 2026)
+
+- Real agent test (local model qwen3:14b on the dedicated evaluation runtime 11435, CPU only, without touching the active service):
+  - the agent read `calcolo.js`, proposed `pc-write-file`, the broker published the review (+17 −2, correct line numbers) and wrote the file only after approval (136 s);
+  - the module loads, `moltiplica(6, 7) === 42`;
+  - with denial the file stays identical and the agent replies that the write was not authorized (140 s);
+  - 0 pending approvals in both cases.
+- Fixes found by the test and by the owner on Android:
+  - review card on phone: long lines now scroll inside the frame instead of widening the card; the code area is keyboard-focusable (axe scrollable-region-focusable);
+  - Nexo only in the Code space, and it steps aside (almost transparent, click-through) over a pending review;
+  - new empty chats are not listed in the sidebar or search until the first message, and are dropped on restart;
+  - phone: with the sidebar open the scene moved 28 px to the right and widened the page; Android then shrank everything and pushed Settings off screen. Fixed by clipping the scene to the screen (`overflow: clip`) and reducing the shift;
+  - opening a sheet (Settings, search, commands, shortcuts, project) closes the sidebar on phones; swipes inside a sheet never open it;
+  - swipes in scrollable areas: at the scroll edge the gesture no longer reaches the browser (no accidental «Indietro»);
+  - bottom panel: gesture-driven like Claude (slow drag dims labels one by one, fast flick switches at once, release follows position and momentum, reversal after a flick is honoured); FLIP animations never pile up;
+  - profile menu in icon mode spans the whole row, shortcuts no longer clipped.
+- Web entry kept under budget: `PairingScreen` and `AgentExtras` (plan card, memory notice) became chunks loaded on demand and pre-warmed at idle; the image archive cleanup loads on demand.
+- New UI scenarios: `dock-fast-moves`, `settings-from-sidebar-mobile`; `new-chat-idempotent` and `diff-review-mobile` strengthened.
+- Checks:
+  - `npm test` 1464 pass / 0 fail;
+  - `npm run check` OK (startup bundle 355,845 bytes);
+  - UI scenarios 44/44, matrix 15/15;
+  - smoke OK; visual regression OK;
+  - web entry 358.70 kB.
+- Next: commit, site publication (sync-ai-shell, prepare, promote), coordinated server restart.
+
 ## Release 0.3.45 — desktop Preview (13 December 2026)
 
 - Owner request: "Sì, release 0.3.45", bringing the day's UI cycle to the installed app:

@@ -30,9 +30,13 @@ web/src/platform.ts         Web (API guest) o desktop (ponte IPC del preload)
 web/src/Settings.tsx        Impostazioni a sezioni (sul desktop anche le sezioni di ControlCenter)
 web/src/ControlCenter.tsx   Sezioni desktop: modelli, profilo, voce, telefono, memoria, cartella, sistema, backup
 web/src/ComposerContext.tsx Riga sotto il messaggio: progetto, Locale/Cloud in Codice, modalità
-web/src/Companion.tsx       Nexo: compagno animato sopra tutta l'app, mai sopra la casella
+web/src/Companion.tsx       Nexo: compagno animato dello spazio Codice, mai sopra la casella né sulle decisioni
 web/src/DiffReview.tsx      Desktop: scheda di revisione delle azioni dell'agente (diff a righe, comando, consenso)
 web/src/RowMenu.tsx         Menu «…» delle conversazioni (fissa, rinomina, elimina)
+web/src/AgentExtras.tsx     Su richiesta: piano di lavoro dell'agente e avviso di memoria
+web/src/PairingScreen.tsx   Su richiesta: associazione del telefono al server
+web/src/Sidebar.tsx         Selettore Chat/Codice e pannello in fondo con gesto progressivo (FLIP)
+web/src/gestures.ts         Gesti touch: cronologia, pannello documenti, mai «Indietro» del browser per errore
 web/src/desktopPresence.ts  Desktop: parola di attivazione, Presence, avvisi proattivi
 vite.config.ts              Build desktop → renderer-dist (nexus://app)
 web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway e dall'edge
