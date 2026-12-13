@@ -1281,6 +1281,18 @@
   .app[data-workspace='code'] .core-layer.ambient { opacity: .4; }
   /* Pagina Progetti: il nucleo resta sullo sfondo, appena acceso, senza coprire le schede. */
   .app[data-projects='true'] .core-layer.ambient { opacity: .22; }
+  /* Telefono: il pannello entra da sinistra e la conversazione arretra appena, in profondità (come un foglio),
+     con la stessa curva del pannello; l'icona del pannello si accende mentre è aperto. */
+  @media (max-width: 839px) {
+    .stage { transition: translate var(--dur-enter) var(--ease-emphasized), scale var(--dur-enter) var(--ease-emphasized), filter var(--dur-enter) var(--ease-emphasized); transform-origin: 100% 50%; }
+    .app[data-sidebar='open'] .stage { translate: 28px 0; scale: .965; filter: brightness(.62) saturate(.8); }
+    .sidebar-toggle .icon { transition: scale var(--dur-quick) var(--ease-standard); }
+    .sidebar-toggle:active .icon { scale: .86; }
+  }
+  @media (max-width: 839px) and (prefers-reduced-motion: reduce) {
+    .stage { transition: none; }
+    .app[data-sidebar='open'] .stage { translate: none; scale: none; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     .workspace-thumb, .dock-divider i, .project-card { transition: none; }

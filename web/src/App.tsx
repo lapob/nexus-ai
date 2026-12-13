@@ -13,7 +13,6 @@ import { pairDevice, pairedToken } from './paired';
 import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
 import { Core, pulseCore, type CoreState } from './Core';
-import { CoreTelemetry } from './CoreTelemetry';
 import { Icon, type IconName } from './Icon';
 import { CATEGORIES, SLASH_COMMANDS, greeting, matchSlash, mixedSuggestions, needsInput, sample, type SlashCommand } from './prompts';
 import { useFocusMode } from './focus';
@@ -30,6 +29,8 @@ import type { ImageEdit, ImageRequest, ImageSize } from './imagine';
 // Le immagini compaiono solo dopo una richiesta: il componente resta fuori dal modulo d'ingresso.
 const loadGeneratedImage = loadChunk(() => import('./GeneratedImage').then((module) => ({ default: module.GeneratedImage })));
 const GeneratedImage = lazy(loadGeneratedImage);
+// Telemetria HUD attorno al nucleo: decorativa, entra in dissolvenza; arriva subito dopo il primo disegno.
+const CoreTelemetry = lazy(loadChunk(() => import('./CoreTelemetry').then((module) => ({ default: module.CoreTelemetry }))));
 // Suggerimenti a comparsa: servono solo al primo passaggio del puntatore, non al primo disegno.
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
@@ -783,6 +784,8 @@ export function App() {
             <span className="sidebar-actions">
               <WorkspaceSwitch value={workspace} onChange={chooseWorkspace} disabled={generating} />
               <button type="button" className="icon-button only-wide" aria-label="Nascondi barra laterale (Ctrl+B)" title="Nascondi barra laterale" onClick={toggleSidebar}><Icon name="sidebar" /></button>
+              {/* Telefono: la stessa icona chiude il pannello, come su Claude. */}
+              <button type="button" className="icon-button only-compact" aria-label="Chiudi barra laterale" onClick={() => setSidebarOpen(false)}><Icon name="sidebar" /></button>
             </span>
           </div>
           <button type="button" className="new-chat" aria-label={workspace === 'code' ? 'Nuova sessione di codice' : 'Nuova chat'} onClick={startNew} disabled={generating}>
@@ -805,7 +808,7 @@ export function App() {
           onDragLeave={(event) => { if (event.currentTarget === event.target || !event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
           onDrop={(event) => { event.preventDefault(); setDragging(false); if (caps.attachments && platform.acceptsDroppedFiles) void addFiles([...event.dataTransfer.files]); }}>
           <header className="topbar">
-            <button type="button" className="icon-button only-compact" aria-label="Apri conversazioni" onClick={() => setSidebarOpen(true)}><Icon name="menu" /></button>
+            <button type="button" className="icon-button only-compact sidebar-toggle" aria-label="Apri barra laterale" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Icon name="sidebar" /></button>
             {conversation && !empty
               ? <TitleEditor key={conversation.id} conversation={conversation} disabled={generating} />
               : <h1 className="title">{viewedProject ? viewedProject.name : 'NexusNXS AI'}</h1>}
@@ -823,7 +826,7 @@ export function App() {
             {typeof desktopBridge?.windowAction === 'function' && <Suspense fallback={<span className="window-controls" aria-hidden="true" data-placeholder="true" />}><WindowControls /></Suspense>}
           </header>
 
-          <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</div>
+          <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}<Suspense fallback={null}>{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</Suspense></div>
           {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 

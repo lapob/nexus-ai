@@ -24,6 +24,7 @@ const DEFAULTS = Object.freeze({
 const METRICS = Object.freeze(['gpu', 'memory']);
 const LABELS = Object.freeze({ gpu: 'GPU', memory: 'RAM' });
 
+// #region 01 — Misure e processi più pesanti
 function metricPercent(snapshot, metric) {
   const value = metric === 'gpu' ? snapshot?.activity?.gpuPercent : snapshot?.memory?.percent;
   const number = Number(value);
@@ -51,6 +52,9 @@ async function topGpuProcess({ platform = process.platform, run = execFileAsync 
   return cleanProcessName(String(stdout || '').split(/\r?\n/)[0]);
 }
 
+// #endregion
+
+// #region 02 — Valutazione e sorveglianza
 /**
  * Valuta un campione. `memory` conserva per risorsa l'inizio del superamento e l'ultimo avviso.
  * Restituisce la risorsa da segnalare, oppure null.
@@ -119,5 +123,7 @@ function startLoadWatch({
     sample
   };
 }
+
+// #endregion
 
 module.exports = { startLoadWatch, evaluateLoad, topMemoryProcess, topGpuProcess, metricPercent, DEFAULTS };

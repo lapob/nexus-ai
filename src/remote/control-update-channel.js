@@ -13,6 +13,7 @@ const DEFAULT_DIRECTORY = path.resolve(__dirname, '../../release-android/archivi
 const PACKAGE_PATTERN = /^NexusNXS-Control-(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.apk$/;
 const MAX_PACKAGE_BYTES = 64 * 1024 * 1024;
 
+// #region 01 — Archivio delle versioni
 /** «1.34.0-nexus-control» → [1, 34, 0]; null se non è una versione di Control. */
 function parseVersion(value) {
   const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:-nexus-control)?$/.exec(String(value || '').trim());
@@ -45,6 +46,9 @@ function latestControlRelease(directory = DEFAULT_DIRECTORY) {
   return { versionName: best.version.join('.'), version: best.version, file, sizeBytes, sha256: declared };
 }
 
+// #endregion
+
+// #region 02 — Novità della versione
 const MAX_NOTES = 5;
 const MAX_NOTE_CHARS = 160;
 
@@ -73,6 +77,9 @@ function controlUpdateStatus(currentVersion, directory = DEFAULT_DIRECTORY) {
   return status;
 }
 
+// #endregion
+
+// #region 03 — Avviso di aggiornamento pronto
 /**
  * Avviso «aggiornamento pronto»: il server ricorda l'ultima versione che Control ha dichiarato controllando
  * il canale e pubblica l'evento opaco `control-update` una sola volta per ogni versione archiviata più nuova.
@@ -129,6 +136,9 @@ function startControlUpdateWatch({
   };
 }
 
+// #endregion
+
+// #region 04 — Consegna del pacchetto
 /** Pacchetto da consegnare: rifiuta un file cambiato dopo il tag (impronta diversa). */
 function readControlPackage(versionName, directory = DEFAULT_DIRECTORY) {
   const latest = latestControlRelease(directory);
@@ -138,5 +148,7 @@ function readControlPackage(versionName, directory = DEFAULT_DIRECTORY) {
   if (actual !== latest.sha256) throw Object.assign(new Error('Impronta del pacchetto Control non valida.'), { code: 'CONTROL_PACKAGE_TAMPERED' });
   return { versionName: latest.versionName, sizeBytes: bytes.length, sha256: actual, data: bytes.toString('base64') };
 }
+
+// #endregion
 
 module.exports = { latestControlRelease, controlUpdateStatus, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };
