@@ -1198,6 +1198,9 @@
   /* Nuova chat: una riga, non un pulsante pieno. */
   .new-chat { min-height: 36px; padding: 0 10px; gap: 10px; border: 0; border-radius: 9px; background: none; box-shadow: none; font-size: .875rem; font-weight: 500; color: var(--ice); }
   .new-chat:hover:not(:disabled) { background: color-mix(in oklch, var(--ice) 6%, transparent); border-color: transparent; box-shadow: none; }
+  /* Il marchio, uscito dalla testata della barra, accompagna il titolo della home. */
+  .title:has(.title-mark) { display: inline-flex; align-items: center; gap: 8px; }
+  .title-mark { flex: none; width: 18px; height: 18px; border-radius: 5px; }
   /* Icona in un piccolo disco luminoso, come il «+» di Claude: l'azione principale si riconosce subito. */
   .new-chat .icon { box-sizing: content-box; flex: none; margin-left: -5px; padding: 5px; border-radius: 999px; color: var(--cyan);
     background: color-mix(in oklch, var(--cyan) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--cyan) 22%, transparent);

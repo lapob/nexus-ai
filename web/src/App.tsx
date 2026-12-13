@@ -862,7 +862,7 @@ export function App() {
             <button type="button" className="icon-button only-compact sidebar-toggle" aria-label="Apri barra laterale" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Icon name="sidebar" /></button>
             {conversation && !empty
               ? <TitleEditor key={conversation.id} conversation={conversation} disabled={generating} />
-              : <h1 className="title">{viewedProject ? viewedProject.name : 'NexusNXS AI'}</h1>}
+              : <h1 className="title">{viewedProject ? viewedProject.name : <><img className="title-mark" src={brandIcon} alt="" width="18" height="18" />NexusNXS AI</>}</h1>}
             {currentProject && !empty && <button type="button" className="project-chip only-wide" title="Istruzioni e file del progetto" onClick={() => setProjectSheet(currentProject.id)}><Icon name="folder" size={15} /><span>{currentProject.name}</span></button>}
             {conversation && !empty && <span className="title-actions only-wide">
               <button type="button" className="icon-button small" aria-label={pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa conversazione'} title={pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa in cima'}
