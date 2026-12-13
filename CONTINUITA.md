@@ -22,7 +22,12 @@
   - UI scenarios 44/44, matrix 15/15;
   - smoke OK; visual regression OK;
   - web entry 358.70 kB.
-- Next: commit, site publication (sync-ai-shell, prepare, promote), coordinated server restart.
+- Outcome:
+  - commit 6f52ab0 on main (pushed);
+  - site e72c011, prepare green (candidate d599a574), production a5a31af1 (13 routes verified, AI healthz independent);
+  - coordinated server restart: ready in 38 s, flag removed;
+  - ai.nexusnxs.com serves index-DBmYlqOS.js.
+- Not verified: behaviour on the owner's real Android phone (tested on Chrome mobile emulation, touch via CDP); the desktop app keeps 0.3.45 until the next release.
 
 ## Release 0.3.45 — desktop Preview (13 December 2026)
 
