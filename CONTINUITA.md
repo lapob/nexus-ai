@@ -2,6 +2,12 @@
 
 - Contents: resources on demand (q8 KV, ComfyUI on demand), Control resources panel API and game mode, livelier Nexo, new live-voice choreography, CI fixes.
 - Flow: bump, then release:public:preview, manifest, verify-bundle, founder:package, founder:publish v0.3.49-preview.1, then the site and a coordinated restart.
+- Outcome:
+  - build green (smoke, unsigned installer verified, SBOM 326); manifest 5/5; founder:publish verified on GitHub;
+  - site production `0aeb7fa7` (website `64e7f94`);
+  - restart: ready in 40 s; feed, manifest, /downloads and /desktop show 0.3.49;
+  - CI green on `1bfad7b`; Security verification on `64e7f94` was still running when the PC was shut down.
+- **PC shutdown** on explicit request from the owner after the publication (14 December 2026).
 
 ## Live voice, new choreography (14 December 2026)
 
