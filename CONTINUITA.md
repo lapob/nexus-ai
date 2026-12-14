@@ -14,7 +14,13 @@
   - the capability stays "available".
   - Measured at rest: about 4 GiB RAM and 2.3 GiB shared GPU memory.
 - Checks: npm test 1497 (1495 pass, 0 fail, 2 skipped); npm run check OK.
-- Next: commit; coordinated restart after the site is promoted; live check of the model size (`/api/ps`) and of the GPU counters.
+- Committed in `315db09`.
+- Site 0.3.48: production `97e7ef13`, pushed `f71689a`.
+- Restart: ready in 46 s; public readyz 200. `latest.yml`, `release-manifest.json`, `/downloads` and `/desktop` show 0.3.48.
+- Live measurement:
+  - qwen3:14b went from 13.4 to 11.1 GiB, all in VRAM (8.7 GiB dedicated at rest; about 6 GiB of VRAM free);
+  - llama-server still shows 2.8 GiB "shared": these are host-side buffers, not an overflow, because VRAM is not full;
+  - RAM 73% with ComfyUI still on. The 30-minute idle stop is not observed yet: check for "arresto dopo inattività" in the server log.
 ## Release 0.3.48 — desktop Preview (14 December 2026)
 
 - Owner request: "Sì, release 0.3.48".
