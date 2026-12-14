@@ -20,8 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Se l'agente sul PC chiede il consenso, la Panoramica mostra cosa vuole cambiare.",
-        "«Rifiuta dal telefono» lo ferma; per autorizzare serve il computer.",
+        "Servizi mostra memoria, VRAM e modello caricato sul server, in tempo reale.",
+        "Il generatore di immagini si spegne da solo; puoi anche spegnerlo da qui.",
     };
 
     private WhatsNewCard() {}

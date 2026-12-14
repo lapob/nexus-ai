@@ -20,8 +20,10 @@ final class ServicesSection {
     private final NexusUi ui;
     private final SafeActionHistory history;
     private final Runnable planServerStop;
+    private final ResourcePanel resources;
 
-    ServicesSection(DashboardScreen dashboard, NexusUi ui, SafeActionHistory history, Runnable planServerStop) {
+    ServicesSection(DashboardScreen dashboard, NexusUi ui, SafeActionHistory history, Runnable planServerStop, ResourcePanel resources) {
+        this.resources = resources;
         this.dashboard = dashboard;
         this.ui = ui;
         this.history = history;
@@ -48,6 +50,12 @@ final class ServicesSection {
         // Service values can wrap when the device uses a larger font scale.
         // Let the card measure its content instead of clipping the final rows.
         panel.addView(services, ui.wrapBlock());
+
+        // Risorse: memoria, VRAM, modello e immagini, con le sole azioni sicure (vedi ResourcePanel).
+        LinearLayout resourceSlot = new LinearLayout(ui.context());
+        resourceSlot.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(resourceSlot, new LinearLayout.LayoutParams(-1, -2));
+        if (resources != null) resources.attach(resourceSlot);
 
         panel.addView(serverActions(), ui.wrapBlock());
 

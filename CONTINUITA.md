@@ -1,3 +1,14 @@
+## Resources panel in Control 1.39.0 (14 December 2026)
+
+- Server:
+  - `src/remote/resource-monitor.js` covers RAM, VRAM (dedicated and shared, from the `voice/gpu-memory` probe, cached 8 s, one PowerShell call for concurrent reads), the loaded model (`healthReport` of the managed runtime) and the image generator state (`ImageGenerationService.resourceState`: on, off, starting or busy, plus the auto-stop time);
+  - `GET /api/resources` and `POST /api/resources/action` (Console scope), limited to `images-free` and `images-stop`, never while drawing; security event `resources.action`.
+- Control 1.39.0 (versionCode 82): `ResourcePanel` in Services, with memory and VRAM bars, loaded model, generator state, and "Libera memoria" / "Spegni immagini" buttons. It refreshes every 6 s, only while the section is visible.
+- Checks:
+  - npm test: 1501 tests, 1499 pass, 0 fail;
+  - npm run check OK, check:publication OK;
+  - APK built (lint OK).
+- The phone is not reachable via ADB: the update arrives in-app through the `control-1.39.0` tag.
 ## Risorse usate solo quando servono (14 December 2026)
 
 - Owner request: maximum automation, so resources are used only when useful.

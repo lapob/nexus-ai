@@ -8,6 +8,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawn: spawnProcess } = require('node:child_process');
+const { ResourceMonitor } = require('../remote/resource-monitor');
 const recordModuleStage = (stage) => {
   const target = process.env.NEXUS_SMOKE_TEST === '1'
     ? String(process.env.NEXUS_SMOKE_STAGE_PATH || '').trim()
@@ -709,6 +710,7 @@ function bootstrapElectron({ env = process.env } = {}) {
       const approvalRelay = createApprovalRelay({ directory: path.join(localData.root, 'agent-relay') });
       const remoteGateway = new RemoteSessionGateway({
         agentApprovals: approvalRelay,
+        resourceMonitor: new ResourceMonitor({ imageService: imageGenerationService, modelReport: () => managedRuntime.healthReport() }),
         statePath: path.join(localData.root, 'remote-access.json'),
         conversationStore,
         performanceStore,

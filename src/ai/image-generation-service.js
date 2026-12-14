@@ -237,12 +237,22 @@ class ImageGenerationService {
   cancelServiceStop() {
     if (this.serviceTimer) clearTimeout(this.serviceTimer);
     this.serviceTimer = null;
+    this.serviceStopAt = 0;
+  }
+
+  /** Stato per il pannello risorse di Control: acceso, spento per risparmio, in avvio o al lavoro. */
+  resourceState() {
+    const configured = this.available && this.protocol === 'comfyui';
+    if (!configured) return { configured: false, state: 'off', onDemand: false, stopsAt: 0 };
+    const state = this.active > 0 || this.warming ? 'busy' : this.serviceStarting ? 'starting' : this.serviceDown ? 'off' : 'on';
+    return { configured: true, state, onDemand: Boolean(this.processControl), stopsAt: state === 'on' ? (this.serviceStopAt || 0) : 0 };
   }
 
   scheduleServiceStop() {
     this.cancelServiceStop();
     if (!this.processControl) return;
-    this.serviceTimer = setTimeout(() => { this.serviceTimer = null; void this.stopService(); }, this.serviceIdleMs);
+    this.serviceStopAt = this.now() + this.serviceIdleMs;
+    this.serviceTimer = setTimeout(() => { this.serviceTimer = null; this.serviceStopAt = 0; void this.stopService(); }, this.serviceIdleMs);
     this.serviceTimer.unref?.();
   }
 

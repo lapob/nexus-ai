@@ -1816,6 +1816,17 @@ test('pairing monouso, autenticazione e continuazione conversazione funzionano e
     assert.equal((await fetch(`${baseUrl}/api/agent/approvals/deny`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: '1234abcd-0000-4000-8000-000000000001' }) })).status, 202);
     assert.deepEqual(relay.takeDenials(['1234abcd-0000-4000-8000-000000000001']), ['1234abcd-0000-4000-8000-000000000001']);
     gateway.agentApprovals = null;
+    // Pannello risorse: lettura e due sole azioni sulle immagini, ambito Console.
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/resources`, { headers: consoleHeaders })).json(), { available: false });
+    const acted = [];
+    gateway.resourceMonitor = { snapshot: async () => ({ memory: { percent: 61 }, images: { configured: true, state: 'on' } }), act: async (action) => { acted.push(action); return { status: 'done' }; } };
+    const resources = await (await fetch(`${baseUrl}/api/resources`, { headers: consoleHeaders })).json();
+    assert.deepEqual([resources.available, resources.memory.percent, resources.images.state], [true, 61, 'on']);
+    assert.equal((await fetch(`${baseUrl}/api/resources`, { headers })).status, 403, 'serve l’ambito Console');
+    assert.equal((await fetch(`${baseUrl}/api/resources/action`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ action: 'kill-model' }) })).status, 400);
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/resources/action`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ action: 'images-stop' }) })).json(), { status: 'done' });
+    assert.deepEqual(acted, ['images-stop']);
+    gateway.resourceMonitor = null;
     const processes =await (await fetch(`${baseUrl}/api/system/processes`, { headers: consoleHeaders })).json();
     assert.equal(processes.processes[0].name, 'nexus');
     assert.equal((await fetch(`${baseUrl}/api/system/power/plan`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ action: 'hibernate' }) })).status, 400);

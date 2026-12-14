@@ -61,6 +61,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private DeviceAuthenticator authenticator;
     private ControlUpdater updater;
     private AgentStatus agentStatus;
+    private ResourcePanel resourcePanel;
     private OperationalAlerts alerts;
     private FrameBudgetMonitor frameBudgetMonitor;
     private OnBackPressedCallback backNavigation;
@@ -161,7 +162,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         apps = new DesktopApps(ui, session, history, main, this);
         updater = new ControlUpdater(this, ui, session, main);
         agentStatus = new AgentStatus(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
-        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, updater, agentStatus, this);
+        resourcePanel = new ResourcePanel(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
+        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, updater, agentStatus, resourcePanel, this);
         captureSectionLink(getIntent());
         dashboard.restoreNavigation(saved != null);
         if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection);
@@ -204,6 +206,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (session.signedIn()) main.post(securityRefresh);
         if (session.signedIn()) syncNotificationCursor();
         if (agentStatus != null) agentStatus.resume();
+        if (resourcePanel != null) resourcePanel.resume();
     }
 
     /**
@@ -234,6 +237,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboard.persistNavigation();
         foreground = false;
         if (agentStatus != null) agentStatus.pause();
+        if (resourcePanel != null) resourcePanel.pause();
         ConsoleNotifications.appInForeground = false;
         // Ascolto in background a bassa frequenza: solo con sessione e permesso.
         if (session.signedIn() && !isChangingConfigurations()) NotificationWatchJob.start(this);

@@ -716,7 +716,7 @@ function sanitizeRuntimeHealth(phase, raw) {
 }
 
 class RemoteSessionGateway {
-  constructor({ agentApprovals = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null } = {}) {
+  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null } = {}) {
     this.statePath = statePath;
     this.conversationStore = conversationStore;
     /** Progetti condivisi con il desktop (ProjectStore); null finché il bootstrap non lo assegna. */
@@ -779,6 +779,7 @@ class RemoteSessionGateway {
     // viene importata qui e non puo ricevere comandi shell arbitrari.
     this.presenceStatusProvider = typeof presenceStatusProvider === 'function' ? presenceStatusProvider : null;
     // Ponte verso le richieste di consenso dell'agente aperte nella finestra desktop: lettura e solo rifiuto.
+    this.resourceMonitor = resourceMonitor && typeof resourceMonitor.snapshot === 'function' && typeof resourceMonitor.act === 'function' ? resourceMonitor : null;
     this.agentApprovals = agentApprovals && typeof agentApprovals.snapshot === 'function' && typeof agentApprovals.requestDenial === 'function' ? agentApprovals : null;
     this.presenceActionExecutor = typeof presenceActionExecutor === 'function' ? presenceActionExecutor : null;
     this.securityEvents = securityEventStore || new SecurityEventStore({ filePath: path.join(path.dirname(statePath), 'logs', 'security-audit.jsonl') });
@@ -2949,6 +2950,23 @@ class RemoteSessionGateway {
         if (result.status === 'not-found') return this.json(response, 404, { error: 'La richiesta non è più in attesa.' });
         this.securityEvents.append('agent.denied', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: 'phone' });
         return this.json(response, 202, { status: 'requested' });
+      }
+      // Pannello risorse di Control: RAM, VRAM, modello caricato e generatore di immagini, con le sole azioni sicure.
+      if (request.method === 'GET' && url.pathname === '/api/resources') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.resourceMonitor) return this.json(response, 200, { available: false });
+        return this.json(response, 200, { available: true, ...(await this.resourceMonitor.snapshot()) });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/resources/action') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.resourceMonitor) return this.json(response, 503, { error: 'Monitor risorse non disponibile.' });
+        const body = await this.body(request);
+        this.assertRequestAuthorized(request);
+        const action = String(body.action || '');
+        if (action !== 'images-free' && action !== 'images-stop') return this.json(response, 400, { error: 'Azione non valida.' });
+        const result = await this.resourceMonitor.act(action);
+        this.securityEvents.append('resources.action', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: `${action}:${result.status}` });
+        return this.json(response, 200, result);
       }
       if (request.method === 'GET' && url.pathname === '/api/security/summary') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

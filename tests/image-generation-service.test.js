@@ -493,3 +493,16 @@ test('ComfyUI su richiesta: il preriscaldamento lo riaccende', async () => {
   assert.equal(service.serviceDown, false);
   service.cancelServiceStop();
 });
+test('resourceState: acceso, spento per risparmio e al lavoro', () => {
+  const service = new ImageGenerationService({ ...zBase });
+  service.attachProcessControl({ start: async () => {}, stop: async () => {} }, { idleMs: 60_000 });
+  assert.equal(service.resourceState().state, 'on');
+  assert.ok(service.resourceState().stopsAt > 0);
+  service.serviceDown = true;
+  assert.deepEqual(service.resourceState(), { configured: true, state: 'off', onDemand: true, stopsAt: 0 });
+  service.active = 1;
+  assert.equal(service.resourceState().state, 'busy');
+  service.active = 0;
+  service.cancelServiceStop();
+  assert.equal(new ImageGenerationService({}).resourceState().configured, false);
+});
