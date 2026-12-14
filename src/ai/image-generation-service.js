@@ -3,6 +3,7 @@
  * @description Adapter server-side per un generatore immagini compatibile con il protocollo Nexus.
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: sleepWithSignal } = require('node:timers/promises');
 const { boundedResponseBytes, boundedResponseText } = require('../security/bounded-response');
@@ -150,7 +151,7 @@ function endpointUrl(endpoint, relativePath) {
 // #region 02 - Adapter provider
 
 class ImageGenerationService {
-  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 30_000, ramIdleMs = 10 * 60_000, fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
+  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 30_000, ramIdleMs = 3 * 60_000, warmMinFreeBytes = 6 * 1024 ** 3, freeMemory = () => os.freemem(), fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
     this.endpoint = cleanEndpoint(endpoint);
     this.apiKey = String(apiKey || '').trim();
     this.model = String(model || '').trim().slice(0, 160);
@@ -187,6 +188,10 @@ class ImageGenerationService {
     // immagini ComfyUI li libera del tutto; la prossima immagine li ricarica dal disco (qualche secondo in più).
     this.ramIdleMs = Math.max(0, Math.min(3_600_000, Number(ramIdleMs) || 0));
     this.ramTimer = null;
+    // Il preriscaldamento lo chiede anche un ospite del sito pubblico: è un'ottimizzazione, quindi si salta se la RAM
+    // libera del PC è già poca (caricare ~14 GiB di pesi la porterebbe vicino al 100%).
+    this.warmMinFreeBytes = Math.max(0, Number(warmMinFreeBytes) || 0);
+    this.freeMemory = freeMemory;
   }
 
   cancelRamRelease() {
@@ -278,6 +283,9 @@ class ImageGenerationService {
    */
   warm() {
     if (!this.available || this.protocol !== 'comfyui' || this.active > 0 || this.warming || this.now() - this.lastWarmAt < 30_000) return false;
+    let free = Infinity;
+    try { free = Number(this.freeMemory()); } catch { free = Infinity; }
+    if (Number.isFinite(free) && free < this.warmMinFreeBytes) return false;
     this.lastWarmAt = this.now();
     this.cancelRamRelease();
     const controller = new AbortController();

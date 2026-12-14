@@ -11,6 +11,15 @@
   - ComfyUI now starts with `--disable-pinned-memory`, so Windows can reclaim parked weights.
 - Operation: tests 29/29; commit; coordinated server restart; ComfyUI restart (stop/start, only the image service).
 - Site: the first prepare failed with exit 4 and no output (likely memory pressure); the rerun was green; production 6afc5bf0 is pushed.
+- After the restart, RAM was at 98%:
+  - ComfyUI again had 11.25 GiB in shared memory despite `--disable-pinned-memory`. The two models do not fit together in 16 GiB of VRAM, so the WDDM driver backs the excess in system RAM.
+  - Image warm-up (`/api/.../image-warm`) can be requested by anonymous public guests.
+  - The manual `/free` brought free RAM back to 19 GiB.
+- Second fix:
+  - warm-up is skipped below 6 GiB free RAM (`warmMinFreeBytes`);
+  - the full free comes after 3 min instead of 10.
+- Results: npm test 1495 (1493 pass, 0 fail, 2 skipped); commit; coordinated server restart.
+- Restart note: `manage-local-image-service.ps1 -Action start` piped into `Select-Object` hangs, because ComfyUI inherits the pipe. Run it without a pipe.
 ## Agente più preciso, diff a colori, linea del tempo e stato su Control (13 December 2026)
 
 - Owner request: "Fai tutto." (all the suggestions from the previous cycle).

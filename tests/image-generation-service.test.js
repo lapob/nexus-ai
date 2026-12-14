@@ -292,7 +292,7 @@ test('modifica: un nome di upload con percorso viene rifiutato', async () => {
 
 test('preriscaldamento: un passo leggero, mai in parallelo né più di uno ogni 30 s', async () => {
   let clock = 1_000_000; const workflows = [];
-  const service = new ImageGenerationService({ ...zBase, now: () => clock, sleep: async () => {}, fetchImpl: async (url, init) => {
+  const service = new ImageGenerationService({ ...zBase, now: () => clock, freeMemory: () => Infinity, sleep: async () => {}, fetchImpl: async (url, init) => {
     if (url.endsWith('/prompt')) { workflows.push(JSON.parse(init.body).prompt); return Response.json({ prompt_id: 'warm' }); }
     if (url.endsWith('/history/warm')) return Response.json({ warm: { outputs: { 10: { images: [{ filename: 'w.png', type: 'output' }] } } } });
     return new Response(png, { headers: { 'content-type': 'image/png' } });
@@ -444,4 +444,13 @@ test('modifica di una zona: rumore solo nella maschera e ricomposizione sull’o
   assert.equal(zoned[18].class_type, 'ImageBlur');
   assert.ok(zoned[18].inputs.blur_radius <= 31, 'ImageBlur accetta al massimo 31 px');
   assert.equal(buildComfyWorkflow({ ...base, mode: 'upscale', mask: 'mask.png' })[13], undefined, 'la maschera vale solo per la modifica');
+});
+test('preriscaldamento: saltato se la RAM libera del PC è sotto la soglia (lo chiedono anche gli ospiti)', () => {
+  let free = 2 * 1024 ** 3;
+  const calls = [];
+  const service = new ImageGenerationService({ ...zBase, freeMemory: () => free, sleep: async () => {}, fetchImpl: async (url) => { calls.push(url); return Response.json({}); } });
+  assert.equal(service.warm(), false);
+  assert.deepEqual(calls, [], 'nessun carico su ComfyUI');
+  free = 12 * 1024 ** 3;
+  assert.equal(service.warm(), true);
 });
