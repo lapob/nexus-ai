@@ -228,9 +228,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         intent.setData(null);
         boolean consent = ConsoleNotifications.LINK_CONSENT.equals(data.toString());
         if (!consent) ConsoleNotifications.cancelResponse(this);
-        Toast.makeText(this, consent
-            ? "Un'azione di NexusNXS attende la tua conferma dove l'hai avviata."
-            : "Risposta pronta: la trovi nella conversazione NexusNXS.", Toast.LENGTH_LONG).show();
+        if (consent) return;
+        Toast.makeText(this, "Risposta pronta: la trovi nella conversazione NexusNXS.", Toast.LENGTH_LONG).show();
     }
 
     @Override protected void onPause() {
@@ -307,6 +306,14 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             intent.setData(null);
             ConsoleNotifications.cancelHighLoad(this);
             pendingSection = DashboardScreen.SYSTEM;
+            return;
+        }
+        // Notifica "Consenso richiesto": la Panoramica, dove la scheda dell'agente mostra le modifiche e «Rifiuta dal telefono».
+        if (data != null && ConsoleNotifications.LINK_CONSENT.equals(data.toString())) {
+            intent.setData(null);
+            pendingSection = DashboardScreen.HOME;
+            if (agentStatus != null) agentStatus.resume();
+            Toast.makeText(this, "Se è l'agente sul PC, qui vedi cosa vuole cambiare. Per autorizzare serve il computer.", Toast.LENGTH_LONG).show();
             return;
         }
         // Notifica "Aggiornamento di Control pronto": la Panoramica, con la scheda Aggiornamento ricontrollata subito.

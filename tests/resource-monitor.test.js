@@ -42,3 +42,32 @@ test('ResourceMonitor: solo azioni sulle immagini e mai senza generatore', async
   assert.deepEqual(calls, ['free', 'stop']);
   assert.deepEqual(await new ResourceMonitor({ platform: 'linux' }).act('images-stop'), { status: 'unavailable' });
 });
+test('ResourceMonitor: modalità gioco libera GPU e immagini, sospende il mantenimento per 2 ore, poi si riattiva', async () => {
+  let clock = 10_000; const calls = [];
+  const imageService = { resourceState: () => ({ configured: true, state: 'on' }), stopService: async () => { calls.push('images-stop'); return true; } };
+  const monitor = new ResourceMonitor({ platform: 'linux', now: () => clock, imageService,
+    releaseChat: async () => { calls.push('chat-free'); return true; }, warmChat: async () => { calls.push('chat-warm'); } });
+  assert.equal(monitor.paused(), false);
+  const free = await monitor.act('gpu-free');
+  assert.deepEqual([free.status, free.until], ['done', 10_000 + 2 * 3_600_000]);
+  assert.deepEqual(calls, ['images-stop', 'chat-free']);
+  assert.equal(monitor.paused(), true);
+  assert.equal((await monitor.snapshot()).gameMode.active, true);
+  clock += 2 * 3_600_000 + 1;
+  assert.equal(monitor.paused(), false, 'scade da sola');
+  await monitor.act('gpu-free');
+  await monitor.act('gpu-resume');
+  assert.equal(monitor.paused(), false);
+  assert.equal(calls.at(-1), 'chat-warm');
+  assert.deepEqual(await new ResourceMonitor({ platform: 'linux' }).act('gpu-free'), { status: 'unavailable' });
+});
+
+test('ResourceMonitor: storico di 24 ore, al massimo 288 campioni', async () => {
+  let clock = 0;
+  const monitor = new ResourceMonitor({ platform: 'win32', now: () => clock, cacheMs: 0, totalmem: () => 100, freemem: () => 40,
+    readGpu: async () => ({ totalMb: 1000, usedMb: 250, sharedMb: 0 }) });
+  for (let index = 0; index < 300; index++) { clock += 300_000; await monitor.sample(); }
+  const history = (await monitor.snapshot()).history;
+  assert.equal(history.length, 288);
+  assert.deepEqual(history.at(-1), { at: clock, ram: 60, vram: 25 });
+});

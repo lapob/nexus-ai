@@ -708,9 +708,17 @@ function bootstrapElectron({ env = process.env } = {}) {
       }
       // Ponte locale finestra ↔ server per le richieste di consenso dell'agente (vedi agents/approval-relay).
       const approvalRelay = createApprovalRelay({ directory: path.join(localData.root, 'agent-relay') });
+      // Risorse per Control: storico di 24 ore e modalità gioco (libera la GPU e sospende il mantenimento del modello).
+      const resourceMonitor = new ResourceMonitor({
+        imageService: imageGenerationService,
+        modelReport: () => managedRuntime.healthReport(),
+        releaseChat: () => aiRuntime.releaseMemory().then((result) => Array.isArray(result?.released)),
+        warmChat: () => ipcServices?.warmupAI?.({ preserveLoadedModel: true })
+      });
+      if (serverMode) resourceMonitor.startHistory();
       const remoteGateway = new RemoteSessionGateway({
         agentApprovals: approvalRelay,
-        resourceMonitor: new ResourceMonitor({ imageService: imageGenerationService, modelReport: () => managedRuntime.healthReport() }),
+        resourceMonitor,
         statePath: path.join(localData.root, 'remote-access.json'),
         conversationStore,
         performanceStore,
@@ -1078,6 +1086,8 @@ function bootstrapElectron({ env = process.env } = {}) {
         ? setInterval(() => {
           // Mentre si genera un'immagine la VRAM è del generatore: il mantenimento aspetta il giro successivo.
           if (imageGenerationService.active > 0 || imageGenerationService.warming || imageGenerationService.holdingGpu) return;
+          // Modalità gioco attiva da Control: la GPU resta libera finché non scade o la riattivi.
+          if (resourceMonitor.paused()) return;
           ipcServices.warmupAI({ preserveLoadedModel: true })
             .catch((error) => logger.warn('Mantenimento AI rimandato.', { error }));
         }, aiWarmupPolicy.keepWarmIntervalMs)

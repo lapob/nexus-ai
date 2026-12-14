@@ -1,3 +1,20 @@
+## Green CI, game mode, Control 1.40.0 (14 December 2026)
+
+- **GitHub "Run failed" emails, causes found and fixed:**
+  - "Security verification" (website branch, never green): `verify:security` ran before the build, and in a clean checkout `dist/` does not exist ("Build the site before the audit"). The gate now runs `npm test`, which builds, first. Commit `440fdb3`: run green.
+  - "CI" (main, red since `d6363bd`): the `npmInvocation` test failed on Linux. It is now platform-independent (injected `exists`). Commit `1a0c1eb`: run green.
+  - "Security" (weekly): `security:regression` ran without `build:web`, so the gateway served the "si sta aggiornando" page. Build step added; dast, audit:runtime, audit:tooling and sbom verified locally.
+  - Linux reproduction: WSL Kali with the official Node 24.24 in `~/node24` (SHA256 verified). Kali's own Node has no TypeScript support.
+- Speculative decoding: the bundled `llama-server` supports it (`--spec-type`, `--model-draft`), but Ollama 0.40.22 does not expose it. Enabling it means running llama-server directly instead of Ollama, which is a separate runtime migration.
+- Resources:
+  - 24-hour history (one sample every 5 min, 288 points);
+  - game mode (`gpu-free`/`gpu-resume`): stops images, releases the model and pauses keep-warm for 2 h; a new message still reloads it.
+- Control 1.40.0 (versionCode 83):
+  - 24-hour chart and the "Modalità gioco" button;
+  - the "Consenso richiesto" notification opens the Panoramica with the agent's request.
+- Checks:
+  - npm test: 1504 tests, 1501 pass. The one failure, `system-presence-lifecycle` under load, passed 3 out of 3 when rerun;
+  - check and smoke OK.
 ## Nexo: voice, consent, natural blinking, keyboard (14 December 2026)
 
 - Owner request: improve the avatar on every front.

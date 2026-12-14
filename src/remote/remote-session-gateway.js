@@ -2963,7 +2963,7 @@ class RemoteSessionGateway {
         const body = await this.body(request);
         this.assertRequestAuthorized(request);
         const action = String(body.action || '');
-        if (action !== 'images-free' && action !== 'images-stop') return this.json(response, 400, { error: 'Azione non valida.' });
+        if (!['images-free', 'images-stop', 'gpu-free', 'gpu-resume'].includes(action)) return this.json(response, 400, { error: 'Azione non valida.' });
         const result = await this.resourceMonitor.act(action);
         this.securityEvents.append('resources.action', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: `${action}:${result.status}` });
         return this.json(response, 200, result);

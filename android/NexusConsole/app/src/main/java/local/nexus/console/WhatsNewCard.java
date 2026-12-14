@@ -20,8 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Servizi mostra memoria, VRAM e modello caricato sul server, in tempo reale.",
-        "Il generatore di immagini si spegne da solo; puoi anche spegnerlo da qui.",
+        "Modalità gioco in Servizi: libera la GPU per 2 ore con un tocco.",
+        "Servizi mostra l'andamento di memoria e VRAM nelle ultime 24 ore.",
+        "La notifica «Consenso richiesto» apre la richiesta dell'agente in Panoramica.",
     };
 
     private WhatsNewCard() {}

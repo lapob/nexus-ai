@@ -11,7 +11,9 @@ const { readWindowsSnapshot } = require('../voice/gpu-memory');
 // #region Lettura
 
 const MB = 1024 * 1024;
-const ACTIONS = new Set(['images-free', 'images-stop']);
+const ACTIONS = new Set(['images-free', 'images-stop', 'gpu-free', 'gpu-resume']);
+const HISTORY_POINTS = 288;
+const GAME_MODE_MS = 2 * 3_600_000;
 
 class ResourceMonitor {
   /**
@@ -19,7 +21,14 @@ class ResourceMonitor {
    *   totalmem?: () => number, freemem?: () => number, now?: () => number, cacheMs?: number, platform?: string }} options
    */
   constructor({ readGpu = () => readWindowsSnapshot({ ownPid: null }), modelReport = async () => null, imageService = null,
-    totalmem = () => os.totalmem(), freemem = () => os.freemem(), now = () => Date.now(), cacheMs = 8_000, platform = process.platform } = {}) {
+    totalmem = () => os.totalmem(), freemem = () => os.freemem(), now = () => Date.now(), cacheMs = 8_000, platform = process.platform,
+    releaseChat = null, warmChat = null } = {}) {
+    this.releaseChat = releaseChat;
+    this.warmChat = warmChat;
+    // Modalità gioco: fino a questo istante il server non ricarica da solo il modello (il mantenimento salta).
+    this.pausedUntil = 0;
+    this.history = [];
+    this.historyTimer = null;
     this.readGpu = readGpu;
     this.modelReport = modelReport;
     this.imageService = imageService;
@@ -55,17 +64,57 @@ class ResourceMonitor {
       memory: { totalBytes, freeBytes, percent: totalBytes ? Math.round((1 - freeBytes / totalBytes) * 100) : 0 },
       gpu: gpu && gpu.totalMb > 0 ? { totalBytes: gpu.totalMb * MB, usedBytes: gpu.usedMb * MB, sharedBytes: gpu.sharedMb * MB } : null,
       model,
-      images: typeof this.imageService?.resourceState === 'function' ? this.imageService.resourceState() : { configured: false, state: 'off' }
+      images: typeof this.imageService?.resourceState === 'function' ? this.imageService.resourceState() : { configured: false, state: 'off' },
+      gameMode: { active: this.paused(), until: this.paused() ? this.pausedUntil : 0, available: typeof this.releaseChat === 'function' },
+      history: this.history.slice()
     };
   }
+
+  /** Vero durante la modalità gioco: il mantenimento del modello deve saltare il giro. */
+  paused() { return this.pausedUntil > this.now(); }
+
+  /** Un campione ogni `intervalMs` (default 5 min): 24 ore di memoria e VRAM, senza nomi di processo. */
+  async sample() {
+    const totalBytes = Number(this.totalmem()) || 0;
+    const ram = totalBytes ? Math.round((1 - (Number(this.freemem()) || 0) / totalBytes) * 100) : 0;
+    const gpu = await this.gpu();
+    const vram = gpu && gpu.totalMb > 0 ? Math.round((gpu.usedMb / gpu.totalMb) * 100) : null;
+    this.history.push({ at: this.now(), ram, vram });
+    if (this.history.length > HISTORY_POINTS) this.history.splice(0, this.history.length - HISTORY_POINTS);
+  }
+
+  startHistory({ intervalMs = 5 * 60_000 } = {}) {
+    if (this.historyTimer) return;
+    void this.sample().catch(() => {});
+    this.historyTimer = setInterval(() => { void this.sample().catch(() => {}); }, Math.max(1_000, intervalMs));
+    this.historyTimer.unref?.();
+  }
+
+  stopHistory() { if (this.historyTimer) clearInterval(this.historyTimer); this.historyTimer = null; }
 
   // #endregion
 
   // #region Azioni
 
-  /** Azioni dal telefono: solo liberare o spegnere le immagini, mai durante un disegno. */
+  /**
+   * Azioni dal telefono: liberare o spegnere le immagini (mai durante un disegno) e la modalità gioco, che libera la
+   * GPU e sospende per 2 ore il mantenimento del modello. Un messaggio in arrivo ricarica comunque il modello.
+   */
   async act(action) {
     if (!ACTIONS.has(action)) throw Object.assign(new Error('Azione non valida.'), { code: 'INVALID_ACTION' });
+    if (action === 'gpu-free' || action === 'gpu-resume') {
+      if (typeof this.releaseChat !== 'function') return { status: 'unavailable' };
+      this.cached = null;
+      if (action === 'gpu-resume') {
+        this.pausedUntil = 0;
+        await Promise.resolve().then(() => this.warmChat?.()).catch(() => null);
+        return { status: 'done' };
+      }
+      this.pausedUntil = this.now() + GAME_MODE_MS;
+      if (this.imageService?.resourceState?.().configured) await this.imageService.stopService?.().catch?.(() => false);
+      const released = await Promise.resolve().then(() => this.releaseChat()).catch(() => null);
+      return { status: released ? 'done' : 'busy', until: this.pausedUntil };
+    }
     const images = this.imageService;
     if (!images || images.resourceState?.().configured !== true) return { status: 'unavailable' };
     const done = action === 'images-free' ? await images.releaseRam() : await images.stopService();

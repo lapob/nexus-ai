@@ -2,12 +2,19 @@ package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
 
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.os.Handler;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Locale;
@@ -91,7 +98,9 @@ final class ResourcePanel {
         return (memory == null ? "" : memory.optInt("percent")) + ";"
             + (gpu == null ? "" : Math.round(gpu.optDouble("usedBytes") / GIB * 10) + "/" + Math.round(gpu.optDouble("sharedBytes") / GIB * 10)) + ";"
             + (model == null ? "" : model.optString("name") + Math.round(model.optDouble("vramBytes") / GIB * 10)) + ";"
-            + (images == null ? "" : images.optString("state") + images.optLong("stopsAt") / 60_000);
+            + (images == null ? "" : images.optString("state") + images.optLong("stopsAt") / 60_000) + ";"
+            + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000) + ";"
+            + (value.optJSONArray("history") == null ? 0 : value.optJSONArray("history").length());
     }
 
     private LinearLayout card(JSONObject value) {
@@ -119,6 +128,16 @@ final class ResourcePanel {
             meter(card, "Memoria video", detail, (int) Math.round(used * 100 / total));
         }
 
+        JSONArray history = value.optJSONArray("history");
+        if (history != null && history.length() >= 2) {
+            TextView caption = ui.text("Ultime " + Math.max(1, Math.round(history.length() * 5 / 60f)) + " ore · memoria e VRAM", 11, NexusUi.MUTED);
+            caption.setPadding(0, ui.dp(2), 0, ui.dp(4));
+            card.addView(caption);
+            HistoryChart chart = new HistoryChart(ui.context(), history, ui.dp(1));
+            chart.setContentDescription("Andamento di memoria e VRAM nelle ultime ore");
+            card.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(56)));
+        }
+
         card.addView(ui.divider());
         JSONObject model = value.optJSONObject("model");
         card.addView(ui.infoRow("Modello caricato", model == null || model.optString("name").isEmpty()
@@ -143,6 +162,19 @@ final class ResourcePanel {
             row.addView(free, first);
             row.addView(stop, second);
             card.addView(row);
+        }
+
+        JSONObject game = value.optJSONObject("gameMode");
+        if (game != null && game.optBoolean("available")) {
+            boolean active = game.optBoolean("active");
+            TextView note = ui.text(active
+                ? "Modalità gioco fino alle " + android.text.format.DateFormat.format("HH:mm", game.optLong("until")) + ": GPU libera, il modello si ricarica solo a un nuovo messaggio."
+                : "Modalità gioco: libera la GPU per 2 ore (modello e immagini fuori dalla memoria).", 12, NexusUi.MUTED);
+            note.setPadding(0, ui.dp(10), 0, ui.dp(6));
+            card.addView(note);
+            Button gameButton = actionButton(active ? "Riattiva l'AI" : "Modalità gioco", active ? "restart" : "game",
+                active ? "gpu-resume" : "gpu-free", active ? "AI riattivata: il modello torna in memoria." : "GPU liberata per 2 ore.");
+            card.addView(gameButton, new LinearLayout.LayoutParams(-1, -2));
         }
         return card;
     }
@@ -185,10 +217,60 @@ final class ResourcePanel {
         session.request("POST", "/api/resources/action", body, true, result -> {
             acting = "";
             String status = result.optString("status");
-            toast("done".equals(status) ? done : "busy".equals(status) ? "Sta disegnando: riprova tra poco." : "Generatore di immagini non disponibile.");
+            boolean gpu = action.startsWith("gpu-");
+            toast("done".equals(status) ? done : "busy".equals(status)
+                ? (gpu ? "L'AI sta rispondendo: la GPU si libera alla fine." : "Sta disegnando: riprova tra poco.")
+                : (gpu ? "Modalità gioco non disponibile su questo server." : "Generatore di immagini non disponibile."));
             signature = "";
             refresh();
         }, true, () -> { acting = ""; signature = ""; render(); toast("Non riuscito: riprova tra poco."); });
+    }
+
+    /** Grafico minimo delle 24 ore: memoria in ciano, VRAM in ghiaccio; asse 0–100%, nessuna griglia. */
+    private static final class HistoryChart extends View {
+        private final float[] ram;
+        private final float[] vram;
+        private final Paint ramPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vramPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        HistoryChart(Context context, JSONArray history, int stroke) {
+            super(context);
+            int count = history.length();
+            ram = new float[count];
+            vram = new float[count];
+            for (int index = 0; index < count; index++) {
+                JSONObject point = history.optJSONObject(index);
+                ram[index] = point == null ? -1 : (float) point.optDouble("ram", -1);
+                vram[index] = point == null || point.isNull("vram") ? -1 : (float) point.optDouble("vram", -1);
+            }
+            ramPaint.setStyle(Paint.Style.STROKE);
+            ramPaint.setStrokeWidth(stroke * 1.6f);
+            ramPaint.setColor(NexusUi.ACCENT);
+            vramPaint.setStyle(Paint.Style.STROKE);
+            vramPaint.setStrokeWidth(stroke * 1.2f);
+            vramPaint.setColor(Color.argb(170, 214, 250, 249));
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            draw(canvas, vram, vramPaint);
+            draw(canvas, ram, ramPaint);
+        }
+
+        private void draw(Canvas canvas, float[] values, Paint paint) {
+            path.reset();
+            float width = getWidth() - getPaddingLeft() - getPaddingRight();
+            float height = getHeight() - paint.getStrokeWidth() * 2;
+            boolean started = false;
+            for (int index = 0; index < values.length; index++) {
+                if (values[index] < 0) { started = false; continue; }
+                float x = getPaddingLeft() + (values.length == 1 ? 0 : width * index / (values.length - 1));
+                float y = paint.getStrokeWidth() + height * (1 - Math.min(100, values[index]) / 100f);
+                if (started) path.lineTo(x, y); else { path.moveTo(x, y); started = true; }
+            }
+            canvas.drawPath(path, paint);
+        }
     }
 
     private static String gib(double bytes) { return String.format(Locale.ITALY, "%.1f", bytes / GIB); }
