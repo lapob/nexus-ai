@@ -733,15 +733,14 @@ test('linea del tempo: una modifica fatta fuori dall agente blocca il ripristino
 test('npm senza shell: su Windows node.exe + npm-cli.js della stessa installazione; altrove npm', () => {
   const { npmInvocation } = require('../src/agents/action-runtime');
   assert.deepEqual(npmInvocation('linux', { PATH: '/usr/bin' }), { command: 'npm', prefix: [] });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-npm-'));
-  try {
-    fs.mkdirSync(path.join(dir, 'node_modules', 'npm', 'bin'), { recursive: true });
-    for (const name of ['npm.cmd', 'node.exe', path.join('node_modules', 'npm', 'bin', 'npm-cli.js')]) fs.writeFileSync(path.join(dir, name), '');
-    const found = npmInvocation('win32', { PATH: `C:\\nessuna-cartella;${dir}` });
-    assert.equal(found.command, path.win32.join(dir, 'node.exe'));
-    assert.deepEqual(found.prefix, [path.win32.join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js')]);
-    assert.throws(() => npmInvocation('win32', { PATH: 'C:\\nessuna-cartella' }), /installa Node\.js/);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // Percorsi Windows simulati: il test vale uguale sul runner Linux del CI.
+  const dir = 'D:\\Program Files\\nodejs';
+  const files = new Set(['npm.cmd', 'node.exe', 'node_modules\\npm\\bin\\npm-cli.js'].map((name) => path.win32.join(dir, name)));
+  const exists = (candidate) => files.has(candidate);
+  const found = npmInvocation('win32', { PATH: `C:\\nessuna-cartella;${dir}` }, exists);
+  assert.equal(found.command, path.win32.join(dir, 'node.exe'));
+  assert.deepEqual(found.prefix, [path.win32.join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js')]);
+  assert.throws(() => npmInvocation('win32', { PATH: 'C:\\nessuna-cartella' }, exists), /installa Node\.js/);
 });
 
 test('npm run test proposto dall agente parte davvero (spazio di lavoro reale)', { skip: process.platform !== 'win32' }, async () => {

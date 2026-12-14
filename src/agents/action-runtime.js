@@ -317,13 +317,13 @@ function executableAvailable(command, environment = process.env) {
  * diretti): si avvia `node.exe npm-cli.js` dalla stessa installazione di Node trovata nel PATH. Prova reale
  * 13/12/2026: `npm run test` proposto dall'agente falliva con ENOENT.
  */
-function npmInvocation(platform = process.platform, environment = process.env) {
+function npmInvocation(platform = process.platform, environment = process.env, exists = fs.existsSync) {
   if (platform !== 'win32') return { command: 'npm', prefix: [] };
   const directories = String(environment.PATH || environment.Path || '').split(';').filter(Boolean);
   for (const directory of directories) {
     const node = path.win32.join(directory, 'node.exe');
     const cli = path.win32.join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js');
-    if (fs.existsSync(path.win32.join(directory, 'npm.cmd')) && fs.existsSync(node) && fs.existsSync(cli)) return { command: node, prefix: [cli] };
+    if (exists(path.win32.join(directory, 'npm.cmd')) && exists(node) && exists(cli)) return { command: node, prefix: [cli] };
   }
   throw Object.assign(new Error('npm non è disponibile su questo computer: installa Node.js per eseguire gli script del progetto.'), { code: 'NPM_UNAVAILABLE' });
 }
