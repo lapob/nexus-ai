@@ -1,3 +1,8 @@
+## Release 0.3.49 — desktop Preview (14 December 2026)
+
+- Contents: resources on demand (q8 KV, ComfyUI on demand), Control resources panel API and game mode, livelier Nexo, new live-voice choreography, CI fixes.
+- Flow: bump, then release:public:preview, manifest, verify-bundle, founder:package, founder:publish v0.3.49-preview.1, then the site and a coordinated restart.
+
 ## Live voice, new choreography (14 December 2026)
 
 - Owner request: improve the continuous-conversation animation in every form and viewpoint.
