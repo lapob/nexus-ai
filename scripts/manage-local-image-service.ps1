@@ -114,7 +114,9 @@ if ($Action -eq 'start') {
     # Misurato su RX 9070 XT: il campionamento dura <1 s, il tempo andava in ricarica del checkpoint
     # (cache a pressione RAM) e nella decodifica VAE con split attention. SDPA + cache LRU dei nodi.
     '--use-pytorch-cross-attention',
-    '--cache-lru', '12'
+    '--cache-lru', '12',
+    # Pesi parcheggiati in RAM normale, non bloccata: Windows può recuperarla se serve (misurati 10,75 GiB bloccati).
+    '--disable-pinned-memory'
   )
   # Copia veloce verificata dei pesi (runtime/model-library.json): cercata per prima, la portatile resta di riserva.
   $fastRoot = Resolve-NexusImageModelRoot -Layout $developmentLayout -Components $fastComponents

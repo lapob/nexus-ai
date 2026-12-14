@@ -1,3 +1,16 @@
+## RAM costantemente sopra l'80% (14 December 2026)
+
+- Owner question: why RAM stays above 80%.
+- Measured (31.2 GiB, 84% used, 49 GiB committed):
+  - ComfyUI (python, port 8188, started by manage-local-image-service.ps1): 3.2 GiB VRAM plus 10.75 GiB pinned system memory ("shared GPU"). After every image or warm-up, `yieldGpu` sends `/free {unload_models}`; ComfyUI moves the weights to RAM and `--cache-lru 12` keeps them there for good.
+  - qwen3:14b (managed Ollama, llama-server): 11.1 GiB VRAM plus 2.7 GiB spilled to shared memory, because ComfyUI was holding VRAM.
+  - The unidentified 8.6 GiB `llama-server` from earlier notes is the child of the managed `ollama.exe` (parent: NexusNXS headless electron).
+- Live check: `/free {unload_models:true, free_memory:true}` on the idle queue gave a ~10 s peak, then free RAM went from 5.1 to 18.9 GiB.
+- Fix:
+  - `ImageGenerationService.ramIdleMs` (10 min): after the images window, a full free is scheduled; a new image or warm-up cancels it.
+  - ComfyUI now starts with `--disable-pinned-memory`, so Windows can reclaim parked weights.
+- Operation: tests 29/29; commit; coordinated server restart; ComfyUI restart (stop/start, only the image service).
+- Site: the first prepare failed with exit 4 and no output (likely memory pressure); the rerun was green; production 6afc5bf0 is pushed.
 ## Agente più preciso, diff a colori, linea del tempo e stato su Control (13 December 2026)
 
 - Owner request: "Fai tutto." (all the suggestions from the previous cycle).

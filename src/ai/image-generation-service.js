@@ -150,7 +150,7 @@ function endpointUrl(endpoint, relativePath) {
 // #region 02 - Adapter provider
 
 class ImageGenerationService {
-  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 30_000, fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
+  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 30_000, ramIdleMs = 10 * 60_000, fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
     this.endpoint = cleanEndpoint(endpoint);
     this.apiKey = String(apiKey || '').trim();
     this.model = String(model || '').trim().slice(0, 160);
@@ -182,6 +182,35 @@ class ImageGenerationService {
     this.gpuGraceMs = Math.max(0, Math.min(300_000, Number(gpuGraceMs) || 0));
     this.graceTimer = null;
     this.chatReleased = false;
+    // Dopo la finestra immagini i pesi restano in RAM (cache dei nodi, ~14 GiB misurati con Z-Image): utili per
+    // un'altra immagine a breve, ma sul PC tenevano la RAM sopra l'80% per sempre. Dopo questo tempo senza
+    // immagini ComfyUI li libera del tutto; la prossima immagine li ricarica dal disco (qualche secondo in più).
+    this.ramIdleMs = Math.max(0, Math.min(3_600_000, Number(ramIdleMs) || 0));
+    this.ramTimer = null;
+  }
+
+  cancelRamRelease() {
+    if (this.ramTimer) clearTimeout(this.ramTimer);
+    this.ramTimer = null;
+  }
+
+  scheduleRamRelease() {
+    this.cancelRamRelease();
+    if (!this.ramIdleMs || this.protocol !== 'comfyui') return;
+    this.ramTimer = setTimeout(() => { this.ramTimer = null; void this.releaseRam(); }, this.ramIdleMs);
+    this.ramTimer.unref?.();
+  }
+
+  /** Libera anche la RAM di ComfyUI (modelli e cache dei nodi). Mai durante un disegno o con la GPU alle immagini. */
+  async releaseRam() {
+    if (this.protocol !== 'comfyui' || this.active > 0 || this.warming || this.chatReleased) return false;
+    try {
+      const response = await this.fetchImpl(endpointUrl(this.endpoint, 'free'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(10_000)
+      });
+      await response?.body?.cancel?.();
+      return true;
+    } catch { return false; }
   }
 
   /** Vero mentre il modello linguistico è fuori dalla VRAM per le immagini: niente riscrittura col LLM. */
@@ -232,6 +261,7 @@ class ImageGenerationService {
       });
       await response?.body?.cancel?.();
     } catch { /* ComfyUI irraggiungibile: la chat riparte comunque. */ }
+    this.scheduleRamRelease();
     // Il modello linguistico torna in VRAM in sottofondo: la chat resta pronta. Se a chiedere la GPU è
     // una risposta, sarà lei a caricarlo: un secondo caricamento in parallelo la rallenterebbe.
     if (restore && (wasReleased || !this.gpuGraceMs)) Promise.resolve().then(() => this.active === 0 && !this.warming ? this.restoreChatMemory?.() : null).catch(() => null);
@@ -249,6 +279,7 @@ class ImageGenerationService {
   warm() {
     if (!this.available || this.protocol !== 'comfyui' || this.active > 0 || this.warming || this.now() - this.lastWarmAt < 30_000) return false;
     this.lastWarmAt = this.now();
+    this.cancelRamRelease();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     timer.unref?.();
@@ -309,6 +340,7 @@ class ImageGenerationService {
       throw Object.assign(new Error('Maschera della zona non valida.'), { code: 'IMAGE_SOURCE_INVALID' });
     }
     this.active += 1;
+    this.cancelRamRelease();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
     timeout.unref?.();
