@@ -9,14 +9,23 @@
  * Vive sopra tutta l'app (portale su <body>): si sposta ovunque, barra laterale compresa, ma non copre mai la casella
  * del messaggio (se ci finisce sopra scivola nel punto libero più vicino), lascia scorrere la chat con la rotella
  * e si può nascondere da Impostazioni → Aspetto.
+ * Con la voce ascolta (l'anello pulsa col microfono) e parla (la bocca segue il livello reale dell'audio); quando l'agente
+ * aspetta il tuo consenso guarda la revisione e lo chiede. Sbatte le palpebre a intervalli irregolari, come una creatura
+ * viva. Da tastiera: Tab lo raggiunge, frecce lo spostano (Maiusc per passi lunghi), Invio lo fa girare, Home lo riporta a casa.
  */
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { getAppearance, onAppearance } from './appearance';
 
-export type CompanionMood = 'idle' | 'thinking' | 'working' | 'done' | 'error';
-const LABEL: Record<CompanionMood, string> = { idle: 'Nexo è pronto', thinking: 'Nexo sta pensando', working: 'Nexo sta scrivendo', done: 'Nexo ha finito', error: 'Nexo ha trovato un problema' };
-const BUBBLE: Partial<Record<CompanionMood, string>> = { thinking: 'Ci penso…', working: 'Sto scrivendo', done: 'Fatto!', error: 'Qualcosa non va' };
+import { pickCompanionMood, type CompanionMood, type CompanionVoice } from './companion-mood';
+export type { CompanionMood } from './companion-mood';
+const LABEL: Record<CompanionMood, string> = {
+  idle: 'Nexo è pronto', thinking: 'Nexo sta pensando', working: 'Nexo sta scrivendo', done: 'Nexo ha finito', error: 'Nexo ha trovato un problema',
+  listening: 'Nexo ti ascolta', speaking: 'Nexo sta parlando', waiting: 'Nexo aspetta il tuo consenso'
+};
+const BUBBLE: Partial<Record<CompanionMood, string>> = { thinking: 'Ci penso…', working: 'Sto scrivendo', done: 'Fatto!', error: 'Qualcosa non va', listening: 'Ti ascolto', waiting: 'Serve il tuo ok' };
+/** Livello della voce (0–1) letto a ogni fotogramma: microfono mentre ascolta, audio mentre parla. */
+export type VoiceLevel = { readonly current: number };
 const POSITION_KEY = 'nxs.companion.position';
 const SIZE = 64;
 const SLEEP_AFTER_MS = 45_000;
@@ -61,7 +70,7 @@ function readPosition(): Point | null {
 }
 
 /** Umore mostrato: «done» ed «error» durano qualche secondo, poi torna tranquillo. */
-export function useCompanionMood(busy: boolean, thinking: boolean, failed: boolean): CompanionMood {
+export function useCompanionMood(busy: boolean, thinking: boolean, failed: boolean, { waiting = false, voice = null }: { waiting?: boolean; voice?: CompanionVoice } = {}): CompanionMood {
   const [after, setAfter] = useState<CompanionMood | null>(null);
   const wasBusy = useRef(busy);
   useEffect(() => {
@@ -75,8 +84,7 @@ export function useCompanionMood(busy: boolean, thinking: boolean, failed: boole
     if (busy) setAfter(null);
     return undefined;
   }, [busy, failed]);
-  if (busy) return thinking ? 'thinking' : 'working';
-  return after ?? 'idle';
+  return pickCompanionMood({ busy, thinking, waiting, voice, after });
 }
 
 /** Nexo è visibile? Scelta in Impostazioni → Aspetto, valida su questo dispositivo. */
@@ -86,13 +94,13 @@ function useCompanionVisible() {
   return visible;
 }
 
-export function Companion({ mood }: { mood: CompanionMood }) {
+export function Companion({ mood, level }: { mood: CompanionMood; level?: VoiceLevel }) {
   const visible = useCompanionVisible();
   // Area etichettata (complementary): fuori dal <main>, Nexo resta comunque dentro un punto di riferimento.
-  return visible ? createPortal(<aside className="companion-host" aria-label="Nexo, il compagno animato"><CompanionBody mood={mood} /></aside>, document.body) : null;
+  return visible ? createPortal(<aside className="companion-host" aria-label="Nexo, il compagno animato"><CompanionBody mood={mood} level={level} /></aside>, document.body) : null;
 }
 
-function CompanionBody({ mood }: { mood: CompanionMood }) {
+function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLevel }) {
   const root = useRef<HTMLDivElement>(null);
   const eyes = useRef<SVGGElement>(null);
   const [position, setPosition] = useState<Point>(() => avoid(readPosition() ?? homePosition()));
@@ -105,6 +113,7 @@ function CompanionBody({ mood }: { mood: CompanionMood }) {
   const [bubble, setBubble] = useState<string | null>(null);
   const drag = useRef<{ dx: number; dy: number; startX: number; startY: number; lastX: number; moved: boolean } | null>(null);
   const look = useRef<Point | null>(null);
+  const gaze = useRef<(() => void) | null>(null);
 
   // Sguardo: segue il puntatore; mentre scrivi nella casella guarda lì. Al massimo 2,6 px, una volta per fotogramma.
   useEffect(() => {
@@ -113,12 +122,14 @@ function CompanionBody({ mood }: { mood: CompanionMood }) {
       frame = 0;
       const box = root.current?.getBoundingClientRect();
       if (!box || !eyes.current) return;
-      const target = look.current ?? { x: px, y: py };
+      const review = root.current?.dataset.mood === 'waiting' ? document.querySelector<HTMLElement>('.review-card[data-status="pending"]')?.getBoundingClientRect() : null;
+      const target = look.current ?? (review ? { x: review.left + review.width / 2, y: review.top + Math.min(review.height / 2, 80) } : { x: px, y: py });
       const dx = target.x - (box.left + box.width / 2); const dy = target.y - (box.top + box.height / 2);
       const distance = Math.hypot(dx, dy) || 1; const reach = Math.min(2.6, distance / 50);
       eyes.current.style.transform = `translate(${(dx / distance) * reach}px, ${(dy / distance) * reach}px)`;
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    gaze.current = schedule;
     const move = (event: PointerEvent) => { px = event.clientX; py = event.clientY; schedule(); };
     let lookTimer = 0;
     const typing = (event: Event) => {
@@ -134,6 +145,50 @@ function CompanionBody({ mood }: { mood: CompanionMood }) {
     document.addEventListener('input', typing, true);
     return () => { window.removeEventListener('pointermove', move); document.removeEventListener('input', typing, true); window.clearTimeout(lookTimer); if (frame) cancelAnimationFrame(frame); };
   }, []);
+
+  // Voce: a ogni fotogramma il livello reale (microfono o audio) diventa --talk (0–1). La bocca si apre con le sillabe,
+  // l'anello pulsa mentre ascolta. Solo una proprietà CSS sul compositor; ferma con movimento ridotto.
+  useEffect(() => {
+    const node = root.current;
+    if (!node || !level || (mood !== 'speaking' && mood !== 'listening')) { node?.style.setProperty('--talk', '0'); return undefined; }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { node.style.setProperty('--talk', '.35'); return undefined; }
+    let frame = 0; let smooth = 0;
+    const tick = () => {
+      const value = Math.max(0, Math.min(1, Number(level.current) || 0));
+      smooth += (Math.min(1, value * 2.2) - smooth) * (value > smooth ? .55 : .2);
+      node.style.setProperty('--talk', smooth.toFixed(3));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(frame); node.style.setProperty('--talk', '0'); };
+  }, [mood, level]);
+
+  // Battito di ciglia irregolare (2,4–6,5 s, a volte doppio): un ritmo fisso tradisce l'animazione.
+  const [blink, setBlink] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        const twice = Math.random() < .18;
+        setBlink(true);
+        timer = window.setTimeout(() => {
+          setBlink(false);
+          if (twice) timer = window.setTimeout(() => { setBlink(true); timer = window.setTimeout(() => { setBlink(false); schedule(); }, 120); }, 140);
+          else schedule();
+        }, 120);
+      }, 2_400 + Math.random() * 4_100);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // In attesa del consenso lo sguardo va alla revisione anche senza muovere il puntatore.
+  useEffect(() => {
+    if (mood !== 'waiting') return undefined;
+    gaze.current?.();
+    const timer = window.setInterval(() => { if (!document.hidden) gaze.current?.(); }, 900);
+    return () => { window.clearInterval(timer); gaze.current?.(); };
+  }, [mood]);
 
   // Sonno: dopo 45 s senza gesti e senza lavoro chiude gli occhi; il primo gesto lo sveglia.
   useEffect(() => {
@@ -238,6 +293,22 @@ function CompanionBody({ mood }: { mood: CompanionMood }) {
       });
     } else { setSpin((value) => value + 1); setAsleep(false); }
   };
+  // Tastiera: frecce per spostarlo (Maiusc = passo lungo), Invio/Spazio per farlo girare, Home per riportarlo a casa.
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 64 : 16;
+    const delta: Record<string, Point> = { ArrowLeft: { x: -step, y: 0 }, ArrowRight: { x: step, y: 0 }, ArrowUp: { x: 0, y: -step }, ArrowDown: { x: 0, y: step } };
+    if (delta[event.key]) {
+      event.preventDefault();
+      setSettling(true);
+      setPosition((current) => {
+        const next = avoid({ x: current.x + delta[event.key].x, y: current.y + delta[event.key].y });
+        try { localStorage.setItem(POSITION_KEY, JSON.stringify(next)); } catch { /* solo sessione */ }
+        return next;
+      });
+    } else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSpin((value) => value + 1); setLanded(0); setAsleep(false); }
+    else if (event.key === 'Home') { event.preventDefault(); home(); }
+    else if (event.key === 'Escape') (event.currentTarget as HTMLElement).blur();
+  };
   const home = () => { setSettling(true); setPosition(avoid(homePosition())); try { localStorage.removeItem(POSITION_KEY); } catch { /* solo sessione */ } };
   // La rotella sopra Nexo fa scorrere la conversazione sotto di lui, come se non ci fosse.
   const onWheel = (event: ReactWheelEvent<HTMLDivElement>) => { document.querySelector<HTMLElement>('.stage > .scroll')?.scrollBy({ top: event.deltaY, left: 0 }); };
@@ -246,7 +317,8 @@ function CompanionBody({ mood }: { mood: CompanionMood }) {
   return (
     <div ref={root} className="companion" data-mood={shownMood} data-dragging={dragging} data-settling={settling || undefined} data-yield={(yielding && !dragging) || undefined}
       data-side={position.x + SIZE / 2 > window.innerWidth / 2 ? 'left' : 'right'} style={{ left: position.x, top: position.y }}
-      role="img" aria-label={`${LABEL[mood]}${asleep && mood === 'idle' ? ', sta riposando' : ''}`}
+      role="button" tabIndex={0} aria-roledescription="compagno animato" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Home" data-blink={blink || undefined}
+      aria-label={`${LABEL[mood]}${asleep && mood === 'idle' ? ', sta riposando' : ''}. Frecce per spostarlo, Invio per farlo girare, Home per riportarlo nell'angolo.`} onKeyDown={onKeyDown}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { drag.current = null; setDragging(false); root.current?.style.setProperty('--tilt', '0deg'); }}
       onPointerEnter={onEnter} onPointerLeave={onLeave} onDoubleClick={home} onWheel={onWheel}>
@@ -281,6 +353,8 @@ function CompanionBody({ mood }: { mood: CompanionMood }) {
             </g>
             <g className="companion-cheeks"><ellipse cx="21.5" cy="36" rx="2.4" ry="1.3" /><ellipse cx="42.5" cy="36" rx="2.4" ry="1.3" /></g>
             <path className="companion-mouth" d="M28.5 38q3.5 2.6 7 0" />
+            {/* Bocca che parla: si apre col livello reale della voce (--talk). */}
+            <ellipse className="companion-talk" cx="32" cy="38.6" rx="3.2" ry="2.4" />
             {/* Luna in orbita lungo l'anello (offset-path ellittico): dietro la sfera si attenua. */}
             <circle className="companion-moon" r="2.2" fill="var(--ice)" />
             <g className="companion-sparks">{[0, 1, 2, 3, 4].map((index) => <circle key={index} cx="32" cy="32" r="1.4" style={{ '--a': `${index * 72}deg` } as CSSProperties} />)}</g>

@@ -37,8 +37,8 @@ const GeneratedImage = lazy(loadGeneratedImage);
 // Cerca (popup come in Claude): modulo a parte con il motore di ricerca, caricato al primo uso.
 // Nexo, il compagno dello spazio Codice: arriva solo quando si apre Codice.
 const loadCompanion = loadChunk(() => import('./Companion'));
-const CompanionLazy = lazy(() => loadCompanion().then((module) => ({ default: function CompanionHost(props: { busy: boolean; thinking: boolean; failed: boolean }) {
-  return <module.Companion mood={module.useCompanionMood(props.busy, props.thinking, props.failed)} />;
+const CompanionLazy = lazy(() => loadCompanion().then((module) => ({ default: function CompanionHost(props: { busy: boolean; thinking: boolean; failed: boolean; waiting: boolean; voice: 'listening' | 'speaking' | null; level: { readonly current: number } }) {
+  return <module.Companion mood={module.useCompanionMood(props.busy, props.thinking, props.failed, { waiting: props.waiting, voice: props.voice })} level={props.level} />;
 } })));
 const Shortcuts = lazy(loadChunk(() => import('./CommandPalette').then((module) => ({ default: module.Shortcuts }))));
 const CommandPalette = lazy(loadChunk(() => import('./CommandPalette').then((module) => ({ default: module.CommandPalette }))));
@@ -895,7 +895,8 @@ export function App() {
 
           <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}<Suspense fallback={null}>{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</Suspense></div>
           {/* Nexo vive solo nello spazio Codice (scelta del proprietario): in Chat la scena resta pulita. */}
-          {!live && !focusMode && workspace === 'code' && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)} /></Suspense>}
+          {!live && !focusMode && workspace === 'code' && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)}
+          waiting={Boolean(conversation?.messages.at(-1)?.approvals?.some((item) => item.status === 'pending'))} voice={coreState === 'listening' || coreState === 'speaking' ? coreState : null} level={voiceLevel} /></Suspense>}
           {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
 

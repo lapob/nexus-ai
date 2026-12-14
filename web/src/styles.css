@@ -1601,7 +1601,9 @@
   .companion-ring { transform-origin: 32px 32px; animation: companion-ring 9s linear infinite; }
   .companion-orb { transform-origin: 32px 32px; animation: companion-breathe 3.4s ease-in-out infinite; }
   .companion-eyes { transition: transform 120ms linear; }
-  .companion-eye ellipse { fill: var(--ink); transform-box: fill-box; transform-origin: center; animation: companion-blink 5.2s infinite; }
+  .companion-eye ellipse { fill: var(--ink); transform-box: fill-box; transform-origin: center; transition: scale 70ms ease-out; }
+/* Battito di ciglia irregolare deciso in JS (data-blink): un ritmo fisso tradiva l'animazione. */
+.companion[data-blink] .companion-eye ellipse { scale: 1 .1; }
   .companion-eye path { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; opacity: 0; }
   .companion-mouth { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; transition: d 300ms var(--ease-emphasized); }
   .companion-sparks circle { fill: var(--ice); opacity: 0; transform-origin: 32px 32px; }
@@ -1815,4 +1817,34 @@
     .companion-bubble { animation: none; }
   }
   :root[data-motion='reduced'] .companion, :root[data-motion='reduced'] .companion * { animation: none !important; }
+}
+
+/* Nexo con la voce e col consenso. --talk (0–1) arriva a ogni fotogramma dal livello reale dell'audio. */
+.companion-talk { fill: var(--ink); opacity: 0; transform-box: fill-box; transform-origin: 50% 30%; scale: 1 calc(.25 + var(--talk, 0) * 1.1); transition: opacity 160ms var(--ease-standard); }
+.companion[data-mood='speaking'] .companion-talk { opacity: 1; }
+.companion[data-mood='speaking'] .companion-mouth { opacity: 0; }
+.companion[data-mood='speaking'] .companion-orb { filter: brightness(calc(1 + var(--talk, 0) * .28)); }
+.companion[data-mood='speaking'] .companion-cheeks ellipse { opacity: calc(.15 + var(--talk, 0) * .5); }
+.companion[data-mood='listening'] .companion-ring { animation-duration: 3s; }
+.companion[data-mood='listening'] .companion-ring ellipse { stroke-opacity: calc(.5 + var(--talk, 0) * .5); stroke-width: calc(1.1px + var(--talk, 0) * 1.4px); }
+.companion[data-mood='listening'] .companion-orb { scale: calc(1 + var(--talk, 0) * .07); animation: none; }
+.companion[data-mood='listening'] .companion-eye ellipse { rx: 2.9px; ry: 3.9px; }
+.companion[data-mood='listening'] .companion-mouth { d: path('M30 38.4q2 1.6 4 0'); }
+.companion[data-mood='listening'] .companion-tilt { rotate: -6deg; }
+/* In attesa del consenso: si inclina incuriosito, l'anello rallenta e si scalda, la luna si ferma davanti. */
+.companion[data-mood='waiting'] .companion-tilt { rotate: 8deg; }
+.companion[data-mood='waiting'] .companion-ring ellipse { stroke: color-mix(in oklch, var(--cyan) 30%, #ffc46b); stroke-opacity: .85; stroke-dasharray: 2 3; }
+.companion[data-mood='waiting'] .companion-ring { animation-duration: 18s; }
+.companion[data-mood='waiting'] .companion-mouth { opacity: 0; }
+.companion[data-mood='waiting'] .companion-talk { opacity: 1; scale: .7 .6; }
+.companion[data-mood='waiting'] .companion-eye ellipse { rx: 2.8px; ry: 3.9px; }
+.companion[data-mood='waiting'] .companion-body { animation: companion-ask 2.6s ease-in-out infinite; }
+@keyframes companion-ask { 0%, 70%, 100% { translate: 0 0; } 78% { translate: 0 -5px; } 86% { translate: 0 0; } 92% { translate: 0 -2px; } }
+/* Fuoco da tastiera contenuto nella sfera (niente rettangolo esterno). */
+.companion:focus { outline: none; }
+.companion:focus-visible .companion-orb { stroke: var(--ice); stroke-width: 1.6; }
+.companion:focus-visible svg { filter: drop-shadow(0 0 18px color-mix(in oklch, var(--cyan) 70%, transparent)); }
+@media (prefers-reduced-motion: reduce) {
+  .companion[data-mood='waiting'] .companion-body, .companion[data-mood='listening'] .companion-ring { animation: none !important; }
+  .companion-eye ellipse { transition: none; }
 }

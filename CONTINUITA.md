@@ -1,3 +1,19 @@
+## Nexo: voice, consent, natural blinking, keyboard (14 December 2026)
+
+- Owner request: improve the avatar on every front.
+- New Nexo moods:
+  - "listening": the ring pulses with the real microphone level;
+  - "speaking": the mouth opens with the real audio level (`--talk` per frame from `voiceLevel`);
+  - "waiting": while the agent waits for consent it looks at the pending review card, with an amber ring, an "o" mouth and the bubble "Serve il tuo ok".
+- Priority is extracted into `web/src/companion-mood.ts` and tested.
+- Irregular blinking (2.4–6.5 s, sometimes a double blink) replaces the fixed 5.2 s keyframes.
+- Keyboard: Tab focus with a ring contained in the sphere; arrows move it (Shift = 64 px); Enter/Space spins it; Home sends it back to its corner; Esc leaves.
+- Reduced motion: no lip-sync (mouth half open), no question hop.
+- Checks:
+  - npm test: 1502 tests, 1500 pass, 0 fail;
+  - check OK (entry 356,976 bytes);
+  - UI scenarios 44/44, matrix 15/15, visual and smoke OK;
+  - mood screenshots verified in the preview.
 ## Resources panel in Control 1.39.0 (14 December 2026)
 
 - Server:
