@@ -1,3 +1,19 @@
+## Release 0.3.48 — desktop Preview (14 December 2026)
+
+- Owner request: "Sì, release 0.3.48".
+- Brings to the installed app:
+  - colored diff;
+  - change timeline with "Torna qui";
+  - agent approvals published to Control (deny from the phone);
+  - more precise agent (read instead of open, tests on request, `npm run` without a shell on Windows);
+  - ComfyUI RAM release.
+- Operation (same as 0.3.47):
+  1. bump 0.3.48 on main;
+  2. `release:public:preview` with `NEXUS_SERVICE_URL=https://ai.nexusnxs.com`;
+  3. `release:manifest:refresh`, `release:verify-bundle`, `founder:package`;
+  4. `founder:publish` → v0.3.48-preview.1;
+  5. site: sync-public-release, prepare, promote, push;
+  6. coordinated restart and feed check.
 ## RAM costantemente sopra l'80% (14 December 2026)
 
 - Owner question: why RAM stays above 80%.
