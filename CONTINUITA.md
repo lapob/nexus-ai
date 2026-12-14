@@ -1,3 +1,20 @@
+## Risorse usate solo quando servono (14 December 2026)
+
+- Owner request: maximum automation, so resources are used only when useful.
+- Release 0.3.48:
+  - `release:public:preview` green (model gate, smoke, unsigned installer verified, SBOM 326);
+  - manifest (5 artifacts), verify-bundle and founder:package OK;
+  - `founder:publish` v0.3.48-preview.1 verified on GitHub;
+  - site sync commit `f71689a`, prepare in progress.
+- Ollama: `OLLAMA_KV_CACHE_TYPE=q8_0`, with flash attention already on. Before, the 32k context of qwen3:14b spilled 1.7–2.9 GiB into shared RAM.
+- ComfyUI on demand (server only):
+  - `ImageGenerationService.attachProcessControl` stops the process after 30 min without images, via `manage-local-image-service.ps1 -Action stop` with stdio ignored;
+  - warm-up or an image restarts it with a single start, waiting for `system_stats`;
+  - the first image gets the full timeout again;
+  - the capability stays "available".
+  - Measured at rest: about 4 GiB RAM and 2.3 GiB shared GPU memory.
+- Checks: npm test 1497 (1495 pass, 0 fail, 2 skipped); npm run check OK.
+- Next: commit; coordinated restart after the site is promoted; live check of the model size (`/api/ps`) and of the GPU counters.
 ## Release 0.3.48 — desktop Preview (14 December 2026)
 
 - Owner request: "Sì, release 0.3.48".

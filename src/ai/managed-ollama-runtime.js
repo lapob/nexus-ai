@@ -275,6 +275,9 @@ class ManagedOllamaRuntime {
         OLLAMA_NOPRUNE: '1',
         OLLAMA_KEEP_ALIVE: this.runtimeTuning?.keepAlive || '10m',
         OLLAMA_FLASH_ATTENTION: '1',
+        // Cache KV a 8 bit (richiede flash attention): metà memoria per il contesto con perdita trascurabile.
+        // Misurato 14/12/2026: qwen3:14b con 32k di contesto sconfinava di 1,7-2,9 GiB nella RAM condivisa.
+        OLLAMA_KV_CACHE_TYPE: ['f16', 'q8_0', 'q4_0'].includes(this.runtimeTuning?.kvCacheType) ? this.runtimeTuning.kvCacheType : 'q8_0',
         OLLAMA_MAX_LOADED_MODELS: String(this.runtimeTuning?.maxLoadedModels || 1),
         OLLAMA_NUM_PARALLEL: String(this.runtimeTuning?.parallelRequests || 1),
         OLLAMA_CONTEXT_LENGTH: String(this.runtimeTuning?.contextTokens || 4096)

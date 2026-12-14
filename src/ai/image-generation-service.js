@@ -204,6 +204,7 @@ class ImageGenerationService {
     if (!this.ramIdleMs || this.protocol !== 'comfyui') return;
     this.ramTimer = setTimeout(() => { this.ramTimer = null; void this.releaseRam(); }, this.ramIdleMs);
     this.ramTimer.unref?.();
+    this.scheduleServiceStop();
   }
 
   /** Libera anche la RAM di ComfyUI (modelli e cache dei nodi). Mai durante un disegno o con la GPU alle immagini. */
@@ -216,6 +217,70 @@ class ImageGenerationService {
       await response?.body?.cancel?.();
       return true;
     } catch { return false; }
+  }
+
+  /**
+   * Processo ComfyUI su richiesta (solo sul server): dopo `idleMs` senza immagini si ferma (misurati a riposo ~4 GiB
+   * di RAM e 2-3 GiB di memoria GPU condivisa); il preriscaldamento o un'immagine lo riaccendono. La capability
+   * resta "available": spento per risparmio non è un guasto. `control` = { start(), stop() } asincroni.
+   */
+  attachProcessControl(control, { idleMs = 30 * 60_000, startTimeoutMs = 120_000 } = {}) {
+    if (!control || typeof control.start !== 'function' || typeof control.stop !== 'function' || this.protocol !== 'comfyui') return;
+    this.processControl = control;
+    this.serviceIdleMs = Math.max(60_000, Math.min(6 * 3_600_000, Number(idleMs) || 0));
+    this.serviceStartTimeoutMs = Math.max(10_000, Math.min(300_000, Number(startTimeoutMs) || 0));
+    this.serviceDown = false;
+    this.serviceStarting = null;
+    this.scheduleServiceStop();
+  }
+
+  cancelServiceStop() {
+    if (this.serviceTimer) clearTimeout(this.serviceTimer);
+    this.serviceTimer = null;
+  }
+
+  scheduleServiceStop() {
+    this.cancelServiceStop();
+    if (!this.processControl) return;
+    this.serviceTimer = setTimeout(() => { this.serviceTimer = null; void this.stopService(); }, this.serviceIdleMs);
+    this.serviceTimer.unref?.();
+  }
+
+  /** Ferma ComfyUI se nessuno lo sta usando. Restituisce true se lo ha fermato. */
+  async stopService() {
+    if (!this.processControl || this.serviceDown || this.serviceStarting || this.active > 0 || this.warming || this.chatReleased) return false;
+    this.serviceDown = true;
+    try { await this.processControl.stop(); return true; } catch { this.serviceDown = false; return false; }
+  }
+
+  async serviceReachable(signal) {
+    try {
+      const response = await this.fetchImpl(endpointUrl(this.endpoint, 'system_stats'), { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(2_000)]) : AbortSignal.timeout(2_000) });
+      await response?.body?.cancel?.();
+      return Boolean(response?.ok);
+    } catch { return false; }
+  }
+
+  /**
+   * Garantisce che ComfyUI sia acceso prima di disegnare. Un solo avvio alla volta, anche con più richieste.
+   * Restituisce true se ha dovuto avviarlo (il chiamante concede più tempo alla prima immagine).
+   */
+  async ensureService(signal) {
+    if (!this.processControl) return false;
+    if (this.serviceStarting) { await this.serviceStarting; return true; }
+    if (!this.serviceDown && await this.serviceReachable(signal)) return false;
+    this.serviceStarting = (async () => {
+      await this.processControl.start();
+      const deadline = this.now() + this.serviceStartTimeoutMs;
+      while (!(await this.serviceReachable(signal))) {
+        signal?.throwIfAborted?.();
+        if (this.now() > deadline) throw Object.assign(new Error('Il generatore di immagini non si è avviato in tempo.'), { code: 'IMAGE_BACKEND_UNAVAILABLE' });
+        await this.sleep(1_000, signal);
+      }
+      this.serviceDown = false;
+    })().finally(() => { this.serviceStarting = null; });
+    await this.serviceStarting;
+    return true;
   }
 
   /** Vero mentre il modello linguistico è fuori dalla VRAM per le immagini: niente riscrittura col LLM. */
@@ -288,10 +353,13 @@ class ImageGenerationService {
     if (Number.isFinite(free) && free < this.warmMinFreeBytes) return false;
     this.lastWarmAt = this.now();
     this.cancelRamRelease();
+    this.cancelServiceStop?.();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     timer.unref?.();
-    this.warming = this.generateWithComfyUi({ prompt: 'warm-up', size: '512x512', steps: 1, signal: controller.signal })
+    // Il preriscaldamento è anche il segnale che l'utente sta per disegnare: riaccende ComfyUI se era spento.
+    this.warming = this.ensureService(controller.signal)
+      .then(() => this.generateWithComfyUi({ prompt: 'warm-up', size: '512x512', steps: 1, signal: controller.signal }))
       .catch(() => null)
       .finally(() => { clearTimeout(timer); this.warming = null; this.releaseGpu(); });
     return true;
@@ -349,14 +417,21 @@ class ImageGenerationService {
     }
     this.active += 1;
     this.cancelRamRelease();
+    this.cancelServiceStop?.();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+    let timeout = setTimeout(() => controller.abort(), this.timeoutMs);
     timeout.unref?.();
     const abort = () => controller.abort(signal?.reason);
     signal?.addEventListener?.('abort', abort, { once: true });
     if (signal?.aborted) abort();
     try {
       controller.signal.throwIfAborted();
+      // ComfyUI spento per risparmio: lo riaccende e concede di nuovo il tempo pieno alla prima immagine.
+      if (this.protocol === 'comfyui' && await this.ensureService(controller.signal)) {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+        timeout.unref?.();
+      }
       if (this.protocol === 'comfyui') await this.prepareGpu(controller.signal);
       controller.signal.throwIfAborted();
       const result = this.protocol === 'comfyui'

@@ -454,3 +454,42 @@ test('preriscaldamento: saltato se la RAM libera del PC è sotto la soglia (lo c
   free = 12 * 1024 ** 3;
   assert.equal(service.warm(), true);
 });
+test('ComfyUI su richiesta: si ferma dopo l’inattività e si riaccende alla prima immagine, un solo avvio', async () => {
+  let up = true; const actions = [];
+  const service = new ImageGenerationService({ ...zBase, gpuGraceMs: 0, ramIdleMs: 0, sleep: async () => {}, fetchImpl: async (url) => {
+    if (url.endsWith('/system_stats')) { if (!up) throw new Error('ECONNREFUSED'); return Response.json({}); }
+    if (url.endsWith('/free')) return Response.json({});
+    if (url.endsWith('/prompt')) return Response.json({ prompt_id: 'w' });
+    if (url.endsWith('/history/w')) return Response.json({ w: { outputs: { 10: { images: [{ filename: 'w.png', type: 'output' }] } } } });
+    return new Response(png, { headers: { 'content-type': 'image/png' } });
+  } });
+  service.releaseChatMemory = async () => {};
+  service.restoreChatMemory = () => {};
+  service.attachProcessControl({ start: async () => { actions.push('start'); up = true; }, stop: async () => { actions.push('stop'); up = false; } }, { idleMs: 60_000 });
+  assert.ok(service.serviceTimer, 'arresto programmato già all’avvio del server');
+  assert.equal(await service.stopService(), true);
+  assert.equal(service.capabilityState().state, 'available', 'spento per risparmio non è un guasto');
+  await Promise.all([service.generate({ prompt: 'faro' }), service.generate({ prompt: 'volpe' })]);
+  assert.deepEqual(actions, ['stop', 'start'], 'una sola riaccensione anche con due richieste');
+  service.active = 1;
+  assert.equal(await service.stopService(), false, 'mai durante un disegno');
+  service.active = 0;
+  service.cancelServiceStop();
+});
+
+test('ComfyUI su richiesta: il preriscaldamento lo riaccende', async () => {
+  let up = false; const actions = [];
+  const service = new ImageGenerationService({ ...zBase, freeMemory: () => Infinity, sleep: async () => {}, fetchImpl: async (url) => {
+    if (url.endsWith('/system_stats')) { if (!up) throw new Error('ECONNREFUSED'); return Response.json({}); }
+    if (url.endsWith('/prompt')) return Response.json({ prompt_id: 'w' });
+    if (url.endsWith('/history/w')) return Response.json({ w: { outputs: { 10: { images: [{ filename: 'w.png', type: 'output' }] } } } });
+    return new Response(png, { headers: { 'content-type': 'image/png' } });
+  } });
+  service.attachProcessControl({ start: async () => { actions.push('start'); up = true; }, stop: async () => { actions.push('stop'); up = false; } });
+  service.serviceDown = true;
+  assert.equal(service.warm(), true);
+  await service.warming;
+  assert.deepEqual(actions, ['start']);
+  assert.equal(service.serviceDown, false);
+  service.cancelServiceStop();
+});

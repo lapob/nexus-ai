@@ -7,6 +7,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
+const { spawn: spawnProcess } = require('node:child_process');
 const recordModuleStage = (stage) => {
   const target = process.env.NEXUS_SMOKE_TEST === '1'
     ? String(process.env.NEXUS_SMOKE_STAGE_PATH || '').trim()
@@ -688,6 +689,22 @@ function bootstrapElectron({ env = process.env } = {}) {
         ?.catch?.((error) => logger.warn('Ripristino del modello dopo l’immagine rimandato.', { error }));
       // Durante la finestra immagini una risposta in arrivo riprende subito la GPU (ComfyUI torna in RAM).
       aiRuntime.beforeRequest = () => (imageGenerationService.holdingGpu ? imageGenerationService.yieldGpu({ restore: false }) : null);
+      // Sul server ComfyUI è un servizio su richiesta: si ferma dopo 30 minuti senza immagini e si riaccende al
+      // preriscaldamento o alla prima immagine (stesso script che lo avvia con il server; stdio ignorato, perché
+      // ComfyUI erediterebbe una pipe e il comando non terminerebbe mai).
+      const imageManager = path.join(appRoot, 'scripts', 'manage-local-image-service.ps1');
+      if (serverMode && process.platform === 'win32' && fs.existsSync(imageManager)) {
+        const shell = [path.join(env.ProgramFiles || 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe')].find((candidate) => fs.existsSync(candidate)) || 'pwsh.exe';
+        const runImageManager = (action) => new Promise((resolve, reject) => {
+          const child = spawnProcess(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', imageManager, '-Action', action], { windowsHide: true, stdio: 'ignore' });
+          child.once('error', reject);
+          child.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`Gestione immagini ${action}: codice ${code}`))));
+        });
+        imageGenerationService.attachProcessControl({
+          start: () => { logger.info('Generatore immagini: riaccensione su richiesta.'); return runImageManager('start'); },
+          stop: () => { logger.info('Generatore immagini: arresto dopo inattività, risorse liberate.'); return runImageManager('stop'); }
+        });
+      }
       // Ponte locale finestra ↔ server per le richieste di consenso dell'agente (vedi agents/approval-relay).
       const approvalRelay = createApprovalRelay({ directory: path.join(localData.root, 'agent-relay') });
       const remoteGateway = new RemoteSessionGateway({
