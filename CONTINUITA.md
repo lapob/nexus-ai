@@ -1,3 +1,19 @@
+## Live voice, new choreography (14 December 2026)
+
+- Owner request: improve the continuous-conversation animation in every form and viewpoint.
+- Entering live voice:
+  - a light portal opens in a circle from the live button (`clip-path` plus a luminous rim) and darkens the conversation;
+  - the core reaches the centre with a bounce and a flash (`live-core-in` 1.15 s), and a shockwave expands;
+  - the pill condenses out of the input box with a small bounce;
+  - five voice bars follow the real level (`--lv`, from `live-motion.ts` loaded on demand); while thinking a wave travels through them, and their colour follows the state;
+  - the state text slides in on every change.
+- Exiting: the portal closes onto the pill, the core "breathes out" and the input box returns.
+- Reduced motion: a plain cross-fade.
+- Entry module 359,930 bytes, under the 360,000 test budget, with no gate relaxed: origin calculation and bars live in a separate module preloaded at idle, and the pill entrance is CSS.
+- Checks:
+  - npm test: 1504 tests, 1502 pass, 0 fail;
+  - check OK; UI 44/44, matrix 15/15; visual OK; smoke OK;
+  - desktop and mobile screenshots in the preview.
 ## Green CI, game mode, Control 1.40.0 (14 December 2026)
 
 - **GitHub "Run failed" emails, causes found and fixed:**

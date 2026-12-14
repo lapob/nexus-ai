@@ -1848,3 +1848,55 @@
   .companion[data-mood='waiting'] .companion-body, .companion[data-mood='listening'] .companion-ring { animation: none !important; }
   .companion-eye ellipse { transition: none; }
 }
+/* ── Voce live: portale, arrivo del nucleo e pillola (14/12/2026) ─────────────────────────────────────────
+   Ingresso: un portale di luce si apre a cerchio dal pulsante e scurisce la conversazione; il nucleo arriva al centro
+   con un rimbalzo e un lampo, un'onda d'urto si espande; la casella si condensa nella pillola. Uscita: il portale si
+   richiude sulla pillola e la casella torna. Solo clip-path, opacity, transform e filter; con movimento ridotto è
+   una semplice dissolvenza. */
+.live-veil { position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: radial-gradient(110% 80% at 50% 38%, color-mix(in oklch, var(--ink) 40%, transparent), color-mix(in oklch, var(--ink) 86%, transparent) 70%);
+  clip-path: circle(150vmax at var(--live-x, 50%) var(--live-y, 100%)); }
+.live-veil::before { content: ''; position: absolute; left: var(--live-x, 50%); top: var(--live-y, 100%); width: 300vmax; aspect-ratio: 1; translate: -50% -50%;
+  border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--cyan) 70%, transparent), inset 0 0 60px color-mix(in oklch, var(--cyan) 30%, transparent);
+  opacity: 0; scale: 1; }
+.live-veil[data-phase='enter'] { animation: live-veil-in 860ms cubic-bezier(.16, 1, .3, 1) both; }
+.live-veil[data-phase='enter']::before { animation: live-rim 860ms cubic-bezier(.16, 1, .3, 1) both; }
+.live-veil[data-phase='exit'] { animation: live-veil-out 620ms cubic-bezier(.55, 0, .3, 1) both; }
+.live-veil[data-phase='exit']::before { animation: live-rim 620ms cubic-bezier(.55, 0, .3, 1) reverse both; }
+@keyframes live-veil-in { from { clip-path: circle(0px at var(--live-x, 50%) var(--live-y, 100%)); } }
+@keyframes live-veil-out { to { clip-path: circle(0px at var(--live-x, 50%) var(--live-y, 100%)); opacity: .4; } }
+@keyframes live-rim { from { scale: 0; opacity: 1; } 70% { opacity: .9; } to { scale: 1; opacity: 0; } }
+.app[data-live='true'] .core-layer, .app[data-live-phase] .core-layer { z-index: 4; }
+.app[data-live-phase] .core-layer { transition: opacity .6s var(--ease-emphasized), transform 1s cubic-bezier(.16, 1, .3, 1); }
+.app[data-live-phase='enter'] .core-layer .core { animation: live-core-in 1.15s cubic-bezier(.16, 1, .3, 1) both; }
+.app[data-live-phase='exit'] .core-layer .core { animation: live-core-out .72s cubic-bezier(.4, 0, .2, 1) both; }
+@keyframes live-core-in { 0% { scale: .58; filter: brightness(2) saturate(1.4); } 42% { scale: 1.08; filter: brightness(1.3); } 70% { scale: .985; } 100% { scale: 1; filter: none; } }
+@keyframes live-core-out { 40% { scale: .93; filter: brightness(.8); } 100% { scale: 1; filter: none; } }
+.app[data-live-phase='enter'] .core-layer::after { content: ''; position: absolute; grid-area: 1 / 1; width: min(40vmin, 380px); aspect-ratio: 1; border-radius: 50%;
+  border: 1.5px solid color-mix(in oklch, var(--cyan) 85%, var(--ice)); box-shadow: 0 0 46px color-mix(in oklch, var(--cyan) 60%, transparent), inset 0 0 34px color-mix(in oklch, var(--cyan) 45%, transparent);
+  pointer-events: none; animation: live-shock 1.05s cubic-bezier(.16, 1, .3, 1) .14s both; }
+@keyframes live-shock { from { scale: .18; opacity: 1; } to { scale: 2.7; opacity: 0; } }
+.app[data-live-phase='exit'] .stage > .composer { animation: live-composer-return .64s cubic-bezier(.16, 1, .3, 1) .12s both; }
+@keyframes live-composer-return { from { opacity: 0; transform: translateY(16px) scale(.9, .7); filter: blur(8px); } }
+/* Barre della voce nella pillola: altezza dal livello reale; mentre pensa scorre un'onda; colore dello stato. */
+.live-bars { --c: var(--cyan); flex: none; display: inline-flex; align-items: center; gap: 3px; height: 20px; color: var(--c); filter: drop-shadow(0 0 6px var(--c)); }
+.live-bars b { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: center; scale: 1 calc(.16 + var(--lv, 0) * var(--k, 1)); transition: scale 90ms linear; }
+.live-bars b:nth-child(1) { --k: .55; } .live-bars b:nth-child(2) { --k: .9; } .live-bars b:nth-child(3) { --k: 1.15; } .live-bars b:nth-child(4) { --k: .85; } .live-bars b:nth-child(5) { --k: .5; }
+.live-state[data-state='thinking'] .live-bars { --c: oklch(80% .12 260); }
+.live-state[data-state='thinking'] .live-bars b { animation: live-wave 1s ease-in-out infinite; }
+.live-state[data-state='thinking'] .live-bars b:nth-child(2) { animation-delay: .1s; } .live-state[data-state='thinking'] .live-bars b:nth-child(3) { animation-delay: .2s; }
+.live-state[data-state='thinking'] .live-bars b:nth-child(4) { animation-delay: .3s; } .live-state[data-state='thinking'] .live-bars b:nth-child(5) { animation-delay: .4s; }
+.live-state[data-state='speaking'] .live-bars { --c: oklch(88% .14 165); }
+.live-state[data-state='idle'] .live-bars b { scale: 1 .16; }
+@keyframes live-wave { 0%, 100% { scale: 1 .2; } 50% { scale: 1 .85; } }
+.live-text { animation: live-text-in 260ms cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes live-text-in { from { opacity: 0; translate: 0 6px; filter: blur(3px); } }
+.live-panel { transform-origin: 50% 100%; }
+@media (prefers-reduced-motion: reduce) {
+  .live-veil, .live-veil::before, .app[data-live-phase] .core-layer .core, .app[data-live-phase] .core-layer::after, .app[data-live-phase] .stage > .composer, .live-text, .live-bars b { animation: none !important; }
+  .live-veil::before, .app[data-live-phase] .core-layer::after { display: none; }
+  .live-bars b { scale: 1 .5; transition: none; }
+}/* Pillola della voce live: si condensa dalla casella con un piccolo rimbalzo, dopo l'apertura del portale. */
+.live-panel { animation: live-panel-in 720ms cubic-bezier(.34, 1.36, .64, 1) 160ms both; }
+@keyframes live-panel-in { from { opacity: 0; transform: translateY(28px) scale(.62, .5); filter: blur(10px); } 60% { filter: blur(0); } }
+@media (prefers-reduced-motion: reduce) { .live-panel { animation: none; } }

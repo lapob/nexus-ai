@@ -3,7 +3,7 @@
  * @description Shell della nuova web app NexusNXS AI: conversazioni locali, streaming con fasi, nucleo WebGPU, palette comandi e preferenze.
  */
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
-import { MESSAGE, SPRING, loadMotionFeatures } from './motion';
+import { MESSAGE, loadMotionFeatures } from './motion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Capabilities, ImageOperation } from './api';
 import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
@@ -43,7 +43,9 @@ const CompanionLazy = lazy(() => loadCompanion().then((module) => ({ default: fu
 const Shortcuts = lazy(loadChunk(() => import('./CommandPalette').then((module) => ({ default: module.Shortcuts }))));
 const CommandPalette = lazy(loadChunk(() => import('./CommandPalette').then((module) => ({ default: module.CommandPalette }))));
 // Palette e Cerca si precaricano a browser libero (import semplice: un errore qui non ricarica la pagina).
-if (typeof window !== 'undefined') (window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1_500)))(() => { void import('./CommandPalette').catch(() => null); void import('./SearchDialog').catch(() => null); });
+// Voce live: origine del portale e barre della voce, precaricate a browser libero (senza, il portale parte dal basso).
+let liveMotion: typeof import('./live-motion') | null = null;
+if (typeof window !== 'undefined') (window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1_500)))(() => { void import('./CommandPalette').catch(() => null); void import('./SearchDialog').catch(() => null); void import('./live-motion').then((module) => { liveMotion = module; }).catch(() => null); });
 // Ambiente dello spazio Codice (Locale sul desktop, Cloud ovunque): arriva solo in Codice.
 // Riga di contesto sotto il messaggio (progetto, ambiente di Codice, modalità): arriva subito dopo il primo disegno.
 const ComposerContext = lazy(loadChunk(() => import('./ComposerContext').then((module) => ({ default: module.ComposerContext }))));
@@ -543,14 +545,35 @@ export function App() {
   const liveRecording = useRef<Recording | null>(null);
   const stopBargeIn = useRef<(() => void) | null>(null);
 
+  // Coreografia della voce live: un portale di luce si apre dal pulsante (o si richiude sulla pillola), il nucleo
+  // arriva al centro con un'onda d'urto. `livePhase` vive solo per la durata dell'animazione.
+  const [livePhase, setLivePhase] = useState<'enter' | 'exit' | null>(null);
+  const livePhaseTimer = useRef(0);
+  const markLivePhase = useCallback((phase: 'enter' | 'exit', origin: string) => {
+    liveMotion?.placeLiveOrigin(origin);
+    window.clearTimeout(livePhaseTimer.current);
+    setLivePhase(phase);
+    livePhaseTimer.current = window.setTimeout(() => setLivePhase(null), phase === 'enter' ? 1_250 : 760);
+  }, []);
+  useEffect(() => () => window.clearTimeout(livePhaseTimer.current), []);
+  // Livello della voce sulla pillola live (--lv, 0–1), un aggiornamento per fotogramma solo mentre la voce live è aperta.
+  const livePanelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!live) return undefined;
+    let stop: (() => void) | null = null; let gone = false;
+    void import('./live-motion').then((module) => { liveMotion = module; if (!gone) stop = module.trackVoiceLevel(() => livePanelRef.current, voiceLevel); }).catch(() => null);
+    return () => { gone = true; stop?.(); };
+  }, [live, voiceLevel]);
+
   const endLive = useCallback(() => {
+    if (liveRef.current) markLivePhase('exit', '.live-panel');
     liveRef.current = false;
     setLive(false);
     liveRecording.current?.cancel();
     stopBargeIn.current?.();
     stopBargeIn.current = null;
     stopSpeaking();
-  }, [stopSpeaking]);
+  }, [markLivePhase, stopSpeaking]);
 
   /**
    * Voce live: ascolta → trascrive → risponde → parla → torna ad ascoltare, finché
@@ -560,6 +583,8 @@ export function App() {
     if (liveRef.current || !caps.voiceInput) return;
     stopSpeaking();
     controller.current?.abort();
+    markLivePhase('enter', '.live-toggle');
+    pulseCore(1);
     liveRef.current = true;
     setLive(true);
     let failures = 0;
@@ -594,7 +619,7 @@ export function App() {
       stopBargeIn.current = null;
     }
     if (liveRef.current) endLive();
-  }, [caps.voiceInput, caps.voiceOutput, endLive, notify, stopSpeaking]);
+  }, [caps.voiceInput, caps.voiceOutput, endLive, markLivePhase, notify, stopSpeaking]);
 
   useEffect(() => () => { liveRef.current = false; liveRecording.current?.cancel(); stopBargeIn.current?.(); }, []);
 
@@ -835,7 +860,7 @@ export function App() {
 
   return (
     <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion={motionPreference === 'auto' ? 'user' : motionPreference === 'reduced' ? 'always' : 'never'}>
-      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-swap={swap?.to} data-swap-phase={swap?.phase}>
+      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-live-phase={livePhase ?? undefined} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-swap={swap?.to} data-swap-phase={swap?.phase}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
           {/* Desktop con barra chiusa: colonna di icone come in Claude, mai un vuoto. */}
           <nav className="sidebar-rail" aria-label="Barra compatta" inert={compact || !sidebarHidden ? true : undefined}>
@@ -893,7 +918,8 @@ export function App() {
             {typeof desktopBridge?.windowAction === 'function' && <Suspense fallback={<span className="window-controls" aria-hidden="true" data-placeholder="true" />}><WindowControls /></Suspense>}
           </header>
 
-          <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}<Suspense fallback={null}>{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</Suspense></div>
+          {(live || livePhase === 'exit') && <div className="live-veil" data-phase={livePhase ?? 'on'} aria-hidden="true" />}
+            <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}<Suspense fallback={null}>{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</Suspense></div>
           {/* Nexo vive solo nello spazio Codice (scelta del proprietario): in Chat la scena resta pulita. */}
           {!live && !focusMode && workspace === 'code' && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)}
           waiting={Boolean(conversation?.messages.at(-1)?.approvals?.some((item) => item.status === 'pending'))} voice={coreState === 'listening' || coreState === 'speaking' ? coreState : null} level={voiceLevel} /></Suspense>}
@@ -1032,16 +1058,17 @@ export function App() {
           </div>
 
           {live ? (
-            <m.section className="live-panel glass" aria-label="Voce live" initial={{ opacity: 0, y: 16, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING}>
+            <section ref={livePanelRef} className="live-panel glass" aria-label="Voce live">
               <span className="live-state" role="status" aria-live="polite" data-state={coreState}>
-                <i aria-hidden="true" />
-                <span className="live-text">{recording ? 'Ti ascolto…' : transcribing ? 'Comprendo…' : generating ? (phase || 'Penso…') : speakingId ? 'Parlo · parla sopra per interrompermi' : 'In attesa…'}</span>
+                {/* Barre della voce: seguono il livello reale (microfono o audio) tramite --lv. */}
+                <span className="live-bars" aria-hidden="true"><b /><b /><b /><b /><b /></span>
+                <span key={`${coreState}${phase}`} className="live-text">{recording ? 'Ti ascolto…' : transcribing ? 'Comprendo…' : generating ? (phase || 'Penso…') : speakingId ? 'Parlo · parla sopra per interrompermi' : 'In attesa…'}</span>
               </span>
               <span className="live-actions">
                 {(speakingId || generating) && <button type="button" className="row-button" onClick={() => { if (generating) stop(); stopSpeaking(); }}><Icon name="stop" />Interrompi</button>}
                 <button type="button" className="live-end" onClick={endLive}><Icon name="close" />Termina</button>
               </span>
-            </m.section>
+            </section>
           ) : (
           <form ref={composerRef} className="composer glass" data-core-breath="" data-recording={Boolean(recording)} data-offline={offline} data-generating={generating} onSubmit={(event) => { event.preventDefault(); void send(draft); }}>
             <AnimatePresence>
