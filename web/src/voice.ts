@@ -180,8 +180,6 @@ export function speakableText(markdown: string): string {
   return end > 1_000 ? cut.slice(0, end + 1) : cut;
 }
 
-export interface Playback { stop: () => void; done: Promise<void> }
-
 /**
  * Riproduce i segmenti man mano che arrivano, senza pause udibili tra l'uno e l'altro. `level()` è l'intensità
  * della voce in uscita (0..1), letta dal nucleo mentre l'entità parla.

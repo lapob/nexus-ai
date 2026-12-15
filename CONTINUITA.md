@@ -1,3 +1,19 @@
+## Release 0.3.50 published, cleanup, PC shutdown (16 December 2026)
+
+- Publication:
+  - `main` pushed after the owner signed in to GitHub again; CI green on `9a3c9df`;
+  - `founder:publish v0.3.50-preview.1` (9 files verified on GitHub), run with the owner's explicit approval;
+  - Cloudflare `nexusnxs-release` token stored again in the keyring by the owner;
+  - site production `93b05f9b` (website `b723ec2`): feed, manifest, /downloads and /desktop show 0.3.50.
+- Open site-test issue: in the full three-browser suite (about 8 minutes), Firefox sometimes never fires `load` on `/` (60 s timeout), each time on a different test. 131 targeted Firefox runs passed, and the fifth `release:prepare` passed 118/118. To investigate further; not hidden.
+- Cleanup:
+  - dead code removed: unused CSS rules (`.tabs`, `.sidebar-foot` duplicate, `.search-hit-button`, `.hit-title`, `.edit-turn`, `.legal-note`, `.shortcuts-sheet`), `projectStorageNote` and the `Playback` type;
+  - 16 obsolete local files in `release/` moved to the Recycle Bin (0.3.43–0.3.49 installers and blockmaps already on GitHub, and stale manifest/checksum files from October; 802 MB);
+  - manual diagnostic scripts and `stt-eval` example kept on purpose.
+- Checks: npm test 1506 tests, 1504 pass, 0 fail; check, typecheck, build (entry 358.94 kB), UI 44/44 and matrix 15/15, visual and publication all OK.
+- Coordinated server restart for the rebuilt web-dist, then **PC shutdown** on explicit request from the owner.
+- Advice to the owner: a `cfut_` token was pasted into chat and a `cfat_` token was typed into the terminal, so its PowerShell history holds it. Revoke or roll both and clean the history.
+
 ## Nexo alive, performance profile, installer 0.3.50 (15 December 2026)
 
 - Owner request: improve the project, the installation setup and optimisation for every device, and Nexo with idle animations ("better than Claude").

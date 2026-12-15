@@ -31,13 +31,6 @@ export async function readProjectFiles(files: File[], current: ProjectFile[]): P
   return { accepted, errors };
 }
 
-/** Dove vivono i progetti, detto in parole semplici: cambia con il trasporto (desktop, server collegato, browser). */
-export function projectStorageNote(kind: 'web' | 'desktop' | 'paired') {
-  return kind === 'desktop' ? 'Salvati su questo computer, condivisi con i dispositivi collegati.'
-    : kind === 'paired' ? 'Salvati sul tuo server: li ritrovi da ogni dispositivo collegato.'
-    : 'Salvati in questo browser.';
-}
-
 const relative = new Intl.RelativeTimeFormat('it', { numeric: 'auto' });
 function updatedLabel(at: number) {
   const days = Math.round((at - Date.now()) / 86_400_000);
