@@ -226,6 +226,10 @@
     "productName": "NexusNXS",
     "afterPack": "scripts/after-pack.js",
     "asar": true,
+    "electronLanguages": [
+      "it",
+      "en-US"
+    ],
     "npmRebuild": false,
     "electronFuses": {
       "runAsNode": false,
@@ -351,6 +355,9 @@
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
       "runAfterFinish": true,
+      "installerSidebar": "build/installer-sidebar.bmp",
+      "uninstallerSidebar": "build/installer-sidebar.bmp",
+      "installerHeader": "build/installer-header.bmp",
       "deleteAppDataOnUninstall": false
     }
   },

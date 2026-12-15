@@ -1,3 +1,20 @@
+## Nexo alive, performance profile, installer 0.3.50 (15 December 2026)
+
+- Owner request: improve the project, the installation setup and optimisation for every device, and Nexo with idle animations ("better than Claude").
+- Nexo:
+  - spontaneous idle gestures every 8–18 s: looks around, stretches, hums with notes, follows a shooting star, twirls, hops with sparks, tilts its head curiously, sparkles;
+  - yawns before falling asleep, and falls asleep sooner at night (23–6);
+  - greets by time of day on its first appearance in a session;
+  - tickle on three quick taps, dizziness when shaken while dragging, a startle when woken suddenly;
+  - background life: orbiting dust, twinkling stars inside the orb, a slight change in the orb's colour;
+  - everything is off with reduced motion.
+- Device performance profile (`web/src/device-profile.ts`, loaded at idle):
+  - new setting in Settings → Appearance, Performance: Auto / Maximum / Saver;
+  - Auto switches to the lite profile on ≤ 4 cores, ≤ 4 GB, data saver, or battery ≤ 20% when not charging;
+  - lite profile: no blurred glass or continuous decorative animations, and the core runs at 30 fps with density capped at 1.5×.
+- Installer: NSIS side and header images (`scripts/generate-installer-art.mjs`, 24-bit BMP); Chromium languages limited to it and en-US (`electronLanguages`), which reduces size and install time.
+- Entry module: the `/` commands are in `slash-commands.ts` (loaded at idle or on the first `/`), so the entry stays under budget. The core stays in the entry, as `check-startup-budget` requires.
+- Checks: npm test 1506 tests, 1504 pass, 0 fail; check OK; UI 44/44, matrix 15/15; visual OK; smoke OK; publication OK.
 ## Release 0.3.49 — desktop Preview (14 December 2026)
 
 - Contents: resources on demand (q8 KV, ComfyUI on demand), Control resources panel API and game mode, livelier Nexo, new live-voice choreography, CI fixes.

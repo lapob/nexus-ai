@@ -12,6 +12,9 @@
  * Con la voce ascolta (l'anello pulsa col microfono) e parla (la bocca segue il livello reale dell'audio); quando l'agente
  * aspetta il tuo consenso guarda la revisione e lo chiede. Sbatte le palpebre a intervalli irregolari, come una creatura
  * viva. Da tastiera: Tab lo raggiunge, frecce lo spostano (Maiusc per passi lunghi), Invio lo fa girare, Home lo riporta a casa.
+ * Da fermo ha una vita propria: ogni tanto si guarda intorno, si stiracchia, canticchia, segue una stella cadente, fa
+ * una piroetta o un saltello; sbadiglia prima di addormentarsi (di notte prima). Saluta in base all'ora alla prima comparsa,
+ * ride col solletico (tre tocchi rapidi), gli gira la testa se lo scuoti trascinandolo, sobbalza se lo svegli di colpo.
  */
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -29,6 +32,14 @@ export type VoiceLevel = { readonly current: number };
 const POSITION_KEY = 'nxs.companion.position';
 const SIZE = 64;
 const SLEEP_AFTER_MS = 45_000;
+/** Di notte (23–6) si addormenta prima. */
+const NIGHT_SLEEP_MS = 22_000;
+const isNight = () => { const hour = new Date().getHours(); return hour >= 23 || hour < 6; };
+/** Gesti spontanei da fermo, con la durata in ms. Mai lo stesso due volte di fila. */
+const IDLE_ACTS = { look: 2_600, stretch: 1_700, hum: 3_000, star: 1_900, twirl: 1_300, hop: 1_100, peek: 2_200, sparkle: 2_000 } as const;
+type Act = keyof typeof IDLE_ACTS | 'yawn' | 'giggle' | 'dizzy' | 'startle' | 'wave';
+const GREETING = () => { const hour = new Date().getHours(); return hour < 5 || hour >= 23 ? 'Ancora sveglio?' : hour < 12 ? 'Buongiorno!' : hour < 18 ? 'Ciao!' : 'Buonasera!'; };
+const calmMotion = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches && document.documentElement.dataset.motion !== 'reduced';
 const MARGIN = 8;
 type Point = { x: number; y: number };
 
@@ -111,7 +122,10 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   const [asleep, setAsleep] = useState(false);
   const [loved, setLoved] = useState(false);
   const [bubble, setBubble] = useState<string | null>(null);
-  const drag = useRef<{ dx: number; dy: number; startX: number; startY: number; lastX: number; moved: boolean } | null>(null);
+  const drag = useRef<{ dx: number; dy: number; startX: number; startY: number; lastX: number; moved: boolean; turns: number; way: number } | null>(null);
+  const taps = useRef<number[]>([]);
+  const asleepRef = useRef(false);
+  asleepRef.current = asleep;
   const look = useRef<Point | null>(null);
   const gaze = useRef<(() => void) | null>(null);
 
@@ -192,12 +206,18 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
 
   // Sonno: dopo 45 s senza gesti e senza lavoro chiude gli occhi; il primo gesto lo sveglia.
   useEffect(() => {
-    let timer = 0;
-    const wake = () => { setAsleep(false); window.clearTimeout(timer); timer = window.setTimeout(() => setAsleep(true), SLEEP_AFTER_MS); };
+    let timer = 0; let yawn = 0;
+    const wake = () => {
+      setAsleep(false); window.clearTimeout(timer); window.clearTimeout(yawn);
+      const after = isNight() ? NIGHT_SLEEP_MS : SLEEP_AFTER_MS;
+      // Qualche secondo prima di dormire sbadiglia, se è tranquillo.
+      yawn = window.setTimeout(() => { if (calmRef.current && calmMotion()) play('yawn', 2_400); }, after - 5_000);
+      timer = window.setTimeout(() => setAsleep(true), after);
+    };
     wake();
     const events = ['pointermove', 'keydown', 'pointerdown', 'wheel'] as const;
     events.forEach((name) => window.addEventListener(name, wake, { passive: true }));
-    return () => { window.clearTimeout(timer); events.forEach((name) => window.removeEventListener(name, wake)); };
+    return () => { window.clearTimeout(timer); window.clearTimeout(yawn); events.forEach((name) => window.removeEventListener(name, wake)); };
   }, []);
   useEffect(() => { if (mood !== 'idle') setAsleep(false); }, [mood]);
 
@@ -209,6 +229,53 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     const timer = window.setTimeout(() => setBubble(null), mood === 'working' ? 2_400 : 2_000);
     return () => window.clearTimeout(timer);
   }, [mood]);
+
+  // Vita da fermo: un gesto spontaneo ogni 8–18 s quando è tranquillo, sveglio e la scheda è visibile.
+  const [act, setAct] = useState<Act | null>(null);
+  const actTimer = useRef(0);
+  const play = (name: Act, ms: number, say?: string) => {
+    window.clearTimeout(actTimer.current);
+    setAct(name);
+    if (say) setBubble(say);
+    actTimer.current = window.setTimeout(() => { setAct(null); actTimer.current = 0; if (say) setBubble(null); }, ms);
+  };
+  useEffect(() => () => window.clearTimeout(actTimer.current), []);
+  const calm = mood === 'idle' && !asleep && !loved && !dragging;
+  const calmRef = useRef(calm);
+  calmRef.current = calm;
+  useEffect(() => { if (!calm) { window.clearTimeout(actTimer.current); actTimer.current = 0; setAct((current) => (current === 'giggle' || current === 'dizzy' || current === 'startle' || current === 'wave' ? current : null)); } }, [calm]);
+  useEffect(() => {
+    let timer = 0; let lastAct = '';
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        if (calmRef.current && !document.hidden && calmMotion() && !actTimer.current) {
+          const names = (Object.keys(IDLE_ACTS) as Array<keyof typeof IDLE_ACTS>).filter((name) => name !== lastAct);
+          const name = names[Math.floor(Math.random() * names.length)];
+          lastAct = name;
+          if (name === 'look' || name === 'star') {
+            // Lo sguardo percorre la scena: a sinistra, a destra, in alto (o segue la scia della stella).
+            const box = root.current?.getBoundingClientRect();
+            if (box) {
+              const cx = box.left + box.width / 2; const cy = box.top + box.height / 2;
+              const path = name === 'look' ? [[-160, 10], [160, -20], [0, -160]] : [[-140, -90], [-40, -110], [80, -100], [160, -60]];
+              path.forEach(([x, y], index) => window.setTimeout(() => { look.current = { x: cx + x, y: cy + y }; gaze.current?.(); }, index * (IDLE_ACTS[name] / (path.length + 1))));
+              window.setTimeout(() => { look.current = null; gaze.current?.(); }, IDLE_ACTS[name]);
+            }
+          }
+          play(name, IDLE_ACTS[name]);
+        }
+        schedule();
+      }, 8_000 + Math.random() * 10_000);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, []);
+  // Saluto alla prima comparsa della sessione, in base all'ora.
+  useEffect(() => {
+    try { if (sessionStorage.getItem('nxs.companion.greeted')) return undefined; sessionStorage.setItem('nxs.companion.greeted', '1'); } catch { /* ok */ }
+    const timer = window.setTimeout(() => play('wave', 2_200, GREETING()), 900);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Sopra qualcosa che chiede una decisione ([data-nexo-avoid], es. la revisione di un'azione) Nexo si fa da parte:
   // quasi trasparente e attraversabile dai clic, senza saltare mentre la conversazione scorre.
@@ -264,7 +331,9 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     if (event.button !== 0) return;
     const box = event.currentTarget.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { dx: event.clientX - box.left, dy: event.clientY - box.top, startX: event.clientX, startY: event.clientY, lastX: event.clientX, moved: false };
+    drag.current = { dx: event.clientX - box.left, dy: event.clientY - box.top, startX: event.clientX, startY: event.clientY, lastX: event.clientX, moved: false, turns: 0, way: 0 };
+    // Svegliato di colpo: sobbalza.
+    if (asleepRef.current && mood === 'idle') { setAsleep(false); if (calmMotion()) play('startle', 900, '!'); }
   };
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const state = drag.current;
@@ -273,6 +342,9 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     if (!state.moved) { state.moved = true; setDragging(true); setLoved(false); setSettling(false); }
     // Si inclina nella direzione del movimento, come trascinato dall'aria.
     const tilt = Math.max(-22, Math.min(22, (event.clientX - state.lastX) * 1.6));
+    // Scosso avanti e indietro: conta le inversioni di direzione (per il capogiro all'atterraggio).
+    const way = Math.sign(event.clientX - state.lastX);
+    if (way && Math.abs(event.clientX - state.lastX) > 5) { if (state.way && way !== state.way) state.turns += 1; state.way = way; }
     state.lastX = event.clientX;
     root.current?.style.setProperty('--tilt', `${tilt}deg`);
     setPosition(clampPoint({ x: event.clientX - state.dx, y: event.clientY - state.dy }));
@@ -285,13 +357,21 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     if (state.moved) {
       setDragging(false);
       setLanded((value) => value + 1);
+      if (state.turns >= 6 && calmMotion()) play('dizzy', 2_200, 'Che giro…');
       setPosition((current) => {
         const next = avoid(current);
         if (next.x !== current.x || next.y !== current.y) setSettling(true);
         try { localStorage.setItem(POSITION_KEY, JSON.stringify(next)); } catch { /* solo sessione */ }
         return next;
       });
-    } else { setSpin((value) => value + 1); setAsleep(false); }
+    } else {
+      // Tre tocchi rapidi: solletico. Altrimenti una piroetta.
+      const now = performance.now();
+      taps.current = [...taps.current.filter((at) => now - at < 900), now];
+      if (taps.current.length >= 3 && calmMotion()) { taps.current = []; play('giggle', 1_600, 'Ihih, solletico!'); }
+      else setSpin((value) => value + 1);
+      setAsleep(false);
+    }
   };
   // Tastiera: frecce per spostarlo (Maiusc = passo lungo), Invio/Spazio per farlo girare, Home per riportarlo a casa.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -317,14 +397,14 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   return (
     <div ref={root} className="companion" data-mood={shownMood} data-dragging={dragging} data-settling={settling || undefined} data-yield={(yielding && !dragging) || undefined}
       data-side={position.x + SIZE / 2 > window.innerWidth / 2 ? 'left' : 'right'} style={{ left: position.x, top: position.y }}
-      role="button" tabIndex={0} aria-roledescription="compagno animato" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Home" data-blink={blink || undefined}
+      role="button" tabIndex={0} aria-roledescription="compagno animato" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Home" data-blink={blink || undefined} data-act={act ?? undefined}
       aria-label={`${LABEL[mood]}${asleep && mood === 'idle' ? ', sta riposando' : ''}. Frecce per spostarlo, Invio per farlo girare, Home per riportarlo nell'angolo.`} onKeyDown={onKeyDown}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { drag.current = null; setDragging(false); root.current?.style.setProperty('--tilt', '0deg'); }}
       onPointerEnter={onEnter} onPointerLeave={onLeave} onDoubleClick={home} onWheel={onWheel}>
       <span className="companion-shadow" aria-hidden="true" />
       {bubble && <span key={bubble} className="companion-bubble" aria-hidden="true">{bubble}</span>}
-      <div className="companion-tilt">
+      <div className="companion-tilt"><div className="companion-act">
         <div className="companion-body" key={`${spin}-${landed}`} data-spin={spin > 0 && landed === 0 ? true : undefined} data-landed={landed > 0 || undefined}>
           <svg viewBox="0 0 64 64" width={SIZE} height={SIZE} aria-hidden="true">
             <defs>
@@ -346,6 +426,8 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
               <ellipse cx="25" cy="38" rx="11" ry="6" fill="url(#nexo-nebula)" />
               <ellipse cx="40" cy="27" rx="8" ry="4.5" fill="url(#nexo-nebula)" />
             </g></g>
+            {/* Stelline che brillano dentro la sfera, ognuna col suo ritmo. */}
+            <g className="companion-twinkle" clipPath="url(#nexo-clip)"><circle cx="22" cy="28" r=".7" /><circle cx="41" cy="36" r=".6" /><circle cx="35" cy="22" r=".5" /></g>
             <ellipse className="companion-shine" cx="26" cy="23" rx="5" ry="2.6" fill="var(--ice)" opacity=".55" transform="rotate(-24 26 23)" />
             <g ref={eyes} className="companion-eyes">
               <g className="companion-eye"><ellipse cx="26" cy="31" rx="2.6" ry="3.6" /><circle className="companion-glint" cx="27" cy="29.6" r=".9" /><path d="M23 31.5q3-3.5 6 0" /><path className="companion-lid" d="M23 31h6" /></g>
@@ -357,13 +439,17 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
             <ellipse className="companion-talk" cx="32" cy="38.6" rx="3.2" ry="2.4" />
             {/* Luna in orbita lungo l'anello (offset-path ellittico): dietro la sfera si attenua. */}
             <circle className="companion-moon" r="2.2" fill="var(--ice)" />
+            {/* Pulviscolo che gli gira intorno lentamente, su orbite diverse. */}
+            <g className="companion-motes"><circle r=".9" /><circle r=".7" /><circle r="1.1" /></g>
             <g className="companion-sparks">{[0, 1, 2, 3, 4].map((index) => <circle key={index} cx="32" cy="32" r="1.4" style={{ '--a': `${index * 72}deg` } as CSSProperties} />)}</g>
           </svg>
           <span className="companion-dots" aria-hidden="true"><i /><i /><i /></span>
           <span className="companion-zz" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>
           <span className="companion-hearts" aria-hidden="true"><i /><i /><i /></span>
+          {act === 'hum' && <span className="companion-notes" aria-hidden="true"><i>♪</i><i>♫</i><i>♪</i></span>}
+          {act === 'star' && <span className="companion-star" aria-hidden="true" />}
         </div>
-      </div>
+      </div></div>
     </div>
   );
 }

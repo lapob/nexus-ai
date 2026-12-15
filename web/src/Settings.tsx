@@ -155,6 +155,9 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
         <Row title="Animazioni" hint="Auto segue l’impostazione del sistema.">
           <Segmented label="Animazioni" value={look.motion} onChange={(value) => setAppearance({ motion: value })} options={[['auto', 'Auto'], ['full', 'Complete'], ['reduced', 'Ridotte']]} />
         </Row>
+        <Row title="Prestazioni" hint="Auto alleggerisce effetti e nucleo su dispositivi poco potenti, col risparmio dati o con la batteria scarica.">
+          <Segmented label="Prestazioni" value={look.power} onChange={(value) => setAppearance({ power: value })} options={[['auto', 'Auto'], ['max', 'Massime'], ['saver', 'Risparmio']]} />
+        </Row>
         <Row title="Dimensione del testo">
           <Segmented label="Dimensione del testo" value={look.text} onChange={(value) => setAppearance({ text: value })} options={[['small', 'Piccolo'], ['normal', 'Normale'], ['large', 'Grande']]} />
         </Row>

@@ -118,6 +118,9 @@ export function Core({ state, className, level, offline = false }: { state: Core
     // Onda d'energia richiesta dalla pagina (pulseCore): niente puntatore, niente lavoro a ogni movimento del mouse.
     const onPulse = (event: Event) => { if (!halted()) send({ type: 'pulse', strength: Number((event as CustomEvent<number>).detail) || 0 }); };
     window.addEventListener(PULSE_EVENT, onPulse);
+    // Profilo prestazioni del dispositivo (device-profile): in risparmio il nucleo scende a 30 fps e densità 1,5×.
+    const onPerf = () => send({ type: 'power', saver: document.documentElement.dataset.perf === 'lite' });
+    window.addEventListener('nxs-perf', onPerf);
     let lastOffline: boolean | null = null;
     const syncMood = () => { if (offlineRef.current !== lastOffline) { lastOffline = offlineRef.current; send({ type: 'mood', offline: lastOffline }); } };
     const wake = () => {
@@ -134,6 +137,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
       if (disposed) return;
       send = sender;
       observer.observe(canvas);
+      if (document.documentElement.dataset.perf === 'lite') onPerf();
       resize();
       wake();
     };
@@ -189,6 +193,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
       density?.removeEventListener('change', onDensity);
       layer?.removeEventListener('transitionend', settle);
       window.removeEventListener(PULSE_EVENT, onPulse);
+      window.removeEventListener('nxs-perf', onPerf);
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();

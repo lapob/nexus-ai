@@ -13,7 +13,8 @@ import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
 import { Core, pulseCore, type CoreState } from './Core';
 import { Icon } from './Icon';
-import { CATEGORIES, SLASH_COMMANDS, greeting, matchSlash, mixedSuggestions, needsInput, sample, type SlashCommand } from './prompts';
+import { CATEGORIES, greeting, mixedSuggestions, needsInput, sample } from './prompts';
+import type { SlashCommand } from './slash-commands';
 import { useFocusMode } from './focus';
 import { getAppearance, onAppearance } from './appearance';
 import { splitSentences } from './caption';
@@ -45,7 +46,9 @@ const CommandPalette = lazy(loadChunk(() => import('./CommandPalette').then((mod
 // Palette e Cerca si precaricano a browser libero (import semplice: un errore qui non ricarica la pagina).
 // Voce live: origine del portale e barre della voce, precaricate a browser libero (senza, il portale parte dal basso).
 let liveMotion: typeof import('./live-motion') | null = null;
-if (typeof window !== 'undefined') (window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1_500)))(() => { void import('./CommandPalette').catch(() => null); void import('./SearchDialog').catch(() => null); void import('./live-motion').then((module) => { liveMotion = module; }).catch(() => null); });
+let slashCommands: typeof import('./slash-commands') | null = null;
+const loadSlash = () => import('./slash-commands').then((module) => { slashCommands = module; });
+if (typeof window !== 'undefined') (window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1_500)))(() => { void import('./CommandPalette').catch(() => null); void import('./SearchDialog').catch(() => null); void import('./live-motion').then((module) => { liveMotion = module; }).catch(() => null); void import('./device-profile').then((module) => module.startDeviceProfile()).catch(() => null); void loadSlash().catch(() => null); });
 // Ambiente dello spazio Codice (Locale sul desktop, Cloud ovunque): arriva solo in Codice.
 // Riga di contesto sotto il messaggio (progetto, ambiente di Codice, modalità): arriva subito dopo il primo disegno.
 const ComposerContext = lazy(loadChunk(() => import('./ComposerContext').then((module) => ({ default: module.ComposerContext }))));
@@ -286,7 +289,10 @@ export function App() {
   }, [category, roll, workspace]); // eslint-disable-line react-hooks/exhaustive-deps
   const hello = useMemo(() => greeting(), [roll]); // eslint-disable-line react-hooks/exhaustive-deps
   const [slashIndex, setSlashIndex] = useState(0);
-  const slash = matchSlash(draft);
+  const slash = slashCommands?.matchSlash(draft) ?? null;
+  // Primo «/» prima del precaricamento: il menu arriva appena il modulo è pronto.
+  const [, slashLoaded] = useState(0);
+  useEffect(() => { if (draft.startsWith('/') && !slashCommands) void loadSlash().then(() => slashLoaded((value) => value + 1)).catch(() => null); }, [draft]);
   const [toast, setToast] = useState('');
   const controller = useRef<AbortController | null>(null);
   const pendingId = useRef('');
@@ -1146,7 +1152,7 @@ export function App() {
               { id: 'pin', label: pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa conversazione', icon: 'pin' as const, run: () => togglePin(conversation.id) },
               { id: 'export', label: 'Esporta conversazione (Markdown)', icon: 'download' as const, run: () => exportConversation(conversation) }
             ] : []),
-            ...SLASH_COMMANDS.map((item) => ({ id: `s-${item.command}`, label: `Comando rapido: ${item.label}`, hint: `/${item.command}`, icon: item.icon, run: () => applySlash(item) })),
+            ...(slashCommands?.SLASH_COMMANDS ?? []).map((item) => ({ id: `s-${item.command}`, label: `Comando rapido: ${item.label}`, hint: `/${item.command}`, icon: item.icon, run: () => applySlash(item) })),
             { id: 'sidebar', label: sidebarHidden ? 'Mostra barra laterale' : 'Nascondi barra laterale', hint: 'Ctrl+B', icon: 'sidebar', run: toggleSidebar },
             { id: 'search', label: 'Cerca nelle conversazioni', hint: 'Ctrl+Maiusc+K', icon: 'search', run: () => setSearchOpen(true) },
             { id: 'prefs', label: 'Impostazioni e preferenze', hint: 'Ctrl+,', icon: 'sliders', run: () => setSettingsOpen('general') },

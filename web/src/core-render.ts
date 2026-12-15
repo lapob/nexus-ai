@@ -253,6 +253,8 @@ export type CoreInput =
   | { type: 'visible'; visible: boolean }
   | { type: 'pulse'; strength: number }
   | { type: 'mood'; offline: boolean }
+  /** Profilo risparmio (dispositivo debole, batteria scarica, scelta dell'utente): 30 fps e densità al massimo 1,5×. */
+  | { type: 'power'; saver: boolean }
   | { type: 'stats' };
 /** Notizie dal motore all'host: backend scelto, qualità adattiva, istante QA disegnato, intervalli tra fotogrammi. */
 export type CoreOutput = { type: 'info'; backend?: string; quality?: string; qa?: 'ready' } | { type: 'stats'; intervals: number[] };
@@ -280,8 +282,9 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
   // al massimo ~4K di pixel; se i fotogrammi rallentano scende, quando torna fluido risale.
   let quality = 1;
   let throttle = false; // con la GPU impegnata (es. dal modello) si dimezzano i fotogrammi, non la nitidezza
+  let saver = false; // profilo risparmio: ritmo dimezzato fisso e densità contenuta
   const apply = () => {
-    const cap = backend === 'canvas' ? 2 : 3;
+    const cap = saver ? 1.5 : backend === 'canvas' ? 2 : 3;
     // Mai sotto la densità nativa (almeno 1 pixel reale per pixel CSS).
     let ratio = Math.max(Math.min(size.dpr, cap) * quality, Math.min(size.dpr, 1.5));
     const budget = 3840 * 2160;
@@ -306,7 +309,7 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     spent = 0; samples = 0;
     // Prima si riduce il ritmo (30 fps), poi — solo sugli schermi ad altissima densità — la risoluzione.
     if (average > 24 && !throttle) { throttle = true; return; }
-    if (average < 15 && throttle && quality >= 1) { throttle = false; return; }
+    if (average < 15 && throttle && quality >= 1 && !saver) { throttle = false; return; }
     const next = average > 30 ? Math.max(0.6, quality * 0.9) : average < 18.5 && quality < 1 ? Math.min(1, quality * 1.12) : quality;
     if (Math.abs(next - quality) > 0.01) { quality = next; apply(); }
   };
@@ -361,7 +364,8 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
           const running = corePulse((now() - pulse.at) / 1000, pulse.strength).amp;
           if (message.strength >= running) { pulse.at = now(); pulse.strength = Math.max(0, Math.min(1, message.strength)); }
         } break;
-        case 'mood': offlineTarget = message.offline ? 1 : 0; if (halted()) wake(); break;
+        case 'power': saver = message.saver; throttle = saver; apply(); break;
+    case 'mood': offlineTarget = message.offline ? 1 : 0; if (halted()) wake(); break;
         case 'stats': emit({ type: 'stats', intervals: intervals.splice(0) }); break;
       }
     },

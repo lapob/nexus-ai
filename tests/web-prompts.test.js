@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 const load = (name) => import(pathToFileURL(path.join(__dirname, '..', 'web', 'src', name)).href);
 
 test('comandi «/»: elenco completo, filtro per nome, descrizione solo come ripiego', async () => {
-  const { matchSlash, SLASH_COMMANDS } = await load('prompts.ts');
+  const { matchSlash, SLASH_COMMANDS } = await load('slash-commands.ts');
   assert.equal(matchSlash('/').length, SLASH_COMMANDS.length);
   assert.deepEqual(matchSlash('/r').map((item) => item.command), ['riassumi']);
   assert.deepEqual(matchSlash('/inglese').map((item) => item.command), ['traduci']);
@@ -32,7 +32,7 @@ test('suggerimenti dinamici: niente doppioni, categorie diverse, saluto per fasc
     assert.ok(!/:\s*$/.test(prompt), `due punti finali: ${prompt}`);
     assert.ok(needsInput(prompt) || /[\p{L}\p{N}?)]$/u.test(prompt) && !/\s(su|di|per|a|in|con)$/i.test(prompt), `prompt troncato: ${prompt}`);
   }
-  const { SLASH_COMMANDS } = await load('prompts.ts');
+  const { SLASH_COMMANDS } = await load('slash-commands.ts');
   for (const { template } of SLASH_COMMANDS) assert.ok(!/:\s*$/.test(template) && !/\n$/.test(template), `comando con due punti o righe vuote: ${template}`);
   assert.ok(needsInput('Riassumi i punti chiave del testo '));
   assert.ok(!needsInput('Spiegami la relatività'));

@@ -11,10 +11,12 @@ export type TextSize = 'small' | 'normal' | 'large';
 export type Density = 'comfortable' | 'compact';
 /** Nexo, il compagno animato: visibile o nascosto su questo dispositivo. */
 export type CompanionVisibility = 'on' | 'off';
-export interface Appearance { accent: Accent; motion: MotionLevel; text: TextSize; density: Density; companion: CompanionVisibility }
+/** Prestazioni: «auto» sceglie dal dispositivo (core, memoria, risparmio dati, batteria), «max» sempre piena, «saver» risparmio. */
+export type PowerLevel = 'auto' | 'max' | 'saver';
+export interface Appearance { accent: Accent; motion: MotionLevel; text: TextSize; density: Density; companion: CompanionVisibility; power: PowerLevel }
 
 export const APPEARANCE_KEY = 'nxs.appearance';
-export const DEFAULT_APPEARANCE: Appearance = { accent: 'cyan', motion: 'auto', text: 'normal', density: 'comfortable', companion: 'on' };
+export const DEFAULT_APPEARANCE: Appearance = { accent: 'cyan', motion: 'auto', text: 'normal', density: 'comfortable', companion: 'on', power: 'auto' };
 export const ACCENTS: ReadonlyArray<{ id: Accent; label: string; color: string }> = [
   { id: 'cyan', label: 'Ciano', color: '#4be7e9' },
   { id: 'violet', label: 'Nebulosa', color: '#a99bff' },
@@ -22,7 +24,7 @@ export const ACCENTS: ReadonlyArray<{ id: Accent; label: string; color: string }
   { id: 'solar', label: 'Solare', color: '#ffc46b' }
 ];
 const VALID: { [K in keyof Appearance]: ReadonlyArray<Appearance[K]> } = {
-  accent: ['cyan', 'violet', 'aurora', 'solar'], motion: ['auto', 'full', 'reduced'], text: ['small', 'normal', 'large'], density: ['comfortable', 'compact'], companion: ['on', 'off']
+  accent: ['cyan', 'violet', 'aurora', 'solar'], motion: ['auto', 'full', 'reduced'], text: ['small', 'normal', 'large'], density: ['comfortable', 'compact'], companion: ['on', 'off'], power: ['auto', 'max', 'saver']
 };
 
 /** Legge e convalida: valori sconosciuti o archivio rotto tornano ai predefiniti, campo per campo. */
@@ -43,6 +45,7 @@ export function applyAppearance(value: Appearance, root: HTMLElement | null = gl
   root.dataset.motion = value.motion;
   root.dataset.text = value.text;
   root.dataset.density = value.density;
+  root.dataset.power = value.power;
 }
 
 type Listener = (value: Appearance) => void;
