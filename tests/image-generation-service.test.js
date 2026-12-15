@@ -313,7 +313,8 @@ test('preriscaldamento: un passo leggero, mai in parallelo né più di uno ogni 
 });
 
 test('preriscaldamento fallito non degrada la capability', async () => {
-  const service = new ImageGenerationService({ ...zBase, sleep: async () => {}, fetchImpl: async () => new Response('no', { status: 503 }) });
+  // RAM libera simulata: il test non deve dipendere dalla memoria reale del PC (sotto 6 GB il preriscaldamento è saltato).
+  const service = new ImageGenerationService({ ...zBase, freeMemory: () => 64 * 1024 ** 3, sleep: async () => {}, fetchImpl: async () => new Response('no', { status: 503 }) });
   assert.equal(service.warm(), true);
   await service.warming;
   assert.deepEqual(service.capabilityState(), { state: 'available', mode: 'edit' });
