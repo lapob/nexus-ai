@@ -1,3 +1,23 @@
+## Full check: performance, updates, Control 1.43.2 (16 December 2026)
+
+- Measured performance:
+  - check:startup OK (renderer bundle 369,201 B, below the limit);
+  - load:gateway: p95 282 ms, back-pressure working (7/20 served, 13 rejected in an orderly way, queue 5);
+  - real Electron 43.8.3 desktop (Chromium 150, 240 Hz): core at rest p99 4.3 / max 4.9 ms; conversation switch max 16.5 ms; first sheet 33 ms; send 29 ms; 0 long tasks.
+- Headless Chrome 159 (`measure-ui-motion`): single frames of 70–100 ms at the first palette opening and at the first send.
+  - Same result with the source of the previous commit, without blur/filter/shadows/masks/gradients/animations, with the core hidden and with a persistent profile.
+  - The trace points to the Chrome GPU process (`RasterDecoderImpl::DoEndRasterCHROMIUM::Flush` 65–98 ms, `FinishPaintRenderPass` 55 ms) while the GPU is idle (VRAM 1.6 GB).
+  - Conclusion: cost of Chrome 159 headless + AMD driver, not of the page. The desktop app does not reproduce it. Chunks are preloaded at idle and the GPU warm-up was already in place.
+- Control 1.43.2 (versionCode 88): androidx.activity 1.10.1 → 1.13.0, androidx.core 1.16.0 → 1.18.0, AGP 9.2.1 → 9.5.3.
+  - Core 1.19.1 not adopted: it requires compileSdk 37 (Android 37 platform not installed).
+  - Build + lint OK. The emulator did not start (blocked by the crashpad dialog after a forced stop), so there is no on-device check: verify on the phone.
+- Open items for the owner:
+  - Electron 43.9.2 (patch) blocked by the `--presence` process (PID 23880) using node_modules/electron;
+  - Control is signed with the Android debug key (Preview variant): switching to a release key needs a one-time reinstall;
+  - tailscale:policy:gate without `config/tailscale-grants.local`;
+  - site candidate 217e2b68 waiting for the AI health gate;
+  - React 19.3 out (entry 388 kB > 360 kB).
+
 ## Seasonal themes, conversation page, ready resources, label-in-name; Control 1.43.1 (16 December 2026)
 
 - Owner report: in Control the server resources in Services "load after a while".
