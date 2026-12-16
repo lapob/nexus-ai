@@ -3494,4 +3494,5 @@ class RemoteSessionGateway {
 
 // #endregion
 
-module.exports = { PUBLIC_AI_HTML, PUBLIC_AI_BUILT, PUBLIC_AI_SERVICE_WORKER, RemoteSessionGateway, guestSafeError, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTailscalePeer, isTrustedConsoleBootstrap, guestAttachments, deviceAttachments, authenticatedRouteLimit, slidingWindowAllowed, parseDeviceIdentityEnrollment, verifyDevicePublicKeySignature };
+// PUBLIC_AI_* servono anche al sito (.SITE/scripts/sync-ai-shell.mjs): non sono export inutilizzati.
+module.exports = { PUBLIC_AI_HTML, PUBLIC_AI_BUILT, PUBLIC_AI_MANIFEST, PUBLIC_AI_SERVICE_WORKER, RemoteSessionGateway, guestSafeError, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTailscalePeer, isTrustedConsoleBootstrap, guestAttachments, deviceAttachments, authenticatedRouteLimit, slidingWindowAllowed, parseDeviceIdentityEnrollment, verifyDevicePublicKeySignature };

@@ -7,6 +7,15 @@ const vm = require('node:vm');
 const { servePublicWebApp, resolveWebAppAsset, inlineWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('../src/remote/public-web-app');
 const { PUBLIC_AI_HTML, PUBLIC_AI_BUILT, PUBLIC_AI_SERVICE_WORKER } = require('../src/remote/remote-session-gateway');
 
+test('il sito trova gli artefatti pubblici canonici (contratto con .SITE/scripts/sync-ai-shell.mjs)', () => {
+  const gateway = require('../src/remote/remote-session-gateway');
+  for (const name of ['PUBLIC_AI_HTML', 'PUBLIC_AI_MANIFEST', 'PUBLIC_AI_SERVICE_WORKER']) {
+    assert.equal(typeof gateway[name], 'string', `${name} esportato`);
+    assert.ok(gateway[name].length > 0, `${name} non vuoto`);
+  }
+  assert.equal(JSON.parse(gateway.PUBLIC_AI_MANIFEST).name.length > 0, true);
+});
+
 function fakeResponse() {
   const state = { status: 0, headers: {}, body: null, headersSent: false };
   return { state, writeHead(status, headers) { state.status = status; state.headers = headers; state.headersSent = true; }, get headersSent() { return state.headersSent; }, end(body) { state.body = body; } };
