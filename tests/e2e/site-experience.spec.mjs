@@ -726,8 +726,9 @@ test("reloading and scrolling at once never composes the form in a single frame"
 });
 
 test("?nxs-still renders one deterministic, frozen frame for visual tests", async ({ browser, browserName }) => {
-  // Visual baselines are captured in Chromium only; other engines rasterise canvas differently between loads.
-  test.skip(browserName !== "chromium", "pixel-identical canvas frames are a Chromium visual-baseline contract");
+  // Runs on every engine. Chromium (where the visual baselines live) must be pixel-identical between loads; Firefox and
+  // WebKit may anti-alias canvas edges differently from one load to the next, so there the frame must match within
+  // 0.1% of pixels (measured: 0.000% on both): the scene, the frozen clock and the absence of redraws are the same contract.
   const frames = [];
   for (let pass = 0; pass < 2; pass++) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -748,7 +749,23 @@ test("?nxs-still renders one deterministic, frozen frame for visual tests", asyn
     frames.push(await page.evaluate(() => document.querySelector(".nxs-cosmic-field").toDataURL()));
     await context.close();
   }
-  expect(frames[0] === frames[1]).toBe(true);
+  if (browserName === "chromium") { expect(frames[0] === frames[1]).toBe(true); return; }
+  // Compare the two frames pixel by pixel in a fresh page: share of pixels that differ visibly (> 24 of 255 on any channel).
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const diff = await page.evaluate(async ([a, b]) => {
+    const load = (src) => new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = reject; image.src = src; });
+    const [first, second] = await Promise.all([load(a), load(b)]);
+    const read = (image) => { const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height; const ctx = canvas.getContext("2d"); ctx.drawImage(image, 0, 0); return ctx.getImageData(0, 0, image.width, image.height).data; };
+    const x = read(first); const y = read(second);
+    let visible = 0;
+    for (let i = 0; i < x.length; i += 4) if (Math.max(Math.abs(x[i] - y[i]), Math.abs(x[i + 1] - y[i + 1]), Math.abs(x[i + 2] - y[i + 2]), Math.abs(x[i + 3] - y[i + 3])) > 24) visible += 1;
+    return { sameSize: first.width === second.width && first.height === second.height, share: visible / (x.length / 4) };
+  }, frames);
+  await context.close();
+  console.log(`${browserName} still-frame difference: ${(diff.share * 100).toFixed(3)}% of pixels`);
+  expect(diff.sameSize).toBe(true);
+  expect(diff.share).toBeLessThan(0.001);
 });
 
 test("every route passes WCAG 2.2 AA and best-practice checks on a phone, with motion on", async ({ browser }) => {
