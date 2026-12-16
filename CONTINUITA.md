@@ -1,3 +1,15 @@
+# Consistent icons, smooth Nexo in the AI shell — 16 December 2026
+
+- Icons:
+  - the dead `strokeWidth` props (1.25–1.7, overridden by the global 2 px rule) were removed from 6 files, along with `stroke-width:1.4` on `.trust-seal`;
+  - large icons (feature-grid, control-grid, trust-seal at 34 px) now use 2.5 px, the same visual weight as the small ones.
+- AI shell synced (.AI dd53e9f: Nexo with physical springs), entry `index-DywUpRKC.js`.
+- Release 61a0d4de (status chip, readable feed, private services removed) promoted before this cycle and verified live:
+  - `/status` has no private services;
+  - the feed is `application/xml` for browsers and Atom for readers;
+  - `feed.css` returns 200.
+- Checked: `npm test` 58/58 (CSS 98.4/100); `qa:visual` 24/24.
+
 # Home status, readable feed, private services out of /status — 16 December 2026
 
 - Home: `HomeStatus` chip next to the update badge ("NexusNXS AI è online / non risponde").

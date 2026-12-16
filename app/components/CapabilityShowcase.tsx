@@ -35,7 +35,7 @@ export function CapabilityShowcase() {
     <div className="capabilities__tabs" role="tablist" aria-label="Funzioni di NexusNXS AI">
       {CAPABILITIES.map(({ id, Icon, label }, index) => <button key={id} ref={(node) => { tabs.current[index] = node; }} type="button" role="tab" id={`cap-tab-${id}`}
         aria-selected={index === active} aria-controls={`cap-panel-${id}`} tabIndex={index === active ? 0 : -1} onClick={() => setActive(index)} onKeyDown={onTabKey}>
-        <Icon size={16} strokeWidth={1.6} aria-hidden="true" />{label}
+        <Icon size={16} aria-hidden="true" />{label}
       </button>)}
     </div>
     <div className="capabilities__panel" role="tabpanel" id={`cap-panel-${current.id}`} aria-labelledby={`cap-tab-${current.id}`} key={current.id}>

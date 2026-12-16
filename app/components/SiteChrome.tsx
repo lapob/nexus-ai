@@ -130,7 +130,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
         {navigationItems.filter(({href}) => href !== "/").map(({href, label}) => <HardNavigationLink href={href} key={href} aria-current={pathname === href ? "page" : undefined}>{label}</HardNavigationLink>)}
       </nav>
       <button type="button" className="nxs-palette-trigger" onClick={() => window.dispatchEvent(new Event("nexus:palette"))} aria-keyshortcuts="Control+K">
-        <Search size={14} strokeWidth={1.7} aria-hidden="true" />Cerca <kbd>Ctrl K</kbd>
+        <Search size={14} aria-hidden="true" />Cerca <kbd>Ctrl K</kbd>
       </button>
     </header>
     <CommandPalette />
@@ -173,7 +173,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
           aria-current={pathname === href ? "page" : undefined}
         >
           <span className="nxs-nav__number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-          <span className="nxs-nav__icon" aria-hidden="true"><Icon size={18} strokeWidth={1.65} /></span>
+          <span className="nxs-nav__icon" aria-hidden="true"><Icon size={18} /></span>
           <span className="nxs-nav__label">{label}</span>
           <span className="nxs-nav__arrow" aria-hidden="true">↗</span>
         </HardNavigationLink>;

@@ -69,7 +69,7 @@ export function CommandPalette() {
   return <div className="nxs-palette" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
     <div role="dialog" aria-modal="true" aria-label="Vai a una pagina">
       <label>
-        <Search size={18} strokeWidth={1.6} aria-hidden="true" />
+        <Search size={18} aria-hidden="true" />
         <input ref={field} value={query} onChange={(event) => { setQuery(event.target.value); setActive(0); }} onKeyDown={onKeyDown} placeholder="Dove vuoi andare?" aria-label="Cerca una pagina"
           role="combobox" aria-expanded="true" aria-controls="nxs-palette-list" aria-activedescendant={results[active] ? `nxs-palette-${active}` : undefined} autoComplete="off" spellCheck={false} />
         <kbd>Esc</kbd>
@@ -77,7 +77,7 @@ export function CommandPalette() {
       <ul id="nxs-palette-list" role="listbox" aria-label="Pagine">
         {results.map(({ href, label, hint, Icon }, index) => <li key={href} role="presentation">
           <a id={`nxs-palette-${index}`} role="option" aria-selected={index === active} href={href} tabIndex={-1} onClick={() => setOpen(false)} onMouseMove={() => setActive(index)}>
-            <i aria-hidden="true"><Icon size={18} strokeWidth={1.6} /></i>
+            <i aria-hidden="true"><Icon size={18} /></i>
             <span><strong>{label}</strong>{hint}</span>
             {index === active && <CornerDownLeft size={16} aria-hidden="true" />}
           </a>

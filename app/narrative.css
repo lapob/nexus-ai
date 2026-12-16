@@ -24,7 +24,7 @@ html { scroll-padding-top: 96px; }
 .trust-seal::before, .trust-seal::after { content: ""; display: block; position: absolute; z-index: 0; pointer-events: none; border-radius: 50%; }
 .trust-seal::before { inset: -1px; padding: 1px; background: conic-gradient(from 0deg, transparent 0 62%, #8fe9e3 74%, transparent 86%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: .75; }
 .trust-seal::after { inset: 13%; border: 1px dashed #80d8d51f; background: none; transform: none; }
-.trust-seal svg { width: 34px; height: 34px; color: #9cefe9; stroke-width: 1.4; filter: drop-shadow(0 0 14px #5fd8d299); }
+.trust-seal svg { width: 34px; height: 34px; color: #9cefe9; filter: drop-shadow(0 0 14px #5fd8d299); }
 .trust-seal strong { color: #eef8f7; letter-spacing: .14em; line-height: 1.35; text-shadow: 0 0 24px #5fd8d240; }
 .trust-seal > span, .trust-seal small { color: #9fc4c5; letter-spacing: .16em; }
 /* Legibility pass (pixel-measured audit): small labels reach WCAG AA on the field,
