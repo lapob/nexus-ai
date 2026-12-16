@@ -11,5 +11,5 @@ export function updatesFeed(): string {
     const url = `${ORIGIN}/novita#${updateAnchor(item)}`;
     return `<entry><id>${url}</id><title>${escape(item.title)}</title><updated>${stamp(item.date)}</updated><link href="${url}"/><category term="${escape(item.tag)}"/><summary>${escape(item.text)}</summary></entry>`;
   }).join("");
-  return `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" xml:lang="it"><id>${ORIGIN}/novita</id><title>Novità di NexusNXS</title><subtitle>Le funzioni nuove di NexusNXS AI.</subtitle><link rel="self" href="${ORIGIN}${UPDATES_FEED_PATH}"/><link href="${ORIGIN}/novita"/><updated>${stamp(SITE_UPDATES[0].date)}</updated><author><name>NexusNXS</name></author>${entries}</feed>`;
+  return `<?xml version="1.0" encoding="utf-8"?><?xml-stylesheet type="text/css" href="/novita/feed.css"?><feed xmlns="http://www.w3.org/2005/Atom" xml:lang="it"><id>${ORIGIN}/novita</id><title>Novità di NexusNXS</title><subtitle>Le funzioni nuove di NexusNXS AI.</subtitle><link rel="self" href="${ORIGIN}${UPDATES_FEED_PATH}"/><link href="${ORIGIN}/novita"/><updated>${stamp(SITE_UPDATES[0].date)}</updated><author><name>NexusNXS</name></author>${entries}</feed>`;
 }

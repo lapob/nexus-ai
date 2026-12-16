@@ -1,0 +1,13 @@
+/* Il feed aperto nel browser: impaginato come il sito invece del testo XML grezzo. I lettori RSS lo ignorano. */
+:root { background: #040809; }
+feed { display: block; max-width: 680px; margin: 0 auto; padding: 64px 24px 80px; color: #e6f3f4; font: 16px/1.65 Inter, "Segoe UI", system-ui, sans-serif; }
+feed > * { display: none; }
+feed > title { display: block; font-size: 44px; font-weight: 600; letter-spacing: -.04em; line-height: 1.05; }
+feed > subtitle { display: block; margin: 14px 0 40px; color: #9fbfc3; }
+feed > subtitle::after { content: "Questa pagina è pensata per i lettori RSS: copia il suo indirizzo e incollalo nel tuo lettore (Feedly, Inoreader, NetNewsWire…) per ricevere ogni novità."; display: block; margin-top: 18px; padding: 14px 16px; border: 1px solid #4be7e933; border-radius: 14px; background: #4be7e90d; color: #cfe6e8; font-size: 14px; }
+entry { display: flex; flex-direction: column; padding: 24px 0; border-top: 1px solid #4be7e91f; }
+entry > * { display: none; }
+entry > category { display: block; order: -1; }
+entry > category::before { content: attr(term); font-size: 10px; font-weight: 650; letter-spacing: .18em; text-transform: uppercase; color: #4be7e9; }
+entry > title { display: block; margin: 6px 0; font-size: 21px; font-weight: 600; letter-spacing: -.01em; }
+entry > summary { display: block; color: #b6cdd0; }

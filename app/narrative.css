@@ -60,7 +60,7 @@ html { scroll-padding-top: 96px; }
 .inner-page .security-summary,
 .inner-page .service-list > div,
 .inner-page .uptime-empty { background: transparent; box-shadow: none; }
-.service-list span, .service-list small, .service-list b, .service-list .neutral { font-size: 12px; line-height: 1.5; }
+.service-list span, .service-list small, .service-list b { font-size: 12px; line-height: 1.5; }
 .narrative-page, .product-narrative { position: relative; isolation: auto; }
 .narrative-page > section, .product-narrative > section,
 .premium-footer {

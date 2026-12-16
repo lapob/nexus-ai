@@ -1,9 +1,10 @@
 import type { Metadata } from "../lib/site-metadata";
-import { ArrowUpRight, Rss, Sparkles } from "lucide-react";
+import { ArrowUpRight, Sparkles } from "lucide-react";
 import { UPDATES_FEED_PATH } from "../lib/updates-feed";
 import { SiteFooter } from "../components/SiteChrome";
 import { HardNavigationLink } from "../components/HardNavigationLink";
 import { CopyLinkButton } from "../components/CopyLinkButton";
+import { FeedButton } from "../components/FeedButton";
 import { SITE_UPDATES, updateAnchor } from "../lib/site-updates";
 
 export const metadata: Metadata = { title: "Novità — NexusNXS", description: "Le ultime funzioni di NexusNXS AI per web e PC, in ordine di uscita.", alternates: { canonical: "/novita" }, openGraph: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] }, twitter: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] } };
@@ -17,7 +18,7 @@ export default function Updates() {
       <p>Le funzioni nuove di NexusNXS AI, man mano che arrivano. Solo ciò che è già disponibile e verificato.</p>
       <div className="updates-actions">
         <HardNavigationLink className="primary-button" href="https://ai.nexusnxs.com"><span>Provale ora</span><ArrowUpRight size={16} /></HardNavigationLink>
-        <a className="text-link" href={UPDATES_FEED_PATH} type="application/atom+xml"><Rss size={16} aria-hidden="true" /> Segui con un lettore di feed</a>
+        <FeedButton path={UPDATES_FEED_PATH} />
       </div>
     </section>
     {months.map((month) => <section className="updates-month" key={month} aria-labelledby={`month-${month.replace(/\s/g, "-")}`}>

@@ -71,9 +71,15 @@ test("asset aliases dispatch to ASSETS and missing API/files stay HTTP 404", asy
 test("the updates feed is valid Atom with one entry per published update", async () => {
   const response = await get("/novita/feed.xml");
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type"), /^application\/atom\+xml/);
+  // Il browser (accept text/html) riceve XML impaginabile; un lettore RSS riceve Atom.
+  assert.match(response.headers.get("content-type"), /^application\/xml/);
+  const reader = await worker.fetch(new Request("https://nexusnxs.com/novita/feed.xml", { headers: { accept: "application/atom+xml, application/xml;q=0.9" } }), env, context);
+  assert.match(reader.headers.get("content-type"), /^application\/atom\+xml/);
+  assert.equal(reader.headers.get("vary"), "Accept");
   const xml = await response.text();
-  assert.match(xml, /^<\?xml version="1.0" encoding="utf-8"\?><feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom" xml:lang="it">/);
+  assert.match(xml, /^<\?xml version="1.0" encoding="utf-8"\?><\?xml-stylesheet type="text\/css" href="\/novita\/feed\.css"\?><feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom" xml:lang="it">/);
+  // Il foglio di stile del feed esiste davvero (altrimenti il browser mostrerebbe di nuovo il testo grezzo).
+  assert.match(await readFile(new URL("../public/novita/feed.css", import.meta.url), "utf8"), /entry > title/);
   const entries = xml.match(/<entry>/g) ?? [];
   assert.ok(entries.length >= 5);
   assert.equal(new Set([...xml.matchAll(/<entry><id>([^<]+)<\/id>/g)].map((match) => match[1])).size, entries.length, "entry ids must be unique");

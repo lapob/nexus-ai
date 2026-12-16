@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, ArrowUpRight, BrainCircuit, House, Monitor, Search, ShieldCheck, Sparkles } from "lucide-react";
 import Image from "./SiteImage";
 import { CommandPalette } from "./CommandPalette";
+import { liveStatus } from "../lib/live-status";
 
 import { PRIMARY_NAV_ITEMS } from "../lib/site-navigation";
 import { HardNavigationLink } from "./HardNavigationLink";
@@ -21,10 +22,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
   useEffect(() => {
     let active = true;
 
-    fetch("/api/status", { cache: "no-store", keepalive: true })
-      .then((response) => response.json())
-      .then((value) => active && setOnline(value.online === true))
-      .catch(() => active && setOnline(false));
+    void liveStatus().then((value) => { if (active) setOnline(value); });
 
     return () => { active = false; };
   }, []);

@@ -9,6 +9,9 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-16", label: "16 dicembre 2026", tag: "Migliorato", title: "Feed più semplice da seguire", text: "Un tocco copia l’indirizzo del feed da incollare nel tuo lettore RSS. Se lo apri nel browser, ora lo leggi impaginato come il resto del sito." },
+  { date: "2026-12-16", label: "16 dicembre 2026", tag: "Migliorato", title: "Nexo legge con te", text: "Quando scorri una risposta lunga, Nexo segue le righe con lo sguardo. I suoi movimenti non si sovrappongono più e le icone sono più nitide e decise in tutta l'app." },
+  { date: "2026-12-16", label: "16 dicembre 2026", tag: "Nuovo", title: "Stato del servizio nella home", text: "Accanto alle novità vedi subito se NexusNXS AI è online; un clic apre la pagina Stato con lo storico a 90 giorni." },
   { date: "2026-12-16", label: "16 dicembre 2026", tag: "Migliorato", title: "Un link per ogni novità", text: "Ogni voce di questa pagina ha il suo collegamento diretto da copiare e condividere. La ricerca rapida trova anche le novità: scrivi “feed” o “immagini” e ci arrivi subito." },
   { date: "2026-12-16", label: "16 dicembre 2026", tag: "Nuovo", title: "Vai ovunque con Ctrl K", text: "Sul sito premi Ctrl K (o “/”) e scrivi dove vuoi andare. Se cerchi altro, la domanda passa alla chat già pronta: la rileggi e la invii tu." },
   { date: "2026-12-16", label: "16 dicembre 2026", tag: "Nuovo", title: "Cerca nelle chat per significato", text: "La ricerca trova una conversazione anche quando non ricordi le parole esatte: “viaggio in Asia” trova la chat su Kyoto. Il modello gira sul server NexusNXS e i testi non vengono conservati." },

@@ -1,3 +1,19 @@
+# Home status, readable feed, private services out of /status — 16 December 2026
+
+- Home: `HomeStatus` chip next to the update badge ("NexusNXS AI è online / non risponde").
+  - One check shared with the header (`lib/live-status.ts`, reused for 30 s). Refreshes every 60 s and when the tab comes back, never while it is hidden.
+  - On mobile the two badges stack, centered, with no overflow.
+- `/status`: the "Servizi privati" row has been removed. **Private services never appear in public, not even as a "private" item** (owner's rule). The test checks that the phrase does not appear on the page. The dead `.neutral` styles were removed.
+- Feed:
+  - the "Segui con un lettore di feed" link (which opened raw XML) is replaced by `FeedButton`, which copies the address for an RSS reader and falls back to opening the feed when the clipboard is unavailable;
+  - the feed has `<?xml-stylesheet href="/novita/feed.css">`;
+  - the worker serves `application/xml` to browsers (Accept text/html), which then lay it out like the site, and `application/atom+xml` to readers (`Vary: Accept`);
+  - verified in the browser: the feed now displays laid out.
+- AI shell synced (.AI a01c134, Nexo reads along), entry `index-B0Y2A-wb.js`.
+- Checked:
+  - `npm test` 58/58 (CSS 98.4/100 KiB);
+  - `qa:visual` 20/24, plus 4 differences approved after review (new home badge and feed button).
+
 # Sharp bold icons, AI shell with Nexo reorganized — 16 December 2026
 
 - `features.css`: `svg.lucide` gets `geometricPrecision` and a 2 px non-scaling stroke on every element (the same rule as the app). Odd icon sizes (13/15/17) changed to even ones in 5 files.

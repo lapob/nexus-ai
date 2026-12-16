@@ -5,6 +5,7 @@ import { StructuredData } from "./components/StructuredData";
 import { HardNavigationLink } from "./components/HardNavigationLink";
 import { AstralHero } from "./components/AstralHero";
 import { CapabilityShowcase } from "./components/CapabilityShowcase";
+import { HomeStatus } from "./components/HomeStatus";
 import { SITE_UPDATES } from "./lib/site-updates";
 
 const apps = [
@@ -21,7 +22,10 @@ export default function Home() {
   return <main id="main-content" className="home-continuum narrative-page">
     <StructuredData data={[{"@context":"https://schema.org","@type":"WebSite",name:"NexusNXS",url:"https://nexusnxs.com",inLanguage:"it-IT"},{"@context":"https://schema.org","@type":"Organization",name:"NexusNXS",url:"https://nexusnxs.com",logo:"https://nexusnxs.com/nexus-icon.png",email:"hello@nexusnxs.com"}]} />
     <AstralHero />
-    <HardNavigationLink className="latest-update" href="/novita"><span>NOVITÀ</span>{SITE_UPDATES[0].title}<ArrowUpRight size={14} aria-hidden="true" /></HardNavigationLink>
+    <div className="home-badges">
+      <HardNavigationLink className="latest-update" href="/novita"><span>NOVITÀ</span>{SITE_UPDATES[0].title}<ArrowUpRight size={14} aria-hidden="true" /></HardNavigationLink>
+      <HomeStatus />
+    </div>
     <section className="narrative-copy reveal" id="vision" data-cosmic-scene="right" data-cosmic-form="helix">
       <p className="section-label">DALL’IDEA AL RISULTATO</p>
       <h2>Meno passaggi.<br /><em>Più possibilità.</em></h2>

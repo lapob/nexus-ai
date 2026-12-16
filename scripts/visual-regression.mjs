@@ -85,7 +85,7 @@ try {
     page.on("pageerror", (error) => errors.push(String(error)));
     try {
       // Rete chiusa: solo il server locale; lo stato del servizio è simulato e stabile.
-      await closeNetwork(context, server.origin, { "/api/status": { status: "online", checkedAt: "2026-01-15T09:30:00.000Z" } });
+      await closeNetwork(context, server.origin, { "/api/status": { online: true, checkedAt: "2026-01-15T09:30:00.000Z", latencyMs: 120 } });
       await freezeTime(context, page);
       // --qa-time: aggancio del sito (tempo della scena congelato, ingresso completo, seed fissi).
       await page.goto(`${server.origin}${shot.path}${useQaTime ? `?${QA_TIME_PARAM}=${QA_TIME}` : ""}`, { waitUntil: "load" });

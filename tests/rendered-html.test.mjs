@@ -139,8 +139,8 @@ test("uses one semantic NexusNXS AI health check everywhere", async () => {
   assert.match(statusRoute, /checkNexusNxsAi/);
   assert.match(siteHandler, /checkNexusNxsAi/);
   assert.match(statusPage, /StatusSnapshot/);
-  assert.match(statusPage, /PRIVATO/);
-  assert.match(statusPage, /Fuori dal perimetro pubblico/);
+  // I servizi privati non compaiono mai nella pagina pubblica, nemmeno come voce «privata».
+  assert.doesNotMatch(statusPage, /Servizi privati|PRIVATO|perimetro pubblico/);
 });
 
 test("renders every public route with one shared, complete navigation", async () => {
