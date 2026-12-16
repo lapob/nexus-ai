@@ -12,6 +12,7 @@
   - budgets: CSS 95.3/100 KiB, client JS 302.4/525, AI entry 349.3/380, AI total 537.4/550;
   - `qa:visual` 24/24 (new baselines for the header search button, home showcase and `/novita`);
   - e2e on 3 engines: 115 passed. The 3 WCAG failures (`label-content-name-mismatch` on the search button) were fixed, and the WCAG checks now pass 6/6.
+- Released (fae6fa9): prepare 0 (e2e 118 passed and 2 skipped on 3 engines, candidate 06a988e3), promote 0, production `ad95deaf-6906-407a-821b-43c4d648b377`. Live: `/novita` 200, showcase and badge on the home page, `/novita` in the sitemap, ai.nexusnxs.com serves `index-CJdSeFfs.js`, readyz 200.
 - Preview checked by hand: palette filter ("uptime" → Stato), Esc returns focus, tab arrows, no horizontal overflow at 375 px.
 # Release hardening + AI shell with core ignition — 12 December 2026
 
