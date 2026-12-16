@@ -42,9 +42,14 @@ try {
   // Node espande nativamente il glob. Passare tutti i percorsi assoluti
   // superava il limite della command line di Windows e avviava una suite vuota.
   process.stdout.write(`Suite Node: ${testFiles.length} file.\n`);
+  // Ogni file di test gira in un processo proprio: NODE_OPTIONS porta a tutti la
+  // riserva delle porte che fetch rifiuta (vedi tests/support).
+  const portGuard = path.join(testsDirectory, 'support', 'reserve-fetch-blocked-ports.js');
+  const guard = fs.existsSync(portGuard) ? `--require=${JSON.stringify(portGuard)}` : '';
+  const nodeOptions = [process.env.NODE_OPTIONS, guard].filter(Boolean).join(' ');
   result = spawnSync(process.execPath, ['--test', 'tests/*.test.js'], {
     cwd: root,
-    env: { ...process.env, TEMP: suiteTemporary, TMP: suiteTemporary, TMPDIR: suiteTemporary },
+    env: { ...process.env, NODE_OPTIONS: nodeOptions, TEMP: suiteTemporary, TMP: suiteTemporary, TMPDIR: suiteTemporary },
     stdio: 'inherit',
     windowsHide: true
   });

@@ -1,6 +1,6 @@
 /**
  * @module web/icon-paths
- * @description GENERATO da scripts/generate-icon-paths.mjs: icone Lucide 1.91.0 (ISC, © Lucide Contributors),
+ * @description GENERATO da scripts/generate-icon-paths.mjs: icone Lucide 1.93.0 (ISC, © Lucide Contributors),
  * un tracciato per icona. Non modificare a mano: aggiorna ICON_MAP nello script e rigenera.
  */
 export const ICON_PATHS = {

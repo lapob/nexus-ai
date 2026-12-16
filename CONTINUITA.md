@@ -1,3 +1,19 @@
+## Dependencies updated, security, export cleanup (16 December 2026)
+
+- Export cleanup: 202 unused exports made internal in about 90 `src/` and `scripts/` files; dead code removed (`png.js` readImage/writeImage, `verifyAuthenticode`); sandbox URL in a single place (`SANDBOX_DESKTOP_URL` used by `app-lifecycle`).
+- Dependencies:
+  - updated: vite 8.4.4, lucide-react 1.93.0 (icons regenerated), @modelcontextprotocol/client 2.5.0, electron-updater 6.8.11, @vitejs/plugin-react 6.3.1, pdf-parse 1.1.4, React 19.2.9 and types 19.2.x;
+  - React 19.3 was tried and rejected: react-dom +89 kB of source pushed the entry to 388 kB, over the 360 kB budget, which stays unchanged; entry is now 355.6 kB;
+  - Electron 43.9.2 not installed: `node_modules/electron` was locked by the system presence process (`--presence`), which was not started in this session and was left running;
+  - semver override 7.8.6 (GHSA-rfgr-cjwv-66j6): `npm audit` 0 vulnerabilities.
+- Intermittent test failure fixed at the root: the Windows dynamic port range here starts at 1024, so `listen(0)` could get a port that fetch rejects ("bad port"). `tests/support/reserve-fetch-blocked-ports.js`, loaded by `run-tests` via NODE_OPTIONS, holds those ports on loopback; the two duplicated lists in the tests were removed.
+- **AI runtime blocked by the security gate (since before 13:00, not caused by this work):**
+  - Grype flags Ollama 0.40.22 for GO-2026-7051, GO-2026-7052 and GO-2026-7037 (net/http DoS in the Go stdlib and x/net, fixed in Go 1.26.12 and x/net 0.64.0);
+  - no exception is possible: the package is linked in and stdlib advisories cannot be waived, by design;
+  - 0.40.23-rc2 also uses Go 1.26.11 → wait for an official release built with Go ≥1.26.12, then update `config/ollama-runtime.json`, as with 0.40.22.
+- Coordinated restart attempted (flag, stop, start): the server is up, `readyz` 503 because of the runtime gate; flag removed.
+- Checks: npm test 1507 tests, 1505 pass, 0 fail; check, overlap, smoke, UI 44/44 and matrix 15/15, visual and audit all OK.
+
 ## Control 1.41.0 — animated launch, connection stages, live gate (16 December 2026)
 
 - Owner request: modernise Control (launch, loading and offline pages, transitions, animations).

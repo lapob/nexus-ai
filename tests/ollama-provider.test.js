@@ -4,30 +4,14 @@ const http = require('node:http');
 const { OllamaProvider, inferModelCapabilities, normalizeQwenContent } = require('../src/ai/providers/ollama-provider');
 const { AI_ERROR_CODES } = require('../src/ai/ai-errors');
 
-const FETCH_FORBIDDEN_PORTS = new Set([
-  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69,
-  77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119,
-  123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515,
-  526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990,
-  993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 5060, 5061, 6000, 6566,
-  6665, 6666, 6667, 6668, 6669, 6697, 10080
-]);
-
+// Le porte rifiutate da fetch sono riservate per tutta la suite (tests/support).
 async function server(handler) {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const instance = http.createServer(handler);
-    await new Promise((resolve) => instance.listen(0, '127.0.0.1', resolve));
-    const port = instance.address().port;
-    if (FETCH_FORBIDDEN_PORTS.has(port)) {
-      await new Promise((resolve) => instance.close(resolve));
-      continue;
-    }
-    return {
-      url: `http://127.0.0.1:${port}`,
-      close: () => new Promise((resolve) => instance.close(resolve))
-    };
-  }
-  throw new Error('Windows non ha assegnato una porta HTTP sicura al server di test.');
+  const instance = http.createServer(handler);
+  await new Promise((resolve) => instance.listen(0, '127.0.0.1', resolve));
+  return {
+    url: `http://127.0.0.1:${instance.address().port}`,
+    close: () => new Promise((resolve) => instance.close(resolve))
+  };
 }
 function json(response, data, status = 200) { response.writeHead(status, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(data)); }
 async function providerFor(url, options = {}) { const provider = new OllamaProvider({ provider: 'ollama', ollama: { baseUrl: url, timeoutMs: options.timeoutMs || 1000 }, chatModel: options.chatModel ?? 'qwen:test', embeddingModel: options.embeddingModel ?? 'embed:test' }); await provider.initialize({ provider: 'ollama', ollama: { baseUrl: url, timeoutMs: options.timeoutMs || 1000 }, chatModel: options.chatModel ?? 'qwen:test', embeddingModel: options.embeddingModel ?? 'embed:test' }); return provider; }
