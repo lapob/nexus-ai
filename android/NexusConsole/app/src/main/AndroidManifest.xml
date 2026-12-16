@@ -63,6 +63,10 @@
         <receiver
             android:name=".ControlUpdateReceiver"
             android:exported="false" />
+        <!-- Testo scritto nella notifica «Chiedi a NexusNXS»: non esportato, solo dal PendingIntent di Control. -->
+        <receiver
+            android:name=".AskReceiver"
+            android:exported="false" />
         <service
             android:name=".NotificationWatchJob"
             android:exported="false"

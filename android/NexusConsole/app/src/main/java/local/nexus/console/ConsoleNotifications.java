@@ -18,6 +18,7 @@ import org.json.JSONObject;
  * Canali e notifiche opache per gli eventi del server NexusNXS.
  * Titolo e testo sono sempre generici: nessun contenuto di chat o azione
  * arriva sul telefono, solo il tipo di evento e un deep link interno.
+ * Unica eccezione: «Chiedi a NexusNXS» (ControlAsk), dove la risposta è il contenuto che hai chiesto tu.
  */
 final class ConsoleNotifications {
     static final String CHANNEL_RESPONSE = "nexus_response_ready";

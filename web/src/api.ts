@@ -218,6 +218,19 @@ export async function rateMessage(clientMessageId: string, rating: 1 | -1): Prom
   if (!response.ok) throw new Error('Valutazione non registrata.');
 }
 
+/**
+ * Vettori per la ricerca per significato nella cronologia: il server li calcola con il modello locale e non
+ * conserva i testi. Qualsiasi errore restituisce una lista vuota: resta la ricerca testuale.
+ */
+export async function embedForSearch(texts: string[], signal?: AbortSignal): Promise<number[][]> {
+  try {
+    const response = await authorized('/api/guest/search/embed', { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts: texts.map((text) => text.slice(0, 2_000)) }) });
+    if (!response.ok) return [];
+    const body = await response.json() as { vectors?: unknown };
+    return Array.isArray(body.vectors) && body.vectors.every((vector) => Array.isArray(vector)) ? body.vectors as number[][] : [];
+  } catch { return []; }
+}
+
 /** Cancella sul server le risposte conservate per la ripresa (le chat restano solo locali). */
 export async function forgetServerMemory(): Promise<void> {
   await authorized('/api/guest/memory', { method: 'DELETE' }).catch(() => undefined);

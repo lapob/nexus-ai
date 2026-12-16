@@ -29,6 +29,11 @@ test('manifest minimizzano backup, debug e componenti esportati', () => {
     assert.equal(receivers.length, 1);
     assert.match(receivers[0], /android:name="\.ControlWidget"/);
     assert.deepEqual(receivers[0].match(/<action android:name="[^"]+"/g), ['<action android:name="android.appwidget.action.APPWIDGET_UPDATE"']);
+    // Gli altri receiver sono interni: senza intent-filter, non esportati, raggiungibili solo dai PendingIntent di Control
+    // (esito installazioni e testo scritto nella notifica «Chiedi a NexusNXS»).
+    const internal = manifest.match(/<receiver\b[^>]*\/>/g) || [];
+    assert.deepEqual(internal.map((entry) => entry.match(/android:name="([^"]+)"/)[1]).sort(), ['.AskReceiver', '.ControlUpdateReceiver']);
+    for (const entry of internal) assert.match(entry, /android:exported="false"/);
     // Nessun contenuto in ingresso da altre app: niente SEND, MIME, schemi o provider di file.
     assert.doesNotMatch(manifest, /android\.intent\.action\.SEND|android:mimeType=|<data android:scheme=|<provider\b/);
     // Scorciatoie dell'icona (1.37.0): statiche, solo navigazione verso l'Activity già esportata come launcher.

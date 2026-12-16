@@ -57,6 +57,9 @@ const PRIVATE_VOICE_MAX_SECONDS = 12;
 const PAIRING_TTL_MS = 2 * 60 * 1000;
 const PAIRING_MAX_FAILURES = 10;
 const REQUEST_WINDOW_MS = 60 * 1000;
+/** «Chiedi» da Control: domanda breve e contesto delle ultime battute. */
+const MAX_CONSOLE_ASK_CHARS = 2_000;
+const CONSOLE_ASK_CONTEXT_TURNS = 12;
 const REQUEST_LIMIT = 180;
 const ADMIN_TICKET_TTL_MS = 60 * 1000;
 const GUEST_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -699,6 +702,17 @@ function sanitizeRuntimeHealth(phase, raw) {
       nextExpiresAt: time(exceptions.nextExpiresAt),
       daysLeft: exceptions.daysLeft === null || exceptions.daysLeft === undefined ? null : count(exceptions.daysLeft)
     };
+    // Esito dell'ultima ammissione per lo Scudo AI: stato, versione numerica, conteggi e ascolto locale.
+    const admission = exceptions.runtime;
+    if (admission && typeof admission === 'object') {
+      runtime.securityExceptions.runtime = {
+        state: admission.state === 'admitted' ? 'admitted' : 'blocked',
+        version: /^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(String(admission.version || '')) ? String(admission.version) : '',
+        waived: count(admission.waived),
+        blocking: count(admission.blocking),
+        loopbackOnly: admission.loopbackOnly === true
+      };
+    }
   }
   // Solo etichette e conteggi: da quale disco girano chat e immagini e se la copia portatile è completa.
   if (raw.storage && typeof raw.storage === 'object') {
@@ -716,8 +730,13 @@ function sanitizeRuntimeHealth(phase, raw) {
 }
 
 class RemoteSessionGateway {
-  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null } = {}) {
+  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null } = {}) {
     this.statePath = statePath;
+    /** Vettori per la ricerca per significato dal web: solo testi della richiesta, nulla viene salvato. */
+    this.textEmbedder = textEmbedder;
+    this.activeEmbeddings = 0;
+    /** Conversazione aperta da Control per dispositivo: "Chiedi" dalla notifica la continua. */
+    this.controlThreads = new Map();
     this.conversationStore = conversationStore;
     /** Progetti condivisi con il desktop (ProjectStore); null finché il bootstrap non lo assegna. */
     this.projectStore = null;
@@ -2580,6 +2599,34 @@ class RemoteSessionGateway {
         if (!this.requestLedger.rate(key, body.rating)) return this.json(response, 404, { error: 'Risposta non più disponibile per la valutazione.' });
         return this.json(response, 200, { status: 'received', rating: body.rating });
       }
+      if (request.method === 'POST' && url.pathname === '/api/guest/search/embed') {
+        // Ricerca per significato nella cronologia del browser: i testi arrivano solo per calcolare i vettori,
+        // non vengono salvati né registrati; la cronologia resta sul dispositivo.
+        const guest = this.guestSession(request);
+        if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
+        if (!this.textEmbedder) return this.json(response, 503, { error: 'Ricerca per significato non disponibile.' });
+        const body = await this.body(request, 64 * 1024);
+        const texts = Array.isArray(body.texts) ? body.texts : [];
+        if (texts.length < 1 || texts.length > 16 || texts.some((text) => typeof text !== 'string' || !text.trim() || text.length > 2_000)) {
+          return this.json(response, 400, { error: 'Testi non validi.' });
+        }
+        if (!this.guestAllowed(`embed:${guest.id}`, 40, REQUEST_WINDOW_MS)
+          || !this.persistentQuotas.allow(`embed:${guest.installationHash}`, { cost: 1, limit: 600 })) return this.json(response, 429, { error: 'Ricerca per significato in pausa: riprova tra poco.' });
+        if (this.activeEmbeddings >= 2) return this.json(response, 429, { error: 'Ricerca occupata: riprova tra poco.' });
+        const controller = new AbortController();
+        const disconnect = () => { if (!response.writableFinished) controller.abort(); };
+        response.once('close', disconnect);
+        this.activeEmbeddings += 1;
+        try {
+          const result = await this.textEmbedder(texts, { signal: controller.signal });
+          if (controller.signal.aborted || response.destroyed) return;
+          const vectors = Array.isArray(result?.vectors) && result.vectors.length === texts.length ? result.vectors : [];
+          return this.json(response, 200, { vectors });
+        } catch {
+          if (controller.signal.aborted || response.destroyed) return;
+          return this.json(response, 200, { vectors: [] });
+        } finally { response.off('close', disconnect); this.activeEmbeddings -= 1; }
+      }
       if (request.method === 'POST' && url.pathname === '/api/guest/feedback') {
         const guest = this.guestSession(request);
         if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
@@ -2967,6 +3014,38 @@ class RemoteSessionGateway {
         const result = await this.resourceMonitor.act(action);
         this.securityEvents.append('resources.action', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: `${action}:${result.status}` });
         return this.json(response, 200, result);
+      }
+      if (request.method === 'POST' && url.pathname === '/api/console/ask') {
+        // «Chiedi a NexusNXS» dalla notifica di Control: solo testo, risposta rapida, una conversazione
+        // per dispositivo visibile nella cronologia del proprietario. Nessun allegato, nessuna azione.
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.onMessage) return this.json(response, 503, { error: 'Il motore conversazionale non è pronto.' });
+        if (!await this.isReady()) return this.json(response, 503, { error: 'L’AI si sta preparando: riprova tra poco.', status: 'not_ready' });
+        const body = await this.body(request, 16 * 1024);
+        this.assertServing();
+        const text = String(body.text || '').replace(/\u0000/g, '').trim();
+        if (!text || text.length > MAX_CONSOLE_ASK_CHARS) return this.json(response, 400, { error: 'Domanda non valida.' });
+        if (!this.guestAllowed(`console-ask:${device.id}`, 12, REQUEST_WINDOW_MS)) return this.json(response, 429, { error: 'Troppe domande ravvicinate: riprova tra poco.' });
+        const now = Date.now();
+        const threadId = body.fresh === true ? '' : this.controlThreads.get(device.id) || '';
+        const existing = threadId ? this.conversationStore.get(threadId) : null;
+        const record = existing || this.conversationStore.save({ id: crypto.randomUUID(), title: `Da Control: ${text.slice(0, 80)}`, createdAt: now, updatedAt: now, incomplete: false, turns: [] });
+        this.controlThreads.set(device.id, record.id);
+        // Contesto breve: il telefono continua la conversazione, la cronologia completa resta sul server.
+        const conversation = { ...record, turns: record.turns.slice(-CONSOLE_ASK_CONTEXT_TURNS) };
+        const signal = this.deviceRequestContexts.get(request)?.controller?.signal;
+        const assertAuthorized = () => { signal?.throwIfAborted(); this.assertServing(); this.assertRequestAuthorized(request); };
+        assertAuthorized();
+        const updated = await this.onMessage({ conversation, text, mode: 'fast', device: { id: device.id, name: device.name }, publicIngress, report: () => {}, signal, assertAuthorized, attachments: [] });
+        assertAuthorized();
+        if (record.turns.length > CONSOLE_ASK_CONTEXT_TURNS && Array.isArray(updated?.turns)) {
+          // onMessage ha visto solo le ultime battute: si ricompone la cronologia completa.
+          this.conversationStore.save({ ...updated, turns: [...record.turns.slice(0, -CONSOLE_ASK_CONTEXT_TURNS), ...updated.turns] });
+        }
+        const answer = [...(updated?.turns || [])].reverse().find((turn) => turn.role === 'assistant')?.content || '';
+        this.securityEvents.append('console.ask', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: `${text.length} caratteri` });
+        this.broadcast({ type: 'conversation', conversationId: record.id, updatedAt: Date.now() }, 'chat');
+        return this.json(response, 200, { answer: String(answer).slice(0, 6_000), truncated: String(answer).length > 6_000, conversationId: record.id });
       }
       if (request.method === 'GET' && url.pathname === '/api/security/summary') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

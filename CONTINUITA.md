@@ -1,3 +1,23 @@
+## Control 1.44.0: Ask from notification, AI Shield, semantic search on the web (16 December 2026)
+
+- **Ask NexusNXS from the notification (Control)**
+  - Typed text only, via `RemoteInput`; answering requires unlock (`setAuthenticationRequired`); content is private on the lock screen.
+  - Internal receiver `AskReceiver`, not exported, plus a non-persistent job (`ControlAsk.JOB_ID` on the existing JobService).
+  - New `/api/console/ask` endpoint: console scope, ≤ 2000 characters, fast mode, no attachments, 12/min, one conversation per device ("Da Control: …").
+    - Context is the last 12 turns; full history is kept.
+    - The event log records the length only.
+  - Entry point: the "Chiedi a NexusNXS dalla notifica" button in Overview › Quick actions.
+- **AI Shield in Overview**
+  - Shows protected / exception (days, 30-day bar) / blocked, Ollama version, "local connections only" and the count of waived advisories.
+  - The server adds `securityExceptions.runtime` (last admission). The gateway filters it: version must be numeric, counts and booleans only.
+- **Semantic search on the web**
+  - `/api/guest/search/embed`: guest session, 1–16 texts ≤ 2000 characters, 40/min and 600/day per installation, at most 2 at a time, texts not stored.
+  - Uses the same local `qwen3-embedding:0.6b` model as the desktop. `SearchDialog` uses it when there is no desktop bridge.
+- Checks:
+  - npm test 1521, 1519 pass, 0 fail; UI 44/44 (15 resolutions); check, overlap, smoke, security gate/asvs/regression and publication OK.
+  - Web entry 357.68 kB, under the 360 kB budget. APK 1.44.0 (versionCode 89) built.
+  - Not verified on a device: the emulator is unavailable and ADB is not connected.
+
 ## AI back online: 30-day exception accepted by the owner (16 December 2026)
 
 - Owner decision in chat: a 30-day exception to use the AI until a corrected official Ollama is released.

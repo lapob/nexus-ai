@@ -238,6 +238,11 @@ class ManagedOllamaRuntime {
         usage: this.securityUsage, host: this.host, signal: admission.signal,
         onStage: ({ stage, durationMs }) => this.logger?.info('Verifica runtime completata.', { stage, durationMs })
       });
+      // Esito per la scheda sicurezza di Control: versione e conteggi, mai advisory, hash o percorsi.
+      this.securityAdmission = Object.freeze({
+        state: 'admitted', version: String(audit?.version || ''), waived: Number(audit?.waivedFindings) || 0,
+        blocking: Number(audit?.blockingFindings) || 0, loopbackOnly: /^(127\.|::1$|localhost$)/i.test(String(this.host || '')), checkedAt: Date.now()
+      });
       // Un esonero revisionato deve restare visibile a ogni ammissione.
       for (const warning of audit?.warnings || []) {
         this.logger?.warn('Runtime AI ammesso con avviso di sicurezza.', {
@@ -248,6 +253,7 @@ class ManagedOllamaRuntime {
       if (admission.signal.aborted || this.disposed || generation !== this.lifecycleGeneration) {
         return { managed: true, available: false, baseUrl: this.baseUrl, reason: 'runtime-stopped' };
       }
+      this.securityAdmission = Object.freeze({ state: 'blocked', version: '', waived: 0, blocking: 0, loopbackOnly: /^(127\.|::1$|localhost$)/i.test(String(this.host || '')), checkedAt: Date.now() });
       this.logger?.error('Runtime AI NEXUSNXS bloccato dal gate di sicurezza.', {
         code: error?.code || 'OLLAMA_SECURITY_BLOCKED', executablePath: this.executablePath
       });

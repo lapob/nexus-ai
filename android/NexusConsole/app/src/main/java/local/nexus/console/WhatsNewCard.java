@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Nuova scheda Oggi sul server: gli eventi della giornata da vedere e da ascoltare.",
-        "Risorse del server in Servizi subito pronte: niente più attesa all'apertura.",
-        "Offline il conto alla rovescia è preciso: un solo controllo, mai azzerato a caso.",
+        "Chiedi a NexusNXS dalla notifica: scrivi nella tendina, la risposta arriva lì.",
+        "Scudo AI in Panoramica: protezione del motore AI e giorni dell'eccezione a colpo d'occhio.",
+        "Sul web la ricerca nelle chat trova anche per significato, non solo per parole.",
     };
 
     private WhatsNewCard() {}

@@ -1,12 +1,13 @@
 /**
  * @module web/SearchDialog
  * @description Cerca come in Claude: un popup al centro che trova chat e sessioni di codice (titolo e contenuto,
- * tolleranza a errori e varianti; sul desktop anche per significato con gli embedding locali). Senza testo mostra
+ * tolleranza a errori e varianti; anche per significato con il modello di embedding locale, sul PC o sul server). Senza testo mostra
  * le recenti; frecce e Invio da tastiera; un filtro Tutte/Chat/Codice. Arriva su richiesta: non pesa all'avvio.
  */
 import { m } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icon';
+import { embedForSearch } from './api';
 import { desktopBridge } from './platform';
 import { highlight, lexicalSearch, semanticSearch, type SearchDoc, type SearchHit } from './search';
 import { useStore, type Workspace } from './store';
@@ -45,10 +46,13 @@ export function SearchDialog({ onPick, onClose, initialFilter = 'all' }: { onPic
   const [hits, setHits] = useState<SearchHit[]>([]);
   useEffect(() => {
     setHits(lexical);
-    if (needle.length < 3 || !desktopBridge?.embedTexts) return;
+    if (needle.length < 3) return;
     const abort = new AbortController();
     const timer = window.setTimeout(() => {
-      const embed = async (texts: string[]) => { const result = await desktopBridge!.embedTexts(texts); return Array.isArray(result?.vectors) ? result.vectors as number[][] : []; };
+      // Desktop: modello sul PC via bridge. Web e telefono: stesso modello sul server, testi non conservati.
+      const embed = desktopBridge?.embedTexts
+        ? async (texts: string[]) => { const result = await desktopBridge!.embedTexts(texts); return Array.isArray(result?.vectors) ? result.vectors as number[][] : []; }
+        : (texts: string[]) => embedForSearch(texts, abort.signal);
       semanticSearch(needle, docs, lexical, embed, abort.signal).then((ranked) => { if (!abort.signal.aborted) setHits(ranked); }).catch(() => {});
     }, 260);
     return () => { abort.abort(); window.clearTimeout(timer); };

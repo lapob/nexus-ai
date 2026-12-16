@@ -27,6 +27,7 @@ final class OverviewSection {
     private final Runnable planServerStop;
     private final ControlUpdater updater;
     private final AgentStatus agentStatus;
+    private AiShield shield;
 
     OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, Runnable planServerStop, ControlUpdater updater, AgentStatus agentStatus) {
         this.updater = updater;
@@ -38,6 +39,7 @@ final class OverviewSection {
     }
 
     void build(LinearLayout overview, JSONObject snapshot, String corePulseSummary) {
+        shield = new AiShield(ui);
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
         // Aggiornamento di Control dal server: la scheda compare solo quando c'è davvero una versione nuova.
         LinearLayout updateSlot = new LinearLayout(ui.context());
@@ -69,6 +71,9 @@ final class OverviewSection {
         overview.addView(presence, ui.wrapBlock());
         ui.motion().breathe(dot);
         overview.addView(quickActions(), ui.wrapBlock());
+        // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.
+        overview.addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
+        shield.render(snapshot);
         // La giornata del server: linea del tempo degli eventi di oggi e lettura ad alta voce.
         LinearLayout daySlot = new LinearLayout(ui.context());
         daySlot.setOrientation(LinearLayout.VERTICAL);
@@ -118,7 +123,18 @@ final class OverviewSection {
         grid.addView(quickRow(
             quickAction("Chiudi app", "close-app", "Chiudi sul PC l'app autorizzata in primo piano", apps::quickCloseForeground),
             quickAction("Arresta server", "stop", "Arresta il server NexusNXS dopo la conferma", planServerStop)), second);
+        // Chiedi dalla tendina: la notifica resta lì, scrivi e la risposta torna nella notifica stessa.
+        android.widget.Button ask = quickAction("Chiedi a NexusNXS dalla notifica", "chat", "Metti nella tendina un campo per scrivere all'AI senza aprire l'app", this::openAskNotification);
+        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(-1, -2);
+        third.topMargin = ui.dp(8);
+        grid.addView(ask, third);
         return grid;
+    }
+
+    private void openAskNotification() {
+        android.content.Context context = ui.context();
+        boolean shown = ControlAsk.showPrompt(context);
+        android.widget.Toast.makeText(context, shown ? "Apri la tendina e scrivi la domanda nella notifica." : "Attiva le notifiche di Control per chiedere dalla tendina.", android.widget.Toast.LENGTH_LONG).show();
     }
 
     private LinearLayout quickRow(android.widget.Button left, android.widget.Button right) {
@@ -174,6 +190,7 @@ final class OverviewSection {
         addChartValue("CPU", cpu);
         addChartValue("RAM", ram);
         updateHealthSummary(cpu, ram, gpu);
+        if (shield != null) shield.render(snapshot);
         dashboard.setTaggedText("live-updated", "Dati in tempo reale · " + Formats.formatUpdated(snapshot.optLong("updatedAt")));
         count("metric:CPU", cpu);
         count("metric:GPU", gpu);

@@ -735,6 +735,8 @@ function bootstrapElectron({ env = process.env } = {}) {
         researchAvailable: webResearchService?.enabled !== false,
         researchCapabilityProvider: () => webResearchService.capabilityState(),
         webImageSearch: webResearchService.enabled ? (query, options) => webResearchService.searchImages(query, options) : null,
+        // Ricerca per significato dal web: stesso modello di embedding locale del desktop.
+        textEmbedder: (texts, options) => ipcServices?.embedSearchTexts ? ipcServices.embedSearchTexts(texts, options) : { vectors: [], model: null },
         voiceTranscriber: ({ audio, language = 'auto', timeoutSeconds = 55, signal }) => privacyTelemetry.measure('voice.stt',
           { component: 'voice', operation: 'transcribe', transport: 'http' }, () => remoteTranscriptionService.transcribeAudio({
           audio,
@@ -770,7 +772,9 @@ function bootstrapElectron({ env = process.env } = {}) {
           let storage = null;
           try { storage = modelStorageReport ? modelStorageReport() : null; } catch { storage = null; }
           // Scadenza delle eccezioni revisionate: Control avvisa prima che il gate blocchi il runtime.
-          const securityExceptions = managedRuntimeEnabled ? reviewedExceptionStatus() : null;
+          const securityExceptions = managedRuntimeEnabled
+            ? { ...reviewedExceptionStatus(), ...(managedRuntime.securityAdmission ? { runtime: managedRuntime.securityAdmission } : {}) }
+            : null;
           return { ...report, watchdog, storage, securityExceptions };
         },
         // Il server puo aprire le due applicazioni autorizzate anche quando la

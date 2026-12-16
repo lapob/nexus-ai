@@ -383,6 +383,26 @@ test('Control 1.43: giornata del server da vedere e ascoltare, senza contenuti n
   assert.doesNotMatch(manifest, /RECORD_AUDIO/);
 });
 
+test('Control 1.44: chiedi dalla notifica solo con testo e sblocco, scudo AI senza dettagli sensibili', () => {
+  const ask = controlFile('ControlAsk.java');
+  // Campo di testo nella notifica: rispondere richiede lo sblocco, niente risposte suggerite dal sistema.
+  assert.match(ask, /addRemoteInput\(input\)/);
+  assert.match(ask, /setAuthenticationRequired\(true\)/);
+  assert.match(ask, /setAllowGeneratedReplies\(false\)/);
+  // Contenuto privato sul blocco schermo, versione pubblica generica.
+  assert.match(ask, /setVisibility\(Notification\.VISIBILITY_PRIVATE\)[\s\S]*setPublicVersion\(publicVersion\)/);
+  // Intent esplicito verso il receiver interno; il job non è persistente e la domanda non va su disco.
+  assert.match(ask, /new Intent\(context, AskReceiver\.class\)/);
+  assert.match(ask, /setPersisted\(false\)/);
+  assert.doesNotMatch(ask, /SharedPreferences|AudioRecord|RECORD_AUDIO|RecognizerIntent/);
+  assert.match(ask, /"\/api\/console\/ask"/);
+  assert.match(controlFile('NotificationWatchJob.java'), /params\.getJobId\(\) == ControlAsk\.JOB_ID/);
+  // Scudo: stato, giorni, versione e conteggi; mai advisory, hash o percorsi.
+  const shield = controlFile('AiShield.java');
+  assert.doesNotMatch(shield, /GO-\d|sha256|advisory|executable/i);
+  assert.match(controlFile('OverviewSection.java'), /shield\.render\(snapshot\)/);
+});
+
 test('Control 1.43.1: risorse in Servizi pronte subito, senza attendere il giro da 6 s', () => {
   const panel = controlFile('ResourcePanel.java');
   // Prima lettura anche a sezione nascosta; aprendo una sezione si legge subito.

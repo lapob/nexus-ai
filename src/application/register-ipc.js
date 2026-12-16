@@ -1349,8 +1349,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     return { status: 'saved', count: exported.memories.length, total: exported.totalActive, truncated: exported.truncated };
   });
   // Ricerca semantica nelle conversazioni locali: vettori calcolati sul PC dal modello di embedding, nulla esce.
-  ipcMain.handle(CHANNELS.embedTexts, async (event, value) => {
-    assertTrustedSender(event);
+  // Stessa funzione anche per il gateway (ricerca dal web): vettori arrotondati, mai il testo nei log.
+  const embedSearchTexts = async (value, { signal } = {}) => {
     if (!Array.isArray(value) || value.length < 1 || value.length > 16) throw new Error('Testi da indicizzare non validi.');
     const texts = value.map((text) => String(text ?? '').replace(/\u0000/g, '').trim().slice(0, 2_000));
     if (texts.some((text) => !text)) throw new Error('Testi da indicizzare non validi.');
@@ -1358,13 +1358,17 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     if (!settings.embeddingModel) return { vectors: [], model: null };
     try {
       await ensureRuntime(settings);
-      const result = await aiRuntime.embed(texts, { model: settings.embeddingModel });
+      const result = await aiRuntime.embed(texts, { model: settings.embeddingModel, signal });
       const vectors = Array.isArray(result?.vectors) ? result.vectors.map((vector) => (Array.isArray(vector) ? vector.map((number) => Math.round(Number(number) * 1e5) / 1e5) : [])) : [];
       return { vectors: vectors.length === texts.length ? vectors : [], model: settings.embeddingModel };
     } catch (error) {
       logger.warn('Embedding per la ricerca non disponibile; resta la ricerca testuale.', { error });
       return { vectors: [], model: null };
     }
+  };
+  ipcMain.handle(CHANNELS.embedTexts, async (event, value) => {
+    assertTrustedSender(event);
+    return embedSearchTexts(value);
   });
   // Riepilogo settimanale: cosa ho imparato negli ultimi 7 giorni e cosa va confermato.
   ipcMain.handle(CHANNELS.memoryDigest, (event) => { assertTrustedSender(event); return memoryStore?.weeklyDigest() || { since: Date.now() - 7 * 86_400_000, added: [], toConfirm: [], total: 0 }; });
@@ -2570,7 +2574,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     ensureRemoteServeRoute,
     shutdown,
     aiReadiness,
-    warmupAI
+    warmupAI,
+    embedSearchTexts
   };
 }
 module.exports = { agentPlanSchema, alignRuntimeEndpoint, buildSystemPrompt, currentDateDirective, cancelTrackedRequest, directApplicationPlan, isTrustedRendererUrl, normalizeLocalFileUrl, publicSettings, publicSourceArtifacts, registerIpcHandlers, remoteActionCapabilities, responseLanguageDirective, startupCapability, throwIfRequestAborted };

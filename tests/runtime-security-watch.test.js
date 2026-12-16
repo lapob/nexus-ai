@@ -101,7 +101,9 @@ test('verso Control escono solo stato e conteggi; Control avvisa e notifica', ()
   assert.match(block, /\['none', 'ok', 'expiring', 'expired', 'invalid'\]/);
   assert.doesNotMatch(block, /advisory|sha256|module|evidence/i);
   const bootstrap = fs.readFileSync(path.join(root, 'src/application/bootstrap.js'), 'utf8');
-  assert.match(bootstrap, /securityExceptions = managedRuntimeEnabled \? reviewedExceptionStatus\(\) : null/);
+  // Lo Scudo AI riceve anche l'esito dell'ammissione: versione e conteggi, filtrati dal gateway.
+  assert.match(bootstrap, /securityExceptions = managedRuntimeEnabled\s+\? \{ \.\.\.reviewedExceptionStatus\(\), \.\.\.\(managedRuntime\.securityAdmission \? \{ runtime: managedRuntime\.securityAdmission \} : \{\}\) \}\s+: null/);
+  assert.match(block, /version: \/\^\\d\{1,3\}/);
   assert.match(bootstrap, /startRuntimeSecurityWatch\(\{ status: \(\) => reviewedExceptionStatus\(\), hub: remoteGateway\.deviceNotifications/);
   const java = (name) => fs.readFileSync(path.join(root, 'android/NexusConsole/app/src/main/java/local/nexus/console', name), 'utf8');
   const system = java('SystemSection.java');

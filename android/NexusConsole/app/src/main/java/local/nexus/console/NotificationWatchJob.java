@@ -62,6 +62,12 @@ public final class NotificationWatchJob extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters params) {
+        // «Chiedi a NexusNXS» dalla notifica: stesso JobService, job separato e non persistente.
+        if (params.getJobId() == ControlAsk.JOB_ID) {
+            Context context = getApplicationContext();
+            new Thread(() -> { ControlAsk.answer(context, params.getExtras()); jobFinished(params, false); }, "nexus-ask").start();
+            return true;
+        }
         if (ConsoleNotifications.appInForeground) return false;
         stopped = false;
         new Thread(() -> run(params), "nexus-notification-watch").start();
@@ -69,6 +75,10 @@ public final class NotificationWatchJob extends JobService {
     }
 
     @Override public boolean onStopJob(JobParameters params) {
+        if (params.getJobId() == ControlAsk.JOB_ID) {
+            ControlAsk.showError(getApplicationContext(), "Android ha interrotto la richiesta: riprova.");
+            return false;
+        }
         stopped = true;
         HttpURLConnection connection = active;
         if (connection != null) connection.disconnect();
@@ -141,7 +151,7 @@ public final class NotificationWatchJob extends JobService {
         return POLL_FAILED;
     }
 
-    private static List<String> candidates(Context context) {
+    static List<String> candidates(Context context) {
         String saved = context.getSharedPreferences("NativeMainActivity", Context.MODE_PRIVATE).getString("serverUrl", "");
         String primary = BuildConfig.NEXUS_URL.replaceAll("/console$", "");
         String fallback = BuildConfig.NEXUS_FALLBACK_URL.replaceAll("/$", "");
