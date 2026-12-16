@@ -1,3 +1,17 @@
+# Model scouting: Qwen4-35B-A3B (16 December 2026, nothing downloaded)
+
+- Official sources (HF Qwen/Qwen4-35B-A3B, ollama.com/library/qwen4):
+  - MoE with 35B total and 3B active per token, plus a 20B n-gram table and 2B MTP (BF16 safetensors of about 57B);
+  - Apache-2.0; native 1M context; vision, tools and thinking (reasoning_effort off/low/high/xhigh);
+  - released 4/12/2026.
+- Qwen benchmarks (self-reported, published as an image only): ahead of the dense Qwen3.8-27B on 10 of 12. Artificial Analysis: Intelligence Index ~25, first among open 4–40B models, but very verbose.
+- On this PC (RX 9070 XT 16 GB, 31.2 GiB RAM): the smallest official build is `qwen4:35b-a3b` Q4_K_M at 37 GB, which does not fit in VRAM.
+  - It would only run with experts offloaded to system RAM: about 21–23 GB in RAM on top of Windows and the server, a tight margin. Speed is unmeasured.
+  - Unofficial community builds of about 16 GB (IQ3_S) exist; they are not eligible without verification.
+- Ollama 0.40.22 already in use is ≥ 0.40.21, which sources give as the minimum version for `qwen4_moe` (not confirmed in the official notes).
+- Recommended sampling: thinking T=1.0/top_p 0.95/top_k 20; non-thinking T=0.7/top_p 0.8/top_k 20/presence 1.5.
+- Status: candidate to replace qwen3:14b only after the owner authorizes the download (37 GB) and a measured A/B on `config/evals/nexusnxs-agent-v1.json` (quality, tok/s, RAM peak, time to first token).
+
 # Web: «Chiedi a NexusNXS» from the site (#ask=), diagnostics reachable (16 December 2026)
 
 - `web/src/App.tsx`: on load, `#ask=<text>` (fragment only, never sent to the server; at most 2000 characters) prefills the composer without sending, then the fragment is removed with `history.replaceState`. It also reacts to `hashchange`; both cases were checked in the browser (fresh load and fragment change: prefilled, focused, not sent, fragment removed). The site's quick search uses it as its last result.
