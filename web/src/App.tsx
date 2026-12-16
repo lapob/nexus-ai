@@ -700,6 +700,15 @@ export function App() {
   }, []);
   const applySlash = useCallback((command: SlashCommand) => { prefill(command.template); setSlashIndex(0); }, [prefill]);
 
+  // «Chiedi a NexusNXS» dal sito: la domanda arriva nel frammento #ask=… (mai inviato al server),
+  // finisce nel composer senza partire da sola e il frammento viene tolto dalla barra degli indirizzi.
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.hash.slice(1)).get('ask')?.trim().slice(0, 2_000);
+    if (!asked) return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    prefill(asked);
+  }, [prefill]);
+
   // Mentre si scrive una richiesta di immagine il server carica già il generatore: al momento
   // dell'invio resta solo il disegno. Al massimo un preriscaldamento al minuto, nessun testo inviato.
   const lastWarm = useRef(0);

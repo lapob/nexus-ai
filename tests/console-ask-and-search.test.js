@@ -123,3 +123,13 @@ test('ricerca per significato dal web: ospite autenticato, limiti, nessun testo 
     assert.deepEqual(await (await embed(other, ['testo'])).json(), { vectors: [] });
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('«Chiedi a NexusNXS» dal sito: #ask= precompila senza inviare e sparisce dalla barra', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../web/src/App.tsx'), 'utf8');
+  const block = app.slice(app.indexOf("get('ask')") - 200, app.indexOf("get('ask')") + 400);
+  assert.match(block, /window\.location\.hash\.slice\(1\)/, 'solo il frammento, mai la query inviata al server');
+  assert.match(block, /\.slice\(0, 2_000\)/);
+  assert.match(block, /history\.replaceState\(null, '', window\.location\.pathname \+ window\.location\.search\)/);
+  assert.match(block, /prefill\(asked\)/);
+  assert.doesNotMatch(block, /send\(/, 'la domanda non parte da sola');
+});
