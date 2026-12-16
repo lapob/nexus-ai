@@ -1,0 +1,15 @@
+/**
+ * Novità pubbliche di NexusNXS AI (web e PC). Solo funzioni rilasciate e verificate;
+ * niente strumenti privati del proprietario. Le più recenti in cima.
+ */
+export type SiteUpdate = { date: string; label: string; title: string; text: string; tag: "Nuovo" | "Migliorato" | "Sicurezza" };
+
+export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-16", label: "16 dicembre 2026", tag: "Nuovo", title: "Cerca nelle chat per significato", text: "La ricerca trova una conversazione anche quando non ricordi le parole esatte: “viaggio in Asia” trova la chat su Kyoto. Il modello gira sul server NexusNXS e i testi non vengono conservati." },
+  { date: "2026-12-16", label: "16 dicembre 2026", tag: "Sicurezza", title: "Motore AI verificato a ogni avvio", text: "Firma ufficiale, versione e vulnerabilità note vengono controllate prima di ogni avvio. Il motore accetta connessioni solo dal server stesso." },
+  { date: "2026-12-15", label: "15 dicembre 2026", tag: "Nuovo", title: "Temi che seguono le stagioni", text: "Scegli “Stagioni” nell’aspetto: il colore del Core cambia da solo durante l’anno, con una sfumatura speciale nei giorni di festa." },
+  { date: "2026-12-15", label: "15 dicembre 2026", tag: "Nuovo", title: "Condividi una conversazione come pagina", text: "Esporta una chat in un’unica pagina HTML leggibile ovunque, senza script e senza collegamenti esterni." },
+  { date: "2026-12-12", label: "12 dicembre 2026", tag: "Migliorato", title: "Il Core si accende mentre risponde", text: "L’animazione del Core segue la risposta in tempo reale, con movimento ridotto quando il sistema lo richiede." },
+  { date: "2026-11-17", label: "17 novembre 2026", tag: "Nuovo", title: "Immagini direttamente nella chat", text: "Chiedi “genera un’immagine di…” oppure usa /immagine: l’immagine resta nel tuo browser." },
+  { date: "2026-11-17", label: "17 novembre 2026", tag: "Nuovo", title: "Storico di disponibilità a 90 giorni", text: "La pagina Stato mostra quante volte il servizio era raggiungibile, misurato ogni cinque minuti e mai arrotondato per eccesso." },
+];

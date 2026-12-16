@@ -7,6 +7,7 @@ import Security, { metadata as security } from "./security/page";
 import Status, { metadata as status } from "./status/page";
 import Privacy, { metadata as privacy } from "./privacy/page";
 import Terms, { metadata as terms } from "./terms/page";
+import Updates, { metadata as updates } from "./novita/page";
 import Maintenance, { metadata as maintenance } from "./maintenance/page";
 import NotFound, { metadata as notFound } from "./not-found";
 import ErrorPage from "./error";
@@ -24,6 +25,7 @@ const pages = {
   "/security": { Page: Security, metadata: security },
   "/privacy": { Page: Privacy, metadata: privacy },
   "/terms": { Page: Terms, metadata: terms },
+  "/novita": { Page: Updates, metadata: updates },
   "/maintenance": { Page: Maintenance, metadata: maintenance },
 };
 export function isPagePath(pathname: string) { return pathname === "/status" || Object.hasOwn(pages, pathname); }

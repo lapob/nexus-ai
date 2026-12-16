@@ -1,0 +1,29 @@
+import type { Metadata } from "../lib/site-metadata";
+import { ArrowUpRight, Sparkles } from "lucide-react";
+import { SiteFooter } from "../components/SiteChrome";
+import { HardNavigationLink } from "../components/HardNavigationLink";
+import { SITE_UPDATES } from "../lib/site-updates";
+
+export const metadata: Metadata = { title: "Novità — NexusNXS", description: "Le ultime funzioni di NexusNXS AI per web e PC, in ordine di uscita.", alternates: { canonical: "/novita" }, openGraph: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] }, twitter: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] } };
+
+export default function Updates() {
+  const months = [...new Set(SITE_UPDATES.map((item) => item.label.replace(/^\d+\s/, "")))];
+  return <main className="inner-page updates-page" id="main-content">
+    <section className="updates-hero" data-cosmic-scene="right" data-cosmic-form="stream">
+      <p className="eyebrow"><Sparkles size={14} /> NOVITÀ</p>
+      <h1>Ogni settimana<br /><em>un passo avanti.</em></h1>
+      <p>Le funzioni nuove di NexusNXS AI, man mano che arrivano. Solo ciò che è già disponibile e verificato.</p>
+      <HardNavigationLink className="primary-button" href="https://ai.nexusnxs.com"><span>Provale ora</span><ArrowUpRight size={15} /></HardNavigationLink>
+    </section>
+    {months.map((month) => <section className="updates-month" key={month} aria-labelledby={`month-${month.replace(/\s/g, "-")}`}>
+      <h2 id={`month-${month.replace(/\s/g, "-")}`}>{month}</h2>
+      <ol className="updates-list">
+        {SITE_UPDATES.filter((item) => item.label.endsWith(month)).map((item) => <li key={item.title} className="reveal">
+          <time dateTime={item.date}>{item.label.replace(` ${month}`, "")}</time>
+          <div><span className="updates-tag" data-tag={item.tag}>{item.tag}</span><h3>{item.title}</h3><p>{item.text}</p></div>
+        </li>)}
+      </ol>
+    </section>)}
+    <SiteFooter />
+  </main>;
+}

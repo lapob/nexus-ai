@@ -30,7 +30,7 @@ test('hero entry stays separate from the introduction throughout scrolling', asy
   }
 });
 
-const publicRoutes = ["/", "/desktop", "/downloads", "/security", "/status", "/privacy", "/terms"];
+const publicRoutes = ["/", "/desktop", "/downloads", "/security", "/status", "/privacy", "/terms", "/novita"];
 const responsiveRoutes = [...publicRoutes, "/maintenance", "/percorso-che-non-esiste"];
 
 test("fast scroll reversals retain one field and recover the current chapter",async({page})=>{

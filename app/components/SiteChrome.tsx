@@ -2,8 +2,9 @@
 import { DesktopHomePreview } from "./DesktopHomePreview";
 
 import { useEffect, useRef, useState } from "react";
-import { Activity, ArrowDownToLine, ArrowUpRight, BrainCircuit, House, Monitor, ShieldCheck } from "lucide-react";
+import { Activity, ArrowDownToLine, ArrowUpRight, BrainCircuit, House, Monitor, Search, ShieldCheck, Sparkles } from "lucide-react";
 import Image from "./SiteImage";
+import { CommandPalette } from "./CommandPalette";
 
 import { PRIMARY_NAV_ITEMS } from "../lib/site-navigation";
 import { HardNavigationLink } from "./HardNavigationLink";
@@ -117,6 +118,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     "/desktop": Monitor,
     "/security": ShieldCheck,
     "/status": Activity,
+    "/novita": Sparkles,
     "/downloads": ArrowDownToLine,
   } as const;
   const networkLabel = online === null ? "VERIFICA RETE" : online ? "NEXUSNXS · ONLINE" : "STATO RETE";
@@ -129,7 +131,11 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
       <nav aria-label="Navigazione desktop">
         {navigationItems.filter(({href}) => href !== "/").map(({href, label}) => <HardNavigationLink href={href} key={href} aria-current={pathname === href ? "page" : undefined}>{label}</HardNavigationLink>)}
       </nav>
+      <button type="button" className="nxs-palette-trigger" onClick={() => window.dispatchEvent(new Event("nexus:palette"))} aria-keyshortcuts="Control+K">
+        <Search size={14} strokeWidth={1.7} aria-hidden="true" />Cerca <kbd>Ctrl K</kbd>
+      </button>
     </header>
+    <CommandPalette />
     {/* Landmark for the phone brand link (fixed child: the wrapper takes no space). */}
     <nav aria-label="Homepage">
       <HardNavigationLink className="nxs-floating-brand" data-awake={open || chromeAwake} href="/" aria-label="NexusNXS, homepage" onClick={() => open && setNavigating(true)}>
@@ -187,7 +193,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
 export function SiteFooter({ ctaHref = "https://ai.nexusnxs.com", ctaLabel = "Apri NexusNXS AI" }: { ctaHref?: string; ctaLabel?: string } = {}) {
   return <footer className="premium-footer" data-cosmic-scene="center" data-cosmic-form="horizon">
     <div className="footer-callout"><h2>Un solo NexusNXS.<br /><em>Ovunque tu sia.</em></h2><HardNavigationLink className="primary-button" href={ctaHref}>{ctaLabel} <ArrowUpRight size={15} /></HardNavigationLink></div>
-    <div className="footer-links"><div><strong>Prodotti</strong><HardNavigationLink href="https://ai.nexusnxs.com">NexusNXS AI</HardNavigationLink><HardNavigationLink href="/desktop">NexusNXS per PC</HardNavigationLink><HardNavigationLink href="/downloads">Download verificati</HardNavigationLink></div><div><strong>Fiducia</strong><HardNavigationLink href="/security">Trust Center</HardNavigationLink><HardNavigationLink href="/status">Stato servizi</HardNavigationLink><a href="mailto:security@nexusnxs.com">Segnala una vulnerabilità</a></div><div><strong>Informazioni</strong><HardNavigationLink href="/privacy">Privacy</HardNavigationLink><HardNavigationLink href="/terms">Termini d’uso</HardNavigationLink><a href="https://github.com/lapob/nexus-ai" rel="noopener noreferrer">Codice sorgente · AGPL-3.0</a><a href="mailto:hello@nexusnxs.com">Contatti</a></div></div>
+    <div className="footer-links"><div><strong>Prodotti</strong><HardNavigationLink href="https://ai.nexusnxs.com">NexusNXS AI</HardNavigationLink><HardNavigationLink href="/desktop">NexusNXS per PC</HardNavigationLink><HardNavigationLink href="/downloads">Download verificati</HardNavigationLink><HardNavigationLink href="/novita">Novità</HardNavigationLink></div><div><strong>Fiducia</strong><HardNavigationLink href="/security">Trust Center</HardNavigationLink><HardNavigationLink href="/status">Stato servizi</HardNavigationLink><a href="mailto:security@nexusnxs.com">Segnala una vulnerabilità</a></div><div><strong>Informazioni</strong><HardNavigationLink href="/privacy">Privacy</HardNavigationLink><HardNavigationLink href="/terms">Termini d’uso</HardNavigationLink><a href="https://github.com/lapob/nexus-ai" rel="noopener noreferrer">Codice sorgente · AGPL-3.0</a><a href="mailto:hello@nexusnxs.com">Contatti</a></div></div>
     <div className="footer-bottom"><span>© 2026 NEXUSNXS · SOFTWARE LIBERO AGPL-3.0</span><span>PRIVACY-FIRST · MADE IN ITALY</span></div>
   </footer>;
 }

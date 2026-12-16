@@ -83,7 +83,6 @@
    square or cropped on wide and narrow layouts. */
 .product-mockup--real.desktop .device-frame {
   width: min(100%, 760px);
-  aspect-ratio: 1090 / 641;
   border-radius: 22px;
 }
 
@@ -293,13 +292,6 @@
   .download-hero .release-policy { width: 100%; }
   .release-list { width: calc(100% - 2 * var(--page-pad)); }
   .release-list article {
-    grid-template-columns: 48px minmax(0, 1fr);
-    grid-template-areas:
-      "icon title"
-      "facts facts"
-      "requirements requirements"
-      "hash hash"
-      "actions actions";
     gap: 20px 16px;
     border-radius: 16px;
   }
@@ -363,16 +355,12 @@
 .trust-seal {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
 }
 
 .trust-seal::after {
   content: "";
   position: absolute;
   z-index: 0;
-  inset: -36% -70%;
-  background: linear-gradient(112deg, transparent 38%, rgba(233, 253, 255, .12) 49%, transparent 60%);
-  transform: translate3d(-32%, 0, 0);
 }
 
 .trust-seal > * {
@@ -450,11 +438,10 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 1px;
   margin: 0;
-  background: rgba(125, 224, 228, .11);
   border: 1px solid rgba(125, 224, 228, .11);
 }
 
-.client-performance dl > div { padding: 26px 20px; background: #071012; }
+.client-performance dl > div { padding: 26px 20px; }
 .client-performance dt { min-height: 38px; color: rgba(201, 238, 241, .58); font-size: 12px; line-height: 1.45; }
 .client-performance dd { margin: 20px 0 0; }
 .client-performance dd span { display: block; margin-bottom: 7px; font-size: clamp(25px, 3vw, 38px); letter-spacing: -.04em; }

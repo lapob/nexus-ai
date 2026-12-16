@@ -2,6 +2,7 @@ import "./globals.css";
 import "./navigation.css";
 import "./experience.css";
 import "./narrative.css";
+import "./features.css";
 import { CspNonceProvider } from "./components/CspNonceContext";
 import { ConnectivityPresence } from "./components/ConnectivityPresence";
 import { HardNavigationLink } from "./components/HardNavigationLink";

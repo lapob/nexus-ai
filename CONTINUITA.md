@@ -1,3 +1,18 @@
+# New site interfaces: quick search, capability showcase, Updates page; AI shell with semantic search — 16 December 2026
+
+- New:
+  - `CommandPalette` ("Cerca", Ctrl/⌘+K or "/"): accent-insensitive filter with synonyms, combobox/listbox ARIA, keyboard-only use, focus returned on close.
+  - `CapabilityShowcase` on the home page: WAI-ARIA tabs (Conversa, Ritrova, Crea, Condividi) with a demonstrative preview. 2×2 grid on phones.
+  - `/novita` page from `app/lib/site-updates.ts` (timeline by month, tags Nuovo/Migliorato/Sicurezza). A home badge links to the latest update. The page is registered in navigation, sitemap, deployment check, e2e and rendered-HTML routes, and visual regression.
+  - `app/features.css` (compact, reduced-motion aware).
+- Cleanup: removed 191 CSS declarations that later rules overrode (5.6 KiB) and 2 dead rules (`.brand`, `.android/.console .device-frame`). Visual regression confirmed no unintended change.
+- AI shell synced (`sync-ai-shell`, 49 assets, entry `index-CJdSeFfs.js`). It carries semantic search with the server fallback `/api/guest/search/embed`.
+- Checked:
+  - `npm test` 57/57;
+  - budgets: CSS 95.3/100 KiB, client JS 302.4/525, AI entry 349.3/380, AI total 537.4/550;
+  - `qa:visual` 24/24 (new baselines for the header search button, home showcase and `/novita`);
+  - e2e on 3 engines: 115 passed. The 3 WCAG failures (`label-content-name-mismatch` on the search button) were fixed, and the WCAG checks now pass 6/6.
+- Preview checked by hand: palette filter ("uptime" → Stato), Esc returns focus, tab arrows, no horizontal overflow at 375 px.
 # Release hardening + AI shell with core ignition — 12 December 2026
 
 - `scripts/verify-worker-runtime.mjs`: start-up waits up to 90 s by time and restarts the local Workers runtime once on timeout. Every assertion still runs once. Playwright `webServer` timeout is now 120 s. Reason: two of three release attempts earlier today stopped at start-up without any failed test.

@@ -50,6 +50,8 @@ const SHOTS = [
   { id: "desktop", path: "/desktop" },
   { id: "downloads", path: "/downloads" },
   { id: "security", path: "/security" },
+  { id: "home-capabilities", path: "/", scroll: ".capabilities" },
+  { id: "updates", path: "/novita" },
 ];
 const QA_TIME = 4; // secondi di scena: ingresso concluso, forma composta
 const TOLERANCE = { threshold: 0.1, maxDiffRatio: 0.002, maxDiffPixels: 150 };

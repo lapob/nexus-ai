@@ -4,6 +4,8 @@ import { ProductMockup, SiteFooter } from "./components/SiteChrome";
 import { StructuredData } from "./components/StructuredData";
 import { HardNavigationLink } from "./components/HardNavigationLink";
 import { AstralHero } from "./components/AstralHero";
+import { CapabilityShowcase } from "./components/CapabilityShowcase";
+import { SITE_UPDATES } from "./lib/site-updates";
 
 const apps = [
   { name: "Sul tuo computer.", platform: "NexusNXS per Windows", description: "Scrivi, analizza documenti e prepara codice. Con gli strumenti autorizzati, Nexus può aprire applicazioni e lavorare sui tuoi file. Il pet resta a portata di voce anche quando chiudi la finestra.", device: "desktop", image: "/products/desktop-conversation.png", alt: "Conversazione dimostrativa nell’app NexusNXS per PC", href: "/desktop" },
@@ -19,11 +21,13 @@ export default function Home() {
   return <main id="main-content" className="home-continuum narrative-page">
     <StructuredData data={[{"@context":"https://schema.org","@type":"WebSite",name:"NexusNXS",url:"https://nexusnxs.com",inLanguage:"it-IT"},{"@context":"https://schema.org","@type":"Organization",name:"NexusNXS",url:"https://nexusnxs.com",logo:"https://nexusnxs.com/nexus-icon.png",email:"hello@nexusnxs.com"}]} />
     <AstralHero />
+    <HardNavigationLink className="latest-update" href="/novita"><span>NOVITÀ</span>{SITE_UPDATES[0].title}<ArrowUpRight size={14} aria-hidden="true" /></HardNavigationLink>
     <section className="narrative-copy reveal" id="vision" data-cosmic-scene="right" data-cosmic-form="helix">
       <p className="section-label">DALL’IDEA AL RISULTATO</p>
       <h2>Meno passaggi.<br /><em>Più possibilità.</em></h2>
       <p>Una domanda veloce, un testo da migliorare, un problema da risolvere. Parla con Nexus o scrivi: ricevi una risposta leggibile mentre prende forma.</p>
     </section>
+    <CapabilityShowcase />
     <section className="astral-interlude" aria-label="Un Core ad anelli si compone nello spazio" data-cosmic-scene="center" data-cosmic-form="reactor">
       <div className="cosmic-stage" aria-hidden="true" />
     </section>
