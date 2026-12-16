@@ -11,6 +11,7 @@
   - `qa:visual` (4 baselines updated: badge text, feed link);
   - browser: palette → `#ask=` link, feed parses as XML with 8 entries, the chat prefills on a fresh load and on a hash change;
   - coordinated restart: ready in 43 s.
+- Released (43374ab): prepare 0 (e2e 118 passed and 2 skipped on 3 engines, candidate a7bb9e2a), promote 0 (attempt 1 of 12 failed during propagation, then verified 15 routes), production `0c4fc624-df48-4059-98de-c38b502975fb`. Live: feed 200 `application/atom+xml` with 8 valid entries, link on `/novita`, ai.nexusnxs.com serves `index-B0e5_8Z3.js` (contains `#ask=` + `hashchange`), readyz 200.
 - Ignored local leftovers in `.SITE`, not in Git: about 230 old logs in `qa-artifacts/` (12.5 MB), `.qa-artifacts/` (5.7 MB), `artifacts/` (3.3 MB, September), `.next/` and `.vinext/` (empty). Not deleted yet: waiting for the owner's confirmation.
 # New site interfaces: quick search, capability showcase, Updates page; AI shell with semantic search — 16 December 2026
 
