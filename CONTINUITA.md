@@ -9,6 +9,11 @@
   - the feed is `application/xml` for browsers and Atom for readers;
   - `feed.css` returns 200.
 - Checked: `npm test` 58/58 (CSS 98.4/100); `qa:visual` 24/24.
+- Release **63556fd3** promoted:
+  - e2e 118 passed;
+  - 2 skipped: the pixel-identical canvas test is Chromium-only by design (Firefox/WebKit anti-aliasing);
+  - npm audit OK; 15 routes verified on nexusnxs.com;
+  - ai.nexusnxs.com serves `index-DywUpRKC.js` (server restarted: ready in 57 s, readyz 200).
 
 # Home status, readable feed, private services out of /status — 16 December 2026
 
