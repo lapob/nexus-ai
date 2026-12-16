@@ -20,9 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Nuovo avvio animato: il simbolo si disegna e si apre sul nucleo.",
-        "Il collegamento mostra le sue tappe reali e avvisa se la rete è lenta.",
-        "Offline vedi quando parte il prossimo controllo e l'ultimo contatto col PC.",
+        "Nuovo riquadro Server nelle impostazioni rapide: stato e ultimo contatto a colpo d'occhio.",
+        "Un tocco sul riquadro apre Control, anche dal telefono bloccato dopo lo sblocco.",
     };
 
     private WhatsNewCard() {}

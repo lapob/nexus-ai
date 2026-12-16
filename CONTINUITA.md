@@ -1,3 +1,21 @@
+## Control 1.42.0 — Server tile in quick settings; site updated (16 December 2026)
+
+- New `ControlTile` (TileService):
+  - label "Server", state online/offline and the time of the last contact, read from the widget preferences (`ControlWidget.PREFS`, single source);
+  - no network of its own and no actions on the server;
+  - a tap opens Control (after unlocking if the phone is locked; PendingIntent on Android 14+).
+- Android 16 progress notification not added: the update arrives in a single request, so a bar would show fake stages.
+- versionCode 85. Checks:
+  - build and lint OK (one targeted lint suppression, explained in the code);
+  - emulator API 36: tile added, TalkBack reads "Server", a tap opens `NativeMainActivity`, crash log empty;
+  - contract test 15/15.
+- Site:
+  - Playwright 1.66 (browsers chromium-1259, firefox-1586, webkit-2405 in `.toolchains/playwright`), Vite 8.4.4, Tailwind 4.3.5, React 19.2.9, wrangler 4.174, typescript-eslint 8.76;
+  - `npm audit fix`: 0 vulnerabilities;
+  - site tests 57/57; full three-engine e2e 118/118 in 6.6 minutes with no Firefox hang, a single run that does not yet prove the flake is gone;
+  - majors not adopted (eslint 10, TypeScript 7, @types/node 26, keyring 2): breaking changes, to be evaluated separately.
+- Security: security:gate, security:asvs and security:regression OK. `tailscale:policy:gate` fails because `config/tailscale-grants.local` is missing and the example with placeholders is used: it contains the owner's tailnet identities, so it stays with the owner.
+
 ## Dependencies updated, security, export cleanup (16 December 2026)
 
 - Export cleanup: 202 unused exports made internal in about 90 `src/` and `scripts/` files; dead code removed (`png.js` readImage/writeImage, `verifyAuthenticode`); sandbox URL in a single place (`SANDBOX_DESKTOP_URL` used by `app-lifecycle`).

@@ -20,7 +20,8 @@ import java.util.Locale;
  * restano nelle preferenze private dell'app; nessun nome di macchina, solo "Server".
  */
 public final class ControlWidget extends AppWidgetProvider {
-    private static final String PREFS = "nexus_widget";
+    /** Ultimo stato visto da Control: condiviso con il riquadro delle impostazioni rapide (ControlTile). */
+    static final String PREFS = "nexus_widget";
     private static final long MIN_INTERVAL_MS = 60_000L;
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {

@@ -42,6 +42,17 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/control_widget_info" />
         </receiver>
+        <!-- Impostazioni rapide: stesso stato del widget, nessuna rete propria; un tocco apre Control. -->
+        <service
+            android:name=".ControlTile"
+            android:exported="true"
+            android:icon="@drawable/ic_control_monochrome"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- Esito delle installazioni avviate da Control: non esportato, raggiungibile solo dal suo PendingIntent. -->
         <receiver
             android:name=".ControlUpdateReceiver"

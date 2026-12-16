@@ -338,6 +338,19 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   assert.match(history, /DateUtils\.isToday\(at\)/);
 });
 
+test('Control 1.42: riquadro Server nelle impostazioni rapide, sola lettura e senza rete', () => {
+  const manifest = read('android/NexusConsole/app/src/main/AndroidManifest.xml');
+  assert.match(manifest, /android:name="\.ControlTile"[\s\S]*?android:permission="android\.permission\.BIND_QUICK_SETTINGS_TILE"[\s\S]*?android\.service\.quicksettings\.action\.QS_TILE/);
+  const tile = controlFile('ControlTile.java');
+  // Stesso stato del widget, nessuna rete propria e nessuna azione sul server.
+  assert.match(tile, /getSharedPreferences\(ControlWidget\.PREFS, MODE_PRIVATE\)/);
+  assert.doesNotMatch(tile, /ConsoleSession|HttpURLConnection|request\(|restart|shutdown|power/i);
+  // Telefono bloccato: prima lo sblocco, poi l'app.
+  assert.match(tile, /if \(isLocked\(\)\) unlockAndRun\(this::open\);/);
+  assert.match(tile, /PendingIntent\.FLAG_IMMUTABLE/);
+  assert.match(tile, /setStateDescription\(/, 'TalkBack legge stato e ora del contatto');
+});
+
 test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', () => {
   // Android 12+: icona animata di sistema con passaggio morbido; ridotto = uscita immediata.
   const splashTheme = read('android/NexusConsole/app/src/main/res/values-v31/styles.xml');
