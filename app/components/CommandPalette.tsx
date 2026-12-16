@@ -77,9 +77,9 @@ export function CommandPalette() {
       <ul id="nxs-palette-list" role="listbox" aria-label="Pagine">
         {results.map(({ href, label, hint, Icon }, index) => <li key={href} role="presentation">
           <a id={`nxs-palette-${index}`} role="option" aria-selected={index === active} href={href} tabIndex={-1} onClick={() => setOpen(false)} onMouseMove={() => setActive(index)}>
-            <i aria-hidden="true"><Icon size={17} strokeWidth={1.6} /></i>
+            <i aria-hidden="true"><Icon size={18} strokeWidth={1.6} /></i>
             <span><strong>{label}</strong>{hint}</span>
-            {index === active && <CornerDownLeft size={15} aria-hidden="true" />}
+            {index === active && <CornerDownLeft size={16} aria-hidden="true" />}
           </a>
         </li>)}
       </ul>

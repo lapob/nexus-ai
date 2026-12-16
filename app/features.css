@@ -1,4 +1,6 @@
 /* Ricerca rapida, vetrina delle funzioni e Novità: token del sito, movimento solo se consentito. */
+/* Icone nitide e decise ovunque: tratto fisso di 2 px sullo schermo a ogni dimensione, come nell'app. */
+svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-scaling-stroke;stroke-width:2px}
 .nxs-palette-trigger,.latest-update,.capabilities__tabs{border:1px solid var(--nxs-glass-border);border-radius:999px;background:var(--nxs-glass)}
 .nxs-palette-trigger{display:inline-flex;align-items:center;gap:8px;margin-left:14px;padding:7px 12px;color:var(--subtle);font-size:12px;cursor:pointer}
 .nxs-palette-trigger:hover,.latest-update:hover{color:var(--text);border-color:var(--nxs-cyan)}

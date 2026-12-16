@@ -1,3 +1,11 @@
+# Sharp bold icons, AI shell with Nexo reorganized — 16 December 2026
+
+- `features.css`: `svg.lucide` gets `geometricPrecision` and a 2 px non-scaling stroke on every element (the same rule as the app). Odd icon sizes (13/15/17) changed to even ones in 5 files.
+- AI shell synced (.AI 1ff9160: Nexo without overlapping motion, `Icon` with a fixed 2 px stroke), 49 assets, entry `index-bEdh7RO2.js`.
+- Checked:
+  - `npm test` 58/58; CSS 96.2/100, AI entry 349.7/380, AI total 537.7/550;
+  - `qa:visual` 23/24 + `updates-desktop` approved after review of the diff (icons only, and the feed link moved by 1 px).
+
 # Direct link for every update, quick search over updates, wrangler 4.175 — 16 December 2026
 
 - `/novita`: every entry has a stable `id` (`updateAnchor` in `site-updates.ts`, the same as the feed id), a title that links to the anchor, a "copy link" button (`CopyLinkButton`, falls back to `location.hash` without clipboard access) and a `:target` highlight.

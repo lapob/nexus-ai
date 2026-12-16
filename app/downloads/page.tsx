@@ -51,10 +51,10 @@ export default function Downloads() {
           <div><dt>Stato</dt><dd className="release-state">{release.state}</dd></div>
           <div><dt>Build</dt><dd>{release.date}</dd></div>
         </dl>
-        <p className="release-requirements"><HardDrive size={15} /> {release.requirements}</p>
+        <p className="release-requirements"><HardDrive size={16} /> {release.requirements}</p>
         <p className="release-hash"><span>SHA-256</span><code>{release.sha256}</code></p>
         <div className="release-actions">
-          <a className="release-download" href={release.url} rel="noreferrer" aria-describedby={`${release.version}-reason`}>{release.action} <Download size={15} /></a>
+          <a className="release-download" href={release.url} rel="noreferrer" aria-describedby={`${release.version}-reason`}>{release.action} <Download size={16} /></a>
           <small id={`${release.version}-reason`}>{release.warning}</small>
         </div>
       </article>)}
