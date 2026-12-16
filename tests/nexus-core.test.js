@@ -53,6 +53,27 @@ test('reazione: l onda d energia parte dal cuore e svanisce senza salti, il serv
   assert.deepEqual(coreMood(7), off);
 });
 
+test('temi stagionali: il colore del nucleo segue l accento e deriva piano, fermo con movimento ridotto', async () => {
+  const { seasonPalette, paletteTint, coreMood, CORE_ACCENT_TINT, CORE_DRIFT_PERIOD, CORE_TINT_ONLINE } = await load();
+  const festive = seasonPalette('cyan', true);
+  assert.deepEqual(festive.base, [...CORE_ACCENT_TINT.aurora]);
+  assert.deepEqual(festive.drift, [...CORE_ACCENT_TINT.violet]);
+  assert.deepEqual(paletteTint(festive, 0), festive.base, 'la deriva parte dalla base');
+  assert.deepEqual(paletteTint(festive, CORE_DRIFT_PERIOD / 2).map((v) => +v.toFixed(6)), festive.drift.map((v) => +v.toFixed(6)), 'a metà periodo tocca il colore di deriva');
+  assert.deepEqual(paletteTint(festive, CORE_DRIFT_PERIOD / 2, true), festive.base, 'fermo: resta sulla base');
+  // Senza scatti: tra due fotogrammi a 60 Hz la tinta cambia di pochissimo.
+  for (let t = 0; t < CORE_DRIFT_PERIOD; t += 0.5) {
+    const a = paletteTint(festive, t), b = paletteTint(festive, t + 1 / 60);
+    assert.ok(a.every((v, i) => Math.abs(v - b[i]) < 0.002));
+  }
+  const winter = seasonPalette('cyan', false);
+  assert.ok(winter.depth > 0 && winter.depth < 0.5, 'fuori dalle feste la deriva è un accenno');
+  assert.deepEqual(coreMood(0, CORE_ACCENT_TINT.solar).tint, [...CORE_ACCENT_TINT.solar]);
+  const round = (tint) => tint.map((v) => +v.toFixed(9));
+  assert.deepEqual(round(coreMood(1, CORE_ACCENT_TINT.solar).tint), round(coreMood(1).tint), 'offline il nucleo si spegne allo stesso grigio');
+  assert.equal(CORE_ACCENT_TINT.cyan, CORE_TINT_ONLINE);
+});
+
 test('?nxs-qa-time: solo numeri finiti non negativi, alias nxs-still come sul sito', async () => {
   const { qaTime } = await load();
   assert.equal(qaTime(''), null);

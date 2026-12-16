@@ -1,3 +1,21 @@
+## Seasonal themes, conversation page, ready resources, label-in-name; Control 1.43.1 (16 December 2026)
+
+- Owner report: in Control the server resources in Services "load after a while".
+  - Phone cause: the panel read only with the section visible, on a 6 s cycle, so opening Services waited up to 6 s.
+  - Server cause: every expired read of the GPU counters waited for a PowerShell process (1–2 s).
+  - Fix, phone side: first read as soon as the panel exists (even with the section hidden), immediate read on every section change, a placeholder while the first read runs.
+  - Fix, server side: `ResourceMonitor.gpu()` returns the last value (within 60 s) and renews it in the background; beyond 60 s it waits.
+  - Control 1.43.1, versionCode 87.
+- Web/desktop:
+  - new "Stagioni" accent: winter ice, spring aurora, summer sun, autumn nebula; holidays (20 Dec – 6 Jan) are a full aurora;
+  - the core slowly drifts between two colours (36 s period) and stays still with reduced motion and in the QA instant;
+  - the core now follows the chosen accent (before it stayed cyan); offline it turns off to the same grey;
+  - Settings: a rotating seasonal swatch and a hint with the season.
+- Export a conversation as an HTML page: a self-contained file, CSP `default-src 'none'`, no scripts or external resources, text always escaped; a separate chunk of 3.9 kB (`conversation-page.ts`), from the command palette.
+- Accessibility: the axe rule label-content-name-mismatch (WCAG 2.5.3) failed in 39/44 scenarios.
+  - Fixed: the new-chat button uses its visible name plus `aria-keyshortcuts`; profile button labelled only in the rail; the mode chip is "NexusNXS Rapido: modalità di risposta"; the review blocks are "Incluso/Escluso: blocco N".
+  - UI 44/44, visual OK; entry 357.34 kB (< 360 kB); npm test 1514 tests, 1512 pass, 0 fail.
+
 ## Control 1.43.0 — Today on the server, precise offline countdown; daily Ollama check (16 December 2026)
 
 - Owner report: on the offline gate the countdown "does not respect the time and resets".

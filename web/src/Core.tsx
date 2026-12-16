@@ -8,7 +8,15 @@
 import { useEffect, useRef } from 'react';
 import { coreBreath } from './core-breath';
 import { ENERGY, FEATHER, startCoreEngine, type Clip, type CoreInput, type CoreOutput, type CoreState } from './core-render';
-import { NEXUS_CORE_VERSION, qaTime } from './nexus-core';
+import { CORE_ACCENT_TINT, NEXUS_CORE_VERSION, qaTime, seasonPalette, type CorePalette } from './nexus-core';
+import { applyAppearance, effectiveAccent, getAppearance, onAppearance, seasonOf } from './appearance';
+
+/** Colore del nucleo dall'aspetto scelto: accento fisso, oppure tema stagionale animato. */
+function currentPalette(date = new Date()): CorePalette {
+  const look = getAppearance();
+  if (look.accent === 'season') { const season = seasonOf(date); return seasonPalette(season.accent, season.festive); }
+  return { base: [...CORE_ACCENT_TINT[effectiveAccent(look, date)]], drift: null, depth: 0 };
+}
 
 export type { CoreState } from './core-render';
 
@@ -123,10 +131,15 @@ export function Core({ state, className, level, offline = false }: { state: Core
     window.addEventListener('nxs-perf', onPerf);
     let lastOffline: boolean | null = null;
     const syncMood = () => { if (offlineRef.current !== lastOffline) { lastOffline = offlineRef.current; send({ type: 'mood', offline: lastOffline }); } };
+    // Tavolozza: all'avvio, a ogni cambio d'aspetto e al ritorno sulla pagina (la stagione può essere cambiata).
+    const syncPalette = () => send({ type: 'palette', palette: currentPalette() });
+    const stopAppearance = onAppearance(syncPalette);
     const wake = () => {
       cancelAnimationFrame(frame);
       lastOffline = null;
       syncMood();
+      if (getAppearance().accent === 'season' && document.visibilityState === 'visible') applyAppearance(getAppearance());
+      syncPalette();
       send({ type: 'reduced', reduced: reduced.matches });
       send({ type: 'visible', visible: document.visibilityState === 'visible' });
       if (document.visibilityState === 'visible') frame = requestAnimationFrame(loop);
@@ -190,6 +203,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
     function onDensity() { resize(); watchDensity(); }
     watchDensity();
     return () => {
+      stopAppearance();
       density?.removeEventListener('change', onDensity);
       layer?.removeEventListener('transitionend', settle);
       window.removeEventListener(PULSE_EVENT, onPulse);

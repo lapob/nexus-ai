@@ -20,8 +20,12 @@ test('ResourceMonitor: RAM, VRAM, modello e immagini in una lettura, contatori G
   assert.equal(a.model.name, 'qwen3:14b');
   assert.deepEqual(b.images, { configured: true, state: 'on', onDemand: true, stopsAt: 5_000 });
   clock += 20_000;
+  const stale = await monitor.snapshot();
+  assert.equal(stale.gpu.usedBytes, 9_000 * 1024 * 1024, 'valore recente servito subito, senza attendere PowerShell');
+  assert.equal(reads, 2, 'dopo la cache rilegge in background');
+  clock += 120_000;
   await monitor.snapshot();
-  assert.equal(reads, 2, 'dopo la cache rilegge');
+  assert.equal(reads, 3, 'oltre il limite di freschezza attende una lettura nuova');
 });
 
 test('ResourceMonitor: sonde che falliscono non rompono la lettura', async () => {

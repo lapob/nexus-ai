@@ -44,7 +44,8 @@ final class ResourcePanel {
         @Override public void run() {
             main.removeCallbacks(this);
             if (slot == null || !foreground.active()) return;
-            if (slot.isShown()) refresh();
+            // Prima lettura anche a sezione nascosta: aprendo Servizi i dati sono già pronti.
+            if (slot.isShown() || last == null) refresh();
             main.postDelayed(this, POLL_MS);
         }
     };
@@ -70,22 +71,35 @@ final class ResourcePanel {
     private void refresh() {
         if (inFlight || !session.signedIn()) return;
         inFlight = true;
+        if (last == null) render();
         session.request("GET", "/api/resources", null, true, result -> {
             inFlight = false;
             last = result.optBoolean("available") ? result : null;
             render();
-        }, true, () -> inFlight = false);
+        }, true, () -> { inFlight = false; render(); });
     }
 
     // #region Disegno
 
     private void render() {
         if (slot == null) return;
-        String next = signatureOf(last) + "|" + acting;
+        String next = signatureOf(last) + "|" + acting + "|" + (last == null && inFlight);
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
         if (last != null) slot.addView(card(last), ui.wrapBlock());
+        else if (inFlight) slot.addView(placeholder(), ui.wrapBlock());
+    }
+
+    /** Segnaposto durante la prima lettura: la scheda occupa subito il suo posto, niente salti. */
+    private LinearLayout placeholder() {
+        LinearLayout card = ui.card();
+        card.setTag("resources");
+        card.addView(ui.bold(ui.text("Risorse del server", 16, NexusUi.TEXT)));
+        TextView note = ui.text("Lettura di memoria e VRAM…", 12, NexusUi.MUTED);
+        note.setPadding(0, ui.dp(4), 0, 0);
+        card.addView(note);
+        return card;
     }
 
     /** Ridisegna solo quando un valore visibile cambia: le barre non ripartono a ogni lettura. */

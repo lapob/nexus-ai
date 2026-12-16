@@ -664,7 +664,11 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override public boolean onDashboardScreen() { return currentScreen == SCREEN_DASHBOARD; }
 
-    @Override public void onSectionChanged() { updateBackNavigation(); }
+    @Override public void onSectionChanged() {
+        updateBackNavigation();
+        // Aprendo Servizi le risorse si leggono subito, senza aspettare il prossimo giro da 6 s.
+        if (resourcePanel != null) resourcePanel.resume();
+    }
 
     @Override public boolean onDashboard() { return foreground && currentScreen == SCREEN_DASHBOARD; }
 

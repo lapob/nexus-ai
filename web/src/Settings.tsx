@@ -14,7 +14,7 @@ import { desktopBridge, platform } from './platform';
 import { clearAll, getState, setState } from './store';
 import { loadChunk } from './chunks';
 import type { DesktopSectionId } from './ControlCenter';
-import { ACCENTS, getAppearance, onAppearance, setAppearance, type Appearance } from './appearance';
+import { ACCENTS, getAppearance, onAppearance, seasonOf, setAppearance, type Appearance } from './appearance';
 
 const loadVoice = loadChunk(() => import('./voice'));
 const Select = lazy(loadChunk(() => import('./Select').then((module) => ({ default: module.Select }))));
@@ -144,11 +144,13 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
     ),
     appearance: (
       <>
-        <Row title="Colore d’accento" hint="Tinge bordi, selezioni e luci dell’interfaccia.">
+        <Row title="Colore d’accento" hint={look.accent === 'season'
+          ? `Tema stagionale: ${seasonOf().name.toLowerCase()}${seasonOf().festive ? ', con l’aurora delle feste' : ''}. Il nucleo sfuma piano tra due colori.`
+          : 'Tinge bordi, selezioni, luci dell’interfaccia e il nucleo.'}>
           <div className="accent-swatches" role="radiogroup" aria-label="Colore d’accento">
             {ACCENTS.map((accent) => (
               <button key={accent.id} type="button" role="radio" aria-checked={look.accent === accent.id} data-active={look.accent === accent.id} aria-label={accent.label} title={accent.label}
-                style={{ '--swatch': accent.color } as CSSProperties} onClick={() => setAppearance({ accent: accent.id })}><i aria-hidden="true" /></button>
+                data-swatch={accent.id} style={{ '--swatch': accent.color } as CSSProperties} onClick={() => setAppearance({ accent: accent.id })}><i aria-hidden="true" /></button>
             ))}
           </div>
         </Row>

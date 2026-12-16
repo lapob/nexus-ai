@@ -6,7 +6,7 @@
  * Nessun accesso al DOM: dimensioni, area visibile, movimento ridotto e visibilità arrivano dall'host (Core.tsx).
  */
 import { breatheCorePoint, coreBreath, coreZoom, CORE_BREATH_WGSL } from './core-breath';
-import { CORE_ENERGY, coreMood, corePulse, pulseLift } from './nexus-core';
+import { CORE_ENERGY, CORE_TINT_ONLINE, coreMood, corePulse, paletteTint, pulseLift, type CorePalette } from './nexus-core';
 
 export type { CoreState } from './nexus-core';
 /** Energie degli stati: dal modulo condiviso `nexus-core` (stesse del sito e di Control). */
@@ -253,6 +253,8 @@ export type CoreInput =
   | { type: 'visible'; visible: boolean }
   | { type: 'pulse'; strength: number }
   | { type: 'mood'; offline: boolean }
+  /** Colore dell'accento scelto e, con i temi stagionali, la deriva animata (vedi `seasonPalette`). */
+  | { type: 'palette'; palette: CorePalette }
   /** Profilo risparmio (dispositivo debole, batteria scarica, scelta dell'utente): 30 fps e densità al massimo 1,5×. */
   | { type: 'power'; saver: boolean }
   | { type: 'stats' };
@@ -270,6 +272,9 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
   // Onda d'energia: istante d'avvio e intensità dell'ultima (una nuova più forte sostituisce quella in corso).
   const pulse = { at: -Infinity, strength: 0 };
   let offlineTarget = 0, offline = 0, lastMood = 0;
+  // Tavolozza: il colore corrente insegue quello dell'accento con lo stesso passo dello stato del server.
+  let palette: CorePalette = { base: [...CORE_TINT_ONLINE], drift: null, depth: 0 };
+  const accentTint: [number, number, number] = [...CORE_TINT_ONLINE];
   const react: Reaction = { front: 0, amp: 0, tint: coreMood(0).tint, glow: 1 };
   let backend = 'webgpu';
   let disposed = false;
@@ -325,9 +330,11 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     const moodStep = halted() || !lastMood ? 1 : 1 - Math.exp(-Math.min(0.25, (clock - lastMood) / 1000) * 3.5);
     lastMood = clock;
     offline += (offlineTarget - offline) * moodStep;
-    const mood = coreMood(offline);
     energy = still !== null ? target : energy + (target - energy) * 0.04;
     const time = still ?? (reduced ? 0 : (clock - startedAt) / 1000);
+    const wanted = paletteTint(palette, time, halted());
+    for (let index = 0; index < 3; index += 1) accentTint[index] += (wanted[index] - accentTint[index]) * moodStep;
+    const mood = coreMood(offline, accentTint);
     // Il respiro entra piano (~3 s) dopo l'avvio; con movimento ridotto il nucleo resta composto.
     const ramp = reduced ? 0 : Math.min(1, Math.max(0, (time - 1.2) / 3));
     const breath = ramp * ramp * (3 - 2 * ramp);
@@ -365,7 +372,8 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
           if (message.strength >= running) { pulse.at = now(); pulse.strength = Math.max(0, Math.min(1, message.strength)); }
         } break;
         case 'power': saver = message.saver; throttle = saver; apply(); break;
-    case 'mood': offlineTarget = message.offline ? 1 : 0; if (halted()) wake(); break;
+        case 'mood': offlineTarget = message.offline ? 1 : 0; if (halted()) wake(); break;
+        case 'palette': palette = message.palette; if (halted()) wake(); break;
         case 'stats': emit({ type: 'stats', intervals: intervals.splice(0) }); break;
       }
     },

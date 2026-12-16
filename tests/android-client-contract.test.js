@@ -383,6 +383,17 @@ test('Control 1.43: giornata del server da vedere e ascoltare, senza contenuti n
   assert.doesNotMatch(manifest, /RECORD_AUDIO/);
 });
 
+test('Control 1.43.1: risorse in Servizi pronte subito, senza attendere il giro da 6 s', () => {
+  const panel = controlFile('ResourcePanel.java');
+  // Prima lettura anche a sezione nascosta; aprendo una sezione si legge subito.
+  assert.match(panel, /if \(slot\.isShown\(\) \|\| last == null\) refresh\(\);/);
+  assert.match(controlFile('NativeMainActivity.java'), /onSectionChanged\(\) \{[\s\S]*?resourcePanel\.resume\(\);/);
+  // Segnaposto durante la prima lettura, mai una scheda vuota che salta.
+  assert.match(panel, /else if \(inFlight\) slot\.addView\(placeholder\(\)/);
+  // Il server risponde con l'ultimo valore GPU mentre lo rinnova in background.
+  assert.match(read('src/remote/resource-monitor.js'), /return age < this\.staleMs \? this\.cached\.value : this\.inflight;/);
+});
+
 test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', () => {
   // Android 12+: icona animata di sistema con passaggio morbido; ridotto = uscita immediata.
   const splashTheme = read('android/NexusConsole/app/src/main/res/values-v31/styles.xml');

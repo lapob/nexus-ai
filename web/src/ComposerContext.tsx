@@ -116,8 +116,8 @@ function ModePicker() {
   const mode = useStore((state) => state.mode);
   const set = (next: 'fast' | 'deep') => setState((state) => ({ ...state, mode: next }));
   return (
-    <MenuChip label={`Modalità di risposta: ${mode === 'deep' ? 'Approfondito' : 'Rapido'}`} title="Modalità di risposta" align="end"
-      chip={<span className="context-model"><strong>NexusNXS</strong><span>{mode === 'deep' ? 'Approfondito' : 'Rapido'}</span></span>}>
+    <MenuChip label={`NexusNXS ${mode === 'deep' ? 'Approfondito' : 'Rapido'}: modalità di risposta`} title="Modalità di risposta" align="end"
+      chip={<span className="context-model"><strong>NexusNXS</strong>{' '}<span>{mode === 'deep' ? 'Approfondito' : 'Rapido'}</span></span>}>
       {(close) => (
         <>
           <p className="code-env-title">Modalità di risposta</p>

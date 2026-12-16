@@ -110,10 +110,43 @@ export function pulseLift(radius: number, front: number, amp: number) {
 export const CORE_TINT_ONLINE: readonly [number, number, number] = [0.29, 0.9, 0.91];
 export const CORE_TINT_OFFLINE: readonly [number, number, number] = [0.46, 0.55, 0.64];
 
-/** `offline` 0..1 (interpolato dall'host): tinta e luminosità del nucleo. */
-export function coreMood(offline: number) {
+type Rgb = [number, number, number];
+
+/** Tinta del nucleo per ogni accento dell'interfaccia (stessi colori di styles.css, resi luce). */
+export const CORE_ACCENT_TINT: Readonly<Record<'cyan' | 'violet' | 'aurora' | 'solar', readonly [number, number, number]>> = {
+  cyan: CORE_TINT_ONLINE,
+  violet: [0.66, 0.61, 1],
+  aurora: [0.44, 0.94, 0.69],
+  solar: [1, 0.77, 0.42]
+};
+
+/** Periodo (s) della deriva di colore dei temi stagionali: lenta, mai un lampeggio. */
+export const CORE_DRIFT_PERIOD = 36;
+
+/**
+ * Tavolozza animata: `base` e, se presente, `drift` verso cui il colore scivola e torna con periodo
+ * CORE_DRIFT_PERIOD, per un tratto `depth` (0..1). Fermo (movimento ridotto, istante QA) resta su `base`.
+ */
+export type CorePalette = { base: Rgb; drift: Rgb | null; depth: number };
+
+/** Tavolozza del tema stagionale: d'inverno sfuma verso la nebulosa, nelle feste è un'aurora piena. */
+export function seasonPalette(accent: keyof typeof CORE_ACCENT_TINT, festive: boolean): CorePalette {
+  if (festive) return { base: [...CORE_ACCENT_TINT.aurora], drift: [...CORE_ACCENT_TINT.violet], depth: 1 };
+  const next = { cyan: 'violet', aurora: 'cyan', solar: 'aurora', violet: 'solar' } as const;
+  return { base: [...CORE_ACCENT_TINT[accent]], drift: [...CORE_ACCENT_TINT[next[accent]]], depth: 0.35 };
+}
+
+/** Colore di una tavolozza all'istante `time` (s): base ↔ drift con un'onda coseno morbida. */
+export function paletteTint(palette: CorePalette, time: number, still = false): Rgb {
+  if (!palette.drift || still || !(palette.depth > 0)) return [...palette.base];
+  const k = palette.depth * (0.5 - 0.5 * Math.cos((time / CORE_DRIFT_PERIOD) * Math.PI * 2));
+  return palette.base.map((value, index) => value + ((palette.drift as Rgb)[index] - value) * k) as Rgb;
+}
+
+/** `offline` 0..1 (interpolato dall'host): tinta e luminosità del nucleo; `online` è la tinta dell'accento. */
+export function coreMood(offline: number, online: readonly [number, number, number] = CORE_TINT_ONLINE) {
   const k = Math.max(0, Math.min(1, offline));
-  const tint = CORE_TINT_ONLINE.map((value, index) => value + (CORE_TINT_OFFLINE[index] - value) * k) as [number, number, number];
+  const tint = online.map((value, index) => value + (CORE_TINT_OFFLINE[index] - value) * k) as Rgb;
   return { tint, glow: 1 - 0.42 * k, energyCap: 1 - 0.55 * k };
 }
 

@@ -18,6 +18,26 @@ test('legge l’aspetto salvato e scarta valori sconosciuti o archivio rotto', a
   assert.deepEqual(readAppearance({ getItem: () => { throw new Error('bloccato'); } }), DEFAULT_APPEARANCE);
 });
 
+test('tema stagionale: stagione e feste dalla data, accento effettivo e attributo dedicato', async () => {
+  const { seasonOf, effectiveAccent, applyAppearance } = await load();
+  const at = (month, day) => new Date(2026, month - 1, day, 12);
+  assert.deepEqual(seasonOf(at(1, 3)), { accent: 'cyan', name: 'Inverno', festive: true });
+  assert.deepEqual(seasonOf(at(1, 7)), { accent: 'cyan', name: 'Inverno', festive: false });
+  assert.equal(seasonOf(at(3, 20)).accent, 'aurora');
+  assert.equal(seasonOf(at(6, 21)).accent, 'solar');
+  assert.equal(seasonOf(at(9, 23)).accent, 'violet');
+  assert.deepEqual(seasonOf(at(12, 20)), { accent: 'violet', name: 'Autunno', festive: true });
+  assert.equal(seasonOf(at(12, 21)).accent, 'cyan');
+  assert.equal(effectiveAccent({ accent: 'season' }, at(7, 1)), 'solar');
+  assert.equal(effectiveAccent({ accent: 'violet' }, at(7, 1)), 'violet');
+  const root = { dataset: {} };
+  applyAppearance({ accent: 'season', motion: 'auto', text: 'normal', density: 'comfortable', companion: 'on', power: 'auto' }, root, at(12, 25));
+  assert.equal(root.dataset.accent, 'cyan');
+  assert.equal(root.dataset.season, 'festive');
+  applyAppearance({ accent: 'solar', motion: 'auto', text: 'normal', density: 'comfortable', companion: 'on', power: 'auto' }, root);
+  assert.equal(root.dataset.season, undefined, 'tornando a un accento fisso l’attributo sparisce');
+});
+
 test('applica l’aspetto come attributi della radice', async () => {
   const { applyAppearance, motionReduced } = await load();
   const root = { dataset: {} };

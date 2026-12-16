@@ -888,8 +888,9 @@ export function App() {
               <button type="button" className="icon-button only-compact" aria-label="Chiudi barra laterale" onClick={() => setSidebarOpen(false)}><Icon name="sidebar" /></button>
             </span>
           </div>
-          <button type="button" className="new-chat" aria-label={workspace === 'code' ? 'Nuova sessione di codice' : 'Nuova chat'} onClick={startNew} disabled={generating}>
-            <Icon name="compose" size={18} /><span>{workspace === 'code' ? 'Nuova sessione di codice' : 'Nuova chat'}</span><kbd className="only-wide">Ctrl+Maiusc+O</kbd>
+          {/* Nome = testo visibile (WCAG 2.5.3); la scorciatoia è dichiarata a parte, non letta due volte. */}
+          <button type="button" className="new-chat" aria-keyshortcuts="Control+Shift+O" onClick={startNew} disabled={generating}>
+            <Icon name="compose" size={18} /><span>{workspace === 'code' ? 'Nuova sessione di codice' : 'Nuova chat'}</span><kbd className="only-wide" aria-hidden="true">Ctrl+Maiusc+O</kbd>
           </button>
           <ConversationList workspace={workspace} onEditProject={setProjectSheet}
             onPick={(id) => transition(() => { setProjectsOpen(false); setState((state) => ({ ...state, activeId: id })); setSidebarOpen(false); })} disabled={generating} />
@@ -1150,7 +1151,8 @@ export function App() {
             { id: 'mode', label: mode === 'fast' ? 'Passa a modalità Approfondita' : 'Passa a modalità Rapida', icon: mode === 'fast' ? 'sparkles' : 'bolt', run: toggleMode },
             ...(conversation?.messages.length ? [
               { id: 'pin', label: pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa conversazione', icon: 'pin' as const, run: () => togglePin(conversation.id) },
-              { id: 'export', label: 'Esporta conversazione (Markdown)', icon: 'download' as const, run: () => exportConversation(conversation) }
+              { id: 'export', label: 'Esporta conversazione (Markdown)', icon: 'download' as const, run: () => exportConversation(conversation) },
+              { id: 'export-page', label: 'Esporta come pagina da condividere (HTML)', icon: 'globe' as const, run: () => { void import('./conversation-page').then(({ exportConversationPage }) => exportConversationPage(conversation)); notify('Pagina scaricata: si apre offline e si condivide come file.'); } }
             ] : []),
             ...(slashCommands?.SLASH_COMMANDS ?? []).map((item) => ({ id: `s-${item.command}`, label: `Comando rapido: ${item.label}`, hint: `/${item.command}`, icon: item.icon, run: () => applySlash(item) })),
             { id: 'sidebar', label: sidebarHidden ? 'Mostra barra laterale' : 'Nascondi barra laterale', hint: 'Ctrl+B', icon: 'sidebar', run: toggleSidebar },
@@ -1422,7 +1424,7 @@ function ProfileMenu({ status, compactRail = false, onSettings, onShortcuts }: {
   const run = (action: () => void) => { setOpen(false); action(); };
   return (
     <div className="profile" ref={root} data-rail={compactRail}>
-      <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={`${who}, ${STATUS_LABEL[status]}: menu`} onClick={() => setOpen((value) => !value)}>
+      <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={compactRail ? `${who}, ${STATUS_LABEL[status]}: menu` : undefined} onClick={() => setOpen((value) => !value)}>
         {/* Avatar-orbita: l'anello gira con lo stato del servizio, l'icona dice da dove stai usando NexusNXS. */}
         <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={15} /></span>
         {!compactRail && <span className="profile-text"><strong>{who}</strong><small><i className="status-dot" data-status={status} />{STATUS_LABEL[status]}</small></span>}

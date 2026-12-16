@@ -21,7 +21,7 @@ final class WhatsNewCard {
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
         "Nuova scheda Oggi sul server: gli eventi della giornata da vedere e da ascoltare.",
-        "Riquadro Server nelle impostazioni rapide: stato e ultimo contatto a colpo d'occhio.",
+        "Risorse del server in Servizi subito pronte: niente più attesa all'apertura.",
         "Offline il conto alla rovescia è preciso: un solo controllo, mai azzerato a caso.",
     };
 

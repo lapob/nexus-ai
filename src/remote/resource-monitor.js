@@ -21,8 +21,9 @@ class ResourceMonitor {
    *   totalmem?: () => number, freemem?: () => number, now?: () => number, cacheMs?: number, platform?: string }} options
    */
   constructor({ readGpu = () => readWindowsSnapshot({ ownPid: null }), modelReport = async () => null, imageService = null,
-    totalmem = () => os.totalmem(), freemem = () => os.freemem(), now = () => Date.now(), cacheMs = 8_000, platform = process.platform,
-    releaseChat = null, warmChat = null } = {}) {
+    totalmem = () => os.totalmem(), freemem = () => os.freemem(), now = () => Date.now(), cacheMs = 8_000, staleMs = 60_000,
+    platform = process.platform, releaseChat = null, warmChat = null } = {}) {
+    this.staleMs = Math.max(cacheMs, staleMs);
     this.releaseChat = releaseChat;
     this.warmChat = warmChat;
     // Modalità gioco: fino a questo istante il server non ricarica da solo il modello (il mantenimento salta).
@@ -41,15 +42,20 @@ class ResourceMonitor {
     this.inflight = null;
   }
 
+  /**
+   * Contatori GPU: freschi entro `cacheMs`; fino a `staleMs` si risponde subito con l'ultimo valore e lo si
+   * rinnova in background (Control non aspetta il PowerShell); oltre, o senza valore, si attende la lettura.
+   */
   async gpu() {
     if (this.platform !== 'win32') return null;
-    if (this.cached && this.now() - this.cached.at < this.cacheMs) return this.cached.value;
+    const age = this.cached ? this.now() - this.cached.at : Infinity;
+    if (age < this.cacheMs) return this.cached.value;
     if (!this.inflight) {
       this.inflight = Promise.resolve().then(() => this.readGpu()).catch(() => null)
         .then((value) => { this.cached = { at: this.now(), value }; return value; })
         .finally(() => { this.inflight = null; });
     }
-    return this.inflight;
+    return age < this.staleMs ? this.cached.value : this.inflight;
   }
 
   async snapshot() {

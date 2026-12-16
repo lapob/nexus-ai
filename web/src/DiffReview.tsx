@@ -96,7 +96,7 @@ function FileDiff({ file, open, onToggle, excluded, onExclude, settled = false }
                 {onExclude && (
                   <span role="cell" className="review-hunk-toggle">
                     <button type="button" aria-pressed={!excluded?.has(index)} onClick={() => onExclude(index)}
-                      aria-label={`${excluded?.has(index) ? 'Includi' : 'Escludi'} il blocco ${index + 1} di ${file.path}`}>
+                      aria-label={`${excluded?.has(index) ? 'Escluso' : 'Incluso'}: blocco ${index + 1} di ${file.path}`}>
                       <Icon name={excluded?.has(index) ? 'plus' : 'check'} size={13} />{excluded?.has(index) ? 'Escluso' : 'Incluso'}
                     </button>
                   </span>

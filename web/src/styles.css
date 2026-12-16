@@ -1526,6 +1526,12 @@
   .accent-swatches button:hover { scale: 1.08; }
   .accent-swatches i { width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in oklch, var(--swatch) 40%, white), var(--swatch) 60%); box-shadow: 0 0 14px -2px var(--swatch); }
   .accent-swatches button[data-active='true'] { box-shadow: inset 0 0 0 2px var(--swatch); }
+  /* Stagioni: le quattro luci dell'anno in un solo campione, che ruota piano quando è scelto. */
+  .accent-swatches button[data-swatch='season'] i { background: conic-gradient(from 210deg, var(--swatch), #6ff0b0, #ffc46b, #a99bff, var(--swatch)); box-shadow: 0 0 14px -2px color-mix(in oklch, var(--cyan) 70%, transparent); }
+  .accent-swatches button[data-swatch='season'][data-active='true'] { box-shadow: inset 0 0 0 2px var(--cyan); }
+  .accent-swatches button[data-swatch='season'][data-active='true'] i { animation: season-swatch 18s linear infinite; }
+  @keyframes season-swatch { to { rotate: 1turn; } }
+  @media (prefers-reduced-motion: reduce) { .accent-swatches button[data-swatch='season'] i { animation: none; } }
   .settings-about { display: grid; gap: 6px; padding: 16px 0 4px; }
   .settings-about strong { font-size: 1rem; font-weight: 560; }
   .settings-about span { font-size: .86rem; color: var(--mist); line-height: 1.5; }
