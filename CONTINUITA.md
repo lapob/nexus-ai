@@ -1,3 +1,27 @@
+# Control 1.45.1 checked on the emulator; model download authorized (16 December 2026)
+
+- **Emulator (owner's standing rule: always test Control on the emulator)**
+  - AVD `NexusControl_Pixel9_API36`, swiftshader (no VRAM), WHPX available.
+  - The first boot hung (qemu at 192 MB, no adb): restarted cold with `-no-snapshot`, booted in 33 s.
+  - Rapid `wm size` changes crash the emulator's software renderer ("bad color buffer handle"). It is an emulator problem, not the app's: test rotations with `user_rotation`.
+- **Bug found and fixed (1.45.1, versionCode 91)**
+  - In landscape the offline gate stacked the ring (212 dp) and texts/buttons (~450 dp in total in ~410 dp of height), so Retry ended up below the edge.
+  - Now in landscape (width > height and height < 560 dp) the ring is on the left (height ≤ screen − 96 dp) and a column on the right.
+  - `relayout()` from `onConfigurationChanged` redraws the gate on rotation (the key includes the orientation) and restarts the countdown line, which stayed empty after the redraw.
+  - Verified on the emulator: portrait, landscape, small screen 720×1280; after two rotations the texts are all present (uiautomator); crash log empty.
+  - Not observable on the emulator: inner screens (no private network; the gate is correct).
+  - The Android visual matrix captures all 5 formats, but its frame budget fails with "insufficient gfxinfo metrics": the offline screen is almost static and rendering is software. It is not a jerk in the app.
+- 1.45.1 archived (SHA-256 `de4358e2…`), tag `control-1.45.1` pushed, on the update channel. npm test 1525: 1523 pass, 0 fail.
+- **Model (owner's authorization in chat on 16/12: "scarica pure il modello migliore")**
+  - Unsloth Qwen4 (UD-Q3_K_XL) is published only as shards: Ollama 0.40.22 refuses them ("sharded GGUF not supported").
+  - Official `qwen4:35b-a3b` is 37 GB: it does not fit in 16 GB VRAM + ~16 GB of free RAM.
+  - Chosen:
+    - **gemma4:26b-a4b-it-qat** (official, 16 GB), downloading;
+    - **hf.co/bartowski/Qwen4-35B-A3B-GGUF:Q3_K_M** (single file, 29.7 GB, 36% of it `per_layer_token_embd`), paused at 0.5 GB to finish Gemma first; Ollama resumes from the partial download.
+  - Connection ~6 MB/s.
+  - `scripts/pull-local-model.js` now shows progress for the whole model (it used to print the percentage of the current layer: "95%" was the 1.19 GB layer).
+  - Admission: `npm run ai:evaluate:gate` (≥ 80%) + tok/s + VRAM/RAM, against qwen3:14b. The model enters service only if it beats it.
+
 # Smooth Nexo: physical springs, a float that never restarts (16 December 2026)
 
 Owner's request: avatar without jerks, smooth and natural.
