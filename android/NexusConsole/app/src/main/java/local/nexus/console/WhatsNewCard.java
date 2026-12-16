@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Chiedi a NexusNXS dalla notifica: scrivi nella tendina, la risposta arriva lì.",
-        "Scudo AI in Panoramica: protezione del motore AI e giorni dell'eccezione a colpo d'occhio.",
-        "Sul web la ricerca nelle chat trova anche per significato, non solo per parole.",
+        "Icone più decise e nitide in tutta l'app, anche nelle scorciatoie.",
+        "Sul web Nexo legge con te le risposte lunghe e si muove senza scatti.",
+        "Sul sito vedi subito se NexusNXS AI è online, accanto alle novità.",
     };
 
     private WhatsNewCard() {}

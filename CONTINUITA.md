@@ -1,3 +1,29 @@
+# Control 1.45.0 with bold icons, Nexo reads along, recommended Qwen4 quantization (16 December 2026)
+
+- **Control 1.45.0 (versionCode 90)**
+  - Material Symbols Rounded regenerated at **weight 600** from the official pinned source (`config/android-symbols.json`, new `weight` field validated by `generate-android-symbols.js`).
+    - 18 vectors; SHA-256 of path and SVG updated; license unchanged.
+    - `--check` OK.
+  - Nexus symbol stroke 1.35 → 1.7.
+  - Shortcuts at 2.
+  - WhatsNew notes updated.
+  - APK built with the usual certificate, SHA-256 `C8E8E8EA…6587C`.
+  - Not verified on a device: ADB is unavailable; the owner updates from the app's channel.
+- **Nexo reads along** (`Companion.tsx`):
+  - when you scroll a long answer (`.stage > .scroll` taller than 2× the view), the gaze runs across three lines left → right, with the `nexo-read` act;
+  - only when calm, at most once every 9 s, never with reduced motion;
+  - browser: act `read` and animation `nexo-read` triggered. The eye movement was not observable because the hidden pane suspends rAF; it uses the same gaze mechanism as `look`/`star`.
+- **Model, update after the owner's note on the quantizations** (Unsloth guide, 8/12; HF unsloth/Qwen4-35B-A3B-GGUF).
+  - The download sizes include the "engram" (the 20B n-gram table, a separate shard). llama.cpp reads the engram from SSD on demand (`-ot per_layer_token_embd=CPU --load-mode mmap --lazy-mode on`), so the core in memory is much smaller than the file.
+  - Unsloth for a 16 GB RX 9070 XT: **UD-Q3_K_XL** (30.9 GB download) — accuracy 94.0% vs 95.3% BF16, mean KLD 0.057, RULER 1.000 up to 128K.
+    - UD-IQ4_XS (32 GB): 95.2%, KLD 0.053; better by a hair, but with less room for context in VRAM.
+    - 1–2 bit: clear degradation (IQ1_S 89.6%, tool calling −5.2).
+  - **Recommendation: Qwen4-35B-A3B UD-Q3_K_XL**, which beats Gemma 4 26B and qwen3:14b by a wide margin.
+  - **Runtime constraint**: the engram/mmap-lazy, `--moe-cache-mib` and MTP optimizations are in llama.cpp (support from ggml-org/llama.cpp#33626). For Ollama 0.40.22 on Windows, lazy engram handling is not documented (the release notes mention PLE staging only for MLX/Apple).
+  - The best path therefore needs llama-server from an official tagged release (Vulkan, Sigstore provenance verified), admitted through the native gate.
+  - This is a runtime migration that needs the owner's approval, together with the download and the measured A/B (quality, tok/s, VRAM/RAM peak, TTFT).
+  - Fine-tuning (owner's future request): Unsloth supports QLoRA on Qwen4; on AMD Windows it needs to be checked (ROCm/WSL).
+
 # Nexo without overlapping motion, sharp bold icons (16 December 2026)
 
 - Nexo CSS: 4 scattered blocks (half inside `@layer motion`, half unlayered) merged into one layered block (`styles.css`, 20 lines fewer).

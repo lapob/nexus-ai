@@ -40,7 +40,7 @@ public final class NexusGlyphDrawable extends Drawable {
         fill.setColor(color);
         stroke.setColor(color);
         stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(1.35f);
+        stroke.setStrokeWidth(1.7f); // in linea con i simboli Material a peso 600
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
         if ("nexus".equals(glyph)) symbol = null;

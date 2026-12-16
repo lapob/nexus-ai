@@ -1742,6 +1742,10 @@
   .companion[data-act='startle'] .companion-act { animation: nexo-startle 900ms cubic-bezier(.34, 1.56, .64, 1); }
   .companion[data-act='startle'] .companion-eye ellipse { rx: 3.1px; ry: 4.2px; }
   .companion[data-act='startle'] .companion-talk { opacity: 1; scale: .55 .7; }
+  /* Legge con te: sguardo concentrato, bocca chiusa, un piccolo cenno a ogni riga. */
+  .companion[data-act='read'] .companion-act { animation: nexo-read 2.7s ease-in-out; }
+  .companion[data-act='read'] .companion-eye ellipse { ry: 3px; }
+  .companion[data-act='read'] .companion-mouth { d: path('M30.5 38.6q1.5 .6 3 0'); }
   /* Trascinato: più grande e fermo in ogni umore (dopo gli umori, così vale per tutti). */
   .companion[data-dragging='true'] .companion-body { scale: 1.14; animation-play-state: paused; }
 
@@ -1782,6 +1786,7 @@
   @keyframes nexo-giggle { from { rotate: -5deg; translate: -1px 0; } to { rotate: 5deg; translate: 1px -2px; } }
   @keyframes nexo-dizzy { 0%, 100% { rotate: 0deg; } 20% { rotate: -12deg; } 40% { rotate: 10deg; } 60% { rotate: -7deg; } 80% { rotate: 4deg; } }
   @keyframes nexo-spiral { to { rotate: 360deg; } }
+  @keyframes nexo-read { 0%, 100% { translate: 0 0; rotate: 0deg; } 15%, 48%, 81% { translate: 0 1.5px; rotate: -3deg; } 31%, 64%, 97% { translate: 0 0; rotate: 3deg; } }
   @keyframes nexo-startle { 0% { translate: 0 0; } 25% { translate: 0 -16px; scale: .9 1.12; } 55% { translate: 0 0; scale: 1.1 .9; } 100% { scale: 1; } }
 
   /* Movimento ridotto (sistema o scelta nell'app): fermo, cambia soltanto espressione. */

@@ -15,6 +15,7 @@
  * Da fermo ha una vita propria: ogni tanto si guarda intorno, si stiracchia, canticchia, segue una stella cadente, fa
  * una piroetta o un saltello; sbadiglia prima di addormentarsi (di notte prima). Saluta in base all'ora alla prima comparsa,
  * ride col solletico (tre tocchi rapidi), gli gira la testa se lo scuoti trascinandolo, sobbalza se lo svegli di colpo.
+ * Quando scorri una risposta lunga legge con te: gli occhi percorrono le righe del testo.
  */
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -37,7 +38,10 @@ const NIGHT_SLEEP_MS = 22_000;
 const isNight = () => { const hour = new Date().getHours(); return hour >= 23 || hour < 6; };
 /** Gesti spontanei da fermo, con la durata in ms. Mai lo stesso due volte di fila. */
 const IDLE_ACTS = { look: 2_600, stretch: 1_700, hum: 3_000, star: 1_900, twirl: 1_300, hop: 1_100, peek: 2_200, sparkle: 2_000 } as const;
-type Act = keyof typeof IDLE_ACTS | 'yawn' | 'giggle' | 'dizzy' | 'startle' | 'wave';
+type Act = keyof typeof IDLE_ACTS | 'yawn' | 'giggle' | 'dizzy' | 'startle' | 'wave' | 'read';
+/** Lettura insieme a te: durata del gesto e pausa minima tra due letture. */
+const READ_MS = 2_700;
+const READ_GAP_MS = 9_000;
 const GREETING = () => { const hour = new Date().getHours(); return hour < 5 || hour >= 23 ? 'Ancora sveglio?' : hour < 12 ? 'Buongiorno!' : hour < 18 ? 'Ciao!' : 'Buonasera!'; };
 const calmMotion = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches && document.documentElement.dataset.motion !== 'reduced';
 const MARGIN = 8;
@@ -273,6 +277,26 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     schedule();
     return () => window.clearTimeout(timer);
   }, []);
+  // Legge con te: quando scorri una risposta lunga, gli occhi percorrono tre righe del testo, da sinistra a destra,
+  // come chi legge. Solo se è tranquillo, al massimo una volta ogni 9 s e mai con movimento ridotto.
+  useEffect(() => {
+    let last = 0; const timers: number[] = [];
+    const onScroll = (event: Event) => {
+      const box = event.target instanceof HTMLElement && event.target.matches('.stage > .scroll') ? event.target : null;
+      const now = performance.now();
+      if (!box || now - last < READ_GAP_MS || !calmRef.current || actTimer.current || !calmMotion() || box.scrollHeight < box.clientHeight * 2) return;
+      last = now;
+      const area = box.getBoundingClientRect();
+      const left = area.left + area.width * .22; const right = area.right - area.width * .22;
+      const lines = [.36, .5, .64].flatMap((row) => [{ x: left, y: area.top + area.height * row }, { x: right, y: area.top + area.height * row }]);
+      lines.forEach((point, index) => timers.push(window.setTimeout(() => { look.current = point; gaze.current?.(); }, index * (READ_MS / lines.length))));
+      timers.push(window.setTimeout(() => { look.current = null; gaze.current?.(); }, READ_MS));
+      play('read', READ_MS);
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => { document.removeEventListener('scroll', onScroll, { capture: true }); timers.forEach((timer) => window.clearTimeout(timer)); };
+  }, []);
+
   // Saluto alla prima comparsa della sessione, in base all'ora.
   useEffect(() => {
     try { if (sessionStorage.getItem('nxs.companion.greeted')) return undefined; sessionStorage.setItem('nxs.companion.greeted', '1'); } catch { /* ok */ }

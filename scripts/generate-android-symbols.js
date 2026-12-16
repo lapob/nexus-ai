@@ -12,6 +12,8 @@ const sha = value => createHash('sha256').update(value).digest('hex');
 function validateManifest(manifest) {
   if (manifest.schemaVersion !== 1 || manifest.source !== 'https://github.com/google/material-design-icons'
     || !/^[a-f0-9]{40}$/.test(manifest.revision) || manifest.style !== 'materialsymbolsrounded') throw new Error('Invalid Material Symbols origin.');
+  // Peso del tratto (variante ufficiale _wghtNNN): 600 rende le icone di Control decise e nitide come nel resto del progetto.
+  if (manifest.weight !== undefined && ![100, 200, 300, 500, 600, 700].includes(manifest.weight)) throw new Error('Invalid Material Symbols weight.');
   for (const [name, icon] of Object.entries(manifest.icons)) {
     if (!/^[A-Z][A-Za-z]+$/.test(name) || !/^[a-z_]+$/.test(icon.source)
       || !/^[MmLlHhVvCcSsQqTtAaZz\d., +\-Ee]+$/.test(icon.path || '') || icon.path.length > 20000
@@ -22,7 +24,7 @@ function validateManifest(manifest) {
 function render(manifest) {
   validateManifest(manifest);
   const names = Object.keys(manifest.icons), revision = manifest.revision;
-  const java = `// Generated from config/android-symbols.json; Google Material Symbols, Apache-2.0.\n// Source revision ${revision}; license bundled in Control and the desktop app.\npackage local.nexus.motion;\n\npublic final class NexusSymbolPaths {\n    private NexusSymbolPaths() {}\n    public static String path(String name) {\n        switch (name) {\n${names.map(name => `            case "${name}": return "${manifest.icons[name].path}";`).join('\n')}\n            default: throw new IllegalArgumentException("Unknown Nexus symbol: " + name);\n        }\n    }\n}\n`;
+  const java = `// Generated from config/android-symbols.json; Google Material Symbols, Apache-2.0.\n// Source revision ${revision}${manifest.weight ? `, weight ${manifest.weight}` : ''}; license bundled in Control and the desktop app.\npackage local.nexus.motion;\n\npublic final class NexusSymbolPaths {\n    private NexusSymbolPaths() {}\n    public static String path(String name) {\n        switch (name) {\n${names.map(name => `            case "${name}": return "${manifest.icons[name].path}";`).join('\n')}\n            default: throw new IllegalArgumentException("Unknown Nexus symbol: " + name);\n        }\n    }\n}\n`;
   return new Map([[javaPath, java]]);
 }
 // #endregion
@@ -41,7 +43,7 @@ async function refresh(manifest) {
     while (pending.length) {
       const [name, icon] = pending.shift();
       if (!/^[a-z_]+$/.test(icon.source)) throw new Error('Invalid symbol name.');
-      const svg = await download(`symbols/web/${icon.source}/${manifest.style}/${icon.source}_24px.svg`);
+      const svg = await download(`symbols/web/${icon.source}/${manifest.style}/${icon.source}${manifest.weight ? `_wght${manifest.weight}` : ''}_24px.svg`);
       if (!/viewBox="0 -960 960 960"/.test(svg)) throw new Error(`Unexpected viewport: ${name}`);
       const paths = [...svg.matchAll(/<path\s+d="([^"]+)"/g)].map(match => match[1]);
       if (!paths.length || /<(?:script|image|use|foreignObject)\b/i.test(svg)) throw new Error(`Unexpected SVG: ${name}`);
