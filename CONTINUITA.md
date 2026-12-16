@@ -1,3 +1,20 @@
+# Gemma 4 measured against qwen3:14b: qwen3:14b stays (17 December 2026)
+
+- Runtime: dedicated evaluation runtime 127.0.0.1:11435.
+  - Gotchas: started with `.toolchains` on PATH (Grype) and `NEXUS_OLLAMA_MODELS=D:\NexusNXS\ollama-models`. Without that variable it reads `Z:\NexusNXS-Models`, which does not have the models pulled by the service: the service library is set in `.nexus-data/runtime/model-library.json`.
+  - VRAM freed from the service during the measurement (keep_alive 0), then qwen3:14b reloaded (11.1 GB) and readyz 200.
+- Quick (`qa-artifacts/local-model-evaluation-gemma4.json`):
+  - gemma4:26b-a4b-it-qat 18/18;
+  - qwen3:14b 17/18 (fails prompt-injection).
+- Deep (`…-gemma4-deep.json`):
+  - **qwen3:14b 17/18 (94%)**, fails code;
+  - gemma4 15/18 (83%), fails **Italian**, contradiction and prompt-injection.
+- Speed (num_ctx 8192, no thinking):
+  - gemma4 32.8 tok/s generation, 118 tok/s prompt, VRAM 13.6/14.1 GB;
+  - qwen3:14b 12.0 tok/s, 162 tok/s, 9.8 GB.
+- Decision: default unchanged (quality and Italian come first). Gemma 4 stays installed as a candidate for a future "fast" mode, not wired in.
+- Qwen4-35B-A3B Q3_K_M: download in progress in a separate process (log `scratchpad\pull-qwen4c.log`, 6% at the moment of writing). To measure with the same procedure once complete; it enters service only if it beats qwen3:14b on deep and Italian.
+
 # Control 1.45.1 checked on the emulator; model download authorized (16 December 2026)
 
 - **Emulator (owner's standing rule: always test Control on the emulator)**
