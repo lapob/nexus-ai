@@ -74,7 +74,7 @@ test('NexusNXS Control non usa header navbar o footer persistenti', () => {
 test('Console integra i segnali di sicurezza nei dettagli senza una pagina duplicata', () => {
   const activity = controlSources();
   const manifest = read('android/NexusConsole/app/src/main/AndroidManifest.xml');
-  assert.match(activity, /if \(!session\.signedIn\(\)\) session\.bootstrapConsole\(\); else restoreAuthenticatedScreen\(\)/);
+  assert.match(activity, /if \(!session\.signedIn\(\)\) \{\s*connecting\.advance\(ConnectingScreen\.STAGE_PAIR\);\s*session\.bootstrapConsole\(\);\s*\} else restoreAuthenticatedScreen\(\);/);
   assert.match(activity, /if \(host\.isForeground\(\)\) host\.onSignedIn\(\)/);
   assert.match(activity, /void onSignedIn\(\) \{ restoreAuthenticatedScreen\(\); \}/);
   assert.match(activity, /lastSecuritySummary/);
@@ -336,6 +336,29 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   assert.match(gate, /authenticator\.authenticateThen\(/);
   const history = controlFile('SafeActionHistory.java');
   assert.match(history, /DateUtils\.isToday\(at\)/);
+});
+
+test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', () => {
+  // Android 12+: icona animata di sistema con passaggio morbido; ridotto = uscita immediata.
+  const splashTheme = read('android/NexusConsole/app/src/main/res/values-v31/styles.xml');
+  assert.match(splashTheme, /windowSplashScreenAnimatedIcon">@drawable\/splash_control_animated/);
+  assert.match(splashTheme, /windowSplashScreenAnimationDuration">(?:[1-9]\d{0,2}|1000)</, 'durata entro il limite di sistema');
+  const activity = controlFile('NativeMainActivity.java');
+  assert.match(activity, /if \(!motion\.enabled\(\)\) \{ splash\.remove\(\); return; \}/);
+  assert.match(activity, /withEndAction\(splash::remove\)/, 'lo splash va sempre rimosso a fine animazione');
+  // Le tappe seguono eventi reali e la schermata non dichiara mai un errore da sola.
+  const connecting = controlFile('ConnectingScreen.java');
+  assert.match(activity, /connecting\.advance\(ConnectingScreen\.STAGE_READ\)/);
+  assert.match(activity, /connecting\.dispose\(\);[\s\S]*connecting\.dispose\(\);/, 'dashboard e varco fermano avviso e pulsazione');
+  assert.match(connecting, /if \(!onScreen\(\) \|\| next <= stage\) return;/, 'le tappe avanzano soltanto');
+  assert.match(connecting, /setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_POLITE\)/);
+  const shownText = (connecting.match(/"[^"]*"/g) || []).join(' ');
+  assert.doesNotMatch(shownText, /raggiungibile|offline|errore/i, 'solo il varco dichiara il PC irraggiungibile');
+  // Varco: conto alla rovescia reale del prossimo controllo, fermo fuori schermo.
+  const gate = controlFile('OfflineGate.java');
+  assert.match(gate, /nextProbeAt = SystemClock\.elapsedRealtime\(\) \+ next;/);
+  assert.match(gate, /if \(pulseLine == null \|\| !gateOnScreen\(\)\) return;/);
+  assert.match(gate, /ACCESSIBILITY_LIVE_REGION_NONE/, 'la riga che cambia ogni secondo non viene riletta da TalkBack');
 });
 
 test('Control 1.28: salute del runtime, accessibilità e nucleo allineato al core web', () => {

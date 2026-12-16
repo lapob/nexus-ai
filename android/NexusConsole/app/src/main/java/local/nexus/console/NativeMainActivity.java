@@ -1,6 +1,5 @@
 package local.nexus.console;
 
-import local.nexus.console.ui.ControlCoreView;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.motion.NexusSystemBars;
@@ -14,10 +13,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.WindowManager;
-import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import androidx.activity.BackEventCompat;
@@ -57,6 +54,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private DashboardScreen dashboard;
     private DesktopApps apps;
     private OfflineGate gate;
+    private ConnectingScreen connecting;
     private PowerConfirmations power;
     private DeviceAuthenticator authenticator;
     private ControlUpdater updater;
@@ -80,7 +78,10 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private final Runnable reconnect = () -> {
         if (destroyed || !foreground || session.rotationInFlight()) return;
-        if (!session.signedIn()) session.bootstrapConsole(); else restoreAuthenticatedScreen();
+        if (!session.signedIn()) {
+            connecting.advance(ConnectingScreen.STAGE_PAIR);
+            session.bootstrapConsole();
+        } else restoreAuthenticatedScreen();
     };
     private final Runnable refresh = () -> {
         if (!destroyed && foreground && !session.rotationInFlight() && currentScreen == SCREEN_DASHBOARD && session.signedIn()) refreshDashboard();
@@ -159,6 +160,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         power = new PowerConfirmations(this, ui, session, authenticator, history, alerts);
         shell = new ConsoleShell(this, ui, power.powerActions(), this);
         power.attach(shell);
+        connecting = new ConnectingScreen(shell, ui, main);
         apps = new DesktopApps(ui, session, history, main, this);
         updater = new ControlUpdater(this, ui, session, main);
         agentStatus = new AgentStatus(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
@@ -169,6 +171,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection);
         gate = new OfflineGate(this, shell, ui, session, authenticator, main);
         setContentView(shell.root);
+        handOffSplash();
         registerSystemBackNavigation();
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networkCallback);
         showConnecting();
@@ -364,6 +367,27 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         super.onDestroy();
     }
 
+    /**
+     * Android 12+: l'icona animata dello splash si espande e svanisce mentre il
+     * velo si dissolve sul nucleo di collegamento, senza stacchi né schermo vuoto.
+     * Con animazioni ridotte lo splash lascia subito il posto all'app.
+     */
+    private void handOffSplash() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return;
+        getSplashScreen().setOnExitAnimationListener(splash -> {
+            if (!motion.enabled()) { splash.remove(); return; }
+            android.view.View icon = splash.getIconView();
+            if (icon != null) icon.animate().scaleX(1.28f).scaleY(1.28f).alpha(0f)
+                .setDuration(motion.duration(local.nexus.motion.NexusMotion.MATERIALIZE))
+                .setInterpolator(motion.emphasized()).start();
+            splash.animate().alpha(0f)
+                .setStartDelay(motion.duration(local.nexus.motion.NexusMotion.PRESS))
+                .setDuration(motion.duration(local.nexus.motion.NexusMotion.MATERIALIZE))
+                .setInterpolator(motion.standard())
+                .withEndAction(splash::remove).start();
+        });
+    }
+
     /** RAM ridotta, risparmio energetico e frequenza dello schermo scelgono il profilo di movimento. */
     private void configureMotionProfile() {
         motion.configure(this, frameBudgetMonitor != null && frameBudgetMonitor.isConstrained());
@@ -430,14 +454,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         currentScreen = SCREEN_CONNECTING;
         dashboardVisible = false;
         shell.materializeNext();
-        shell.swapContent(() -> {
-            shell.content.setGravity(Gravity.CENTER);
-            ControlCoreView core = new ControlCoreView(this, motion, false);
-            // Connessione in corso: stessa energia dello stato "thinking" del core web.
-            core.setEnergy(ControlCoreView.ENERGY_THINKING);
-            core.setContentDescription("Connessione privata in corso");
-            shell.content.addView(core, new LinearLayout.LayoutParams(-1, ui.dp(190)));
-        });
+        shell.swapContent(connecting::build);
         setState("Connessione…", false);
     }
 
@@ -451,6 +468,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         currentScreen = SCREEN_DASHBOARD;
         if (dashboardLoadInFlight || telemetryInFlight) return;
         dashboardLoadInFlight = true;
+        connecting.advance(ConnectingScreen.STAGE_READ);
         setState("Aggiornamento…", false);
         session.request("GET", "/api/system/telemetry", null, true, snapshot -> {
             dashboardLoadInFlight = false;
@@ -462,6 +480,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private void showDashboard(JSONObject snapshot) {
         if (currentScreen != SCREEN_DASHBOARD) return;
         boolean firstVisibleDashboard = !dashboardVisible;
+        connecting.dispose();
         main.removeCallbacks(refresh);
         dashboardVisible = true;
         telemetryFailures = 0;
@@ -524,6 +543,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboard.rememberDashboardPosition();
         if (destroyed || !foreground) return;
         boolean enteringOffline = currentScreen != SCREEN_OFFLINE;
+        connecting.dispose();
         stopLiveTelemetry();
         main.removeCallbacks(refresh);
         dashboardVisible = false;
@@ -621,6 +641,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     // #region Stato condiviso con le schermate
 
     int screen() { return currentScreen; }
+
+    /** Ora (wall clock) dell'ultima telemetria ricevuta; 0 se mai in questa sessione. */
+    long lastContactAt() { return lastTelemetryAt; }
 
     boolean isForegroundActive() { return foreground && !destroyed; }
 

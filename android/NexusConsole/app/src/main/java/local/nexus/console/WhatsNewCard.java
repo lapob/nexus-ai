@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Modalità gioco in Servizi: libera la GPU per 2 ore con un tocco.",
-        "Servizi mostra l'andamento di memoria e VRAM nelle ultime 24 ore.",
-        "La notifica «Consenso richiesto» apre la richiesta dell'agente in Panoramica.",
+        "Nuovo avvio animato: il simbolo si disegna e si apre sul nucleo.",
+        "Il collegamento mostra le sue tappe reali e avvisa se la rete è lenta.",
+        "Offline vedi quando parte il prossimo controllo e l'ultimo contatto col PC.",
     };
 
     private WhatsNewCard() {}

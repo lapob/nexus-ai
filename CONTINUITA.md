@@ -1,3 +1,20 @@
+## Control 1.41.0 — animated launch, connection stages, live gate (16 December 2026)
+
+- Owner request: modernise Control (launch, loading and offline pages, transitions, animations).
+- Launch (Android 12+): animated system icon `splash_control_animated` (orbit closing and symbol drawing, 900 ms), with a smooth handover (icon grows and fades, veil fades onto the core); immediate exit with reduced motion.
+- New `ConnectingScreen`:
+  - core, app name and real stages: private link, pairing, reading the PC;
+  - a segmented bar with a pulse;
+  - a calm hint after 8 s;
+  - never declares an error (only the gate does).
+- `OfflineGate`: a live line showing "Nuovo controllo tra N s" and the last contact with the PC, refreshed every second only while it is on screen and not re-read by TalkBack.
+- What's-new notes updated; versionCode 84.
+- Checks:
+  - build and lint OK;
+  - emulator API 36: launch, gate and countdown checked in screenshots, crash log empty. The connection screen cannot be observed on the emulator, which fails immediately without the private network: to check on the phone;
+  - npm test 1507 tests, 1505 pass, 0 fail; check, check:overlap and publication OK; new contract test for 1.41.
+- Phone: not visible via ADB (mDNS empty) → installation waits for the owner to turn wireless debugging back on.
+
 ## Release 0.3.50 published, cleanup, PC shutdown (16 December 2026)
 
 - Publication:

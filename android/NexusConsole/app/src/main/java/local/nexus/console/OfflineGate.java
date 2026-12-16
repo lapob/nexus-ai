@@ -46,7 +46,11 @@ final class OfflineGate {
     private String renderedGateKey = "";
     private int renderedGeneration = -1;
     private long lastGateFastReconnectAt;
+    private long nextProbeAt;
+    private TextView pulseLine;
     private final Runnable gateProbe = this::probeGate;
+    /** Riga viva del varco: prossimo controllo e ultimo contatto, aggiornati ogni secondo. */
+    private final Runnable tick = this::updatePulseLine;
 
     OfflineGate(NativeMainActivity host, ConsoleShell shell, NexusUi ui, ConsoleSession session, DeviceAuthenticator authenticator, Handler main) {
         this.host = host;
@@ -146,9 +150,18 @@ final class OfflineGate {
         retryParams.gravity = Gravity.CENTER_HORIZONTAL;
         content.addView(retry, retryParams);
 
+        pulseLine = ui.text("", 13, NexusUi.MUTED);
+        pulseLine.setGravity(Gravity.CENTER);
+        pulseLine.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
+        // Cambia ogni secondo: TalkBack non deve rileggerla, il titolo resta la regione viva.
+        pulseLine.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+        content.addView(pulseLine, new LinearLayout.LayoutParams(-1, -2));
+        main.removeCallbacks(tick);
+        updatePulseLine();
+
         TextView lock = ui.text("Le funzioni di Control restano bloccate finché il server non torna online.", 12, Color.rgb(134, 158, 160));
         lock.setGravity(Gravity.CENTER);
-        lock.setPadding(ui.dp(24), ui.dp(22), ui.dp(24), 0);
+        lock.setPadding(ui.dp(24), ui.dp(10), ui.dp(24), 0);
         content.addView(lock, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -185,8 +198,25 @@ final class OfflineGate {
             }
             renderGate();
             long next = gateKind == SERVER_STARTING ? 2_500L : gateKind == SERVER_OFFLINE ? 6_000L : 9_000L;
+            nextProbeAt = SystemClock.elapsedRealtime() + next;
             main.postDelayed(gateProbe, next);
+            updatePulseLine();
         });
+        updatePulseLine();
+    }
+
+    private void updatePulseLine() {
+        main.removeCallbacks(tick);
+        if (pulseLine == null || !gateOnScreen()) return;
+        long remaining = (nextProbeAt - SystemClock.elapsedRealtime() + 999L) / 1000L;
+        String next = gateProbeInFlight || remaining <= 0 ? "Controllo in corso…" : "Nuovo controllo tra " + remaining + " s";
+        long contact = host.lastContactAt(), now = System.currentTimeMillis();
+        String last = contact <= 0 ? ""
+            : now - contact < 60_000L ? " · ultimo contatto meno di un minuto fa"
+            : " · ultimo contatto " + android.text.format.DateUtils.getRelativeTimeSpanString(contact, now,
+                android.text.format.DateUtils.MINUTE_IN_MILLIS);
+        pulseLine.setText(next + last);
+        main.postDelayed(tick, 1_000L);
     }
 
     private void startServerFromGate() {
