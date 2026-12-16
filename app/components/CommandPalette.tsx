@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowDownToLine, BrainCircuit, CornerDownLeft, FileText, House, Monitor, Search, ShieldCheck, Sparkles } from "lucide-react";
+import { Activity, ArrowDownToLine, BrainCircuit, CornerDownLeft, FileText, House, MessageCircle, Monitor, Rss, Search, ShieldCheck, Sparkles } from "lucide-react";
 
 const DESTINATIONS = [
   { href: "https://ai.nexusnxs.com", label: "Apri NexusNXS AI", hint: "Chat nel browser", Icon: BrainCircuit, keys: "ai chat prova assistente" },
   { href: "/novita", label: "Novità", hint: "Cosa è cambiato di recente", Icon: Sparkles, keys: "news aggiornamenti changelog nuovo" },
+  { href: "/novita/feed.xml", label: "Feed delle novità", hint: "Per il tuo lettore RSS/Atom", Icon: Rss, keys: "rss atom feed segui iscriviti" },
   { href: "/", label: "Home", hint: "Panoramica di NexusNXS", Icon: House, keys: "inizio home" },
   { href: "/desktop", label: "NexusNXS per PC", hint: "L’app per Windows", Icon: Monitor, keys: "windows desktop computer app" },
   { href: "/downloads", label: "Download", hint: "Versioni e impronte verificate", Icon: ArrowDownToLine, keys: "scarica installa release" },
@@ -14,6 +15,7 @@ const DESTINATIONS = [
   { href: "/privacy", label: "Privacy", hint: "Quali dati e perché", Icon: FileText, keys: "dati gdpr informativa" },
   { href: "/terms", label: "Termini d’uso", hint: "Condizioni del servizio", Icon: FileText, keys: "condizioni termini" },
 ] as const;
+type Destination = { href: string; label: string; hint: string; Icon: typeof House; keys: string };
 
 const fold = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
@@ -43,8 +45,12 @@ export function CommandPalette() {
   }, [open]);
 
   const results = useMemo(() => {
-    const needle = fold(query.trim());
-    return needle ? DESTINATIONS.filter((item) => fold(`${item.label} ${item.hint} ${item.keys}`).includes(needle)) : [...DESTINATIONS];
+    const typed = query.trim();
+    const needle = fold(typed);
+    if (!needle) return [...DESTINATIONS];
+    const pages: Destination[] = DESTINATIONS.filter((item) => fold(`${item.label} ${item.hint} ${item.keys}`).includes(needle));
+    // Sempre in fondo: porta la domanda nella chat (frammento #ask=, mai inviato al server).
+    return [...pages, { href: `https://ai.nexusnxs.com/#ask=${encodeURIComponent(typed.slice(0, 500))}`, label: `Chiedi a NexusNXS: «${typed.slice(0, 60)}»`, hint: "Apre la chat con la domanda pronta", Icon: MessageCircle, keys: "" }];
   }, [query]);
 
   if (!open) return null;
@@ -65,7 +71,7 @@ export function CommandPalette() {
           role="combobox" aria-expanded="true" aria-controls="nxs-palette-list" aria-activedescendant={results[active] ? `nxs-palette-${active}` : undefined} autoComplete="off" spellCheck={false} />
         <kbd>Esc</kbd>
       </label>
-      {results.length ? <ul id="nxs-palette-list" role="listbox" aria-label="Pagine">
+      <ul id="nxs-palette-list" role="listbox" aria-label="Pagine">
         {results.map(({ href, label, hint, Icon }, index) => <li key={href} role="presentation">
           <a id={`nxs-palette-${index}`} role="option" aria-selected={index === active} href={href} tabIndex={-1} onMouseMove={() => setActive(index)}>
             <i aria-hidden="true"><Icon size={17} strokeWidth={1.6} /></i>
@@ -73,7 +79,7 @@ export function CommandPalette() {
             {index === active && <CornerDownLeft size={15} aria-hidden="true" />}
           </a>
         </li>)}
-      </ul> : <p id="nxs-palette-list" role="status">Nessuna pagina trovata. Prova “stato” o “download”.</p>}
+      </ul>
     </div>
   </div>;
 }

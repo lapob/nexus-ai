@@ -1,3 +1,17 @@
+# "Ask NexusNXS" from quick search, Atom feed of updates, cleanup — 16 December 2026
+
+- Quick search: the last result is always "Chiedi a NexusNXS: «…»". It opens `https://ai.nexusnxs.com/#ask=…` (fragment only, never sent to the server; ≤500 characters). The chat prefills the question without sending it (`.AI` 2d90b24). The "no results" branch was removed because it is now unreachable.
+- Atom feed `/novita/feed.xml` (`app/lib/updates-feed.ts`, Worker route, `Cache-Control: public, max-age=3600`): one entry per update, unique ids, escaped text. It is linked from `/novita` and from the quick search, and covered by `verify-deployment` and `ssr-boundary` (HEAD/GET/POST + validity).
+- New update entry: "Vai ovunque con Ctrl K".
+- Cleanup: removed the unused `NEXUSNXS_AI_HEALTH_URL` and the test assertion that only required that text. Source scan: no orphan files, no unused dependencies. `nexus-core.ts` stays an exact copy of `.AI`.
+- AI shell synced: entry `index-B0e5_8Z3.js`.
+- Checked:
+  - `npm test` 58/58;
+  - budgets: CSS 95.4/100, AI entry 349.6/380, AI total 537.7/550;
+  - `qa:visual` (4 baselines updated: badge text, feed link);
+  - browser: palette → `#ask=` link, feed parses as XML with 8 entries, the chat prefills on a fresh load and on a hash change;
+  - coordinated restart: ready in 43 s.
+- Ignored local leftovers in `.SITE`, not in Git: about 230 old logs in `qa-artifacts/` (12.5 MB), `.qa-artifacts/` (5.7 MB), `artifacts/` (3.3 MB, September), `.next/` and `.vinext/` (empty). Not deleted yet: waiting for the owner's confirmation.
 # New site interfaces: quick search, capability showcase, Updates page; AI shell with semantic search — 16 December 2026
 
 - New:

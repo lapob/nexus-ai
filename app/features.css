@@ -29,7 +29,7 @@
 .capabilities figure p{margin:0;padding:11px 14px;border-radius:14px;font-size:14px;background:#ffffff0a;border:1px solid var(--line);max-width:88%}
 .capabilities figure [data-who=tu]{justify-self:end;background:#4be7e91a}
 .capabilities figcaption{font-size:9px;letter-spacing:.2em;color:var(--muted)}
-.updates-hero{padding-top:110px}
+.updates-hero{padding-top:110px}.updates-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px}
 .updates-hero h1{font-size:var(--nxs-page-title-size);line-height:.95;letter-spacing:-.05em;font-weight:500;margin:24px 0}
 .updates-month h2{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--nxs-cyan)}
 .updates-list{list-style:none;margin:0;padding:0;border-left:1px solid var(--line)}

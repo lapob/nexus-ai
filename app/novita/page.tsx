@@ -1,5 +1,6 @@
 import type { Metadata } from "../lib/site-metadata";
-import { ArrowUpRight, Sparkles } from "lucide-react";
+import { ArrowUpRight, Rss, Sparkles } from "lucide-react";
+import { UPDATES_FEED_PATH } from "../lib/updates-feed";
 import { SiteFooter } from "../components/SiteChrome";
 import { HardNavigationLink } from "../components/HardNavigationLink";
 import { SITE_UPDATES } from "../lib/site-updates";
@@ -13,7 +14,10 @@ export default function Updates() {
       <p className="eyebrow"><Sparkles size={14} /> NOVITÀ</p>
       <h1>Ogni settimana<br /><em>un passo avanti.</em></h1>
       <p>Le funzioni nuove di NexusNXS AI, man mano che arrivano. Solo ciò che è già disponibile e verificato.</p>
-      <HardNavigationLink className="primary-button" href="https://ai.nexusnxs.com"><span>Provale ora</span><ArrowUpRight size={15} /></HardNavigationLink>
+      <div className="updates-actions">
+        <HardNavigationLink className="primary-button" href="https://ai.nexusnxs.com"><span>Provale ora</span><ArrowUpRight size={15} /></HardNavigationLink>
+        <a className="text-link" href={UPDATES_FEED_PATH} type="application/atom+xml"><Rss size={15} aria-hidden="true" /> Segui con un lettore di feed</a>
+      </div>
     </section>
     {months.map((month) => <section className="updates-month" key={month} aria-labelledby={`month-${month.replace(/\s/g, "-")}`}>
       <h2 id={`month-${month.replace(/\s/g, "-")}`}>{month}</h2>

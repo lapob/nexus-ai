@@ -20,7 +20,7 @@ test("page aliases preserve query strings and GET/HEAD have identical metadata",
     assert.equal(response.status, 308);
     assert.equal(response.headers.get("location"), `https://nexusnxs.com${to}`);
   }
-  for (const path of ["/", "/.well-known/security.txt", "/manifest.webmanifest", "/robots.txt", "/sitemap.xml", "/missing"]) {
+  for (const path of ["/", "/.well-known/security.txt", "/manifest.webmanifest", "/robots.txt", "/sitemap.xml", "/novita/feed.xml", "/missing"]) {
     const response = await get(path);
     const head = await get(path, "HEAD");
     assert.equal(head.status, response.status);
@@ -66,4 +66,16 @@ test("asset aliases dispatch to ASSETS and missing API/files stay HTTP 404", asy
   for (const path of ["/icon.png", "/apple-icon.png", "/products/desktop-home.png"]) assert.equal((await get(path, "GET", assets)).headers.get("content-type"), "image/png");
   assert.deepEqual(paths, ["/nexus-icon.png", "/nexus-icon.png", "/products/desktop-home.png"]);
   for (const path of ["/api/unknown", "/assets/missing.js"]) assert.equal((await get(path)).status, 404);
+});
+
+test("the updates feed is valid Atom with one entry per published update", async () => {
+  const response = await get("/novita/feed.xml");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^application\/atom\+xml/);
+  const xml = await response.text();
+  assert.match(xml, /^<\?xml version="1.0" encoding="utf-8"\?><feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom" xml:lang="it">/);
+  const entries = xml.match(/<entry>/g) ?? [];
+  assert.ok(entries.length >= 5);
+  assert.equal(new Set([...xml.matchAll(/<entry><id>([^<]+)<\/id>/g)].map((match) => match[1])).size, entries.length, "entry ids must be unique");
+  assert.doesNotMatch(xml.replace(/<[^>]+>/g, ""), /[<>]/, "text content must be escaped");
 });

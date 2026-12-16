@@ -7,6 +7,7 @@ import { GET as securityResponse } from "../app/.well-known/security.txt/route";
 import manifest from "../app/manifest";
 import robots from "../app/robots";
 import sitemap from "../app/sitemap";
+import { UPDATES_FEED_PATH, updatesFeed } from "../app/lib/updates-feed";
 import type { SiteDocumentData } from "../app/lib/site-metadata";
 
 interface AssetEnv { ASSETS: { fetch(request: Request): Promise<Response> }; UPDATE_HEALTH?: UptimeDatabase }
@@ -31,6 +32,7 @@ async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
   if (path === "/sitemap.xml") {
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemap().map((entry) => `<url><loc>${entry.url}</loc><changefreq>${entry.changeFrequency}</changefreq><priority>${entry.priority}</priority></url>`).join("")}</urlset>`, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
   }
+  if (path === UPDATES_FEED_PATH) return new Response(updatesFeed(), { headers: { "Content-Type": "application/atom+xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
   if (!isPagePath(path)) {
     const assetUrl = new URL(url);
     if (path === "/icon.png" || path === "/apple-icon.png") assetUrl.pathname = "/nexus-icon.png";

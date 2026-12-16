@@ -130,7 +130,6 @@ test("uses one semantic NexusNXS AI health check everywhere", async () => {
   ]);
   const publicStatusSources = `${endpoints}\n${statusHelper}\n${statusRoute}\n${statusPage}`;
   assert.match(endpoints, /https:\/\/ai\.nexusnxs\.com/);
-  assert.match(endpoints, /\/healthz/);
   assert.doesNotMatch(publicStatusSources, /api\.nexusnxs\.com/i);
   assert.match(endpoints, /\/readyz/);
   assert.match(statusHelper, /NEXUSNXS_AI_READINESS_URL/);
