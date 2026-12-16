@@ -703,10 +703,15 @@ export function App() {
   // «Chiedi a NexusNXS» dal sito: la domanda arriva nel frammento #ask=… (mai inviato al server),
   // finisce nel composer senza partire da sola e il frammento viene tolto dalla barra degli indirizzi.
   useEffect(() => {
-    const asked = new URLSearchParams(window.location.hash.slice(1)).get('ask')?.trim().slice(0, 2_000);
-    if (!asked) return;
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    prefill(asked);
+    const take = () => {
+      const asked = new URLSearchParams(window.location.hash.slice(1)).get('ask')?.trim().slice(0, 2_000);
+      if (!asked) return;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      prefill(asked);
+    };
+    take();
+    window.addEventListener('hashchange', take);
+    return () => window.removeEventListener('hashchange', take);
   }, [prefill]);
 
   // Mentre si scrive una richiesta di immagine il server carica già il generatore: al momento

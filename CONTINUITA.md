@@ -1,6 +1,6 @@
 # Web: «Chiedi a NexusNXS» from the site (#ask=), diagnostics reachable (16 December 2026)
 
-- `web/src/App.tsx`: on load, `#ask=<text>` (fragment only, never sent to the server; at most 2000 characters) prefills the composer without sending, then the fragment is removed with `history.replaceState`. The site's quick search uses it as its last result.
+- `web/src/App.tsx`: on load, `#ask=<text>` (fragment only, never sent to the server; at most 2000 characters) prefills the composer without sending, then the fragment is removed with `history.replaceState`. It also reacts to `hashchange`; both cases were checked in the browser (fresh load and fragment change: prefilled, focused, not sent, fragment removed). The site's quick search uses it as its last result.
 - `package.json`: `voice:profile:stt` and `verify:memory-editor` now expose two working diagnostics that no script referenced. All their dependencies exist. Dead-code scan of `src`, `web/src` and `scripts`: 0 unused exports, no orphan modules.
 - Checked:
   - `npm run check` (hygiene: 990 files; overlap: 285 sources);
