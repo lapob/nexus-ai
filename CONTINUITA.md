@@ -1,3 +1,17 @@
+## Electron 43.9.2; status of the AI runtime (16 December 2026)
+
+- Owner authorization in chat: stop the presence and update Electron.
+  - The lock on `node_modules/electron` was held not only by the presence (`Desktop Bridge` task → `start-electron.js --presence`) but also by the headless server (Electron in session 0, PID 19384, found with Restart Manager).
+  - Coordinated sequence: maintenance.flag → `manage-headless-server-task -Action stop` → `npm install --save-exact electron@43.9.2` → `-Action start` (exit 1 expected: readyz 503 because of the Ollama gate; healthz 200) → flag removed → `Start-ScheduledTask 'NexusNXS Desktop Bridge'` (presence back on).
+- Checks with 43.9.2:
+  - npm test 1515 tests, 1513 pass, 0 fail; check, smoke, security:gate OK; npm audit 0;
+  - desktop motion (Chromium 150): core at rest p99 4.4 ms; sheets and send max 29 ms; 0 long tasks.
+- AI runtime: still blocked.
+  - The latest stable Ollama is 0.40.22; 0.40.23-rc2 and `main` still declare Go 1.26.11 and x/net 0.63.0.
+  - `config/ollama-reviewed-exceptions.json` allows an exception only if the vulnerable package is not compiled into the binary: net/http is, so no exception is possible under the current policy.
+  - The llama.cpp alternative (Sigstore provenance verified in October) is not admitted: quality 75/100 below the 80% gate, and native admission is incomplete.
+  - Decision left to the owner.
+
 ## Full check: performance, updates, Control 1.43.2 (16 December 2026)
 
 - Measured performance:

@@ -61,7 +61,7 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [debug](https://github.com/debug-js/debug) | 4.4.3 | MIT |
 | [decamelize](https://github.com/sindresorhus/decamelize) | 1.2.0 | MIT |
 | [dijkstrajs](https://github.com/tcort/dijkstrajs) | 1.0.3 | MIT |
-| [electron](https://github.com/electron/electron) | 43.8.3 | MIT |
+| [electron](https://github.com/electron/electron) | 43.9.2 | MIT |
 | [electron-updater](https://github.com/electron-userland/electron-builder) | 6.8.11 | MIT |
 | [emoji-regex](https://github.com/mathiasbynens/emoji-regex) | 8.0.0 | MIT |
 | [env-paths](https://github.com/sindresorhus/env-paths) | 3.0.0 | MIT |
@@ -1255,7 +1255,7 @@ THE SOFTWARE.
 '''
 ```
 
-### electron@43.8.3
+### electron@43.9.2
 
 ```text
 Copyright (c) Electron contributors
