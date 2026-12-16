@@ -51,6 +51,8 @@ function blockingFindings(payload) {
 
 const REVIEWED_EXCEPTIONS_PATH = path.join(__dirname, '..', '..', 'config', 'ollama-reviewed-exceptions.json');
 const MAX_EXCEPTION_DAYS = 30;
+/** Rischio accettato per iscritto dal proprietario, valido solo con il runtime in ascolto su loopback. */
+const OWNER_LOOPBACK_BASIS = 'owner-accepted-loopback';
 
 /**
  * Carica le eccezioni revisionate dal sorgente. Un file assente lascia il gate
@@ -67,16 +69,27 @@ function loadReviewedExceptions(filePath = REVIEWED_EXCEPTIONS_PATH) {
   return parsed.exceptions.map((entry) => {
     const reviewed = Date.parse(`${entry?.reviewedAt}T00:00:00Z`);
     const expires = Date.parse(`${entry?.expiresAt}T23:59:59Z`);
-    const valid = /^[A-Z]+-\d{4}-\d+$/.test(String(entry?.advisory || ''))
+    const owner = entry?.basis === OWNER_LOOPBACK_BASIS;
+    const approved = Date.parse(`${entry?.ownerApprovedAt}T00:00:00Z`);
+    const common = /^[A-Z]+-\d{4}-\d+$/.test(String(entry?.advisory || ''))
       && entry.severity === 'high'
       && /^[a-z0-9./-]+$/.test(String(entry.module || ''))
-      && /^v?\d+\.\d+\.\d+/.test(String(entry.moduleVersion || ''))
-      && Array.isArray(entry.vulnerablePackages) && entry.vulnerablePackages.length > 0
-      && entry.vulnerablePackages.every((name) => typeof name === 'string' && name.startsWith(`${entry.module}/`))
       && /^[a-f0-9]{64}$/.test(String(entry.runtimeSha256 || ''))
       && Number.isFinite(reviewed) && Number.isFinite(expires) && expires > reviewed
       && expires - reviewed <= (MAX_EXCEPTION_DAYS + 1) * 86_400_000
       && String(entry.evidence || '').trim().length >= 40;
+    // Eccezione ordinaria: il pacchetto vulnerabile deve risultare assente dal binario.
+    const reviewedUnreachable = !owner
+      && /^v?\d+\.\d+\.\d+/.test(String(entry.moduleVersion || ''))
+      && Array.isArray(entry.vulnerablePackages) && entry.vulnerablePackages.length > 0
+      && entry.vulnerablePackages.every((name) => typeof name === 'string' && name.startsWith(`${entry.module}/`));
+    // Rischio accettato dal proprietario: codice presente, ma solo runtime in ascolto su loopback,
+    // approvazione datata non anteriore alla revisione e stessa scadenza massima di 30 giorni.
+    const ownerAccepted = owner
+      && /^(v|go)?\d+\.\d+\.\d+/.test(String(entry.moduleVersion || ''))
+      && Number.isFinite(approved) && approved <= reviewed
+      && String(entry.ownerApproval || '').trim().length >= 20;
+    const valid = common && (reviewedUnreachable || ownerAccepted);
     if (!valid) throw runtimeSecurityError(`Eccezione runtime non valida: ${entry?.advisory || 'sconosciuta'}.`, 'OLLAMA_EXCEPTIONS_INVALID');
     return Object.freeze({ ...entry, reviewedMs: reviewed, expiresMs: expires });
   });
@@ -235,13 +248,17 @@ function* auditRuntimeSteps(executablePath, {
   const exceptions = blocking.length ? (reviewedExceptions === undefined ? loadReviewedExceptions() : reviewedExceptions) : [];
   const waived = [];
   if (blocking.length && exceptions.length) {
-    const candidates = blocking.map((finding) => ({ finding, entries: applicableExceptions(finding, exceptions, { sha256, now }) }));
-    const needles = [...new Set(candidates.flatMap(({ entries }) => entries.flatMap((entry) => entry.vulnerablePackages)))];
+    // Le eccezioni del proprietario valgono solo se il runtime ascolta su loopback.
+    const loopback = isLoopbackHost(host);
+    const candidates = blocking.map((finding) => ({ finding, entries: applicableExceptions(finding, exceptions, { sha256, now })
+      .filter((entry) => entry.basis !== OWNER_LOOPBACK_BASIS || loopback) }));
+    const needles = [...new Set(candidates.flatMap(({ entries }) => entries.flatMap((entry) => entry.vulnerablePackages || [])))];
     const linked = needles.length ? yield { kind: 'symbols', executable, needles, stage: 'reachability' } : {};
     blocking = blocking.filter((finding, index) => {
-      const entry = candidates[index].entries.find((item) => item.vulnerablePackages.every((name) => linked[name] === false));
+      const entry = candidates[index].entries.find((item) => item.basis === OWNER_LOOPBACK_BASIS
+        || item.vulnerablePackages.every((name) => linked[name] === false));
       if (!entry) return true;
-      waived.push(Object.freeze({ ...finding, expiresAt: entry.expiresAt, vulnerablePackages: entry.vulnerablePackages }));
+      waived.push(Object.freeze({ ...finding, expiresAt: entry.expiresAt, basis: entry.basis || 'reviewed-unreachable', vulnerablePackages: entry.vulnerablePackages || [] }));
       return false;
     });
   }
@@ -261,7 +278,9 @@ function* auditRuntimeSteps(executablePath, {
     })] : []),
     ...(waived.length ? [Object.freeze({
       code: 'OLLAMA_REVIEWED_EXCEPTION',
-      message: `${waived.length} finding High esonerati da eccezione revisionata: pacchetto vulnerabile assente dal binario.`,
+      message: waived.some((item) => item.basis === OWNER_LOOPBACK_BASIS)
+        ? `${waived.length} finding High esonerati: rischio accettato dal proprietario, runtime solo su loopback, a scadenza.`
+        : `${waived.length} finding High esonerati da eccezione revisionata: pacchetto vulnerabile assente dal binario.`,
       findings: Object.freeze(waived)
     })] : [])
   ]);

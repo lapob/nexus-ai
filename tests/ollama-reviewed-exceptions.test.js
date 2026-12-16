@@ -85,11 +85,46 @@ test('file eccezioni: schema stretto, scadenza ≤ 30 giorni, mai Critical', (t)
   assert.throws(() => loadReviewedExceptions(broken), { code: 'OLLAMA_EXCEPTIONS_INVALID' });
 });
 
+test('rischio accettato dal proprietario: vale solo su loopback, a scadenza, mai Critical né altro binario', (t) => {
+  const { executable, sha256 } = fixture(t, 'runtime golang.org/x/net/html.Parse net/http.(*Server)');
+  const owner = (overrides = {}) => exception({ runtimeSha256: sha256, basis: 'owner-accepted-loopback', vulnerablePackages: undefined, ...overrides });
+  // Codice vulnerabile presente: l'eccezione ordinaria non basterebbe, quella del proprietario sì, ma solo su loopback.
+  const result = auditOllamaRuntime(executable, { ...options(sha256), reviewedExceptions: [owner()], host: '127.0.0.1' });
+  assert.equal(result.blockingFindings, 0);
+  assert.equal(result.waivedFindings, 1);
+  assert.match(result.warnings[0].message, /proprietario/);
+  const blocked = (overrides) => assert.throws(() => auditOllamaRuntime(executable, { ...options(sha256), reviewedExceptions: [owner()], host: '127.0.0.1', ...overrides }), { code: 'OLLAMA_RUNTIME_VULNERABLE' });
+  blocked({ host: '0.0.0.0' });
+  blocked({ host: '' });
+  blocked({ now: Date.parse('2026-12-09T00:00:00Z') });
+  blocked({ reviewedExceptions: [owner({ runtimeSha256: 'f'.repeat(64) })] });
+  blocked({ runProcess: runner([{ ...FINDING, vulnerability: { id: 'GO-2026-6860', severity: 'Critical' } }]) });
+  blocked({ runProcess: runner([FINDING, { vulnerability: { id: 'GO-2026-9999', severity: 'High' }, artifact: { name: 'stdlib', version: 'go1.26.11' } }]) });
+});
+
+test('file eccezioni del proprietario: approvazione datata, 30 giorni, versione Go ammessa', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-exception-owner-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (exceptions) => { const file = path.join(root, `${crypto.randomUUID()}.json`); fs.writeFileSync(file, JSON.stringify({ schemaVersion: 1, exceptions })); return file; };
+  const valid = { advisory: 'GO-2026-7037', severity: 'high', module: 'stdlib', moduleVersion: 'go1.26.11', basis: 'owner-accepted-loopback',
+    runtimeSha256: 'a'.repeat(64), reviewedAt: '2026-12-16', expiresAt: '2027-01-15', ownerApprovedAt: '2026-12-16',
+    ownerApproval: 'Scelta del proprietario in chat per 30 giorni.', evidence: 'Nessuna release corretta; runtime solo su 127.0.0.1 con porta per sessione.' };
+  assert.equal(loadReviewedExceptions(write([valid])).length, 1);
+  for (const bad of [{ ownerApprovedAt: undefined }, { ownerApprovedAt: '2026-12-17' }, { ownerApproval: 'ok' }, { expiresAt: '2027-01-20' }, { severity: 'critical' }, { basis: 'altro' }]) {
+    assert.throws(() => loadReviewedExceptions(write([{ ...valid, ...bad }])), { code: 'OLLAMA_EXCEPTIONS_INVALID' });
+  }
+});
+
 test('il file di policy del repository è valido e non conserva eccezioni superate', () => {
   const entries = loadReviewedExceptions(REVIEWED_EXCEPTIONS_PATH);
-  // Ollama 0.40.22 usa x/net v0.63.0: l'eccezione per GO-2026-6860 è stata rimossa come chiede la policy.
-  assert.deepEqual(entries.map((entry) => entry.advisory), []);
-  for (const entry of entries) assert.ok(entry.expiresMs - entry.reviewedMs <= 31 * 86_400_000);
+  // 16/12/2026: rischio accettato dal proprietario per Ollama 0.40.22 (Go 1.26.11, x/net 0.63.0), solo loopback, fino al 15/01/2027.
+  assert.deepEqual(entries.map((entry) => `${entry.module} ${entry.advisory}`).sort(),
+    ['golang.org/x/net GO-2026-7051', 'golang.org/x/net GO-2026-7052', 'stdlib GO-2026-7037', 'stdlib GO-2026-7051', 'stdlib GO-2026-7052']);
+  for (const entry of entries) {
+    assert.equal(entry.basis, 'owner-accepted-loopback');
+    assert.equal(entry.runtimeSha256, '617acbf666264a4cce56b068280261f3e21eda9cc8983dee124c3a2791c6d00f');
+    assert.ok(entry.expiresMs - entry.reviewedMs <= 31 * 86_400_000);
+  }
   assert.equal(packageLinked('x golang.org/x/net/html.Parse', 'golang.org/x/net/html'), true);
   assert.equal(packageLinked('x golang.org/x/net/http2.Framer', 'golang.org/x/net/html'), false);
 });

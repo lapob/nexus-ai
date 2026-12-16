@@ -1,3 +1,20 @@
+## AI back online: 30-day exception accepted by the owner (16 December 2026)
+
+- Owner decision in chat: a 30-day exception to use the AI until a corrected official Ollama is released.
+- Gate (`src/ai/ollama-runtime-security.js`): new exception type `owner-accepted-loopback`.
+  - The ordinary rule is unchanged: the vulnerable package must be absent from the binary.
+  - The new type always requires: a High advisory (never Critical), the exact SHA-256 of the binary, a written approval dated no later than the review, at most 30 days, and a runtime listening on loopback.
+  - With a host of 0.0.0.0 or an empty host it stays blocked.
+- `config/ollama-reviewed-exceptions.json` holds 5 entries:
+  - GO-2026-7051 and GO-2026-7052 on x/net v0.63.0;
+  - GO-2026-7051, GO-2026-7052 and GO-2026-7037 on stdlib go1.26.11;
+  - binary `617acbf6…d00f` (Ollama 0.40.22, signed Ollama Inc.); expiry 15/01/2027.
+- Real audit: 127.0.0.1 admitted (0 blocking, 5 waived); 0.0.0.0 blocked.
+- Coordinated restart: server ready in 35 s, readyz 200 locally and on ai.nexusnxs.com. Real fast-mode guest response in 0.3 s and correct.
+- Site promoted: version c6c6d1f2, 13 routes verified.
+- Suite: 1517 tests, 1515 pass, 0 fail; check and security gate/asvs/regression OK.
+- Exit plan: the exception expires on 15/01/2027. As soon as an official Ollama compiled with Go ≥ 1.26.12 and x/net ≥ 0.64.0 is released, it gets installed. The hash changes, so the exception stops applying on its own. Then empty the file and update the repository policy test. Control warns 7 days before expiry (`reviewedExceptionStatus`).
+
 ## Electron 43.9.2; status of the AI runtime (16 December 2026)
 
 - Owner authorization in chat: stop the presence and update Electron.
