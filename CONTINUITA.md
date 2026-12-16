@@ -10,6 +10,12 @@
   - `npm test` 58/58; CSS 96.1/100 KiB, client JS 305.2/525;
   - `qa:visual` 22/24 + 2 `/novita` baselines approved after review;
   - browser: anchor from URL, palette "immagini" → 2 updates + "Chiedi".
+- React 19.2.9 → 19.3.1 (+ @types 19.3), commit 09213f1:
+  - client JS 305.2 → 333.8 KiB (React itself, no duplicates; within the 525 budget);
+  - tests 58/58, `qa:visual` 24/24.
+- TypeScript 7 tried and rolled back: `tsc` stayed at 5.9.3 and typescript-eslint 8.76 declares TS `<6.1.0`.
+- ESLint 10 blocked: eslint-plugin-react 7.37.5 and jsx-a11y 6.10.2 declare at most ESLint 9. Check again at the next cycle.
+- Released: prepare 0 (e2e 118 passed and 2 skipped on 3 engines, candidate 65bd8f3a), promote 0, production `fd4787aa-93b1-4279-8007-bb5c78988fbb` (15 routes). Live: feed 200 with 9 entries, all 9 anchors present in `/novita`.
 
 # "Ask NexusNXS" from quick search, Atom feed of updates, cleanup — 16 December 2026
 
