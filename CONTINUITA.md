@@ -1,3 +1,15 @@
+# Site CSS cleanup: 98.4 → about 95.5 KiB, pixel-identical — 16 December 2026
+
+- Measured with postcss:
+  - 0 classes that are never referenced;
+  - but **91 declarations never applied**: the same selector and property were redefined later in the same @media/@layer context, so the last one always wins. Almost all in `globals.css` (compact blocks overridden by later rewrites).
+- Removed only when overridden for *every* selector of the rule. Kept `!important` and fallbacks within the same rule.
+- Also removed: 9 variables never read (`--coral`, `--font-cormorant`, `--paper`, `--violet`, `--surface-2`, `--brand`, `--brand-2`, `--error`, `--nxs-mist`) and the unused `@keyframes nxs-cue-flow`.
+- Second pass: 0 overridden declarations, 0 orphans.
+- Checked:
+  - `npm test` 58/58 (CSS 95.6/100 KiB after the declarations; the variables come on top of that);
+  - `qa:visual` 24/24 with no differences.
+
 # Consistent icons, smooth Nexo in the AI shell — 16 December 2026
 
 - Icons:

@@ -306,8 +306,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .nxs-motion-ready .nxs-motion-candidate {
-    opacity: 1;
-    transform: none;
     transition: none;
   }
 }
@@ -355,12 +353,6 @@
 .trust-seal {
   position: relative;
   isolation: isolate;
-}
-
-.trust-seal::after {
-  content: "";
-  position: absolute;
-  z-index: 0;
 }
 
 .trust-seal > * {
