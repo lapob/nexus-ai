@@ -78,4 +78,10 @@ test("the updates feed is valid Atom with one entry per published update", async
   assert.ok(entries.length >= 5);
   assert.equal(new Set([...xml.matchAll(/<entry><id>([^<]+)<\/id>/g)].map((match) => match[1])).size, entries.length, "entry ids must be unique");
   assert.doesNotMatch(xml.replace(/<[^>]+>/g, ""), /[<>]/, "text content must be escaped");
+  // Ogni voce punta alla propria ancora, che deve esistere davvero nella pagina /novita.
+  const page = await (await get("/novita")).text();
+  for (const [, id, link] of xml.matchAll(/<entry><id>([^<]+)<\/id>.*?<link href="([^"]+)"\/>/g)) {
+    assert.equal(link, id);
+    assert.match(page, new RegExp(`id="${id.split("#")[1]}"`));
+  }
 });

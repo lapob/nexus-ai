@@ -1,3 +1,16 @@
+# Direct link for every update, quick search over updates, wrangler 4.175 — 16 December 2026
+
+- `/novita`: every entry has a stable `id` (`updateAnchor` in `site-updates.ts`, the same as the feed id), a title that links to the anchor, a "copy link" button (`CopyLinkButton`, falls back to `location.hash` without clipboard access) and a `:target` highlight.
+- Feed: each `<link>` points to the entry's anchor. Ids are unchanged, so feed readers do not show entries again.
+- Quick search: it also searches update titles and texts (up to 4 results → `/novita#…`) and closes when the target is on the same page. Footer with key hints, which replaces the dead `.nxs-palette p` rule.
+- New update entry: "Un link per ogni novità".
+- `ssr-boundary` test: every feed link must point to an anchor that really exists in `/novita`.
+- Dependencies: `npm audit` 0 vulnerabilities; wrangler 4.174.0 → 4.175.0 (exact pin; workerd 2026-12-10 verified). React 19.3, TypeScript 7 and ESLint 10 were deliberately not bumped (major or minor versions that need a separate migration and check).
+- Checked:
+  - `npm test` 58/58; CSS 96.1/100 KiB, client JS 305.2/525;
+  - `qa:visual` 22/24 + 2 `/novita` baselines approved after review;
+  - browser: anchor from URL, palette "immagini" → 2 updates + "Chiedi".
+
 # "Ask NexusNXS" from quick search, Atom feed of updates, cleanup — 16 December 2026
 
 - Quick search: the last result is always "Chiedi a NexusNXS: «…»". It opens `https://ai.nexusnxs.com/#ask=…` (fragment only, never sent to the server; ≤500 characters). The chat prefills the question without sending it (`.AI` 2d90b24). The "no results" branch was removed because it is now unreachable.

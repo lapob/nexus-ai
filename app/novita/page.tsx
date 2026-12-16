@@ -3,7 +3,8 @@ import { ArrowUpRight, Rss, Sparkles } from "lucide-react";
 import { UPDATES_FEED_PATH } from "../lib/updates-feed";
 import { SiteFooter } from "../components/SiteChrome";
 import { HardNavigationLink } from "../components/HardNavigationLink";
-import { SITE_UPDATES } from "../lib/site-updates";
+import { CopyLinkButton } from "../components/CopyLinkButton";
+import { SITE_UPDATES, updateAnchor } from "../lib/site-updates";
 
 export const metadata: Metadata = { title: "Novità — NexusNXS", description: "Le ultime funzioni di NexusNXS AI per web e PC, in ordine di uscita.", alternates: { canonical: "/novita" }, openGraph: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] }, twitter: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] } };
 
@@ -22,10 +23,13 @@ export default function Updates() {
     {months.map((month) => <section className="updates-month" key={month} aria-labelledby={`month-${month.replace(/\s/g, "-")}`}>
       <h2 id={`month-${month.replace(/\s/g, "-")}`}>{month}</h2>
       <ol className="updates-list">
-        {SITE_UPDATES.filter((item) => item.label.endsWith(month)).map((item) => <li key={item.title} className="reveal">
-          <time dateTime={item.date}>{item.label.replace(` ${month}`, "")}</time>
-          <div><span className="updates-tag" data-tag={item.tag}>{item.tag}</span><h3>{item.title}</h3><p>{item.text}</p></div>
-        </li>)}
+        {SITE_UPDATES.filter((item) => item.label.endsWith(month)).map((item) => {
+          const anchor = updateAnchor(item);
+          return <li key={anchor} id={anchor} className="reveal">
+            <time dateTime={item.date}>{item.label.replace(` ${month}`, "")}</time>
+            <div><span className="updates-tag" data-tag={item.tag}>{item.tag}</span><h3><a href={`#${anchor}`}>{item.title}</a><CopyLinkButton anchor={anchor} title={item.title} /></h3><p>{item.text}</p></div>
+          </li>;
+        })}
       </ol>
     </section>)}
     <SiteFooter />

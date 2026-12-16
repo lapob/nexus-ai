@@ -4,7 +4,12 @@
  */
 export type SiteUpdate = { date: string; label: string; title: string; text: string; tag: "Nuovo" | "Migliorato" | "Sicurezza" };
 
+const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/** Ancora stabile di una novità: stessa nella pagina /novita, nel feed e nella ricerca rapida. */
+export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
+
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-16", label: "16 dicembre 2026", tag: "Migliorato", title: "Un link per ogni novità", text: "Ogni voce di questa pagina ha il suo collegamento diretto da copiare e condividere. La ricerca rapida trova anche le novità: scrivi “feed” o “immagini” e ci arrivi subito." },
   { date: "2026-12-16", label: "16 dicembre 2026", tag: "Nuovo", title: "Vai ovunque con Ctrl K", text: "Sul sito premi Ctrl K (o “/”) e scrivi dove vuoi andare. Se cerchi altro, la domanda passa alla chat già pronta: la rileggi e la invii tu." },
   { date: "2026-12-16", label: "16 dicembre 2026", tag: "Nuovo", title: "Cerca nelle chat per significato", text: "La ricerca trova una conversazione anche quando non ricordi le parole esatte: “viaggio in Asia” trova la chat su Kyoto. Il modello gira sul server NexusNXS e i testi non vengono conservati." },
   { date: "2026-12-16", label: "16 dicembre 2026", tag: "Sicurezza", title: "Motore AI verificato a ogni avvio", text: "Firma ufficiale, versione e vulnerabilità note vengono controllate prima di ogni avvio. Il motore accetta connessioni solo dal server stesso." },

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, BrainCircuit, CornerDownLeft, FileText, House, MessageCircle, Monitor, Rss, Search, ShieldCheck, Sparkles } from "lucide-react";
+import { SITE_UPDATES, updateAnchor } from "../lib/site-updates";
 
 const DESTINATIONS = [
   { href: "https://ai.nexusnxs.com", label: "Apri NexusNXS AI", hint: "Chat nel browser", Icon: BrainCircuit, keys: "ai chat prova assistente" },
@@ -49,8 +50,10 @@ export function CommandPalette() {
     const needle = fold(typed);
     if (!needle) return [...DESTINATIONS];
     const pages: Destination[] = DESTINATIONS.filter((item) => fold(`${item.label} ${item.hint} ${item.keys}`).includes(needle));
+    const updates: Destination[] = SITE_UPDATES.filter((item) => fold(`${item.title} ${item.text}`).includes(needle)).slice(0, 4)
+      .map((item) => ({ href: `/novita#${updateAnchor(item)}`, label: item.title, hint: `Novità del ${item.label}`, Icon: Sparkles, keys: "" }));
     // Sempre in fondo: porta la domanda nella chat (frammento #ask=, mai inviato al server).
-    return [...pages, { href: `https://ai.nexusnxs.com/#ask=${encodeURIComponent(typed.slice(0, 500))}`, label: `Chiedi a NexusNXS: «${typed.slice(0, 60)}»`, hint: "Apre la chat con la domanda pronta", Icon: MessageCircle, keys: "" }];
+    return [...pages, ...updates, { href: `https://ai.nexusnxs.com/#ask=${encodeURIComponent(typed.slice(0, 500))}`, label: `Chiedi a NexusNXS: «${typed.slice(0, 60)}»`, hint: "Apre la chat con la domanda pronta", Icon: MessageCircle, keys: "" }];
   }, [query]);
 
   if (!open) return null;
@@ -59,7 +62,7 @@ export function CommandPalette() {
     if (event.key === "Escape") { event.preventDefault(); setOpen(false); }
     else if (event.key === "ArrowDown") { event.preventDefault(); setActive((index) => (index + 1) % count); }
     else if (event.key === "ArrowUp") { event.preventDefault(); setActive((index) => (index - 1 + count) % count); }
-    else if (event.key === "Enter" && results[active]) { event.preventDefault(); window.location.assign(results[active].href); }
+    else if (event.key === "Enter" && results[active]) { event.preventDefault(); setOpen(false); window.location.assign(results[active].href); }
     else if (event.key === "Tab") event.preventDefault();
   };
 
@@ -73,13 +76,14 @@ export function CommandPalette() {
       </label>
       <ul id="nxs-palette-list" role="listbox" aria-label="Pagine">
         {results.map(({ href, label, hint, Icon }, index) => <li key={href} role="presentation">
-          <a id={`nxs-palette-${index}`} role="option" aria-selected={index === active} href={href} tabIndex={-1} onMouseMove={() => setActive(index)}>
+          <a id={`nxs-palette-${index}`} role="option" aria-selected={index === active} href={href} tabIndex={-1} onClick={() => setOpen(false)} onMouseMove={() => setActive(index)}>
             <i aria-hidden="true"><Icon size={17} strokeWidth={1.6} /></i>
             <span><strong>{label}</strong>{hint}</span>
             {index === active && <CornerDownLeft size={15} aria-hidden="true" />}
           </a>
         </li>)}
       </ul>
+      <footer aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> scegli</span><span><kbd>↵</kbd> apri</span><span><kbd>Esc</kbd> chiudi</span></footer>
     </div>
   </div>;
 }
