@@ -30,7 +30,7 @@ export function WorkspaceSwitch({ value, onChange, disabled }: { value: Workspac
       {options.map((option) => (
         <button key={option.id} type="button" role="radio" data-id={option.id} aria-checked={value === option.id} tabIndex={value === option.id ? 0 : -1}
           aria-label={option.label} title={option.label} disabled={disabled} onClick={() => onChange(option.id)}>
-          <Icon name={option.icon} size={17} />
+          <Icon name={option.icon} size={18} />
         </button>
       ))}
     </div>

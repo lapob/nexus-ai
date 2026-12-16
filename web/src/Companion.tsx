@@ -116,9 +116,11 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   const eyes = useRef<SVGGElement>(null);
   const [position, setPosition] = useState<Point>(() => avoid(readPosition() ?? homePosition()));
   const [settling, setSettling] = useState(false);
-  const [spin, setSpin] = useState(0);
+  // Impulso sull'SVG: piroetta (tocco, Invio) o rimbalzo d'atterraggio (fine trascinamento). Ogni impulso ha un
+  // numero nuovo, così l'animazione riparte anche se è dello stesso tipo del precedente.
+  const [pulse, setPulse] = useState<{ kind: 'spin' | 'land'; n: number } | null>(null);
+  const kick = (kind: 'spin' | 'land') => setPulse((current) => ({ kind, n: (current?.n ?? 0) + 1 }));
   const [dragging, setDragging] = useState(false);
-  const [landed, setLanded] = useState(0);
   const [asleep, setAsleep] = useState(false);
   const [loved, setLoved] = useState(false);
   const [bubble, setBubble] = useState<string | null>(null);
@@ -178,8 +180,9 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   }, [mood, level]);
 
   // Battito di ciglia irregolare (2,4–6,5 s, a volte doppio): un ritmo fisso tradisce l'animazione.
-  const [blink, setBlink] = useState(false);
+  // Solo un attributo sul nodo: nessun nuovo disegno del componente a ogni battito.
   useEffect(() => {
+    const setBlink = (on: boolean) => root.current?.toggleAttribute('data-blink', on);
     let timer = 0;
     const schedule = () => {
       timer = window.setTimeout(() => {
@@ -193,7 +196,7 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
       }, 2_400 + Math.random() * 4_100);
     };
     schedule();
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); setBlink(false); };
   }, []);
 
   // In attesa del consenso lo sguardo va alla revisione anche senza muovere il puntatore.
@@ -279,13 +282,23 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
 
   // Sopra qualcosa che chiede una decisione ([data-nexo-avoid], es. la revisione di un'azione) Nexo si fa da parte:
   // quasi trasparente e attraversabile dai clic, senza saltare mentre la conversazione scorre.
+  // Un solo controllo leggero (a ogni scorrimento o ridimensionamento, e ogni 700 ms a scheda visibile; mai durante
+  // il trascinamento): resta nella finestra e fuori dalla casella anche quando questa si sposta (home → fondo), e si
+  // fa da parte se sotto di lui compare una decisione.
   const [yielding, setYielding] = useState(false);
   useEffect(() => {
     let frame = 0;
     const check = () => {
       frame = 0;
+      if (drag.current || document.hidden) return;
+      setPosition((current) => {
+        const next = avoid(current);
+        if (next.x === current.x && next.y === current.y) return current;
+        setSettling(true);
+        return next;
+      });
       const me = root.current?.getBoundingClientRect();
-      if (!me || drag.current) return;
+      if (!me) return;
       const hit = [...document.querySelectorAll<HTMLElement>('[data-nexo-avoid]')].some((node) => {
         const box = node.getBoundingClientRect();
         return box.right > me.left && box.left < me.right && box.bottom > me.top && box.top < me.bottom;
@@ -297,23 +310,6 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     window.addEventListener('resize', schedule);
     const timer = window.setInterval(schedule, 700);
     return () => { cancelAnimationFrame(frame); document.removeEventListener('scroll', schedule, { capture: true }); window.removeEventListener('resize', schedule); window.clearInterval(timer); };
-  }, []);
-
-  // Resta nella finestra e fuori dalla casella anche quando questa si sposta (home → fondo) o la finestra si stringe.
-  // Controllo leggero: due rettangoli ogni 700 ms, mai durante il trascinamento.
-  useEffect(() => {
-    const settle = () => {
-      if (drag.current) return;
-      setPosition((current) => {
-        const next = avoid(current);
-        if (next.x === current.x && next.y === current.y) return current;
-        setSettling(true);
-        return next;
-      });
-    };
-    window.addEventListener('resize', settle);
-    const timer = window.setInterval(settle, 700);
-    return () => { window.removeEventListener('resize', settle); window.clearInterval(timer); };
   }, []);
   useEffect(() => {
     if (!settling) return undefined;
@@ -356,7 +352,7 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     root.current?.style.setProperty('--tilt', '0deg');
     if (state.moved) {
       setDragging(false);
-      setLanded((value) => value + 1);
+      kick('land');
       if (state.turns >= 6 && calmMotion()) play('dizzy', 2_200, 'Che giro…');
       setPosition((current) => {
         const next = avoid(current);
@@ -369,7 +365,7 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
       const now = performance.now();
       taps.current = [...taps.current.filter((at) => now - at < 900), now];
       if (taps.current.length >= 3 && calmMotion()) { taps.current = []; play('giggle', 1_600, 'Ihih, solletico!'); }
-      else setSpin((value) => value + 1);
+      else kick('spin');
       setAsleep(false);
     }
   };
@@ -385,7 +381,7 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
         try { localStorage.setItem(POSITION_KEY, JSON.stringify(next)); } catch { /* solo sessione */ }
         return next;
       });
-    } else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSpin((value) => value + 1); setLanded(0); setAsleep(false); }
+    } else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); kick('spin'); setAsleep(false); }
     else if (event.key === 'Home') { event.preventDefault(); home(); }
     else if (event.key === 'Escape') (event.currentTarget as HTMLElement).blur();
   };
@@ -396,8 +392,8 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   const shownMood = asleep && mood === 'idle' ? 'sleep' : loved && mood === 'idle' ? 'love' : mood;
   return (
     <div ref={root} className="companion" data-mood={shownMood} data-dragging={dragging} data-settling={settling || undefined} data-yield={(yielding && !dragging) || undefined}
-      data-side={position.x + SIZE / 2 > window.innerWidth / 2 ? 'left' : 'right'} style={{ left: position.x, top: position.y }}
-      role="button" tabIndex={0} aria-roledescription="compagno animato" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Home" data-blink={blink || undefined} data-act={act ?? undefined}
+      data-side={position.x + SIZE / 2 > window.innerWidth / 2 ? 'left' : 'right'} data-bubble={position.y < 48 ? 'below' : undefined} style={{ left: position.x, top: position.y }}
+      role="button" tabIndex={0} aria-roledescription="compagno animato" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Home" data-act={act ?? undefined}
       aria-label={`${LABEL[mood]}${asleep && mood === 'idle' ? ', sta riposando' : ''}. Frecce per spostarlo, Invio per farlo girare, Home per riportarlo nell'angolo.`} onKeyDown={onKeyDown}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { drag.current = null; setDragging(false); root.current?.style.setProperty('--tilt', '0deg'); }}
@@ -405,7 +401,7 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
       <span className="companion-shadow" aria-hidden="true" />
       {bubble && <span key={bubble} className="companion-bubble" aria-hidden="true">{bubble}</span>}
       <div className="companion-tilt"><div className="companion-act">
-        <div className="companion-body" key={`${spin}-${landed}`} data-spin={spin > 0 && landed === 0 ? true : undefined} data-landed={landed > 0 || undefined}>
+        <div className="companion-body" key={pulse?.n ?? 0} data-pulse={pulse?.kind}>
           <svg viewBox="0 0 64 64" width={SIZE} height={SIZE} aria-hidden="true">
             <defs>
               <radialGradient id="nexo-glow" cx="38%" cy="32%" r="72%">

@@ -1,3 +1,40 @@
+# Nexo without overlapping motion, sharp bold icons (16 December 2026)
+
+- Nexo CSS: 4 scattered blocks (half inside `@layer motion`, half unlayered) merged into one layered block (`styles.css`, 20 lines fewer).
+  - Each layer animates only its own properties:
+    - `.companion`: position, arrival, yield;
+    - `.companion-tilt`: `--tilt` from drag + `--lean` from mood;
+    - `.companion-act`: idle acts;
+    - `.companion-body`: float and mood;
+    - `svg`: tap pulses.
+  - Fixed conflicts:
+    - the slow breathing while asleep was lost (the unlayered shorthand overrode it);
+    - in listening, waiting and wave, the mood tilt cancelled the drag tilt;
+    - the drag did not pause the "waiting" animation;
+    - the landing was cancelled by moods;
+    - the arrival with `fill: both` blocked the fade when yielding (now `backwards`);
+    - the `scale` transition of the blink was lost (now merged with rx/ry/translate/opacity);
+    - duplicate rules ("done" eyes, settling+yield) and the dead `@media (max-width: 839px)` rule.
+  - Dead keyframes `companion-blink` and `shell-drop` removed.
+- Nexo JS (`Companion.tsx`):
+  - spin and landing are one "pulse" (`data-pulse` on the SVG). Before, a tap after any drag never spun; verified in the browser: drag → `land`, tap → `spin`;
+  - the blink only sets a DOM attribute and no longer re-renders the component;
+  - the position and yield checks are one loop (700 ms, skipped while the tab is hidden; before there were two loops);
+  - the bubble moves below Nexo near the top edge (`data-bubble="below"`).
+- Icons (`Icon.tsx`, shared by web and desktop):
+  - stroke with a fixed on-screen width (`vector-effect: non-scaling-stroke`): 2 px from 16 px up (1.75 below), instead of 1.75 scaled (e.g. 1.24 px at 17 px, blurry);
+  - odd sizes go to the next even size;
+  - the Chat/Code switch is now at 18 px;
+  - `.bubble .icon` 15 → 16 px.
+  - Site: same rule on `svg.lucide`, odd sizes made even.
+  - Control: shortcuts at 2 (they ship with the next Control build).
+  - Not done: the in-app Control glyphs (filled `NexusSymbolPaths`, generated and signed offline) need regenerating with a heavier weight; that is a separate job.
+- Checked:
+  - `npm run check` 0;
+  - `build:web` 0 (web entry 358.10 kB < 360);
+  - `npm test` 1520 passed, 0 failed, 2 skipped;
+  - browser: icon `stroke-width: 2px` + `non-scaling-stroke`, Nexo greeting with `--lean`, eye transitions `scale, rx, ry, translate, opacity`, pulses `land`/`spin`.
+
 # Model scouting: Qwen4-35B-A3B (16 December 2026, nothing downloaded)
 
 - Official sources (HF Qwen/Qwen4-35B-A3B, ollama.com/library/qwen4):
@@ -11,6 +48,26 @@
 - Ollama 0.40.22 already in use is ≥ 0.40.21, which sources give as the minimum version for `qwen4_moe` (not confirmed in the official notes).
 - Recommended sampling: thinking T=1.0/top_p 0.95/top_k 20; non-thinking T=0.7/top_p 0.8/top_k 20/presence 1.5.
 - Status: candidate to replace qwen3:14b only after the owner authorizes the download (37 GB) and a measured A/B on `config/evals/nexusnxs-agent-v1.json` (quality, tok/s, RAM peak, time to first token).
+- Full scouting for this hardware. Measured: Ryzen 7 9800X3D, 2×16 GB DDR5-6000 (about 90 GB/s theoretical), 16.4 GB of RAM free with services running.
+  - **Gemma 4 26B-A4B QAT** (`gemma4:26b-a4b-it-qat`, 16 GB, official Google, 25.2B total / 3.8B active, 256K context, vision and tools):
+    - the only modern candidate that almost entirely fits in VRAM;
+    - official card: MMLU Pro 82.6, GPQA 82.3, LiveCodeBench v6 77.1;
+    - already supported on PC by Ollama (v0.40.20 improvements);
+    - **first A/B candidate**.
+  - **Qwen4-35B-A3B** (37 GB): the strongest (AA Progress Index 301–305, the highest in the 4–40B class).
+    - About 21–23 GB would sit in RAM, more than is free → risk of paging.
+    - Ollama 0.40.21 added it; the official notes do not state the platform.
+    - Becomes the main choice with 64 GB of RAM or an official build ≤ 24 GB.
+  - **Inkling 2 Mini** (Thinking Machines, 26B / 5.4B active, 19–20 GB, AA Intelligence 20, Progress 300): **not usable on PC**. Ollama v0.40.17: "supported on Apple silicon only… PC support will follow". Later notes up to 0.40.23-rc2 are MLX/Metal only. Check again at the next Ollama stable release.
+  - Excluded:
+    - Qwen3.8-27B dense: about 17 GB, and a dense model offloaded to RAM is slow;
+    - Mistral Small 24B: does not fit;
+    - gpt-oss-20b: fast but from 2025, behind Gemma 4.
+  - Proposed plan, after the owner authorizes the download:
+    1. pull `gemma4:26b-a4b-it-qat`;
+    2. measured A/B against qwen3:14b (eval agent, tok/s, TTFT, VRAM/RAM peak, Italian quality);
+    3. switch the default only if every metric holds;
+    4. qwen3:14b stays as a fallback.
 
 # Web: «Chiedi a NexusNXS» from the site (#ask=), diagnostics reachable (16 December 2026)
 
