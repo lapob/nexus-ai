@@ -15,6 +15,13 @@
 - Accessibility: the axe rule label-content-name-mismatch (WCAG 2.5.3) failed in 39/44 scenarios.
   - Fixed: the new-chat button uses its visible name plus `aria-keyshortcuts`; profile button labelled only in the rail; the mode chip is "NexusNXS Rapido: modalità di risposta"; the review blocks are "Incluso/Escluso: blocco N".
   - UI 44/44, visual OK; entry 357.34 kB (< 360 kB); npm test 1514 tests, 1512 pass, 0 fail.
+- Regression fixed: the 16 December export cleanup had removed `PUBLIC_AI_MANIFEST`, which `.SITE/scripts/sync-ai-shell.mjs` needs.
+  - Export restored, with a contract test in `public-web-app.test.js` (commit 476cd7a).
+  - Security gate, asvs and regression OK; npm audit 0.
+- Site:
+  - shell synced (49 assets), commit 9b900e9 pushed; `release:prepare` OK (site test 57/57);
+  - candidate `217e2b68`, verified on 13 routes;
+  - `release:promote` stopped by the health gate of ai.nexusnxs.com (503 because of the Ollama gate): not bypassed, to promote once the AI is ready (`npm run release:prepare` again, then `release:promote`).
 
 ## Control 1.43.0 — Today on the server, precise offline countdown; daily Ollama check (16 December 2026)
 
