@@ -37,8 +37,6 @@ final class ConsoleSession {
         void onConnectionLost();
         /** Bootstrap riuscito: aprire la superficie autenticata. */
         void onSignedIn();
-        /** Una risposta valida azzera il backoff di riconnessione. */
-        void onServerReachable();
     }
 
     interface ObjectCallback { void accept(JSONObject value); }
@@ -202,7 +200,7 @@ final class ConsoleSession {
                         if (status < 200 || status >= 300) throw new Exception("unavailable");
                         JSONObject result = new JSONObject(text);
                         rememberServer(candidate);
-                        host.runOnUi(() -> { host.onServerReachable(); done.accept(result); });
+                        host.runOnUi(() -> done.accept(result));
                         return;
                     } catch (Exception ignored) { }
                     finally { release(connection); }

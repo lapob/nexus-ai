@@ -66,7 +66,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private boolean dashboardVisible;
     private JSONObject lastSecuritySummary;
     private String visibleState = "";
-    private int reconnectAttempt;
     private int lastCriticalCount = -1;
     private boolean materializeOnResume;
     private boolean telemetryInFlight;
@@ -114,7 +113,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network network) {
-            reconnectAttempt = 0;
             main.postDelayed(() -> {
                 if (destroyed || !foreground) return;
                 if (session.rotationInFlight()) return;
@@ -357,6 +355,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override protected void onDestroy() {
         destroyed = true;
+        ServerDay.stopVoice();
         if (frameBudgetMonitor != null) frameBudgetMonitor.stop();
         stopLiveTelemetry();
         authenticator.cancelPending();
@@ -485,7 +484,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboardVisible = true;
         telemetryFailures = 0;
         lastTelemetryAt = System.currentTimeMillis();
-        reconnectAttempt = 0;
         setState("Online", false);
         if (firstVisibleDashboard) shell.materializeNext();
         reflectServerLoad(snapshot);
@@ -554,8 +552,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         main.removeCallbacks(reconnect);
         setState("Offline", true);
         if (enteringOffline && !gate.isRendered()) shell.materializeNext();
+        // Da qui i nuovi tentativi li scandisce soltanto il varco, con il conto alla rovescia che mostra.
         gate.show();
-        scheduleReconnect();
     }
 
     void showOfflineAfter(long delayMs) {
@@ -616,19 +614,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void stopLiveTelemetry() { if (live != null) live.stop(); }
 
-    private void scheduleReconnect() {
-        main.removeCallbacks(reconnect);
-        if (destroyed || !foreground) return;
-        long base = Math.min(30_000L, 1_000L << Math.min(reconnectAttempt, 5));
-        long jitter = Math.abs((long) android.os.Build.MODEL.hashCode()) % 450L;
-        reconnectAttempt++;
-        main.postDelayed(reconnect, base + jitter);
-    }
-
-    /** Riprova subito, azzerando il backoff (pulsante Riprova o server di nuovo online). */
+    /** Tentativo immediato: lo chiede il varco a ogni suo controllo, l'unico ritmo dei tentativi offline. */
     void reconnectNow() {
         main.removeCallbacks(reconnect);
-        reconnectAttempt = 0;
         reconnect.run();
     }
 
@@ -671,8 +659,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override public void onConnectionLost() { showOffline(); }
 
     @Override public void onSignedIn() { restoreAuthenticatedScreen(); }
-
-    @Override public void onServerReachable() { reconnectAttempt = 0; }
 
     @Override public boolean dashboardShowing() { return currentScreen == SCREEN_DASHBOARD && dashboardVisible; }
 

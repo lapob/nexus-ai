@@ -33,7 +33,10 @@ public final class ControlWidget extends AppWidgetProvider {
         if (snapshot == null) return;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
-        if (now - prefs.getLong("at", 0L) < MIN_INTERVAL_MS) return;
+        // Il ritorno online dopo un'interruzione si registra subito, senza attendere l'intervallo minimo.
+        boolean back = prefs.getLong("at", 0L) != 0L && !prefs.getBoolean("online", false);
+        if (back) ServerDay.record(context, ServerDay.KIND_ONLINE, now);
+        else if (now - prefs.getLong("at", 0L) < MIN_INTERVAL_MS) return;
         JSONObject cpu = snapshot.optJSONObject("cpu"), memory = snapshot.optJSONObject("memory"), activity = snapshot.optJSONObject("activity");
         prefs.edit()
             .putLong("at", now)
@@ -51,6 +54,7 @@ public final class ControlWidget extends AppWidgetProvider {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         if (!prefs.getBoolean("online", false)) return;
         prefs.edit().putBoolean("online", false).putLong("at", System.currentTimeMillis()).apply();
+        ServerDay.record(context, ServerDay.KIND_OFFLINE, System.currentTimeMillis());
         refreshAll(context);
     }
 

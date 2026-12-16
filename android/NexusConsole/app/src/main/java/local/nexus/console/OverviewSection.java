@@ -69,6 +69,11 @@ final class OverviewSection {
         overview.addView(presence, ui.wrapBlock());
         ui.motion().breathe(dot);
         overview.addView(quickActions(), ui.wrapBlock());
+        // La giornata del server: linea del tempo degli eventi di oggi e lettura ad alta voce.
+        LinearLayout daySlot = new LinearLayout(ui.context());
+        daySlot.setOrientation(LinearLayout.VERTICAL);
+        overview.addView(daySlot, new LinearLayout.LayoutParams(-1, -2));
+        ServerDay.attach(daySlot, ui);
 
         LinearLayout liveMetrics = new LinearLayout(ui.context());
         liveMetrics.setOrientation(LinearLayout.HORIZONTAL);

@@ -328,6 +328,8 @@ final class ConsoleNotifications {
                 if (event == null) continue;
                 if (sameInstance && event.optLong("cursor", 0L) <= known) continue;
                 String kind = event.optString("kind", "");
+                // Ogni evento nuovo entra nella giornata del server, anche quando non diventa una notifica.
+                ServerDay.record(context, kind, event.optLong("createdAt", 0L) - skew);
                 if (KIND_DEVICE.equals(kind) && !deviceShown) {
                     // Anche in primo piano: è un avviso di sicurezza, non un promemoria.
                     deviceShown = showDevicePaired(context);

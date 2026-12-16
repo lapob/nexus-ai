@@ -39,17 +39,29 @@ test('manifest minimizzano backup, debug e componenti esportati', () => {
       assert.match(intent, /android:targetClass="local\.nexus\.console\.NativeMainActivity"/);
     }
   }
-  // Unico servizio ammesso: il JobService delle notifiche, non esportato e
-  // invocabile soltanto da JobScheduler (BIND_JOB_SERVICE).
+  // Servizi ammessi: il JobService delle notifiche, non esportato e invocabile soltanto
+  // da JobScheduler (BIND_JOB_SERVICE), e il riquadro delle impostazioni rapide, che
+  // solo l'interfaccia di sistema può collegare (BIND_QUICK_SETTINGS_TILE).
   const services = consoleManifest().match(/<service\b[^>]*>/g) || [];
-  assert.equal(services.length, 1);
-  assert.match(services[0], /android:name="\.NotificationWatchJob"/);
-  assert.match(services[0], /android:exported="false"/);
-  assert.match(services[0], /android:permission="android\.permission\.BIND_JOB_SERVICE"/);
+  assert.equal(services.length, 2);
+  const job = services.find((entry) => /android:name="\.NotificationWatchJob"/.test(entry));
+  assert.ok(job);
+  assert.match(job, /android:exported="false"/);
+  assert.match(job, /android:permission="android\.permission\.BIND_JOB_SERVICE"/);
+  const tile = services.find((entry) => /android:name="\.ControlTile"/.test(entry));
+  assert.ok(tile);
+  assert.match(tile, /android:permission="android\.permission\.BIND_QUICK_SETTINGS_TILE"/);
   assert.doesNotMatch(consoleManifest(), /FOREGROUND_SERVICE|RECEIVE_BOOT_COMPLETED|WAKE_LOCK/);
   assert.doesNotMatch(consoleManifest(), /android\.permission\.CAMERA|QrScannerActivity|android\.intent\.category\.BROWSABLE/);
   assert.equal(fs.existsSync(path.join(root, 'android/NexusConsole/app/src/main/java/local/nexus/console/QrScannerActivity.java')), false);
-  assert.doesNotMatch(consoleManifest(), /<queries|com\.tailscale\.ipn/);
+  // Visibilità di pacchetti: soltanto i motori di sintesi vocale (lettura del riepilogo), nessuna app nominata.
+  const queries = consoleManifest().match(/<queries>[\s\S]*?<\/queries>/g) || [];
+  assert.ok(queries.length <= 1);
+  for (const block of queries) {
+    assert.deepEqual(block.match(/<action android:name="[^"]+"/g), ['<action android:name="android.intent.action.TTS_SERVICE"']);
+    assert.doesNotMatch(block, /<package\b|<provider\b|<data\b/);
+  }
+  assert.doesNotMatch(consoleManifest(), /com\.tailscale\.ipn/);
 });
 
 test('rete Android richiede TLS, endpoint validi e nessun trust manager permissivo', () => {

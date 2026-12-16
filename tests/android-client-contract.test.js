@@ -351,6 +351,38 @@ test('Control 1.42: riquadro Server nelle impostazioni rapide, sola lettura e se
   assert.match(tile, /setStateDescription\(/, 'TalkBack legge stato e ora del contatto');
 });
 
+test('Control 1.43: offline un solo orologio, il conto alla rovescia non si azzera da solo', () => {
+  const activity = controlFile('NativeMainActivity.java');
+  const gate = controlFile('OfflineGate.java');
+  // Nessun secondo ciclo di riconnessione con backoff parallelo al varco.
+  assert.doesNotMatch(activity, /scheduleReconnect|reconnectAttempt/);
+  assert.doesNotMatch(controlFile('ConsoleSession.java'), /onServerReachable/);
+  // Richiamato a varco già aperto, ridisegna soltanto: controlla solo all'ingresso o a conto scaduto.
+  assert.match(gate, /if \(entering \|\| \(!gateProbeInFlight && SystemClock\.elapsedRealtime\(\) >= nextProbeAt\)\) probeGate\(\);\s*else updatePulseLine\(\);/);
+  // Ogni controllo del varco ritenta anche l'app, nello stesso istante mostrato.
+  assert.match(gate, /gateProbeInFlight = true;\s*\/\/[^\n]*\n\s*host\.reconnectNow\(\);/);
+  assert.match(gate, /retry\.setOnClickListener\(v -> probeGate\(\)\);/);
+});
+
+test('Control 1.43: giornata del server da vedere e ascoltare, senza contenuti né microfono', () => {
+  const day = controlFile('ServerDay.java');
+  // Ogni evento nuovo entra nel diario, anche se non diventa notifica; interruzioni dal widget.
+  assert.match(controlFile('ConsoleNotifications.java'), /ServerDay\.record\(context, kind, event\.optLong\("createdAt", 0L\) - skew\);/);
+  assert.match(controlFile('ControlWidget.java'), /ServerDay\.record\(context, ServerDay\.KIND_OFFLINE/);
+  assert.match(controlFile('OverviewSection.java'), /ServerDay\.attach\(daySlot, ui\);/);
+  // Solo tipo e ora, solo oggi, diario limitato.
+  assert.match(day, /DateUtils\.isToday\(at\)/);
+  assert.match(day, /while \(entries\.size\(\) > MAX_EVENTS\) entries\.remove\(0\);/);
+  assert.doesNotMatch(day, /optString\("(text|title|content|message)"/);
+  // Lettura: sintesi vocale in uscita, rilasciata a fine lettura e alla chiusura dell'app.
+  assert.match(day, /new TextToSpeech\(/);
+  assert.match(day, /current\.shutdown\(\);/);
+  assert.match(controlFile('NativeMainActivity.java'), /ServerDay\.stopVoice\(\);/);
+  const manifest = read('android/NexusConsole/app/src/main/AndroidManifest.xml');
+  assert.match(manifest, /android\.intent\.action\.TTS_SERVICE/);
+  assert.doesNotMatch(manifest, /RECORD_AUDIO/);
+});
+
 test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', () => {
   // Android 12+: icona animata di sistema con passaggio morbido; ridotto = uscita immediata.
   const splashTheme = read('android/NexusConsole/app/src/main/res/values-v31/styles.xml');

@@ -1,0 +1,282 @@
+package local.nexus.console;
+
+import local.nexus.console.ui.NexusUi;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.text.format.DateFormat;
+import android.text.format.DateUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * La giornata del server: gli eventi che Control ha ricevuto oggi (solo tipo e ora, mai contenuti),
+ * da vedere come linea del tempo in Panoramica e da ascoltare con la sintesi vocale del telefono.
+ * Solo uscita audio: nessun microfono, come vuole il contratto di Control. I dati restano nelle
+ * preferenze private dell'app e valgono per la giornata in corso.
+ */
+final class ServerDay {
+    static final String KIND_OFFLINE = "server-offline";
+    static final String KIND_ONLINE = "server-online";
+    private static final String PREFS = "nexus_server_day";
+    private static final int MAX_EVENTS = 40;
+    private static final int VISIBLE = 6;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private static WeakReference<LinearLayout> slotRef = new WeakReference<>(null);
+    private static WeakReference<NexusUi> uiRef = new WeakReference<>(null);
+    private static boolean expanded;
+    private static TextToSpeech voice;
+
+    private ServerDay() { }
+
+    private static final class Entry {
+        final long at;
+        final String kind;
+        Entry(long at, String kind) { this.at = at; this.kind = kind; }
+    }
+
+    // #region Diario locale
+
+    /** Registra un evento noto; i tipi sconosciuti sono ignorati. Sicuro da qualsiasi thread. */
+    static synchronized void record(Context context, String kind, long at) {
+        if (label(kind).isEmpty()) return;
+        long now = System.currentTimeMillis();
+        long when = at > 0 && at <= now + 60_000L ? Math.min(at, now) : now;
+        List<Entry> entries = today(context);
+        entries.add(new Entry(when, kind));
+        entries.sort((left, right) -> Long.compare(left.at, right.at));
+        while (entries.size() > MAX_EVENTS) entries.remove(0);
+        StringBuilder value = new StringBuilder();
+        for (Entry entry : entries) value.append(entry.at).append('|').append(entry.kind).append('\n');
+        prefs(context).edit().putString("events", value.toString()).apply();
+        MAIN.post(ServerDay::rerender);
+    }
+
+    /** Eventi di oggi, dal più vecchio al più recente. */
+    private static List<Entry> today(Context context) {
+        List<Entry> entries = new ArrayList<>();
+        for (String line : prefs(context).getString("events", "").split("\n")) {
+            int bar = line.indexOf('|');
+            if (bar <= 0) continue;
+            try {
+                long at = Long.parseLong(line.substring(0, bar));
+                String kind = line.substring(bar + 1);
+                if (DateUtils.isToday(at) && !label(kind).isEmpty()) entries.add(new Entry(at, kind));
+            } catch (NumberFormatException ignored) { }
+        }
+        return entries;
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    // #endregion
+
+    // #region Testi
+
+    private static String label(String kind) {
+        switch (kind == null ? "" : kind) {
+            case ConsoleNotifications.KIND_RESPONSE: return "Risposta pronta";
+            case ConsoleNotifications.KIND_CONSENT: return "Consenso richiesto";
+            case ConsoleNotifications.KIND_DEVICE: return "Nuovo dispositivo collegato";
+            case ConsoleNotifications.KIND_RUNTIME_SECURITY: return "Avviso di sicurezza del runtime AI";
+            case ConsoleNotifications.KIND_HIGH_LOAD: return "Server sotto carico";
+            case ConsoleNotifications.KIND_CONTROL_UPDATE: return "Aggiornamento di Control pronto";
+            case KIND_OFFLINE: return "Server non raggiungibile";
+            case KIND_ONLINE: return "Server di nuovo online";
+            default: return "";
+        }
+    }
+
+    private static int color(String kind) {
+        switch (kind) {
+            case ConsoleNotifications.KIND_DEVICE:
+            case ConsoleNotifications.KIND_RUNTIME_SECURITY:
+            case ConsoleNotifications.KIND_CONSENT:
+            case ConsoleNotifications.KIND_HIGH_LOAD: return Color.rgb(246, 205, 160);
+            case KIND_OFFLINE: return NexusUi.DANGER_TEXT;
+            default: return NexusUi.ACCENT;
+        }
+    }
+
+    private static String link(String kind) {
+        switch (kind) {
+            case ConsoleNotifications.KIND_RESPONSE: return ConsoleNotifications.LINK_RESPONSE;
+            case ConsoleNotifications.KIND_CONSENT: return ConsoleNotifications.LINK_CONSENT;
+            case ConsoleNotifications.KIND_DEVICE: return ConsoleNotifications.LINK_DEVICES;
+            case ConsoleNotifications.KIND_RUNTIME_SECURITY: return ConsoleNotifications.LINK_SYSTEM;
+            case ConsoleNotifications.KIND_HIGH_LOAD: return ConsoleNotifications.LINK_LOAD;
+            case ConsoleNotifications.KIND_CONTROL_UPDATE: return ConsoleNotifications.LINK_UPDATE;
+            default: return "";
+        }
+    }
+
+    /** Frase riassuntiva: "Oggi 4 eventi: 2 risposte pronte, 1 picco di carico e 1 interruzione." */
+    private static String summary(List<Entry> entries) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Entry entry : entries) if (!KIND_ONLINE.equals(entry.kind)) counts.merge(entry.kind, 1, Integer::sum);
+        int total = 0;
+        List<String> parts = new ArrayList<>();
+        for (Map.Entry<String, Integer> count : counts.entrySet()) {
+            total += count.getValue();
+            parts.add(count.getValue() + " " + noun(count.getKey(), count.getValue() > 1));
+        }
+        if (total == 0) return entries.isEmpty() ? "Nessun evento oggi: tutto tranquillo." : "Oggi il server è tornato online, nessun altro evento.";
+        String list = parts.size() == 1 ? parts.get(0)
+            : String.join(", ", parts.subList(0, parts.size() - 1)) + " e " + parts.get(parts.size() - 1);
+        return "Oggi " + (total == 1 ? "1 evento: " : total + " eventi: ") + list + ".";
+    }
+
+    private static String noun(String kind, boolean plural) {
+        switch (kind) {
+            case ConsoleNotifications.KIND_RESPONSE: return plural ? "risposte pronte" : "risposta pronta";
+            case ConsoleNotifications.KIND_CONSENT: return plural ? "consensi richiesti" : "consenso richiesto";
+            case ConsoleNotifications.KIND_DEVICE: return plural ? "nuovi dispositivi" : "nuovo dispositivo";
+            case ConsoleNotifications.KIND_RUNTIME_SECURITY: return plural ? "avvisi di sicurezza" : "avviso di sicurezza";
+            case ConsoleNotifications.KIND_HIGH_LOAD: return plural ? "picchi di carico" : "picco di carico";
+            case ConsoleNotifications.KIND_CONTROL_UPDATE: return plural ? "aggiornamenti di Control" : "aggiornamento di Control";
+            default: return plural ? "interruzioni" : "interruzione";
+        }
+    }
+
+    // #endregion
+
+    // #region Scheda della Panoramica
+
+    /** Collega lo spazio della Panoramica: la scheda si ridisegna da sola quando arriva un evento. */
+    static void attach(LinearLayout slot, NexusUi ui) {
+        slotRef = new WeakReference<>(slot);
+        uiRef = new WeakReference<>(ui);
+        render(slot, ui);
+    }
+
+    private static void rerender() {
+        LinearLayout slot = slotRef.get();
+        NexusUi ui = uiRef.get();
+        if (slot != null && ui != null && slot.isAttachedToWindow()) render(slot, ui);
+    }
+
+    private static void render(LinearLayout slot, NexusUi ui) {
+        Context context = ui.context();
+        List<Entry> entries = today(context);
+        slot.removeAllViews();
+        LinearLayout card = ui.card();
+        card.setTag("server-day");
+        card.addView(ui.eyebrow("OGGI SUL SERVER"));
+        String sentence = summary(entries);
+        TextView title = ui.bold(ui.text(sentence, 15, NexusUi.TEXT));
+        title.setPadding(0, ui.dp(4), 0, entries.isEmpty() ? 0 : ui.dp(6));
+        card.addView(title);
+
+        int shown = expanded ? entries.size() : Math.min(VISIBLE, entries.size());
+        for (int index = entries.size() - 1; index >= entries.size() - shown; index--) card.addView(row(ui, entries.get(index)));
+        if (entries.size() > VISIBLE) {
+            TextView more = ui.text(expanded ? "Mostra meno" : "Mostra tutti (" + entries.size() + ")", 13, NexusUi.ACCENT);
+            more.setPadding(0, ui.dp(10), 0, ui.dp(2));
+            more.setFocusable(true);
+            more.setOnClickListener(view -> { expanded = !expanded; render(slot, ui); });
+            card.addView(more);
+        }
+        if (!entries.isEmpty()) {
+            Entry last = entries.get(entries.size() - 1);
+            String spoken = sentence + " L'ultimo: " + label(last.kind).toLowerCase(Locale.ITALIAN)
+                + " alle " + DateFormat.getTimeFormat(context).format(new Date(last.at)) + ".";
+            boolean speaking = voice != null;
+            Button listen = ui.action(speaking ? "Ferma la lettura" : "Ascolta il riepilogo", "volume", NexusUi.ACCENT, false, false);
+            listen.setContentDescription(speaking ? "Ferma la lettura del riepilogo" : "Ascolta il riepilogo della giornata");
+            listen.setOnClickListener(view -> toggleVoice(context, spoken));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = ui.dp(12);
+            card.addView(listen, params);
+        }
+        slot.addView(card, ui.wrapBlock());
+    }
+
+    private static View row(NexusUi ui, Entry entry) {
+        Context context = ui.context();
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(6), ui.dp(7), ui.dp(6), ui.dp(7));
+        String time = DateFormat.getTimeFormat(context).format(new Date(entry.at));
+        TextView clock = ui.text(time, 12, NexusUi.MUTED);
+        clock.setMinWidth(ui.dp(46));
+        TextView dot = ui.text("●", 9, color(entry.kind));
+        dot.setPadding(ui.dp(4), 0, ui.dp(10), 0);
+        TextView text = ui.text(label(entry.kind), 14, NexusUi.TEXT);
+        row.addView(clock);
+        row.addView(dot);
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        String target = link(entry.kind);
+        if (!target.isEmpty()) {
+            // Come toccare la notifica: apre la sezione che spiega l'evento.
+            row.setBackground(ui.pressable(ui.rounded(Color.TRANSPARENT, 14, Color.TRANSPARENT), Color.rgb(9, 30, 32), 14, false));
+            row.setFocusable(true);
+            row.setClickable(true);
+            row.setContentDescription(label(entry.kind) + " alle " + time + ". Tocca per aprire.");
+            row.setOnClickListener(view -> context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target))
+                .setClass(context, NativeMainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)));
+        } else {
+            row.setContentDescription(label(entry.kind) + " alle " + time);
+        }
+        return row;
+    }
+
+    // #endregion
+
+    // #region Lettura ad alta voce (solo uscita)
+
+    private static void toggleVoice(Context context, String text) {
+        if (voice != null) { stopVoice(); rerender(); return; }
+        Context app = context.getApplicationContext();
+        voice = new TextToSpeech(app, status -> {
+            if (voice == null) return;
+            if (status != TextToSpeech.SUCCESS) {
+                stopVoice();
+                rerender();
+                Toast.makeText(app, "Sintesi vocale non disponibile su questo telefono.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            voice.setLanguage(Locale.ITALIAN);
+            voice.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { MAIN.post(() -> { stopVoice(); rerender(); }); }
+                @Override public void onError(String id) { MAIN.post(() -> { stopVoice(); rerender(); }); }
+            });
+            voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "server-day");
+        });
+        rerender();
+    }
+
+    /** Ferma e rilascia la sintesi vocale: a fine lettura, su richiesta o alla chiusura dell'app. */
+    static void stopVoice() {
+        if (voice == null) return;
+        TextToSpeech current = voice;
+        voice = null;
+        current.stop();
+        current.shutdown();
+    }
+
+    // #endregion
+}

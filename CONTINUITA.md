@@ -1,3 +1,19 @@
+## Control 1.43.0 — Today on the server, precise offline countdown; daily Ollama check (16 December 2026)
+
+- Owner report: on the offline gate the countdown "does not respect the time and resets".
+  - Cause: two independent clocks. The gate probed every 6–9 s, while the app's reconnection loop retried with backoff (1, 2, 4… 30 s); every failed reconnection called `gate.show()` again, which restarted the probe and reset the countdown.
+  - Fix: the gate is the only clock. `show()` probes only on entry or when the countdown has expired, otherwise it just redraws. Each probe also retries the app connection (`reconnectNow`). Retry brings the next check forward. The backoff (`scheduleReconnect`, `reconnectAttempt`, `onServerReachable`) was removed.
+  - Emulator: sampled every ~3 s for 68 s; the countdown falls steadily and restarts only after a check, on an exact 9 s cycle; crash log empty.
+- New "Oggi sul server" card in the Overview (`ServerDay`):
+  - each new server event enters a local diary (type and time only, today only, at most 40), even when it does not become a notification; outages and returns online come from the widget;
+  - visual timeline (time, coloured dot, label); tapping a row opens the section, as the notification would; summary sentence; "Mostra tutti" beyond 6 events;
+  - "Ascolta il riepilogo" uses the phone's text-to-speech, output only (no microphone, no RECORD_AUDIO, `<queries>` TTS_SERVICE), released when reading ends and when the app closes;
+  - new `Volume` symbol from Material Symbols, same pinned revision.
+  - Not observable on the emulator (no server): to check on the phone.
+- Daily Claude scheduled task `nexusnxs-ollama-sicuro` (09:30): when an official stable Ollama built with Go ≥1.26.12 and x/net ≥0.64 appears, it updates `config/ollama-runtime.json`, provisions, runs the gate and tests, does a coordinated restart, commits, pushes and disables itself. It never adds exceptions and never uses prereleases.
+- versionCode 86; contract 17/17; npm test 1510 tests, 1508 pass, 0 fail.
+- Honest correction: 1.42.0 was published after running only the contract test, so the full suite was red. `android-security-contract` allowed a single service and no `<queries>`. Updated narrowly: a second service only for `ControlTile` with `BIND_QUICK_SETTINGS_TILE` (bindable only by the system), and `<queries>` limited to TTS_SERVICE alone.
+
 ## Control 1.42.0 — Server tile in quick settings; site updated (16 December 2026)
 
 - New `ControlTile` (TileService):

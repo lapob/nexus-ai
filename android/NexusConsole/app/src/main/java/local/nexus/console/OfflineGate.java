@@ -70,9 +70,16 @@ final class OfflineGate {
         return isRendered() && host.isForegroundActive();
     }
 
+    /**
+     * Il varco è l'unico orologio dei nuovi tentativi: entrando controlla subito, poi ogni chiamata
+     * successiva (riconnessione fallita, rete persa) ridisegna soltanto, senza azzerare il conto alla
+     * rovescia mostrato. Ogni controllo sente il Bridge e ritenta anche la connessione dell'app.
+     */
     void show() {
+        boolean entering = !isRendered();
         renderGate();
-        probeGate();
+        if (entering || (!gateProbeInFlight && SystemClock.elapsedRealtime() >= nextProbeAt)) probeGate();
+        else updatePulseLine();
     }
 
     private void renderGate() {
@@ -138,10 +145,8 @@ final class OfflineGate {
             content.addView(start, startParams);
         }
         Button retry = ui.action("Riprova", "restart", Color.rgb(142, 211, 211), false, false);
-        retry.setOnClickListener(v -> {
-            probeGate();
-            host.reconnectNow();
-        });
+        // Riprova anticipa il prossimo controllo; se uno è già in corso, non ne parte un secondo.
+        retry.setOnClickListener(v -> probeGate());
         // Altezza minima fissa, ma il pulsante cresce con il font fino al 200%.
         retry.setMinHeight(ui.dp(50));
         retry.setMinWidth(ui.dp(196));
@@ -169,6 +174,8 @@ final class OfflineGate {
         main.removeCallbacks(gateProbe);
         if (gateProbeInFlight || !gateOnScreen()) return;
         gateProbeInFlight = true;
+        // Stesso istante del conto alla rovescia: anche l'app ritenta, così non esiste un secondo orologio.
+        host.reconnectNow();
         session.rescueRequest("GET", "/rescue/status", null, (status, result) -> {
             gateProbeInFlight = false;
             if (!gateOnScreen()) return;

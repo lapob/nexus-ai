@@ -20,8 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Nuovo riquadro Server nelle impostazioni rapide: stato e ultimo contatto a colpo d'occhio.",
-        "Un tocco sul riquadro apre Control, anche dal telefono bloccato dopo lo sblocco.",
+        "Nuova scheda Oggi sul server: gli eventi della giornata da vedere e da ascoltare.",
+        "Riquadro Server nelle impostazioni rapide: stato e ultimo contatto a colpo d'occhio.",
+        "Offline il conto alla rovescia è preciso: un solo controllo, mai azzerato a caso.",
     };
 
     private WhatsNewCard() {}
