@@ -58,6 +58,6 @@ function responseLanguageDirective(question, preferred = 'auto') {
   return directives[explicitLanguage || languageNames[preferred] || detectResponseLanguage(question)] || 'RESPONSE LANGUAGE: detect the language of the latest user message and answer entirely in that same language. Preserve its regional vocabulary and writing system. Do not default to Italian or English merely because technical terms appear in them.';
 }
 
-module.exports = { detectResponseLanguage, responseLanguageDirective };
+module.exports = { responseLanguageDirective };
 
 // #endregion

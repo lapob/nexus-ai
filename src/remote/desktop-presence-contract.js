@@ -207,7 +207,6 @@ function presenceActionPreview(request) {
 module.exports = {
   PRESENCE_PROTOCOL_VERSION,
   PRESENCE_ACTIONS,
-  logicalDisplayId,
   normalizeDesktopPresenceStatus,
   normalizePresenceAction,
   assertPresenceActionAuthorized,

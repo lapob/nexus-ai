@@ -54,6 +54,6 @@ class LocalPluginRegistry {
   authorize(id, permission) { return this.plugins.get(id)?.permissions.includes(permission) === true; }
 }
 
-module.exports = { LocalPluginRegistry, validateManifest, ALLOWED_PERMISSIONS };
+module.exports = { LocalPluginRegistry, validateManifest };
 
 // #endregion

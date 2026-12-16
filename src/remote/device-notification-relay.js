@@ -113,4 +113,4 @@ function startRelayReader({ directory, hub, intervalMs = SCAN_INTERVAL_MS, logge
 
 // #endregion
 
-module.exports = { RELAY_SCHEMA, createRelayPublisher, drainRelay, startRelayReader, relayRecord };
+module.exports = { RELAY_SCHEMA, createRelayPublisher, drainRelay, startRelayReader };

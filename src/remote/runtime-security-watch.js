@@ -55,4 +55,4 @@ function startRuntimeSecurityWatch({
   return () => { stopped = true; if (timer) clearTimer(timer); };
 }
 
-module.exports = { startRuntimeSecurityWatch, checkRuntimeSecurity, DEFAULT_INTERVAL_MS, ALERT_STATES };
+module.exports = { startRuntimeSecurityWatch, checkRuntimeSecurity };

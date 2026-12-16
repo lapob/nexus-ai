@@ -54,4 +54,4 @@ else {
 }
 if (strict && !ready) process.exitCode = 1;
 
-module.exports = { configured, localFileStatus };
+module.exports = { configured };

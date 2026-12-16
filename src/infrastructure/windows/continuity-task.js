@@ -169,6 +169,6 @@ async function configureContinuityTask({ executable = process.execPath, enabled 
   return { available: true, enabled: Boolean(enabled) && String(result?.stdout || '').trim() !== 'disabled', taskName: TASK_NAME };
 }
 
-module.exports = { TASK_NAME, PRESENCE_TASK_NAME, configureContinuityTask, continuityTaskScript, continuityTaskStatus, continuityTaskStatusScript, createTrackedExecFileRunner, terminateOwnedCommandTree };
+module.exports = { configureContinuityTask, continuityTaskScript, continuityTaskStatus, createTrackedExecFileRunner, terminateOwnedCommandTree };
 
 // #endregion

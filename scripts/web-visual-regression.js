@@ -313,4 +313,4 @@ if (require.main === module) main().catch((error) => { console.error(error.messa
 
 // #endregion
 
-module.exports = { browserExecutable, Cdp, compare, evaluateWhenReady, freePort, removeTemporaryPath, validate, waitForTarget };
+module.exports = { compare, freePort, validate };

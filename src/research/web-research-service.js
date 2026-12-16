@@ -423,4 +423,4 @@ class WebResearchService {
 
 // #endregion
 
-module.exports = { DEFAULT_OPENAI_RESPONSES_URL, PROVIDERS, WebResearchService, cleanText, safeProviderEndpoint, safePublicUrl, safeSelfHostedEndpoint, wikipediaLanguage };
+module.exports = { WebResearchService, cleanText, safeProviderEndpoint, safePublicUrl, safeSelfHostedEndpoint };

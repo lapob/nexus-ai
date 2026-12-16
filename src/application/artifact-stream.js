@@ -42,4 +42,4 @@ function normalizeArtifacts(values, options) {
     }).filter(Boolean);
 }
 
-module.exports = { MAX_ARTIFACTS, normalizeArtifact, normalizeArtifacts };
+module.exports = { normalizeArtifacts };

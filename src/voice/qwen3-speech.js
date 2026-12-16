@@ -496,5 +496,12 @@ class FallbackSpeechService {
 
 // #endregion
 
-module.exports = { QWEN3_LANGUAGES, QWEN3_MODELS, QWEN3_RUNTIMES, Qwen3SpeechService, Qwen3GgufSpeechService, FallbackSpeechService,
-  createQwen3SpeechService, qwen3Option, waveFromPcm };
+module.exports = {
+  QWEN3_LANGUAGES,
+  Qwen3SpeechService,
+  Qwen3GgufSpeechService,
+  FallbackSpeechService,
+  createQwen3SpeechService,
+  qwen3Option,
+  waveFromPcm
+};

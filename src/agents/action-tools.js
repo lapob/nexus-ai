@@ -241,4 +241,4 @@ function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, c
 
 // #endregion
 
-module.exports = { ACTION_SCHEMAS, ACTION_TOOL_TIMEOUT_MS, approvalRequired, createApprovalBroker, createNativeActionApproval, hiddenActionsFor, observation, registerActionTools, toolName };
+module.exports = { ACTION_TOOL_TIMEOUT_MS, approvalRequired, createApprovalBroker, createNativeActionApproval, observation, registerActionTools, toolName };

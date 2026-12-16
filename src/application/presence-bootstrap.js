@@ -458,14 +458,12 @@ module.exports = {
   CLAUDE_WINDOWS_APP_ID,
   CLAUDE_DESKTOP_PROCESS_QUERY,
   AMBIENT_UI_LOCK,
-  PRESENCE_LOCK,
-  UI_LOCK,
   activateFromWakeWord,
   bootstrapPresence,
   isClaudeDesktopRunning,
   openClaudeDesktop,
   closeClaudeDesktop,
-  presenceCapabilities,
+  presenceCapabilities
 };
 
 // #endregion

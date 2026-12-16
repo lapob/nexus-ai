@@ -370,14 +370,8 @@ class WakeRelayServer {
 // #endregion
 
 module.exports = {
-  DEFAULT_WAKE_RELAY_PORT,
   PAIRING_TTL_MS,
   WakeRelayServer,
-  loopbackPeer,
   normalizeRelayConfig,
-  normalizeTailnetUser,
-  tailnetIdentityFingerprint,
-  trustedTailscaleServeRequest,
-  readRelayState,
-  writeRelayState
+  trustedTailscaleServeRequest
 };

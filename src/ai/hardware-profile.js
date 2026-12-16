@@ -263,11 +263,8 @@ module.exports = {
   GIB,
   classifyHardware,
   detectHardware,
-  nvidiaVideoControllers,
   parseNvidiaSmi,
-  runtimeTuning,
-  windowsRegistryVideoControllers,
-  windowsVideoControllers
+  runtimeTuning
 };
 
 // #endregion

@@ -295,6 +295,6 @@ function createUpdateManager({
   };
 }
 
-module.exports = { cleanUpdateUrl, createUpdateManager, publicUpdateInfo, VerifiedReleaseProvider };
+module.exports = { cleanUpdateUrl, createUpdateManager, publicUpdateInfo };
 
 // #endregion

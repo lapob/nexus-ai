@@ -104,6 +104,6 @@ async function extractAttachmentAsync(targetPath, { extractPdf = require('../rem
   return { ...base, content: `ALLEGATO FILE: ${name}\n\nFILE: ${name}\n${buffer.toString('utf8').replace(/\u0000/g, '').trim()}` };
 }
 
-module.exports = { extractAttachment, extractAttachmentAsync, isTextCandidate, MAX_FILE_BYTES, MAX_TOTAL_BYTES, OWNER_MAX_BYTES };
+module.exports = { extractAttachment, extractAttachmentAsync, isTextCandidate, MAX_FILE_BYTES };
 
 // #endregion

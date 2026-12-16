@@ -358,4 +358,4 @@ class PersonalMemoryStore {
 
 // #endregion
 
-module.exports = { PersonalMemoryStore, classifyMemory, exclusiveMemorySubject, explicitMemoryInstruction, memoryKey, memoryQueryText };
+module.exports = { PersonalMemoryStore, explicitMemoryInstruction, memoryQueryText };

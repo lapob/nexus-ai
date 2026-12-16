@@ -108,4 +108,4 @@ function verifyReceiptDigest(receipt) {
 
 // #endregion
 
-module.exports = { canonicalReceiptPayload, createActionReceipt, transactionFingerprint, verifyReceiptDigest };
+module.exports = { canonicalReceiptPayload, createActionReceipt, verifyReceiptDigest };

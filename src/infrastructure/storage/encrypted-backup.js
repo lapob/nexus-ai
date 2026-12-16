@@ -53,4 +53,4 @@ function decryptArchive(container, passphrase) {
   }
 }
 
-module.exports = { decryptArchive, encryptArchive, normalizePassphrase };
+module.exports = { decryptArchive, encryptArchive };

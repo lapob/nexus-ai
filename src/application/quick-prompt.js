@@ -56,4 +56,4 @@ function takeQuickPrompt(root, options) {
   return takeQuickPayload(root, options)?.text || null;
 }
 
-module.exports = { MAX_CHARS, MAX_IMAGE_BASE64, cleanPrompt, takeQuickPayload, takeQuickPrompt, writeQuickPrompt };
+module.exports = { takeQuickPayload, takeQuickPrompt, writeQuickPrompt };

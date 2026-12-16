@@ -210,10 +210,8 @@ class WakeOnLanController {
 
 module.exports = {
   PLAN_TTL_MS,
-  RATE_WINDOW_MS,
   WakeOnLanController,
   magicPacket,
-  normalizeBroadcastAddress,
   normalizeMac,
   normalizeWakeTarget,
   sendMagicPacket

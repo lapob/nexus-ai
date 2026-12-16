@@ -180,4 +180,4 @@ function createUpdateRollback({ statePath, restoreDir, installerCopyPath, versio
 
 // #endregion
 
-module.exports = { compareVersions, createUpdateRollback, RESTORE_FILE };
+module.exports = { compareVersions, createUpdateRollback };

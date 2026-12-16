@@ -283,4 +283,4 @@ function launchManagedStart({ managerPath, logPath, spawnImpl = spawn, env = pro
 
 // #endregion
 
-module.exports = { createServerRescueGateway, launchManagedStart, verifyDeviceSignature, DEFAULT_RESCUE_PORT, START_PURPOSE, START_COOLDOWN_MS };
+module.exports = { createServerRescueGateway, launchManagedStart, START_PURPOSE };

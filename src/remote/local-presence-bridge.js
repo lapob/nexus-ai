@@ -599,14 +599,8 @@ function createLocalPresenceBridgeClient({
 // #endregion
 
 module.exports = {
-  BRIDGE_PROTOCOL_VERSION,
   bridgePaths,
   createLocalPresenceBridgeClient,
   createLocalPresenceBridgeServer,
-  requestSignature,
-  responseSignature,
-  activationSignature,
-  sanitizeStatus,
-  normalizePresenceSync,
-  stableJson
+  normalizePresenceSync
 };

@@ -41,6 +41,6 @@ async function wakeServerCore({ platform = process.platform, exec = run, logger 
 // #endregion
 // #region 02 — Esportazioni
 
-module.exports = { SERVER_TASKS, wakeServerCore };
+module.exports = { wakeServerCore };
 
 // #endregion

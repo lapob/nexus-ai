@@ -3494,4 +3494,4 @@ class RemoteSessionGateway {
 
 // #endregion
 
-module.exports = { PUBLIC_AI_HTML, PUBLIC_AI_BUILT, PUBLIC_AI_MANIFEST, PUBLIC_AI_SERVICE_WORKER, RemoteSessionGateway, guestSafeError, systemSnapshot, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTailscalePeer, isTrustedConsoleBootstrap, normalizeSyncedPreferences, guestAttachments, deviceAttachments, authenticatedRouteLimit, slidingWindowAllowed, parseDeviceIdentityEnrollment, verifyDevicePublicKeySignature, privateVoiceWaveInfo, DEFAULT_PORT };
+module.exports = { PUBLIC_AI_HTML, PUBLIC_AI_BUILT, PUBLIC_AI_SERVICE_WORKER, RemoteSessionGateway, guestSafeError, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTailscalePeer, isTrustedConsoleBootstrap, guestAttachments, deviceAttachments, authenticatedRouteLimit, slidingWindowAllowed, parseDeviceIdentityEnrollment, verifyDevicePublicKeySignature };

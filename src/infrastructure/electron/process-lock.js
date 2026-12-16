@@ -242,8 +242,6 @@ module.exports = {
   ProcessLock,
   isProcessAlive,
   readLock,
-  readShutdownRequest,
-  reclaimFilePath,
   requestFilePath,
   requestProcessShutdown
 };

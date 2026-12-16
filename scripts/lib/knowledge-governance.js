@@ -286,10 +286,8 @@ module.exports = {
   effectiveLicense,
   effectiveProvenance,
   effectiveTrustTier,
-  normalizeContent,
   parseFrontmatter,
   readNote,
   sha256,
-  sourceUrls,
-  walkMarkdown
+  sourceUrls
 };

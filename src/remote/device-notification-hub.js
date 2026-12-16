@@ -205,4 +205,4 @@ class DeviceNotificationHub {
 
 // #endregion
 
-module.exports = { DeviceNotificationHub, NOTIFICATION_KINDS, DEFAULT_LONG_GENERATION_MS, DEFAULT_CONSENT_GRACE_MS, MAX_WAIT_MS };
+module.exports = { DeviceNotificationHub, NOTIFICATION_KINDS, MAX_WAIT_MS };

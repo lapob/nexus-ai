@@ -40,4 +40,4 @@ function previewUpdateSigning(env = process.env) {
   return { privateKey: privatePath, publicKey, keyId: PREVIEW_KEY_ID };
 }
 
-module.exports = { PREVIEW_KEY_ID, PREVIEW_PUBLIC_KEY, PREVIEW_UPDATE_URL, previewPrivateKeyPath, previewPublicKey, previewUpdateSigning };
+module.exports = { PREVIEW_KEY_ID, PREVIEW_PUBLIC_KEY, PREVIEW_UPDATE_URL, previewPublicKey, previewUpdateSigning };

@@ -89,4 +89,4 @@ function compareImages(expected, actual, options = {}) {
 
 // #endregion
 
-module.exports = { DEFAULTS, compareImages, yiqDelta };
+module.exports = { DEFAULTS, compareImages };

@@ -276,4 +276,4 @@ if (require.main === module) main().catch((error) => {
   process.exitCode = 1;
 });
 
-module.exports = { caseTools, checkTrajectory, evaluateAgentModel, loadAgentSuite, parseCli, scoreAgentCase, validateAgentSuite };
+module.exports = { caseTools, evaluateAgentModel, loadAgentSuite, parseCli, validateAgentSuite };

@@ -159,7 +159,6 @@ module.exports = {
   DeviceIdentityChallengeStore,
   assertVerifiedDeviceIdentity,
   canonicalChallengePayload,
-  deviceSubjectId,
   isVerifiedDeviceIdentity,
   publicDeviceIdentity
 };

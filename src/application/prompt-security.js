@@ -156,9 +156,7 @@ function planAuthorization(plan, originalInstruction) {
 
 module.exports = {
   analyzeUntrustedContent,
-  declaredUntrustedContent,
   deterministicSecurityReply,
-  extractSensitiveLiterals,
   formatUntrustedData,
   hasPromptInjectionSignals,
   planAuthorization,

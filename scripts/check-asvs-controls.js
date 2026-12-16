@@ -53,4 +53,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { inspectControls, OFFICIAL_CHAPTERS };
+module.exports = { inspectControls };

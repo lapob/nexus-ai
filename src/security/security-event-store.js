@@ -232,4 +232,4 @@ class SecurityEventStore {
 
 // #endregion
 
-module.exports = { SecurityEventStore, RETENTION_MS };
+module.exports = { SecurityEventStore };

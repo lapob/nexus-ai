@@ -233,7 +233,6 @@ module.exports = {
   createAvailabilityMonitor,
   endpointId,
   formatAvailabilityReport,
-  normalizeSample,
   persistAvailability,
   readAvailabilitySamples
 };

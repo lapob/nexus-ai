@@ -335,6 +335,6 @@ class NexusIndex {
   }
 }
 
-module.exports = { NexusIndex, tokenize, parseFrontmatter, retrievalPolicy, splitSections, retrievableSections };
+module.exports = { NexusIndex, tokenize, parseFrontmatter, splitSections, retrievableSections };
 
 // #endregion

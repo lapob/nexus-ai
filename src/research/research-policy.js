@@ -62,9 +62,7 @@ function webResearchPolicy({ question, mode = 'fast', hasAttachment = false, wor
 }
 
 module.exports = {
-  CLOCK_QUESTION_PATTERN,
   isClockQuestion,
-  EXPLICIT_WEB_PATTERN,
   PRIVATE_LITERAL_PATTERN,
   TIME_SENSITIVE_PATTERN,
   researchIntent,

@@ -256,13 +256,10 @@ function selectOllamaLibrary(requiredModels = [], options = {}) {
 }
 
 module.exports = {
-  candidateLibraries,
-  hasOllamaLayout,
   loaderSafeOllamaLibrary,
   libraryModels,
   resolveOllamaLibrary,
-  selectOllamaLibrary,
-  windowsDriveRoots
+  selectOllamaLibrary
 };
 
 // #endregion

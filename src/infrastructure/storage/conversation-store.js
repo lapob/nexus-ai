@@ -156,4 +156,4 @@ class ConversationStore {
 
 // #endregion
 
-module.exports = { ConversationStore, normalizeRecord };
+module.exports = { ConversationStore };

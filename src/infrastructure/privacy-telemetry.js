@@ -82,4 +82,4 @@ class PrivacyTelemetry {
 }
 // #endregion
 
-module.exports = { ATTRIBUTE_ALLOWLIST, PrivacyTelemetry, createPrivacySpan, safeAttributes };
+module.exports = { PrivacyTelemetry, createPrivacySpan, safeAttributes };

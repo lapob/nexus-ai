@@ -439,6 +439,6 @@ class WorkflowRuntime {
   }
 }
 
-module.exports = { WorkflowRuntime, validateSteps, publicWorkflow, MAX_STEPS };
+module.exports = { WorkflowRuntime, validateSteps };
 
 // #endregion

@@ -121,4 +121,4 @@ function deterministicUtilityReply(question = '', now = new Date()) {
 
 // #endregion
 
-module.exports = { deterministicConversionReply, deterministicDaysUntilReply, deterministicUtilityReply, normalizedUnit, FORMAT_PREFIX };
+module.exports = { deterministicUtilityReply };

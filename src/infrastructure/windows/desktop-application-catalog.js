@@ -528,26 +528,14 @@ async function closeDesktopApplication(id, { platform = process.platform, env = 
 // #endregion
 
 module.exports = {
-  DESKTOP_APPLICATIONS,
-  SERVER_CONSOLE_TITLE,
   closeDesktopApplication,
-  controlTopWindows,
   launchPlan,
-  pathExists,
-  serverConsoleProcess,
   closeSupremoPrivileged,
-  controlSupremoWindow,
   desktopApplicationStatus,
-  executableCandidates,
   foregroundDesktopApplication,
   openDesktopApplication,
   openSupremoPrivileged,
   parseVisibleProcessNames,
   parseTaskList,
-  parseTaskListPids,
-  serverConsolePidPath,
-  resolveExecutable,
-  supremoPrivilegeReady,
-  supremoProcessRunning,
-  visibleWindowProcessNames
+  resolveExecutable
 };

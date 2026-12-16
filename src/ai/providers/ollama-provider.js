@@ -440,6 +440,6 @@ OllamaProvider.prototype.streamChat = async function normalizedStreamChat(reques
   handlers.onComplete?.(normalized);
   return normalized;
 };
-module.exports = { OllamaProvider, inferModelCapabilities, normalizeCreateSpecification, normalizeQwenContent, quickMessages };
+module.exports = { OllamaProvider, inferModelCapabilities, normalizeQwenContent };
 
 // #endregion

@@ -3,6 +3,7 @@
  * @description Adapter infrastrutturale Electron isolato dalla logica applicativa.
  */
 const { app, BrowserWindow, Menu, session } = require('electron');
+const { SANDBOX_DESKTOP_URL } = require('../../shared/sandbox-host');
 
 // #region 01 — Sicurezza della sessione
 
@@ -13,7 +14,7 @@ function shouldBlockRendererRequest(value) {
     if (url.protocol === 'nexus:') return url.hostname !== 'app' || Boolean(url.username || url.password);
     if (url.protocol === 'blob:') return !raw.startsWith('blob:nexus://app/');
     // Unica pagina dell'anteprima HTML in sandbox (vedi shared/sandbox-host).
-    if (url.protocol === 'nexus-sandbox:') return raw !== 'nexus-sandbox://run/v1';
+    if (url.protocol === 'nexus-sandbox:') return raw !== SANDBOX_DESKTOP_URL;
     return url.protocol !== 'data:';
   } catch {
     return true;

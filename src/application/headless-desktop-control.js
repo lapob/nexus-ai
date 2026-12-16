@@ -170,4 +170,4 @@ function createHeadlessDesktopControl({
 
 // #endregion
 
-module.exports = { DIRECT_ACTIONS, createHeadlessDesktopControl, waitFor };
+module.exports = { createHeadlessDesktopControl, waitFor };

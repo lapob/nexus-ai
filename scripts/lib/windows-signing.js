@@ -51,4 +51,4 @@ function azureSignOptions(env = process.env) {
   };
 }
 
-module.exports = { WINDOWS_SIGNING_SECRETS, AZURE_CONFIG, AZURE_SECRETS, PFX_SECRETS, validAzureEndpoint, windowsSigning, azureSignOptions };
+module.exports = { WINDOWS_SIGNING_SECRETS, validAzureEndpoint, windowsSigning, azureSignOptions };

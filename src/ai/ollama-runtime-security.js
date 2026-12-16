@@ -170,12 +170,6 @@ function parseAuthenticode(result) {
   return { status: signature.Status, signer: signature.Signer };
 }
 
-function verifyAuthenticode(executablePath, { platform = process.platform, runProcess = spawnSync } = {}) {
-  if (platform !== 'win32') return { status: 'NotApplicable', signer: '' };
-  const operation = authenticodeOperation(executablePath);
-  return parseAuthenticode(runChecked(runProcess, operation.command, operation.args, operation.options, operation.errorCode, operation.description));
-}
-
 // #endregion
 
 // #region 02 — Audit fail-closed e API pubblica
@@ -320,9 +314,18 @@ function assertOllamaRuntimeSecure(executablePath, options) {
 }
 
 module.exports = {
-  DEVELOPMENT_MINIMUM_VERSION, assertOllamaRuntimeSecure, auditOllamaRuntime, auditOllamaRuntimeAsync,
-  blockingFindings, compareVersions, isLoopbackHost, parseOllamaVersion, verifyAuthenticode,
-  loadReviewedExceptions, packageLinked, REVIEWED_EXCEPTIONS_PATH, reviewedExceptionStatus, EXCEPTION_WARNING_DAYS
+  assertOllamaRuntimeSecure,
+  auditOllamaRuntime,
+  auditOllamaRuntimeAsync,
+  blockingFindings,
+  compareVersions,
+  isLoopbackHost,
+  parseOllamaVersion,
+  loadReviewedExceptions,
+  packageLinked,
+  REVIEWED_EXCEPTIONS_PATH,
+  reviewedExceptionStatus,
+  EXCEPTION_WARNING_DAYS
 };
 
 // #endregion

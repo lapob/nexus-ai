@@ -98,6 +98,6 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { artifactCheck, androidMatrixCheck, buildStableReadinessReport, main };
+module.exports = { artifactCheck, androidMatrixCheck, main };
 
 // #endregion

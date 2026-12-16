@@ -147,4 +147,4 @@ class VramGate {
 
 // #endregion
 
-module.exports = { QWEN3_VRAM_MB, RESERVE_MB, SPILL_LIMIT_MB, VramGate, evaluateVram, parseSnapshot, readWindowsSnapshot, requiredVramMb, windowsProbeScript };
+module.exports = { VramGate, evaluateVram, parseSnapshot, readWindowsSnapshot, requiredVramMb, windowsProbeScript };

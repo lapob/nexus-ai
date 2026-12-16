@@ -598,4 +598,4 @@ class ImageGenerationService {
 
 // #endregion
 
-module.exports = { ALLOWED_SIZES, IMAGE_MODES, IMAGE_PROTOCOLS, MAX_SOURCE_BYTES, ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, endpointIsLoopback, endpointUrl, stripPngMetadata };
+module.exports = { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, stripPngMetadata };

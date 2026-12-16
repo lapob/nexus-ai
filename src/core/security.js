@@ -57,4 +57,4 @@ function resolveVaultNotePath(vaultPath, relativePath) {
   return realTarget;
 }
 
-module.exports = { assertLocalUrl, assertOllamaUrl, isPrivateIpv4, resolveVaultNotePath };
+module.exports = { assertLocalUrl, assertOllamaUrl, resolveVaultNotePath };

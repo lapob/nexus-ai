@@ -230,4 +230,4 @@ class PersistentRequestLedger {
 
 // #endregion
 
-module.exports = { PersistentRequestLedger, DEFAULT_TTL_MS, DEFAULT_MAX_ENTRIES, DEFAULT_MAX_CONTENT_CHARS, MAX_STREAM_CHARS };
+module.exports = { PersistentRequestLedger, DEFAULT_TTL_MS };

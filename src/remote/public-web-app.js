@@ -123,4 +123,4 @@ function servePublicWebApp(request, response, url, { root = WEB_ROOT, readFile =
 
 // #endregion
 
-module.exports = { servePublicWebApp, resolveWebAppAsset, inlineWebApp, loadPublicWebApp, withNonce, webAppCsp, WEB_ROOT };
+module.exports = { servePublicWebApp, resolveWebAppAsset, inlineWebApp, loadPublicWebApp, withNonce, webAppCsp };

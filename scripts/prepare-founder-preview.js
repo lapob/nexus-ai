@@ -139,6 +139,6 @@ if (require.main === module) {
   }
 }
 
-module.exports = { prepareFounderPreview, selectedPublicArtifacts, testerGuide };
+module.exports = { prepareFounderPreview, selectedPublicArtifacts };
 
 // #endregion

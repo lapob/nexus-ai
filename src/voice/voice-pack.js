@@ -332,5 +332,17 @@ function createVoicePackController({ packsRoot, catalog = {}, getHardware = () =
 
 // #endregion
 
-module.exports = { QWEN3_PACK_ID, MIN_GPU_BYTES, packLayout, sha256File, sha256FileSync, buildManifest, readManifest, verifyPack,
-  verifyPackIntegrity, packDirectory, installedPack, eligibility, packStatus, installPack, removePack, createVoicePackController };
+module.exports = {
+  QWEN3_PACK_ID,
+  MIN_GPU_BYTES,
+  sha256File,
+  sha256FileSync,
+  buildManifest,
+  verifyPack,
+  verifyPackIntegrity,
+  installedPack,
+  eligibility,
+  installPack,
+  removePack,
+  createVoicePackController
+};

@@ -163,6 +163,6 @@ class ProactiveSensorHub {
   }
 }
 
-module.exports = { ProactiveSensorHub, eventsFromSecuritySnapshot, normalizedState };
+module.exports = { ProactiveSensorHub };
 
 // #endregion

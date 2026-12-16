@@ -56,9 +56,7 @@ function profileSafetyLimit(profile, baseLimit) {
 // #endregion
 
 module.exports = {
-  PROFILE_IDS,
   installationBinding,
-  parseBindings,
   profileSafetyLimit,
   resolveAccessProfile,
   validateAccessProfilePolicy

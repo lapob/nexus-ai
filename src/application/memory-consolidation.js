@@ -215,4 +215,4 @@ class MemoryConsolidator {
 
 // #endregion
 
-module.exports = { MemoryConsolidator, CONSOLIDATION_SCHEMA, acceptableFact, eligibleConversation, parseConsolidation, sanitizeSummary, transcriptOf };
+module.exports = { MemoryConsolidator, acceptableFact, eligibleConversation, parseConsolidation, sanitizeSummary };

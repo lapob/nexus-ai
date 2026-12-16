@@ -34,4 +34,4 @@ async function synthesizeWithRelay({ synthesize, relay, options }) {
 
 // #endregion
 
-module.exports = { STREAM_ID, MAX_CHUNK_BYTES, createChunkRelay, synthesizeWithRelay };
+module.exports = { MAX_CHUNK_BYTES, createChunkRelay, synthesizeWithRelay };

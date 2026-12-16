@@ -100,6 +100,6 @@ function registerSandboxProtocol() {
   });
 }
 
-module.exports = { CONTENT_SECURITY_POLICY, RENDERER_ENTRY_URL, registerRendererProtocol, registerSandboxProtocol, resolveRendererAsset };
+module.exports = { CONTENT_SECURITY_POLICY, RENDERER_ENTRY_URL, registerRendererProtocol, registerSandboxProtocol };
 
 // #endregion

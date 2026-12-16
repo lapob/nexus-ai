@@ -203,4 +203,4 @@ function createNativeToolConsent({ dialog, getWindow }) {
 
 // #endregion
 
-module.exports = { agentModelFor, createTurnTools, runAgentTurn, createNativeToolConsent, normalizePlan, toolPhaseLabel };
+module.exports = { agentModelFor, createTurnTools, runAgentTurn, createNativeToolConsent, normalizePlan };

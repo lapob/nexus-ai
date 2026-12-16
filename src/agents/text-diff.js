@@ -145,4 +145,4 @@ function mergeHunks(before, after, rejected, { context = 3 } = {}) {
 
 // #endregion
 
-module.exports = { lineDiff, mergeHunks, splitLines };
+module.exports = { lineDiff, mergeHunks };

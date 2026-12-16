@@ -104,4 +104,4 @@ function createModelStorageReporter({ activeLibrary, portableLibrary, imageState
 
 // #endregion
 
-module.exports = { compareLibraries, imageStorage, createModelStorageReporter, MIRROR_CHECK_TTL_MS };
+module.exports = { compareLibraries, imageStorage, createModelStorageReporter };

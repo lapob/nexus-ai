@@ -256,12 +256,9 @@ function createWakeWordListener({
 // #endregion
 
 module.exports = {
-  DEFAULT_CONFIDENCE,
-  DEFAULT_COOLDOWN_MS,
   createWakeWordListener,
   normalizeWakeWordConfiguration,
   normalizeWakeLocale,
-  powershellExecutable,
   wakeWordsForLocale,
   wakeWordPowerShellScript
 };

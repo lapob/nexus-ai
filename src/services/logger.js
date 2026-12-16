@@ -112,6 +112,6 @@ function createLogger({
   });
 }
 
-module.exports = { appendLocalLog, createLogger, rotateLog, sanitizeLogValue, serializeError };
+module.exports = { createLogger, sanitizeLogValue };
 
 // #endregion

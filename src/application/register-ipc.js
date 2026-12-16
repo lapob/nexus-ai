@@ -2573,6 +2573,6 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     warmupAI
   };
 }
-module.exports = { agentPlanSchema, alignRuntimeEndpoint, buildAgentPlannerPrompt, buildSystemPrompt, currentDateDirective, cancelTrackedRequest, directApplicationPlan, isTrustedRendererUrl, normalizeLocalFileUrl, publicSettings, publicSourceArtifacts, registerIpcHandlers, remoteActionCapabilities, responseLanguageDirective, startupCapability, throwIfRequestAborted, windowsStartupEnabled };
+module.exports = { agentPlanSchema, alignRuntimeEndpoint, buildSystemPrompt, currentDateDirective, cancelTrackedRequest, directApplicationPlan, isTrustedRendererUrl, normalizeLocalFileUrl, publicSettings, publicSourceArtifacts, registerIpcHandlers, remoteActionCapabilities, responseLanguageDirective, startupCapability, throwIfRequestAborted };
 
 // #endregion

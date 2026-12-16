@@ -126,4 +126,4 @@ function approve({ root, suite, only = [] }) {
 
 // #endregion
 
-module.exports = { approve, createSuite, escapeHtml, paths, renderReport };
+module.exports = { approve, createSuite, paths };

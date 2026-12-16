@@ -327,9 +327,6 @@ function arithmeticAnswerValid(question = '', answer = '') {
 module.exports = {
   arithmeticAnswerValid,
   deterministicArithmeticReply,
-  evaluateTokens,
-  formatNumber,
-  normalizeExpression,
   percentageAggregateSolution,
   percentageSequenceSolution,
   simpleArithmeticSolution,

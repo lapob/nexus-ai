@@ -130,4 +130,4 @@ class ProactiveEventBus {
 }
 // #endregion
 
-module.exports = { EVENT_POLICY, ProactiveEventBus, isQuietTime, normalizeMetadata, normalizeQuietHours };
+module.exports = { ProactiveEventBus };

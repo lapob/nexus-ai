@@ -239,8 +239,7 @@ module.exports = {
   containsSensitiveMemory,
   detectTrainingLanguage,
   exampleFingerprint,
-  promptFingerprint,
-  searchTokens
+  promptFingerprint
 };
 
 // #endregion

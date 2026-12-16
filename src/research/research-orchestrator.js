@@ -240,4 +240,4 @@ async function researchQuestion({ question, mode = 'fast', hasAttachment = false
 
 // #endregion
 
-module.exports = { canonicalCitationUrl, deduplicateSources, deriveResearchQueries, enforcePublicCitationUrls, ensurePublicCitation, publicCitations, publicQuerySeed, researchLanguage, researchTimeRange, researchQuestion };
+module.exports = { deduplicateSources, deriveResearchQueries, enforcePublicCitationUrls, ensurePublicCitation, publicQuerySeed, researchLanguage, researchTimeRange, researchQuestion };

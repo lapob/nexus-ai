@@ -271,11 +271,7 @@ async function verifyRemoteReleaseManifest(options) {
 // #endregion
 
 module.exports = {
-  PUBLIC_CHANNELS,
-  keyMaterial,
   publicKeyDerBase64,
-  publicKeyFromDerBase64,
-  sha256Bytes,
   signatureEnvelope,
   validateReleaseManifest,
   verifyArtifactRecords,

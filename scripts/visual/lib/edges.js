@@ -86,4 +86,4 @@ function analyzeCoreEdges(image, geometry, options = {}) {
 
 // #endregion
 
-module.exports = { EDGE_DEFAULTS, analyzeCoreEdges, bandStats, innerRect, intersect };
+module.exports = { analyzeCoreEdges };

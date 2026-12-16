@@ -126,4 +126,4 @@ function startLoadWatch({
 
 // #endregion
 
-module.exports = { startLoadWatch, evaluateLoad, topMemoryProcess, topGpuProcess, metricPercent, DEFAULTS };
+module.exports = { startLoadWatch, evaluateLoad, topMemoryProcess, topGpuProcess, DEFAULTS };

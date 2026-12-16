@@ -280,4 +280,4 @@ class AgentLoop {
 
 // #endregion
 
-module.exports = { AgentLoop, AGENT_GUIDANCE, fitMessages, withGuidance, stableStringify };
+module.exports = { AgentLoop, AGENT_GUIDANCE, fitMessages, stableStringify };

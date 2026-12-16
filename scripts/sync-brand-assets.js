@@ -75,4 +75,4 @@ function run({ checkOnly = false } = {}) {
 
 if (require.main === module) run({ checkOnly: process.argv.includes('--check') });
 
-module.exports = { insideWorkspace, pngDimensions, run, sha256 };
+module.exports = { pngDimensions, run, sha256 };

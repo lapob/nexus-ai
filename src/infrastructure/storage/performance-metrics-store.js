@@ -306,4 +306,4 @@ class PerformanceMetricsStore {
 
 // #endregion
 
-module.exports = { PerformanceMetricsStore, normalizeMetric, parseLegacyRows, percentile, evaluateSlo, INTERACTION_SLO };
+module.exports = { PerformanceMetricsStore, percentile, evaluateSlo };

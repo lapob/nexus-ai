@@ -48,4 +48,4 @@ function cleanImagePrompt(output, fallback) {
   return text.slice(0, 1_200);
 }
 
-module.exports = { IMAGE_EDIT_SYSTEM, IMAGE_PROMPT_SYSTEM, cleanImagePrompt, imagePromptMessages };
+module.exports = { cleanImagePrompt, imagePromptMessages };

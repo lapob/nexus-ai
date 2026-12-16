@@ -611,6 +611,6 @@ class NativeSpeechService extends EventEmitter {
   }
 }
 
-module.exports = { LANGUAGE_PATTERN, NativeSpeechService, detectedWhisperConfidence, detectedWhisperLanguage, findWhisperAudioModel, findWhisperModel, normalizeTranscript, parseCaptureDevices, parseSpeechResult, sapiLanguage, transcriptStabilityThreshold, whisperLanguage };
+module.exports = { LANGUAGE_PATTERN, NativeSpeechService, detectedWhisperConfidence, detectedWhisperLanguage, findWhisperModel, normalizeTranscript, parseCaptureDevices, parseSpeechResult, transcriptStabilityThreshold, whisperLanguage };
 
 // #endregion

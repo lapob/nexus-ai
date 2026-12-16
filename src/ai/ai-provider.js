@@ -110,6 +110,6 @@ function validateChatRequest(request) {
   return { ...request, requestId: String(request.requestId), messages, mode, ...(think !== undefined ? { think } : {}), ...(format ? { format } : {}), ...(tools ? { tools } : {}) };
 }
 
-module.exports = { PROVIDER_METHODS, assertAIProvider, validateChatRequest, validateToolCalls, TOOL_NAME_PATTERN };
+module.exports = { assertAIProvider, validateChatRequest };
 
 // #endregion

@@ -101,9 +101,6 @@ function localDataLayout(userDataPath) {
 }
 
 module.exports = {
-  isVault,
-  readPortableConfig,
-  readUserVaultConfig,
   saveUserVaultPath,
   resolveVaultPath,
   ensurePublicKnowledgeVault,

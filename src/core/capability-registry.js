@@ -86,6 +86,6 @@ function negotiateCapabilities(manifest, requested = []) {
   });
 }
 
-module.exports = { CAPABILITY_ORDER, createCapabilityManifest, negotiateCapabilities };
+module.exports = { createCapabilityManifest, negotiateCapabilities };
 
 // #endregion

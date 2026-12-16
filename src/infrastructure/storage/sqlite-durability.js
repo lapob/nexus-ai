@@ -111,7 +111,6 @@ function createConsistentSqliteBackup(sourcePath, destinationPath) {
 // #endregion
 
 module.exports = {
-  DEFAULT_BUSY_TIMEOUT_MS,
   checkpointDatabase,
   closeDatabase,
   configureDatabase,

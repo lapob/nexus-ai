@@ -267,8 +267,7 @@ module.exports = {
   profileModels,
   provisioningStatus,
   publicModelName,
-  recommendedProfile,
-  supportsUltra
+  recommendedProfile
 };
 
 // #endregion
