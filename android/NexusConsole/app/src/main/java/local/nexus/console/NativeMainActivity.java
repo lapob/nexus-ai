@@ -345,6 +345,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             shell.swapContent(() -> renderDashboard(lastDashboardSnapshot));
             apps.refreshDesktopControlStatus(true);
         }
+        // Il varco offline cambia impaginazione tra verticale e orizzontale: lo ridisegna senza nuovi controlli.
+        if (!destroyed && foreground && gate != null) gate.relayout();
     }
 
     @SuppressWarnings("deprecation")

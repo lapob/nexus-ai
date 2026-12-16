@@ -82,9 +82,19 @@ final class OfflineGate {
         else updatePulseLine();
     }
 
+    /** Dopo una rotazione: se il varco è a schermo lo ridisegna con l'impaginazione adatta, senza ripartire coi controlli. */
+    void relayout() {
+        if (!isRendered()) return;
+        renderGate();
+        // La riga del conto alla rovescia è nuova: riparte subito (durante il disegno il varco non era ancora a schermo).
+        updatePulseLine();
+    }
+
     private void renderGate() {
         if (!host.isForegroundActive()) return;
-        String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + rescueStartInFlight;
+        android.content.res.Configuration config = ui.context().getResources().getConfiguration();
+        String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + rescueStartInFlight
+            + ":" + (config.screenWidthDp > config.screenHeightDp);
         if (key.equals(renderedGateKey) && isRendered() && shell.content.getChildCount() > 0) return;
         shell.swapContent(this::buildGate);
         renderedGateKey = key;
@@ -92,13 +102,30 @@ final class OfflineGate {
     }
 
     private void buildGate() {
-        LinearLayout content = shell.content;
-        content.setGravity(Gravity.CENTER);
+        shell.content.setGravity(Gravity.CENTER);
         boolean server = gateKind == SERVER_OFFLINE || gateKind == SERVER_STARTING;
         NexusGateView gate = new NexusGateView(ui.context(), ui.motion(), gateKind);
         gate.setContentDescription(gateKind == PC_OFFLINE ? "PC non raggiungibile"
             : gateKind == SERVER_STARTING ? "Server in riaccensione" : server ? "Server spento" : "Verifica del collegamento");
-        content.addView(gate, new LinearLayout.LayoutParams(-1, ui.dp(212)));
+        // In orizzontale l'altezza non basta per anello, testi e pulsanti uno sotto l'altro (il pulsante finiva
+        // sotto il bordo): anello a sinistra, colonna con testi e pulsanti a destra, tutto centrato.
+        android.content.res.Configuration config = ui.context().getResources().getConfiguration();
+        boolean wide = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 560;
+        LinearLayout content;
+        if (wide) {
+            LinearLayout row = new LinearLayout(ui.context());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            shell.content.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            row.addView(gate, new LinearLayout.LayoutParams(0, ui.dp(Math.min(212, config.screenHeightDp - 96)), .9f));
+            content = new LinearLayout(ui.context());
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setGravity(Gravity.CENTER);
+            row.addView(content, new LinearLayout.LayoutParams(0, -2, 1.1f));
+        } else {
+            content = shell.content;
+            content.addView(gate, new LinearLayout.LayoutParams(-1, ui.dp(212)));
+        }
 
         TextView chip = ui.chip(gateKind == PC_OFFLINE ? "NEXUS · OFFLINE"
                 : gateKind == SERVER_STARTING ? "NEXUS · AVVIO" : server ? "NEXUS · SERVER SPENTO" : "NEXUS · VERIFICA",
