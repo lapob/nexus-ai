@@ -5,6 +5,8 @@
 - Checked:
   - `npm test` 58/58; CSS 96.2/100, AI entry 349.7/380, AI total 537.7/550;
   - `qa:visual` 23/24 + `updates-desktop` approved after review of the diff (icons only, and the feed link moved by 1 px).
+- .AI coordinated restart: ready in 51 s, readyz 200, flag removed.
+- Released (c751c40): prepare 0 (e2e 118 passed and 2 skipped on 3 engines, candidate 71d8cb62), promote 0, production `06223b56-764a-48f9-ad2b-4b925b80b080` (15 routes). ai.nexusnxs.com serves `index-bEdh7RO2.js`.
 
 # Direct link for every update, quick search over updates, wrangler 4.175 — 16 December 2026
 
