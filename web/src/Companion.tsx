@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { getAppearance, onAppearance } from './appearance';
-
+import { createCompanionMotion, type CompanionMotion } from './companion-springs';
 import { pickCompanionMood, type CompanionMood, type CompanionVoice } from './companion-mood';
 export type { CompanionMood } from './companion-mood';
 const LABEL: Record<CompanionMood, string> = {
@@ -120,10 +120,17 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   const eyes = useRef<SVGGElement>(null);
   const [position, setPosition] = useState<Point>(() => avoid(readPosition() ?? homePosition()));
   const [settling, setSettling] = useState(false);
-  // Impulso sull'SVG: piroetta (tocco, Invio) o rimbalzo d'atterraggio (fine trascinamento). Ogni impulso ha un
-  // numero nuovo, così l'animazione riparte anche se è dello stesso tipo del precedente.
-  const [pulse, setPulse] = useState<{ kind: 'spin' | 'land'; n: number } | null>(null);
-  const kick = (kind: 'spin' | 'land') => setPulse((current) => ({ kind, n: (current?.n ?? 0) + 1 }));
+  // Impulso: piroetta (tocco, Invio) o rimbalzo d'atterraggio (fine trascinamento), sul solo livello .companion-pulse.
+  // Riparte togliendo e rimettendo l'attributo: nessun rimontaggio, quindi anello, nebulosa e galleggiamento
+  // continuano senza ricominciare da capo.
+  const pulseNode = useRef<HTMLDivElement>(null);
+  const kick = (kind: 'spin' | 'land') => {
+    const node = pulseNode.current;
+    if (!node) return;
+    node.removeAttribute('data-pulse');
+    void node.offsetWidth;
+    node.setAttribute('data-pulse', kind);
+  };
   const [dragging, setDragging] = useState(false);
   const [asleep, setAsleep] = useState(false);
   const [loved, setLoved] = useState(false);
@@ -134,19 +141,33 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   asleepRef.current = asleep;
   const look = useRef<Point | null>(null);
   const gaze = useRef<(() => void) | null>(null);
+  // Fisica unica (companion-springs): sguardo, inseguimento nel trascinamento e inclinazione a pendolo. Scrive solo
+  // proprietà sul nodo, nessun nuovo disegno React per fotogramma.
+  const motion = useRef<CompanionMotion | null>(null);
+  motion.current ??= createCompanionMotion((state) => {
+    eyes.current?.style.setProperty('transform', `translate(${state.eyeX.value.toFixed(2)}px, ${state.eyeY.value.toFixed(2)}px)`);
+    const node = root.current;
+    if (!node) return;
+    node.style.setProperty('--tilt', `${state.tilt.value.toFixed(2)}deg`);
+    if (state.dragging) { node.style.left = `${state.x.value.toFixed(1)}px`; node.style.top = `${state.y.value.toFixed(1)}px`; }
+  }, () => !calmMotion());
+  useEffect(() => () => motion.current?.stop(), []);
 
-  // Sguardo: segue il puntatore; mentre scrivi nella casella guarda lì. Al massimo 2,6 px, una volta per fotogramma.
+  // Sguardo: segue il puntatore; mentre scrivi nella casella guarda lì. Al massimo 2,6 px; gli occhi ci arrivano
+  // con la molla EYE, quindi i salti di obiettivo (lettura, «look») diventano movimenti morbidi.
   useEffect(() => {
     let frame = 0; let px = 0; let py = 0;
     const update = () => {
       frame = 0;
       const box = root.current?.getBoundingClientRect();
-      if (!box || !eyes.current) return;
+      const state = motion.current;
+      if (!box || !state) return;
       const review = root.current?.dataset.mood === 'waiting' ? document.querySelector<HTMLElement>('.review-card[data-status="pending"]')?.getBoundingClientRect() : null;
       const target = look.current ?? (review ? { x: review.left + review.width / 2, y: review.top + Math.min(review.height / 2, 80) } : { x: px, y: py });
       const dx = target.x - (box.left + box.width / 2); const dy = target.y - (box.top + box.height / 2);
       const distance = Math.hypot(dx, dy) || 1; const reach = Math.min(2.6, distance / 50);
-      eyes.current.style.transform = `translate(${(dx / distance) * reach}px, ${(dy / distance) * reach}px)`;
+      state.eyeX.target = (dx / distance) * reach; state.eyeY.target = (dy / distance) * reach;
+      state.wake();
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     gaze.current = schedule;
@@ -337,7 +358,8 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   }, []);
   useEffect(() => {
     if (!settling) return undefined;
-    const timer = window.setTimeout(() => setSettling(false), 480);
+    // Più lungo della transizione (560 ms): toglierla prima la farebbe arrivare di colpo.
+    const timer = window.setTimeout(() => setSettling(false), 620);
     return () => window.clearTimeout(timer);
   }, [settling]);
 
@@ -351,6 +373,8 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     if (event.button !== 0) return;
     const box = event.currentTarget.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
+    const state = motion.current;
+    if (state) { state.x.value = state.x.target = box.left; state.y.value = state.y.target = box.top; state.x.velocity = state.y.velocity = 0; }
     drag.current = { dx: event.clientX - box.left, dy: event.clientY - box.top, startX: event.clientX, startY: event.clientY, lastX: event.clientX, moved: false, turns: 0, way: 0 };
     // Svegliato di colpo: sobbalza.
     if (asleepRef.current && mood === 'idle') { setAsleep(false); if (calmMotion()) play('startle', 900, '!'); }
@@ -359,31 +383,41 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     const state = drag.current;
     if (!state) return;
     if (!state.moved && Math.hypot(event.clientX - state.startX, event.clientY - state.startY) < 5) return;
-    if (!state.moved) { state.moved = true; setDragging(true); setLoved(false); setSettling(false); }
-    // Si inclina nella direzione del movimento, come trascinato dall'aria.
-    const tilt = Math.max(-22, Math.min(22, (event.clientX - state.lastX) * 1.6));
+    const physics = motion.current;
+    if (!state.moved) { state.moved = true; setDragging(true); setLoved(false); setSettling(false); if (physics) physics.dragging = true; }
     // Scosso avanti e indietro: conta le inversioni di direzione (per il capogiro all'atterraggio).
     const way = Math.sign(event.clientX - state.lastX);
     if (way && Math.abs(event.clientX - state.lastX) > 5) { if (state.way && way !== state.way) state.turns += 1; state.way = way; }
     state.lastX = event.clientX;
-    root.current?.style.setProperty('--tilt', `${tilt}deg`);
-    setPosition(clampPoint({ x: event.clientX - state.dx, y: event.clientY - state.dy }));
+    // Segue il dito con la molla FOLLOW; l'inclinazione nasce dalla sua velocità reale (niente tremolio evento per evento).
+    const point = clampPoint({ x: event.clientX - state.dx, y: event.clientY - state.dy });
+    if (physics) { physics.x.target = point.x; physics.y.target = point.y; physics.wake(); }
+  };
+  /** Fine trascinamento: la molla lascia andare (l'inclinazione oscilla fino a fermarsi) e la posizione diventa stato. */
+  const release = (): Point => {
+    const physics = motion.current;
+    const point = physics ? clampPoint({ x: physics.x.target, y: physics.y.target }) : position;
+    if (physics) { physics.dragging = false; physics.wake(); }
+    return point;
+  };
+  /** Posa Nexo in `next`: l'ultimo tratto (ritardo della molla o uscita dalla casella) scivola con l'assestamento. */
+  const settleAt = (next: Point) => {
+    const node = root.current;
+    // L'attributo prima della posizione: la transizione vale già per questo spostamento, senza aspettare React.
+    if (node) { node.setAttribute('data-settling', 'true'); node.style.left = `${next.x}px`; node.style.top = `${next.y}px`; }
+    setSettling(true);
+    setPosition(next);
+    try { localStorage.setItem(POSITION_KEY, JSON.stringify(next)); } catch { /* solo sessione */ }
   };
   const onPointerUp = () => {
     const state = drag.current;
     drag.current = null;
     if (!state) return;
-    root.current?.style.setProperty('--tilt', '0deg');
     if (state.moved) {
+      settleAt(avoid(release()));
       setDragging(false);
       kick('land');
       if (state.turns >= 6 && calmMotion()) play('dizzy', 2_200, 'Che giro…');
-      setPosition((current) => {
-        const next = avoid(current);
-        if (next.x !== current.x || next.y !== current.y) setSettling(true);
-        try { localStorage.setItem(POSITION_KEY, JSON.stringify(next)); } catch { /* solo sessione */ }
-        return next;
-      });
     } else {
       // Tre tocchi rapidi: solletico. Altrimenti una piroetta.
       const now = performance.now();
@@ -420,12 +454,13 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
       role="button" tabIndex={0} aria-roledescription="compagno animato" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Home" data-act={act ?? undefined}
       aria-label={`${LABEL[mood]}${asleep && mood === 'idle' ? ', sta riposando' : ''}. Frecce per spostarlo, Invio per farlo girare, Home per riportarlo nell'angolo.`} onKeyDown={onKeyDown}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-      onPointerCancel={() => { drag.current = null; setDragging(false); root.current?.style.setProperty('--tilt', '0deg'); }}
+      onPointerCancel={() => { const moved = drag.current?.moved; drag.current = null; if (moved) settleAt(avoid(release())); setDragging(false); }}
       onPointerEnter={onEnter} onPointerLeave={onLeave} onDoubleClick={home} onWheel={onWheel}>
       <span className="companion-shadow" aria-hidden="true" />
       {bubble && <span key={bubble} className="companion-bubble" aria-hidden="true">{bubble}</span>}
-      <div className="companion-tilt"><div className="companion-act">
-        <div className="companion-body" key={pulse?.n ?? 0} data-pulse={pulse?.kind}>
+      <div className="companion-tilt"><div className="companion-act"><div className="companion-float">
+        <div className="companion-body">
+          <div className="companion-pulse" ref={pulseNode} onAnimationEnd={(event) => { if (event.target === event.currentTarget) event.currentTarget.removeAttribute('data-pulse'); }}>
           <svg viewBox="0 0 64 64" width={SIZE} height={SIZE} aria-hidden="true">
             <defs>
               <radialGradient id="nexo-glow" cx="38%" cy="32%" r="72%">
@@ -463,13 +498,14 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
             <g className="companion-motes"><circle r=".9" /><circle r=".7" /><circle r="1.1" /></g>
             <g className="companion-sparks">{[0, 1, 2, 3, 4].map((index) => <circle key={index} cx="32" cy="32" r="1.4" style={{ '--a': `${index * 72}deg` } as CSSProperties} />)}</g>
           </svg>
+          </div>
           <span className="companion-dots" aria-hidden="true"><i /><i /><i /></span>
           <span className="companion-zz" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>
           <span className="companion-hearts" aria-hidden="true"><i /><i /><i /></span>
           {act === 'hum' && <span className="companion-notes" aria-hidden="true"><i>♪</i><i>♫</i><i>♪</i></span>}
           {act === 'star' && <span className="companion-star" aria-hidden="true" />}
         </div>
-      </div></div>
+      </div></div></div>
     </div>
   );
 }

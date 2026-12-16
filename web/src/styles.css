@@ -1223,6 +1223,8 @@
 }
 
 /* Valore del respiro del nucleo (ereditato solo dentro i pochi elementi [data-core-breath]). */
+/* Profondità del galleggiare di Nexo: animabile, così dormire rallenta il respiro senza far ripartire il moto. */
+@property --float-depth { syntax: '<length>'; inherits: true; initial-value: 6px; }
 @property --core-breath { syntax: '<number>'; inherits: true; initial-value: 0; }
 
 /* Lunghezze registrate: le sfumature dei bordi si animano lungo la timeline di scroll. */
@@ -1584,13 +1586,14 @@
      .companion        posizione (molla quando si sistema), arrivo, farsi da parte sopra una decisione
      .companion-tilt   inclinazione = trascinamento (--tilt, dal JS) + postura dell'umore (--lean)
      .companion-act    gesti spontanei e reazioni (stiracchiarsi, saltello, solletico…)
-     .companion-body   galleggiare o movimento dell'umore; ingrandimento al passaggio
-     svg               impulsi al tocco: piroetta o rimbalzo d'atterraggio (data-pulse)
+     .companion-float  galleggiare continuo: non riparte mai a un cambio d'umore (profondità --float-depth animata)
+     .companion-body   movimento dell'umore; ingrandimento al passaggio
+     .companion-pulse  impulsi al tocco: piroetta o rimbalzo d'atterraggio (data-pulse, riavviato senza rimontare)
    Sopra tutta l'app (portale su <body>), sotto fogli e dialoghi (z-index 50+). */
 @layer motion {
   .companion { position: fixed; z-index: 45; width: 64px; height: 64px; cursor: grab; touch-action: none; user-select: none;
     animation: companion-arrive 700ms cubic-bezier(.16, 1, .3, 1) backwards; transition: opacity 220ms var(--ease-standard), filter 220ms var(--ease-standard); }
-  .companion[data-settling='true'] { transition: left 460ms cubic-bezier(.34, 1.3, .64, 1), top 460ms cubic-bezier(.34, 1.3, .64, 1), opacity 220ms, filter 220ms; }
+  .companion[data-settling='true'] { transition: left 560ms cubic-bezier(.22, 1.18, .36, 1), top 560ms cubic-bezier(.22, 1.18, .36, 1), opacity 220ms, filter 220ms; }
   .companion[data-dragging='true'] { cursor: grabbing; }
   .companion[data-yield='true'] { opacity: .12; filter: saturate(.3); pointer-events: none; }
   .companion:focus { outline: none; }
@@ -1599,13 +1602,15 @@
   .companion:focus-visible .companion-orb { stroke: var(--ice); stroke-width: 1.6; }
   .companion-shadow { position: absolute; left: 14px; right: 14px; bottom: -10px; height: 8px; border-radius: 50%; background: color-mix(in oklch, var(--cyan) 30%, transparent); filter: blur(6px); animation: companion-shadow 4.2s ease-in-out infinite; }
 
-  .companion-tilt { width: 100%; height: 100%; rotate: calc(var(--tilt, 0deg) + var(--lean, 0deg)); transition: rotate 380ms cubic-bezier(.34, 1.56, .64, 1); }
-  .companion[data-dragging='true'] .companion-tilt { transition-duration: 120ms; }
+  /* --tilt arriva già fluido dalla molla (nessuna transizione); --lean, la postura dell'umore, scivola con la sua curva. */
+  .companion-tilt { width: 100%; height: 100%; transform: rotate(var(--tilt, 0deg)); rotate: var(--lean, 0deg); transition: rotate 620ms cubic-bezier(.3, 1.25, .5, 1); }
   .companion-act { width: 100%; height: 100%; transform-origin: 50% 80%; }
-  .companion-body { position: relative; width: 100%; height: 100%; animation: companion-float 4.2s ease-in-out infinite; transition: scale 260ms cubic-bezier(.34, 1.56, .64, 1); }
+  .companion-float { width: 100%; height: 100%; animation: companion-float 4.2s ease-in-out infinite; transition: --float-depth 1.4s var(--ease-standard); }
+  .companion-body { position: relative; width: 100%; height: 100%; transition: scale 320ms cubic-bezier(.3, 1.35, .5, 1); }
+  .companion-pulse { width: 100%; height: 100%; }
   .companion:hover .companion-body { scale: 1.08; }
-  .companion-body[data-pulse='spin'] svg { animation: companion-spin 720ms cubic-bezier(.34, 1.4, .64, 1); }
-  .companion-body[data-pulse='land'] svg { animation: companion-land 620ms cubic-bezier(.34, 1.56, .64, 1); }
+  .companion-pulse[data-pulse='spin'] { animation: companion-spin 760ms cubic-bezier(.3, 1.3, .5, 1); }
+  .companion-pulse[data-pulse='land'] { animation: companion-land 640ms cubic-bezier(.3, 1.45, .5, 1); }
 
   /* Sfera viva: anello, nebulosa, riflesso, luna, pulviscolo e stelline interne. */
   .companion-ring { transform-origin: 32px 32px; animation: companion-ring 9s linear infinite; }
@@ -1622,7 +1627,6 @@
   .companion-twinkle circle:nth-child(3) { animation-delay: 2.3s; animation-duration: 2.7s; }
 
   /* Volto. Il battito di ciglia è irregolare e deciso dal JS (data-blink). */
-  .companion-eyes { transition: transform 120ms linear; }
   .companion-eye ellipse { fill: var(--ink); transform-box: fill-box; transform-origin: center;
     transition: scale 70ms ease-out, rx 220ms var(--ease-emphasized), ry 220ms var(--ease-emphasized), translate 220ms var(--ease-emphasized), opacity 160ms; }
   .companion[data-blink] .companion-eye ellipse { scale: 1 .1; }
@@ -1678,7 +1682,7 @@
   .companion[data-mood='error'] .companion-orb { animation: companion-breathe 3.4s ease-in-out infinite; filter: saturate(.4) brightness(.85); }
   .companion[data-mood='error'] .companion-mouth { d: path('M28.5 39.5q3.5 -2.6 7 0'); }
   /* Sonno: occhi chiusi, respiro lento, «z» che salgono. */
-  .companion[data-mood='sleep'] .companion-body { animation: companion-float 7s ease-in-out infinite; }
+  .companion[data-mood='sleep'] { --float-depth: 2.5px; }
   .companion[data-mood='sleep'] .companion-orb { animation: companion-breathe 6s ease-in-out infinite; filter: brightness(.8); }
   .companion[data-mood='sleep'] :is(.companion-ring, .companion-moon) { animation-duration: 30s; }
   .companion[data-mood='sleep'] .companion-motes circle { animation-duration: 40s; }
@@ -1747,10 +1751,11 @@
   .companion[data-act='read'] .companion-eye ellipse { ry: 3px; }
   .companion[data-act='read'] .companion-mouth { d: path('M30.5 38.6q1.5 .6 3 0'); }
   /* Trascinato: più grande e fermo in ogni umore (dopo gli umori, così vale per tutti). */
-  .companion[data-dragging='true'] .companion-body { scale: 1.14; animation-play-state: paused; }
+  .companion[data-dragging='true'] .companion-body { scale: 1.14; }
+  .companion[data-dragging='true'] .companion-float { animation-play-state: paused; }
 
   @keyframes companion-arrive { from { opacity: 0; scale: .4; translate: 0 24px; filter: blur(6px); } }
-  @keyframes companion-float { 50% { translate: 0 -6px; } }
+  @keyframes companion-float { 50% { translate: 0 calc(-1 * var(--float-depth)); } }
   @keyframes companion-shadow { 50% { scale: .8; opacity: .6; } }
   @keyframes companion-ring { to { rotate: 360deg; } }
   @keyframes companion-breathe { 50% { scale: 1.04; } }

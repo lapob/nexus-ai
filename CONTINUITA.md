@@ -1,3 +1,44 @@
+# Smooth Nexo: physical springs, a float that never restarts (16 December 2026)
+
+Owner's request: avatar without jerks, smooth and natural.
+
+**Causes found**
+- The eyes jumped between targets with a 120 ms linear transition, which felt mechanical.
+- The drag tilt was computed event by event (noisy) on a 120 ms transition that restarted every time, which caused the shaking.
+- Every pointer move during a drag re-rendered the whole React component.
+- The tilt snapped back to 0 on release.
+- The body was remounted on every tap or landing (`key={pulse.n}`), so the float, the mood animation, the ring and the nebula restarted from the beginning.
+- The float lived on the same element as the mood animations: every mood change reset it, jumping by up to 6 px.
+
+**Fixes**
+- New `web/src/companion-springs.ts`, physics with springs:
+  - EYE: 190/.78;
+  - FOLLOW: 620/.92;
+  - SWAY: 150/.5;
+  - substeps of 1/120 s, a slow frame is capped at 64 ms;
+  - one rAF loop, active only while something is moving; values jump straight to the target with reduced motion.
+- `Companion.tsx`:
+  - the gaze sets spring targets;
+  - during a drag, `left`/`top` are written directly to the node (no per-frame React render);
+  - the tilt comes from the real velocity, capped at ±18°;
+  - on release, `settleAt` sets `data-settling` first so the last stretch glides;
+  - the pulse restarts by removing and setting the attribute again on `.companion-pulse`, with no remount.
+- CSS layers:
+  - `.companion-float` floats continuously, with depth `--float-depth` (an `@property`, transitioned over 1.4 s; sleep = 2.5 px, which replaces the old switch to a 7 s animation);
+  - the mood animation stays on `.companion-body`;
+  - `.companion-pulse` handles spin and landing;
+  - `.companion-tilt`: `transform` = spring, `rotate` = `--lean` with a transition;
+  - settling takes 560 ms, and its timer was raised to 620 ms so the transition is never cut short.
+- Also: window controls stroke 1.5 → 1.75 (same as the other small icons).
+
+**Checks**
+- `tests/companion-springs.test.js` (3 tests): gaze with no jump and at most 10% overshoot; pendulum with 1–4 visible swings and a stop at 0; slow frame stays stable; lean ±18°.
+- npm test: 1525 tests, 1523 pass, 0 fail; check 0; build:web 0 (entry 358.10 kB).
+- Browser, on a real drag:
+  - follow decelerating to a stop in about 300 ms, no snapping;
+  - the spin plays while the float continues, without restarting;
+  - the pulse attribute clears itself at the end.
+
 # Control 1.45.0 with bold icons, Nexo reads along, recommended Qwen4 quantization (16 December 2026)
 
 - **Control 1.45.0 (versionCode 90)**
