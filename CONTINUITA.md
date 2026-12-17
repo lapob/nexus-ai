@@ -1,3 +1,18 @@
+# PC hardening applied (17 December 2026)
+
+- With the owner's approval (UAC accepted at the PC):
+  - IIS (W3SVC, port 80) and WinRM (5985) stopped and disabled;
+  - the 6 broad "Nexus"/"Electron" firewall rules (Private+Public, any address) removed;
+  - the portable `adb` rules limited to Private + LocalSubnet with edge traversal blocked;
+  - "Nexus Remote Tailscale" (TCP 32145 from 100.64.0.0/10) recreated as the only entry point.
+- Bugs in `harden-windows-host.ps1`, never surfaced because Apply had never been run:
+  - `Remove/Set-NetFirewallRule -Name` treated the `[ai]` in rule names as a wildcard: no-op without errors. Rules are now taken from the PersistentStore with an exact comparison and passed through the pipeline.
+  - `Set-NetFirewallAddressFilter -AssociatedNetFirewallRule` does not exist: replaced with the pipeline.
+  - `DeferToUser` edge traversal cannot be combined with an address filter: set to `Block`.
+- Note: commands with `Z:\[AI]` paths in `& '…'` or `*> '…'` fail because of the brackets; for elevated runs use a wrapper outside `[AI]` with `-File` and `Out-File -LiteralPath`.
+- Verified: ports 80/5985 closed; readyz private, public and tailnet responding (paused by the owner); `/rescue` 401 without credentials; site 200.
+- The owner's `adb` rules in `Z:\[hacking]` (Private) are untouched.
+- Disk cleanup: 28.8 GB to the Recycle Bin, then bins emptied with confirmation. Windows had already discarded `vendor/qwen3-tts/models` (6.6 GB, re-downloadable) because of the bin quota. Z: has 287 GB free.
 # Audit cycle after Control 1.51.0: game mode with the AI off, owner pause excluded from availability (17 December 2026)
 
 - **Code and files**

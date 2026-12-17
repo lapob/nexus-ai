@@ -70,13 +70,22 @@ if (-not (Test-Administrator)) {
   throw 'Apri PowerShell 7 come amministratore e ripeti con -Action Apply.'
 }
 
+# I nomi generati da Windows contengono il percorso (es. «Z:\[ai]\…»): -Name li tratterebbe come caratteri jolly
+# e non troverebbe nulla, senza errori. Le regole si riprendono dall'archivio persistente con un confronto esatto.
+function Get-PersistentRule([string]$name) {
+  @(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction SilentlyContinue | Where-Object { $_.Name -ceq $name })
+}
+
 foreach ($entry in $obsolete) {
-  Remove-NetFirewallRule -Name $entry.Rule.Name -ErrorAction Stop
+  Get-PersistentRule $entry.Rule.Name | Remove-NetFirewallRule -ErrorAction Stop
 }
 
 foreach ($entry in $portableAdbRules) {
-  Set-NetFirewallRule -Name $entry.Rule.Name -Profile Private -Action Allow -Direction Inbound -Enabled True
-  Set-NetFirewallAddressFilter -AssociatedNetFirewallRule $entry.Rule -RemoteAddress LocalSubnet
+  foreach ($rule in Get-PersistentRule $entry.Rule.Name) {
+    # «Decide l'utente» (edge traversal) non si combina con un filtro indirizzi: dall'esterno si blocca e basta.
+    $rule | Set-NetFirewallRule -Profile Private -Action Allow -Direction Inbound -Enabled True -EdgeTraversalPolicy Block -ErrorAction Stop
+    $rule | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -RemoteAddress LocalSubnet -ErrorAction Stop
+  }
 }
 
 Get-NetFirewallRule -DisplayName 'Nexus Remote Tailscale' -ErrorAction SilentlyContinue |
