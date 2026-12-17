@@ -17,6 +17,16 @@
   - Emulator: 1.48.0 installs and starts with no crashes (4.3 s right after the emulator booted).
   - Live: GPU 41 °C, CPU null (HWiNFO closed), as expected.
 - **Cost:** the first sample now arrives ~5 s after the sampler starts (C# compile with System.Core), then one per second.
+- **Deploy blocked by external load (open)**
+  - Coordinated restart at 11:30: the server starts (gateway ok) but the AI stays in "warming".
+  - Cause: from 11:22 a process `rpf.exe` (path unreadable without admin rights, not started by Claude) keeps ~14.5 of 16 threads busy, CPU at 100%.
+  - The runtime gate checks time out:
+    - `OLLAMA_SIGNATURE_CHECK_FAILED` (the signature checked by hand is **Valid**, Ollama Inc.);
+    - then `OLLAMA_SECURITY_SCAN_FAILED` after 5 min.
+  - The gate is doing its job and was not weakened.
+  - The server retries on its own every minute; maintenance flag removed.
+  - When the CPU frees up, check private and public readyz.
+  - Possible improvement: separate "check timed out" from "check failed" and lengthen the timeouts only under load, without ever admitting an unchecked runtime.
 - **To make it work:** HWiNFO64 open in the background with "Shared Memory Support" on. The free version keeps shared memory for 12 h at a time; I did not change the owner's settings or autostart.
 
 # Control 1.47.0: GPU temperature, a real minute of charts, VRAM saver, reset notifications (17 December 2026)
