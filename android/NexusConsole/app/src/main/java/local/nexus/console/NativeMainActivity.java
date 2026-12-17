@@ -624,6 +624,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         double gpuLoad = activity == null ? 0 : activity.optDouble("gpuPercent", 0) / 100.0;
         shell.setServerLoad((float) Math.max(gpuLoad, cpuLoad * .7));
         ControlWidget.recordSnapshot(this, snapshot);
+        // Scheda cablata del PC: serve al varco per riaccenderlo dal Wi-Fi di casa quando è spento.
+        WakeOnLan.remember(this, snapshot);
     }
 
     private void startLiveTelemetry() { live.start(); }

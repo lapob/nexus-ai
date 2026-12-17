@@ -19,6 +19,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { DeviceIdentityChallengeStore, canonicalChallengePayload } = require('../security/device-identity');
+const { readSavedAiPause } = require('../ai/managed-ollama-runtime');
 
 // #region 01 — Costanti e utilità
 
@@ -107,6 +108,7 @@ function createServerRescueGateway({
   launchStart = null,
   statePath = path.join(String(sharedDataRoot || ''), 'data', 'remote-access.json'),
   stopFlagPath = path.join(String(sharedDataRoot || ''), 'server-stopped.flag'),
+  aiPausePath = path.join(String(sharedDataRoot || ''), 'runtime', 'ai-paused.json'),
   managerPath = path.join(String(projectRoot || ''), 'scripts', 'manage-headless-server-task.ps1'),
   logPath = path.join(String(sharedDataRoot || ''), 'logs', 'server-rescue.log')
 } = {}) {
@@ -122,7 +124,7 @@ function createServerRescueGateway({
   let starting = null; // { startedAt, child }
   let lastStartAt = 0;
 
-  const launcher = typeof launchStart === 'function' ? launchStart : () => launchManagedStart({ managerPath, logPath });
+  const launcher = typeof launchStart === 'function' ? launchStart : () => launchServerTask({ stopFlagPath, managerPath, logPath, logger });
 
   async function coreState() {
     if (await probeCore().catch(() => false)) { starting = null; return 'online'; }
@@ -160,11 +162,15 @@ function createServerRescueGateway({
     const core = await coreState();
     const ownerStopped = fs.existsSync(stopFlagPath);
     const available = fs.existsSync(managerPath) || typeof launchStart === 'function';
+    const aiPause = readSavedAiPause(aiPausePath, { now: now() });
     return {
       service: 'nexusnxs-rescue',
       version: 1,
       core,
       ownerStopped,
+      // Motore AI spento dal proprietario: alla riaccensione del server resta spento, salvo «Accendi tutto».
+      aiPaused: Boolean(aiPause),
+      aiPausedUntil: aiPause?.until || 0,
       canStart: available && core === 'offline' && now() - lastStartAt >= START_COOLDOWN_MS,
       retryAfterMs: Math.max(0, START_COOLDOWN_MS - (now() - lastStartAt))
     };
@@ -205,6 +211,9 @@ function createServerRescueGateway({
         if (core === 'starting') return send(202, { accepted: true, core, reason: 'already-starting' });
         if (now() - lastStartAt < START_COOLDOWN_MS) throw failure(429, 'RESCUE_COOLDOWN', 'Riaccensione già richiesta da poco: attendi.');
         const ownerStopped = fs.existsSync(stopFlagPath);
+        // «Accendi tutto»: il server riparte con il motore AI acceso, anche se era stato spento da Control.
+        const withAi = body.withAi === true;
+        if (withAi) { try { fs.rmSync(aiPausePath, { force: true }); } catch { /* il server lo rilegge comunque */ } }
         lastStartAt = now();
         const child = launcher();
         starting = { startedAt: now(), child };
@@ -215,8 +224,8 @@ function createServerRescueGateway({
           // Solo un'uscita con errore lo azzera.
           if (code !== 0 && starting?.child === child) starting = null;
         });
-        logger.info?.('Riaccensione server richiesta da Control.', { deviceId: device.id, deviceName: String(device.name || '').slice(0, 80), ownerStopped });
-        return send(202, { accepted: true, core: 'starting', ownerStopped });
+        logger.info?.('Riaccensione server richiesta da Control.', { deviceId: device.id, deviceName: String(device.name || '').slice(0, 80), ownerStopped, withAi });
+        return send(202, { accepted: true, core: 'starting', ownerStopped, withAi });
       }
       throw failure(404, 'NOT_FOUND', 'Risorsa non trovata.');
     } catch (error) {
@@ -263,7 +272,25 @@ function probeCoreHealth(port, timeoutMs = 1200) {
 }
 
 /**
- * Avvia il gestore coordinato in una console senza finestra (come i task del
+ * Riaccensione dal telefono: rimuove il flag di arresto voluto e avvia l'attività pianificata del server, la stessa
+ * dell'avvio di Windows. Lanciato dalla presenza, conhost --headless con pwsh usciva subito con 0 senza eseguire il
+ * gestore (17/12): il server restava spento. Se l'attività non parte si usa il gestore coordinato come riserva.
+ */
+function launchServerTask({ stopFlagPath, managerPath, logPath, logger = console, taskName = 'NexusNXS Server', spawnImpl = spawn, env = process.env }) {
+  try { fs.rmSync(stopFlagPath, { force: true }); } catch (error) { logger.warn?.('Flag di arresto non rimosso.', { error }); }
+  const systemRoot = env.SystemRoot || 'C:\\Windows';
+  const child = spawnImpl(path.join(systemRoot, 'System32', 'schtasks.exe'), ['/Run', '/TN', taskName], { windowsHide: true, stdio: 'ignore' });
+  child.once?.('error', (error) => logger.warn?.('Attività del server non avviata.', { error }));
+  child.once?.('exit', (code) => {
+    if (code === 0) return;
+    logger.warn?.('Attività del server non avviata: uso il gestore coordinato.', { code });
+    try { launchManagedStart({ managerPath, logPath, spawnImpl, env }); } catch (error) { logger.warn?.('Gestore server non avviato.', { error }); }
+  });
+  return child;
+}
+
+/**
+ * Riserva: il gestore coordinato in una console senza finestra (come i task del
  * server): `start` rimuove anche il flag di arresto voluto dal proprietario.
  */
 function launchManagedStart({ managerPath, logPath, spawnImpl = spawn, env = process.env }) {
@@ -283,4 +310,4 @@ function launchManagedStart({ managerPath, logPath, spawnImpl = spawn, env = pro
 
 // #endregion
 
-module.exports = { createServerRescueGateway, launchManagedStart, START_PURPOSE };
+module.exports = { createServerRescueGateway, launchManagedStart, launchServerTask, START_PURPOSE };

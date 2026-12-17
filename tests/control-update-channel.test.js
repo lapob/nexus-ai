@@ -7,6 +7,9 @@ const path = require('node:path');
 const { controlUpdateStatus, readControlPackage, latestControlRelease, parseVersion, startControlUpdateWatch } = require('../src/remote/control-update-channel');
 const { controlNotes, writeReleaseNotes } = require('../scripts/tag-control-release');
 
+/** Stato senza cronologia e versione desktop, verificate a parte. */
+function core(status) { const { history, desktopVersion, ...rest } = status; return rest; }
+
 function archive(entries) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-control-archive-'));
   for (const [version, content, declared] of entries) {
@@ -23,12 +26,12 @@ test('the channel offers only a newer archived release, with its declared finger
   try {
     assert.deepEqual(parseVersion('1.34.0-nexus-control'), [1, 34, 0]);
     assert.equal(latestControlRelease(directory).versionName, '1.40.2', 'numeric, not lexical, ordering');
-    const status = controlUpdateStatus('1.34.0-nexus-control', directory);
-    assert.deepEqual(status, { available: true, latestVersion: '1.40.2', sizeBytes: 3, sha256: crypto.createHash('sha256').update('new').digest('hex') });
+    const status = core(controlUpdateStatus('1.34.0-nexus-control', directory));
+    assert.deepEqual(core(status), { available: true, latestVersion: '1.40.2', sizeBytes: 3, sha256: crypto.createHash('sha256').update('new').digest('hex') });
     assert.doesNotMatch(JSON.stringify(status), /archive|[\\/]/, 'no file path leaves the server');
-    assert.deepEqual(controlUpdateStatus('1.40.2-nexus-control', directory), { available: false, latestVersion: '1.40.2' });
-    assert.deepEqual(controlUpdateStatus('garbage', directory), { available: false });
-    assert.deepEqual(controlUpdateStatus('1.0.0', path.join(directory, 'missing')), { available: false });
+    assert.deepEqual(core(controlUpdateStatus('1.40.2-nexus-control', directory)), { available: false, latestVersion: '1.40.2' });
+    assert.deepEqual(core(controlUpdateStatus('garbage', directory)), { available: false });
+    assert.deepEqual(core(controlUpdateStatus('1.0.0', path.join(directory, 'missing'))), { available: false });
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -46,7 +49,7 @@ test('packages are delivered only for the latest version and never when the file
 
 test('a release without a valid declared fingerprint is never offered', () => {
   const directory = archive([['1.35.0', 'x', 'not-a-hash']]);
-  try { assert.deepEqual(controlUpdateStatus('1.34.0', directory), { available: false }); }
+  try { assert.deepEqual(core(controlUpdateStatus('1.34.0', directory)), { available: false }); }
   finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -99,7 +102,7 @@ test('an archive altered after tagging is not even announced, and skipped versio
   const tampered = archive([['1.35.0', 'apk-bytes', 'a'.repeat(64)]]);
   const directory = archive([['1.46.0', 'a'], ['1.47.0', 'b'], ['1.48.0', 'c'], ['1.49.0', 'd']]);
   try {
-    assert.deepEqual(controlUpdateStatus('1.34.0', tampered), { available: false }, 'never announce a package that would be refused');
+    assert.deepEqual(core(controlUpdateStatus('1.34.0', tampered)), { available: false }, 'never announce a package that would be refused');
     const write = (version, notes) => fs.writeFileSync(path.join(directory, `NexusNXS-Control-${version}.notes.json`), JSON.stringify(notes));
     write('1.47.0', ['Nota 47.']);
     write('1.48.0', ['Nota 48a.', 'Comune.']);
@@ -112,4 +115,18 @@ test('an archive altered after tagging is not even announced, and skipped versio
     fs.writeFileSync(path.join(directory, 'NexusNXS-Control-1.49.0.apk'), 'changed later');
     assert.equal(latestControlRelease(directory), null, 'a changed file is detected even with the hash cached');
   } finally { fs.rmSync(tampered, { recursive: true, force: true }); fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('Control receives the release history: newest first, short fingerprint, a few notes, no paths', () => {
+  const directory = archive([['1.48.0', 'a'], ['1.50.0', 'c'], ['1.49.0', 'b']]);
+  try {
+    fs.writeFileSync(path.join(directory, 'NexusNXS-Control-1.50.0.notes.json'), JSON.stringify(['Uno.', 'Due.', 'Tre.', 'Quattro.']));
+    const status = controlUpdateStatus('1.50.0', directory);
+    assert.deepEqual(status.history.map((item) => item.version), ['1.50.0', '1.49.0', '1.48.0']);
+    assert.equal(status.history[0].sha256, crypto.createHash('sha256').update('c').digest('hex').slice(0, 12));
+    assert.deepEqual(status.history[0].notes, ['Uno.', 'Due.', 'Tre.']);
+    assert.ok(status.history[0].publishedAt > 0);
+    assert.match(status.desktopVersion, /^\d+\.\d+\.\d+/);
+    assert.doesNotMatch(JSON.stringify(status), /[\\/]/, 'no file path leaves the server');
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });

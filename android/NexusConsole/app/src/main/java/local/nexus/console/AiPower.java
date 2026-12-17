@@ -51,6 +51,15 @@ final class AiPower {
     static boolean canStop(int state) { return state == READY || state == STARTING || state == DOWN; }
     static boolean canRestart(int state) { return state == READY || state == DOWN; }
 
+    /** Come {@link #hint(int)}, con l'ora di riaccensione di una pausa a tempo. */
+    static String hint(int state, long pausedUntil) {
+        if (state == PAUSED && pausedUntil > System.currentTimeMillis()) {
+            return "Spento fino alle " + android.text.format.DateFormat.format("HH:mm", pausedUntil)
+                + ", poi si riaccende da solo. Control resta collegato al PC.";
+        }
+        return hint(state);
+    }
+
     static String hint(int state) {
         switch (state) {
             case READY: return "Acceso. Spegnerlo libera la GPU senza scollegare Control dal PC.";

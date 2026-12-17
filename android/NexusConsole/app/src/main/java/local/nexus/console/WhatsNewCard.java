@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Avvisi di sicurezza chiari: dicono cosa è successo, aprono Sistema e spariscono da soli.",
-        "Chi salta versioni vede le novità di tutte quelle mancate nella scheda Aggiornamento.",
-        "Pacchetti verificati prima dell'annuncio: un'APK alterata non viene mai proposta.",
+        "Servizi divisi: cosa resta acceso, cosa puoi spegnere e l'arresto completo.",
+        "Spegni l'AI per 1, 2 o 4 ore; immagini accese solo quando servono, poi si spengono.",
+        "A PC spento lo accendi dal Wi-Fi di casa; a server spento riaccendi tutto o solo server.",
     };
 
     private WhatsNewCard() {}

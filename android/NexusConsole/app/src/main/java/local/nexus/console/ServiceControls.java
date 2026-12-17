@@ -11,6 +11,9 @@ interface ServiceControls {
     /** "ai-stop" o "ai-restart": conferma con l'emblema e sblocco del telefono, poi comando firmato. */
     void planAi(String action);
 
+    /** Pausa a tempo del motore AI (60, 120 o 240 minuti): poi si riaccende da solo. Stessa conferma di Spegni. */
+    void planAiPause(int minutes);
+
     /** Riaccende il motore AI subito: non toglie nulla, quindi niente schermata di conferma. */
     void startAi();
 }

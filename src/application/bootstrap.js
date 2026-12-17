@@ -57,7 +57,8 @@ const { createModelStorageReporter } = require('../ai/model-storage');
 const { reviewedExceptionStatus } = require('../ai/ollama-runtime-security');
 const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch');
 const { startLoadWatch } = require('../remote/load-watch');
-const { startBusyHost } = require('../remote/busy-host');
+const { startBusyHost, OWN_PROCESS } = require('../remote/busy-host');
+const { detectWakeTarget } = require('../remote/wake-target');
 const { sharedSensorSampler } = require('../remote/windows-sensor-sampler');
 const { startControlUpdateWatch } = require('../remote/control-update-channel');
 recordModuleStage('ai');
@@ -694,9 +695,9 @@ function bootstrapElectron({ env = process.env } = {}) {
         ?.catch?.((error) => logger.warn('Ripristino del modello dopo l’immagine rimandato.', { error }));
       // Durante la finestra immagini una risposta in arrivo riprende subito la GPU (ComfyUI torna in RAM).
       aiRuntime.beforeRequest = () => (imageGenerationService.holdingGpu ? imageGenerationService.yieldGpu({ restore: false }) : null);
-      // Sul server ComfyUI è un servizio su richiesta: si ferma dopo 30 minuti senza immagini e si riaccende al
-      // preriscaldamento o alla prima immagine (stesso script che lo avvia con il server; stdio ignorato, perché
-      // ComfyUI erediterebbe una pipe e il comando non terminerebbe mai).
+      // Sul server ComfyUI è un servizio su richiesta: non parte con il server, si accende al preriscaldamento o
+      // alla prima immagine e si ferma dopo 10 minuti senza immagini (stdio ignorato, perché ComfyUI erediterebbe
+      // una pipe e il comando non terminerebbe mai).
       const imageManager = path.join(appRoot, 'scripts', 'manage-local-image-service.ps1');
       if (serverMode && process.platform === 'win32' && fs.existsSync(imageManager)) {
         const shell = [path.join(env.ProgramFiles || 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe')].find((candidate) => fs.existsSync(candidate)) || 'pwsh.exe';
@@ -708,7 +709,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         imageGenerationService.attachProcessControl({
           start: () => { logger.info('Generatore immagini: riaccensione su richiesta.'); return runImageManager('start'); },
           stop: () => { logger.info('Generatore immagini: arresto dopo inattività, risorse liberate.'); return runImageManager('stop'); }
-        });
+        }, { idleMs: 10 * 60_000 });
       }
       // Ponte locale finestra ↔ server per le richieste di consenso dell'agente (vedi agents/approval-relay).
       const approvalRelay = createApprovalRelay({ directory: path.join(localData.root, 'agent-relay') });
@@ -794,13 +795,15 @@ function bootstrapElectron({ env = process.env } = {}) {
         // autenticato estende il contratto con i controlli del nucleo/display.
         presenceStatusProvider: () => headlessDesktopControl.status(),
         presenceActionExecutor: (command) => headlessDesktopControl.execute(command),
-        serviceControlExecutor: headlessMode ? async (action) => {
+        serviceControlExecutor: headlessMode ? async (action, { minutes = 0 } = {}) => {
           // Flusso AI: il motore si spegne, si riaccende o si riavvia senza toccare il server e il collegamento di Control.
           if (action === 'ai-stop' || action === 'ai-start' || action === 'ai-restart') {
             if (!managedRuntimeEnabled) return { status: 'unsupported', message: 'Il motore AI non è gestito da NexusNXS su questo PC.' };
             if (action === 'ai-stop') {
-              managedRuntime.pause();
-              return { status: 'ai-paused', message: 'Motore AI spento. Control resta collegato al PC.' };
+              managedRuntime.pause({ minutes });
+              return minutes
+                ? { status: 'ai-paused', until: managedRuntime.pausedUntil, message: `Motore AI spento per ${minutes / 60} ${minutes === 60 ? 'ora' : 'ore'}: poi si riaccende da solo.` }
+                : { status: 'ai-paused', message: 'Motore AI spento. Control resta collegato al PC.' };
             }
             if (action === 'ai-restart') managedRuntime.pause();
             // L'accensione (gate di sicurezza e caricamento del modello) prosegue in background: Control segue lo stato live.
@@ -812,6 +815,8 @@ function bootstrapElectron({ env = process.env } = {}) {
               : { status: 'ai-restarting', message: 'Motore AI in riavvio: pronto tra pochi secondi.' };
           }
           if (action !== 'stop') throw Object.assign(new Error('Azione servizio non consentita.'), { code: 'SERVICE_ACTION_NOT_ALLOWED' });
+          // Senza server ComfyUI non serve: si spegne insieme, la prossima immagine lo riaccende.
+          await imageGenerationService.stopService().catch(() => false);
           const timer = setTimeout(() => {
             headlessShutdownRequested = true;
             logger.info('Arresto del server NexusNXS confermato dal dispositivo privato.');
@@ -842,9 +847,25 @@ function bootstrapElectron({ env = process.env } = {}) {
           snapshot: () => remoteGateway.telemetrySnapshot(),
           listProcesses: () => remoteGateway.processProvider(),
           hub: remoteGateway.deviceNotifications,
-          logger
+          logger,
+          // Un gioco (o un altro programma) tiene la GPU da cinque minuti: modalità gioco automatica, la GPU è sua.
+          onAlert: (alert) => {
+            if (alert.metric !== 'gpu' || !alert.process || OWN_PROCESS.test(alert.process) || /^python/i.test(alert.process)) return;
+            void resourceMonitor.autoGameMode(alert.process).then((started) => {
+              if (started) logger.info('Modalità gioco automatica: GPU lasciata al programma in uso.', { process: alert.process });
+            }).catch(() => null);
+          }
         });
         remoteGateway.loadAlertProvider = loadWatch.current;
+        // Pausa a tempo del motore AI: a scadenza si riaccende e si riscalda come dall'Accendi di Control.
+        managedRuntime.onPauseEnd = () => managedRuntime.resume()
+          .then((result) => (result?.available ? ipcServices?.warmupAI?.() : null))
+          .catch((error) => logger.warn('Riaccensione a fine pausa non completata.', { error }));
+        remoteGateway.aiPauseUntilProvider = () => managedRuntime.pausedUntil;
+        // Scheda cablata per il Wake-on-LAN dal telefono: rilevata una volta, in background.
+        let wakeTarget = null;
+        void detectWakeTarget().then((target) => { wakeTarget = target; }).catch(() => null);
+        remoteGateway.wakeTargetProvider = () => wakeTarget;
         // Nuova versione di Control archiviata: un avviso opaco, una volta per versione.
         const controlUpdateWatch = startControlUpdateWatch({
           hub: remoteGateway.deviceNotifications,

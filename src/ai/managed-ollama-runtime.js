@@ -11,6 +11,20 @@ const { spawn, spawnSync } = require('node:child_process');
 const { auditOllamaRuntimeAsync } = require('./ollama-runtime-security');
 const { AIError, AI_ERROR_CODES } = require('./ai-errors');
 
+/**
+ * Pausa del motore AI salvata dal proprietario: valida se decisa dopo l'ultimo avvio del PC e, se a tempo, non
+ * ancora scaduta. Letta anche dal punto di ripristino (Desktop Bridge) quando il server è spento.
+ */
+function readSavedAiPause(filePath, { bootTimeMs = Date.now() - os.uptime() * 1000, now = Date.now() } = {}) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const pausedAt = Date.parse(saved?.pausedAt);
+    const until = Number(saved?.until) || 0;
+    if (!Number.isFinite(pausedAt) || pausedAt < bootTimeMs || (until && until <= now)) return null;
+    return { pausedAt, until };
+  } catch { return null; }
+}
+
 function managedRuntimeSecurityUsage({ serverMode = false, isPackaged = true } = {}) {
   return !serverMode && isPackaged === false ? 'development' : 'distribution';
 }
@@ -146,6 +160,10 @@ class ManagedOllamaRuntime {
       ? (this.userDataPath ? path.join(this.userDataPath, 'runtime', 'ai-paused.json') : null)
       : options.pauseStatePath;
     this.bootTimeMs = Number.isFinite(options.bootTimeMs) ? options.bootTimeMs : Date.now() - os.uptime() * 1000;
+    // Pausa a tempo (Control: 1, 2 o 4 ore): a scadenza il motore si riaccende da solo tramite onPauseEnd.
+    this.pausedUntil = 0;
+    this.pauseTimer = null;
+    this.onPauseEnd = null;
     this.paused = this.enabled && this.readSavedPause();
     this.startPromise = null;
     // Un processo vivo ma lento non si uccide al primo controllo mancato: si conferma con attese più lunghe.
@@ -450,14 +468,14 @@ class ManagedOllamaRuntime {
   /** Pausa salvata da un avvio precedente del server, valida solo se decisa dopo l'ultimo avvio del PC. */
   readSavedPause() {
     if (!this.pauseStatePath) return false;
-    try {
-      const pausedAt = Date.parse(JSON.parse(fs.readFileSync(this.pauseStatePath, 'utf8'))?.pausedAt);
-      if (Number.isFinite(pausedAt) && pausedAt >= this.bootTimeMs) {
-        this.logger?.info('Motore AI ancora spento dal proprietario: resta spento dopo il riavvio del server.');
-        return true;
-      }
-      this.savePause(false);
-    } catch { /* Nessuna pausa salvata. */ }
+    const saved = readSavedAiPause(this.pauseStatePath, { bootTimeMs: this.bootTimeMs });
+    if (saved) {
+      this.pausedUntil = saved.until;
+      this.schedulePauseEnd();
+      this.logger?.info('Motore AI ancora spento dal proprietario: resta spento dopo il riavvio del server.');
+      return true;
+    }
+    this.savePause(false);
     return false;
   }
 
@@ -466,19 +484,40 @@ class ManagedOllamaRuntime {
     try {
       if (!paused) { fs.rmSync(this.pauseStatePath, { force: true }); return; }
       fs.mkdirSync(path.dirname(this.pauseStatePath), { recursive: true });
-      fs.writeFileSync(this.pauseStatePath, JSON.stringify({ pausedAt: new Date().toISOString() }));
+      fs.writeFileSync(this.pauseStatePath, JSON.stringify({ pausedAt: new Date().toISOString(), until: this.pausedUntil || 0 }));
     } catch (error) {
       this.logger?.warn('Stato di pausa del motore AI non salvato.', { error });
     }
   }
 
-  /** Spegne il motore su richiesta del proprietario e libera la VRAM; il server che lo ospita resta acceso. */
-  pause() {
+  schedulePauseEnd() {
+    if (this.pauseTimer) clearTimeout(this.pauseTimer);
+    this.pauseTimer = null;
+    if (!this.pausedUntil) return;
+    // setTimeout regge al massimo ~24 giorni: le pause durano ore.
+    this.pauseTimer = setTimeout(() => {
+      this.pauseTimer = null;
+      if (!this.paused || this.disposed) return;
+      this.logger?.info('Pausa a tempo del motore AI finita: riaccensione.');
+      if (typeof this.onPauseEnd === 'function') void Promise.resolve().then(() => this.onPauseEnd()).catch(() => null);
+      else void this.resume().catch(() => null);
+    }, Math.max(0, this.pausedUntil - Date.now()));
+    this.pauseTimer.unref?.();
+  }
+
+  /**
+   * Spegne il motore su richiesta del proprietario e libera la VRAM; il server che lo ospita resta acceso.
+   * `minutes` > 0: pausa a tempo, poi il motore si riaccende da solo.
+   */
+  pause({ minutes = 0 } = {}) {
     if (this.disposed || !this.enabled) return false;
     this.paused = true;
+    const span = Number(minutes);
+    this.pausedUntil = Number.isFinite(span) && span > 0 ? Date.now() + Math.min(span, 24 * 60) * 60_000 : 0;
     this.savePause(true);
+    this.schedulePauseEnd();
     this.stop();
-    this.logger?.info('Motore AI spento dal proprietario: il server resta attivo.');
+    this.logger?.info('Motore AI spento dal proprietario: il server resta attivo.', this.pausedUntil ? { until: new Date(this.pausedUntil).toISOString() } : undefined);
     return true;
   }
 
@@ -486,6 +525,9 @@ class ManagedOllamaRuntime {
   async resume() {
     if (this.disposed || !this.enabled) return { available: false, reason: 'runtime-stopped' };
     this.paused = false;
+    this.pausedUntil = 0;
+    if (this.pauseTimer) clearTimeout(this.pauseTimer);
+    this.pauseTimer = null;
     this.savePause(false);
     this.restartAttempts = 0;
     this.lastRestartAt = 0;
@@ -496,6 +538,8 @@ class ManagedOllamaRuntime {
   shutdown() {
     if (this.disposed) return false;
     this.disposed = true;
+    if (this.pauseTimer) clearTimeout(this.pauseTimer);
+    this.pauseTimer = null;
     const stopped = this.stop();
     // Invalida anche un eventuale start che si trova ancora nella fase health.
     if (!stopped) this.lifecycleGeneration += 1;
@@ -511,6 +555,7 @@ module.exports = {
   coreRuntimeBaseUrl,
   managedRuntimeSecurityUsage,
   parseExcludedTcpPortRanges,
+  readSavedAiPause,
   sanitizedRuntimeEnvironment,
   selectManagedRuntimePort,
   terminateOwnedProcessTree

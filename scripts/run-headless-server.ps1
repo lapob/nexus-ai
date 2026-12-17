@@ -48,11 +48,8 @@ $env:NEXUS_QA_SECRET_FILE = $qaSecretPath
 $searchManager = Join-Path $projectRoot 'scripts\manage-self-hosted-search.ps1'
 Start-NexusOptionalService -ProjectRoot $projectRoot -Manager $searchManager -WaitForCore
 
-# Anche il generatore immagini resta loopback-only e parte senza finestre.
-# Se l'accelerazione o il modello non sono pronti, il Core rimane disponibile
-# e dichiara correttamente la capability immagini come degradata.
-$imageManager = Join-Path $projectRoot 'scripts\manage-local-image-service.ps1'
-Start-NexusOptionalService -ProjectRoot $projectRoot -Manager $imageManager -WaitForCore
+# Il generatore immagini (ComfyUI) non parte con il server: occupa ~4 GiB di RAM e diversi GiB di VRAM anche a
+# riposo. Il server lo accende alla prima immagine o al preriscaldamento e lo spegne dopo 10 minuti senza disegni.
 
 #region Headless gateway
 

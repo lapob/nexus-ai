@@ -82,13 +82,34 @@ function releaseNotes(file) {
   } catch { return []; }
 }
 
+/**
+ * Cronologia per Control: ultime versioni archiviate con data, impronta abbreviata (verificabile sul PC) e novità.
+ * Solo metadati già pubblici nel codice di Control; mai percorsi.
+ */
+function releaseHistory(directory = DEFAULT_DIRECTORY, limit = 6) {
+  return archivedReleases(directory).slice(0, Math.max(1, Math.min(12, limit))).map((item) => {
+    let publishedAt = 0;
+    let sha256 = '';
+    try { publishedAt = Math.round(fs.statSync(item.file).mtimeMs); } catch { publishedAt = 0; }
+    try { sha256 = fs.readFileSync(`${item.file}.sha256`, 'utf8').trim().split(/\s+/)[0].toLowerCase(); } catch { sha256 = ''; }
+    return { version: item.version.join('.'), publishedAt, sha256: /^[a-f0-9]{64}$/.test(sha256) ? sha256.slice(0, 12) : '', notes: releaseNotes(item.file).slice(0, 3) };
+  });
+}
+
+/** Versione dell'app desktop e del server (package.json del progetto). */
+const DESKTOP_VERSION = (() => {
+  try { return String(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8')).version || ''); } catch { return ''; }
+})();
+
 /** Stato per la versione installata sul telefono: solo metadati, mai il percorso del file. */
 function controlUpdateStatus(currentVersion, directory = DEFAULT_DIRECTORY) {
+  const history = releaseHistory(directory);
+  const base = { history, desktopVersion: DESKTOP_VERSION };
   const current = parseVersion(currentVersion);
   const latest = latestControlRelease(directory);
-  if (!current || !latest) return { available: false };
-  if (compareVersions(latest.version, current) <= 0) return { available: false, latestVersion: latest.versionName };
-  const status = { available: true, latestVersion: latest.versionName, sizeBytes: latest.sizeBytes, sha256: latest.sha256 };
+  if (!current || !latest) return { available: false, ...base };
+  if (compareVersions(latest.version, current) <= 0) return { available: false, latestVersion: latest.versionName, ...base };
+  const status = { available: true, latestVersion: latest.versionName, sizeBytes: latest.sizeBytes, sha256: latest.sha256, ...base };
   const notes = cumulativeNotes(current, directory);
   if (notes.length) status.notes = notes;
   const skipped = archivedReleases(directory).filter((item) => compareVersions(item.version, current) > 0).length;
@@ -191,4 +212,4 @@ function readControlPackage(versionName, directory = DEFAULT_DIRECTORY) {
 
 // #endregion
 
-module.exports = { latestControlRelease, archivedReleases, cumulativeNotes, controlUpdateStatus, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };
+module.exports = { latestControlRelease, archivedReleases, cumulativeNotes, controlUpdateStatus, releaseHistory, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };

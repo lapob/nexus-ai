@@ -14,7 +14,7 @@ const { readWindowsSnapshot } = require('../voice/gpu-memory');
 const MB = 1024 * 1024;
 // Risparmio automatico: minuti senza richieste dopo cui il server smette di tenere il modello in VRAM (0 = sempre pronto).
 const IDLE_RELEASE_MINUTES = Object.freeze([0, 30, 60, 180]);
-const RESOURCE_ACTIONS = Object.freeze(['images-free', 'images-stop', 'gpu-free', 'gpu-resume', ...IDLE_RELEASE_MINUTES.map((minutes) => `idle-${minutes}`)]);
+const RESOURCE_ACTIONS = Object.freeze(['images-free', 'images-stop', 'images-start', 'gpu-free', 'gpu-resume', ...IDLE_RELEASE_MINUTES.map((minutes) => `idle-${minutes}`)]);
 const ACTIONS = new Set(RESOURCE_ACTIONS);
 const HISTORY_POINTS = 288;
 const GAME_MODE_MS = 2 * 3_600_000;
@@ -33,6 +33,8 @@ class ResourceMonitor {
     this.warmChat = warmChat;
     // Modalità gioco: fino a questo istante il server non ricarica da solo il modello (il mantenimento salta).
     this.pausedUntil = 0;
+    // Nome del programma che l'ha attivata da sola (vuoto se scelta da Control).
+    this.autoReason = '';
     this.settingsPath = settingsPath;
     this.idleMinutes = this.loadIdleMinutes();
     this.lastAiUseAt = now();
@@ -80,7 +82,10 @@ class ResourceMonitor {
       gpu: gpu && gpu.totalMb > 0 ? { totalBytes: gpu.totalMb * MB, usedBytes: gpu.usedMb * MB, sharedBytes: gpu.sharedMb * MB } : null,
       model,
       images: typeof this.imageService?.resourceState === 'function' ? this.imageService.resourceState() : { configured: false, state: 'off' },
-      gameMode: { active: this.paused(), until: this.paused() ? this.pausedUntil : 0, available: typeof this.releaseChat === 'function' },
+      gameMode: {
+        active: this.paused(), until: this.paused() ? this.pausedUntil : 0, available: typeof this.releaseChat === 'function',
+        auto: this.paused() && Boolean(this.autoReason), reason: this.paused() ? this.autoReason : ''
+      },
       idleRelease: {
         minutes: this.idleMinutes, options: IDLE_RELEASE_MINUTES, lastUseAt: this.lastAiUseAt,
         released: this.idleReleasedAt > this.lastAiUseAt, available: typeof this.releaseChat === 'function'
@@ -169,19 +174,39 @@ class ResourceMonitor {
       this.cached = null;
       if (action === 'gpu-resume') {
         this.pausedUntil = 0;
+        this.autoReason = '';
         await Promise.resolve().then(() => this.warmChat?.()).catch(() => null);
         return { status: 'done' };
       }
       this.pausedUntil = this.now() + GAME_MODE_MS;
+      this.autoReason = '';
       if (this.imageService?.resourceState?.().configured) await this.imageService.stopService?.().catch?.(() => false);
       const released = await Promise.resolve().then(() => this.releaseChat()).catch(() => null);
       return { status: released ? 'done' : 'busy', until: this.pausedUntil };
     }
     const images = this.imageService;
     if (!images || images.resourceState?.().configured !== true) return { status: 'unavailable' };
+    if (action === 'images-start') {
+      if (images.resourceState().onDemand !== true) return { status: 'unavailable' };
+      // Accensione in background (fino a un paio di minuti): Control segue lo stato «In accensione».
+      void Promise.resolve().then(() => images.ensureService()).then(() => images.scheduleServiceStop?.()).catch(() => null);
+      this.cached = null;
+      return { status: 'done' };
+    }
     const done = action === 'images-free' ? await images.releaseRam() : await images.stopService();
     this.cached = null;
     return { status: done ? 'done' : 'busy' };
+  }
+
+  /**
+   * Modalità gioco automatica: un programma non di NexusNXS tiene la GPU oltre la soglia da cinque minuti.
+   * Libera la GPU come la modalità gioco manuale; mai sopra una scelta del proprietario. True se attivata.
+   */
+  async autoGameMode(processName) {
+    if (this.paused() || typeof this.releaseChat !== 'function') return false;
+    await this.act('gpu-free');
+    this.autoReason = String(processName || '').slice(0, 60) || 'un programma';
+    return true;
   }
 
   // #endregion

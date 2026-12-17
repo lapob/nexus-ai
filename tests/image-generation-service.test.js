@@ -494,6 +494,21 @@ test('ComfyUI su richiesta: il preriscaldamento lo riaccende', async () => {
   assert.equal(service.serviceDown, false);
   service.cancelServiceStop();
 });
+test('ComfyUI non parte con il server: se all’avvio non risponde è spento, senza timer né guasti', async () => {
+  const actions = [];
+  const service = new ImageGenerationService({ ...zBase, fetchImpl: async (url) => {
+    if (url.endsWith('/system_stats')) throw new Error('ECONNREFUSED');
+    return Response.json({});
+  } });
+  service.attachProcessControl({ start: async () => { actions.push('start'); }, stop: async () => { actions.push('stop'); } }, { idleMs: 60_000 });
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(service.serviceDown, true);
+  assert.equal(service.serviceTimer, null, 'nothing to stop');
+  assert.equal(service.resourceState().state, 'off');
+  assert.equal(service.capabilityState().state, 'available');
+  assert.deepEqual(actions, []);
+});
 test('resourceState: acceso, spento per risparmio e al lavoro', () => {
   const service = new ImageGenerationService({ ...zBase });
   service.attachProcessControl({ start: async () => {}, stop: async () => {} }, { idleMs: 60_000 });

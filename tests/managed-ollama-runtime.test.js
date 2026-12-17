@@ -11,6 +11,7 @@ const {
   coreRuntimeBaseUrl,
   managedRuntimeSecurityUsage,
   parseExcludedTcpPortRanges,
+  readSavedAiPause,
   selectManagedRuntimePort
 } = require('../src/ai/managed-ollama-runtime');
 
@@ -398,4 +399,27 @@ test('la pausa del proprietario sopravvive al riavvio del server, non a quello d
   assert.equal(fs.existsSync(statePath), false);
   // Un runtime esterno non legge né scrive la pausa.
   assert.equal(new ManagedOllamaRuntime({ enabled: false, userDataPath: root }).paused, false);
+});
+test('pausa a tempo: si salva con la scadenza, si riaccende da sola e scade anche a server spento', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-runtime-pause-timed-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const executable = path.join(root, 'ollama');
+  fs.writeFileSync(executable, 'fixture');
+  const runtime = new ManagedOllamaRuntime({ enabled: true, securityUsage: 'development', bootTimeMs: Date.now() - 60_000,
+    executablePath: executable, userDataPath: root, logPath: null, logger: { warn() {}, error() {}, info() {} },
+    runtimeSecurityCheck: () => ({ blockingFindings: 0 }), spawnProcess() { return new EventEmitter(); }, terminateProcess() {} });
+  let ended = 0;
+  runtime.onPauseEnd = () => { ended += 1; };
+  runtime.pause({ minutes: 60 });
+  assert.ok(runtime.pausedUntil > Date.now() + 59 * 60_000);
+  const statePath = path.join(root, 'runtime', 'ai-paused.json');
+  assert.equal(readSavedAiPause(statePath).until, runtime.pausedUntil);
+  // Scadenza anticipata nel test: il timer chiama onPauseEnd.
+  runtime.pausedUntil = Date.now() + 5;
+  runtime.schedulePauseEnd();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(ended, 1);
+  fs.writeFileSync(statePath, JSON.stringify({ pausedAt: new Date().toISOString(), until: Date.now() - 1 }));
+  assert.equal(readSavedAiPause(statePath), null, 'expired while the server was off');
+  runtime.shutdown();
 });

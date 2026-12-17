@@ -81,7 +81,7 @@ function evaluateLoad({ snapshot, now, memory, options = DEFAULTS }) {
 
 /** Avvia la sorveglianza; restituisce { stop, current } dove current() è l'ultimo avviso ancora valido. */
 function startLoadWatch({
-  snapshot, hub, logger, listProcesses = async () => [], gpuProcess = topGpuProcess,
+  snapshot, hub, logger, listProcesses = async () => [], gpuProcess = topGpuProcess, onAlert = null,
   now = () => Date.now(), options = {},
   setTimer = (callback, ms) => { const timer = setTimeout(callback, ms); timer.unref?.(); return timer; },
   clearTimer = (timer) => clearTimeout(timer)
@@ -107,6 +107,8 @@ function startLoadWatch({
     });
     logger?.warn?.(`${alert.label} al ${alert.percent}% da ${alert.minutes} minuti sul server.`, { metric: alert.metric, process: processName || null });
     hub?.publish?.('high-load', { reference: `high-load:${fired.metric}:${at}` });
+    // Reazione del server (es. modalità gioco automatica): un errore qui non ferma la sorveglianza.
+    try { onAlert?.(alert); } catch { /* reazione facoltativa */ }
     return alert;
   };
 

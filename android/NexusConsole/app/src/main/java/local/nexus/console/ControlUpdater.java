@@ -48,6 +48,8 @@ final class ControlUpdater {
     private String availableSha256 = "";
     private long availableBytes;
     private int versionsBehind;
+    private JSONArray history;
+    private String desktopVersion = "";
     private final List<String> availableNotes = new ArrayList<>();
     private long lastCheckAt;
     private boolean checking;
@@ -92,6 +94,8 @@ final class ControlUpdater {
             availableSha256 = availableVersion.isEmpty() ? "" : sha;
             availableBytes = result.optLong("sizeBytes");
             versionsBehind = availableVersion.isEmpty() ? 0 : Math.max(0, result.optInt("versionsBehind"));
+            history = result.optJSONArray("history");
+            desktopVersion = result.optString("desktopVersion").replaceAll("[^0-9A-Za-z.+-]", "");
             availableNotes.clear();
             JSONArray notes = availableVersion.isEmpty() ? null : result.optJSONArray("notes");
             // Al massimo cinque righe brevi: testo già pubblico nel codice di Control, mai HTML.
@@ -112,7 +116,52 @@ final class ControlUpdater {
     private void render() {
         if (slot == null) return;
         slot.removeAllViews();
-        if (availableVersion.isEmpty()) return;
+        if (!availableVersion.isEmpty()) renderUpdate();
+        renderHistory();
+    }
+
+    /**
+     * Cronologia delle versioni pubblicate: data, impronta abbreviata (la stessa del file .sha256 sul PC) e la
+     * prima novità. Mostra anche la versione desktop del server; la versione installata è evidenziata.
+     */
+    private void renderHistory() {
+        if (history == null || history.length() == 0) return;
+        LinearLayout card = ui.card();
+        card.setTag("control-history");
+        card.addView(ui.eyebrow("VERSIONI"));
+        String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
+        TextView summary = ui.text("Control " + installed + " installata" + (desktopVersion.isEmpty() ? "" : " · desktop e server " + desktopVersion), 13, NexusUi.MUTED);
+        summary.setPadding(0, ui.dp(4), 0, ui.dp(4));
+        card.addView(summary);
+        for (int index = 0; index < history.length() && index < 4; index++) {
+            JSONObject item = history.optJSONObject(index);
+            if (item == null) continue;
+            String version = item.optString("version").replaceAll("[^0-9.]", "");
+            if (version.isEmpty()) continue;
+            boolean current = version.equals(installed);
+            long at = item.optLong("publishedAt");
+            String sha = item.optString("sha256").replaceAll("[^a-f0-9]", "");
+            LinearLayout row = new LinearLayout(ui.context());
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, ui.dp(9), 0, 0);
+            TextView head = ui.text(version + (current ? " · in uso" : "")
+                + (at > 0 ? " · " + android.text.format.DateFormat.format("d MMM", at) : "")
+                + (sha.isEmpty() ? "" : " · " + sha), 13, current ? NexusUi.ACCENT : NexusUi.TEXT);
+            head.setContentDescription("Control " + version + (current ? ", installata" : "") + (sha.isEmpty() ? "" : ", impronta verificata " + sha));
+            row.addView(head);
+            JSONArray notes = item.optJSONArray("notes");
+            String first = notes == null ? "" : notes.optString(0, "").trim();
+            if (!first.isEmpty()) {
+                TextView note = ui.text(first.length() > 120 ? first.substring(0, 120) : first, 12, NexusUi.MUTED);
+                note.setPadding(0, ui.dp(2), 0, 0);
+                row.addView(note);
+            }
+            card.addView(row);
+        }
+        slot.addView(card, ui.wrapBlock());
+    }
+
+    private void renderUpdate() {
         LinearLayout card = ui.card();
         card.setTag("control-update");
         card.addView(ui.eyebrow("AGGIORNAMENTO"));

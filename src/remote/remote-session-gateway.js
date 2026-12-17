@@ -1600,11 +1600,15 @@ class RemoteSessionGateway {
           status: aiReady ? 'online' : this.aiPaused() ? 'paused' : 'not_ready',
           aiReady,
           aiPaused: this.aiPaused(),
+          // Pausa a tempo: istante in cui il motore si riaccende da solo (0 = finché il proprietario non lo riaccende).
+          aiPausedUntil: this.aiPaused() && typeof this.aiPauseUntilProvider === 'function' ? Number(this.aiPauseUntilProvider()) || 0 : 0,
           uptimeSeconds: Math.round(process.uptime()),
           requests: this.guestCapacity(),
           anonymousSessions: this.guestSessions.size,
           connectedStreams: this.eventStreams.size + this.telemetryStreams.size
         },
+        // Scheda di rete cablata del PC per riaccenderlo dal telefono in Wi-Fi di casa (Wake-on-LAN). Solo scope console.
+        wake: (typeof this.wakeTargetProvider === 'function' && this.wakeTargetProvider()) || null,
         runtime: await this.runtimeHealth(this.runtimePhase(aiReady)),
         performance: this.performanceStore?.summary?.() || null,
         // Ultimo carico alto prolungato (GPU o RAM), con il processo più pesante: solo scope console.
@@ -2963,18 +2967,23 @@ class RemoteSessionGateway {
         const binding = deviceActionBinding(device, identity);
         const action = String(body.action || '');
         if (!SERVICE_ACTIONS[action]) return this.json(response, 400, { error: 'Azione servizio non consentita.' });
+        // Pausa a tempo solo per lo spegnimento del motore AI: 0 (finché non lo riaccendi), 1, 2 o 4 ore.
+        const minutes = action === 'ai-stop' ? Number(body.minutes || 0) : 0;
+        if (![0, 60, 120, 240].includes(minutes)) return this.json(response, 400, { error: 'Durata della pausa non consentita.' });
         for (const [id, candidate] of this.adminTickets) if (candidate.expiresAt < Date.now()) this.adminTickets.delete(id);
         if (this.adminTickets.size >= MAX_ADMIN_TICKETS) return this.json(response, 429, { error: 'Troppe conferme amministrative in attesa.' });
         const ticket = {
-          id: crypto.randomUUID(), kind: 'service', action, deviceId: device.id,
+          id: crypto.randomUUID(), kind: 'service', action, minutes, deviceId: device.id,
           subjectId: binding.subjectId, keyFingerprint: binding.keyFingerprint, identityBound: binding.verified,
           createdAt: Date.now(), expiresAt: Date.now() + ADMIN_TICKET_TTL_MS
         };
         this.adminTickets.set(ticket.id, ticket);
         return this.json(response, 200, {
           proposal: {
-            id: ticket.id, action, risk: SERVICE_ACTIONS[action].risk, expiresAt: ticket.expiresAt,
-            preview: SERVICE_ACTIONS[action].preview
+            id: ticket.id, action, minutes, risk: SERVICE_ACTIONS[action].risk, expiresAt: ticket.expiresAt,
+            preview: minutes
+              ? `Spegne il motore AI per ${minutes / 60} ${minutes === 60 ? 'ora' : 'ore'} e libera la memoria video, poi si riaccende da solo. Control resta collegato al PC.`
+              : SERVICE_ACTIONS[action].preview
           }
         });
       }
@@ -2998,9 +3007,9 @@ class RemoteSessionGateway {
         const spec = SERVICE_ACTIONS[ticket.action];
         this.securityEvents.append(spec.event, {
           severity: spec.risk, address: requestAddress(request), deviceId: device.id,
-          deviceName: device.name, detail: ticket.action
+          deviceName: device.name, detail: ticket.minutes ? `${ticket.action}:${ticket.minutes}` : ticket.action
         });
-        const result = await this.serviceControlExecutor(ticket.action);
+        const result = await this.serviceControlExecutor(ticket.action, { minutes: ticket.minutes || 0 });
         // Lo stato dell'AI cambia subito: la prossima lettura non deve riusare quella in cache.
         this.invalidateReadiness();
         const receipt = this.recordRemoteReceipt({

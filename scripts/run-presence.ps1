@@ -14,12 +14,11 @@ $node = if ($env:NEXUS_NODE_EXECUTABLE) {
 #region System presence
 
 # Docker Desktop requires the owner's interactive session when its engine is
-# not running. Recover the optional services at login without opening the pet
-# or coupling their readiness to the AI gateway.
+# not running. Recover web search at login without opening the pet or coupling
+# its readiness to the AI gateway. Images (ComfyUI) are on demand: the server
+# starts them for the first image, so nothing is preloaded at login.
 if ($env:NEXUS_DESKTOP_BRIDGE_ONLY -eq '1') {
-  foreach ($manager in @('manage-self-hosted-search.ps1', 'manage-local-image-service.ps1')) {
-    Start-NexusOptionalService -ProjectRoot $projectRoot -Manager (Join-Path $PSScriptRoot $manager)
-  }
+  Start-NexusOptionalService -ProjectRoot $projectRoot -Manager (Join-Path $PSScriptRoot 'manage-self-hosted-search.ps1')
 }
 
 Set-Location -LiteralPath $projectRoot

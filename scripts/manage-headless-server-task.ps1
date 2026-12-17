@@ -405,6 +405,11 @@ if ($Action -in @('start', 'stop', 'restart')) {
     if (-not (Wait-ForGateway $false)) {
       throw 'NexusNXS Server non ha liberato le porte 32145 e 32147 durante l arresto.'
     }
+    # ComfyUI serve solo al server, che lo riaccende alla prima immagine: senza server non deve tenere RAM e VRAM.
+    $imageManager = Join-Path $PSScriptRoot 'manage-local-image-service.ps1'
+    if (Test-Path -LiteralPath $imageManager) {
+      & $pwshPath -NoLogo -NoProfile -NonInteractive -File $imageManager -Action stop *> $null
+    }
   }
   if ($Action -in @('start', 'restart')) {
     if (-not (Wait-ForGateway $true 1)) {

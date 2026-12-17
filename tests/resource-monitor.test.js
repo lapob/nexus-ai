@@ -113,3 +113,31 @@ test('the 24-hour history also records CPU and GPU temperatures, null when unrea
   assert.deepEqual(history.map(({ cpuC, gpuC }) => [cpuC, gpuC]), [[71, 63], [null, null]]);
   assert.deepEqual([failing.history[0].cpuC, failing.history[0].gpuC], [null, null]);
 });
+
+test('immagini accese da Control in background e modalità gioco automatica che non scavalca il proprietario', async () => {
+  const calls = [];
+  const images = {
+    resourceState: () => ({ configured: true, onDemand: true, state: 'off' }),
+    ensureService: async () => { calls.push('ensure'); return true; },
+    scheduleServiceStop: () => calls.push('schedule'),
+    stopService: async () => { calls.push('stop'); return true; },
+    releaseRam: async () => true
+  };
+  let now = 1_000;
+  const monitor = new ResourceMonitor({ imageService: images, releaseChat: async () => { calls.push('release'); return true; }, now: () => now, platform: 'linux' });
+  assert.deepEqual(await monitor.act('images-start'), { status: 'done' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.slice(0, 2), ['ensure', 'schedule']);
+  assert.equal(await monitor.autoGameMode('vodka'), true);
+  let snapshot = await monitor.snapshot();
+  assert.equal(snapshot.gameMode.active, true);
+  assert.equal(snapshot.gameMode.auto, true);
+  assert.equal(snapshot.gameMode.reason, 'vodka');
+  assert.equal(await monitor.autoGameMode('altro'), false, 'already in game mode');
+  await monitor.act('gpu-resume');
+  await monitor.act('gpu-free');
+  snapshot = await monitor.snapshot();
+  assert.equal(snapshot.gameMode.auto, false, 'chosen from Control');
+  now += 3 * 3_600_000;
+  assert.equal((await monitor.snapshot()).gameMode.active, false);
+});

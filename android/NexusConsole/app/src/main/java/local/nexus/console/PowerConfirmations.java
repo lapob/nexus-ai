@@ -85,6 +85,28 @@ final class PowerConfirmations implements ServiceControls {
         });
     }
 
+    @Override public void planAiPause(int minutes) {
+        if (minutes != 60 && minutes != 120 && minutes != 240) return;
+        host.enterCommandScreen();
+        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "ai-stop", "minutes", minutes), result -> {
+            if (host.screen() != SCREEN_POWER) return;
+            JSONObject proposal = result.optJSONObject("proposal");
+            if (proposal == null) return;
+            shell.materializeNext();
+            shell.swapContent(() -> renderAiPauseConfirmation(minutes, proposal));
+            host.setState("Da confermare", false);
+        });
+    }
+
+    private void renderAiPauseConfirmation(int minutes, JSONObject proposal) {
+        String span = minutes == 60 ? "1 ora" : (minutes / 60) + " ore";
+        Button confirm = ui.action("Spegni per " + span, "power", NexusUi.DANGER_TEXT, true, true);
+        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAi("ai-stop", proposal.optString("id"))));
+        renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Spegnere l’AI per " + span + "?",
+            "La chat si ferma e la memoria video si libera. Dopo " + span + " il motore si riaccende da solo; puoi riaccenderlo prima da Servizi.",
+            confirm, cancelButton());
+    }
+
     @Override public void startAi() {
         // L'accensione parte subito: i comandi si spengono già al tocco, prima della risposta del PC.
         AiPower.markPending();

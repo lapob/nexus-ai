@@ -1,3 +1,36 @@
+# Control 1.51.0: RAM saved, split services, timed AI pause, automatic game mode, release history, PC wake-up (17 December 2026)
+
+- **RAM (owner's report)**
+  - After the PC reboot ComfyUI was started at boot by the Desktop Bridge and by the server launcher. Idle it held ~4.3 GB of private RAM, ~6 GB of VRAM and ~8 GB of shared GPU memory.
+  - Now it starts only when an image is requested (or from Control) and stops after 10 min idle.
+  - `run-headless-server.ps1` and `run-presence.ps1` no longer start it; the coordinated stop/restart also stops it.
+  - `attachProcessControl` probes ComfyUI: if it is unreachable it counts as "off", not as a failure.
+  - Verified live: the boot-started ComfyUI stopped by itself at 22:21.
+- **Server start from Control (real bug)**
+  - At 22:05 "Riaccendi il server" did nothing: `conhost --headless pwsh`, spawned detached from node, exits 0 without running.
+  - Fix: `launchServerTask` removes the stop flag and runs `schtasks /Run /TN "NexusNXS Server"`, falling back to the manager.
+  - Live test: ready in 49 s. The Desktop Bridge presence loads the new code only after it restarts.
+- **Timed AI pause**
+  - `pause({ minutes })`: 60/120/240, saved in `ai-paused.json` with `until`; at expiry `onPauseEnd` calls resume and warm-up.
+  - `/api/system/service/plan` accepts `minutes` only for ai-stop; telemetry exposes `aiPausedUntil`.
+  - `readSavedAiPause` is shared with the rescue endpoint.
+- **Automatic game mode**
+  - `load-watch` calls `onAlert`. When a GPU alert names a non-NexusNXS process (not python/ComfyUI), `resourceMonitor.autoGameMode` frees the GPU for 2 h.
+  - It never overrides a choice made from Control. The snapshot carries `auto` and `reason`.
+- **Images from Control**: a new `images-start` resource action ("Accendi immagini" when off).
+- **Release history**: `control-update` returns `history` (last 6 releases: version, date, 12-char hash, 3 notes) and `desktopVersion`. Control shows the "Versioni" card.
+- **Rescue and offline**
+  - `/rescue/status` reports `aiPaused`/`aiPausedUntil`; `/rescue/start` with `withAi: true` clears the pause.
+  - The gate offers "Accendi tutto" or "Solo il server, AI spenta".
+- **PC wake-up (Wake-on-LAN)**
+  - `wake-target.js` detects the wired card on the default route (no virtual or tunnel adapters, private broadcast only). It is exposed only in console-scope telemetry (`wake`).
+  - Control saves it (`WakeOnLan.java`). When the PC is offline and the phone is on Wi-Fi, "Accendi il PC" sends 3 magic packets to UDP port 9, after biometrics.
+  - On this PC the Realtek card has "Shutdown Wake-On-Lan" enabled. Not tested from a real power-off: it depends on the BIOS (ErP/Deep Sleep must be off).
+- **Control 1.51.0** (versionCode 97)
+  - Services in three groups: always on / can be turned off / full stop.
+  - Timed pause buttons 1h/2h/4h.
+  - Emulator: install OK, offline gate OK, no crash. The server-side screens were not visible because the emulator is not connected to the server.
+- **Verification**: `npm run check` OK; `npm test` 1550 pass, 0 fail.
 # Control 1.50.0 + desktop 0.3.51: clear security alerts, stronger update channels, online = offline (17 December 2026)
 
 - **Generic notification (owner's report)**

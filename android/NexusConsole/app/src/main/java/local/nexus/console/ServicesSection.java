@@ -11,8 +11,9 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * Servizi: stato dell'AI pubblica e del traffico (richieste, sessioni, stream live), i due flussi separati —
- * il motore AI (Spegni, Riavvia, Accendi) e il server intero (Arresta server) — e le ultime operazioni.
+ * Servizi in tre gruppi: «Sempre attivi» (server, collegamento di Control, accesso pubblico, ricerca: leggeri),
+ * «Puoi spegnere» (motore AI anche a tempo, generatore di immagini, GPU per i giochi: Control resta collegato) e
+ * «Arresto completo» (il server intero). In fondo le ultime operazioni.
  */
 final class ServicesSection {
     private final DashboardScreen dashboard;
@@ -23,7 +24,9 @@ final class ServicesSection {
     private Button aiStart;
     private Button aiStop;
     private Button aiRestart;
+    private Button[] aiTimed;
     private Integer renderedState;
+    private long renderedUntil = -1;
     private final ResourcePanel resources;
 
     ServicesSection(DashboardScreen dashboard, NexusUi ui, SafeActionHistory history, ServiceControls controls, ResourcePanel resources) {
@@ -51,9 +54,19 @@ final class ServicesSection {
         activityMetrics.addView(serviceMetric("SESSIONI", nexusService == null ? 0 : nexusService.optInt("anonymousSessions"), "sessions"), serviceMetricParams(stackedMetrics, false));
         activityMetrics.addView(serviceMetric("STREAM LIVE", nexusService == null ? 0 : nexusService.optInt("connectedStreams"), "streams"), serviceMetricParams(stackedMetrics, false));
         services.addView(activityMetrics);
+        // Cosa resta sempre acceso: leggero, serve a raggiungere il PC e non si spegne da qui.
+        TextView always = ui.text("Sempre attivi: server, collegamento di Control, accesso pubblico e ricerca. Pesano poco e restano accesi.", 12, NexusUi.MUTED);
+        always.setTag("services:always-on");
+        always.setLineSpacing(ui.dp(2), 1f);
+        always.setPadding(0, ui.dp(12), 0, 0);
+        services.addView(always);
         // Service values can wrap when the device uses a larger font scale.
         // Let the card measure its content instead of clipping the final rows.
         panel.addView(services, ui.wrapBlock());
+
+        // Cosa si può spegnere senza perdere Control: motore AI, generatore di immagini, GPU per i giochi.
+        panel.addView(groupLabel("PUOI SPEGNERE", "Liberano RAM e memoria video. Control resta collegato."));
+        panel.addView(aiEngineCard(snapshot), ui.wrapBlock());
 
         // Risorse: memoria, VRAM, modello e immagini, con le sole azioni sicure (vedi ResourcePanel).
         LinearLayout resourceSlot = new LinearLayout(ui.context());
@@ -61,7 +74,7 @@ final class ServicesSection {
         panel.addView(resourceSlot, new LinearLayout.LayoutParams(-1, -2));
         if (resources != null) resources.attach(resourceSlot);
 
-        panel.addView(aiEngineCard(snapshot), ui.wrapBlock());
+        panel.addView(groupLabel("ARRESTO COMPLETO", null));
         panel.addView(serverActions(), ui.wrapBlock());
 
         LinearLayout recent = ui.card();
@@ -106,7 +119,7 @@ final class ServicesSection {
         aiStart.setContentDescription("Riaccendi il motore AI sul PC");
         aiStart.setOnClickListener(v -> {
             controls.startAi();
-            renderAiControls(AiPower.BUSY);
+            renderAiControls(AiPower.BUSY, 0);
         });
         addAiButton(pair, aiStop, stacked, true);
         addAiButton(pair, aiRestart, stacked, false);
@@ -115,23 +128,70 @@ final class ServicesSection {
         startParams.topMargin = ui.dp(8);
         aiStart.setMinHeight(ui.dp(54));
         card.addView(aiStart, startParams);
+
+        // Pausa a tempo: il motore si riaccende da solo, così non resta spento per dimenticanza.
+        TextView timedLabel = ui.text("Spegni per un po’", 12, NexusUi.MUTED);
+        timedLabel.setPadding(0, ui.dp(14), 0, ui.dp(6));
+        card.addView(timedLabel);
+        LinearLayout timed = new LinearLayout(ui.context());
+        timed.setOrientation(LinearLayout.HORIZONTAL);
+        timed.setBaselineAligned(false);
+        int[] spans = { 60, 120, 240 };
+        aiTimed = new Button[spans.length];
+        for (int index = 0; index < spans.length; index++) {
+            int minutes = spans[index];
+            Button choice = ui.button((minutes / 60) + " h", false, false);
+            choice.setTag("ai:pause-" + minutes);
+            choice.setMaxLines(1);
+            choice.setContentDescription("Spegni il motore AI per " + (minutes == 60 ? "1 ora" : (minutes / 60) + " ore") + ", poi si riaccende da solo");
+            choice.setOnClickListener(v -> controls.planAiPause(minutes));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+            if (index > 0) params.leftMargin = ui.dp(6);
+            timed.addView(choice, params);
+            aiTimed[index] = choice;
+        }
+        card.addView(timed, new LinearLayout.LayoutParams(-1, -2));
         renderedState = null;
-        renderAiControls(AiPower.state(snapshot));
+        renderedUntil = -1;
+        renderAiControls(AiPower.state(snapshot), pausedUntil(snapshot));
         return card;
     }
 
-    private void renderAiControls(int state) {
-        if (aiHint == null || (renderedState != null && renderedState == state)) return;
+    private static long pausedUntil(JSONObject snapshot) {
+        JSONObject service = snapshot == null ? null : snapshot.optJSONObject("nexusService");
+        return service == null ? 0 : Math.max(0, service.optLong("aiPausedUntil"));
+    }
+
+    /** Etichetta di gruppo: separa ciò che resta sempre acceso da ciò che si può spegnere. */
+    private LinearLayout groupLabel(String title, String note) {
+        LinearLayout group = new LinearLayout(ui.context());
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setPadding(ui.dp(4), ui.dp(18), ui.dp(4), ui.dp(8));
+        TextView label = ui.eyebrow(title);
+        group.addView(label);
+        if (note != null) {
+            TextView detail = ui.text(note, 12, NexusUi.MUTED);
+            detail.setPadding(0, ui.dp(3), 0, 0);
+            group.addView(detail);
+        }
+        return group;
+    }
+
+    private void renderAiControls(int state, long until) {
+        if (aiHint == null || (renderedState != null && renderedState == state && renderedUntil == until)) return;
         boolean animate = renderedState != null && ui.motion().enabled();
         renderedState = state;
+        renderedUntil = until;
         aiStart.setEnabled(AiPower.canStart(state));
         aiStop.setEnabled(AiPower.canStop(state));
         aiRestart.setEnabled(AiPower.canRestart(state));
-        if (!animate) { aiHint.setText(AiPower.hint(state)); return; }
+        if (aiTimed != null) for (Button choice : aiTimed) choice.setEnabled(AiPower.canStop(state));
+        String text = AiPower.hint(state, until);
+        if (!animate) { aiHint.setText(text); return; }
         // Il cambio di stato si legge: la spiegazione sfuma e riemerge, i pulsanti si accendono o si spengono.
         aiHint.animate().cancel();
         aiHint.animate().alpha(0f).setDuration(ui.motion().duration(140)).withEndAction(() -> {
-            aiHint.setText(AiPower.hint(state));
+            aiHint.setText(text);
             aiHint.animate().alpha(1f).setDuration(ui.motion().duration(260)).setInterpolator(ui.motion().emphasized()).start();
         }).start();
     }
@@ -189,7 +249,7 @@ final class ServicesSection {
     void update(JSONObject snapshot) {
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
         dashboard.setTaggedText("value:AI pubblica", Formats.aiAvailability(nexusService));
-        renderAiControls(AiPower.state(snapshot));
+        renderAiControls(AiPower.state(snapshot), pausedUntil(snapshot));
         dashboard.setTaggedText("service:requests", String.valueOf(Formats.requestCount(nexusService == null ? null : nexusService.optJSONObject("requests"))));
         dashboard.setTaggedText("service:sessions", nexusService == null ? "0" : String.valueOf(nexusService.optInt("anonymousSessions")));
         dashboard.setTaggedText("service:streams", nexusService == null ? "0" : String.valueOf(nexusService.optInt("connectedStreams")));

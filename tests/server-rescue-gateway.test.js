@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { createServerRescueGateway, launchManagedStart, START_PURPOSE } = require('../src/remote/server-rescue-gateway');
+const { createServerRescueGateway, launchManagedStart, launchServerTask, START_PURPOSE } = require('../src/remote/server-rescue-gateway');
 
 function enrolledDevice({ scope = 'console', identity = true } = {}) {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
@@ -145,6 +145,35 @@ test('gestore assente: lo stato dice che la riaccensione non è disponibile', as
   assert.equal((await call('GET', '/rescue/status', { token: phone.token })).body.canStart, false);
 });
 
+test('riaccensione dal telefono: toglie l’arresto voluto e avvia l’attività del server; se fallisce usa il gestore', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-rescue-task-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const flag = path.join(root, 'server-stopped.flag');
+  fs.writeFileSync(flag, 'x');
+  const calls = [];
+  const children = [];
+  const spawnImpl = (file, args, options) => {
+    calls.push({ file, args, options });
+    const child = new EventEmitter();
+    child.unref = () => {};
+    children.push(child);
+    return child;
+  };
+  const child = launchServerTask({ stopFlagPath: flag, managerPath: path.join(root, 'scripts', 'manage-headless-server-task.ps1'),
+    logPath: path.join(root, 'logs', 'server-rescue.log'), spawnImpl, env: { SystemRoot: 'C:\\Windows' }, logger: { warn() {} } });
+  assert.equal(fs.existsSync(flag), false);
+  assert.match(calls[0].file, /schtasks\.exe$/);
+  assert.deepEqual(calls[0].args, ['/Run', '/TN', 'NexusNXS Server']);
+  assert.equal(calls[0].options.windowsHide, true);
+  child.emit('exit', 0);
+  assert.equal(calls.length, 1, 'the task started: no fallback');
+  const failed = launchServerTask({ stopFlagPath: flag, managerPath: path.join(root, 'scripts', 'manage-headless-server-task.ps1'),
+    logPath: path.join(root, 'logs', 'server-rescue.log'), spawnImpl, env: { SystemRoot: 'C:\\Windows' }, logger: { warn() {} } });
+  failed.emit('exit', 1);
+  assert.equal(calls.length, 3);
+  assert.ok(calls[2].args.includes('-Action') && calls[2].args.includes('start'), 'fallback: coordinated manager');
+});
+
 test('il gestore parte nascosto con -Action start, senza finestra', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-rescue-launch-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -161,4 +190,25 @@ test('il gestore parte nascosto con -Action start, senza finestra', (t) => {
   assert.deepEqual(seen.args.slice(-2), ['-Action', 'start']);
   assert.equal(seen.options.windowsHide, true);
   assert.equal(seen.options.detached, true);
+});
+
+test('stato di ripristino: dice se il motore AI è in pausa e «Accendi tutto» toglie la pausa', async (t) => {
+  const phone = enrolledDevice();
+  const { root, call, launches } = await rescue(t, { devices: [phone], stopped: true });
+  fs.mkdirSync(path.join(root, 'runtime'), { recursive: true });
+  const pausePath = path.join(root, 'runtime', 'ai-paused.json');
+  fs.writeFileSync(pausePath, JSON.stringify({ pausedAt: new Date().toISOString(), until: 0 }));
+  const status = await call('GET', '/rescue/status', { token: phone.token });
+  assert.equal(status.body.aiPaused, true);
+  assert.equal(status.body.aiPausedUntil, 0);
+  const challenge = await call('POST', '/rescue/challenge', { token: phone.token, body: { purpose: START_PURPOSE } });
+  const signature = crypto.sign(null, Buffer.from(challenge.body.payload, 'base64url'), phone.privateKey).toString('base64url');
+  const started = await call('POST', '/rescue/start', { token: phone.token, body: { withAi: true, deviceProof: { challengeId: challenge.body.challengeId, signature } } });
+  assert.equal(started.status, 202);
+  assert.equal(started.body.withAi, true);
+  assert.equal(fs.existsSync(pausePath), false);
+  assert.equal(launches.length, 1);
+  // Una pausa a tempo già scaduta non conta.
+  fs.writeFileSync(pausePath, JSON.stringify({ pausedAt: new Date().toISOString(), until: Date.now() - 1000 }));
+  assert.equal((await call('GET', '/rescue/status', { token: phone.token })).body.aiPaused, false);
 });

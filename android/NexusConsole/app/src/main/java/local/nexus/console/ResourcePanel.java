@@ -21,8 +21,8 @@ import java.util.Locale;
 
 /**
  * Risorse del server in Servizi: memoria, VRAM, modello linguistico caricato e generatore di immagini, che il
- * server accende e spegne da solo. Dal telefono solo due azioni sicure sulle immagini (liberare la memoria o
- * spegnerlo: si riaccende alla prossima immagine). Aggiorna ogni 6 s solo con la sezione visibile.
+ * server accende solo quando serve e spegne dopo 10 minuti. Dal telefono solo azioni sicure sulle immagini
+ * (accenderlo in anticipo, liberare la memoria o spegnerlo). Aggiorna ogni 6 s solo con la sezione visibile.
  */
 final class ResourcePanel {
     interface Foreground { boolean active(); }
@@ -113,7 +113,7 @@ final class ResourcePanel {
             + (gpu == null ? "" : Math.round(gpu.optDouble("usedBytes") / GIB * 10) + "/" + Math.round(gpu.optDouble("sharedBytes") / GIB * 10)) + ";"
             + (model == null ? "" : model.optString("name") + Math.round(model.optDouble("vramBytes") / GIB * 10)) + ";"
             + (images == null ? "" : images.optString("state") + images.optLong("stopsAt") / 60_000) + ";"
-            + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000) + ";"
+            + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000 + value.optJSONObject("gameMode").optString("reason")) + ";"
             + (value.optJSONObject("idleRelease") == null ? "" : value.optJSONObject("idleRelease").optInt("minutes") + "" + value.optJSONObject("idleRelease").optBoolean("released")) + ";"
             + historyMark(value.optJSONArray("history"));
     }
@@ -185,13 +185,23 @@ final class ResourcePanel {
             row.addView(free, first);
             row.addView(stop, second);
             card.addView(row);
+        } else if ("off".equals(state) && images.optBoolean("onDemand", true)) {
+            // Spento per risparmiare RAM e VRAM: si può preparare in anticipo, poi si rispegne da solo dopo 10 minuti.
+            Button start = actionButton("Accendi immagini", "power", "images-start", "Generatore in accensione: si spegne da solo dopo 10 minuti senza lavoro.");
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = ui.dp(8);
+            card.addView(start, params);
         }
 
         JSONObject game = value.optJSONObject("gameMode");
         if (game != null && game.optBoolean("available")) {
             boolean active = game.optBoolean("active");
-            TextView note = ui.text(active
-                ? "Modalità gioco fino alle " + android.text.format.DateFormat.format("HH:mm", game.optLong("until")) + ": GPU libera, il modello si ricarica solo a un nuovo messaggio."
+            String until = android.text.format.DateFormat.format("HH:mm", game.optLong("until")).toString();
+            String reason = game.optString("reason").replaceAll("[^\\p{L}\\p{N} ._-]", "");
+            TextView note = ui.text(active && game.optBoolean("auto")
+                ? "Modalità gioco attivata da sola fino alle " + until + (reason.isEmpty() ? "" : ": " + reason + " usa la GPU") + ". Il modello si ricarica a un nuovo messaggio."
+                : active
+                ? "Modalità gioco fino alle " + until + ": GPU libera, il modello si ricarica solo a un nuovo messaggio."
                 : "Modalità gioco: libera la GPU per 2 ore (modello e immagini fuori dalla memoria).", 12, NexusUi.MUTED);
             note.setPadding(0, ui.dp(10), 0, ui.dp(6));
             card.addView(note);
