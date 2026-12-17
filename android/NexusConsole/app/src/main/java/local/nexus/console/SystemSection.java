@@ -65,6 +65,8 @@ final class SystemSection {
         processing.addView(ui.infoRow("Core logici", cpu == null ? "—" : String.valueOf(cpu.optInt("logicalCores"))));
         if (cpu != null && cpu.optInt("speedMhz") > 0) processing.addView(ui.infoRow("Frequenza", cpu.optInt("speedMhz") + " MHz"));
         if (cpu != null) processing.addView(ui.infoRow("Utilizzo CPU", cpu.optInt("percent") + "%"));
+        // Profilo "PC occupato": quando un altro programma satura la CPU, NexusNXS gli lascia spazio.
+        processing.addView(ui.infoRow("Profilo PC", Formats.hostProfile(snapshot)));
         // Dalla memoria condivisa di HWiNFO, se è aperto: Windows da solo non la espone per i Ryzen.
         if (activity != null && activity.optInt("cpuTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura CPU", activity.optInt("cpuTemperatureC") + " °C"));
         processing.addView(ui.divider());
@@ -194,6 +196,7 @@ final class SystemSection {
         dashboard.setTaggedText("value:RAM disponibile", formatBytes(memory == null ? 0 : memory.optLong("freeBytes")));
         dashboard.setTaggedText("value:Utilizzo RAM", percent(snapshot, "memory", "percent") + "%");
         dashboard.setTaggedText("value:Utilizzo CPU", percent(snapshot, "cpu", "percent") + "%");
+        dashboard.setTaggedText("value:Profilo PC", Formats.hostProfile(snapshot));
         JSONObject activity = snapshot.optJSONObject("activity");
         if (activity != null) {
             dashboard.setTaggedText("value:Utilizzo GPU", activity.optInt("gpuPercent") + "%");

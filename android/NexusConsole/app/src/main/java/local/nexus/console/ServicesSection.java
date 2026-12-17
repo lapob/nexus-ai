@@ -19,9 +19,11 @@ final class ServicesSection {
     private final NexusUi ui;
     private final SafeActionHistory history;
     private final ServiceControls controls;
-    private LinearLayout aiControls;
     private TextView aiHint;
-    private Boolean renderedPaused;
+    private Button aiStart;
+    private Button aiStop;
+    private Button aiRestart;
+    private Integer renderedState;
     private final ResourcePanel resources;
 
     ServicesSection(DashboardScreen dashboard, NexusUi ui, SafeActionHistory history, ServiceControls controls, ResourcePanel resources) {
@@ -59,7 +61,7 @@ final class ServicesSection {
         panel.addView(resourceSlot, new LinearLayout.LayoutParams(-1, -2));
         if (resources != null) resources.attach(resourceSlot);
 
-        panel.addView(aiEngineCard(Formats.aiPaused(nexusService)), ui.wrapBlock());
+        panel.addView(aiEngineCard(snapshot), ui.wrapBlock());
         panel.addView(serverActions(), ui.wrapBlock());
 
         LinearLayout recent = ui.card();
@@ -74,10 +76,10 @@ final class ServicesSection {
     }
 
     /**
-     * Motore AI: flusso separato dal collegamento. Acceso → Spegni AI e Riavvia AI; spento → Accendi AI.
-     * I pulsanti si ricompongono da soli quando la telemetria live riporta il nuovo stato.
+     * Motore AI: flusso separato dal collegamento. I tre comandi restano sempre al loro posto e si accendono
+     * solo quando hanno senso (vedi {@link AiPower}): acceso → Spegni e Riavvia; spento → Accendi.
      */
-    private LinearLayout aiEngineCard(boolean paused) {
+    private LinearLayout aiEngineCard(JSONObject snapshot) {
         LinearLayout card = ui.card();
         TextView title = ui.bold(ui.text("Motore AI", 16, NexusUi.TEXT));
         title.setPadding(0, 0, 0, ui.dp(4));
@@ -87,52 +89,58 @@ final class ServicesSection {
         hint.setPadding(0, 0, 0, ui.dp(12));
         card.addView(title);
         card.addView(hint);
-        aiControls = new LinearLayout(ui.context());
-        card.addView(aiControls, new LinearLayout.LayoutParams(-1, -2));
-        renderedPaused = null;
-        renderAiControls(paused);
+        boolean stacked = ui.context().getResources().getConfiguration().screenWidthDp < 360
+            || ui.context().getResources().getConfiguration().fontScale >= 1.3f;
+        LinearLayout pair = new LinearLayout(ui.context());
+        pair.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        aiStop = ui.action("Spegni AI", "power", NexusUi.DANGER_TEXT, false, true);
+        aiStop.setTag("ai:stop");
+        aiStop.setContentDescription("Spegni solo il motore AI, dopo la conferma");
+        aiStop.setOnClickListener(v -> controls.planAi("ai-stop"));
+        aiRestart = ui.action("Riavvia AI", "restart", Color.rgb(142, 211, 211), false, false);
+        aiRestart.setTag("ai:restart");
+        aiRestart.setContentDescription("Riavvia solo il motore AI, dopo la conferma");
+        aiRestart.setOnClickListener(v -> controls.planAi("ai-restart"));
+        aiStart = ui.action("Accendi AI", "power", Color.rgb(211, 242, 241), true, false);
+        aiStart.setTag("ai:start");
+        aiStart.setContentDescription("Riaccendi il motore AI sul PC");
+        aiStart.setOnClickListener(v -> {
+            controls.startAi();
+            renderAiControls(AiPower.BUSY);
+        });
+        addAiButton(pair, aiStop, stacked, true);
+        addAiButton(pair, aiRestart, stacked, false);
+        card.addView(pair, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(-1, -2);
+        startParams.topMargin = ui.dp(8);
+        aiStart.setMinHeight(ui.dp(54));
+        card.addView(aiStart, startParams);
+        renderedState = null;
+        renderAiControls(AiPower.state(snapshot));
         return card;
     }
 
-    private void renderAiControls(boolean paused) {
-        if (aiControls == null || (renderedPaused != null && renderedPaused == paused)) return;
-        boolean animate = renderedPaused != null && ui.motion().enabled();
-        renderedPaused = paused;
-        aiHint.setText(paused
-            ? "Spento: la chat è ferma e la memoria video è libera. Control resta collegato al PC."
-            : "Acceso. Spegnerlo libera la GPU senza scollegare Control dal PC.");
-        aiControls.removeAllViews();
-        boolean stacked = ui.context().getResources().getConfiguration().screenWidthDp < 360
-            || ui.context().getResources().getConfiguration().fontScale >= 1.3f;
-        aiControls.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        if (paused) {
-            Button start = ui.action("Accendi AI", "power", Color.rgb(211, 242, 241), true, false);
-            start.setContentDescription("Riaccendi il motore AI sul PC");
-            start.setOnClickListener(v -> { v.setEnabled(false); controls.startAi(); });
-            addAiButton(start, stacked, true);
-        } else {
-            Button stop = ui.action("Spegni AI", "power", NexusUi.DANGER_TEXT, false, true);
-            stop.setContentDescription("Spegni solo il motore AI, dopo la conferma");
-            stop.setOnClickListener(v -> controls.planAi("ai-stop"));
-            Button restart = ui.action("Riavvia AI", "restart", Color.rgb(142, 211, 211), false, false);
-            restart.setContentDescription("Riavvia solo il motore AI, dopo la conferma");
-            restart.setOnClickListener(v -> controls.planAi("ai-restart"));
-            addAiButton(stop, stacked, true);
-            addAiButton(restart, stacked, false);
-        }
-        if (!animate) return;
-        // Il cambio di stato si vede: i nuovi pulsanti emergono dal basso, senza scatti.
-        aiControls.setAlpha(0f);
-        aiControls.setTranslationY(ui.dp(8));
-        aiControls.animate().alpha(1f).translationY(0f).setDuration(ui.motion().duration(320))
-            .setInterpolator(ui.motion().emphasized()).start();
+    private void renderAiControls(int state) {
+        if (aiHint == null || (renderedState != null && renderedState == state)) return;
+        boolean animate = renderedState != null && ui.motion().enabled();
+        renderedState = state;
+        aiStart.setEnabled(AiPower.canStart(state));
+        aiStop.setEnabled(AiPower.canStop(state));
+        aiRestart.setEnabled(AiPower.canRestart(state));
+        if (!animate) { aiHint.setText(AiPower.hint(state)); return; }
+        // Il cambio di stato si legge: la spiegazione sfuma e riemerge, i pulsanti si accendono o si spengono.
+        aiHint.animate().cancel();
+        aiHint.animate().alpha(0f).setDuration(ui.motion().duration(140)).withEndAction(() -> {
+            aiHint.setText(AiPower.hint(state));
+            aiHint.animate().alpha(1f).setDuration(ui.motion().duration(260)).setInterpolator(ui.motion().emphasized()).start();
+        }).start();
     }
 
-    private void addAiButton(Button button, boolean stacked, boolean first) {
+    private void addAiButton(LinearLayout row, Button button, boolean stacked, boolean first) {
         button.setMinHeight(ui.dp(54));
         LinearLayout.LayoutParams params = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
         if (!first) params.setMargins(stacked ? 0 : ui.dp(8), stacked ? ui.dp(8) : 0, 0, 0);
-        aiControls.addView(button, params);
+        row.addView(button, params);
     }
 
     /** Arresto completo: ferma anche il collegamento di Control, per questo resta separato e sempre con conferma. */
@@ -181,7 +189,7 @@ final class ServicesSection {
     void update(JSONObject snapshot) {
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
         dashboard.setTaggedText("value:AI pubblica", Formats.aiAvailability(nexusService));
-        renderAiControls(Formats.aiPaused(nexusService));
+        renderAiControls(AiPower.state(snapshot));
         dashboard.setTaggedText("service:requests", String.valueOf(Formats.requestCount(nexusService == null ? null : nexusService.optJSONObject("requests"))));
         dashboard.setTaggedText("service:sessions", nexusService == null ? "0" : String.valueOf(nexusService.optInt("anonymousSessions")));
         dashboard.setTaggedText("service:streams", nexusService == null ? "0" : String.valueOf(nexusService.optInt("connectedStreams")));

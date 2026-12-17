@@ -231,11 +231,31 @@ function createWindowsSensorSampler({
       const { at: _at, ...activity } = latest;
       return activity;
     },
+    /** Come read(), ma se il campionatore era fermo attende il primo campione (al massimo `timeoutMs`). */
+    async next({ timeoutMs = 12_000, pollMs = 250, wait = (ms) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); timer.unref?.(); }) } = {}) {
+      const deadline = now() + timeoutMs;
+      let value = this.read();
+      while (!value && platform === 'win32' && now() < deadline) {
+        await wait(pollMs);
+        value = this.read();
+      }
+      return value;
+    },
     running: () => Boolean(child),
     stop
   };
 }
 
+let shared = null;
+/** Un solo campionatore per processo: telemetria live di Control e storico delle 24 ore lo condividono. */
+function sharedSensorSampler() {
+  if (!shared) {
+    shared = createWindowsSensorSampler();
+    process.once('exit', () => shared?.stop());
+  }
+  return shared;
+}
+
 // #endregion
 
-module.exports = { createWindowsSensorSampler, parseSample, SAMPLE_SCRIPT, THERMAL_TYPE };
+module.exports = { createWindowsSensorSampler, sharedSensorSampler, parseSample, SAMPLE_SCRIPT, THERMAL_TYPE };

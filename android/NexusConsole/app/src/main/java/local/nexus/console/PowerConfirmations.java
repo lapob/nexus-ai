@@ -86,6 +86,8 @@ final class PowerConfirmations implements ServiceControls {
     }
 
     @Override public void startAi() {
+        // L'accensione parte subito: i comandi si spengono già al tocco, prima della risposta del PC.
+        AiPower.markPending();
         session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "ai-start"), result -> {
             JSONObject proposal = result.optJSONObject("proposal");
             if (proposal != null) executeAi("ai-start", proposal.optString("id"));
@@ -106,6 +108,8 @@ final class PowerConfirmations implements ServiceControls {
     private void executeAi(String action, String ticket) {
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
+                // I comandi del motore restano spenti finché la telemetria non riporta il nuovo stato.
+                if (!"ai-start".equals(action)) AiPower.markPending();
                 history.record("ai-stop".equals(action) ? "Motore AI spento" : "ai-start".equals(action) ? "Motore AI riacceso" : "Motore AI riavviato");
                 if (!host.isForegroundActive()) return;
                 Toast.makeText(ui.context(), result.optString("message", "Comando inviato al motore AI."), Toast.LENGTH_LONG).show();

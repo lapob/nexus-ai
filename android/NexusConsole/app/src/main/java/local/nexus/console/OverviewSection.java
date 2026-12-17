@@ -26,7 +26,7 @@ final class OverviewSection {
     private final NexusUi ui;
     private final DesktopApps apps;
     private final ServiceControls controls;
-    private boolean aiPaused;
+    private int aiState = -1;
     private final ControlUpdater updater;
     private final AgentStatus agentStatus;
     private AiShield shield;
@@ -44,7 +44,7 @@ final class OverviewSection {
     void build(LinearLayout overview, JSONObject snapshot, String corePulseSummary) {
         shield = new AiShield(ui);
         lastSnapshot = snapshot;
-        aiPaused = Formats.aiPaused(snapshot.optJSONObject("nexusService"));
+        aiState = AiPower.state(snapshot);
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
         // Aggiornamento di Control dal server: la scheda compare solo quando c'è davvero una versione nuova.
         LinearLayout updateSlot = new LinearLayout(ui.context());
@@ -129,7 +129,7 @@ final class OverviewSection {
         second.topMargin = ui.dp(8);
         grid.addView(quickRow(
             quickAction("Chiudi app", "close-app", "Chiudi sul PC l'app autorizzata in primo piano", apps::quickCloseForeground),
-            quickAction(aiPaused ? "Accendi AI" : "Spegni AI", "power", aiToggleDescription(), this::toggleAi)), second);
+            aiToggle()), second);
         // Chiedi dalla tendina: la notifica resta lì, scrivi e la risposta torna nella notifica stessa.
         android.widget.Button ask = quickAction("Chiedi a NexusNXS dalla notifica", "chat", "Metti nella tendina un campo per scrivere all'AI senza aprire l'app", this::openAskNotification);
         LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(-1, -2);
@@ -138,14 +138,31 @@ final class OverviewSection {
         return grid;
     }
 
+    /** Il quarto comando segue lo stato del motore: Accendi se è spento, Spegni se è acceso, spento mentre cambia. */
+    private android.widget.Button aiToggle() {
+        android.widget.Button button = quickAction(aiToggleLabel(), "power", aiToggleDescription(), this::toggleAi);
+        button.setEnabled(aiToggleEnabled());
+        return button;
+    }
+
     /** Il motore AI si spegne e si riaccende da qui senza toccare il collegamento al PC. */
     private void toggleAi() {
-        if (aiPaused) controls.startAi();
-        else controls.planAi("ai-stop");
+        if (AiPower.canStart(aiState)) { controls.startAi(); updateAiToggle(AiPower.BUSY); }
+        else if (AiPower.canStop(aiState)) controls.planAi("ai-stop");
+    }
+
+    private boolean aiToggleEnabled() {
+        return AiPower.canStart(aiState) || AiPower.canStop(aiState);
+    }
+
+    private String aiToggleLabel() {
+        return aiState == AiPower.PAUSED ? "Accendi AI" : "Spegni AI";
     }
 
     private String aiToggleDescription() {
-        return aiPaused ? "Riaccendi il motore AI sul PC" : "Spegni solo il motore AI dopo la conferma: Control resta collegato";
+        if (aiState == AiPower.PAUSED) return "Riaccendi il motore AI sul PC";
+        if (aiToggleEnabled()) return "Spegni solo il motore AI dopo la conferma: Control resta collegato";
+        return "Comando non disponibile finché il motore AI non cambia stato";
     }
 
     private void openAskNotification() {
@@ -220,8 +237,8 @@ final class OverviewSection {
         setTemperature("CPU", cpuHeat);
         addChartValue("CPU", cpu);
         addChartValue("RAM", ram);
-        updateHealthSummary(cpu, ram, gpu, cpuHeat, gpuHeat);
-        updateAiToggle(Formats.aiPaused(snapshot.optJSONObject("nexusService")));
+        updateHealthSummary(cpu, ram, gpu, cpuHeat, gpuHeat, Formats.hostBusyProcess(snapshot));
+        updateAiToggle(AiPower.state(snapshot));
         if (shield != null) shield.render(snapshot);
         dashboard.setTaggedText("live-updated", "Dati in tempo reale · " + Formats.formatUpdated(snapshot.optLong("updatedAt")));
         count("metric:CPU", cpu);
@@ -290,23 +307,25 @@ final class OverviewSection {
         return (int) Math.min(Integer.MAX_VALUE, bytesPerSecond / 1024L);
     }
 
-    private void updateAiToggle(boolean paused) {
-        if (paused == aiPaused) return;
-        aiPaused = paused;
+    private void updateAiToggle(int state) {
+        if (state == aiState) return;
+        aiState = state;
         View target = dashboard.findTagged("quick:power");
         if (!(target instanceof android.widget.Button)) return;
         android.widget.Button button = (android.widget.Button) target;
-        button.setText(paused ? "Accendi AI" : "Spegni AI");
+        button.setText(aiToggleLabel());
         button.setContentDescription(aiToggleDescription());
-        button.setEnabled(true);
+        button.setEnabled(aiToggleEnabled());
     }
 
-    private void updateHealthSummary(int cpu, int ram, int gpu, Integer cpuHeat, Integer gpuHeat) {
+    private void updateHealthSummary(int cpu, int ram, int gpu, Integer cpuHeat, Integer gpuHeat, String busyProcess) {
         boolean cpuHot = hot("CPU", cpuHeat), gpuHot = hot("GPU", gpuHeat);
         boolean critical = cpu >= 90 || ram >= 90 || gpu >= 95 || cpuHot || gpuHot;
+        // Un PC occupato da un tuo programma non è un allarme: lo si dice in chiaro, senza rosso.
+        String busy = busyProcess == null ? null : busyProcess.isEmpty() ? "  PC occupato" : "  PC occupato · " + busyProcess;
         View target = dashboard.findTagged("health-summary");
         if (target instanceof TextView) {
-            ((TextView) target).setText(cpuHot ? "  CPU molto calda" : gpuHot ? "  GPU molto calda" : critical ? "  Carico elevato" : "  PC connesso");
+            ((TextView) target).setText(cpuHot ? "  CPU molto calda" : gpuHot ? "  GPU molto calda" : busy != null ? busy : critical ? "  Carico elevato" : "  PC connesso");
             ((TextView) target).setTextColor(critical ? NexusUi.DANGER : NexusUi.TEXT);
         }
     }

@@ -57,6 +57,8 @@ const { createModelStorageReporter } = require('../ai/model-storage');
 const { reviewedExceptionStatus } = require('../ai/ollama-runtime-security');
 const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch');
 const { startLoadWatch } = require('../remote/load-watch');
+const { startBusyHost } = require('../remote/busy-host');
+const { sharedSensorSampler } = require('../remote/windows-sensor-sampler');
 const { startControlUpdateWatch } = require('../remote/control-update-channel');
 recordModuleStage('ai');
 const { ActionRuntime } = require('../agents/action-runtime');
@@ -304,6 +306,7 @@ function bootstrapElectron({ env = process.env } = {}) {
   let aiKeepWarm = null;
   let speechWarmup = null;
   let indexWarmup = null;
+  let busyHost = null;
   let proactiveUnsubscribe = null;
   let proactiveSensorHub = null;
   let availabilityMonitor = null;
@@ -423,6 +426,7 @@ function bootstrapElectron({ env = process.env } = {}) {
     speechWarmup?.cancel();
     indexWarmup?.cancel();
     maintenanceWarmup?.cancel();
+    busyHost?.stop();
     shutdownPromise = coordinateShutdown({
       logger,
       services: [
@@ -715,7 +719,9 @@ function bootstrapElectron({ env = process.env } = {}) {
         releaseChat: () => aiRuntime.releaseMemory().then((result) => Array.isArray(result?.released)),
         warmChat: () => ipcServices?.warmupAI?.({ preserveLoadedModel: true }),
         // Soglia del risparmio automatico di VRAM scelta in Control (sopravvive ai riavvii).
-        settingsPath: path.join(localData.root, 'resource-settings.json')
+        settingsPath: path.join(localData.root, 'resource-settings.json'),
+        // Temperature CPU/GPU nello storico delle 24 ore: stesso campionatore della telemetria live.
+        readTemperatures: () => sharedSensorSampler().next()
       });
       if (serverMode) resourceMonitor.startHistory();
       // Solo le richieste vere contano come uso: il mantenimento passa da preloadModel, non da qui.
@@ -1061,12 +1067,21 @@ function bootstrapElectron({ env = process.env } = {}) {
         showPrimaryWindow();
         recordSmokeStage('window-created');
       }
+      // Profilo "PC occupato": se un altro programma satura la CPU, i lavori in background aspettano (fino a 30 minuti).
+      busyHost = startBusyHost({ logger });
+      if (remoteGatewayInstance) remoteGatewayInstance.hostBusyProvider = busyHost.current;
+      const BUSY_HOST_MAX_WAIT_MS = 30 * 60_000;
       const scheduleIdleTask = (callback, delay, { idleSeconds = 2, retryMs = 2_000, maxWaitMs = 120_000 } = {}) => {
         let cancelled = false;
         const startedAt = Date.now();
         let timer = null;
         const attempt = () => {
           if (cancelled) return;
+          if (busyHost?.isBusy() && Date.now() - startedAt < BUSY_HOST_MAX_WAIT_MS) {
+            timer = setTimeout(attempt, 15_000);
+            timer.unref?.();
+            return;
+          }
           let idle = true;
           try { idle = powerMonitor.getSystemIdleTime() >= idleSeconds; } catch {}
           if (!idle && Date.now() - startedAt < maxWaitMs) {

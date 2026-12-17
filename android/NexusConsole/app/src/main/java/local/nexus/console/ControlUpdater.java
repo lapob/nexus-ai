@@ -51,6 +51,7 @@ final class ControlUpdater {
     private long lastCheckAt;
     private boolean checking;
     private boolean installing;
+    private boolean installWhenReady;
     private LinearLayout slot;
 
     ControlUpdater(Activity activity, NexusUi ui, ConsoleSession session, Handler main) {
@@ -65,6 +66,16 @@ final class ControlUpdater {
         slot = target;
         render();
         check(false);
+    }
+
+    /**
+     * «Aggiorna ora» dalla notifica: ricontrolla il server e, se la versione è confermata, installa subito
+     * con le stesse verifiche della scheda (impronta SHA-256, firma di Android, permesso d'installazione).
+     */
+    void checkAndInstall() {
+        installWhenReady = true;
+        if (checking) return;
+        check(true);
     }
 
     void check(boolean force) {
@@ -87,7 +98,13 @@ final class ControlUpdater {
                 if (!note.isEmpty()) availableNotes.add(note.length() > 160 ? note.substring(0, 160) : note);
             }
             render();
-        }, true, () -> checking = false);
+            boolean installNow = installWhenReady;
+            installWhenReady = false;
+            if (installNow) {
+                if (availableVersion.isEmpty()) toast("Control è già aggiornato.");
+                else install();
+            }
+        }, true, () -> { checking = false; if (installWhenReady) { installWhenReady = false; toast("Server non raggiungibile: riprova più tardi."); } });
     }
 
     private void render() {

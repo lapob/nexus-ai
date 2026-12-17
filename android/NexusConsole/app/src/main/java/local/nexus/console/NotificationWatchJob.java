@@ -140,6 +140,7 @@ public final class NotificationWatchJob extends JobService {
                 }
                 JSONObject result = new JSONObject(text.toString());
                 int shown = ConsoleNotifications.deliver(context, result, false);
+                if (ConsoleNotifications.takeUpdatePreview()) showUpdatePreview(context, candidate, token);
                 return shown > 0 ? POLL_DELIVERED : POLL_EMPTY;
             } catch (Exception ignored) {
                 // Candidato non raggiungibile: si prova il successivo.
@@ -149,6 +150,42 @@ public final class NotificationWatchJob extends JobService {
             }
         }
         return POLL_FAILED;
+    }
+
+    /**
+     * Novità dell'aggiornamento nella notifica: stessa richiesta autenticata della scheda in Panoramica,
+     * solo testo (al massimo cinque righe). Se il server non risponde la notifica resta generica.
+     */
+    private void showUpdatePreview(Context context, String candidate, String token) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(candidate + "/api/console/control-update?current="
+                + android.net.Uri.encode(BuildConfig.VERSION_NAME)).openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(4_000);
+            connection.setReadTimeout(10_000);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            if (connection.getResponseCode() != 200) return;
+            StringBuilder text = new StringBuilder();
+            try (InputStream stream = connection.getInputStream();
+                 BufferedReader input = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line; while ((line = input.readLine()) != null && text.length() < 64 * 1024) text.append(line);
+            }
+            JSONObject result = new JSONObject(text.toString());
+            org.json.JSONArray notes = result.optBoolean("available") ? result.optJSONArray("notes") : null;
+            if (notes == null || notes.length() == 0) return;
+            List<String> lines = new ArrayList<>();
+            for (int index = 0; index < notes.length() && lines.size() < 5; index++) {
+                String note = notes.optString(index, "").trim();
+                if (!note.isEmpty()) lines.add(note);
+            }
+            if (!lines.isEmpty() && !stopped) ConsoleNotifications.showControlUpdate(context, lines);
+        } catch (Exception ignored) {
+            // Facoltativo: la notifica generica resta valida.
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     static List<String> candidates(Context context) {

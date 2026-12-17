@@ -11,8 +11,10 @@ test('Panoramica offers four quick commands, each gated by phone unlock or the A
   const apps = read('DesktopApps.java');
   const activity = read('NativeMainActivity.java');
   for (const glyph of ['chat', 'terminal', 'close-app']) assert.match(overview, new RegExp(`quickAction\\("[^"]+", "${glyph}"`));
-  assert.match(overview, /quickAction\(aiPaused \? "Accendi AI" : "Spegni AI", "power", aiToggleDescription\(\), this::toggleAi\)\), second\)/, 'the fourth command toggles only the AI engine');
-  assert.match(overview, /if \(aiPaused\) controls\.startAi\(\);\s+else controls\.planAi\("ai-stop"\);/, 'switching off reuses the Servizi confirmation');
+  assert.match(overview, /aiToggle\(\)\), second\)/, 'the fourth command toggles only the AI engine');
+  assert.match(overview, /quickAction\(aiToggleLabel\(\), "power", aiToggleDescription\(\), this::toggleAi\)/);
+  assert.match(overview, /if \(AiPower\.canStart\(aiState\)\) \{ controls\.startAi\(\);[^}]*\}\s+else if \(AiPower\.canStop\(aiState\)\) controls\.planAi\("ai-stop"\);/, 'switching off reuses the Servizi confirmation');
+  assert.match(overview, /button\.setEnabled\(aiToggleEnabled\(\)\)/, 'the quick command is off while the engine changes state');
   for (const method of ['quickOpenChat', 'quickOpenTerminal', 'quickCloseForeground']) {
     assert.match(apps, new RegExp(`void ${method}\\(\\) \\{[^}]*host\\.confirmThen\\(`), `${method} asks for unlock first`);
   }
@@ -63,12 +65,56 @@ test('AI engine and PC link are two separate flows in Control', () => {
   const power = read('PowerConfirmations.java');
   const controls = read('ServiceControls.java');
   for (const method of ['void planServerStop()', 'void planAi(String action)', 'void startAi()']) assert.ok(controls.includes(method), method);
-  assert.match(services, /"Accendi AI"[\s\S]*controls\.startAi\(\)/);
-  assert.match(services, /"Spegni AI"[\s\S]*controls\.planAi\("ai-stop"\)[\s\S]*"Riavvia AI"[\s\S]*controls\.planAi\("ai-restart"\)/);
+  assert.match(services, /"Spegni AI"[\s\S]*controls\.planAi\("ai-stop"\)[\s\S]*"Riavvia AI"[\s\S]*controls\.planAi\("ai-restart"\)[\s\S]*"Accendi AI"[\s\S]*controls\.startAi\(\)/);
+  for (const [button, rule] of [['aiStart', 'canStart'], ['aiStop', 'canStop'], ['aiRestart', 'canRestart']]) {
+    assert.match(services, new RegExp(`${button}\\.setEnabled\\(AiPower\\.${rule}\\(state\\)\\)`), `${button} follows the engine state`);
+  }
   assert.match(services, /"Arresta server"[\s\S]*controls\.planServerStop\(\)/, 'the full stop stays available, separately');
   // Spegnere o riavviare l'AI chiede conferma e sblocco; dopo il comando si torna alla dashboard, senza varco offline.
   assert.match(power, /renderAiConfirmation[\s\S]*authenticator\.authenticateThen\(\(\) -> executeAi\(action/);
   const executeAi = power.slice(power.indexOf('private void executeAi'), power.indexOf('public void planServerStop'));
   assert.match(executeAi, /host\.cancelPowerConfirmation\(\)/);
   assert.doesNotMatch(executeAi, /showOfflineAfter/, 'the AI flow never drops the PC link');
+});
+test('AI engine commands are enabled only when they make sense', () => {
+  const power = read('AiPower.java');
+  assert.match(power, /static boolean canStart\(int state\) \{ return state == PAUSED; \}/, 'Accendi only while switched off');
+  assert.match(power, /static boolean canStop\(int state\) \{ return state == READY \|\| state == STARTING \|\| state == DOWN; \}/, 'Spegni never while off, unknown or busy');
+  assert.match(power, /static boolean canRestart\(int state\) \{ return state == READY \|\| state == DOWN; \}/, 'Riavvia never while starting');
+  assert.match(power, /"warming"\.equals\(runtime\.optString\("phase"\)\) \? STARTING : DOWN/);
+  assert.match(power, /raw != pendingFrom \|\| SystemClock\.elapsedRealtime\(\) > pendingUntil/, 'a sent command keeps buttons off until the state changes, with a time limit');
+  const confirmations = read('PowerConfirmations.java');
+  assert.match(confirmations, /public void startAi\(\) \{[\s\S]{0,160}AiPower\.markPending\(\);/);
+  assert.match(confirmations, /if \(!"ai-start"\.equals\(action\)\) AiPower\.markPending\(\);/);
+});
+
+test('one-tap update: the notification previews the notes and «Aggiorna ora» installs with the same checks', () => {
+  const notifications = read('ConsoleNotifications.java');
+  const job = read('NotificationWatchJob.java');
+  const updater = read('ControlUpdater.java');
+  const activity = read('NativeMainActivity.java');
+  assert.match(notifications, /LINK_UPDATE_INSTALL = "nexusnxs-control:\/\/open\/update\/install"/);
+  assert.match(notifications, /LINK_UPDATE_INSTALL\.equals\(value\)/, 'deep link accepted');
+  assert.match(notifications, /new Notification\.Action\.Builder\(null, "Aggiorna ora"/);
+  assert.match(notifications, /setStyle\(new Notification\.BigTextStyle\(\)\.bigText\(preview\)/);
+  assert.match(notifications, /setPublicVersion\(publicVersion\)/, 'the lock screen keeps the generic text');
+  assert.match(notifications, /updatePreviewWanted = !foreground/, 'notes are fetched only for a background notification');
+  assert.match(job, /takeUpdatePreview\(\)\) showUpdatePreview\(context, candidate, token\)/);
+  assert.match(job, /"\/api\/console\/control-update\?current="/);
+  assert.match(activity, /LINK_UPDATE_INSTALL\.equals[\s\S]{0,200}updater\.checkAndInstall\(\)/);
+  assert.match(updater, /if \(installNow\) \{[\s\S]{0,120}else install\(\);/, 'installs only after the server confirms the version');
+  assert.match(updater, /expected\.equals\(sha256\(bytes\)\)/, 'same fingerprint check as the card');
+});
+
+test('Control shows the busy-PC profile and the 24-hour temperature chart', () => {
+  const formats = read('Formats.java');
+  const overview = read('OverviewSection.java');
+  const system = read('SystemSection.java');
+  const resources = read('ResourcePanel.java');
+  assert.match(formats, /optJSONObject\("hostBusy"\)/);
+  assert.match(overview, /busy != null \? busy : critical/, 'a busy PC is said plainly, before the generic high-load text');
+  assert.match(system, /infoRow\("Profilo PC", Formats\.hostProfile\(snapshot\)\)/);
+  assert.match(system, /setTaggedText\("value:Profilo PC", Formats\.hostProfile\(snapshot\)\)/);
+  assert.match(resources, /new HistoryChart\(ui\.context\(\), history, ui\.dp\(1\), "cpuC", "gpuC", 20, 100\)/);
+  assert.match(resources, /history\.length\(\) \+ "@" \+/, 'a full 24-hour history still redraws');
 });

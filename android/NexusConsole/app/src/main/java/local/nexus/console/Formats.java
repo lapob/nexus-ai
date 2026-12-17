@@ -25,6 +25,19 @@ final class Formats {
         return nexusService != null && nexusService.optBoolean("aiPaused");
     }
 
+    /** Profilo "PC occupato": un altro programma satura la CPU; null se il PC è libero. */
+    static String hostBusyProcess(JSONObject snapshot) {
+        JSONObject busy = snapshot == null ? null : snapshot.optJSONObject("hostBusy");
+        if (busy == null) return null;
+        return busy.optString("process", "").trim();
+    }
+
+    static String hostProfile(JSONObject snapshot) {
+        String process = hostBusyProcess(snapshot);
+        if (process == null) return "Normale";
+        return (process.isEmpty() ? "Occupato" : "Occupato da " + process) + " · lavori in background in pausa";
+    }
+
     static int requestCount(JSONObject requests) {
         return requests == null ? 0 : Math.max(0, requests.optInt("active")) + Math.max(0, requests.optInt("queued"));
     }

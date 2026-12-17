@@ -20,8 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Temperatura CPU in Panoramica e Sistema, letta da HWiNFO quando è aperto sul PC.",
-        "Gradi sotto gli anelli CPU e GPU, in rosso con avviso se superano la soglia.",
+        "Accendi, Spegni e Riavvia AI si attivano solo quando servono, secondo lo stato del motore.",
+        "Profilo PC occupato: se un tuo programma satura la CPU, il server gli lascia spazio.",
+        "Temperature delle 24 ore in Risorse e «Aggiorna ora» direttamente dalla notifica.",
     };
 
     private WhatsNewCard() {}

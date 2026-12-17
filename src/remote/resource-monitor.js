@@ -26,8 +26,9 @@ class ResourceMonitor {
    */
   constructor({ readGpu = () => readWindowsSnapshot({ ownPid: null }), modelReport = async () => null, imageService = null,
     totalmem = () => os.totalmem(), freemem = () => os.freemem(), now = () => Date.now(), cacheMs = 8_000, staleMs = 60_000,
-    platform = process.platform, releaseChat = null, warmChat = null, settingsPath = '' } = {}) {
+    platform = process.platform, releaseChat = null, warmChat = null, settingsPath = '', readTemperatures = async () => null } = {}) {
     this.staleMs = Math.max(cacheMs, staleMs);
+    this.readTemperatures = readTemperatures;
     this.releaseChat = releaseChat;
     this.warmChat = warmChat;
     // Modalità gioco: fino a questo istante il server non ricarica da solo il modello (il mantenimento salta).
@@ -123,13 +124,16 @@ class ResourceMonitor {
     fs.renameSync(temporary, this.settingsPath);
   }
 
-  /** Un campione ogni `intervalMs` (default 5 min): 24 ore di memoria e VRAM, senza nomi di processo. */
+  /** Un campione ogni `intervalMs` (default 5 min): 24 ore di memoria, VRAM e temperature, senza nomi di processo. */
   async sample() {
     const totalBytes = Number(this.totalmem()) || 0;
     const ram = totalBytes ? Math.round((1 - (Number(this.freemem()) || 0) / totalBytes) * 100) : 0;
     const gpu = await this.gpu();
     const vram = gpu && gpu.totalMb > 0 ? Math.round((gpu.usedMb / gpu.totalMb) * 100) : null;
-    this.history.push({ at: this.now(), ram, vram });
+    // Temperature dai sensori (CPU solo con HWiNFO): null se non lette, mai uno zero finto.
+    const heat = await Promise.resolve().then(() => this.readTemperatures()).catch(() => null);
+    const celsius = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) < 150 ? Math.round(Number(value)) : null);
+    this.history.push({ at: this.now(), ram, vram, cpuC: celsius(heat?.cpuTemperatureC), gpuC: celsius(heat?.gpuTemperatureC) });
     if (this.history.length > HISTORY_POINTS) this.history.splice(0, this.history.length - HISTORY_POINTS);
   }
 

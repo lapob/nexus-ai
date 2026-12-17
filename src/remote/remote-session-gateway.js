@@ -41,7 +41,7 @@ const { MAX_SPEECH_TEXT, MAX_SPEECH_AUDIO } = require('../voice/speech-segments'
 const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
 const { CSP_REPORT_PATH, MAX_REPORT_BYTES, parseCspReports, cspReportDetail } = require('./csp-report');
-const { createWindowsSensorSampler } = require('./windows-sensor-sampler');
+const { sharedSensorSampler } = require('./windows-sensor-sampler');
 const { RESOURCE_ACTIONS } = require('./resource-monitor');
 
 const execFileAsync = promisify(execFile);
@@ -305,8 +305,7 @@ function cpuUtilization() {
 
 const STATIC_SYSTEM_INFO_TTL_MS = 60_000;
 let staticSystemInfo = null;
-const sensorSampler = createWindowsSensorSampler();
-process.once('exit', () => sensorSampler.stop());
+const sensorSampler = sharedSensorSampler();
 
 async function systemSnapshot() {
   const total = os.totalmem();
@@ -811,6 +810,7 @@ class RemoteSessionGateway {
     this.systemSnapshotProvider = systemSnapshotProvider;
     this.processProvider = processProvider;
     this.loadAlertProvider = null;
+    this.hostBusyProvider = null;
     // Archivio delle APK di Control firmate e taggate: il canale privato di aggiornamento le legge da qui.
     this.controlReleaseDirectory = controlUpdateChannel.DEFAULT_DIRECTORY;
     this.controlVersionReporter = null;
@@ -1608,7 +1608,9 @@ class RemoteSessionGateway {
         runtime: await this.runtimeHealth(this.runtimePhase(aiReady)),
         performance: this.performanceStore?.summary?.() || null,
         // Ultimo carico alto prolungato (GPU o RAM), con il processo più pesante: solo scope console.
-        loadAlert: (typeof this.loadAlertProvider === 'function' && this.loadAlertProvider()) || null
+        loadAlert: (typeof this.loadAlertProvider === 'function' && this.loadAlertProvider()) || null,
+        // Profilo "PC occupato": un altro programma satura la CPU e i lavori in background aspettano. Solo scope console.
+        hostBusy: (typeof this.hostBusyProvider === 'function' && this.hostBusyProvider()) || null
       };
       this.telemetryCache = { expiresAt: Date.now() + 1_000, value };
       return value;

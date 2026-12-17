@@ -49,6 +49,8 @@ final class ConsoleNotifications {
     static final String CHANNEL_UPDATE = "nexus_control_update";
     static final String KIND_CONTROL_UPDATE = "control-update";
     static final String LINK_UPDATE = "nexusnxs-control://open/update";
+    /** Pulsante «Aggiorna ora» della notifica: apre Control e avvia subito l'installazione verificata. */
+    static final String LINK_UPDATE_INSTALL = "nexusnxs-control://open/update/install";
     /** Scorciatoie dell'icona: nexusnxs-control://open/section/{home|system|apps|services}. */
     static final String LINK_SECTION_PREFIX = "nexusnxs-control://open/section/";
 
@@ -103,11 +105,21 @@ final class ConsoleNotifications {
         manager.createNotificationChannel(update);
     }
 
-    /** Aggiornamento pronto: testo generico, versione e novità restano nella scheda della Panoramica. */
-    static boolean showControlUpdate(Context context) {
+    /** Aggiornamento pronto: testo generico; la versione resta nella scheda della Panoramica. */
+    static boolean showControlUpdate(Context context) { return showControlUpdate(context, null); }
+
+    /**
+     * Con le novità (testo pubblico del codice di Control, al massimo cinque righe) la notifica le mostra
+     * espansa; sulla schermata di blocco resta il testo generico. «Aggiorna ora» apre Control e installa
+     * subito: impronta SHA-256 e firma restano verificate come dalla scheda.
+     */
+    static boolean showControlUpdate(Context context, java.util.List<String> notes) {
         if (!canPost(context)) return false;
         ensureChannels(context);
         Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_UPDATE))
+            .setClass(context, NativeMainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent installNow = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_UPDATE_INSTALL))
             .setClass(context, NativeMainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         Notification publicVersion = new Notification.Builder(context, CHANNEL_UPDATE)
@@ -115,11 +127,25 @@ final class ConsoleNotifications {
             .setContentTitle("NexusNXS")
             .setContentText("Aggiornamento disponibile")
             .build();
-        Notification value = new Notification.Builder(context, CHANNEL_UPDATE)
+        StringBuilder preview = new StringBuilder();
+        String first = "";
+        for (int index = 0; notes != null && index < notes.size() && index < 5; index++) {
+            String note = notes.get(index) == null ? "" : notes.get(index).trim();
+            if (note.isEmpty()) continue;
+            if (note.length() > 160) note = note.substring(0, 160);
+            if (first.isEmpty()) first = note;
+            if (preview.length() > 0) preview.append('\n');
+            preview.append("• ").append(note);
+        }
+        Notification.Builder builder = new Notification.Builder(context, CHANNEL_UPDATE)
             .setSmallIcon(R.drawable.ic_control_monochrome)
             .setContentTitle("Aggiornamento di Control pronto")
-            .setContentText("Dal tuo server. Tocca per vedere le novità e installare.")
+            .setContentText(first.isEmpty() ? "Dal tuo server. Tocca per vedere le novità e installare." : first)
             .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_CONTROL_UPDATE, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .addAction(new Notification.Action.Builder(null, "Aggiorna ora",
+                PendingIntent.getActivity(context, NOTIFICATION_CONTROL_UPDATE + 1, installNow, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
+        if (preview.length() > 0) builder.setStyle(new Notification.BigTextStyle().bigText(preview).setSummaryText("Novità"));
+        Notification value = builder
             .setCategory(Notification.CATEGORY_RECOMMENDATION)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
@@ -129,6 +155,15 @@ final class ConsoleNotifications {
             .build();
         context.getSystemService(NotificationManager.class).notify(NOTIFICATION_CONTROL_UPDATE, value);
         return true;
+    }
+
+    /** La notifica d'aggiornamento è appena comparsa senza novità: il job in background le chiede al server. */
+    private static volatile boolean updatePreviewWanted;
+
+    static boolean takeUpdatePreview() {
+        boolean wanted = updatePreviewWanted;
+        updatePreviewWanted = false;
+        return wanted;
     }
 
     static void cancelControlUpdate(Context context) {
@@ -289,7 +324,7 @@ final class ConsoleNotifications {
     static boolean isKnownLink(Uri data) {
         if (data == null) return false;
         String value = data.toString();
-        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_DEVICES.equals(value) || LINK_SYSTEM.equals(value) || LINK_LOAD.equals(value) || LINK_UPDATE.equals(value);
+        return LINK_RESPONSE.equals(value) || LINK_CONSENT.equals(value) || LINK_DEVICES.equals(value) || LINK_SYSTEM.equals(value) || LINK_LOAD.equals(value) || LINK_UPDATE.equals(value) || LINK_UPDATE_INSTALL.equals(value);
     }
 
     // Cursore condiviso tra Activity e JobService.
@@ -354,7 +389,8 @@ final class ConsoleNotifications {
                 } else if (KIND_CONTROL_UPDATE.equals(kind) && !updateShown) {
                     // Anche in primo piano: la scheda è solo in Panoramica, l'utente può essere altrove.
                     updateShown = showControlUpdate(context);
-                    if (updateShown) shown++;
+                    // In background le novità arrivano subito dopo (vedi NotificationWatchJob); in primo piano c'è la scheda.
+                    if (updateShown) { shown++; updatePreviewWanted = !foreground; }
                 } else if (KIND_CONSENT.equals(kind) && !consentShown) {
                     consentShown = show(context, KIND_CONSENT);
                     if (consentShown) shown++;

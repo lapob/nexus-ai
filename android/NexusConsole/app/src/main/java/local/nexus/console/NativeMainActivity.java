@@ -317,6 +317,14 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             Toast.makeText(this, "Se è l'agente sul PC, qui vedi cosa vuole cambiare. Per autorizzare serve il computer.", Toast.LENGTH_LONG).show();
             return;
         }
+        // «Aggiorna ora» dalla notifica: la Panoramica, con l'installazione verificata avviata subito.
+        if (data != null && ConsoleNotifications.LINK_UPDATE_INSTALL.equals(data.toString())) {
+            intent.setData(null);
+            ConsoleNotifications.cancelControlUpdate(this);
+            if (updater != null) updater.checkAndInstall();
+            pendingSection = DashboardScreen.HOME;
+            return;
+        }
         // Notifica "Aggiornamento di Control pronto": la Panoramica, con la scheda Aggiornamento ricontrollata subito.
         if (data != null && ConsoleNotifications.LINK_UPDATE.equals(data.toString())) {
             intent.setData(null);

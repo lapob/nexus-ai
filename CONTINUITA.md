@@ -1,3 +1,24 @@
+# Control 1.49.0: AI buttons by state, "PC busy" profile, 24 h temperatures, one-tap update (17 December 2026)
+
+- **AI buttons by state (owner's request)**
+  - `AiPower.java` derives the engine state from live telemetry: `nexusService.aiReady/aiPaused` and `runtime.phase`.
+  - Rules: on → Spegni and Riavvia; off → Accendi only; starting (`warming`) → Spegni only; not ready or blocked → Spegni and Riavvia; unknown → nothing.
+  - After a command every button stays off until the state really changes (at most 45 s).
+  - In Servizi the three buttons are always in place and greyed out when unavailable; the explanation fades with the state.
+  - The Panoramica quick command follows the same rules.
+- **"PC busy" profile:** new module `src/remote/busy-host.js`.
+  - Measures the CPU with `os.cpus()` every 5 s. Hysteresis: enters at ≥ 90% for 1 min, leaves below 70% for 1 min.
+  - On entry it reads the heaviest process (Get-Counter). NexusNXS's own processes (ollama, electron, grype…) never count as a busy PC.
+  - While busy, `scheduleIdleTask` (voice, indexing, snapshot) waits up to 30 min. The chat stays available.
+  - Telemetry `hostBusy` is console-scope only. Control shows "PC occupato · rpf" in Panoramica and the "Profilo PC" row in Sistema.
+- **24 h temperatures**
+  - `ResourceMonitor.sample()` also records `cpuC`/`gpuC`, through `sharedSensorSampler().next()`: one sampler per process, shared with live telemetry.
+  - Control Risorse shows a 20–100 °C chart with the peaks. The history signature now includes the last timestamp, so a full 24 h history keeps redrawing.
+- **One-tap update**
+  - "Aggiorna ora" action on the notification (`nexusnxs-control://open/update/install`) → `ControlUpdater.checkAndInstall()`. It installs only after the server confirms the version, with the same SHA-256 and signature checks as before.
+  - In the background the job fetches the notes (`/api/console/control-update`, bearer as for events) and expands the notification with BigText. The lock screen stays generic and server events stay opaque.
+- **Checks:** new tests `busy-host`, `resource-monitor`, `windows-sensor-sampler` (`next()`) and contract tests in `control-command-center`.
+
 # Control 1.48.0: CPU temperature via HWiNFO (17 December 2026)
 
 - **What the PC provides**

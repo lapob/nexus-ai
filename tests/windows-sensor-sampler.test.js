@@ -84,3 +84,16 @@ test('CPU temperature from HWiNFO shared memory: real C# compile, Tctl/Tdie pref
   assert.equal(parseSample('{"cpuTemperatureC":61.25}').cpuTemperatureC, 61);
   assert.equal(parseSample('{"cpuTemperatureC":null}').cpuTemperatureC, null);
 });
+
+test('next() waits for the first sample of a sampler that was stopped, and gives up after the timeout', async () => {
+  const { calls, spawnImpl } = fakeSpawn();
+  const sampler = createWindowsSensorSampler({ spawnImpl, platform: 'win32', idleMs: 60_000 });
+  const pending = sampler.next({ timeoutMs: 2_000, pollMs: 5 });
+  setTimeout(() => calls[0].child.stdout.write('{"gpuPercent":5,"diskPercent":1,"networkBytesPerSecond":0,"gpuTemperatureC":44,"cpuTemperatureC":52}\n'), 20);
+  assert.deepEqual(await pending, { gpuPercent: 5, diskPercent: 1, networkBytesPerSecond: 0, gpuTemperatureC: 44, cpuTemperatureC: 52 });
+  sampler.stop();
+  const silent = createWindowsSensorSampler({ spawnImpl: fakeSpawn().spawnImpl, platform: 'win32', idleMs: 60_000 });
+  assert.equal(await silent.next({ timeoutMs: 40, pollMs: 5 }), null);
+  silent.stop();
+  assert.equal(await createWindowsSensorSampler({ platform: 'linux' }).next({ timeoutMs: 1_000 }), null, 'other platforms return at once');
+});

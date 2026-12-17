@@ -73,7 +73,7 @@ test('ResourceMonitor: storico di 24 ore, al massimo 288 campioni', async () => 
   for (let index = 0; index < 300; index++) { clock += 300_000; await monitor.sample(); }
   const history = (await monitor.snapshot()).history;
   assert.equal(history.length, 288);
-  assert.deepEqual(history.at(-1), { at: clock, ram: 60, vram: 25 });
+  assert.deepEqual(history.at(-1), { at: clock, ram: 60, vram: 25, cpuC: null, gpuC: null });
 });
 test('ResourceMonitor: risparmio automatico di VRAM dopo la soglia scelta, salvato e ripreso al riavvio', async (t) => {
   const os = require('node:os'); const fs = require('node:fs'); const path = require('node:path');
@@ -99,4 +99,17 @@ test('ResourceMonitor: risparmio automatico di VRAM dopo la soglia scelta, salva
   await assert.rejects(monitor.act('idle-7'), /Azione non valida/);
   monitor.pausedUntil = clock + 1;
   assert.equal(await monitor.keepWarmTick(), false, 'la modalità gioco vince sempre');
+});
+
+test('the 24-hour history also records CPU and GPU temperatures, null when unread', async () => {
+  let heat = { cpuTemperatureC: 71.4, gpuTemperatureC: 63 };
+  const monitor = new ResourceMonitor({ platform: 'linux', totalmem: () => 100, freemem: () => 40, readTemperatures: async () => heat });
+  await monitor.sample();
+  heat = null;
+  await monitor.sample();
+  const failing = new ResourceMonitor({ platform: 'linux', totalmem: () => 100, freemem: () => 40, readTemperatures: async () => { throw new Error('no sensor'); } });
+  await failing.sample();
+  const history = (await monitor.snapshot()).history;
+  assert.deepEqual(history.map(({ cpuC, gpuC }) => [cpuC, gpuC]), [[71, 63], [null, null]]);
+  assert.deepEqual([failing.history[0].cpuC, failing.history[0].gpuC], [null, null]);
 });

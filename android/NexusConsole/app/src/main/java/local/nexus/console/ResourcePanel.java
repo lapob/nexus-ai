@@ -115,7 +115,14 @@ final class ResourcePanel {
             + (images == null ? "" : images.optString("state") + images.optLong("stopsAt") / 60_000) + ";"
             + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000) + ";"
             + (value.optJSONObject("idleRelease") == null ? "" : value.optJSONObject("idleRelease").optInt("minutes") + "" + value.optJSONObject("idleRelease").optBoolean("released")) + ";"
-            + (value.optJSONArray("history") == null ? 0 : value.optJSONArray("history").length());
+            + historyMark(value.optJSONArray("history"));
+    }
+
+    /** Lunghezza e ultimo istante: a 24 ore piene la lunghezza resta 288, ma il grafico deve scorrere. */
+    private static String historyMark(JSONArray history) {
+        if (history == null || history.length() == 0) return "0";
+        JSONObject last = history.optJSONObject(history.length() - 1);
+        return history.length() + "@" + (last == null ? 0 : last.optLong("at"));
     }
 
     private LinearLayout card(JSONObject value) {
@@ -148,9 +155,10 @@ final class ResourcePanel {
             TextView caption = ui.text("Ultime " + Math.max(1, Math.round(history.length() * 5 / 60f)) + " ore · memoria e VRAM", 11, NexusUi.MUTED);
             caption.setPadding(0, ui.dp(2), 0, ui.dp(4));
             card.addView(caption);
-            HistoryChart chart = new HistoryChart(ui.context(), history, ui.dp(1));
+            HistoryChart chart = new HistoryChart(ui.context(), history, ui.dp(1), "ram", "vram", 0, 100);
             chart.setContentDescription("Andamento di memoria e VRAM nelle ultime ore");
             card.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(56)));
+            temperatureHistory(card, history);
         }
 
         card.addView(ui.divider());
@@ -285,23 +293,66 @@ final class ResourcePanel {
         }, true, () -> { acting = ""; signature = ""; render(); toast("Non riuscito: riprova tra poco."); });
     }
 
-    /** Grafico minimo delle 24 ore: memoria in ciano, VRAM in ghiaccio; asse 0–100%, nessuna griglia. */
+    /**
+     * Temperature delle 24 ore (CPU in ciano, GPU in ghiaccio, asse 20–100 °C) con i picchi nella didascalia:
+     * si vede quanto scaldano rendering e giochi. Compare solo se il server ha letto almeno due valori.
+     */
+    private void temperatureHistory(LinearLayout card, JSONArray history) {
+        if (count(history, "cpuC") < 2 && count(history, "gpuC") < 2) return;
+        int cpuPeak = peak(history, "cpuC"), gpuPeak = peak(history, "gpuC");
+        StringBuilder text = new StringBuilder("Temperature · picco");
+        if (cpuPeak > 0) text.append(" CPU ").append(cpuPeak).append(" °C");
+        if (cpuPeak > 0 && gpuPeak > 0) text.append(",");
+        if (gpuPeak > 0) text.append(" GPU ").append(gpuPeak).append(" °C");
+        TextView caption = ui.text(text.toString(), 11, cpuPeak >= 90 || gpuPeak >= 88 ? NexusUi.DANGER : NexusUi.MUTED);
+        caption.setTag("resources:temperature-caption");
+        caption.setPadding(0, ui.dp(8), 0, ui.dp(4));
+        card.addView(caption);
+        HistoryChart chart = new HistoryChart(ui.context(), history, ui.dp(1), "cpuC", "gpuC", 20, 100);
+        chart.setTag("resources:temperature-chart");
+        chart.setContentDescription(text + " nelle ultime ore");
+        card.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(56)));
+    }
+
+    private static int peak(JSONArray history, String key) {
+        int best = 0;
+        for (int index = 0; index < history.length(); index++) {
+            JSONObject point = history.optJSONObject(index);
+            if (point != null && !point.isNull(key)) best = Math.max(best, point.optInt(key, 0));
+        }
+        return best;
+    }
+
+    private static int count(JSONArray history, String key) {
+        int total = 0;
+        for (int index = 0; index < history.length(); index++) {
+            JSONObject point = history.optJSONObject(index);
+            if (point != null && !point.isNull(key) && point.optInt(key, 0) > 0) total++;
+        }
+        return total;
+    }
+
+    /** Grafico minimo delle 24 ore: prima serie in ciano, seconda in ghiaccio; asse fisso, nessuna griglia. */
     private static final class HistoryChart extends View {
         private final float[] ram;
         private final float[] vram;
+        private final float min;
+        private final float max;
         private final Paint ramPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint vramPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
 
-        HistoryChart(Context context, JSONArray history, int stroke) {
+        HistoryChart(Context context, JSONArray history, int stroke, String firstKey, String secondKey, float min, float max) {
             super(context);
+            this.min = min;
+            this.max = max;
             int count = history.length();
             ram = new float[count];
             vram = new float[count];
             for (int index = 0; index < count; index++) {
                 JSONObject point = history.optJSONObject(index);
-                ram[index] = point == null ? -1 : (float) point.optDouble("ram", -1);
-                vram[index] = point == null || point.isNull("vram") ? -1 : (float) point.optDouble("vram", -1);
+                ram[index] = point == null || point.isNull(firstKey) ? -1 : (float) point.optDouble(firstKey, -1);
+                vram[index] = point == null || point.isNull(secondKey) ? -1 : (float) point.optDouble(secondKey, -1);
             }
             ramPaint.setStyle(Paint.Style.STROKE);
             ramPaint.setStrokeWidth(stroke * 1.6f);
@@ -325,7 +376,8 @@ final class ResourcePanel {
             for (int index = 0; index < values.length; index++) {
                 if (values[index] < 0) { started = false; continue; }
                 float x = getPaddingLeft() + (values.length == 1 ? 0 : width * index / (values.length - 1));
-                float y = paint.getStrokeWidth() + height * (1 - Math.min(100, values[index]) / 100f);
+                float share = (Math.max(min, Math.min(max, values[index])) - min) / (max - min);
+                float y = paint.getStrokeWidth() + height * (1 - share);
                 if (started) path.lineTo(x, y); else { path.moveTo(x, y); started = true; }
             }
             canvas.drawPath(path, paint);
