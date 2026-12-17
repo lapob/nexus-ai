@@ -717,7 +717,8 @@ function bootstrapElectron({ env = process.env } = {}) {
       const resourceMonitor = new ResourceMonitor({
         imageService: imageGenerationService,
         modelReport: () => managedRuntime.healthReport(),
-        releaseChat: () => aiRuntime.releaseMemory().then((result) => Array.isArray(result?.released)),
+        // Motore AI spento dal proprietario: la GPU è già libera, la modalità gioco riesce subito (non «occupato»).
+        releaseChat: () => (managedRuntime.paused ? Promise.resolve(true) : aiRuntime.releaseMemory().then((result) => Array.isArray(result?.released))),
         warmChat: () => ipcServices?.warmupAI?.({ preserveLoadedModel: true }),
         // Soglia del risparmio automatico di VRAM scelta in Control (sopravvive ai riavvii).
         settingsPath: path.join(localData.root, 'resource-settings.json'),
@@ -1042,6 +1043,7 @@ function bootstrapElectron({ env = process.env } = {}) {
               minimumSamples: availabilityPolicy.minimumSamplesPerEndpoint,
               minimumCoveragePercent: availabilityPolicy.minimumCoveragePercent,
               timeoutMs: productSlo.objectives.readiness.maximumLatencyMs,
+              skip: () => managedRuntime.paused,
               onStateChange: ({ state, previous, failedEndpoints }) => {
                 if (state === 'degraded') {
                   // Disponibilità, non sicurezza: un ingresso giù (es. AI in preparazione sotto carico) è un avviso,

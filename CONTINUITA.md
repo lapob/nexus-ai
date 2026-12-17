@@ -1,3 +1,24 @@
+# Audit cycle after Control 1.51.0: game mode with the AI off, owner pause excluded from availability (17 December 2026)
+
+- **Code and files**
+  - `check:hygiene`, `check:overlap` and `audit:runtime` are clean (0 vulnerabilities).
+  - Unreferenced-file scan: only `.d.ts` declarations and the manual tool `verify-android-profiles.ps1`, both intentional.
+- **Fixes**
+  - Game mode right after "Spegni AI" answered "busy" (`releaseChat` on a stopped engine). Now, with the engine paused, the GPU is already free and the answer is done.
+  - The availability monitor counted an owner-intended pause (readyz 503 "paused") as an outage: a "public entry unavailable" warning and a drop in the SLO. New `skip` option: no sample while the engine is paused. Test added.
+- **Measurements**
+  - PC RAM: 22 GB available out of 31 (the earlier "20 GB used" included Windows standby cache); project ~0.9 GB.
+  - Site: home page ~60 ms, 431 KB of compressed JS/CSS. Control APK 0.7 MB.
+  - Web entry bundle 358,101 B (budget 360,000: tight margin); renderer 369,955 B (limit 400 KiB).
+- **Pending, awaiting owner approval**
+  - Disk (gitignored, regenerable):
+    - `vendor/qwen3-tts` 11.7 GB (PyTorch evaluation runtime; only `voices` is used);
+    - 1.7B models in `vendor/qwen3-tts-gguf` 9.1 GB;
+    - old runtime backups in `vendor/ollama/.ollama-backup-*` 5.75 GB;
+    - `release/voice-packs/qwen3-tts-gguf-0.6b-v1` folder 1.5 GB (the tar remains);
+    - installer 0.3.50 and `release/win-unpacked`.
+  - PC security (admin): IIS (W3SVC, port 80) and WinRM (5985) running and listening on all interfaces; firewall rules "Nexus" and "adb" open on the Public profile too.
+- **Verification**: `npm run check` OK; `npm test` 1551 pass, 0 fail.
 # Control 1.51.0: RAM saved, split services, timed AI pause, automatic game mode, release history, PC wake-up (17 December 2026)
 
 - **RAM (owner's report)**

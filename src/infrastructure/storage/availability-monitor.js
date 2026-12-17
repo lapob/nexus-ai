@@ -168,6 +168,8 @@ function createAvailabilityMonitor({
   timeoutMs = 5_000,
   fetchImpl = globalThis.fetch,
   onStateChange = null,
+  // Spegnimento voluto dal proprietario (motore AI in pausa): nessun campione, non è un guasto né un calo dello SLO.
+  skip = null,
   logger = null
 } = {}) {
   let timer = null;
@@ -176,6 +178,7 @@ function createAvailabilityMonitor({
   let lastState = '';
   const run = () => {
     if (inFlight) return inFlight;
+    try { if (typeof skip === 'function' && skip()) return Promise.resolve(null); } catch { /* si campiona comunque */ }
     inFlight = collectAvailabilitySample({ endpoints, timeoutMs, fetchImpl })
       .then((samples) => {
         const history = persistAvailability(historyPath, samples);

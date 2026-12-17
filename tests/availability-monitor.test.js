@@ -191,3 +191,27 @@ test('scheduled observations preserve outages without a failed job; explicit str
     assert.doesNotMatch(workflow, /continue-on-error/);
   } finally { process.exitCode = priorExit; fs.rmSync(root, { recursive: true, force: true }); }
 });
+test('un motore AI spento dal proprietario non produce campioni né avvisi di indisponibilità', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-availability-paused-'));
+  const transitions = [];
+  let paused = true;
+  let fetches = 0;
+  try {
+    const monitor = createAvailabilityMonitor({
+      endpoints: ['https://ai.nexusnxs.com/readyz'],
+      historyPath: path.join(root, 'history.ndjson'),
+      reportPath: path.join(root, 'report.json'),
+      minimumSamples: 1,
+      skip: () => paused,
+      fetchImpl: async () => { fetches += 1; return { ok: !paused, status: paused ? 503 : 200 }; },
+      onStateChange: (state) => transitions.push(state.state)
+    });
+    assert.equal(await monitor.run(), null);
+    assert.equal(fetches, 0);
+    assert.equal(fs.existsSync(path.join(root, 'history.ndjson')), false, 'owner pause never counts against the SLO');
+    paused = false;
+    await monitor.run();
+    assert.deepEqual(transitions, ['online']);
+    await monitor.stop();
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
