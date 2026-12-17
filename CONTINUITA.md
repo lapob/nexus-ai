@@ -1,3 +1,24 @@
+# Control 1.48.0: CPU temperature via HWiNFO (17 December 2026)
+
+- **What the PC provides**
+  - On the Ryzen 7 9800X3D Windows exposes no temperature: no `ThermalZoneInformation` and `MSAcpi_ThermalZoneTemperature` "Not supported".
+  - The real reading needs a driver. HWiNFO64 is already installed but not running; it has its own driver and, with "Shared Memory Support", publishes its sensors in `Global\HWiNFO_SENS_SM2`.
+- **Implementation:** the sampler reads that memory read-only through the shared `NexusThermal` type (along with the GPU temperature).
+  - Priority: `CPU (Tctl/Tdie)`, then `CPU Die (average)`, `CPU Package`, `Core Temperatures (avg)`.
+  - HWiNFO closed means `cpuTemperatureC: null`: no row and no fake zero.
+  - No new drivers installed.
+- **In Control**
+  - Degrees under the CPU and GPU rings.
+  - A "Temperatura CPU" row in System.
+  - "CPU molto calda" from 90 °C (Tjmax 95 °C).
+- **Checks**
+  - A real Windows test compiles the C# code, builds an HWiNFO SM2 memory with three readings and verifies 61.25 °C (Tctl/Tdie) and -1 when it is absent.
+  - `npm test` 1530 passed, 0 failed (2 skipped); check 0.
+  - Emulator: 1.48.0 installs and starts with no crashes (4.3 s right after the emulator booted).
+  - Live: GPU 41 °C, CPU null (HWiNFO closed), as expected.
+- **Cost:** the first sample now arrives ~5 s after the sampler starts (C# compile with System.Core), then one per second.
+- **To make it work:** HWiNFO64 open in the background with "Shared Memory Support" on. The free version keeps shared memory for 12 h at a time; I did not change the owner's settings or autostart.
+
 # Control 1.47.0: GPU temperature, a real minute of charts, VRAM saver, reset notifications (17 December 2026)
 
 - **GPU temperature**

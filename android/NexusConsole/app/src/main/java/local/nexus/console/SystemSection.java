@@ -65,6 +65,8 @@ final class SystemSection {
         processing.addView(ui.infoRow("Core logici", cpu == null ? "—" : String.valueOf(cpu.optInt("logicalCores"))));
         if (cpu != null && cpu.optInt("speedMhz") > 0) processing.addView(ui.infoRow("Frequenza", cpu.optInt("speedMhz") + " MHz"));
         if (cpu != null) processing.addView(ui.infoRow("Utilizzo CPU", cpu.optInt("percent") + "%"));
+        // Dalla memoria condivisa di HWiNFO, se è aperto: Windows da solo non la espone per i Ryzen.
+        if (activity != null && activity.optInt("cpuTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura CPU", activity.optInt("cpuTemperatureC") + " °C"));
         processing.addView(ui.divider());
         JSONArray gpus = snapshot.optJSONArray("gpus");
         if (gpus != null && gpus.length() > 0) {
@@ -196,6 +198,7 @@ final class SystemSection {
         if (activity != null) {
             dashboard.setTaggedText("value:Utilizzo GPU", activity.optInt("gpuPercent") + "%");
             if (activity.optInt("gpuTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura GPU", activity.optInt("gpuTemperatureC") + " °C");
+            if (activity.optInt("cpuTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura CPU", activity.optInt("cpuTemperatureC") + " °C");
             dashboard.setTaggedText("value:Attività dischi", activity.optInt("diskPercent") + "%");
             dashboard.setTaggedText("value:Traffico rete", formatRate(activity.optLong("networkBytesPerSecond")));
         }

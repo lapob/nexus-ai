@@ -20,9 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Sensori precisi come Gestione attività, temperatura GPU e un minuto vero di grafici.",
-        "Risparmio VRAM in Servizi: libera la GPU dopo 30 min, 1 h o 3 h senza richieste.",
-        "Azzera in Oggi sul server: via eventi del giorno e notifiche già lette.",
+        "Temperatura CPU in Panoramica e Sistema, letta da HWiNFO quando è aperto sul PC.",
+        "Gradi sotto gli anelli CPU e GPU, in rosso con avviso se superano la soglia.",
     };
 
     private WhatsNewCard() {}

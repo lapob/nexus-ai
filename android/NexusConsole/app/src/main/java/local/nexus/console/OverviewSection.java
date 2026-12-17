@@ -192,14 +192,12 @@ final class OverviewSection {
         LinearLayout.LayoutParams dialParams = new LinearLayout.LayoutParams(-1, ui.dp(100));
         dialParams.topMargin = ui.dp(4);
         metric.addView(dial, dialParams);
-        if ("GPU".equals(label)) {
-            // Temperatura sotto l'anello, solo se il driver la espone (vuota altrimenti, mai uno zero finto).
-            TextView note = ui.text(temperatureText(gpuTemperature(lastSnapshot)), 11, NexusUi.MUTED);
-            note.setTag("metric-note:GPU");
-            note.setGravity(Gravity.CENTER);
-            note.setContentDescription("Temperatura della GPU");
-            metric.addView(note, new LinearLayout.LayoutParams(-1, -2));
-        }
+        // Temperatura sotto l'anello, solo se il PC la espone (vuota altrimenti, mai uno zero finto).
+        TextView note = ui.text(temperatureText(temperature(lastSnapshot, label)), 11, NexusUi.MUTED);
+        note.setTag("metric-note:" + label);
+        note.setGravity(Gravity.CENTER);
+        note.setContentDescription("Temperatura " + label);
+        metric.addView(note, new LinearLayout.LayoutParams(-1, -2));
         return metric;
     }
 
@@ -208,7 +206,8 @@ final class OverviewSection {
         int gpu = percent(snapshot, "activity", "gpuPercent");
         int ram = percent(snapshot, "memory", "percent");
         JSONObject activity = snapshot.optJSONObject("activity");
-        Integer temperature = gpuTemperature(snapshot);
+        Integer gpuHeat = temperature(snapshot, "GPU");
+        Integer cpuHeat = temperature(snapshot, "CPU");
         if (activity != null) {
             addChartValue("GPU", gpu);
             addChartValue("DISCO", activity.optInt("diskPercent"));
@@ -217,12 +216,11 @@ final class OverviewSection {
             if (MetricHistory.record("RETE", kilobytes(rate)) && chart instanceof SparklineView) ((SparklineView) chart).add(kilobytes(rate));
             dashboard.setTaggedText("chart-value:RETE", Formats.formatRate(rate));
         }
-        dashboard.setTaggedText("metric-note:GPU", temperatureText(temperature));
-        View note = dashboard.findTagged("metric-note:GPU");
-        if (note instanceof TextView) ((TextView) note).setTextColor(temperature != null && temperature >= HOT_GPU_C ? NexusUi.DANGER : NexusUi.MUTED);
+        setTemperature("GPU", gpuHeat);
+        setTemperature("CPU", cpuHeat);
         addChartValue("CPU", cpu);
         addChartValue("RAM", ram);
-        updateHealthSummary(cpu, ram, gpu, temperature);
+        updateHealthSummary(cpu, ram, gpu, cpuHeat, gpuHeat);
         updateAiToggle(Formats.aiPaused(snapshot.optJSONObject("nexusService")));
         if (shield != null) shield.render(snapshot);
         dashboard.setTaggedText("live-updated", "Dati in tempo reale · " + Formats.formatUpdated(snapshot.optLong("updatedAt")));
@@ -254,14 +252,29 @@ final class OverviewSection {
         count("chart-value:" + label, value);
     }
 
-    /** Oltre questa soglia la GPU è segnalata come calda (le schede moderne rallentano verso i 90–100 °C). */
+    /**
+     * Soglie di "molto calda": le GPU moderne rallentano verso i 90–100 °C; i Ryzen recenti hanno il limite a 95 °C
+     * (la CPU arriva da HWiNFO, se è aperto con la memoria condivisa attiva).
+     */
     private static final int HOT_GPU_C = 88;
+    private static final int HOT_CPU_C = 90;
 
-    private static Integer gpuTemperature(JSONObject snapshot) {
+    private static Integer temperature(JSONObject snapshot, String label) {
         JSONObject activity = snapshot == null ? null : snapshot.optJSONObject("activity");
-        if (activity == null || activity.isNull("gpuTemperatureC") || !activity.has("gpuTemperatureC")) return null;
-        int value = activity.optInt("gpuTemperatureC", -1);
+        String key = "CPU".equals(label) ? "cpuTemperatureC" : "gpuTemperatureC";
+        if (activity == null || !activity.has(key) || activity.isNull(key)) return null;
+        int value = activity.optInt(key, -1);
         return value > 0 ? value : null;
+    }
+
+    private static boolean hot(String label, Integer celsius) {
+        return celsius != null && celsius >= ("CPU".equals(label) ? HOT_CPU_C : HOT_GPU_C);
+    }
+
+    private void setTemperature(String label, Integer celsius) {
+        dashboard.setTaggedText("metric-note:" + label, temperatureText(celsius));
+        View note = dashboard.findTagged("metric-note:" + label);
+        if (note instanceof TextView) ((TextView) note).setTextColor(hot(label, celsius) ? NexusUi.DANGER : NexusUi.MUTED);
     }
 
     private static String temperatureText(Integer celsius) {
@@ -288,12 +301,12 @@ final class OverviewSection {
         button.setEnabled(true);
     }
 
-    private void updateHealthSummary(int cpu, int ram, int gpu, Integer temperature) {
-        boolean hot = temperature != null && temperature >= HOT_GPU_C;
-        boolean critical = cpu >= 90 || ram >= 90 || gpu >= 95 || hot;
+    private void updateHealthSummary(int cpu, int ram, int gpu, Integer cpuHeat, Integer gpuHeat) {
+        boolean cpuHot = hot("CPU", cpuHeat), gpuHot = hot("GPU", gpuHeat);
+        boolean critical = cpu >= 90 || ram >= 90 || gpu >= 95 || cpuHot || gpuHot;
         View target = dashboard.findTagged("health-summary");
         if (target instanceof TextView) {
-            ((TextView) target).setText(hot ? "  GPU molto calda" : critical ? "  Carico elevato" : "  PC connesso");
+            ((TextView) target).setText(cpuHot ? "  CPU molto calda" : gpuHot ? "  GPU molto calda" : critical ? "  Carico elevato" : "  PC connesso");
             ((TextView) target).setTextColor(critical ? NexusUi.DANGER : NexusUi.TEXT);
         }
     }

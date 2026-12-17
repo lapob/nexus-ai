@@ -14,15 +14,49 @@ const { spawn } = require('node:child_process');
 
 // #region 01 — Script di campionamento
 
-const SAMPLE_SCRIPT = String.raw`
-$ErrorActionPreference = 'SilentlyContinue'
-$prevGpu = @{}; $prevDisk = @{}; $prevNet = @{}; $primed = $false
-# Temperatura GPU: la stessa lettura di Gestione attività (D3DKMT, dati prestazioni dell'adattatore), solo lettura.
-$thermal = $false
-try {
-  Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices;
-public static class NexusGpuThermal {
+/**
+ * Letture termiche in sola lettura, compilate una volta all'avvio del campionatore.
+ * - GPU: D3DKMTQueryAdapterInfo (dati prestazioni dell'adattatore), la stessa fonte di Gestione attività.
+ * - CPU: Windows non espone la temperatura reale dei Ryzen senza un driver; HWiNFO ne ha uno e, se l'opzione
+ *   «Shared Memory Support» è attiva, pubblica i sensori in `Global\HWiNFO_SENS_SM2`. Nessun driver nuovo.
+ */
+const THERMAL_TYPE = String.raw`using System; using System.Runtime.InteropServices; using System.IO.MemoryMappedFiles;
+public static class NexusThermal {
+  // Struttura HWiNFO SM2 (pack 1): intestazione «HWiS», sezione letture con etichetta, unità e valore.
+  const uint HwInfoSignature = 0x53695748;
+  public static double HwInfoCpu(string name) {
+    try {
+      using (var map = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.Read))
+      using (var view = map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) {
+        if (view.ReadUInt32(0) != HwInfoSignature) return -1;
+        long offset = view.ReadUInt32(32), size = view.ReadUInt32(36), count = view.ReadUInt32(40);
+        if (size < 316 || count > 8192) return -1;
+        double best = -1; int rank = 99;
+        for (long index = 0; index < count; index++) {
+          long at = offset + index * size;
+          if (view.ReadUInt32(at) != 1) continue; // 1 = temperatura
+          int current = Rank(Text(view, at + 12, 128));
+          if (current >= rank) continue;
+          double value = view.ReadDouble(at + 284);
+          if (value > 0 && value < 150) { best = value; rank = current; }
+        }
+        return best;
+      }
+    } catch { return -1; }
+  }
+  // Prima la temperatura di controllo AMD, poi la media del die, poi il package Intel.
+  static int Rank(string label) {
+    if (label.StartsWith("CPU (Tctl/Tdie)")) return 0;
+    if (label.StartsWith("CPU Die (average)")) return 1;
+    if (label.StartsWith("CPU Package")) return 2;
+    if (label.StartsWith("Core Temperatures (avg)")) return 3;
+    return 99;
+  }
+  static string Text(MemoryMappedViewAccessor view, long at, int length) {
+    var bytes = new byte[length]; view.ReadArray(at, bytes, 0, length);
+    int end = Array.IndexOf(bytes, (byte)0); if (end < 0) end = length;
+    return System.Text.Encoding.Default.GetString(bytes, 0, end);
+  }
   [StructLayout(LayoutKind.Sequential)] struct Luid { public uint Low; public int High; }
   [StructLayout(LayoutKind.Sequential)] struct OpenAdapter { public Luid AdapterLuid; public uint Handle; }
   [StructLayout(LayoutKind.Sequential)] struct CloseAdapter { public uint Handle; }
@@ -31,7 +65,7 @@ public static class NexusGpuThermal {
   [DllImport("gdi32.dll")] static extern int D3DKMTOpenAdapterFromLuid(ref OpenAdapter value);
   [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CloseAdapter value);
   [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref Query value);
-  public static double Celsius(uint low, int high) {
+  public static double GpuCelsius(uint low, int high) {
     var open = new OpenAdapter(); open.AdapterLuid.Low = low; open.AdapterLuid.High = high;
     if (D3DKMTOpenAdapterFromLuid(ref open) != 0) return -1;
     var data = new PerfData(); int size = Marshal.SizeOf(data); IntPtr buffer = Marshal.AllocHGlobal(size);
@@ -43,7 +77,16 @@ public static class NexusGpuThermal {
       return data.Temperature / 10.0;
     } finally { Marshal.FreeHGlobal(buffer); var close = new CloseAdapter(); close.Handle = open.Handle; D3DKMTCloseAdapter(ref close); }
   }
-}
+}`;
+
+const SAMPLE_SCRIPT = String.raw`
+$ErrorActionPreference = 'SilentlyContinue'
+$prevGpu = @{}; $prevDisk = @{}; $prevNet = @{}; $primed = $false
+# Temperature: GPU come Gestione attività (D3DKMT), CPU da HWiNFO se è aperto con la memoria condivisa attiva.
+$thermal = $false
+try {
+  Add-Type -ReferencedAssemblies System.Core -TypeDefinition @'
+${THERMAL_TYPE}
 '@
   $thermal = $true
 } catch { $thermal = $false }
@@ -64,10 +107,11 @@ while ($true) {
   if ($thermal) {
     foreach ($luid in $luids.Keys) {
       $parts = $luid -split '_'
-      $celsius = [NexusGpuThermal]::Celsius([Convert]::ToUInt32($parts[1], 16), [Convert]::ToInt32($parts[0], 16))
+      $celsius = [NexusThermal]::GpuCelsius([Convert]::ToUInt32($parts[1], 16), [Convert]::ToInt32($parts[0], 16))
       if ($celsius -gt 0 -and $celsius -lt 150 -and $celsius -gt $temperature) { $temperature = $celsius }
     }
   }
+  $cpuTemperature = if ($thermal) { [NexusThermal]::HwInfoCpu('Global\HWiNFO_SENS_SM2') } else { -1 }
   $diskNow = @{}; $disk = 0
   foreach ($d in (Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk | Where-Object Name -ne '_Total')) {
     $diskNow[$d.Name] = @([double]$d.PercentIdleTime, [double]$d.Timestamp_Sys100NS)
@@ -93,7 +137,8 @@ while ($true) {
     $line = @{ gpuPercent = [int][math]::Round([math]::Min(100, [math]::Max(0, $gpu)));
       diskPercent = [int][math]::Round([math]::Min(100, [math]::Max(0, $disk)));
       networkBytesPerSecond = [long][math]::Max(0, $net);
-      gpuTemperatureC = if ($temperature -gt 0) { [int][math]::Round($temperature) } else { $null } } | ConvertTo-Json -Compress
+      gpuTemperatureC = if ($temperature -gt 0) { [int][math]::Round($temperature) } else { $null };
+      cpuTemperatureC = if ($cpuTemperature -gt 0) { [int][math]::Round($cpuTemperature) } else { $null } } | ConvertTo-Json -Compress
     try { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } catch { exit }
   }
   $primed = $true
@@ -112,13 +157,17 @@ function parseSample(line, now = Date.now()) {
   try {
     const value = JSON.parse(String(line || ''));
     const percent = (input) => Math.max(0, Math.min(100, Math.round(Number(input) || 0)));
-    const celsius = Number(value.gpuTemperatureC);
+    const celsius = (input) => {
+      const number = Number(input);
+      return input != null && Number.isFinite(number) && number > 0 && number < 150 ? Math.round(number) : null;
+    };
     return {
       gpuPercent: percent(value.gpuPercent),
       diskPercent: percent(value.diskPercent),
       networkBytesPerSecond: Math.max(0, Math.round(Number(value.networkBytesPerSecond) || 0)),
       // Assente (null) se il driver non la espone: mai uno zero finto.
-      gpuTemperatureC: value.gpuTemperatureC != null && Number.isFinite(celsius) && celsius > 0 && celsius < 150 ? Math.round(celsius) : null,
+      gpuTemperatureC: celsius(value.gpuTemperatureC),
+      cpuTemperatureC: celsius(value.cpuTemperatureC),
       at: now
     };
   } catch { return null; }
@@ -189,4 +238,4 @@ function createWindowsSensorSampler({
 
 // #endregion
 
-module.exports = { createWindowsSensorSampler, parseSample, SAMPLE_SCRIPT };
+module.exports = { createWindowsSensorSampler, parseSample, SAMPLE_SCRIPT, THERMAL_TYPE };
