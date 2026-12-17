@@ -30,6 +30,12 @@
   - **Fix (`auditOllamaRuntimeAsync`):** a step killed only by the timeout (`killed`/`ETIMEDOUT`, not a cancellation) is retried **once** with 4× the margin. That gives signature 60 s, version 40 s, Grype 20 min.
   - Still fail-closed: a real negative result is never retried, two timeouts in a row still block, and no runtime is admitted without passing every step.
   - Tests in `tests/ollama-runtime-security.test.js`; `npm test` 1531 passed, 0 failed (2 skipped); check 0.
+  - **Verified live:**
+    - restart at 12:24 with the CPU at 100%; `signature-slow-retry` passed (20.6 s);
+    - full admission at 12:50;
+    - two model warm-ups timed out while the load lasted;
+    - once the load dropped (CPU 17%), qwen3:14b was ready at 13:00, with private and public readyz `ready`.
+  - Server for Control 1.48.0 (CPU temperature, VRAM saver) active.
 - **To make it work:** HWiNFO64 open in the background with "Shared Memory Support" on. The free version keeps shared memory for 12 h at a time; I did not change the owner's settings or autostart.
 
 # Control 1.47.0: GPU temperature, a real minute of charts, VRAM saver, reset notifications (17 December 2026)
