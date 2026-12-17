@@ -10,6 +10,18 @@
   - `npm test` 58/58 (CSS 95.6/100 KiB after the declarations; the variables come on top of that);
   - `qa:visual` 24/24 with no differences.
 
+# Honest "paused" state and 0 skipped tests — release 0218935c (17 December 2026)
+
+- `/api/status` exposes `paused`, read from the 503 `{status:"paused"}` of the AI readyz. That happens when the owner switches off only the AI engine from Control 1.46.0.
+- The home shows "NexusNXS AI è in pausa" (dimmed cyan dot); /status shows the AI row as "In pausa" and the tunnel as "Raggiungibile".
+- News entry "Stato “in pausa” onesto".
+- Test `tests/status-paused.test.mjs` (separate file because of the 10 s status cache).
+- The frozen-frame test also runs on Firefox and WebKit: within 0.1% of pixels, measured at 0.000%.
+- Checks:
+  - npm test 59/59; qa:visual 24/24;
+  - e2e **120 passed, 0 skipped** (Chromium, Firefox, WebKit, 7.1 min);
+  - release `0218935c` verified on 15 routes; live `/api/status` `{online:true, paused:false}`.
+- First attempt: 2 WebKit tests timed out on `page.goto` while the PC was busy with a 30 GB download. Run on their own they passed 6/6 (3 repeats each), and the full release passed with nothing changed.
 # Consistent icons, smooth Nexo in the AI shell — 16 December 2026
 
 - Icons:
