@@ -41,6 +41,7 @@ const { MAX_SPEECH_TEXT, MAX_SPEECH_AUDIO } = require('../voice/speech-segments'
 const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
 const { CSP_REPORT_PATH, MAX_REPORT_BYTES, parseCspReports, cspReportDetail } = require('./csp-report');
+const { createWindowsSensorSampler } = require('./windows-sensor-sampler');
 
 const execFileAsync = promisify(execFile);
 
@@ -301,6 +302,11 @@ function cpuUtilization() {
   return totalDelta > 0 ? Math.max(0, Math.min(100, Math.round((1 - idleDelta / totalDelta) * 100))) : 0;
 }
 
+const STATIC_SYSTEM_INFO_TTL_MS = 60_000;
+let staticSystemInfo = null;
+const sensorSampler = createWindowsSensorSampler();
+process.once('exit', () => sensorSampler.stop());
+
 async function systemSnapshot() {
   const total = os.totalmem();
   const free = os.freemem();
@@ -311,8 +317,10 @@ async function systemSnapshot() {
   let windows = {};
   let activity = { gpuPercent: 0, diskPercent: 0, networkBytesPerSecond: 0 };
   if (process.platform === 'win32') {
-    try {
-      const script = "$v=@(Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Video' -Recurse -ErrorAction SilentlyContinue|Where-Object {$_.PSChildName -eq '0000'}|ForEach-Object {$p=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;if($p.'HardwareInformation.AdapterString'){$n=if($p.'HardwareInformation.AdapterString' -is [byte[]]){[Text.Encoding]::Unicode.GetString($p.'HardwareInformation.AdapterString')}else{[string]$p.'HardwareInformation.AdapterString'};[pscustomobject]@{Name=($n -replace '[\\x00\\uFFFD]','');Memory=[long]$p.'HardwareInformation.qwMemorySize'}}});$g=@(Get-CimInstance Win32_VideoController|Where-Object {$_.Name -notmatch 'Remote|Basic'}|ForEach-Object {$gpu=$_;$m=$v|Where-Object {$_.Name -eq $gpu.Name}|Select-Object -First 1;[pscustomobject]@{Name=$gpu.Name;AdapterRAM=if($m){$m.Memory}else{$gpu.AdapterRAM};DriverVersion=$gpu.DriverVersion}});$d=@(Get-CimInstance Win32_LogicalDisk|Where-Object {$_.DriveType -eq 3}|Select-Object DeviceID,Size,FreeSpace);$pd=@(Get-PhysicalDisk -ErrorAction SilentlyContinue|ForEach-Object {$disk=$_;$temp=$null;try{$temp=($disk|Get-StorageReliabilityCounter -ErrorAction Stop).Temperature}catch{};[pscustomobject]@{Name=$disk.FriendlyName;MediaType=[string]$disk.MediaType;HealthStatus=[string]$disk.HealthStatus;OperationalStatus=[string]($disk.OperationalStatus -join ', ');Size=[long]$disk.Size;Temperature=if($temp){[int]$temp}else{$null}}});$o=Get-CimInstance Win32_OperatingSystem|Select-Object Caption,Version,BuildNumber;$du=(Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -ErrorAction SilentlyContinue|Where-Object {$_.Name -eq '_Total'}|Select-Object -First 1).PercentDiskTime;$nu=(Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface -ErrorAction SilentlyContinue|Measure-Object BytesTotalPersec -Sum).Sum;$gu=(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction SilentlyContinue|Measure-Object UtilizationPercentage -Sum).Sum;@{gpus=$g;storage=$d;physicalDisks=$pd;windows=$o;activity=@{gpuPercent=[math]::Min(100,[int]$gu);diskPercent=[math]::Min(100,[int]$du);networkBytesPerSecond=[long]$nu}}|ConvertTo-Json -Compress -Depth 5";
+    // GPU, unità, salute dei dischi e versione cambiano di rado: una lettura al minuto, non a ogni secondo.
+    if (staticSystemInfo && staticSystemInfo.expiresAt > Date.now()) ({ gpus, storage, physicalDisks, windows } = staticSystemInfo);
+    else try {
+      const script = "$v=@(Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Video' -Recurse -ErrorAction SilentlyContinue|Where-Object {$_.PSChildName -eq '0000'}|ForEach-Object {$p=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;if($p.'HardwareInformation.AdapterString'){$n=if($p.'HardwareInformation.AdapterString' -is [byte[]]){[Text.Encoding]::Unicode.GetString($p.'HardwareInformation.AdapterString')}else{[string]$p.'HardwareInformation.AdapterString'};[pscustomobject]@{Name=($n -replace '[\\x00\\uFFFD]','');Memory=[long]$p.'HardwareInformation.qwMemorySize'}}});$g=@(Get-CimInstance Win32_VideoController|Where-Object {$_.Name -notmatch 'Remote|Basic'}|ForEach-Object {$gpu=$_;$m=$v|Where-Object {$_.Name -eq $gpu.Name}|Select-Object -First 1;[pscustomobject]@{Name=$gpu.Name;AdapterRAM=if($m){$m.Memory}else{$gpu.AdapterRAM};DriverVersion=$gpu.DriverVersion}});$d=@(Get-CimInstance Win32_LogicalDisk|Where-Object {$_.DriveType -eq 3}|Select-Object DeviceID,Size,FreeSpace);$pd=@(Get-PhysicalDisk -ErrorAction SilentlyContinue|ForEach-Object {$disk=$_;$temp=$null;try{$temp=($disk|Get-StorageReliabilityCounter -ErrorAction Stop).Temperature}catch{};[pscustomobject]@{Name=$disk.FriendlyName;MediaType=[string]$disk.MediaType;HealthStatus=[string]$disk.HealthStatus;OperationalStatus=[string]($disk.OperationalStatus -join ', ');Size=[long]$disk.Size;Temperature=if($temp){[int]$temp}else{$null}}});$o=Get-CimInstance Win32_OperatingSystem|Select-Object Caption,Version,BuildNumber;@{gpus=$g;storage=$d;physicalDisks=$pd;windows=$o}|ConvertTo-Json -Compress -Depth 5";
       const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 10_000, maxBuffer: 128 * 1024 });
       const value = JSON.parse(stdout || '{}');
       gpus = (Array.isArray(value?.gpus) ? value.gpus : value?.gpus ? [value.gpus] : []).map((item) => ({
@@ -341,12 +349,14 @@ async function systemSnapshot() {
         version: String(value?.windows?.Version || '').slice(0, 32),
         build: String(value?.windows?.BuildNumber || '').slice(0, 20)
       };
-      activity = {
-        gpuPercent: Number(value?.activity?.gpuPercent || 0),
-        diskPercent: Number(value?.activity?.diskPercent || 0),
-        networkBytesPerSecond: Number(value?.activity?.networkBytesPerSecond || 0)
-      };
-    } catch { /* Telemetry remains useful even when WMI is unavailable. */ }
+      staticSystemInfo = { gpus, storage, physicalDisks, windows, expiresAt: Date.now() + STATIC_SYSTEM_INFO_TTL_MS };
+    } catch {
+      // WMI non disponibile: restano gli ultimi valori buoni e si riprova tra poco, non a ogni secondo.
+      if (staticSystemInfo) ({ gpus, storage, physicalDisks, windows } = staticSystemInfo);
+      staticSystemInfo = { gpus, storage, physicalDisks, windows, expiresAt: Date.now() + 15_000 };
+    }
+    // Attività dal campionatore persistente: il primo secondo dopo l'apertura resta a zero.
+    activity = { ...activity, ...(sensorSampler.read() || {}) };
   }
   const gpu = gpus[0] || { available: false };
   return {

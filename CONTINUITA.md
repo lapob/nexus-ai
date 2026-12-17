@@ -1,3 +1,25 @@
+# Accurate, lighter Control sensors; download incident (17 December 2026)
+
+- **Sensors before**
+  - Every telemetry read (each second with the dashboard open) started a new `powershell.exe` (~1 s) and read the formatted counters (~3.6 s for the GPU): a heavy process always running, values every ~5 s.
+  - GPU = sum of every engine, too high.
+  - Disk = `_Total` PercentDiskTime, measured **0%** while D: was 45% busy.
+- **Now (`src/remote/windows-sensor-sampler.js`)**
+  - One persistent PowerShell reads the **raw** counters (~200 ms, language independent) every second and computes the differences itself:
+    - GPU = busiest engine (processes summed per engine, as in Task Manager);
+    - disk = busiest drive (100 − idle);
+    - network = bytes/s.
+  - It starts with the first reading, publishes nothing until the first real difference, and closes itself after 30 s without reads (unref, killed when the process exits).
+  - GPU names, drives, disk health and version: read once a minute (on error the last good values stay, retry after 15 s).
+  - Verified live: generating with qwen3:14b the GPU reads 93–94% and drops back to 1% when it ends; D: 45% vs 44% from Windows.
+  - Tests: `tests/windows-sensor-sampler.test.js`.
+- **Incident (my fault)**
+  - The Qwen4 download (30 GB, 16 parallel parts) went through the **service runtime**: `/api/version` answered in 2–9 s, readyz not ready for 3 checks, and the watchdog ran a coordinated restart at 08:19.
+  - Service offline ~2 minutes; ready again at 08:23 (private and public readyz 200).
+  - The restart loaded the code above (separate AI flows + sensors) with no new errors in the log.
+  - **Rule:** model downloads only on the dedicated 11435 runtime with `NEXUS_OLLAMA_MODELS=D:\NexusNXS\ollama-models`. The download was resumed that way.
+- **Measurement corrected:** qwen3:14b on the clean service runtime generates at **59 tok/s**. The 12 tok/s in the Gemma comparison was skewed by contention between two runtimes (service + evaluation on the same GPU). Speeds will be measured again under clean conditions with Qwen4.
+
 # Two separate flows: AI engine and Control's link to the PC — Control 1.46.0 (17 December 2026)
 
 Owner request: «separare i due flussi… se spengo il flusso AI mi si spegne anche l'app e non posso spegnere il PC o fare altro».
