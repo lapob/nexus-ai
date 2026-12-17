@@ -16,7 +16,13 @@ final class Formats {
 
     static String aiAvailability(JSONObject nexusService) {
         if (nexusService == null || !(nexusService.opt("aiReady") instanceof Boolean)) return "Da verificare";
+        if (aiPaused(nexusService)) return "In pausa";
         return nexusService.optBoolean("aiReady") ? "Operativa" : "Non disponibile";
+    }
+
+    /** Motore AI spento da Control: il server e il collegamento restano attivi. */
+    static boolean aiPaused(JSONObject nexusService) {
+        return nexusService != null && nexusService.optBoolean("aiPaused");
     }
 
     static int requestCount(JSONObject requests) {

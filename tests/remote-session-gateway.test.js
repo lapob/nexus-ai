@@ -1050,6 +1050,14 @@ test('readyz dichiara "warming" durante preload o autoriparazione, così il watc
     let response = await fetch(`${baseUrl}/readyz`);
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { status: 'warming' });
+    // Motore AI spento da Control: il server è sano, il watchdog non lo riavvia e la chat lo dice chiaramente.
+    phase = { ready: false, status: 'paused' };
+    gateway.invalidateReadiness();
+    response = await fetch(`${baseUrl}/readyz`);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { status: 'paused' });
+    assert.equal(gateway.aiPaused(), true);
+    assert.match(gateway.notReadyMessage('x'), /in pausa/);
     phase = { ready: false, status: 'failed' };
     gateway.invalidateReadiness();
     response = await fetch(`${baseUrl}/readyz`);
@@ -1830,6 +1838,14 @@ test('pairing monouso, autenticazione e continuazione conversazione funzionano e
     assert.equal(serviceResult.status, 'stopping');
     assert.equal(serviceResult.receipt.rollback.policy, 'manual-start-required');
     assert.deepEqual(serviceActions, ['stop']);
+    // Flusso AI separato: il motore si spegne con lo stesso ticket firmato, ma il server resta acceso.
+    // (Una sola azione qui: il limite delle operazioni sensibili del dispositivo è già quasi raggiunto.)
+    const aiPlan = await (await fetch(`${baseUrl}/api/system/service/plan`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ action: 'ai-stop' }) })).json();
+    assert.match(aiPlan.proposal.preview, /motore AI[\s\S]*Control resta collegato/);
+    assert.equal(aiPlan.proposal.risk, 'high');
+    const aiResult = await (await fetch(`${baseUrl}/api/system/service/execute`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: aiPlan.proposal.id, approved: true }) })).json();
+    assert.equal(aiResult.receipt.rollback.policy, 'ai-start');
+    assert.deepEqual(serviceActions, ['stop', 'ai-stop']);
     const planned = await (await fetch(`${baseUrl}/api/actions/plan`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ instruction: 'Esegui i test' }) })).json();
     assert.equal(planned.proposal.id, 'ticket-1');
     const executed = await (await fetch(`${baseUrl}/api/actions/execute`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: planned.proposal.id, approved: true }) })).json();

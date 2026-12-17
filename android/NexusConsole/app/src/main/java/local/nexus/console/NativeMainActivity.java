@@ -163,7 +163,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         updater = new ControlUpdater(this, ui, session, main);
         agentStatus = new AgentStatus(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
         resourcePanel = new ResourcePanel(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
-        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power::planServerStop, updater, agentStatus, resourcePanel, this);
+        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power, updater, agentStatus, resourcePanel, this);
         captureSectionLink(getIntent());
         dashboard.restoreNavigation(saved != null);
         if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection);

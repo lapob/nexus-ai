@@ -23,7 +23,7 @@ import org.json.JSONObject;
  * di conferma con l'emblema rosso → biometria → esecuzione firmata del ticket.
  * Una risposta tardiva non riapre mai la conferma dopo Indietro o in background.
  */
-final class PowerConfirmations {
+final class PowerConfirmations implements ServiceControls {
     private final NativeMainActivity host;
     private final NexusUi ui;
     private final ConsoleSession session;
@@ -72,7 +72,49 @@ final class PowerConfirmations {
         });
     }
 
-    void planServerStop() {
+    @Override public void planAi(String action) {
+        if (!"ai-stop".equals(action) && !"ai-restart".equals(action)) return;
+        host.enterCommandScreen();
+        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", action), result -> {
+            if (host.screen() != SCREEN_POWER) return;
+            JSONObject proposal = result.optJSONObject("proposal");
+            if (proposal == null) return;
+            shell.materializeNext();
+            shell.swapContent(() -> renderAiConfirmation(action, proposal));
+            host.setState("Da confermare", false);
+        });
+    }
+
+    @Override public void startAi() {
+        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "ai-start"), result -> {
+            JSONObject proposal = result.optJSONObject("proposal");
+            if (proposal != null) executeAi("ai-start", proposal.optString("id"));
+        });
+    }
+
+    private void renderAiConfirmation(String action, JSONObject proposal) {
+        boolean restart = "ai-restart".equals(action);
+        Button confirm = ui.action(restart ? "Riavvia l’AI" : "Spegni l’AI", restart ? "restart" : "power",
+            restart ? Color.rgb(211, 242, 241) : NexusUi.DANGER_TEXT, true, !restart);
+        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAi(action, proposal.optString("id"))));
+        renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", restart ? "Riavviare l’AI?" : "Spegnere l’AI?",
+            restart ? "Le risposte in corso si interrompono e il modello si ricarica. Control resta collegato al PC."
+                : "La chat si ferma e la memoria video si libera. Control resta collegato al PC: alimentazione, app e file restano disponibili.",
+            confirm, cancelButton());
+    }
+
+    private void executeAi(String action, String ticket) {
+        session.requestWithProof("service-execute", "/api/system/service/execute",
+            json("ticketId", ticket, "approved", true), result -> {
+                history.record("ai-stop".equals(action) ? "Motore AI spento" : "ai-start".equals(action) ? "Motore AI riacceso" : "Motore AI riavviato");
+                if (!host.isForegroundActive()) return;
+                Toast.makeText(ui.context(), result.optString("message", "Comando inviato al motore AI."), Toast.LENGTH_LONG).show();
+                // Il collegamento resta: si torna alla dashboard, che segue lo stato del motore dalla telemetria live.
+                if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
+            });
+    }
+
+    @Override public void planServerStop() {
         host.enterCommandScreen();
         session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "stop"), result -> {
             if (host.screen() != SCREEN_POWER) return;
@@ -131,7 +173,8 @@ final class PowerConfirmations {
         Button confirm = ui.action("Arresta server", "stop", NexusUi.DANGER_TEXT, true, true);
         confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeServerStop(proposal.optString("id"))));
         renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Arrestare il server?",
-            "NexusNXS resterà offline finché non lo riaccendi da qui o dal PC.", confirm, cancelButton());
+            "Si ferma tutto, anche il collegamento di Control al PC, finché non lo riaccendi da qui o dal PC. Per spegnere solo l’AI usa Spegni AI.",
+            confirm, cancelButton());
     }
 
     private void executeServerStop(String ticket) {

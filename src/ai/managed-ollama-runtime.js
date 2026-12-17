@@ -18,6 +18,11 @@ async function assertRuntimeAdmission(runtime, { provider, requireDistribution =
   const localProvider = provider === 'ollama' || provider === 'llama-cpp';
   if (!runtime?.enabled && !(requireDistribution && localProvider)) return;
   const state = runtime && await runtime.ensureHealthy({ requireDistribution });
+  if (state?.reason === 'runtime-paused') {
+    throw new AIError(AI_ERROR_CODES.PROVIDER_UNAVAILABLE,
+      'L’AI è in pausa: è stata spenta da Control. Riaccendila da Control per continuare.',
+      { provider: provider || 'ollama', retryable: false });
+  }
   if (state?.available !== true) {
     throw new AIError(AI_ERROR_CODES.PROVIDER_UNAVAILABLE,
       'Il runtime AI non ha superato i controlli necessari per questa sessione.',
@@ -133,6 +138,9 @@ class ManagedOllamaRuntime {
       || ((child) => terminateOwnedProcessTree(child, this.platform, options.runTaskkill || spawnSync));
     this.lifecycleGeneration = 0;
     this.disposed = false;
+    // Spento di proposito dal proprietario (Control): niente avvii né autoriparazioni finché non lo riaccende.
+    // Vive solo in memoria: un riavvio del server riporta l'AI accesa, senza stati bloccati dimenticati.
+    this.paused = false;
     this.startPromise = null;
     // Un processo vivo ma lento non si uccide al primo controllo mancato: si conferma con attese più lunghe.
     this.confirmAttempts = Number.isInteger(options.confirmAttempts) ? options.confirmAttempts : 3;
@@ -206,6 +214,7 @@ class ManagedOllamaRuntime {
 
   async start() {
     if (this.disposed) return { managed: this.enabled, available: false, baseUrl: this.baseUrl, reason: 'runtime-stopped' };
+    if (this.paused) return { managed: this.enabled, available: false, baseUrl: this.baseUrl, reason: 'runtime-paused' };
     if (this.startPromise) return this.startPromise;
     const generation = this.lifecycleGeneration;
     const startPromise = this.startOwned(generation);
@@ -311,6 +320,7 @@ class ManagedOllamaRuntime {
 
   async ensureHealthy({ requireDistribution = false } = {}) {
     if (this.disposed) return { available: false, recovered: false, reason: 'runtime-stopped' };
+    if (this.paused) return { available: false, recovered: false, reason: 'runtime-paused' };
     if (requireDistribution && (!this.enabled || this.securityUsage !== 'distribution')) {
       return { available: false, recovered: false, reason: 'runtime-security-profile' };
     }
@@ -429,6 +439,25 @@ class ManagedOllamaRuntime {
       this.runtimeAdmitted = false;
     }
     return true;
+  }
+
+  /** Spegne il motore su richiesta del proprietario e libera la VRAM; il server che lo ospita resta acceso. */
+  pause() {
+    if (this.disposed || !this.enabled) return false;
+    this.paused = true;
+    this.stop();
+    this.logger?.info('Motore AI spento dal proprietario: il server resta attivo.');
+    return true;
+  }
+
+  /** Riaccende il motore dopo una pausa (o lo riavvia): passa dallo stesso gate di sicurezza del primo avvio. */
+  async resume() {
+    if (this.disposed || !this.enabled) return { available: false, reason: 'runtime-stopped' };
+    this.paused = false;
+    this.restartAttempts = 0;
+    this.lastRestartAt = 0;
+    this.logger?.info('Motore AI riacceso dal proprietario.');
+    return this.start();
   }
 
   shutdown() {

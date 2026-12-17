@@ -1,3 +1,34 @@
+# Two separate flows: AI engine and Control's link to the PC — Control 1.46.0 (17 December 2026)
+
+Owner request: «separare i due flussi… se spengo il flusso AI mi si spegne anche l'app e non posso spegnere il PC o fare altro».
+
+- **Before:** "Arresta server" closed the whole Core. Control lost the link and was left with only the offline gate and the rescue (restart) on the Bridge.
+- **Now** the AI engine has its own flow, and the Core stays on with Control's link (power, apps, files, resources).
+- **Server**
+  - `SERVICE_ACTIONS` in the gateway: `stop` (unchanged), `ai-stop`, `ai-start`, `ai-restart`. Same signed ticket and device proof; one receipt per action.
+  - The `service` route limit went from 4 to 8: switching off and on again is 4 requests.
+  - `ManagedOllamaRuntime.pause()` / `resume()`:
+    - `paused` blocks `start()` and `ensureHealthy()` (reason `runtime-paused`), so self-repair does not turn the engine back on;
+    - the pause lives **only in memory**: a server restart brings the AI back on, with no stuck state forgotten;
+    - an external runtime is never stopped.
+  - `readinessProvider` → `{ ready:false, status:'paused' }`; `/readyz` answers 503 `{status:'paused'}`.
+  - `server-watchdog.ps1` treats `paused` as healthy (no restart). `server-console.ps1` shows "AI IN PAUSA".
+  - Keep-warm does not wake a paused engine.
+  - Guest and Control chats get a clear message: "L'AI è in pausa…".
+  - `nexusService.aiPaused` and the `paused` phase in telemetry.
+- **Control 1.46.0 (versionCode 92)**
+  - New `ServiceControls` interface, implemented by `PowerConfirmations`.
+  - Services gets a "Motore AI" card:
+    - on → **Spegni AI** / **Riavvia AI**, with the emblem confirmation and phone unlock;
+    - off → **Accendi AI**, immediate;
+    - the buttons rebuild with an animation when the live telemetry state changes.
+  - "Arresta server" stays apart, with a note: it stops Control's link too.
+  - The 4th quick command in Overview is now Spegni AI / Accendi AI.
+  - After an AI command Control goes back to the dashboard and never enters the offline gate.
+- **Site:** `/api/status` has `paused`; the home shows "NexusNXS AI è in pausa"; on /status the AI row reads "In pausa" and the tunnel row "Raggiungibile".
+- **Tests:** gateway (ai-stop with ticket, `paused` readyz and message), runtime pause/resume, Control (two separate flows, no offline gate after an AI command), site `status-paused.test.mjs`.
+- **Not verifiable here:** the full button press from the phone. The command needs the device's hardware key, and the emulator does not reach the private network. Coordinated restart for activation: see the next entry.
+
 # Gemma 4 measured against qwen3:14b: qwen3:14b stays (17 December 2026)
 
 - Runtime: dedicated evaluation runtime 127.0.0.1:11435.

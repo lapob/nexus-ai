@@ -752,6 +752,8 @@ function bootstrapElectron({ env = process.env } = {}) {
         // Il listener headless può accettare health check immediatamente, ma
         // /readyz resta onesto finché il preload del modello rapido non termina.
         readinessProvider: () => {
+          // Motore spento dal proprietario: «paused», che il watchdog rispetta senza riavviare il server.
+          if (managedRuntime.paused) return { ready: false, status: 'paused' };
           if (!aiWarmupPolicy.requiresReadiness) return true;
           const readiness = ipcServices?.aiReadiness?.();
           return readiness ? { ready: readiness.ready === true, status: readiness.status } : false;
@@ -783,6 +785,22 @@ function bootstrapElectron({ env = process.env } = {}) {
         presenceStatusProvider: () => headlessDesktopControl.status(),
         presenceActionExecutor: (command) => headlessDesktopControl.execute(command),
         serviceControlExecutor: headlessMode ? async (action) => {
+          // Flusso AI: il motore si spegne, si riaccende o si riavvia senza toccare il server e il collegamento di Control.
+          if (action === 'ai-stop' || action === 'ai-start' || action === 'ai-restart') {
+            if (!managedRuntimeEnabled) return { status: 'unsupported', message: 'Il motore AI non è gestito da NexusNXS su questo PC.' };
+            if (action === 'ai-stop') {
+              managedRuntime.pause();
+              return { status: 'ai-paused', message: 'Motore AI spento. Control resta collegato al PC.' };
+            }
+            if (action === 'ai-restart') managedRuntime.pause();
+            // L'accensione (gate di sicurezza e caricamento del modello) prosegue in background: Control segue lo stato live.
+            void managedRuntime.resume()
+              .then((result) => (result?.available ? ipcServices?.warmupAI?.() : null))
+              .catch((error) => logger.warn('Riaccensione del motore AI non completata.', { error }));
+            return action === 'ai-start'
+              ? { status: 'ai-starting', message: 'Motore AI in accensione: pronto tra pochi secondi.' }
+              : { status: 'ai-restarting', message: 'Motore AI in riavvio: pronto tra pochi secondi.' };
+          }
           if (action !== 'stop') throw Object.assign(new Error('Azione servizio non consentita.'), { code: 'SERVICE_ACTION_NOT_ALLOWED' });
           const timer = setTimeout(() => {
             headlessShutdownRequested = true;
@@ -1092,6 +1110,8 @@ function bootstrapElectron({ env = process.env } = {}) {
           if (imageGenerationService.active > 0 || imageGenerationService.warming || imageGenerationService.holdingGpu) return;
           // Modalità gioco attiva da Control: la GPU resta libera finché non scade o la riattivi.
           if (resourceMonitor.paused()) return;
+          // Motore spento da Control: il mantenimento non lo riaccende.
+          if (managedRuntime.paused) return;
           ipcServices.warmupAI({ preserveLoadedModel: true })
             .catch((error) => logger.warn('Mantenimento AI rimandato.', { error }));
         }, aiWarmupPolicy.keepWarmIntervalMs)

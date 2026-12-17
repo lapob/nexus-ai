@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Icone più decise e nitide in tutta l'app, anche nelle scorciatoie.",
-        "Sul web Nexo legge con te le risposte lunghe e si muove senza scatti.",
-        "Sul sito vedi subito se NexusNXS AI è online, accanto alle novità.",
+        "Motore AI separato: spegnilo o riavvialo da Servizi, Control resta collegato al PC.",
+        "Comando rapido Spegni AI / Accendi AI in Panoramica: libera la GPU con un tocco.",
+        "In orizzontale la schermata offline mette tutto in vista, pulsante Riprova compreso.",
     };
 
     private WhatsNewCard() {}

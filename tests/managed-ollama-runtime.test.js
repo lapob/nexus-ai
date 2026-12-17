@@ -330,3 +330,34 @@ test('taskkill riuscito chiude l albero posseduto senza inviare un secondo segna
   finish();assert.equal((await starting).available,false);assert.equal((await concurrent).available,false);
   assert.equal(audits,1);assert.equal(spawns,0);runtime.shutdown();
  });
+
+test('spegnere il motore da Control lo tiene spento finché non viene riacceso, senza autoriparazioni', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-runtime-pause-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const executable = path.join(root, 'ollama');
+  fs.writeFileSync(executable, 'fixture');
+  let spawns = 0; let terminated = 0; let alive = false;
+  const runtime = new ManagedOllamaRuntime({ enabled: true, securityUsage: 'development',
+    executablePath: executable, userDataPath: root, logPath: null, logger: { warn() {}, error() {}, info() {} },
+    runtimeSecurityCheck: () => ({ blockingFindings: 0 }),
+    spawnProcess() { spawns++; alive = true; return new EventEmitter(); },
+    terminateProcess() { terminated++; alive = false; }
+  });
+  runtime.health = async () => alive;
+  assert.equal((await runtime.start()).available, true);
+  assert.equal(runtime.pause(), true);
+  assert.equal(terminated, 1);
+  // Né l'autoriparazione né un nuovo avvio lo riaccendono di nascosto.
+  assert.equal((await runtime.ensureHealthy()).reason, 'runtime-paused');
+  assert.equal((await runtime.start()).reason, 'runtime-paused');
+  assert.equal(spawns, 1);
+  await assert.rejects(assertRuntimeAdmission(runtime, { provider: 'ollama' }),
+    (error) => error.code === 'AI_PROVIDER_UNAVAILABLE' && /in pausa/.test(error.message));
+  // Riaccensione: stesso gate di sicurezza, nuovo processo, di nuovo disponibile.
+  assert.equal((await runtime.resume()).available, true);
+  assert.equal(spawns, 2);
+  assert.equal(runtime.paused, false);
+  await assertRuntimeAdmission(runtime, { provider: 'ollama' });
+  runtime.shutdown();
+  assert.equal(new ManagedOllamaRuntime({ enabled: false }).pause(), false, 'an external runtime is never stopped');
+});

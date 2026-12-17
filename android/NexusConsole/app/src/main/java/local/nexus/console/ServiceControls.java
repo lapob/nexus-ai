@@ -1,0 +1,16 @@
+package local.nexus.console;
+
+/**
+ * I due flussi del PC, separati: il motore AI (spegni, riavvia, accendi) e il server intero, che porta con sé
+ * anche il collegamento di Control. Spegnere l'AI lascia Control collegato: alimentazione, app e file restano.
+ */
+interface ServiceControls {
+    /** Arresta tutto il server: Control passa al varco offline finché non lo riaccendi. */
+    void planServerStop();
+
+    /** "ai-stop" o "ai-restart": conferma con l'emblema e sblocco del telefono, poi comando firmato. */
+    void planAi(String action);
+
+    /** Riaccende il motore AI subito: non toglie nulla, quindi niente schermata di conferma. */
+    void startAi();
+}

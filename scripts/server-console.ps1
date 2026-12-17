@@ -276,7 +276,11 @@ function ConvertTo-Readiness($Result) {
     $status = try { ($Result.body | ConvertFrom-Json).status } catch { '' }
     return @{ state = $(if ($status -eq 'ready') { 'ready' } else { 'offline' }); ms = $Result.ms }
   }
-  if ($Result.status -eq 503) { return @{ state = 'warming'; ms = $Result.ms } }
+  if ($Result.status -eq 503) {
+    # Motore AI spento da Control: il server e acceso e risponde, l'AI e in pausa.
+    $status = try { ($Result.body | ConvertFrom-Json).status } catch { '' }
+    return @{ state = $(if ($status -eq 'paused') { 'paused' } else { 'warming' }); ms = $Result.ms }
+  }
   # Compatibilità con build che proteggevano /readyz: risponde, quindi è attivo.
   if ($Result.status -in @(401, 404)) { return @{ state = 'ready'; ms = $Result.ms } }
   return @{ state = 'offline'; ms = $null }
@@ -491,6 +495,9 @@ function Get-ServerPhase {
   if ($snap.ownerStopSince -and $privateState -eq 'offline') {
     return @{ key = 'stopped'; label = 'ARRESTATO'; tone = 'muted'; detail = 'Fermato da te: il watchdog non lo riaccende. A per avviarlo' }
   }
+  if ($privateState -eq 'paused' -and $publicState -eq 'paused') {
+    return @{ key = 'paused'; label = 'AI IN PAUSA'; tone = 'muted'; detail = 'Server acceso e Control collegato; motore AI spento da Control' }
+  }
   if ('warming' -in @($privateState, $publicState) -or ($jobs.start)) {
     return @{ key = 'warming'; label = 'AVVIO'; tone = 'warn'; detail = 'Gateway attivo, preparazione del motore AI in corso' }
   }
@@ -508,6 +515,7 @@ function Format-Readiness($Probe, [int]$Port) {
   switch ($Probe.state) {
     'ready' { return (V '● pronto' 'ok') + (V (" · porta $Port · $($Probe.ms) ms") 'muted') }
     'warming' { return (V '● in preparazione' 'warn') + (V " · porta $Port" 'muted') }
+    'paused' { return (V '● AI in pausa' 'muted') + (V " · porta $Port" 'muted') }
     default { return (V '● non raggiungibile' 'err') + (V " · porta $Port" 'muted') }
   }
 }

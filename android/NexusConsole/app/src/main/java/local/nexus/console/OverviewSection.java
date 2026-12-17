@@ -24,22 +24,24 @@ final class OverviewSection {
     private final DashboardScreen dashboard;
     private final NexusUi ui;
     private final DesktopApps apps;
-    private final Runnable planServerStop;
+    private final ServiceControls controls;
+    private boolean aiPaused;
     private final ControlUpdater updater;
     private final AgentStatus agentStatus;
     private AiShield shield;
 
-    OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, Runnable planServerStop, ControlUpdater updater, AgentStatus agentStatus) {
+    OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, ServiceControls controls, ControlUpdater updater, AgentStatus agentStatus) {
         this.updater = updater;
         this.agentStatus = agentStatus;
         this.dashboard = dashboard;
         this.ui = ui;
         this.apps = apps;
-        this.planServerStop = planServerStop;
+        this.controls = controls;
     }
 
     void build(LinearLayout overview, JSONObject snapshot, String corePulseSummary) {
         shield = new AiShield(ui);
+        aiPaused = Formats.aiPaused(snapshot.optJSONObject("nexusService"));
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
         // Aggiornamento di Control dal server: la scheda compare solo quando c'è davvero una versione nuova.
         LinearLayout updateSlot = new LinearLayout(ui.context());
@@ -106,7 +108,7 @@ final class OverviewSection {
         overview.addView(charts);
     }
 
-    /** Griglia 2×2 dei comandi più usati. L'arresto passa dalla stessa conferma della sezione Servizi. */
+    /** Griglia 2×2 dei comandi più usati. Spegni AI passa dalla stessa conferma della sezione Servizi; il collegamento resta. */
     private LinearLayout quickActions() {
         LinearLayout grid = new LinearLayout(ui.context());
         grid.setOrientation(LinearLayout.VERTICAL);
@@ -122,13 +124,23 @@ final class OverviewSection {
         second.topMargin = ui.dp(8);
         grid.addView(quickRow(
             quickAction("Chiudi app", "close-app", "Chiudi sul PC l'app autorizzata in primo piano", apps::quickCloseForeground),
-            quickAction("Arresta server", "stop", "Arresta il server NexusNXS dopo la conferma", planServerStop)), second);
+            quickAction(aiPaused ? "Accendi AI" : "Spegni AI", "power", aiToggleDescription(), this::toggleAi)), second);
         // Chiedi dalla tendina: la notifica resta lì, scrivi e la risposta torna nella notifica stessa.
         android.widget.Button ask = quickAction("Chiedi a NexusNXS dalla notifica", "chat", "Metti nella tendina un campo per scrivere all'AI senza aprire l'app", this::openAskNotification);
         LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(-1, -2);
         third.topMargin = ui.dp(8);
         grid.addView(ask, third);
         return grid;
+    }
+
+    /** Il motore AI si spegne e si riaccende da qui senza toccare il collegamento al PC. */
+    private void toggleAi() {
+        if (aiPaused) controls.startAi();
+        else controls.planAi("ai-stop");
+    }
+
+    private String aiToggleDescription() {
+        return aiPaused ? "Riaccendi il motore AI sul PC" : "Spegni solo il motore AI dopo la conferma: Control resta collegato";
     }
 
     private void openAskNotification() {
@@ -190,6 +202,7 @@ final class OverviewSection {
         addChartValue("CPU", cpu);
         addChartValue("RAM", ram);
         updateHealthSummary(cpu, ram, gpu);
+        updateAiToggle(Formats.aiPaused(snapshot.optJSONObject("nexusService")));
         if (shield != null) shield.render(snapshot);
         dashboard.setTaggedText("live-updated", "Dati in tempo reale · " + Formats.formatUpdated(snapshot.optLong("updatedAt")));
         count("metric:CPU", cpu);
@@ -217,6 +230,17 @@ final class OverviewSection {
         View target = dashboard.findTagged("chart:" + label);
         if (target instanceof SparklineView) ((SparklineView) target).add(value);
         count("chart-value:" + label, value);
+    }
+
+    private void updateAiToggle(boolean paused) {
+        if (paused == aiPaused) return;
+        aiPaused = paused;
+        View target = dashboard.findTagged("quick:power");
+        if (!(target instanceof android.widget.Button)) return;
+        android.widget.Button button = (android.widget.Button) target;
+        button.setText(paused ? "Accendi AI" : "Spegni AI");
+        button.setContentDescription(aiToggleDescription());
+        button.setEnabled(true);
     }
 
     private void updateHealthSummary(int cpu, int ram, int gpu) {

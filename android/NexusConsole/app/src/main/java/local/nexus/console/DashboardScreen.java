@@ -108,16 +108,16 @@ final class DashboardScreen {
     private JSONObject lastDashboardSnapshot;
 
     DashboardScreen(ConsoleShell shell, NexusUi ui, SharedPreferences preferences, DesktopApps apps,
-                    SafeActionHistory history, Runnable planServerStop, ControlUpdater updater, AgentStatus agentStatus, ResourcePanel resources, Host host) {
+                    SafeActionHistory history, ServiceControls serviceControls, ControlUpdater updater, AgentStatus agentStatus, ResourcePanel resources, Host host) {
         this.shell = shell;
         this.ui = ui;
         this.motion = ui.motion();
         this.preferences = preferences;
         this.apps = apps;
         this.host = host;
-        overview = new OverviewSection(this, ui, apps, planServerStop, updater, agentStatus);
+        overview = new OverviewSection(this, ui, apps, serviceControls, updater, agentStatus);
         system = new SystemSection(this, ui);
-        services = new ServicesSection(this, ui, history, planServerStop, resources);
+        services = new ServicesSection(this, ui, history, serviceControls, resources);
     }
 
     static final String SYSTEM = "Sistema";

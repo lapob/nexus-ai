@@ -79,7 +79,8 @@ try {
   $response = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/readyz" -TimeoutSec 8 -SkipHttpErrorCheck -UseBasicParsing
   $readiness = [string](($response.Content | ConvertFrom-Json).status)
 } catch { $readiness = 'unreachable' }
-$ready = $readiness -eq 'ready'
+# "paused": il proprietario ha spento solo il motore AI da Control; il server risponde ed è sano.
+$ready = $readiness -in @('ready', 'paused')
 if ($ready) {
   if ($state.failures -gt 0) { Write-WatchdogLog 'info' "Server di nuovo pronto dopo $($state.failures) controlli falliti." }
   $state.failures = 0

@@ -223,7 +223,8 @@ final class SystemSection {
     /** Fase del runtime e conteggi delle ultime 24 ore; mai prompt, percorsi o indirizzi. */
     static String runtimeHealth(JSONObject runtime) {
         String phase = runtime.optString("phase");
-        String label = "ready".equals(phase) ? "Pronto" : "warming".equals(phase) ? "In preparazione" : "Non pronto";
+        String label = "ready".equals(phase) ? "Pronto" : "warming".equals(phase) ? "In preparazione"
+            : "paused".equals(phase) ? "In pausa" : "Non pronto";
         JSONObject day = runtime.optJSONObject("last24h");
         if (day == null) return label;
         int slow = Math.max(0, day.optInt("slow"));

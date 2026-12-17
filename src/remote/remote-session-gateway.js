@@ -78,6 +78,18 @@ const STREAM_HEARTBEAT_MS = 10_000;
 const GUEST_RECONNECT_GRACE_MS = 15_000;
 const POWER_ACTION_DELAY_SECONDS = 15;
 const MAX_ADMIN_TICKETS = 64;
+// Due flussi separati: il motore AI si spegne, si riaccende e si riavvia da solo, mentre il server (e con
+// lui il collegamento di Control al PC: alimentazione, app, file, risorse) resta acceso. «stop» arresta tutto.
+const SERVICE_ACTIONS = Object.freeze({
+  stop: { risk: 'critical', event: 'service.stopped', verification: 'shutdown-scheduled', rollback: 'manual-start-required',
+    preview: 'Arresta il server NexusNXS. Le connessioni resteranno offline fino al prossimo avvio manuale o accesso a Windows.' },
+  'ai-stop': { risk: 'high', event: 'service.ai', verification: 'ai-paused', rollback: 'ai-start',
+    preview: 'Spegne il motore AI e libera la memoria video. Control resta collegato al PC.' },
+  'ai-start': { risk: 'low', event: 'service.ai', verification: 'ai-starting', rollback: 'ai-stop',
+    preview: 'Riaccende il motore AI sul PC.' },
+  'ai-restart': { risk: 'high', event: 'service.ai', verification: 'ai-restarting', rollback: 'not-needed',
+    preview: 'Riavvia il motore AI: le risposte in corso si interrompono. Control resta collegato al PC.' }
+});
 const MAX_GUEST_SESSIONS = 5_000;
 const GUEST_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 const MAX_RATE_LIMIT_BUCKETS = 5_000;
@@ -93,7 +105,7 @@ const SENSITIVE_DEVICE_PURPOSES = new Set([
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
   Object.freeze({ id: 'power', method: 'POST', pattern: /^\/api\/system\/power\/(?:plan|execute)$/, limit: 6 }),
-  Object.freeze({ id: 'service', method: 'POST', pattern: /^\/api\/system\/service\/(?:plan|execute)$/, limit: 4 }),
+  Object.freeze({ id: 'service', method: 'POST', pattern: /^\/api\/system\/service\/(?:plan|execute)$/, limit: 8 }),
   Object.freeze({ id: 'device-challenge', method: 'POST', pattern: /^\/api\/device\/challenge$/, limit: 30 }),
   Object.freeze({ id: 'action-plan', method: 'POST', pattern: /^\/api\/actions\/plan$/, limit: 12 }),
   Object.freeze({ id: 'action-execute', method: 'POST', pattern: /^\/api\/actions\/execute$/, limit: 24 }),
@@ -1541,7 +1553,16 @@ class RemoteSessionGateway {
   // Salute del runtime AI ridotta ai soli conteggi e nomi dei modelli: e l'unica
   // forma che lascia il PC, sia verso /internal/observability sia verso Control.
   runtimePhase(aiReady) {
-    return aiReady ? 'ready' : this.readinessPhase === 'warming' ? 'warming' : 'not_ready';
+    return aiReady ? 'ready' : ['warming', 'paused'].includes(this.readinessPhase) ? this.readinessPhase : 'not_ready';
+  }
+
+  /** Il proprietario ha spento il motore AI da Control: il server resta acceso. */
+  aiPaused() {
+    return this.readinessPhase === 'paused';
+  }
+
+  notReadyMessage(fallback) {
+    return this.aiPaused() ? 'L’AI è in pausa: il proprietario l’ha spenta per qualche momento. Riprova più tardi.' : fallback;
   }
 
   async runtimeHealth(phase, { fresh = false } = {}) {
@@ -1565,8 +1586,9 @@ class RemoteSessionGateway {
       const value = {
         ...system,
         nexusService: {
-          status: aiReady ? 'online' : 'not_ready',
+          status: aiReady ? 'online' : this.aiPaused() ? 'paused' : 'not_ready',
           aiReady,
+          aiPaused: this.aiPaused(),
           uptimeSeconds: Math.round(process.uptime()),
           requests: this.guestCapacity(),
           anonymousSessions: this.guestSessions.size,
@@ -2234,7 +2256,7 @@ class RemoteSessionGateway {
       if (isReadRequest && url.pathname === '/readyz') {
         const ready = await this.isReady();
         // "warming": il server si sta preparando o riparando da solo; il watchdog lo attende invece di riavviarlo.
-        const status = ready ? 'ready' : this.readinessPhase === 'warming' && !this.stopping ? 'warming' : 'not_ready';
+        const status = ready ? 'ready' : this.stopping ? 'not_ready' : this.runtimePhase(false);
         return this.json(response, ready ? 200 : 503, { status });
       }
       // Endpoint storico mantenuto per Android e client desktop non ancora
@@ -2326,7 +2348,7 @@ class RemoteSessionGateway {
         const guest = this.guestSession(request);
         if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
         if (!this.onMessage) return this.json(response, 503, { error: 'Il motore conversazionale non è pronto.' });
-        if (!await this.isReady()) return this.json(response, 503, { error: 'Il servizio AI si sta preparando.', status: 'not_ready' });
+        if (!await this.isReady()) return this.json(response, 503, { error: this.notReadyMessage('Il servizio AI si sta preparando.'), status: this.runtimePhase(false) });
         const body = await this.body(request);
         try {
           const prepared = this.prepareGuestExecution(guest, body);
@@ -2534,7 +2556,7 @@ class RemoteSessionGateway {
         const guest = this.guestSession(request);
         if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
         if (!this.onMessage) return this.json(response, 503, { error: 'Il motore conversazionale non è pronto.' });
-        if (!await this.isReady()) return this.json(response, 503, { error: 'Il servizio AI si sta preparando.', status: 'not_ready' });
+        if (!await this.isReady()) return this.json(response, 503, { error: this.notReadyMessage('Il servizio AI si sta preparando.'), status: this.runtimePhase(false) });
         const body = await this.body(request);
         let prepared;
         try { prepared = this.prepareGuestExecution(guest, body); }
@@ -2910,6 +2932,7 @@ class RemoteSessionGateway {
         return this.json(response, 200, {
           status: 'online',
           aiReady: await this.isReady(),
+          aiPaused: this.aiPaused(),
           uptimeSeconds: Math.round(process.uptime()),
           requests: this.guestCapacity(),
           anonymousSessions: this.guestSessions.size,
@@ -2926,7 +2949,7 @@ class RemoteSessionGateway {
         this.assertRequestAuthorized(request);
         const binding = deviceActionBinding(device, identity);
         const action = String(body.action || '');
-        if (action !== 'stop') return this.json(response, 400, { error: 'Azione servizio non consentita.' });
+        if (!SERVICE_ACTIONS[action]) return this.json(response, 400, { error: 'Azione servizio non consentita.' });
         for (const [id, candidate] of this.adminTickets) if (candidate.expiresAt < Date.now()) this.adminTickets.delete(id);
         if (this.adminTickets.size >= MAX_ADMIN_TICKETS) return this.json(response, 429, { error: 'Troppe conferme amministrative in attesa.' });
         const ticket = {
@@ -2937,8 +2960,8 @@ class RemoteSessionGateway {
         this.adminTickets.set(ticket.id, ticket);
         return this.json(response, 200, {
           proposal: {
-            id: ticket.id, action, risk: 'critical', expiresAt: ticket.expiresAt,
-            preview: 'Arresta il server NexusNXS. Le connessioni resteranno offline fino al prossimo avvio manuale o accesso a Windows.'
+            id: ticket.id, action, risk: SERVICE_ACTIONS[action].risk, expiresAt: ticket.expiresAt,
+            preview: SERVICE_ACTIONS[action].preview
           }
         });
       }
@@ -2953,27 +2976,30 @@ class RemoteSessionGateway {
         const binding = deviceActionBinding(device, identity);
         const ticket = this.adminTickets.get(String(body.ticketId || ''));
         this.adminTickets.delete(String(body.ticketId || ''));
-        if (!ticket || ticket.kind !== 'service' || ticket.action !== 'stop'
+        if (!ticket || ticket.kind !== 'service' || !SERVICE_ACTIONS[ticket.action]
           || ticket.deviceId !== device.id || ticket.subjectId !== binding.subjectId
           || ticket.keyFingerprint !== binding.keyFingerprint || ticket.identityBound !== binding.verified
           || ticket.expiresAt < Date.now()) {
           return this.json(response, 400, { error: 'Conferma scaduta o non valida.' });
         }
-        this.securityEvents.append('service.stopped', {
-          severity: 'critical', address: requestAddress(request), deviceId: device.id,
+        const spec = SERVICE_ACTIONS[ticket.action];
+        this.securityEvents.append(spec.event, {
+          severity: spec.risk, address: requestAddress(request), deviceId: device.id,
           deviceName: device.name, detail: ticket.action
         });
         const result = await this.serviceControlExecutor(ticket.action);
+        // Lo stato dell'AI cambia subito: la prossima lettura non deve riusare quella in cache.
+        this.invalidateReadiness();
         const receipt = this.recordRemoteReceipt({
           actionId: ticket.id,
           outcome: 'completed',
           tool: 'nexus_service',
-          effect: 'stop',
-          verification: 'shutdown-scheduled',
+          effect: ticket.action,
+          verification: spec.verification,
           subjectId: binding.subjectId,
           subjectKind: binding.verified ? 'verified-device' : 'opaque-session',
           keyFingerprint: binding.keyFingerprint,
-          rollbackPolicy: 'manual-start-required',
+          rollbackPolicy: spec.rollback,
           transactionId: ticket.id,
           startedAt: ticket.createdAt,
           completedAt: Date.now()
@@ -3020,7 +3046,7 @@ class RemoteSessionGateway {
         // per dispositivo visibile nella cronologia del proprietario. Nessun allegato, nessuna azione.
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         if (!this.onMessage) return this.json(response, 503, { error: 'Il motore conversazionale non è pronto.' });
-        if (!await this.isReady()) return this.json(response, 503, { error: 'L’AI si sta preparando: riprova tra poco.', status: 'not_ready' });
+        if (!await this.isReady()) return this.json(response, 503, { error: this.notReadyMessage('L’AI si sta preparando: riprova tra poco.'), status: this.runtimePhase(false) });
         const body = await this.body(request, 16 * 1024);
         this.assertServing();
         const text = String(body.text || '').replace(/\u0000/g, '').trim();
