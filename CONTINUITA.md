@@ -1,15 +1,3 @@
-# Site CSS cleanup: 98.4 → about 95.5 KiB, pixel-identical — 16 December 2026
-
-- Measured with postcss:
-  - 0 classes that are never referenced;
-  - but **91 declarations never applied**: the same selector and property were redefined later in the same @media/@layer context, so the last one always wins. Almost all in `globals.css` (compact blocks overridden by later rewrites).
-- Removed only when overridden for *every* selector of the rule. Kept `!important` and fallbacks within the same rule.
-- Also removed: 9 variables never read (`--coral`, `--font-cormorant`, `--paper`, `--violet`, `--surface-2`, `--brand`, `--brand-2`, `--error`, `--nxs-mist`) and the unused `@keyframes nxs-cue-flow`.
-- Second pass: 0 overridden declarations, 0 orphans.
-- Checked:
-  - `npm test` 58/58 (CSS 95.6/100 KiB after the declarations; the variables come on top of that);
-  - `qa:visual` 24/24 with no differences.
-
 # Honest "paused" state and 0 skipped tests — release 0218935c (17 December 2026)
 
 - `/api/status` exposes `paused`, read from the 503 `{status:"paused"}` of the AI readyz. That happens when the owner switches off only the AI engine from Control 1.46.0.
@@ -22,6 +10,18 @@
   - e2e **120 passed, 0 skipped** (Chromium, Firefox, WebKit, 7.1 min);
   - release `0218935c` verified on 15 routes; live `/api/status` `{online:true, paused:false}`.
 - First attempt: 2 WebKit tests timed out on `page.goto` while the PC was busy with a 30 GB download. Run on their own they passed 6/6 (3 repeats each), and the full release passed with nothing changed.
+# Site CSS cleanup: 98.4 → about 95.5 KiB, pixel-identical — 16 December 2026
+
+- Measured with postcss:
+  - 0 classes that are never referenced;
+  - but **91 declarations never applied**: the same selector and property were redefined later in the same @media/@layer context, so the last one always wins. Almost all in `globals.css` (compact blocks overridden by later rewrites).
+- Removed only when overridden for *every* selector of the rule. Kept `!important` and fallbacks within the same rule.
+- Also removed: 9 variables never read (`--coral`, `--font-cormorant`, `--paper`, `--violet`, `--surface-2`, `--brand`, `--brand-2`, `--error`, `--nxs-mist`) and the unused `@keyframes nxs-cue-flow`.
+- Second pass: 0 overridden declarations, 0 orphans.
+- Checked:
+  - `npm test` 58/58 (CSS 95.6/100 KiB after the declarations; the variables come on top of that);
+  - `qa:visual` 24/24 with no differences.
+
 # Consistent icons, smooth Nexo in the AI shell — 16 December 2026
 
 - Icons:
