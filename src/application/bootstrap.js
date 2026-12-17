@@ -968,6 +968,11 @@ function bootstrapElectron({ env = process.env } = {}) {
           if (cancelled) return;
           startupTelemetry.measure('startup.model-warmup', { component: 'bootstrap', operation: 'model-warmup' }, () => ipcServices.warmupAI()).catch((error) => {
             if (cancelled) return;
+            // Motore spento dal proprietario: nessun tentativo ogni minuto; la riaccensione da Control fa il warm-up.
+            if (managedRuntime.paused) {
+              logger.info('Warm-up AI sospeso: il motore è spento dal proprietario.');
+              return;
+            }
             const delay = warmupRetryDelay(error, retryIndex++, aiWarmupPolicy);
             if (delay === null) {
               logger.warn('Warm-up AI headless non completato; il servizio resta non pronto.', { error });

@@ -44,6 +44,8 @@ function Get-GatewayReadiness([int]$Port) {
     return 'offline'
   } catch {
     $statusCode = try { [int]$_.Exception.Response.StatusCode } catch { 0 }
+    # Motore AI spento dal proprietario (Control): il server è avviato e fa ciò che gli è stato chiesto.
+    if ($statusCode -eq 503 -and "$($_.ErrorDetails.Message)" -match '"status"\s*:\s*"paused"') { return 'paused' }
     if ($statusCode -eq 503) {
       try {
         if ((Invoke-RestMethod -Uri "http://127.0.0.1:$Port/healthz" -TimeoutSec 1).status -eq 'ok') {
@@ -79,10 +81,11 @@ function Wait-ForGateway([bool]$Expected, [int]$TimeoutSeconds = 20, [switch]$Re
     $readiness = @()
     if ($portsReady) {
       $readiness = @($gatewayPorts | ForEach-Object { Get-GatewayReadiness -Port $_ })
-      $ready = @($readiness | Where-Object { $_ -in @('ready', 'legacy') }).Count -eq $gatewayPorts.Count
+      $ready = @($readiness | Where-Object { $_ -in @('ready', 'legacy', 'paused') }).Count -eq $gatewayPorts.Count
     }
     if ($Expected -and $ReportProgress) {
-      $phase = if ($ready) { 'Server pronto' }
+      $phase = if ($ready -and 'paused' -in $readiness) { 'Server pronto, motore AI spento dal proprietario' }
+        elseif ($ready) { 'Server pronto' }
         elseif (-not $portsReady) { 'Avvio processo e verifica del runtime' }
         elseif ('warming' -in $readiness) { 'Gateway raggiungibile, preparazione del motore AI' }
         else { 'Gateway attivo, verifica disponibilita del servizio' }

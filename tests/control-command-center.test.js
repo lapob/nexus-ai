@@ -133,3 +133,11 @@ test('security notifications say what happened, open Sistema, ignore this phone 
   const bootstrap = fs.readFileSync(path.join(__dirname, '../src/application/bootstrap.js'), 'utf8');
   assert.match(bootstrap, /append\('availability\.degraded', \{[\s\S]{0,40}severity: 'warning'/, 'availability is not a critical security event');
 });
+
+test('an AI engine paused by the owner is a started server, and warm-up does not retry every minute', () => {
+  const script = fs.readFileSync(path.join(__dirname, '../scripts/manage-headless-server-task.ps1'), 'utf8');
+  assert.match(script, /"status"\\s\*:\\s\*"paused"'\) \{ return 'paused' \}/);
+  assert.match(script, /@\('ready', 'legacy', 'paused'\)/);
+  const bootstrap = fs.readFileSync(path.join(__dirname, '../src/application/bootstrap.js'), 'utf8');
+  assert.match(bootstrap, /if \(managedRuntime\.paused\) \{\s*logger\.info\('Warm-up AI sospeso/);
+});
