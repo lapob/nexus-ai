@@ -16,6 +16,18 @@
 - **Desktop icons**
   - `release/win-unpacked` (the app launched by the Presence and Connectivity tasks) was the 0.3.50 build of 15/12 19:43, from before the new icons (16/12 21:37). The installed 0.3.38 entry has no files left.
   - Quick bar: icons aligned with `Icon.tsx` (non-scaling stroke 2 px, same Lucide paths). Release 0.3.51 rebuilds the package.
+- **Publication**
+  - `release:public:preview` passed: 1541 tests pass, 0 fail; model gate, smoke, shutdown, soak, installer verified, SBOM 322.
+  - Manifest, bundle and package passed. `founder:publish v0.3.51-preview.1`: 9 files verified on GitHub (the owner asked to publish everything).
+  - Control 1.50.0: emulator install OK, start in 1.3 s, no crash. Commit `0dc4682`; tag `control-1.50.0` (APK SHA-256 588e54b9e48e…).
+  - Site: edge copy already identical (49 assets, entry `index-DywUpRKC.js`); `release:sync --tag=v0.3.51-preview.1`; commit `39f3158`.
+    - First `release:prepare`: 119/120, the known Firefox flake (channel error); the same test then passed 5/5.
+    - Second prepare: green. Production `aad2e856`; /downloads and /desktop show 0.3.51.
+  - The first `promote` stopped at the AI health gate: the owner had paused the AI engine from Control (18:50) and then allowed it to be turned back on.
+  - Coordinated restart: ready in 52 s, private and public readyz "ready", only the reviewed Ollama warning.
+- **Open**
+  - The owner's AI pause lives only in memory (`managedRuntime.paused`): a server restart turns the engine back on. It should be persisted.
+  - The site's release gate stops `promote` while the engine is paused.
 
 # Control 1.49.0: AI buttons by state, "PC busy" profile, 24 h temperatures, one-tap update (17 December 2026)
 
