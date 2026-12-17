@@ -35,6 +35,12 @@ final class OperationalAlerts {
             activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 88);
     }
 
+    /** Azzera dalla tendina gli avvisi di sicurezza, server e alimentazione già mostrati. */
+    static void clearAll(android.content.Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        for (int id : new int[] { NOTIFICATION_SECURITY, NOTIFICATION_SERVER, NOTIFICATION_POWER }) manager.cancel(id);
+    }
+
     void notifyUser(String kind, String message) {
         if (android.os.Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         String clean = message.length() > 120 ? message.substring(0, 120) + "…" : message;

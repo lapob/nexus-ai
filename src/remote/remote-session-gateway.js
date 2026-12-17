@@ -42,6 +42,7 @@ const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
 const { CSP_REPORT_PATH, MAX_REPORT_BYTES, parseCspReports, cspReportDetail } = require('./csp-report');
 const { createWindowsSensorSampler } = require('./windows-sensor-sampler');
+const { RESOURCE_ACTIONS } = require('./resource-monitor');
 
 const execFileAsync = promisify(execFile);
 
@@ -3046,7 +3047,7 @@ class RemoteSessionGateway {
         const body = await this.body(request);
         this.assertRequestAuthorized(request);
         const action = String(body.action || '');
-        if (!['images-free', 'images-stop', 'gpu-free', 'gpu-resume'].includes(action)) return this.json(response, 400, { error: 'Azione non valida.' });
+        if (!RESOURCE_ACTIONS.includes(action)) return this.json(response, 400, { error: 'Azione non valida.' });
         const result = await this.resourceMonitor.act(action);
         this.securityEvents.append('resources.action', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: `${action}:${result.status}` });
         return this.json(response, 200, result);

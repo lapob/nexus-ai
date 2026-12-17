@@ -3,6 +3,7 @@ package local.nexus.console;
 import static local.nexus.console.Formats.percent;
 
 import local.nexus.console.ui.MetricGaugeView;
+import local.nexus.console.ui.MetricHistory;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.SparklineView;
 
@@ -29,6 +30,7 @@ final class OverviewSection {
     private final ControlUpdater updater;
     private final AgentStatus agentStatus;
     private AiShield shield;
+    private JSONObject lastSnapshot;
 
     OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, ServiceControls controls, ControlUpdater updater, AgentStatus agentStatus) {
         this.updater = updater;
@@ -41,6 +43,7 @@ final class OverviewSection {
 
     void build(LinearLayout overview, JSONObject snapshot, String corePulseSummary) {
         shield = new AiShield(ui);
+        lastSnapshot = snapshot;
         aiPaused = Formats.aiPaused(snapshot.optJSONObject("nexusService"));
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
         // Aggiornamento di Control dal server: la scheda compare solo quando c'è davvero una versione nuova.
@@ -105,6 +108,8 @@ final class OverviewSection {
         charts.addView(ui.chartRow("CPU", percent(snapshot, "cpu", "percent")));
         charts.addView(ui.chartRow("GPU", percent(snapshot, "activity", "gpuPercent")));
         charts.addView(ui.chartRow("DISCO", percent(snapshot, "activity", "diskPercent")));
+        long rate = networkRate(snapshot);
+        charts.addView(ui.chartRow("RETE", kilobytes(rate), true, Formats.formatRate(rate)));
         overview.addView(charts);
     }
 
@@ -187,6 +192,14 @@ final class OverviewSection {
         LinearLayout.LayoutParams dialParams = new LinearLayout.LayoutParams(-1, ui.dp(100));
         dialParams.topMargin = ui.dp(4);
         metric.addView(dial, dialParams);
+        if ("GPU".equals(label)) {
+            // Temperatura sotto l'anello, solo se il driver la espone (vuota altrimenti, mai uno zero finto).
+            TextView note = ui.text(temperatureText(gpuTemperature(lastSnapshot)), 11, NexusUi.MUTED);
+            note.setTag("metric-note:GPU");
+            note.setGravity(Gravity.CENTER);
+            note.setContentDescription("Temperatura della GPU");
+            metric.addView(note, new LinearLayout.LayoutParams(-1, -2));
+        }
         return metric;
     }
 
@@ -195,13 +208,21 @@ final class OverviewSection {
         int gpu = percent(snapshot, "activity", "gpuPercent");
         int ram = percent(snapshot, "memory", "percent");
         JSONObject activity = snapshot.optJSONObject("activity");
+        Integer temperature = gpuTemperature(snapshot);
         if (activity != null) {
             addChartValue("GPU", gpu);
             addChartValue("DISCO", activity.optInt("diskPercent"));
+            long rate = networkRate(snapshot);
+            View chart = dashboard.findTagged("chart:RETE");
+            if (MetricHistory.record("RETE", kilobytes(rate)) && chart instanceof SparklineView) ((SparklineView) chart).add(kilobytes(rate));
+            dashboard.setTaggedText("chart-value:RETE", Formats.formatRate(rate));
         }
+        dashboard.setTaggedText("metric-note:GPU", temperatureText(temperature));
+        View note = dashboard.findTagged("metric-note:GPU");
+        if (note instanceof TextView) ((TextView) note).setTextColor(temperature != null && temperature >= HOT_GPU_C ? NexusUi.DANGER : NexusUi.MUTED);
         addChartValue("CPU", cpu);
         addChartValue("RAM", ram);
-        updateHealthSummary(cpu, ram, gpu);
+        updateHealthSummary(cpu, ram, gpu, temperature);
         updateAiToggle(Formats.aiPaused(snapshot.optJSONObject("nexusService")));
         if (shield != null) shield.render(snapshot);
         dashboard.setTaggedText("live-updated", "Dati in tempo reale · " + Formats.formatUpdated(snapshot.optLong("updatedAt")));
@@ -228,8 +249,32 @@ final class OverviewSection {
 
     private void addChartValue(String label, int value) {
         View target = dashboard.findTagged("chart:" + label);
-        if (target instanceof SparklineView) ((SparklineView) target).add(value);
+        // Un punto al secondo: due flussi insieme o una ricostruzione non accorciano il minuto.
+        if (MetricHistory.record(label, value) && target instanceof SparklineView) ((SparklineView) target).add(value);
         count("chart-value:" + label, value);
+    }
+
+    /** Oltre questa soglia la GPU è segnalata come calda (le schede moderne rallentano verso i 90–100 °C). */
+    private static final int HOT_GPU_C = 88;
+
+    private static Integer gpuTemperature(JSONObject snapshot) {
+        JSONObject activity = snapshot == null ? null : snapshot.optJSONObject("activity");
+        if (activity == null || activity.isNull("gpuTemperatureC") || !activity.has("gpuTemperatureC")) return null;
+        int value = activity.optInt("gpuTemperatureC", -1);
+        return value > 0 ? value : null;
+    }
+
+    private static String temperatureText(Integer celsius) {
+        return celsius == null ? "" : celsius + " °C";
+    }
+
+    private static long networkRate(JSONObject snapshot) {
+        JSONObject activity = snapshot == null ? null : snapshot.optJSONObject("activity");
+        return activity == null ? 0 : Math.max(0, activity.optLong("networkBytesPerSecond"));
+    }
+
+    private static int kilobytes(long bytesPerSecond) {
+        return (int) Math.min(Integer.MAX_VALUE, bytesPerSecond / 1024L);
     }
 
     private void updateAiToggle(boolean paused) {
@@ -243,11 +288,12 @@ final class OverviewSection {
         button.setEnabled(true);
     }
 
-    private void updateHealthSummary(int cpu, int ram, int gpu) {
-        boolean critical = cpu >= 90 || ram >= 90 || gpu >= 95;
+    private void updateHealthSummary(int cpu, int ram, int gpu, Integer temperature) {
+        boolean hot = temperature != null && temperature >= HOT_GPU_C;
+        boolean critical = cpu >= 90 || ram >= 90 || gpu >= 95 || hot;
         View target = dashboard.findTagged("health-summary");
         if (target instanceof TextView) {
-            ((TextView) target).setText(critical ? "  Carico elevato" : "  PC connesso");
+            ((TextView) target).setText(hot ? "  GPU molto calda" : critical ? "  Carico elevato" : "  PC connesso");
             ((TextView) target).setTextColor(critical ? NexusUi.DANGER : NexusUi.TEXT);
         }
     }

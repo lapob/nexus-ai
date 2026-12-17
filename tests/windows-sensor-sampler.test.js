@@ -26,9 +26,9 @@ test('one persistent sampler, read like Task Manager (busiest engine, busiest di
   assert.equal(calls[0].command, 'powershell.exe');
   assert.ok(calls[0].args.includes('-EncodedCommand'));
   assert.equal(calls[0].options.windowsHide, true);
-  calls[0].child.stdout.write('{"gpuPercent":37.6,"diskPercent":140,"networkBytesPerSecond":2048}\n{"broken');
+  calls[0].child.stdout.write('{"gpuPercent":37.6,"diskPercent":140,"networkBytesPerSecond":2048,"gpuTemperatureC":61.4}\n{"broken');
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(sampler.read(), { gpuPercent: 38, diskPercent: 100, networkBytesPerSecond: 2048 });
+  assert.deepEqual(sampler.read(), { gpuPercent: 38, diskPercent: 100, networkBytesPerSecond: 2048, gpuTemperatureC: 61 });
   await once(calls[0].child, 'exit');
   assert.equal(sampler.running(), false, 'closes itself when nobody reads');
 });
@@ -57,4 +57,7 @@ test('the sampler script uses raw, language-independent counters and never the s
   assert.match(SAMPLE_SCRIPT, /Measure-Object -Maximum/, 'GPU is the busiest engine');
   assert.match(SAMPLE_SCRIPT, /Name -ne '_Total'/, 'disks are read one by one');
   assert.equal(parseSample('nope'), null);
+  assert.equal(parseSample('{"gpuTemperatureC":null}').gpuTemperatureC, null, 'no fake zero when the driver hides it');
+  assert.equal(parseSample('{"gpuTemperatureC":400}').gpuTemperatureC, null);
+  assert.match(SAMPLE_SCRIPT, /D3DKMTQueryAdapterInfo/, 'GPU temperature as in Task Manager');
 });

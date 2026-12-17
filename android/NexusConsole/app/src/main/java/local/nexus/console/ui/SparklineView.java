@@ -22,9 +22,13 @@ import android.view.View;
  * Linea e bagliore sono un unico tracciato morbido: niente giunture tra segmenti.
  */
 public final class SparklineView extends View {
-    private static final int SAMPLE_CAPACITY = 20;
+    // Un minuto vero: un valore al secondo (prima 20 valori, cioè circa 20 secondi).
+    private static final int SAMPLE_CAPACITY = MetricHistory.CAPACITY;
     private final float[] samples = new float[SAMPLE_CAPACITY];
     private int sampleCount;
+    // Scala automatica per valori senza un massimo naturale (traffico di rete): il picco del minuto sta in alto.
+    private boolean autoScale;
+    private float ceiling = 100f;
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path curve = new Path();
@@ -62,8 +66,22 @@ public final class SparklineView extends View {
     /** Margine destro: raggio dell'alone più un respiro, così il punto finale è sempre intero. */
     private float headroom() { return dp(7); }
 
+    public void setAutoScale(boolean enabled) { autoScale = enabled; invalidate(); }
+
+    /** Riparte dallo storico già raccolto, senza animazione: la ricostruzione della vista non si vede. */
+    public void seed(float[] values) {
+        slide.cancel();
+        progress = 1f;
+        int from = Math.max(0, values.length - SAMPLE_CAPACITY);
+        sampleCount = values.length - from;
+        for (int index = 0; index < sampleCount; index++) samples[index] = bound(values[from + index]);
+        invalidate();
+    }
+
+    private float bound(float value) { return autoScale ? Math.max(0, value) : Math.max(0, Math.min(100, value)); }
+
     public void add(int value) {
-        float bounded = Math.max(0, Math.min(100, value));
+        float bounded = bound(value);
         boolean animate = sampleCount >= 1 && isAttachedToWindow() && ValueAnimator.areAnimatorsEnabled() && isShown();
         slide.cancel();
         if (sampleCount < SAMPLE_CAPACITY) {
@@ -92,12 +110,17 @@ public final class SparklineView extends View {
     }
 
     private float yOf(int index, float inset, float span) {
-        return inset + span - samples[index] / 100f * span;
+        return inset + span - samples[index] / ceiling * span;
     }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (sampleCount < 2) return;
+        if (autoScale) {
+            float peak = 0f;
+            for (int index = 0; index < sampleCount; index++) peak = Math.max(peak, samples[index]);
+            ceiling = Math.max(1f, peak * 1.15f);
+        } else ceiling = 100f;
         float plot = getWidth() - headroom();
         float step = plot / (SAMPLE_CAPACITY - 1);
         // Il buffer si riempie da destra: il valore più recente è sempre sul bordo del grafico.

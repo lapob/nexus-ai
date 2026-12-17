@@ -114,6 +114,7 @@ final class ResourcePanel {
             + (model == null ? "" : model.optString("name") + Math.round(model.optDouble("vramBytes") / GIB * 10)) + ";"
             + (images == null ? "" : images.optString("state") + images.optLong("stopsAt") / 60_000) + ";"
             + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000) + ";"
+            + (value.optJSONObject("idleRelease") == null ? "" : value.optJSONObject("idleRelease").optInt("minutes") + "" + value.optJSONObject("idleRelease").optBoolean("released")) + ";"
             + (value.optJSONArray("history") == null ? 0 : value.optJSONArray("history").length());
     }
 
@@ -190,7 +191,51 @@ final class ResourcePanel {
                 active ? "gpu-resume" : "gpu-free", active ? "AI riattivata: il modello torna in memoria." : "GPU liberata per 2 ore.");
             card.addView(gameButton, new LinearLayout.LayoutParams(-1, -2));
         }
+        idleRelease(card, value.optJSONObject("idleRelease"));
         return card;
+    }
+
+    /**
+     * Risparmio automatico: dopo quanto tempo senza richieste il server smette di tenere il modello in VRAM.
+     * La scelta vive sul server e sopravvive ai riavvii; il primo messaggio dopo ricarica il modello.
+     */
+    private void idleRelease(LinearLayout card, JSONObject idle) {
+        if (idle == null || !idle.optBoolean("available")) return;
+        int minutes = idle.optInt("minutes");
+        boolean released = idle.optBoolean("released");
+        TextView note = ui.text(minutes == 0
+            ? "Risparmio VRAM: spento, il modello resta sempre pronto."
+            : released
+                ? "Risparmio VRAM: modello fuori dalla memoria dopo " + durationLabel(minutes) + " senza richieste. Si ricarica al prossimo messaggio."
+                : "Risparmio VRAM: libera la memoria dopo " + durationLabel(minutes) + " senza richieste.", 12, NexusUi.MUTED);
+        note.setPadding(0, ui.dp(14), 0, ui.dp(6));
+        card.addView(note);
+        LinearLayout row = new LinearLayout(ui.context());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setBaselineAligned(false);
+        int[] options = { 0, 30, 60, 180 };
+        for (int index = 0; index < options.length; index++) {
+            int option = options[index];
+            String action = "idle-" + option;
+            boolean selected = option == minutes;
+            Button choice = ui.button(action.equals(acting) ? "…" : option == 0 ? "Mai" : durationLabel(option), selected, false);
+            choice.setTag("resources:" + action);
+            choice.setMaxLines(1);
+            choice.setEnabled(acting.isEmpty() && !selected);
+            choice.setContentDescription(option == 0 ? "Tieni il modello sempre pronto" : "Libera la VRAM dopo " + durationLabel(option) + " senza richieste");
+            if (android.os.Build.VERSION.SDK_INT >= 30) choice.setStateDescription(selected ? "Selezionato" : "");
+            choice.setOnClickListener(view -> act(action, option == 0
+                ? "Risparmio VRAM spento: modello sempre pronto."
+                : "La VRAM si libera dopo " + durationLabel(option) + " senza richieste."));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+            if (index > 0) params.leftMargin = ui.dp(6);
+            row.addView(choice, params);
+        }
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private static String durationLabel(int minutes) {
+        return minutes < 60 ? minutes + " min" : (minutes / 60) + " h";
     }
 
     private void meter(LinearLayout card, String label, String detail, int percent) {
@@ -231,10 +276,10 @@ final class ResourcePanel {
         session.request("POST", "/api/resources/action", body, true, result -> {
             acting = "";
             String status = result.optString("status");
-            boolean gpu = action.startsWith("gpu-");
+            boolean gpu = action.startsWith("gpu-") || action.startsWith("idle-");
             toast("done".equals(status) ? done : "busy".equals(status)
                 ? (gpu ? "L'AI sta rispondendo: la GPU si libera alla fine." : "Sta disegnando: riprova tra poco.")
-                : (gpu ? "Modalità gioco non disponibile su questo server." : "Generatore di immagini non disponibile."));
+                : (gpu ? "Gestione della GPU non disponibile su questo server." : "Generatore di immagini non disponibile."));
             signature = "";
             refresh();
         }, true, () -> { acting = ""; signature = ""; render(); toast("Non riuscito: riprova tra poco."); });

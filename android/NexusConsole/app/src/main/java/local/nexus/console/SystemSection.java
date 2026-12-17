@@ -79,6 +79,8 @@ final class SystemSection {
             processing.addView(ui.infoRow("GPU", gpu != null && gpu.optBoolean("available") ? gpu.optString("name", "Disponibile") : "Non rilevata"));
         }
         if (activity != null) processing.addView(ui.infoRow("Utilizzo GPU", activity.optInt("gpuPercent") + "%"));
+        // Solo se il driver la espone: la riga non compare con un valore inventato.
+        if (activity != null && activity.optInt("gpuTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura GPU", activity.optInt("gpuTemperatureC") + " °C"));
 
         LinearLayout memoryGroup = group(system, "MEMORIA");
         memoryGroup.addView(ui.infoRow("RAM", memory == null ? "Non rilevata" : formatBytes(memory.optLong("usedBytes")) + " / " + formatBytes(memory.optLong("totalBytes"))));
@@ -193,6 +195,7 @@ final class SystemSection {
         JSONObject activity = snapshot.optJSONObject("activity");
         if (activity != null) {
             dashboard.setTaggedText("value:Utilizzo GPU", activity.optInt("gpuPercent") + "%");
+            if (activity.optInt("gpuTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura GPU", activity.optInt("gpuTemperatureC") + " °C");
             dashboard.setTaggedText("value:Attività dischi", activity.optInt("diskPercent") + "%");
             dashboard.setTaggedText("value:Traffico rete", formatRate(activity.optLong("networkBytesPerSecond")));
         }

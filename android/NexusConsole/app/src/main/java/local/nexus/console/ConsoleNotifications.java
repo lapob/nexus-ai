@@ -270,6 +270,14 @@ final class ConsoleNotifications {
         return true;
     }
 
+    /** Toglie dalla tendina le notifiche informative di Control; un consenso in attesa resta. */
+    static void clearHistory(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        for (int id : new int[] { NOTIFICATION_RESPONSE, NOTIFICATION_DEVICE, NOTIFICATION_RUNTIME_SECURITY, NOTIFICATION_HIGH_LOAD, NOTIFICATION_CONTROL_UPDATE }) {
+            manager.cancel(id);
+        }
+    }
+
     static void cancelResponse(Context context) {
         context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_RESPONSE);
     }

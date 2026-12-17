@@ -5,13 +5,17 @@
  * spegnere il generatore). La lettura dei contatori GPU costa un processo PowerShell: un risultato resta valido
  * qualche secondo e le letture contemporanee ne condividono una sola.
  */
+const fs = require('node:fs');
 const os = require('node:os');
 const { readWindowsSnapshot } = require('../voice/gpu-memory');
 
 // #region Lettura
 
 const MB = 1024 * 1024;
-const ACTIONS = new Set(['images-free', 'images-stop', 'gpu-free', 'gpu-resume']);
+// Risparmio automatico: minuti senza richieste dopo cui il server smette di tenere il modello in VRAM (0 = sempre pronto).
+const IDLE_RELEASE_MINUTES = Object.freeze([0, 30, 60, 180]);
+const RESOURCE_ACTIONS = Object.freeze(['images-free', 'images-stop', 'gpu-free', 'gpu-resume', ...IDLE_RELEASE_MINUTES.map((minutes) => `idle-${minutes}`)]);
+const ACTIONS = new Set(RESOURCE_ACTIONS);
 const HISTORY_POINTS = 288;
 const GAME_MODE_MS = 2 * 3_600_000;
 
@@ -22,12 +26,16 @@ class ResourceMonitor {
    */
   constructor({ readGpu = () => readWindowsSnapshot({ ownPid: null }), modelReport = async () => null, imageService = null,
     totalmem = () => os.totalmem(), freemem = () => os.freemem(), now = () => Date.now(), cacheMs = 8_000, staleMs = 60_000,
-    platform = process.platform, releaseChat = null, warmChat = null } = {}) {
+    platform = process.platform, releaseChat = null, warmChat = null, settingsPath = '' } = {}) {
     this.staleMs = Math.max(cacheMs, staleMs);
     this.releaseChat = releaseChat;
     this.warmChat = warmChat;
     // Modalità gioco: fino a questo istante il server non ricarica da solo il modello (il mantenimento salta).
     this.pausedUntil = 0;
+    this.settingsPath = settingsPath;
+    this.idleMinutes = this.loadIdleMinutes();
+    this.lastAiUseAt = now();
+    this.idleReleasedAt = 0;
     this.history = [];
     this.historyTimer = null;
     this.readGpu = readGpu;
@@ -72,12 +80,48 @@ class ResourceMonitor {
       model,
       images: typeof this.imageService?.resourceState === 'function' ? this.imageService.resourceState() : { configured: false, state: 'off' },
       gameMode: { active: this.paused(), until: this.paused() ? this.pausedUntil : 0, available: typeof this.releaseChat === 'function' },
+      idleRelease: {
+        minutes: this.idleMinutes, options: IDLE_RELEASE_MINUTES, lastUseAt: this.lastAiUseAt,
+        released: this.idleReleasedAt > this.lastAiUseAt, available: typeof this.releaseChat === 'function'
+      },
       history: this.history.slice()
     };
   }
 
   /** Vero durante la modalità gioco: il mantenimento del modello deve saltare il giro. */
   paused() { return this.pausedUntil > this.now(); }
+
+  /** Ogni richiesta all'AI (inizio e fine risposta) azzera l'inattività. */
+  noteAiUse() { this.lastAiUseAt = this.now(); }
+
+  /**
+   * Giro del mantenimento: true se il modello va tenuto caldo. Oltre la soglia di inattività scelta in Control
+   * la VRAM si libera una volta sola; il prossimo messaggio ricarica il modello come sempre.
+   */
+  async keepWarmTick() {
+    if (this.paused()) return false;
+    if (!this.idleMinutes || this.now() - this.lastAiUseAt < this.idleMinutes * 60_000) return true;
+    if (this.idleReleasedAt <= this.lastAiUseAt && typeof this.releaseChat === 'function') {
+      const released = await Promise.resolve().then(() => this.releaseChat()).catch(() => false);
+      if (released) { this.idleReleasedAt = this.now(); this.cached = null; }
+    }
+    return false;
+  }
+
+  loadIdleMinutes() {
+    if (!this.settingsPath) return 0;
+    try {
+      const minutes = Number(JSON.parse(fs.readFileSync(this.settingsPath, 'utf8'))?.idleReleaseMinutes);
+      return IDLE_RELEASE_MINUTES.includes(minutes) ? minutes : 0;
+    } catch { return 0; }
+  }
+
+  saveIdleMinutes() {
+    if (!this.settingsPath) return;
+    const temporary = `${this.settingsPath}.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify({ idleReleaseMinutes: this.idleMinutes }), { mode: 0o600 });
+    fs.renameSync(temporary, this.settingsPath);
+  }
 
   /** Un campione ogni `intervalMs` (default 5 min): 24 ore di memoria e VRAM, senza nomi di processo. */
   async sample() {
@@ -108,6 +152,14 @@ class ResourceMonitor {
    */
   async act(action) {
     if (!ACTIONS.has(action)) throw Object.assign(new Error('Azione non valida.'), { code: 'INVALID_ACTION' });
+    if (action.startsWith('idle-')) {
+      if (typeof this.releaseChat !== 'function') return { status: 'unavailable' };
+      this.idleMinutes = Number(action.slice(5));
+      // Si conta da adesso: cambiare la soglia non libera la VRAM di colpo.
+      this.lastAiUseAt = this.now();
+      this.saveIdleMinutes();
+      return { status: 'done', minutes: this.idleMinutes };
+    }
     if (action === 'gpu-free' || action === 'gpu-resume') {
       if (typeof this.releaseChat !== 'function') return { status: 'unavailable' };
       this.cached = null;
@@ -131,4 +183,4 @@ class ResourceMonitor {
   // #endregion
 }
 
-module.exports = { ResourceMonitor };
+module.exports = { ResourceMonitor, RESOURCE_ACTIONS, IDLE_RELEASE_MINUTES };

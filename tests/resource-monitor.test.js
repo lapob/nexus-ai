@@ -75,3 +75,28 @@ test('ResourceMonitor: storico di 24 ore, al massimo 288 campioni', async () => 
   assert.equal(history.length, 288);
   assert.deepEqual(history.at(-1), { at: clock, ram: 60, vram: 25 });
 });
+test('ResourceMonitor: risparmio automatico di VRAM dopo la soglia scelta, salvato e ripreso al riavvio', async (t) => {
+  const os = require('node:os'); const fs = require('node:fs'); const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-idle-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const settingsPath = path.join(dir, 'resource-settings.json');
+  let clock = 0; let releases = 0;
+  const make = () => new ResourceMonitor({ platform: 'linux', now: () => clock, settingsPath, releaseChat: async () => { releases += 1; return true; } });
+  const monitor = make();
+  assert.equal(await monitor.keepWarmTick(), true, 'default: sempre pronto');
+  assert.deepEqual(await monitor.act('idle-30'), { status: 'done', minutes: 30 });
+  clock = 29 * 60_000;
+  assert.equal(await monitor.keepWarmTick(), true);
+  clock = 31 * 60_000;
+  assert.equal(await monitor.keepWarmTick(), false, 'oltre la soglia il modello non si tiene più caldo');
+  assert.equal(await monitor.keepWarmTick(), false);
+  assert.equal(releases, 1, 'la VRAM si libera una volta sola');
+  assert.equal((await monitor.snapshot()).idleRelease.released, true);
+  monitor.noteAiUse();
+  assert.equal(await monitor.keepWarmTick(), true, 'una nuova richiesta riporta il modello caldo');
+  assert.equal((await monitor.snapshot()).idleRelease.released, false);
+  assert.equal(make().idleMinutes, 30, 'la soglia sopravvive al riavvio');
+  await assert.rejects(monitor.act('idle-7'), /Azione non valida/);
+  monitor.pausedUntil = clock + 1;
+  assert.equal(await monitor.keepWarmTick(), false, 'la modalità gioco vince sempre');
+});

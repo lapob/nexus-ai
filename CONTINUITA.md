@@ -1,3 +1,32 @@
+# Control 1.47.0: GPU temperature, a real minute of charts, VRAM saver, reset notifications (17 December 2026)
+
+- **GPU temperature**
+  - The persistent sampler reads it the way Task Manager does (`D3DKMTQueryAdapterInfo`, adapter performance data, read only). It compiles once when the sampler starts (~0.5 s) and reports the hottest card.
+  - Measured live: RX 9070 XT at 37–38 °C at idle.
+  - If the driver doesn't expose it, it is `null`: the row doesn't appear and there is never a fake zero.
+  - In Control:
+    - under the GPU ring in Overview;
+    - a "Temperatura GPU" row in System;
+    - from 88 °C the summary turns into "GPU molto calda".
+- **"Ultimo minuto" charts**
+  - Before: 20 values, about 20 seconds, starting from zero every time the dashboard was rebuilt.
+  - Now: 60 values (one per second), with the history in `MetricHistory`, which survives rebuilds and double streams; a minimum spacing of 900 ms.
+  - New "RETE" row with automatic scale.
+- **VRAM saver** (Services › Server resources: Mai / 30 min / 1 h / 3 h)
+  - Past the threshold with no real requests, keep-warm stops refreshing the model and frees the VRAM once.
+  - Only chat and streaming count as use (`aiRuntime.subscribeActivity`); keep-warm goes through `preloadModel` and does not count.
+  - The next message reloads the model as before.
+  - The choice is saved in `resource-settings.json` and survives restarts. Default "Mai" (behaviour unchanged).
+  - Game mode always wins.
+- **Reset notifications**
+  - An "Azzera" button in "Oggi sul server" clears today's diary and removes Control's informational notifications from the shade (responses, devices, security, load, update, operational alerts).
+  - A pending consent stays: it is an open request.
+  - The shade notifications already used fixed IDs; what kept growing was the diary (up to 40 per day).
+- **Checks**
+  - `npm test` 1529 passed, 0 failed (2 skipped); `npm run check` 0.
+  - Emulator: 1.47.0 (versionCode 93) installs and starts in 1.7 s with no crashes.
+  - Not verified: the dashboard with real data on the emulator (no private network).
+
 # Accurate, lighter Control sensors; download incident (17 December 2026)
 
 - **Sensors before**

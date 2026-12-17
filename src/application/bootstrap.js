@@ -713,9 +713,13 @@ function bootstrapElectron({ env = process.env } = {}) {
         imageService: imageGenerationService,
         modelReport: () => managedRuntime.healthReport(),
         releaseChat: () => aiRuntime.releaseMemory().then((result) => Array.isArray(result?.released)),
-        warmChat: () => ipcServices?.warmupAI?.({ preserveLoadedModel: true })
+        warmChat: () => ipcServices?.warmupAI?.({ preserveLoadedModel: true }),
+        // Soglia del risparmio automatico di VRAM scelta in Control (sopravvive ai riavvii).
+        settingsPath: path.join(localData.root, 'resource-settings.json')
       });
       if (serverMode) resourceMonitor.startHistory();
+      // Solo le richieste vere contano come uso: il mantenimento passa da preloadModel, non da qui.
+      aiRuntime.subscribeActivity(() => resourceMonitor.noteAiUse());
       const remoteGateway = new RemoteSessionGateway({
         agentApprovals: approvalRelay,
         resourceMonitor,
@@ -1105,13 +1109,13 @@ function bootstrapElectron({ env = process.env } = {}) {
       // carica il modello profondo: un saluto resta quindi leggero, mentre il
       // primo turno quotidiano non paga nuovamente l'intero cold start.
       aiKeepWarm = aiWarmupPolicy.keepWarm
-        ? setInterval(() => {
+        ? setInterval(async () => {
           // Mentre si genera un'immagine la VRAM è del generatore: il mantenimento aspetta il giro successivo.
           if (imageGenerationService.active > 0 || imageGenerationService.warming || imageGenerationService.holdingGpu) return;
-          // Modalità gioco attiva da Control: la GPU resta libera finché non scade o la riattivi.
-          if (resourceMonitor.paused()) return;
           // Motore spento da Control: il mantenimento non lo riaccende.
           if (managedRuntime.paused) return;
+          // Modalità gioco, o nessuna richiesta oltre la soglia scelta in Control: la VRAM resta libera.
+          if (!(await resourceMonitor.keepWarmTick().catch(() => true))) return;
           ipcServices.warmupAI({ preserveLoadedModel: true })
             .catch((error) => logger.warn('Mantenimento AI rimandato.', { error }));
         }, aiWarmupPolicy.keepWarmIntervalMs)

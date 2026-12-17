@@ -273,14 +273,24 @@ public final class NexusUi {
 
     /** Grafico sfumato dell'ultimo minuto con valore corrente a destra. */
     public LinearLayout chartRow(String label, int initialValue) {
+        return chartRow(label, initialValue, false, initialValue + "%");
+    }
+
+    /**
+     * Come sopra, con scala automatica per i valori senza massimo (rete). Lo storico del minuto vive in
+     * {@link MetricHistory}: una dashboard ricostruita riprende la curva dove era rimasta.
+     */
+    public LinearLayout chartRow(String label, int initialValue, boolean autoScale, String valueText) {
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(5), 0, dp(5));
         TextView name = text(label, 11, MUTED);
         SparklineView chart = new SparklineView(context);
         chart.setTag("chart:" + label);
-        chart.add(initialValue);
-        TextView value = text(initialValue + "%", 12, TEXT);
+        chart.setAutoScale(autoScale);
+        MetricHistory.record(label, initialValue);
+        chart.seed(MetricHistory.values(label));
+        TextView value = text(valueText, 12, TEXT);
         value.setTag("chart-value:" + label);
         value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         name.setMinWidth(dp(50));

@@ -87,6 +87,18 @@ final class ServerDay {
         return entries;
     }
 
+    /**
+     * Azzera il diario di oggi e le notifiche di Control già lette nella tendina (e il pallino sull'icona). Resta
+     * solo un consenso ancora in attesa: è una richiesta aperta, non uno storico.
+     */
+    static synchronized void clear(Context context) {
+        prefs(context).edit().remove("events").apply();
+        expanded = false;
+        ConsoleNotifications.clearHistory(context);
+        OperationalAlerts.clearAll(context);
+        MAIN.post(ServerDay::rerender);
+    }
+
     private static SharedPreferences prefs(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
@@ -203,12 +215,27 @@ final class ServerDay {
             String spoken = sentence + " L'ultimo: " + label(last.kind).toLowerCase(Locale.ITALIAN)
                 + " alle " + DateFormat.getTimeFormat(context).format(new Date(last.at)) + ".";
             boolean speaking = voice != null;
-            Button listen = ui.action(speaking ? "Ferma la lettura" : "Ascolta il riepilogo", "volume", NexusUi.ACCENT, false, false);
+            Button listen = ui.action(speaking ? "Ferma" : "Ascolta", "volume", NexusUi.ACCENT, false, false);
             listen.setContentDescription(speaking ? "Ferma la lettura del riepilogo" : "Ascolta il riepilogo della giornata");
             listen.setOnClickListener(view -> toggleVoice(context, spoken));
+            Button reset = ui.action("Azzera", "close-app", NexusUi.ACCENT, false, false);
+            reset.setTag("server-day:clear");
+            reset.setContentDescription("Azzera gli eventi di oggi e le notifiche di Control nella tendina");
+            reset.setOnClickListener(view -> {
+                stopVoice();
+                clear(context);
+                android.widget.Toast.makeText(context, "Notifiche azzerate.", android.widget.Toast.LENGTH_SHORT).show();
+            });
+            LinearLayout actions = new LinearLayout(context);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setBaselineAligned(false);
+            actions.addView(listen, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -2, 1);
+            second.leftMargin = ui.dp(8);
+            actions.addView(reset, second);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             params.topMargin = ui.dp(12);
-            card.addView(listen, params);
+            card.addView(actions, params);
         }
         slot.addView(card, ui.wrapBlock());
     }

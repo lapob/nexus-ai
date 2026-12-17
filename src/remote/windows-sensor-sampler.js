@@ -17,9 +17,40 @@ const { spawn } = require('node:child_process');
 const SAMPLE_SCRIPT = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
 $prevGpu = @{}; $prevDisk = @{}; $prevNet = @{}; $primed = $false
+# Temperatura GPU: la stessa lettura di Gestione attività (D3DKMT, dati prestazioni dell'adattatore), solo lettura.
+$thermal = $false
+try {
+  Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class NexusGpuThermal {
+  [StructLayout(LayoutKind.Sequential)] struct Luid { public uint Low; public int High; }
+  [StructLayout(LayoutKind.Sequential)] struct OpenAdapter { public Luid AdapterLuid; public uint Handle; }
+  [StructLayout(LayoutKind.Sequential)] struct CloseAdapter { public uint Handle; }
+  [StructLayout(LayoutKind.Sequential)] struct Query { public uint Handle; public int Type; public IntPtr Data; public uint Size; }
+  [StructLayout(LayoutKind.Sequential)] struct PerfData { public uint Index; public ulong MemoryFrequency; public ulong MaxMemoryFrequency; public ulong MaxMemoryFrequencyOC; public ulong MemoryBandwidth; public ulong PcieBandwidth; public uint FanRpm; public uint Power; public uint Temperature; public byte PowerStateOverride; }
+  [DllImport("gdi32.dll")] static extern int D3DKMTOpenAdapterFromLuid(ref OpenAdapter value);
+  [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CloseAdapter value);
+  [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref Query value);
+  public static double Celsius(uint low, int high) {
+    var open = new OpenAdapter(); open.AdapterLuid.Low = low; open.AdapterLuid.High = high;
+    if (D3DKMTOpenAdapterFromLuid(ref open) != 0) return -1;
+    var data = new PerfData(); int size = Marshal.SizeOf(data); IntPtr buffer = Marshal.AllocHGlobal(size);
+    try {
+      Marshal.StructureToPtr(data, buffer, false);
+      var query = new Query(); query.Handle = open.Handle; query.Type = 62; query.Data = buffer; query.Size = (uint)size;
+      if (D3DKMTQueryAdapterInfo(ref query) != 0) return -1;
+      data = (PerfData)Marshal.PtrToStructure(buffer, typeof(PerfData));
+      return data.Temperature / 10.0;
+    } finally { Marshal.FreeHGlobal(buffer); var close = new CloseAdapter(); close.Handle = open.Handle; D3DKMTCloseAdapter(ref close); }
+  }
+}
+'@
+  $thermal = $true
+} catch { $thermal = $false }
 while ($true) {
-  $gpuNow = @{}; $engines = @{}
+  $gpuNow = @{}; $engines = @{}; $luids = @{}
   foreach ($e in (Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine)) {
+    if ($e.Name -match 'luid_0x([0-9A-Fa-f]{8})_0x([0-9A-Fa-f]{8})') { $luids["$($matches[1])_$($matches[2])"] = $true }
     $gpuNow[$e.Name] = @([double]$e.UtilizationPercentage, [double]$e.Timestamp_Sys100NS)
     $p = $prevGpu[$e.Name]
     if ($p -and $gpuNow[$e.Name][1] -gt $p[1]) {
@@ -28,6 +59,15 @@ while ($true) {
     }
   }
   $prevGpu = $gpuNow
+  # La scheda più calda (su un PC con grafica integrata e dedicata è quella che lavora).
+  $temperature = -1
+  if ($thermal) {
+    foreach ($luid in $luids.Keys) {
+      $parts = $luid -split '_'
+      $celsius = [NexusGpuThermal]::Celsius([Convert]::ToUInt32($parts[1], 16), [Convert]::ToInt32($parts[0], 16))
+      if ($celsius -gt 0 -and $celsius -lt 150 -and $celsius -gt $temperature) { $temperature = $celsius }
+    }
+  }
   $diskNow = @{}; $disk = 0
   foreach ($d in (Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk | Where-Object Name -ne '_Total')) {
     $diskNow[$d.Name] = @([double]$d.PercentIdleTime, [double]$d.Timestamp_Sys100NS)
@@ -52,7 +92,8 @@ while ($true) {
     $gpu = if ($engines.Count) { ($engines.Values | Measure-Object -Maximum).Maximum } else { 0 }
     $line = @{ gpuPercent = [int][math]::Round([math]::Min(100, [math]::Max(0, $gpu)));
       diskPercent = [int][math]::Round([math]::Min(100, [math]::Max(0, $disk)));
-      networkBytesPerSecond = [long][math]::Max(0, $net) } | ConvertTo-Json -Compress
+      networkBytesPerSecond = [long][math]::Max(0, $net);
+      gpuTemperatureC = if ($temperature -gt 0) { [int][math]::Round($temperature) } else { $null } } | ConvertTo-Json -Compress
     try { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } catch { exit }
   }
   $primed = $true
@@ -71,10 +112,13 @@ function parseSample(line, now = Date.now()) {
   try {
     const value = JSON.parse(String(line || ''));
     const percent = (input) => Math.max(0, Math.min(100, Math.round(Number(input) || 0)));
+    const celsius = Number(value.gpuTemperatureC);
     return {
       gpuPercent: percent(value.gpuPercent),
       diskPercent: percent(value.diskPercent),
       networkBytesPerSecond: Math.max(0, Math.round(Number(value.networkBytesPerSecond) || 0)),
+      // Assente (null) se il driver non la espone: mai uno zero finto.
+      gpuTemperatureC: value.gpuTemperatureC != null && Number.isFinite(celsius) && celsius > 0 && celsius < 150 ? Math.round(celsius) : null,
       at: now
     };
   } catch { return null; }

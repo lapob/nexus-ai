@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Motore AI separato: spegnilo o riavvialo da Servizi, Control resta collegato al PC.",
-        "Comando rapido Spegni AI / Accendi AI in Panoramica: libera la GPU con un tocco.",
-        "In orizzontale la schermata offline mette tutto in vista, pulsante Riprova compreso.",
+        "Sensori precisi come Gestione attività, temperatura GPU e un minuto vero di grafici.",
+        "Risparmio VRAM in Servizi: libera la GPU dopo 30 min, 1 h o 3 h senza richieste.",
+        "Azzera in Oggi sul server: via eventi del giorno e notifiche già lette.",
     };
 
     private WhatsNewCard() {}
