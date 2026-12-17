@@ -5,6 +5,7 @@
 // #region 01 — Processo gestito
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { auditOllamaRuntimeAsync } = require('./ollama-runtime-security');
@@ -139,8 +140,13 @@ class ManagedOllamaRuntime {
     this.lifecycleGeneration = 0;
     this.disposed = false;
     // Spento di proposito dal proprietario (Control): niente avvii né autoriparazioni finché non lo riaccende.
-    // Vive solo in memoria: un riavvio del server riporta l'AI accesa, senza stati bloccati dimenticati.
-    this.paused = false;
+    // La scelta sopravvive ai riavvii del server (watchdog, aggiornamenti), non a quelli del PC: dopo un avvio di
+    // Windows l'AI torna accesa, così una pausa non resta dimenticata per sempre.
+    this.pauseStatePath = options.pauseStatePath === undefined
+      ? (this.userDataPath ? path.join(this.userDataPath, 'runtime', 'ai-paused.json') : null)
+      : options.pauseStatePath;
+    this.bootTimeMs = Number.isFinite(options.bootTimeMs) ? options.bootTimeMs : Date.now() - os.uptime() * 1000;
+    this.paused = this.enabled && this.readSavedPause();
     this.startPromise = null;
     // Un processo vivo ma lento non si uccide al primo controllo mancato: si conferma con attese più lunghe.
     this.confirmAttempts = Number.isInteger(options.confirmAttempts) ? options.confirmAttempts : 3;
@@ -441,10 +447,36 @@ class ManagedOllamaRuntime {
     return true;
   }
 
+  /** Pausa salvata da un avvio precedente del server, valida solo se decisa dopo l'ultimo avvio del PC. */
+  readSavedPause() {
+    if (!this.pauseStatePath) return false;
+    try {
+      const pausedAt = Date.parse(JSON.parse(fs.readFileSync(this.pauseStatePath, 'utf8'))?.pausedAt);
+      if (Number.isFinite(pausedAt) && pausedAt >= this.bootTimeMs) {
+        this.logger?.info('Motore AI ancora spento dal proprietario: resta spento dopo il riavvio del server.');
+        return true;
+      }
+      this.savePause(false);
+    } catch { /* Nessuna pausa salvata. */ }
+    return false;
+  }
+
+  savePause(paused) {
+    if (!this.pauseStatePath) return;
+    try {
+      if (!paused) { fs.rmSync(this.pauseStatePath, { force: true }); return; }
+      fs.mkdirSync(path.dirname(this.pauseStatePath), { recursive: true });
+      fs.writeFileSync(this.pauseStatePath, JSON.stringify({ pausedAt: new Date().toISOString() }));
+    } catch (error) {
+      this.logger?.warn('Stato di pausa del motore AI non salvato.', { error });
+    }
+  }
+
   /** Spegne il motore su richiesta del proprietario e libera la VRAM; il server che lo ospita resta acceso. */
   pause() {
     if (this.disposed || !this.enabled) return false;
     this.paused = true;
+    this.savePause(true);
     this.stop();
     this.logger?.info('Motore AI spento dal proprietario: il server resta attivo.');
     return true;
@@ -454,6 +486,7 @@ class ManagedOllamaRuntime {
   async resume() {
     if (this.disposed || !this.enabled) return { available: false, reason: 'runtime-stopped' };
     this.paused = false;
+    this.savePause(false);
     this.restartAttempts = 0;
     this.lastRestartAt = 0;
     this.logger?.info('Motore AI riacceso dal proprietario.');

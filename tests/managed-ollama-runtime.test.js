@@ -361,3 +361,41 @@ test('spegnere il motore da Control lo tiene spento finché non viene riacceso, 
   runtime.shutdown();
   assert.equal(new ManagedOllamaRuntime({ enabled: false }).pause(), false, 'an external runtime is never stopped');
 });
+
+test('la pausa del proprietario sopravvive al riavvio del server, non a quello del PC', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-runtime-pause-saved-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const executable = path.join(root, 'ollama');
+  fs.writeFileSync(executable, 'fixture');
+  let spawns = 0;
+  const make = (bootTimeMs) => {
+    const runtime = new ManagedOllamaRuntime({ enabled: true, securityUsage: 'development', bootTimeMs,
+      executablePath: executable, userDataPath: root, logPath: null, logger: { warn() {}, error() {}, info() {} },
+      runtimeSecurityCheck: () => ({ blockingFindings: 0 }),
+      spawnProcess() { spawns++; return new EventEmitter(); }, terminateProcess() {} });
+    runtime.health = async () => spawns > 0;
+    return runtime;
+  };
+  const statePath = path.join(root, 'runtime', 'ai-paused.json');
+  const first = make(Date.now() - 60_000);
+  assert.equal(first.paused, false);
+  first.pause();
+  first.shutdown();
+  assert.ok(fs.existsSync(statePath), 'the choice is saved next to the machine configuration');
+  // Server riavviato (stesso avvio del PC): resta spento e non avvia alcun processo.
+  const restarted = make(Date.now() - 60_000);
+  assert.equal(restarted.paused, true);
+  assert.equal((await restarted.start()).reason, 'runtime-paused');
+  assert.equal(spawns, 0);
+  // Riacceso da Control: la scelta salvata sparisce.
+  assert.equal((await restarted.resume()).available, true);
+  assert.equal(fs.existsSync(statePath), false);
+  restarted.shutdown();
+  // PC riavviato dopo la pausa: l'AI torna accesa e il file viene rimosso.
+  make(Date.now() - 60_000).pause();
+  const rebooted = make(Date.now() + 1_000);
+  assert.equal(rebooted.paused, false);
+  assert.equal(fs.existsSync(statePath), false);
+  // Un runtime esterno non legge né scrive la pausa.
+  assert.equal(new ManagedOllamaRuntime({ enabled: false, userDataPath: root }).paused, false);
+});

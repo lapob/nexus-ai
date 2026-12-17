@@ -25,9 +25,11 @@
     - Second prepare: green. Production `aad2e856`; /downloads and /desktop show 0.3.51.
   - The first `promote` stopped at the AI health gate: the owner had paused the AI engine from Control (18:50) and then allowed it to be turned back on.
   - Coordinated restart: ready in 52 s, private and public readyz "ready", only the reviewed Ollama warning.
-- **Open**
-  - The owner's AI pause lives only in memory (`managedRuntime.paused`): a server restart turns the engine back on. It should be persisted.
-  - The site's release gate stops `promote` while the engine is paused.
+- **AI pause persisted (owner said yes)**
+  - `ManagedOllamaRuntime` saves the pause in `.nexus-data/runtime/ai-paused.json` (`pausedAt`). It survives server, watchdog and update restarts, not a PC reboot: a pause older than the Windows boot time is dropped.
+  - Turning the engine back on from Control removes the file.
+  - New test in `managed-ollama-runtime.test.js`; npm test 1542 pass, 0 fail.
+- **Open:** the site's release gate stops `promote` while the engine is paused.
 
 # Control 1.49.0: AI buttons by state, "PC busy" profile, 24 h temperatures, one-tap update (17 December 2026)
 
