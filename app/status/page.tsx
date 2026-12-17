@@ -10,9 +10,9 @@ export const metadata: Metadata = { title: "NexusNXS Status — Stato dei serviz
 
 export default function Status({ status }: { status: StatusSnapshot }) { const checkedAt = status.checkedAtLabel;
   const services = [
-    { Icon: Server, name: "NexusNXS AI", detail: new URL(NEXUSNXS_AI_ORIGIN).hostname, state: status.online ? "ok" : "warn", note: status.latencyMs !== null ? `${status.latencyMs} ms` : "Nessuna risposta" },
+    { Icon: Server, name: "NexusNXS AI", detail: new URL(NEXUSNXS_AI_ORIGIN).hostname, state: status.online ? "ok" : "warn", note: status.paused ? "In pausa" : status.latencyMs !== null ? `${status.latencyMs} ms` : "Nessuna risposta" },
     { Icon: Cloud, name: "Sito pubblico", detail: "nexusnxs.com", state: "ok", note: "Questa pagina è raggiungibile" },
-    { Icon: Radio, name: "Canale cifrato", detail: "Tunnel pubblico", state: status.online ? "ok" : "warn", note: status.online ? "Raggiungibile" : "In verifica" },
+    { Icon: Radio, name: "Canale cifrato", detail: "Tunnel pubblico", state: status.online || status.paused ? "ok" : "warn", note: status.online || status.paused ? "Raggiungibile" : "In verifica" },
   ];
   return <main className="inner-page" id="main-content">
     <section className="status-hero"><p className="eyebrow"><Activity size={14} /> NEXUSNXS STATUS</p><h1>{status.online ? "Servizi pubblici" : "Verifica della rete"}<br /><em>{status.online ? "raggiungibili." : "in corso."}</em></h1><div className={`status-banner ${status.online ? "" : "degraded"}`}><i /><span>{status.online ? "PUBLIC SERVICES OPERATIONAL" : "PUBLIC API CHECK PENDING"}</span><time dateTime={status.checkedAt}>{checkedAt}</time></div></section>

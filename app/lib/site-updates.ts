@@ -9,6 +9,7 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-17", label: "17 dicembre 2026", tag: "Migliorato", title: "Stato “in pausa” onesto", text: "Quando il motore AI viene spento per manutenzione, la home e la pagina Stato lo dicono chiaramente: “in pausa”, non un guasto. Il resto del servizio resta raggiungibile." },
   { date: "2026-12-16", label: "16 dicembre 2026", tag: "Migliorato", title: "Feed più semplice da seguire", text: "Un tocco copia l’indirizzo del feed da incollare nel tuo lettore RSS. Se lo apri nel browser, ora lo leggi impaginato come il resto del sito." },
   { date: "2026-12-16", label: "16 dicembre 2026", tag: "Migliorato", title: "Nexo legge con te", text: "Quando scorri una risposta lunga, Nexo segue le righe con lo sguardo. I suoi movimenti non si sovrappongono più e le icone sono più nitide e decise in tutta l'app." },
   { date: "2026-12-16", label: "16 dicembre 2026", tag: "Nuovo", title: "Stato del servizio nella home", text: "Accanto alle novità vedi subito se NexusNXS AI è online; un clic apre la pagina Stato con lo storico a 90 giorni." },

@@ -22,7 +22,8 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
   useEffect(() => {
     let active = true;
 
-    void liveStatus().then((value) => { if (active) setOnline(value); });
+    // In pausa il server risponde: la rete è raggiungibile, è solo il motore AI a essere spento.
+    void liveStatus().then((value) => { if (active) setOnline(value !== "offline"); });
 
     return () => { active = false; };
   }, []);

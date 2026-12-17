@@ -2,6 +2,8 @@ import { NEXUSNXS_AI_READINESS_URL } from "./service-endpoints";
 
 type NexusNxsAiStatus = {
   online: boolean;
+  /** Motore AI spento di proposito dal proprietario: il server risponde, la chat è ferma. */
+  paused: boolean;
   latencyMs: number | null;
   checkedAt: Date;
 };
@@ -20,16 +22,19 @@ async function probeNexusNxsAi(): Promise<NexusNxsAiStatus> {
       cache: "no-store",
       signal: AbortSignal.timeout(4000),
     });
-    const data = response.ok ? await response.json() as { status?: string } : {};
-    if (!response.ok) console.warn("NEXUSNXS_AI_HEALTH_CHECK_UNAVAILABLE", response.status);
+    // /readyz risponde 503 anche quando l'AI è in pausa: il corpo dice quale dei due casi.
+    const data = await response.json().catch(() => ({})) as { status?: string };
+    const paused = response.status === 503 && data.status === "paused";
+    if (!response.ok && !paused) console.warn("NEXUSNXS_AI_HEALTH_CHECK_UNAVAILABLE", response.status);
     return {
       online: response.ok && data.status === "ready",
+      paused,
       latencyMs: Date.now() - started,
       checkedAt,
     };
   } catch {
     console.warn("NEXUSNXS_AI_HEALTH_CHECK_FAILED");
-    return { online: false, latencyMs: null, checkedAt };
+    return { online: false, paused: false, latencyMs: null, checkedAt };
   }
 }
 

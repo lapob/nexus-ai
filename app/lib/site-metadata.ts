@@ -11,5 +11,5 @@ export type Metadata = {
 };
 
 export type SiteAssets = { script: string; styles: string[] };
-export type StatusSnapshot = { online: boolean; latencyMs: number | null; checkedAt: string; checkedAtLabel: string; uptime?: UptimeTimeline | null };
+export type StatusSnapshot = { online: boolean; paused?: boolean; latencyMs: number | null; checkedAt: string; checkedAtLabel: string; uptime?: UptimeTimeline | null };
 export type SiteDocumentData = { pathname: string; nonce?: string; assets: SiteAssets; status?: StatusSnapshot; failed?: boolean; globalFailed?: boolean };
