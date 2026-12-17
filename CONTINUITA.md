@@ -26,6 +26,13 @@
   - `npm test` 1529 passed, 0 failed (2 skipped); `npm run check` 0.
   - Emulator: 1.47.0 (versionCode 93) installs and starts in 1.7 s with no crashes.
   - Not verified: the dashboard with real data on the emulator (no private network).
+- **Deploy:** coordinated restart at 10:28 (flag, restart, readyz ready, flag removed); private and public readyz 200.
+- **Qwen4 downloaded, NOT measured yet (deliberate)**
+  - `hf.co/bartowski/Qwen4-35B-A3B-GGUF:Q3_K_M`: arch `qwen4exp`, 256 experts (8 active), 3B active, but 56.4B total parameters and **28.5 GB**. It doesn't fit in the 16 GB VRAM: ≥12 GB would go to RAM (31 GB total, 19 free with the service running).
+  - Loading it next to the service (qwen3:14b in VRAM, keep-warm active) would repeat this morning's incident.
+  - Plan: measure it only inside an isolated window — Game mode from Control (2 h, frees the GPU and suspends keep-warm), dedicated 11435 runtime, quick + deep evaluation, tok/s and memory.
+  - Expected: even if it scores well, as the default it would take all the VRAM plus RAM and conflict with the image generator, so qwen3:14b likely stays.
+  - The dedicated runtime was stopped after the download.
 
 # Accurate, lighter Control sensors; download incident (17 December 2026)
 
