@@ -41,12 +41,25 @@ final class OperationalAlerts {
         for (int id : new int[] { NOTIFICATION_SECURITY, NOTIFICATION_SERVER, NOTIFICATION_POWER }) manager.cancel(id);
     }
 
+    private static int idFor(String kind) {
+        return "security".equals(kind) ? NOTIFICATION_SECURITY : "server".equals(kind) ? NOTIFICATION_SERVER : NOTIFICATION_POWER;
+    }
+
+    /** Toglie dalla tendina un avviso che non vale più (es. nessun evento critico nelle ultime 24 ore). */
+    void cancel(String kind) {
+        activity.getSystemService(NotificationManager.class).cancel(idFor(kind));
+    }
+
     void notifyUser(String kind, String message) {
         if (android.os.Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         String clean = message.length() > 120 ? message.substring(0, 120) + "…" : message;
         String title = "security".equals(kind) ? "Sicurezza NexusNXS" : "server".equals(kind) ? "Server NexusNXS" : "Alimentazione PC";
-        int notificationId = "security".equals(kind) ? NOTIFICATION_SECURITY : "server".equals(kind) ? NOTIFICATION_SERVER : NOTIFICATION_POWER;
-        Intent launch = new Intent(activity, NativeMainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int notificationId = idFor(kind);
+        // La sicurezza apre Sistema, dove il registro mostra l'evento; gli altri avvisi aprono la dashboard.
+        Intent launch = "security".equals(kind)
+            ? new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ConsoleNotifications.LINK_SYSTEM)).setClass(activity, NativeMainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            : new Intent(activity, NativeMainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(activity, notificationId, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification value = new Notification.Builder(activity, NOTIFICATION_CHANNEL)
             .setSmallIcon(R.drawable.ic_control_monochrome)
@@ -58,6 +71,8 @@ final class OperationalAlerts {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
+            // Un avviso non resta in tendina per sempre: dopo un giorno il registro in Sistema basta.
+            .setTimeoutAfter(24 * 60 * 60_000L)
             .build();
         activity.getSystemService(NotificationManager.class).notify(notificationId, value);
     }

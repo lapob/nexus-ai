@@ -118,3 +118,18 @@ test('Control shows the busy-PC profile and the 24-hour temperature chart', () =
   assert.match(resources, /new HistoryChart\(ui\.context\(\), history, ui\.dp\(1\), "cpuC", "gpuC", 20, 100\)/);
   assert.match(resources, /history\.length\(\) \+ "@" \+/, 'a full 24-hour history still redraws');
 });
+
+test('security notifications say what happened, open Sistema, ignore this phone and expire', () => {
+  const alerts = read('SecurityAlerts.java');
+  const operational = read('OperationalAlerts.java');
+  const activity = read('NativeMainActivity.java');
+  assert.doesNotMatch(activity, /Nuovo evento critico da verificare/, 'no generic alert');
+  assert.match(activity, /SecurityAlerts\.newestCritical\(summary, lastSecurityEventAt, summary\.optString\("currentDeviceId"\)\)/);
+  assert.match(activity, /if \(critical == 0\) alerts\.cancel\("security"\)/);
+  assert.match(alerts, /ownDeviceId\.equals\(event\.optString\("deviceId"\)\)\) continue;/, 'actions from this phone never alert it');
+  for (const type of ['power.executed', 'pairing.revoked', 'console.bootstrap.denied', 'device.identity.denied', 'knowledge.extraction.blocked']) assert.ok(alerts.includes(`"${type}"`), type);
+  assert.match(operational, /ConsoleNotifications\.LINK_SYSTEM/);
+  assert.match(operational, /setTimeoutAfter\(24 \* 60 \* 60_000L\)/);
+  const bootstrap = fs.readFileSync(path.join(__dirname, '../src/application/bootstrap.js'), 'utf8');
+  assert.match(bootstrap, /append\('availability\.degraded', \{[\s\S]{0,40}severity: 'warning'/, 'availability is not a critical security event');
+});

@@ -1018,8 +1018,10 @@ function bootstrapElectron({ env = process.env } = {}) {
               timeoutMs: productSlo.objectives.readiness.maximumLatencyMs,
               onStateChange: ({ state, previous, failedEndpoints }) => {
                 if (state === 'degraded') {
+                  // Disponibilità, non sicurezza: un ingresso giù (es. AI in preparazione sotto carico) è un avviso,
+                  // non un evento critico che allarma Control come un attacco.
                   remoteGateway.securityEvents.append('availability.degraded', {
-                    severity: 'critical',
+                    severity: 'warning',
                     detail: `${failedEndpoints} ingresso pubblico non disponibile`
                   });
                 } else if (previous === 'degraded') {

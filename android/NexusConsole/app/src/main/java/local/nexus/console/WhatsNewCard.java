@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Accendi, Spegni e Riavvia AI si attivano solo quando servono, secondo lo stato del motore.",
-        "Profilo PC occupato: se un tuo programma satura la CPU, il server gli lascia spazio.",
-        "Temperature delle 24 ore in Risorse e «Aggiorna ora» direttamente dalla notifica.",
+        "Avvisi di sicurezza chiari: dicono cosa è successo, aprono Sistema e spariscono da soli.",
+        "Chi salta versioni vede le novità di tutte quelle mancate nella scheda Aggiornamento.",
+        "Pacchetti verificati prima dell'annuncio: un'APK alterata non viene mai proposta.",
     };
 
     private WhatsNewCard() {}

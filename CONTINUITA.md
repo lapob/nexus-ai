@@ -1,3 +1,22 @@
+# Control 1.50.0 + desktop 0.3.51: clear security alerts, stronger update channels, online = offline (17 December 2026)
+
+- **Generic notification (owner's report)**
+  - "Sicurezza NexusNXS · Nuovo evento critico da verificare" came from the `critical` count of the security log.
+  - 46 of the critical events in two days were `availability.degraded` (public entry down while the gate was blocked under load): availability, not security.
+  - Fix: `availability.degraded` is now `warning`.
+  - Control (`SecurityAlerts.java`): the notification says what happened (power command, pairing cancelled, access denied, extraction blocked…). It ignores events caused by this phone, opens Sistema and expires after 24 h; it is removed when there are no critical events in 24 h.
+  - The old critical events stay in the log (a chained journal, never rewritten) and leave the 24 h window by themselves.
+- **Control private channel** (`control-update-channel.js`)
+  - The real hash of the latest APK is checked before it is even announced (cached by size and mtime); delivery always recomputes it.
+  - Cumulative notes for skipped versions, newest first, without duplicates (≤ 5), and `versionsBehind`, shown in the card.
+- **Online = offline**
+  - The edge copy of the AI app (`.SITE/public/ai-assets`) was still the build of 16/12 22:13, while `dd53e9f` (Nexo) came later.
+  - New `.SITE/tests/ai-shell-sync.test.mjs`: the site release fails if the offline copy is not exactly the build the PC serves. It is skipped in CI, where `.AI` is not present.
+  - The interface was already the same offline, with send, microphone and voice disabled.
+- **Desktop icons**
+  - `release/win-unpacked` (the app launched by the Presence and Connectivity tasks) was the 0.3.50 build of 15/12 19:43, from before the new icons (16/12 21:37). The installed 0.3.38 entry has no files left.
+  - Quick bar: icons aligned with `Icon.tsx` (non-scaling stroke 2 px, same Lucide paths). Release 0.3.51 rebuilds the package.
+
 # Control 1.49.0: AI buttons by state, "PC busy" profile, 24 h temperatures, one-tap update (17 December 2026)
 
 - **AI buttons by state (owner's request)**

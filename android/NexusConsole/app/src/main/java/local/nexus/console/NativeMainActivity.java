@@ -66,7 +66,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private boolean dashboardVisible;
     private JSONObject lastSecuritySummary;
     private String visibleState = "";
-    private int lastCriticalCount = -1;
+    private long lastSecurityEventAt = -1L;
     private boolean materializeOnResume;
     private boolean telemetryInFlight;
     private boolean dashboardLoadInFlight;
@@ -93,8 +93,14 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             securityRefreshInFlight = false;
             JSONObject counts = summary.optJSONObject("counts");
             int critical = counts == null ? 0 : counts.optInt("critical");
-            if (lastCriticalCount >= 0 && critical > lastCriticalCount) alerts.notifyUser("security", "Nuovo evento critico da verificare");
-            lastCriticalCount = critical;
+            // Avviso concreto (cosa è successo), solo per eventi nuovi e non causati da questo telefono;
+            // la prima lettura fa da riferimento. Senza eventi critici nelle 24 ore l'avviso sparisce.
+            if (lastSecurityEventAt >= 0) {
+                JSONObject event = SecurityAlerts.newestCritical(summary, lastSecurityEventAt, summary.optString("currentDeviceId"));
+                if (event != null) alerts.notifyUser("security", SecurityAlerts.describe(event));
+            }
+            if (critical == 0) alerts.cancel("security");
+            lastSecurityEventAt = Math.max(lastSecurityEventAt, SecurityAlerts.newestAt(summary));
             lastSecuritySummary = summary;
             lastSecurityAt = System.currentTimeMillis();
             if (currentScreen == SCREEN_DASHBOARD) dashboard.updateSecurityOverview(summary);

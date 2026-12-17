@@ -25,24 +25,41 @@ function compareVersions(left, right) {
   return 0;
 }
 
-/** Ultima APK archiviata con la sua impronta dichiarata; null se l'archivio manca o è vuoto. */
-function latestControlRelease(directory = DEFAULT_DIRECTORY) {
+/** APK archiviate, dalla più nuova alla più vecchia: solo nomi validi, nessuna lettura del contenuto. */
+function archivedReleases(directory = DEFAULT_DIRECTORY) {
   let names;
-  try { names = fs.readdirSync(directory); } catch { return null; }
-  let best = null;
-  for (const name of names) {
-    const match = PACKAGE_PATTERN.exec(name);
-    if (!match) continue;
-    const version = match.slice(1, 4).map(Number);
-    if (!best || compareVersions(version, best.version) > 0) best = { version, name };
+  try { names = fs.readdirSync(directory); } catch { return []; }
+  return names.map((name) => ({ name, match: PACKAGE_PATTERN.exec(name) }))
+    .filter(({ match }) => match)
+    .map(({ name, match }) => ({ name, version: match.slice(1, 4).map(Number), file: path.join(directory, name) }))
+    .sort((left, right) => compareVersions(right.version, left.version));
+}
+
+// L'impronta reale si ricalcola solo se il file cambia (dimensione o data): un'APK alterata dopo il tag
+// non viene più nemmeno annunciata, non solo rifiutata al download.
+const verifiedHashes = new Map();
+function actualSha256(file, stat) {
+  const key = `${file}:${stat.size}:${stat.mtimeMs}`;
+  if (!verifiedHashes.has(key)) {
+    for (const cached of verifiedHashes.keys()) if (cached.startsWith(`${file}:`)) verifiedHashes.delete(cached);
+    verifiedHashes.set(key, crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
   }
+  return verifiedHashes.get(key);
+}
+
+/** Ultima APK archiviata con impronta dichiarata e verificata; null se l'archivio manca, è vuoto o alterato. */
+function latestControlRelease(directory = DEFAULT_DIRECTORY) {
+  const best = archivedReleases(directory)[0];
   if (!best) return null;
-  const file = path.join(directory, best.name);
+  const { file } = best;
   let declared = '';
   try { declared = fs.readFileSync(`${file}.sha256`, 'utf8').trim().split(/\s+/)[0].toLowerCase(); } catch { declared = ''; }
   if (!/^[a-f0-9]{64}$/.test(declared)) return null;
-  const sizeBytes = fs.statSync(file).size;
+  let stat;
+  try { stat = fs.statSync(file); } catch { return null; }
+  const sizeBytes = stat.size;
   if (!(sizeBytes > 0) || sizeBytes > MAX_PACKAGE_BYTES) return null;
+  try { if (actualSha256(file, stat) !== declared) return null; } catch { return null; }
   return { versionName: best.version.join('.'), version: best.version, file, sizeBytes, sha256: declared };
 }
 
@@ -72,9 +89,27 @@ function controlUpdateStatus(currentVersion, directory = DEFAULT_DIRECTORY) {
   if (!current || !latest) return { available: false };
   if (compareVersions(latest.version, current) <= 0) return { available: false, latestVersion: latest.versionName };
   const status = { available: true, latestVersion: latest.versionName, sizeBytes: latest.sizeBytes, sha256: latest.sha256 };
-  const notes = releaseNotes(latest.file);
+  const notes = cumulativeNotes(current, directory);
   if (notes.length) status.notes = notes;
+  const skipped = archivedReleases(directory).filter((item) => compareVersions(item.version, current) > 0).length;
+  if (skipped > 1) status.versionsBehind = skipped;
   return status;
+}
+
+/**
+ * Chi salta versioni (es. 1.46 → 1.49) vede le novità di tutte quelle mancate, dalla più nuova,
+ * senza doppioni e sempre entro cinque righe.
+ */
+function cumulativeNotes(current, directory = DEFAULT_DIRECTORY) {
+  const notes = [];
+  for (const item of archivedReleases(directory)) {
+    if (compareVersions(item.version, current) <= 0) break;
+    for (const note of releaseNotes(item.file)) {
+      if (notes.length >= MAX_NOTES) return notes;
+      if (!notes.includes(note)) notes.push(note);
+    }
+  }
+  return notes;
 }
 
 // #endregion
@@ -141,14 +176,19 @@ function startControlUpdateWatch({
 // #region 04 — Consegna del pacchetto
 /** Pacchetto da consegnare: rifiuta un file cambiato dopo il tag (impronta diversa). */
 function readControlPackage(versionName, directory = DEFAULT_DIRECTORY) {
-  const latest = latestControlRelease(directory);
-  if (!latest || latest.versionName !== String(versionName || '')) return null;
+  const latest = archivedReleases(directory)[0];
+  if (!latest || latest.version.join('.') !== String(versionName || '')) return null;
+  let declared = '';
+  try { declared = fs.readFileSync(`${latest.file}.sha256`, 'utf8').trim().split(/\s+/)[0].toLowerCase(); } catch { declared = ''; }
+  if (!/^[a-f0-9]{64}$/.test(declared)) return null;
   const bytes = fs.readFileSync(latest.file);
+  if (!bytes.length || bytes.length > MAX_PACKAGE_BYTES) return null;
+  // Sempre ricalcolata sui byte consegnati: la cache dell'annuncio non basta per la consegna.
   const actual = crypto.createHash('sha256').update(bytes).digest('hex');
-  if (actual !== latest.sha256) throw Object.assign(new Error('Impronta del pacchetto Control non valida.'), { code: 'CONTROL_PACKAGE_TAMPERED' });
-  return { versionName: latest.versionName, sizeBytes: bytes.length, sha256: actual, data: bytes.toString('base64') };
+  if (actual !== declared) throw Object.assign(new Error('Impronta del pacchetto Control non valida.'), { code: 'CONTROL_PACKAGE_TAMPERED' });
+  return { versionName: latest.version.join('.'), sizeBytes: bytes.length, sha256: actual, data: bytes.toString('base64') };
 }
 
 // #endregion
 
-module.exports = { latestControlRelease, controlUpdateStatus, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };
+module.exports = { latestControlRelease, archivedReleases, cumulativeNotes, controlUpdateStatus, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };

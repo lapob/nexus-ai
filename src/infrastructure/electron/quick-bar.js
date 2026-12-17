@@ -36,9 +36,9 @@ kbd{flex:none;font:600 11px ui-monospace,monospace;color:#9fb3b4;padding:3px 7px
 </style></head><body><form class="bar" autocomplete="off">
 <span class="orb" aria-hidden="true"></span>
 <input id="q" aria-label="Chiedi a NexusNXS" placeholder="Chiedi a NexusNXS…" maxlength="4000" spellcheck="true">
-<button type="button" class="screen" aria-pressed="false" title="Allega una cattura dello schermo (Alt+S)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>Schermo</span></button>
+<button type="button" class="screen" aria-pressed="false" title="Allega una cattura dello schermo (Alt+S)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4"/></svg><span>Schermo</span></button>
 <kbd>Esc</kbd>
-<button type="submit" class="send" aria-label="Invia"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+<button type="submit" class="send" aria-label="Invia"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M5 12l7-7 7 7M12 19V5"/></svg></button>
 </form><script>
 const form=document.querySelector('form'),input=document.getElementById('q'),send=document.querySelector('.send'),screenToggle=document.querySelector('.screen');
 const sync=()=>send.classList.toggle('ready',input.value.trim().length>0);

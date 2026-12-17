@@ -47,6 +47,7 @@ final class ControlUpdater {
     private String availableVersion = "";
     private String availableSha256 = "";
     private long availableBytes;
+    private int versionsBehind;
     private final List<String> availableNotes = new ArrayList<>();
     private long lastCheckAt;
     private boolean checking;
@@ -90,6 +91,7 @@ final class ControlUpdater {
             availableVersion = available && sha.matches("[a-f0-9]{64}") ? result.optString("latestVersion") : "";
             availableSha256 = availableVersion.isEmpty() ? "" : sha;
             availableBytes = result.optLong("sizeBytes");
+            versionsBehind = availableVersion.isEmpty() ? 0 : Math.max(0, result.optInt("versionsBehind"));
             availableNotes.clear();
             JSONArray notes = availableVersion.isEmpty() ? null : result.optJSONArray("notes");
             // Al massimo cinque righe brevi: testo già pubblico nel codice di Control, mai HTML.
@@ -117,7 +119,8 @@ final class ControlUpdater {
         TextView title = ui.bold(ui.text("Control " + availableVersion + " è pronto", 16, NexusUi.TEXT));
         title.setPadding(0, ui.dp(4), 0, ui.dp(2));
         card.addView(title);
-        card.addView(ui.text(installing ? "Scarico e verifico il pacchetto…" : "Dal tuo server, " + Formats.formatBytes(availableBytes) + " · firma verificata da Android", 13, NexusUi.MUTED));
+        card.addView(ui.text(installing ? "Scarico e verifico il pacchetto…" : "Dal tuo server, " + Formats.formatBytes(availableBytes) + " · firma verificata da Android"
+            + (versionsBehind > 1 ? " · include le novità di " + versionsBehind + " versioni" : ""), 13, NexusUi.MUTED));
         if (!availableNotes.isEmpty()) {
             LinearLayout notes = new LinearLayout(ui.context());
             notes.setOrientation(LinearLayout.VERTICAL);

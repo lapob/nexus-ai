@@ -94,3 +94,22 @@ test('the ready-update alert is published once per newer version, only after Con
     restarted.stop();
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('an archive altered after tagging is not even announced, and skipped versions bring all their notes', () => {
+  const tampered = archive([['1.35.0', 'apk-bytes', 'a'.repeat(64)]]);
+  const directory = archive([['1.46.0', 'a'], ['1.47.0', 'b'], ['1.48.0', 'c'], ['1.49.0', 'd']]);
+  try {
+    assert.deepEqual(controlUpdateStatus('1.34.0', tampered), { available: false }, 'never announce a package that would be refused');
+    const write = (version, notes) => fs.writeFileSync(path.join(directory, `NexusNXS-Control-${version}.notes.json`), JSON.stringify(notes));
+    write('1.47.0', ['Nota 47.']);
+    write('1.48.0', ['Nota 48a.', 'Comune.']);
+    write('1.49.0', ['Nota 49.', 'Comune.']);
+    const status = controlUpdateStatus('1.46.0-nexus-control', directory);
+    assert.equal(status.latestVersion, '1.49.0');
+    assert.deepEqual(status.notes, ['Nota 49.', 'Comune.', 'Nota 48a.', 'Nota 47.'], 'newest first, no duplicates');
+    assert.equal(status.versionsBehind, 3);
+    assert.equal(controlUpdateStatus('1.48.0', directory).versionsBehind, undefined, 'one version behind needs no count');
+    fs.writeFileSync(path.join(directory, 'NexusNXS-Control-1.49.0.apk'), 'changed later');
+    assert.equal(latestControlRelease(directory), null, 'a changed file is detected even with the hash cached');
+  } finally { fs.rmSync(tampered, { recursive: true, force: true }); fs.rmSync(directory, { recursive: true, force: true }); }
+});
