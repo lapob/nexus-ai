@@ -29,6 +29,11 @@
   - `ManagedOllamaRuntime` saves the pause in `.nexus-data/runtime/ai-paused.json` (`pausedAt`). It survives server, watchdog and update restarts, not a PC reboot: a pause older than the Windows boot time is dropped.
   - Turning the engine back on from Control removes the file.
   - New test in `managed-ollama-runtime.test.js`; npm test 1542 pass, 0 fail.
+  - Live check found and fixed two side effects (`335d534`):
+    - the coordinated restart waited 6 minutes because readyz never reached "ready": `manage-headless-server-task.ps1` now reads "paused" as a started server;
+    - while paused, warm-up logged a warning every minute: it now stops with one info line, and turning the engine on from Control warms it up.
+  - Final live check: paused restart done in 7 s ("Server pronto, motore AI spento dal proprietario"); resumed restart ready in 31 s, private and public readyz "ready". npm test 1543 pass, 0 fail.
+  - Stopped my own orphaned `Z:\NexusNXS-Runtime\ollama.exe serve` on port 11435, started at 19:48 by the release pipeline (`ai:provision`).
 - **Open:** the site's release gate stops `promote` while the engine is paused.
 
 # Control 1.49.0: AI buttons by state, "PC busy" profile, 24 h temperatures, one-tap update (17 December 2026)
