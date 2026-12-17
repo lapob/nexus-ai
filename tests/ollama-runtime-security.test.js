@@ -294,3 +294,31 @@ test('il provisioning accetta solo redistributable Microsoft validi e rifiuta pu
    }}),e=>outcome==='cancelled'?e.name==='AbortError':e.code===(outcome==='changed'?'OLLAMA_RUNTIME_CHANGED':'OLLAMA_RUNTIME_VULNERABLE'));
   }
  });
+
+test('async audit: a step that only timed out under load is retried once with a larger margin, never admitted on failure', async t => {
+  const { auditOllamaRuntimeAsync } = require('../src/ai/ollama-runtime-security');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-slow-audit-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const executable = path.join(root, 'ollama.exe'); fs.writeFileSync(executable, 'reviewed');
+  const runner = fixtureRunner();
+  const timeout = () => ({ status: -1, error: Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' }), stdout: '', stderr: '' });
+  const calls = []; const stages = [];
+  const admitted = await auditOllamaRuntimeAsync(executable, { platform: 'win32', onStage: (s) => stages.push(s.stage), runProcess: async (command, args, options) => {
+    calls.push({ command, timeout: options.timeout });
+    if (command === 'powershell.exe' && calls.filter((call) => call.command === 'powershell.exe').length === 1) return timeout();
+    return runner(command, args);
+  } });
+  assert.deepEqual(admitted, auditOllamaRuntime(executable, { platform: 'win32', runProcess: runner }));
+  const signatureCalls = calls.filter((call) => call.command === 'powershell.exe');
+  assert.deepEqual(signatureCalls.map((call) => call.timeout), [15_000, 60_000], 'one retry with 4x the margin');
+  assert.ok(stages.includes('signature-slow-retry'));
+  // Two timeouts in a row: still blocked (fail-closed).
+  await assert.rejects(auditOllamaRuntimeAsync(executable, { platform: 'win32', runProcess: async (command, args) => command === 'powershell.exe' ? timeout() : runner(command, args) }),
+    (error) => error.code === 'OLLAMA_SIGNATURE_CHECK_FAILED');
+  // A real failure (non-zero exit, no timeout) is never retried.
+  let attempts = 0;
+  await assert.rejects(auditOllamaRuntimeAsync(executable, { platform: 'win32', runProcess: async (command, args) => {
+    if (command === 'powershell.exe') { attempts += 1; return { status: 1, error: Object.assign(new Error('failed'), { code: 1 }), stdout: '', stderr: 'denied' }; }
+    return runner(command, args);
+  } }), (error) => error.code === 'OLLAMA_SIGNATURE_CHECK_FAILED');
+  assert.equal(attempts, 1);
+});

@@ -306,6 +306,17 @@ function auditOllamaRuntime(executablePath, options = {}) {
   return next.value;
 }
 
+// Un controllo che scade per il tempo non ha detto "no": con il PC sotto carico pesante (rendering, giochi) la
+// firma o la scansione possono non finire nei margini normali. Si ripete una sola volta con margine ×4; un
+// esito negativo resta un blocco e nessun runtime viene ammesso senza aver superato ogni passo.
+const LOAD_RETRY_FACTOR = 4;
+
+function timedOut(result, signal) {
+  const error = result?.error;
+  return Boolean(error) && !signal?.aborted && error.name !== 'AbortError'
+    && (error.killed === true || error.code === 'ETIMEDOUT') && Boolean(error.signal || error.code === 'ETIMEDOUT');
+}
+
 async function auditOllamaRuntimeAsync(executablePath, options = {}) {
   const steps = auditRuntimeSteps(executablePath, options); let next = steps.next();
   const run = options.runProcess || ((command, args, settings) => new Promise(resolve => {
@@ -316,9 +327,14 @@ async function auditOllamaRuntimeAsync(executablePath, options = {}) {
   while (!next.done) {
     options.signal?.throwIfAborted();
     const op = next.value, started = performance.now();
-    const result = op.kind === 'sha256' ? await hashFile(op.executable, options.signal)
+    let result = op.kind === 'sha256' ? await hashFile(op.executable, options.signal)
       : op.kind === 'symbols' ? linkedPackages(options.readBinary ? await options.readBinary(op.executable) : await fs.promises.readFile(op.executable, { signal: options.signal }), op.needles)
       : await run(op.command, op.args, op.options);
+    if (op.command && Number.isFinite(op.options?.timeout) && timedOut(result, options.signal)) {
+      try { options.onStage?.({ stage: `${op.stage}-slow-retry`, durationMs: Math.round(performance.now() - started) }); } catch { /* solo osservabilità */ }
+      options.signal?.throwIfAborted();
+      result = await run(op.command, op.args, { ...op.options, timeout: op.options.timeout * LOAD_RETRY_FACTOR });
+    }
     options.signal?.throwIfAborted();
     const checked = op.kind === 'sha256' || op.kind === 'symbols' ? result
       : runChecked(() => result, op.command, op.args, op.options, op.errorCode, op.description);
