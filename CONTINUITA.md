@@ -1,3 +1,11 @@
+## Runtime AI: Ollama 0.40.24 (18 dicembre 2026)
+
+- Ollama 0.40.24 (stabile, Go 1.26.12, golang.org/x/net v0.64.0) chiude GO-2026-7051, GO-2026-7052 e GO-2026-7037 che bloccavano la 0.40.22.
+- `config/ollama-runtime.json` aggiornato con bytes e SHA-256 dai digest GitHub; archivi base e ROCm scaricati e verificati (dimensione, SHA-256, firma Ollama Inc, gate Grype: 0 High/Critical).
+- Installazione controllata: prima un candidato separato, poi stop del server con flag di manutenzione, promozione atomica nel vendor (backup di rollback in `vendor/ollama/.ollama-backup-*`), avvio. readyz 200 in 47 s; il motore risponde `0.40.24`.
+- Le 5 eccezioni owner-accepted-loopback del 16/12 sono rimosse come previsto dalla policy; il test del file di policy ora richiede un elenco vuoto.
+- Nota: `npm run ai:provision` non sostituisce un runtime che supera il gate di sviluppo (era coperto dall'eccezione); per aggiornare serve `prepare-ollama-runtime.ps1 -ReplaceBlocked` con il server fermo.
+
 # PC hardening applied (17 December 2026)
 
 - With the owner's approval (UAC accepted at the PC):

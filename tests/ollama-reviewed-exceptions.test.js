@@ -117,14 +117,8 @@ test('file eccezioni del proprietario: approvazione datata, 30 giorni, versione 
 
 test('il file di policy del repository è valido e non conserva eccezioni superate', () => {
   const entries = loadReviewedExceptions(REVIEWED_EXCEPTIONS_PATH);
-  // 16/12/2026: rischio accettato dal proprietario per Ollama 0.40.22 (Go 1.26.11, x/net 0.63.0), solo loopback, fino al 15/01/2027.
-  assert.deepEqual(entries.map((entry) => `${entry.module} ${entry.advisory}`).sort(),
-    ['golang.org/x/net GO-2026-7051', 'golang.org/x/net GO-2026-7052', 'stdlib GO-2026-7037', 'stdlib GO-2026-7051', 'stdlib GO-2026-7052']);
-  for (const entry of entries) {
-    assert.equal(entry.basis, 'owner-accepted-loopback');
-    assert.equal(entry.runtimeSha256, '617acbf666264a4cce56b068280261f3e21eda9cc8983dee124c3a2791c6d00f');
-    assert.ok(entry.expiresMs - entry.reviewedMs <= 31 * 86_400_000);
-  }
+  // 18/12/2026: Ollama 0.40.24 (Go 1.26.12, x/net 0.64.0) chiude GO-2026-7051/7052/7037; l'eccezione del 16/12 è rimossa.
+  assert.deepEqual(entries, []);
   assert.equal(packageLinked('x golang.org/x/net/html.Parse', 'golang.org/x/net/html'), true);
   assert.equal(packageLinked('x golang.org/x/net/http2.Framer', 'golang.org/x/net/html'), false);
 });
