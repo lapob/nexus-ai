@@ -9,6 +9,7 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-20", label: "20 dicembre 2026", tag: "Nuovo", title: "Backup cifrato ogni settimana", text: "Il server salva ogni settimana una copia cifrata di conversazioni, memoria e impostazioni su un disco separato, ne verifica l’integrità e la può ripristinare. La chiave non lascia mai il server." },
   { date: "2026-12-20", label: "20 dicembre 2026", tag: "Migliorato", title: "Il motore AI si accende prima", text: "Quando il motore viene riacceso dopo una pausa, la verifica delle vulnerabilità già fatta sullo stesso identico programma viene riusata per qualche ora: firma, versione e impronta si ricontrollano comunque a ogni avvio." },
   { date: "2026-12-18", label: "18 dicembre 2026", tag: "Nuovo", title: "Nuovo modello: NexusNXS Apex", text: "Il server ora risponde con NexusNXS Apex, basato su Gemma 4 (open source, Apache 2.0). Scrive molto più in fretta e legge i testi lunghi in pochi secondi, con risposte più accurate nei nostri test." },
   { date: "2026-12-18", label: "18 dicembre 2026", tag: "Migliorato", title: "L’app desktop si aggiorna da sola", text: "Le nuove versioni verificate arrivano in background e si installano quando non stai usando l’app: la riapri e la trovi già aggiornata, senza controllare nulla." },

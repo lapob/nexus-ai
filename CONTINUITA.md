@@ -1,3 +1,8 @@
+# Desktop 0.3.54, news on the weekly encrypted backup (20 December 2026)
+
+- `release:sync` to `v0.3.54-preview.1`, AI shell synchronized.
+- News entry "Backup cifrato ogni settimana": the server keeps a weekly encrypted, verified copy of conversations, memory and settings on a separate disk. Owner-only features (model downloads from Control, AI start history) are not on the public site.
+
 # Desktop 0.3.53, news on faster AI start (20 December 2026)
 
 - `release:sync` to `v0.3.53-preview.1`: Windows metadata verified.
