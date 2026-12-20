@@ -31,6 +31,8 @@ function publicQuerySeed(question) {
   return normalizedQuery(explicit
     .replace(/^(?:cerca(?:mi)?|ricerca|verifica|controlla|consulta|browse|search|look\s+up)\b\s*/iu, '')
     .replace(/^(?:sul\s+web|su\s+internet|online)\b\s*/iu, '')
+    // Comando /fonti: «e confronta cosa dicono fonti diverse, indicando…, su X» cerca soltanto «X».
+    .replace(/^(?:e\s+)?confronta\s+(?:cosa\s+dicono\s+)?(?:le\s+)?fonti\b[\s\S]*?\bsu\s+/iu, '')
     .replace(/^(?:e\s+)?(?:spiegami|dimmi|mostrami|indicami|tell\s+me|explain|show\s+me)\b\s*/iu, '')
     .replace(/^(?:in\s+una\s+sola\s+frase|in\s+breve|brevemente)\b\s*/iu, '')
     .replace(/^(?:che\s+cosa\s+significa|cosa\s+significa|che\s+cos['’]?è|cos['’]?è|qual\s+è|what\s+is|what\s+does)\b\s*/iu, '')

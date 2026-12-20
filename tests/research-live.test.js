@@ -25,3 +25,8 @@ test('la ricerca racconta le fasi: prima le query, poi le fonti trovate', async 
   await researchQuestion({ question: 'Spiegami la fotosintesi', force: true, service, onProgress: (event) => events.push(event.stage) });
   assert.deepEqual(events.slice(0, 2), ['search', 'sources']);
 });
+
+test('/fonti: la query pubblica contiene solo l’argomento, non le istruzioni del comando', () => {
+  assert.equal(publicQuerySeed('Cerca sul web e confronta cosa dicono fonti diverse, indicando dove concordano e dove no, su il caffè fa bene alla salute'), 'il caffè fa bene alla salute');
+  assert.equal(publicQuerySeed('Cerca sul web i prezzi dei voli per Tokyo'), 'i prezzi dei voli per Tokyo');
+});
