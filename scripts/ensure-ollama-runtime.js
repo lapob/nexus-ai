@@ -32,6 +32,11 @@ let modelsDirectory = null;
 // 11434 con una libreria diversa e non deve essere terminato o riconfigurato.
 const baseUrl = 'http://127.0.0.1:11435';
 const checkOnly = process.argv.includes('--check-only');
+const provision = process.argv.includes('--provision');
+const stopProvisioned = process.argv.includes('--stop-provisioned');
+// Runtime avviato da `ai:provision` (verifiche di rilascio): il PID resta qui finché `--stop-provisioned` non lo ferma,
+// così RAM e GPU tornano libere. Un runtime già attivo prima non viene mai registrato né fermato.
+const provisionedMarker = path.join(String(process.env.NEXUS_USER_DATA_ROOT || path.resolve(projectRoot, '..', '.nexus-data')).trim(), 'runtime', 'provisioned-ollama.json');
 const runtimeOnly = process.argv.includes('--runtime-only');
 
 function message(text) {
@@ -140,6 +145,20 @@ function startRuntime(executable) {
     }
   });
   child.unref();
+  return child.pid;
+}
+
+/** Ferma solo il runtime avviato da `ai:provision`, se è ancora lo stesso `ollama.exe`. */
+function stopProvisionedRuntime() {
+  let marker;
+  try { marker = JSON.parse(fs.readFileSync(provisionedMarker, 'utf8')); } catch { message('Nessun runtime di verifica da fermare.'); return; }
+  fs.rmSync(provisionedMarker, { force: true });
+  const pid = Number(marker.pid);
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  const lookup = spawnSync('tasklist.exe', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true });
+  if (!/^"ollama\.exe"/i.test(String(lookup.stdout || '').trim())) { message('Runtime di verifica già chiuso.'); return; }
+  try { process.kill(pid); message(`Runtime di verifica fermato (PID ${pid}): RAM e GPU libere.`); }
+  catch (error) { message(`Runtime di verifica non fermato: ${error.code || error.message}.`); }
 }
 
 async function waitForRuntime(timeoutMs = 30000) {
@@ -208,6 +227,7 @@ async function localHardware() {
 }
 
 async function main() {
+  if (stopProvisioned) { stopProvisionedRuntime(); return; }
   modelsDirectory = resolveDevelopmentModelsDirectory();
   const hardware = await localHardware();
   const installedFromDisk = fs.existsSync(path.join(modelsDirectory, 'manifests'))
@@ -229,7 +249,11 @@ async function main() {
   if (!ready) {
     executable ||= preparePortableRuntime();
     message(`Avvio Ollama con i modelli in ${modelsDirectory}...`);
-    startRuntime(loaderSafeExecutable(executable));
+    const pid = startRuntime(loaderSafeExecutable(executable));
+    if (provision && pid) {
+      fs.mkdirSync(path.dirname(provisionedMarker), { recursive: true });
+      fs.writeFileSync(provisionedMarker, JSON.stringify({ pid, startedAt: new Date().toISOString() }));
+    }
     await waitForRuntime();
     ready = true;
   }

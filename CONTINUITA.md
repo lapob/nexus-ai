@@ -18,6 +18,9 @@
   - conferma con emblema e sblocco del telefono per Elimina;
   - notifiche generiche della pulizia (canale `nexus_models`) e voci nel riepilogo del giorno.
 - Desktop 0.3.53. Test: 1563, 0 falliti. Server riavviato in modo coordinato, AI rimasta spenta.
+- **Runtime di verifica non più orfano**: `ai:provision` registra il PID che avvia in `runtime/provisioned-ollama.json` e `verify:experience` termina con `ai:provision:stop`, che ferma solo quel `ollama.exe` (11435). Un runtime già attivo prima non si tocca. Provato dal vivo: avvio e arresto puliti.
+- Il registro d'uso riceve qwen3:8b e qwen3:14b dal gate `ai:evaluate:gate` di ogni rilascio desktop: è voluto, perché la pulizia automatica non deve cancellare i modelli che servono ai rilasci.
+- Sito: versione `84c5ae41-8e47-4e3c-953d-1ec4cd159138`, novità «Il motore AI si accende prima».
 
 ## PC acceso a riposo, Gemma 4 come modello, aggiornamenti desktop automatici, Control 1.52.0 (20 dicembre 2026)
 
