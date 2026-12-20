@@ -15,6 +15,7 @@
   - Agente: 39/39 (mediana 5,2 s) contro 38/39 di qwen3:14b (14 s), dopo una correzione. Il messaggio di consenso negato era ambiguo e Gemma richiedeva di nuovo il permesso; ora dice «rifiutato, non eseguita, non chiedere di nuovo». I casi di consenso passano 2/2 su entrambi i modelli.
   - `adaptiveModelSelection`: su workstation Ultra il modello misurato del profilo vince sulla stima RAM.
   - Nuova opzione diagnostica locale `NEXUS_EVAL_SHOW_FAILED_ANSWERS=1` (risposte fallite solo su stderr, mai nel report).
+- **Pulizia D:** eliminati definitivamente Qwen4-35B-A3B Q3_K_M, qwen3:30b e 18 GB di blob orfani (D: libero 510 GB). Restano Gemma 4 e le copie di prova. Attenzione: in `D:\NexusNXS\ollama-models` molti manifest sono **nascosti**, quindi servono `-Force`, altrimenti i blob condivisi sembrano orfani. Un primo passaggio ne ha cancellati 3, poi ripristinati dalla libreria del server con verifica SHA-256.
 - **Scoperta**: un `ollama serve` avviato da un percorso con `[AI]` non trova la cartella `rocm_v7_1` (glob) e gira solo su CPU. Le valutazioni isolate vanno lanciate da un percorso senza parentesi (es. junction temporanea). Il server non ne soffre.
 - **Desktop**: un aggiornamento scaricato da solo si installa quando l'app non è in primo piano e il PC è inattivo da 5 minuti (`idleInstall`, `powerMonitor.getSystemIdleTime`), poi l'app si riapre aggiornata. Il centro di controllo lo dice.
 - **Control 1.52.0 (versionCode 98)**:
