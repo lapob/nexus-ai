@@ -203,7 +203,9 @@ function researchPhase(event = {}) {
   }
   const hosts = [...new Set((event.sources || []).map((source) => { try { return new URL(source.url).hostname.replace(/^www\./, ''); } catch { return ''; } }).filter(Boolean))];
   if (!hosts.length) return 'Nessuna fonte trovata: rispondo con quello che so…';
-  return `Leggo ${hosts.length === 1 ? '1 fonte' : `${hosts.length} fonti`}: ${hosts.slice(0, 3).join(', ')}${hosts.length > 3 ? '…' : ''}`;
+  // Conta le pagine, non i siti: «Leggo 4 pagine: it.wikipedia.org» resta coerente con «Confronto 4 fonti».
+  const pages = new Set((event.sources || []).map((source) => source.url).filter(Boolean)).size;
+  return `Leggo ${pages === 1 ? '1 pagina' : `${pages} pagine`}: ${hosts.slice(0, 3).join(', ')}${hosts.length > 3 ? '…' : ''}`;
 }
 
 function publicResearchUnavailablePhase(research) {
