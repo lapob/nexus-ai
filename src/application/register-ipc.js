@@ -2495,7 +2495,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     if (!model) return prompt;
     await ensureRuntime(settings);
     const result = await aiRuntime.chat({
-      requestId: `image-prompt-${randomUUID()}`, model, mode: 'quick', think: false, temperature: 0.5, maxTokens: 220,
+      requestId: `image-prompt-${randomUUID()}`, model, mode: 'quick', think: false, temperature: 0.5, maxTokens: 320,
       numCtx: Math.min(2048, runtimeTuning.contextTokens), keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'),
       messages: imagePromptMessages(prompt, base, (label, text) => formatUntrustedData(label, text, 2_000))
     });

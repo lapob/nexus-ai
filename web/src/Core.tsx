@@ -53,6 +53,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
     let disposed = false;
     let frame = 0;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const coarse = window.matchMedia('(pointer: coarse)');
     const startedAt = performance.timeOrigin + performance.now();
     // Regressione visiva: `?nxs-qa-time=<s>` disegna un solo istante fisso (stesso aggancio del sito).
     const still = qaTime(window.location.search);
@@ -79,7 +80,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
       // Almeno la scala della posa ambiente (1.25): passando da hero ad ambiente il bitmap non si rialloca
       // (riconfigurare la superficie a metà transizione costava un fotogramma da 30 ms al nucleo).
       const scale = Math.max(1.25, box.width / layoutWidth, box.height / layoutHeight);
-      send({ type: 'size', width: layoutWidth * scale, height: layoutHeight * scale, dpr: window.devicePixelRatio || 1 });
+      send({ type: 'size', width: layoutWidth * scale, height: layoutHeight * scale, dpr: window.devicePixelRatio || 1, touch: coarse.matches });
       measureClip();
     };
     // Contenitore che ritaglia il canvas (primo antenato con overflow non visibile), cercato una volta;
@@ -107,15 +108,20 @@ export function Core({ state, className, level, offline = false }: { state: Core
     let breathing: NodeListOf<HTMLElement> | HTMLElement[] = [];
     let lastPulse = '';
     let lastTarget = -1;
+    let lastBreathAt = 0;
     const loop = () => {
       if (disposed) return;
       tick += 1;
+      const at = performance.now();
       const value = target.current;
       if (Math.abs(value - lastTarget) > 0.002) { lastTarget = value; send({ type: 'energy', target: value }); }
       const time = still ?? (reduced.matches ? 0 : (performance.timeOrigin + performance.now() - startedAt) / 1000);
       const ramp = reduced.matches ? 0 : Math.min(1, Math.max(0, (time - 1.2) / 3));
-      const pulse = (ramp * ramp * (3 - 2 * ramp) * coreBreath(time, 0)).toFixed(3);
-      canvas.dataset.breath = pulse;
+      // Il respiro è lento: 30 aggiornamenti al secondo bastano. Scriverlo a ogni fotogramma (120 Hz su ProMotion)
+      // ricalcolava gli stili della pagina 120 volte al secondo e su Safari faceva scattare il nucleo.
+      const breathDue = still !== null || at - lastBreathAt >= 33;
+      const pulse = breathDue ? (ramp * ramp * (3 - 2 * ramp) * coreBreath(time, 0)).toFixed(3) : lastPulse;
+      if (breathDue) { lastBreathAt = at; canvas.dataset.breath = pulse; }
       // L'area visibile cambia con lo scorrimento e la posa hero/ambiente: rilettura ogni 10 fotogrammi
       // (a layout pulito getBoundingClientRect non forza ricalcoli). Elementi del respiro ricercati con lo stesso passo:
       // un elemento appena montato si aggancia in una frazione di secondo, mentre il respiro è ancora vicino a dove era.

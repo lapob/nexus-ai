@@ -67,3 +67,14 @@ test('modifiche a parole dell ultima immagine: modifica, 2K e comandi', async ()
   for (const text of none) assert.equal(parseImageEdit(text), null, text);
   assert.equal(parseImageEdit('/modifica cielo viola').instruction, 'cielo viola');
 });
+
+test('senza riscrittore il generatore riceve la scena, non il comando', () => {
+  const { imageSubject } = require('../src/ai/image-prompt');
+  assert.equal(imageSubject("Genera un'immagine di una nebulosa blu sopra un lago di montagna"), 'una nebulosa blu sopra un lago di montagna');
+  assert.equal(imageSubject('Puoi crearmi una foto di un gatto rosso su un divano?'), 'un gatto rosso su un divano');
+  assert.equal(imageSubject("Fammi un'illustrazione di una città futuristica"), 'una città futuristica');
+  assert.equal(imageSubject('Create a picture of a lighthouse under the northern lights'), 'a lighthouse under the northern lights');
+  assert.equal(imageSubject('un tramonto sul mare'), 'un tramonto sul mare', 'già una scena: invariata');
+  assert.equal(imageSubject('Genera'), 'Genera', 'nulla da togliere senza scena');
+  assert.equal(cleanImagePrompt('ok', "Genera un'immagine di un faro"), 'un faro', 'anche il ripiego del riscrittore');
+});

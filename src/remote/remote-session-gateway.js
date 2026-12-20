@@ -8,6 +8,7 @@ const http = require('node:http');
 const { isIP } = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { imageSubject } = require('../ai/image-prompt');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { extractPdfText } = require('./pdf-extraction');
@@ -2099,14 +2100,14 @@ class RemoteSessionGateway {
   async refineImagePrompt(prompt, signal, base = '') {
     // Finestra immagini aperta (modello linguistico fuori dalla VRAM): ricaricarlo costerebbe più del disegno,
     // e il generatore capisce già l'italiano. Si disegna subito con la richiesta così com'è.
-    if (typeof this.onImagePrompt !== 'function' || this.imageGenerationService?.holdingGpu) return base ? `${base}. ${prompt}`.slice(0, 2_000) : prompt;
+    if (typeof this.onImagePrompt !== 'function' || this.imageGenerationService?.holdingGpu) return base ? `${base}. ${prompt}`.slice(0, 2_000) : imageSubject(prompt);
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener?.('abort', abort, { once: true });
     const timer = setTimeout(abort, 12_000);
     timer.unref?.();
     // Senza riscrittore, la modifica unisce descrizione originale e richiesta: il generatore vede entrambe.
-    const fallback = base ? `${base}. ${prompt}`.slice(0, 2_000) : prompt;
+    const fallback = base ? `${base}. ${prompt}`.slice(0, 2_000) : imageSubject(prompt);
     try {
       const refined = String(await this.onImagePrompt({ prompt, base, signal: controller.signal }) || '').trim();
       return refined && refined.length <= 2_000 ? refined : fallback;

@@ -541,10 +541,13 @@
   .gen-open:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .gen-open img { width: 100%; height: 100%; object-fit: cover; display: block; animation: gen-reveal .9s cubic-bezier(.2, .8, .2, 1) both; }
   .gen-aurora { position: absolute; inset: -30%; background: conic-gradient(from 0deg, transparent, color-mix(in oklch, var(--cyan) 38%, transparent), transparent 35%, color-mix(in oklch, var(--success) 22%, transparent), transparent 70%);
-    filter: blur(38px); animation: gen-spin 6s linear infinite; }
-  .gen-grain { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 30%, var(--ink) 95%); animation: gen-breathe 2.4s ease-in-out infinite alternate; }
-  .gen-status { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; font-size: .9rem; color: var(--ice);
-    background: color-mix(in oklch, var(--ink) 55%, transparent); border: 1px solid var(--glass-border); backdrop-filter: blur(10px); }
+    filter: blur(38px); animation: gen-spin 6s linear infinite; will-change: transform; }
+  .gen-grain { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 30%, var(--ink) 95%); animation: gen-breathe 2.4s ease-in-out infinite alternate; will-change: opacity; }
+  /* Centrato in assoluto: Safari non estende la riga della griglia all'altezza data da aspect-ratio e lo lasciava in un angolo.
+     Niente backdrop-filter sopra l'aurora animata: su Safari ricalcolava la sfocatura a ogni frame. */
+  .gen-status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; display: inline-flex; align-items: center; gap: 8px;
+    max-width: calc(100% - 24px); width: max-content; padding: 8px 14px; border-radius: 999px; font-size: .9rem; color: var(--ice);
+    background: color-mix(in oklch, var(--ink) 78%, transparent); border: 1px solid var(--glass-border); }
   .gen-status b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--cyan); }
   .gen-image.failed .gen-status { color: var(--attention); }
   .gen-image figcaption { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--mist); font-size: .88rem; line-height: 1.45; }
@@ -1597,8 +1600,13 @@
   .companion[data-dragging='true'] { cursor: grabbing; }
   .companion[data-yield='true'] { opacity: .12; filter: saturate(.3); pointer-events: none; }
   .companion:focus { outline: none; }
-  .companion svg { overflow: visible; filter: drop-shadow(0 0 14px color-mix(in oklch, var(--cyan) 45%, transparent)); }
-  .companion:focus-visible svg { filter: drop-shadow(0 0 18px color-mix(in oklch, var(--cyan) 70%, transparent)); }
+  /* Alone di Nexo: gradiente su un livello proprio, non drop-shadow sull'SVG. Il filtro sull'intero disegno, con dieci
+     animazioni infinite dentro, si ricalcolava a ogni fotogramma e su Safari faceva scattare l'avatar e il nucleo. */
+  .companion svg { position: relative; overflow: visible; }
+  .companion-body::before { content: ''; position: absolute; inset: -22%; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(closest-side, color-mix(in oklch, var(--cyan) 34%, transparent), color-mix(in oklch, var(--cyan) 12%, transparent) 55%, transparent);
+    transition: opacity 220ms var(--ease-standard), scale 320ms cubic-bezier(.3, 1.35, .5, 1); }
+  .companion:focus-visible .companion-body::before { scale: 1.12; background: radial-gradient(closest-side, color-mix(in oklch, var(--cyan) 52%, transparent), transparent); }
   .companion:focus-visible .companion-orb { stroke: var(--ice); stroke-width: 1.6; }
   .companion-shadow { position: absolute; left: 14px; right: 14px; bottom: -10px; height: 8px; border-radius: 50%; background: color-mix(in oklch, var(--cyan) 30%, transparent); filter: blur(6px); animation: companion-shadow 4.2s ease-in-out infinite; }
 
@@ -1617,8 +1625,8 @@
   .companion-orb { transform-origin: 32px 32px; animation: companion-breathe 3.4s ease-in-out infinite, nexo-hue 11s ease-in-out infinite; }
   .companion-nebula { transform-origin: 32px 32px; animation: companion-ring 14s linear infinite reverse; mix-blend-mode: screen; }
   .companion-shine { animation: companion-shine 5s ease-in-out infinite; }
-  .companion-moon { offset-path: path('M3 32a29 10 0 1 0 58 0a29 10 0 1 0 -58 0'); offset-rotate: 0deg; animation: companion-moon 7s linear infinite; filter: drop-shadow(0 0 3px var(--cyan)); }
-  .companion-motes circle { fill: var(--ice); offset-rotate: 0deg; opacity: .7; filter: drop-shadow(0 0 2px var(--cyan)); }
+  .companion-moon { offset-path: path('M3 32a29 10 0 1 0 58 0a29 10 0 1 0 -58 0'); offset-rotate: 0deg; animation: companion-moon 7s linear infinite; }
+  .companion-motes circle { fill: var(--ice); offset-rotate: 0deg; opacity: .8; }
   .companion-motes circle:nth-child(1) { offset-path: path('M32 6a26 26 0 1 1 0 52a26 26 0 1 1 0-52'); animation: nexo-mote 11s linear infinite; }
   .companion-motes circle:nth-child(2) { offset-path: path('M32 10a22 22 0 1 0 0 44a22 22 0 1 0 0-44'); animation: nexo-mote 15s linear infinite -5s; }
   .companion-motes circle:nth-child(3) { offset-path: path('M32 2a30 30 0 1 1 0 60a30 30 0 1 1 0-60'); animation: nexo-mote 19s linear infinite -11s; }
@@ -1968,5 +1976,7 @@
 :root[data-perf='lite'] .glass { background: color-mix(in oklch, var(--ink) 94%, var(--cyan) 2%); }
 :root[data-perf='lite'] .core-layer.hero::before, :root[data-perf='lite'] .companion-nebula, :root[data-perf='lite'] .companion-motes, :root[data-perf='lite'] .companion-twinkle,
 :root[data-perf='lite'] .companion-shine, :root[data-perf='lite'] .companion-orb { animation: none; }
-:root[data-perf='lite'] .companion svg { filter: none; }
 :root[data-perf='lite'] .companion-shadow { filter: none; opacity: .5; }
+/* iPhone e iPad (WebKit touch): i vetri sopra il nucleo animato ricalcolano la sfocatura a ogni fotogramma.
+   Raggio più corto, stesso aspetto a colpo d'occhio, molto meno lavoro per la GPU del telefono. */
+@supports (-webkit-touch-callout: none) { :root { --glass-blur: 11px; } }

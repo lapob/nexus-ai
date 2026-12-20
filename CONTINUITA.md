@@ -12,6 +12,8 @@
   - Ripristino: plan/execute con prova `backup-plan`/`backup-execute`; il backup viene decifrato e verificato (`quick_check`), scritto `runtime/restore-pending.json` e il server si riavvia con il manager coordinato. All'avvio, prima di aprire i DB, si salva lo stato attuale in `prima-del-ripristino` (ultime 3) e si applica. Un errore lascia i dati attuali.
 - **Control 1.54.0** (versionCode 100): sezione Scarica in Spazio modelli con barra e Annulla; scheda Accensioni dell'AI (grafico a barre: avvio in ghiaccio, modello in ciano, fallite in rosso); scheda Backup cifrato con Backup ora e Ripristina (emblema + sblocco del telefono). Notifiche `model-downloaded`, `backup-failed`, `backup-restored`.
 - **Pulizia**: rimosso il meccanismo del modello «Approfondito» 27B (`application/deep-model.js`, `DEEP_MODEL`): il modello non è più installato. La modalità Approfondito resta (più ragionamento, risposte più lunghe) sul modello principale.
+- **Bug trovato dal vivo e corretto** (commit `602306d`): senza backup precedenti `due()` confrontava due letture dell'orologio e il primo giro automatico non partiva mai. I test usavano un orologio fermo; ora c'è un test con orologio che avanza.
+- Rilasci: Control 1.54.0 (tag `control-1.54.0`), desktop 0.3.54, sito versione `a8530f76-b3bc-405d-adcb-5b3b94ca41c4` con la novità «Backup cifrato ogni settimana». Documentazione delle capacità in `docs/CAPABILITIES.md`.
 - Misura dal vivo di Gemma 4 26B A4B QAT sul motore del server: 87–99 token/s in uscita, 14,5 GB in VRAM a 32K di contesto.
 
 ## Spazio modelli, pulizia automatica dei modelli di prova, accensione rapida, Control 1.53.0 (20 dicembre 2026)

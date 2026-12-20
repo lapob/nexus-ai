@@ -246,7 +246,8 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
 
 /** Messaggi dall'host al motore (uguali per worker e thread principale). */
 export type CoreInput =
-  | { type: 'size'; width: number; height: number; dpr: number }
+  /** `touch`: telefono o tablet (puntatore grossolano): densità al massimo 2× e superficie ~2,5 Mpx. */
+  | { type: 'size'; width: number; height: number; dpr: number; touch?: boolean }
   | { type: 'clip'; clip: Clip }
   | { type: 'energy'; target: number }
   | { type: 'reduced'; reduced: boolean }
@@ -282,17 +283,18 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
   let energy = energy0, target = energy0;
   let reduced = reduced0, visible = true;
   let clip: Clip = { rect: [-1, -1, 1, 1], feather: [0.08, 0.08] };
-  let size = { width: 1, height: 1, dpr: 1 };
+  let size: { width: number; height: number; dpr: number; touch?: boolean } = { width: 1, height: 1, dpr: 1 };
   // Risoluzione adattiva: densità reale dello schermo (fino a 3× in WebGPU, 2× in Canvas),
   // al massimo ~4K di pixel; se i fotogrammi rallentano scende, quando torna fluido risale.
   let quality = 1;
   let throttle = false; // con la GPU impegnata (es. dal modello) si dimezzano i fotogrammi, non la nitidezza
   let saver = false; // profilo risparmio: ritmo dimezzato fisso e densità contenuta
   const apply = () => {
-    const cap = saver ? 1.5 : backend === 'canvas' ? 2 : 3;
+    // Sui telefoni (iPhone 3×, ProMotion 120 Hz) i grani sono già nitidi a 2×: oltre si pagava solo riempimento.
+    const cap = saver ? 1.5 : backend === 'canvas' || size.touch ? 2 : 3;
     // Mai sotto la densità nativa (almeno 1 pixel reale per pixel CSS).
     let ratio = Math.max(Math.min(size.dpr, cap) * quality, Math.min(size.dpr, 1.5));
-    const budget = 3840 * 2160;
+    const budget = size.touch ? 2_500_000 : 3840 * 2160;
     if (size.width * size.height * ratio * ratio > budget) ratio = Math.sqrt(budget / Math.max(1, size.width * size.height));
     const width = Math.max(1, Math.round(size.width * ratio)), height = Math.max(1, Math.round(size.height * ratio));
     // Assegnare width/height rialloca la superficie anche a valori invariati: solo se cambiano davvero.
@@ -309,7 +311,8 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     previous = at;
     if (last && at - last < 250) { spent += at - last; samples += 1; } // salta pause e cambi scheda
     last = at;
-    if (samples < 90) return;
+    // ~0,5 s a 120 Hz: il nucleo si adatta prima che lo scatto si noti.
+    if (samples < 60) return;
     const average = spent / samples;
     spent = 0; samples = 0;
     // Prima si riduce il ritmo (30 fps), poi — solo sugli schermi ad altissima densità — la risoluzione.
