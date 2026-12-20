@@ -39,4 +39,11 @@ ${r.messages.filter(e=>e.content&&!e.error).map(e=>{let n=e.role===`user`;return
 </main>
 </body>
 </html>
-`}function i(e){let t=URL.createObjectURL(new Blob([r(e)],{type:`text/html;charset=utf-8`})),n=document.createElement(`a`);n.href=t,n.download=`${e.title.replace(/[^\p{L}\p{N} _-]+/gu,``).trim().slice(0,60)||`conversazione`}.html`,n.click(),window.setTimeout(()=>URL.revokeObjectURL(t),1e3)}export{i as exportConversationPage};
+`}function i(e){let t=URL.createObjectURL(new Blob([r(e)],{type:`text/html;charset=utf-8`})),n=document.createElement(`a`);n.href=t,n.download=`${e.title.replace(/[^\p{L}\p{N} _-]+/gu,``).trim().slice(0,60)||`conversazione`}.html`,n.click(),window.setTimeout(()=>URL.revokeObjectURL(t),1e3)}function a(e){let t=e.messages.filter(e=>e.content&&!e.error).map(e=>`## ${e.role===`user`?`Tu`:`NexusNXS`}
+
+${e.content}`).join(`
+
+`),n=URL.createObjectURL(new Blob([`# ${e.title}
+
+${t}
+`],{type:`text/markdown;charset=utf-8`})),r=document.createElement(`a`);r.href=n,r.download=`${e.title.replace(/[^\p{L}\p{N} _-]+/gu,``).trim().slice(0,60)||`conversazione`}.md`,r.click(),window.setTimeout(()=>URL.revokeObjectURL(n),1e3)}export{a as exportConversationMarkdown,i as exportConversationPage};

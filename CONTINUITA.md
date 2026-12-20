@@ -1,12 +1,19 @@
-# Desktop 0.3.55, smoother AI shell on Safari and iPhone (20 December 2026)
+# Desktop 0.3.57, immagini con FLUX.2 klein e fonti in diretta (20 dicembre 2026)
 
-- `release:sync` to `v0.3.55-preview.1`, AI shell synchronized: lighter core on touch devices (2× density cap, ~2.5 Mpx), Nexo glow without per-frame SVG filters, image-in-progress indicator centred on Safari.
+- Shell AI sincronizzata con desktop 0.3.57: fonti mostrate mentre la risposta si scrive, comando /fonti, azioni delle risposte in un modulo caricato al bisogno.
+- Novità: «Immagini in pochi secondi» (FLUX.2 [klein] 4B, 7–12 s a 1024²) e «Fonti in diretta e /fonti».
+- Release sincronizzata con v0.3.57-preview.1.
 
 # Desktop 0.3.56, ricerca web dal vivo e prova di ripristino (20 dicembre 2026)
 
 - Shell AI sincronizzata con desktop 0.3.56: interruttore «Cerca sul web» nel menu della modalità, fasi di ricerca visibili, suggerimenti con categorie «Immagina» e «Cerca» scelti per ora del giorno.
 - Novità: «Ricerca sul web dal vivo» e «Il backup viene messo alla prova» (prova di ripristino mensile in cartella separata).
 - Release sincronizzata con v0.3.56-preview.1; test del sito verdi.
+
+# Desktop 0.3.55, smoother AI shell on Safari and iPhone (20 December 2026)
+
+- `release:sync` to `v0.3.55-preview.1`, AI shell synchronized: lighter core on touch devices (2× density cap, ~2.5 Mpx), Nexo glow without per-frame SVG filters, image-in-progress indicator centred on Safari.
+
 # Desktop 0.3.54, news on the weekly encrypted backup (20 December 2026)
 
 - `release:sync` to `v0.3.54-preview.1`, AI shell synchronized.

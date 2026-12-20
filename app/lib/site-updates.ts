@@ -9,6 +9,8 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-20", label: "20 dicembre 2026", tag: "Migliorato", title: "Immagini in pochi secondi", text: "Il generatore di immagini ora usa FLUX.2 [klein], open source: un’immagine 1024×1024 arriva in 7–12 secondi invece di oltre mezzo minuto, con le scritte dentro le immagini più nitide." },
+  { date: "2026-12-20", label: "20 dicembre 2026", tag: "Nuovo", title: "Fonti in diretta e /fonti", text: "Con «Cerca sul web» le fonti compaiono sotto la risposta mentre si scrive. Il comando /fonti confronta cosa dicono siti diversi e indica dove concordano e dove no." },
   { date: "2026-12-20", label: "20 dicembre 2026", tag: "Nuovo", title: "Ricerca sul web dal vivo", text: "Accendi «Cerca sul web» dal menu della modalità: ogni risposta parte da una ricerca in tempo reale e mentre lavora vedi cosa cerca e quali siti sta leggendo, con le fonti citate." },
   { date: "2026-12-20", label: "20 dicembre 2026", tag: "Migliorato", title: "Il backup viene messo alla prova", text: "Una volta al mese il server ripristina per intero l’ultimo backup in una cartella separata e controlla che ogni database sia integro, senza toccare i dati in uso." },
   { date: "2026-12-20", label: "20 dicembre 2026", tag: "Nuovo", title: "Backup cifrato ogni settimana", text: "Il server salva ogni settimana una copia cifrata di conversazioni, memoria e impostazioni su un disco separato, ne verifica l’integrità e la può ripristinare. La chiave non lascia mai il server." },

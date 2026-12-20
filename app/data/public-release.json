@@ -1,10 +1,10 @@
 {
-  "tag": "v0.3.56-preview.1",
+  "tag": "v0.3.57-preview.1",
   "date": "2026-12-20",
   "windows": {
-    "version": "0.3.56",
-    "bytes": 113413765,
-    "sha256": "80B6015063866F1E2BA094459BDB63CFDFC538DA7D971E529FE9AA51226CE0C1",
-    "url": "https://github.com/lapob/nexus-ai/releases/download/v0.3.56-preview.1/NexusNXS-0.3.56-Setup.exe"
+    "version": "0.3.57",
+    "bytes": 113414650,
+    "sha256": "F49BEFA43B94D3C5CE63B2CC9803526911430FEBBA3066B329C0891E17B8090D",
+    "url": "https://github.com/lapob/nexus-ai/releases/download/v0.3.57-preview.1/NexusNXS-0.3.57-Setup.exe"
   }
 }
