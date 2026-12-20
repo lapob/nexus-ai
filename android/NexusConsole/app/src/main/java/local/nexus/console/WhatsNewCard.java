@@ -20,7 +20,7 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Prova di ripristino ogni mese: l'ultimo backup viene ripristinato in una cartella a parte e controllato.",
+        "Ogni mese l'ultimo backup viene ripristinato in una cartella a parte e controllato.",
         "«Prova il ripristino» nella scheda Backup, quando vuoi: i dati attuali non cambiano.",
         "Notifica con l'esito della prova, anche nella cronologia del giorno.",
     };
