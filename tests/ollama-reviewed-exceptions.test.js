@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { auditOllamaRuntime, auditOllamaRuntimeAsync, loadReviewedExceptions, packageLinked, REVIEWED_EXCEPTIONS_PATH } = require('../src/ai/ollama-runtime-security');
+const { auditOllamaRuntime, auditOllamaRuntimeAsync, createScanMemo, loadReviewedExceptions, packageLinked, REVIEWED_EXCEPTIONS_PATH } = require('../src/ai/ollama-runtime-security');
 
 const FINDING = { vulnerability: { id: 'GO-2026-6860', severity: 'High' }, artifact: { name: 'golang.org/x/net', version: 'v0.61.0' } };
 
@@ -121,4 +121,32 @@ test('il file di policy del repository è valido e non conserva eccezioni supera
   assert.deepEqual(entries, []);
   assert.equal(packageLinked('x golang.org/x/net/html.Parse', 'golang.org/x/net/html'), true);
   assert.equal(packageLinked('x golang.org/x/net/http2.Framer', 'golang.org/x/net/html'), false);
+});
+
+test('accensione rapida: la scansione dello stesso binario si riusa, ma firma, eccezioni e identità si ricontrollano', async (t) => {
+  const { executable, sha256 } = fixture(t, 'golang.org/x/net/http2.(*Framer)');
+  let clock = NOW;
+  const memo = createScanMemo({ ttlMs: 60_000, now: () => clock });
+  const calls = [];
+  const base = runner([FINDING]);
+  const run = async (command, args) => { calls.push(command); return base(command, args); };
+  const first = await auditOllamaRuntimeAsync(executable, { ...options(sha256), runProcess: run, scanMemo: memo });
+  assert.equal(first.scanReused, false);
+  assert.equal(calls.filter((command) => command === 'grype').length, 1);
+  assert.ok(memo.freshUntil() > clock);
+  calls.length = 0;
+  const second = await auditOllamaRuntimeAsync(executable, { ...options(sha256), runProcess: run, scanMemo: memo });
+  assert.deepEqual([second.scanReused, second.waivedFindings], [true, 1]);
+  assert.deepEqual(calls.filter((command) => command === 'grype'), [], 'scansione riusata');
+  assert.ok(calls.includes('powershell.exe'), 'la firma si verifica sempre');
+  // L'eccezione scaduta blocca anche con la scansione in memoria: le scadenze si valutano a ogni avvio.
+  await assert.rejects(auditOllamaRuntimeAsync(executable, { ...options(sha256), runProcess: run, scanMemo: memo, now: Date.parse('2026-12-09T00:00:00Z') }), { code: 'OLLAMA_RUNTIME_VULNERABLE' });
+  // Binario cambiato: impronta diversa, la memoria non vale e Grype rigira.
+  fs.writeFileSync(executable, 'golang.org/x/net/http2.(*Framer) altro');
+  calls.length = 0;
+  await assert.rejects(auditOllamaRuntimeAsync(executable, { ...options(sha256), runProcess: run, scanMemo: memo }), { code: 'OLLAMA_RUNTIME_VULNERABLE' });
+  assert.equal(calls.filter((command) => command === 'grype').length, 1);
+  // Scaduta la finestra: si riscansiona.
+  clock += 61_000;
+  assert.equal(memo.freshUntil(), 0);
 });

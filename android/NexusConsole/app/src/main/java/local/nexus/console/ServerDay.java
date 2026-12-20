@@ -115,6 +115,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RUNTIME_SECURITY: return "Avviso di sicurezza del runtime AI";
             case ConsoleNotifications.KIND_HIGH_LOAD: return "Server sotto carico";
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return "Aggiornamento di Control pronto";
+            case ConsoleNotifications.KIND_MODELS_EXPIRING: return "Modelli di prova in scadenza";
+            case ConsoleNotifications.KIND_MODELS_REMOVED: return "Modelli di prova eliminati";
             case KIND_OFFLINE: return "Server non raggiungibile";
             case KIND_ONLINE: return "Server di nuovo online";
             default: return "";
@@ -140,6 +142,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RUNTIME_SECURITY: return ConsoleNotifications.LINK_SYSTEM;
             case ConsoleNotifications.KIND_HIGH_LOAD: return ConsoleNotifications.LINK_LOAD;
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return ConsoleNotifications.LINK_UPDATE;
+            case ConsoleNotifications.KIND_MODELS_EXPIRING:
+            case ConsoleNotifications.KIND_MODELS_REMOVED: return ConsoleNotifications.LINK_SECTION_PREFIX + "services";
             default: return "";
         }
     }
@@ -168,6 +172,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RUNTIME_SECURITY: return plural ? "avvisi di sicurezza" : "avviso di sicurezza";
             case ConsoleNotifications.KIND_HIGH_LOAD: return plural ? "picchi di carico" : "picco di carico";
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return plural ? "aggiornamenti di Control" : "aggiornamento di Control";
+            case ConsoleNotifications.KIND_MODELS_EXPIRING: return plural ? "avvisi sui modelli di prova" : "avviso sui modelli di prova";
+            case ConsoleNotifications.KIND_MODELS_REMOVED: return plural ? "pulizie dei modelli" : "pulizia dei modelli";
             default: return plural ? "interruzioni" : "interruzione";
         }
     }

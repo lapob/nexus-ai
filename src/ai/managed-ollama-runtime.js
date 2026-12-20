@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { auditOllamaRuntimeAsync } = require('./ollama-runtime-security');
+const { auditOllamaRuntimeAsync, createScanMemo } = require('./ollama-runtime-security');
 const { AIError, AI_ERROR_CODES } = require('./ai-errors');
 
 /**
@@ -160,6 +160,11 @@ class ManagedOllamaRuntime {
     this.spawnProcess = options.spawnProcess || spawn;
     this.runtimeSecurityCheck = options.runtimeSecurityCheck || auditOllamaRuntimeAsync;
     this.admissionController = null;
+    // Accensione rapida: scansioni recenti dello stesso binario (solo in RAM) e pre-verifica a motore spento.
+    this.scanMemo = options.scanMemo === undefined ? createScanMemo() : options.scanMemo;
+    this.preparing = null;
+    this.prepareController = null;
+    this.lastPrepareAt = 0;
     const securityUsage = options.securityUsage ?? 'distribution';
     if (!['development', 'distribution'].includes(securityUsage)) throw new TypeError('Profilo sicurezza runtime non valido.');
     Object.defineProperty(this, 'securityUsage', { value: securityUsage, enumerable: true });
@@ -171,8 +176,8 @@ class ManagedOllamaRuntime {
     this.lifecycleGeneration = 0;
     this.disposed = false;
     // Spento di proposito dal proprietario (Control): niente avvii né autoriparazioni finché non lo riaccende.
-    // La scelta sopravvive ai riavvii del server (watchdog, aggiornamenti), non a quelli del PC: dopo un avvio di
-    // Windows l'AI torna accesa, così una pausa non resta dimenticata per sempre.
+    // La scelta sopravvive ai riavvii del server (watchdog, aggiornamenti). Dopo un avvio di Windows conta
+    // `pauseAfterBoot`: in modalità server il motore resta spento finché il proprietario non lo accende.
     this.pauseStatePath = options.pauseStatePath === undefined
       ? (this.userDataPath ? path.join(this.userDataPath, 'runtime', 'ai-paused.json') : null)
       : options.pauseStatePath;
@@ -288,10 +293,13 @@ class ManagedOllamaRuntime {
     try {
       // Grype deve ricevere il percorso reale: su Windows non segue sempre i
       // junction usati per aggirare i limiti del loader ROCm.
+      // Una pre-verifica in corso finisce prima: l'avvio riusa la sua scansione invece di ripeterla.
+      if (this.preparing) await this.preparing.catch(() => null);
       const audit = await this.runtimeSecurityCheck(this.securityExecutablePath, {
-        usage: this.securityUsage, host: this.host, signal: admission.signal,
+        usage: this.securityUsage, host: this.host, signal: admission.signal, scanMemo: this.scanMemo,
         onStage: ({ stage, durationMs }) => this.logger?.info('Verifica runtime completata.', { stage, durationMs })
       });
+      if (audit?.scanReused) this.logger?.info('Accensione rapida: riusata la scansione recente dello stesso runtime.');
       // Esito per la scheda sicurezza di Control: versione e conteggi, mai advisory, hash o percorsi.
       this.securityAdmission = Object.freeze({
         state: 'admitted', version: String(audit?.version || ''), waived: Number(audit?.waivedFindings) || 0,
@@ -568,9 +576,42 @@ class ManagedOllamaRuntime {
     return this.start();
   }
 
+  /**
+   * Pre-verifica a motore spento, chiesta quando Control è aperto: la scansione lunga del runtime gira adesso,
+   * così «Accendi» richiede pochi secondi. Non avvia e non ammette nulla: riempie solo la memoria delle scansioni,
+   * che l'avvio vero riusa dopo aver ricontrollato impronta, firma, versione ed eccezioni.
+   */
+  prepareAdmission({ minIntervalMs = 10 * 60_000, now = Date.now() } = {}) {
+    if (!this.enabled || this.disposed || !this.paused || !this.scanMemo) return null;
+    if (this.preparing) return this.preparing;
+    // Ancora valida per più di un'ora: niente da fare.
+    if (this.scanMemo.freshUntil() - now > 60 * 60_000) return null;
+    if (now - this.lastPrepareAt < minIntervalMs) return null;
+    this.lastPrepareAt = now;
+    const controller = new AbortController();
+    this.prepareController = controller;
+    this.preparing = Promise.resolve()
+      .then(() => this.runtimeSecurityCheck(this.securityExecutablePath, {
+        usage: this.securityUsage, host: this.host, signal: controller.signal, scanMemo: this.scanMemo
+      }))
+      .then(() => { this.logger?.info('Accensione rapida pronta: runtime AI verificato in anticipo.'); return true; })
+      .catch((error) => {
+        if (!controller.signal.aborted) this.logger?.warn('Pre-verifica del runtime AI non riuscita: si ripete all\'accensione.', { code: error?.code });
+        return false;
+      })
+      .finally(() => { this.preparing = null; this.prepareController = null; });
+    return this.preparing;
+  }
+
+  /** Vero se l'accensione può riusare una scansione recente: Control lo dice accanto ad «Accendi». */
+  get quickStartReady() {
+    return Boolean(this.scanMemo?.freshUntil());
+  }
+
   shutdown() {
     if (this.disposed) return false;
     this.disposed = true;
+    this.prepareController?.abort();
     if (this.pauseTimer) clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     const stopped = this.stop();

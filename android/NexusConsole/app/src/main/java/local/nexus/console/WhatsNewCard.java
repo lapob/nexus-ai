@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "All'accensione del PC tutto resta spento: l'AI la accendi tu da qui.",
-        "Accendi il PC: segnale più robusto e animazione finché non risponde.",
-        "AI spenta: Control dice perché e la modalità gioco sparisce, la GPU è già libera.",
+        "Spazio modelli in Servizi: quanto pesa ogni modello, Tieni ed Elimina con conferma.",
+        "Modelli di prova non usati da 7 giorni: avviso, poi si eliminano da soli.",
+        "Accendi l'AI in pochi secondi: il PC si verifica già mentre apri Control.",
     };
 
     private WhatsNewCard() {}

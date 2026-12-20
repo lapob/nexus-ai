@@ -7,6 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const { evaluationPlan } = require('./lib/evaluation-isolation');
+const { recordModelUse, modelUsagePath } = require('../src/ai/model-housekeeping');
 const { selectManagedRuntimePort } = require('../src/ai/managed-ollama-runtime');
 const { deterministicSecurityReply } = require('../src/application/prompt-security');
 const { deterministicCodeOutputReply } = require('../src/application/simple-code-output');
@@ -359,6 +360,9 @@ async function prepareEvaluation(endpoint, models, { fetchImpl = fetch, activeEn
   const installed = (await response.json()).models || [];
   const selected = models.map(model => installed.find(item => (item.name || item.model) === model));
   if (selected.some(item => !item || !(Number(item.size) > 0))) throw new Error('Modelli o dimensioni non disponibili sul runtime dedicato.');
+  // I modelli valutati contano come usati: la pulizia dei modelli di prova non li cancella a metà di un confronto.
+  const usageLedger = modelUsagePath(String(process.env.NEXUS_USER_DATA_ROOT || path.resolve(__dirname, '..', '..', '.nexus-data')).trim());
+  for (const model of models) recordModelUse(usageLedger, model);
   return evaluationPlan({ endpoint, activeEndpoint, freeBytes, modelBytes: Math.max(...selected.map(item => Number(item.size))) });
 }
 

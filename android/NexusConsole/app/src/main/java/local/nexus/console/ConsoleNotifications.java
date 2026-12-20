@@ -68,6 +68,11 @@ final class ConsoleNotifications {
         }
     }
     private static final int NOTIFICATION_CONTROL_UPDATE = 3111;
+    /** Pulizia dei modelli di prova: avviso il giorno prima ed esito. Nessun nome: i dettagli sono in Servizi. */
+    static final String CHANNEL_MODELS = "nexus_models";
+    static final String KIND_MODELS_EXPIRING = "models-expiring";
+    static final String KIND_MODELS_REMOVED = "models-removed";
+    private static final int NOTIFICATION_MODELS = 3112;
     private static final String PREFS = "nexus_notification_watch";
 
     /** Vero mentre l'Activity è in primo piano (stesso processo del JobService). */
@@ -103,6 +108,11 @@ final class ConsoleNotifications {
         update.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         update.setShowBadge(true);
         manager.createNotificationChannel(update);
+        NotificationChannel models = new NotificationChannel(CHANNEL_MODELS, "Spazio modelli", NotificationManager.IMPORTANCE_LOW);
+        models.setDescription("Modelli AI di prova non usati da 7 giorni: avviso prima della pulizia ed esito");
+        models.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        models.setShowBadge(true);
+        manager.createNotificationChannel(models);
     }
 
     /** Aggiornamento pronto: testo generico; la versione resta nella scheda della Panoramica. */
@@ -168,6 +178,34 @@ final class ConsoleNotifications {
 
     static void cancelControlUpdate(Context context) {
         context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_CONTROL_UPDATE);
+    }
+
+    /** Pulizia dei modelli di prova: testo generico; nomi, dimensioni e «Tieni» sono in Servizi › Spazio modelli. */
+    static boolean showModels(Context context, boolean removed) {
+        if (!canPost(context)) return false;
+        ensureChannels(context);
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SECTION_PREFIX + "services"))
+            .setClass(context, NativeMainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification publicVersion = new Notification.Builder(context, CHANNEL_MODELS)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("NexusNXS")
+            .setContentText("Avviso del server")
+            .build();
+        Notification value = new Notification.Builder(context, CHANNEL_MODELS)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle(removed ? "Spazio liberato sul PC" : "Modelli di prova in scadenza")
+            .setContentText(removed ? "Eliminati i modelli di prova non usati da 8 giorni." : "Tra 24 ore si eliminano i modelli non usati da 7 giorni. Tocca per tenerli.")
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_MODELS, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(24 * 60 * 60_000L)
+            .build();
+        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_MODELS, value);
+        return true;
     }
 
     /** Carico alto prolungato: testo generico, il processo responsabile si vede in Sistema. */
@@ -308,7 +346,7 @@ final class ConsoleNotifications {
     /** Toglie dalla tendina le notifiche informative di Control; un consenso in attesa resta. */
     static void clearHistory(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        for (int id : new int[] { NOTIFICATION_RESPONSE, NOTIFICATION_DEVICE, NOTIFICATION_RUNTIME_SECURITY, NOTIFICATION_HIGH_LOAD, NOTIFICATION_CONTROL_UPDATE }) {
+        for (int id : new int[] { NOTIFICATION_RESPONSE, NOTIFICATION_DEVICE, NOTIFICATION_RUNTIME_SECURITY, NOTIFICATION_HIGH_LOAD, NOTIFICATION_CONTROL_UPDATE, NOTIFICATION_MODELS }) {
             manager.cancel(id);
         }
     }
@@ -365,7 +403,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, modelsShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -391,6 +429,10 @@ final class ConsoleNotifications {
                     updateShown = showControlUpdate(context);
                     // In background le novità arrivano subito dopo (vedi NotificationWatchJob); in primo piano c'è la scheda.
                     if (updateShown) { shown++; updatePreviewWanted = !foreground; }
+                } else if ((KIND_MODELS_EXPIRING.equals(kind) || KIND_MODELS_REMOVED.equals(kind)) && !modelsShown) {
+                    // Anche in primo piano: la scheda è in Servizi, l'utente può essere altrove.
+                    modelsShown = showModels(context, KIND_MODELS_REMOVED.equals(kind));
+                    if (modelsShown) shown++;
                 } else if (KIND_CONSENT.equals(kind) && !consentShown) {
                     consentShown = show(context, KIND_CONSENT);
                     if (consentShown) shown++;

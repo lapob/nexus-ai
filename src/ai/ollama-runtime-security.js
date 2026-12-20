@@ -195,6 +195,7 @@ function* auditRuntimeSteps(executablePath, {
   minimumVersion = DEVELOPMENT_MINIMUM_VERSION,
   scannerExecutable = process.env.NEXUS_GRYPE_EXECUTABLE || 'grype',
   reviewedExceptions = undefined,
+  scanMemo = null,
   now = Date.now()
 } = {}) {
   let executable = path.resolve(String(executablePath || ''));
@@ -221,17 +222,24 @@ function* auditRuntimeSteps(executablePath, {
     );
   }
 
-  const scanResult = yield { command: scannerExecutable, args: [
-    `file:${executable}`, '--scope', 'all-layers', '-o', 'json'
-  ], options: {
-    // Grype's first database-backed scan can be slow on the portable SSD.
-    // Keep the fail-closed gate, but allow enough time for a real result.
-    encoding: 'utf8', windowsHide: true, timeout: 300_000, maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, GRYPE_CHECK_FOR_APP_UPDATE: 'false' }
-  }, errorCode: 'OLLAMA_SECURITY_SCAN_FAILED', description: 'Scansione Grype Ollama', stage: 'vulnerabilities' };
+  // Accensione rapida: una scansione completa dello stesso identico binario (SHA-256 appena ricalcolato), fatta da
+  // questo processo da meno di `scanMemo.ttlMs`, vale ancora. Firma, versione, eccezioni e identità finale si
+  // ricontrollano comunque; la memoria non tocca mai il disco, quindi nessun file può fingere una scansione.
+  const remembered = scanMemo?.get(initialHash) || null;
   let scan;
-  try { scan = JSON.parse(String(scanResult.stdout || '')); }
-  catch { throw runtimeSecurityError('Risposta Grype non valida.', 'OLLAMA_SECURITY_SCAN_FAILED'); }
+  if (remembered) scan = { matches: remembered };
+  else {
+    const scanResult = yield { command: scannerExecutable, args: [
+      `file:${executable}`, '--scope', 'all-layers', '-o', 'json'
+    ], options: {
+      // Grype's first database-backed scan can be slow on the portable SSD.
+      // Keep the fail-closed gate, but allow enough time for a real result.
+      encoding: 'utf8', windowsHide: true, timeout: 300_000, maxBuffer: 64 * 1024 * 1024,
+      env: { ...process.env, GRYPE_CHECK_FOR_APP_UPDATE: 'false' }
+    }, errorCode: 'OLLAMA_SECURITY_SCAN_FAILED', description: 'Scansione Grype Ollama', stage: 'vulnerabilities' };
+    try { scan = JSON.parse(String(scanResult.stdout || '')); }
+    catch { throw runtimeSecurityError('Risposta Grype non valida.', 'OLLAMA_SECURITY_SCAN_FAILED'); }
+  }
   const severities = new Set(['unknown', 'negligible', 'low', 'medium', 'high', 'critical']);
   if (!Array.isArray(scan?.matches) || !scan.matches.every(match =>
     typeof match?.vulnerability?.id === 'string' && match.vulnerability.id.trim()
@@ -242,6 +250,7 @@ function* auditRuntimeSteps(executablePath, {
   let blocking = blockingFindings(scan);
   const sha256 = yield { kind: 'sha256', executable, stage: 'identity-final' };
   if (sha256 !== initialHash) throw runtimeSecurityError('Il runtime è cambiato durante la verifica.', 'OLLAMA_RUNTIME_CHANGED');
+  if (!remembered) scanMemo?.set(sha256, scan.matches);
   // Un finding High è esonerato solo se un'eccezione revisionata e non scaduta
   // copre esattamente advisory, modulo, versione e binario, e se nessun
   // pacchetto vulnerabile dichiarato risulta compilato. Critical non è mai esonerabile.
@@ -284,7 +293,7 @@ function* auditRuntimeSteps(executablePath, {
       findings: Object.freeze(waived)
     })] : [])
   ]);
-  return Object.freeze({ executable, version, minimumVersion, sha256, signature, blockingFindings: blocking.length, waivedFindings: waived.length, warnings });
+  return Object.freeze({ executable, version, minimumVersion, sha256, signature, blockingFindings: blocking.length, waivedFindings: waived.length, scanReused: Boolean(remembered), warnings });
 }
 
 // Legge il binario già verificato per hash e restituisce, per ogni pacchetto,
@@ -344,6 +353,44 @@ async function auditOllamaRuntimeAsync(executablePath, options = {}) {
   return next.value;
 }
 
+/** Durata massima di una scansione riusabile: poi si riscansiona, anche con il database delle vulnerabilità aggiornato. */
+const SCAN_MEMO_TTL_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Memoria di processo delle scansioni Grype, per impronta del binario. Solo in RAM: un riavvio del server la svuota
+ * e nessun file locale può fingerla. Conserva solo i campi che il gate valuta (advisory, gravità, modulo, versione).
+ */
+function createScanMemo({ ttlMs = SCAN_MEMO_TTL_MS, now = Date.now } = {}) {
+  const entries = new Map();
+  return Object.freeze({
+    ttlMs,
+    get(sha256) {
+      const entry = entries.get(String(sha256 || ''));
+      if (!entry) return null;
+      if (now() - entry.at >= ttlMs) { entries.delete(String(sha256)); return null; }
+      return entry.matches;
+    },
+    set(sha256, matches) {
+      if (!/^[a-f0-9]{64}$/.test(String(sha256 || '')) || !Array.isArray(matches)) return;
+      entries.clear();
+      entries.set(sha256, Object.freeze({
+        at: now(),
+        matches: Object.freeze(matches.map((match) => Object.freeze({
+          vulnerability: Object.freeze({ id: String(match?.vulnerability?.id || ''), severity: String(match?.vulnerability?.severity || '') }),
+          artifact: Object.freeze({ name: String(match?.artifact?.name || ''), version: String(match?.artifact?.version || '') })
+        })))
+      }));
+    },
+    /** Istante fino a cui l'ultima scansione resta valida (0 se non ce n'è una). */
+    freshUntil() {
+      let until = 0;
+      for (const entry of entries.values()) until = Math.max(until, entry.at + ttlMs);
+      return until > now() ? until : 0;
+    },
+    clear() { entries.clear(); }
+  });
+}
+
 function assertOllamaRuntimeSecure(executablePath, options) {
   return auditOllamaRuntime(executablePath, options);
 }
@@ -354,6 +401,8 @@ module.exports = {
   auditOllamaRuntimeAsync,
   blockingFindings,
   compareVersions,
+  createScanMemo,
+  SCAN_MEMO_TTL_MS,
   isLoopbackHost,
   parseOllamaVersion,
   loadReviewedExceptions,

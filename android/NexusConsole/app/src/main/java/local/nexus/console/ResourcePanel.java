@@ -55,7 +55,15 @@ final class ResourcePanel {
         this.session = session;
         this.main = main;
         this.foreground = foreground;
+        this.models = new ModelsPanel(ui, session, main, foreground);
     }
+
+    private final ModelsPanel models;
+
+    /** Spazio modelli: scheda sorella in Servizi, stesso ritmo di lettura legato alla sezione visibile. */
+    ModelsPanel models() { return models; }
+
+    void attachModels(LinearLayout target) { models.attach(target); }
 
     void attach(LinearLayout target) {
         slot = target;
@@ -64,9 +72,9 @@ final class ResourcePanel {
         resume();
     }
 
-    void resume() { main.removeCallbacks(poll); main.post(poll); }
+    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); }
 
-    void pause() { main.removeCallbacks(poll); }
+    void pause() { main.removeCallbacks(poll); models.pause(); }
 
     private void refresh() {
         if (inFlight || !session.signedIn()) return;

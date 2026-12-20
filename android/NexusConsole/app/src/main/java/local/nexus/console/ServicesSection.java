@@ -27,6 +27,7 @@ final class ServicesSection {
     private Button[] aiTimed;
     private Integer renderedState;
     private long renderedUntil = -1;
+    private boolean renderedQuick;
     private final ResourcePanel resources;
 
     ServicesSection(DashboardScreen dashboard, NexusUi ui, SafeActionHistory history, ServiceControls controls, ResourcePanel resources) {
@@ -73,6 +74,11 @@ final class ServicesSection {
         resourceSlot.setOrientation(LinearLayout.VERTICAL);
         panel.addView(resourceSlot, new LinearLayout.LayoutParams(-1, -2));
         if (resources != null) resources.attach(resourceSlot);
+        // Spazio modelli: quanto pesa ogni modello e quali sono solo di prova (pulizia automatica con avviso).
+        LinearLayout modelsSlot = new LinearLayout(ui.context());
+        modelsSlot.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(modelsSlot, new LinearLayout.LayoutParams(-1, -2));
+        if (resources != null) resources.attachModels(modelsSlot);
 
         panel.addView(groupLabel("ARRESTO COMPLETO", null));
         panel.addView(serverActions(), ui.wrapBlock());
@@ -119,7 +125,7 @@ final class ServicesSection {
         aiStart.setContentDescription("Riaccendi il motore AI sul PC");
         aiStart.setOnClickListener(v -> {
             controls.startAi();
-            renderAiControls(AiPower.BUSY, 0);
+            renderAiControls(AiPower.BUSY, 0, false);
         });
         addAiButton(pair, aiStop, stacked, true);
         addAiButton(pair, aiRestart, stacked, false);
@@ -153,8 +159,14 @@ final class ServicesSection {
         card.addView(timed, new LinearLayout.LayoutParams(-1, -2));
         renderedState = null;
         renderedUntil = -1;
-        renderAiControls(AiPower.state(snapshot), pausedUntil(snapshot));
+        renderAiControls(AiPower.state(snapshot), pausedUntil(snapshot), quickStart(snapshot));
         return card;
+    }
+
+    /** Il server ha già verificato il runtime a motore spento: «Accendi» richiede pochi secondi. */
+    private static boolean quickStart(JSONObject snapshot) {
+        JSONObject service = snapshot == null ? null : snapshot.optJSONObject("nexusService");
+        return service != null && service.optBoolean("aiQuickStart");
     }
 
     private static long pausedUntil(JSONObject snapshot) {
@@ -179,16 +191,17 @@ final class ServicesSection {
         return group;
     }
 
-    private void renderAiControls(int state, long until) {
-        if (aiHint == null || (renderedState != null && renderedState == state && renderedUntil == until)) return;
+    private void renderAiControls(int state, long until, boolean quick) {
+        if (aiHint == null || (renderedState != null && renderedState == state && renderedUntil == until && renderedQuick == quick)) return;
         boolean animate = renderedState != null && ui.motion().enabled();
         renderedState = state;
         renderedUntil = until;
+        renderedQuick = quick;
         aiStart.setEnabled(AiPower.canStart(state));
         aiStop.setEnabled(AiPower.canStop(state));
         aiRestart.setEnabled(AiPower.canRestart(state));
         if (aiTimed != null) for (Button choice : aiTimed) choice.setEnabled(AiPower.canStop(state));
-        String text = AiPower.hint(state, until);
+        String text = AiPower.hint(state, until, quick);
         if (!animate) { aiHint.setText(text); return; }
         // Il cambio di stato si legge: la spiegazione sfuma e riemerge, i pulsanti si accendono o si spengono.
         aiHint.animate().cancel();
@@ -251,7 +264,7 @@ final class ServicesSection {
     void update(JSONObject snapshot) {
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
         dashboard.setTaggedText("value:AI pubblica", Formats.aiAvailability(nexusService));
-        renderAiControls(AiPower.state(snapshot), pausedUntil(snapshot));
+        renderAiControls(AiPower.state(snapshot), pausedUntil(snapshot), quickStart(snapshot));
         dashboard.setTaggedText("service:requests", String.valueOf(Formats.requestCount(nexusService == null ? null : nexusService.optJSONObject("requests"))));
         dashboard.setTaggedText("service:sessions", nexusService == null ? "0" : String.valueOf(nexusService.optInt("anonymousSessions")));
         dashboard.setTaggedText("service:streams", nexusService == null ? "0" : String.valueOf(nexusService.optInt("connectedStreams")));

@@ -48,12 +48,16 @@ const { NexusServiceProvider } = require('../ai/providers/nexus-service-provider
 const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, managedRuntimeSecurityUsage, selectManagedRuntimePort } = require('../ai/managed-ollama-runtime');
 const { detectHardware, runtimeTuning } = require('../ai/hardware-profile');
 const {
+  DEEP_MODEL,
   MODEL_PROFILES,
+  preferredVisionModel,
   profileModels,
   recommendedProfile
 } = require('../ai/model-manifest');
 const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-library');
 const { createModelStorageReporter } = require('../ai/model-storage');
+const { createModelHousekeeper, modelUsagePath } = require('../ai/model-housekeeping');
+const { listLibraryModels } = require('../ai/model-library');
 const { reviewedExceptionStatus } = require('../ai/ollama-runtime-security');
 const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch');
 const { startLoadWatch } = require('../remote/load-watch');
@@ -565,6 +569,8 @@ function bootstrapElectron({ env = process.env } = {}) {
       const profileId = recommendedProfile(hardwareProfile);
       const requiredModels = publicClientMode ? [] : profileModels(MODEL_PROFILES[profileId]);
       let modelStorageReport = null;
+      // Librerie dei modelli (attiva e portatile, anche coincidenti) per Spazio modelli e pulizia dei modelli di prova.
+      let modelLibraries = [];
       if (managedRuntimeEnabled) {
         const libraryOptions = { env, preferredDriveRoots: [path.resolve(appRoot, '..')] };
         const existingLibrary = resolveOllamaLibrary(requiredModels, libraryOptions);
@@ -572,6 +578,7 @@ function bootstrapElectron({ env = process.env } = {}) {
           managedRuntime.setModelsPath(loaderSafeOllamaLibrary(existingLibrary.path, { projectRoot: appRoot }));
           // La copia portatile è quella che si troverebbe senza l'override della copia veloce.
           const portableLibrary = resolveOllamaLibrary(requiredModels, { ...libraryOptions, env: { ...env, NEXUS_OLLAMA_MODELS: '' } });
+          modelLibraries = [existingLibrary.path, portableLibrary.existing ? portableLibrary.path : existingLibrary.path];
           modelStorageReport = createModelStorageReporter({
             activeLibrary: existingLibrary.path,
             portableLibrary: portableLibrary.existing ? portableLibrary.path : existingLibrary.path,
@@ -867,6 +874,32 @@ function bootstrapElectron({ env = process.env } = {}) {
           .catch((error) => logger.warn('Riaccensione a fine pausa non completata.', { error }));
         remoteGateway.aiPauseUntilProvider = () => managedRuntime.pausedUntil;
         remoteGateway.aiPauseReasonProvider = () => managedRuntime.pauseReason;
+        // Accensione rapida: Control aperto a motore spento → il runtime si verifica in anticipo.
+        remoteGateway.aiQuickStartProvider = () => managedRuntime.quickStartReady;
+        remoteGateway.aiPrepareHint = () => managedRuntime.prepareAdmission();
+        // Spazio modelli e pulizia dei modelli di prova: protetti i modelli in uso, del profilo, della visione e
+        // l'Approfondito. Finché i servizi non sono pronti l'elenco dei protetti è ignoto e non si cancella nulla.
+        if (modelLibraries.length) {
+          const modelHousekeeper = createModelHousekeeper({
+            libraries: modelLibraries,
+            ledgerPath: modelUsagePath(sharedDataRoot),
+            modelsInUse: () => {
+              if (typeof ipcServices?.modelsInUse !== 'function') return null;
+              const installed = listLibraryModels(modelLibraries[0]).map((model) => model.name);
+              return [...ipcServices.modelsInUse(), ...requiredModels, preferredVisionModel(installed), DEEP_MODEL];
+            },
+            notify: (kind, text) => {
+              logger.info(text);
+              remoteGateway.deviceNotifications.publish(kind, { reference: `${kind}-${Date.now()}` });
+            },
+            logger
+          });
+          remoteGateway.modelHousekeeper = modelHousekeeper;
+          aiRuntime.modelUseListener = (model) => modelHousekeeper.noteUse(model);
+          const stopHousekeeping = modelHousekeeper.start();
+          const stopBeforeHousekeeping = stopNotificationRelay;
+          stopNotificationRelay = () => { stopHousekeeping(); stopBeforeHousekeeping?.(); };
+        }
         // Scheda cablata per il Wake-on-LAN dal telefono: rilevata una volta, in background.
         let wakeTarget = null;
         void detectWakeTarget().then((target) => { wakeTarget = target; }).catch(() => null);

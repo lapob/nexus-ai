@@ -51,10 +51,19 @@ final class AiPower {
     static boolean canStop(int state) { return state == READY || state == STARTING || state == DOWN; }
     static boolean canRestart(int state) { return state == READY || state == DOWN; }
 
-    /** Come {@link #hint(int)}, con l'ora di riaccensione di una pausa a tempo. */
     /** Valore di `pausedUntil` per il motore spento all'accensione del PC (nessuna riaccensione a tempo). */
     static final long PAUSED_AT_BOOT = -1L;
 
+    /**
+     * Come {@link #hint(int, long)}; con `quickStart` il server ha già verificato il runtime mentre era spento
+     * (Control aperto): l'accensione richiede pochi secondi e lo si dice.
+     */
+    static String hint(int state, long pausedUntil, boolean quickStart) {
+        String text = hint(state, pausedUntil);
+        return state == PAUSED && quickStart ? text + " Accensione rapida pronta: pochi secondi." : text;
+    }
+
+    /** Come {@link #hint(int)}, con l'ora di riaccensione di una pausa a tempo. */
     static String hint(int state, long pausedUntil) {
         if (state == PAUSED && pausedUntil == PAUSED_AT_BOOT) {
             return "Spento all'accensione del PC, così RAM e GPU restano libere. Accendilo quando ti serve.";

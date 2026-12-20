@@ -101,13 +101,14 @@ const MAX_PRESENCE_TICKETS = 64;
 const DEVICE_IDENTITY_ALGORITHMS = Object.freeze(['ed25519', 'ecdsa-p256-sha256']);
 const SENSITIVE_DEVICE_PURPOSES = new Set([
   'action-plan', 'action-execute', 'power-plan', 'power-execute', 'presence-plan', 'presence-execute',
-  'service-plan', 'service-execute',
+  'service-plan', 'service-execute', 'model-plan', 'model-execute',
   'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe'
 ]);
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
   Object.freeze({ id: 'power', method: 'POST', pattern: /^\/api\/system\/power\/(?:plan|execute)$/, limit: 6 }),
   Object.freeze({ id: 'service', method: 'POST', pattern: /^\/api\/system\/service\/(?:plan|execute)$/, limit: 8 }),
+  Object.freeze({ id: 'models', method: 'POST', pattern: /^\/api\/system\/models\/(?:plan|execute|keep)$/, limit: 12 }),
   Object.freeze({ id: 'device-challenge', method: 'POST', pattern: /^\/api\/device\/challenge$/, limit: 30 }),
   Object.freeze({ id: 'action-plan', method: 'POST', pattern: /^\/api\/actions\/plan$/, limit: 12 }),
   Object.freeze({ id: 'action-execute', method: 'POST', pattern: /^\/api\/actions\/execute$/, limit: 24 }),
@@ -1572,6 +1573,12 @@ class RemoteSessionGateway {
     return this.readinessPhase === 'paused';
   }
 
+  /** Control è aperto e il motore è spento: il runtime si verifica in anticipo, così l'accensione è rapida. */
+  prepareQuickStart() {
+    if (typeof this.aiPrepareHint !== 'function') return;
+    try { void Promise.resolve(this.aiPrepareHint()).catch(() => null); } catch { /* facoltativo */ }
+  }
+
   notReadyMessage(fallback) {
     return this.aiPaused() ? 'L’AI è in pausa: il proprietario l’ha spenta per qualche momento. Riprova più tardi.' : fallback;
   }
@@ -1604,6 +1611,8 @@ class RemoteSessionGateway {
           aiPausedUntil: this.aiPaused() && typeof this.aiPauseUntilProvider === 'function' ? Number(this.aiPauseUntilProvider()) || 0 : 0,
           // 'boot': spento all'accensione del PC (risorse libere finché non lo accendi); 'owner': spento da Control.
           aiPauseReason: this.aiPaused() && typeof this.aiPauseReasonProvider === 'function' ? (this.aiPauseReasonProvider() === 'boot' ? 'boot' : 'owner') : '',
+          // Motore spento ma già verificato: «Accendi» richiede pochi secondi (vedi ManagedOllamaRuntime.prepareAdmission).
+          aiQuickStart: this.aiPaused() && typeof this.aiQuickStartProvider === 'function' ? this.aiQuickStartProvider() === true : false,
           uptimeSeconds: Math.round(process.uptime()),
           requests: this.guestCapacity(),
           anonymousSessions: this.guestSessions.size,
@@ -2906,6 +2915,7 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry/stream') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        this.prepareQuickStart();
         this.openTelemetryStream(request, response, device.id);
         return;
       }
@@ -2926,6 +2936,7 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        this.prepareQuickStart();
         return this.json(response, 200, await this.telemetrySnapshot());
       }
       // Canale privato di aggiornamento di Control: stesso ingresso autenticato (Tailscale o tunnel), solo scope console.
@@ -3064,6 +3075,70 @@ class RemoteSessionGateway {
         const result = await this.resourceMonitor.act(action);
         this.securityEvents.append('resources.action', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: `${action}:${result.status}` });
         return this.json(response, 200, result);
+      }
+      // Spazio modelli di Control: elenco con dimensioni e stato, «Tieni» ed eliminazione definitiva con conferma firmata.
+      if (request.method === 'GET' && url.pathname === '/api/system/models') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.modelHousekeeper) return this.json(response, 200, { available: false, models: [] });
+        return this.json(response, 200, { available: true, ...this.modelHousekeeper.inventory() });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/system/models/keep') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.modelHousekeeper) return this.json(response, 503, { error: 'Spazio modelli non disponibile.' });
+        const body = await this.body(request);
+        this.assertRequestAuthorized(request);
+        try {
+          const result = this.modelHousekeeper.setKeep(String(body.model || '').slice(0, 200), body.keep === true);
+          this.securityEvents.append('models.keep', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: `${result.model}:${result.status}` });
+          return this.json(response, 200, result);
+        } catch { return this.json(response, 404, { error: 'Modello non trovato.' }); }
+      }
+      if (request.method === 'POST' && url.pathname === '/api/system/models/plan') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.modelHousekeeper) return this.json(response, 503, { error: 'Spazio modelli non disponibile.' });
+        const body = await this.body(request);
+        const identity = await this.verifySensitiveDevice(device, 'model-plan', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        const binding = deviceActionBinding(device, identity);
+        const name = String(body.model || '').slice(0, 200);
+        const model = this.modelHousekeeper.inventory().models.find((item) => item.name === name);
+        if (!model) return this.json(response, 404, { error: 'Modello non trovato.' });
+        if (model.inUse) return this.json(response, 409, { error: 'Il modello è in uso da NexusNXS: non si può eliminare.', code: 'MODEL_IN_USE' });
+        for (const [id, candidate] of this.adminTickets) if (candidate.expiresAt < Date.now()) this.adminTickets.delete(id);
+        if (this.adminTickets.size >= MAX_ADMIN_TICKETS) return this.json(response, 429, { error: 'Troppe conferme amministrative in attesa.' });
+        const ticket = {
+          id: crypto.randomUUID(), kind: 'model', model: model.name, deviceId: device.id,
+          subjectId: binding.subjectId, keyFingerprint: binding.keyFingerprint, identityBound: binding.verified,
+          createdAt: Date.now(), expiresAt: Date.now() + ADMIN_TICKET_TTL_MS
+        };
+        this.adminTickets.set(ticket.id, ticket);
+        return this.json(response, 200, {
+          proposal: { id: ticket.id, model: model.name, freeableBytes: model.freeableBytes, copies: model.copies, risk: 'high', expiresAt: ticket.expiresAt }
+        });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/system/models/execute') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.modelHousekeeper) return this.json(response, 503, { error: 'Spazio modelli non disponibile.' });
+        const body = await this.body(request);
+        this.assertServing();
+        if (body.approved !== true) return this.json(response, 400, { error: 'Conferma esplicita richiesta.' });
+        const identity = await this.verifySensitiveDevice(device, 'model-execute', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        const binding = deviceActionBinding(device, identity);
+        const ticket = this.adminTickets.get(String(body.ticketId || ''));
+        this.adminTickets.delete(String(body.ticketId || ''));
+        if (!ticket || ticket.kind !== 'model' || ticket.deviceId !== device.id || ticket.subjectId !== binding.subjectId
+          || ticket.keyFingerprint !== binding.keyFingerprint || ticket.identityBound !== binding.verified || ticket.expiresAt < Date.now()) {
+          return this.json(response, 400, { error: 'Conferma scaduta o non valida.' });
+        }
+        let result;
+        try { result = this.modelHousekeeper.remove(ticket.model); }
+        catch (error) {
+          if (error?.code === 'MODELS_UNKNOWN') return this.json(response, 503, { error: 'Servizi ancora in avvio: riprova tra poco.' });
+          return this.json(response, error?.code === 'MODEL_IN_USE' ? 409 : 404, { error: error?.code === 'MODEL_IN_USE' ? 'Il modello è in uso da NexusNXS: non si può eliminare.' : 'Modello non trovato.' });
+        }
+        this.securityEvents.append('models.removed', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: ticket.model });
+        return this.json(response, 200, { ...result, message: `${ticket.model} eliminato: ${(result.freedBytes / 1e9).toLocaleString('it-IT', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} GB liberati.` });
       }
       if (request.method === 'POST' && url.pathname === '/api/console/ask') {
         // «Chiedi a NexusNXS» dalla notifica di Control: solo testo, risposta rapida, una conversazione

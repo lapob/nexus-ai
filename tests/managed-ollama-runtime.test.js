@@ -455,3 +455,32 @@ test('dopo l accensione del PC il motore resta spento una sola volta; i riavvii 
   assert.equal(optOut.paused, false);
   optOut.shutdown();
 });
+
+test('accensione rapida: la pre-verifica gira solo a motore spento, una alla volta, e riempie la memoria delle scansioni', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-quick-start-'));
+  const seen = [];
+  let release;
+  const runtime = new ManagedOllamaRuntime({
+    enabled: true, userDataPath: root, pauseStatePath: path.join(root, 'ai-paused.json'), logger: { info() {}, warn() {} },
+    executablePath: path.join(root, 'ollama.exe'),
+    runtimeSecurityCheck: (executable, options) => {
+      seen.push(options);
+      options.scanMemo.set('a'.repeat(64), []);
+      return new Promise((resolve) => { release = () => resolve({ version: '0.40.24' }); });
+    }
+  });
+  try {
+    assert.equal(runtime.prepareAdmission(), null, 'motore acceso: niente pre-verifica');
+    runtime.paused = true;
+    const first = runtime.prepareAdmission({ now: 1_000_000 });
+    assert.ok(first);
+    assert.equal(runtime.prepareAdmission({ now: 1_000_001 }), first, 'una sola pre-verifica alla volta');
+    await new Promise((resolve) => setImmediate(resolve));
+    release();
+    assert.equal(await first, true);
+    assert.equal(seen.length, 1);
+    assert.ok(seen[0].scanMemo, 'la memoria passa al gate');
+    assert.equal(runtime.quickStartReady, true);
+    assert.equal(runtime.prepareAdmission(), null, 'scansione fresca: niente da fare');
+  } finally { runtime.shutdown(); fs.rmSync(root, { recursive: true, force: true }); }
+});

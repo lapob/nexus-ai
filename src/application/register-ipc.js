@@ -2567,7 +2567,13 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     attachmentStore.set(id, { name: safeName, kind: 'image', fileCount: 1, size, content: `IMMAGINE ALLEGATA: ${safeName} (cattura dello schermo dell'utente, inclusa come immagine per il modello visivo)`, images: [encoded], senderId, expiresAt: Date.now() + 30 * 60_000 });
     return { id, name: safeName, mime, size };
   };
+  // Modelli che la configurazione usa davvero: la pulizia dei modelli di prova non li tocca mai.
+  const modelsInUse = () => {
+    const settings = getSettings();
+    return [settings.model, settings.chatModel, settings.fastModel, settings.embeddingModel].filter((name) => typeof name === 'string' && name.trim());
+  };
   return {
+    modelsInUse,
     registerImageAttachment,
     remoteChat,
     syncRemoteWake,

@@ -19,7 +19,10 @@ const NOTIFICATION_KINDS = Object.freeze({
   // GPU o RAM oltre il 90% da cinque minuti: nessun nome di processo, i dettagli restano in Sistema.
   'high-load': Object.freeze({ link: 'nexusnxs-control://open/load', ttlMs: 30 * 60 * 1000 }),
   // Nuova versione di Control archiviata sul server: nessun numero di versione, la scheda in Panoramica lo mostra.
-  'control-update': Object.freeze({ link: 'nexusnxs-control://open/update', ttlMs: 24 * 60 * 60 * 1000 })
+  'control-update': Object.freeze({ link: 'nexusnxs-control://open/update', ttlMs: 24 * 60 * 60 * 1000 }),
+  // Modelli di prova non usati da 7 giorni: avviso 24 ore prima della pulizia, poi esito. Nessun nome: i dettagli sono in Servizi.
+  'models-expiring': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
+  'models-removed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 })
 });
 const DEFAULT_LONG_GENERATION_MS = 20_000;
 const DEFAULT_CONSENT_GRACE_MS = 20_000;
