@@ -19,12 +19,14 @@ import java.util.Locale;
  * Spazio modelli in Servizi: quanto pesa ogni modello AI sul PC, quale usa NexusNXS e quali sono solo di prova.
  * «Tieni» esclude un modello dalla pulizia automatica (7 giorni senza uso → avviso → dopo 24 ore si elimina);
  * «Elimina» passa dalla conferma con l'emblema e dallo sblocco del telefono. I modelli in uso non si toccano.
- * Legge al massimo ogni minuto, solo con la sezione visibile: l'elenco cambia di rado.
+ * «Scarica» porta sul PC i modelli consigliati che mancano, su un motore dedicato che non rallenta la chat.
+ * Legge ogni minuto con la sezione visibile; durante un download ogni 2 secondi, per la barra di avanzamento.
  */
 final class ModelsPanel {
     interface Removal { void planModelRemoval(String model, long freeableBytes, int copies); }
 
     private static final long POLL_MS = 60_000L;
+    private static final long DOWNLOAD_POLL_MS = 2_000L;
     private static final double GB = 1e9;
 
     private final NexusUi ui;
@@ -43,7 +45,7 @@ final class ModelsPanel {
             main.removeCallbacks(this);
             if (slot == null || !foreground.active()) return;
             if (slot.isShown() || last == null) refresh();
-            main.postDelayed(this, POLL_MS);
+            main.postDelayed(this, downloading() ? DOWNLOAD_POLL_MS : POLL_MS);
         }
     };
 
@@ -85,9 +87,16 @@ final class ModelsPanel {
 
     // #region Disegno
 
+    private boolean downloading() {
+        JSONObject downloads = last == null ? null : last.optJSONObject("downloads");
+        JSONObject status = downloads == null ? null : downloads.optJSONObject("status");
+        return status != null && "running".equals(status.optString("state"));
+    }
+
     private void render() {
         if (slot == null) return;
-        String next = (last == null ? "" : last.optJSONArray("models") == null ? "" : last.optJSONArray("models").toString()) + "|" + busy;
+        String next = (last == null ? "" : last.optJSONArray("models") == null ? "" : last.optJSONArray("models").toString())
+            + "|" + (last == null || last.optJSONObject("downloads") == null ? "" : last.optJSONObject("downloads").toString()) + "|" + busy;
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
@@ -111,6 +120,7 @@ final class ModelsPanel {
             card.addView(ui.divider());
             card.addView(row(model));
         }
+        downloads(card, value.optJSONObject("downloads"));
         return card;
     }
 
@@ -168,6 +178,76 @@ final class ModelsPanel {
         actions.addView(remove, removeParams);
         row.addView(actions);
         return row;
+    }
+
+    /** Modelli consigliati da scaricare e download in corso, con avanzamento e annullamento. */
+    private void downloads(LinearLayout card, JSONObject downloads) {
+        if (downloads == null) return;
+        JSONObject status = downloads.optJSONObject("status");
+        String state = status == null ? "idle" : status.optString("state");
+        JSONArray offered = downloads.optJSONArray("offered");
+        boolean running = "running".equals(state);
+        if (!running && (offered == null || offered.length() == 0) && !"error".equals(state)) return;
+        card.addView(ui.divider());
+        TextView heading = ui.bold(ui.text("Scarica", 14, NexusUi.TEXT));
+        heading.setPadding(0, ui.dp(12), 0, ui.dp(2));
+        card.addView(heading);
+        if (running) {
+            int percent = Math.max(0, Math.min(100, status.optInt("percent")));
+            String done = status.optLong("totalBytes") > 0
+                ? gb(status.optDouble("completedBytes")) + " di " + gb(status.optDouble("totalBytes"))
+                : "Preparazione…";
+            card.addView(ui.infoRow(status.optString("name", status.optString("model")), done + " · " + percent + "%"));
+            card.addView(ui.progress(percent));
+            Button cancel = ui.button(busy.equals("download") ? "…" : "Annulla download", false, false);
+            cancel.setTag("model-download-cancel");
+            cancel.setEnabled(busy.isEmpty());
+            cancel.setOnClickListener(v -> post("/api/system/models/download/cancel", new JSONObject(), "download", "Download annullato."));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = ui.dp(8);
+            card.addView(cancel, params);
+            return;
+        }
+        String intro = "error".equals(state)
+            ? "Ultimo download non riuscito: " + status.optString("error", "riprova più tardi") + "."
+            : "Modelli adatti a questo PC non ancora scaricati. Il download non rallenta la chat.";
+        TextView note = ui.text(intro, 12, "error".equals(state) ? NexusUi.DANGER_TEXT : NexusUi.MUTED);
+        note.setPadding(0, 0, 0, ui.dp(4));
+        card.addView(note);
+        for (int index = 0; offered != null && index < offered.length(); index++) {
+            JSONObject entry = offered.optJSONObject(index);
+            if (entry == null) continue;
+            String id = entry.optString("id");
+            LinearLayout row = new LinearLayout(ui.context());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, ui.dp(8), 0, 0);
+            LinearLayout text = new LinearLayout(ui.context());
+            text.setOrientation(LinearLayout.VERTICAL);
+            text.addView(ui.bold(ui.text(entry.optString("name", id), 14, NexusUi.TEXT)));
+            double bytes = entry.optDouble("bytes");
+            text.addView(ui.text(id + (bytes > 0 ? " · " + gb(bytes) : "") + ("vision".equals(entry.optString("role")) ? " · legge le immagini" : ""), 12, NexusUi.MUTED));
+            row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+            Button download = ui.button(busy.equals("download:" + id) ? "…" : "Scarica", false, false);
+            download.setTag("model-download:" + id);
+            download.setContentDescription("Scarica " + entry.optString("name", id) + " sul PC");
+            download.setEnabled(busy.isEmpty());
+            download.setOnClickListener(v -> post("/api/system/models/download", ConsoleSession.json("model", id), "download:" + id, null));
+            row.addView(download, new LinearLayout.LayoutParams(-2, -2));
+            card.addView(row);
+        }
+    }
+
+    private void post(String path, JSONObject body, String marker, String done) {
+        busy = marker;
+        render();
+        session.request("POST", path, body, true, result -> {
+            busy = "";
+            String message = done != null ? done : result.optString("message");
+            if (foreground.active() && !message.isEmpty()) Toast.makeText(ui.context(), message, Toast.LENGTH_SHORT).show();
+            refreshNow();
+            resume();
+        }, false, () -> { busy = ""; signature = ""; render(); });
     }
 
     private void toggleKeep(String name, boolean keep) {

@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Spazio modelli in Servizi: quanto pesa ogni modello, Tieni ed Elimina con conferma.",
-        "Modelli di prova non usati da 7 giorni: avviso, poi si eliminano da soli.",
-        "Accendi l'AI in pochi secondi: il PC si verifica già mentre apri Control.",
+        "Scarica i modelli consigliati da Spazio modelli, con barra di avanzamento.",
+        "Accensioni dell'AI: quanto ci mette ogni volta, in un grafico.",
+        "Backup cifrato ogni settimana su un altro disco, con ripristino confermato.",
     };
 
     private WhatsNewCard() {}

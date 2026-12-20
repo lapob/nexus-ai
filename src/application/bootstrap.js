@@ -49,14 +49,22 @@ const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, manage
 const { detectHardware, runtimeTuning } = require('../ai/hardware-profile');
 const {
   DEEP_MODEL,
+  MODEL_CATALOG,
   MODEL_PROFILES,
+  modelSuitability,
   preferredVisionModel,
   profileModels,
-  recommendedProfile
+  publicModelName,
+  recommendedProfile,
+  VISION_MODELS
 } = require('../ai/model-manifest');
 const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-library');
 const { createModelStorageReporter } = require('../ai/model-storage');
-const { createModelHousekeeper, modelUsagePath } = require('../ai/model-housekeeping');
+const { createModelHousekeeper, modelUsagePath, recordModelUse } = require('../ai/model-housekeeping');
+const { createModelDownloader } = require('../ai/model-downloads');
+const { createStartHistory, startHistoryPath } = require('../ai/ai-start-history');
+const { createWeeklyBackup } = require('../infrastructure/storage/weekly-backup');
+const { launchManagedStart } = require('../remote/server-rescue-gateway');
 const { listLibraryModels } = require('../ai/model-library');
 const { reviewedExceptionStatus } = require('../ai/ollama-runtime-security');
 const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch');
@@ -635,6 +643,23 @@ function bootstrapElectron({ env = process.env } = {}) {
           }
         }
       }
+      // Backup settimanale cifrato su un disco diverso dai dati (quello dei modelli). Un ripristino scelto da Control si
+      // applica qui, prima che chat, memoria e progetti vengano aperti, dopo aver salvato lo stato attuale.
+      let weeklyBackup = null;
+      if (serverMode) {
+        const backupRoot = String(env.NEXUS_BACKUP_ROOT || '').trim()
+          || (modelLibraries[0] ? path.join(path.parse(modelLibraries[0]).root, 'NexusNXS', 'backups') : path.join(sharedDataRoot, 'backups', 'settimanali'));
+        weeklyBackup = createWeeklyBackup({
+          dataRoot: sharedDataRoot,
+          backupRoot,
+          secrets: bridgeSecretProtection,
+          logger,
+          notify: (kind) => remoteGatewayInstance?.deviceNotifications?.publish(kind, { reference: `${kind}-${Date.now()}` })
+        });
+        try { weeklyBackup.applyPendingRestore(); } catch (error) { logger.error('Controllo del ripristino non riuscito.', { error }); }
+      }
+      // Storico delle accensioni del motore AI: Control lo mostra come grafico.
+      const aiStartHistory = createStartHistory({ file: startHistoryPath(sharedDataRoot), logger });
       const localData = localDataLayout(sharedDataRoot);
       recordSmokeStage('storage-ready');
       index = new NexusIndex(vaultLocation.vaultPath, {
@@ -818,9 +843,13 @@ function bootstrapElectron({ env = process.env } = {}) {
             }
             if (action === 'ai-restart') managedRuntime.pause();
             // L'accensione (gate di sicurezza e caricamento del modello) prosegue in background: Control segue lo stato live.
-            void managedRuntime.resume()
-              .then((result) => (result?.available ? ipcServices?.warmupAI?.() : null))
-              .catch((error) => logger.warn('Riaccensione del motore AI non completata.', { error }));
+            // Lo storico misura ogni accensione: verifica e avvio del runtime, poi il modello in memoria video.
+            void aiStartHistory.measure({
+              source: 'control',
+              startRuntime: () => managedRuntime.resume(),
+              warmup: () => ipcServices?.warmupAI?.(),
+              quick: () => managedRuntime.lastScanReused
+            }).catch((error) => logger.warn('Riaccensione del motore AI non completata.', { error }));
             return action === 'ai-start'
               ? { status: 'ai-starting', message: 'Motore AI in accensione: pronto tra pochi secondi.' }
               : { status: 'ai-restarting', message: 'Motore AI in riavvio: pronto tra pochi secondi.' };
@@ -869,9 +898,31 @@ function bootstrapElectron({ env = process.env } = {}) {
         });
         remoteGateway.loadAlertProvider = loadWatch.current;
         // Pausa a tempo del motore AI: a scadenza si riaccende e si riscalda come dall'Accendi di Control.
-        managedRuntime.onPauseEnd = () => managedRuntime.resume()
-          .then((result) => (result?.available ? ipcServices?.warmupAI?.() : null))
-          .catch((error) => logger.warn('Riaccensione a fine pausa non completata.', { error }));
+        managedRuntime.onPauseEnd = () => aiStartHistory.measure({
+          source: 'timer',
+          startRuntime: () => managedRuntime.resume(),
+          warmup: () => ipcServices?.warmupAI?.(),
+          quick: () => managedRuntime.lastScanReused
+        }).catch((error) => logger.warn('Riaccensione a fine pausa non completata.', { error }));
+        remoteGateway.aiStartHistory = aiStartHistory;
+        remoteGateway.weeklyBackup = weeklyBackup;
+        if (weeklyBackup) {
+          const stopBackups = weeklyBackup.start();
+          const stopBeforeBackups = stopNotificationRelay;
+          stopNotificationRelay = () => { stopBackups(); stopBeforeBackups?.(); };
+          // Ripristino scelto da Control: preparato e verificato, poi il server si riavvia da solo e lo applica.
+          remoteGateway.backupRestoreExecutor = (id) => {
+            const staged = weeklyBackup.stageRestore(id);
+            const timer = setTimeout(() => {
+              logger.info('Riavvio del server per applicare il backup scelto da Control.');
+              // Riavvio coordinato dal gestore (lo stesso dei rilasci): arresta questo processo e riaccende l'attività.
+              try { launchManagedStart({ managerPath: path.join(appRoot, 'scripts', 'manage-headless-server-task.ps1'), logPath: path.join(sharedDataRoot, 'logs', 'restore-restart.log'), env, action: 'restart' }); }
+              catch (error) { logger.error('Riavvio per il ripristino non avviato: si applica alla prossima accensione.', { error }); }
+            }, 1_500);
+            timer.unref?.();
+            return staged;
+          };
+        }
         remoteGateway.aiPauseUntilProvider = () => managedRuntime.pausedUntil;
         remoteGateway.aiPauseReasonProvider = () => managedRuntime.pauseReason;
         // Accensione rapida: Control aperto a motore spento → il runtime si verifica in anticipo.
@@ -897,8 +948,28 @@ function bootstrapElectron({ env = process.env } = {}) {
           remoteGateway.modelHousekeeper = modelHousekeeper;
           aiRuntime.modelUseListener = (model) => modelHousekeeper.noteUse(model);
           const stopHousekeeping = modelHousekeeper.start();
+          // Download dei modelli consigliati da Control: catalogo NexusNXS adatto a questa GPU più i modelli visivi,
+          // su un motore dedicato che si spegne a fine download. Il modello appena scaricato conta come usato.
+          const modelDownloader = createModelDownloader({
+            library: modelLibraries[0],
+            executable: managedRuntime.securityExecutablePath,
+            securityCheck: (executable, options) => managedRuntime.runtimeSecurityCheck(executable, { ...options, scanMemo: managedRuntime.scanMemo }),
+            catalog: () => [
+              ...Object.values(MODEL_CATALOG)
+                .filter((entry) => modelSuitability(entry.id, hardwareProfile).compatible)
+                .map((entry) => ({ id: entry.id, name: entry.productName, bytes: entry.downloadBytes, role: entry.role })),
+              ...VISION_MODELS.map((id) => ({ id, name: publicModelName(id), bytes: 0, role: 'vision' }))
+            ],
+            onDownloaded: (model) => recordModelUse(modelUsagePath(sharedDataRoot), model),
+            notify: (kind, text) => {
+              logger.info(text);
+              remoteGateway.deviceNotifications.publish(kind, { reference: `${kind}-${Date.now()}` });
+            },
+            logger
+          });
+          remoteGateway.modelDownloader = modelDownloader;
           const stopBeforeHousekeeping = stopNotificationRelay;
-          stopNotificationRelay = () => { stopHousekeeping(); stopBeforeHousekeeping?.(); };
+          stopNotificationRelay = () => { stopHousekeeping(); modelDownloader.stop(); stopBeforeHousekeeping?.(); };
         }
         // Scheda cablata per il Wake-on-LAN dal telefono: rilevata una volta, in background.
         let wakeTarget = null;

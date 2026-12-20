@@ -101,14 +101,15 @@ const MAX_PRESENCE_TICKETS = 64;
 const DEVICE_IDENTITY_ALGORITHMS = Object.freeze(['ed25519', 'ecdsa-p256-sha256']);
 const SENSITIVE_DEVICE_PURPOSES = new Set([
   'action-plan', 'action-execute', 'power-plan', 'power-execute', 'presence-plan', 'presence-execute',
-  'service-plan', 'service-execute', 'model-plan', 'model-execute',
+  'service-plan', 'service-execute', 'model-plan', 'model-execute', 'backup-plan', 'backup-execute',
   'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe'
 ]);
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
   Object.freeze({ id: 'power', method: 'POST', pattern: /^\/api\/system\/power\/(?:plan|execute)$/, limit: 6 }),
   Object.freeze({ id: 'service', method: 'POST', pattern: /^\/api\/system\/service\/(?:plan|execute)$/, limit: 8 }),
-  Object.freeze({ id: 'models', method: 'POST', pattern: /^\/api\/system\/models\/(?:plan|execute|keep)$/, limit: 12 }),
+  Object.freeze({ id: 'models', method: 'POST', pattern: /^\/api\/system\/models\/(?:plan|execute|keep|download|download\/cancel)$/, limit: 12 }),
+  Object.freeze({ id: 'backups', method: 'POST', pattern: /^\/api\/system\/backups\/(?:run|plan|execute)$/, limit: 6 }),
   Object.freeze({ id: 'device-challenge', method: 'POST', pattern: /^\/api\/device\/challenge$/, limit: 30 }),
   Object.freeze({ id: 'action-plan', method: 'POST', pattern: /^\/api\/actions\/plan$/, limit: 12 }),
   Object.freeze({ id: 'action-execute', method: 'POST', pattern: /^\/api\/actions\/execute$/, limit: 24 }),
@@ -3080,7 +3081,96 @@ class RemoteSessionGateway {
       if (request.method === 'GET' && url.pathname === '/api/system/models') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         if (!this.modelHousekeeper) return this.json(response, 200, { available: false, models: [] });
-        return this.json(response, 200, { available: true, ...this.modelHousekeeper.inventory() });
+        const downloads = this.modelDownloader
+          ? { offered: this.modelDownloader.available(), status: this.modelDownloader.status() }
+          : null;
+        return this.json(response, 200, { available: true, ...this.modelHousekeeper.inventory(), downloads });
+      }
+      // Download dei modelli consigliati: solo nomi del catalogo, motore dedicato, avanzamento letto da GET models.
+      if (request.method === 'POST' && url.pathname === '/api/system/models/download') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.modelDownloader) return this.json(response, 503, { error: 'Download dei modelli non disponibile.' });
+        const body = await this.body(request);
+        this.assertRequestAuthorized(request);
+        try {
+          const status = this.modelDownloader.start(String(body.model || '').slice(0, 200));
+          this.securityEvents.append('models.download', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: status.model });
+          return this.json(response, 202, { status, message: `Download di ${status.name} avviato.` });
+        } catch (error) {
+          const statusCode = { MODEL_NOT_OFFERED: 404, DOWNLOAD_IN_PROGRESS: 409, DISK_LOW: 507 }[error?.code] || 400;
+          return this.json(response, statusCode, { error: error?.message || 'Download non avviato.', code: error?.code });
+        }
+      }
+      if (request.method === 'POST' && url.pathname === '/api/system/models/download/cancel') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.modelDownloader) return this.json(response, 503, { error: 'Download dei modelli non disponibile.' });
+        await this.body(request);
+        this.assertRequestAuthorized(request);
+        return this.json(response, 200, { cancelled: this.modelDownloader.cancel() });
+      }
+      // Storico delle accensioni del motore AI: tempi di verifica, avvio e caricamento del modello.
+      if (request.method === 'GET' && url.pathname === '/api/system/ai-starts') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.aiStartHistory) return this.json(response, 200, { available: false, starts: [] });
+        return this.json(response, 200, { available: true, ...this.aiStartHistory.list() });
+      }
+      // Backup settimanale cifrato: elenco, backup subito e ripristino con conferma firmata (si applica al riavvio).
+      if (request.method === 'GET' && url.pathname === '/api/system/backups') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.weeklyBackup) return this.json(response, 200, { available: false, backups: [] });
+        return this.json(response, 200, this.weeklyBackup.summary());
+      }
+      if (request.method === 'POST' && url.pathname === '/api/system/backups/run') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.weeklyBackup) return this.json(response, 503, { error: 'Backup non disponibile.' });
+        await this.body(request);
+        this.assertRequestAuthorized(request);
+        try {
+          const entry = this.weeklyBackup.run();
+          this.securityEvents.append('backups.run', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: entry?.id || '' });
+          return this.json(response, 200, { backup: entry, message: 'Backup cifrato completato.' });
+        } catch (error) {
+          return this.json(response, error?.code === 'BACKUP_IN_PROGRESS' ? 409 : 500, { error: error?.code === 'BACKUP_IN_PROGRESS' ? 'Backup già in corso.' : 'Backup non riuscito.', code: error?.code });
+        }
+      }
+      if (request.method === 'POST' && url.pathname === '/api/system/backups/plan') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.weeklyBackup || !this.backupRestoreExecutor) return this.json(response, 503, { error: 'Ripristino non disponibile.' });
+        const body = await this.body(request);
+        const identity = await this.verifySensitiveDevice(device, 'backup-plan', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        const binding = deviceActionBinding(device, identity);
+        const backup = this.weeklyBackup.list().find((item) => item.id === String(body.id || '').slice(0, 64) && item.ok);
+        if (!backup) return this.json(response, 404, { error: 'Backup non trovato o non integro.' });
+        for (const [id, candidate] of this.adminTickets) if (candidate.expiresAt < Date.now()) this.adminTickets.delete(id);
+        if (this.adminTickets.size >= MAX_ADMIN_TICKETS) return this.json(response, 429, { error: 'Troppe conferme amministrative in attesa.' });
+        const ticket = {
+          id: crypto.randomUUID(), kind: 'backup', backup: backup.id, deviceId: device.id,
+          subjectId: binding.subjectId, keyFingerprint: binding.keyFingerprint, identityBound: binding.verified,
+          createdAt: Date.now(), expiresAt: Date.now() + ADMIN_TICKET_TTL_MS
+        };
+        this.adminTickets.set(ticket.id, ticket);
+        return this.json(response, 200, { proposal: { id: ticket.id, backup: backup.id, createdAt: backup.createdAt, files: backup.files, risk: 'high', expiresAt: ticket.expiresAt } });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/system/backups/execute') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.weeklyBackup || !this.backupRestoreExecutor) return this.json(response, 503, { error: 'Ripristino non disponibile.' });
+        const body = await this.body(request);
+        this.assertServing();
+        if (body.approved !== true) return this.json(response, 400, { error: 'Conferma esplicita richiesta.' });
+        const identity = await this.verifySensitiveDevice(device, 'backup-execute', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        const binding = deviceActionBinding(device, identity);
+        const ticket = this.adminTickets.get(String(body.ticketId || ''));
+        this.adminTickets.delete(String(body.ticketId || ''));
+        if (!ticket || ticket.kind !== 'backup' || ticket.deviceId !== device.id || ticket.subjectId !== binding.subjectId
+          || ticket.keyFingerprint !== binding.keyFingerprint || ticket.identityBound !== binding.verified || ticket.expiresAt < Date.now()) {
+          return this.json(response, 400, { error: 'Conferma scaduta o non valida.' });
+        }
+        try { this.backupRestoreExecutor(ticket.backup); }
+        catch (error) { return this.json(response, 422, { error: error?.message || 'Il backup non si può ripristinare.', code: error?.code }); }
+        this.securityEvents.append('backups.restore', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: ticket.backup });
+        return this.json(response, 202, { status: 'restarting', message: 'Ripristino pronto: il server si riavvia e lo applica. Control si ricollega da solo.' });
       }
       if (request.method === 'POST' && url.pathname === '/api/system/models/keep') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

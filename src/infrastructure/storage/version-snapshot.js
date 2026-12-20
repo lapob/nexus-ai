@@ -12,7 +12,10 @@ const SNAPSHOT_SOURCES = [
   ['settings.json', 'settings.json', false],
   [path.join('data', 'database', 'conversations.sqlite3'), 'conversations.sqlite3', true],
   [path.join('data', 'database', 'personal-memory.sqlite3'), 'personal-memory.sqlite3', true],
-  [path.join('data', 'database', 'training-examples.jsonl'), 'training-examples.jsonl', false]
+  [path.join('data', 'database', 'training-examples.jsonl'), 'training-examples.jsonl', false],
+  // Progetti e impostazioni del server (il Core headless legge il profilo `core`, non il settings.json radice).
+  [path.join('data', 'database', 'projects.sqlite3'), 'projects.sqlite3', true],
+  [path.join('runtime-profiles', 'core', 'settings.json'), 'core-settings.json', false]
 ];
 
 // #region Integrità e manifest
@@ -134,10 +137,9 @@ function quarantineInvalidSnapshot(target, backupsRoot, safeVersion) {
 
 // #region Creazione e ripristino atomico
 
-function snapshotUserData(userDataPath, version, { protect = null } = {}) {
+function snapshotUserData(userDataPath, version, { protect = null, backupsRoot = path.join(userDataPath, 'backups'), keep = 3 } = {}) {
   const safeVersion = String(version || '').replace(/[^0-9A-Za-z._-]/g, '').slice(0, 40);
   if (!safeVersion) return null;
-  const backupsRoot = path.join(userDataPath, 'backups');
   const target = path.join(backupsRoot, safeVersion);
   fs.mkdirSync(backupsRoot, { recursive: true });
   if (fs.existsSync(target)) {
@@ -166,7 +168,7 @@ function snapshotUserData(userDataPath, version, { protect = null } = {}) {
     fs.rmSync(staging, { recursive: true, force: true });
   }
   if (!verifySnapshot(target).ok) throw new Error('Verifica dello snapshot NexusNXS pubblicato non riuscita.');
-  pruneSnapshots(backupsRoot);
+  pruneSnapshots(backupsRoot, keep);
   return target;
 }
 
@@ -177,7 +179,9 @@ function restoreSnapshot(snapshotPath, userDataPath, { unprotect = null } = {}) 
     ['settings.json', 'settings.json'],
     ['conversations.sqlite3', path.join('data', 'database', 'conversations.sqlite3')],
     ['personal-memory.sqlite3', path.join('data', 'database', 'personal-memory.sqlite3')],
-    ['training-examples.jsonl', path.join('data', 'database', 'training-examples.jsonl')]
+    ['training-examples.jsonl', path.join('data', 'database', 'training-examples.jsonl')],
+    ['projects.sqlite3', path.join('data', 'database', 'projects.sqlite3')],
+    ['core-settings.json', path.join('runtime-profiles', 'core', 'settings.json')]
   ]);
   const staged = [], destinationsSeen = new Set(), transaction = crypto.randomUUID();
   let committed = false;

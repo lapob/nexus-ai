@@ -263,6 +263,7 @@ module.exports = {
   adaptiveModelSelection,
   automaticChatCandidates,
   MODEL_CATALOG,
+  VISION_MODELS,
   MODEL_PROFILES,
   canonicalModelId,
   DEEP_MODEL,

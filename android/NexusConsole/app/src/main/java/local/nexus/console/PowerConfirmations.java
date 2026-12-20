@@ -23,7 +23,7 @@ import org.json.JSONObject;
  * di conferma con l'emblema rosso → biometria → esecuzione firmata del ticket.
  * Una risposta tardiva non riapre mai la conferma dopo Indietro o in background.
  */
-final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal {
+final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, CarePanel.Restore {
     private final NativeMainActivity host;
     private final NexusUi ui;
     private final ConsoleSession session;
@@ -175,6 +175,39 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal {
             if (modelsChanged != null) modelsChanged.run();
             if (!host.isForegroundActive()) return;
             Toast.makeText(ui.context(), result.optString("message", model + " eliminato."), Toast.LENGTH_LONG).show();
+            if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
+        });
+    }
+
+    /** Ripristina un backup cifrato: stessa conferma con l'emblema rosso e sblocco del telefono di Spegni. */
+    @Override public void planBackupRestore(String id, long createdAt) {
+        host.enterCommandScreen();
+        session.requestWithProof("backup-plan", "/api/system/backups/plan", json("id", id), result -> {
+            if (host.screen() != SCREEN_POWER) return;
+            JSONObject proposal = result.optJSONObject("proposal");
+            if (proposal == null) return;
+            shell.materializeNext();
+            shell.swapContent(() -> renderBackupConfirmation(proposal));
+            host.setState("Da confermare", false);
+        });
+    }
+
+    private void renderBackupConfirmation(JSONObject proposal) {
+        String when = CarePanel.date(proposal.optLong("createdAt"));
+        Button confirm = ui.action("Ripristina il backup", "restart", NexusUi.DANGER_TEXT, true, true);
+        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeBackupRestore(proposal.optString("id"), when)));
+        renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Tornare al " + when + "?",
+            "Chat, memoria, progetti e impostazioni tornano a quel giorno: quello fatto dopo si perde. Lo stato attuale "
+                + "viene salvato prima, per sicurezza. Il server si riavvia e Control si ricollega da solo.",
+            confirm, cancelButton());
+    }
+
+    private void executeBackupRestore(String ticket, String when) {
+        host.setState("Ripristino…", false);
+        session.requestWithProof("backup-execute", "/api/system/backups/execute", json("ticketId", ticket, "approved", true), result -> {
+            history.record("Backup ripristinato: " + when);
+            if (!host.isForegroundActive()) return;
+            Toast.makeText(ui.context(), result.optString("message", "Ripristino in corso: il server si riavvia."), Toast.LENGTH_LONG).show();
             if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
         });
     }

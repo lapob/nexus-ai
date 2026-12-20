@@ -79,6 +79,11 @@ final class ServicesSection {
         modelsSlot.setOrientation(LinearLayout.VERTICAL);
         panel.addView(modelsSlot, new LinearLayout.LayoutParams(-1, -2));
         if (resources != null) resources.attachModels(modelsSlot);
+        // Accensioni dell'AI (tempi) e backup cifrato settimanale con ripristino confermato.
+        LinearLayout careSlot = new LinearLayout(ui.context());
+        careSlot.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(careSlot, new LinearLayout.LayoutParams(-1, -2));
+        if (resources != null) resources.attachCare(careSlot);
 
         panel.addView(groupLabel("ARRESTO COMPLETO", null));
         panel.addView(serverActions(), ui.wrapBlock());

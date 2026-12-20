@@ -165,6 +165,7 @@ class ManagedOllamaRuntime {
     this.preparing = null;
     this.prepareController = null;
     this.lastPrepareAt = 0;
+    this.lastScanReused = false;
     const securityUsage = options.securityUsage ?? 'distribution';
     if (!['development', 'distribution'].includes(securityUsage)) throw new TypeError('Profilo sicurezza runtime non valido.');
     Object.defineProperty(this, 'securityUsage', { value: securityUsage, enumerable: true });
@@ -299,6 +300,7 @@ class ManagedOllamaRuntime {
         usage: this.securityUsage, host: this.host, signal: admission.signal, scanMemo: this.scanMemo,
         onStage: ({ stage, durationMs }) => this.logger?.info('Verifica runtime completata.', { stage, durationMs })
       });
+      this.lastScanReused = Boolean(audit?.scanReused);
       if (audit?.scanReused) this.logger?.info('Accensione rapida: riusata la scansione recente dello stesso runtime.');
       // Esito per la scheda sicurezza di Control: versione e conteggi, mai advisory, hash o percorsi.
       this.securityAdmission = Object.freeze({

@@ -117,6 +117,9 @@ final class ServerDay {
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return "Aggiornamento di Control pronto";
             case ConsoleNotifications.KIND_MODELS_EXPIRING: return "Modelli di prova in scadenza";
             case ConsoleNotifications.KIND_MODELS_REMOVED: return "Modelli di prova eliminati";
+            case ConsoleNotifications.KIND_MODEL_DOWNLOADED: return "Modello scaricato";
+            case ConsoleNotifications.KIND_BACKUP_FAILED: return "Backup non riuscito";
+            case ConsoleNotifications.KIND_BACKUP_RESTORED: return "Backup ripristinato";
             case KIND_OFFLINE: return "Server non raggiungibile";
             case KIND_ONLINE: return "Server di nuovo online";
             default: return "";
@@ -129,7 +132,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RUNTIME_SECURITY:
             case ConsoleNotifications.KIND_CONSENT:
             case ConsoleNotifications.KIND_HIGH_LOAD: return Color.rgb(246, 205, 160);
-            case KIND_OFFLINE: return NexusUi.DANGER_TEXT;
+            case KIND_OFFLINE:
+            case ConsoleNotifications.KIND_BACKUP_FAILED: return NexusUi.DANGER_TEXT;
             default: return NexusUi.ACCENT;
         }
     }
@@ -143,7 +147,10 @@ final class ServerDay {
             case ConsoleNotifications.KIND_HIGH_LOAD: return ConsoleNotifications.LINK_LOAD;
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return ConsoleNotifications.LINK_UPDATE;
             case ConsoleNotifications.KIND_MODELS_EXPIRING:
-            case ConsoleNotifications.KIND_MODELS_REMOVED: return ConsoleNotifications.LINK_SECTION_PREFIX + "services";
+            case ConsoleNotifications.KIND_MODELS_REMOVED:
+            case ConsoleNotifications.KIND_MODEL_DOWNLOADED:
+            case ConsoleNotifications.KIND_BACKUP_FAILED:
+            case ConsoleNotifications.KIND_BACKUP_RESTORED: return ConsoleNotifications.LINK_SECTION_PREFIX + "services";
             default: return "";
         }
     }
@@ -174,6 +181,9 @@ final class ServerDay {
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return plural ? "aggiornamenti di Control" : "aggiornamento di Control";
             case ConsoleNotifications.KIND_MODELS_EXPIRING: return plural ? "avvisi sui modelli di prova" : "avviso sui modelli di prova";
             case ConsoleNotifications.KIND_MODELS_REMOVED: return plural ? "pulizie dei modelli" : "pulizia dei modelli";
+            case ConsoleNotifications.KIND_MODEL_DOWNLOADED: return plural ? "modelli scaricati" : "modello scaricato";
+            case ConsoleNotifications.KIND_BACKUP_FAILED: return plural ? "backup non riusciti" : "backup non riuscito";
+            case ConsoleNotifications.KIND_BACKUP_RESTORED: return plural ? "ripristini" : "ripristino";
             default: return plural ? "interruzioni" : "interruzione";
         }
     }

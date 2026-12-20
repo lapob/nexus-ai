@@ -297,12 +297,13 @@ function launchServerTask({ stopFlagPath, managerPath, logPath, logger = console
  * Riserva: il gestore coordinato in una console senza finestra (come i task del
  * server): `start` rimuove anche il flag di arresto voluto dal proprietario.
  */
-function launchManagedStart({ managerPath, logPath, spawnImpl = spawn, env = process.env }) {
+function launchManagedStart({ managerPath, logPath, spawnImpl = spawn, env = process.env, action = 'start' }) {
+  if (!['start', 'restart'].includes(action)) throw new TypeError('Azione del gestore non valida.');
   fs.mkdirSync(path.dirname(logPath), { recursive: true });
   const log = fs.openSync(logPath, 'a');
   const systemRoot = env.SystemRoot || 'C:\\Windows';
   const pwsh = env.NEXUS_PWSH_EXECUTABLE || 'pwsh.exe';
-  const args = ['--headless', pwsh, '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', managerPath, '-Action', 'start'];
+  const args = ['--headless', pwsh, '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', managerPath, '-Action', action];
   try {
     const child = spawnImpl(path.join(systemRoot, 'System32', 'conhost.exe'), args, {
       cwd: path.dirname(managerPath), detached: true, windowsHide: true, stdio: ['ignore', log, log], env

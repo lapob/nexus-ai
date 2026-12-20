@@ -72,6 +72,9 @@ final class ConsoleNotifications {
     static final String CHANNEL_MODELS = "nexus_models";
     static final String KIND_MODELS_EXPIRING = "models-expiring";
     static final String KIND_MODELS_REMOVED = "models-removed";
+    static final String KIND_MODEL_DOWNLOADED = "model-downloaded";
+    static final String KIND_BACKUP_FAILED = "backup-failed";
+    static final String KIND_BACKUP_RESTORED = "backup-restored";
     private static final int NOTIFICATION_MODELS = 3112;
     private static final String PREFS = "nexus_notification_watch";
 
@@ -182,6 +185,12 @@ final class ConsoleNotifications {
 
     /** Pulizia dei modelli di prova: testo generico; nomi, dimensioni e «Tieni» sono in Servizi › Spazio modelli. */
     static boolean showModels(Context context, boolean removed) {
+        return showModels(context, removed ? "Spazio liberato sul PC" : "Modelli di prova in scadenza",
+            removed ? "Eliminati i modelli di prova non usati da 8 giorni." : "Tra 24 ore si eliminano i modelli non usati da 7 giorni. Tocca per tenerli.");
+    }
+
+    /** Avvisi di Servizi (modelli e backup): titolo e testo generici, i dettagli si vedono aprendo la sezione. */
+    static boolean showModels(Context context, String title, String text) {
         if (!canPost(context)) return false;
         ensureChannels(context);
         Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SECTION_PREFIX + "services"))
@@ -194,8 +203,8 @@ final class ConsoleNotifications {
             .build();
         Notification value = new Notification.Builder(context, CHANNEL_MODELS)
             .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle(removed ? "Spazio liberato sul PC" : "Modelli di prova in scadenza")
-            .setContentText(removed ? "Eliminati i modelli di prova non usati da 8 giorni." : "Tra 24 ore si eliminano i modelli non usati da 7 giorni. Tocca per tenerli.")
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_MODELS, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
             .setCategory(Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -432,6 +441,13 @@ final class ConsoleNotifications {
                 } else if ((KIND_MODELS_EXPIRING.equals(kind) || KIND_MODELS_REMOVED.equals(kind)) && !modelsShown) {
                     // Anche in primo piano: la scheda è in Servizi, l'utente può essere altrove.
                     modelsShown = showModels(context, KIND_MODELS_REMOVED.equals(kind));
+                    if (modelsShown) shown++;
+                } else if ((KIND_MODEL_DOWNLOADED.equals(kind) || KIND_BACKUP_FAILED.equals(kind) || KIND_BACKUP_RESTORED.equals(kind)) && !modelsShown) {
+                    modelsShown = KIND_MODEL_DOWNLOADED.equals(kind)
+                        ? showModels(context, "Modello scaricato", "Il nuovo modello è sul PC e pronto da usare.")
+                        : KIND_BACKUP_RESTORED.equals(kind)
+                            ? showModels(context, "Backup ripristinato", "Chat, memoria e impostazioni sono tornate al backup scelto.")
+                            : showModels(context, "Backup non riuscito", "Il backup cifrato non è stato completato. Tocca per riprovare.");
                     if (modelsShown) shown++;
                 } else if (KIND_CONSENT.equals(kind) && !consentShown) {
                     consentShown = show(context, KIND_CONSENT);

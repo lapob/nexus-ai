@@ -56,9 +56,16 @@ final class ResourcePanel {
         this.main = main;
         this.foreground = foreground;
         this.models = new ModelsPanel(ui, session, main, foreground);
+        this.care = new CarePanel(ui, session, main, foreground);
     }
 
     private final ModelsPanel models;
+    private final CarePanel care;
+
+    /** Accensioni dell'AI e backup cifrato: schede sorelle in Servizi, lette di rado. */
+    CarePanel care() { return care; }
+
+    void attachCare(LinearLayout target) { care.attach(target); }
 
     /** Spazio modelli: scheda sorella in Servizi, stesso ritmo di lettura legato alla sezione visibile. */
     ModelsPanel models() { return models; }
@@ -72,9 +79,9 @@ final class ResourcePanel {
         resume();
     }
 
-    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); }
+    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); }
 
-    void pause() { main.removeCallbacks(poll); models.pause(); }
+    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); }
 
     private void refresh() {
         if (inFlight || !session.signedIn()) return;
