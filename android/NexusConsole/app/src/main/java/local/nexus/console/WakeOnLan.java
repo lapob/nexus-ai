@@ -48,35 +48,53 @@ final class WakeOnLan {
 
     /** Il telefono è su una rete Wi-Fi (o Ethernet): l'unico caso in cui il broadcast può raggiungere il PC. */
     static boolean onLocalNetwork(Context context) {
-        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
-        if (manager == null) return false;
-        for (Network network : manager.getAllNetworks()) {
-            NetworkCapabilities caps = manager.getNetworkCapabilities(network);
-            if (caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) return true;
-        }
-        return false;
+        return localNetwork(context) != null;
     }
 
-    /** Tre pacchetti magici sulla porta 9, in background; la risposta arriva sul thread principale. */
+    /** La rete Wi-Fi/Ethernet attiva: il socket la usa anche quando Android preferisce i dati mobili. */
+    private static Network localNetwork(Context context) {
+        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+        if (manager == null) return null;
+        for (Network network : manager.getAllNetworks()) {
+            NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+            if (caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) return network;
+        }
+        return null;
+    }
+
+    /**
+     * Tre giri di pacchetti magici, in background: broadcast della rete di casa e broadcast locale, porte 9 e 7
+     * (le schede di rete ascoltano l'una o l'altra). Il socket è legato al Wi-Fi, così un Wi-Fi senza internet
+     * non devia il segnale sui dati mobili. La risposta arriva sul thread principale.
+     */
     static void send(Context context, Done done) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String mac = prefs.getString("mac", "");
         String broadcast = prefs.getString("broadcast", "");
         Handler main = new Handler(Looper.getMainLooper());
         if (!MAC.matcher(mac).matches() || !PRIVATE_BROADCAST.matcher(broadcast).matches()) { main.post(() -> done.sent(false)); return; }
+        Network network = localNetwork(context);
         new Thread(() -> {
-            boolean ok = false;
+            int delivered = 0;
             try (DatagramSocket socket = new DatagramSocket()) {
+                if (network != null) {
+                    try { network.bindSocket(socket); } catch (Exception ignored) { /* resta il routing predefinito */ }
+                }
                 socket.setBroadcast(true);
                 byte[] packet = magicPacket(mac);
-                InetAddress target = InetAddress.getByName(broadcast);
-                for (int attempt = 0; attempt < 3; attempt++) {
-                    socket.send(new DatagramPacket(packet, packet.length, target, 9));
-                    Thread.sleep(120);
+                InetAddress[] targets = { InetAddress.getByName(broadcast), InetAddress.getByName("255.255.255.255") };
+                int[] ports = { 9, 7 };
+                for (int round = 0; round < 3; round++) {
+                    for (InetAddress target : targets) {
+                        for (int port : ports) {
+                            try { socket.send(new DatagramPacket(packet, packet.length, target, port)); delivered++; }
+                            catch (Exception ignored) { /* un bersaglio può essere rifiutato: gli altri bastano */ }
+                        }
+                    }
+                    Thread.sleep(150);
                 }
-                ok = true;
-            } catch (Exception ignored) { ok = false; }
-            boolean result = ok;
+            } catch (Exception ignored) { /* socket non disponibile */ }
+            boolean result = delivered > 0;
             main.post(() -> done.sent(result));
         }, "nexus-wake").start();
     }

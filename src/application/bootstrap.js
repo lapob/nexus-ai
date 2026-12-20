@@ -184,6 +184,8 @@ function bootstrapElectron({ env = process.env } = {}) {
     executablePath: String(env.NEXUS_OLLAMA_EXECUTABLE_PATH || '').trim() || null,
     userDataPath: sharedDataRoot,
     logger,
+    // Server: dopo l'accensione del PC il motore AI resta spento finché non lo accendi da Control.
+    pauseAfterBoot: serverMode && env.NEXUS_AI_AT_BOOT !== 'on',
     port: managedRuntimeEnabled ? managedPort : 11434
   });
   const smokeTest = env.NEXUS_SMOKE_TEST === '1';
@@ -720,6 +722,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         // Motore AI spento dal proprietario: la GPU è già libera, la modalità gioco riesce subito (non «occupato»).
         releaseChat: () => (managedRuntime.paused ? Promise.resolve(true) : aiRuntime.releaseMemory().then((result) => Array.isArray(result?.released))),
         warmChat: () => ipcServices?.warmupAI?.({ preserveLoadedModel: true }),
+        aiOff: () => managedRuntime.paused === true,
         // Soglia del risparmio automatico di VRAM scelta in Control (sopravvive ai riavvii).
         settingsPath: path.join(localData.root, 'resource-settings.json'),
         // Temperature CPU/GPU nello storico delle 24 ore: stesso campionatore della telemetria live.
@@ -863,6 +866,7 @@ function bootstrapElectron({ env = process.env } = {}) {
           .then((result) => (result?.available ? ipcServices?.warmupAI?.() : null))
           .catch((error) => logger.warn('Riaccensione a fine pausa non completata.', { error }));
         remoteGateway.aiPauseUntilProvider = () => managedRuntime.pausedUntil;
+        remoteGateway.aiPauseReasonProvider = () => managedRuntime.pauseReason;
         // Scheda cablata per il Wake-on-LAN dal telefono: rilevata una volta, in background.
         let wakeTarget = null;
         void detectWakeTarget().then((target) => { wakeTarget = target; }).catch(() => null);

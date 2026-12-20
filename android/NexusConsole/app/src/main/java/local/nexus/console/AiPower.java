@@ -52,7 +52,13 @@ final class AiPower {
     static boolean canRestart(int state) { return state == READY || state == DOWN; }
 
     /** Come {@link #hint(int)}, con l'ora di riaccensione di una pausa a tempo. */
+    /** Valore di `pausedUntil` per il motore spento all'accensione del PC (nessuna riaccensione a tempo). */
+    static final long PAUSED_AT_BOOT = -1L;
+
     static String hint(int state, long pausedUntil) {
+        if (state == PAUSED && pausedUntil == PAUSED_AT_BOOT) {
+            return "Spento all'accensione del PC, così RAM e GPU restano libere. Accendilo quando ti serve.";
+        }
         if (state == PAUSED && pausedUntil > System.currentTimeMillis()) {
             return "Spento fino alle " + android.text.format.DateFormat.format("HH:mm", pausedUntil)
                 + ", poi si riaccende da solo. Control resta collegato al PC.";

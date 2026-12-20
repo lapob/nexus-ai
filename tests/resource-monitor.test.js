@@ -141,3 +141,23 @@ test('immagini accese da Control in background e modalità gioco automatica che 
   now += 3 * 3_600_000;
   assert.equal((await monitor.snapshot()).gameMode.active, false);
 });
+
+test('motore AI spento: niente modalità gioco né «Riattiva l AI», la GPU è già libera', async () => {
+  let off = false; let released = 0; let warmed = 0; let stopped = 0;
+  const imageService = { resourceState: () => ({ configured: true, state: 'ready', onDemand: true }), stopService: async () => { stopped += 1; return true; } };
+  const monitor = new ResourceMonitor({ platform: 'linux', imageService, aiOff: () => off,
+    releaseChat: async () => { released += 1; return true; }, warmChat: async () => { warmed += 1; } });
+  await monitor.act('gpu-free');
+  assert.equal(monitor.paused(), true);
+  off = true;
+  // Spegnere il motore chiude la modalità gioco: alla riaccensione non resta un secondo «riattiva».
+  assert.equal(monitor.paused(), false);
+  const snapshot = await monitor.snapshot();
+  assert.deepEqual([snapshot.gameMode.active, snapshot.gameMode.aiOff], [false, true]);
+  assert.deepEqual(await monitor.act('gpu-resume'), { status: 'unavailable', aiOff: true });
+  assert.equal(warmed, 0, 'nessun modello ricaricato su un motore spento');
+  assert.deepEqual(await monitor.act('gpu-free'), { status: 'done', aiOff: true });
+  assert.equal(monitor.paused(), false);
+  assert.equal(await monitor.autoGameMode('gioco.exe'), false);
+  assert.deepEqual([released, stopped], [1, 2]);
+});

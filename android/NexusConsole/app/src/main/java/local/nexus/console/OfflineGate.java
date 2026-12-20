@@ -45,6 +45,11 @@ final class OfflineGate {
     private boolean gateProbeInFlight;
     private boolean rescueStartInFlight;
     private boolean wakeInFlight;
+    /** Accensione in corso: istante dell'invio (elapsedRealtime), 0 se nessuna. */
+    private long wakeStartedAt;
+    /** L'ultima accensione non ha avuto risposta entro la finestra di attesa. */
+    private boolean wakeUnanswered;
+    private static final long WAKE_WINDOW_MS = 180_000L;
     private String renderedGateKey = "";
     private int renderedGeneration = -1;
     private long lastGateFastReconnectAt;
@@ -96,7 +101,7 @@ final class OfflineGate {
         if (!host.isForegroundActive()) return;
         android.content.res.Configuration config = ui.context().getResources().getConfiguration();
         String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
-            + ":" + (config.screenWidthDp > config.screenHeightDp);
+            + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp);
         if (key.equals(renderedGateKey) && isRendered() && shell.content.getChildCount() > 0) return;
         shell.swapContent(this::buildGate);
         renderedGateKey = key;
@@ -106,8 +111,10 @@ final class OfflineGate {
     private void buildGate() {
         shell.content.setGravity(Gravity.CENTER);
         boolean server = gateKind == SERVER_OFFLINE || gateKind == SERVER_STARTING;
-        NexusGateView gate = new NexusGateView(ui.context(), ui.motion(), gateKind);
-        gate.setContentDescription(gateKind == PC_OFFLINE ? "PC non raggiungibile"
+        boolean waking = waking();
+        NexusGateView gate = new NexusGateView(ui.context(), ui.motion(), waking ? NexusGateView.WAKING : gateKind);
+        if (waking) gate.startedAgo(SystemClock.elapsedRealtime() - wakeStartedAt);
+        gate.setContentDescription(waking ? "PC in accensione" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
             : gateKind == SERVER_STARTING ? "Server in riaccensione" : server ? "Server spento" : "Verifica del collegamento");
         // In orizzontale l'altezza non basta per anello, testi e pulsanti uno sotto l'altro (il pulsante finiva
         // sotto il bordo): anello a sinistra, colonna con testi e pulsanti a destra, tutto centrato.
@@ -129,7 +136,7 @@ final class OfflineGate {
             content.addView(gate, new LinearLayout.LayoutParams(-1, ui.dp(212)));
         }
 
-        TextView chip = ui.chip(gateKind == PC_OFFLINE ? "NEXUS · OFFLINE"
+        TextView chip = ui.chip(waking ? "NEXUS · ACCENSIONE" : gateKind == PC_OFFLINE ? "NEXUS · OFFLINE"
                 : gateKind == SERVER_STARTING ? "NEXUS · AVVIO" : server ? "NEXUS · SERVER SPENTO" : "NEXUS · VERIFICA",
             server ? Color.rgb(246, 205, 160) : Color.rgb(150, 178, 180),
             server ? Color.rgb(28, 20, 12) : Color.rgb(9, 22, 24),
@@ -139,7 +146,7 @@ final class OfflineGate {
         chipParams.bottomMargin = ui.dp(14);
         content.addView(chip, chipParams);
 
-        TextView title = ui.bold(ui.text(gateKind == PC_OFFLINE ? "PC non raggiungibile"
+        TextView title = ui.bold(ui.text(waking ? "Accensione del PC" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
             : gateKind == SERVER_STARTING ? "Riaccensione in corso"
             : server ? "Server NexusNXS spento" : "Verifica del collegamento", 23, NexusUi.TEXT));
         title.setGravity(Gravity.CENTER);
@@ -148,7 +155,9 @@ final class OfflineGate {
         content.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         String message;
-        if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context())) message = "Il computer è spento, in sospensione o fuori dalla rete privata. Dal Wi-Fi di casa puoi accenderlo da qui; Control si riconnette da solo.";
+        if (waking) message = "Segnale inviato. Windows si avvia e il server parte da solo; il motore AI resta spento finché non lo accendi tu. Control entra appena il PC risponde.";
+        else if (gateKind == PC_OFFLINE && wakeUnanswered) message = "Il PC non ha risposto al segnale. Controlla che sia collegato via cavo e alimentato, poi riprova.";
+        else if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context())) message = "Il computer è spento, in sospensione o fuori dalla rete privata. Dal Wi-Fi di casa puoi accenderlo da qui; Control si riconnette da solo.";
         else if (gateKind == PC_OFFLINE) message = "Il computer è spento, in sospensione o fuori dalla rete privata. Control si riconnette da solo appena torna disponibile.";
         else if (gateKind == SERVER_STARTING) message = "Il server si sta avviando sul PC. Il primo avvio può richiedere qualche minuto: Control entra da solo appena è pronto.";
         else if (server && !gateRescueAvailable) message = "Il PC è acceso ma il server non risponde e il collegamento desktop non è attivo. Riaccendi il server dal PC.";
@@ -187,9 +196,9 @@ final class OfflineGate {
             }
         }
         // PC spento: dal Wi-Fi di casa Control lo riaccende con il Wake-on-LAN (scheda memorizzata dal server).
-        if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context())) {
+        if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()) && !waking) {
             boolean local = WakeOnLan.onLocalNetwork(ui.context());
-            Button wake = ui.action(wakeInFlight ? "Accensione…" : "Accendi il PC", "power", Color.rgb(211, 242, 241), true, false);
+            Button wake = ui.action(wakeInFlight ? "Invio del segnale…" : wakeUnanswered ? "Riprova l'accensione" : "Accendi il PC", "power", Color.rgb(211, 242, 241), true, false);
             wake.setEnabled(local && !wakeInFlight);
             wake.setContentDescription(local ? "Accendi il PC dalla rete di casa" : "Accensione del PC disponibile solo dal Wi-Fi di casa");
             wake.setOnClickListener(v -> wakePc());
@@ -197,7 +206,8 @@ final class OfflineGate {
             LinearLayout.LayoutParams wakeParams = new LinearLayout.LayoutParams(-1, -2);
             wakeParams.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(6));
             content.addView(wake, wakeParams);
-            TextView wakeNote = ui.text(local ? "Funziona se il PC è collegato via cavo e il Wake-on-LAN è attivo nel BIOS."
+            TextView wakeNote = ui.text(local ? (wakeUnanswered ? "Serve il cavo di rete e il Wake-on-LAN attivo nel BIOS e nella scheda di rete."
+                    : "Funziona se il PC è collegato via cavo e il Wake-on-LAN è attivo nel BIOS.")
                 : "Collegati al Wi-Fi di casa per accendere il PC.", 12, NexusUi.MUTED);
             wakeNote.setGravity(Gravity.CENTER);
             wakeNote.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(12));
@@ -265,8 +275,11 @@ final class OfflineGate {
                 gateOwnerStopped = false;
                 gateAiPaused = false;
             }
+            // Il PC ha risposto: l'accensione è riuscita. Altrimenti, finita l'attesa, lo si dice chiaramente.
+            if (gateKind != PC_OFFLINE) { wakeStartedAt = 0L; wakeUnanswered = false; }
+            else if (wakeStartedAt > 0L && !waking()) { wakeStartedAt = 0L; wakeUnanswered = true; }
             renderGate();
-            long next = gateKind == SERVER_STARTING ? 2_500L : gateKind == SERVER_OFFLINE ? 6_000L : 9_000L;
+            long next = gateKind == SERVER_STARTING ? 2_500L : gateKind == SERVER_OFFLINE ? 6_000L : waking() ? 3_000L : 9_000L;
             nextProbeAt = SystemClock.elapsedRealtime() + next;
             main.postDelayed(gateProbe, next);
             updatePulseLine();
@@ -278,6 +291,13 @@ final class OfflineGate {
         main.removeCallbacks(tick);
         if (pulseLine == null || !gateOnScreen()) return;
         long remaining = (nextProbeAt - SystemClock.elapsedRealtime() + 999L) / 1000L;
+        if (waking()) {
+            long seconds = (SystemClock.elapsedRealtime() - wakeStartedAt) / 1000L;
+            pulseLine.setText(String.format(java.util.Locale.ITALY, "In accensione da %d:%02d · %s", seconds / 60, seconds % 60,
+                gateProbeInFlight || remaining <= 0 ? "controllo in corso…" : "nuovo controllo tra " + remaining + " s"));
+            main.postDelayed(tick, 1_000L);
+            return;
+        }
         String next = gateProbeInFlight || remaining <= 0 ? "Controllo in corso…" : "Nuovo controllo tra " + remaining + " s";
         long contact = host.lastContactAt(), now = System.currentTimeMillis();
         String last = contact <= 0 ? ""
@@ -288,18 +308,38 @@ final class OfflineGate {
         main.postDelayed(tick, 1_000L);
     }
 
-    /** Accensione del PC: biometria, poi pacchetto magico in broadcast sulla rete di casa. */
+    /** Accensione in corso entro la finestra di attesa. */
+    private boolean waking() {
+        return wakeStartedAt > 0L && SystemClock.elapsedRealtime() - wakeStartedAt < WAKE_WINDOW_MS;
+    }
+
+    /**
+     * Accensione del PC: biometria, pacchetto magico sulla rete di casa, poi fase «Accensione» con controlli
+     * ogni 3 secondi per 3 minuti. Il varco entra da solo appena il PC risponde, oppure dice che non ha risposto.
+     */
     private void wakePc() {
-        if (wakeInFlight || gateKind != PC_OFFLINE) return;
+        if (wakeInFlight || waking() || gateKind != PC_OFFLINE) return;
         authenticator.authenticateThen(() -> {
             if (!gateOnScreen()) return;
             wakeInFlight = true;
             renderGate();
             WakeOnLan.send(ui.context(), ok -> {
-                Toast.makeText(ui.context(), ok ? "Segnale di accensione inviato: il PC impiega circa un minuto." : "Segnale non inviato: controlla il Wi-Fi.", Toast.LENGTH_LONG).show();
-                if (ok) shell.content.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK);
-                // Il pulsante resta in attesa mentre il PC si avvia; poi i controlli del varco proseguono da soli.
-                main.postDelayed(() -> { wakeInFlight = false; renderedGateKey = ""; renderGate(); }, ok ? 45_000L : 0L);
+                wakeInFlight = false;
+                if (ok) {
+                    wakeStartedAt = SystemClock.elapsedRealtime();
+                    wakeUnanswered = false;
+                    shell.content.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK);
+                } else {
+                    Toast.makeText(ui.context(), "Segnale non inviato: controlla di essere sul Wi-Fi di casa.", Toast.LENGTH_LONG).show();
+                }
+                renderedGateKey = "";
+                renderGate();
+                if (ok) {
+                    main.removeCallbacks(gateProbe);
+                    nextProbeAt = SystemClock.elapsedRealtime() + 3_000L;
+                    // I controlli ogni 3 s proseguono da soli: il primo dopo la finestra decide «non ha risposto».
+                    main.postDelayed(gateProbe, 3_000L);
+                }
             });
         });
     }

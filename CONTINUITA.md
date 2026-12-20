@@ -1,3 +1,26 @@
+## PC acceso a riposo, Gemma 4 come modello, aggiornamenti desktop automatici, Control 1.52.0 (20 dicembre 2026)
+
+- **Accensione del PC: tutto spento**, decide il proprietario da Control.
+  - Il motore AI resta in pausa al primo avvio del server dopo il boot (`pauseAfterBoot`, marker `runtime/ai-boot-start.json`, tolleranza 2 min). I riavvii del server nella stessa sessione seguono l'ultima scelta; `NEXUS_AI_AT_BOOT=on` ripristina il vecchio comportamento.
+  - Verificato dal vivo al boot del 20/12: «Avvio del PC: motore AI spento finché non lo accendi da Control.»
+  - La Console non ha più trigger all'accesso (si apre solo su richiesta).
+  - SearXNG/Docker non parte più né col server né col Desktop Bridge: si avvia con `npm run search:start`. Rimossi `Start-NexusOptionalService` e `Wait-NexusCoreReady`, ormai inutilizzati, con i loro test.
+  - `/rescue/start` con `withAi` marca il boot come gestito, così «Accendi tutto» non viene rispento.
+  - Telemetria `aiPauseReason` (`boot`/`owner`, persistita nel file di pausa): Control scrive «Spento all'accensione del PC…».
+- **Modalità gioco con AI spenta**: `ResourceMonitor` riceve `aiOff`. Con il motore spento non si attiva (manuale o automatica), la modalità attiva decade e niente «Riattiva l'AI» che caricherebbe un modello su un motore spento. Control mostra «Motore AI spento: la GPU è già tutta libera». Il `gpu-free` spegne solo le immagini.
+- **Modello: Gemma 4 26B-A4B QAT (`gemma4:26b-a4b-it-qat`, Apache 2.0, «NexusNXS Apex»)** è il principale del profilo Ultra. Scaricato solo sul runtime isolato 11435 (`D:\NexusNXS\ollama-models`), poi copiato nella libreria del server.
+  - RX 9070 XT, 32K, KV q8_0: 13,5/13,8 GB in VRAM; 68 tok/s in uscita e 1.278 in lettura, contro 13 e 684 di qwen3:14b.
+  - Suite base 18/18 (qwen3:14b 18/18). Qwen4-35B-A3B Q3_K_M (28,5 GB, non entra in 16 GB): 15/18. Qwen 4 non ha tag più piccoli.
+  - Suite estesa 80/100 contro 99/100: i 20 errori sono tutti JSON dentro la cornice markdown quando c'è un prompt di sistema; la chat li corregge già col passaggio `invalid-json`.
+  - Agente: 39/39 (mediana 5,2 s) contro 38/39 di qwen3:14b (14 s), dopo una correzione. Il messaggio di consenso negato era ambiguo e Gemma richiedeva di nuovo il permesso; ora dice «rifiutato, non eseguita, non chiedere di nuovo». I casi di consenso passano 2/2 su entrambi i modelli.
+  - `adaptiveModelSelection`: su workstation Ultra il modello misurato del profilo vince sulla stima RAM.
+  - Nuova opzione diagnostica locale `NEXUS_EVAL_SHOW_FAILED_ANSWERS=1` (risposte fallite solo su stderr, mai nel report).
+- **Scoperta**: un `ollama serve` avviato da un percorso con `[AI]` non trova la cartella `rocm_v7_1` (glob) e gira solo su CPU. Le valutazioni isolate vanno lanciate da un percorso senza parentesi (es. junction temporanea). Il server non ne soffre.
+- **Desktop**: un aggiornamento scaricato da solo si installa quando l'app non è in primo piano e il PC è inattivo da 5 minuti (`idleInstall`, `powerMonitor.getSystemIdleTime`), poi l'app si riapre aggiornata. Il centro di controllo lo dice.
+- **Control 1.52.0 (versionCode 98)**:
+  - Wake-on-LAN su Wi-Fi vincolato (`bindSocket`), broadcast di rete e 255.255.255.255, porte 9 e 7, 3 giri.
+  - Fase «Accensione del PC» con nuova animazione `NexusGateView.WAKING` (onde dal nucleo, anello che si chiude in 90 s), controlli ogni 3 s per 3 minuti, poi «Il PC non ha risposto» e «Riprova l'accensione».
+  - Provato sull'emulatore: avvio e riavvio senza crash.
 ## Runtime AI: Ollama 0.40.24 (18 dicembre 2026)
 
 - Ollama 0.40.24 (stabile, Go 1.26.12, golang.org/x/net v0.64.0) chiude GO-2026-7051, GO-2026-7052 e GO-2026-7037 che bloccavano la 0.40.22.

@@ -25,33 +25,6 @@ function functions(names, file = manager) {
     }`;
 }
 
-test('optional services wait for real Core readiness and never outlive their owner', { skip: !windows }, () => {
-  const result = run(`${functions(['Wait-NexusCoreReady'], developmentPaths)}
-    $script:probes=0;$script:gone=$false;$script:stamp=123L;
-    function Get-Process {param($Id,$ErrorAction) if($script:gone){throw 'exited'}; @{StartTime=@{Ticks=$script:stamp};HasExited=$false}}
-    function Invoke-RestMethod {param($Uri,$TimeoutSec,[switch]$NoProxy,$MaximumRedirection)
-      if($Uri -ne 'http://127.0.0.1:32147/readyz' -or -not $NoProxy -or $MaximumRedirection -ne 0){throw 'Unexpected probe'}
-      $script:probes++;if($script:probes -eq 1){throw '503'}; @{status='ready'}
-    }
-    function Start-Sleep {}
-    $ready=Wait-NexusCoreReady -TimeoutSeconds 1 -OwnerProcessId 42 -OwnerStartTicks 123;
-    $script:gone=$true;$gone=Wait-NexusCoreReady -TimeoutSeconds 1 -OwnerProcessId 42 -OwnerStartTicks 123;
-    $script:gone=$false;$script:stamp=456L;$reused=Wait-NexusCoreReady -TimeoutSeconds 1 -OwnerProcessId 42 -OwnerStartTicks 123;
-    @{ready=$ready;gone=$gone;reused=$reused;probes=$script:probes}|ConvertTo-Json -Compress`);
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { ready: true, gone: false, reused: false, probes: 2 });
-});
-
-test('accessory readiness timeout never starts an unready service', { skip: !windows }, () => {
-  const result = run(`${functions(['Wait-NexusCoreReady'], developmentPaths)}
-    function Get-Process {param($Id,$ErrorAction) @{StartTime=@{Ticks=123L};HasExited=$false}}
-    function Invoke-RestMethod { @{status='warming'} }
-    function Start-Sleep {}
-    Wait-NexusCoreReady -TimeoutSeconds 0 -OwnerProcessId 42 -OwnerStartTicks 123`);
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.trim(), 'False');
-});
-
 test('scanner cache selection preserves explicit overrides and falls back without relaxing audit', { skip: !windows }, t => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-scanner-location-'));
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
@@ -113,33 +86,6 @@ test('manual server start recovers only an enabled existing owner bridge in an i
     ConvertTo-Json -InputObject @($script:started) -Compress`);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), ['Owner Bridge']);
-});
-
-test('optional service bootstrap preserves literal manager paths and starts without waiting for readiness', { skip: !windows }, () => {
-  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-optional-'));
-  try {
-    const managerPath = path.join(fixture, "manager [owner's].ps1");
-    const marker = path.join(fixture, 'started.json');
-    const logPath = path.join(fixture, "manager [owner's].startup.log");
-    fs.writeFileSync(managerPath, `param([string]$Action)
-      Start-Sleep -Seconds 1
-      @{action=$Action;directory=(Get-Location).Path}|ConvertTo-Json -Compress|Set-Content -LiteralPath ${quote(marker)}
-      Write-Output 'fixture-ready'`);
-    const result = run(`${functions(['Start-NexusOptionalService'], path.join(root, 'scripts/lib/development-paths.ps1'))}
-      Start-NexusOptionalService -ProjectRoot ${quote(fixture)} -Manager ${quote(managerPath)} -LogDirectory ${quote(fixture)};
-      $returnedBeforeReady=-not(Test-Path -LiteralPath ${quote(marker)});
-      $deadline=[DateTime]::UtcNow.AddSeconds(5);
-      while((-not(Test-Path -LiteralPath ${quote(marker)}) -or -not(Test-Path -LiteralPath ${quote(logPath)})) -and [DateTime]::UtcNow -lt $deadline){Start-Sleep -Milliseconds 100}
-      @{asynchronous=$returnedBeforeReady;service=(Get-Content -LiteralPath ${quote(marker)} -Raw|ConvertFrom-Json)}|ConvertTo-Json -Compress`);
-    assert.equal(result.status, 0, result.stderr);
-    const data = JSON.parse(result.stdout);
-    assert.equal(data.asynchronous, true);
-    assert.deepEqual(data.service, { action: 'start', directory: fixture });
-    assert.match(fs.readFileSync(logPath, 'utf8'), /fixture-ready/);
-  } finally {
-    assert.equal(path.dirname(path.resolve(fixture)), path.resolve(os.tmpdir()));
-    fs.rmSync(fixture, { recursive: true, force: true });
-  }
 });
 
 test('connection gate rejects absent private access, missing ports and network listeners', { skip: !windows }, () => {

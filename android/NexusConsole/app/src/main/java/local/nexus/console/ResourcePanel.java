@@ -113,7 +113,8 @@ final class ResourcePanel {
             + (gpu == null ? "" : Math.round(gpu.optDouble("usedBytes") / GIB * 10) + "/" + Math.round(gpu.optDouble("sharedBytes") / GIB * 10)) + ";"
             + (model == null ? "" : model.optString("name") + Math.round(model.optDouble("vramBytes") / GIB * 10)) + ";"
             + (images == null ? "" : images.optString("state") + images.optLong("stopsAt") / 60_000) + ";"
-            + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000 + value.optJSONObject("gameMode").optString("reason")) + ";"
+            + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000 + value.optJSONObject("gameMode").optString("reason")
+                + value.optJSONObject("gameMode").optBoolean("aiOff")) + ";"
             + (value.optJSONObject("idleRelease") == null ? "" : value.optJSONObject("idleRelease").optInt("minutes") + "" + value.optJSONObject("idleRelease").optBoolean("released")) + ";"
             + historyMark(value.optJSONArray("history"));
     }
@@ -194,7 +195,12 @@ final class ResourcePanel {
         }
 
         JSONObject game = value.optJSONObject("gameMode");
-        if (game != null && game.optBoolean("available")) {
+        if (game != null && game.optBoolean("available") && game.optBoolean("aiOff")) {
+            // Motore AI spento: la GPU è già libera, niente modalità gioco né «Riattiva l'AI» (si accende dai Servizi).
+            TextView note = ui.text("Motore AI spento: la GPU è già tutta libera per giochi e altri programmi. Lo riaccendi da Servizi.", 12, NexusUi.MUTED);
+            note.setPadding(0, ui.dp(10), 0, ui.dp(6));
+            card.addView(note);
+        } else if (game != null && game.optBoolean("available")) {
             boolean active = game.optBoolean("active");
             String until = android.text.format.DateFormat.format("HH:mm", game.optLong("until")).toString();
             String reason = game.optString("reason").replaceAll("[^\\p{L}\\p{N} ._-]", "");

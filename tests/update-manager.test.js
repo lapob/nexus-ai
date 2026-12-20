@@ -86,7 +86,7 @@ async function withOfflineUpdater(feed, callback) {
     };
     manager = exports.createUpdateManager({ updateUrl: 'https://updates.example.test', channel: feed.channel || 'stable',
       manifestPublicKey: feed.publicKey, manifestKeyId: 'test-key', trustedRendererUrl: 'nexus://app/index.html',
-      logger: { info() {}, warn() {}, error() {}, debug() {} } });
+      logger: { info() {}, warn() {}, error() {}, debug() {} }, ...(feed.managerOptions || {}) });
     const sender = { sender: { getURL: () => 'nexus://app/index.html' } };
     const check = () => handlers.get(CHANNELS.updateCheck)(sender);
     const download = () => handlers.get(CHANNELS.updateDownload)(sender);
@@ -220,5 +220,30 @@ test('rollout in pausa e feed alterato non raggiungono il download NSIS', async 
   await withOfflineUpdater(signedFeed('stable', { tamper: true }), async ({ check, downloads }) => {
     await assert.rejects(check(), /non corrisponde/);
     assert.equal(downloads.length, 0);
+  });
+});
+
+test('un aggiornamento arrivato da solo si installa quando l app è a riposo, mai mentre la usi', async (t) => {
+  const previousHealth = process.env.NEXUS_DISABLE_UPDATE_HEALTH;
+  process.env.NEXUS_DISABLE_UPDATE_HEALTH = '1';
+  t.after(() => { if (previousHealth === undefined) delete process.env.NEXUS_DISABLE_UPDATE_HEALTH; else process.env.NEXUS_DISABLE_UPDATE_HEALTH = previousHealth; });
+  let idleSeconds = 0;
+  // seed-1 cade nel primo gruppo del rilascio graduale.
+  const managerOptions = { rolloutSeed: 'seed-1', initialCheckMs: 1, checkIntervalMs: 3_600_000, idleCheckMs: 5, idleInstallSeconds: 300, systemIdleSeconds: () => idleSeconds };
+  await withOfflineUpdater({ ...signedFeed('stable'), channel: 'stable', managerOptions }, async ({ downloads, instance, manager }) => {
+    const restarts = [];
+    instance.quitAndInstall = (silent, runAfter) => restarts.push({ silent, runAfter });
+    manager.start();
+    for (let waited = 0; downloads.length === 0 && waited < 3000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(downloads.length, 1, 'il controllo automatico scarica da solo');
+    instance.emit('update-downloaded', { version: '2.0.0' });
+    assert.equal(manager.status().status, 'ready');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(manager.status().status, 'ready', 'PC in uso: nessun riavvio');
+    idleSeconds = 600;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(manager.status().status, 'installing');
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.deepEqual(restarts, [{ silent: true, runAfter: true }]);
   });
 });

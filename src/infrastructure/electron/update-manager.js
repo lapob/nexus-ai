@@ -4,7 +4,7 @@
  */
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { app, ipcMain, net } = require('electron');
+const { app, ipcMain, net, powerMonitor } = require('electron');
 const { createUpdateHealth, isCrashExit } = require('./update-health');
 const { createUpdateRollback } = require('./update-rollback');
 const { NsisUpdater } = require('electron-updater');
@@ -79,7 +79,10 @@ function createUpdateManager({
   updateUrl, channel = 'stable', manifestPublicKey = '', manifestKeyId = '', rolloutSeed = '', trustedRendererUrl, logger, healthStatePath = '',
   bootGuard = true, autoDownload = true, installerCopyPath = '', restoreDir = '', rollbackStatePath = '',
   launchInstaller = launchRestoreInstaller, quit = () => (app.isReady?.() ? app.quit() : app.exit(0)),
-  initialCheckMs = INITIAL_CHECK_MS, checkIntervalMs = CHECK_INTERVAL_MS
+  initialCheckMs = INITIAL_CHECK_MS, checkIntervalMs = CHECK_INTERVAL_MS,
+  // Installazione a riposo: un aggiornamento scaricato da solo si installa quando l'app non è in uso.
+  idleInstall = true, idleInstallSeconds = 300, idleCheckMs = 60_000,
+  systemIdleSeconds = () => { try { return powerMonitor.getSystemIdleTime(); } catch { return 0; } }
 }) {
   channel = ['preview', 'beta', 'stable'].includes(channel) ? channel : 'stable';
   let updater = null;
@@ -92,7 +95,26 @@ function createUpdateManager({
   let installing = false;
   // Il controllo in corso è automatico (timer) o chiesto dall'utente: solo quello automatico scarica da solo.
   let automaticCheck = false;
+  let idleTimer = null;
   let windowProvider = () => null;
+  /** L'app non è in uso: finestra assente, nascosta o non in primo piano, e PC inattivo da qualche minuto. */
+  const appIdle = () => {
+    const window = windowProvider();
+    const inUse = window && !window.isDestroyed() && window.isVisible() && window.isFocused();
+    return !inUse && Number(systemIdleSeconds()) >= idleInstallSeconds;
+  };
+  const scheduleIdleInstall = () => {
+    if (!idleInstall || idleTimer) return;
+    idleTimer = setInterval(() => {
+      if (state.status !== 'ready') { clearInterval(idleTimer); idleTimer = null; return; }
+      if (!appIdle()) return;
+      clearInterval(idleTimer);
+      idleTimer = null;
+      logger.info('Aggiornamento pronto e app a riposo: installazione automatica e riavvio.', { version: state.version });
+      installNow();
+    }, idleCheckMs);
+    idleTimer.unref?.();
+  };
   const publish = () => {
     const window = windowProvider();
     if (window && !window.isDestroyed()) window.webContents.send(CHANNELS.updateEvent, state);
@@ -234,6 +256,8 @@ function createUpdateManager({
       rollback.arm(String(info?.version || ''));
       setState({ status: 'ready', progress: 100, downloadedAt: Date.now(), ...publicUpdateInfo(info) });
       if (installWhenReady) installNow();
+      // Arrivato da solo: si installa appena l'app è a riposo, senza chiedere nulla (si riapre già aggiornata).
+      else if (state.automatic) scheduleIdleInstall();
     });
     updater.on('error', (error) => {
       logger.warn('Controllo aggiornamenti non riuscito; NexusNXS continuerà con la versione installata.', { error });
@@ -289,8 +313,10 @@ function createUpdateManager({
       health?.stop();
       clearTimeout(initialTimer);
       clearInterval(recurringTimer);
+      clearInterval(idleTimer);
       initialTimer = null;
       recurringTimer = null;
+      idleTimer = null;
     }
   };
 }

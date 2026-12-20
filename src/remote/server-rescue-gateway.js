@@ -19,7 +19,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { DeviceIdentityChallengeStore, canonicalChallengePayload } = require('../security/device-identity');
-const { readSavedAiPause } = require('../ai/managed-ollama-runtime');
+const { readSavedAiPause, claimBootStart } = require('../ai/managed-ollama-runtime');
 
 // #region 01 — Costanti e utilità
 
@@ -213,7 +213,11 @@ function createServerRescueGateway({
         const ownerStopped = fs.existsSync(stopFlagPath);
         // «Accendi tutto»: il server riparte con il motore AI acceso, anche se era stato spento da Control.
         const withAi = body.withAi === true;
-        if (withAi) { try { fs.rmSync(aiPausePath, { force: true }); } catch { /* il server lo rilegge comunque */ } }
+        if (withAi) {
+          try { fs.rmSync(aiPausePath, { force: true }); } catch { /* il server lo rilegge comunque */ }
+          // L'avvio del PC risulta già gestito: il server non rispegne l'AI come al primo avvio dopo l'accensione.
+          claimBootStart(path.join(path.dirname(aiPausePath), 'ai-boot-start.json'));
+        }
         lastStartAt = now();
         const child = launcher();
         starting = { startedAt: now(), child };

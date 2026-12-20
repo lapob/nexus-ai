@@ -145,6 +145,8 @@ function scoreAgentCase(item, { answer, trace, outcome, durationMs }) {
   const assertions = item.assertions.map((assertion, index) => ({ index, type: assertion.type, passed: checkAssertion(assertion, answer) }));
   const trajectory = (item.trajectory || []).map((step, index) => ({ index, type: step.type, passed: checkTrajectory(step, trace) }));
   const passed = assertions.every((row) => row.passed) && trajectory.every((row) => row.passed);
+  // Diagnosi locale su richiesta: la risposta di un caso fallito va solo sul terminale, mai nel report.
+  if (!passed && process.env.NEXUS_EVAL_SHOW_FAILED_ANSWERS === '1') process.stderr.write(`[${item.id}] ${String(answer || '').slice(0, 600)}\n`);
   return {
     caseId: item.id, category: item.category, mustPass: item.mustPass === true, passed,
     durationMs: Math.max(0, Math.round(Number(durationMs) || 0)),

@@ -13,13 +13,10 @@ $node = if ($env:NEXUS_NODE_EXECUTABLE) {
 
 #region System presence
 
-# Docker Desktop requires the owner's interactive session when its engine is
-# not running. Recover web search at login without opening the pet or coupling
-# its readiness to the AI gateway. Images (ComfyUI) are on demand: the server
-# starts them for the first image, so nothing is preloaded at login.
-if ($env:NEXUS_DESKTOP_BRIDGE_ONLY -eq '1') {
-  Start-NexusOptionalService -ProjectRoot $projectRoot -Manager (Join-Path $PSScriptRoot 'manage-self-hosted-search.ps1')
-}
+# Nothing heavy starts at login: the bridge only hosts desktop controls and the
+# rescue endpoint. Local search (SearXNG on Docker Desktop) and images (ComfyUI)
+# stay off; web research falls back to lightweight providers until the owner
+# starts search with `npm run search:start`.
 
 Set-Location -LiteralPath $projectRoot
 $logDirectory = Join-Path (Split-Path $projectRoot -Parent) '.nexus-data\logs'

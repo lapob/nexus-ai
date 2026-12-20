@@ -26,11 +26,14 @@ class ResourceMonitor {
    */
   constructor({ readGpu = () => readWindowsSnapshot({ ownPid: null }), modelReport = async () => null, imageService = null,
     totalmem = () => os.totalmem(), freemem = () => os.freemem(), now = () => Date.now(), cacheMs = 8_000, staleMs = 60_000,
-    platform = process.platform, releaseChat = null, warmChat = null, settingsPath = '', readTemperatures = async () => null } = {}) {
+    platform = process.platform, releaseChat = null, warmChat = null, settingsPath = '', readTemperatures = async () => null,
+    aiOff = () => false } = {}) {
     this.staleMs = Math.max(cacheMs, staleMs);
     this.readTemperatures = readTemperatures;
     this.releaseChat = releaseChat;
     this.warmChat = warmChat;
+    // Motore AI spento da Control o all'accensione del PC: la GPU è già libera e la modalità gioco non serve.
+    this.aiOff = aiOff;
     // Modalità gioco: fino a questo istante il server non ricarica da solo il modello (il mantenimento salta).
     this.pausedUntil = 0;
     // Nome del programma che l'ha attivata da sola (vuoto se scelta da Control).
@@ -84,7 +87,7 @@ class ResourceMonitor {
       images: typeof this.imageService?.resourceState === 'function' ? this.imageService.resourceState() : { configured: false, state: 'off' },
       gameMode: {
         active: this.paused(), until: this.paused() ? this.pausedUntil : 0, available: typeof this.releaseChat === 'function',
-        auto: this.paused() && Boolean(this.autoReason), reason: this.paused() ? this.autoReason : ''
+        auto: this.paused() && Boolean(this.autoReason), reason: this.paused() ? this.autoReason : '', aiOff: this.engineOff()
       },
       idleRelease: {
         minutes: this.idleMinutes, options: IDLE_RELEASE_MINUTES, lastUseAt: this.lastAiUseAt,
@@ -95,7 +98,13 @@ class ResourceMonitor {
   }
 
   /** Vero durante la modalità gioco: il mantenimento del modello deve saltare il giro. */
-  paused() { return this.pausedUntil > this.now(); }
+  paused() {
+    // Con il motore spento la modalità gioco decade: alla riaccensione l'AI torna normale, senza un secondo «riattiva».
+    if (this.pausedUntil && this.engineOff()) { this.pausedUntil = 0; this.autoReason = ''; }
+    return this.pausedUntil > this.now();
+  }
+
+  engineOff() { try { return this.aiOff() === true; } catch { return false; } }
 
   /** Ogni richiesta all'AI (inizio e fine risposta) azzera l'inattività. */
   noteAiUse() { this.lastAiUseAt = this.now(); }
@@ -172,6 +181,11 @@ class ResourceMonitor {
     if (action === 'gpu-free' || action === 'gpu-resume') {
       if (typeof this.releaseChat !== 'function') return { status: 'unavailable' };
       this.cached = null;
+      // Motore spento: nessun modello da liberare o ricaricare; si riaccende solo dai controlli del motore AI.
+      if (this.engineOff()) {
+        if (action === 'gpu-free' && this.imageService?.resourceState?.().configured) await this.imageService.stopService?.().catch?.(() => false);
+        return { status: action === 'gpu-free' ? 'done' : 'unavailable', aiOff: true };
+      }
       if (action === 'gpu-resume') {
         this.pausedUntil = 0;
         this.autoReason = '';
@@ -203,7 +217,7 @@ class ResourceMonitor {
    * Libera la GPU come la modalità gioco manuale; mai sopra una scelta del proprietario. True se attivata.
    */
   async autoGameMode(processName) {
-    if (this.paused() || typeof this.releaseChat !== 'function') return false;
+    if (this.paused() || this.engineOff() || typeof this.releaseChat !== 'function') return false;
     await this.act('gpu-free');
     this.autoReason = String(processName || '').slice(0, 60) || 'un programma';
     return true;

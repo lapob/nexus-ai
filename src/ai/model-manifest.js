@@ -12,6 +12,10 @@ const MODEL_CATALOG = Object.freeze({
   'qwen3:8b': Object.freeze({ id: 'qwen3:8b', productName: 'NexusNXS Core', role: 'chat', downloadBytes: 5_225_388_164, minimumTier: 'balanced' }),
   'qwen3:14b': Object.freeze({ id: 'qwen3:14b', productName: 'NexusNXS Prime', role: 'chat', downloadBytes: 9_276_198_565, minimumTier: 'performance' }),
   'qwen3:30b': Object.freeze({ id: 'qwen3:30b', productName: 'NexusNXS Ultra', role: 'chat', downloadBytes: 20_400_000_000, minimumTier: 'ultra' }),
+  // Gemma 4 26B-A4B QAT (Apache 2.0, MoE con 4B attivi, 4 bit addestrati per la quantizzazione).
+  // Misurato 18/12/2026 su RX 9070 XT 16 GB a 32K: 13,5 di 13,8 GB in VRAM, 68 token/s in uscita
+  // e 1.278 in lettura contro 13 e 684 di qwen3:14b; suite base 18/18.
+  'gemma4:26b-a4b-it-qat': Object.freeze({ id: 'gemma4:26b-a4b-it-qat', productName: 'NexusNXS Apex', role: 'chat', downloadBytes: 15_634_200_848, minimumTier: 'ultra' }),
   'qwen3-embedding:0.6b': Object.freeze({ id: 'qwen3-embedding:0.6b', productName: 'NexusNXS Memory', role: 'memory', downloadBytes: 638_976_000, minimumTier: 'lite' })
 });
 
@@ -46,15 +50,13 @@ const MODEL_PROFILES = Object.freeze({
   ultra: Object.freeze({
     id: 'ultra',
     label: 'NexusNXS Ultra',
-    description: 'Massima qualità verificata per workstation, con Prime mantenuto caldo per eliminare gli scambi di modello.',
-    // Il 30B installato è una variante Thinking-only: i benchmark mostrano
-    // che espone ragionamento e viola formati brevi. Prime resta il modello
-    // principale finché un artefatto Ultra generalista non supera i gate.
-    main: 'qwen3:14b',
-    // Su una workstation 32 GB RAM / 16 GB VRAM un solo modello può restare
-    // residente senza paging. Prime caldo risponde in meno di un secondo nei
-    // benchmark e rimuove i 30-40 secondi necessari allo scambio Core/Prime.
-    fast: 'qwen3:14b',
+    description: 'Massima qualità verificata per workstation, con un solo modello sempre caldo per eliminare gli scambi.',
+    // Gemma 4 26B-A4B QAT entra quasi tutto in 16 GB di VRAM con 32K di contesto e, essendo MoE con 4B
+    // attivi, risponde più veloce del 14B denso con qualità superiore (vedi catalogo).
+    main: 'gemma4:26b-a4b-it-qat',
+    // Su una workstation 32 GB RAM / 16 GB VRAM un solo modello può restare residente senza paging:
+    // lo stesso modello serve anche il percorso rapido, nessuno scambio da 30-40 secondi.
+    fast: 'gemma4:26b-a4b-it-qat',
     memory: 'qwen3-embedding:0.6b'
   })
 });
@@ -169,6 +171,12 @@ function adaptiveModelSelection(models = [], hardware = {}) {
     return { chatModel: fallback?.id || null, fastModel: fallback?.id || null, budgetBytes: modelMemoryBudget(hardware) };
   }
   const budgetBytes = modelMemoryBudget(hardware);
+  // Workstation Ultra: il modello principale del profilo è stato misurato su questa classe di hardware
+  // (VRAM, contesto, velocità), quindi vale più della stima prudente basata sulla RAM.
+  if (supportsUltra(hardware)) {
+    const measured = chatModels.find((model) => canonicalModelId(model) === MODEL_PROFILES.ultra.main);
+    if (measured) return { chatModel: measured.id, fastModel: measured.id, budgetBytes };
+  }
   // Anche i modelli sperimentali restano fuori dall'auto-selezione quando la
   // loro memoria reale supera il budget: un benchmark locale positivo è più
   // importante del solo numero di parametri.

@@ -21,8 +21,25 @@ function readSavedAiPause(filePath, { bootTimeMs = Date.now() - os.uptime() * 10
     const pausedAt = Date.parse(saved?.pausedAt);
     const until = Number(saved?.until) || 0;
     if (!Number.isFinite(pausedAt) || pausedAt < bootTimeMs || (until && until <= now)) return null;
-    return { pausedAt, until };
+    return { pausedAt, until, reason: saved?.reason === 'boot' ? 'boot' : 'owner' };
   } catch { return null; }
+}
+
+/**
+ * Segna l'avvio del PC come già gestito; true solo la prima volta per ogni accensione (tolleranza di 2 minuti
+ * sull'istante di avvio, che `os.uptime` restituisce arrotondato).
+ */
+function claimBootStart(markerPath, bootTimeMs = Date.now() - os.uptime() * 1000) {
+  if (!markerPath) return false;
+  try {
+    const previous = Number(JSON.parse(fs.readFileSync(markerPath, 'utf8'))?.bootTimeMs);
+    if (Number.isFinite(previous) && Math.abs(previous - bootTimeMs) < 120_000) return false;
+  } catch { /* Nessun avvio registrato. */ }
+  try {
+    fs.mkdirSync(path.dirname(markerPath), { recursive: true });
+    fs.writeFileSync(markerPath, JSON.stringify({ bootTimeMs: Math.round(bootTimeMs) }));
+  } catch { return false; }
+  return true;
 }
 
 function managedRuntimeSecurityUsage({ serverMode = false, isPackaged = true } = {}) {
@@ -164,6 +181,10 @@ class ManagedOllamaRuntime {
     this.pausedUntil = 0;
     this.pauseTimer = null;
     this.onPauseEnd = null;
+    this.pauseAfterBoot = options.pauseAfterBoot === true;
+    this.bootMarkerPath = this.pauseStatePath ? path.join(path.dirname(this.pauseStatePath), 'ai-boot-start.json') : null;
+    // Perché il motore è spento: 'boot' (accensione del PC) o 'owner' (scelta da Control); vuoto se acceso.
+    this.pauseReason = '';
     this.paused = this.enabled && this.readSavedPause();
     this.startPromise = null;
     // Un processo vivo ma lento non si uccide al primo controllo mancato: si conferma con attese più lunghe.
@@ -471,11 +492,21 @@ class ManagedOllamaRuntime {
     const saved = readSavedAiPause(this.pauseStatePath, { bootTimeMs: this.bootTimeMs });
     if (saved) {
       this.pausedUntil = saved.until;
+      this.pauseReason = saved.reason;
       this.schedulePauseEnd();
-      this.logger?.info('Motore AI ancora spento dal proprietario: resta spento dopo il riavvio del server.');
+      this.logger?.info('Motore AI ancora spento: resta spento dopo il riavvio del server.', { reason: saved.reason });
       return true;
     }
     this.savePause(false);
+    // Primo avvio del server dopo l'accensione del PC: il motore resta spento finché il proprietario non lo
+    // accende da Control, così RAM e GPU restano libere. I riavvii successivi seguono l'ultima scelta.
+    if (this.pauseAfterBoot && claimBootStart(this.bootMarkerPath, this.bootTimeMs)) {
+      this.pausedUntil = 0;
+      this.pauseReason = 'boot';
+      this.savePause(true);
+      this.logger?.info('Avvio del PC: motore AI spento finché non lo accendi da Control.');
+      return true;
+    }
     return false;
   }
 
@@ -484,7 +515,7 @@ class ManagedOllamaRuntime {
     try {
       if (!paused) { fs.rmSync(this.pauseStatePath, { force: true }); return; }
       fs.mkdirSync(path.dirname(this.pauseStatePath), { recursive: true });
-      fs.writeFileSync(this.pauseStatePath, JSON.stringify({ pausedAt: new Date().toISOString(), until: this.pausedUntil || 0 }));
+      fs.writeFileSync(this.pauseStatePath, JSON.stringify({ pausedAt: new Date().toISOString(), until: this.pausedUntil || 0, reason: this.pauseReason || 'owner' }));
     } catch (error) {
       this.logger?.warn('Stato di pausa del motore AI non salvato.', { error });
     }
@@ -512,6 +543,7 @@ class ManagedOllamaRuntime {
   pause({ minutes = 0 } = {}) {
     if (this.disposed || !this.enabled) return false;
     this.paused = true;
+    this.pauseReason = 'owner';
     const span = Number(minutes);
     this.pausedUntil = Number.isFinite(span) && span > 0 ? Date.now() + Math.min(span, 24 * 60) * 60_000 : 0;
     this.savePause(true);
@@ -526,6 +558,7 @@ class ManagedOllamaRuntime {
     if (this.disposed || !this.enabled) return { available: false, reason: 'runtime-stopped' };
     this.paused = false;
     this.pausedUntil = 0;
+    this.pauseReason = '';
     if (this.pauseTimer) clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     this.savePause(false);
@@ -552,6 +585,7 @@ class ManagedOllamaRuntime {
 module.exports = {
   ManagedOllamaRuntime,
   assertRuntimeAdmission,
+  claimBootStart,
   coreRuntimeBaseUrl,
   managedRuntimeSecurityUsage,
   parseExcludedTcpPortRanges,

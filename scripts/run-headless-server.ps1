@@ -43,10 +43,8 @@ if (-not (Test-Path -LiteralPath $qaSecretPath -PathType Leaf)) {
 $env:NEXUS_QA_SECRET = [System.IO.File]::ReadAllText($qaSecretPath).Trim()
 $env:NEXUS_QA_SECRET_FILE = $qaSecretPath
 
-# Il motore di ricerca e confinato al loopback e viene gestito dallo stesso
-# avvio headless. Un errore del container non deve impedire chat e voce.
-$searchManager = Join-Path $projectRoot 'scripts\manage-self-hosted-search.ps1'
-Start-NexusOptionalService -ProjectRoot $projectRoot -Manager $searchManager -WaitForCore
+# Avvio leggero: il server non accende la ricerca locale (SearXNG su Docker Desktop, diversi GiB con la VM WSL).
+# La ricerca web usa i fornitori leggeri finché il proprietario non la avvia con `npm run search:start`.
 
 # Il generatore immagini (ComfyUI) non parte con il server: occupa ~4 GiB di RAM e diversi GiB di VRAM anche a
 # riposo. Il server lo accende alla prima immagine o al preriscaldamento e lo spegne dopo 10 minuti senza disegni.

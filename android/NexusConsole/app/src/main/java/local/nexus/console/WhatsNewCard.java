@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Servizi divisi: cosa resta acceso, cosa puoi spegnere e l'arresto completo.",
-        "Spegni l'AI per 1, 2 o 4 ore; immagini accese solo quando servono, poi si spengono.",
-        "A PC spento lo accendi dal Wi-Fi di casa; a server spento riaccendi tutto o solo server.",
+        "All'accensione del PC tutto resta spento: l'AI la accendi tu da qui.",
+        "Accendi il PC: segnale più robusto e animazione finché non risponde.",
+        "AI spenta: Control dice perché e la modalità gioco sparisce, la GPU è già libera.",
     };
 
     private WhatsNewCard() {}

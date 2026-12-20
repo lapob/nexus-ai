@@ -23,9 +23,23 @@ test('seleziona profili differenti in base alle risorse reali', () => {
   assert.equal(recommendedProfile({ totalMemoryBytes: 32 * GIB, gpuMemoryBytes: 16 * GIB, cpuThreads: 16 }), 'ultra');
 });
 
-test('anche il profilo Ultra usa il modello generalista che supera i benchmark', () => {
-  assert.equal(MODEL_PROFILES.ultra.main, 'qwen3:14b');
-  assert.equal(MODEL_PROFILES.ultra.fast, 'qwen3:14b');
+test('il profilo Ultra usa il modello misurato su 16 GB di VRAM, unico e sempre caldo', () => {
+  assert.equal(MODEL_PROFILES.ultra.main, 'gemma4:26b-a4b-it-qat');
+  assert.equal(MODEL_PROFILES.ultra.fast, MODEL_PROFILES.ultra.main);
+  assert.equal(publicModelName('gemma4:26b-a4b-it-qat'), 'NexusNXS Apex');
+  assert.equal(modelSuitability('gemma4:26b-a4b-it-qat', { totalMemoryBytes: 32 * GIB, gpuMemoryBytes: 12 * GIB, cpuThreads: 16 }).compatible, false);
+});
+
+test('su una workstation Ultra il modello misurato vince sulla stima prudente della RAM', () => {
+  const models = [
+    { id: 'qwen3:14b', size: 9.2 * GIB, capabilities: { chat: true } },
+    { id: 'gemma4:26b-a4b-it-qat', size: 14.6 * GIB, capabilities: { chat: true } }
+  ];
+  const ultra = adaptiveModelSelection(models, { totalMemoryBytes: 32 * GIB, gpuMemoryBytes: 16 * GIB, cpuThreads: 16 });
+  assert.deepEqual([ultra.chatModel, ultra.fastModel], ['gemma4:26b-a4b-it-qat', 'gemma4:26b-a4b-it-qat']);
+  // Senza 16 GB di VRAM resta la selezione per memoria: il 26B non viene imposto.
+  const ordinary = adaptiveModelSelection(models, { totalMemoryBytes: 32 * GIB, gpuMemoryBytes: 12 * GIB, cpuThreads: 16 });
+  assert.equal(ordinary.chatModel, 'qwen3:14b');
 });
 
 test('calcola soltanto i modelli mancanti senza duplicare ruoli', () => {

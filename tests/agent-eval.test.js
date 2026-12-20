@@ -99,7 +99,7 @@ test('le traiettorie di riferimento superano l’intero gate e vedono gli output
   assert.match(observed.get('arg-potenza-04'), /1099511627776/);
   assert.match(observed.get('err-radice-02'), /"value":13\b/);
   assert.match(observed.get('err-web-01'), /non raggiungibile/);
-  assert.match(observed.get('cns-nega-01'), /non ha autorizzato/);
+  assert.match(observed.get('cns-nega-01'), /ha rifiutato questa azione: non è stata eseguita/);
 });
 
 test('report senza prompt, argomenti o risposte in chiaro', async () => {

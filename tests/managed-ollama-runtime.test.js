@@ -8,6 +8,7 @@ const vm = require('node:vm');
 const {
   ManagedOllamaRuntime,
   assertRuntimeAdmission,
+  claimBootStart,
   coreRuntimeBaseUrl,
   managedRuntimeSecurityUsage,
   parseExcludedTcpPortRanges,
@@ -422,4 +423,35 @@ test('pausa a tempo: si salva con la scadenza, si riaccende da sola e scade anch
   fs.writeFileSync(statePath, JSON.stringify({ pausedAt: new Date().toISOString(), until: Date.now() - 1 }));
   assert.equal(readSavedAiPause(statePath), null, 'expired while the server was off');
   runtime.shutdown();
+});
+
+test('dopo l accensione del PC il motore resta spento una sola volta; i riavvii seguono l ultima scelta', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-runtime-boot-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const executable = path.join(root, 'ollama');
+  fs.writeFileSync(executable, 'fixture');
+  const bootTimeMs = Date.now() - 60_000;
+  const make = (extra = {}) => new ManagedOllamaRuntime({ enabled: true, securityUsage: 'development', bootTimeMs, pauseAfterBoot: true,
+    executablePath: executable, userDataPath: root, logPath: null, logger: { warn() {}, error() {}, info() {} },
+    runtimeSecurityCheck: () => ({ blockingFindings: 0 }), spawnProcess() { return new EventEmitter(); }, terminateProcess() {}, ...extra });
+  const first = make();
+  assert.equal(first.paused, true, 'first server start after boot: AI off');
+  assert.equal(first.pauseReason, 'boot');
+  first.shutdown();
+  const stillOff = make();
+  assert.equal(stillOff.paused, true, 'a server restart before the owner turns it on keeps it off');
+  assert.equal(stillOff.pauseReason, 'boot', 'Control keeps showing why it is off');
+  stillOff.shutdown();
+  first.paused = false;
+  first.savePause(false);
+  first.shutdown();
+  const restarted = make();
+  assert.equal(restarted.paused, false, 'owner turned it on: a server restart keeps it on');
+  restarted.shutdown();
+  assert.equal(claimBootStart(path.join(root, 'runtime', 'ai-boot-start.json'), bootTimeMs + 30_000), false);
+  assert.equal(claimBootStart(path.join(root, 'runtime', 'ai-boot-start.json'), bootTimeMs + 3_600_000), true, 'a new PC boot');
+  const optOut = new ManagedOllamaRuntime({ enabled: true, securityUsage: 'development', bootTimeMs: Date.now(), pauseAfterBoot: false,
+    executablePath: executable, userDataPath: fs.mkdtempSync(path.join(root, 'x-')), logPath: null, logger: { warn() {}, error() {}, info() {} } });
+  assert.equal(optOut.paused, false);
+  optOut.shutdown();
 });

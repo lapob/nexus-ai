@@ -159,7 +159,9 @@ final class ServicesSection {
 
     private static long pausedUntil(JSONObject snapshot) {
         JSONObject service = snapshot == null ? null : snapshot.optJSONObject("nexusService");
-        return service == null ? 0 : Math.max(0, service.optLong("aiPausedUntil"));
+        if (service == null) return 0;
+        if ("boot".equals(service.optString("aiPauseReason"))) return AiPower.PAUSED_AT_BOOT;
+        return Math.max(0, service.optLong("aiPausedUntil"));
     }
 
     /** Etichetta di gruppo: separa ciò che resta sempre acceso da ciò che si può spegnere. */

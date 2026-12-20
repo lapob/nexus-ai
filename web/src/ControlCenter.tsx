@@ -321,7 +321,7 @@ function System({ notify }: { notify: (text: string) => void }) {
     const off = bridge().onUpdateEvent?.(setUpdate) as unknown as (() => void) | undefined;
     return () => off?.();
   }, []);
-  const updateLabel: Record<string, string> = { disabled: 'Aggiornamenti disattivati', checking: 'Controllo…', current: 'Aggiornato', available: `Disponibile la ${update?.version || 'nuova versione'}`, downloading: 'Scarico l’aggiornamento…', ready: 'Aggiornamento pronto', installing: 'Riavvio in corso…', paused: 'Distribuzione in pausa', deferred: 'In arrivo a breve', error: update?.phase === 'download' ? 'Download interrotto' : 'Controllo non riuscito' };
+  const updateLabel: Record<string, string> = { disabled: 'Aggiornamenti disattivati', checking: 'Controllo…', current: 'Aggiornato', available: `Disponibile la ${update?.version || 'nuova versione'}`, downloading: 'Scarico l’aggiornamento…', ready: update?.automatic ? `La ${update?.version || 'nuova versione'} si installa da sola quando non usi l’app` : 'Aggiornamento pronto', installing: 'Riavvio in corso…', paused: 'Distribuzione in pausa', deferred: 'In arrivo a breve', error: update?.phase === 'download' ? 'Download interrotto' : 'Controllo non riuscito' };
   return (
     <>
       {startup?.available && <Switch label="Avvio con Windows" hint="Il motore resta attivo in background; l’interfaccia si apre quando serve."

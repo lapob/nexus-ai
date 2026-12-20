@@ -29,8 +29,10 @@ test('i task nella sessione del proprietario girano senza finestra (conhost --he
   assert.match(manager, /'install-bridge', 'install-console'/);
 });
 
-test('la console si apre all accesso, una sola istanza, e si rimuove con il server', () => {
+test('la console si apre solo su richiesta, una sola istanza, e si rimuove con il server', () => {
   assert.match(manager, /\$consoleTaskName = 'NexusNXS Console'/);
+  const consoleInstall = manager.slice(manager.indexOf('function Install-ConsoleTask'), manager.indexOf('function Install-WatchdogTask'));
+  assert.doesNotMatch(consoleInstall, /AtLogOn|-Trigger/, 'all accesso la console non deve aprirsi da sola');
   assert.match(manager, /Install-WatchdogTask\s+Install-ConsoleTask/);
   assert.match(manager, /Unregister-ScheduledTask -TaskName \$consoleTaskName/);
   assert.match(opener, /TryOpenExisting\('Local\\NexusNXS\.ServerConsole'/);

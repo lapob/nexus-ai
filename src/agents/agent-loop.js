@@ -257,7 +257,10 @@ class AgentLoop {
           && await this.requestConsent({ requestId, tool: call.name, risk: check.tool.risk, arguments: call.arguments, signal }) === true;
       } catch { approved = false; }
       emit({ type: 'consent', name: call.name, approved });
-      if (!approved) return { run: run(false, 'TOOL_CONSENT_DENIED'), payload: { ok: false, error: 'L’utente non ha autorizzato questo strumento.' } };
+      if (!approved) return { run: run(false, 'TOOL_CONSENT_DENIED'), payload: { ok: false, denied: true,
+        // Rifiuto esplicito e definitivo: alcuni modelli (Gemma 4) leggevano «non autorizzato» come «serve ancora il
+        // consenso» e lo richiedevano di nuovo invece di dire che l'azione non è stata eseguita.
+        error: 'L’utente ha rifiutato questa azione: non è stata eseguita. Non chiedere di nuovo il permesso; di’ chiaramente che non è stata fatta.' } };
     }
     try {
       const value = await this.tools.invoke(call.name, call.arguments, { signal, approved, requestId });

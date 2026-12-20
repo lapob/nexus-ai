@@ -1602,6 +1602,8 @@ class RemoteSessionGateway {
           aiPaused: this.aiPaused(),
           // Pausa a tempo: istante in cui il motore si riaccende da solo (0 = finché il proprietario non lo riaccende).
           aiPausedUntil: this.aiPaused() && typeof this.aiPauseUntilProvider === 'function' ? Number(this.aiPauseUntilProvider()) || 0 : 0,
+          // 'boot': spento all'accensione del PC (risorse libere finché non lo accendi); 'owner': spento da Control.
+          aiPauseReason: this.aiPaused() && typeof this.aiPauseReasonProvider === 'function' ? (this.aiPauseReasonProvider() === 'boot' ? 'boot' : 'owner') : '',
           uptimeSeconds: Math.round(process.uptime()),
           requests: this.guestCapacity(),
           anonymousSessions: this.guestSessions.size,

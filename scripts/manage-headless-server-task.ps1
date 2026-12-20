@@ -258,19 +258,17 @@ function Install-DesktopBridgeTask {
 }
 
 function Install-ConsoleTask {
-  # Console di controllo visibile all'accesso: solo interfaccia. Il server resta un
-  # servizio separato, quindi chiudere la console non lo arresta mai.
+  # Console di controllo solo su richiesta (menu Start o Control): all'accesso non si apre, così il PC resta
+  # libero. Il server è un servizio separato, quindi chiudere la console non lo arresta mai.
   $ownerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   $opener = Join-Path $projectRoot 'scripts\open-server-console.ps1'
   $arguments = Get-PortableTaskArguments -EntryPoint $opener -Interactive
   $action = New-OwnerSessionTaskAction -Arguments $arguments
-  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $ownerSid
-  $trigger.Delay = 'PT12S'
   $principal = New-ScheduledTaskPrincipal -UserId $ownerSid -LogonType Interactive -RunLevel Limited
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew
-  Register-ScheduledTask -TaskName $consoleTaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
-    -Description 'Opens the NexusNXS Server Console at logon. Closing it never stops the server.' -Force | Out-Null
+  Register-ScheduledTask -TaskName $consoleTaskName -Action $action -Principal $principal -Settings $settings `
+    -Description 'Opens the NexusNXS Server Console on demand. Closing it never stops the server.' -Force | Out-Null
 
   # Collegamento nel menu Start per riaprirla quando serve.
   $programs = [Environment]::GetFolderPath('Programs')
@@ -284,7 +282,7 @@ function Install-ConsoleTask {
   $icon = Join-Path $projectRoot 'build\icon.ico'
   if (Test-Path -LiteralPath $icon) { $shortcut.IconLocation = "$icon,0" }
   $shortcut.Save()
-  Write-Output "NexusNXS Console installed (logon) with Start menu shortcut."
+  Write-Output "NexusNXS Console installed (on demand) with Start menu shortcut."
 }
 
 function Install-WatchdogTask {
