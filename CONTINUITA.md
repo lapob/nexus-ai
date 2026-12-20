@@ -1,3 +1,7 @@
+# Desktop 0.3.55, smoother AI shell on Safari and iPhone (20 December 2026)
+
+- `release:sync` to `v0.3.55-preview.1`, AI shell synchronized: lighter core on touch devices (2× density cap, ~2.5 Mpx), Nexo glow without per-frame SVG filters, image-in-progress indicator centred on Safari.
+
 # Desktop 0.3.54, news on the weekly encrypted backup (20 December 2026)
 
 - `release:sync` to `v0.3.54-preview.1`, AI shell synchronized.
