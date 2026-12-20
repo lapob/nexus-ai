@@ -1,3 +1,11 @@
+# Desktop 0.3.52, news on Gemma 4 and automatic updates (20 December 2026)
+
+- `release:sync` to `v0.3.52-preview.1`: Windows metadata verified.
+- AI shell synchronized: 49 assets.
+- Two news entries:
+  - "Nuovo modello: NexusNXS Apex", Gemma 4 26B-A4B QAT, Apache 2.0. Now the server's main model, measured on the AI side: 68 vs 13 tokens/s, agent test 39/39.
+  - "L’app desktop si aggiorna da sola": installs when the app is idle.
+- npm test 60/60.
 # Honest "paused" state and 0 skipped tests — release 0218935c (17 December 2026)
 
 - `/api/status` exposes `paused`, read from the 503 `{status:"paused"}` of the AI readyz. That happens when the owner switches off only the AI engine from Control 1.46.0.
