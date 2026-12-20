@@ -127,8 +127,10 @@ function createWeeklyBackup({ dataRoot, backupRoot, secrets, logger = null, noti
     } finally { running = false; }
   }
 
+  /** Nessun backup ancora, oppure l'ultimo ha almeno una settimana. Una sola lettura dell'orologio. */
   function due() {
-    return now() >= nextBackupAt();
+    const last = lastBackupAt();
+    return !last || now() >= last + intervalMs;
   }
 
   // #endregion

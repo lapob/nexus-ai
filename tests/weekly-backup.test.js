@@ -90,3 +90,18 @@ test('ripristino di un backup alterato: rifiutato e dati attuali intatti', () =>
     assert.deepEqual(titles(dataRoot), ['viaggio a Kyoto']);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('primo backup: dovuto anche con un orologio che avanza a ogni lettura, e il giro automatico lo esegue', async () => {
+  const { root, dataRoot, backupRoot } = fixture();
+  let clock = Date.parse('2026-12-20T10:00:00Z');
+  try {
+    // Ogni lettura avanza di 1 ms, come l'orologio reale: prima del fix due() era sempre falso senza backup.
+    const backups = createWeeklyBackup({ dataRoot, backupRoot, secrets, now: () => (clock += 1) });
+    assert.equal(backups.due(), true);
+    const stop = backups.start({ firstDelayMs: 5, intervalMs: 60_000 });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    stop();
+    assert.equal(backups.list().length, 1, 'il primo giro crea il backup');
+    assert.equal(backups.due(), false, 'poi si aspetta una settimana');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
