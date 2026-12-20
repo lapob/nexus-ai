@@ -29,9 +29,10 @@ Model weights are downloaded by the user from their publishers and are never sto
 
 | Model | License | Notes |
 | --- | --- | --- |
-| [Qwen3 (chat model, served by Ollama)](https://huggingface.co/Qwen) | Apache-2.0 |  |
+| [Gemma 4 26B-A4B QAT (main chat model, served by Ollama)](https://huggingface.co/google) | Apache-2.0 |  |
+| [Qwen3 (embedding and vision models, served by Ollama)](https://huggingface.co/Qwen) | Apache-2.0 |  |
 | [FLUX.2 [klein] 4B (image model, fp8) and FLUX.2 VAE](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) | Apache-2.0 |  |
-| [Z-Image Turbo (image model) with its Qwen3 4B text encoder and VAE](https://huggingface.co/Comfy-Org/z_image_turbo) | Apache-2.0 |  |
+| [Qwen3 4B text encoder for FLUX.2 [klein] (fp8, ComfyUI packaging)](https://huggingface.co/Comfy-Org/z_image_turbo) | Apache-2.0 |  |
 | [Kokoro-82M (voice model, ONNX export bundled with the Windows installer)](https://huggingface.co/hexgrad/Kokoro-82M) | Apache-2.0 |  |
 | [Whisper (speech recognition weights in ggml format)](https://github.com/openai/whisper) | MIT |  |
 | [SDXL Turbo (rollback image model, not active)](https://huggingface.co/stabilityai/sdxl-turbo) | Stability AI Non-Commercial Research Community License | Non-commercial only. It is listed in config solely as a rollback and must not be enabled for any commercial deployment. |

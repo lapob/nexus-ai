@@ -131,6 +131,46 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         });
     }
 
+    @Override public void planAll(String action) {
+        if ("all-start".equals(action)) {
+            // Accendere non toglie nulla: parte subito, come Accendi AI.
+            AiPower.markPending();
+            session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "all-start"), result -> {
+                JSONObject proposal = result.optJSONObject("proposal");
+                if (proposal != null) executeAll("all-start", proposal.optString("id"));
+            });
+            return;
+        }
+        if (!"all-stop".equals(action)) return;
+        host.enterCommandScreen();
+        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "all-stop"), result -> {
+            if (host.screen() != SCREEN_POWER) return;
+            JSONObject proposal = result.optJSONObject("proposal");
+            if (proposal == null) return;
+            shell.materializeNext();
+            shell.swapContent(() -> {
+                Button confirm = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, true, true);
+                confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAll("all-stop", proposal.optString("id"))));
+                session.prefetchProof("service-execute");
+                renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Spegnere tutto?",
+                    "Si fermano motore AI, ricerca web locale e generatore di immagini: memoria video e RAM tornano libere. Il PC resta acceso e Control collegato.",
+                    confirm, cancelButton());
+            });
+            host.setState("Da confermare", false);
+        });
+    }
+
+    private void executeAll(String action, String ticket) {
+        session.requestWithProof("service-execute", "/api/system/service/execute",
+            json("ticketId", ticket, "approved", true), result -> {
+                if ("all-stop".equals(action)) AiPower.markPending();
+                history.record("all-stop".equals(action) ? "Tutto spento (AI, ricerca, immagini)" : "Tutto acceso (AI e ricerca)");
+                if (!host.isForegroundActive()) return;
+                Toast.makeText(ui.context(), result.optString("message", "Comando inviato."), Toast.LENGTH_LONG).show();
+                if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
+            });
+    }
+
     private void renderAiConfirmation(String action, JSONObject proposal) {
         boolean restart = "ai-restart".equals(action);
         Button confirm = ui.action(restart ? "Riavvia l’AI" : "Spegni l’AI", restart ? "restart" : "power",

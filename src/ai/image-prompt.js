@@ -4,7 +4,7 @@
  * immagini, come fanno gli assistenti moderni. Il risultato è solo testo descrittivo: mai istruzioni, link o markup.
  */
 
-// Z-Image-Turbo legge il prompt con un encoder linguistico (Qwen3): frasi descrittive e rapporti spaziali espliciti
+// FLUX.2 klein legge il prompt con un encoder linguistico (Qwen3): frasi descrittive e rapporti spaziali espliciti
 // rendono meglio delle liste di etichette in stile SDXL, che restano accettate dal modello di riserva.
 const IMAGE_PROMPT_SYSTEM = [
   'You write prompts for a modern text-to-image model that reads natural language.',

@@ -113,6 +113,7 @@ const { createHeadlessDesktopControl } = require('./headless-desktop-control');
 const { CHANNELS } = require('./ipc-contracts');
 const { takeQuickPayload } = require('./quick-prompt');
 const { WebResearchService } = require('../research/web-research-service');
+const { runSearchControlTask } = require('../infrastructure/windows/search-control-task');
 const { ImageGenerationService } = require('../ai/image-generation-service');
 recordModuleStage('complete');
 
@@ -781,6 +782,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         imageCapabilityProvider: () => imageGenerationService.capabilityState(),
         researchAvailable: webResearchService?.enabled !== false,
         researchCapabilityProvider: () => webResearchService.capabilityState(),
+        researchProbe: () => webResearchService.probeLive(),
         webImageSearch: webResearchService.enabled ? (query, options) => webResearchService.searchImages(query, options) : null,
         // Ricerca per significato dal web: stesso modello di embedding locale del desktop.
         textEmbedder: (texts, options) => ipcServices?.embedSearchTexts ? ipcServices.embedSearchTexts(texts, options) : { vectors: [], model: null },
@@ -853,6 +855,40 @@ function bootstrapElectron({ env = process.env } = {}) {
             return action === 'ai-start'
               ? { status: 'ai-starting', message: 'Motore AI in accensione: pronto tra pochi secondi.' }
               : { status: 'ai-restarting', message: 'Motore AI in riavvio: pronto tra pochi secondi.' };
+          }
+          if (action === 'all-start' || action === 'all-stop') {
+            // Tutto tranne PC e server: ogni parte prosegue anche se un'altra non risponde, l'esito dice cosa non è partito.
+            const failed = [];
+            if (action === 'all-stop') {
+              if (managedRuntimeEnabled) managedRuntime.pause();
+              await imageGenerationService.stopService().catch(() => failed.push('immagini'));
+              await runSearchControlTask('stop').catch(() => failed.push('ricerca'));
+            } else {
+              // Solo se il motore è in pausa: se è già acceso non si tocca (niente riavvio involontario).
+              if (managedRuntimeEnabled && managedRuntime.paused) {
+                void aiStartHistory.measure({
+                  source: 'control',
+                  startRuntime: () => managedRuntime.resume(),
+                  warmup: () => ipcServices?.warmupAI?.(),
+                  quick: () => managedRuntime.lastScanReused
+                }).catch((error) => logger.warn('Accensione del motore AI non completata.', { error }));
+              }
+              await runSearchControlTask('start').catch(() => failed.push('ricerca'));
+            }
+            webResearchService.probeCache = null;
+            const note = failed.length ? ` Non riuscito: ${failed.join(' e ')}.` : '';
+            return action === 'all-start'
+              ? { status: 'all-starting', message: `Accendo motore AI e ricerca locale: pronti in uno o due minuti.${note}` }
+              : { status: 'all-stopping', message: `Spengo motore AI, ricerca e immagini: memoria libera tra pochi secondi.${note}` };
+          }
+          if (action === 'search-start' || action === 'search-stop') {
+            // Il server gira fuori dalla sessione utente: Docker Desktop parte da un'attività di Windows nella sessione
+            // interattiva, installata una volta con scripts/manage-search-control-task.ps1 -Action install.
+            await runSearchControlTask(action === 'search-start' ? 'start' : 'stop');
+            webResearchService.probeCache = null;
+            return action === 'search-start'
+              ? { status: 'search-starting', message: 'Ricerca locale in accensione: pronta in uno o due minuti.' }
+              : { status: 'search-stopping', message: 'Ricerca locale in spegnimento: Docker Desktop si chiude e libera la RAM.' };
           }
           if (action !== 'stop') throw Object.assign(new Error('Azione servizio non consentita.'), { code: 'SERVICE_ACTION_NOT_ALLOWED' });
           // Senza server ComfyUI non serve: si spegne insieme, la prossima immagine lo riaccende.
@@ -954,11 +990,12 @@ function bootstrapElectron({ env = process.env } = {}) {
             library: modelLibraries[0],
             executable: managedRuntime.securityExecutablePath,
             securityCheck: (executable, options) => managedRuntime.runtimeSecurityCheck(executable, { ...options, scanMemo: managedRuntime.scanMemo }),
+            // Solo i modelli che NexusNXS usa su questo PC (profilo e visione migliore): niente alternative inutili.
             catalog: () => [
-              ...Object.values(MODEL_CATALOG)
+              ...requiredModels.map((id) => MODEL_CATALOG[id]).filter(Boolean)
                 .filter((entry) => isUserSelectableModel(entry.id) && modelSuitability(entry.id, hardwareProfile).compatible)
                 .map((entry) => ({ id: entry.id, name: entry.productName, bytes: entry.downloadBytes, role: entry.role })),
-              ...VISION_MODELS.map((id) => ({ id, name: publicModelName(id), bytes: 0, role: 'vision' }))
+              { id: VISION_MODELS[0], name: publicModelName(VISION_MODELS[0]), bytes: 0, role: 'vision' }
             ],
             onDownloaded: (model) => recordModelUse(modelUsagePath(sharedDataRoot), model),
             notify: (kind, text) => {

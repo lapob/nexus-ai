@@ -16,4 +16,7 @@ interface ServiceControls {
 
     /** Riaccende il motore AI subito: non toglie nulla, quindi niente schermata di conferma. */
     void startAi();
+
+    /** "all-start" subito; "all-stop" con la conferma di Spegni AI: motore AI, ricerca e immagini insieme, mai il PC. */
+    void planAll(String action);
 }

@@ -1,0 +1,35 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { runSearchControlTask, SEARCH_TASKS } = require('../src/infrastructure/windows/search-control-task');
+const { WebResearchService } = require('../src/research/web-research-service');
+
+test('ricerca locale: Control avvia solo le due attività dedicate, nella sessione utente', async () => {
+  const calls = [];
+  const execute = async (file, args) => { calls.push([file, args]); return { stdout: '' }; };
+  await runSearchControlTask('start', { env: { WINDIR: 'C:\\Windows' }, platform: 'win32', execute });
+  await runSearchControlTask('stop', { env: { WINDIR: 'C:\\Windows' }, platform: 'win32', execute });
+  assert.deepEqual(calls.map(([, args]) => args), [['/Run', '/TN', SEARCH_TASKS.start], ['/Run', '/TN', SEARCH_TASKS.stop]]);
+  assert.match(calls[0][0], /System32[\\/]schtasks\.exe$/);
+  await assert.rejects(runSearchControlTask('restart', { platform: 'win32', execute }), { code: 'SEARCH_ACTION_NOT_ALLOWED' });
+  await assert.rejects(runSearchControlTask('start', { platform: 'win32', execute: async () => { throw new Error('assente'); } }), { code: 'SEARCH_CONTROL_NOT_INSTALLED' });
+});
+
+test('ricerca locale: lo stato per Control si misura su healthz, con esito tenuto 15 s', async () => {
+  let now = 1_000_000;
+  let up = false;
+  const urls = [];
+  const service = new WebResearchService({
+    searxngEndpoint: 'http://127.0.0.1:8080/', now: () => now,
+    fetchImpl: async (url) => { urls.push(url); if (!up) throw new Error('rifiutata'); return { ok: true }; }
+  });
+  assert.equal(await service.probeLive(), false);
+  assert.equal(service.capabilityState().mode, 'live-retrying');
+  up = true;
+  assert.equal(await service.probeLive(), false, 'entro 15 s si riusa l\'esito');
+  now += 16_000;
+  assert.equal(await service.probeLive(), true);
+  assert.deepEqual(service.capabilityState(), { state: 'available', mode: 'live' });
+  assert.equal(urls[0], 'http://127.0.0.1:8080/healthz');
+  assert.equal(urls.length, 2);
+  assert.equal(await new WebResearchService({ provider: 'wikipedia' }).probeLive(), null);
+});

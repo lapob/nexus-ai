@@ -208,32 +208,31 @@ test('ComfyUI rejects an oversized binary stream and removes only its described 
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('Z-Image-Turbo: workflow ufficiale e disponibilità solo con encoder e VAE validi', () => {
-  const workflow = buildComfyWorkflow({ prompt: 'Faro', size: '1024x1536', model: 'z_image_turbo_bf16.safetensors', family: 'z-image', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'ae.safetensors', seed: 7 });
-  assert.equal(workflow[1].inputs.unet_name, 'z_image_turbo_bf16.safetensors');
-  assert.deepEqual([workflow[2].inputs.clip_name, workflow[2].inputs.type], ['qwen_3_4b_fp8_mixed.safetensors', 'lumina2']);
-  assert.equal(workflow[4].inputs.shift, 3);
+test('FLUX.2 klein: workflow e disponibilità solo con encoder e VAE validi', () => {
+  const workflow = buildComfyWorkflow({ prompt: 'Faro', size: '1024x1536', model: 'flux-2-klein-4b-fp8.safetensors', family: 'flux2-klein', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors', seed: 7 });
+  assert.equal(workflow[1].inputs.unet_name, 'flux-2-klein-4b-fp8.safetensors');
+  assert.deepEqual([workflow[2].inputs.clip_name, workflow[2].inputs.type], ['qwen_3_4b_fp8_mixed.safetensors', 'flux2']);
   assert.deepEqual([workflow[7].inputs.width, workflow[7].inputs.height], [1024, 1536]);
-  assert.deepEqual([workflow[8].inputs.steps, workflow[8].inputs.cfg, workflow[8].inputs.sampler_name, workflow[8].inputs.seed], [8, 1, 'res_multistep', 7]);
-  const base = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z_image_turbo_bf16.safetensors', family: 'z-image' };
-  assert.equal(new ImageGenerationService({ ...base, textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'ae.safetensors' }).available, true);
-  assert.equal(new ImageGenerationService({ ...base, textEncoder: '../segreto.safetensors', vae: 'ae.safetensors' }).available, false, 'niente percorsi');
-  assert.equal(new ImageGenerationService({ ...base, vae: 'ae.safetensors' }).available, false, 'encoder obbligatorio');
-  assert.equal(new ImageGenerationService({ ...base, family: 'sconosciuta' }).family, 'sdxl');
+  assert.deepEqual([workflow[8].inputs.steps, workflow[8].inputs.cfg, workflow[8].inputs.sampler_name, workflow[8].inputs.seed], [4, 1, 'euler', 7]);
+  const base = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'flux-2-klein-4b-fp8.safetensors', family: 'flux2-klein' };
+  assert.equal(new ImageGenerationService({ ...base, textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors' }).available, true);
+  assert.equal(new ImageGenerationService({ ...base, textEncoder: '../segreto.safetensors', vae: 'flux2-vae.safetensors' }).available, false, 'niente percorsi');
+  assert.equal(new ImageGenerationService({ ...base, vae: 'flux2-vae.safetensors' }).available, false, 'encoder obbligatorio');
+  assert.equal(new ImageGenerationService({ ...base, family: 'z-image' }).family, 'sdxl', 'famiglia rimossa: non più accettata');
 });
 
-test('Z-Image in fp8: il tipo dei pesi arriva al loader, valori sconosciuti tornano a default', () => {
-  const fp8 = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: 'fp8_e4m3fn' });
+test('pesi in fp8: il tipo dei pesi arriva al loader, valori sconosciuti tornano a default', () => {
+  const fp8 = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: 'fp8_e4m3fn' });
   assert.equal(fp8[1].inputs.weight_dtype, 'fp8_e4m3fn');
-  const odd = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: '; rm' });
+  const odd = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: '; rm' });
   assert.equal(odd[1].inputs.weight_dtype, 'default');
   assert.equal(new ImageGenerationService({ weightDtype: 'int3' }).weightDtype, 'default');
 });
 
-const zBase = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
+const zBase = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
 
 test('modifica e 2K: il workflow parte dall immagine caricata e ridisegna solo in parte', () => {
-  const zArgs = { prompt: 'notte', size: '1024x1024', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
+  const zArgs = { prompt: 'notte', size: '1024x1024', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
   const edit = buildComfyWorkflow({ ...zArgs, mode: 'edit', source: 'in.png', strength: 2 });
   assert.equal(edit[11].inputs.image, 'in.png');
   assert.equal(edit[12].inputs.megapixels, 1);
@@ -243,11 +242,11 @@ test('modifica e 2K: il workflow parte dall immagine caricata e ridisegna solo i
   const upscale = buildComfyWorkflow({ ...zArgs, mode: 'upscale', source: 'in.png' });
   assert.equal(upscale[12].inputs.megapixels, 4);
   assert.equal(buildComfyWorkflow({ ...zArgs, mode: 'edit', source: 'in.png' })[8].inputs.denoise, 0.75, 'intensità predefinita');
-  assert.deepEqual([upscale[8].inputs.steps, upscale[8].inputs.denoise, upscale[8].inputs.scheduler], [5, 0.33, 'beta']);
+  assert.deepEqual([upscale[8].inputs.steps, upscale[8].inputs.denoise], [5, 0.33]);
   assert.equal(buildComfyWorkflow({ ...zArgs, mode: 'edit' })[11], undefined, 'senza sorgente resta una creazione');
 });
 
-test('modifica: capability "edit" solo con Z-Image su ComfyUI, sorgente validata prima di contattare il provider', async () => {
+test('modifica: capability "edit" solo con FLUX.2 klein su ComfyUI, sorgente validata prima di contattare il provider', async () => {
   let requests = 0;
   const service = new ImageGenerationService({ ...zBase, fetchImpl: async () => { requests++; return Response.json({}); } });
   assert.deepEqual(service.capabilityState(), { state: 'available', mode: 'edit' });
@@ -426,7 +425,7 @@ test('PNG: il workflow di ComfyUI e gli altri metadati testuali non lasciano il 
   assert.equal(stripPngMetadata(Buffer.concat([signature, ihdr.subarray(0, 10)])).length, 18, 'PNG troncato: invariato');
 });
 test('modifica di una zona: rumore solo nella maschera e ricomposizione sull’originale', () => {
-  const base = { prompt: 'cielo al tramonto', size: '1024x1024', model: 'z.safetensors', family: 'z-image', textEncoder: 'q.safetensors', vae: 'ae.safetensors', mode: 'edit', source: 'src.png', seed: 1 };
+  const base = { prompt: 'cielo al tramonto', size: '1024x1024', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors', mode: 'edit', source: 'src.png', seed: 1 };
   const plain = buildComfyWorkflow(base);
   assert.equal(plain[13], undefined, 'senza maschera il workflow di modifica non cambia');
   const zoned = buildComfyWorkflow({ ...base, mask: 'mask.png', strength: 0.5 });
@@ -437,7 +436,7 @@ test('modifica di una zona: rumore solo nella maschera e ricomposizione sull’o
   assert.equal(zoned[16].class_type, 'GrowMask');
   assert.equal(zoned[20].class_type, 'DifferentialDiffusion', 'intensità per pixel: la zona sfuma nei colori intorno');
   assert.deepEqual(zoned[8].inputs.model, ['20', 0]);
-  assert.deepEqual(plain[8].inputs.model, ['4', 0], 'senza maschera il modello resta quello normale');
+  assert.deepEqual(plain[8].inputs.model, ['1', 0], 'senza maschera il modello resta quello normale');
   assert.deepEqual(zoned[10].inputs.images, ['15', 0]);
   assert.deepEqual(zoned[15].inputs.destination, ['12', 0]);
   // Bordo sfumato: la fusione usa la maschera sfocata, non quella netta (niente bordo dritto visibile).
@@ -522,7 +521,7 @@ test('resourceState: acceso, spento per risparmio e al lavoro', () => {
   service.cancelServiceStop();
   assert.equal(new ImageGenerationService({}).resourceState().configured, false);
 });
-test('FLUX.2 klein: stesso schema di Z-Image con encoder flux2, latente FLUX.2 e 4 passi euler', () => {
+test('FLUX.2 klein: encoder flux2, latente FLUX.2, 4 passi euler, modifica e ingrandimento', () => {
   const generate = buildComfyWorkflow({ prompt: 'Lago', size: '1024x1024', model: 'flux-2-klein-4b-fp8.safetensors', family: 'flux2-klein', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors', seed: 7 });
   assert.equal(generate[2].inputs.type, 'flux2');
   assert.equal(generate[4], undefined, 'niente ModelSamplingAuraFlow');

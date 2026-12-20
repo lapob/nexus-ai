@@ -25,20 +25,5 @@
       "expectedBytes": 336213556,
       "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
     }
-  },
-  "previous": {
-    "family": "z-image",
-    "name": "z_image_turbo_bf16.safetensors",
-    "source": "https://huggingface.co/Comfy-Org/z_image_turbo",
-    "license": "apache-2.0",
-    "expectedBytes": 12309866400,
-    "sha256": "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6",
-    "weightDtype": "fp8_e4m3fn",
-    "vae": {
-      "name": "ae.safetensors",
-      "expectedBytes": 335304388,
-      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
-    },
-    "note": "Rollback: copy these fields back into model and restart the image service. Text encoder is shared."
   }
 }

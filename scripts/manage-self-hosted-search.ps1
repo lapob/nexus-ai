@@ -155,6 +155,16 @@ if ($Action -eq 'start') {
     New-Item -Path $launcherKey -Force | Out-Null
     New-ItemProperty -LiteralPath $launcherKey -Name InstallLocation -Value $dockerRoot -PropertyType String -Force | Out-Null
     Remove-StaleDockerSockets
+    # Non invasivo: Docker non apre la dashboard e non parte da solo all'accesso a Windows; lo accende solo Control.
+    $dockerSettings = Join-Path $env:APPDATA 'Docker\settings-store.json'
+    if (Test-Path -LiteralPath $dockerSettings -PathType Leaf) {
+      $values = [IO.File]::ReadAllText($dockerSettings) | ConvertFrom-Json -AsHashtable
+      if ($values.OpenUIOnStartupDisabled -ne $true -or $values.AutoStart -ne $false) {
+        $values.OpenUIOnStartupDisabled = $true
+        $values.AutoStart = $false
+        [IO.File]::WriteAllText($dockerSettings, ($values | ConvertTo-Json -Depth 32), [Text.UTF8Encoding]::new($false))
+      }
+    }
     # ProcessStartInfo treats the working directory literally; Start-Process
     # interprets the square brackets in the portable volume name as wildcards.
     $startInfo = [Diagnostics.ProcessStartInfo]::new()
@@ -166,23 +176,40 @@ if ($Action -eq 'start') {
     [Diagnostics.Process]::Start($startInfo) | Out-Null
   }
   if (-not (Wait-DockerReady)) { throw 'Docker Desktop non e diventato disponibile entro 90 secondi.' }
-  & $dockerCompose -f $composePath up -d --pull never
+  # L'immagine è fissata per digest nel compose: se manca (dati Docker azzerati) si scarica esattamente quella, mai una più nuova.
+  & $dockerCompose -f $composePath up -d --pull missing
   if ($LASTEXITCODE -ne 0) { throw 'Avvio del servizio di ricerca non riuscito.' }
   if (-not (Wait-SearchReady)) { throw 'SearXNG non ha superato la verifica JSON entro 60 secondi.' }
   Write-Output 'NexusNXS Search disponibile su loopback.'
   exit 0
 }
 
-if (-not (Test-DockerReady)) {
-  if ($Action -eq 'status') { Write-Output 'Docker Desktop non attivo.'; exit 1 }
-  throw 'Docker Desktop non attivo.'
+if ($Action -eq 'stop') {
+  # Spegnimento completo e non invasivo: prima il contenitore, poi Docker Desktop con la sua VM WSL, così a riposo
+  # non resta RAM occupata. Configurazione, cache e immagine restano su disco per la prossima accensione.
+  if (Test-DockerReady) {
+    & $dockerCompose -f $composePath down
+    if ($LASTEXITCODE -ne 0) { throw 'Arresto del servizio di ricerca non riuscito.' }
+    $previousPreference = $ErrorActionPreference
+    # Docker's own clean shutdown (CLI plugin of the portable install, outside the config's plugin path).
+    $desktopPlugin = Join-Path $dockerRoot 'resources\cli-plugins\docker-desktop.exe'
+    if (Test-Path -LiteralPath $desktopPlugin -PathType Leaf) {
+      try { $ErrorActionPreference = 'Continue'; & $desktopPlugin desktop stop *> $null } finally { $ErrorActionPreference = $previousPreference }
+    }
+  }
+  # Ripiego: solo i processi del Docker portatile di questo progetto, riconosciuti dal percorso.
+  $dockerPrefix = [IO.Path]::GetFullPath($dockerRoot) + '\'
+  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dockerPrefix, [StringComparison]::OrdinalIgnoreCase) } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  & "$env:WINDIR\System32\wsl.exe" --terminate docker-desktop *> $null
+  Write-Output 'NexusNXS Search spento e Docker Desktop chiuso; configurazione e cache conservate.'
+  exit 0
 }
 
-if ($Action -eq 'stop') {
-  & $dockerCompose -f $composePath down
-  if ($LASTEXITCODE -ne 0) { throw 'Arresto del servizio di ricerca non riuscito.' }
-  Write-Output 'NexusNXS Search arrestato; configurazione e cache conservate.'
-  exit 0
+if (-not (Test-DockerReady)) {
+  Write-Output 'Docker Desktop non attivo.'
+  exit 1
 }
 
 if (Wait-SearchReady 5) {

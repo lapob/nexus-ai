@@ -736,7 +736,7 @@ function Get-KeyHints {
   $running = $snap.private.state -ne 'offline' -or $snap.listening.Count
   return @(
     @('R', 'riavvia'), @('A', $(if ($running) { 'arresta' } else { 'avvia' })), @('M', 'manutenzione'),
-    @('L', 'registro'), @('D', 'diagnostica'), @('W', 'web app'), @('C', 'dati'),
+    @('S', 'ricerca'), @('T', 'tutto'), @('L', 'registro'), @('D', 'diagnostica'), @('W', 'web app'), @('C', 'dati'),
     @('P', 'spegni PC'), @('H', 'guida'), @('Q', 'esci')
   )
 }
@@ -975,6 +975,55 @@ function Invoke-StopOrStart {
   Close-Screen
 }
 
+function Test-SearchLive {
+  try { return (Invoke-WebRequest -Uri 'http://127.0.0.1:8080/healthz' -TimeoutSec 2 -UseBasicParsing).StatusCode -eq 200 } catch { return $false }
+}
+
+function Invoke-Search([string]$SearchAction) {
+  # Ricerca locale (Docker Desktop + SearXNG): stesso gestore usato da Control, nascosto e senza finestre.
+  $searchManager = Join-Path $PSScriptRoot 'manage-self-hosted-search.ps1'
+  $global:LASTEXITCODE = 0
+  & $pwshPath -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $searchManager -Action $SearchAction 2>&1 | ForEach-Object {
+    $text = ([string]$_).TrimEnd()
+    if ($text) { Write-Out ('    ' + (V $text 'muted')) }
+  }
+  return $LASTEXITCODE -eq 0
+}
+
+function Switch-Search {
+  if (Test-SearchLive) {
+    Open-Screen 'Ricerca web locale' 'Spegnendola si chiude anche Docker Desktop: la RAM torna libera, le risposte usano Wikipedia.'
+    if (-not (Confirm-Step 'Spegnere la ricerca locale?')) { Set-Toast 'Nessuna modifica.' 'muted'; return }
+    Write-Out ''
+    if (Invoke-Search 'stop') { Set-Toast 'Ricerca locale spenta, Docker chiuso.' 'muted' } else { Set-Toast 'Spegnimento della ricerca non riuscito.' 'err' }
+  } else {
+    Open-Screen 'Ricerca web locale' 'Docker Desktop parte nascosto, poi SearXNG: di solito bastano pochi secondi.'
+    Write-Out ''
+    if (Invoke-Search 'start') { Set-Toast 'Ricerca locale accesa: risposte con siti dal vivo.' } else { Set-Toast 'Accensione della ricerca non riuscita.' 'err' }
+  }
+  Close-Screen
+}
+
+function Invoke-Everything {
+  # Tutto tranne il PC: server (con motore AI e immagini) e ricerca locale. Lo spegnimento del PC resta su P.
+  $running = $snap.private.state -ne 'offline' -or $snap.listening.Count
+  if ($running -or (Test-SearchLive)) {
+    Open-Screen 'Spegni tutto' 'Si fermano server, motore AI, immagini e ricerca locale. Il PC resta acceso; Control torna disponibile quando riaccendi (T).'
+    if (-not (Confirm-Step 'Spegnere tutto?')) { Set-Toast 'Nessuna modifica.' 'muted'; return }
+    Write-Out ''
+    $searchOk = Invoke-Search 'stop'
+    $serverOk = if ($running) { Invoke-Manager 'stop' } else { $true }
+    if ($searchOk -and $serverOk) { Set-Toast 'Tutto spento. Premi T per riaccendere.' 'muted' } else { Set-Toast 'Qualcosa non si è spento: apri la diagnostica (D).' 'err' }
+  } else {
+    Open-Screen 'Accendi tutto' 'Server e motore AI, poi la ricerca locale. Le immagini partono alla prima richiesta.'
+    Write-Out ''
+    $serverOk = Invoke-Manager 'start'
+    $searchOk = Invoke-Search 'start'
+    if ($searchOk -and $serverOk) { Set-Toast 'Tutto acceso e pronto.' } else { Set-Toast 'Qualcosa non è partito: apri la diagnostica (D).' 'err' }
+  }
+  Close-Screen
+}
+
 function Switch-Maintenance {
   if ($snap.maintenanceSince -and ((Get-Date) - $snap.maintenanceSince).TotalHours -lt 2) {
     Remove-Item -LiteralPath $paths.maintenance -Force -ErrorAction SilentlyContinue
@@ -1066,6 +1115,8 @@ function Show-Help {
     @('R  riavvia', 'Arresto pulito con salvataggio dei dati, poi nuovo avvio e verifica di prontezza.'),
     @('A  arresta/avvia', 'Lo spegnimento voluto blocca il watchdog fino a quando riavvii il server o il PC.'),
     @('M  manutenzione', 'Pausa del watchdog per 2 ore: per aggiornamenti e prove senza interventi automatici.'),
+    @('S  ricerca', 'Accende o spegne la ricerca web locale; spenta chiude anche Docker Desktop e libera la RAM.'),
+    @('T  tutto', 'Accende o spegne server, AI, immagini e ricerca insieme. Il PC no: quello resta su P.'),
     @('P  spegni PC', 'Chiede di scrivere SPEGNI o RIAVVIA, ferma prima il server, poi 60 s per annullare.'),
     @('Dati', 'Tutto resta nella cartella dati sull''SSD; i backup cifrati sono in backups, i registri in logs.')
   )
@@ -1165,6 +1216,8 @@ function Invoke-ConsoleKey([string]$Key) {
     'r' { Invoke-Restart }
     'a' { Invoke-StopOrStart }
     'm' { Switch-Maintenance }
+    's' { Switch-Search }
+    't' { Invoke-Everything }
     'l' { Show-Log }
     'd' { Show-Diagnostics }
     'h' { Show-Help }

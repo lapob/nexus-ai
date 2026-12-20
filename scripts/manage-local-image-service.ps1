@@ -19,8 +19,8 @@ $runtimeConfig = [IO.File]::ReadAllText($runtimeConfigPath) | ConvertFrom-Json
 $modelName = [string]$runtimeConfig.model.name
 $expectedModelBytes = [long]$runtimeConfig.model.expectedBytes
 $modelFamily = if ($runtimeConfig.model.family) { [string]$runtimeConfig.model.family } else { 'sdxl' }
-# SDXL: checkpoint unico. Z-Image e FLUX.2 klein: modello di diffusione, encoder di testo e VAE separati.
-$splitFamily = $modelFamily -in @('z-image', 'flux2-klein')
+# SDXL: checkpoint unico. FLUX.2 klein: modello di diffusione, encoder di testo e VAE separati.
+$splitFamily = $modelFamily -eq 'flux2-klein'
 $modelPath = if ($splitFamily) { Join-Path $appRoot "models\diffusion_models\$modelName" } else { Join-Path $appRoot "models\checkpoints\$modelName" }
 $componentChecks = @()
 if ($splitFamily) {
@@ -139,7 +139,7 @@ if ($Action -eq 'start') {
     $tail = if (Test-Path -LiteralPath $stderrPath) { (Get-Content -LiteralPath $stderrPath -Tail 8 -ErrorAction SilentlyContinue) -join ' ' } else { '' }
     throw "ComfyUI non e diventato disponibile entro 180 secondi. $tail"
   }
-  # Riscaldamento in background: una generazione 512² carica pesi ed encoder (a freddo ~2 min con Z-Image),
+  # Riscaldamento in background: una generazione 512² carica pesi ed encoder (a freddo fino a ~1 min),
   # così la prima richiesta reale non attende il caricamento. Fallire qui non blocca il servizio.
   $nodeExe = if ($env:NEXUS_NODE_EXECUTABLE -and (Test-Path -LiteralPath $env:NEXUS_NODE_EXECUTABLE -PathType Leaf)) { $env:NEXUS_NODE_EXECUTABLE } else { (Get-Command node.exe -ErrorAction SilentlyContinue).Source }
   if ($nodeExe) {

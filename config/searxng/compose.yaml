@@ -2,7 +2,8 @@ name: nexusnxs-local-services
 
 services:
   search:
-    image: searxng/searxng@sha256:8bb6a6f677a758cefa4ae2c9f5da1012876e428a4388e3e86f34be4ca715330a
+    # 2026.12.16-8394d4f5b, fissata per digest: si aggiorna solo cambiando questa riga.
+    image: searxng/searxng@sha256:dd79ab04f65f3a68b5fcf5530b6fb51958b2e1e965c9e771318571e600fcd5f2
     container_name: nexusnxs-searxng
     restart: unless-stopped
     ports:

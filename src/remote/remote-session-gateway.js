@@ -91,7 +91,18 @@ const SERVICE_ACTIONS = Object.freeze({
   'ai-start': { risk: 'low', event: 'service.ai', verification: 'ai-starting', rollback: 'ai-stop',
     preview: 'Riaccende il motore AI sul PC.' },
   'ai-restart': { risk: 'high', event: 'service.ai', verification: 'ai-restarting', rollback: 'not-needed',
-    preview: 'Riavvia il motore AI: le risposte in corso si interrompono. Control resta collegato al PC.' }
+    preview: 'Riavvia il motore AI: le risposte in corso si interrompono. Control resta collegato al PC.' },
+  // Ricerca locale (SearXNG su Docker Desktop): parte solo su richiesta del proprietario; spegnendola si chiude anche
+  // Docker Desktop con la sua macchina virtuale, così a riposo non occupa RAM né CPU.
+  'search-start': { risk: 'low', event: 'service.search', verification: 'search-starting', rollback: 'search-stop',
+    preview: 'Accende la ricerca web locale sul PC (Docker Desktop e SearXNG): pronta in uno o due minuti.' },
+  'search-stop': { risk: 'low', event: 'service.search', verification: 'search-stopping', rollback: 'search-start',
+    preview: 'Spegne la ricerca web locale e chiude Docker Desktop: la RAM torna libera, le risposte usano Wikipedia.' },
+  // Tutto insieme, tranne il PC e il server (che tiene collegato Control): motore AI, ricerca locale e immagini.
+  'all-start': { risk: 'low', event: 'service.all', verification: 'all-starting', rollback: 'all-stop',
+    preview: 'Accende motore AI e ricerca web locale. Le immagini partono alla prima richiesta.' },
+  'all-stop': { risk: 'high', event: 'service.all', verification: 'all-stopping', rollback: 'all-start',
+    preview: 'Spegne motore AI, ricerca web locale e generatore di immagini: memoria video e RAM tornano libere. Il PC e Control restano accesi.' }
 });
 const MAX_GUEST_SESSIONS = 5_000;
 const GUEST_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
@@ -771,7 +782,7 @@ function sanitizeRuntimeHealth(phase, raw) {
 }
 
 class RemoteSessionGateway {
-  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null } = {}) {
+  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null } = {}) {
     this.statePath = statePath;
     /** Vettori per la ricerca per significato dal web: solo testi della richiesta, nulla viene salvato. */
     this.textEmbedder = textEmbedder;
@@ -822,6 +833,7 @@ class RemoteSessionGateway {
     this.activeWebImageRequests = new Map();
     this.researchAvailable = researchAvailable === true;
     this.researchCapabilityProvider = typeof researchCapabilityProvider === 'function' ? researchCapabilityProvider : null;
+    this.researchProbe = typeof researchProbe === 'function' ? researchProbe : null;
     this.imageCapabilityProvider = typeof imageCapabilityProvider === 'function' ? imageCapabilityProvider : null;
     this.performanceStore = performanceStore;
     this.telemetry = telemetry && typeof telemetry.emit === 'function' ? telemetry : null;
@@ -2993,6 +3005,8 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/api/system/service') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        // Lo stato della ricerca locale si misura (healthz in 1,5 s al massimo), non si deduce dall'ultima ricerca.
+        await this.researchProbe?.().catch(() => null);
         return this.json(response, 200, {
           status: 'online',
           aiReady: await this.isReady(),

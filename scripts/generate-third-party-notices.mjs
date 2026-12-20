@@ -80,9 +80,10 @@ export const NON_NPM_COMPONENTS = Object.freeze([
 
 /** AI model weights. They are never stored in the repository. */
 export const MODEL_COMPONENTS = Object.freeze([
-  { name: 'Qwen3 (chat model, served by Ollama)', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen' },
+  { name: 'Gemma 4 26B-A4B QAT (main chat model, served by Ollama)', license: 'Apache-2.0', source: 'https://huggingface.co/google' },
+  { name: 'Qwen3 (embedding and vision models, served by Ollama)', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen' },
   { name: 'FLUX.2 [klein] 4B (image model, fp8) and FLUX.2 VAE', license: 'Apache-2.0', source: 'https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8' },
-  { name: 'Z-Image Turbo (image model) with its Qwen3 4B text encoder and VAE', license: 'Apache-2.0', source: 'https://huggingface.co/Comfy-Org/z_image_turbo' },
+  { name: 'Qwen3 4B text encoder for FLUX.2 [klein] (fp8, ComfyUI packaging)', license: 'Apache-2.0', source: 'https://huggingface.co/Comfy-Org/z_image_turbo' },
   { name: 'Kokoro-82M (voice model, ONNX export bundled with the Windows installer)', license: 'Apache-2.0', source: 'https://huggingface.co/hexgrad/Kokoro-82M' },
   { name: 'Whisper (speech recognition weights in ggml format)', license: 'MIT', source: 'https://github.com/openai/whisper' },
   {

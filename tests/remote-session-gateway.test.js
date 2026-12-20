@@ -1846,6 +1846,10 @@ test('pairing monouso, autenticazione e continuazione conversazione funzionano e
     const aiResult = await (await fetch(`${baseUrl}/api/system/service/execute`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: aiPlan.proposal.id, approved: true }) })).json();
     assert.equal(aiResult.receipt.rollback.policy, 'ai-start');
     assert.deepEqual(serviceActions, ['stop', 'ai-stop']);
+    // Spegni tutto: AI, ricerca e immagini con conferma; il PC e Control mai.
+    const allPlan = await (await fetch(`${baseUrl}/api/system/service/plan`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ action: 'all-stop' }) })).json();
+    assert.equal(allPlan.proposal.risk, 'high');
+    assert.match(allPlan.proposal.preview, /motore AI, ricerca web locale e generatore di immagini[\s\S]*Il PC e Control restano accesi/);
     const planned = await (await fetch(`${baseUrl}/api/actions/plan`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ instruction: 'Esegui i test' }) })).json();
     assert.equal(planned.proposal.id, 'ticket-1');
     const executed = await (await fetch(`${baseUrl}/api/actions/execute`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: planned.proposal.id, approved: true }) })).json();

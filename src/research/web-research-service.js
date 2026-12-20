@@ -117,6 +117,25 @@ class WebResearchService {
     return 'wikipedia';
   }
 
+  /**
+   * Controlla davvero il motore locale (`/healthz`, 1,5 s; esito tenuto 15 s): Control mostra lo stato reale
+   * anche quando nessuno ha ancora cercato. Solo con SearXNG come provider attivo.
+   */
+  async probeLive() {
+    if (this.activeProvider() !== 'searxng' || typeof this.fetch !== 'function') return null;
+    if (this.probeCache && this.now() - this.probeCache.at < 15_000) return this.probeCache.ok;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1_500);
+    let ok = false;
+    try {
+      const response = await this.fetch(new URL('healthz', this.searxngEndpoint).toString(), { signal: controller.signal });
+      ok = response.ok === true;
+    } catch { ok = false; } finally { clearTimeout(timer); }
+    this.probeCache = { at: this.now(), ok };
+    this.lastLiveFailureAt = ok ? 0 : this.now();
+    return ok;
+  }
+
   capabilityState() {
     const provider = this.activeProvider();
     if (provider === 'off' || provider === 'unavailable') return { state: 'unavailable', mode: 'off' };

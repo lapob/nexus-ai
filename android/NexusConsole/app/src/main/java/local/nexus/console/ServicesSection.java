@@ -56,7 +56,7 @@ final class ServicesSection {
         activityMetrics.addView(serviceMetric("STREAM LIVE", nexusService == null ? 0 : nexusService.optInt("connectedStreams"), "streams"), serviceMetricParams(stackedMetrics, false));
         services.addView(activityMetrics);
         // Cosa resta sempre acceso: leggero, serve a raggiungere il PC e non si spegne da qui.
-        TextView always = ui.text("Sempre attivi: server, collegamento di Control, accesso pubblico e ricerca. Pesano poco e restano accesi.", 12, NexusUi.MUTED);
+        TextView always = ui.text("Sempre attivi: server, collegamento di Control e accesso pubblico. Pesano poco e restano accesi.", 12, NexusUi.MUTED);
         always.setTag("services:always-on");
         always.setLineSpacing(ui.dp(2), 1f);
         always.setPadding(0, ui.dp(12), 0, 0);
@@ -64,6 +64,10 @@ final class ServicesSection {
         // Service values can wrap when the device uses a larger font scale.
         // Let the card measure its content instead of clipping the final rows.
         panel.addView(services, ui.wrapBlock());
+
+        // Tutto insieme con un tocco: motore AI, ricerca locale e immagini. Il PC e il server restano separati.
+        panel.addView(groupLabel("TUTTO INSIEME", "Motore AI, ricerca web locale e immagini. Il PC resta separato."));
+        panel.addView(allCard(), ui.wrapBlock());
 
         // Cosa si può spegnere senza perdere Control: motore AI, generatore di immagini, GPU per i giochi.
         panel.addView(groupLabel("PUOI SPEGNERE", "Liberano RAM e memoria video. Control resta collegato."));
@@ -221,6 +225,28 @@ final class ServicesSection {
         LinearLayout.LayoutParams params = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
         if (!first) params.setMargins(stacked ? 0 : ui.dp(8), stacked ? ui.dp(8) : 0, 0, 0);
         row.addView(button, params);
+    }
+
+    /** Accendi tutto / Spegni tutto: motore AI, ricerca locale e immagini insieme. Spegni chiede conferma; il PC mai. */
+    private LinearLayout allCard() {
+        LinearLayout card = ui.card();
+        card.setTag("services:all");
+        boolean stacked = ui.context().getResources().getConfiguration().screenWidthDp < 360
+            || ui.context().getResources().getConfiguration().fontScale >= 1.3f;
+        LinearLayout pair = new LinearLayout(ui.context());
+        pair.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        Button start = ui.action("Accendi tutto", "power", Color.rgb(211, 242, 241), true, false);
+        start.setTag("all:start");
+        start.setContentDescription("Accende motore AI e ricerca web locale sul PC");
+        start.setOnClickListener(v -> controls.planAll("all-start"));
+        Button stop = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, false, true);
+        stop.setTag("all:stop");
+        stop.setContentDescription("Spegne motore AI, ricerca locale e immagini, dopo la conferma. Il PC resta acceso");
+        stop.setOnClickListener(v -> controls.planAll("all-stop"));
+        addAiButton(pair, start, stacked, true);
+        addAiButton(pair, stop, stacked, false);
+        card.addView(pair, new LinearLayout.LayoutParams(-1, -2));
+        return card;
     }
 
     /** Arresto completo: ferma anche il collegamento di Control, per questo resta separato e sempre con conferma. */

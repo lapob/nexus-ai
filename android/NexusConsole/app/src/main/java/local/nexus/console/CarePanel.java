@@ -44,6 +44,9 @@ final class CarePanel {
     private String signature = "";
     private boolean backingUp;
     private boolean testing;
+    /** Accensione o spegnimento della ricerca locale chiesto da qui: «start»/«stop» fino al nuovo stato, al massimo 3 minuti. */
+    private String searchPending = "";
+    private long searchPendingAt;
     private int inFlight;
 
     private final Runnable poll = new Runnable() {
@@ -106,7 +109,7 @@ final class CarePanel {
     private void render() {
         if (slot == null) return;
         String next = (starts == null ? "" : starts.optJSONArray("starts") == null ? "" : starts.optJSONArray("starts").toString())
-            + "|" + (backups == null ? "" : backups.toString()) + "|" + backingUp + "|" + testing + "|" + (research == null ? "" : research.toString());
+            + "|" + (backups == null ? "" : backups.toString()) + "|" + backingUp + "|" + testing + "|" + (research == null ? "" : research.toString()) + "|" + searchPending;
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
@@ -229,16 +232,35 @@ final class CarePanel {
         TextView title = ui.bold(ui.text("Ricerca web", 16, NexusUi.TEXT));
         title.setPadding(0, 0, 0, ui.dp(4));
         card.addView(title);
-        String status = live ? "Dal vivo" : fallback ? "Di riserva" : "Spenta";
+        // Il comando chiesto da qui resta «in corso» finché lo stato misurato non cambia (o per 3 minuti al massimo).
+        if (!searchPending.isEmpty() && (("start".equals(searchPending) && live) || ("stop".equals(searchPending) && !live)
+            || System.currentTimeMillis() - searchPendingAt > 180_000L)) searchPending = "";
+        boolean starting = "start".equals(searchPending);
+        boolean stopping = "stop".equals(searchPending);
+        String status = starting ? "In accensione…" : stopping ? "In spegnimento…" : live ? "Dal vivo" : fallback ? "Di riserva" : "Spenta";
         card.addView(ui.infoRow("Stato", status));
-        TextView note = ui.text(live
-            ? "Le risposte con «Cerca sul web» leggono i siti in tempo reale, con le fonti."
-            : fallback
-                ? "Il motore di ricerca locale non risponde: si usa Wikipedia, senza notizie del giorno. Riavvia Docker Desktop sul PC."
-                : "La ricerca web è disattivata: le risposte usano solo ciò che il modello sa.", 12, live ? NexusUi.MUTED : NexusUi.DANGER_TEXT);
+        TextView note = ui.text(starting
+            ? "Docker Desktop e il motore di ricerca partono sul PC: di solito servono uno o due minuti."
+            : live
+                ? "Le risposte con «Cerca sul web» leggono i siti in tempo reale, con le fonti. Spegnila quando non serve: libera la RAM del PC."
+                : fallback
+                    ? "Il motore di ricerca locale è spento: si usa Wikipedia, senza notizie del giorno. Accendilo da qui quando ti serve."
+                    : "La ricerca web è disattivata: le risposte usano solo ciò che il modello sa.", 12, live || starting ? NexusUi.MUTED : NexusUi.DANGER_TEXT);
         note.setLineSpacing(ui.dp(2), 1f);
         note.setPadding(0, ui.dp(6), 0, 0);
         card.addView(note);
+        if (live || fallback) {
+            boolean busy = starting || stopping;
+            Button toggle = ui.action(busy ? status : live ? "Spegni ricerca locale" : "Accendi ricerca locale",
+                live ? "power" : "restart", live ? NexusUi.DANGER_TEXT : NexusUi.ACCENT, false, false);
+            toggle.setTag("search-toggle");
+            toggle.setEnabled(!busy);
+            toggle.setContentDescription(live ? "Spegne la ricerca locale e chiude Docker Desktop sul PC" : "Accende Docker Desktop e la ricerca locale sul PC");
+            toggle.setOnClickListener(v -> toggleSearch(live ? "stop" : "start"));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = ui.dp(10);
+            card.addView(toggle, params);
+        }
         card.setContentDescription("Ricerca web: " + status);
         return card;
     }
@@ -254,6 +276,38 @@ final class CarePanel {
             if (foreground.active()) Toast.makeText(ui.context(), result.optString("message", "Backup completato."), Toast.LENGTH_SHORT).show();
             refreshNow();
         }, false, () -> { backingUp = false; signature = ""; render(); });
+    }
+
+    /** Accende o spegne la ricerca locale: comando firmato come quelli del motore AI, senza schermata di conferma (rischio basso). */
+    private void toggleSearch(String action) {
+        if (!searchPending.isEmpty()) return;
+        searchPending = action;
+        searchPendingAt = System.currentTimeMillis();
+        render();
+        String service = "start".equals(action) ? "search-start" : "search-stop";
+        Runnable failed = () -> { searchPending = ""; signature = ""; render(); };
+        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", service), plan -> {
+            JSONObject proposal = plan.optJSONObject("proposal");
+            if (proposal == null) { failed.run(); return; }
+            JSONObject body = new JSONObject();
+            try { body.put("ticketId", proposal.optString("id")).put("approved", true); } catch (Exception ignored) { }
+            session.requestWithProof("service-execute", "/api/system/service/execute", body, result -> {
+                if (foreground.active()) Toast.makeText(ui.context(), result.optString("message", "Comando inviato."), Toast.LENGTH_LONG).show();
+                followSearch(0);
+            }, false, failed);
+        }, false, failed);
+    }
+
+    /** Segue l'accensione: rilegge lo stato ogni 15 s finché cambia, poi torna al ritmo normale. */
+    private void followSearch(int round) {
+        if (searchPending.isEmpty() || round >= 12) return;
+        main.postDelayed(() -> { refreshNow(); followSearch(round + 1); }, 15_000L);
+    }
+
+    private static JSONObject json(String key, String value) {
+        JSONObject object = new JSONObject();
+        try { object.put(key, value); } catch (Exception ignored) { }
+        return object;
     }
 
     private void runTest() {
