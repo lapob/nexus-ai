@@ -24,25 +24,35 @@ const THERMAL_TYPE = String.raw`using System; using System.Runtime.InteropServic
 public static class NexusThermal {
   // Struttura HWiNFO SM2 (pack 1): intestazione «HWiS», sezione letture con etichetta, unità e valore.
   const uint HwInfoSignature = 0x53695748;
-  public static double HwInfoCpu(string name) {
+  // [CPU, VRM, alimentatore]: -1 dove il sensore non c'è. VRM e alimentatore: il più caldo tra quelli esposti.
+  public static double[] HwInfo(string name) {
+    var result = new double[] { -1, -1, -1 };
     try {
       using (var map = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.Read))
       using (var view = map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) {
-        if (view.ReadUInt32(0) != HwInfoSignature) return -1;
+        if (view.ReadUInt32(0) != HwInfoSignature) return result;
         long offset = view.ReadUInt32(32), size = view.ReadUInt32(36), count = view.ReadUInt32(40);
-        if (size < 316 || count > 8192) return -1;
-        double best = -1; int rank = 99;
+        if (size < 316 || count > 8192) return result;
+        int rank = 99;
         for (long index = 0; index < count; index++) {
           long at = offset + index * size;
           if (view.ReadUInt32(at) != 1) continue; // 1 = temperatura
-          int current = Rank(Text(view, at + 12, 128));
-          if (current >= rank) continue;
+          string label = Text(view, at + 12, 128);
           double value = view.ReadDouble(at + 284);
-          if (value > 0 && value < 150) { best = value; rank = current; }
+          if (!(value > 0 && value < 150)) continue;
+          int current = Rank(label);
+          if (current < rank) { result[0] = value; rank = current; }
+          if (IsVrm(label) && value > result[1]) result[1] = value;
+          if (label.IndexOf("PSU", StringComparison.OrdinalIgnoreCase) >= 0 && value > result[2]) result[2] = value;
         }
-        return best;
       }
-    } catch { return -1; }
+    } catch { }
+    return result;
+  }
+  // Nomi usati da HWiNFO per i regolatori di tensione: «VRM», «CPU VRM», «VR VCC Temperature», «VR SOC Temperature».
+  static bool IsVrm(string label) {
+    return label.IndexOf("VRM", StringComparison.OrdinalIgnoreCase) >= 0
+      || label.StartsWith("VR VCC", StringComparison.OrdinalIgnoreCase) || label.StartsWith("VR SOC", StringComparison.OrdinalIgnoreCase);
   }
   // Prima la temperatura di controllo AMD, poi la media del die, poi il package Intel.
   static int Rank(string label) {
@@ -111,7 +121,8 @@ while ($true) {
       if ($celsius -gt 0 -and $celsius -lt 150 -and $celsius -gt $temperature) { $temperature = $celsius }
     }
   }
-  $cpuTemperature = if ($thermal) { [NexusThermal]::HwInfoCpu('Global\HWiNFO_SENS_SM2') } else { -1 }
+  $hw = if ($thermal) { [NexusThermal]::HwInfo('Global\HWiNFO_SENS_SM2') } else { @(-1, -1, -1) }
+  $cpuTemperature = $hw[0]
   $diskNow = @{}; $disk = 0
   foreach ($d in (Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk | Where-Object Name -ne '_Total')) {
     $diskNow[$d.Name] = @([double]$d.PercentIdleTime, [double]$d.Timestamp_Sys100NS)
@@ -138,7 +149,9 @@ while ($true) {
       diskPercent = [int][math]::Round([math]::Min(100, [math]::Max(0, $disk)));
       networkBytesPerSecond = [long][math]::Max(0, $net);
       gpuTemperatureC = if ($temperature -gt 0) { [int][math]::Round($temperature) } else { $null };
-      cpuTemperatureC = if ($cpuTemperature -gt 0) { [int][math]::Round($cpuTemperature) } else { $null } } | ConvertTo-Json -Compress
+      cpuTemperatureC = if ($cpuTemperature -gt 0) { [int][math]::Round($cpuTemperature) } else { $null };
+      vrmTemperatureC = if ($hw[1] -gt 0) { [int][math]::Round($hw[1]) } else { $null };
+      psuTemperatureC = if ($hw[2] -gt 0) { [int][math]::Round($hw[2]) } else { $null } } | ConvertTo-Json -Compress
     try { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } catch { exit }
   }
   $primed = $true
@@ -168,6 +181,9 @@ function parseSample(line, now = Date.now()) {
       // Assente (null) se il driver non la espone: mai uno zero finto.
       gpuTemperatureC: celsius(value.gpuTemperatureC),
       cpuTemperatureC: celsius(value.cpuTemperatureC),
+      // Regolatori di tensione e alimentatore: solo se HWiNFO li espone (molte schede e alimentatori non lo fanno).
+      vrmTemperatureC: celsius(value.vrmTemperatureC),
+      psuTemperatureC: celsius(value.psuTemperatureC),
       at: now
     };
   } catch { return null; }

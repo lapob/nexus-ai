@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Tutto insieme: stato di AI, ricerca e immagini, un solo pulsante e i secondi in corso.",
-        "Spegni PC: conto alla rovescia con Annulla, poi «PC spento» con l'ora e il tempo.",
-        "Panoramica riordinata: stato in cima, ore e date in italiano, versioni in una riga.",
+        "Spegni PC «quando l'AI ha finito»: aspetta la risposta, poi il conto alla rovescia.",
+        "Sistema: storico accensioni del PC e temperature VRM e alimentatore da HWiNFO.",
+        "Ultimi 5 secondi con un tic di vibrazione; conferma senza blocco schermo spiegata.",
     };
 
     private WhatsNewCard() {}

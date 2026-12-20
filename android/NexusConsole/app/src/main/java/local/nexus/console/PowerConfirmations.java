@@ -8,6 +8,7 @@ import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -349,26 +350,68 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         boolean shutdown = "shutdown".equals(action);
         Button confirm = ui.action(shutdown ? "Spegni il computer" : "Riavvia il computer", shutdown ? "power" : "restart",
             shutdown ? NexusUi.DANGER_TEXT : Color.rgb(211, 242, 241), true, shutdown);
-        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executePower(proposal.optString("id"), shutdown)));
+        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executePower(proposal.optString("id"), shutdown, false)));
         // Mentre si legge la conferma e si usa l'impronta, la sfida dell'esecuzione è già pronta.
         session.prefetchProof("power-execute");
+        boolean aiBusy = PcPower.aiBusy(host.dashboardSnapshot());
         renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", shutdown ? "Spegnere il PC?" : "Riavviare il PC?",
-            shutdown ? "Si spegne il computer: con lui server, motore AI e collegamento di Control. Per liberare solo la GPU usa Spegni AI. Salva prima il lavoro aperto."
-                : "Il computer si riavvia: server e Control tornano da soli, il motore AI resta spento finché non lo accendi. Salva prima il lavoro aperto.",
+            (aiBusy ? "L'AI sta ancora rispondendo. " : "")
+                + (shutdown ? "Si spegne il computer: con lui server, motore AI e collegamento di Control. Per liberare solo la GPU usa Spegni AI. Salva prima il lavoro aperto."
+                : "Il computer si riavvia: server e Control tornano da soli, il motore AI resta spento finché non lo accendi. Salva prima il lavoro aperto."),
             confirm, cancelButton());
+        if (aiBusy) {
+            // L'AI è al lavoro: si può lasciarla finire, poi parte il solito conto alla rovescia.
+            Button later = ui.action("Quando l'AI ha finito", "pulse", Color.rgb(211, 242, 241), false, false);
+            later.setContentDescription(shutdown ? "Spegni il PC appena l'AI ha finito di rispondere" : "Riavvia il PC appena l'AI ha finito di rispondere");
+            later.setOnClickListener(v -> authenticator.authenticateThen(() -> executePower(proposal.optString("id"), shutdown, true)));
+            later.setMinHeight(ui.dp(50));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(10));
+            shell.content.addView(later, shell.content.getChildCount() - 1, params);
+        }
     }
 
-    private void executePower(String ticket, boolean shutdown) {
-        host.setState(shutdown ? "Spengo…" : "Riavvio…", false);
-        session.requestWithProof("power-execute", "/api/system/power/execute", json("ticketId", ticket, "approved", true), result -> {
+    private void executePower(String ticket, boolean shutdown, boolean whenIdle) {
+        host.setState(whenIdle ? "Programmo…" : shutdown ? "Spengo…" : "Riavvio…", false);
+        JSONObject body = json("ticketId", ticket, "approved", true);
+        try { if (whenIdle) body.put("whenIdle", true); } catch (org.json.JSONException ignored) { }
+        session.requestWithProof("power-execute", "/api/system/power/execute", body, result -> {
             String message = result.optString("message", shutdown ? "Spegnimento programmato." : "Riavvio programmato.");
-            int delay = Math.max(0, result.optInt("delaySeconds", 15));
-            PcPower.record(ui.context(), shutdown, delay);
-            history.record(shutdown ? "Spegnimento PC autorizzato" : "Riavvio PC autorizzato");
+            boolean waiting = result.optBoolean("waiting", false);
+            if (!waiting) PcPower.record(ui.context(), shutdown, Math.max(0, result.optInt("delaySeconds", 15)));
+            history.record(waiting ? (shutdown ? "Spegnimento PC dopo l'AI autorizzato" : "Riavvio PC dopo l'AI autorizzato")
+                : shutdown ? "Spegnimento PC autorizzato" : "Riavvio PC autorizzato");
             alerts.notifyUser("power", message);
             if (host.screen() != SCREEN_POWER || !host.isForegroundActive()) return;
-            showScheduled(shutdown);
+            if (waiting) showWaitingForAi(shutdown);
+            else showScheduled(shutdown);
         });
+    }
+
+    /** In attesa che l'AI finisca: niente conto alla rovescia ancora, «Non spegnere più» sempre a portata. */
+    private void showWaitingForAi(boolean shutdown) {
+        shell.materializeNext();
+        shell.swapContent(() -> {
+            Button abort = ui.action(shutdown ? "Non spegnere più" : "Non riavviare più", "stop", Color.rgb(211, 242, 241), true, false);
+            abort.setContentDescription("Il PC resta acceso");
+            abort.setOnClickListener(v -> abortPower(shutdown, abort));
+            Button back = ui.button("Torna allo stato", false, false);
+            back.setOnClickListener(v -> host.cancelPowerConfirmation());
+            renderEmblemScreen(NexusGateView.SENT, "IN ATTESA DELL'AI", shutdown ? "Si spegne quando l'AI ha finito" : "Si riavvia quando l'AI ha finito",
+                "Appena l'AI smette di rispondere parte il conto alla rovescia di 15 secondi. Se dopo 2 ore è ancora al lavoro, il PC resta acceso.",
+                abort, back);
+            session.prefetchProof("power-abort");
+        });
+        host.setState("In attesa dell'AI", false);
+    }
+
+    /** Dalla scheda Tutto insieme: ferma uno spegnimento in attesa dell'AI (o nel conto alla rovescia). */
+    @Override public void abortPcPower() {
+        authenticator.authenticateThen(() -> session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), result -> {
+            PcPower.clear(ui.context());
+            history.record("Spegnimento PC annullato");
+            if (host.isForegroundActive()) Toast.makeText(ui.context(), result.optString("message", "Annullato: il PC resta acceso."), Toast.LENGTH_LONG).show();
+        }));
     }
 
     /**
@@ -405,7 +448,12 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         long left = PcPower.downAt(ui.context()) - System.currentTimeMillis();
         if (PcPower.downAt(ui.context()) <= 0) return;
         if (left > 0) {
-            counter.setText((left + 999) / 1000 + " s");
+            long seconds = (left + 999) / 1000;
+            String label = seconds + " s";
+            // Ultimi 5 secondi: un tic di vibrazione a ogni secondo, si sente senza guardare.
+            if (seconds <= 5 && !label.contentEquals(counter.getText()))
+                counter.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            counter.setText(label);
             counter.postDelayed(() -> tickCountdown(counter, abort, shutdown), 250);
             return;
         }

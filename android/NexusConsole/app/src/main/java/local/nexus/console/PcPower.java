@@ -43,6 +43,38 @@ final class PcPower {
 
     static boolean shutdown(Context context) { return prefs(context).getBoolean("shutdown", true); }
 
+    /** Telemetria: l'AI sta rispondendo (o disegnando) proprio ora. */
+    static boolean aiBusy(org.json.JSONObject snapshot) {
+        org.json.JSONObject power = snapshot == null ? null : snapshot.optJSONObject("power");
+        return power != null && power.optBoolean("aiBusy", false);
+    }
+
+    /** Spegnimento in corso dichiarato dal server: { action, mode: countdown|idle, until } oppure null. */
+    static org.json.JSONObject pending(org.json.JSONObject snapshot) {
+        org.json.JSONObject power = snapshot == null ? null : snapshot.optJSONObject("power");
+        return power == null ? null : power.optJSONObject("pending");
+    }
+
+    /** Millisecondi che mancano alla scadenza del server, misurati sul suo orologio (niente scarto tra telefono e PC). */
+    static long serverLeft(org.json.JSONObject snapshot, org.json.JSONObject pending) {
+        long serverNow = snapshot == null ? 0L : snapshot.optLong("updatedAt", 0L);
+        long until = pending == null ? 0L : pending.optLong("until", 0L);
+        return serverNow > 0L && until > 0L ? Math.max(0L, until - serverNow) : 0L;
+    }
+
+    /**
+     * Il conto alla rovescia può partire senza che questo telefono lo veda (dopo l'attesa dell'AI):
+     * dalla telemetria si registra lo stesso, così il varco dice «PC spento da Control» e non «irraggiungibile».
+     */
+    static void sync(Context context, org.json.JSONObject snapshot) {
+        org.json.JSONObject pending = pending(snapshot);
+        if (pending == null || !"countdown".equals(pending.optString("mode")) || recent(context)) return;
+        long left = serverLeft(snapshot, pending);
+        if (left <= 0L) return;
+        prefs(context).edit().putBoolean("shutdown", !"restart".equals(pending.optString("action")))
+            .putLong("downAt", System.currentTimeMillis() + left).apply();
+    }
+
     /** «2 min 05 s», «48 s»: tempo trascorso o mancante, sempre in italiano. */
     static String span(long millis) {
         long seconds = Math.max(0L, millis / 1000L);

@@ -80,6 +80,9 @@ const READINESS_PROBE_TIMEOUT_MS = 1_000;
 const STREAM_HEARTBEAT_MS = 10_000;
 const GUEST_RECONNECT_GRACE_MS = 15_000;
 const POWER_ACTION_DELAY_SECONDS = 15;
+// «Spegni quando l'AI ha finito»: controllo ogni 5 s, al massimo 2 ore di attesa poi si rinuncia.
+const IDLE_POWER_POLL_MS = 5_000;
+const IDLE_POWER_MAX_WAIT_MS = 2 * 60 * 60 * 1000;
 const MAX_ADMIN_TICKETS = 64;
 // Due flussi separati: il motore AI si spegne, si riaccende e si riavvia da solo, mentre il server (e con
 // lui il collegamento di Control al PC: alimentazione, app, file, risorse) resta acceso. «stop» arresta tutto.
@@ -857,8 +860,17 @@ class RemoteSessionGateway {
     this.controlVersionReporter = null;
     this.powerExecutor = powerExecutor;
     this.powerAbortExecutor = powerAbortExecutor;
-    /** Spegnimento o riavvio confermato e ancora annullabile: { action, deviceId, until }. */
+    /**
+     * Spegnimento o riavvio confermato e ancora annullabile: { action, deviceId, mode, until }.
+     * mode 'countdown': shutdown.exe è già partito; mode 'idle': si aspetta che l'AI finisca (al massimo fino a until).
+     */
     this.pendingPower = null;
+    this.idlePowerTimer = null;
+    this.idlePowerPollMs = IDLE_POWER_POLL_MS;
+    /** true finché il motore AI risponde o le immagini lavorano: «Spegni quando l'AI ha finito» aspetta. */
+    this.aiBusyProvider = null;
+    /** Registro accensioni e spegnimenti del PC (createPowerLedger), facoltativo. */
+    this.powerLedger = null;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
     // usare un bridge locale autenticato verso il processo --presence, ma non
@@ -1653,6 +1665,59 @@ class RemoteSessionGateway {
     return sanitizeRuntimeHealth(phase, raw);
   }
 
+  aiBusy() {
+    try { return typeof this.aiBusyProvider === 'function' && this.aiBusyProvider() === true; } catch { return false; }
+  }
+
+  /** Parte il conto alla rovescia di Windows e lo rende annullabile da chi l'ha confermato. */
+  async startPowerCountdown(action, deviceId) {
+    const result = await this.powerExecutor(action);
+    const delaySeconds = Number(result?.delaySeconds) || 0;
+    this.pendingPower = delaySeconds > 0 ? { action, deviceId, mode: 'countdown', until: Date.now() + delaySeconds * 1000 } : null;
+    this.powerLedger?.noteRequested?.(action);
+    return result;
+  }
+
+  /** Controlla ogni pochi secondi: dopo due letture di fila con l'AI ferma parte il conto alla rovescia. */
+  watchIdlePower() {
+    this.clearIdlePower();
+    let quiet = 0;
+    this.idlePowerTimer = setInterval(() => {
+      const pending = this.pendingPower;
+      if (!pending || pending.mode !== 'idle') return this.clearIdlePower();
+      if (Date.now() > pending.until) {
+        // L'AI non ha finito in tempo: non si spegne nulla a sorpresa.
+        this.clearIdlePower();
+        this.pendingPower = null;
+        this.securityEvents.append('power.idle-expired', { severity: 'warning', deviceId: pending.deviceId, detail: pending.action });
+        return;
+      }
+      quiet = this.aiBusy() ? 0 : quiet + 1;
+      if (quiet < 2) return;
+      this.clearIdlePower();
+      this.startPowerCountdown(pending.action, pending.deviceId).catch((error) => {
+        this.pendingPower = null;
+        this.logger.warn?.('Spegnimento dopo l’AI non avviato.', { error: error?.message || String(error) });
+      });
+    }, this.idlePowerPollMs);
+    this.idlePowerTimer.unref?.();
+  }
+
+  clearIdlePower() {
+    if (this.idlePowerTimer) clearInterval(this.idlePowerTimer);
+    this.idlePowerTimer = null;
+  }
+
+  /** Stato pubblico per Control: niente id di dispositivo, solo azione, modo e scadenza. */
+  powerState() {
+    const pending = this.pendingPower && this.pendingPower.until > Date.now()
+      ? { action: this.pendingPower.action, mode: this.pendingPower.mode || 'countdown', until: this.pendingPower.until }
+      : null;
+    let history = [];
+    try { history = this.powerLedger?.entries?.(5) || []; } catch { history = []; }
+    return { pending, history, aiBusy: this.aiBusy() };
+  }
+
   async telemetrySnapshot() {
     const now = Date.now();
     if (this.telemetryCache.value && this.telemetryCache.expiresAt > now) return this.telemetryCache.value;
@@ -1688,7 +1753,9 @@ class RemoteSessionGateway {
         // Ultimo carico alto prolungato (GPU o RAM), con il processo più pesante: solo scope console.
         loadAlert: (typeof this.loadAlertProvider === 'function' && this.loadAlertProvider()) || null,
         // Profilo "PC occupato": un altro programma satura la CPU e i lavori in background aspettano. Solo scope console.
-        hostBusy: (typeof this.hostBusyProvider === 'function' && this.hostBusyProvider()) || null
+        hostBusy: (typeof this.hostBusyProvider === 'function' && this.hostBusyProvider()) || null,
+        // Alimentazione del PC: spegnimento in corso o in attesa dell'AI, e ultime accensioni/spegnimenti. Solo scope console.
+        power: this.powerState()
       };
       this.telemetryCache = { expiresAt: Date.now() + 1_000, value };
       return value;
@@ -1896,6 +1963,7 @@ class RemoteSessionGateway {
     if (this.stopPromise) return this.stopPromise;
     this.disposed = true;
     this.stopping = true;
+    this.clearIdlePower();
     this.stopPromise = this.lifecycle(() => this.stopOwned({ final: true }));
     return this.stopPromise;
   }
@@ -3507,10 +3575,25 @@ class RemoteSessionGateway {
           || ticket.expiresAt < Date.now()) {
           return this.json(response, 400, { error: 'Conferma scaduta o non valida.' });
         }
-        this.securityEvents.append('power.executed', { severity: 'critical', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: ticket.action });
-        const result = await this.powerExecutor(ticket.action);
-        const delaySeconds = Number(result?.delaySeconds) || 0;
-        this.pendingPower = delaySeconds > 0 ? { action: ticket.action, deviceId: device.id, until: Date.now() + delaySeconds * 1000 } : null;
+        if (this.pendingPower && this.pendingPower.until > Date.now()) return this.json(response, 409, { error: 'C’è già uno spegnimento in corso: annullalo prima.' });
+        // «Quando l'AI ha finito»: se il motore sta rispondendo si aspetta, altrimenti si parte subito.
+        const waitForIdle = body.whenIdle === true && this.aiBusy();
+        this.securityEvents.append('power.executed', {
+          severity: 'critical', address: requestAddress(request), deviceId: device.id, deviceName: device.name,
+          detail: waitForIdle ? `${ticket.action}:idle` : ticket.action
+        });
+        let result;
+        if (waitForIdle) {
+          const until = Date.now() + IDLE_POWER_MAX_WAIT_MS;
+          this.pendingPower = { action: ticket.action, deviceId: device.id, mode: 'idle', until };
+          this.watchIdlePower();
+          result = {
+            message: ticket.action === 'shutdown' ? 'Il PC si spegne appena l’AI ha finito.' : 'Il PC si riavvia appena l’AI ha finito.',
+            waiting: true, delaySeconds: 0, waitUntil: until
+          };
+        } else {
+          result = await this.startPowerCountdown(ticket.action, device.id);
+        }
         const receipt = this.recordRemoteReceipt({
           actionId: ticket.id,
           outcome: 'completed',
@@ -3538,8 +3621,11 @@ class RemoteSessionGateway {
         if (!pending || pending.deviceId !== device.id || pending.until < Date.now()) {
           return this.json(response, 409, { error: 'Nessuno spegnimento da annullare: il tempo è scaduto.' });
         }
-        await this.powerAbortExecutor(pending.action);
+        // In attesa dell'AI shutdown.exe non è ancora partito: basta fermare l'attesa.
+        if (pending.mode === 'idle') this.clearIdlePower();
+        else await this.powerAbortExecutor(pending.action);
         this.pendingPower = null;
+        this.powerLedger?.noteAborted?.();
         this.securityEvents.append('power.aborted', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: pending.action });
         return this.json(response, 200, { message: pending.action === 'shutdown' ? 'Spegnimento annullato: il PC resta acceso.' : 'Riavvio annullato: il PC resta acceso.' });
       }

@@ -114,6 +114,7 @@ const { CHANNELS } = require('./ipc-contracts');
 const { takeQuickPayload } = require('./quick-prompt');
 const { WebResearchService } = require('../research/web-research-service');
 const { runSearchControlTask } = require('../infrastructure/windows/search-control-task');
+const { createPowerLedger } = require('../infrastructure/windows/power-ledger');
 const { ImageGenerationService } = require('../ai/image-generation-service');
 recordModuleStage('complete');
 
@@ -968,6 +969,14 @@ function bootstrapElectron({ env = process.env } = {}) {
           const state = imageGenerationService.resourceState?.();
           return state?.configured ? { state: state.state, stopsAt: Number(state.stopsAt) || 0 } : null;
         };
+        // «Spegni PC quando l'AI ha finito»: occupata finché risponde o disegna un'immagine.
+        remoteGateway.aiBusyProvider = () => aiRuntime.lastActivity !== 'idle' || Number(imageGenerationService.active) > 0;
+        // Storico accensioni e spegnimenti del PC per Control (Sistema): battito al minuto, nuova voce a ogni avvio di Windows.
+        const powerLedger = createPowerLedger({ filePath: path.join(sharedDataRoot, 'power-ledger.json'), logger });
+        remoteGateway.powerLedger = powerLedger;
+        const stopPowerLedger = powerLedger.start();
+        const stopBeforePowerLedger = stopNotificationRelay;
+        stopNotificationRelay = () => { stopPowerLedger(); stopBeforePowerLedger?.(); };
         remoteGateway.aiPrepareHint = () => managedRuntime.prepareAdmission();
         // Spazio modelli e pulizia dei modelli di prova: protetti i modelli in uso, del profilo e della visione.
         // Finché i servizi non sono pronti l'elenco dei protetti è ignoto e non si cancella nulla.

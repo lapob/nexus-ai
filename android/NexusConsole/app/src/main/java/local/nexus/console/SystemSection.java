@@ -60,6 +60,18 @@ final class SystemSection {
         workstation.addView(ui.infoRow("Architettura", snapshot.optString("architecture", "—").toUpperCase(Locale.ROOT)));
         workstation.addView(ui.infoRow("Tempo di attività", formatUptime(snapshot.optLong("uptimeSeconds"))));
 
+        // Ultimi spegnimenti del PC, dal registro del server: quando, quanto è rimasto spento e se l'ha chiesto Control.
+        JSONObject power = snapshot.optJSONObject("power");
+        JSONArray powerHistory = power == null ? null : power.optJSONArray("history");
+        if (powerHistory != null && powerHistory.length() > 0) {
+            LinearLayout boots = group(system, "ACCENSIONI DEL PC");
+            boots.setTag("power-history");
+            for (int index = 0; index < powerHistory.length(); index++) {
+                JSONObject entry = powerHistory.optJSONObject(index);
+                if (entry != null) boots.addView(ui.infoRow(powerWhen(entry), powerSummary(entry)));
+            }
+        }
+
         LinearLayout processing = group(system, "PROCESSORE E GRAFICA");
         processing.addView(ui.infoRow("CPU", cpu == null ? "Non rilevata" : cpu.optString("model", "CPU")));
         processing.addView(ui.infoRow("Core logici", cpu == null ? "—" : String.valueOf(cpu.optInt("logicalCores"))));
@@ -69,6 +81,9 @@ final class SystemSection {
         processing.addView(ui.infoRow("Profilo PC", Formats.hostProfile(snapshot)));
         // Dalla memoria condivisa di HWiNFO, se è aperto: Windows da solo non la espone per i Ryzen.
         if (activity != null && activity.optInt("cpuTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura CPU", activity.optInt("cpuTemperatureC") + " °C"));
+        // Regolatori di tensione e alimentatore: solo se HWiNFO li espone su questa scheda.
+        if (activity != null && activity.optInt("vrmTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura VRM", activity.optInt("vrmTemperatureC") + " °C"));
+        if (activity != null && activity.optInt("psuTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura alimentatore", activity.optInt("psuTemperatureC") + " °C"));
         processing.addView(ui.divider());
         JSONArray gpus = snapshot.optJSONArray("gpus");
         if (gpus != null && gpus.length() > 0) {
@@ -152,6 +167,23 @@ final class SystemSection {
         openSource.addView(openLink("Licenze di terze parti", "note", NOTICES_URL));
     }
 
+    /** «20 dic, 21:03»: quando si è spento (o, se ignoto, quando si è riacceso). */
+    static String powerWhen(JSONObject entry) {
+        long at = entry.optLong("offAt") > 0 ? entry.optLong("offAt") : entry.optLong("onAt");
+        return Formats.day(at) + ", " + Formats.clock(at);
+    }
+
+    /** «Spento 7 min 05 s · da Control» oppure «Riavviato · fuori da Control». */
+    static String powerSummary(JSONObject entry) {
+        String cause = entry.optString("cause");
+        boolean restart = "control-restart".equals(cause);
+        long offline = entry.optLong("offlineMs");
+        String what = restart ? "Riavviato" : "Spento";
+        String span = offline > 0 ? " " + PcPower.span(offline) : "";
+        String who = cause.startsWith("control-") ? "da Control" : "fuori da Control";
+        return what + span + " · " + who + ", riacceso alle " + Formats.clock(entry.optLong("onAt"));
+    }
+
     /** «GPU al 96% per 5 min»: risorsa, picco e durata dell'ultimo carico alto. */
     static String loadSummary(JSONObject alert) {
         return alert.optString("label", "Risorsa") + " al " + alert.optInt("percent") + "% per " + Math.max(1, alert.optInt("minutes", 5)) + " min";
@@ -202,6 +234,8 @@ final class SystemSection {
             dashboard.setTaggedText("value:Utilizzo GPU", activity.optInt("gpuPercent") + "%");
             if (activity.optInt("gpuTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura GPU", activity.optInt("gpuTemperatureC") + " °C");
             if (activity.optInt("cpuTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura CPU", activity.optInt("cpuTemperatureC") + " °C");
+            if (activity.optInt("vrmTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura VRM", activity.optInt("vrmTemperatureC") + " °C");
+            if (activity.optInt("psuTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura alimentatore", activity.optInt("psuTemperatureC") + " °C");
             dashboard.setTaggedText("value:Attività dischi", activity.optInt("diskPercent") + "%");
             dashboard.setTaggedText("value:Traffico rete", formatRate(activity.optLong("networkBytesPerSecond")));
         }
@@ -393,6 +427,7 @@ final class SystemSection {
             case "console.bootstrap.denied": return "Console bloccata";
             case "power.executed": return "Comando di alimentazione";
             case "power.aborted": return "Spegnimento annullato";
+            case "power.idle-expired": return "Attesa dell'AI scaduta";
             case "guest.bootstrap.blocked": return "Sessione pubblica limitata";
             default: return "Attività NexusNXS";
         }

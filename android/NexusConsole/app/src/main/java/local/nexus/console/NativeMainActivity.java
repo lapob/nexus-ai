@@ -651,6 +651,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     int screen() { return currentScreen; }
 
+    /** Ultima telemetria mostrata (può essere null prima del primo collegamento). */
+    org.json.JSONObject dashboardSnapshot() { return dashboard == null ? null : dashboard.snapshot(); }
+
     /** Ora (wall clock) dell'ultima telemetria ricevuta; 0 se mai in questa sessione. */
     long lastContactAt() { return lastTelemetryAt; }
 

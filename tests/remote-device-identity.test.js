@@ -287,6 +287,58 @@ test('lo spegnimento si annulla solo dal dispositivo che lo ha confermato e solo
   }
 });
 
+test('spegni quando l’AI ha finito: aspetta, si annulla senza shutdown /a, poi parte solo con l’AI ferma', async () => {
+  const fixture = gatewayFixture();
+  const { root, gateway } = fixture;
+  let executed = 0, aborts = 0, busy = true;
+  const noted = [];
+  gateway.powerExecutor = async () => { executed += 1; return { message: 'Spegnimento programmato tra 15 secondi.', delaySeconds: 15 }; };
+  gateway.powerAbortExecutor = async () => { aborts += 1; return {}; };
+  gateway.aiBusyProvider = () => busy;
+  gateway.idlePowerPollMs = 20;
+  gateway.powerLedger = { noteRequested: (action) => noted.push(action), noteAborted: () => noted.push('aborted'), entries: () => [{ offAt: 1, onAt: 2, offlineMs: 1, cause: 'other' }] };
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const owner = await pairConsole(baseUrl, gateway, deviceKey(), 'Owner');
+    const headers = { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' };
+    const plan = async () => (await (await fetch(`${baseUrl}/api/system/power/plan`, {
+      method: 'POST', headers, body: JSON.stringify({ action: 'shutdown', deviceProof: (await proof(baseUrl, owner, 'power-plan')).deviceProof })
+    })).json()).proposal.id;
+    const execute = async (ticketId) => fetch(`${baseUrl}/api/system/power/execute`, {
+      method: 'POST', headers,
+      body: JSON.stringify({ ticketId, approved: true, whenIdle: true, deviceProof: (await proof(baseUrl, owner, 'power-execute')).deviceProof })
+    });
+    const waiting = await (await execute(await plan())).json();
+    assert.equal(waiting.waiting, true);
+    assert.equal(executed, 0, 'con l’AI al lavoro non si spegne');
+    assert.equal(gateway.powerState().pending.mode, 'idle');
+    assert.equal(gateway.powerState().history.length, 1);
+    assert.equal((await execute(await plan())).status, 409, 'un secondo spegnimento non si sovrappone');
+    const aborted = await fetch(`${baseUrl}/api/system/power/abort`, {
+      method: 'POST', headers, body: JSON.stringify({ deviceProof: (await proof(baseUrl, owner, 'power-abort')).deviceProof })
+    });
+    assert.equal(aborted.status, 200);
+    assert.equal(aborts, 0, 'in attesa non serve shutdown /a');
+    assert.equal(gateway.powerState().pending, null);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(executed, 0, 'annullato: non parte più');
+
+    await execute(await plan());
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(executed, 0);
+    busy = false;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(executed, 1, 'l’AI ha finito: parte il conto alla rovescia');
+    assert.equal(gateway.powerState().pending.mode, 'countdown');
+    assert.deepEqual(noted, ['aborted', 'shutdown']);
+  } finally {
+    await gateway.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('la migrazione legacy conserva i controlli precedenti senza fingere una identita verificata', async () => {
   const fixture = gatewayFixture();
   const { root, gateway } = fixture;

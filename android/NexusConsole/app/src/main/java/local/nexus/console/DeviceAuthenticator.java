@@ -46,7 +46,23 @@ final class DeviceAuthenticator {
         BiometricPrompt prompt = builder.build();
         prompt.authenticate(cancellation, activity.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
             @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) { action.run(); }
+            @Override public void onAuthenticationError(int code, CharSequence message) {
+                // Annullare resta silenzioso; ogni altro rifiuto dice perché: prima il tocco non faceva nulla.
+                if (code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) return;
+                Toast.makeText(activity, explain(code, message), Toast.LENGTH_LONG).show();
+            }
         });
+    }
+
+    /** Messaggio in italiano per un rifiuto della conferma: l'azione resta ferma. */
+    static String explain(int code, CharSequence message) {
+        if (code == 14 /* BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL */ || code == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT
+                || code == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS || code == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE)
+            return "Imposta un blocco schermo (PIN, segno o impronta) per autorizzare l’operazione. Nulla è stato eseguito.";
+        if (code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT || code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT)
+            return "Troppi tentativi: sblocca il telefono e riprova. Nulla è stato eseguito.";
+        if (code == BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT) return "Conferma scaduta: riprova. Nulla è stato eseguito.";
+        return "Conferma non riuscita, nulla è stato eseguito" + (message == null || message.length() == 0 ? "." : ": " + message + ".");
     }
 
     /** Ritorno dalla credenziale (Android 8): true se il risultato era nostro. */

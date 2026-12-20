@@ -37,6 +37,9 @@ final class ServicesSection {
     private Button allStart;
     private Button allStop;
     private JSONObject allSnapshot;
+    private TextView allPc;
+    private Button allPcAbort;
+    private static final String PC_NOTE = "Il PC resta acceso e Control collegato. Il computer ha il suo comando: Spegni PC, in basso.";
     private final Runnable allTicker = this::renderAll;
 
     ServicesSection(DashboardScreen dashboard, NexusUi ui, SafeActionHistory history, ServiceControls controls, ResourcePanel resources) {
@@ -270,9 +273,19 @@ final class ServicesSection {
         addAiButton(pair, allStart, stacked, true);
         addAiButton(pair, allStop, stacked, false);
         card.addView(pair, new LinearLayout.LayoutParams(-1, -2));
-        TextView pc = ui.text("Il PC resta acceso e Control collegato. Il computer ha il suo comando: Spegni PC, in basso.", 12, NexusUi.MUTED);
-        pc.setPadding(0, ui.dp(10), 0, 0);
-        card.addView(pc);
+        allPc = ui.text(PC_NOTE, 12, NexusUi.MUTED);
+        allPc.setTag("all:pc");
+        allPc.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        allPc.setPadding(0, ui.dp(10), 0, 0);
+        card.addView(allPc);
+        // Spegnimento del PC in attesa dell'AI: si ferma da qui, senza passare dal dock.
+        allPcAbort = ui.button("Non spegnere il PC", false, false);
+        allPcAbort.setTag("all:pc-abort");
+        allPcAbort.setVisibility(android.view.View.GONE);
+        allPcAbort.setOnClickListener(v -> controls.abortPcPower());
+        LinearLayout.LayoutParams abortParams = new LinearLayout.LayoutParams(-1, -2);
+        abortParams.topMargin = ui.dp(8);
+        card.addView(allPcAbort, abortParams);
         allSnapshot = snapshot;
         renderAll();
         return card;
@@ -312,9 +325,12 @@ final class ServicesSection {
         int overall = AllPower.overall(ai, research, images);
         AllPower.observe(overall);
         int on = NexusUi.ACCENT, off = NexusUi.MUTED, warn = Color.rgb(246, 205, 160);
+        // Durante «Accendi tutto» il motore resta qualche secondo non pronto mentre parte la ricerca:
+        // è attesa, non un guasto, quindi niente rosso.
+        boolean waiting = ai == AiPower.DOWN && AllPower.inProgress() && AllPower.target() == AllPower.ALL_ON;
         setPart(allAi, ai == AiPower.READY ? "Acceso" : ai == AiPower.PAUSED ? "Spento" : ai == AiPower.STARTING ? "In accensione"
-            : ai == AiPower.DOWN ? "Non pronto" : ai == AiPower.BUSY ? "Sta cambiando" : "—",
-            ai == AiPower.READY ? on : ai == AiPower.DOWN ? NexusUi.DANGER : ai == AiPower.STARTING || ai == AiPower.BUSY ? warn : off);
+            : waiting ? "In coda" : ai == AiPower.DOWN ? "Non pronto" : ai == AiPower.BUSY ? "Sta cambiando" : "—",
+            ai == AiPower.READY ? on : waiting ? warn : ai == AiPower.DOWN ? NexusUi.DANGER : ai == AiPower.STARTING || ai == AiPower.BUSY ? warn : off);
         setPart(allResearch, "on".equals(research) ? "Accesa" : "fallback".equals(research) ? "Solo enciclopedia" : "off".equals(research) ? "Spenta" : "—",
             "on".equals(research) ? on : "fallback".equals(research) ? warn : off);
         long stopAt = AllPower.imagesStopAt(snapshot);
@@ -353,6 +369,17 @@ final class ServicesSection {
         allStop.setEnabled(!moving && overall != AllPower.UNKNOWN);
         allStop.setText(moving ? "Attendi…" : "Spegni tutto");
         allStart.setEnabled(overall != AllPower.UNKNOWN && ai != AiPower.BUSY);
+        // Il PC: spegnimento in attesa dell'AI o già nel conto alla rovescia, altrimenti la nota fissa.
+        JSONObject pcPending = PcPower.pending(snapshot);
+        boolean pcWaiting = pcPending != null && "idle".equals(pcPending.optString("mode"));
+        boolean pcRestart = pcPending != null && "restart".equals(pcPending.optString("action"));
+        if (allPc != null) {
+            allPc.setText(pcWaiting ? (pcRestart ? "Il PC si riavvia appena l'AI ha finito di rispondere." : "Il PC si spegne appena l'AI ha finito di rispondere.")
+                : pcPending != null ? (pcRestart ? "Il PC si riavvia tra pochi secondi." : "Il PC si spegne tra pochi secondi.") : PC_NOTE);
+            allPc.setTextColor(pcPending != null ? warn : NexusUi.MUTED);
+            allPcAbort.setVisibility(pcWaiting ? android.view.View.VISIBLE : android.view.View.GONE);
+            allPcAbort.setText(pcRestart ? "Non riavviare il PC" : "Non spegnere il PC");
+        }
         android.view.View card = (android.view.View) allTitle.getParent();
         card.removeCallbacks(allTicker);
         if (moving || result != AllPower.UNKNOWN) card.postDelayed(allTicker, 1_000L);
@@ -407,6 +434,8 @@ final class ServicesSection {
         renderAiControls(AiPower.state(snapshot), pausedUntil(snapshot), quickStart(snapshot));
         allSnapshot = snapshot;
         renderAll();
+        // Conto alla rovescia partito dopo l'attesa dell'AI: il varco «PC spento» lo saprà anche senza la schermata.
+        PcPower.sync(ui.context(), snapshot);
         dashboard.setTaggedText("service:requests", String.valueOf(Formats.requestCount(nexusService == null ? null : nexusService.optJSONObject("requests"))));
         dashboard.setTaggedText("service:sessions", nexusService == null ? "0" : String.valueOf(nexusService.optInt("anonymousSessions")));
         dashboard.setTaggedText("service:streams", nexusService == null ? "0" : String.valueOf(nexusService.optInt("connectedStreams")));
