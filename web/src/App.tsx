@@ -56,6 +56,8 @@ const SearchDialog = lazy(loadChunk(() => import('./SearchDialog').then((module)
 // Telemetria HUD attorno al nucleo: decorativa, entra in dissolvenza; arriva subito dopo il primo disegno.
 const CoreTelemetry = lazy(loadChunk(() => import('./CoreTelemetry').then((module) => ({ default: module.CoreTelemetry }))));
 // Suggerimenti a comparsa: servono solo al primo passaggio del puntatore, non al primo disegno.
+// Azioni sotto la risposta: servono solo a conversazione avviata, arrivano a parte.
+const AnswerActions = lazy(loadChunk(() => import('./AnswerActions')));
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
 import { activeConversation, appendMessage, assignProject, createProject, deleteConversation, forkConversation, getState, groupConversations, isCodeConversation, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
@@ -141,17 +143,8 @@ function projectRef(conversationId: string) {
 const timeLabel = (at: number) => new Date(at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 
-/** Scarica la conversazione come Markdown: resta sul dispositivo, nessun invio in rete. */
-function exportConversation(conversation: { title: string; messages: Message[] }) {
-  const body = conversation.messages.filter((message) => message.content && !message.error)
-    .map((message) => `## ${message.role === 'user' ? 'Tu' : 'NexusNXS'}\n\n${message.content}`).join('\n\n');
-  const url = URL.createObjectURL(new Blob([`# ${conversation.title}\n\n${body}\n`], { type: 'text/markdown;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${conversation.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'conversazione'}.md`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
+/** Esportazione Markdown caricata a parte: il modulo d'ingresso resta leggero. */
+const exportConversation = (conversation: { title: string; messages: Message[] }) => void import('./conversation-page').then((module) => module.exportConversationMarkdown(conversation));
 
 /**
  * Cambi di contesto senza View Transitions: la cattura sospende i fotogrammi della pagina (il nucleo
@@ -1049,7 +1042,7 @@ export function App() {
                           {message.interrupted && <p className="note">Risposta interrotta.
                             {!generating && message.id === conversation!.messages.at(-1)?.id && <button type="button" className="inline-action" onClick={() => void send('Continua esattamente da dove ti sei fermato, senza ripetere.')}><Icon name="forward" size={16} />Continua</button>}
                           </p>}
-                          {message.content && !generating && <AnswerActions text={message.content} at={message.createdAt} onBranch={message.error ? undefined : () => branch(message.id)}
+                          {message.content && !generating && <Suspense fallback={null}><AnswerActions text={message.content} at={message.createdAt} onBranch={message.error ? undefined : () => branch(message.id)}
                             onOpen={!message.error && message.content.length > 1_200 ? () => openPanel({ language: 'markdown', text: message.content }) : undefined}
                             rating={message.rating} onRate={message.requestId && !message.error ? async (rating) => {
                               const previous = message.rating;
@@ -1068,7 +1061,7 @@ export function App() {
                               updateConversation(conversation!.id, (item) => ({ ...item, messages: item.messages.slice(0, index - 1) }));
                               void send(question.content, { forceDeep: deep });
                             }
-                          }} canDeepen={mode !== 'deep' && !message.error} />}
+                          }} canDeepen={mode !== 'deep' && !message.error} /></Suspense>}
                         </div>
                       )}
                     </m.li>
@@ -1330,27 +1323,6 @@ function TitleEditor({ conversation, disabled }: { conversation: Conversation; d
   const save = () => { rename(conversation.id, value); setEditing(false); };
   return <input className="title-input" value={value} autoFocus maxLength={80} aria-label="Nuovo titolo" onChange={(event) => setValue(event.target.value)} onBlur={save}
     onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); save(); } else if (event.key === 'Escape') { event.preventDefault(); setEditing(false); } }} />;
-}
-
-function AnswerActions({ text, at, onBranch, onOpen, onRetry, onSpeak, speaking, canSpeak, canDeepen, rating, onRate }: { text: string; at: number; onBranch?: () => void; onOpen?: () => void; onRetry: (deep: boolean) => void; onSpeak: () => void; speaking: boolean; canSpeak: boolean; canDeepen?: boolean; rating?: 'up' | 'down'; onRate?: (rating: 'up' | 'down') => void }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="answer-actions" data-speaking={speaking}>
-      <time className="stamp" dateTime={new Date(at).toISOString()}>{timeLabel(at)}</time>
-      {onRate && <>
-        <button type="button" className="icon-button small" aria-label="Risposta utile" aria-pressed={rating === 'up'} data-active={rating === 'up'} onClick={() => onRate('up')}><Icon name="thumbUp" /></button>
-        <button type="button" className="icon-button small" aria-label="Risposta non utile" aria-pressed={rating === 'down'} data-active={rating === 'down'} onClick={() => onRate('down')}><Icon name="thumbDown" /></button>
-      </>}
-      {canSpeak && <button type="button" className="icon-button small" aria-label={speaking ? 'Interrompi lettura' : 'Leggi ad alta voce'} aria-pressed={speaking} onClick={onSpeak}><Icon name={speaking ? 'stop' : 'speaker'} /></button>}
-      <button type="button" className="icon-button small" aria-label={copied ? 'Copiato' : 'Copia risposta'} onClick={async () => {
-        try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1400); } catch { /* clipboard negata */ }
-      }}><Icon name={copied ? 'check' : 'copy'} /></button>
-      <button type="button" className="icon-button small" aria-label="Rigenera risposta" title="Rigenera" onClick={() => onRetry(false)}><Icon name="retry" /></button>
-      {canDeepen && <button type="button" className="icon-button small deepen" aria-label="Rifai in modo approfondito" title="Rifai in modo approfondito (modello più grande)" onClick={() => onRetry(true)}><Icon name="sparkles" /></button>}
-      {onOpen && <button type="button" className="icon-button small" aria-label="Apri come documento nel pannello" title="Apri come documento" onClick={onOpen}><Icon name="panel" /></button>}
-      {onBranch && <button type="button" className="icon-button small" aria-label="Dirama da qui" title="Dirama da qui: nuova conversazione fino a questa risposta" onClick={onBranch}><Icon name="branch" /></button>}
-    </div>
-  );
 }
 
 function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPick: (id: string) => void; onEditProject: (id: string) => void; disabled: boolean; workspace: Workspace }) {

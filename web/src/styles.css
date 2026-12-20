@@ -603,6 +603,11 @@
   .icon-button.active { color: var(--cyan); background: color-mix(in oklch, var(--cyan) 14%, transparent); }
   @media (prefers-reduced-motion: reduce) { .gen-image, .gen-open img, .gen-aurora, .gen-grain, .gen-compare { animation: none; } .gen-compare-knob { transition: none; } }
   .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+/* Le fonti arrivano mentre la risposta si scrive: ognuna entra con un breve scorrimento. */
+.sources li { animation: source-in var(--dur-swap) var(--ease-standard) both; }
+.sources li:nth-child(2) { animation-delay: 50ms; } .sources li:nth-child(3) { animation-delay: 100ms; } .sources li:nth-child(n + 4) { animation-delay: 150ms; }
+@keyframes source-in { from { opacity: 0; translate: 0 6px; } }
+@media (prefers-reduced-motion: reduce) { .sources li { animation: none; } }
   .sources a, .sources li > span { display: inline-flex; align-items: center; gap: 7px; max-width: 280px; padding: 5px 10px 5px 5px; border-radius: 10px; color: var(--ice); text-decoration: none; background: color-mix(in oklch, var(--surface) 70%, transparent); border: 1px solid var(--glass-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sources a:hover { border-color: color-mix(in oklch, var(--cyan) 45%, transparent); }
   .sources .index { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: .72rem; color: var(--ink); background: var(--cyan); }

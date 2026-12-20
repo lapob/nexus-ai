@@ -1,3 +1,22 @@
+## FLUX.2 klein per le immagini, fonti in diretta, Spegni/Riavvia più rapidi, Control 1.56.0 (20 dicembre 2026)
+
+- **Immagini: FLUX.2 [klein] 4B fp8** (Apache 2.0) al posto di Z-Image-Turbo. Confronto su 8 prompt, seed 424242, 1024², RX 9070 XT: klein 7–12 s contro 36–107 s, qualità pari o migliore (testo «NEXUS CAFE» nitido, ritratti, riflessi). Famiglia `flux2-klein` in `buildComfyWorkflow`: stesso schema KSampler di Z-Image (encoder `qwen_3_4b_fp8_mixed` con tipo `flux2`, `EmptyFlux2LatentImage`, 4 passi euler, niente ModelSamplingAuraFlow); modifica, maschera e ingrandimento provati (7,7 s e 34 s a 2048²). Rollback: campi in `previous` di `config/local-image-runtime.json`, file Z-Image ancora su disco. Il VAE `flux2-vae.safetensors` viene da `Comfy-Org/flux2-dev`.
+- **Fonti in diretta**: il gateway emette `{type:'sources'}` appena la ricerca trova le pagine (`publicSourceList`: solo https, max 8), la web app le mostra mentre la risposta si scrive. Nuovo comando `/fonti` (confronta fonti diverse). `/api/system/service` espone `research` ({state, mode}); Control mostra la scheda «Ricerca web» (Dal vivo / Di riserva / Spenta).
+- **Control 1.56.0** (versionCode 103): comandi firmati su una corsia dedicata (`commands`, separata dal polling); la sfida firmata si prepara al tocco di Spegni/Riavvia e, per l'esecuzione, mentre è aperta la conferma (`prefetchProof`, validità usata 60 s su 90): un round trip in meno a ogni passo.
+- **Web**: `AnswerActions` ed esportazione Markdown in moduli lazy: ingresso 357.972 byte (soglia 360.000).
+- **Docker/SearXNG**: ancora fermo (distro `docker-desktop` Stopped, avvio oltre 90 s); serve guardare la finestra di Docker Desktop. Intanto la ricerca usa Wikipedia di riserva, ora visibile in Control.
+
+## Ricerca web dal vivo, prova di ripristino mensile, suggerimenti nuovi, Control 1.55.0 (20 dicembre 2026)
+
+- Ricerca dal vivo: interruttore «Cerca sul web» nel menu della modalità (globo ciano sul chip quando è attivo, salvato nel browser). Il client manda `web: true`; il gateway lo legge (ospiti e dispositivi associati, incluso nell'impronta di idempotenza) e `prepare` passa `force` a `researchQuestion`. Policy: `reason 'user-web'`, livello `required` solo per attualità o richieste esplicite, altrimenti `preferred` (senza fonti risponde con ciò che sa); il confine sui dati privati resta prima di `force`. Fasi visibili: «Cerco sul web: «query»…», «Leggo N fonti: host…», «Confronto N fonti pubbliche…» (conta le pagine, non gli estratti).
+- Query più pulite: `publicQuerySeed` toglie «spiegami / parlami di / cos'è / chi è…» (lookahead perché `è` non è lettera per `\b`). Prima Wikipedia riceveva la frase intera e trovava 0 risultati.
+- SearXNG locale non attivo: Docker Desktop resta fermo all'avvio senza motore (nessun backend, nessun log nuovo) e il record di disinstallazione in HKCU è sparito. `manage-self-hosted-search.ps1` ora blocca solo un record che punta altrove; un record assente passa, ma la firma Authenticode del launcher resta obbligatoria. Docker va guardato dal proprietario allo schermo; nel frattempo il ripiego è Wikipedia.
+- Prova di ripristino mensile (`weekly-backup.js`, region «Prova di ripristino»): ripristino completo del backup più recente con `restoreSnapshot` in `backupRoot/.prova-ripristino-*` (mai nei dati), quick_check di ogni SQLite, cartella eliminata, esito in `runtime/restore-test.json`, notifiche `restore-test-ok` / `restore-test-failed`. Gira nello sweep ogni 30 giorni dopo il backup; `POST /api/system/backups/test` (scope console) la lancia a richiesta. Test: dati intatti byte per byte, copia manomessa = prova fallita.
+- Control 1.55.1 (versionCode 102; il tag 1.55.0 è uscito con una nota oltre i 90 caratteri, bloccata dal test delle note in release:public:preview: non spostato, superato da 1.55.1): riga «Prova di ripristino» e pulsante «Prova il ripristino» nella scheda Backup, notifiche e cronologia del giorno. Emulatore: avvio senza crash.
+- Suggerimenti: categorie «Immagina» e «Cerca», 8 idee per categoria, le prime due adatte all'ora del giorno; saluto notturno neutro.
+- Pulizia: `sd_xl_turbo_1.0_fp16.safetensors` (6,46 GB, non più usato: famiglia attiva z-image) nel Cestino.
+- Confronto generatori: non scaricato. Candidati oltre Z-Image-Turbo entro 16 GB richiedono una famiglia di workflow nuova in ComfyUI; resta un lavoro a sé.
+- Entry web 359.981 byte su 360.000: margine quasi nullo, la prossima aggiunta deve alleggerire.
 ## Download dei modelli da Control, storico delle accensioni, backup settimanale cifrato, Control 1.54.0 (20 dicembre 2026)
 
 - **Download da Control** (`src/ai/model-downloads.js`):
@@ -22,17 +41,6 @@
 - Rilasci: Control 1.54.0 (tag `control-1.54.0`), desktop 0.3.54, sito versione `a8530f76-b3bc-405d-adcb-5b3b94ca41c4` con la novità «Backup cifrato ogni settimana». Documentazione delle capacità in `docs/CAPABILITIES.md`.
 - Misura dal vivo di Gemma 4 26B A4B QAT sul motore del server: 87–99 token/s in uscita, 14,5 GB in VRAM a 32K di contesto.
 
-## Ricerca web dal vivo, prova di ripristino mensile, suggerimenti nuovi, Control 1.55.0 (20 dicembre 2026)
-
-- Ricerca dal vivo: interruttore «Cerca sul web» nel menu della modalità (globo ciano sul chip quando è attivo, salvato nel browser). Il client manda `web: true`; il gateway lo legge (ospiti e dispositivi associati, incluso nell'impronta di idempotenza) e `prepare` passa `force` a `researchQuestion`. Policy: `reason 'user-web'`, livello `required` solo per attualità o richieste esplicite, altrimenti `preferred` (senza fonti risponde con ciò che sa); il confine sui dati privati resta prima di `force`. Fasi visibili: «Cerco sul web: «query»…», «Leggo N fonti: host…», «Confronto N fonti pubbliche…» (conta le pagine, non gli estratti).
-- Query più pulite: `publicQuerySeed` toglie «spiegami / parlami di / cos'è / chi è…» (lookahead perché `è` non è lettera per `\b`). Prima Wikipedia riceveva la frase intera e trovava 0 risultati.
-- SearXNG locale non attivo: Docker Desktop resta fermo all'avvio senza motore (nessun backend, nessun log nuovo) e il record di disinstallazione in HKCU è sparito. `manage-self-hosted-search.ps1` ora blocca solo un record che punta altrove; un record assente passa, ma la firma Authenticode del launcher resta obbligatoria. Docker va guardato dal proprietario allo schermo; nel frattempo il ripiego è Wikipedia.
-- Prova di ripristino mensile (`weekly-backup.js`, region «Prova di ripristino»): ripristino completo del backup più recente con `restoreSnapshot` in `backupRoot/.prova-ripristino-*` (mai nei dati), quick_check di ogni SQLite, cartella eliminata, esito in `runtime/restore-test.json`, notifiche `restore-test-ok` / `restore-test-failed`. Gira nello sweep ogni 30 giorni dopo il backup; `POST /api/system/backups/test` (scope console) la lancia a richiesta. Test: dati intatti byte per byte, copia manomessa = prova fallita.
-- Control 1.55.1 (versionCode 102; il tag 1.55.0 è uscito con una nota oltre i 90 caratteri, bloccata dal test delle note in release:public:preview: non spostato, superato da 1.55.1): riga «Prova di ripristino» e pulsante «Prova il ripristino» nella scheda Backup, notifiche e cronologia del giorno. Emulatore: avvio senza crash.
-- Suggerimenti: categorie «Immagina» e «Cerca», 8 idee per categoria, le prime due adatte all'ora del giorno; saluto notturno neutro.
-- Pulizia: `sd_xl_turbo_1.0_fp16.safetensors` (6,46 GB, non più usato: famiglia attiva z-image) nel Cestino.
-- Confronto generatori: non scaricato. Candidati oltre Z-Image-Turbo entro 16 GB richiedono una famiglia di workflow nuova in ComfyUI; resta un lavoro a sé.
-- Entry web 359.981 byte su 360.000: margine quasi nullo, la prossima aggiunta deve alleggerire.
 ## Spazio modelli, pulizia automatica dei modelli di prova, accensione rapida, Control 1.53.0 (20 dicembre 2026)
 
 - **Librerie modelli**: quella attiva del server è `D:\NexusNXS\ollama-models` (`runtime/model-library.json` → `NEXUS_OLLAMA_MODELS`). `Z:\[AI]\NexusNXS\.ollama` è la copia portatile e contiene ancora qwen3:30b (17,3 GB). Molti manifest sono **nascosti**: in PowerShell serve `Get-ChildItem -Force`.

@@ -18,7 +18,8 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { command: 'piano', label: 'Crea un piano passo passo', icon: 'calendar', template: 'Crea un piano passo passo, con priorità e tempi stimati, per ' },
   { command: 'confronta', label: 'Confronta pro e contro', icon: 'scale', template: 'Confronta pro e contro, con una raccomandazione motivata, di ' },
   { command: 'quiz', label: 'Mettimi alla prova con un quiz', icon: 'quiz', template: 'Fammi un quiz di 5 domande a risposta multipla, una alla volta, su ' },
-  { command: 'web', label: 'Cerca sul web con fonti', icon: 'globe', template: 'Cerca sul web informazioni aggiornate, con fonti, su ' }
+  { command: 'web', label: 'Cerca sul web con fonti', icon: 'globe', template: 'Cerca sul web informazioni aggiornate, con fonti, su ' },
+  { command: 'fonti', label: 'Confronta cosa dicono fonti diverse', icon: 'scale', template: 'Cerca sul web e confronta cosa dicono fonti diverse, indicando dove concordano e dove no, su ' }
 ];
 
 /** Comandi che corrispondono a «/parola» all'inizio della bozza (null se la bozza non è un comando). */

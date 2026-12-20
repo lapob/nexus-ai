@@ -40,6 +40,7 @@ final class CarePanel {
     private LinearLayout slot;
     private JSONObject starts;
     private JSONObject backups;
+    private JSONObject research;
     private String signature = "";
     private boolean backingUp;
     private boolean testing;
@@ -82,10 +83,15 @@ final class CarePanel {
 
     private void refresh() {
         if (inFlight > 0 || !session.signedIn()) return;
-        inFlight = 2;
+        inFlight = 3;
         session.request("GET", "/api/system/ai-starts", null, true, result -> {
             inFlight--;
             starts = result.optBoolean("available") ? result : null;
+            render();
+        }, true, () -> { inFlight--; render(); });
+        session.request("GET", "/api/system/service", null, true, result -> {
+            inFlight--;
+            research = result.optJSONObject("research");
             render();
         }, true, () -> { inFlight--; render(); });
         session.request("GET", "/api/system/backups", null, true, result -> {
@@ -100,12 +106,13 @@ final class CarePanel {
     private void render() {
         if (slot == null) return;
         String next = (starts == null ? "" : starts.optJSONArray("starts") == null ? "" : starts.optJSONArray("starts").toString())
-            + "|" + (backups == null ? "" : backups.toString()) + "|" + backingUp + "|" + testing;
+            + "|" + (backups == null ? "" : backups.toString()) + "|" + backingUp + "|" + testing + "|" + (research == null ? "" : research.toString());
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
         if (starts != null) slot.addView(startsCard(starts), ui.wrapBlock());
         if (backups != null) slot.addView(backupCard(backups), ui.wrapBlock());
+        if (research != null) slot.addView(researchCard(research), ui.wrapBlock());
     }
 
     private LinearLayout startsCard(JSONObject value) {
@@ -208,6 +215,31 @@ final class CarePanel {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(10);
         card.addView(now, params);
+        return card;
+    }
+
+    /** Ricerca web del server: dal vivo con il motore locale, oppure di riserva su Wikipedia (niente notizie del giorno). */
+    private LinearLayout researchCard(JSONObject value) {
+        LinearLayout card = ui.card();
+        card.setTag("research");
+        String state = value.optString("state");
+        String mode = value.optString("mode");
+        boolean live = "available".equals(state);
+        boolean fallback = "reference-only".equals(mode) || "live-retrying".equals(mode);
+        TextView title = ui.bold(ui.text("Ricerca web", 16, NexusUi.TEXT));
+        title.setPadding(0, 0, 0, ui.dp(4));
+        card.addView(title);
+        String status = live ? "Dal vivo" : fallback ? "Di riserva" : "Spenta";
+        card.addView(ui.infoRow("Stato", status));
+        TextView note = ui.text(live
+            ? "Le risposte con «Cerca sul web» leggono i siti in tempo reale, con le fonti."
+            : fallback
+                ? "Il motore di ricerca locale non risponde: si usa Wikipedia, senza notizie del giorno. Riavvia Docker Desktop sul PC."
+                : "La ricerca web è disattivata: le risposte usano solo ciò che il modello sa.", 12, live ? NexusUi.MUTED : NexusUi.DANGER_TEXT);
+        note.setLineSpacing(ui.dp(2), 1f);
+        note.setPadding(0, ui.dp(6), 0, 0);
+        card.addView(note);
+        card.setContentDescription("Ricerca web: " + status);
         return card;
     }
 

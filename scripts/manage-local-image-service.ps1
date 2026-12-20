@@ -19,10 +19,11 @@ $runtimeConfig = [IO.File]::ReadAllText($runtimeConfigPath) | ConvertFrom-Json
 $modelName = [string]$runtimeConfig.model.name
 $expectedModelBytes = [long]$runtimeConfig.model.expectedBytes
 $modelFamily = if ($runtimeConfig.model.family) { [string]$runtimeConfig.model.family } else { 'sdxl' }
-# SDXL: checkpoint unico. Z-Image: modello di diffusione, encoder di testo e VAE separati.
-$modelPath = if ($modelFamily -eq 'z-image') { Join-Path $appRoot "models\diffusion_models\$modelName" } else { Join-Path $appRoot "models\checkpoints\$modelName" }
+# SDXL: checkpoint unico. Z-Image e FLUX.2 klein: modello di diffusione, encoder di testo e VAE separati.
+$splitFamily = $modelFamily -in @('z-image', 'flux2-klein')
+$modelPath = if ($splitFamily) { Join-Path $appRoot "models\diffusion_models\$modelName" } else { Join-Path $appRoot "models\checkpoints\$modelName" }
 $componentChecks = @()
-if ($modelFamily -eq 'z-image') {
+if ($splitFamily) {
   $componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\text_encoders\$([string]$runtimeConfig.model.textEncoder.name)"; Bytes = [long]$runtimeConfig.model.textEncoder.expectedBytes }
   $componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\vae\$([string]$runtimeConfig.model.vae.name)"; Bytes = [long]$runtimeConfig.model.vae.expectedBytes }
 }

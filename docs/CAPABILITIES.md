@@ -7,7 +7,7 @@ fanno le AI commerciali a pagamento. Aggiornare questa pagina a ogni capacità a
 ## Regola di memoria video
 
 La GPU ha 16 GB: **un solo modello grande alla volta**. Il modello di chat (Gemma 4 26B A4B QAT, 14,5 GB a 32K
-di contesto) e la generazione di immagini (Z-Image-Turbo in ComfyUI) non stanno insieme in VRAM: il server
+di contesto) e la generazione di immagini (FLUX.2 [klein] 4B in ComfyUI) non stanno insieme in VRAM: il server
 alterna, e il primo uso dopo uno scambio costa il caricamento. Qualsiasi nuova capacità deve rispettare questo
 budget o girare in CPU.
 
@@ -19,7 +19,7 @@ budget o girare in CPU.
 | Ricerca | Ricerca web con fonti citate, conoscenza privata in Markdown (retrieval ibrido) | `web-search`, `search-knowledge`, `knowledge/rag.js` | Le fonti web pubbliche dipendono dalla rete; niente navigazione interattiva |
 | Memoria | Preferenze e fatti personali modificabili, con provenienza e scadenza | `personal-memory.sqlite3` | Solo proprietario; gli ospiti non hanno memoria |
 | Visione | Legge immagini allegate (schermate, foto, documenti) | qwen3-vl 8B / 4B | Cambia modello in VRAM: la prima risposta è più lenta |
-| Immagini | Genera e modifica immagini (anche con maschera e variazioni di stile) | ComfyUI + Z-Image-Turbo (8 passi, encoder Qwen3-4B, VAE Flux) | Non contemporanea alla chat in VRAM |
+| Immagini | Genera e modifica immagini (anche con maschera e variazioni di stile) | ComfyUI + FLUX.2 [klein] 4B fp8 (4 passi, encoder Qwen3-4B, VAE FLUX.2); 7–12 s a 1024², ~4 GB di VRAM | Non contemporanea alla chat in VRAM; Z-Image-Turbo resta come ripiego in `config/local-image-runtime.json` |
 | Voce | Risponde a voce, interrompibile; trascrizione locale | Kokoro (predefinita), Qwen3-TTS GGUF 0.6B (pacchetto opzionale), Whisper | Control non registra audio per contratto |
 | Azioni sul PC | Apre app e file, legge e scrive file, crea progetti multi-file, esegue script e `npm run` | `agents/action-tools.js`: `open_application`, `open_path`, `read_file`, `write_file(s)`, `run_script`, `run_command`, cestino | Solo nella cartella di lavoro (vault), con consenso, checkpoint e ripristino; niente shell libera |
 | Integrazioni | Server MCP locali e flussi n8n configurati dal proprietario | `plugins/local-integrations.js`, `run_integration` | Solo integrazioni dichiarate e validate |
@@ -38,8 +38,9 @@ In ordine di valore per il proprietario. Ogni voce è un progetto a sé, con tes
    Le basi ci sono già (`write_files`, `run_command`, checkpoint).
 3. **Controllare il desktop**: schermate e clic su app native, con elenco di app consentite e livelli di
    permesso (lettura, clic, completo). Rischio più alto: va dopo il browser.
-4. **Immagini al massimo**: valutare modelli più grandi in quantizzazione (es. FP8/GGUF) contro Z-Image-Turbo
-   su qualità e tempo, sempre dentro 16 GB e con alternanza alla chat.
+4. **Immagini al massimo**: fatto il 20/12/2026 il confronto Z-Image-Turbo contro FLUX.2 [klein] 4B (8 prompt,
+   stesso seed, 1024²): klein 7–12 s contro 36–107 s, qualità pari o migliore su testo, ritratti e paesaggi;
+   adottato. Prossimo passo: la modifica con immagini di riferimento multiple, che klein supporta.
 5. **Giochi**: aiuto durante il gioco (guida, lettura dello schermo) solo con la modalità gioco che libera la
    GPU; non deve rubare frame.
 

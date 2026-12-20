@@ -55,13 +55,23 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         row.setOrientation(LinearLayout.HORIZONTAL);
         Button restart = ui.action("Riavvia", "restart", Color.rgb(142, 211, 211), false, false);
         restart.setOnClickListener(v -> planPower("restart"));
+        // Appena il dito tocca il pulsante si prepara la sfida firmata: il piano arriva prima.
+        armOnTouch(restart, "power-plan");
         Button shutdown = ui.action("Spegni", "power", NexusUi.DANGER_TEXT, false, true);
         shutdown.setOnClickListener(v -> planPower("shutdown"));
+        armOnTouch(shutdown, "power-plan");
         restart.setMinHeight(ui.dp(58));
         shutdown.setMinHeight(ui.dp(58));
         row.addView(restart, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(shutdown, ui.spaced(0, -2, 1, 8));
         return row;
+    }
+
+    private void armOnTouch(android.view.View view, String purpose) {
+        view.setOnTouchListener((target, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) session.prefetchProof(purpose);
+            return false;
+        });
     }
 
     private void planPower(String action) {
@@ -106,6 +116,7 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         String span = minutes == 60 ? "1 ora" : (minutes / 60) + " ore";
         Button confirm = ui.action("Spegni per " + span, "power", NexusUi.DANGER_TEXT, true, true);
         confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAi("ai-stop", proposal.optString("id"))));
+        session.prefetchProof("service-execute");
         renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Spegnere l’AI per " + span + "?",
             "La chat si ferma e la memoria video si libera. Dopo " + span + " il motore si riaccende da solo; puoi riaccenderlo prima da Servizi.",
             confirm, cancelButton());
@@ -125,6 +136,7 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         Button confirm = ui.action(restart ? "Riavvia l’AI" : "Spegni l’AI", restart ? "restart" : "power",
             restart ? Color.rgb(211, 242, 241) : NexusUi.DANGER_TEXT, true, !restart);
         confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAi(action, proposal.optString("id"))));
+        session.prefetchProof("service-execute");
         renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", restart ? "Riavviare l’AI?" : "Spegnere l’AI?",
             restart ? "Le risposte in corso si interrompono e il modello si ricarica. Control resta collegato al PC."
                 : "La chat si ferma e la memoria video si libera. Control resta collegato al PC: alimentazione, app e file restano disponibili.",
@@ -270,6 +282,7 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
     private void renderServerStopConfirmation(JSONObject proposal) {
         Button confirm = ui.action("Arresta server", "stop", NexusUi.DANGER_TEXT, true, true);
         confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeServerStop(proposal.optString("id"))));
+        session.prefetchProof("service-execute");
         renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Arrestare il server?",
             "Si ferma tutto, anche il collegamento di Control al PC, finché non lo riaccendi da qui o dal PC. Per spegnere solo l’AI usa Spegni AI.",
             confirm, cancelButton());
@@ -293,12 +306,14 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         Button confirm = ui.action(shutdown ? "Spegni il computer" : "Riavvia il computer", shutdown ? "power" : "restart",
             shutdown ? NexusUi.DANGER_TEXT : Color.rgb(211, 242, 241), true, shutdown);
         confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executePower(proposal.optString("id"), shutdown)));
+        // Mentre si legge la conferma e si usa l'impronta, la sfida dell'esecuzione è già pronta.
+        session.prefetchProof("power-execute");
         renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", shutdown ? "Spegnere il PC?" : "Riavviare il PC?",
             "Salva prima il lavoro aperto. L’azione parte soltanto dopo la conferma.", confirm, cancelButton());
     }
 
     private void executePower(String ticket, boolean shutdown) {
-        host.setState("Invio…", false);
+        host.setState(shutdown ? "Spengo…" : "Riavvio…", false);
         session.requestWithProof("power-execute", "/api/system/power/execute", json("ticketId", ticket, "approved", true), result -> {
             String message = result.optString("message", shutdown ? "Spegnimento programmato." : "Riavvio programmato.");
             history.record(shutdown ? "Spegnimento PC autorizzato" : "Riavvio PC autorizzato");

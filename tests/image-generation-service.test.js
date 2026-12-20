@@ -522,3 +522,18 @@ test('resourceState: acceso, spento per risparmio e al lavoro', () => {
   service.cancelServiceStop();
   assert.equal(new ImageGenerationService({}).resourceState().configured, false);
 });
+test('FLUX.2 klein: stesso schema di Z-Image con encoder flux2, latente FLUX.2 e 4 passi euler', () => {
+  const generate = buildComfyWorkflow({ prompt: 'Lago', size: '1024x1024', model: 'flux-2-klein-4b-fp8.safetensors', family: 'flux2-klein', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors', seed: 7 });
+  assert.equal(generate[2].inputs.type, 'flux2');
+  assert.equal(generate[4], undefined, 'niente ModelSamplingAuraFlow');
+  assert.equal(generate[7].class_type, 'EmptyFlux2LatentImage');
+  assert.deepEqual(generate[8].inputs.model, ['1', 0]);
+  assert.equal(generate[8].inputs.steps, 4);
+  assert.equal(generate[8].inputs.sampler_name, 'euler');
+  const upscale = buildComfyWorkflow({ prompt: 'Lago', size: '1024x1024', model: 'k.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'v.safetensors', mode: 'upscale', source: 'in.png' });
+  assert.equal(upscale[7].class_type, 'VAEEncode');
+  assert.equal(upscale[8].inputs.denoise, 0.33);
+  assert.equal(upscale[8].inputs.sampler_name, 'euler');
+  const masked = buildComfyWorkflow({ prompt: 'Luna', size: '1024x1024', model: 'k.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'v.safetensors', mode: 'edit', source: 'in.png', mask: 'm.png' });
+  assert.deepEqual(masked[20].inputs.model, ['1', 0]);
+});

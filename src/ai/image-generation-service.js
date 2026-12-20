@@ -69,7 +69,9 @@ function stripPngMetadata(buffer) {
   return removed ? Buffer.concat(kept) : buffer;
 }
 
-const IMAGE_FAMILIES = new Set(['sdxl', 'z-image']);
+const IMAGE_FAMILIES = new Set(['sdxl', 'z-image', 'flux2-klein']);
+/** Famiglie a componenti separati (diffusione, encoder Qwen3-4B, VAE) con modifica e ingrandimento. */
+const SPLIT_FAMILIES = new Set(['z-image', 'flux2-klein']);
 const COMPONENT_NAME = /^[\w.-]{1,160}\.safetensors$/;
 
 const WEIGHT_DTYPES = new Set(['default', 'fp8_e4m3fn', 'fp8_e5m2']);
@@ -82,17 +84,21 @@ const clampStrength = (value) => Math.min(0.85, Math.max(0.35, Number(value) || 
 
 function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', mode = 'generate', source = '', mask = '', strength = 0.75, steps = null, seed = Math.floor(Math.random() * 2_147_483_647) }) {
   const [width, height] = size.split('x').map(Number);
-  if (family === 'z-image') {
-    // Z-Image-Turbo (template ufficiale ComfyUI): DiT distillato, encoder Qwen3-4B, VAE Flux, 8 passi senza CFG.
+  if (SPLIT_FAMILIES.has(family)) {
+    // Z-Image-Turbo: DiT distillato, encoder Qwen3-4B, VAE Flux, 8 passi senza CFG.
+    // FLUX.2 [klein] 4B distillato: stesso encoder Qwen3-4B (tipo flux2), VAE FLUX.2, 4 passi euler senza CFG.
+    // Misurato su RX 9070 XT a 1024²: klein 7–12 s contro 36–107 s di Z-Image, qualità pari o migliore (8 prompt, stesso seed).
+    const klein = family === 'flux2-klein';
+    const sampled = klein ? ['1', 0] : ['4', 0];
     const workflow = {
       1: { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: WEIGHT_DTYPES.has(weightDtype) ? weightDtype : 'default' } },
-      2: { class_type: 'CLIPLoader', inputs: { clip_name: textEncoder, type: 'lumina2', device: 'default' } },
+      2: { class_type: 'CLIPLoader', inputs: { clip_name: textEncoder, type: klein ? 'flux2' : 'lumina2', device: 'default' } },
       3: { class_type: 'VAELoader', inputs: { vae_name: vae } },
-      4: { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['1', 0], shift: 3 } },
+      ...(klein ? {} : { 4: { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['1', 0], shift: 3 } } }),
       5: { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['2', 0] } },
       6: { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['5', 0] } },
-      7: { class_type: 'EmptySD3LatentImage', inputs: { width, height, batch_size: 1 } },
-      8: { class_type: 'KSampler', inputs: { seed, steps: steps || 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: 1, model: ['4', 0], positive: ['5', 0], negative: ['6', 0], latent_image: ['7', 0] } },
+      7: { class_type: klein ? 'EmptyFlux2LatentImage' : 'EmptySD3LatentImage', inputs: { width, height, batch_size: 1 } },
+      8: { class_type: 'KSampler', inputs: { seed, steps: steps || (klein ? 4 : 8), cfg: 1, sampler_name: klein ? 'euler' : 'res_multistep', scheduler: 'simple', denoise: 1, model: sampled, positive: ['5', 0], negative: ['6', 0], latent_image: ['7', 0] } },
       9: { class_type: 'VAEDecode', inputs: { samples: ['8', 0], vae: ['3', 0] } },
       10: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['9', 0] } }
     };
@@ -103,7 +109,7 @@ function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder 
       workflow[12] = { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['11', 0], upscale_method: 'lanczos', megapixels: mode === 'upscale' ? 4 : 1, resolution_steps: 1 } };
       workflow[7] = { class_type: 'VAEEncode', inputs: { pixels: ['12', 0], vae: ['3', 0] } };
       Object.assign(workflow[8].inputs, mode === 'upscale'
-        ? { steps: 5, sampler_name: 'dpmpp_2m_sde', scheduler: 'beta', denoise: 0.33 }
+        ? (klein ? { steps: 5, denoise: 0.33 } : { steps: 5, sampler_name: 'dpmpp_2m_sde', scheduler: 'beta', denoise: 0.33 })
         : { denoise: clampStrength(strength) });
       if (mode === 'edit' && mask) {
         // Modifica di una zona: il rumore entra solo dove il proprietario ha disegnato (bianco = cambia),
@@ -116,7 +122,7 @@ function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder 
         // (maschera → immagine → sfocatura → maschera) e la stessa maschera sfumata ricompone l'originale.
         workflow[13] = { class_type: 'LoadImageMask', inputs: { image: mask, channel: 'red' } };
         workflow[16] = { class_type: 'GrowMask', inputs: { mask: ['13', 0], expand: 12, tapered_corners: true } };
-        workflow[20] = { class_type: 'DifferentialDiffusion', inputs: { model: ['4', 0], strength: 1 } };
+        workflow[20] = { class_type: 'DifferentialDiffusion', inputs: { model: sampled, strength: 1 } };
         workflow[14] = { class_type: 'SetLatentNoiseMask', inputs: { samples: ['7', 0], mask: ['19', 0] } };
         workflow[8].inputs.model = ['20', 0];
         workflow[8].inputs.latent_image = ['14', 0];
@@ -351,9 +357,9 @@ class ImageGenerationService {
     if (restore && (wasReleased || !this.gpuGraceMs)) Promise.resolve().then(() => this.active === 0 && !this.warming ? this.restoreChatMemory?.() : null).catch(() => null);
   }
 
-  /** Modifica e ingrandimento richiedono il workflow Z-Image su ComfyUI locale. */
+  /** Modifica e ingrandimento richiedono un workflow a componenti separati (Z-Image o FLUX.2 klein) su ComfyUI locale. */
   get editable() {
-    return this.available && this.protocol === 'comfyui' && this.family === 'z-image';
+    return this.available && this.protocol === 'comfyui' && SPLIT_FAMILIES.has(this.family);
   }
 
   /**
@@ -397,7 +403,7 @@ class ImageGenerationService {
   get available() {
     const localEndpoint = endpointIsLoopback(this.endpoint);
     return Boolean(this.endpoint && this.model && typeof this.fetchImpl === 'function'
-      && (this.family !== 'z-image' || (this.textEncoder && this.vae))
+      && (!SPLIT_FAMILIES.has(this.family) || (this.textEncoder && this.vae))
       && (this.protocol === 'comfyui' ? localEndpoint : (this.apiKey || localEndpoint)));
   }
 

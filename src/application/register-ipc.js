@@ -2186,7 +2186,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       if (senderRequests.get(event.sender.id) === requestId) senderRequests.delete(event.sender.id);
     }
   });
-  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, webSearch = false, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null }) => {
+  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, webSearch = false, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null }) => {
     const assertRemoteActive = () => { throwIfRequestAborted(remoteSignal); assertAuthorized?.(); };
     assertRemoteActive();
     if (ephemeral || publicIngress || distributionMode === 'server') {
@@ -2272,6 +2272,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       const bufferModelOutput = prepared.security.promptInjection || prepared.security.sensitiveLiterals.length > 0 || prepared.publicSources.length > 0 || hasStrictOutputConstraint(parsed.question);
       if (prepared.research?.searched) {
         report(prepared.research.unavailable ? publicResearchUnavailablePhase(prepared.research) : publicSourcesPhase(prepared.publicSources), 'work', 'retrieve');
+        if (prepared.publicSources?.length) { try { onSources?.(prepared.publicSources); } catch { /* le fonti restano comunque nella risposta */ } }
       } else report('Preparo l’intelligenza più adatta…', 'work', 'plan');
       if (prepared.research.unavailable && prepared.research.policy.level === 'required') {
         const answer = publicResearchUnavailableAnswer(parsed.question, prepared.research.emptyResults);

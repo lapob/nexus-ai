@@ -43,6 +43,11 @@ final class ConsoleSession {
     interface RescueCallback { void accept(int status, JSONObject value); }
 
     private final ExecutorService network = Executors.newFixedThreadPool(2);
+    /** Corsia riservata ai comandi firmati: spegni, riavvia e conferme non aspettano gli aggiornamenti di stato. */
+    private final ExecutorService commands = Executors.newFixedThreadPool(2);
+    /** Sfide del server già pronte per uno scopo (preparate mentre l'utente legge la conferma): valgono 90 s, si usano entro 60. */
+    private final java.util.Map<String, JSONObject> readyChallenges = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long READY_CHALLENGE_MS = 60_000;
     private final Set<HttpURLConnection> activeConnections = ConcurrentHashMap.newKeySet();
     private final SharedPreferences preferences;
     private final SecureTokenStore secureTokenStore;
@@ -148,7 +153,26 @@ final class ConsoleSession {
     }
 
     /** Ogni comando sensibile porta la firma della chiave hardware su una sfida del server. */
+    /** Chiede in anticipo la sfida per un comando firmato: al tocco di conferma resta un solo scambio con il server. */
+    void prefetchProof(String purpose) {
+        JSONObject ready = readyChallenges.get(purpose);
+        if (ready != null && System.currentTimeMillis() - ready.optLong("_readyAt") < READY_CHALLENGE_MS / 2) return;
+        request("POST", "/api/device/challenge", json("purpose", purpose), true, challenge -> {
+            try { challenge.put("_readyAt", System.currentTimeMillis()); readyChallenges.put(purpose, challenge); } catch (Exception ignored) { }
+        }, true, () -> { });
+    }
+
     void requestWithProof(String purpose, String path, JSONObject body, ObjectCallback done, boolean silentFailure, Runnable onFailure) {
+        JSONObject ready = readyChallenges.remove(purpose);
+        if (ready != null && System.currentTimeMillis() - ready.optLong("_readyAt") < READY_CHALLENGE_MS) {
+            try {
+                body.put("deviceProof", new JSONObject()
+                    .put("challengeId", ready.optString("challengeId"))
+                    .put("signature", deviceIdentityStore.signPayload(ready.optString("payload"))));
+                request("POST", path, body, true, done, silentFailure, onFailure);
+                return;
+            } catch (Exception ignored) { /* sfida non firmabile: si ripiega sul percorso completo */ }
+        }
         request("POST", "/api/device/challenge", json("purpose", purpose), true, challenge -> {
             try {
                 JSONObject proof = new JSONObject()
@@ -178,7 +202,8 @@ final class ConsoleSession {
         // e gia stato salvato: in quel caso non deve cancellare la sessione nuova.
         final String requestToken = authenticated ? token : "";
         try {
-            network.execute(() -> {
+            boolean command = "POST".equals(method) && (path.startsWith("/api/device/challenge") || path.endsWith("/plan") || path.endsWith("/execute"));
+            (command ? commands : network).execute(() -> {
                 for (String candidate : connectionCandidates()) {
                     HttpURLConnection connection = null;
                     try {
@@ -316,5 +341,6 @@ final class ConsoleSession {
         for (HttpURLConnection connection : activeConnections) connection.disconnect();
         activeConnections.clear();
         network.shutdownNow();
+        commands.shutdownNow();
     }
 }

@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
+        "Spegni e Riavvia più rapidi: la verifica firmata parte appena tocchi il pulsante.",
+        "Nuova scheda Ricerca web: vedi se le risposte cercano dal vivo o di riserva.",
         "Ogni mese l'ultimo backup viene ripristinato in una cartella a parte e controllato.",
-        "«Prova il ripristino» nella scheda Backup, quando vuoi: i dati attuali non cambiano.",
-        "Notifica con l'esito della prova, anche nella cronologia del giorno.",
     };
 
     private WhatsNewCard() {}

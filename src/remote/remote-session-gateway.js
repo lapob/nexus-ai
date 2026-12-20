@@ -166,6 +166,22 @@ function publicModelEntries(models) {
   ];
 }
 
+/** Fonti pubbliche per il client: solo titolo e indirizzo https, al massimo 8, senza estratti. */
+function publicSourceList(sources) {
+  if (!Array.isArray(sources)) return [];
+  const seen = new Set();
+  return sources.flatMap((source) => {
+    let url;
+    try { url = new URL(String(source?.url || '')); } catch { return []; }
+    if (url.protocol !== 'https:' || url.username || url.password) return [];
+    url.hash = '';
+    const key = url.toString();
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ title: String(source?.title || url.hostname).slice(0, 160), url: key.slice(0, 600) }];
+  }).slice(0, 8);
+}
+
 function requestFailure(message, code, status = 400) {
   return Object.assign(new Error(message), { code, status });
 }
@@ -1134,7 +1150,7 @@ class RemoteSessionGateway {
     };
     execution.promise = this.measureStage('guest.response', { component: 'gateway', operation: 'message', transport: 'ndjson', tier: descriptor.mode }, async () => {
       const startedAt = Date.now();
-      let release, firstToken = true;
+      let release, firstToken = true, guestSources = [];
       try {
         release = await this.measureStage('guest.queue', { component: 'gateway', operation: 'queue', tier: descriptor.mode }, () => this.acquireGuestSlot(guest, (position) => {
           const activity = { text: `In attesa · posizione ${position}`, phase: 'queued', step: 'queued', updatedAt: Date.now() };
@@ -1163,6 +1179,11 @@ class RemoteSessionGateway {
           ephemeral: true,
           signal: controller.signal,
           report,
+          // Fonti appena trovate: il client le mostra mentre la risposta si scrive.
+          onSources: (sources) => {
+            const list = publicSourceList(sources);
+            if (list.length && !controller.signal.aborted) { guestSources = list; execution.emit({ type: 'sources', sources: list }); }
+          },
           onToken: (token) => {
             if (controller.signal.aborted) return;
             const text = String(token || '');
@@ -1182,7 +1203,8 @@ class RemoteSessionGateway {
         const result = {
           message: finalTurn.content || '',
           completedAt: updated.updatedAt,
-          ...(artifacts.length ? { artifacts } : {})
+          ...(artifacts.length ? { artifacts } : {}),
+          ...(guestSources.length ? { sources: guestSources } : {})
         };
         this.requestLedger.complete(descriptor.key, result);
         report('Risposta pronta', 'done');
@@ -1304,6 +1326,14 @@ class RemoteSessionGateway {
   voiceInputAvailable() {
     try { return Boolean(this.voiceTranscriber) && (!this.voiceInputCapabilityProvider || this.voiceInputCapabilityProvider() === true); }
     catch { return false; }
+  }
+
+  researchState() {
+    try {
+      const value = this.researchCapabilityProvider?.();
+      if (value && typeof value === 'object') return { state: String(value.state || 'unavailable'), mode: String(value.mode || 'off') };
+      return { state: value === 'available' || this.researchAvailable ? 'available' : 'unavailable', mode: 'live' };
+    } catch { return { state: 'unavailable', mode: 'off' }; }
   }
 
   capabilityManifest({ publicIngress = false, device = null } = {}) {
@@ -2967,6 +2997,8 @@ class RemoteSessionGateway {
           status: 'online',
           aiReady: await this.isReady(),
           aiPaused: this.aiPaused(),
+          // Ricerca web: dal vivo, di riserva (solo enciclopedia) o spenta. Solo lo stato, nessun indirizzo.
+          research: this.researchState(),
           uptimeSeconds: Math.round(process.uptime()),
           requests: this.guestCapacity(),
           anonymousSessions: this.guestSessions.size,
@@ -3757,7 +3789,7 @@ class RemoteSessionGateway {
               streamCursor += value.length;
               frame({ type: 'token', token: value, cursor: streamCursor });
             } : undefined;
-            const updated = await this.onMessage({ conversation, text, mode: body.mode === 'deep' ? 'deep' : 'fast', webSearch: body.web === true, device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
+            const updated = await this.onMessage({ conversation, text, mode: body.mode === 'deep' ? 'deep' : 'fast', webSearch: body.web === true, onSources: (sources) => { const list = publicSourceList(sources); if (list.length) frame({ type: 'sources', sources: list }); }, device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
             assertAuthorized();
             if (messageKey) {
               this.completedRemoteMessages.set(messageKey, Date.now());

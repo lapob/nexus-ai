@@ -2,7 +2,7 @@
  * @module web/paired
  * @description Modalità associata della UI unica: il telefono (o un altro browser) collegato al PC con un codice usa le conversazioni del PC tramite l'ingresso privato. Il token resta su questo dispositivo e si rinnova ogni giorno.
  */
-import type { Capabilities, StreamEvent } from './api';
+import type { Capabilities, Source, StreamEvent } from './api';
 import type { Conversation } from './store';
 import type { Platform, SendRequest, StoredProject } from './platform';
 
@@ -115,6 +115,9 @@ export async function consumeStream(body: ReadableStream<BufferSource>, onEvent:
     } else if (event.type === 'phase') {
       const activity = event.activity as { text?: unknown; phase?: unknown } | undefined;
       if (typeof activity?.text === 'string' && activity.text && activity.phase !== 'done' && activity.phase !== 'error') onEvent({ type: 'phase', label: activity.text.slice(0, 160) });
+    } else if (event.type === 'sources' && Array.isArray(event.sources)) {
+      // Fonti appena trovate dalla ricerca: compaiono sotto la risposta mentre si scrive.
+      onEvent({ type: 'sources', sources: (event.sources as Source[]).filter((item) => typeof item?.url === 'string' && item.url.startsWith('https://')).slice(0, 8) });
     } else if (event.type === 'complete') {
       terminal = true;
       const conversation = event.conversation as Partial<ServerConversation> | undefined;

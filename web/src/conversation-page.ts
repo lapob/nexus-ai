@@ -100,3 +100,15 @@ export function exportConversationPage(conversation: { title: string; messages: 
 }
 
 // #endregion
+
+/** Scarica la conversazione come Markdown: resta sul dispositivo, nessun invio in rete. */
+export function exportConversationMarkdown(conversation: { title: string; messages: Array<{ role: string; content?: string; error?: unknown }> }) {
+  const body = conversation.messages.filter((message) => message.content && !message.error)
+    .map((message) => `## ${message.role === 'user' ? 'Tu' : 'NexusNXS'}\n\n${message.content}`).join('\n\n');
+  const url = URL.createObjectURL(new Blob([`# ${conversation.title}\n\n${body}\n`], { type: 'text/markdown;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${conversation.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'conversazione'}.md`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
