@@ -18,6 +18,8 @@ export interface ProjectRef { name: string; context: (budget: number) => string 
 
 export interface SendRequest {
   text: string; history: Turn[]; mode: ChatMode; clientMessageId: string; preferences: Preferences;
+  /** Cerca sempre sul web prima di rispondere. */
+  web?: boolean;
   /** Conversazione locale di destinazione (usata dalla modalità associata). */
   conversationId?: string;
   /** Progetto della conversazione: istruzioni e file entrano come contesto, adattati al trasporto. */

@@ -105,3 +105,36 @@ test('primo backup: dovuto anche con un orologio che avanza a ogni lettura, e il
     assert.equal(backups.due(), false, 'poi si aspetta una settimana');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('prova di ripristino mensile: ripristino completo in una cartella separata, dati intatti, esito notificato', () => {
+  const { root, dataRoot, backupRoot } = fixture();
+  let clock = Date.now();
+  const sent = [];
+  try {
+    const backups = createWeeklyBackup({ dataRoot, backupRoot, secrets, now: () => clock, notify: (kind) => sent.push(kind) });
+    assert.equal(backups.rehearseRestore(), null, 'senza backup non c è nulla da provare');
+    backups.run();
+    const before = fs.readFileSync(path.join(dataRoot, 'data', 'database', 'conversations.sqlite3'));
+    assert.equal(backups.rehearsalDue(), true);
+    const result = backups.rehearseRestore();
+    assert.equal(result.ok, true);
+    assert.equal(result.files, 2);
+    assert.equal(result.databases, 1);
+    assert.deepEqual(sent, ['restore-test-ok']);
+    // La cartella di prova sparisce e i dati veri non cambiano di un byte.
+    assert.deepEqual(fs.readdirSync(backupRoot).filter((name) => name.startsWith('.prova-ripristino-')), []);
+    assert.ok(fs.readFileSync(path.join(dataRoot, 'data', 'database', 'conversations.sqlite3')).equals(before));
+    assert.equal(backups.summary().restoreTest.ok, true);
+    assert.equal(backups.rehearsalDue(), false);
+    clock += 31 * 24 * 60 * 60_000;
+    assert.equal(backups.rehearsalDue(), true);
+    // Copia manomessa: la prova fallisce, lo dice e non tocca nulla.
+    const id = backups.list()[0].id;
+    const target = path.join(backupRoot, id, 'conversations.sqlite3.protected');
+    const bytes = fs.readFileSync(target); bytes[bytes.length - 1] ^= 0xff; fs.writeFileSync(target, bytes);
+    const failed = backups.rehearseRestore();
+    assert.equal(failed.ok, false);
+    assert.equal(sent.at(-1), 'restore-test-failed');
+    assert.equal(titles(dataRoot)[0], 'viaggio a Kyoto');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

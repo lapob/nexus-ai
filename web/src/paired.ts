@@ -166,7 +166,7 @@ export function pairedPlatform(): Platform {
       const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, {
         method: 'POST', signal: sendRequest.signal, credentials: 'omit',
         headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ text: sendRequest.text, mode: sendRequest.mode, clientMessageId: sendRequest.clientMessageId,
+        body: JSON.stringify({ text: sendRequest.text, mode: sendRequest.mode, clientMessageId: sendRequest.clientMessageId, ...(sendRequest.web ? { web: true } : {}),
           ...(attachments.length ? { attachments } : {}) })
       });
       if (response.status === 401) { write(TOKEN_KEY, ''); window.dispatchEvent(new Event('nxs-paired-expired')); }

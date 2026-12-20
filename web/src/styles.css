@@ -1895,6 +1895,15 @@
   .composer[data-home='true'] :is(.context-chip, .code-env-chip) > .icon:last-child { rotate: 0deg; }
   .composer[data-home='true'] :is(.context-chip, .code-env-chip)[aria-expanded='true'] > .icon:last-child { rotate: 180deg; }
   .context-model { display: inline-flex; gap: 6px; align-items: baseline; }
+  /* Ricerca web attiva: globo ciano accanto al nome, e interruttore contenuto nella riga del menu. */
+  .context-web { display: inline-grid; place-items: center; align-self: center; color: var(--cyan); }
+  .context-switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: color-mix(in oklch, var(--ice) 14%, transparent);
+    transition: background var(--dur-quick) var(--ease-standard); }
+  .context-switch i { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--ice);
+    transition: translate var(--dur-swap) cubic-bezier(.3, 1.35, .5, 1), background var(--dur-quick); }
+  .context-switch.on { background: color-mix(in oklch, var(--cyan) 70%, transparent); }
+  .context-switch.on i { translate: 14px 0; background: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { .context-switch, .context-switch i { transition: none; } }
   .context-model strong { font-weight: 560; color: var(--ice); }
   .composer-context .code-env-chip { font-size: .84rem; border-color: transparent; }
   .context-menu[data-align='end'] { left: auto; right: 0; transform-origin: 100% 100%; }

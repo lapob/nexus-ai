@@ -7,6 +7,9 @@
  * disco dei dati non rende illeggibili le copie. Limite onesto: servono lo stesso utente Windows e lo stesso PC
  * (o il suo profilo). Il ripristino non tocca i database aperti: si prepara, il server si riavvia e lo applica
  * all'accensione, dopo aver salvato una copia dello stato attuale.
+ *
+ * Prova di ripristino mensile: l'ultimo backup viene ripristinato per intero in una cartella usa e getta accanto ai
+ * backup (mai nei dati), ogni database passa quick_check, poi la cartella sparisce. L'esito arriva su Control.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -16,6 +19,7 @@ const { restoreSnapshot, snapshotUserData, verifySnapshot } = require('./version
 const { quickCheckDatabase } = require('./sqlite-durability');
 
 const WEEK_MS = 7 * 24 * 60 * 60_000;
+const MONTH_MS = 30 * 24 * 60 * 60_000;
 const KEEP = 4;
 const MAGIC = Buffer.from('NXB1');
 const KEY_FILE = 'backup-key.dpapi';
@@ -46,8 +50,9 @@ function decryptWithKey(key, bytes) {
  * @param {string} options.backupRoot cartella dei backup su un altro disco
  * @param {{protectSecret:(v:string)=>string, unprotectSecret:(v:string)=>string}} options.secrets DPAPI
  */
-function createWeeklyBackup({ dataRoot, backupRoot, secrets, logger = null, notify = () => {}, now = () => Date.now(), intervalMs = WEEK_MS, keep = KEEP } = {}) {
+function createWeeklyBackup({ dataRoot, backupRoot, secrets, logger = null, notify = () => {}, now = () => Date.now(), intervalMs = WEEK_MS, keep = KEEP, rehearsalMs = MONTH_MS } = {}) {
   const markerPath = path.join(dataRoot, 'runtime', 'restore-pending.json');
+  const rehearsalPath = path.join(dataRoot, 'runtime', 'restore-test.json');
   const keyCopies = [path.join(backupRoot, KEY_FILE), path.join(dataRoot, 'runtime', KEY_FILE)];
   let cachedKey = null;
   let timers = [];
@@ -202,15 +207,71 @@ function createWeeklyBackup({ dataRoot, backupRoot, secrets, logger = null, noti
 
   // #endregion
 
+  // #region Prova di ripristino
+
+  function lastRehearsal() {
+    try {
+      const value = JSON.parse(fs.readFileSync(rehearsalPath, 'utf8'));
+      return value && Number.isFinite(value.at) ? value : null;
+    } catch { return null; }
+  }
+
+  /** Ripristino completo dell'ultimo backup in una cartella separata, poi controllo di ogni database. Mai sui dati veri. */
+  function rehearseRestore() {
+    // Il più recente, anche se non supera la verifica: una copia rovinata deve risultare come prova fallita.
+    const backup = list()[0];
+    if (!backup) return null;
+    const started = now();
+    const scratch = fs.mkdtempSync(path.join(backupRoot, '.prova-ripristino-'));
+    let result;
+    try {
+      const { folder } = verifyRestorable(backup.id);
+      const key = loadKey();
+      const restored = restoreSnapshot(folder, scratch, { unprotect: (bytes) => decryptWithKey(key, bytes) });
+      const databases = [];
+      (function walk(dir) {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) walk(full);
+          else if (entry.name.endsWith('.sqlite3')) databases.push(full);
+        }
+      })(scratch);
+      for (const file of databases) {
+        let database;
+        try { database = new DatabaseSync(file, { readOnly: true }); quickCheckDatabase(database); } finally { database?.close(); }
+      }
+      result = { at: now(), ok: true, id: backup.id, files: restored.restored, databases: databases.length, ms: Math.max(0, now() - started) };
+      logger?.info?.('Prova di ripristino mensile riuscita.', { id: backup.id, files: result.files, databases: result.databases });
+      notify('restore-test-ok', 'Prova di ripristino riuscita.');
+    } catch (error) {
+      result = { at: now(), ok: false, id: backup.id, code: error?.code || 'RESTORE_TEST_FAILED', ms: Math.max(0, now() - started) };
+      logger?.warn?.('Prova di ripristino mensile non riuscita.', { id: backup.id, code: result.code, error });
+      notify('restore-test-failed', 'Prova di ripristino non riuscita.');
+    } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
+    try { fs.mkdirSync(path.dirname(rehearsalPath), { recursive: true }); fs.writeFileSync(rehearsalPath, JSON.stringify(result)); } catch { /* l'esito resta nel log */ }
+    return result;
+  }
+
+  function rehearsalDue() {
+    const last = lastRehearsal();
+    return !last || now() >= last.at + rehearsalMs;
+  }
+
+  // #endregion
+
   // #region Pianificazione
 
   function sweep() {
-    if (running || !due()) return;
-    try { run(); }
-    catch (error) {
-      logger?.warn?.('Backup settimanale non riuscito: si riprova più tardi.', { code: error?.code, error });
-      notify('backup-failed', 'Backup settimanale non riuscito.');
+    if (running) return;
+    if (due()) {
+      try { run(); }
+      catch (error) {
+        logger?.warn?.('Backup settimanale non riuscito: si riprova più tardi.', { code: error?.code, error });
+        notify('backup-failed', 'Backup settimanale non riuscito.');
+        return;
+      }
     }
+    if (rehearsalDue()) rehearseRestore();
   }
 
   /** Primo controllo dopo 20 minuti dall'avvio, poi ogni 6 ore: il backup parte quando è passata una settimana. */
@@ -231,10 +292,10 @@ function createWeeklyBackup({ dataRoot, backupRoot, secrets, logger = null, noti
 
   function summary() {
     const backups = list();
-    return { available: true, backups, lastBackupAt: backups.find((entry) => entry.ok)?.createdAt || 0, nextBackupAt: nextBackupAt(), pendingRestore: pendingRestore(), running };
+    return { available: true, backups, lastBackupAt: backups.find((entry) => entry.ok)?.createdAt || 0, nextBackupAt: nextBackupAt(), pendingRestore: pendingRestore(), running, restoreTest: lastRehearsal() };
   }
 
-  return { list, run, due, summary, stageRestore, verifyRestorable, applyPendingRestore, pendingRestore, start, stop };
+  return { list, run, due, summary, stageRestore, verifyRestorable, applyPendingRestore, pendingRestore, rehearseRestore, rehearsalDue, start, stop };
 }
 
-module.exports = { createWeeklyBackup, encryptWithKey, decryptWithKey, WEEK_MS };
+module.exports = { createWeeklyBackup, encryptWithKey, decryptWithKey, WEEK_MS, MONTH_MS };

@@ -501,7 +501,7 @@ export function App() {
     const paint = () => { raf = 0; const snapshot = buffered; patch((message) => ({ ...message, content: snapshot })); };
     try {
       await platform.send({
-        text, history, mode: forceDeep ? 'deep' : getState().mode, clientMessageId: pendingId.current, preferences: getState().preferences, signal: abort.signal, attachments, conversationId, project: projectRef(conversationId),
+        text, history, mode: forceDeep ? 'deep' : getState().mode, web: getState().web, clientMessageId: pendingId.current, preferences: getState().preferences, signal: abort.signal, attachments, conversationId, project: projectRef(conversationId),
         onEvent: (event) => {
           if (event.type === 'token' || event.type === 'replace') {
             buffered = event.type === 'token' ? buffered + event.token : event.text;

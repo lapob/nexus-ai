@@ -120,6 +120,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_MODEL_DOWNLOADED: return "Modello scaricato";
             case ConsoleNotifications.KIND_BACKUP_FAILED: return "Backup non riuscito";
             case ConsoleNotifications.KIND_BACKUP_RESTORED: return "Backup ripristinato";
+            case ConsoleNotifications.KIND_RESTORE_TEST_OK: return "Prova di ripristino riuscita";
+            case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return "Prova di ripristino non riuscita";
             case KIND_OFFLINE: return "Server non raggiungibile";
             case KIND_ONLINE: return "Server di nuovo online";
             default: return "";
@@ -133,7 +135,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_CONSENT:
             case ConsoleNotifications.KIND_HIGH_LOAD: return Color.rgb(246, 205, 160);
             case KIND_OFFLINE:
-            case ConsoleNotifications.KIND_BACKUP_FAILED: return NexusUi.DANGER_TEXT;
+            case ConsoleNotifications.KIND_BACKUP_FAILED:
+            case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return NexusUi.DANGER_TEXT;
             default: return NexusUi.ACCENT;
         }
     }
@@ -150,7 +153,9 @@ final class ServerDay {
             case ConsoleNotifications.KIND_MODELS_REMOVED:
             case ConsoleNotifications.KIND_MODEL_DOWNLOADED:
             case ConsoleNotifications.KIND_BACKUP_FAILED:
-            case ConsoleNotifications.KIND_BACKUP_RESTORED: return ConsoleNotifications.LINK_SECTION_PREFIX + "services";
+            case ConsoleNotifications.KIND_BACKUP_RESTORED:
+            case ConsoleNotifications.KIND_RESTORE_TEST_OK:
+            case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return ConsoleNotifications.LINK_SECTION_PREFIX + "services";
             default: return "";
         }
     }
@@ -184,6 +189,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_MODEL_DOWNLOADED: return plural ? "modelli scaricati" : "modello scaricato";
             case ConsoleNotifications.KIND_BACKUP_FAILED: return plural ? "backup non riusciti" : "backup non riuscito";
             case ConsoleNotifications.KIND_BACKUP_RESTORED: return plural ? "ripristini" : "ripristino";
+            case ConsoleNotifications.KIND_RESTORE_TEST_OK:
+            case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return plural ? "prove di ripristino" : "prova di ripristino";
             default: return plural ? "interruzioni" : "interruzione";
         }
     }

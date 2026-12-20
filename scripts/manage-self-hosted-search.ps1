@@ -146,7 +146,9 @@ if ($Action -eq 'start') {
     # lose the launcher registration. Restore only the verified existing path.
     $launcherKey = 'HKCU:\Software\Docker Inc.\Docker Desktop'
     $installRecord = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Docker Desktop' -ErrorAction SilentlyContinue
-    if ($installRecord.InstallLocation -ne $dockerRoot) { throw 'Installazione Docker non corrispondente: avvio interrotto.' }
+    # Un record che punta altrove è un'altra installazione: stop. Un record assente (pulizia del registro) non
+    # basta a bloccare: il launcher resta quello del percorso portatile fisso e la firma Authenticode qui sotto è obbligatoria.
+    if ($installRecord -and $installRecord.InstallLocation -ne $dockerRoot) { throw 'Installazione Docker non corrispondente: avvio interrotto.' }
     if ((Get-AuthenticodeSignature -LiteralPath $dockerDesktop).Status -ne 'Valid') {
       throw 'Firma del launcher Docker non valida: ripristino registrazione interrotto.'
     }

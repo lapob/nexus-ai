@@ -102,6 +102,7 @@ export interface StreamRequest {
   text: string; history: Turn[]; mode: ChatMode; clientMessageId: string;
   conversationPreferences: Preferences; signal: AbortSignal; onEvent: (event: StreamEvent) => void;
   attachments?: Attachment[];
+  web?: boolean;
 }
 
 /**
@@ -130,7 +131,7 @@ export async function streamMessage(request: StreamRequest): Promise<void> {
     try {
       response = await authorized('/api/guest/messages/stream', {
         method: 'POST', signal: request.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: request.text, history: request.history.slice(-24), mode: request.mode, clientMessageId: request.clientMessageId, conversationPreferences: request.conversationPreferences, cursor,
+        body: JSON.stringify({ text: request.text, history: request.history.slice(-24), mode: request.mode, clientMessageId: request.clientMessageId, conversationPreferences: request.conversationPreferences, cursor, ...(request.web ? { web: true } : {}),
           ...(request.attachments?.length ? { attachments: request.attachments.map(({ name, mime, data }) => ({ name, mime, data })) } : {}) })
       });
     } catch (error) {

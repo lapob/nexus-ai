@@ -44,6 +44,8 @@ export interface State {
   workspaceOf: Record<string, 'code'>;
   activeId: string | null;
   mode: ChatMode;
+  /** Ricerca web dal vivo per ogni messaggio (interruttore «Web» nel compositore). */
+  web: boolean;
   preferences: Preferences;
   generating: boolean;
   phase: string;
@@ -54,7 +56,7 @@ const MAX_CONVERSATIONS = 60;
 const MAX_MESSAGES = 120;
 
 const DEFAULT_STATE: State = {
-  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, workspace: 'chat', workspaceOf: {}, activeId: null, mode: 'fast',
+  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, workspace: 'chat', workspaceOf: {}, activeId: null, mode: 'fast', web: false,
   preferences: { responseStyle: 'natural', tone: 'neutral', responseLanguage: 'auto' },
   generating: false, phase: ''
 };
@@ -77,7 +79,7 @@ function load(): State {
     const workspaceOf = Object.fromEntries(Object.entries(parsed.workspaceOf && typeof parsed.workspaceOf === 'object' ? parsed.workspaceOf : {})
       .filter((entry): entry is [string, 'code'] => entry[1] === 'code'));
     const activeId = conversations.some((item) => item.id === parsed.activeId) ? parsed.activeId : null;
-    return { ...DEFAULT_STATE, ...parsed, conversations, activeId, workspaceOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
+    return { ...DEFAULT_STATE, ...parsed, web: parsed.web === true, conversations, activeId, workspaceOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
       projects, projectOf, projectView: known.has(parsed.projectView) ? parsed.projectView : null, generating: false, phase: '' };
   } catch { return DEFAULT_STATE; }
 }
@@ -271,7 +273,7 @@ export function projectContext(project: Project, budget: number): string {
 
 export function clearAll() {
   void imageStore().then((module) => module.clearImages()).catch(() => null);
-  setState((current) => ({ ...DEFAULT_STATE, preferences: current.preferences, mode: current.mode, workspace: current.workspace }));
+  setState((current) => ({ ...DEFAULT_STATE, preferences: current.preferences, mode: current.mode, web: current.web, workspace: current.workspace }));
 }
 
 /** Gruppi della cronologia come nelle app di chat moderne: fissate, oggi, ieri, 7 e 30 giorni, prima. */

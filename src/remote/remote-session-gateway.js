@@ -1084,10 +1084,11 @@ class RemoteSessionGateway {
     const requestedModel = /^[a-z0-9._:/-]{1,128}$/i.test(String(body.model || '')) ? String(body.model) : 'automatic';
     const attachmentDigest = crypto.createHash('sha256').update(JSON.stringify(Array.isArray(body.attachments) ? body.attachments : [])).digest('hex');
     const conversationPreferences = normalizeConversationPreferences(body.conversationPreferences);
-    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ text, history, mode, requestedModel, attachmentDigest, conversationPreferences })).digest('hex');
+    const webSearch = body.web === true;
+    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ text, history, mode, requestedModel, attachmentDigest, conversationPreferences, webSearch })).digest('hex');
     const logicalId = clientMessageId || crypto.randomUUID();
     const key = crypto.createHash('sha256').update(`${guest.installationHash}:${logicalId}`).digest('hex');
-    return { key, fingerprint, clientMessageId, text, history, mode, requestedModel, conversationPreferences };
+    return { key, fingerprint, clientMessageId, text, history, mode, requestedModel, conversationPreferences, webSearch };
   }
 
   prepareGuestExecution(guest, body) {
@@ -1157,6 +1158,7 @@ class RemoteSessionGateway {
           text: descriptor.text,
           mode: descriptor.mode,
           conversationPreferences: descriptor.conversationPreferences,
+          webSearch: descriptor.webSearch === true,
           requestedModel: await this.resolvePublicModel(descriptor.requestedModel),
           ephemeral: true,
           signal: controller.signal,
@@ -3134,6 +3136,17 @@ class RemoteSessionGateway {
           return this.json(response, error?.code === 'BACKUP_IN_PROGRESS' ? 409 : 500, { error: error?.code === 'BACKUP_IN_PROGRESS' ? 'Backup già in corso.' : 'Backup non riuscito.', code: error?.code });
         }
       }
+      // Prova di ripristino su richiesta: ripristina l'ultimo backup in una cartella separata, mai nei dati.
+      if (request.method === 'POST' && url.pathname === '/api/system/backups/test') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.weeklyBackup?.rehearseRestore) return this.json(response, 503, { error: 'Prova di ripristino non disponibile.' });
+        await this.body(request);
+        this.assertRequestAuthorized(request);
+        const result = this.weeklyBackup.rehearseRestore();
+        if (!result) return this.json(response, 404, { error: 'Nessun backup da provare.' });
+        this.securityEvents.append('backups.test', { severity: result.ok ? 'info' : 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: result.id });
+        return this.json(response, 200, { restoreTest: result, message: result.ok ? 'Prova di ripristino riuscita.' : 'Prova di ripristino non riuscita.' });
+      }
       if (request.method === 'POST' && url.pathname === '/api/system/backups/plan') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         if (!this.weeklyBackup || !this.backupRestoreExecutor) return this.json(response, 503, { error: 'Ripristino non disponibile.' });
@@ -3744,7 +3757,7 @@ class RemoteSessionGateway {
               streamCursor += value.length;
               frame({ type: 'token', token: value, cursor: streamCursor });
             } : undefined;
-            const updated = await this.onMessage({ conversation, text, mode: body.mode === 'deep' ? 'deep' : 'fast', device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
+            const updated = await this.onMessage({ conversation, text, mode: body.mode === 'deep' ? 'deep' : 'fast', webSearch: body.web === true, device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
             assertAuthorized();
             if (messageKey) {
               this.completedRemoteMessages.set(messageKey, Date.now());

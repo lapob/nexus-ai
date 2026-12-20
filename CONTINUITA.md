@@ -22,6 +22,17 @@
 - Rilasci: Control 1.54.0 (tag `control-1.54.0`), desktop 0.3.54, sito versione `a8530f76-b3bc-405d-adcb-5b3b94ca41c4` con la novità «Backup cifrato ogni settimana». Documentazione delle capacità in `docs/CAPABILITIES.md`.
 - Misura dal vivo di Gemma 4 26B A4B QAT sul motore del server: 87–99 token/s in uscita, 14,5 GB in VRAM a 32K di contesto.
 
+## Ricerca web dal vivo, prova di ripristino mensile, suggerimenti nuovi, Control 1.55.0 (20 dicembre 2026)
+
+- Ricerca dal vivo: interruttore «Cerca sul web» nel menu della modalità (globo ciano sul chip quando è attivo, salvato nel browser). Il client manda `web: true`; il gateway lo legge (ospiti e dispositivi associati, incluso nell'impronta di idempotenza) e `prepare` passa `force` a `researchQuestion`. Policy: `reason 'user-web'`, livello `required` solo per attualità o richieste esplicite, altrimenti `preferred` (senza fonti risponde con ciò che sa); il confine sui dati privati resta prima di `force`. Fasi visibili: «Cerco sul web: «query»…», «Leggo N fonti: host…», «Confronto N fonti pubbliche…» (conta le pagine, non gli estratti).
+- Query più pulite: `publicQuerySeed` toglie «spiegami / parlami di / cos'è / chi è…» (lookahead perché `è` non è lettera per `\b`). Prima Wikipedia riceveva la frase intera e trovava 0 risultati.
+- SearXNG locale non attivo: Docker Desktop resta fermo all'avvio senza motore (nessun backend, nessun log nuovo) e il record di disinstallazione in HKCU è sparito. `manage-self-hosted-search.ps1` ora blocca solo un record che punta altrove; un record assente passa, ma la firma Authenticode del launcher resta obbligatoria. Docker va guardato dal proprietario allo schermo; nel frattempo il ripiego è Wikipedia.
+- Prova di ripristino mensile (`weekly-backup.js`, region «Prova di ripristino»): ripristino completo del backup più recente con `restoreSnapshot` in `backupRoot/.prova-ripristino-*` (mai nei dati), quick_check di ogni SQLite, cartella eliminata, esito in `runtime/restore-test.json`, notifiche `restore-test-ok` / `restore-test-failed`. Gira nello sweep ogni 30 giorni dopo il backup; `POST /api/system/backups/test` (scope console) la lancia a richiesta. Test: dati intatti byte per byte, copia manomessa = prova fallita.
+- Control 1.55.0 (versionCode 101): riga «Prova di ripristino» e pulsante «Prova il ripristino» nella scheda Backup, notifiche e cronologia del giorno. Emulatore: avvio senza crash.
+- Suggerimenti: categorie «Immagina» e «Cerca», 8 idee per categoria, le prime due adatte all'ora del giorno; saluto notturno neutro.
+- Pulizia: `sd_xl_turbo_1.0_fp16.safetensors` (6,46 GB, non più usato: famiglia attiva z-image) nel Cestino.
+- Confronto generatori: non scaricato. Candidati oltre Z-Image-Turbo entro 16 GB richiedono una famiglia di workflow nuova in ComfyUI; resta un lavoro a sé.
+- Entry web 359.981 byte su 360.000: margine quasi nullo, la prossima aggiunta deve alleggerire.
 ## Spazio modelli, pulizia automatica dei modelli di prova, accensione rapida, Control 1.53.0 (20 dicembre 2026)
 
 - **Librerie modelli**: quella attiva del server è `D:\NexusNXS\ollama-models` (`runtime/model-library.json` → `NEXUS_OLLAMA_MODELS`). `Z:\[AI]\NexusNXS\.ollama` è la copia portatile e contiene ancora qwen3:30b (17,3 GB). Molti manifest sono **nascosti**: in PowerShell serve `Get-ChildItem -Force`.

@@ -75,6 +75,8 @@ final class ConsoleNotifications {
     static final String KIND_MODEL_DOWNLOADED = "model-downloaded";
     static final String KIND_BACKUP_FAILED = "backup-failed";
     static final String KIND_BACKUP_RESTORED = "backup-restored";
+    static final String KIND_RESTORE_TEST_OK = "restore-test-ok";
+    static final String KIND_RESTORE_TEST_FAILED = "restore-test-failed";
     private static final int NOTIFICATION_MODELS = 3112;
     private static final String PREFS = "nexus_notification_watch";
 
@@ -442,9 +444,14 @@ final class ConsoleNotifications {
                     // Anche in primo piano: la scheda è in Servizi, l'utente può essere altrove.
                     modelsShown = showModels(context, KIND_MODELS_REMOVED.equals(kind));
                     if (modelsShown) shown++;
-                } else if ((KIND_MODEL_DOWNLOADED.equals(kind) || KIND_BACKUP_FAILED.equals(kind) || KIND_BACKUP_RESTORED.equals(kind)) && !modelsShown) {
+                } else if ((KIND_MODEL_DOWNLOADED.equals(kind) || KIND_BACKUP_FAILED.equals(kind) || KIND_BACKUP_RESTORED.equals(kind)
+                    || KIND_RESTORE_TEST_OK.equals(kind) || KIND_RESTORE_TEST_FAILED.equals(kind)) && !modelsShown) {
                     modelsShown = KIND_MODEL_DOWNLOADED.equals(kind)
                         ? showModels(context, "Modello scaricato", "Il nuovo modello è sul PC e pronto da usare.")
+                        : KIND_RESTORE_TEST_OK.equals(kind)
+                            ? showModels(context, "Prova di ripristino riuscita", "L'ultimo backup si ripristina per intero: i dati sono al sicuro.")
+                        : KIND_RESTORE_TEST_FAILED.equals(kind)
+                            ? showModels(context, "Prova di ripristino non riuscita", "L'ultimo backup non si ripristina. Tocca per fare un backup nuovo.")
                         : KIND_BACKUP_RESTORED.equals(kind)
                             ? showModels(context, "Backup ripristinato", "Chat, memoria e impostazioni sono tornate al backup scelto.")
                             : showModels(context, "Backup non riuscito", "Il backup cifrato non è stato completato. Tocca per riprovare.");

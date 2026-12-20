@@ -26,7 +26,10 @@ const NOTIFICATION_KINDS = Object.freeze({
   // Download da Control finito ed esiti del backup cifrato: solo il tipo, i dettagli sono in Servizi.
   'model-downloaded': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
   'backup-failed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
-  'backup-restored': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 })
+  'backup-restored': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
+  // Prova di ripristino mensile in una cartella separata: solo l'esito.
+  'restore-test-ok': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
+  'restore-test-failed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 })
 });
 const DEFAULT_LONG_GENERATION_MS = 20_000;
 const DEFAULT_CONSENT_GRACE_MS = 20_000;

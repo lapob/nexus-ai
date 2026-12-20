@@ -42,6 +42,7 @@ final class CarePanel {
     private JSONObject backups;
     private String signature = "";
     private boolean backingUp;
+    private boolean testing;
     private int inFlight;
 
     private final Runnable poll = new Runnable() {
@@ -99,7 +100,7 @@ final class CarePanel {
     private void render() {
         if (slot == null) return;
         String next = (starts == null ? "" : starts.optJSONArray("starts") == null ? "" : starts.optJSONArray("starts").toString())
-            + "|" + (backups == null ? "" : backups.toString()) + "|" + backingUp;
+            + "|" + (backups == null ? "" : backups.toString()) + "|" + backingUp + "|" + testing;
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
@@ -183,6 +184,23 @@ final class CarePanel {
             }
             card.addView(row);
         }
+        // Prova di ripristino mensile: l'ultimo backup ripristinato per intero in una cartella separata e controllato.
+        JSONObject test = value.optJSONObject("restoreTest");
+        if (test != null) {
+            card.addView(ui.divider());
+            boolean passed = test.optBoolean("ok");
+            card.addView(ui.infoRow("Prova di ripristino", (passed ? "Riuscita, " : "Non riuscita, ") + date(test.optLong("at"))));
+        }
+        if (list != null && list.length() > 0 && pending.isEmpty()) {
+            Button check = ui.button(testing ? "Prova in corso…" : "Prova il ripristino", false, true);
+            check.setTag("backup-test");
+            check.setEnabled(!testing && !backingUp);
+            check.setContentDescription("Ripristina l'ultimo backup in una cartella separata e controlla che sia integro. I dati attuali non cambiano.");
+            check.setOnClickListener(v -> runTest());
+            LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(-1, -2);
+            checkParams.topMargin = ui.dp(8);
+            card.addView(check, checkParams);
+        }
         Button now = ui.action(backingUp ? "Backup in corso…" : "Backup ora", "restart", NexusUi.ACCENT, false, false);
         now.setTag("backup-run");
         now.setEnabled(!backingUp && pending.isEmpty());
@@ -204,6 +222,17 @@ final class CarePanel {
             if (foreground.active()) Toast.makeText(ui.context(), result.optString("message", "Backup completato."), Toast.LENGTH_SHORT).show();
             refreshNow();
         }, false, () -> { backingUp = false; signature = ""; render(); });
+    }
+
+    private void runTest() {
+        if (testing) return;
+        testing = true;
+        render();
+        session.request("POST", "/api/system/backups/test", new JSONObject(), true, result -> {
+            testing = false;
+            if (foreground.active()) Toast.makeText(ui.context(), result.optString("message", "Prova completata."), Toast.LENGTH_SHORT).show();
+            refreshNow();
+        }, false, () -> { testing = false; signature = ""; render(); });
     }
 
     static String date(long at) {

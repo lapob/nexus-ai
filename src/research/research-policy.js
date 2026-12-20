@@ -41,11 +41,14 @@ function researchIntent(question = '') {
 
 // #region 02 — Politica e budget
 
-function webResearchPolicy({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true } = {}) {
+/** `force`: l'utente ha acceso «Web» nel compositore: si cerca sempre, con più query e fonti, tranne con dati privati nel testo. */
+function webResearchPolicy({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true, force = false } = {}) {
   const intent = researchIntent(question);
   if (!enabled) return { level: 'none', reason: 'disabled', maxQueries: 0, maxResults: 0, intent };
   if (!String(question || '').trim()) return { level: 'none', reason: 'empty', maxQueries: 0, maxResults: 0, intent };
   if (intent.containsPrivateLiteral) return { level: 'none', reason: 'privacy-boundary', maxQueries: 0, maxResults: 0, intent };
+  // Senza fonti, una domanda di attualità resta senza risposta inventata; le altre ripiegano su ciò che il modello sa.
+  if (force) return { level: intent.timeSensitive || intent.explicit ? 'required' : 'preferred', reason: 'user-web', maxQueries: mode === 'deep' ? 3 : 2, maxResults: mode === 'deep' ? 8 : 6, intent };
   if ((hasAttachment || workspaceActive || intent.localOperation) && !intent.explicit && !intent.timeSensitive) {
     return { level: 'none', reason: 'local-context', maxQueries: 0, maxResults: 0, intent };
   }

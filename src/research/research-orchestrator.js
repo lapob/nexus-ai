@@ -11,6 +11,15 @@ function normalizedQuery(value) {
   return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 500);
 }
 
+// Richiesta colloquiale → argomento: «Spiegami in breve cos'è X» cerca «X». `è` non è una lettera per \b: lookahead.
+function conversationalTopic(text) {
+  return text
+    .replace(/^(?:e\s+)?(?:spiegami|dimmi|mostrami|indicami|raccontami|parlami(?:\s+(?:di|del|della|dello|dei|delle|degli))?|tell\s+me(?:\s+about)?|explain|show\s+me)(?=\s|$)\s*/iu, '')
+    .replace(/^(?:in\s+una\s+sola\s+frase|in\s+breve|brevemente|in\s+poche\s+parole)(?=\s|$)\s*/iu, '')
+    .replace(/^(?:che\s+cosa\s+significa|cosa\s+significa|che\s+cos['’]?è|cos['’]?è|chi\s+è|qual\s+è|com['’]?è|what\s+is|what\s+does|who\s+is)(?=\s|$)\s*/iu, '')
+    .replace(/[?!.]+$/u, '');
+}
+
 function publicQuerySeed(question) {
   const original = normalizedQuery(question);
   if (!original) return '';
@@ -18,7 +27,7 @@ function publicQuerySeed(question) {
   // provider soltanto la clausola iniziata dal verbo di ricerca. Allegati,
   // cronologia, workspace e memoria non vengono mai concatenati qui.
   const explicit = original.match(/\b(?:cerca(?:mi)?|ricerca|verifica|controlla|consulta|browse|search|look\s+up)\b[\s\S]*/iu)?.[0];
-  if (!explicit) return original;
+  if (!explicit) return normalizedQuery(conversationalTopic(original)) || original;
   return normalizedQuery(explicit
     .replace(/^(?:cerca(?:mi)?|ricerca|verifica|controlla|consulta|browse|search|look\s+up)\b\s*/iu, '')
     .replace(/^(?:sul\s+web|su\s+internet|online)\b\s*/iu, '')
@@ -202,10 +211,13 @@ function ensurePublicCitation(text, citations = []) {
 
 // #region 03 — Orchestrazione
 
-async function researchQuestion({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true, language = 'it', service, signal } = {}) {
-  const policy = webResearchPolicy({ question, mode, hasAttachment, workspaceActive, enabled: enabled && Boolean(service) });
+/** `onProgress` riceve le query appena partono e le fonti appena trovate: la ricerca si vede mentre lavora. */
+async function researchQuestion({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true, force = false, language = 'it', service, signal, onProgress = null } = {}) {
+  const policy = webResearchPolicy({ question, mode, hasAttachment, workspaceActive, enabled: enabled && Boolean(service), force });
+  const progress = (event) => { try { onProgress?.(event); } catch { /* il resoconto non deve fermare la ricerca */ } };
   if (policy.level === 'none') return { policy, sources: [], citations: [], searched: false, unavailable: false, provider: 'off' };
   const queries = deriveResearchQueries(question, policy.maxQueries);
+  progress({ stage: 'search', queries });
   try {
     const outcomes = await Promise.allSettled(queries.map((query) => Promise.resolve().then(() => service.search(query, {
       limit: Math.max(2, Math.ceil(policy.maxResults / queries.length)),
@@ -221,6 +233,7 @@ async function researchQuestion({ question, mode = 'fast', hasAttachment = false
     const failures = outcomes.filter((outcome) => outcome.status === 'rejected');
     if (!batches.length && failures.length) throw failures[0].reason;
     const sources = deduplicateSources(batches.map((batch) => batch.results), policy.maxResults);
+    progress({ stage: 'sources', sources: sources.map((source) => ({ title: String(source.title || ''), url: String(source.url || '') })) });
     return {
       policy,
       queries: queries.length,

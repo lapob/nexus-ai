@@ -190,6 +190,22 @@ function buildPublicResearchPrompt(sources, unavailable = false) {
   return '';
 }
 
+/** Conta le pagine diverse, non gli estratti: cinque brani della stessa voce sono una fonte. */
+function publicSourcesPhase(sources = []) {
+  const pages = new Set(sources.map((source) => String(source.url || '').split('#')[0]).filter(Boolean)).size || sources.length;
+  return pages === 1 ? 'Confronto la fonte trovata…' : `Confronto ${pages} fonti pubbliche…`;
+}
+/** Fase leggibile della ricerca dal vivo: «Cerco sul web: …», poi i siti trovati. */
+function researchPhase(event = {}) {
+  if (event.stage === 'search') {
+    const query = String(event.queries?.[0] || '').slice(0, 80);
+    return query ? `Cerco sul web: «${query}»…` : 'Cerco sul web…';
+  }
+  const hosts = [...new Set((event.sources || []).map((source) => { try { return new URL(source.url).hostname.replace(/^www\./, ''); } catch { return ''; } }).filter(Boolean))];
+  if (!hosts.length) return 'Nessuna fonte trovata: rispondo con quello che so…';
+  return `Leggo ${hosts.length === 1 ? '1 fonte' : `${hosts.length} fonti`}: ${hosts.slice(0, 3).join(', ')}${hosts.length > 3 ? '…' : ''}`;
+}
+
 function publicResearchUnavailablePhase(research) {
   return research.emptyResults ? 'Nessuna fonte verificabile: evito dati non verificati…' : 'Ricerca web non disponibile: evito dati non verificati…';
 }
@@ -702,7 +718,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   const resolveAttachmentImages = (attachmentIds, senderId) => attachmentIds
     .flatMap((id) => { const attachment = attachmentStore.get(id); return attachment?.senderId === senderId && Array.isArray(attachment.images) ? attachment.images : []; })
     .slice(0, 2);
-  const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null }) => {
+  const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null, webSearch = false, onResearch = null }) => {
     const assertActive = () => { throwIfRequestAborted(signal); assertAuthorized?.(); };
     assertActive();
     const workspace = publicGuest ? { active: false } : readWorkspace();
@@ -714,6 +730,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       enabled: distributionMode !== 'public' && runtimeConfig.research?.enabled !== false && webResearchService?.enabled !== false,
       language: researchLanguage(question),
       service: webResearchService,
+      force: webSearch === true,
+      onProgress: onResearch,
       signal
     });
     assertActive();
@@ -2168,7 +2186,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       if (senderRequests.get(event.sender.id) === requestId) senderRequests.delete(event.sender.id);
     }
   });
-  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null }) => {
+  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, webSearch = false, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null }) => {
     const assertRemoteActive = () => { throwIfRequestAborted(remoteSignal); assertAuthorized?.(); };
     assertRemoteActive();
     if (ephemeral || publicIngress || distributionMode === 'server') {
@@ -2245,13 +2263,15 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
       report('Raccolgo le informazioni utili…', 'work', 'retrieve');
-      const prepared = await prepare({ question: parsed.question, mode: resolvedMode, history: parsed.history, settings, signal: controller.signal, attachmentContext: attachments.context || '', publicGuest: ephemeral, assertAuthorized });
+      const prepared = await prepare({ question: parsed.question, mode: resolvedMode, history: parsed.history, settings, signal: controller.signal, attachmentContext: attachments.context || '', publicGuest: ephemeral, assertAuthorized, webSearch,
+        // Ricerca dal vivo: la fase mostra la query appena parte e i siti appena arrivano.
+        onResearch: (event) => report(researchPhase(event), 'work', 'retrieve') });
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
       remotePreparedAt = performance.now();
       const bufferModelOutput = prepared.security.promptInjection || prepared.security.sensitiveLiterals.length > 0 || prepared.publicSources.length > 0 || hasStrictOutputConstraint(parsed.question);
       if (prepared.research?.searched) {
-        report(prepared.research.unavailable ? publicResearchUnavailablePhase(prepared.research) : `Confronto ${prepared.publicSources.length} fonti pubbliche…`, 'work', 'retrieve');
+        report(prepared.research.unavailable ? publicResearchUnavailablePhase(prepared.research) : publicSourcesPhase(prepared.publicSources), 'work', 'retrieve');
       } else report('Preparo l’intelligenza più adatta…', 'work', 'plan');
       if (prepared.research.unavailable && prepared.research.policy.level === 'required') {
         const answer = publicResearchUnavailableAnswer(parsed.question, prepared.research.emptyResults);

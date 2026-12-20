@@ -111,18 +111,25 @@ function ProjectPicker({ notify, onEditProject }: { notify: (text: string) => vo
   );
 }
 
-/** Modalità di risposta, a destra come il selettore del modello in Claude. */
+/** Modalità di risposta, a destra come il selettore del modello in Claude; dentro anche la ricerca web dal vivo. */
 function ModePicker() {
   const mode = useStore((state) => state.mode);
+  const web = useStore((state) => state.web);
   const set = (next: 'fast' | 'deep') => setState((state) => ({ ...state, mode: next }));
   return (
-    <MenuChip label={`NexusNXS ${mode === 'deep' ? 'Approfondito' : 'Rapido'}: modalità di risposta`} title="Modalità di risposta" align="end"
-      chip={<span className="context-model"><strong>NexusNXS</strong>{' '}<span>{mode === 'deep' ? 'Approfondito' : 'Rapido'}</span></span>}>
+    <MenuChip label={`NexusNXS ${mode === 'deep' ? 'Approfondito' : 'Rapido'}${web ? ', con ricerca web' : ''}: modalità di risposta`} title="Modalità di risposta" align="end"
+      chip={<span className="context-model">{web && <span className="context-web" title="Ricerca web attiva"><Icon name="globe" size={14} /></span>}<strong>NexusNXS</strong>{' '}<span>{mode === 'deep' ? 'Approfondito' : 'Rapido'}</span></span>}>
       {(close) => (
         <>
           <p className="code-env-title">Modalità di risposta</p>
           <Choice icon="bolt" title="Rapido" hint="Risponde subito con il modello veloce. Ideale per quasi tutto." checked={mode !== 'deep'} onPick={() => { set('fast'); close(); }} />
           <Choice icon="sparkles" title="Approfondito" hint="Ragiona più a lungo e risponde in modo più completo. Più lento." checked={mode === 'deep'} onPick={() => { set('deep'); close(); }} />
+          <p className="code-env-title">Fonti</p>
+          <button type="button" role="menuitemcheckbox" aria-checked={web} onClick={() => setState((state) => ({ ...state, web: !state.web }))}>
+            <span className="code-env-icon"><Icon name="globe" size={17} /></span>
+            <span className="code-env-text"><strong>Cerca sul web</strong><small>Ogni risposta parte da una ricerca dal vivo, con le fonti citate.</small></span>
+            <span className={`context-switch${web ? ' on' : ''}`} aria-hidden="true"><i /></span>
+          </button>
         </>
       )}
     </MenuChip>
