@@ -115,7 +115,7 @@ final class AgentStatus {
         TextView heading = ui.bold(ui.text(title, 16, NexusUi.TEXT));
         heading.setPadding(0, ui.dp(6), 0, ui.dp(2));
         card.addView(heading);
-        if (files > 0) card.addView(ui.text("+" + item.optInt("added") + "  −" + item.optInt("removed") + " righe · scade alle " + android.text.format.DateFormat.format("HH:mm", item.optLong("expiresAt")), 13, NexusUi.MUTED));
+        if (files > 0) card.addView(ui.text("+" + item.optInt("added") + "  −" + item.optInt("removed") + " righe · scade alle " + Formats.clock(item.optLong("expiresAt")), 13, NexusUi.MUTED));
 
         if (item.has("command")) card.addView(codeLine("$ " + item.optString("command"), NexusUi.TEXT));
         JSONArray list = item.optJSONArray("files");

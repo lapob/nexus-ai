@@ -8,7 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { listLibraryModels, removeLibraryModel } = require('./model-library');
-const { canonicalModelId } = require('./model-manifest');
+const { canonicalModelId, publicModelName } = require('./model-manifest');
 
 // #region 01 — Registro d'uso
 
@@ -56,7 +56,9 @@ function createModelHousekeeper({
   libraries = [], ledgerPath, modelsInUse = () => [], notify = () => {}, logger = null,
   now = Date.now, unusedMs = UNUSED_MS, graceMs = GRACE_MS
 } = {}) {
-  const roots = [...new Set(libraries.filter(Boolean).map((library) => path.resolve(library)))];
+  // Stessa cartella vista da due percorsi (collegamento): una sola libreria, niente copie e spazio contati due volte.
+  const realPath = (library) => { try { return fs.realpathSync.native(library); } catch { return path.resolve(library); } };
+  const roots = [...new Map(libraries.filter(Boolean).map((library) => [realPath(library).toLowerCase(), path.resolve(library)])).values()];
   const recentNotes = new Map();
   let timer = null;
   let startTimer = null;
@@ -106,8 +108,10 @@ function createModelHousekeeper({
       const record = ledger.models[model.name] || {};
       const isProtected = inUse.has(model.name);
       const warnedAt = Number(record.warnedAt) || 0;
+      const label = publicModelName(model.name);
       return {
         name: model.name,
+        label: label === model.name ? null : label,
         bytes: model.bytes,
         freeableBytes: model.freeableBytes,
         copies: model.copies,

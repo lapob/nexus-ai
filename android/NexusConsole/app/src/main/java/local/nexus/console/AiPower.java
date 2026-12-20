@@ -69,7 +69,7 @@ final class AiPower {
             return "Spento all'accensione del PC, così RAM e GPU restano libere. Accendilo quando ti serve.";
         }
         if (state == PAUSED && pausedUntil > System.currentTimeMillis()) {
-            return "Spento fino alle " + android.text.format.DateFormat.format("HH:mm", pausedUntil)
+            return "Spento fino alle " + Formats.clock(pausedUntil)
                 + ", poi si riaccende da solo. Control resta collegato al PC.";
         }
         return hint(state);

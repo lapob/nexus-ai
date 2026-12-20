@@ -101,7 +101,7 @@ final class OfflineGate {
         if (!host.isForegroundActive()) return;
         android.content.res.Configuration config = ui.context().getResources().getConfiguration();
         String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
-            + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp);
+            + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff();
         if (key.equals(renderedGateKey) && isRendered() && shell.content.getChildCount() > 0) return;
         shell.swapContent(this::buildGate);
         renderedGateKey = key;
@@ -112,6 +112,9 @@ final class OfflineGate {
         shell.content.setGravity(Gravity.CENTER);
         boolean server = gateKind == SERVER_OFFLINE || gateKind == SERVER_STARTING;
         boolean waking = waking();
+        // Spento o riavviato da Control: non è un guasto, lo si dice con l'ora e il tempo trascorso.
+        boolean ownOff = ownPowerOff();
+        boolean ownShutdown = ownOff && PcPower.shutdown(ui.context());
         NexusGateView gate = new NexusGateView(ui.context(), ui.motion(), waking ? NexusGateView.WAKING : gateKind);
         if (waking) gate.startedAgo(SystemClock.elapsedRealtime() - wakeStartedAt);
         gate.setContentDescription(waking ? "PC in accensione" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
@@ -136,7 +139,7 @@ final class OfflineGate {
             content.addView(gate, new LinearLayout.LayoutParams(-1, ui.dp(212)));
         }
 
-        TextView chip = ui.chip(waking ? "NEXUS · ACCENSIONE" : gateKind == PC_OFFLINE ? "NEXUS · OFFLINE"
+        TextView chip = ui.chip(waking ? "NEXUS · ACCENSIONE" : ownOff ? (ownShutdown ? "PC SPENTO DA CONTROL" : "PC IN RIAVVIO") : gateKind == PC_OFFLINE ? "NEXUS · OFFLINE"
                 : gateKind == SERVER_STARTING ? "NEXUS · AVVIO" : server ? "NEXUS · SERVER SPENTO" : "NEXUS · VERIFICA",
             server ? Color.rgb(246, 205, 160) : Color.rgb(150, 178, 180),
             server ? Color.rgb(28, 20, 12) : Color.rgb(9, 22, 24),
@@ -146,7 +149,7 @@ final class OfflineGate {
         chipParams.bottomMargin = ui.dp(14);
         content.addView(chip, chipParams);
 
-        TextView title = ui.bold(ui.text(waking ? "Accensione del PC" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
+        TextView title = ui.bold(ui.text(waking ? "Accensione del PC" : ownOff ? (ownShutdown ? "PC spento" : "PC in riavvio") : gateKind == PC_OFFLINE ? "PC non raggiungibile"
             : gateKind == SERVER_STARTING ? "Riaccensione in corso"
             : server ? "Server NexusNXS spento" : "Verifica del collegamento", 23, NexusUi.TEXT));
         title.setGravity(Gravity.CENTER);
@@ -156,6 +159,10 @@ final class OfflineGate {
 
         String message;
         if (waking) message = "Segnale inviato. Windows si avvia e il server parte da solo; il motore AI resta spento finché non lo accendi tu. Control entra appena il PC risponde.";
+        else if (ownShutdown) message = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
+            + ". Server, AI e collegamento ripartono quando riaccendi il PC" + (WakeOnLan.known(ui.context()) ? ": dal Wi-Fi di casa puoi farlo da qui." : ".");
+        else if (ownOff) message = "Riavvio chiesto da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
+            + ". Windows riparte, il server si avvia da solo e Control rientra appena risponde. Il motore AI resta spento finché non lo accendi.";
         else if (gateKind == PC_OFFLINE && wakeUnanswered) message = "Il PC non ha risposto al segnale. Controlla che sia collegato via cavo e alimentato, poi riprova.";
         else if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context())) message = "Il computer è spento, in sospensione o fuori dalla rete privata. Dal Wi-Fi di casa puoi accenderlo da qui; Control si riconnette da solo.";
         else if (gateKind == PC_OFFLINE) message = "Il computer è spento, in sospensione o fuori dalla rete privata. Control si riconnette da solo appena torna disponibile.";
@@ -299,13 +306,25 @@ final class OfflineGate {
             return;
         }
         String next = gateProbeInFlight || remaining <= 0 ? "Controllo in corso…" : "Nuovo controllo tra " + remaining + " s";
+        if (ownPowerOff()) {
+            long downAt = PcPower.downAt(ui.context()), now = System.currentTimeMillis();
+            boolean shutdown = PcPower.shutdown(ui.context());
+            pulseLine.setText(now < downAt ? (shutdown ? "Si spegne tra " : "Si riavvia tra ") + PcPower.span(downAt - now)
+                : (shutdown ? "Spento da " : "In riavvio da ") + PcPower.span(now - downAt) + " · " + next.toLowerCase(java.util.Locale.ITALIAN));
+            main.postDelayed(tick, 1_000L);
+            return;
+        }
         long contact = host.lastContactAt(), now = System.currentTimeMillis();
         String last = contact <= 0 ? ""
             : now - contact < 60_000L ? " · ultimo contatto meno di un minuto fa"
-            : " · ultimo contatto " + android.text.format.DateUtils.getRelativeTimeSpanString(contact, now,
-                android.text.format.DateUtils.MINUTE_IN_MILLIS);
+            : " · ultimo contatto " + PcPower.span(now - contact) + " fa";
         pulseLine.setText(next + last);
         main.postDelayed(tick, 1_000L);
+    }
+
+    /** PC irraggiungibile dopo uno Spegni o Riavvia confermato da Control (entro la finestra di PcPower). */
+    private boolean ownPowerOff() {
+        return gateKind == PC_OFFLINE && !waking() && PcPower.recent(ui.context());
     }
 
     /** Accensione in corso entro la finestra di attesa. */

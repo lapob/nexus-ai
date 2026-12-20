@@ -29,6 +29,15 @@ final class ServicesSection {
     private long renderedUntil = -1;
     private boolean renderedQuick;
     private final ResourcePanel resources;
+    private TextView allTitle;
+    private TextView allDetail;
+    private TextView[] allAi;
+    private TextView[] allResearch;
+    private TextView[] allImages;
+    private Button allStart;
+    private Button allStop;
+    private JSONObject allSnapshot;
+    private final Runnable allTicker = this::renderAll;
 
     ServicesSection(DashboardScreen dashboard, NexusUi ui, SafeActionHistory history, ServiceControls controls, ResourcePanel resources) {
         this.resources = resources;
@@ -66,8 +75,8 @@ final class ServicesSection {
         panel.addView(services, ui.wrapBlock());
 
         // Tutto insieme con un tocco: motore AI, ricerca locale e immagini. Il PC e il server restano separati.
-        panel.addView(groupLabel("TUTTO INSIEME", "Motore AI, ricerca web locale e immagini. Il PC resta separato."));
-        panel.addView(allCard(), ui.wrapBlock());
+        panel.addView(groupLabel("TUTTO INSIEME", null));
+        panel.addView(allCard(snapshot), ui.wrapBlock());
 
         // Cosa si può spegnere senza perdere Control: motore AI, generatore di immagini, GPU per i giochi.
         panel.addView(groupLabel("PUOI SPEGNERE", "Liberano RAM e memoria video. Control resta collegato."));
@@ -227,26 +236,126 @@ final class ServicesSection {
         row.addView(button, params);
     }
 
-    /** Accendi tutto / Spegni tutto: motore AI, ricerca locale e immagini insieme. Spegni chiede conferma; il PC mai. */
-    private LinearLayout allCard() {
+    /**
+     * Centro di comando di «Tutto insieme»: in cima lo stato d'insieme (con il cronometro mentre cambia), poi una
+     * riga per parte con il suo stato dal vivo e un solo pulsante che segue lo stato: tutto spento → Accendi tutto,
+     * tutto acceso → Spegni tutto, a metà → entrambi. Il PC resta fuori: ha il suo comando in basso.
+     */
+    private LinearLayout allCard(JSONObject snapshot) {
         LinearLayout card = ui.card();
         card.setTag("services:all");
+        allTitle = ui.bold(ui.text("", 20, NexusUi.TEXT));
+        allTitle.setTag("all:title");
+        allTitle.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        allDetail = ui.text("", 12, NexusUi.MUTED);
+        allDetail.setPadding(0, ui.dp(3), 0, ui.dp(10));
+        card.addView(allTitle);
+        card.addView(allDetail);
+        allAi = partRow(card, "Motore AI");
+        allResearch = partRow(card, "Ricerca web");
+        allImages = partRow(card, "Immagini");
         boolean stacked = ui.context().getResources().getConfiguration().screenWidthDp < 360
             || ui.context().getResources().getConfiguration().fontScale >= 1.3f;
         LinearLayout pair = new LinearLayout(ui.context());
         pair.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        Button start = ui.action("Accendi tutto", "power", Color.rgb(211, 242, 241), true, false);
-        start.setTag("all:start");
-        start.setContentDescription("Accende motore AI e ricerca web locale sul PC");
-        start.setOnClickListener(v -> controls.planAll("all-start"));
-        Button stop = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, false, true);
-        stop.setTag("all:stop");
-        stop.setContentDescription("Spegne motore AI, ricerca locale e immagini, dopo la conferma. Il PC resta acceso");
-        stop.setOnClickListener(v -> controls.planAll("all-stop"));
-        addAiButton(pair, start, stacked, true);
-        addAiButton(pair, stop, stacked, false);
+        pair.setPadding(0, ui.dp(12), 0, 0);
+        allStart = ui.action("Accendi tutto", "power", Color.rgb(211, 242, 241), true, false);
+        allStart.setTag("all:start");
+        allStart.setContentDescription("Accende motore AI e ricerca web locale sul PC");
+        allStart.setOnClickListener(v -> { AllPower.begin(AllPower.ALL_ON); controls.planAll("all-start"); renderAll(); });
+        allStop = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, false, true);
+        allStop.setTag("all:stop");
+        allStop.setContentDescription("Spegne motore AI, ricerca locale e immagini, dopo la conferma. Il PC resta acceso");
+        allStop.setOnClickListener(v -> controls.planAll("all-stop"));
+        addAiButton(pair, allStart, stacked, true);
+        addAiButton(pair, allStop, stacked, false);
         card.addView(pair, new LinearLayout.LayoutParams(-1, -2));
+        TextView pc = ui.text("Il PC resta acceso e Control collegato. Il computer ha il suo comando: Spegni PC, in basso.", 12, NexusUi.MUTED);
+        pc.setPadding(0, ui.dp(10), 0, 0);
+        card.addView(pc);
+        allSnapshot = snapshot;
+        renderAll();
         return card;
+    }
+
+    /** Riga «● Motore AI ........ Acceso»: il punto prende il colore dello stato. */
+    private TextView[] partRow(LinearLayout card, String label) {
+        LinearLayout row = new LinearLayout(ui.context());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, ui.dp(7), 0, ui.dp(7));
+        TextView dot = ui.text("●", 12, NexusUi.MUTED);
+        TextView name = ui.text("  " + label, 14, NexusUi.TEXT);
+        TextView value = ui.bold(ui.text("—", 13, NexusUi.MUTED));
+        value.setGravity(Gravity.END);
+        row.addView(dot);
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        card.addView(ui.divider());
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return new TextView[] { dot, value };
+    }
+
+    private void setPart(TextView[] part, String text, int color) {
+        if (part == null) return;
+        part[0].setTextColor(color);
+        part[1].setText(text);
+        part[1].setTextColor(color == NexusUi.MUTED ? NexusUi.MUTED : NexusUi.TEXT);
+        ((android.view.View) part[0].getParent()).setVisibility(text == null ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+
+    /** Disegna lo stato d'insieme; mentre cambia si ridisegna ogni secondo per il contatore. */
+    private void renderAll() {
+        if (allTitle == null) return;
+        JSONObject snapshot = allSnapshot;
+        int ai = AiPower.state(snapshot);
+        String research = AllPower.research(snapshot), images = AllPower.images(snapshot);
+        int overall = AllPower.overall(ai, research, images);
+        AllPower.observe(overall);
+        int on = NexusUi.ACCENT, off = NexusUi.MUTED, warn = Color.rgb(246, 205, 160);
+        setPart(allAi, ai == AiPower.READY ? "Acceso" : ai == AiPower.PAUSED ? "Spento" : ai == AiPower.STARTING ? "In accensione"
+            : ai == AiPower.DOWN ? "Non pronto" : ai == AiPower.BUSY ? "Sta cambiando" : "—",
+            ai == AiPower.READY ? on : ai == AiPower.DOWN ? NexusUi.DANGER : ai == AiPower.STARTING || ai == AiPower.BUSY ? warn : off);
+        setPart(allResearch, "on".equals(research) ? "Accesa" : "fallback".equals(research) ? "Solo enciclopedia" : "off".equals(research) ? "Spenta" : "—",
+            "on".equals(research) ? on : "fallback".equals(research) ? warn : off);
+        long stopAt = AllPower.imagesStopAt(snapshot);
+        setPart(allImages, "none".equals(images) ? null : "on".equals(images) ? (stopAt > 0 ? "Accese fino alle " + Formats.clock(stopAt) : "Accese")
+            : "busy".equals(images) ? "Al lavoro" : "starting".equals(images) ? "In accensione" : "off".equals(images) ? "Spente · su richiesta" : "—",
+            "on".equals(images) || "busy".equals(images) ? on : "starting".equals(images) ? warn : off);
+
+        boolean moving = AllPower.inProgress();
+        int result = AllPower.recentResult();
+        String title, detail;
+        if (moving) {
+            boolean stopping = AllPower.target() == AllPower.ALL_OFF;
+            title = (stopping ? "Spegnimento in corso · " : "Accensione in corso · ") + PcPower.span(AllPower.elapsedMs());
+            detail = stopping ? "Si fermano AI, ricerca e immagini, una alla volta." : "Prima la ricerca, poi il modello AI nella memoria video.";
+        } else if (overall == AllPower.ALL_OFF) {
+            title = "Tutto spento";
+            detail = result == AllPower.ALL_OFF ? "Spento in " + PcPower.span(AllPower.resultMs()) + ". RAM e memoria video libere." : "RAM e memoria video libere. La chat è ferma.";
+        } else if (overall == AllPower.ALL_ON) {
+            title = "Tutto acceso";
+            detail = result == AllPower.ALL_ON ? "Pronto in " + PcPower.span(AllPower.resultMs()) + ". Chat, ricerca e immagini disponibili." : "Chat, ricerca e immagini disponibili.";
+        } else if (overall == AllPower.MIXED) {
+            title = "In parte acceso";
+            detail = "Accendi o spegni tutto insieme, oppure le singole parti qui sotto.";
+        } else {
+            title = "Verifico lo stato…";
+            detail = "";
+        }
+        allTitle.setText(title);
+        allTitle.setTextColor(moving ? warn : NexusUi.TEXT);
+        allDetail.setText(detail);
+        // Un solo pulsante quando lo stato è netto; tutti e due quando è a metà. Mentre cambia, nessuno.
+        boolean showStart = !moving && overall != AllPower.ALL_ON;
+        boolean showStop = !moving && overall != AllPower.ALL_OFF;
+        allStart.setVisibility(showStart ? android.view.View.VISIBLE : android.view.View.GONE);
+        allStop.setVisibility(showStop || moving ? android.view.View.VISIBLE : android.view.View.GONE);
+        allStop.setEnabled(!moving && overall != AllPower.UNKNOWN);
+        allStop.setText(moving ? "Attendi…" : "Spegni tutto");
+        allStart.setEnabled(overall != AllPower.UNKNOWN && ai != AiPower.BUSY);
+        android.view.View card = (android.view.View) allTitle.getParent();
+        card.removeCallbacks(allTicker);
+        if (moving || result != AllPower.UNKNOWN) card.postDelayed(allTicker, 1_000L);
     }
 
     /** Arresto completo: ferma anche il collegamento di Control, per questo resta separato e sempre con conferma. */
@@ -296,6 +405,8 @@ final class ServicesSection {
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
         dashboard.setTaggedText("value:AI pubblica", Formats.aiAvailability(nexusService));
         renderAiControls(AiPower.state(snapshot), pausedUntil(snapshot), quickStart(snapshot));
+        allSnapshot = snapshot;
+        renderAll();
         dashboard.setTaggedText("service:requests", String.valueOf(Formats.requestCount(nexusService == null ? null : nexusService.optJSONObject("requests"))));
         dashboard.setTaggedText("service:sessions", nexusService == null ? "0" : String.valueOf(nexusService.optInt("anonymousSessions")));
         dashboard.setTaggedText("service:streams", nexusService == null ? "0" : String.valueOf(nexusService.optInt("connectedStreams")));

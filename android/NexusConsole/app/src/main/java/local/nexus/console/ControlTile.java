@@ -43,7 +43,7 @@ public final class ControlTile extends TileService {
         long at = prefs.getLong("at", 0L);
         boolean online = at != 0L && prefs.getBoolean("online", false);
         String state = at == 0L ? "Apri Control" : online ? "Online" : "Offline";
-        String time = at == 0L ? "" : android.text.format.DateFormat.getTimeFormat(this).format(new Date(at));
+        String time = at == 0L ? "" : Formats.clock(at);
         tile.setLabel("Server");
         tile.setIcon(Icon.createWithResource(this, R.drawable.ic_control_monochrome));
         tile.setState(online ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);

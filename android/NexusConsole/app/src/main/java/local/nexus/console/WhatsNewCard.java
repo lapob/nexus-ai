@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Accendi tutto e Spegni tutto: AI, ricerca e immagini in un tocco. Il PC resta a parte.",
-        "Ricerca web locale accesa e spenta da qui: spenta, Docker si chiude e libera la RAM.",
-        "Modelli: restano solo quelli in uso, quasi 30 GB liberati sul PC.",
+        "Tutto insieme: stato di AI, ricerca e immagini, un solo pulsante e i secondi in corso.",
+        "Spegni PC: conto alla rovescia con Annulla, poi «PC spento» con l'ora e il tempo.",
+        "Panoramica riordinata: stato in cima, ore e date in italiano, versioni in una riga.",
     };
 
     private WhatsNewCard() {}

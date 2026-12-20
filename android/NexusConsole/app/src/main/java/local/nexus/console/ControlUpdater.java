@@ -56,6 +56,8 @@ final class ControlUpdater {
     private boolean installing;
     private boolean installWhenReady;
     private LinearLayout slot;
+    /** Riga delle versioni: in fondo alla Panoramica, separata dalla scheda d'aggiornamento che sta in alto. */
+    private LinearLayout historySlot;
 
     ControlUpdater(Activity activity, NexusUi ui, ConsoleSession session, Handler main) {
         this.activity = activity;
@@ -65,8 +67,9 @@ final class ControlUpdater {
     }
 
     /** Collega lo spazio della Panoramica e controlla il server al massimo ogni sei ore. */
-    void attach(LinearLayout target) {
+    void attach(LinearLayout target, LinearLayout historyTarget) {
         slot = target;
+        historySlot = historyTarget;
         render();
         check(false);
     }
@@ -116,49 +119,39 @@ final class ControlUpdater {
     private void render() {
         if (slot == null) return;
         slot.removeAllViews();
+        if (historySlot != null) historySlot.removeAllViews();
         if (!availableVersion.isEmpty()) renderUpdate();
         renderHistory();
     }
 
     /**
-     * Cronologia delle versioni pubblicate: data, impronta abbreviata (la stessa del file .sha256 sul PC) e la
-     * prima novità. Mostra anche la versione desktop del server; la versione installata è evidenziata.
+     * Versioni in una riga: Control installato e server, più la data dell'ultima pubblicazione. Le novità stanno
+     * nella scheda «Novità» e nell'aggiornamento; l'impronta resta nella descrizione per l'accessibilità.
      */
     private void renderHistory() {
         if (history == null || history.length() == 0) return;
         LinearLayout card = ui.card();
         card.setTag("control-history");
-        card.addView(ui.eyebrow("VERSIONI"));
         String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
-        TextView summary = ui.text("Control " + installed + " installata" + (desktopVersion.isEmpty() ? "" : " · desktop e server " + desktopVersion), 13, NexusUi.MUTED);
-        summary.setPadding(0, ui.dp(4), 0, ui.dp(4));
-        card.addView(summary);
-        for (int index = 0; index < history.length() && index < 4; index++) {
-            JSONObject item = history.optJSONObject(index);
-            if (item == null) continue;
-            String version = item.optString("version").replaceAll("[^0-9.]", "");
-            if (version.isEmpty()) continue;
-            boolean current = version.equals(installed);
-            long at = item.optLong("publishedAt");
-            String sha = item.optString("sha256").replaceAll("[^a-f0-9]", "");
-            LinearLayout row = new LinearLayout(ui.context());
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(0, ui.dp(9), 0, 0);
-            TextView head = ui.text(version + (current ? " · in uso" : "")
-                + (at > 0 ? " · " + android.text.format.DateFormat.format("d MMM", at) : "")
-                + (sha.isEmpty() ? "" : " · " + sha), 13, current ? NexusUi.ACCENT : NexusUi.TEXT);
-            head.setContentDescription("Control " + version + (current ? ", installata" : "") + (sha.isEmpty() ? "" : ", impronta verificata " + sha));
-            row.addView(head);
-            JSONArray notes = item.optJSONArray("notes");
-            String first = notes == null ? "" : notes.optString(0, "").trim();
-            if (!first.isEmpty()) {
-                TextView note = ui.text(first.length() > 120 ? first.substring(0, 120) : first, 12, NexusUi.MUTED);
-                note.setPadding(0, ui.dp(2), 0, 0);
-                row.addView(note);
-            }
-            card.addView(row);
+        JSONObject latest = history.optJSONObject(0);
+        long at = latest == null ? 0L : latest.optLong("publishedAt");
+        String sha = latest == null ? "" : latest.optString("sha256").replaceAll("[^a-f0-9]", "");
+        LinearLayout row = new LinearLayout(ui.context());
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView name = ui.text("Versioni", 13, NexusUi.MUTED);
+        TextView value = ui.text("Control " + installed + (desktopVersion.isEmpty() ? "" : " · server " + desktopVersion), 13, NexusUi.TEXT);
+        value.setGravity(android.view.Gravity.END);
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        card.addView(row);
+        if (at > 0) {
+            TextView when = ui.text("Ultima pubblicazione " + Formats.day(at) + " alle " + Formats.clock(at), 12, NexusUi.MUTED);
+            when.setPadding(0, ui.dp(3), 0, 0);
+            card.addView(when);
         }
-        slot.addView(card, ui.wrapBlock());
+        card.setContentDescription("Control " + installed + " installata" + (desktopVersion.isEmpty() ? "" : ", server " + desktopVersion)
+            + (sha.isEmpty() ? "" : ", impronta " + sha));
+        (historySlot != null ? historySlot : slot).addView(card, ui.wrapBlock());
     }
 
     private void renderUpdate() {

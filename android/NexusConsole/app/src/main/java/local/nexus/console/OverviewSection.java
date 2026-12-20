@@ -45,17 +45,8 @@ final class OverviewSection {
         shield = new AiShield(ui);
         lastSnapshot = snapshot;
         aiState = AiPower.state(snapshot);
-        if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
-        // Aggiornamento di Control dal server: la scheda compare solo quando c'è davvero una versione nuova.
-        LinearLayout updateSlot = new LinearLayout(ui.context());
-        updateSlot.setOrientation(LinearLayout.VERTICAL);
-        overview.addView(updateSlot, new LinearLayout.LayoutParams(-1, -2));
-        updater.attach(updateSlot);
-        // Consenso chiesto dall'agente sul PC: in cima, perché è l'unica cosa che aspetta te.
-        LinearLayout agentSlot = new LinearLayout(ui.context());
-        agentSlot.setOrientation(LinearLayout.VERTICAL);
-        overview.addView(agentSlot, new LinearLayout.LayoutParams(-1, -2));
-        if (agentStatus != null) agentStatus.attach(agentSlot);
+        // In cima lo stato del PC: è la prima cosa da sapere. Poi ciò che aspetta te (consenso dell'agente,
+        // aggiornamento), le novità una volta sola, i comandi rapidi e i numeri.
         LinearLayout presence = ui.card();
         LinearLayout presenceRow = new LinearLayout(ui.context());
         presenceRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -75,6 +66,16 @@ final class OverviewSection {
         presence.addView(corePulse);
         overview.addView(presence, ui.wrapBlock());
         ui.motion().breathe(dot);
+        // Consenso chiesto dall'agente sul PC: subito sotto lo stato, perché è l'unica cosa che aspetta te.
+        LinearLayout agentSlot = new LinearLayout(ui.context());
+        agentSlot.setOrientation(LinearLayout.VERTICAL);
+        overview.addView(agentSlot, new LinearLayout.LayoutParams(-1, -2));
+        if (agentStatus != null) agentStatus.attach(agentSlot);
+        // Aggiornamento di Control dal server: la scheda compare solo quando c'è davvero una versione nuova.
+        LinearLayout updateSlot = new LinearLayout(ui.context());
+        updateSlot.setOrientation(LinearLayout.VERTICAL);
+        overview.addView(updateSlot, new LinearLayout.LayoutParams(-1, -2));
+        if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
         overview.addView(quickActions(), ui.wrapBlock());
         // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.
         overview.addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
@@ -111,6 +112,12 @@ final class OverviewSection {
         long rate = networkRate(snapshot);
         charts.addView(ui.chartRow("RETE", kilobytes(rate), true, Formats.formatRate(rate)));
         overview.addView(charts);
+        // Versioni in una riga, in fondo: un dettaglio, non una notizia.
+        LinearLayout versionSlot = new LinearLayout(ui.context());
+        versionSlot.setOrientation(LinearLayout.VERTICAL);
+        versionSlot.setPadding(0, ui.dp(12), 0, 0);
+        overview.addView(versionSlot, new LinearLayout.LayoutParams(-1, -2));
+        updater.attach(updateSlot, versionSlot);
     }
 
     /** Griglia 2×2 dei comandi più usati. Spegni AI passa dalla stessa conferma della sezione Servizi; il collegamento resta. */

@@ -18,6 +18,7 @@ final class SecurityAlerts {
         String by = device.isEmpty() ? "" : " da " + device;
         switch (type) {
             case "power.executed": return "Comando di alimentazione eseguito" + by + ".";
+            case "power.aborted": return "Spegnimento o riavvio annullato" + by + ": il PC resta acceso.";
             case "pairing.revoked": return "Troppi codici di abbinamento errati: il codice è stato annullato.";
             case "pairing.scope_denied": return "Un abbinamento ha chiesto più permessi del consentito ed è stato rifiutato.";
             case "console.bootstrap.denied": return "Accesso a Control rifiutato: non arrivava dalla rete privata.";

@@ -152,3 +152,15 @@ test('registro d’uso degli script: scrittura atomica, nomi canonici, mai error
     recordModelUse(path.join(root, 'runtime', 'model-usage.json', 'non-una-cartella'), 'x', 1);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('stessa libreria vista da due percorsi (collegamento): una copia sola e nome leggibile', () => {
+  const root = library([{ name: 'gemma4', tag: '26b-a4b-it-qat', layers: [['a', 1000]] }]);
+  const alias = `${root}-alias`;
+  fs.symlinkSync(root, alias, 'junction');
+  try {
+    const keeper = createModelHousekeeper({ libraries: [root, alias], ledgerPath: path.join(root, 'ledger.json'), modelsInUse: () => ['gemma4:26b-a4b-it-qat'] });
+    const [model] = keeper.inventory().models;
+    assert.equal(model.copies, 1);
+    assert.equal(model.label, 'NexusNXS Apex');
+  } finally { fs.rmSync(alias, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }); }
+});

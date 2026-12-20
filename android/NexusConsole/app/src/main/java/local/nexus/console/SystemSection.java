@@ -392,6 +392,7 @@ final class SystemSection {
             case "request.rate_limited": return "Traffico limitato";
             case "console.bootstrap.denied": return "Console bloccata";
             case "power.executed": return "Comando di alimentazione";
+            case "power.aborted": return "Spegnimento annullato";
             case "guest.bootstrap.blocked": return "Sessione pubblica limitata";
             default: return "Attività NexusNXS";
         }

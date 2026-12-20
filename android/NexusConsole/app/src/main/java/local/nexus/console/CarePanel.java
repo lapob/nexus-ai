@@ -322,7 +322,7 @@ final class CarePanel {
     }
 
     static String date(long at) {
-        return at <= 0 ? "—" : android.text.format.DateFormat.format("d MMM, HH:mm", at).toString();
+        return at <= 0 ? "—" : Formats.day(at) + ", " + Formats.clock(at);
     }
 
     private static String seconds(long ms) {

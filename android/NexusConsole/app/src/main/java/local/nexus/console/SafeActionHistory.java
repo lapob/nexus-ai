@@ -63,11 +63,9 @@ final class SafeActionHistory {
      * anche "ieri" o la data, così "11:22" di ieri non sembra successivo a "10:46" di oggi.
      */
     private String when(long at) {
-        String time = android.text.format.DateFormat.getTimeFormat(context).format(new Date(at));
+        String time = Formats.clock(at);
         if (android.text.format.DateUtils.isToday(at)) return time;
         if (android.text.format.DateUtils.isToday(at + android.text.format.DateUtils.DAY_IN_MILLIS)) return "ieri " + time;
-        String day = android.text.format.DateUtils.formatDateTime(context, at,
-            android.text.format.DateUtils.FORMAT_SHOW_DATE | android.text.format.DateUtils.FORMAT_NO_YEAR | android.text.format.DateUtils.FORMAT_ABBREV_MONTH);
-        return day + " " + time;
+        return Formats.day(at) + " " + time;
     }
 }

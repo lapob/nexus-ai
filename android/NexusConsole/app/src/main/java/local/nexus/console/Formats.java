@@ -68,13 +68,13 @@ final class Formats {
     static String formatBytes(long bytes) {
         if (bytes <= 0) return "—";
         double gib = bytes / 1073741824d;
-        if (gib >= 1) return String.format(Locale.getDefault(), "%.1f GB", gib);
+        if (gib >= 1) return String.format(Locale.ITALIAN, "%.1f GB", gib);
         return String.format(Locale.getDefault(), "%d MB", Math.round(bytes / 1048576d));
     }
 
     static String formatRate(long bytesPerSecond) {
         if (bytesPerSecond <= 0) return "0 KB/s";
-        if (bytesPerSecond >= 1048576) return String.format(Locale.getDefault(), "%.1f MB/s", bytesPerSecond / 1048576d);
+        if (bytesPerSecond >= 1048576) return String.format(Locale.ITALIAN, "%.1f MB/s", bytesPerSecond / 1048576d);
         return String.format(Locale.getDefault(), "%.0f KB/s", bytesPerSecond / 1024d);
     }
 
@@ -93,6 +93,16 @@ final class Formats {
         if (days > 0) return days + " g " + hours + " h";
         if (hours > 0) return hours + " h " + minutes + " min";
         return minutes + " min";
+    }
+
+    /** Ora in italiano, sempre a 24 ore («18:42»), qualunque sia la lingua del telefono. */
+    static String clock(long timestamp) {
+        return new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALIAN).format(new java.util.Date(timestamp));
+    }
+
+    /** Giorno breve in italiano («20 dic»). */
+    static String day(long timestamp) {
+        return new java.text.SimpleDateFormat("d MMM", java.util.Locale.ITALIAN).format(new java.util.Date(timestamp));
     }
 
     static String formatUpdated(long timestamp) {

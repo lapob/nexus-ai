@@ -244,7 +244,10 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /applyDesktopControlState/);
   assert.match(activity, /SAFE_ACTION_HISTORY/);
   assert.match(activity, /Math\.min\(history\.length\(\), 3\)/, 'la cronologia locale deve restare compatta');
-  assert.match(activity, /getTimeFormat\(context\)/, 'gli orari devono seguire il formato del dispositivo');
+  // Control è tutta in italiano: ore a 24 h e mesi in italiano anche con il telefono in un'altra lingua.
+  assert.match(activity, /new java\.text\.SimpleDateFormat\("HH:mm", java\.util\.Locale\.ITALIAN\)/, 'gli orari sono in italiano a 24 ore');
+  assert.doesNotMatch(activity, /getTimeFormat\(/, 'nessun orario nel formato della lingua del telefono');
+  assert.match(activity, /Formats\.clock\(at\)/, 'la cronologia usa l\'ora italiana');
   const commandProof = controlFile('ConsoleSession.java')
     .split('void requestCommandWithProof')[1]?.split('void requestWithProof')[0] || '';
   assert.ok(commandProof.includes('requestWithProof('), 'il comando deve passare dalla prova hardware');

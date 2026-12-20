@@ -112,7 +112,7 @@ const MAX_PRIVATE_ACTION_TICKETS = 256;
 const MAX_PRESENCE_TICKETS = 64;
 const DEVICE_IDENTITY_ALGORITHMS = Object.freeze(['ed25519', 'ecdsa-p256-sha256']);
 const SENSITIVE_DEVICE_PURPOSES = new Set([
-  'action-plan', 'action-execute', 'power-plan', 'power-execute', 'presence-plan', 'presence-execute',
+  'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'presence-plan', 'presence-execute',
   'service-plan', 'service-execute', 'model-plan', 'model-execute', 'backup-plan', 'backup-execute',
   'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe'
 ]);
@@ -422,7 +422,17 @@ async function executePowerAction(action) {
   const delay = String(POWER_ACTION_DELAY_SECONDS);
   const args = action === 'shutdown' ? ['/s', '/t', delay, '/c', 'Operazione autorizzata da NexusNXS Control'] : ['/r', '/t', delay, '/c', 'Operazione autorizzata da NexusNXS Control'];
   await execFileAsync('shutdown.exe', args, { windowsHide: true, timeout: 5000 });
-  return { message: action === 'shutdown' ? 'Spegnimento programmato tra 15 secondi.' : 'Riavvio programmato tra 15 secondi.' };
+  return {
+    message: action === 'shutdown' ? `Spegnimento programmato tra ${delay} secondi.` : `Riavvio programmato tra ${delay} secondi.`,
+    delaySeconds: POWER_ACTION_DELAY_SECONDS
+  };
+}
+
+/** Annulla uno spegnimento o riavvio ancora nel conto alla rovescia (shutdown /a). */
+async function abortPowerAction() {
+  if (process.platform !== 'win32') throw new Error('Comando di alimentazione disponibile soltanto su Windows.');
+  await execFileAsync('shutdown.exe', ['/a'], { windowsHide: true, timeout: 5000 });
+  return { message: 'Annullato: il PC resta acceso.' };
 }
 
 // #region Stato, persistenza e sicurezza
@@ -782,7 +792,7 @@ function sanitizeRuntimeHealth(phase, raw) {
 }
 
 class RemoteSessionGateway {
-  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null } = {}) {
+  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, powerAbortExecutor = abortPowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null } = {}) {
     this.statePath = statePath;
     /** Vettori per la ricerca per significato dal web: solo testi della richiesta, nulla viene salvato. */
     this.textEmbedder = textEmbedder;
@@ -846,6 +856,9 @@ class RemoteSessionGateway {
     this.controlReleaseDirectory = controlUpdateChannel.DEFAULT_DIRECTORY;
     this.controlVersionReporter = null;
     this.powerExecutor = powerExecutor;
+    this.powerAbortExecutor = powerAbortExecutor;
+    /** Spegnimento o riavvio confermato e ancora annullabile: { action, deviceId, until }. */
+    this.pendingPower = null;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
     // usare un bridge locale autenticato verso il processo --presence, ma non
@@ -1662,7 +1675,11 @@ class RemoteSessionGateway {
           uptimeSeconds: Math.round(process.uptime()),
           requests: this.guestCapacity(),
           anonymousSessions: this.guestSessions.size,
-          connectedStreams: this.eventStreams.size + this.telemetryStreams.size
+          connectedStreams: this.eventStreams.size + this.telemetryStreams.size,
+          // Centro di comando: stato misurato di ricerca locale e immagini, insieme al motore AI (solo stati, niente indirizzi).
+          // La verifica dal vivo (al massimo ogni 15 s) non trattiene la telemetria: lo stato arriva alla lettura dopo.
+          research: (this.researchProbe?.()?.catch?.(() => null), this.researchState()),
+          images: (typeof this.imageStateProvider === 'function' && this.imageStateProvider()) || null
         },
         // Scheda di rete cablata del PC per riaccenderlo dal telefono in Wi-Fi di casa (Wake-on-LAN). Solo scope console.
         wake: (typeof this.wakeTargetProvider === 'function' && this.wakeTargetProvider()) || null,
@@ -3492,6 +3509,8 @@ class RemoteSessionGateway {
         }
         this.securityEvents.append('power.executed', { severity: 'critical', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: ticket.action });
         const result = await this.powerExecutor(ticket.action);
+        const delaySeconds = Number(result?.delaySeconds) || 0;
+        this.pendingPower = delaySeconds > 0 ? { action: ticket.action, deviceId: device.id, until: Date.now() + delaySeconds * 1000 } : null;
         const receipt = this.recordRemoteReceipt({
           actionId: ticket.id,
           outcome: 'completed',
@@ -3507,6 +3526,22 @@ class RemoteSessionGateway {
           completedAt: Date.now()
         });
         return this.json(response, 200, { ...result, ...receipt });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/system/power/abort') {
+        // Ripensamento durante il conto alla rovescia: solo chi ha confermato, firmato, e solo prima dello scadere.
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        const body = await this.body(request);
+        this.assertServing();
+        await this.verifySensitiveDevice(device, 'power-abort', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        const pending = this.pendingPower;
+        if (!pending || pending.deviceId !== device.id || pending.until < Date.now()) {
+          return this.json(response, 409, { error: 'Nessuno spegnimento da annullare: il tempo è scaduto.' });
+        }
+        await this.powerAbortExecutor(pending.action);
+        this.pendingPower = null;
+        this.securityEvents.append('power.aborted', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: pending.action });
+        return this.json(response, 200, { message: pending.action === 'shutdown' ? 'Spegnimento annullato: il PC resta acceso.' : 'Riavvio annullato: il PC resta acceso.' });
       }
       if (request.method === 'GET' && url.pathname === '/api/workflows/list') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

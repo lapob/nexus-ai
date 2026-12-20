@@ -173,7 +173,9 @@ final class ServerDay {
         if (total == 0) return entries.isEmpty() ? "Nessun evento oggi: tutto tranquillo." : "Oggi il server è tornato online, nessun altro evento.";
         String list = parts.size() == 1 ? parts.get(0)
             : String.join(", ", parts.subList(0, parts.size() - 1)) + " e " + parts.get(parts.size() - 1);
-        return "Oggi " + (total == 1 ? "1 evento: " : total + " eventi: ") + list + ".";
+        // I ritorni online non sono eventi da contare, ma stanno in elenco: lo si dice, così i numeri tornano.
+        boolean backOnline = entries.size() > total;
+        return "Oggi " + (total == 1 ? "1 evento: " : total + " eventi: ") + list + (backOnline ? "; il server è anche tornato online." : ".");
     }
 
     private static String noun(String kind, boolean plural) {
@@ -236,7 +238,7 @@ final class ServerDay {
         if (!entries.isEmpty()) {
             Entry last = entries.get(entries.size() - 1);
             String spoken = sentence + " L'ultimo: " + label(last.kind).toLowerCase(Locale.ITALIAN)
-                + " alle " + DateFormat.getTimeFormat(context).format(new Date(last.at)) + ".";
+                + " alle " + Formats.clock(last.at) + ".";
             boolean speaking = voice != null;
             Button listen = ui.action(speaking ? "Ferma" : "Ascolta", "volume", NexusUi.ACCENT, false, false);
             listen.setContentDescription(speaking ? "Ferma la lettura del riepilogo" : "Ascolta il riepilogo della giornata");
@@ -268,7 +270,7 @@ final class ServerDay {
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(ui.dp(6), ui.dp(7), ui.dp(6), ui.dp(7));
-        String time = DateFormat.getTimeFormat(context).format(new Date(entry.at));
+        String time = Formats.clock(entry.at);
         TextView clock = ui.text(time, 12, NexusUi.MUTED);
         clock.setMinWidth(ui.dp(46));
         TextView dot = ui.text("●", 9, color(entry.kind));

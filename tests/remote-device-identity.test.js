@@ -246,6 +246,47 @@ test('power restituisce una ricevuta metadata-only verificabile', async () => {
   }
 });
 
+test('lo spegnimento si annulla solo dal dispositivo che lo ha confermato e solo entro il conto alla rovescia', async () => {
+  const fixture = gatewayFixture();
+  const { root, gateway } = fixture;
+  let aborts = 0;
+  gateway.powerExecutor = async () => ({ message: 'Spegnimento programmato tra 15 secondi.', delaySeconds: 15 });
+  gateway.powerAbortExecutor = async () => { aborts += 1; return {}; };
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const owner = await pairConsole(baseUrl, gateway, deviceKey(), 'Owner');
+    const other = await pairConsole(baseUrl, gateway, deviceKey(), 'Altro');
+    const ownerHeaders = { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' };
+    const otherHeaders = { Authorization: `Bearer ${other.token}`, 'Content-Type': 'application/json' };
+    const abort = async (paired, headers) => fetch(`${baseUrl}/api/system/power/abort`, {
+      method: 'POST', headers, body: JSON.stringify({ deviceProof: (await proof(baseUrl, paired, 'power-abort')).deviceProof })
+    });
+    assert.equal((await abort(owner, ownerHeaders)).status, 409, 'nessuno spegnimento in corso');
+    const planned = await (await fetch(`${baseUrl}/api/system/power/plan`, {
+      method: 'POST', headers: ownerHeaders,
+      body: JSON.stringify({ action: 'shutdown', deviceProof: (await proof(baseUrl, owner, 'power-plan')).deviceProof })
+    })).json();
+    const executed = await (await fetch(`${baseUrl}/api/system/power/execute`, {
+      method: 'POST', headers: ownerHeaders,
+      body: JSON.stringify({ ticketId: planned.proposal.id, approved: true, deviceProof: (await proof(baseUrl, owner, 'power-execute')).deviceProof })
+    })).json();
+    assert.equal(executed.delaySeconds, 15);
+    assert.equal((await abort(other, otherHeaders)).status, 409, 'un altro dispositivo non annulla');
+    const response = await abort(owner, ownerHeaders);
+    assert.equal(response.status, 200);
+    assert.match((await response.json()).message, /resta acceso/);
+    assert.equal(aborts, 1);
+    assert.equal((await abort(owner, ownerHeaders)).status, 409, 'annullato una volta sola');
+    const unsigned = await fetch(`${baseUrl}/api/system/power/abort`, { method: 'POST', headers: ownerHeaders, body: '{}' });
+    assert.notEqual(unsigned.status, 200, 'senza firma del dispositivo non si annulla');
+  } finally {
+    await gateway.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('la migrazione legacy conserva i controlli precedenti senza fingere una identita verificata', async () => {
   const fixture = gatewayFixture();
   const { root, gateway } = fixture;

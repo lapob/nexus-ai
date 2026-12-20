@@ -217,7 +217,7 @@ final class ResourcePanel {
             card.addView(note);
         } else if (game != null && game.optBoolean("available")) {
             boolean active = game.optBoolean("active");
-            String until = android.text.format.DateFormat.format("HH:mm", game.optLong("until")).toString();
+            String until = Formats.clock(game.optLong("until"));
             String reason = game.optString("reason").replaceAll("[^\\p{L}\\p{N} ._-]", "");
             TextView note = ui.text(active && game.optBoolean("auto")
                 ? "Modalità gioco attivata da sola fino alle " + until + (reason.isEmpty() ? "" : ": " + reason + " usa la GPU") + ". Il modello si ricarica a un nuovo messaggio."
@@ -289,7 +289,7 @@ final class ResourcePanel {
             case "off": return "Spento: si accende quando chiedi un'immagine";
             case "on": {
                 long stopsAt = images == null ? 0 : images.optLong("stopsAt");
-                return stopsAt > 0 ? "Acceso · si spegne alle " + android.text.format.DateFormat.format("HH:mm", stopsAt) : "Acceso";
+                return stopsAt > 0 ? "Acceso · si spegne alle " + Formats.clock(stopsAt) : "Acceso";
             }
             default: return "Non configurato";
         }

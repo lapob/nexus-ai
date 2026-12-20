@@ -963,6 +963,11 @@ function bootstrapElectron({ env = process.env } = {}) {
         remoteGateway.aiPauseReasonProvider = () => managedRuntime.pauseReason;
         // Accensione rapida: Control aperto a motore spento → il runtime si verifica in anticipo.
         remoteGateway.aiQuickStartProvider = () => managedRuntime.quickStartReady;
+        // Immagini: acceso, spento per risparmio o al lavoro (ComfyUI su richiesta).
+        remoteGateway.imageStateProvider = () => {
+          const state = imageGenerationService.resourceState?.();
+          return state?.configured ? { state: state.state, stopsAt: Number(state.stopsAt) || 0 } : null;
+        };
         remoteGateway.aiPrepareHint = () => managedRuntime.prepareAdmission();
         // Spazio modelli e pulizia dei modelli di prova: protetti i modelli in uso, del profilo e della visione.
         // Finché i servizi non sono pronti l'elenco dei protetti è ignoto e non si cancella nulla.

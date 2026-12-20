@@ -110,7 +110,14 @@ final class ModelsPanel {
         title.setPadding(0, 0, 0, ui.dp(4));
         card.addView(title);
         JSONArray models = value.optJSONArray("models");
-        TextView subtitle = ui.text(gb(value.optDouble("totalBytes")) + " sul PC. I modelli di prova non usati da 7 giorni si eliminano da soli, con un avviso il giorno prima.", 12, NexusUi.MUTED);
+        boolean allInUse = true;
+        for (int index = 0; models != null && index < models.length(); index++) {
+            JSONObject model = models.optJSONObject(index);
+            if (model != null && !model.optBoolean("inUse")) allInUse = false;
+        }
+        TextView subtitle = ui.text(gb(value.optDouble("totalBytes")) + " sul PC" + (allInUse
+            ? ": solo modelli in uso."
+            : ". I modelli non usati da 7 giorni si eliminano da soli, con un avviso il giorno prima."), 12, NexusUi.MUTED);
         subtitle.setLineSpacing(ui.dp(2), 1f);
         subtitle.setPadding(0, 0, 0, ui.dp(6));
         card.addView(subtitle);
@@ -138,7 +145,9 @@ final class ModelsPanel {
         LinearLayout head = new LinearLayout(ui.context());
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label = ui.bold(ui.text(name, 14, NexusUi.TEXT));
+        String friendly = model.optString("label", "");
+        if ("null".equals(friendly)) friendly = "";
+        TextView label = ui.bold(ui.text(friendly.isEmpty() ? name : friendly, 14, NexusUi.TEXT));
         label.setMaxLines(2);
         head.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         if (inUse) head.addView(ui.chip("IN USO", Color.rgb(150, 220, 218), Color.rgb(7, 30, 31), Color.argb(60, 101, 221, 218)));
@@ -147,11 +156,12 @@ final class ModelsPanel {
         row.addView(head);
 
         StringBuilder detail = new StringBuilder(gb(model.optDouble("bytes")));
+        if (!friendly.isEmpty()) detail.append(" · ").append(name);
         if (copies > 1) detail.append(" · ").append(copies).append(" copie");
-        if (inUse) detail.append(" · usato da NexusNXS, non si elimina");
+        if (inUse) { /* il chip IN USO basta */ }
         else if (keep) detail.append(" · escluso dalla pulizia automatica");
         else if (deleteAt > 0) detail.append(" · si elimina ").append(when(deleteAt)).append(" se non lo usi");
-        else detail.append(" · modello di prova");
+        else detail.append(" · non usato da NexusNXS");
         TextView note = ui.text(detail.toString(), 12, NexusUi.MUTED);
         note.setPadding(0, ui.dp(3), 0, 0);
         row.addView(note);

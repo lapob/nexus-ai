@@ -2390,3 +2390,22 @@ test('accensione rapida: Control aperto a motore spento chiede la pre-verifica e
     assert.equal(hints, 1, 'solo lo scope Console chiede la pre-verifica');
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('centro di comando: la telemetria riporta stato di ricerca e immagini, senza indirizzi', async () => {
+  const { root, gateway } = fixture();
+  let probes = 0;
+  gateway.researchProbe = () => { probes += 1; return Promise.resolve(true); };
+  gateway.researchCapabilityProvider = () => ({ state: 'degraded', mode: 'live-retrying', endpoint: 'http://127.0.0.1:8888' });
+  gateway.imageStateProvider = () => ({ state: 'off', stopsAt: 0 });
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, allowLan: false, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const consoleDevice = await pair(baseUrl, gateway.createPairingCode({ scope: 'console' }).code, 'console');
+    const telemetry = await (await fetch(`${baseUrl}/api/system/telemetry`, { headers: { Authorization: `Bearer ${consoleDevice.token}` } })).json();
+    assert.deepEqual(telemetry.nexusService.research, { state: 'degraded', mode: 'live-retrying' });
+    assert.deepEqual(telemetry.nexusService.images, { state: 'off', stopsAt: 0 });
+    assert.equal(probes, 1, 'la verifica dal vivo parte senza trattenere la risposta');
+    assert.equal(JSON.stringify(telemetry.nexusService).includes('127.0.0.1'), false);
+  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});

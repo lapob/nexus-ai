@@ -53,11 +53,13 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
     LinearLayout powerActions() {
         LinearLayout row = new LinearLayout(ui.context());
         row.setOrientation(LinearLayout.HORIZONTAL);
-        Button restart = ui.action("Riavvia", "restart", Color.rgb(142, 211, 211), false, false);
+        Button restart = ui.action("Riavvia PC", "restart", Color.rgb(142, 211, 211), false, false);
+        restart.setContentDescription("Riavvia il computer, dopo la conferma");
         restart.setOnClickListener(v -> planPower("restart"));
         // Appena il dito tocca il pulsante si prepara la sfida firmata: il piano arriva prima.
         armOnTouch(restart, "power-plan");
-        Button shutdown = ui.action("Spegni", "power", NexusUi.DANGER_TEXT, false, true);
+        Button shutdown = ui.action("Spegni PC", "power", NexusUi.DANGER_TEXT, false, true);
+        shutdown.setContentDescription("Spegni il computer, dopo la conferma. Per la sola AI usa Spegni AI");
         shutdown.setOnClickListener(v -> planPower("shutdown"));
         armOnTouch(shutdown, "power-plan");
         restart.setMinHeight(ui.dp(58));
@@ -138,7 +140,8 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
             session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "all-start"), result -> {
                 JSONObject proposal = result.optJSONObject("proposal");
                 if (proposal != null) executeAll("all-start", proposal.optString("id"));
-            });
+                else AllPower.cancel();
+            }, false, AllPower::cancel);
             return;
         }
         if (!"all-stop".equals(action)) return;
@@ -161,14 +164,15 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
     }
 
     private void executeAll(String action, String ticket) {
+        // Il cronometro parte al comando confermato: «Spegnimento in corso · N s» fino allo stato raggiunto.
+        if ("all-stop".equals(action)) AllPower.begin(AllPower.ALL_OFF);
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
                 if ("all-stop".equals(action)) AiPower.markPending();
                 history.record("all-stop".equals(action) ? "Tutto spento (AI, ricerca, immagini)" : "Tutto acceso (AI e ricerca)");
                 if (!host.isForegroundActive()) return;
-                Toast.makeText(ui.context(), result.optString("message", "Comando inviato."), Toast.LENGTH_LONG).show();
                 if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
-            });
+            }, false, AllPower::cancel);
     }
 
     private void renderAiConfirmation(String action, JSONObject proposal) {
@@ -349,28 +353,83 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         // Mentre si legge la conferma e si usa l'impronta, la sfida dell'esecuzione è già pronta.
         session.prefetchProof("power-execute");
         renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", shutdown ? "Spegnere il PC?" : "Riavviare il PC?",
-            "Salva prima il lavoro aperto. L’azione parte soltanto dopo la conferma.", confirm, cancelButton());
+            shutdown ? "Si spegne il computer: con lui server, motore AI e collegamento di Control. Per liberare solo la GPU usa Spegni AI. Salva prima il lavoro aperto."
+                : "Il computer si riavvia: server e Control tornano da soli, il motore AI resta spento finché non lo accendi. Salva prima il lavoro aperto.",
+            confirm, cancelButton());
     }
 
     private void executePower(String ticket, boolean shutdown) {
         host.setState(shutdown ? "Spengo…" : "Riavvio…", false);
         session.requestWithProof("power-execute", "/api/system/power/execute", json("ticketId", ticket, "approved", true), result -> {
             String message = result.optString("message", shutdown ? "Spegnimento programmato." : "Riavvio programmato.");
+            int delay = Math.max(0, result.optInt("delaySeconds", 15));
+            PcPower.record(ui.context(), shutdown, delay);
             history.record(shutdown ? "Spegnimento PC autorizzato" : "Riavvio PC autorizzato");
             alerts.notifyUser("power", message);
             if (host.screen() != SCREEN_POWER || !host.isForegroundActive()) return;
-            showScheduled(shutdown, message);
+            showScheduled(shutdown);
         });
     }
 
-    private void showScheduled(boolean shutdown, String message) {
+    /**
+     * Conto alla rovescia del PC: numero grande che scende al secondo, «Annulla» finché il tempo non scade.
+     * Allo zero il PC si ferma e Control passa al varco «PC spento» (o «PC in riavvio») con il tempo trascorso.
+     */
+    private void showScheduled(boolean shutdown) {
         shell.materializeNext();
         shell.swapContent(() -> {
+            Button abort = ui.action(shutdown ? "Annulla lo spegnimento" : "Annulla il riavvio", "stop", Color.rgb(211, 242, 241), true, false);
+            abort.setContentDescription("Il PC resta acceso");
+            abort.setOnClickListener(v -> abortPower(shutdown, abort));
             Button back = ui.button("Torna allo stato", false, false);
             back.setOnClickListener(v -> host.cancelPowerConfirmation());
-            renderEmblemScreen(NexusGateView.SENT, "COMANDO INVIATO", shutdown ? "Spegnimento inviato" : "Riavvio inviato", message, back, null);
+            renderEmblemScreen(NexusGateView.SENT, shutdown ? "PC IN SPEGNIMENTO" : "PC IN RIAVVIO",
+                shutdown ? "Il PC si spegne" : "Il PC si riavvia",
+                shutdown ? "Con il PC si fermano server, motore AI e collegamento. Lo riaccendi da qui dal Wi-Fi di casa."
+                    : "Windows riparte e Control rientra da solo appena il server risponde.", abort, back);
+            TextView counter = ui.bold(ui.text("", 46, NexusUi.TEXT));
+            counter.setGravity(Gravity.CENTER);
+            counter.setTag("power:countdown");
+            counter.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+            shell.content.addView(counter, 3, new LinearLayout.LayoutParams(-1, -2));
+            tickCountdown(counter, abort, shutdown);
+            // La sfida dell'annullamento è già pronta: il tocco su Annulla è un solo scambio col server.
+            session.prefetchProof("power-abort");
         });
-        host.setState("Comando inviato", false);
-        host.reconnectAfter(shutdown ? 7000 : 12000);
+        host.setState(shutdown ? "PC in spegnimento" : "PC in riavvio", false);
+        host.reconnectAfter(Math.max(7000, PcPower.downAt(ui.context()) - System.currentTimeMillis() + 3000));
+    }
+
+    private void tickCountdown(TextView counter, Button abort, boolean shutdown) {
+        if (!counter.isAttachedToWindow() && counter.getParent() == null) return;
+        long left = PcPower.downAt(ui.context()) - System.currentTimeMillis();
+        if (PcPower.downAt(ui.context()) <= 0) return;
+        if (left > 0) {
+            counter.setText((left + 999) / 1000 + " s");
+            counter.postDelayed(() -> tickCountdown(counter, abort, shutdown), 250);
+            return;
+        }
+        counter.setText(shutdown ? "Spento" : "Riavvio");
+        counter.setTextColor(NexusUi.MUTED);
+        abort.setEnabled(false);
+        abort.setText("Tempo scaduto");
+    }
+
+    /** Ripensamento: firma, shutdown /a sul PC, e Control torna allo stato con il PC acceso. */
+    private void abortPower(boolean shutdown, Button abort) {
+        abort.setEnabled(false);
+        abort.setText("Annullo…");
+        session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), result -> {
+            PcPower.clear(ui.context());
+            history.record(shutdown ? "Spegnimento PC annullato" : "Riavvio PC annullato");
+            if (!host.isForegroundActive()) return;
+            Toast.makeText(ui.context(), result.optString("message", "Annullato: il PC resta acceso."), Toast.LENGTH_LONG).show();
+            if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
+        }, false, () -> {
+            // Non annullato (tempo scaduto o rete): il pulsante torna utilizzabile solo se c'è ancora tempo.
+            boolean time = PcPower.downAt(ui.context()) > System.currentTimeMillis();
+            abort.setEnabled(time);
+            abort.setText(time ? (shutdown ? "Annulla lo spegnimento" : "Annulla il riavvio") : "Tempo scaduto");
+        });
     }
 }

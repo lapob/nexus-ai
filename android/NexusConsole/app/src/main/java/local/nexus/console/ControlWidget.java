@@ -72,7 +72,7 @@ public final class ControlWidget extends AppWidgetProvider {
         String status = at == 0L ? "Apri Control" : online ? "Online" : "Offline";
         String detail = at == 0L || !online ? "" : String.format(Locale.ITALIAN, "CPU %s · GPU %s · RAM %s",
             value(prefs.getInt("cpu", -1)), value(prefs.getInt("gpu", -1)), value(prefs.getInt("ram", -1)));
-        String time = at == 0L ? "" : android.text.format.DateFormat.getTimeFormat(context).format(new java.util.Date(at));
+        String time = at == 0L ? "" : Formats.clock(at);
 
         Intent launch = new Intent(context, NativeMainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent open = PendingIntent.getActivity(context, 4101, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
