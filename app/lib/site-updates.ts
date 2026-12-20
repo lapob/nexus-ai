@@ -9,6 +9,8 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-20", label: "20 dicembre 2026", tag: "Nuovo", title: "Ricerca sul web dal vivo", text: "Accendi «Cerca sul web» dal menu della modalità: ogni risposta parte da una ricerca in tempo reale e mentre lavora vedi cosa cerca e quali siti sta leggendo, con le fonti citate." },
+  { date: "2026-12-20", label: "20 dicembre 2026", tag: "Migliorato", title: "Il backup viene messo alla prova", text: "Una volta al mese il server ripristina per intero l’ultimo backup in una cartella separata e controlla che ogni database sia integro, senza toccare i dati in uso." },
   { date: "2026-12-20", label: "20 dicembre 2026", tag: "Nuovo", title: "Backup cifrato ogni settimana", text: "Il server salva ogni settimana una copia cifrata di conversazioni, memoria e impostazioni su un disco separato, ne verifica l’integrità e la può ripristinare. La chiave non lascia mai il server." },
   { date: "2026-12-20", label: "20 dicembre 2026", tag: "Migliorato", title: "Il motore AI si accende prima", text: "Quando il motore viene riacceso dopo una pausa, la verifica delle vulnerabilità già fatta sullo stesso identico programma viene riusata per qualche ora: firma, versione e impronta si ricontrollano comunque a ogni avvio." },
   { date: "2026-12-18", label: "18 dicembre 2026", tag: "Nuovo", title: "Nuovo modello: NexusNXS Apex", text: "Il server ora risponde con NexusNXS Apex, basato su Gemma 4 (open source, Apache 2.0). Scrive molto più in fretta e legge i testi lunghi in pochi secondi, con risposte più accurate nei nostri test." },
