@@ -1,3 +1,9 @@
+# Desktop 0.3.58, ricerca sul web aggiornata (20 dicembre 2026)
+
+- Shell AI sincronizzata con desktop 0.3.58 (generatore immagini solo FLUX.2 klein, avvisi di terze parti con Gemma 4).
+- Novità: «Ricerca sul web aggiornata» (SearXNG di dicembre 2026, provato con ricerche reali; se manca, la risposta lo dice e usa Wikipedia).
+- Release sincronizzata con v0.3.58-preview.1; test del sito verdi (60/60).
+
 # Desktop 0.3.57, immagini con FLUX.2 klein e fonti in diretta (20 dicembre 2026)
 
 - Shell AI sincronizzata con desktop 0.3.57: fonti mostrate mentre la risposta si scrive, comando /fonti, azioni delle risposte in un modulo caricato al bisogno.
