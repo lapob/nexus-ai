@@ -1,3 +1,8 @@
+# Desktop 0.3.53, news on faster AI start (20 December 2026)
+
+- `release:sync` to `v0.3.53-preview.1`: Windows metadata verified.
+- AI shell synchronized: 49 assets.
+- News entry "Il motore AI si accende prima": a Grype scan of the identical binary is reused for a few hours; signature, version and fingerprint are still checked at every start. Owner-only features (model space, automatic cleanup of test models in Control) are not on the public site.
 # Desktop 0.3.52, news on Gemma 4 and automatic updates (20 December 2026)
 
 - `release:sync` to `v0.3.52-preview.1`: Windows metadata verified.
