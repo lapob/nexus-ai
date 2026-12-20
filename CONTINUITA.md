@@ -1,3 +1,24 @@
+## Spazio modelli, pulizia automatica dei modelli di prova, accensione rapida, Control 1.53.0 (20 dicembre 2026)
+
+- **Librerie modelli**: quella attiva del server è `D:\NexusNXS\ollama-models` (`runtime/model-library.json` → `NEXUS_OLLAMA_MODELS`). `Z:\[AI]\NexusNXS\.ollama` è la copia portatile e contiene ancora qwen3:30b (17,3 GB). Molti manifest sono **nascosti**: in PowerShell serve `Get-ChildItem -Force`.
+- **Spazio modelli** (`src/ai/model-library.js`, `src/ai/model-housekeeping.js`):
+  - L'inventario legge `manifests` e `manifests-v2` di entrambe le librerie; i pesi condivisi contano per riferimento.
+  - L'eliminazione toglie manifest, blob orfani e `metadata/`. Un manifest illeggibile blocca la cancellazione dei blob.
+  - Protetti: modelli delle impostazioni (chat, rapido, embedding), modelli richiesti dal profilo, visione preferita, `DEEP_MODEL`. Finché l'elenco non è noto, nessuna eliminazione (`MODELS_UNKNOWN`).
+  - API console: `GET /api/system/models`, `POST /api/system/models/keep`, plan/execute con prova del dispositivo `model-plan`/`model-execute` e ticket admin. Rate limit 12.
+- **Pulizia automatica**: registro `runtime/model-usage.json`. Lo aggiornano le chat del server (`modelUseListener`) e gli script di valutazione.
+  - 7 giorni senza uso → avviso `models-expiring`; 24 ore dopo → eliminazione da tutte le copie e notifica `models-removed`. L'uso annulla l'avviso; «Tieni» esclude il modello.
+  - Primo giro 10 minuti dopo l'avvio, poi ogni ora.
+- **Accensione rapida** (`createScanMemo` in `ollama-runtime-security.js`):
+  - Il risultato Grype si riusa solo per lo **stesso SHA-256**, in RAM, per 6 ore. Firma, versione, eccezioni (con l'ora corrente) e identità finale si ricontrollano a ogni avvio: il gate non è indebolito.
+  - Con l'AI spenta, quando Control (console) legge la telemetria, `prepareAdmission` esegue la verifica in anticipo (al più ogni 10 minuti). Telemetria `aiQuickStart` → Control scrive «Accensione rapida pronta».
+  - Misura sul runtime reale: ammissione completa 2,3 s, rapida 0,4 s (a DB Grype freddo la scansione arrivava a 105 s).
+- **Control 1.53.0** (versionCode 99, tag `control-1.53.0`):
+  - scheda Spazio modelli in Servizi (`ModelsPanel`, letta ogni minuto solo con la sezione visibile);
+  - conferma con emblema e sblocco del telefono per Elimina;
+  - notifiche generiche della pulizia (canale `nexus_models`) e voci nel riepilogo del giorno.
+- Desktop 0.3.53. Test: 1563, 0 falliti. Server riavviato in modo coordinato, AI rimasta spenta.
+
 ## PC acceso a riposo, Gemma 4 come modello, aggiornamenti desktop automatici, Control 1.52.0 (20 dicembre 2026)
 
 - **Accensione del PC: tutto spento**, decide il proprietario da Control.

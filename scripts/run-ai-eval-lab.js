@@ -360,9 +360,6 @@ async function prepareEvaluation(endpoint, models, { fetchImpl = fetch, activeEn
   const installed = (await response.json()).models || [];
   const selected = models.map(model => installed.find(item => (item.name || item.model) === model));
   if (selected.some(item => !item || !(Number(item.size) > 0))) throw new Error('Modelli o dimensioni non disponibili sul runtime dedicato.');
-  // I modelli valutati contano come usati: la pulizia dei modelli di prova non li cancella a metà di un confronto.
-  const usageLedger = modelUsagePath(String(process.env.NEXUS_USER_DATA_ROOT || path.resolve(__dirname, '..', '..', '.nexus-data')).trim());
-  for (const model of models) recordModelUse(usageLedger, model);
   return evaluationPlan({ endpoint, activeEndpoint, freeBytes, modelBytes: Math.max(...selected.map(item => Number(item.size))) });
 }
 
@@ -457,6 +454,10 @@ async function main(argv = process.argv.slice(2)) {
     const endpoint = await resolveEvaluationEndpoint(options.endpoint);
     const models = options.models.length ? options.models : ['qwen3:8b', 'qwen3:14b'];
     const plan = await prepareEvaluation(endpoint, models);
+    // I modelli valutati contano come usati: la pulizia dei modelli di prova non li cancella a metà di un confronto.
+    // Solo nell'esecuzione reale: i test di prepareEvaluation non toccano il registro del server.
+    const usageLedger = modelUsagePath(String(process.env.NEXUS_USER_DATA_ROOT || path.resolve(__dirname, '..', '..', '.nexus-data')).trim());
+    for (const model of models) recordModelUse(usageLedger, model);
     modelReports = [];
     for (const model of models) {
       try { modelReports.push(await evaluateLiveModel({ suite, model, endpoint, deep: options.deep, timeoutMs: options.timeoutMs, inferenceOptions: plan.options })); }
