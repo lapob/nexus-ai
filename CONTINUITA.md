@@ -13,6 +13,12 @@
 - **Control 1.54.0** (versionCode 100): sezione Scarica in Spazio modelli con barra e Annulla; scheda Accensioni dell'AI (grafico a barre: avvio in ghiaccio, modello in ciano, fallite in rosso); scheda Backup cifrato con Backup ora e Ripristina (emblema + sblocco del telefono). Notifiche `model-downloaded`, `backup-failed`, `backup-restored`.
 - **Pulizia**: rimosso il meccanismo del modello «Approfondito» 27B (`application/deep-model.js`, `DEEP_MODEL`): il modello non è più installato. La modalità Approfondito resta (più ragionamento, risposte più lunghe) sul modello principale.
 - **Bug trovato dal vivo e corretto** (commit `602306d`): senza backup precedenti `due()` confrontava due letture dell'orologio e il primo giro automatico non partiva mai. I test usavano un orologio fermo; ora c'è un test con orologio che avanza.
+- **Primo backup reale verificato** il 20/12 alle 12:33: `D:\NexusNXS\backups\settimana-2026-12-20`, 6 file cifrati (intestazione `NXB1`, nessun SQLite in chiaro), chiave in due copie.
+- **Fluidità e generatore (desktop 0.3.55, sito `3f2ad1c2-8b99-4318-81b9-0d4ad69f9abc`)**:
+  - Nucleo: sui dispositivi touch densità ≤ 2× e superficie ~2,5 Mpx (prima su iPhone 3× ~7,9 Mpx a 120 Hz); adattamento dopo 60 fotogrammi; `--core-breath` aggiornato 30 volte al secondo invece che a ogni fotogramma.
+  - Nexo: alone a gradiente (`.companion-body::before`) al posto del drop-shadow sull'SVG animato; niente filtri sulle lune in movimento. iPhone/iPad: `--glass-blur` 11px.
+  - Immagine in creazione: `.gen-status` centrato in assoluto (Safari lo lasciava in un angolo), niente backdrop-filter sopra l'aurora.
+  - Prompt immagini: `imageSubject` toglie «Genera un'immagine di…» quando il riscrittore non c'è (GPU tenuta dal generatore); il riscrittore scrive 50–110 parole in frasi con posizioni esplicite, adatte a Z-Image-Turbo.
 - Rilasci: Control 1.54.0 (tag `control-1.54.0`), desktop 0.3.54, sito versione `a8530f76-b3bc-405d-adcb-5b3b94ca41c4` con la novità «Backup cifrato ogni settimana». Documentazione delle capacità in `docs/CAPABILITIES.md`.
 - Misura dal vivo di Gemma 4 26B A4B QAT sul motore del server: 87–99 token/s in uscita, 14,5 GB in VRAM a 32K di contesto.
 
