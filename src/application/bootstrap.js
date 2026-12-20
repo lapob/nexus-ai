@@ -48,7 +48,7 @@ const { NexusServiceProvider } = require('../ai/providers/nexus-service-provider
 const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, managedRuntimeSecurityUsage, selectManagedRuntimePort } = require('../ai/managed-ollama-runtime');
 const { detectHardware, runtimeTuning } = require('../ai/hardware-profile');
 const {
-  DEEP_MODEL,
+  isUserSelectableModel,
   MODEL_CATALOG,
   MODEL_PROFILES,
   modelSuitability,
@@ -928,8 +928,8 @@ function bootstrapElectron({ env = process.env } = {}) {
         // Accensione rapida: Control aperto a motore spento → il runtime si verifica in anticipo.
         remoteGateway.aiQuickStartProvider = () => managedRuntime.quickStartReady;
         remoteGateway.aiPrepareHint = () => managedRuntime.prepareAdmission();
-        // Spazio modelli e pulizia dei modelli di prova: protetti i modelli in uso, del profilo, della visione e
-        // l'Approfondito. Finché i servizi non sono pronti l'elenco dei protetti è ignoto e non si cancella nulla.
+        // Spazio modelli e pulizia dei modelli di prova: protetti i modelli in uso, del profilo e della visione.
+        // Finché i servizi non sono pronti l'elenco dei protetti è ignoto e non si cancella nulla.
         if (modelLibraries.length) {
           const modelHousekeeper = createModelHousekeeper({
             libraries: modelLibraries,
@@ -937,7 +937,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             modelsInUse: () => {
               if (typeof ipcServices?.modelsInUse !== 'function') return null;
               const installed = listLibraryModels(modelLibraries[0]).map((model) => model.name);
-              return [...ipcServices.modelsInUse(), ...requiredModels, preferredVisionModel(installed), DEEP_MODEL];
+              return [...ipcServices.modelsInUse(), ...requiredModels, preferredVisionModel(installed)];
             },
             notify: (kind, text) => {
               logger.info(text);
@@ -956,7 +956,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             securityCheck: (executable, options) => managedRuntime.runtimeSecurityCheck(executable, { ...options, scanMemo: managedRuntime.scanMemo }),
             catalog: () => [
               ...Object.values(MODEL_CATALOG)
-                .filter((entry) => modelSuitability(entry.id, hardwareProfile).compatible)
+                .filter((entry) => isUserSelectableModel(entry.id) && modelSuitability(entry.id, hardwareProfile).compatible)
                 .map((entry) => ({ id: entry.id, name: entry.productName, bytes: entry.downloadBytes, role: entry.role })),
               ...VISION_MODELS.map((id) => ({ id, name: publicModelName(id), bytes: 0, role: 'vision' }))
             ],

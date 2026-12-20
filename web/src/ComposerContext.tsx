@@ -122,7 +122,7 @@ function ModePicker() {
         <>
           <p className="code-env-title">Modalità di risposta</p>
           <Choice icon="bolt" title="Rapido" hint="Risponde subito con il modello veloce. Ideale per quasi tutto." checked={mode !== 'deep'} onPick={() => { set('fast'); close(); }} />
-          <Choice icon="sparkles" title="Approfondito" hint="Modello più grande e preciso: ragiona di più, risponde più lentamente." checked={mode === 'deep'} onPick={() => { set('deep'); close(); }} />
+          <Choice icon="sparkles" title="Approfondito" hint="Ragiona più a lungo e risponde in modo più completo. Più lento." checked={mode === 'deep'} onPick={() => { set('deep'); close(); }} />
         </>
       )}
     </MenuChip>

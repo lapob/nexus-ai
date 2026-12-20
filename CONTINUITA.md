@@ -1,3 +1,19 @@
+## Download dei modelli da Control, storico delle accensioni, backup settimanale cifrato, Control 1.54.0 (20 dicembre 2026)
+
+- **Download da Control** (`src/ai/model-downloads.js`):
+  - Offerti solo i modelli del catalogo compatibili con la GPU (`isUserSelectableModel` + `modelSuitability`) e i visivi (`VISION_MODELS`) non ancora presenti.
+  - Ogni download avvia un Ollama **dedicato su 11435**: passa dallo stesso gate di sicurezza del live (con `scanMemo`), scrive nella libreria attiva (`OLLAMA_NOPRUNE`, `OLLAMA_NO_CLOUD`), si spegne a fine download. Porta già occupata → `DOWNLOAD_BUSY`, mai toccata. Spazio libero < peso + 10 GiB → `DISK_LOW`.
+  - API console: `GET /api/system/models` (campo `downloads`), `POST /api/system/models/download`, `POST /api/system/models/download/cancel`. Il modello scaricato entra nel registro d'uso.
+- **Storico delle accensioni** (`src/ai/ai-start-history.js`, `runtime/ai-start-history.json`, ultime 30): ogni accensione da Control o a fine pausa registra verifica e avvio, caricamento del modello in VRAM, accensione rapida, esito. `GET /api/system/ai-starts`. L'avvio al boot del server non si misura (motore in pausa).
+- **Backup cifrato** (`src/infrastructure/storage/weekly-backup.js`):
+  - Snapshot verificati di conversazioni, memoria, progetti, metriche, cache, esempi approvati e impostazioni del server (`version-snapshot` esteso a `projects.sqlite3` e `core-settings.json`).
+  - Cifratura AES-256-GCM (`NXB1`), chiave casuale protetta con DPAPI in due copie: `<backupRoot>\backup-key.dpapi` e `runtime/backup-key.dpapi`. Il ripristino richiede lo **stesso utente Windows**.
+  - Destinazione: `NEXUS_BACKUP_ROOT` oppure `<disco della libreria modelli>\NexusNXS\backups` (qui `D:\NexusNXS\backups`), cartelle `settimana-AAAA-MM-GG`, ultime 4. Primo controllo 20 minuti dopo l'avvio, poi ogni 6 ore; esegue se l'ultimo ha più di 7 giorni.
+  - Ripristino: plan/execute con prova `backup-plan`/`backup-execute`; il backup viene decifrato e verificato (`quick_check`), scritto `runtime/restore-pending.json` e il server si riavvia con il manager coordinato. All'avvio, prima di aprire i DB, si salva lo stato attuale in `prima-del-ripristino` (ultime 3) e si applica. Un errore lascia i dati attuali.
+- **Control 1.54.0** (versionCode 100): sezione Scarica in Spazio modelli con barra e Annulla; scheda Accensioni dell'AI (grafico a barre: avvio in ghiaccio, modello in ciano, fallite in rosso); scheda Backup cifrato con Backup ora e Ripristina (emblema + sblocco del telefono). Notifiche `model-downloaded`, `backup-failed`, `backup-restored`.
+- **Pulizia**: rimosso il meccanismo del modello «Approfondito» 27B (`application/deep-model.js`, `DEEP_MODEL`): il modello non è più installato. La modalità Approfondito resta (più ragionamento, risposte più lunghe) sul modello principale.
+- Misura dal vivo di Gemma 4 26B A4B QAT sul motore del server: 87–99 token/s in uscita, 14,5 GB in VRAM a 32K di contesto.
+
 ## Spazio modelli, pulizia automatica dei modelli di prova, accensione rapida, Control 1.53.0 (20 dicembre 2026)
 
 - **Librerie modelli**: quella attiva del server è `D:\NexusNXS\ollama-models` (`runtime/model-library.json` → `NEXUS_OLLAMA_MODELS`). `Z:\[AI]\NexusNXS\.ollama` è la copia portatile e contiene ancora qwen3:30b (17,3 GB). Molti manifest sono **nascosti**: in PowerShell serve `Get-ChildItem -Force`.

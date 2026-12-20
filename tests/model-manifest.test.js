@@ -140,3 +140,20 @@ test('mantiene il modello MoE Ultra sperimentale fuori dalla selezione automatic
   assert.equal(modelSuitability('qwen3:30b', { totalMemoryBytes: 32 * GIB, gpuMemoryBytes: 16 * GIB, cpuThreads: 16 }).compatible, true);
   assert.equal(modelSuitability('qwen3:30b', { totalMemoryBytes: 32 * GIB, gpuMemoryBytes: 12 * GIB, cpuThreads: 16 }).compatible, false);
 });
+
+test('le immagini usano il modello visivo più capace installato, senza scaricarne', () => {
+  const { preferredVisionModel } = require('../src/ai/model-manifest');
+  assert.equal(preferredVisionModel([{ id: 'qwen3:14b' }, { id: 'qwen3-vl:4b' }, { id: 'qwen3-vl:8b' }]), 'qwen3-vl:8b');
+  assert.equal(preferredVisionModel([{ id: 'qwen3-vl:4b' }]), 'qwen3-vl:4b');
+  assert.equal(preferredVisionModel(['QWEN3-VL:8B']), 'qwen3-vl:8b', 'nomi normalizzati');
+  assert.equal(preferredVisionModel([]), 'qwen3-vl:4b', 'nessun visivo: il più leggero, come prima');
+});
+
+test('un modello di prova installato non diventa il principale in automatico', () => {
+  const { automaticChatCandidates, adaptiveModelSelection } = require('../src/ai/model-manifest');
+  const hardware = { totalMemoryBytes: 32 * 2 ** 30, gpuMemoryBytes: 16 * 2 ** 30, cpuThreads: 16, performanceLevel: 5 };
+  const models = [{ id: 'qwen3:8b', size: 5_225_388_164 }, { id: 'qwen3:14b', size: 9_276_198_565 }, { id: 'gpt-oss:20b', size: 13_793_000_000 }, { id: 'qwen3-vl:8b', size: 6_100_000_000 }];
+  assert.deepEqual(automaticChatCandidates(models).map((m) => m.id), ['qwen3:8b', 'qwen3:14b']);
+  assert.equal(adaptiveModelSelection(automaticChatCandidates(models), hardware).chatModel, 'qwen3:14b');
+  assert.equal(automaticChatCandidates([{ id: 'gpt-oss:20b', size: 1 }]).length, 1, 'senza modelli del catalogo resta ciò che c’è');
+});

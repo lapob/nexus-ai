@@ -61,12 +61,6 @@ const MODEL_PROFILES = Object.freeze({
   })
 });
 
-// Opzionale e mai scaricato in automatico: usato solo dal pulsante
-// "Approfondito" quando è già installato (vedi application/deep-model).
-// Eval 9/11/2026: UD-Q3_K_XL (unsloth, 13.1 GB) entra tutto in 16 GB di VRAM,
-// 33 token/s contro 10 della q4_K_M; agente 38/39, suite generale 98%.
-const DEEP_MODEL = 'qwen3.8:27b-ud-q3_K_XL';
-
 // Immagini: il modello visivo più capace già installato (mai scaricato in automatico).
 const VISION_MODELS = Object.freeze(['qwen3-vl:8b', 'qwen3-vl:4b']);
 
@@ -266,7 +260,6 @@ module.exports = {
   VISION_MODELS,
   MODEL_PROFILES,
   canonicalModelId,
-  DEEP_MODEL,
   preferredVisionModel,
   developmentProfile,
   modelMemoryBudget,

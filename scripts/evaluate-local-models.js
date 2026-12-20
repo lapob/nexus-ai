@@ -199,7 +199,7 @@ async function evaluate(model) {
   endpoint = await resolveEvaluationEndpoint();
   const installed = await installedModels();
   const available = new Set(installed.map((item) => item.model || item.name));
-  const models = (requested.length ? requested : ['qwen3:8b', 'qwen3:14b', 'qwen3:30b']).filter((model) => available.has(model));
+  const models = (requested.length ? requested : ['qwen3:8b', 'qwen3:14b', 'gemma4:26b-a4b-it-qat']).filter((model) => available.has(model));
   if (!models.length) throw new Error('Nessuno dei modelli richiesti è installato.');
   if (requested.some(model => !available.has(model))) throw new Error('Alcuni modelli richiesti non sono installati; valutazione incompleta rifiutata.');
   const largestModel = Math.max(...installed.filter(item => models.includes(item.model || item.name)).map(item => Number(item.size) || 0));
