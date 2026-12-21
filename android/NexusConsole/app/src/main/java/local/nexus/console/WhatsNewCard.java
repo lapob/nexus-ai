@@ -20,8 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Notifica «PC acceso» quando il PC ha finito l'avvio, anche con Control chiuso.",
-        "Log del server ripuliti da soli ogni settimana: spazio e ultima pulizia in Sistema.",
+        "Sistema › Sicurezza: ogni dispositivo con ultimo accesso, «Revoca» e «Scollega».",
+        "Avviso quando un disco del PC sta finendo lo spazio, con l'unità segnata in Sistema.",
+        "«PC acceso» dice anche quanto è rimasto spento.",
     };
 
     private WhatsNewCard() {}

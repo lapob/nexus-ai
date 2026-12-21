@@ -287,6 +287,68 @@ test('lo spegnimento si annulla solo dal dispositivo che lo ha confermato e solo
   }
 });
 
+test('revoca da Control: firmata, un altro dispositivo o se stesso, mai senza firma', async () => {
+  const { root, gateway } = gatewayFixture();
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const owner = await pairConsole(baseUrl, gateway, deviceKey(), 'Telefono');
+    const old = await pairConsole(baseUrl, gateway, deviceKey(), 'Emulatore');
+    const headers = { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' };
+    const revoke = async (deviceId, signed = true) => fetch(`${baseUrl}/api/security/devices/revoke`, {
+      method: 'POST', headers,
+      body: JSON.stringify({ deviceId, ...(signed ? { deviceProof: (await proof(baseUrl, owner, 'device-revoke')).deviceProof } : {}) })
+    });
+    assert.notEqual((await revoke(old.device.id, false)).status, 200, 'senza firma non si revoca');
+    assert.equal(gateway.state.devices.length, 2);
+    assert.equal((await revoke('sconosciuto')).status, 404);
+    const response = await revoke(old.device.id);
+    assert.equal(response.status, 200);
+    const summary = await response.json();
+    assert.equal(summary.self, false);
+    assert.deepEqual(summary.devices.map((entry) => entry.name), ['Telefono']);
+    assert.equal(gateway.state.devices.some((entry) => entry.id === old.device.id), false);
+    assert.equal((await fetch(`${baseUrl}/api/system/telemetry`, { headers: { Authorization: `Bearer ${old.token}` } })).status, 401);
+    const self = await revoke(owner.device.id);
+    assert.equal(self.status, 200);
+    assert.equal((await self.json()).self, true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(gateway.state.devices.length, 0, 'scollegato anche se stesso');
+  } finally {
+    await gateway.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('stessa chiave associata di nuovo: la voce vecchia sparisce solo dopo la firma del nuovo accesso', async () => {
+  const { root, gateway } = gatewayFixture();
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const key = deviceKey();
+    const before = await pairConsole(baseUrl, gateway, key, 'Telefono');
+    const other = await pairConsole(baseUrl, gateway, deviceKey(), 'Tablet');
+    const again = await pairConsole(baseUrl, gateway, key, 'Telefono');
+    assert.equal(gateway.state.devices.length, 3, 'l’associazione da sola non cancella nulla');
+    const headers = { Authorization: `Bearer ${again.token}`, 'Content-Type': 'application/json' };
+    const unsigned = await fetch(`${baseUrl}/api/device/confirm`, { method: 'POST', headers, body: '{}' });
+    assert.notEqual(unsigned.status, 200);
+    assert.equal(gateway.state.devices.length, 3, 'senza firma resta tutto');
+    const confirmed = await fetch(`${baseUrl}/api/device/confirm`, {
+      method: 'POST', headers, body: JSON.stringify({ deviceProof: (await proof(baseUrl, again, 'device-confirm')).deviceProof })
+    });
+    assert.equal(confirmed.status, 200);
+    assert.equal((await confirmed.json()).replaced, 1);
+    assert.deepEqual(gateway.state.devices.map((entry) => entry.id).sort(), [other.device.id, again.device.id].sort());
+    assert.equal((await fetch(`${baseUrl}/api/system/telemetry`, { headers: { Authorization: `Bearer ${before.token}` } })).status, 401);
+  } finally {
+    await gateway.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('spegni quando l’AI ha finito: aspetta, si annulla senza shutdown /a, poi parte solo con l’AI ferma', async () => {
   const fixture = gatewayFixture();
   const { root, gateway } = fixture;

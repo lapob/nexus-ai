@@ -125,7 +125,14 @@ final class SystemSection {
             if (hasDisks) for (int index = 0; index < disks.length(); index++) {
                 JSONObject disk = disks.optJSONObject(index);
                 if (disk == null) continue;
-                storage.addView(ui.infoRow("Unità " + disk.optString("name"), formatBytes(disk.optLong("freeBytes")) + " liberi / " + formatBytes(disk.optLong("totalBytes"))));
+                boolean low = diskLow(disk.optLong("freeBytes"), disk.optLong("totalBytes"));
+                LinearLayout row = ui.infoRow("Unità " + disk.optString("name"), formatBytes(disk.optLong("freeBytes")) + " liberi / " + formatBytes(disk.optLong("totalBytes")) + (low ? " · quasi piena" : ""));
+                // Stessa soglia dell'avviso del server: testo e colore, mai solo colore.
+                if (low) {
+                    android.view.View value = row.findViewWithTag("value:Unità " + disk.optString("name"));
+                    if (value instanceof TextView) ((TextView) value).setTextColor(NexusUi.DANGER_TEXT);
+                }
+                storage.addView(row);
             }
             if (activity != null) storage.addView(ui.infoRow("Attività dischi", activity.optInt("diskPercent") + "%"));
             // Pulizia settimanale dei log del server: spazio occupato e data dell'ultimo giro.
@@ -220,6 +227,13 @@ final class SystemSection {
         if (wake.has("armed") && !wake.isNull("armed") && !wake.optBoolean("armed")) return "Windows non lascia svegliare il PC";
         if (wake.has("afterShutdown") && !wake.isNull("afterShutdown") && !wake.optBoolean("afterShutdown")) return "Solo dalla sospensione, non da spento";
         return "Pronta in Windows · " + wake.optString("label", "Ethernet");
+    }
+
+    /** Come `disk-space-watch.js`: meno di 10 GB, oppure meno del 10% e meno di 100 GB; unità sotto i 16 GB escluse. */
+    static boolean diskLow(long freeBytes, long totalBytes) {
+        long gb = 1024L * 1024L * 1024L;
+        if (totalBytes < 16 * gb) return false;
+        return freeBytes < 10 * gb || (freeBytes * 100.0 / totalBytes < 10 && freeBytes < 100 * gb);
     }
 
     /** «4,2 MB · pulizia 21 dic» (più lo spazio liberato, se l'ultimo giro ha tolto qualcosa). */
@@ -424,6 +438,11 @@ final class SystemSection {
         target.addView(ui.infoRow("Avvisi 24 ore", securityWarningCount(summary)));
         target.addView(ui.infoRow("Ultimo evento", latestSecurityEvent(summary)));
         target.addView(ui.infoRow("Registro locale", securityRegister(summary)));
+        LinearLayout devices = new LinearLayout(ui.context());
+        devices.setOrientation(LinearLayout.VERTICAL);
+        devices.setTag("security-devices");
+        target.addView(devices, new LinearLayout.LayoutParams(-1, -2));
+        renderDevices(devices, summary);
     }
 
     void updateSecurityOverview(JSONObject summary) {
@@ -432,11 +451,145 @@ final class SystemSection {
         dashboard.setTaggedText("value:Avvisi 24 ore", securityWarningCount(summary));
         dashboard.setTaggedText("value:Ultimo evento", latestSecurityEvent(summary));
         dashboard.setTaggedText("value:Registro locale", securityRegister(summary));
+        android.view.View devices = dashboard.findTagged("security-devices");
+        if (devices instanceof LinearLayout) renderDevices((LinearLayout) devices, summary);
     }
 
-    private String securityProtection(JSONObject summary) {
+    // Revoca in due tocchi: il primo arma il pulsante per 4 s, il secondo chiede sblocco e firma.
+    private String armedDeviceId = "";
+    private String revokingDeviceId = "";
+    private String devicesSignature = "";
+
+    /**
+     * Dispositivi autorizzati: nome leggibile, ultimo accesso e «Revoca» (o «Scollega» per questo
+     * telefono). Si ridisegna solo se l'elenco o lo stato dei pulsanti cambia, così lo scorrimento non salta.
+     */
+    private JSONObject securitySummary;
+
+    private void renderDevices(LinearLayout container, JSONObject summary) {
+        if (summary != null) securitySummary = summary;
+        JSONArray devices = summary == null ? null : summary.optJSONArray("devices");
+        String current = summary == null ? "" : summary.optString("currentDeviceId");
+        // Il dispositivo in revoca non è più nell'elenco (revocato, o questo telefono riassociato): pulsanti di nuovo attivi.
+        if (!revokingDeviceId.isEmpty() && devices != null && !devices.toString().contains("\"" + revokingDeviceId + "\"")) revokingDeviceId = "";
+        StringBuilder signature = new StringBuilder(armedDeviceId).append('|').append(revokingDeviceId).append('|').append(current);
+        for (int index = 0; devices != null && index < devices.length(); index++) {
+            JSONObject entry = devices.optJSONObject(index);
+            if (entry != null) signature.append('|').append(entry.optString("id")).append(':').append(entry.optLong("lastSeenAt") / 60_000L);
+        }
+        if (signature.toString().equals(devicesSignature) && container.getChildCount() > 0) return;
+        devicesSignature = signature.toString();
+        container.removeAllViews();
+        if (devices == null || devices.length() == 0) return;
+        container.addView(ui.divider());
+        java.util.List<JSONObject> ordered = new java.util.ArrayList<>();
+        for (int index = 0; index < devices.length(); index++) if (devices.optJSONObject(index) != null) ordered.add(devices.optJSONObject(index));
+        // Questo dispositivo in cima, poi dal più recente.
+        java.util.Collections.sort(ordered, (a, b) -> {
+            boolean aSelf = a.optString("id").equals(current), bSelf = b.optString("id").equals(current);
+            if (aSelf != bSelf) return aSelf ? -1 : 1;
+            return Long.compare(b.optLong("lastSeenAt"), a.optLong("lastSeenAt"));
+        });
+        for (JSONObject entry : ordered) container.addView(deviceRow(entry, entry.optString("id").equals(current)));
+    }
+
+    private LinearLayout deviceRow(JSONObject entry, boolean self) {
+        String id = entry.optString("id");
+        String name = deviceName(entry.optString("name"));
+        LinearLayout row = new LinearLayout(ui.context());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, ui.dp(10), 0, 0);
+        LinearLayout text = new LinearLayout(ui.context());
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.addView(ui.bold(ui.text(self ? name + " · questo" : name, 14, NexusUi.TEXT)));
+        text.addView(ui.text(deviceSeen(entry, self), 12, NexusUi.MUTED));
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean armed = id.equals(armedDeviceId);
+        boolean busy = id.equals(revokingDeviceId);
+        String label = busy ? "…" : armed ? (self ? "Conferma" : "Conferma revoca") : (self ? "Scollega" : "Revoca");
+        android.widget.Button action = ui.button(label, false, armed || busy);
+        action.setTag("device-revoke:" + id);
+        action.setEnabled(revokingDeviceId.isEmpty());
+        action.setContentDescription(armed ? "Tocca di nuovo per " + (self ? "scollegare questo dispositivo" : "revocare " + name)
+            : (self ? "Scollega questo dispositivo dal server" : "Revoca l'accesso di " + name));
+        action.setOnClickListener(v -> {
+            if (!armed) {
+                armedDeviceId = id;
+                rerenderDevices();
+                v.postDelayed(() -> { if (id.equals(armedDeviceId)) { armedDeviceId = ""; rerenderDevices(); } }, 4_000);
+                return;
+            }
+            armedDeviceId = "";
+            revokingDeviceId = id;
+            rerenderDevices();
+            dashboard.revokeDevice(id, self, name, () -> { revokingDeviceId = ""; rerenderDevices(); });
+        });
+        row.addView(action, new LinearLayout.LayoutParams(-2, -2));
+        return row;
+    }
+
+    private void rerenderDevices() {
+        devicesSignature = "";
+        android.view.View devices = dashboard.findTagged("security-devices");
+        if (devices instanceof LinearLayout) renderDevices((LinearLayout) devices, securitySummary);
+    }
+
+    /** Dopo una revoca: l'elenco aggiornato arriva dalla risposta del server, senza attendere il prossimo giro. */
+    void deviceRevoked(JSONObject summary) {
+        revokingDeviceId = "";
+        if (summary != null && summary.optJSONArray("devices") != null) {
+            try { if (securitySummary != null) summary.put("currentDeviceId", securitySummary.optString("currentDeviceId")); } catch (Exception ignored) { }
+            updateSecurityOverview(summary);
+        } else rerenderDevices();
+    }
+
+    /** Il modello Android grezzo diventa un nome comprensibile (gli emulatori di prova si riconoscono subito). */
+    static String deviceName(String raw) {
+        String name = raw == null ? "" : raw.trim();
+        if (name.isEmpty()) return "Dispositivo";
+        if (name.startsWith("sdk_gphone") || name.startsWith("sdk_") || name.contains("emulator")) return "Emulatore Android";
+        if (name.matches("SM-S93\\d.*")) return "Galaxy S25 (" + name + ")";
+        if (name.matches("SM-[A-Z]\\d+.*")) return "Samsung " + name;
+        return name;
+    }
+
+    static String deviceSeen(JSONObject entry, boolean self) {
+        long seen = entry.optLong("lastSeenAt");
+        long created = entry.optLong("createdAt");
+        String when = self ? "in uso ora" : seen > 0 ? "ultimo accesso " + Formats.day(seen) + " " + Formats.clock(seen) : "mai collegato";
+        return created > 0 ? when + " · associato " + Formats.day(created) : when;
+    }
+
+    /**
+     * «Richiede attenzione» solo per eventi critici veri (accessi negati, firme rifiutate, …). Spegni/Riavvia PC
+     * firmati da un dispositivo autorizzato restano critici nel registro (avvisano gli altri dispositivi), ma qui
+     * non fanno scattare l'allarme: prima ogni spegnimento da Control lasciava «Richiede attenzione» per 24 ore.
+     */
+    static String securityProtection(JSONObject summary) {
         if (summary == null) return "Verifica in corso";
-        return "protected".equals(summary.optString("status", "protected")) && summary.optBoolean("integrity", false) ? "Protetta" : "Richiede attenzione";
+        if (!summary.optBoolean("integrity", false)) return "Richiede attenzione";
+        if ("critical".equals(summary.optString("status")) && unexpectedCritical(summary)) return "Richiede attenzione";
+        // Gli avvisi (non critici) hanno la loro riga «Avvisi 24 ore» subito sotto.
+        return "Protetta";
+    }
+
+    /** true se nelle ultime 24 ore c'è un evento critico diverso da un comando di alimentazione firmato. */
+    static boolean unexpectedCritical(JSONObject summary) {
+        JSONArray events = summary.optJSONArray("events");
+        JSONObject counts = summary.optJSONObject("counts");
+        if (events == null) return true;
+        long since = System.currentTimeMillis() - 86_400_000L;
+        int confirmedPower = 0, seenCritical = 0;
+        for (int index = 0; index < events.length(); index++) {
+            JSONObject event = events.optJSONObject(index);
+            if (event == null || event.optLong("at") < since || !"critical".equals(event.optString("severity"))) continue;
+            seenCritical++;
+            if ("power.executed".equals(event.optString("type")) && !event.optString("deviceId").isEmpty()) confirmedPower++;
+            else return true;
+        }
+        // L'elenco porta solo gli ultimi 80 eventi: se i critici del giorno sono di più, prudenza.
+        return counts != null && counts.optInt("critical") > seenCritical || confirmedPower == 0;
     }
 
     private String securityDeviceCount(JSONObject summary) {

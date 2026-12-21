@@ -29,7 +29,9 @@ const NOTIFICATION_KINDS = Object.freeze({
   'backup-restored': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
   // Prova di ripristino mensile in una cartella separata: solo l'esito.
   'restore-test-ok': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
-  'restore-test-failed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 })
+  'restore-test-failed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
+  // Un'unità del PC sta finendo lo spazio: nessuna lettera né percorso, i dettagli sono in Sistema.
+  'disk-low': Object.freeze({ link: 'nexusnxs-control://open/system', ttlMs: 24 * 60 * 60 * 1000 })
 });
 const DEFAULT_LONG_GENERATION_MS = 20_000;
 const DEFAULT_CONSENT_GRACE_MS = 20_000;

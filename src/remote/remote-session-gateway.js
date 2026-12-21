@@ -115,7 +115,7 @@ const MAX_PRIVATE_ACTION_TICKETS = 256;
 const MAX_PRESENCE_TICKETS = 64;
 const DEVICE_IDENTITY_ALGORITHMS = Object.freeze(['ed25519', 'ecdsa-p256-sha256']);
 const SENSITIVE_DEVICE_PURPOSES = new Set([
-  'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'presence-plan', 'presence-execute',
+  'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'device-revoke', 'device-confirm', 'presence-plan', 'presence-execute',
   'service-plan', 'service-execute', 'model-plan', 'model-execute', 'backup-plan', 'backup-execute',
   'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe'
 ]);
@@ -3459,6 +3459,40 @@ class RemoteSessionGateway {
         if (!existed) return this.json(response, 404, { error: 'Dispositivo non trovato.' });
         this.revokeDevice(targetId);
         return this.json(response, 200, this.securityEvents.summary({ devices: this.state.devices }));
+      }
+      if (request.method === 'POST' && url.pathname === '/api/device/confirm') {
+        // Subito dopo l'associazione Control firma una sfida: solo chi possiede la chiave hardware la supera.
+        // A quel punto le voci precedenti con la stessa chiave (app reinstallata, dati cancellati) sono lo stesso
+        // telefono e si revocano: niente doppioni. Senza firma valida non si tocca nulla.
+        if (!device.identity) return this.json(response, 400, { error: 'Questo dispositivo non ha una chiave hardware.' });
+        const body = await this.body(request);
+        this.assertServing();
+        await this.verifySensitiveDevice(device, 'device-confirm', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        const duplicates = this.state.devices.filter((entry) => entry.id !== device.id && entry.identity?.keyId === device.identity.keyId);
+        for (const previous of duplicates) this.revokeDevice(previous.id);
+        return this.json(response, 200, { confirmed: true, replaced: duplicates.length });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/security/devices/revoke') {
+        // Revoca firmata da Control (sblocco + firma del dispositivo): un altro dispositivo, oppure questo
+        // stesso («Scollega questo dispositivo»), che poi dovrà essere associato di nuovo.
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        const body = await this.body(request);
+        this.assertServing();
+        const targetId = String(body.deviceId || '').slice(0, 128);
+        if (!this.state.devices.some((entry) => entry.id === targetId)) return this.json(response, 404, { error: 'Dispositivo non trovato.' });
+        await this.verifySensitiveDevice(device, 'device-revoke', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        const self = targetId === device.id;
+        const payload = { ...this.securityEvents.summary({ devices: this.state.devices.filter((entry) => entry.id !== targetId) }), self };
+        if (self) {
+          // Prima la risposta, poi la revoca: altrimenti la connessione si chiuderebbe senza esito.
+          this.json(response, 200, payload);
+          setImmediate(() => this.revokeDevice(targetId));
+          return undefined;
+        }
+        this.revokeDevice(targetId);
+        return this.json(response, 200, payload);
       }
       if (request.method === 'POST' && url.pathname === '/api/presence/plan') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

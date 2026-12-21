@@ -65,6 +65,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private OnBackPressedCallback backNavigation;
     private boolean dashboardVisible;
     private JSONObject lastSecuritySummary;
+    private SafeActionHistory history;
     private String visibleState = "";
     private long lastSecurityEventAt = -1L;
     private boolean materializeOnResume;
@@ -160,7 +161,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         session = new ConsoleSession(this, preferences, this);
         live = new LiveTelemetry(session, this, this);
         authenticator = new DeviceAuthenticator(this);
-        SafeActionHistory history = new SafeActionHistory(this, preferences);
+        history = new SafeActionHistory(this, preferences);
         power = new PowerConfirmations(this, ui, session, authenticator, history, alerts);
         shell = new ConsoleShell(this, ui, power.powerActions(), this);
         power.attach(shell);
@@ -685,7 +686,28 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override public void onConnectionLost() { showOffline(); }
 
-    @Override public void onSignedIn() { restoreAuthenticatedScreen(); }
+    @Override public void onSignedIn() {
+        restoreAuthenticatedScreen();
+        // Nuovo accesso: Sicurezza si legge subito, senza aspettare il giro dei 15 s.
+        main.removeCallbacks(securityRefresh);
+        main.postDelayed(securityRefresh, 1_000);
+    }
+
+    /** Dopo «Scollega»: schermata ferma con «Collega di nuovo», nessun tentativo automatico in sottofondo. */
+    @Override public void onUserDisconnected() {
+        if (destroyed || !foreground || power.disconnectedShowing()) return;
+        connecting.dispose();
+        stopLiveTelemetry();
+        main.removeCallbacks(refresh);
+        main.removeCallbacks(reconnect);
+        enterCommandScreen();
+        setState("Scollegato", true);
+        power.showDisconnected(() -> {
+            setState("Connessione…", false);
+            showConnecting();
+            session.reconnectByUser();
+        });
+    }
 
     @Override public boolean dashboardShowing() { return currentScreen == SCREEN_DASHBOARD && dashboardVisible; }
 
@@ -700,6 +722,25 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override public boolean onDashboard() { return foreground && currentScreen == SCREEN_DASHBOARD; }
 
     @Override public void confirmThen(Runnable action) { authenticator.authenticateThen(action); }
+
+    /** Revoca da Sistema › Sicurezza: sblocco del telefono e firma del dispositivo, come per Spegni PC. */
+    @Override public void revokeDevice(String deviceId, boolean self, String name, Runnable onFailure) {
+        session.prefetchProof("device-revoke");
+        authenticator.authenticateThen(() -> session.requestWithProof("device-revoke", "/api/security/devices/revoke",
+            ConsoleSession.json("deviceId", deviceId), result -> {
+                history.record(self ? "Questo dispositivo scollegato dal server" : "Accesso revocato: " + name);
+                if (self || result.optBoolean("self")) {
+                    // Lo stato di sicurezza era di questo accesso: al prossimo collegamento si rilegge da zero.
+                    lastSecuritySummary = null;
+                    lastSecurityAt = 0;
+                    session.forget();
+                    return;
+                }
+                Toast.makeText(this, name + " non può più collegarsi al server.", Toast.LENGTH_LONG).show();
+                lastSecuritySummary = result;
+                if (dashboard != null) dashboard.deviceRevoked(result);
+            }, false, onFailure), onFailure);
+    }
     @Override public void onApplicationsChanged() { if (dashboard != null) dashboard.refreshCorePulse(); }
 
     @Override public boolean wantsLive() { return foreground && currentScreen == SCREEN_DASHBOARD; }

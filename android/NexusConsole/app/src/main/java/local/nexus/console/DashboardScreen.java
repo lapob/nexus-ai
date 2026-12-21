@@ -44,7 +44,13 @@ final class DashboardScreen {
         boolean onDashboardScreen();
         /** Sezione cambiata: Indietro torna alla Panoramica. */
         void onSectionChanged();
+        /** Revoca firmata di un dispositivo (o scollega questo); onFailure se annullata o rifiutata. */
+        void revokeDevice(String deviceId, boolean self, String name, Runnable onFailure);
     }
+
+    void revokeDevice(String deviceId, boolean self, String name, Runnable onFailure) { host.revokeDevice(deviceId, self, name, onFailure); }
+
+    void deviceRevoked(JSONObject summary) { system.deviceRevoked(summary); }
 
     static final String HOME = "Panoramica";
     private static final String[] SECTIONS = { "Panoramica", "Sistema", "App", "Servizi" };

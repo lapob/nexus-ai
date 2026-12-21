@@ -388,6 +388,27 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         });
     }
 
+    private int disconnectedGeneration = -1;
+
+    boolean disconnectedShowing() {
+        return host.screen() == SCREEN_POWER && disconnectedGeneration == shell.contentGeneration();
+    }
+
+    /** Dopo «Scollega»: il telefono non ha più accesso finché non si ricollega di proposito. */
+    void showDisconnected(Runnable reconnect) {
+        shell.materializeNext();
+        shell.swapContent(() -> {
+            Button again = ui.action("Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, false);
+            again.setContentDescription("Associa di nuovo questo dispositivo al server");
+            again.setOnClickListener(v -> { again.setEnabled(false); disconnectedGeneration = -1; reconnect.run(); });
+            renderEmblemScreen(NexusGateView.PC_OFFLINE, "SCOLLEGATO", "Questo dispositivo è scollegato",
+                "Il server non lo riconosce più: niente comandi, notifiche o dati finché non lo colleghi di nuovo. "
+                    + "Collegarlo crea un nuovo accesso, visibile in Sistema › Sicurezza.",
+                again, null);
+            disconnectedGeneration = shell.contentGeneration();
+        });
+    }
+
     /** In attesa che l'AI finisca: niente conto alla rovescia ancora, «Non spegnere più» sempre a portata. */
     private void showWaitingForAi(boolean shutdown) {
         shell.materializeNext();

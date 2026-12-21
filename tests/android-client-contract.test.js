@@ -76,7 +76,10 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
   const manifest = read('android/NexusConsole/app/src/main/AndroidManifest.xml');
   assert.match(activity, /if \(!session\.signedIn\(\)\) \{\s*connecting\.advance\(ConnectingScreen\.STAGE_PAIR\);\s*session\.bootstrapConsole\(\);\s*\} else restoreAuthenticatedScreen\(\);/);
   assert.match(activity, /if \(host\.isForeground\(\)\) host\.onSignedIn\(\)/);
-  assert.match(activity, /void onSignedIn\(\) \{ restoreAuthenticatedScreen\(\); \}/);
+  assert.match(activity, /void onSignedIn\(\) \{\s*restoreAuthenticatedScreen\(\);[\s\S]{0,160}main\.postDelayed\(securityRefresh, 1_000\);\s*\}/);
+  // «Scollega» resta tale: niente ri-associazione automatica finché l'utente non tocca «Collega di nuovo».
+  assert.match(activity, /if \(userDisconnected\(\)\) \{ if \(host\.isForeground\(\)\) host\.onUserDisconnected\(\); return; \}/);
+  assert.match(activity, /void reconnectByUser\(\)/);
   assert.match(activity, /lastSecuritySummary/);
   assert.doesNotMatch(activity, /Centro sicurezza|loadSecurityCenter|SCREEN_SECURITY/);
   assert.match(activity, /appendSecurityOverview\(security, lastSecuritySummary\)/);

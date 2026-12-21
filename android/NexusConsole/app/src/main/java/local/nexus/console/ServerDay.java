@@ -122,6 +122,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_BACKUP_RESTORED: return "Backup ripristinato";
             case ConsoleNotifications.KIND_RESTORE_TEST_OK: return "Prova di ripristino riuscita";
             case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return "Prova di ripristino non riuscita";
+            case ConsoleNotifications.KIND_DISK_LOW: return "Disco del PC quasi pieno";
             case KIND_OFFLINE: return "Server non raggiungibile";
             case KIND_ONLINE: return "Server di nuovo online";
             default: return "";
@@ -133,7 +134,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_DEVICE:
             case ConsoleNotifications.KIND_RUNTIME_SECURITY:
             case ConsoleNotifications.KIND_CONSENT:
-            case ConsoleNotifications.KIND_HIGH_LOAD: return Color.rgb(246, 205, 160);
+            case ConsoleNotifications.KIND_HIGH_LOAD:
+            case ConsoleNotifications.KIND_DISK_LOW: return Color.rgb(246, 205, 160);
             case KIND_OFFLINE:
             case ConsoleNotifications.KIND_BACKUP_FAILED:
             case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return NexusUi.DANGER_TEXT;
@@ -146,7 +148,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RESPONSE: return ConsoleNotifications.LINK_RESPONSE;
             case ConsoleNotifications.KIND_CONSENT: return ConsoleNotifications.LINK_CONSENT;
             case ConsoleNotifications.KIND_DEVICE: return ConsoleNotifications.LINK_DEVICES;
-            case ConsoleNotifications.KIND_RUNTIME_SECURITY: return ConsoleNotifications.LINK_SYSTEM;
+            case ConsoleNotifications.KIND_RUNTIME_SECURITY:
+            case ConsoleNotifications.KIND_DISK_LOW: return ConsoleNotifications.LINK_SYSTEM;
             case ConsoleNotifications.KIND_HIGH_LOAD: return ConsoleNotifications.LINK_LOAD;
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return ConsoleNotifications.LINK_UPDATE;
             case ConsoleNotifications.KIND_MODELS_EXPIRING:
@@ -193,6 +196,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_BACKUP_RESTORED: return plural ? "ripristini" : "ripristino";
             case ConsoleNotifications.KIND_RESTORE_TEST_OK:
             case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return plural ? "prove di ripristino" : "prova di ripristino";
+            case ConsoleNotifications.KIND_DISK_LOW: return plural ? "avvisi di disco pieno" : "avviso di disco pieno";
             default: return plural ? "interruzioni" : "interruzione";
         }
     }

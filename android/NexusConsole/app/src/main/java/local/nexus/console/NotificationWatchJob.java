@@ -134,6 +134,15 @@ public final class NotificationWatchJob extends JobService {
      * Il server risponde di nuovo: notifica «PC acceso» solo se Windows è ripartito dopo la perdita del contatto
      * (uptime del PC), così un telefono tornato in rete o un server riavviato non fanno scattare l'avviso.
      */
+    /** Quanto è rimasto spento, dal registro accensioni del server (voce di questo avvio); 0 se non c'è. */
+    static long offlineFor(JSONObject snapshot, long bootAt) {
+        JSONObject power = snapshot.optJSONObject("power");
+        org.json.JSONArray history = power == null ? null : power.optJSONArray("history");
+        JSONObject latest = history == null ? null : history.optJSONObject(0);
+        if (latest == null || Math.abs(latest.optLong("onAt") - bootAt) > 10 * 60_000L) return 0L;
+        return Math.max(0L, latest.optLong("offlineMs"));
+    }
+
     static void checkPcBack(Context context, String token) {
         SharedPreferences prefs = ConsoleNotifications.prefs(context);
         long lostAt = prefs.getLong("pcLostAt", 0L);
@@ -161,7 +170,7 @@ public final class NotificationWatchJob extends JobService {
                 // Margine di un minuto per l'orologio del telefono e per l'istante in cui il contatto si è perso.
                 if (bootAt < lostAt - 60_000L) return;
                 JSONObject service = snapshot.optJSONObject("nexusService");
-                ConsoleNotifications.showPcOnline(context, bootAt, Formats.aiPaused(service));
+                ConsoleNotifications.showPcOnline(context, bootAt, offlineFor(snapshot, bootAt), Formats.aiPaused(service));
                 return;
             } catch (Exception ignored) {
                 // Candidato non raggiungibile: si prova il successivo.

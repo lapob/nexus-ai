@@ -23,16 +23,22 @@ final class DeviceAuthenticator {
         this.activity = activity;
     }
 
+    void authenticateThen(Runnable action) { authenticateThen(action, null); }
+
+    /** Come sopra; onCancelled (facoltativo) quando la conferma non arriva, così l'interfaccia torna a riposo. */
     @SuppressWarnings("deprecation")
-    void authenticateThen(Runnable action) {
+    void authenticateThen(Runnable action, Runnable onCancelled) {
+        Runnable cancelled = onCancelled == null ? () -> { } : onCancelled;
         if (android.os.Build.VERSION.SDK_INT < 28) {
             KeyguardManager keyguard = activity.getSystemService(KeyguardManager.class);
             if (keyguard == null || !keyguard.isDeviceSecure()) {
                 Toast.makeText(activity, "Imposta un blocco schermo sicuro per autorizzare l’operazione.", Toast.LENGTH_LONG).show();
+                cancelled.run();
                 return;
             }
             Intent confirm = keyguard.createConfirmDeviceCredentialIntent("Conferma l’operazione", "NexusNXS Control");
-            if (confirm == null) return;
+            if (confirm == null) { cancelled.run(); return; }
+            pendingCancelled = cancelled;
             pendingAuthenticatedAction = action;
             activity.startActivityForResult(confirm, REQUEST_DEVICE_CREDENTIAL);
             return;
@@ -42,17 +48,20 @@ final class DeviceAuthenticator {
             .setTitle("Conferma l’operazione")
             .setSubtitle("NexusNXS Control");
         if (android.os.Build.VERSION.SDK_INT >= 29) builder.setDeviceCredentialAllowed(true);
-        else builder.setNegativeButton("Annulla", activity.getMainExecutor(), (dialog, which) -> { });
+        else builder.setNegativeButton("Annulla", activity.getMainExecutor(), (dialog, which) -> cancelled.run());
         BiometricPrompt prompt = builder.build();
         prompt.authenticate(cancellation, activity.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
             @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) { action.run(); }
             @Override public void onAuthenticationError(int code, CharSequence message) {
+                cancelled.run();
                 // Annullare resta silenzioso; ogni altro rifiuto dice perché: prima il tocco non faceva nulla.
                 if (code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) return;
                 Toast.makeText(activity, explain(code, message), Toast.LENGTH_LONG).show();
             }
         });
     }
+
+    private Runnable pendingCancelled;
 
     /** Messaggio in italiano per un rifiuto della conferma: l'azione resta ferma. */
     static String explain(int code, CharSequence message) {
@@ -69,12 +78,15 @@ final class DeviceAuthenticator {
     boolean handleResult(int requestCode, int resultCode) {
         if (requestCode == REQUEST_DEVICE_CREDENTIAL) {
             Runnable action = pendingAuthenticatedAction;
+            Runnable cancelled = pendingCancelled;
             pendingAuthenticatedAction = null;
+            pendingCancelled = null;
             if (resultCode == RESULT_OK && action != null) action.run();
+            else if (cancelled != null) cancelled.run();
             return true;
         }
         return false;
     }
 
-    void cancelPending() { pendingAuthenticatedAction = null; }
+    void cancelPending() { pendingAuthenticatedAction = null; pendingCancelled = null; }
 }

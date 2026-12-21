@@ -116,6 +116,7 @@ const { WebResearchService } = require('../research/web-research-service');
 const { runSearchControlTask } = require('../infrastructure/windows/search-control-task');
 const { createPowerLedger } = require('../infrastructure/windows/power-ledger');
 const { createLogMaintenance } = require('../services/log-maintenance');
+const { createDiskSpaceWatch } = require('../infrastructure/windows/disk-space-watch');
 const { ImageGenerationService } = require('../ai/image-generation-service');
 recordModuleStage('complete');
 
@@ -985,7 +986,14 @@ function bootstrapElectron({ env = process.env } = {}) {
         });
         remoteGateway.logMaintenance = logMaintenance;
         const stopLogMaintenance = logMaintenance.start();
-        stopNotificationRelay = () => { stopLogMaintenance(); stopPowerLedger(); stopBeforePowerLedger?.(); };
+        // Disco quasi pieno: un avviso a Control per unità, riarmato solo quando torna spazio.
+        const diskWatch = createDiskSpaceWatch({
+          statePath: path.join(sharedDataRoot, 'disk-space-watch.json'),
+          notify: (kind) => remoteGateway.deviceNotifications.publish(kind, { reference: `${kind}-${Date.now()}` }),
+          logger
+        });
+        const stopDiskWatch = diskWatch.start();
+        stopNotificationRelay = () => { stopDiskWatch(); stopLogMaintenance(); stopPowerLedger(); stopBeforePowerLedger?.(); };
         remoteGateway.aiPrepareHint = () => managedRuntime.prepareAdmission();
         // Spazio modelli e pulizia dei modelli di prova: protetti i modelli in uso, del profilo e della visione.
         // Finché i servizi non sono pronti l'elenco dei protetti è ignoto e non si cancella nulla.

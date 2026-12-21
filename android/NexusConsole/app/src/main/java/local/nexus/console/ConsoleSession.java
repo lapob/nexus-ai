@@ -37,6 +37,8 @@ final class ConsoleSession {
         void onConnectionLost();
         /** Bootstrap riuscito: aprire la superficie autenticata. */
         void onSignedIn();
+        /** Scollegato per scelta: niente associazione automatica finché non si tocca «Collega di nuovo». */
+        void onUserDisconnected();
     }
 
     interface ObjectCallback { void accept(JSONObject value); }
@@ -78,8 +80,18 @@ final class ConsoleSession {
 
     // #region Credenziali: bootstrap, rotazione, revoca
 
+    boolean userDisconnected() { return preferences.getBoolean("userDisconnected", false); }
+
+    /** «Collega di nuovo» dopo «Scollega»: da qui torna l'associazione automatica via Tailscale. */
+    void reconnectByUser() {
+        preferences.edit().remove("userDisconnected").apply();
+        bootstrapConsole();
+    }
+
     void bootstrapConsole() {
         if (bootstrapInFlight || host.isClosed() || !token.isEmpty()) return;
+        // Scollegato dal proprietario: ri-associarsi da soli annullerebbe la scelta (e creerebbe un nuovo dispositivo).
+        if (userDisconnected()) { if (host.isForeground()) host.onUserDisconnected(); return; }
         bootstrapInFlight = true;
         JSONObject enrollment;
         try { enrollment = deviceIdentityStore.enrollment(); }
@@ -96,6 +108,10 @@ final class ConsoleSession {
             preferences.edit().putBoolean("identityEnrolled", identity != null && identity.optBoolean("enrolled")).apply();
             preferences.edit().putLong("tokenRotatedAt", System.currentTimeMillis()).apply();
             if (host.isForeground()) host.onSignedIn();
+            // Prova di possesso della chiave: il server ritira le voci precedenti di questo stesso telefono.
+            if (identity != null && identity.optBoolean("enrolled")) {
+                requestWithProof("device-confirm", "/api/device/confirm", new JSONObject(), confirmed -> { }, true, () -> { });
+            }
         }, false, () -> bootstrapInFlight = false);
     }
 
@@ -121,6 +137,12 @@ final class ConsoleSession {
      * Il server ha rifiutato la credenziale. Si cancella solo se è ancora
      * quella inviata: un 401 tardivo non cancella il token di una rotazione.
      */
+    /** Questo dispositivo è stato scollegato dal server per scelta: credenziale cancellata, nessuna ri-associazione da sola. */
+    void forget() {
+        preferences.edit().putBoolean("userDisconnected", true).apply();
+        rejectSession(token);
+    }
+
     void rejectSession(String requestToken) {
         if (!requestToken.equals(token)) return;
         token = "";

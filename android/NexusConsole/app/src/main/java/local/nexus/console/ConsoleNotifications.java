@@ -80,6 +80,10 @@ final class ConsoleNotifications {
     private static final int NOTIFICATION_MODELS = 3112;
     /** Il PC si è riacceso mentre Control era chiuso: apre la Panoramica. */
     static final String CHANNEL_PC = "nexus_pc_state";
+    /** Un'unità del PC sta finendo lo spazio: apre Sistema, dove l'unità è segnata. */
+    static final String KIND_DISK_LOW = "disk-low";
+    static final String CHANNEL_DISK = "nexus_disk_space";
+    private static final int NOTIFICATION_DISK_LOW = 3114;
     private static final int NOTIFICATION_PC_ONLINE = 3113;
     private static final String PREFS = "nexus_notification_watch";
 
@@ -126,10 +130,43 @@ final class ConsoleNotifications {
         pc.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         pc.setShowBadge(false);
         manager.createNotificationChannel(pc);
+        NotificationChannel disk = new NotificationChannel(CHANNEL_DISK, "Spazio su disco", NotificationManager.IMPORTANCE_DEFAULT);
+        disk.setDescription("Un'unità del PC sta finendo lo spazio libero");
+        disk.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        disk.setShowBadge(true);
+        manager.createNotificationChannel(disk);
+    }
+
+    /** Disco quasi pieno: testo generico, l'unità e lo spazio rimasto si vedono in Sistema › Archiviazione. */
+    static boolean showDiskLow(Context context) {
+        if (!canPost(context)) return false;
+        ensureChannels(context);
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SYSTEM))
+            .setClass(context, NativeMainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification publicVersion = new Notification.Builder(context, CHANNEL_DISK)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("NexusNXS")
+            .setContentText("Avviso del server")
+            .build();
+        Notification value = new Notification.Builder(context, CHANNEL_DISK)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("Disco del PC quasi pieno")
+            .setContentText("Un'unità sta finendo lo spazio libero. Tocca per vedere quale.")
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_DISK_LOW, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(24 * 60 * 60_000L)
+            .build();
+        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_DISK_LOW, value);
+        return true;
     }
 
     /** «PC acceso»: l'ora dell'avvio di Windows e lo stato del motore AI; tocca per aprire la Panoramica. */
-    static boolean showPcOnline(Context context, long bootAt, boolean aiPaused) {
+    static boolean showPcOnline(Context context, long bootAt, long offlineMs, boolean aiPaused) {
         if (!canPost(context)) return false;
         ensureChannels(context);
         Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SECTION_PREFIX + "home"))
@@ -140,7 +177,8 @@ final class ConsoleNotifications {
             .setContentTitle("NexusNXS")
             .setContentText("Avviso del server")
             .build();
-        String text = "Acceso alle " + Formats.clock(bootAt) + ", server pronto. "
+        String text = "Acceso alle " + Formats.clock(bootAt)
+            + (offlineMs >= 60_000L ? " dopo " + PcPower.span(offlineMs) + " spento" : "") + ", server pronto. "
             + (aiPaused ? "Il motore AI resta spento finché non lo accendi." : "Il motore AI è attivo.");
         Notification value = new Notification.Builder(context, CHANNEL_PC)
             .setSmallIcon(R.drawable.ic_control_monochrome)
@@ -457,7 +495,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, modelsShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, modelsShown = false, diskShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -499,6 +537,10 @@ final class ConsoleNotifications {
                             ? showModels(context, "Backup ripristinato", "Chat, memoria e impostazioni sono tornate al backup scelto.")
                             : showModels(context, "Backup non riuscito", "Il backup cifrato non è stato completato. Tocca per riprovare.");
                     if (modelsShown) shown++;
+                } else if (KIND_DISK_LOW.equals(kind) && !diskShown) {
+                    // Anche in primo piano: l'unità interessata si vede in Sistema › Archiviazione.
+                    diskShown = showDiskLow(context);
+                    if (diskShown) shown++;
                 } else if (KIND_CONSENT.equals(kind) && !consentShown) {
                     consentShown = show(context, KIND_CONSENT);
                     if (consentShown) shown++;
