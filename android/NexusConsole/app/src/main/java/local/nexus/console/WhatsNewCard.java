@@ -20,9 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "PC spento? Control se ne accorge in pochi secondi e rientra appena il PC si riaccende.",
-        "Avviso sul PC prima dello spegnimento, con «Annulla» per chi è davanti allo schermo.",
-        "Sistema: quanto è stato acceso il PC nel mese e stato del Wake-on-LAN in Windows.",
+        "Notifica «PC acceso» quando il PC ha finito l'avvio, anche con Control chiuso.",
+        "Log del server ripuliti da soli ogni settimana: spazio e ultima pulizia in Sistema.",
     };
 
     private WhatsNewCard() {}

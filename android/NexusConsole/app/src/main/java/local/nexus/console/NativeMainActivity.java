@@ -503,6 +503,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboardVisible = true;
         telemetryFailures = 0;
         lastTelemetryAt = System.currentTimeMillis();
+        // Connesso con Control aperto: il ritorno del PC si vede qui, l'avviso in background non serve più.
+        NotificationWatchJob.markReachable(this);
+        ConsoleNotifications.cancelPcOnline(this);
         setState("Online", false);
         if (firstVisibleDashboard) shell.materializeNext();
         reflectServerLoad(snapshot);

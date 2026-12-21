@@ -42,6 +42,12 @@ public final class NotificationWatchJob extends JobService {
         schedule(context, 3_000L);
     }
 
+    /** Control aperto e connesso: il ritorno del PC si vede già, nessun «PC acceso» in sospeso. */
+    static void markReachable(Context context) {
+        SharedPreferences prefs = ConsoleNotifications.prefs(context);
+        if (prefs.contains("pcLostAt")) prefs.edit().remove("pcLostAt").apply();
+    }
+
     static void cancel(Context context) {
         context.getSystemService(JobScheduler.class).cancel(JOB_ID);
     }
@@ -94,21 +100,75 @@ public final class NotificationWatchJob extends JobService {
         long deadline = System.currentTimeMillis() + budget;
         boolean keepWatching = true;
         boolean delivered = false;
+        boolean unreachable = false;
         String token = new SecureTokenStore(context).read();
         if (token.isEmpty()) keepWatching = false;
         while (keepWatching && !stopped && !ConsoleNotifications.appInForeground && System.currentTimeMillis() < deadline) {
+            // Contatto perso in precedenza: prima di mettersi in ascolto si verifica subito se il PC si è
+            // riacceso (altrimenti l'avviso arriverebbe solo alla fine della prima attesa lunga).
+            if (prefs.getLong("pcLostAt", 0L) > 0L) checkPcBack(context, token);
             long remaining = deadline - System.currentTimeMillis();
             int outcome = poll(context, token, Math.max(1_000L, Math.min(WAIT_MS, remaining - 2_000L)));
             if (outcome == POLL_UNAUTHORIZED) keepWatching = false;
-            else if (outcome == POLL_FAILED) break;
+            else if (outcome == POLL_FAILED) { unreachable = true; break; }
             else if (outcome == POLL_DELIVERED) delivered = true;
         }
         if (stopped) return;
+        long lostAt = prefs.getLong("pcLostAt", 0L);
+        if (unreachable && lostAt == 0L) prefs.edit().putLong("pcLostAt", lostAt = System.currentTimeMillis()).apply();
         jobFinished(params, false);
         if (!keepWatching || ConsoleNotifications.appInForeground) return;
         int next = delivered ? 1 : Math.min(step + 1, BACKOFF_MS.length - 1);
+        // PC irraggiungibile: controlli più fitti per accorgersi presto della riaccensione (una connessione di
+        // pochi secondi ogni 2 min per 2 ore, poi ogni 5 min fino a 12 ore; oltre si torna al ritmo normale).
+        if (unreachable && lostAt > 0L) {
+            long lostFor = System.currentTimeMillis() - lostAt;
+            if (lostFor < 2 * 60 * 60_000L) next = Math.min(next, 2);
+            else if (lostFor < 12 * 60 * 60_000L) next = Math.min(next, 3);
+        }
         prefs.edit().putInt("backoffStep", next).apply();
         schedule(context, BACKOFF_MS[next]);
+    }
+
+    /**
+     * Il server risponde di nuovo: notifica «PC acceso» solo se Windows è ripartito dopo la perdita del contatto
+     * (uptime del PC), così un telefono tornato in rete o un server riavviato non fanno scattare l'avviso.
+     */
+    static void checkPcBack(Context context, String token) {
+        SharedPreferences prefs = ConsoleNotifications.prefs(context);
+        long lostAt = prefs.getLong("pcLostAt", 0L);
+        if (lostAt <= 0L) return;
+        for (String candidate : candidates(context)) {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(candidate + "/api/system/telemetry").openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(4_000);
+                connection.setReadTimeout(10_000);
+                connection.setRequestProperty("Accept", "application/json");
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+                if (connection.getResponseCode() != 200) continue;
+                StringBuilder text = new StringBuilder();
+                try (InputStream stream = connection.getInputStream();
+                     BufferedReader input = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    String line; while ((line = input.readLine()) != null && text.length() < 512 * 1024) text.append(line);
+                }
+                JSONObject snapshot = new JSONObject(text.toString());
+                long uptime = snapshot.optLong("uptimeSeconds", -1L);
+                prefs.edit().remove("pcLostAt").apply();
+                if (uptime < 0L) return;
+                long bootAt = System.currentTimeMillis() - uptime * 1000L;
+                // Margine di un minuto per l'orologio del telefono e per l'istante in cui il contatto si è perso.
+                if (bootAt < lostAt - 60_000L) return;
+                JSONObject service = snapshot.optJSONObject("nexusService");
+                ConsoleNotifications.showPcOnline(context, bootAt, Formats.aiPaused(service));
+                return;
+            } catch (Exception ignored) {
+                // Candidato non raggiungibile: si prova il successivo.
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }
     }
 
     private static final int POLL_EMPTY = 0, POLL_DELIVERED = 1, POLL_FAILED = 2, POLL_UNAUTHORIZED = 3;

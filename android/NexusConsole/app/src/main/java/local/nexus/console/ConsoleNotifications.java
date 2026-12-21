@@ -78,6 +78,9 @@ final class ConsoleNotifications {
     static final String KIND_RESTORE_TEST_OK = "restore-test-ok";
     static final String KIND_RESTORE_TEST_FAILED = "restore-test-failed";
     private static final int NOTIFICATION_MODELS = 3112;
+    /** Il PC si è riacceso mentre Control era chiuso: apre la Panoramica. */
+    static final String CHANNEL_PC = "nexus_pc_state";
+    private static final int NOTIFICATION_PC_ONLINE = 3113;
     private static final String PREFS = "nexus_notification_watch";
 
     /** Vero mentre l'Activity è in primo piano (stesso processo del JobService). */
@@ -118,6 +121,46 @@ final class ConsoleNotifications {
         models.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         models.setShowBadge(true);
         manager.createNotificationChannel(models);
+        NotificationChannel pc = new NotificationChannel(CHANNEL_PC, "PC acceso", NotificationManager.IMPORTANCE_DEFAULT);
+        pc.setDescription("Il PC si è riacceso e il server è pronto mentre Control era chiuso");
+        pc.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        pc.setShowBadge(false);
+        manager.createNotificationChannel(pc);
+    }
+
+    /** «PC acceso»: l'ora dell'avvio di Windows e lo stato del motore AI; tocca per aprire la Panoramica. */
+    static boolean showPcOnline(Context context, long bootAt, boolean aiPaused) {
+        if (!canPost(context)) return false;
+        ensureChannels(context);
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SECTION_PREFIX + "home"))
+            .setClass(context, NativeMainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification publicVersion = new Notification.Builder(context, CHANNEL_PC)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("NexusNXS")
+            .setContentText("Avviso del server")
+            .build();
+        String text = "Acceso alle " + Formats.clock(bootAt) + ", server pronto. "
+            + (aiPaused ? "Il motore AI resta spento finché non lo accendi." : "Il motore AI è attivo.");
+        Notification value = new Notification.Builder(context, CHANNEL_PC)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setContentTitle("PC acceso")
+            .setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text))
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_PC_ONLINE, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(2 * 60 * 60_000L)
+            .build();
+        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_PC_ONLINE, value);
+        return true;
+    }
+
+    static void cancelPcOnline(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_PC_ONLINE);
     }
 
     /** Aggiornamento pronto: testo generico; la versione resta nella scheda della Panoramica. */

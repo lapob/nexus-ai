@@ -115,6 +115,7 @@ const { takeQuickPayload } = require('./quick-prompt');
 const { WebResearchService } = require('../research/web-research-service');
 const { runSearchControlTask } = require('../infrastructure/windows/search-control-task');
 const { createPowerLedger } = require('../infrastructure/windows/power-ledger');
+const { createLogMaintenance } = require('../services/log-maintenance');
 const { ImageGenerationService } = require('../ai/image-generation-service');
 recordModuleStage('complete');
 
@@ -976,7 +977,15 @@ function bootstrapElectron({ env = process.env } = {}) {
         remoteGateway.powerLedger = powerLedger;
         const stopPowerLedger = powerLedger.start();
         const stopBeforePowerLedger = stopNotificationRelay;
-        stopNotificationRelay = () => { stopPowerLedger(); stopBeforePowerLedger?.(); };
+        // Pulizia settimanale dei log (età, dimensione per file e totale): primo giro 90 s dopo l'avvio.
+        const logMaintenance = createLogMaintenance({
+          logsDir: path.join(sharedDataRoot, 'logs'),
+          statePath: path.join(sharedDataRoot, 'log-maintenance.json'),
+          logger
+        });
+        remoteGateway.logMaintenance = logMaintenance;
+        const stopLogMaintenance = logMaintenance.start();
+        stopNotificationRelay = () => { stopLogMaintenance(); stopPowerLedger(); stopBeforePowerLedger?.(); };
         remoteGateway.aiPrepareHint = () => managedRuntime.prepareAdmission();
         // Spazio modelli e pulizia dei modelli di prova: protetti i modelli in uso, del profilo e della visione.
         // Finché i servizi non sono pronti l'elenco dei protetti è ignoto e non si cancella nulla.

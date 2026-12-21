@@ -128,6 +128,9 @@ final class SystemSection {
                 storage.addView(ui.infoRow("Unità " + disk.optString("name"), formatBytes(disk.optLong("freeBytes")) + " liberi / " + formatBytes(disk.optLong("totalBytes"))));
             }
             if (activity != null) storage.addView(ui.infoRow("Attività dischi", activity.optInt("diskPercent") + "%"));
+            // Pulizia settimanale dei log del server: spazio occupato e data dell'ultimo giro.
+            JSONObject logs = snapshot.optJSONObject("logs");
+            if (logs != null && logs.optLong("lastRunAt") > 0) storage.addView(ui.infoRow("Log del server", logsSummary(logs)));
             if (hasPhysical) {
                 storage.addView(ui.divider());
                 for (int index = 0; index < physicalDisks.length(); index++) {
@@ -217,6 +220,13 @@ final class SystemSection {
         if (wake.has("armed") && !wake.isNull("armed") && !wake.optBoolean("armed")) return "Windows non lascia svegliare il PC";
         if (wake.has("afterShutdown") && !wake.isNull("afterShutdown") && !wake.optBoolean("afterShutdown")) return "Solo dalla sospensione, non da spento";
         return "Pronta in Windows · " + wake.optString("label", "Ethernet");
+    }
+
+    /** «4,2 MB · pulizia 21 dic» (più lo spazio liberato, se l'ultimo giro ha tolto qualcosa). */
+    static String logsSummary(JSONObject logs) {
+        String text = formatBytes(logs.optLong("totalBytes")) + " · pulizia " + Formats.day(logs.optLong("lastRunAt"));
+        long freed = logs.optLong("freedBytes");
+        return freed > 0 ? text + " · liberati " + formatBytes(freed) : text;
     }
 
     /** «GPU al 96% per 5 min»: risorsa, picco e durata dell'ultimo carico alto. */

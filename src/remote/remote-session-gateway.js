@@ -1785,7 +1785,9 @@ class RemoteSessionGateway {
         // Profilo "PC occupato": un altro programma satura la CPU e i lavori in background aspettano. Solo scope console.
         hostBusy: (typeof this.hostBusyProvider === 'function' && this.hostBusyProvider()) || null,
         // Alimentazione del PC: spegnimento in corso o in attesa dell'AI, e ultime accensioni/spegnimenti. Solo scope console.
-        power: this.powerState()
+        power: this.powerState(),
+        // Pulizia settimanale dei log: valori dell'ultimo giro (nessuna lettura del disco qui).
+        logs: this.logMaintenance?.status?.() || null
       };
       this.telemetryCache = { expiresAt: Date.now() + 1_000, value };
       return value;
