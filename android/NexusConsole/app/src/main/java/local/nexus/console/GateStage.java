@@ -161,12 +161,15 @@ final class GateStage {
         } else {
             // Emblema ancorato a un terzo dello schermo: cambiano testi e pulsanti, il centro della scena resta fermo
             // (centrata, l'intera scena saltava su e giù a ogni stato). Il contenuto sotto cresce verso il basso.
-            int viewport = ui.context().getResources().getDisplayMetrics().heightPixels - content.getPaddingTop() - content.getPaddingBottom();
+            int viewport = ui.context().getResources().getDisplayMetrics().heightPixels;
             LinearLayout scene = new LinearLayout(ui.context());
             scene.setOrientation(LinearLayout.VERTICAL);
             scene.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
             scene.setMinimumHeight(viewport);
-            scene.setPadding(0, Math.max(ui.dp(24), Math.round(viewport * .33f) - ui.dp(108)), 0, ui.dp(24));
+            scene.setPadding(0, Math.round(viewport * ANCHOR) - ui.dp(108), 0, ui.dp(24));
+            // I margini del contenuto cambiano con la schermata di provenienza (la dashboard ne ha di più):
+            // a layout fatto l'ancora si misura sulla finestra, così l'emblema sta sempre nello stesso punto.
+            scene.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> anchor(scene));
             content.addView(scene, new LinearLayout.LayoutParams(-1, -2));
             scene.addView(emblemHolder, new LinearLayout.LayoutParams(-1, ui.dp(216)));
             scene.addView(column, new LinearLayout.LayoutParams(-1, -2));
@@ -232,6 +235,26 @@ final class GateStage {
             flow.setInterpolator(LayoutTransition.CHANGE_DISAPPEARING, motion.emphasized());
             column.setLayoutTransition(flow);
         }
+    }
+
+    /** Centro dell'emblema a questa quota della finestra, qualunque sia la schermata di provenienza. */
+    private static final float ANCHOR = .385f;
+
+    private void anchor(LinearLayout scene) {
+        int window = shell.root.getHeight();
+        if (window <= 0) return;
+        // Posizione nel layout, senza le traslazioni dell'animazione d'ingresso.
+        int top = 0;
+        for (View view = scene; view != null && view != shell.root; view = view.getParent() instanceof View ? (View) view.getParent() : null) {
+            top += view.getTop() - view.getScrollY();
+        }
+        int wanted = Math.max(ui.dp(24), Math.round(window * ANCHOR) - ui.dp(108) - top);
+        int minimum = Math.max(0, window - top);
+        if (Math.abs(wanted - scene.getPaddingTop()) <= 2 && scene.getMinimumHeight() == minimum) return;
+        scene.post(() -> {
+            scene.setMinimumHeight(minimum);
+            scene.setPadding(0, wanted, 0, ui.dp(24));
+        });
     }
 
     private LinearLayout actionColumn() {
