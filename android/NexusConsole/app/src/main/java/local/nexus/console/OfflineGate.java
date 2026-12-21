@@ -213,7 +213,7 @@ final class OfflineGate {
             LinearLayout.LayoutParams wakeParams = new LinearLayout.LayoutParams(-1, -2);
             wakeParams.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(6));
             content.addView(wake, wakeParams);
-            TextView wakeNote = ui.text(local ? (wakeUnanswered ? "Serve il cavo di rete e il Wake-on-LAN attivo nel BIOS e nella scheda di rete."
+            TextView wakeNote = ui.text(local ? (wakeUnanswered ? "Windows è pronto: controlla nel BIOS «Power On By PCI-E» attivo ed «ErP» disattivato, e il cavo di rete."
                     : "Funziona se il PC è collegato via cavo e il Wake-on-LAN è attivo nel BIOS.")
                 : "Collegati al Wi-Fi di casa per accendere il PC.", 12, NexusUi.MUTED);
             wakeNote.setGravity(Gravity.CENTER);
@@ -265,7 +265,7 @@ final class OfflineGate {
                     // Il server è tornato: si rientra subito, senza attendere il backoff
                     // (al massimo una volta ogni pochi secondi se il Core è lento).
                     long now = SystemClock.elapsedRealtime();
-                    if (now - lastGateFastReconnectAt > 5_000L) {
+                    if (now - lastGateFastReconnectAt > 2_000L) {
                         lastGateFastReconnectAt = now;
                         host.reconnectNow();
                     }
@@ -286,7 +286,7 @@ final class OfflineGate {
             if (gateKind != PC_OFFLINE) { wakeStartedAt = 0L; wakeUnanswered = false; }
             else if (wakeStartedAt > 0L && !waking()) { wakeStartedAt = 0L; wakeUnanswered = true; }
             renderGate();
-            long next = gateKind == SERVER_STARTING ? 2_500L : gateKind == SERVER_OFFLINE ? 6_000L : waking() ? 3_000L : 9_000L;
+            long next = nextProbeDelay();
             nextProbeAt = SystemClock.elapsedRealtime() + next;
             main.postDelayed(gateProbe, next);
             updatePulseLine();
@@ -320,6 +320,19 @@ final class OfflineGate {
             : " · ultimo contatto " + PcPower.span(now - contact) + " fa";
         pulseLine.setText(next + last);
         main.postDelayed(tick, 1_000L);
+    }
+
+    /**
+     * Ritmo dei controlli: fitto quando il ritorno è atteso a breve (accensione, riavvio, server in avvio o appena
+     * perso), più rado col PC spento da tempo. Ogni controllo dura al massimo pochi secondi e solo a varco visibile.
+     */
+    private long nextProbeDelay() {
+        if (gateKind == SERVER_STARTING || waking()) return 2_500L;
+        if (gateKind == SERVER_OFFLINE) return 4_000L;
+        boolean restarting = ownPowerOff() && !PcPower.shutdown(ui.context());
+        long lostFor = System.currentTimeMillis() - host.lastContactAt();
+        if (restarting || (host.lastContactAt() > 0 && lostFor < 180_000L)) return 3_000L;
+        return 6_000L;
     }
 
     /** PC irraggiungibile dopo uno Spegni o Riavvia confermato da Control (entro la finestra di PcPower). */

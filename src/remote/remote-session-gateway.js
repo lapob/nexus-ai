@@ -866,6 +866,7 @@ class RemoteSessionGateway {
      */
     this.pendingPower = null;
     this.idlePowerTimer = null;
+    this.localAbortTimer = null;
     this.idlePowerPollMs = IDLE_POWER_POLL_MS;
     /** true finché il motore AI risponde o le immagini lavorano: «Spegni quando l'AI ha finito» aspetta. */
     this.aiBusyProvider = null;
@@ -1674,8 +1675,33 @@ class RemoteSessionGateway {
     const result = await this.powerExecutor(action);
     const delaySeconds = Number(result?.delaySeconds) || 0;
     this.pendingPower = delaySeconds > 0 ? { action, deviceId, mode: 'countdown', until: Date.now() + delaySeconds * 1000 } : null;
-    this.powerLedger?.noteRequested?.(action);
+    this.powerLedger?.noteRequested?.(action, this.pendingPower?.until || 0);
+    if (this.pendingPower) this.watchLocalAbort();
     return result;
+  }
+
+  /**
+   * Durante il conto alla rovescia ascolta l'«Annulla» premuto sull'avviso del PC (Desktop Bridge): Windows è già
+   * fermato da lì, qui si chiude lo stato così anche Control mostra subito «annullato dal PC».
+   */
+  watchLocalAbort() {
+    clearInterval(this.localAbortTimer);
+    this.localAbortTimer = setInterval(() => {
+      const pending = this.pendingPower;
+      if (!pending || pending.mode !== 'countdown' || pending.until < Date.now()) {
+        clearInterval(this.localAbortTimer);
+        this.localAbortTimer = null;
+        return;
+      }
+      if (!this.powerLedger?.consumeLocalAbort?.()) return;
+      clearInterval(this.localAbortTimer);
+      this.localAbortTimer = null;
+      this.pendingPower = null;
+      this.powerLedger?.noteAborted?.();
+      // Senza deviceId: anche il telefono che l'aveva chiesto riceve l'avviso «annullato da chi è al PC».
+      this.securityEvents.append('power.aborted', { severity: 'warning', deviceName: 'chi è al PC', detail: `${pending.action}:pc` });
+    }, 500);
+    this.localAbortTimer.unref?.();
   }
 
   /** Controlla ogni pochi secondi: dopo due letture di fila con l'AI ferma parte il conto alla rovescia. */
@@ -1706,6 +1732,8 @@ class RemoteSessionGateway {
   clearIdlePower() {
     if (this.idlePowerTimer) clearInterval(this.idlePowerTimer);
     this.idlePowerTimer = null;
+    // Chiamato anche all'arresto del gateway: nessun timer di alimentazione sopravvive.
+    if (this.stopping && this.localAbortTimer) { clearInterval(this.localAbortTimer); this.localAbortTimer = null; }
   }
 
   /** Stato pubblico per Control: niente id di dispositivo, solo azione, modo e scadenza. */
@@ -1715,7 +1743,9 @@ class RemoteSessionGateway {
       : null;
     let history = [];
     try { history = this.powerLedger?.entries?.(5) || []; } catch { history = []; }
-    return { pending, history, aiBusy: this.aiBusy() };
+    let availability = null;
+    try { availability = this.powerLedger?.availability?.(30) || null; } catch { availability = null; }
+    return { pending, history, availability, aiBusy: this.aiBusy() };
   }
 
   async telemetrySnapshot() {
@@ -1798,13 +1828,17 @@ class RemoteSessionGateway {
     this.telemetryStreams.add(stream);
     this.watchDeviceStream(request, stream);
     const push = async () => {
-      if (!this.canWriteDeviceStream(stream, 'console') || stream.inFlight) return;
+      if (!this.canWriteDeviceStream(stream, 'console')) return;
+      // Istantanea lenta (PC sotto carico): un battito al secondo tiene vivo il flusso e il rilevamento rapido.
+      if (stream.inFlight) { this.writeDeviceStream(stream, ': keepalive\n\n', 'console'); return; }
       stream.inFlight = true;
       try {
         const snapshot = await this.telemetrySnapshot();
         this.writeDeviceStream(stream, `data: ${JSON.stringify({ type: 'telemetry', snapshot })}\n\n`, 'console');
       } catch (error) {
         this.logger.warn?.('Telemetria live non disponibile.', { error: error?.message || String(error) });
+        // Anche senza istantanea il flusso resta vivo: Control considera spento il PC dopo pochi secondi di silenzio.
+        this.writeDeviceStream(stream, ': keepalive\n\n', 'console');
       } finally { stream.inFlight = false; }
     };
     stream.telemetry = setInterval(push, 1_000);
@@ -1979,6 +2013,9 @@ class RemoteSessionGateway {
     const publicServer = this.publicServer;
     this.server = null;
     this.publicServer = null;
+    // Congedo esplicito sul flusso live: Control passa subito al varco invece di aspettare i tentativi falliti.
+    const bye = `data: ${JSON.stringify({ type: 'bye', at: Date.now() })}\n\n`;
+    for (const stream of this.telemetryStreams) this.writeDeviceStream(stream, bye, 'console');
     for (const stream of [...this.eventStreams, ...this.telemetryStreams]) this.closeDeviceStream(stream);
     if (final) this.deviceNotifications.close();
     this.telemetryCache = { expiresAt: 0, value: null };

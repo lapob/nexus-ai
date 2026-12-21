@@ -716,5 +716,19 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         }
     }
 
+    /**
+     * Congedo del server o silenzio del flusso: una sola verifica immediata, poi il varco. Prima servivano
+     * fino a ~55 s (35 s di attesa del flusso e tre tentativi falliti) per accorgersi del PC spento.
+     */
+    @Override public void onServerGone() {
+        if (!foreground || currentScreen != SCREEN_DASHBOARD) return;
+        main.removeCallbacks(refresh);
+        telemetryFailures = Math.max(telemetryFailures, 2);
+        setState("Riconnessione…", true);
+        dashboard.showStale(lastTelemetryAt);
+        main.post(refresh);
+        main.postDelayed(this::startLiveTelemetry, 2_500);
+    }
+
     // #endregion
 }

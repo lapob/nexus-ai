@@ -63,10 +63,13 @@ final class SystemSection {
         // Ultimi spegnimenti del PC, dal registro del server: quando, quanto è rimasto spento e se l'ha chiesto Control.
         JSONObject power = snapshot.optJSONObject("power");
         JSONArray powerHistory = power == null ? null : power.optJSONArray("history");
-        if (powerHistory != null && powerHistory.length() > 0) {
+        JSONObject availability = power == null ? null : power.optJSONObject("availability");
+        if ((powerHistory != null && powerHistory.length() > 0) || availability != null) {
             LinearLayout boots = group(system, "ACCENSIONI DEL PC");
             boots.setTag("power-history");
-            for (int index = 0; index < powerHistory.length(); index++) {
+            // Disponibilità del mese: quota di tempo acceso, solo sul periodo davvero coperto dal registro.
+            if (availability != null) boots.addView(ui.infoRow(availabilityLabel(availability), availabilitySummary(availability)));
+            if (powerHistory != null) for (int index = 0; index < powerHistory.length(); index++) {
                 JSONObject entry = powerHistory.optJSONObject(index);
                 if (entry != null) boots.addView(ui.infoRow(powerWhen(entry), powerSummary(entry)));
             }
@@ -111,6 +114,7 @@ final class SystemSection {
         network.addView(ui.infoRow("Rete", Formats.networkSummary(connection)));
         if (connection != null && connection.optJSONArray("addresses") != null) network.addView(ui.infoRow("Indirizzi locali", Formats.join(connection.optJSONArray("addresses"))));
         if (activity != null) network.addView(ui.infoRow("Traffico rete", formatRate(activity.optLong("networkBytesPerSecond"))));
+        network.addView(ui.infoRow("Accensione da rete", wakeSummary(snapshot.optJSONObject("wake"))));
 
         JSONArray disks = snapshot.optJSONArray("storage");
         JSONArray physicalDisks = snapshot.optJSONArray("physicalDisks");
@@ -182,6 +186,37 @@ final class SystemSection {
         String span = offline > 0 ? " " + PcPower.span(offline) : "";
         String who = cause.startsWith("control-") ? "da Control" : "fuori da Control";
         return what + span + " · " + who + ", riacceso alle " + Formats.clock(entry.optLong("onAt"));
+    }
+
+    /** «Acceso negli ultimi 30 giorni» oppure, con un registro più giovane, il periodo davvero coperto. */
+    static String availabilityLabel(JSONObject availability) {
+        long window = availability.optLong("windowMs");
+        int days = availability.optInt("days", 30);
+        long coveredDays = window / 86_400_000L;
+        if (coveredDays >= days) return "Acceso negli ultimi " + days + " giorni";
+        if (coveredDays > 1) return "Acceso negli ultimi " + coveredDays + " giorni";
+        if (coveredDays == 1) return "Acceso nell'ultimo giorno";
+        long hours = Math.max(1, window / 3_600_000L);
+        return hours == 1 ? "Acceso nell'ultima ora" : "Acceso nelle ultime " + hours + " ore";
+    }
+
+    /** «99,2% · spento 5 h 10 min». */
+    static String availabilitySummary(JSONObject availability) {
+        String percent = String.format(Locale.ITALY, "%.1f%%", availability.optDouble("percent")).replace(",0%", "%");
+        long offline = availability.optLong("offlineMs");
+        return offline > 0 ? percent + " · spento " + PcPower.span(offline) : percent + " · mai spento";
+    }
+
+    /**
+     * Wake-on-LAN visto da Windows: scheda cablata, pacchetto magico, risveglio da spento e permesso di
+     * riattivare il PC. Il BIOS non si legge da Windows: resta l'unica cosa da verificare a mano.
+     */
+    static String wakeSummary(JSONObject wake) {
+        if (wake == null) return "Solo via cavo di rete";
+        if (wake.has("magicPacket") && !wake.isNull("magicPacket") && !wake.optBoolean("magicPacket")) return "Pacchetto magico spento nella scheda";
+        if (wake.has("armed") && !wake.isNull("armed") && !wake.optBoolean("armed")) return "Windows non lascia svegliare il PC";
+        if (wake.has("afterShutdown") && !wake.isNull("afterShutdown") && !wake.optBoolean("afterShutdown")) return "Solo dalla sospensione, non da spento";
+        return "Pronta in Windows · " + wake.optString("label", "Ethernet");
     }
 
     /** «GPU al 96% per 5 min»: risorsa, picco e durata dell'ultimo carico alto. */

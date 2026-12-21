@@ -296,7 +296,13 @@ test('spegni quando l’AI ha finito: aspetta, si annulla senza shutdown /a, poi
   gateway.powerAbortExecutor = async () => { aborts += 1; return {}; };
   gateway.aiBusyProvider = () => busy;
   gateway.idlePowerPollMs = 20;
-  gateway.powerLedger = { noteRequested: (action) => noted.push(action), noteAborted: () => noted.push('aborted'), entries: () => [{ offAt: 1, onAt: 2, offlineMs: 1, cause: 'other' }] };
+  let localAbort = false;
+  gateway.powerLedger = {
+    noteRequested: (action) => noted.push(action), noteAborted: () => noted.push('aborted'),
+    entries: () => [{ offAt: 1, onAt: 2, offlineMs: 1, cause: 'other' }],
+    availability: () => ({ percent: 97.5, since: 1, windowMs: 2, offlineMs: 1, days: 30 }),
+    consumeLocalAbort: () => { const value = localAbort; localAbort = false; return value; }
+  };
   try {
     const port = await freePort();
     await gateway.configure({ enabled: true, port });
@@ -333,6 +339,14 @@ test('spegni quando l’AI ha finito: aspetta, si annulla senza shutdown /a, poi
     assert.equal(executed, 1, 'l’AI ha finito: parte il conto alla rovescia');
     assert.equal(gateway.powerState().pending.mode, 'countdown');
     assert.deepEqual(noted, ['aborted', 'shutdown']);
+    assert.equal(gateway.powerState().availability.percent, 97.5, 'disponibilità del mese in telemetria');
+
+    // «Annulla» premuto sull'avviso del PC: il server chiude il conto alla rovescia anche per Control.
+    localAbort = true;
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    assert.equal(gateway.powerState().pending, null, 'annullato dal PC');
+    assert.deepEqual(noted, ['aborted', 'shutdown', 'aborted']);
+    assert.equal(aborts, 0, 'shutdown /a lo esegue l’avviso sul PC, non il server');
   } finally {
     await gateway.stop();
     fs.rmSync(root, { recursive: true, force: true });

@@ -454,6 +454,7 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
             if (seconds <= 5 && !label.contentEquals(counter.getText()))
                 counter.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
             counter.setText(label);
+            checkAbortedOnPc(left, shutdown);
             counter.postDelayed(() -> tickCountdown(counter, abort, shutdown), 250);
             return;
         }
@@ -461,6 +462,26 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         counter.setTextColor(NexusUi.MUTED);
         abort.setEnabled(false);
         abort.setText("Tempo scaduto");
+    }
+
+    private long lastPcAbortCheckAt;
+
+    /**
+     * Ogni 2 s durante il conto alla rovescia: se chi è al PC ha premuto «Annulla» sull'avviso, il server non
+     * dichiara più lo spegnimento e Control lo dice subito invece di contare fino a zero.
+     */
+    private void checkAbortedOnPc(long left, boolean shutdown) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (left < 2_000L || now - lastPcAbortCheckAt < 2_000L) return;
+        lastPcAbortCheckAt = now;
+        session.request("GET", "/api/system/telemetry", null, true, snapshot -> {
+            if (!PcPower.cancelledElsewhere(ui.context(), snapshot)) return;
+            PcPower.clear(ui.context());
+            history.record(shutdown ? "Spegnimento annullato dal PC" : "Riavvio annullato dal PC");
+            if (!host.isForegroundActive()) return;
+            Toast.makeText(ui.context(), "Annullato da chi è al PC: resta acceso.", Toast.LENGTH_LONG).show();
+            if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
+        }, true, () -> { });
     }
 
     /** Ripensamento: firma, shutdown /a sul PC, e Control torna allo stato con il PC acceso. */

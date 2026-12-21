@@ -31,7 +31,12 @@ function normalizeWakeTarget(raw) {
   if (raw?.wired !== true) return null;
   const broadcast = subnetBroadcast(raw?.address, raw?.prefix);
   if (!broadcast) return null;
-  return Object.freeze({ mac: mac.match(/.{2}/g).join(':'), broadcast, port: 9, label: String(raw?.label || 'Ethernet').slice(0, 60) });
+  // Impostazioni della scheda lette da Windows: true/false se note, null se il driver non le espone.
+  const flag = (value) => (value === true || value === false ? value : null);
+  return Object.freeze({
+    mac: mac.match(/.{2}/g).join(':'), broadcast, port: 9, label: String(raw?.label || 'Ethernet').slice(0, 60),
+    magicPacket: flag(raw?.magicPacket), afterShutdown: flag(raw?.afterShutdown), armed: flag(raw?.armed)
+  });
 }
 
 /** Interfaccia della rotta predefinita su Windows (PowerShell, una sola volta all'avvio). */
@@ -40,8 +45,11 @@ async function detectWakeTarget({ platform = process.platform, run = execFileAsy
   const script = "$r=Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue|Sort-Object RouteMetric,InterfaceMetric|Select-Object -First 1;"
     + "if(-not $r){return};$a=Get-NetAdapter -InterfaceIndex $r.ifIndex -ErrorAction SilentlyContinue;"
     + "$i=Get-NetIPAddress -InterfaceIndex $r.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue|Select-Object -First 1;"
-    + "if($a -and $i){[pscustomobject]@{mac=$a.MacAddress;wired=($a.MediaType -eq '802.3' -and $a.InterfaceDescription -notmatch 'Virtual|VirtualBox|Hyper-V|VMware|Tailscale|TAP');"
-    + "address=$i.IPAddress;prefix=$i.PrefixLength;label=$a.Name}|ConvertTo-Json -Compress}";
+    + "if($a -and $i){$p=@{};Get-NetAdapterAdvancedProperty -Name $a.Name -AllProperties -ErrorAction SilentlyContinue|ForEach-Object{$p[$_.RegistryKeyword]=[string]($_.RegistryValue|Select-Object -First 1)};"
+    + "$f={param($k)if($p.ContainsKey($k)){$p[$k] -eq '1'}else{$null}};"
+    + "$w=$null;try{$w=[bool]((powercfg.exe /devicequery wake_armed) -contains $a.InterfaceDescription)}catch{};"
+    + "[pscustomobject]@{mac=$a.MacAddress;wired=($a.MediaType -eq '802.3' -and $a.InterfaceDescription -notmatch 'Virtual|VirtualBox|Hyper-V|VMware|Tailscale|TAP');"
+    + "address=$i.IPAddress;prefix=$i.PrefixLength;label=$a.Name;magicPacket=(& $f '*WakeOnMagicPacket');afterShutdown=(& $f 'S5WakeOnLan');armed=$w}|ConvertTo-Json -Compress}";
   try {
     const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 15_000, maxBuffer: 16 * 1024 });
     return normalizeWakeTarget(JSON.parse(String(stdout || '').trim() || 'null'));

@@ -24,7 +24,15 @@ final class LiveTelemetry {
         void onNotifications(JSONObject batch);
         /** Il flusso si è chiuso senza revoca: ripiego sul polling e nuovo tentativo. */
         void onStreamEnded();
+        /** Il server ha salutato (arresto o spegnimento del PC) oppure tace da {@link SILENCE_MS}: varco subito. */
+        void onServerGone();
     }
+
+    /**
+     * Il server scrive ogni secondo (istantanea o battito): oltre questo silenzio il PC è spento o irraggiungibile.
+     * Prima erano 35 s di attesa, più i tentativi di ripiego.
+     */
+    static final int SILENCE_MS = 6_000;
 
     private final ExecutorService liveEvents = Executors.newSingleThreadExecutor();
     private final ConsoleSession session;
@@ -34,6 +42,8 @@ final class LiveTelemetry {
     private volatile boolean liveTelemetryActive;
     private volatile HttpURLConnection liveEventConnection;
     private volatile int liveEventGeneration;
+    /** Congedo ricevuto o silenzio oltre la soglia nel giro corrente del flusso. */
+    private volatile boolean serverGone;
 
     LiveTelemetry(ConsoleSession session, ConsoleSession.Host host, Listener listener) {
         this.session = session;
@@ -52,9 +62,10 @@ final class LiveTelemetry {
         try {
             liveEvents.execute(() -> {
                 boolean unauthorized = false;
+                serverGone = false;
                 try {
                     for (String candidate : session.connectionCandidates()) {
-                        if (!isLiveEventGeneration(generation, requestToken)) break;
+                        if (!isLiveEventGeneration(generation, requestToken) || serverGone) break;
                         HttpURLConnection connection = null;
                         try {
                             connection = (HttpURLConnection) new URL(candidate + "/api/system/telemetry/stream").openConnection();
@@ -63,7 +74,7 @@ final class LiveTelemetry {
                             connection.setInstanceFollowRedirects(false);
                             connection.setRequestMethod("GET");
                             connection.setConnectTimeout(2500);
-                            connection.setReadTimeout(35_000);
+                            connection.setReadTimeout(SILENCE_MS);
                             connection.setRequestProperty("Accept", "text/event-stream");
                             connection.setRequestProperty("Authorization", "Bearer " + requestToken);
                             int status = connection.getResponseCode();
@@ -73,7 +84,7 @@ final class LiveTelemetry {
                             try (BufferedReader input = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                                 String line;
                                 StringBuilder data = new StringBuilder();
-                                while (isLiveEventGeneration(generation, requestToken) && (line = input.readLine()) != null) {
+                                while (isLiveEventGeneration(generation, requestToken) && !serverGone && (line = input.readLine()) != null) {
                                     if (line.isEmpty()) {
                                         if (data.length() > 0) consumeLiveEvent(data.toString(), generation, requestToken);
                                         data.setLength(0);
@@ -84,6 +95,9 @@ final class LiveTelemetry {
                                 }
                             }
                             if (!isLiveEventGeneration(generation, requestToken)) return;
+                        } catch (java.net.SocketTimeoutException silent) {
+                            // Silenzio a flusso aperto (non durante la connessione): il PC non risponde più.
+                            if (liveTelemetryActive) serverGone = true;
                         } catch (Exception ignored) { }
                         finally {
                             session.release(connection);
@@ -92,6 +106,7 @@ final class LiveTelemetry {
                     }
                 } finally {
                     final boolean clearSession = unauthorized;
+                    final boolean gone = serverGone;
                     host.runOnUi(() -> {
                         if (generation != liveEventGeneration) return;
                         liveEventsRunning = false;
@@ -100,7 +115,7 @@ final class LiveTelemetry {
                             session.rejectSession(requestToken);
                             return;
                         }
-                        listener.onStreamEnded();
+                        if (gone) listener.onServerGone(); else listener.onStreamEnded();
                     });
                 }
             });
@@ -114,6 +129,7 @@ final class LiveTelemetry {
     private void consumeLiveEvent(String raw, int generation, String requestToken) {
         try {
             JSONObject event = new JSONObject(raw);
+            if ("bye".equals(event.optString("type"))) { serverGone = true; return; }
             if ("notification".equals(event.optString("type"))) {
                 JSONObject notification = event.optJSONObject("notification");
                 if (notification == null) return;

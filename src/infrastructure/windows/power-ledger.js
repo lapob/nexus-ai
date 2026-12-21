@@ -54,6 +54,7 @@ function createPowerLedger({
   if (!filePath) throw new Error('Percorso del registro di alimentazione mancante.');
   let state = { bootTimeMs: 0, heartbeatAt: 0, requested: null, entries: [] };
   let timer = null;
+  const abortFlagPath = localAbortPath(filePath);
 
   const save = () => {
     try { writeJsonAtomic(filePath, state); }
@@ -72,7 +73,10 @@ function createPowerLedger({
       const cause = requested?.action === 'shutdown' ? 'control-shutdown' : requested?.action === 'restart' ? 'control-restart' : 'other';
       entries.unshift(cleanEntry({ offAt: lastAlive, onAt: boot, cause }));
     }
-    state = { bootTimeMs: boot, heartbeatAt: now(), requested: null, entries: entries.slice(0, limit) };
+    // Inizio della copertura: serve alla disponibilità per non contare come «acceso» il tempo prima del registro.
+    const known = [Number(saved.startedAt) || 0, previousBoot, ...entries.map((entry) => entry.offAt || entry.onAt)].filter((value) => value > 0);
+    const startedAt = known.length ? Math.min(...known) : boot;
+    state = { startedAt, bootTimeMs: boot, heartbeatAt: now(), requested: null, entries: entries.slice(0, limit) };
     save();
     return api;
   }
@@ -93,11 +97,16 @@ function createPowerLedger({
     save();
   }
 
-  /** Control ha confermato uno spegnimento o un riavvio: al prossimo avvio si saprà chi l'ha chiesto. */
-  function noteRequested(action) {
+  /**
+   * Control ha confermato uno spegnimento o un riavvio: al prossimo avvio si saprà chi l'ha chiesto.
+   * `until` (scadenza del conto alla rovescia) serve all'avviso sul PC mostrato dal Desktop Bridge.
+   */
+  function noteRequested(action, until = 0) {
     if (!['shutdown', 'restart'].includes(action)) return;
-    state.requested = { action, at: now() };
-    state.heartbeatAt = now();
+    const at = now();
+    state.requested = { action, at, until: Number(until) > at ? Math.round(Number(until)) : 0 };
+    state.heartbeatAt = at;
+    try { fs.rmSync(abortFlagPath, { force: true }); } catch {}
     save();
   }
 
@@ -106,15 +115,61 @@ function createPowerLedger({
     save();
   }
 
+  /**
+   * Annullamento dal PC: chi è davanti allo schermo preme «Annulla» sull'avviso del Desktop Bridge, che ferma
+   * Windows (shutdown /a) e lascia questo segnale. Il server lo consuma e chiude il conto alla rovescia anche in Control.
+   */
+  function consumeLocalAbort() {
+    try {
+      if (!fs.existsSync(abortFlagPath)) return false;
+      fs.rmSync(abortFlagPath, { force: true });
+      return true;
+    } catch { return false; }
+  }
+
   /** Ultimi eventi, dal più recente: { offAt, onAt, offlineMs, cause }. */
   function entries(count = 5) {
     return state.entries.slice(0, Math.max(0, Math.min(limit, count))).map((entry) => ({ ...entry }));
   }
 
-  const api = { open, start, stop, noteRequested, noteAborted, entries, get bootTimeMs() { return state.bootTimeMs; } };
+  /**
+   * Quota di tempo con il PC acceso negli ultimi `days` giorni, limitata al periodo coperto dal registro
+   * (e, a registro pieno, dal più vecchio spegnimento conservato). null con meno di un'ora di copertura.
+   * Gli spegnimenti senza ora nota non si contano: meglio una stima prudente che inventata.
+   */
+  function availability(days = 30) {
+    const end = now();
+    let from = Math.max(end - days * 86_400_000, Number(state.startedAt) || state.bootTimeMs || end);
+    if (state.entries.length >= limit) {
+      const oldest = state.entries[state.entries.length - 1];
+      from = Math.max(from, oldest.offAt || oldest.onAt);
+    }
+    const windowMs = end - from;
+    if (windowMs < 3_600_000) return null;
+    let offlineMs = 0;
+    for (const entry of state.entries) {
+      if (!entry.offAt || entry.onAt <= entry.offAt) continue;
+      offlineMs += Math.max(0, Math.min(entry.onAt, end) - Math.max(entry.offAt, from));
+    }
+    const percent = Math.round(Math.max(0, Math.min(1, 1 - offlineMs / windowMs)) * 1000) / 10;
+    return { percent, since: from, windowMs, offlineMs, days };
+  }
+
+  const api = { open, start, stop, noteRequested, noteAborted, consumeLocalAbort, entries, availability, get bootTimeMs() { return state.bootTimeMs; } };
   return api;
+}
+
+/** Segnale di annullamento lasciato dall'avviso sul PC, accanto al registro. */
+function localAbortPath(filePath) { return `${filePath}.abort`; }
+
+/** Richiesta in corso letta dal file (per il Desktop Bridge, che non possiede il registro): { action, until } o null. */
+function readPendingRequest(filePath, now = Date.now()) {
+  const requested = readJson(filePath)?.requested;
+  if (!requested || !['shutdown', 'restart'].includes(requested.action)) return null;
+  const until = Number(requested.until) || 0;
+  return until > now ? { action: requested.action, until } : null;
 }
 
 // #endregion
 
-module.exports = { createPowerLedger, SAME_BOOT_TOLERANCE_MS };
+module.exports = { createPowerLedger, localAbortPath, readPendingRequest, SAME_BOOT_TOLERANCE_MS };

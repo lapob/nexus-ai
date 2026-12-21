@@ -21,8 +21,20 @@ final class PcPower {
 
     /** Comando confermato dal server: il PC si ferma tra `delaySeconds`. */
     static void record(Context context, boolean shutdown, int delaySeconds) {
-        prefs(context).edit().putBoolean("shutdown", shutdown)
-            .putLong("downAt", System.currentTimeMillis() + Math.max(0, delaySeconds) * 1000L).apply();
+        long now = System.currentTimeMillis();
+        prefs(context).edit().putBoolean("shutdown", shutdown).putLong("recordedAt", now)
+            .putLong("downAt", now + Math.max(0, delaySeconds) * 1000L).apply();
+    }
+
+    /**
+     * Conto alla rovescia annullato altrove (da chi è al PC o da un altro telefono): il server non lo dichiara più
+     * mentre qui mancano ancora secondi. I primi 4 s dopo la conferma si ignorano: una telemetria partita prima
+     * del comando (cache di 1 s, lettura lenta) non deve cancellarlo per errore.
+     */
+    static boolean cancelledElsewhere(Context context, org.json.JSONObject snapshot) {
+        if (snapshot == null || !snapshot.has("power") || pending(snapshot) != null) return false;
+        long now = System.currentTimeMillis();
+        return downAt(context) - now > 1_500L && now - prefs(context).getLong("recordedAt", 0L) > 4_000L;
     }
 
     /** Annullato in tempo o PC tornato online: si dimentica. */
@@ -68,11 +80,13 @@ final class PcPower {
      */
     static void sync(Context context, org.json.JSONObject snapshot) {
         org.json.JSONObject pending = pending(snapshot);
+        // Il server non dichiara più nulla ma qui il conto corre ancora: annullato altrove (dal PC o da un altro telefono).
+        if (cancelledElsewhere(context, snapshot)) { clear(context); return; }
         if (pending == null || !"countdown".equals(pending.optString("mode")) || recent(context)) return;
         long left = serverLeft(snapshot, pending);
         if (left <= 0L) return;
         prefs(context).edit().putBoolean("shutdown", !"restart".equals(pending.optString("action")))
-            .putLong("downAt", System.currentTimeMillis() + left).apply();
+            .putLong("recordedAt", System.currentTimeMillis()).putLong("downAt", System.currentTimeMillis() + left).apply();
     }
 
     /** «2 min 05 s», «48 s»: tempo trascorso o mancante, sempre in italiano. */

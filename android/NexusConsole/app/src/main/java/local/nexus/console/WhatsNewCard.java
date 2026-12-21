@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Spegni PC «quando l'AI ha finito»: aspetta la risposta, poi il conto alla rovescia.",
-        "Sistema: storico accensioni del PC e temperature VRM e alimentatore da HWiNFO.",
-        "Ultimi 5 secondi con un tic di vibrazione; conferma senza blocco schermo spiegata.",
+        "PC spento? Control se ne accorge in pochi secondi e rientra appena il PC si riaccende.",
+        "Avviso sul PC prima dello spegnimento, con «Annulla» per chi è davanti allo schermo.",
+        "Sistema: quanto è stato acceso il PC nel mese e stato del Wake-on-LAN in Windows.",
     };
 
     private WhatsNewCard() {}

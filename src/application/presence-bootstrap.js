@@ -1,6 +1,6 @@
 /**
  * @module application/presence-bootstrap
- * @description Processo leggero in background: tray, barra rapida, parola di attivazione, ponte locale per\n * NexusNXS Control e richiamo della UI completa. Non mostra finestre proprie oltre alla barra rapida.
+ * @description Processo leggero in background: tray, barra rapida, parola di attivazione, ponte locale per\n * NexusNXS Control e richiamo della UI completa. Non mostra finestre proprie oltre alla barra rapida e all'avviso di spegnimento chiesto da Control.
  */
 const path = require('node:path');
 const fs = require('node:fs');
@@ -20,6 +20,7 @@ const { createWakeWordListener } = require('../infrastructure/windows/wake-word-
 const { createLogger } = require('../services/logger');
 const { createDesktopStatusSampler } = require('./desktop-status-sampler');
 const { createQuickBar } = require('../infrastructure/electron/quick-bar');
+const { createPowerNotice } = require('../infrastructure/electron/power-notice');
 const { writeQuickPrompt } = require('./quick-prompt');
 
 const PRESENCE_LOCK = 'system-presence.lock';
@@ -167,6 +168,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
   let syncQueued = false;
   let shortcutRegistered = false;
   let quickBar = null;
+  let powerNotice = null;
   let stopping = false;
   let claudeOpen = null;
   let applications = [];
@@ -258,6 +260,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
     lockWatcher?.close?.();
     globalShortcut.unregisterAll();
     quickBar?.dispose();
+    powerNotice?.dispose();
     try {
       await wakeWordListener?.stop?.();
       await presenceBridge?.stop?.();
@@ -419,6 +422,8 @@ async function bootstrapPresence({ env = process.env } = {}) {
     }
   });
   shortcutRegistered = globalShortcut.register('CommandOrControl+Shift+Space', () => quickBar.toggle());
+  // Avviso sul PC prima di uno spegnimento chiesto da Control, con «Annulla» per chi è davanti allo schermo.
+  powerNotice = createPowerNotice({ sharedDataRoot, logger });
 
 
   let uiWasRunning = false;
