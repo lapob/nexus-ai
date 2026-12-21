@@ -187,6 +187,14 @@ final class ConsoleShell {
 
     int contentGeneration() { return contentSwapGeneration; }
 
+    private GateStage gateStage;
+
+    /** Scena d'ingresso condivisa da collegamento, varco offline e «Scollegato». */
+    GateStage stage() {
+        if (gateStage == null) gateStage = new GateStage(this, ui);
+        return gateStage;
+    }
+
     /** La prossima superficie si materializza dal velo di particelle. */
     void materializeNext() { materializeNextContent = true; }
 

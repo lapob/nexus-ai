@@ -20,9 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Sistema › Sicurezza: ogni dispositivo con ultimo accesso, «Revoca» e «Scollega».",
-        "Avviso quando un disco del PC sta finendo lo spazio, con l'unità segnata in Sistema.",
-        "«PC acceso» dice anche quanto è rimasto spento.",
+        "Avvio, collegamento e PC offline in un'unica scena che cambia sul posto.",
+        "L'emblema resta fermo e si trasforma; i pulsanti cambiano senza saltare.",
     };
 
     private WhatsNewCard() {}

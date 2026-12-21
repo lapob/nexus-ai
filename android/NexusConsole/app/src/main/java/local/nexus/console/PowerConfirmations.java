@@ -388,25 +388,30 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         });
     }
 
-    private int disconnectedGeneration = -1;
+    static final String DISCONNECTED = "disconnected";
 
     boolean disconnectedShowing() {
-        return host.screen() == SCREEN_POWER && disconnectedGeneration == shell.contentGeneration();
+        return host.screen() == SCREEN_POWER && shell.stage().ownedBy(DISCONNECTED);
     }
 
-    /** Dopo «Scollega»: il telefono non ha più accesso finché non si ricollega di proposito. */
+    /**
+     * Dopo «Scollegato»: il telefono non ha più accesso finché non si ricollega di proposito. È uno stato
+     * della scena d'ingresso, così «Collega di nuovo» torna al collegamento sul posto.
+     */
     void showDisconnected(Runnable reconnect) {
-        shell.materializeNext();
-        shell.swapContent(() -> {
-            Button again = ui.action("Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, false);
-            again.setContentDescription("Associa di nuovo questo dispositivo al server");
-            again.setOnClickListener(v -> { again.setEnabled(false); disconnectedGeneration = -1; reconnect.run(); });
-            renderEmblemScreen(NexusGateView.PC_OFFLINE, "SCOLLEGATO", "Questo dispositivo è scollegato",
-                "Il server non lo riconosce più: niente comandi, notifiche o dati finché non lo colleghi di nuovo. "
-                    + "Collegarlo crea un nuovo accesso, visibile in Sistema › Sicurezza.",
-                again, null);
-            disconnectedGeneration = shell.contentGeneration();
-        });
+        GateStage.Spec spec = new GateStage.Spec();
+        spec.emblem = NexusGateView.PC_OFFLINE;
+        spec.emblemDescription = "Dispositivo scollegato";
+        spec.chip = "SCOLLEGATO";
+        spec.chipColor = Color.rgb(150, 220, 218);
+        spec.chipFill = Color.rgb(7, 30, 31);
+        spec.chipStroke = Color.argb(60, 101, 221, 218);
+        spec.title = "Questo dispositivo è scollegato";
+        spec.detail = "Il server non lo riconosce più: niente comandi, notifiche o dati finché non lo colleghi di nuovo. "
+            + "Collegarlo crea un nuovo accesso, visibile in Sistema › Sicurezza.";
+        spec.actions.add(new GateStage.Action("reconnect", "Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, true,
+            "Associa di nuovo questo dispositivo al server", reconnect));
+        shell.stage().present(DISCONNECTED, spec, true);
     }
 
     /** In attesa che l'AI finisca: niente conto alla rovescia ancora, «Non spegnere più» sempre a portata. */

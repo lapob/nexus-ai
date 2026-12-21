@@ -70,6 +70,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private long lastSecurityEventAt = -1L;
     private boolean materializeOnResume;
     private boolean telemetryInFlight;
+    private boolean coldStartShown;
     private boolean dashboardLoadInFlight;
     private boolean securityRefreshInFlight;
     private int telemetryFailures;
@@ -472,8 +473,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboard.rememberDashboardPosition();
         currentScreen = SCREEN_CONNECTING;
         dashboardVisible = false;
-        shell.materializeNext();
-        shell.swapContent(connecting::build);
+        // All'avvio a freddo la scena entra senza particelle: l'icona di avvio di Android si sta già dissolvendo.
+        connecting.show(coldStartShown);
+        coldStartShown = true;
         setState("Connessione…", false);
     }
 
@@ -563,7 +565,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     void showOffline() {
         dashboard.rememberDashboardPosition();
         if (destroyed || !foreground) return;
-        boolean enteringOffline = currentScreen != SCREEN_OFFLINE;
         connecting.dispose();
         stopLiveTelemetry();
         main.removeCallbacks(refresh);
@@ -574,7 +575,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         shell.setServerLoad(0f);
         main.removeCallbacks(reconnect);
         setState("Offline", true);
-        if (enteringOffline && !gate.isRendered()) shell.materializeNext();
+        // Dal collegamento il varco prende la stessa scena sul posto; solo dalla dashboard è un vero cambio di schermo.
         // Da qui i nuovi tentativi li scandisce soltanto il varco, con il conto alla rovescia che mostra.
         gate.show();
     }

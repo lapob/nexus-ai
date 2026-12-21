@@ -151,7 +151,10 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /content\.setTranslationX\(materialize \? 0f : reverse \? -dp\(NexusMotion\.CONTENT_TRAVEL_DP\) : dp\(NexusMotion\.CONTENT_TRAVEL_DP\)\)/, 'la Console deve mostrare avanzamento e ritorno con direzione distinta');
   assert.doesNotMatch(activity, /content\.setAlpha\(0f\)/, 'un refresh sovrapposto non deve lasciare tutta la console trasparente');
   assert.match(activity, /ValueAnimator\.areAnimatorsEnabled\(\)/);
-  assert.doesNotMatch(activity, /new LayoutTransition\(\)/, 'la dashboard non deve animare ogni figlio durante il rendering iniziale');
+  // Solo la scena d'ingresso anima i cambi di layout (stati sul posto); la dashboard mai.
+  const stage = controlFile('GateStage.java');
+  assert.doesNotMatch(activity.replace(stage, ''), /new LayoutTransition\(\)/, 'la dashboard non deve animare ogni figlio durante il rendering iniziale');
+  assert.match(stage, /if \(motion\.enabled\(\)\) \{[\s\S]*?new LayoutTransition\(\)/, 'transizioni di layout solo con animazioni attive');
   assert.match(activity, /NEXUS_LAN_URL/);
   const consoleBuild = read('android/NexusConsole/app/build.gradle');
   assert.match(consoleBuild, /NEXUS_CONSOLE_FALLBACK_URL/);
@@ -367,7 +370,7 @@ test('Control 1.43: offline un solo orologio, il conto alla rovescia non si azze
   assert.match(gate, /if \(entering \|\| \(!gateProbeInFlight && SystemClock\.elapsedRealtime\(\) >= nextProbeAt\)\) probeGate\(\);\s*else updatePulseLine\(\);/);
   // Ogni controllo del varco ritenta anche l'app, nello stesso istante mostrato.
   assert.match(gate, /gateProbeInFlight = true;\s*\/\/[^\n]*\n\s*host\.reconnectNow\(\);/);
-  assert.match(gate, /retry\.setOnClickListener\(v -> probeGate\(\)\);/);
+  assert.match(gate, /new GateStage\.Action\("retry", "Riprova"[^;]*this::probeGate\)\);/);
 });
 
 test('Control 1.43: giornata del server da vedere e ascoltare, senza contenuti né microfono', () => {
@@ -432,15 +435,23 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   const connecting = controlFile('ConnectingScreen.java');
   assert.match(activity, /connecting\.advance\(ConnectingScreen\.STAGE_READ\)/);
   assert.match(activity, /connecting\.dispose\(\);[\s\S]*connecting\.dispose\(\);/, 'dashboard e varco fermano avviso e pulsazione');
-  assert.match(connecting, /if \(!onScreen\(\) \|\| next <= stage\) return;/, 'le tappe avanzano soltanto');
-  assert.match(connecting, /setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_POLITE\)/);
+  assert.match(connecting, /if \(!onScreen\(\) \|\| next <= current\) return;/, 'le tappe avanzano soltanto');
+  // Collegamento, varco e «Scollegato» sono stati di una sola scena: si cambiano sul posto, senza nuove schermate.
+  const stage = controlFile('GateStage.java');
+  assert.match(stage, /title\.setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_POLITE\)/);
+  assert.match(stage, /boolean inPlace = onScreen\(\) && wide == builtWide;/);
+  assert.match(connecting, /stage\.present\(OWNER, spec, materialize\)/);
+  assert.match(controlFile('OfflineGate.java'), /shell\.stage\(\)\.present\(OWNER, spec\(\), true\)/);
+  assert.match(controlFile('PowerConfirmations.java'), /shell\.stage\(\)\.present\(DISCONNECTED, spec, true\)/);
+  assert.doesNotMatch(controlFile('OfflineGate.java'), /swapContent/, 'il varco non ricostruisce lo schermo a ogni stato');
   const shownText = (connecting.match(/"[^"]*"/g) || []).join(' ');
   assert.doesNotMatch(shownText, /raggiungibile|offline|errore/i, 'solo il varco dichiara il PC irraggiungibile');
   // Varco: conto alla rovescia reale del prossimo controllo, fermo fuori schermo.
   const gate = controlFile('OfflineGate.java');
   assert.match(gate, /nextProbeAt = SystemClock\.elapsedRealtime\(\) \+ next;/);
   assert.match(gate, /if \(pulseLine == null \|\| !gateOnScreen\(\)\) return;/);
-  assert.match(gate, /ACCESSIBILITY_LIVE_REGION_NONE/, 'la riga che cambia ogni secondo non viene riletta da TalkBack');
+  assert.match(stage, /pulse\.setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_NONE\)/, 'la riga che cambia ogni secondo non viene riletta da TalkBack');
+  assert.match(gate, /pulseLine = shell\.stage\(\)\.pulseLine\(\);/);
 });
 
 test('Control 1.28: salute del runtime, accessibilità e nucleo allineato al core web', () => {

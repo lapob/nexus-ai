@@ -12,11 +12,7 @@ import local.nexus.console.ui.NexusUi;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.SystemClock;
-import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
-import android.view.View;
-import android.widget.Button;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -51,7 +47,6 @@ final class OfflineGate {
     private boolean wakeUnanswered;
     private static final long WAKE_WINDOW_MS = 180_000L;
     private String renderedGateKey = "";
-    private int renderedGeneration = -1;
     private long lastGateFastReconnectAt;
     private long nextProbeAt;
     private TextView pulseLine;
@@ -68,9 +63,11 @@ final class OfflineGate {
         this.main = main;
     }
 
-    /** Il varco è la superficie attuale (nessun'altra schermata l'ha sostituito). */
+    static final String OWNER = "gate";
+
+    /** Il varco è lo stato attuale della scena d'ingresso (nessun'altra schermata l'ha sostituito). */
     boolean isRendered() {
-        return !renderedGateKey.isEmpty() && renderedGeneration == shell.contentGeneration();
+        return !renderedGateKey.isEmpty() && shell.stage().ownedBy(OWNER);
     }
 
     private boolean gateOnScreen() {
@@ -101,150 +98,84 @@ final class OfflineGate {
         if (!host.isForegroundActive()) return;
         android.content.res.Configuration config = ui.context().getResources().getConfiguration();
         String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
-            + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff();
-        if (key.equals(renderedGateKey) && isRendered() && shell.content.getChildCount() > 0) return;
-        shell.swapContent(this::buildGate);
+            + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff()
+            + ":" + WakeOnLan.known(ui.context()) + ":" + WakeOnLan.onLocalNetwork(ui.context());
+        if (key.equals(renderedGateKey) && isRendered()) return;
+        // Dal collegamento (o da un altro stato del varco) cambia sul posto; dalla dashboard entra con il velo.
+        shell.stage().present(OWNER, spec(), true);
         renderedGateKey = key;
-        renderedGeneration = shell.contentGeneration();
+        pulseLine = shell.stage().pulseLine();
+        main.removeCallbacks(tick);
+        updatePulseLine();
     }
 
-    private void buildGate() {
-        shell.content.setGravity(Gravity.CENTER);
+    /** Lo stato del varco come descrizione della scena: emblema, testi e i soli pulsanti utili adesso. */
+    private GateStage.Spec spec() {
+        GateStage.Spec spec = new GateStage.Spec();
         boolean server = gateKind == SERVER_OFFLINE || gateKind == SERVER_STARTING;
         boolean waking = waking();
         // Spento o riavviato da Control: non è un guasto, lo si dice con l'ora e il tempo trascorso.
         boolean ownOff = ownPowerOff();
         boolean ownShutdown = ownOff && PcPower.shutdown(ui.context());
-        NexusGateView gate = new NexusGateView(ui.context(), ui.motion(), waking ? NexusGateView.WAKING : gateKind);
-        if (waking) gate.startedAgo(SystemClock.elapsedRealtime() - wakeStartedAt);
-        gate.setContentDescription(waking ? "PC in accensione" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
-            : gateKind == SERVER_STARTING ? "Server in riaccensione" : server ? "Server spento" : "Verifica del collegamento");
-        // In orizzontale l'altezza non basta per anello, testi e pulsanti uno sotto l'altro (il pulsante finiva
-        // sotto il bordo): anello a sinistra, colonna con testi e pulsanti a destra, tutto centrato.
-        android.content.res.Configuration config = ui.context().getResources().getConfiguration();
-        boolean wide = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 560;
-        LinearLayout content;
-        if (wide) {
-            LinearLayout row = new LinearLayout(ui.context());
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            shell.content.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            row.addView(gate, new LinearLayout.LayoutParams(0, ui.dp(Math.min(212, config.screenHeightDp - 96)), .9f));
-            content = new LinearLayout(ui.context());
-            content.setOrientation(LinearLayout.VERTICAL);
-            content.setGravity(Gravity.CENTER);
-            row.addView(content, new LinearLayout.LayoutParams(0, -2, 1.1f));
-        } else {
-            content = shell.content;
-            content.addView(gate, new LinearLayout.LayoutParams(-1, ui.dp(212)));
-        }
+        spec.emblem = waking ? NexusGateView.WAKING : gateKind;
+        if (waking) spec.emblemAgoMs = SystemClock.elapsedRealtime() - wakeStartedAt;
+        spec.emblemDescription = waking ? "PC in accensione" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
+            : gateKind == SERVER_STARTING ? "Server in riaccensione" : server ? "Server spento" : "Verifica del collegamento";
 
-        TextView chip = ui.chip(waking ? "NEXUS · ACCENSIONE" : ownOff ? (ownShutdown ? "PC SPENTO DA CONTROL" : "PC IN RIAVVIO") : gateKind == PC_OFFLINE ? "NEXUS · OFFLINE"
-                : gateKind == SERVER_STARTING ? "NEXUS · AVVIO" : server ? "NEXUS · SERVER SPENTO" : "NEXUS · VERIFICA",
-            server ? Color.rgb(246, 205, 160) : Color.rgb(150, 178, 180),
-            server ? Color.rgb(28, 20, 12) : Color.rgb(9, 22, 24),
-            server ? Color.argb(70, 246, 190, 128) : Color.argb(40, 132, 190, 192));
-        LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, -2);
-        chipParams.gravity = Gravity.CENTER_HORIZONTAL;
-        chipParams.bottomMargin = ui.dp(14);
-        content.addView(chip, chipParams);
+        spec.chip = waking ? "NEXUS · ACCENSIONE" : ownOff ? (ownShutdown ? "PC SPENTO DA CONTROL" : "PC IN RIAVVIO") : gateKind == PC_OFFLINE ? "NEXUS · OFFLINE"
+            : gateKind == SERVER_STARTING ? "NEXUS · AVVIO" : server ? "NEXUS · SERVER SPENTO" : "NEXUS · VERIFICA";
+        spec.chipColor = server ? Color.rgb(246, 205, 160) : Color.rgb(150, 178, 180);
+        spec.chipFill = server ? Color.rgb(28, 20, 12) : Color.rgb(9, 22, 24);
+        spec.chipStroke = server ? Color.argb(70, 246, 190, 128) : Color.argb(40, 132, 190, 192);
 
-        TextView title = ui.bold(ui.text(waking ? "Accensione del PC" : ownOff ? (ownShutdown ? "PC spento" : "PC in riavvio") : gateKind == PC_OFFLINE ? "PC non raggiungibile"
+        spec.title = waking ? "Accensione del PC" : ownOff ? (ownShutdown ? "PC spento" : "PC in riavvio") : gateKind == PC_OFFLINE ? "PC non raggiungibile"
             : gateKind == SERVER_STARTING ? "Riaccensione in corso"
-            : server ? "Server NexusNXS spento" : "Verifica del collegamento", 23, NexusUi.TEXT));
-        title.setGravity(Gravity.CENTER);
-        title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        title.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(10));
-        content.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            : server ? "Server NexusNXS spento" : "Verifica del collegamento";
 
-        String message;
-        if (waking) message = "Segnale inviato. Windows si avvia e il server parte da solo; il motore AI resta spento finché non lo accendi tu. Control entra appena il PC risponde.";
-        else if (ownShutdown) message = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
+        if (waking) spec.detail = "Segnale inviato. Windows si avvia e il server parte da solo; il motore AI resta spento finché non lo accendi tu. Control entra appena il PC risponde.";
+        else if (ownShutdown) spec.detail = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
             + ". Server, AI e collegamento ripartono quando riaccendi il PC" + (WakeOnLan.known(ui.context()) ? ": dal Wi-Fi di casa puoi farlo da qui." : ".");
-        else if (ownOff) message = "Riavvio chiesto da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
+        else if (ownOff) spec.detail = "Riavvio chiesto da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
             + ". Windows riparte, il server si avvia da solo e Control rientra appena risponde. Il motore AI resta spento finché non lo accendi.";
-        else if (gateKind == PC_OFFLINE && wakeUnanswered) message = "Il PC non ha risposto al segnale. Controlla che sia collegato via cavo e alimentato, poi riprova.";
-        else if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context())) message = "Il computer è spento, in sospensione o fuori dalla rete privata. Dal Wi-Fi di casa puoi accenderlo da qui; Control si riconnette da solo.";
-        else if (gateKind == PC_OFFLINE) message = "Il computer è spento, in sospensione o fuori dalla rete privata. Control si riconnette da solo appena torna disponibile.";
-        else if (gateKind == SERVER_STARTING) message = "Il server si sta avviando sul PC. Il primo avvio può richiedere qualche minuto: Control entra da solo appena è pronto.";
-        else if (server && !gateRescueAvailable) message = "Il PC è acceso ma il server non risponde e il collegamento desktop non è attivo. Riaccendi il server dal PC.";
-        else if (server && gateOwnerStopped && gateAiPaused) message = "Il server è stato spento di proposito e anche il motore AI era spento. Puoi riaccendere tutto o solo il server.";
-        else if (server && gateOwnerStopped) message = "Il server è stato spento di proposito. Riaccenderlo lo rimette in funzione e riattiva il riavvio automatico.";
-        else if (server) message = "Il PC è acceso ma il server non risponde. Puoi riaccenderlo da qui.";
-        else message = "Sto controllando se il PC e il server sono raggiungibili.";
-        TextView detail = ui.text(message, 14, NexusUi.MUTED);
-        detail.setGravity(Gravity.CENTER);
-        detail.setLineSpacing(ui.dp(2), 1f);
-        detail.setPadding(ui.dp(18), 0, ui.dp(18), ui.dp(26));
-        content.addView(detail, new LinearLayout.LayoutParams(-1, -2));
+        else if (gateKind == PC_OFFLINE && wakeUnanswered) spec.detail = "Il PC non ha risposto al segnale. Controlla che sia collegato via cavo e alimentato, poi riprova.";
+        else if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context())) spec.detail = "Il computer è spento, in sospensione o fuori dalla rete privata. Dal Wi-Fi di casa puoi accenderlo da qui; Control si riconnette da solo.";
+        else if (gateKind == PC_OFFLINE) spec.detail = "Il computer è spento, in sospensione o fuori dalla rete privata. Control si riconnette da solo appena torna disponibile.";
+        else if (gateKind == SERVER_STARTING) spec.detail = "Il server si sta avviando sul PC. Il primo avvio può richiedere qualche minuto: Control entra da solo appena è pronto.";
+        else if (server && !gateRescueAvailable) spec.detail = "Il PC è acceso ma il server non risponde e il collegamento desktop non è attivo. Riaccendi il server dal PC.";
+        else if (server && gateOwnerStopped && gateAiPaused) spec.detail = "Il server è stato spento di proposito e anche il motore AI era spento. Puoi riaccendere tutto o solo il server.";
+        else if (server && gateOwnerStopped) spec.detail = "Il server è stato spento di proposito. Riaccenderlo lo rimette in funzione e riattiva il riavvio automatico.";
+        else if (server) spec.detail = "Il PC è acceso ma il server non risponde. Puoi riaccenderlo da qui.";
+        else spec.detail = "Sto controllando se il PC e il server sono raggiungibili.";
 
+        int bright = Color.rgb(211, 242, 241), soft = Color.rgb(142, 211, 211);
         boolean starting = gateKind == SERVER_STARTING || rescueStartInFlight;
         // Senza punto di ripristino sul PC il pulsante non potrebbe mai funzionare:
         // resta solo il messaggio che indica di riaccendere il server dal PC.
         if (server && (gateRescueAvailable || starting)) {
             // Con il motore AI spento dal proprietario: «Accendi tutto» (server e AI) oppure solo il server.
             boolean offerAll = gateAiPaused && !starting;
-            Button start = ui.action(starting ? "Avvio in corso…" : offerAll ? "Accendi tutto" : "Riaccendi il server", "power", Color.rgb(211, 242, 241), true, false);
-            start.setEnabled(!starting);
-            start.setContentDescription(starting ? "Avvio del server in corso" : offerAll ? "Riaccendi il server e il motore AI sul PC" : "Riaccendi il server NexusNXS sul PC");
-            start.setOnClickListener(v -> startServerFromGate(offerAll));
-            start.setMinHeight(ui.dp(56));
-            LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(-1, -2);
-            startParams.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(10));
-            content.addView(start, startParams);
-            if (offerAll) {
-                Button onlyServer = ui.action("Solo il server, AI spenta", "services", Color.rgb(142, 211, 211), false, false);
-                onlyServer.setContentDescription("Riaccendi il server lasciando spento il motore AI");
-                onlyServer.setOnClickListener(v -> startServerFromGate(false));
-                onlyServer.setMinHeight(ui.dp(50));
-                LinearLayout.LayoutParams onlyParams = new LinearLayout.LayoutParams(-1, -2);
-                onlyParams.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(10));
-                content.addView(onlyServer, onlyParams);
-            }
+            spec.actions.add(new GateStage.Action("start", starting ? "Avvio in corso…" : offerAll ? "Accendi tutto" : "Riaccendi il server", "power", bright, true, !starting,
+                starting ? "Avvio del server in corso" : offerAll ? "Riaccendi il server e il motore AI sul PC" : "Riaccendi il server NexusNXS sul PC",
+                () -> startServerFromGate(offerAll)));
+            if (offerAll) spec.actions.add(new GateStage.Action("server-only", "Solo il server, AI spenta", "services", soft, false, true,
+                "Riaccendi il server lasciando spento il motore AI", () -> startServerFromGate(false)));
         }
         // PC spento: dal Wi-Fi di casa Control lo riaccende con il Wake-on-LAN (scheda memorizzata dal server).
-        if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()) && !waking) {
+        // In accensione lo stesso pulsante resta al suo posto e diventa l'avanzamento: nessun salto di schermata.
+        if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context())) {
             boolean local = WakeOnLan.onLocalNetwork(ui.context());
-            Button wake = ui.action(wakeInFlight ? "Invio del segnale…" : wakeUnanswered ? "Riprova l'accensione" : "Accendi il PC", "power", Color.rgb(211, 242, 241), true, false);
-            wake.setEnabled(local && !wakeInFlight);
-            wake.setContentDescription(local ? "Accendi il PC dalla rete di casa" : "Accensione del PC disponibile solo dal Wi-Fi di casa");
-            wake.setOnClickListener(v -> wakePc());
-            wake.setMinHeight(ui.dp(56));
-            LinearLayout.LayoutParams wakeParams = new LinearLayout.LayoutParams(-1, -2);
-            wakeParams.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(6));
-            content.addView(wake, wakeParams);
-            TextView wakeNote = ui.text(local ? (wakeUnanswered ? "Windows è pronto: controlla nel BIOS «Power On By PCI-E» attivo ed «ErP» disattivato, e il cavo di rete."
+            spec.actions.add(new GateStage.Action("wake", waking ? "Accensione in corso…" : wakeInFlight ? "Invio del segnale…" : wakeUnanswered ? "Riprova l'accensione" : "Accendi il PC",
+                "power", bright, true, local && !wakeInFlight && !waking,
+                waking ? "PC in accensione" : local ? "Accendi il PC dalla rete di casa" : "Accensione del PC disponibile solo dal Wi-Fi di casa", this::wakePc));
+            if (!waking) spec.note = local ? (wakeUnanswered ? "Windows è pronto: controlla nel BIOS «Power On By PCI-E» attivo ed «ErP» disattivato, e il cavo di rete."
                     : "Funziona se il PC è collegato via cavo e il Wake-on-LAN è attivo nel BIOS.")
-                : "Collegati al Wi-Fi di casa per accendere il PC.", 12, NexusUi.MUTED);
-            wakeNote.setGravity(Gravity.CENTER);
-            wakeNote.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(12));
-            content.addView(wakeNote, new LinearLayout.LayoutParams(-1, -2));
+                : "Collegati al Wi-Fi di casa per accendere il PC.";
         }
-        Button retry = ui.action("Riprova", "restart", Color.rgb(142, 211, 211), false, false);
         // Riprova anticipa il prossimo controllo; se uno è già in corso, non ne parte un secondo.
-        retry.setOnClickListener(v -> probeGate());
-        // Altezza minima fissa, ma il pulsante cresce con il font fino al 200%.
-        retry.setMinHeight(ui.dp(50));
-        retry.setMinWidth(ui.dp(196));
-        boolean fullWidth = server || (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()));
-        LinearLayout.LayoutParams retryParams = new LinearLayout.LayoutParams(fullWidth ? -1 : -2, -2);
-        if (fullWidth) retryParams.setMargins(ui.dp(26), 0, ui.dp(26), 0);
-        retryParams.gravity = Gravity.CENTER_HORIZONTAL;
-        content.addView(retry, retryParams);
-
-        pulseLine = ui.text("", 13, NexusUi.MUTED);
-        pulseLine.setGravity(Gravity.CENTER);
-        pulseLine.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
-        // Cambia ogni secondo: TalkBack non deve rileggerla, il titolo resta la regione viva.
-        pulseLine.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
-        content.addView(pulseLine, new LinearLayout.LayoutParams(-1, -2));
-        main.removeCallbacks(tick);
-        updatePulseLine();
-
-        TextView lock = ui.text("Le altre funzioni di Control tornano da sole appena il server è online.", 12, Color.rgb(134, 158, 160));
-        lock.setGravity(Gravity.CENTER);
-        lock.setPadding(ui.dp(24), ui.dp(10), ui.dp(24), 0);
-        content.addView(lock, new LinearLayout.LayoutParams(-1, -2));
+        spec.secondary.add(new GateStage.Action("retry", "Riprova", "restart", soft, false, true, "Controlla di nuovo adesso", this::probeGate));
+        spec.pulse = true;
+        spec.footnote = "Le altre funzioni di Control tornano da sole appena il server è online.";
+        return spec;
     }
 
     private void probeGate() {
