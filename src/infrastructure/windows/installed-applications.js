@@ -211,7 +211,7 @@ function programsIn(root, files, label = '') {
   let folders = [root];
   for (let depth = 0; depth < 6 && folders.length; depth += 1) {
     const deeper = [];
-    for (const folder of folders.slice(0, 60)) {
+    for (const folder of folders.slice(0, 240)) {
       let entries = [];
       try { entries = files.readdirSync(folder, { withFileTypes: true }); } catch { continue; }
       for (const entry of entries) {

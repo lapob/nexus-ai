@@ -46,20 +46,15 @@ public final class AppPlateDrawable extends Drawable {
             android.graphics.Rect box = drawn(bitmap);
             cover = coverage(bitmap, box);
             boolean square = fillsPlate(bitmap, box);
-            int rim = square ? 0 : rimColor(bitmap, box, cover);
-            if (rim != 0) {
-                // Disco o scudo con il bordo di un solo colore: lo stesso colore arriva fino agli angoli della lastra.
-                Bitmap spread = Bitmap.createBitmap(box.width(), box.height(), Bitmap.Config.ARGB_8888);
-                Canvas canvas = new Canvas(spread);
-                canvas.drawColor(rim);
-                canvas.drawBitmap(bitmap, -box.left, -box.top, null);
+            Bitmap spread = spread(bitmap, box, cover, square);
+            if (spread != null) {
                 bitmap = spread;
                 box = new android.graphics.Rect(0, 0, spread.getWidth(), spread.getHeight());
             }
             this.bitmap = bitmap;
             bitmap.setHasMipMap(true);
             content = box;
-            full = square || rim != 0;
+            full = square || spread != null;
         }
 
         private static android.graphics.Rect drawn(Bitmap source) {
@@ -80,25 +75,77 @@ public final class AppPlateDrawable extends Drawable {
             return Math.max(.05f, solid / (float) (side * side));
         }
 
-        /** Colore del bordo se è uno solo tutto attorno a una forma piena; 0 se il disegno è libero o sfumato. */
-        private static int rimColor(Bitmap source, android.graphics.Rect box, float cover) {
-            if (cover < .72f || Math.abs(box.width() - box.height()) > Math.max(box.width(), box.height()) * .08f) return 0;
-            int rays = 72;
-            int[] colors = new int[rays];
-            float cx = box.exactCenterX(), cy = box.exactCenterY(), reach = Math.max(box.width(), box.height()) * .72f, inset = Math.max(1.5f, box.width() * .02f);
+        private static final int RAYS = 360;
+
+        /**
+         * Porta fino ai bordi della lastra una forma piena (quadrato, disco, scudo): il colore che ha tutto attorno prosegue
+         * negli angoli. Una cornice o un contorno sottile disegnati nell'icona si tolgono: la lastra ne ha già uno e
+         * i loro angoli resterebbero tagliati. Null se il disegno è libero o sfumato, oppure se va già bene com'è.
+         */
+        private static Bitmap spread(Bitmap source, android.graphics.Rect box, float cover, boolean square) {
+            int side = Math.max(box.width(), box.height());
+            if (cover < .66f || Math.abs(box.width() - box.height()) > side * .16f) return null;
+            float cx = box.exactCenterX(), cy = box.exactCenterY();
+            float[] rim = new float[RAYS];
+            for (int ray = 0; ray < RAYS; ray++) {
+                double angle = Math.PI * 2 * ray / RAYS;
+                float at = side * .75f;
+                while (at > 0 && !solidAt(source, cx + (float) Math.cos(angle) * at, cy + (float) Math.sin(angle) * at)) at -= .5f;
+                rim[ray] = at;
+            }
+            float depth = Math.max(1.2f, side * .015f);
+            int[] outer = ring(source, cx, cy, rim, depth), colors = outer;
+            float peel = 0f;
+            if (outer != null) for (float deeper = depth; deeper <= side * .08f; deeper += side * .01f) {
+                int[] inner = ring(source, cx, cy, rim, deeper), beyond = ring(source, cx, cy, rim, deeper + side * .02f);
+                if (inner == null || beyond == null || distance(inner[RAYS], outer[RAYS]) < 50 || distance(inner[RAYS], beyond[RAYS]) > 24) continue;
+                peel = deeper;
+                colors = inner;
+                break;
+            }
+            if (colors == null || (square && peel == 0f)) return null;
+            // Senza cornice il disegno occupa meno: il nuovo riquadro si stringe della stessa quantità.
+            int size = Math.round(side - 2 * peel), left = Math.round(cx - size / 2f), top = Math.round(cy - size / 2f);
+            Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+                float dx = left + x + .5f - cx, dy = top + y + .5f - cy;
+                int ray = (int) Math.round((Math.atan2(dy, dx) / (Math.PI * 2) + 1) * RAYS) % RAYS;
+                boolean inside = Math.hypot(dx, dy) <= rim[ray] - Math.max(peel, depth);
+                result.setPixel(x, y, inside && solidAt(source, left + x, top + y) ? source.getPixel(left + x, top + y) : colors[ray]);
+            }
+            return result;
+        }
+
+        /** Colori a una certa profondità dal bordo, ammorbiditi, con la media in fondo; null se non sono un colore solo. */
+        private static int[] ring(Bitmap source, float cx, float cy, float[] rim, float depth) {
+            int[] colors = new int[RAYS + 1];
             long red = 0, green = 0, blue = 0;
-            for (int ray = 0; ray < rays; ray++) {
-                double angle = Math.PI * 2 * ray / rays;
-                float dx = (float) Math.cos(angle), dy = (float) Math.sin(angle), at = reach;
-                while (at > 0 && !solidAt(source, cx + dx * at, cy + dy * at)) at -= .5f;
-                if (at <= inset) return 0;
-                int color = source.getPixel((int) (cx + dx * (at - inset)), (int) (cy + dy * (at - inset)));
-                colors[ray] = color;
+            for (int ray = 0; ray < RAYS; ray++) {
+                double angle = Math.PI * 2 * ray / RAYS;
+                float at = rim[ray] - depth;
+                if (at <= 0) return null;
+                int color = source.getPixel((int) (cx + (float) Math.cos(angle) * at), (int) (cy + (float) Math.sin(angle) * at));
+                colors[ray] = color | 0xff000000;
                 red += Color.red(color); green += Color.green(color); blue += Color.blue(color);
             }
-            int mean = Color.rgb((int) (red / rays), (int) (green / rays), (int) (blue / rays)), near = 0;
-            for (int color : colors) if (Math.abs(Color.red(color) - Color.red(mean)) + Math.abs(Color.green(color) - Color.green(mean)) + Math.abs(Color.blue(color) - Color.blue(mean)) < 66) near++;
-            return near >= rays * .92f ? mean : 0;
+            int mean = colors[RAYS] = Color.rgb((int) (red / RAYS), (int) (green / RAYS), (int) (blue / RAYS)), near = 0;
+            for (int ray = 0; ray < RAYS; ray++) if (distance(colors[ray], mean) < 72) near++; else colors[ray] = mean;
+            if (near < RAYS * .92f) return null;
+            int[] soft = new int[RAYS + 1];
+            soft[RAYS] = mean;
+            for (int ray = 0; ray < RAYS; ray++) {
+                red = green = blue = 0;
+                for (int step = -8; step <= 8; step++) {
+                    int color = colors[(ray + step + RAYS) % RAYS];
+                    red += Color.red(color); green += Color.green(color); blue += Color.blue(color);
+                }
+                soft[ray] = Color.rgb((int) (red / 17), (int) (green / 17), (int) (blue / 17));
+            }
+            return soft;
+        }
+
+        private static int distance(int a, int b) {
+            return Math.abs(Color.red(a) - Color.red(b)) + Math.abs(Color.green(a) - Color.green(b)) + Math.abs(Color.blue(a) - Color.blue(b));
         }
 
         private static boolean solidAt(Bitmap source, float x, float y) {
