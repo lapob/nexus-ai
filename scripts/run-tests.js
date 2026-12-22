@@ -47,7 +47,10 @@ try {
   const portGuard = path.join(testsDirectory, 'support', 'reserve-fetch-blocked-ports.js');
   const guard = fs.existsSync(portGuard) ? `--require=${JSON.stringify(portGuard)}` : '';
   const nodeOptions = [process.env.NODE_OPTIONS, guard].filter(Boolean).join(' ');
-  result = spawnSync(process.execPath, ['--test', 'tests/*.test.js'], {
+  const reporter = path.join(__dirname, 'ci-failure-reporter.mjs');
+  const reporters = process.env.GITHUB_ACTIONS && fs.existsSync(reporter)
+    ? ['--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=./scripts/ci-failure-reporter.mjs', '--test-reporter-destination=stdout'] : [];
+  result = spawnSync(process.execPath, ['--test', ...reporters, 'tests/*.test.js'], {
     cwd: root,
     env: { ...process.env, NODE_OPTIONS: nodeOptions, TEMP: suiteTemporary, TMP: suiteTemporary, TMPDIR: suiteTemporary },
     stdio: 'inherit',
