@@ -3,12 +3,13 @@
  * @description Nucleo di particelle NexusNXS. Il disegno (core-render) gira in un worker su OffscreenCanvas, con
  * un proprio ritmo di fotogrammi: render, layout e raster della pagina non lo fermano mai. Se il worker non è
  * disponibile (browser senza OffscreenCanvas, asset non raggiungibile dal guscio offline) lo stesso motore gira
- * sul thread principale. Qui restano solo misure del DOM, stato, movimento ridotto e il respiro della UI.
+ * sul thread principale, caricato solo in quel caso. Qui restano solo misure del DOM, stato, movimento ridotto e il respiro della UI.
  */
 import { useEffect, useRef } from 'react';
 import { coreBreath } from './core-breath';
-import { ENERGY, FEATHER, startCoreEngine, type Clip, type CoreInput, type CoreOutput, type CoreState } from './core-render';
-import { CORE_ACCENT_TINT, NEXUS_CORE_VERSION, qaTime, seasonPalette, type CorePalette } from './nexus-core';
+import type { Clip, CoreInput, CoreOutput, CoreState, startCoreEngine } from './core-render';
+import coreEngineUrl from './core-worker?worker&url';
+import { CORE_ACCENT_TINT, CORE_ENERGY as ENERGY, NEXUS_CORE_VERSION, qaTime, seasonPalette, type CorePalette } from './nexus-core';
 import { applyAppearance, effectiveAccent, getAppearance, onAppearance, seasonOf } from './appearance';
 
 /** Colore del nucleo dall'aspetto scelto: accento fisso, oppure tema stagionale animato. */
@@ -22,6 +23,8 @@ export type { CoreState } from './core-render';
 
 /** Velocità degli anelli rispetto al riposo (un giro al minuto). */
 const HUD_SPEED: Partial<Record<CoreState, number>> = { listening: 2.5, thinking: 5, responding: 4, speaking: 3.2 };
+/** Sfumatura (px CSS) verso i bordi del contenitore che ritaglia il canvas (lo stage, overflow: clip). */
+const FEATHER = 64;
 const PULSE_EVENT = 'nxs-core-pulse';
 let lastPulseAt = 0;
 /**
@@ -172,9 +175,11 @@ export function Core({ state, className, level, offline = false }: { state: Core
       resize();
       wake();
     };
-    const mainThread = () => {
-      if (disposed) return;
-      engine = startCoreEngine(canvas, startedAt, target.current, reduced.matches, receive, still);
+    const mainThread = async () => {
+      await import(/* @vite-ignore */ coreEngineUrl).catch(() => null);
+      const start = (window as unknown as { nxsCoreEngine?: typeof startCoreEngine }).nxsCoreEngine;
+      if (disposed || !start) return;
+      engine = start(canvas, startedAt, target.current, reduced.matches, receive, still);
       canvas.dataset.thread = 'main';
       begin((message) => engine?.send(message));
     };
@@ -184,7 +189,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
         const spawned = new Worker(new URL('./core-worker.ts', import.meta.url), { type: 'module', name: 'nexus-core' });
         worker = spawned;
         let loaded = false;
-        const failed = () => { if (loaded || disposed) return; spawned.terminate(); worker = null; mainThread(); };
+        const failed = () => { if (loaded || disposed) return; spawned.terminate(); worker = null; void mainThread(); };
         spawned.addEventListener('error', failed, { once: true });
         spawned.addEventListener('message', (event: MessageEvent<CoreOutput | { type: 'loaded' }>) => {
           const message = event.data;
@@ -196,8 +201,8 @@ export function Core({ state, className, level, offline = false }: { state: Core
           canvas.dataset.thread = 'worker';
           begin((input) => spawned.postMessage(input));
         });
-      } catch { worker = null; mainThread(); }
-    } else mainThread();
+      } catch { worker = null; void mainThread(); }
+    } else void mainThread();
 
     // Misure (scripts/measure-*-motion): intervalli tra i fotogrammi del nucleo, nel thread dove disegna davvero.
     const stats = () => { pendingStats.push((intervals) => canvas.dispatchEvent(new CustomEvent('nxs-core-stats', { detail: intervals }))); send({ type: 'stats' }); };

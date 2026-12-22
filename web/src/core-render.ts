@@ -20,9 +20,7 @@ const PARTICLES = SPHERE + RING * 2 + INNER;
 const FALLBACK_PARTICLES = 1_600;
 // Il canvas è SPREAD volte il riquadro del nucleo (styles.css): nella fioritura le particelle arrivano
 // a ~2,7× il raggio e prima venivano tagliate di netto dal bordo del canvas ("chiuso in un box").
-export const SPREAD = 2;
-// Sfumatura (px CSS) verso i bordi del contenitore che ritaglia il canvas (lo stage, overflow: clip).
-export const FEATHER = 64;
+const SPREAD = 2;
 
 // Ogni istanza è un quad; la posizione nasce da un hash dell'indice (distribuzione
 // di Fibonacci sulla sfera, oppure orbite inclinate) e da onde dipendenti da tempo ed energia.
