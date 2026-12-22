@@ -332,7 +332,7 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   assert.match(backdrop, /recording\.clipRect\(0, start, width, end\);/);
   // Sotto il titolo il fondale copre il testo nitido; maschera e fondale stanno nel
   // nodo gia sfocato, senza saveLayer per banda (4-6% di frame persi su Panoramica).
-  assert.match(backdrop, /base\.draw\(recording\);\s*\n\s*\}\s*\n\s*source\.draw\(recording\);\s*\n\s*recording\.drawRect\(0, start, width, end, mask\);/);
+  assert.match(backdrop, /base\.draw\(recording\);\s*\n\s*\}\s*\n\s*source\.drawPage\(recording\);\s*\n\s*recording\.drawRect\(0, start, width, end, mask\);/);
   assert.doesNotMatch(backdrop, /saveLayer\(/);
   assert.match(controlFile('SystemSection.java'), /group\(system, \"Sicurezza\"\)/);
   const motion = controlFile('ui', 'Motion.java');

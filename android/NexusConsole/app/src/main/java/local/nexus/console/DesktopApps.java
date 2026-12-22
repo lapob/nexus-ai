@@ -69,6 +69,9 @@ final class DesktopApps {
     private final SafeActionHistory history;
     private final Host host;
     private final Handler main;
+    private final AppIcons icons;
+    /** App appena aperta da qui: la sua icona si posa quando entra nell'elenco. */
+    private String landingId = "";
     private LinearLayout openCard;
     private LinearLayout closedGrid;
     private TextView closedHeading;
@@ -99,6 +102,7 @@ final class DesktopApps {
         this.session = session;
         this.history = history;
         this.host = host;
+        icons = new AppIcons(session, main, ui.context().getCacheDir());
     }
 
     private void toast(String message) {
@@ -128,6 +132,7 @@ final class DesktopApps {
         panel.addView(closedGrid, new LinearLayout.LayoutParams(-1, -2));
         layoutSignature = "";
         layoutApplications();
+        icons.load(() -> { layoutSignature = ""; layoutApplications(); });
     }
 
     private Map<String, String> applications() {
@@ -292,7 +297,7 @@ final class DesktopApps {
         }
         tile.setText(styled);
         tile.setTextColor(Color.rgb(205, 224, 224));
-        tile.setCompoundDrawables(new AppPlateDrawable(ui, applicationGlyph(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED), null, null, null);
+        tile.setCompoundDrawables(new AppPlateDrawable(ui, applicationGlyph(id), icons.get(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED), null, null, null);
         prepareOnTouch(tile);
         tile.setEnabled(!launchCommandInFlight && !desktopUnavailable);
         // La tessera che si sta aprendo resta piena: si attenuano le altre.
@@ -311,9 +316,11 @@ final class DesktopApps {
         row.setPadding(0, ui.dp(6), 0, ui.dp(6));
         boolean waiting = launchCommandInFlight && id.equals(pendingApplicationId);
         android.widget.ImageView icon = new android.widget.ImageView(ui.context());
-        icon.setImageDrawable(new AppPlateDrawable(ui, applicationGlyph(id), waiting ? AppPlateDrawable.WAITING : AppPlateDrawable.OPEN));
+        AppPlateDrawable plate = new AppPlateDrawable(ui, applicationGlyph(id), icons.get(id), waiting ? AppPlateDrawable.WAITING : AppPlateDrawable.OPEN);
+        if (!waiting && id.equals(landingId)) { landingId = ""; plate.land(); }
+        icon.setImageDrawable(plate);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40));
+        LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(ui.dp(AppPlateDrawable.SIZE_DP), ui.dp(AppPlateDrawable.SIZE_DP));
         iconSize.rightMargin = ui.dp(12);
         row.addView(icon, iconSize);
         LinearLayout words = new LinearLayout(ui.context());
@@ -591,6 +598,7 @@ final class DesktopApps {
 
     private void finishDesktopCommand() {
         launchCommandInFlight = false;
+        landingId = pendingApplicationOpening ? pendingApplicationId : "";
         pendingApplicationId = "";
         applyDesktopControlState();
         if (!closeQueue.isEmpty()) main.post(this::closeNext);

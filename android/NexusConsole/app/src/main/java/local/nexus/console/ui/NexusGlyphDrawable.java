@@ -19,7 +19,8 @@ import java.util.Map;
 /**
  * Icone coerenti di Control: i vettori arrivano dal catalogo condiviso
  * NexusSymbolPaths (generato e firmato offline); il simbolo Nexus e quelli dei programmi del PC sono disegnati qui.
- * I tracciati sono analizzati una sola volta e riusati da tutte le icone.
+ * I tracciati sono analizzati una sola volta e riusati da tutte le icone. Al tocco ognuna fa il gesto della propria
+ * azione (il riavvio gira, la campanella oscilla, il download scende) e torna ferma.
  */
 public final class NexusGlyphDrawable extends Drawable {
     private static final Map<String, Path> symbolPaths = new HashMap<>();
@@ -30,6 +31,9 @@ public final class NexusGlyphDrawable extends Drawable {
         "brave", "M12 2.9l3 1.5l2.7 -.3l1.9 2.9l-.5 2l.4 2.9l-2.3 5.2l-5.2 3.9l-5.2 -3.9l-2.3 -5.2l.4 -2.9l-.5 -2l1.9 -2.9l2.7 .3zM8.5 9.6l3.5 5.4l3.5 -5.4",
         "vlc", "M10.6 3.6h2.8l3.9 12.6H6.7zM9.3 8h5.4M8 12.2h8M6.7 16.2H5.6L4 20.4h16l-1.6 -4.2h-1.1",
         "obs", "M3.4 12a8.6 8.6 0 1 0 17.2 0a8.6 8.6 0 1 0 -17.2 0M9.3 12a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0M12 3.6a5 5 0 0 1 2.6 7.6M19.1 16.4a5 5 0 0 1 -7.7 -1.7M4.6 16a5 5 0 0 1 5.1 -5.7");
+    private static final float GESTURE_MS = 520f;
+    private long gestureAt;
+    private boolean pressed;
     private final Motion motion;
     private final String glyph;
     private final Runnable nextIconFrame = this::invalidateSelf;
@@ -110,12 +114,52 @@ public final class NexusGlyphDrawable extends Drawable {
         }
     }
 
+    /** La scheda ridisegnata a metà gesto lo continua invece di troncarlo. */
+    void follow(NexusGlyphDrawable before) {
+        if (!glyph.equals(before.glyph)) return;
+        gestureAt = before.gestureAt;
+        pressed = before.pressed;
+    }
+
+    @Override public boolean isStateful() { return true; }
+
+    @Override protected boolean onStateChange(int[] states) {
+        boolean down = false;
+        for (int value : states) down |= value == android.R.attr.state_pressed;
+        boolean begins = down && !pressed && motion.enabled();
+        pressed = down;
+        if (begins) { gestureAt = SystemClock.uptimeMillis(); invalidateSelf(); }
+        return begins;
+    }
+
+    private void gesture(Canvas canvas) {
+        if (gestureAt == 0) return;
+        float t = (SystemClock.uptimeMillis() - gestureAt) / GESTURE_MS;
+        if (t >= 1f || !motion.enabled()) { gestureAt = 0; return; }
+        float left = 1f - t, settled = 1f - left * left * left, arc = (float) Math.sin(t * Math.PI);
+        switch (glyph) {
+            case "restart": canvas.rotate(360f * settled, 12, 12); break;
+            case "nexus": canvas.rotate(120f * settled, 12, 12); break;
+            case "close-app": canvas.rotate(90f * settled, 12, 12); break;
+            case "bell": case "phone": case "shield": case "warning":
+                canvas.rotate((float) Math.sin(t * Math.PI * 5) * 13f * left, 12, 3); break;
+            case "update": case "disk": case "backup": canvas.translate(0, 3f * arc); break;
+            case "front": case "folder": case "heat": canvas.translate(0, -3f * arc); break;
+            case "terminal": case "code": case "chat": case "browser": case "network": case "volume": canvas.translate(2.6f * arc, 0); break;
+            default:
+                float scale = 1f + .2f * (float) Math.sin(t * Math.PI * 2) * left;
+                canvas.scale(scale, scale, 12, 12);
+        }
+        scheduleSelf(nextIconFrame, SystemClock.uptimeMillis() + 4);
+    }
+
     @Override public void draw(Canvas canvas) {
         Rect bounds = getBounds();
         float edge = Math.min(bounds.width(), bounds.height());
         canvas.save();
         canvas.translate(bounds.exactCenterX() - edge / 2f, bounds.exactCenterY() - edge / 2f);
         canvas.scale(edge / 24f, edge / 24f);
+        gesture(canvas);
         if ("folder-open".equals(glyph)) {
             boolean moving = isVisible() && motion.enabled() && !motion.lowBudget();
             float phase = moving ? (SystemClock.uptimeMillis() % 2400L) / 2400f : 0f;

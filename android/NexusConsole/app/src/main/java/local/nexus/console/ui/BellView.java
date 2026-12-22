@@ -37,6 +37,7 @@ public final class BellView extends NexusCanvasView {
 
     /** Centro notifiche aperto: l'icona scura sta sulla superficie chiara, come le schede selezionate. */
     public void setOpen(boolean value) {
+        if (value && !open && motion.enabled() && isShown()) ring();
         open = value;
         glyph = new NexusGlyphDrawable(motion, "bell", open ? NexusUi.BG : NexusUi.TEXT, dp(22));
         setSelected(open);

@@ -1,5 +1,7 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.PageScrollView;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -22,7 +24,7 @@ import android.view.View;
  * e maschera separati lo scorrimento di Panoramica perdeva il 4-6% dei frame.
  */
 final class ControlBackdropView extends View {
-    private final View source;
+    private final PageScrollView source;
     private final Drawable base;
     private final float fade;
     private final float bottomFade;
@@ -30,7 +32,7 @@ final class ControlBackdropView extends View {
     private int bottomBand;
     private HardwareBackdrop hardware;
 
-    ControlBackdropView(Context context, View source, Drawable base) {
+    ControlBackdropView(Context context, PageScrollView source, Drawable base) {
         super(context);
         this.source = source;
         this.base = base;
@@ -123,7 +125,7 @@ final class ControlBackdropView extends View {
              * La banda visibile è [bandTop, bandBottom): fuori da lì la maschera azzera
              * il contenuto, così la sfocatura non riporta dentro ciò che sta oltre.
              */
-            void capture(View source, int width, int height, int start, int end, int bandTop, int bandBottom, boolean upper, float density, float blurDp) {
+            void capture(PageScrollView source, int width, int height, int start, int end, int bandTop, int bandBottom, boolean upper, float density, float blurDp) {
                 origin = start;
                 int sampledWidth = Math.max(1, (width + 3) / 4);
                 int sampledHeight = Math.max(1, (end - start + 3) / 4);
@@ -156,7 +158,7 @@ final class ControlBackdropView extends View {
                         base.setBounds(0, 0, width, height);
                         base.draw(recording);
                     }
-                    source.draw(recording);
+                    source.drawPage(recording);
                     recording.drawRect(0, start, width, end, mask);
                 } finally { node.endRecording(); }
             }

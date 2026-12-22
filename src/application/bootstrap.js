@@ -105,6 +105,8 @@ const { runtimeWarmupPolicy, warmupRetryDelay } = require('./runtime-warmup-poli
 const { ProactiveEventBus } = require('./proactive-event-bus');
 const { ProactiveSensorHub } = require('./proactive-sensor-hub');
 const { createHeadlessDesktopControl } = require('./headless-desktop-control');
+const { CLAUDE_WINDOWS_APP_ID } = require('./presence-bootstrap');
+const { createApplicationIcons } = require('../infrastructure/windows/application-icons');
 const { CHANNELS } = require('./ipc-contracts');
 const { takeQuickPayload } = require('./quick-prompt');
 const { WebResearchService } = require('../research/web-research-service');
@@ -242,6 +244,10 @@ function bootstrapElectron({ env = process.env } = {}) {
     sharedDataRoot,
     logger,
     unprotectSecret: bridgeSecretProtection.unprotectSecret
+  });
+  const applicationIcons = createApplicationIcons({
+    env,
+    extra: { nexusnxs: path.join(appRoot, 'build', 'icon.png'), claude: `shell:AppsFolder\\${CLAUDE_WINDOWS_APP_ID}` }
   });
   const headlessDesktopControl = createHeadlessDesktopControl({
     appRoot,
@@ -778,6 +784,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         // Presence visiva e spenta; se viene avviata manualmente, il bridge
         // autenticato estende il contratto con i controlli del nucleo/display.
         presenceStatusProvider: () => headlessDesktopControl.status(),
+        presenceIconsProvider: () => applicationIcons.read(),
         presenceActionExecutor: (command) => headlessDesktopControl.execute(command),
         serviceControlExecutor: headlessMode ? async (action, { minutes = 0 } = {}) => {
           // Flusso AI: il motore si spegne, si riaccende o si riavvia senza toccare il server e il collegamento di Control.

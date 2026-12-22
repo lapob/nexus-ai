@@ -2,6 +2,7 @@ package local.nexus.console;
 
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.PageScrollView;
 import local.nexus.motion.NexusMotion;
 import local.nexus.motion.NexusSystemBars;
 
@@ -40,7 +41,7 @@ final class ConsoleShell {
     final LinearLayout root;
     final LinearLayout content;
     final LinearLayout navigation;
-    final ScrollView scroll;
+    final PageScrollView scroll;
     final LinearLayout powerDock;
     final ControlBackdropView backdrop;
     private final local.nexus.console.ui.ReactiveSkyDrawable sky;
@@ -82,7 +83,7 @@ final class ConsoleShell {
         this.motion = ui.motion();
         this.powerDock = powerDock;
         this.host = host;
-        scroll = new ScrollView(activity);
+        scroll = new PageScrollView(activity);
         // Con tastiera o tasti fisici Android stende un velo grigio su tutto lo scroller: il fuoco si vede già sul singolo controllo.
         scroll.setDefaultFocusHighlightEnabled(false);
         scroll.setFillViewport(true);

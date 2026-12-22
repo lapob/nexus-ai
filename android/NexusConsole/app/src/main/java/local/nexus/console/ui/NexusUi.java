@@ -157,7 +157,9 @@ public final class NexusUi {
     }
 
     public void decorateButton(Button button, String glyph, int color) {
-        Drawable icon = new NexusGlyphDrawable(motion, glyph, color, dp(22));
+        NexusGlyphDrawable icon = new NexusGlyphDrawable(motion, glyph, color, dp(22));
+        Drawable before = button.getCompoundDrawables()[0];
+        if (before instanceof NexusGlyphDrawable) icon.follow((NexusGlyphDrawable) before);
         button.setCompoundDrawables(icon, null, null, null);
         button.setCompoundDrawablePadding(dp(9));
         button.setGravity(Gravity.CENTER);
