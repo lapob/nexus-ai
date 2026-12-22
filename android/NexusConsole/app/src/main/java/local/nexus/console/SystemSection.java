@@ -155,8 +155,8 @@ final class SystemSection {
         int days = availability.optInt("days", 30);
         long coveredDays = window / 86_400_000L;
         if (coveredDays >= days) return "Acceso negli ultimi " + days + " giorni";
-        if (coveredDays > 1) return "Acceso negli ultimi " + coveredDays + " giorni";
-        if (coveredDays == 1) return "Acceso nell'ultimo giorno";
+        // Sotto i tre giorni contano le ore: «nell'ultimo giorno» con 28 ore di spento non tornava.
+        if (coveredDays >= 3) return "Acceso negli ultimi " + coveredDays + " giorni";
         long hours = Math.max(1, window / 3_600_000L);
         return hours == 1 ? "Acceso nell'ultima ora" : "Acceso nelle ultime " + hours + " ore";
     }

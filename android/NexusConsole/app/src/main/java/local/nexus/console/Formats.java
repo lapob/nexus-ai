@@ -68,6 +68,7 @@ final class Formats {
     static String formatBytes(long bytes) {
         if (bytes <= 0) return "—";
         double gib = bytes / 1073741824d;
+        if (gib >= 1000) return String.format(Locale.ITALIAN, "%.2f TB", gib / 1024d);
         if (gib >= 1) return String.format(Locale.ITALIAN, "%.1f GB", gib);
         return String.format(Locale.getDefault(), "%d MB", Math.round(bytes / 1048576d));
     }

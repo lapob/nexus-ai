@@ -58,6 +58,10 @@ final class LiveRows {
         body.setTag("details:" + key);
         Button toggle = ui.button("", false, false);
         toggle.setTag("details-toggle:" + key);
+        // Comando secondario: solo testo sul vetro della scheda, area di tocco piena.
+        toggle.setTextSize(13);
+        toggle.setTextColor(NexusUi.ACCENT);
+        toggle.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT), NexusUi.RIPPLE, 16, false));
         Runnable render = () -> {
             boolean open = OPEN.contains(key);
             body.setVisibility(open ? View.VISIBLE : View.GONE);
@@ -75,7 +79,8 @@ final class LiveRows {
         render.run();
         card.addView(body, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = ui.dp(8);
+        params.topMargin = ui.dp(4);
+        params.bottomMargin = -ui.dp(6);
         card.addView(toggle, params);
         return body;
     }
