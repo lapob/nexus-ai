@@ -261,7 +261,7 @@ final class ServerDay {
         for (int index = entries.size() - 1; index >= entries.size() - shown; index--) card.addView(row(ui, entries.get(index)));
         if (entries.size() > VISIBLE) {
             TextView more = ui.text(expanded ? "Mostra meno" : "Mostra tutti (" + entries.size() + ")", 13, NexusUi.ACCENT);
-            more.setPadding(0, ui.dp(10), 0, ui.dp(2));
+            more.setPadding(ui.dp(6), ui.dp(10), ui.dp(6), ui.dp(2));
             more.setFocusable(true);
             more.setOnClickListener(view -> { expanded = !expanded; render(slot, ui); });
             card.addView(more);

@@ -125,7 +125,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /sessionRotationInFlight && !"\/api\/session\/rotate"\.equals\(path\)/, 'le risposte della vecchia sessione devono attendere la rotazione in corso');
   assert.match(activity, /private void handleTelemetryFailure\(\)/);
   assert.doesNotMatch(activity, /if \(!silentFailure\) showOffline\(null\);[\s\S]{0,260}telemetryInFlight = false/);
-  assert.match(activity, /Dati in tempo reale/);
+  assert.match(activity, /dati in tempo reale/);
   assert.match(activity, /panel\.addView\(power\.build\(snapshot\), ui\.wrapBlock\(\)\)/, 'la scheda servizi deve adattarsi a sessioni e font grandi senza tagliare righe');
   assert.doesNotMatch(activity, /content\.addView\(services, block\(dp\(178\)\)\)/, 'la scheda servizi non deve avere un altezza rigida');
   assert.match(activity, /serviceMetric\("Sessioni"/);

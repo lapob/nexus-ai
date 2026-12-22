@@ -135,7 +135,7 @@ final class Diagnosis {
     private void security(JSONObject summary) {
         if (summary == null) return;
         check(!summary.optBoolean("integrity", false), CRITICAL, "shield", "Registro di sicurezza alterato", "La catena degli eventi non torna", "Sistema", "Sicurezza");
-        check(SystemSection.unexpectedCritical(summary), CRITICAL, "shield", "Evento di sicurezza critico", "Nelle ultime 24 ore: guarda l'elenco in Notifiche", DashboardScreen.INBOX, "Sicurezza, ultime 24 ore");
+        check(SystemSection.unexpectedCritical(summary), CRITICAL, "shield", "Evento di sicurezza critico", "Nelle ultime 24 ore: tocca per vedere quale", DashboardScreen.INBOX, "Sicurezza, ultime 24 ore");
     }
 
     // #endregion

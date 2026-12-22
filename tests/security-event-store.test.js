@@ -26,7 +26,7 @@ test('la sintesi separa gli spegnimenti firmati dagli eventi critici veri, anche
   try {
     const store = new SecurityEventStore({ filePath: path.join(root, 'security-audit.jsonl') });
     store.append('power.executed', { severity: 'critical', deviceId: 'telefono' });
-    for (let index = 0; index < 90; index += 1) store.append('authentication.denied', { severity: 'warning', detail: '/.env' });
+    for (let index = 0; index < 90; index += 1) store.append('authentication.denied', { severity: 'warning', address: `203.0.113.${index}`, detail: '/.env' });
     let summary = store.summary();
     assert.equal(summary.events.some((event) => event.type === 'power.executed'), false, 'fuori dagli ultimi 80');
     assert.equal(summary.unexpectedCritical, 0, 'uno spegnimento firmato non è un allarme');
