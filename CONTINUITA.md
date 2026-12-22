@@ -5,6 +5,8 @@
 - **Aggiornamento automatico** (`ControlUpdater`): con Control installatore di sé stesso scarica e verifica (SHA-256) mentre l'app è aperta e installa 4 s dopo l'uscita dalla dashboard; mai durante conferme o sblocco. Se Android rifiuta il silenzioso resta il pulsante, senza finestre a sorpresa.
 - Corretti: barre di avanzamento minuscole quando la vista non era ancora misurata, «Rete» e «Temperatura GPU» spezzate, velocità di disco e rete troncate.
 - **Web app**: la home sta intera su portatili 1366×768, Surface, iPad mini, iPhone SE e finestre basse (prima schede a metà o un'icona sola a capo). `check:ui` ora ha 22 risoluzioni e controlla anche questo (`homeProbe`); in più 18 formati × Chromium, Firefox e WebKit, impostazioni comprese.
+- **Control 1.65.2**: tolto il velo grigio che Android stendeva su tutta la pagina quando il fuoco arrivava da tastiera o tasti fisici (`setDefaultFocusHighlightEnabled(false)` sui due scroller).
+- **CI**: `scripts/ci-failure-reporter.mjs` annota il nome di ogni test fallito; gli audit npm hanno un secondo tentativo se il registro non risponde. Un `npm test` su Windows (76a19ea) è caduto una volta sola e non si è riprodotto in 4 giri locali, tre dei quali con 2-4 core: se ricapita, l'annotazione dice quale.
 - `publish-github-preview.mjs` corregge le note di una release già pubblicata senza toccare i file; `PREVIEW-NOTES.md` era fermo alla 0.3.33.
 
 ## Quadro strumenti, diagnosi unica e centro notifiche in Control 1.65.0; motore AI senza copia in RAM, desktop 0.3.60 (22 dicembre 2026)

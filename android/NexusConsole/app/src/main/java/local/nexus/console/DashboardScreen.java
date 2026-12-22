@@ -264,6 +264,7 @@ final class DashboardScreen {
         dashboardTabs.clear();
         HorizontalScrollView tabs = new HorizontalScrollView(ui.context());
         dashboardTabScroll = tabs;
+        tabs.setDefaultFocusHighlightEnabled(false);
         tabs.setHorizontalScrollBarEnabled(false);
         // Android modulates each transparent edge only while more tabs exist
         // beyond it. No bitmap capture or blur work in the scroll callback.

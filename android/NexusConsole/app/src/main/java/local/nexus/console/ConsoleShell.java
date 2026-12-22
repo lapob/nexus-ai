@@ -84,6 +84,8 @@ final class ConsoleShell {
         this.powerDock = powerDock;
         this.host = host;
         scroll = new ScrollView(activity);
+        // Con tastiera o tasti fisici Android stende un velo grigio su tutto lo scroller: il fuoco si vede già sul singolo controllo.
+        scroll.setDefaultFocusHighlightEnabled(false);
         scroll.setFillViewport(true);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setVerticalScrollBarEnabled(false);

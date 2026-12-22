@@ -62,5 +62,8 @@ jobs:
       # I test del gateway servono la web app pubblica compilata (web-dist, gitignored).
       - run: npm run build:web
       - run: npm test
-      - run: npm run audit:runtime
-      - run: npm run audit:tooling
+      # Il registro npm a volte non risponde: un secondo tentativo. Una vulnerabilità vera fallisce entrambe le volte.
+      - run: npm run audit:runtime || { sleep 20; npm run audit:runtime; }
+        shell: bash
+      - run: npm run audit:tooling || { sleep 20; npm run audit:tooling; }
+        shell: bash
