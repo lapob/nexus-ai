@@ -1,3 +1,9 @@
+# Desktop 0.3.59, voce ZONOS3-Mini ed Electron 45 (22 dicembre 2026)
+
+- Shell AI sincronizzata con desktop 0.3.59 (React 19.3, pdfjs-dist 6.5).
+- Novità: «Una voce nuova, più naturale» e «App desktop con motore aggiornato». Le funzioni di Control restano fuori dal sito.
+- Release sincronizzata con v0.3.59-preview.1.
+
 # Desktop 0.3.58, ricerca sul web aggiornata (20 dicembre 2026)
 
 - Shell AI sincronizzata con desktop 0.3.58 (generatore immagini solo FLUX.2 klein, avvisi di terze parti con Gemma 4).

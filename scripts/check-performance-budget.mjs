@@ -26,11 +26,13 @@ const ai = (file) => file.relative.startsWith("ai-assets/");
 const aiEntry = files.filter((file) => ai(file) && /^ai-assets\/index-[A-Za-z0-9_-]+\.js$/.test(file.relative));
 const checks = [
   { label: "JavaScript client", actual: sum((file) => site(file) && file.relative.endsWith(".js")), maximum: 525 * 1024 },
-  { label: "AI: modulo d'ingresso", actual: aiEntry.length === 1 ? aiEntry[0].bytes : 0, maximum: 380 * 1024 },
+  { label: "AI: modulo d'ingresso", actual: aiEntry.length === 1 ? aiEntry[0].bytes : 0, maximum: 350 * 1024 },
   // 530 KiB dal 13/12/2026: progetti sincronizzati, spazio Codice e set completo di icone, tutti su richiesta
   // (il modulo d'ingresso, che decide la velocità del primo disegno, è sceso e resta sotto il proprio tetto).
   // 550 KiB dal 13/12/2026 (sera): Cerca a popup, Nexo, palette e impostazioni a sezioni, tutti moduli su richiesta.
-  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js")), maximum: 550 * 1024 },
+  // 585 KiB dal 22/12/2026: React 19.3 aggiunge 29 KiB e la libreria di animazioni 15 circa 20, caricati dopo l'avvio.
+  // In cambio il modulo d'ingresso è sceso da 350 a 335 KiB e il suo tetto passa da 380 a 350.
+  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js")), maximum: 585 * 1024 },
   // nexus-operational.css appartiene alla pagina statica di fallback e non
   // viene caricato insieme al bundle applicativo: sommarli falserebbe il peso
   // di una singola navigazione reale.

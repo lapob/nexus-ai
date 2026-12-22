@@ -9,6 +9,8 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Una voce nuova, più naturale", text: "Le risposte lette ad alta voce usano ZONOS3-Mini, open source, in italiano. Il suono parte mentre il resto della frase si sta ancora preparando e si ferma appena lo interrompi. Tutto gira sul server NexusNXS." },
+  { date: "2026-12-22", label: "22 dicembre 2026", tag: "Sicurezza", title: "App desktop con motore aggiornato", text: "La versione 0.3.59 passa a Electron 45 e a un nuovo lettore di PDF, con tutte le dipendenze aggiornate e nessuna vulnerabilità nota al momento del rilascio." },
   { date: "2026-12-20", label: "20 dicembre 2026", tag: "Migliorato", title: "Ricerca sul web aggiornata", text: "Il motore di ricerca open source che gira sul server è passato alla versione di dicembre 2026, provata con ricerche reali prima del rilascio. Se non è disponibile, la risposta lo dice e usa Wikipedia." },
   { date: "2026-12-20", label: "20 dicembre 2026", tag: "Migliorato", title: "Immagini in pochi secondi", text: "Il generatore di immagini ora usa FLUX.2 [klein], open source: un’immagine 1024×1024 arriva in 7–12 secondi invece di oltre mezzo minuto, con le scritte dentro le immagini più nitide." },
   { date: "2026-12-20", label: "20 dicembre 2026", tag: "Nuovo", title: "Fonti in diretta e /fonti", text: "Con «Cerca sul web» le fonti compaiono sotto la risposta mentre si scrive. Il comando /fonti confronta cosa dicono siti diversi e indica dove concordano e dove no." },
