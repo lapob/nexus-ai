@@ -9,9 +9,12 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '../web/src', file),
 test('le feature di animazione restano fuori dal bundle di avvio', () => {
   const app = read('App.tsx');
   assert.match(app, /<LazyMotion features=\{loadMotionFeatures\} strict>/);
-  assert.doesNotMatch(app, /\bdomAnimation\b/);
+  assert.doesNotMatch(app, /\bdom(?:Min|Animation|Max)\b/);
   assert.match(read('motion.ts'), /import\('\.\/motion-features'\)/);
-  assert.match(read('motion-features.ts'), /export \{ domAnimation as default \} from 'framer-motion'/);
+  assert.match(read('motion-features.ts'), /export \{ domMin as default \} from 'framer-motion'/);
+  // domMin non ha i gesti: chi ne usa uno deve tornare a domAnimation, altrimenti non si muoverebbe nulla.
+  const sources = fs.readdirSync(path.join(__dirname, '..', 'web', 'src')).filter(name => name.endsWith('.tsx'));
+  for (const name of sources) assert.doesNotMatch(read(name), /\bwhile(?:Hover|Tap|InView|Focus)=/, name);
 });
 
 test('fogli, pannelli e messaggi usano lo stesso linguaggio di movimento', () => {

@@ -9,6 +9,7 @@
 - **Dipendenze**: Electron 45.8.2, React 19.3, Vite 8.4.5, pdfjs-dist al posto di pdf-parse. Sul server live `npm install` è fallito (EBUSY): il processo `--presence` tiene aperto `electron/dist`. Il server gira quindi ancora su Electron 43.9.2, con `pdfjs-dist` copiato a mano; per completare serve fermare la presenza, poi `npm install` nella finestra coordinata.
 - Test `workflow history discards a result…`: un fallimento isolato sotto carico, poi 5 giri completi in parallelo e 6 singoli senza errori.
 - **1.64.1**: nei primi secondi dell'accensione Control mostrava in rosso «Non risponde: riavvialo o spegnilo» (stato intermedio tra spento e in preparazione): ora resta «In accensione» (`AiPower.effective`, margine 45 s). Trovato provando gli interruttori sull'emulatore.
+- Web app: `domMin` al posto di `domAnimation` (nessun gesto di framer-motion in uso, -7 KiB). Ingresso 335 KiB (era 350), totale 583 KiB (era 544) per React 19.3 e framer-motion 15; limiti del sito aggiornati: ingresso 350, totale 585.
 - Control 1.64.0 (versionCode 112), 1.64.1 (versionCode 113), desktop 0.3.59.
 
 ## Scena d'ingresso unica: meno cambi di schermata all'avvio, Control 1.63.0 (21 dicembre 2026)

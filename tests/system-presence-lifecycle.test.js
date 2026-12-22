@@ -292,10 +292,11 @@ test('Windows independent launch preserves literal arguments, cwd and environmen
   const os = require('node:os');
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-launch-[literal] '));
   // The probe writes its result just before Windows releases its working directory.
+  // It renames a finished file into place, so the reader never sees a half-written result.
   t.after(() => fs.promises.rm(temporaryRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const script = path.join(temporaryRoot, 'probe.js');
   const output = path.join(temporaryRoot, 'result.json');
-  fs.writeFileSync(script, "require('node:fs').writeFileSync('result.json',JSON.stringify({args:process.argv.slice(2),cwd:process.cwd(),marker:process.env.NEXUS_LAUNCH_TEST_MARKER}))");
+  fs.writeFileSync(script, "const fs=require('node:fs');fs.writeFileSync('result.tmp',JSON.stringify({args:process.argv.slice(2),cwd:process.cwd(),marker:process.env.NEXUS_LAUNCH_TEST_MARKER}));fs.renameSync('result.tmp','result.json')");
   const args = ['space value', 'quote"value', 'backslash\\"quote', 'C:\\folder with spaces\\', '$env:PATH; $(anything)', ''];
   const launched = await launchIndependentWindowsProcess(process.execPath, [script, ...args], {
     cwd: temporaryRoot, env: { ...process.env, NEXUS_LAUNCH_TEST_MARKER: 'local-probe' }
