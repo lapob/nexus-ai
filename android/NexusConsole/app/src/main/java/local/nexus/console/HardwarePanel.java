@@ -76,12 +76,13 @@ final class HardwarePanel {
 
     private void graphics(LinearLayout card) {
         head(card, "GPU", s -> { JSONObject gpu = mainGpu(s); return gpu == null ? "Non rilevata" : gpu.optString("name"); }, s -> number(s, "activity", "gpuPercent"));
-        level(card, HardwarePanel::vramPercent).calm();
+        level(card, s -> number(s, "activity", "gpuPercent")).calm();
         rows.add(card, "Memoria video", s -> {
             JSONObject gpu = mainGpu(s);
             long total = gpu == null ? 0 : gpu.optLong("memoryBytes"), used = big(s, "activity", "gpuMemoryUsedBytes");
             return total <= 0 ? null : used > 0 ? usage(used, total) : formatBytes(total);
         });
+        level(card, HardwarePanel::vramPercent).calm();
         rows.add(card, "Temperatura GPU", s -> unit(number(s, "activity", "gpuTemperatureC"), " °C"));
         rows.add(card, "Consumo GPU", s -> {
             int watts = number(s, "activity", "gpuPowerW");

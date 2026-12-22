@@ -398,18 +398,31 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     }
 
     /**
-     * Android 12+: lo splash si dissolve sul nucleo di collegamento con un solo
-     * movimento, senza stacchi né schermo vuoto.
+     * Android 12+: l'anello d'avvio raggiunge il nucleo di collegamento e ci si fonde, così non si vedono mai due
+     * emblemi insieme. Se i dati sono già a schermo si raccoglie su sé stesso e svanisce.
      * Con animazioni ridotte lo splash lascia subito il posto all'app.
      */
     private void handOffSplash() {
         if (android.os.Build.VERSION.SDK_INT < 31) return;
         getSplashScreen().setOnExitAnimationListener(splash -> {
             if (!motion.enabled()) { splash.remove(); return; }
-            splash.animate().alpha(0f)
-                .setDuration(motion.duration(local.nexus.motion.NexusMotion.ENTER))
-                .setInterpolator(motion.standard())
-                .withEndAction(splash::remove).start();
+            android.view.View icon = splash.getIconView(), core = shell.stage().flyingEmblem();
+            long time = motion.duration(local.nexus.motion.NexusMotion.ENTER);
+            if (icon != null) {
+                float dx = 0f, dy = 0f;
+                if (core != null && core.isLaidOut()) {
+                    int[] from = new int[2], to = new int[2];
+                    icon.getLocationInWindow(from);
+                    core.getLocationInWindow(to);
+                    dx = to[0] + core.getWidth() / 2f - from[0] - icon.getWidth() / 2f;
+                    dy = to[1] + core.getHeight() / 2f - from[1] - icon.getHeight() / 2f;
+                    // Il nucleo si accende quando l'anello gli è arrivato sopra.
+                    core.setAlpha(0f);
+                    core.animate().alpha(1f).setStartDelay(time * 2 / 5).setDuration(time).start();
+                }
+                icon.animate().translationX(dx).translationY(dy).scaleX(.6f).scaleY(.6f).alpha(0f).setDuration(time).setInterpolator(motion.emphasized()).start();
+            }
+            splash.animate().alpha(0f).setDuration(time).setInterpolator(motion.standard()).withEndAction(splash::remove).start();
         });
     }
 

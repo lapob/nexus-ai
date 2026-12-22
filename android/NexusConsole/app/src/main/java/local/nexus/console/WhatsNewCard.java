@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "La pagina scorre da ogni punto, anche partendo da titolo, schede e pulsanti.",
-        "App: icone proprie, RAM di ogni programma e prima quelle che apri di più.",
-        "Chiudi più programmi insieme, con conferma sullo stesso pulsante."
+        "App: tutti i programmi e i giochi del PC, con ricerca e icone originali.",
+        "Spegni, Riavvia e AI: la conferma nasce dal pulsante e resta fino all'esito.",
+        "Le quattro sezioni sempre in vista e passaggi senza vuoti."
     };
 
     private WhatsNewCard() {}

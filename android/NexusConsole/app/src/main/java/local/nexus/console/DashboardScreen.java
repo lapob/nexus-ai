@@ -16,7 +16,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.Button;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -114,7 +113,6 @@ final class DashboardScreen {
     private final Map<String, Button> dashboardTabs = new LinkedHashMap<>();
     private final Map<String, Integer> dashboardPositions = new HashMap<>();
     private final Map<View, Integer> sectionEntryGenerations = new WeakHashMap<>();
-    private HorizontalScrollView dashboardTabScroll;
     private String dashboardSection = HOME;
     private boolean restoringDashboardPosition;
     private int navigationGeneration;
@@ -264,32 +262,29 @@ final class DashboardScreen {
 
         dashboardPanels.clear();
         dashboardTabs.clear();
-        HorizontalScrollView tabs = new HorizontalScrollView(ui.context());
-        dashboardTabScroll = tabs;
-        tabs.setDefaultFocusHighlightEnabled(false);
-        tabs.setHorizontalScrollBarEnabled(false);
-        // Android modulates each transparent edge only while more tabs exist
-        // beyond it. No bitmap capture or blur work in the scroll callback.
-        tabs.setHorizontalFadingEdgeEnabled(true);
-        tabs.setFadingEdgeLength(ui.dp(24));
-        tabs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // Quattro schede uguali, sempre tutte in vista: il simbolo sopra il nome, di lato quando lo schermo è basso.
         LinearLayout tabRow = new LinearLayout(ui.context());
         for (String name : SECTIONS) {
             LinearLayout panel = new LinearLayout(ui.context());
             panel.setOrientation(LinearLayout.VERTICAL);
             dashboardPanels.put(name, panel);
-            Button tab = ui.action(name, dashboardGlyph(name), NexusUi.TEXT, false, false);
+            Button tab = ui.button(name, false, false);
+            tab.setPadding(ui.dp(4), ui.dp(compactHeader ? 6 : 9), ui.dp(4), ui.dp(compactHeader ? 6 : 8));
+            tab.setMaxLines(1);
+            // In dp: con caratteri di sistema molto grandi il nome si adatta alla scheda invece di tagliarsi.
+            float large = Math.min(1.3f, ui.context().getResources().getConfiguration().fontScale);
+            tab.setAutoSizeTextTypeUniformWithConfiguration(9, Math.round((compactHeader ? 14 : 13) * large), 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
+            if (!compactHeader) tab.setMinHeight(ui.dp(58));
             tab.setOnClickListener(v -> selectDashboardSection(name));
             dashboardTabs.put(name, tab);
-            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-2, -2);
-            tabParams.setMargins(0, 0, ui.dp(8), 0);
+            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(0, compactHeader ? ui.dp(48) : ui.dp(58), 1);
+            if (tabRow.getChildCount() > 0) tabParams.leftMargin = ui.dp(6);
             tabRow.addView(tab, tabParams);
         }
         LinearLayout inboxPanel = new LinearLayout(ui.context());
         inboxPanel.setOrientation(LinearLayout.VERTICAL);
         dashboardPanels.put(INBOX, inboxPanel);
-        tabs.addView(tabRow);
-        navigation.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
+        navigation.addView(tabRow, new LinearLayout.LayoutParams(-1, -2));
         for (LinearLayout panel : dashboardPanels.values()) content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
         security = securitySummary;
@@ -333,6 +328,7 @@ final class DashboardScreen {
         int direction = Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
         if (changed) rememberDashboardPosition();
         if (changed && INBOX.equals(name)) beforeInbox = dashboardSection;
+        String leaving = dashboardSection;
         dashboardSection = name;
         if (changed) {
             dashboardPositions.put(name, 0);
@@ -344,6 +340,7 @@ final class DashboardScreen {
             stop.setAction(MotionEvent.ACTION_CANCEL);
             shell.scroll.onTouchEvent(stop);
             stop.recycle();
+            shell.dissolve(dashboardPanels.get(leaving), direction);
             shell.scroll.scrollTo(0, 0);
             restoreDashboardPosition();
         }
@@ -367,7 +364,7 @@ final class DashboardScreen {
             tab.setContentDescription("Sezione " + key + ", " + (order.indexOf(key) + 1) + " di " + SECTIONS.length);
             if (android.os.Build.VERSION.SDK_INT >= 30) tab.setStateDescription(selected ? "selezionata" : null);
             tab.setTextColor(selected ? NexusUi.BG : Color.rgb(176, 202, 203));
-            ui.decorateButton(tab, dashboardGlyph(key), selected ? NexusUi.BG : Color.rgb(140, 184, 186));
+            ui.decorateTab(tab, dashboardGlyph(key), selected ? NexusUi.BG : Color.rgb(140, 184, 186));
             // Il focus resta visibile anche sulla scheda appena ridisegnata.
             tab.setBackground(ui.pressable(selected ? selectedTabSurface()
                 : ui.withEdgeLight(ui.rounded(NexusUi.SURFACE, 16, Color.argb(26, 132, 190, 192)), 16, false),
@@ -381,7 +378,6 @@ final class DashboardScreen {
                 open ? Color.rgb(206, 246, 244) : NexusUi.lighten(NexusUi.SURFACE, 6), 16, false));
         }
         refreshBell();
-        revealSelectedDashboardTab();
         host.onSectionChanged();
     }
 
@@ -434,17 +430,10 @@ final class DashboardScreen {
      * Indietro predittivo: mentre il dito scorre, la sezione corrente si ritira e la scheda Panoramica
      * (dove porterà il gesto) si accende in proporzione. progress = 0 riporta tutto com'era.
      */
-    private boolean backRevealedHome;
-
     void previewBack(float progress) {
         if (atHome() || !motion.enabled()) return;
         LinearLayout panel = dashboardPanels.get(dashboardSection);
         Button home = dashboardTabs.get(HOME);
-        // Panoramica è la prima scheda: con la barra scorsa resta fuori schermo e il suo bagliore non si vedeva.
-        if (!backRevealedHome && progress > .05f && dashboardTabScroll != null && dashboardTabScroll.getScrollX() > 0) {
-            backRevealedHome = true;
-            dashboardTabScroll.smoothScrollTo(0, 0);
-        }
         if (panel != null) panel.setAlpha(1f - .35f * progress);
         if (home != null) {
             home.setScaleX(1f + .08f * progress);
@@ -454,10 +443,6 @@ final class DashboardScreen {
     }
 
     void resetBackPreview() {
-        if (backRevealedHome) {
-            backRevealedHome = false;
-            revealSelectedDashboardTab();
-        }
         LinearLayout panel = dashboardPanels.get(dashboardSection);
         Button home = dashboardTabs.get(HOME);
         if (panel != null) panel.animate().alpha(1f).setDuration(motion.duration(NexusMotion.EXIT)).start();
@@ -465,22 +450,6 @@ final class DashboardScreen {
             home.animate().scaleX(1f).scaleY(1f).setDuration(motion.duration(NexusMotion.EXIT)).start();
             ui.glow(home, false);
         }
-    }
-
-    private void revealSelectedDashboardTab() {
-        HorizontalScrollView strip = dashboardTabScroll;
-        Button selected = dashboardTabs.get(dashboardSection);
-        if (strip == null || selected == null) return;
-        strip.post(() -> {
-            if (strip != dashboardTabScroll || !selected.isSelected() || selected.getWidth() == 0) return;
-            int start = strip.getScrollX(), width = strip.getWidth();
-            int available = Math.max(0, strip.getChildAt(0).getWidth() - width);
-            int target = Math.min(available, Math.max(0, selected.getLeft() - (width - selected.getWidth()) / 2));
-            if (target != start) {
-                if (motion.enabled()) strip.smoothScrollTo(Math.max(0, target), 0);
-                else strip.scrollTo(Math.max(0, target), 0);
-            }
-        });
     }
 
     /**

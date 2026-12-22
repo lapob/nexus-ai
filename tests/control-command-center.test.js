@@ -74,7 +74,9 @@ test('AI engine and PC link are two separate flows in Control', () => {
   for (const other of ['ResourcePanel.java', 'CarePanel.java', 'ServicesSection.java']) assert.doesNotMatch(read(other), /"(?:Accendi|Spegni) (?:immagini|ricerca locale|AI|tutto)"/, `${other} has no duplicate switch`);
   assert.match(services, /"Arresta server"[\s\S]*controls\.planServerStop\(\)/, 'the full stop stays available, separately');
   // Spegnere o riavviare l'AI chiede conferma e sblocco; dopo il comando si torna alla dashboard, senza varco offline.
-  assert.match(power, /renderAiConfirmation[\s\S]*authenticator\.authenticateThen\(\(\) -> executeAi\(action/);
+  const planAi = power.slice(power.indexOf('public void planAi(String action)'), power.indexOf('public void startAi()'));
+  assert.equal((planAi.match(/ask\.confirm = \(\) -> withTicket\(approved -> executeAi\(/g) || []).length, 2, 'stop, restart and timed pause all go through ticket and unlock');
+  assert.match(power, /private void withTicket\([\s\S]{0,160}authenticator\.authenticateThen\(\(\) -> execute\.accept\(approved\)\)/);
   const executeAi = power.slice(power.indexOf('private void executeAi'), power.indexOf('public void planServerStop'));
   assert.match(executeAi, /host\.cancelPowerConfirmation\(\)/);
   assert.doesNotMatch(executeAi, /showOfflineAfter/, 'the AI flow never drops the PC link');

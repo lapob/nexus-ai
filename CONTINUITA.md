@@ -1,3 +1,13 @@
+## Control 1.68.0: tutte le app del PC, scena unica per i comandi, icone originali (22 dicembre 2026)
+
+- **App** (`installed-applications.js`, `application-icons.js`, `window-probe.js`, `installed-application-control.js`): inventario del PC senza doppioni, icone a 144 px dalla sorgente più nitida (copertina di Steam come ultima risorsa). Il ponte pubblica il catalogo, Control lo legge in `AppLibrary`. «In background» = processo vivo senza finestra visibile: Supremo nella tray non è aperto.
+- **Minecraft**: le due voci erano la stessa installazione (pacchetto Store con cartella su D:). Resta una voce. Le finestre di accesso Xbox appartengono al gioco che si sta avviando.
+- **Comandi** (`PowerConfirmations`, `GateStage`, `ConsoleShell.launchFromTouch/landOnOrigin`): conferma, attesa, conto alla rovescia e «PC spento» sono stati della stessa scena. Si apre al tocco, il pulsante di conferma si accende solo con il piano firmato del server. Tolto `NexusGateView`. Il conto alla rovescia è stato provato con una build che lo simula sul telefono, senza spegnere il PC.
+- **Lastra delle icone** (`AppPlateDrawable`): icona piena → a tutto campo; con trasparenza → centrata sul disegno vero, senza i margini del file.
+- **Sezioni**: quattro schede uguali sempre visibili; la sezione che esce si dissolve (`ConsoleShell.dissolve`, Android 10 e successivi). Chiedere due volte la stessa sezione la lasciava spostata di lato: corretto.
+- **Avvio**: l'anello di Android raggiunge il nucleo e ci si fonde, mai due emblemi insieme.
+- **Scheda grafica**: la barra sotto la percentuale mostrava la memoria video; ora ognuna ha la sua.
+
 ## Control 1.67.0: scorrimento da ogni punto, pagina App (22 dicembre 2026)
 
 - **Scorrimento.** Un gesto verticale nato su titolo, campanella o schede non arrivava allo scroller (provato: 0 movimento in tutte le sezioni). `ConsoleShell.routePageDrag` ora inoltra il trascinamento da intestazione, dock e dalle pagine che stanno tutte nello schermo; da Android 12 gli estremi si tendono sotto il dito.

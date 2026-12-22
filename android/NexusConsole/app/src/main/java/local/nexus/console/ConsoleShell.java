@@ -473,6 +473,52 @@ final class ConsoleShell {
         flight.start();
     }
 
+    /**
+     * La sezione che si lascia resta un attimo a schermo e si dissolve dal lato opposto a quella che entra: la pagina
+     * non passa mai dal vuoto. È una copia dei comandi di disegno, non un'immagine, e non occupa spazio nel layout.
+     */
+    void dissolve(View page, int direction) {
+        if (android.os.Build.VERSION.SDK_INT < 29 || page == null || !motion.enabled() || motion.lowBudget() || !page.isShown() || page.getHeight() == 0) return;
+        int offset = scroll.getScrollY(), width = page.getWidth(), height = scroll.getHeight();
+        android.graphics.RenderNode copy = new android.graphics.RenderNode("sezione");
+        copy.setPosition(0, 0, width, height);
+        android.graphics.RecordingCanvas recording = copy.beginRecording();
+        recording.translate(0f, content.getTop() + page.getTop() - offset);
+        page.draw(recording);
+        copy.endRecording();
+        android.graphics.drawable.Drawable ghost = new android.graphics.drawable.Drawable() {
+            @Override public void draw(android.graphics.Canvas canvas) {
+                if (!canvas.isHardwareAccelerated()) return;
+                canvas.save();
+                canvas.translate(getBounds().left, scroll.getScrollY());
+                ((android.graphics.RecordingCanvas) canvas).drawRenderNode(copy);
+                canvas.restore();
+            }
+            @Override public void setAlpha(int alpha) { copy.setAlpha(alpha / 255f); }
+            @Override public void setColorFilter(android.graphics.ColorFilter filter) { }
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+        int left = content.getLeft() + page.getLeft();
+        ghost.setBounds(left, 0, left + width, height);
+        scroll.getOverlay().add(ghost);
+        android.animation.ValueAnimator fade = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        fade.setDuration(motion.duration(NexusMotion.EXIT));
+        fade.setInterpolator(motion.standard());
+        fade.addUpdateListener(animation -> {
+            float t = (float) animation.getAnimatedValue();
+            copy.setAlpha(1f - t);
+            copy.setTranslationX(-direction * dp(18) * t);
+            scroll.invalidate();
+        });
+        fade.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                scroll.getOverlay().remove(ghost);
+                copy.discardDisplayList();
+            }
+        });
+        fade.start();
+    }
+
     private static final int FLIGHT_MS = 380;
 
     void flyIn(View core) {

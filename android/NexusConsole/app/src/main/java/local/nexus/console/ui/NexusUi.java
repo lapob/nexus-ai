@@ -165,6 +165,17 @@ public final class NexusUi {
         button.setGravity(Gravity.CENTER);
     }
 
+    /** Scheda di sezione: simbolo sopra il nome, o accanto quando lo schermo è basso e largo. */
+    public void decorateTab(Button tab, String glyph, int color) {
+        if (context.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) { decorateButton(tab, glyph, color); return; }
+        NexusGlyphDrawable icon = new NexusGlyphDrawable(motion, glyph, color, dp(21));
+        Drawable before = tab.getCompoundDrawables()[1];
+        if (before instanceof NexusGlyphDrawable) icon.follow((NexusGlyphDrawable) before);
+        tab.setCompoundDrawables(null, icon, null, null);
+        tab.setCompoundDrawablePadding(dp(4));
+        tab.setGravity(Gravity.CENTER);
+    }
+
     /** Pulsanti affiancati: l'unico modo di metterne più di uno sulla stessa riga. */
     public ButtonRow buttons(Button... buttons) {
         ButtonRow row = new ButtonRow(context, dp(8));
@@ -218,16 +229,6 @@ public final class NexusUi {
     public static int lighten(int color, int amount) {
         return Color.argb(Color.alpha(color), Math.min(255, Color.red(color) + amount),
             Math.min(255, Color.green(color) + amount + 2), Math.min(255, Color.blue(color) + amount + 2));
-    }
-
-    /** Fondale cosmico: alone ciano dall'alto che sfuma nell'inchiostro, come il corpo della web app. */
-    public GradientDrawable cosmicBackground() {
-        GradientDrawable sky = new GradientDrawable();
-        sky.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        sky.setGradientCenter(.5f, 0f);
-        sky.setGradientRadius(Math.max(context.getResources().getDisplayMetrics().widthPixels, context.getResources().getDisplayMetrics().heightPixels) * .85f);
-        sky.setColors(new int[]{ Color.rgb(13, 36, 38), Color.rgb(6, 16, 18), BG });
-        return sky;
     }
 
     /** Alone ciano per gli elementi attivi (Android 9+): l'ombra prende il colore dell'accento. */
