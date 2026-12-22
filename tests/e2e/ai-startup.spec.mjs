@@ -72,10 +72,13 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }
   });
 }
 
-test('sidebar hides on wide screens, persists, and the command palette opens with the keyboard', async ({ page }) => {
+test('the chat list hides on wide screens while Orbita stays whole, persists, and the command palette opens with the keyboard', async ({ page }) => {
   await open(page, { width: 1440, height: 900 });
-  await page.getByRole('button', { name: /Nascondi barra laterale/ }).click();
+  await page.getByRole('button', { name: /Nascondi elenco/ }).click();
   await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'true');
+  // Orbita never shrinks: every section keeps its icon and its name.
+  await expect(page.locator('.orbit-node .orbit-label')).toHaveText(['Nuova', 'Chat', 'Codice', 'Progetti', 'Cerca']);
+  for (const label of await page.locator('.orbit-node .orbit-label').all()) await expect(label).toBeVisible();
   await page.reload();
   await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'true');
   // After a reload WebKit can deliver the first key before React has attached the shortcut listener.
