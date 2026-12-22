@@ -76,7 +76,7 @@ final class HardwarePanel {
 
     private void graphics(LinearLayout card) {
         head(card, "GPU", s -> { JSONObject gpu = mainGpu(s); return gpu == null ? "Non rilevata" : gpu.optString("name"); }, s -> number(s, "activity", "gpuPercent"));
-        level(card, HardwarePanel::vramPercent);
+        level(card, HardwarePanel::vramPercent).calm();
         rows.add(card, "Memoria video", s -> {
             JSONObject gpu = mainGpu(s);
             long total = gpu == null ? 0 : gpu.optLong("memoryBytes"), used = big(s, "activity", "gpuMemoryUsedBytes");

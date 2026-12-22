@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { OllamaProvider, inferModelCapabilities, normalizeQwenContent } = require('../src/ai/providers/ollama-provider');
+const { OllamaProvider, loadOptions, inferModelCapabilities, normalizeQwenContent } = require('../src/ai/providers/ollama-provider');
 const { AI_ERROR_CODES } = require('../src/ai/ai-errors');
 
 // Le porte rifiutate da fetch sono riservate per tutta la suite (tests/support).
@@ -139,8 +139,14 @@ test('precarica il modello senza dipendere da variabili della chat', async () =>
     const result = await provider.preloadModel('qwen:test', { keepAlive: '10m', numCtx: 4096 });
     assert.equal(result.status, 'ready');
     assert.equal(result.loadDurationNs, 42);
-    assert.deepEqual(body, { model: 'qwen:test', prompt: '', stream: false, keep_alive: '10m', options: { num_ctx: 4096 } });
+    assert.deepEqual(body, { model: 'qwen:test', prompt: '', stream: false, keep_alive: '10m', options: loadOptions({ numCtx: 4096 }) });
   } finally { await local.close(); }
+});
+test('con RAM sufficiente il modello si carica senza lasciare una copia in RAM, su CPU o con poca RAM resta mappato', () => {
+  assert.deepEqual(loadOptions({ numCtx: 32768 }, true), { num_ctx: 32768, use_mmap: false });
+  assert.deepEqual(loadOptions({ numCtx: 4096, numGpu: 0 }, true), { num_ctx: 4096 });
+  assert.deepEqual(loadOptions({ numCtx: 4096 }, false), { num_ctx: 4096 });
+  assert.deepEqual(loadOptions({}, false), {});
 });
 test('il keep-warm non espelle un modello diverso gia caricato su runtime a singolo slot', async () => {
   let generated = false;

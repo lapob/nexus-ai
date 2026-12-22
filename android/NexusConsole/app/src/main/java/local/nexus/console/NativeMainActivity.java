@@ -264,8 +264,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         setIntent(intent);
         captureSectionLink(intent);
         if (!pendingSection.isEmpty()) {
-            dashboard.preselect(pendingSection);
+            // Pannello già a schermo: lo cambia openPendingSection, che riparte dall'alto e anima il passaggio.
             if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) { main.post(this::openPendingSection); return; }
+            dashboard.preselect(pendingSection);
         }
         reconnect.run();
     }

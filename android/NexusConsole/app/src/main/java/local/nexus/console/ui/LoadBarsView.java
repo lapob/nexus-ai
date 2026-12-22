@@ -23,6 +23,7 @@ public final class LoadBarsView extends NexusCanvasView {
     private float[] from = new float[0];
     private float[] target = new float[0];
     private ValueAnimator animator;
+    private boolean calm;
 
     public LoadBarsView(Context context, Motion motion, boolean columns) {
         super(context, motion);
@@ -30,6 +31,9 @@ public final class LoadBarsView extends NexusCanvasView {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         track.setColor(Color.argb(30, 132, 190, 192));
     }
+
+    /** Un livello che può essere pieno senza essere un problema: la memoria video con un modello caricato. */
+    public LoadBarsView calm() { calm = true; return this; }
 
     public void setValues(int... values) {
         boolean same = values.length == target.length;
@@ -64,7 +68,7 @@ public final class LoadBarsView extends NexusCanvasView {
         if (!columns) {
             float radius = getHeight() / 2f;
             canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, track);
-            fill.setColor(shown[0] >= 90 ? NexusUi.DANGER : NexusUi.ACCENT);
+            fill.setColor(shown[0] >= 90 && !calm ? NexusUi.DANGER : NexusUi.ACCENT);
             canvas.drawRoundRect(0, 0, Math.max(getHeight(), getWidth() * shown[0] / 100f), getHeight(), radius, radius, fill);
             return;
         }

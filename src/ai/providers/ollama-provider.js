@@ -2,6 +2,7 @@
  * @module ai/providers/ollama-provider
  * @description Adapter di un provider AI conforme al contratto runtime locale.
  */
+const os = require('os');
 const { assertOllamaUrl } = require('../../core/security');
 const { AIError, AI_ERROR_CODES, normalizeAIError } = require('../ai-errors');
 const { validateChatRequest } = require('../ai-provider');
@@ -38,6 +39,17 @@ function inferModelCapabilities(modelName) {
     vision: !embeddingOnly && VISION_MODEL_PATTERN.test(normalizedName),
     thinking: /^qwen3(?::|$)/i.test(normalizedName)
   };
+}
+
+/**
+ * Opzioni che decidono come il modello viene caricato: devono essere uguali in ogni richiesta, altrimenti Ollama lo
+ * ricarica. Il caricamento diretto evita che una copia del file resti in RAM mentre i pesi sono già nella scheda video:
+ * misurato su RX 9070 XT con Gemma 4 26B, 2,6 GB di RAM invece di 13,7 e modello pronto in 16 s invece di 35.
+ * Con poca RAM o su sola CPU resta la mappatura del file, che il sistema può liberare quando serve.
+ */
+const DIRECT_LOAD = os.totalmem() >= 15 * 1024 ** 3;
+function loadOptions({ numCtx, numGpu } = {}, directLoad = DIRECT_LOAD) {
+  return { ...(numCtx ? { num_ctx: numCtx } : {}), ...(directLoad && numGpu !== 0 ? { use_mmap: false } : {}) };
 }
 
 function normalizeQwenContent(model, mode, content, finishReason = '') {
@@ -261,7 +273,7 @@ class OllamaProvider {
     }
     const response = await this.request('/api/generate', {
       method: 'POST',
-      body: { model, prompt: '', stream: false, keep_alive: keepAlive, ...(numCtx ? { options: { num_ctx: numCtx } } : {}) },
+      body: { model, prompt: '', stream: false, keep_alive: keepAlive, options: loadOptions({ numCtx }) },
       signal,
       timeoutMs
     });
@@ -335,7 +347,7 @@ class OllamaProvider {
         options: {
           ...(valid.temperature !== undefined ? { temperature: valid.temperature } : {}),
           ...(valid.maxTokens ? { num_predict: valid.maxTokens } : {}),
-          ...(valid.numCtx ? { num_ctx: valid.numCtx } : {}),
+          ...loadOptions(valid),
           // Solo le valutazioni isolate forzano la CPU per non contendere la
           // GPU al servizio attivo; la chat ordinaria non imposta questo campo.
           ...(Number.isInteger(valid.numGpu) && valid.numGpu >= 0 ? { num_gpu: valid.numGpu } : {}),
@@ -363,7 +375,7 @@ class OllamaProvider {
     if (toolCalls.length) { result.message.toolCalls = toolCalls; result.finishReason = 'tool_calls'; }
     return result;
   }
-  async streamChat(request, handlers = {}) { const valid = validateChatRequest(request); const model = await this.resolveRequestModel(valid.model, valid); let terminal = false; let content = ''; let finalData = null; const emitError = (error) => { if (!terminal) { terminal = true; handlers.onError?.(error.toPublic ? error.toPublic() : error); } }; try { const response = await this.request('/api/chat', { method: 'POST', body: { model, messages: messagesForThinking(model, valid), stream: true, think: thinkingPreference(valid), keep_alive: valid.keepAlive || '15m', options: { ...(valid.temperature !== undefined ? { temperature: valid.temperature } : {}), ...(valid.maxTokens ? { num_predict: valid.maxTokens } : {}), ...(valid.numCtx ? { num_ctx: valid.numCtx } : {}) } }, signal: valid.signal, timeoutMs: Math.max(this.timeoutMs, Number(valid.timeoutMs) || 1000) }); handlers.onStart?.({ requestId: valid.requestId, provider: this.name, model }); const reader = response.body?.getReader(); if (!reader) throw new AIError(AI_ERROR_CODES.PROVIDER_INVALID_RESPONSE, 'Stream Ollama non leggibile.', { provider: this.name }); const decoder = new TextDecoder(); let buffer = ''; while (true) { const { done, value } = await reader.read(); buffer += decoder.decode(value || new Uint8Array(), { stream: !done }); const lines = buffer.split('\n'); buffer = done ? '' : lines.pop(); for (const raw of lines.concat(done && buffer.trim() ? [buffer] : [])) { if (!raw.trim()) continue; let chunk; try { chunk = JSON.parse(raw); } catch (cause) { throw new AIError(AI_ERROR_CODES.STREAM_INTERRUPTED, 'Chunk streaming Ollama non valido.', { provider: this.name, cause }); } if (chunk.error) throw new AIError(AI_ERROR_CODES.STREAM_INTERRUPTED, String(chunk.error), { provider: this.name }); const token = String(chunk.message?.content || ''); const thinking = String(chunk.message?.thinking || ''); if (token) { content += token; handlers.onToken?.(token); } if (thinking) handlers.onThinking?.(thinking); if (chunk.done) finalData = chunk; } if (done) break; } if (!finalData) throw new AIError(AI_ERROR_CODES.STREAM_INTERRUPTED, 'Stream Ollama terminato senza evento finale.', { provider: this.name, retryable: true }); const result = this.normalizeResult(finalData, valid.requestId, model, content); terminal = true; handlers.onComplete?.(result); return result; } catch (error) { const normalized = normalizeAIError(error, this.name); if (normalized.code === AI_ERROR_CODES.REQUEST_CANCELLED) { if (!terminal) { terminal = true; handlers.onCancel?.(); } } else emitError(normalized); throw normalized; } }
+  async streamChat(request, handlers = {}) { const valid = validateChatRequest(request); const model = await this.resolveRequestModel(valid.model, valid); let terminal = false; let content = ''; let finalData = null; const emitError = (error) => { if (!terminal) { terminal = true; handlers.onError?.(error.toPublic ? error.toPublic() : error); } }; try { const response = await this.request('/api/chat', { method: 'POST', body: { model, messages: messagesForThinking(model, valid), stream: true, think: thinkingPreference(valid), keep_alive: valid.keepAlive || '15m', options: { ...(valid.temperature !== undefined ? { temperature: valid.temperature } : {}), ...(valid.maxTokens ? { num_predict: valid.maxTokens } : {}), ...loadOptions(valid) } }, signal: valid.signal, timeoutMs: Math.max(this.timeoutMs, Number(valid.timeoutMs) || 1000) }); handlers.onStart?.({ requestId: valid.requestId, provider: this.name, model }); const reader = response.body?.getReader(); if (!reader) throw new AIError(AI_ERROR_CODES.PROVIDER_INVALID_RESPONSE, 'Stream Ollama non leggibile.', { provider: this.name }); const decoder = new TextDecoder(); let buffer = ''; while (true) { const { done, value } = await reader.read(); buffer += decoder.decode(value || new Uint8Array(), { stream: !done }); const lines = buffer.split('\n'); buffer = done ? '' : lines.pop(); for (const raw of lines.concat(done && buffer.trim() ? [buffer] : [])) { if (!raw.trim()) continue; let chunk; try { chunk = JSON.parse(raw); } catch (cause) { throw new AIError(AI_ERROR_CODES.STREAM_INTERRUPTED, 'Chunk streaming Ollama non valido.', { provider: this.name, cause }); } if (chunk.error) throw new AIError(AI_ERROR_CODES.STREAM_INTERRUPTED, String(chunk.error), { provider: this.name }); const token = String(chunk.message?.content || ''); const thinking = String(chunk.message?.thinking || ''); if (token) { content += token; handlers.onToken?.(token); } if (thinking) handlers.onThinking?.(thinking); if (chunk.done) finalData = chunk; } if (done) break; } if (!finalData) throw new AIError(AI_ERROR_CODES.STREAM_INTERRUPTED, 'Stream Ollama terminato senza evento finale.', { provider: this.name, retryable: true }); const result = this.normalizeResult(finalData, valid.requestId, model, content); terminal = true; handlers.onComplete?.(result); return result; } catch (error) { const normalized = normalizeAIError(error, this.name); if (normalized.code === AI_ERROR_CODES.REQUEST_CANCELLED) { if (!terminal) { terminal = true; handlers.onCancel?.(); } } else emitError(normalized); throw normalized; } }
   // L'AbortController appartiene ad AIRuntime; il provider riceve già il suo
   // signal e non duplica una seconda mappa di richieste.
   cancel() { return false; }
@@ -440,6 +452,6 @@ OllamaProvider.prototype.streamChat = async function normalizedStreamChat(reques
   handlers.onComplete?.(normalized);
   return normalized;
 };
-module.exports = { OllamaProvider, inferModelCapabilities, normalizeQwenContent };
+module.exports = { OllamaProvider, inferModelCapabilities, loadOptions, normalizeQwenContent };
 
 // #endregion
