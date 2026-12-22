@@ -39,7 +39,7 @@ Model weights are downloaded by the user from their publishers and are never sto
 
 ## npm packages shipped with the desktop app and the web app
 
-80 packages.
+79 packages.
 
 | Package | Version | License |
 | --- | --- | --- |
@@ -47,8 +47,8 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [@electron/get](https://github.com/electron/get) | 5.1.0 | MIT |
 | [@fontsource-variable/geist](https://github.com/fontsource/font-files) | 5.3.1 | OFL-1.1 |
 | [@fontsource-variable/geist-mono](https://github.com/fontsource/font-files) | 5.3.1 | OFL-1.1 |
-| [@modelcontextprotocol/client](https://github.com/modelcontextprotocol/typescript-sdk) | 2.5.0 | Apache-2.0 |
-| [@modelcontextprotocol/core](https://github.com/modelcontextprotocol/typescript-sdk) | 2.5.0 | Apache-2.0 |
+| [@modelcontextprotocol/client](https://github.com/modelcontextprotocol/typescript-sdk) | 2.6.0 | Apache-2.0 |
+| [@modelcontextprotocol/core](https://github.com/modelcontextprotocol/typescript-sdk) | 2.6.0 | Apache-2.0 |
 | [@opentelemetry/api](https://github.com/open-telemetry/opentelemetry-js) | 1.9.1 | Apache-2.0 |
 | [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 24.13.3 | MIT |
 | [ansi-regex](https://github.com/chalk/ansi-regex) | 5.0.1 | MIT |
@@ -63,14 +63,14 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [debug](https://github.com/debug-js/debug) | 4.4.3 | MIT |
 | [decamelize](https://github.com/sindresorhus/decamelize) | 1.2.0 | MIT |
 | [dijkstrajs](https://github.com/tcort/dijkstrajs) | 1.0.3 | MIT |
-| [electron](https://github.com/electron/electron) | 43.9.2 | MIT |
+| [electron](https://github.com/electron/electron) | 45.8.2 | MIT |
 | [electron-updater](https://github.com/electron-userland/electron-builder) | 6.8.11 | MIT |
 | [emoji-regex](https://github.com/mathiasbynens/emoji-regex) | 8.0.0 | MIT |
 | [env-paths](https://github.com/sindresorhus/env-paths) | 3.0.0 | MIT |
 | [eventsource](https://git@github.com/EventSource/eventsource) | 3.0.7 | MIT |
 | [eventsource-parser](ssh://git@github.com/rexxars/eventsource-parser) | 3.1.1 | MIT |
 | [find-up](https://github.com/sindresorhus/find-up) | 4.1.0 | MIT |
-| [framer-motion](https://github.com/motiondivision/motion/) | 12.43.0 | MIT |
+| [framer-motion](https://github.com/motiondivision/motion/) | 15.0.3 | MIT |
 | [fs-extra](https://github.com/jprichardson/node-fs-extra) | 10.1.0 | MIT |
 | [get-caller-file](https://github.com/stefanpenner/get-caller-file) | 2.0.5 | ISC |
 | [graceful-fs](https://github.com/isaacs/node-graceful-fs) | 4.2.11 | ISC |
@@ -83,9 +83,9 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [locate-path](https://github.com/sindresorhus/locate-path) | 5.0.0 | MIT |
 | [lodash.escaperegexp](https://github.com/lodash/lodash) | 4.1.2 | MIT |
 | [lodash.isequal](https://github.com/lodash/lodash) | 4.5.0 | MIT |
-| [lucide-react](https://github.com/lucide-icons/lucide) | 1.93.0 | ISC |
-| [motion-dom](https://github.com/motiondivision/motion) | 12.43.0 | MIT |
-| [motion-utils](https://github.com/motiondivision/motion) | 12.39.0 | MIT |
+| [lucide-react](https://github.com/lucide-icons/lucide) | 1.95.0 | ISC |
+| [motion-dom](https://github.com/motiondivision/motion) | 15.0.3 | MIT |
+| [motion-utils](https://github.com/motiondivision/motion) | 15.0.0 | MIT |
 | [ms](https://github.com/vercel/ms) | 2.1.3 | MIT |
 | [node-ensure](https://github.com/bauerca/node-ensure) | 0.0.0 | MIT |
 | [p-limit](https://github.com/sindresorhus/p-limit) | 2.3.0 | MIT |
@@ -98,12 +98,12 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [pngjs](https://github.com/lukeapage/pngjs) | 5.0.0 | MIT |
 | [progress](https://github.com/visionmedia/node-progress) | 2.0.3 | MIT |
 | [qrcode](https://github.com/soldair/node-qrcode) | 1.5.4 | MIT |
-| [react](https://github.com/react/react) | 19.2.9 | MIT |
-| [react-dom](https://github.com/react/react) | 19.2.9 | MIT |
+| [react](https://github.com/react/react) | 19.3.1 | MIT |
+| [react-dom](https://github.com/react/react) | 19.3.1 | MIT |
 | [require-directory](https://github.com/troygoode/node-require-directory) | 2.1.1 | MIT |
 | [require-main-filename](ssh://git@github.com/yargs/require-main-filename) | 2.0.0 | ISC |
 | [sax](ssh://git@github.com/isaacs/sax-js) | 1.6.0 | BlueOak-1.0.0 |
-| [scheduler](https://github.com/facebook/react) | 0.27.0 | MIT |
+| [scheduler](https://github.com/react/react) | 0.28.0 | MIT |
 | [semver](https://github.com/npm/node-semver) | 7.8.6 | ISC |
 | [set-blocking](https://github.com/yargs/set-blocking) | 2.0.0 | ISC |
 | [shebang-command](https://github.com/kevva/shebang-command) | 2.0.0 | MIT |
@@ -112,7 +112,6 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [strip-ansi](https://github.com/chalk/strip-ansi) | 6.0.1 | MIT |
 | [sumchecker](https://github.com/malept/sumchecker) | 3.0.1 | Apache-2.0 |
 | [tiny-typed-emitter](https://github.com/binier/tiny-typed-emitter) | 2.1.0 | MIT |
-| [tslib](https://github.com/Microsoft/tslib) | 2.8.1 | 0BSD |
 | [undici](https://github.com/nodejs/undici) | 7.30.1 | MIT |
 | [undici-types](https://github.com/nodejs/undici) | 7.18.2 | MIT |
 | [universalify](https://github.com/RyanZim/universalify) | 2.0.1 | MIT |
@@ -348,7 +347,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### @modelcontextprotocol/client@2.5.0, @modelcontextprotocol/core@2.5.0
+### @modelcontextprotocol/client@2.6.0, @modelcontextprotocol/core@2.6.0
 
 ```text
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
@@ -1257,7 +1256,7 @@ THE SOFTWARE.
 '''
 ```
 
-### electron@43.9.2
+### electron@45.8.2
 
 ```text
 Copyright (c) Electron contributors
@@ -1350,7 +1349,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### framer-motion@12.43.0
+### framer-motion@15.0.3
 
 ```text
 The MIT License (MIT)
@@ -1623,7 +1622,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 ```
 
-### lucide-react@1.93.0
+### lucide-react@1.95.0
 
 ```text
 ISC License
@@ -1671,7 +1670,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### motion-dom@12.43.0, motion-utils@12.39.0
+### motion-dom@15.0.3, motion-utils@15.0.0
 
 ```text
 The MIT License (MIT)
@@ -1841,7 +1840,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### react@19.2.9, react-dom@19.2.9, scheduler@0.27.0
+### react@19.3.1, react-dom@19.3.1, scheduler@0.28.0
 
 ```text
 MIT License
@@ -2011,23 +2010,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```
-
-### tslib@2.8.1
-
-```text
-Copyright (c) Microsoft Corporation.
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
-AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
-LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
-OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
-PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ### undici@7.30.1, undici-types@7.18.2
