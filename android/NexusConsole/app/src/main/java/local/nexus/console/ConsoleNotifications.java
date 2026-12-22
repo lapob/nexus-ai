@@ -86,6 +86,9 @@ final class ConsoleNotifications {
     /** Un'unità del PC sta finendo lo spazio: apre Sistema, dove l'unità è segnata. */
     static final String KIND_DISK_LOW = "disk-low";
     static final String CHANNEL_DISK = "nexus_disk_space";
+    /** Un modello installato ha vinto l'esame: la proposta è in Servizi. */
+    static final String KIND_MODEL_EXAM = "model-exam";
+    private static final int NOTIFICATION_MODEL_EXAM = 3116;
     /** Il PC o il server si sono fermati da soli: apre la scatola nera nel centro notifiche. */
     static final String KIND_BLACK_BOX = "black-box";
     private static final int NOTIFICATION_BLACK_BOX = 3115;
@@ -163,6 +166,11 @@ final class ConsoleNotifications {
     static boolean showDiskLow(Context context) {
         return canPost(context) && post(context, NOTIFICATION_DISK_LOW, base(context, CHANNEL_DISK, NOTIFICATION_DISK_LOW, LINK_SYSTEM,
             "Disco del PC quasi pieno", "Un'unità sta finendo lo spazio libero. Tocca per vedere quale.", "Avviso del server"), DAY_MS);
+    }
+
+    static boolean showModelExam(Context context) {
+        return canPost(context) && post(context, NOTIFICATION_MODEL_EXAM, base(context, CHANNEL_PC, NOTIFICATION_MODEL_EXAM, LINK_SECTION_PREFIX + "services",
+            "Trovato un modello migliore", "Ha vinto l'esame sulle tue richieste. Tocca per vedere i voti.", "Avviso del server"), DAY_MS);
     }
 
     static boolean showBlackBox(Context context) {
@@ -335,7 +343,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false, examShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -376,6 +384,9 @@ final class ConsoleNotifications {
                     // Anche in primo piano: l'unità interessata si vede in Sistema › Archiviazione.
                     diskShown = showDiskLow(context);
                     if (diskShown) shown++;
+                } else if (KIND_MODEL_EXAM.equals(kind) && !examShown) {
+                    examShown = showModelExam(context);
+                    if (examShown) shown++;
                 } else if (KIND_BLACK_BOX.equals(kind) && !boxShown) {
                     boxShown = showBlackBox(context);
                     if (boxShown) shown++;

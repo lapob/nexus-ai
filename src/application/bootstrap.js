@@ -43,12 +43,14 @@ const { RENDERER_ENTRY_URL, registerRendererProtocol, registerSandboxProtocol } 
 recordModuleStage('electron');
 const { AIProviderRegistry } = require('../ai/ai-provider-registry');
 const { AIRuntime } = require('../ai/ai-runtime');
-const { OllamaProvider } = require('../ai/providers/ollama-provider');
+const { OllamaProvider, loadOptions } = require('../ai/providers/ollama-provider');
 const { NexusServiceProvider } = require('../ai/providers/nexus-service-provider');
 const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, managedRuntimeSecurityUsage, selectManagedRuntimePort } = require('../ai/managed-ollama-runtime');
 const { detectHardware, runtimeTuning } = require('../ai/hardware-profile');
 const {
   MODEL_PROFILES,
+  VISION_MODELS,
+  canonicalModelId,
   preferredVisionModel,
   profileModels,
   recommendedProfile
@@ -56,6 +58,7 @@ const {
 const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-library');
 const { createModelStorageReporter } = require('../ai/model-storage');
 const { createModelInventory } = require('../ai/model-inventory');
+const { createModelExam } = require('../ai/model-exam');
 const { createStartHistory, startHistoryPath } = require('../ai/ai-start-history');
 const { createWeeklyBackup } = require('../infrastructure/storage/weekly-backup');
 const { launchManagedStart } = require('../remote/server-rescue-gateway');
@@ -971,6 +974,49 @@ function bootstrapElectron({ env = process.env } = {}) {
               { role: 'hearing', label: 'Whisper', directories: () => [whisperDirectory] }
             ]
           });
+        }
+        // Esame dei modelli di chat: solo a motore acceso, a riposo o su richiesta di Control; una domanda vera lo ferma.
+        if (serverMode && modelLibraries.length) {
+          let lastUseAt = Date.now();
+          const chatModel = () => canonicalModelId(ipcServices?.modelsInUse?.()[1] || ipcServices?.modelsInUse?.()[0] || '');
+          const ollama = (route, body, signal) => fetch(`${managedRuntime.baseUrl}${route}`, {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal
+          }).then((response) => { if (!response.ok) throw new Error(`Motore AI: HTTP ${response.status}`); return response.json(); });
+          const modelExam = createModelExam({
+            statePath: path.join(sharedDataRoot, 'model-exam.json'),
+            loadLab: () => {
+              const lab = require(path.join(appRoot, 'scripts', 'run-ai-eval-lab.js'));
+              const { suite } = lab.loadSuite(path.join(appRoot, 'config', 'evals', 'nexusnxs-core-v1.json'));
+              return { suite, hash: lab.suiteHash(suite), evaluate: lab.evaluateInferenceModel };
+            },
+            models: () => {
+              const used = new Set((ipcServices?.modelsInUse?.() || []).map(canonicalModelId));
+              return {
+                current: chatModel(),
+                candidates: listLibraryModels(modelLibraries[0]).map((model) => ({ name: canonicalModelId(model.name), bytes: model.bytes }))
+                  .filter((model) => !used.has(model.name) && !VISION_MODELS.includes(model.name) && !/embed/i.test(model.name))
+              };
+            },
+            conversations: () => conversationStore.list(),
+            situation: () => ({
+              aiOn: !managedRuntime.paused && managedRuntime.hasAdmittedProcess(),
+              busy: aiRuntime.busy || Number(imageGenerationService.active) > 0 || Boolean(imageGenerationService.holdingGpu) || Boolean(busyHost?.isBusy()),
+              lastUseAt
+            }),
+            // Stesso contesto e stesso caricamento della chat: il modello in uso non viene ricaricato.
+            infer: (payload, signal) => ollama('/api/chat', { ...payload, keep_alive: '15m', options: { ...payload.options, ...loadOptions({ numCtx: tuning.contextTokens }) } }, signal),
+            release: async (model) => {
+              await ollama('/api/generate', { model, stream: false, keep_alive: 0 }, AbortSignal.timeout(10_000));
+              if (!aiRuntime.busy) await ipcServices?.warmupAI?.();
+            },
+            notify: () => remoteGateway.deviceNotifications.publish('model-exam', { reference: `model-exam-${Date.now()}` }),
+            logger
+          });
+          const stopWatchingUse = aiRuntime.subscribeActivity(() => { lastUseAt = Date.now(); modelExam.yield(); });
+          modelExam.start();
+          remoteGateway.modelExam = modelExam;
+          const stopBeforeExam = stopNotificationRelay;
+          stopNotificationRelay = () => { stopWatchingUse(); modelExam.stop(); stopBeforeExam?.(); };
         }
         // Scheda cablata e identità della rete per il Wake-on-LAN dal telefono, in background.
         const wakeTarget = watchWakeTarget();

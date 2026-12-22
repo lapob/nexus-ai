@@ -37,6 +37,7 @@ final class ServicesSection {
         // Memoria e GPU, modelli in uso, accensioni dell'AI e backup: ogni scheda si aggiorna da sola.
         resources.attach(slot(panel));
         resources.attachModels(slot(panel));
+        resources.attachExam(slot(panel));
         resources.attachCare(slot(panel));
 
         LinearLayout recent = ui.card();

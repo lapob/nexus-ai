@@ -1,0 +1,206 @@
+package local.nexus.console;
+
+import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.PowerToggleView;
+
+import android.os.Handler;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.Locale;
+
+/**
+ * Esame dei modelli in Servizi: il voto di ogni modello di chat sui compiti chiesti davvero. «Esamina ora» parte solo a
+ * motore AI acceso; l'interruttore lo lascia girare di notte. Un modello nuovo viene solo proposto, mai messo in uso da qui.
+ */
+final class ExamPanel {
+    private static final long POLL_MS = 2 * 60_000L, RUNNING_MS = 4_000L;
+
+    private final NexusUi ui;
+    private final ConsoleSession session;
+    private final Handler main;
+    private final ResourcePanel.Foreground foreground;
+    private LinearLayout slot;
+    private JSONObject last;
+    private String signature = "";
+    private boolean inFlight, sending;
+
+    private final Runnable poll = new Runnable() {
+        @Override public void run() {
+            main.removeCallbacks(this);
+            if (slot == null || !foreground.active()) return;
+            if (slot.isShown() || last == null) refresh();
+            main.postDelayed(this, last != null && !last.isNull("running") && slot.isShown() ? RUNNING_MS : POLL_MS);
+        }
+    };
+
+    ExamPanel(NexusUi ui, ConsoleSession session, Handler main, ResourcePanel.Foreground foreground) {
+        this.ui = ui;
+        this.session = session;
+        this.main = main;
+        this.foreground = foreground;
+    }
+
+    void attach(LinearLayout target) {
+        slot = target;
+        signature = "";
+        render();
+        resume();
+    }
+
+    void resume() { main.removeCallbacks(poll); main.post(poll); }
+
+    void pause() { main.removeCallbacks(poll); }
+
+    private void refresh() {
+        if (inFlight || !session.signedIn()) return;
+        inFlight = true;
+        session.request("GET", "/api/system/model-exam", null, true, this::received, true, () -> inFlight = false);
+    }
+
+    private void received(JSONObject result) {
+        inFlight = false;
+        sending = false;
+        last = result.optBoolean("available") ? result : null;
+        render();
+    }
+
+    private void send(String key, boolean value) {
+        if (sending) return;
+        sending = true;
+        signature = "";
+        render();
+        JSONObject body = new JSONObject();
+        try { body.put(key, value); } catch (Exception ignored) { }
+        session.request("POST", "/api/system/model-exam", body, true, result -> { received(result); main.postDelayed(poll, 1_500L); }, false, () -> { sending = false; signature = ""; render(); });
+    }
+
+    // #region Disegno
+
+    private void render() {
+        if (slot == null) return;
+        String next = last == null ? "" : last.toString() + sending;
+        if (next.equals(signature)) return;
+        signature = next;
+        slot.removeAllViews();
+        if (last == null) return;
+        JSONObject running = last.optJSONObject("running");
+        JSONArray models = last.optJSONArray("models");
+        boolean measured = models != null && models.length() > 0;
+        LinearLayout card = ui.card();
+        card.setTag("model-exam");
+        TextView title = ui.bold(ui.text("Esame dei modelli", 16, NexusUi.TEXT));
+        title.setPadding(0, 0, 0, ui.dp(4));
+        card.addView(title);
+        card.addView(note(intro(running, measured)));
+        String winner = last.isNull("winner") ? "" : last.optString("winner");
+        if (!winner.isEmpty()) {
+            TextView proposal = ui.bold(ui.text(winner + " ha vinto: conviene passare a questo modello. La scelta resta tua, sul PC.", 13, NexusUi.ACCENT));
+            proposal.setPadding(0, ui.dp(8), 0, 0);
+            card.addView(proposal);
+        }
+        for (int index = 0; measured && index < models.length(); index++) {
+            JSONObject model = models.optJSONObject(index);
+            if (model == null) continue;
+            card.addView(ui.divider());
+            card.addView(row(model));
+        }
+        String weakest = weakest(last.optJSONArray("weakest"));
+        if (!weakest.isEmpty()) card.addView(ui.infoRow("Da migliorare", weakest));
+        card.addView(ui.divider());
+        card.addView(nightRow());
+        Button action = running != null ? ui.button("Ferma l'esame", false, false) : ui.button(sending ? "Avvio…" : "Esamina ora", true, false);
+        action.setTag("model-exam:run");
+        action.setEnabled(!sending && (running != null || last.optBoolean("aiOn")));
+        action.setContentDescription(running != null ? "Ferma l'esame; le prove già fatte restano" : last.optBoolean("aiOn") ? "Esamina ora i modelli installati" : "Esamina ora: serve il motore AI acceso");
+        action.setOnClickListener(view -> send("run", running == null));
+        LinearLayout actions = ui.buttons(action);
+        actions.setPadding(0, ui.dp(8), 0, 0);
+        card.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+        slot.addView(card, ui.wrapBlock());
+    }
+
+    private String intro(JSONObject running, boolean measured) {
+        if (running != null) return "In corso: " + running.optString("model") + ", prova " + Math.min(running.optInt("total"), running.optInt("done") + 1) + " di " + running.optInt("total") + ". Se scrivi all'AI, si ferma e riprende dopo.";
+        String usage = usage(last.optJSONArray("usage"));
+        if (measured) return usage.isEmpty() ? "Voto da 0 a 100 su tutte le abilità." : "Voto da 0 a 100, pesato su ciò che chiedi di più: " + usage + ".";
+        return "Mette alla prova i modelli installati sui tipi di richiesta che fai davvero. Conta solo i tipi: i testi delle chat non vengono salvati."
+            + (last.optBoolean("aiOn") ? "" : " Serve il motore AI acceso.");
+    }
+
+    private View row(JSONObject model) {
+        LinearLayout row = new LinearLayout(ui.context());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, ui.dp(8), 0, ui.dp(8));
+        LinearLayout words = new LinearLayout(ui.context());
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(ui.bold(ui.text(model.optString("name"), 14, NexusUi.TEXT)));
+        TextView detail = note((model.optBoolean("current") ? "In uso, " : "") + model.optInt("passed") + " prove su " + model.optInt("total")
+            + String.format(Locale.ITALY, ", %.1f s a risposta", model.optLong("medianMs") / 1000d));
+        detail.setPadding(0, ui.dp(3), ui.dp(12), 0);
+        words.addView(detail);
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView score = ui.bold(ui.text(String.format(Locale.ITALY, "%.0f", model.optDouble("score")), 22, model.optBoolean("current") ? NexusUi.TEXT : NexusUi.ACCENT));
+        score.setContentDescription("Voto " + Math.round(model.optDouble("score")) + " su 100");
+        row.addView(score);
+        return row;
+    }
+
+    private View nightRow() {
+        LinearLayout row = new LinearLayout(ui.context());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, ui.dp(6), 0, 0);
+        LinearLayout words = new LinearLayout(ui.context());
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(ui.bold(ui.text("Di notte, da solo", 15, NexusUi.TEXT)));
+        TextView detail = note("Tra l'1 e le 7, se il motore AI è acceso e il PC è a riposo. Non accende nulla.");
+        detail.setPadding(0, ui.dp(2), ui.dp(12), 0);
+        words.addView(detail);
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean nightly = last.optBoolean("nightly");
+        PowerToggleView toggle = new PowerToggleView(ui.context(), ui.motion());
+        toggle.setTag("model-exam:nightly");
+        toggle.setContentDescription("Esame di notte");
+        toggle.setState(sending ? PowerToggleView.MOVING : nightly ? PowerToggleView.ON : PowerToggleView.OFF);
+        toggle.setEnabled(!sending);
+        toggle.setOnClickListener(view -> send("nightly", !nightly));
+        row.addView(toggle, new LinearLayout.LayoutParams(-2, -2));
+        return row;
+    }
+
+    private TextView note(String text) {
+        TextView view = ui.text(text, 12, NexusUi.MUTED);
+        view.setLineSpacing(ui.dp(2), 1f);
+        return view;
+    }
+
+    private static String usage(JSONArray usage) {
+        StringBuilder text = new StringBuilder();
+        for (int index = 0; usage != null && index < Math.min(3, usage.length()); index++) {
+            JSONObject item = usage.optJSONObject(index);
+            if (item == null) continue;
+            if (text.length() > 0) text.append(", ");
+            text.append(item.optString("label").toLowerCase(Locale.ITALIAN)).append(' ').append(item.optInt("share")).append('%');
+        }
+        return text.toString();
+    }
+
+    private static String weakest(JSONArray list) {
+        StringBuilder text = new StringBuilder();
+        for (int index = 0; list != null && index < list.length(); index++) {
+            JSONObject item = list.optJSONObject(index);
+            if (item == null) continue;
+            if (text.length() > 0) text.append(", ");
+            text.append(item.optString("label")).append(' ').append(item.optInt("passed")).append('/').append(item.optInt("total"));
+        }
+        return text.toString();
+    }
+
+    // #endregion
+}

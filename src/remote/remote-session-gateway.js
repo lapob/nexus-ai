@@ -829,6 +829,7 @@ class RemoteSessionGateway {
     this.powerLedger = null;
     /** Scatola nera (createFlightRecorder), facoltativa. */
     this.flightRecorder = null;
+    this.modelExam = null;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
     // usare un bridge locale autenticato verso il processo --presence, ma non
@@ -3211,6 +3212,22 @@ class RemoteSessionGateway {
       if (request.method === 'GET' && url.pathname === '/api/system/models') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         return this.json(response, 200, this.modelInventory ? { available: true, ...this.modelInventory() } : { available: false, models: [] });
+      }
+      // Esame dei modelli: solo voti, tempi e quote per tipo di richiesta; mai testi delle conversazioni.
+      if (url.pathname === '/api/system/model-exam' && ['GET', 'POST'].includes(request.method)) {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.modelExam) return this.json(response, request.method === 'GET' ? 200 : 503, { available: false, error: 'Esame non disponibile.' });
+        if (request.method === 'GET') return this.json(response, 200, this.modelExam.summary());
+        const body = await this.body(request);
+        this.assertRequestAuthorized(request);
+        if (typeof body.nightly === 'boolean') this.modelExam.setNightly(body.nightly);
+        else if (body.run === true) {
+          if (!this.modelExam.summary().aiOn) return this.json(response, 409, { error: 'Accendi prima il motore AI.' });
+          void this.modelExam.run({ manual: true });
+        } else if (body.run === false) this.modelExam.yield();
+        else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
+        this.securityEvents.append('model-exam', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: typeof body.nightly === 'boolean' ? `nightly-${body.nightly}` : body.run ? 'run' : 'stop' });
+        return this.json(response, 200, this.modelExam.summary());
       }
       // Scatola nera: ultimi minuti prima di ogni arresto improvviso del PC o del server.
       if (request.method === 'GET' && url.pathname === '/api/system/black-box') {

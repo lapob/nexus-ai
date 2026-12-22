@@ -28,6 +28,8 @@ const NOTIFICATION_KINDS = Object.freeze({
   'restore-test-failed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
   // Un'unità del PC sta finendo lo spazio: nessuna lettera né percorso, i dettagli sono in Sistema.
   'disk-low': Object.freeze({ link: 'nexusnxs-control://open/system', ttlMs: 24 * 60 * 60 * 1000 }),
+  // Un modello installato ha vinto l'esame: nessun nome, la proposta è in Servizi.
+  'model-exam': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
   // Il PC o il server si sono fermati da soli: solo il tipo, i minuti registrati sono nel centro notifiche.
   'black-box': Object.freeze({ link: 'nexusnxs-control://open/section/notifications', ttlMs: 24 * 60 * 60 * 1000 })
 });

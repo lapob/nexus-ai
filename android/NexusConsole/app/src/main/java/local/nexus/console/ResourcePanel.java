@@ -51,11 +51,15 @@ final class ResourcePanel {
         this.models = new ModelsPanel(ui, session, main, foreground);
         this.care = new CarePanel(ui, session, main, foreground);
         this.blackBox = new BlackBoxPanel(ui, session, main, foreground);
+        this.exam = new ExamPanel(ui, session, main, foreground);
     }
 
     private final ModelsPanel models;
     private final CarePanel care;
     private final BlackBoxPanel blackBox;
+    private final ExamPanel exam;
+
+    void attachExam(LinearLayout target) { exam.attach(target); }
 
     /** Scatola nera: vive nel centro notifiche, con lo stesso ritmo di lettura delle schede sorelle. */
     void attachBlackBox(LinearLayout target) { blackBox.attach(target); }
@@ -75,9 +79,9 @@ final class ResourcePanel {
         resume();
     }
 
-    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); }
+    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); }
 
-    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); }
+    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); }
 
     private void refresh() {
         if (inFlight || !session.signedIn()) return;
