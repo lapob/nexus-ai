@@ -65,7 +65,7 @@ test('le note Novità di Control sono brevi e locali', () => {
 
 test('Control mostra licenza AGPL, componenti inclusi e link HTTPS a codice e licenze', () => {
   const system = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'SystemSection.java'), 'utf8');
-  assert.match(system, /group\(system, "OPEN SOURCE"\)/);
+  assert.match(system, /group\(system, "Open source"\)/);
   assert.match(system, /SOURCE_URL = "https:\/\/github\.com\/lapob\/nexus-ai"/);
   assert.match(system, /NOTICES_URL = SOURCE_URL \+ "\/blob\/main\/THIRD_PARTY_NOTICES\.md"/);
   assert.match(system, /AGPL-3\.0/);

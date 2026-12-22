@@ -43,7 +43,7 @@ final class SystemSection {
         // (la scheda unica costava 13-14 ms di GPU a ogni frame di scorrimento).
         JSONObject loadAlert = snapshot.optJSONObject("loadAlert");
         if (loadAlert != null) {
-            LinearLayout load = group(system, "CARICO ALTO");
+            LinearLayout load = group(system, "Carico alto");
             load.setTag("load-alert");
             load.addView(ui.infoRow("Risorsa", loadSummary(loadAlert)));
             load.addView(ui.infoRow("Processo più pesante", loadAlert.optString("process").isEmpty() ? "Non rilevato" : loadAlert.optString("process")));
@@ -51,7 +51,7 @@ final class SystemSection {
             load.addView(ui.infoRow("Cosa fare", "Chiudi l'app da App o attendi la fine del lavoro"));
         }
 
-        LinearLayout workstation = group(system, "WORKSTATION");
+        LinearLayout workstation = group(system, "Computer");
         workstation.setTag("technical-details");
         JSONObject windows = snapshot.optJSONObject("windows");
         String systemName = windows != null && !windows.optString("caption").isEmpty() ? windows.optString("caption") : Formats.platformName(snapshot.optString("platform"));
@@ -65,7 +65,7 @@ final class SystemSection {
         JSONArray powerHistory = power == null ? null : power.optJSONArray("history");
         JSONObject availability = power == null ? null : power.optJSONObject("availability");
         if ((powerHistory != null && powerHistory.length() > 0) || availability != null) {
-            LinearLayout boots = group(system, "ACCENSIONI DEL PC");
+            LinearLayout boots = group(system, "Accensioni del PC");
             boots.setTag("power-history");
             // Disponibilità del mese: quota di tempo acceso, solo sul periodo davvero coperto dal registro.
             if (availability != null) boots.addView(ui.infoRow(availabilityLabel(availability), availabilitySummary(availability)));
@@ -75,7 +75,7 @@ final class SystemSection {
             }
         }
 
-        LinearLayout processing = group(system, "PROCESSORE E GRAFICA");
+        LinearLayout processing = group(system, "Processore e grafica");
         processing.addView(ui.infoRow("CPU", cpu == null ? "Non rilevata" : cpu.optString("model", "CPU")));
         processing.addView(ui.infoRow("Core logici", cpu == null ? "—" : String.valueOf(cpu.optInt("logicalCores"))));
         if (cpu != null && cpu.optInt("speedMhz") > 0) processing.addView(ui.infoRow("Frequenza", cpu.optInt("speedMhz") + " MHz"));
@@ -104,13 +104,13 @@ final class SystemSection {
         // Solo se il driver la espone: la riga non compare con un valore inventato.
         if (activity != null && activity.optInt("gpuTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura GPU", activity.optInt("gpuTemperatureC") + " °C"));
 
-        LinearLayout memoryGroup = group(system, "MEMORIA");
+        LinearLayout memoryGroup = group(system, "Memoria");
         memoryGroup.addView(ui.infoRow("RAM", memory == null ? "Non rilevata" : formatBytes(memory.optLong("usedBytes")) + " / " + formatBytes(memory.optLong("totalBytes"))));
         if (memory != null) memoryGroup.addView(ui.infoRow("RAM disponibile", formatBytes(memory.optLong("freeBytes"))));
         if (memory != null) memoryGroup.addView(ui.infoRow("Utilizzo RAM", memory.optInt("percent") + "%"));
         if (memory != null) memoryGroup.addView(ui.progress(memory.optInt("percent")));
 
-        LinearLayout network = group(system, "RETE");
+        LinearLayout network = group(system, "Rete");
         network.addView(ui.infoRow("Rete", Formats.networkSummary(connection)));
         if (connection != null && connection.optJSONArray("addresses") != null) network.addView(ui.infoRow("Indirizzi locali", Formats.join(connection.optJSONArray("addresses"))));
         if (activity != null) network.addView(ui.infoRow("Traffico rete", formatRate(activity.optLong("networkBytesPerSecond"))));
@@ -121,7 +121,7 @@ final class SystemSection {
         boolean hasDisks = disks != null && disks.length() > 0;
         boolean hasPhysical = physicalDisks != null && physicalDisks.length() > 0;
         if (hasDisks || hasPhysical || activity != null) {
-            LinearLayout storage = group(system, "ARCHIVIAZIONE");
+            LinearLayout storage = group(system, "Archiviazione");
             if (hasDisks) for (int index = 0; index < disks.length(); index++) {
                 JSONObject disk = disks.optJSONObject(index);
                 if (disk == null) continue;
@@ -151,7 +151,7 @@ final class SystemSection {
 
         JSONObject runtime = snapshot.optJSONObject("runtime");
         if (runtime != null) {
-            LinearLayout health = group(system, "RUNTIME AI");
+            LinearLayout health = group(system, "Motore AI");
             health.setTag("runtime-health");
             health.addView(ui.infoRow("Salute", runtimeHealth(runtime)));
             health.addView(ui.infoRow("VRAM", runtimeVram(runtime)));
@@ -162,7 +162,7 @@ final class SystemSection {
         }
 
         if (performance != null && performance.optInt("samples") > 0) {
-            LinearLayout ai = group(system, "PRESTAZIONI AI");
+            LinearLayout ai = group(system, "Prestazioni AI");
             ai.addView(ui.infoRow("Richieste AI misurate", String.valueOf(performance.optInt("samples"))));
             ai.addView(ui.infoRow("Preparazione P95", performance.optInt("prepareP95Ms") + " ms"));
             ai.addView(ui.infoRow("Primo output P95", performance.optInt("firstTokenP95Ms") + " ms"));
@@ -170,10 +170,10 @@ final class SystemSection {
             ai.addView(ui.infoRow("Verifica P95", performance.optInt("verifyP95Ms") + " ms"));
         }
 
-        LinearLayout security = group(system, "SICUREZZA");
+        LinearLayout security = group(system, "Sicurezza");
         appendSecurityOverview(security, lastSecuritySummary);
 
-        LinearLayout openSource = group(system, "OPEN SOURCE");
+        LinearLayout openSource = group(system, "Open source");
         openSource.setTag("open-source");
         openSource.addView(ui.infoRow("Licenza", PROJECT_LICENSE));
         openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));

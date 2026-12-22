@@ -97,20 +97,20 @@ final class OverviewSection {
         int ram = percent(snapshot, "memory", "percent");
         TextView memoryValue = ui.bold(ui.text(ram + "%", 40, NexusUi.TEXT));
         memoryValue.setTag("metric:RAM");
-        memoryCard.addView(ui.eyebrow("MEMORIA RAM"));
+        memoryCard.addView(ui.eyebrow("Memoria RAM"));
         memoryCard.addView(memoryValue);
         memoryCard.addView(ui.chartRow("RAM", ram));
         overview.addView(memoryCard, ui.wrapBlock());
 
-        TextView trends = ui.eyebrow("ULTIMO MINUTO");
+        TextView trends = ui.eyebrow("Ultimo minuto");
         trends.setPadding(0, ui.dp(18), 0, ui.dp(8));
         overview.addView(trends);
         LinearLayout charts = ui.card();
         charts.addView(ui.chartRow("CPU", percent(snapshot, "cpu", "percent")));
         charts.addView(ui.chartRow("GPU", percent(snapshot, "activity", "gpuPercent")));
-        charts.addView(ui.chartRow("DISCO", percent(snapshot, "activity", "diskPercent")));
+        charts.addView(ui.chartRow("Disco", percent(snapshot, "activity", "diskPercent")));
         long rate = networkRate(snapshot);
-        charts.addView(ui.chartRow("RETE", kilobytes(rate), true, Formats.formatRate(rate)));
+        charts.addView(ui.chartRow("Rete", kilobytes(rate), true, Formats.formatRate(rate)));
         overview.addView(charts);
         // Versioni in una riga, in fondo: un dettaglio, non una notizia.
         LinearLayout versionSlot = new LinearLayout(ui.context());
@@ -125,7 +125,7 @@ final class OverviewSection {
         LinearLayout grid = new LinearLayout(ui.context());
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setTag("quick-actions");
-        TextView heading = ui.eyebrow("COMANDI RAPIDI");
+        TextView heading = ui.eyebrow("Comandi rapidi");
         heading.setPadding(0, ui.dp(10), 0, ui.dp(8));
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         grid.addView(heading);
@@ -200,8 +200,7 @@ final class OverviewSection {
     private LinearLayout metricCard(String label, int value) {
         LinearLayout metric = ui.card();
         metric.setGravity(Gravity.CENTER);
-        TextView name = ui.text(label, 10, NexusUi.MUTED);
-        name.setLetterSpacing(.12f);
+        TextView name = ui.text(label, 12, NexusUi.MUTED);
         name.setGravity(Gravity.CENTER);
         TextView number = ui.bold(ui.text(value + "%", 19, value >= 90 ? NexusUi.DANGER : NexusUi.TEXT));
         number.setTag("metric:" + label);
@@ -234,10 +233,10 @@ final class OverviewSection {
         Integer cpuHeat = temperature(snapshot, "CPU");
         if (activity != null) {
             addChartValue("GPU", gpu);
-            addChartValue("DISCO", activity.optInt("diskPercent"));
+            addChartValue("Disco", activity.optInt("diskPercent"));
             long rate = networkRate(snapshot);
             View chart = dashboard.findTagged("chart:RETE");
-            if (MetricHistory.record("RETE", kilobytes(rate)) && chart instanceof SparklineView) ((SparklineView) chart).add(kilobytes(rate));
+            if (MetricHistory.record("Rete", kilobytes(rate)) && chart instanceof SparklineView) ((SparklineView) chart).add(kilobytes(rate));
             dashboard.setTaggedText("chart-value:RETE", Formats.formatRate(rate));
         }
         setTemperature("GPU", gpuHeat);

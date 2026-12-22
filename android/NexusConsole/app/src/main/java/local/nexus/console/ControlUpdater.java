@@ -157,7 +157,7 @@ final class ControlUpdater {
     private void renderUpdate() {
         LinearLayout card = ui.card();
         card.setTag("control-update");
-        card.addView(ui.eyebrow("AGGIORNAMENTO"));
+        card.addView(ui.eyebrow("Aggiornamento"));
         TextView title = ui.bold(ui.text("Control " + availableVersion + " è pronto", 16, NexusUi.TEXT));
         title.setPadding(0, ui.dp(4), 0, ui.dp(2));
         card.addView(title);

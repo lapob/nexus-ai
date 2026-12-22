@@ -70,15 +70,12 @@ public final class NexusUi {
     }
 
     public TextView eyebrow(String value) {
-        TextView view = text(value, 12, Color.rgb(171, 186, 187));
-        view.setLetterSpacing(.08f);
-        return view;
+        return bold(text(value, 14, Color.rgb(196, 212, 213)));
     }
 
-    /** Chip in maiuscoletto: stato del varco, delle conferme e degli esiti. */
+    /** Chip: stato del varco, delle conferme e degli esiti. */
     public TextView chip(String value, int color, int fill, int stroke) {
-        TextView chip = bold(text(value, 11, color));
-        chip.setLetterSpacing(.22f);
+        TextView chip = bold(text(value, 12, color));
         chip.setPadding(dp(12), dp(6), dp(12), dp(6));
         chip.setBackground(rounded(fill, 99, stroke));
         return chip;

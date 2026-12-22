@@ -90,7 +90,7 @@ final class DesktopApps {
     void renderApplicationsPanel(LinearLayout panel, View root) {
         container = root;
         panel.removeAllViews();
-        TextView heading = ui.eyebrow("LE TUE APP");
+        TextView heading = ui.eyebrow("Le tue app");
         heading.setPadding(0, ui.dp(16), 0, ui.dp(9));
         panel.addView(heading);
         panel.addView(applicationGrid());

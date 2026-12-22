@@ -63,9 +63,9 @@ final class ServicesSection {
         boolean stackedMetrics = ui.context().getResources().getConfiguration().fontScale >= 1.3f;
         activityMetrics.setOrientation(stackedMetrics ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         activityMetrics.setPadding(0, ui.dp(12), 0, 0);
-        activityMetrics.addView(serviceMetric("RICHIESTE", Formats.requestCount(requests), "requests"), serviceMetricParams(stackedMetrics, true));
-        activityMetrics.addView(serviceMetric("SESSIONI", nexusService == null ? 0 : nexusService.optInt("anonymousSessions"), "sessions"), serviceMetricParams(stackedMetrics, false));
-        activityMetrics.addView(serviceMetric("STREAM LIVE", nexusService == null ? 0 : nexusService.optInt("connectedStreams"), "streams"), serviceMetricParams(stackedMetrics, false));
+        activityMetrics.addView(serviceMetric("Richieste", Formats.requestCount(requests), "requests"), serviceMetricParams(stackedMetrics, true));
+        activityMetrics.addView(serviceMetric("Sessioni", nexusService == null ? 0 : nexusService.optInt("anonymousSessions"), "sessions"), serviceMetricParams(stackedMetrics, false));
+        activityMetrics.addView(serviceMetric("Stream live", nexusService == null ? 0 : nexusService.optInt("connectedStreams"), "streams"), serviceMetricParams(stackedMetrics, false));
         services.addView(activityMetrics);
         // Cosa resta sempre acceso: leggero, serve a raggiungere il PC e non si spegne da qui.
         TextView always = ui.text("Sempre attivi: server, collegamento di Control e accesso pubblico. Pesano poco e restano accesi.", 12, NexusUi.MUTED);
@@ -78,11 +78,11 @@ final class ServicesSection {
         panel.addView(services, ui.wrapBlock());
 
         // Tutto insieme con un tocco: motore AI, ricerca locale e immagini. Il PC e il server restano separati.
-        panel.addView(groupLabel("TUTTO INSIEME", null));
+        panel.addView(groupLabel("Tutto insieme", null));
         panel.addView(allCard(snapshot), ui.wrapBlock());
 
         // Cosa si può spegnere senza perdere Control: motore AI, generatore di immagini, GPU per i giochi.
-        panel.addView(groupLabel("PUOI SPEGNERE", "Liberano RAM e memoria video. Control resta collegato."));
+        panel.addView(groupLabel("Puoi spegnere", "Liberano RAM e memoria video. Control resta collegato."));
         panel.addView(aiEngineCard(snapshot), ui.wrapBlock());
 
         // Risorse: memoria, VRAM, modello e immagini, con le sole azioni sicure (vedi ResourcePanel).
@@ -101,11 +101,11 @@ final class ServicesSection {
         panel.addView(careSlot, new LinearLayout.LayoutParams(-1, -2));
         if (resources != null) resources.attachCare(careSlot);
 
-        panel.addView(groupLabel("ARRESTO COMPLETO", null));
+        panel.addView(groupLabel("Arresto completo", null));
         panel.addView(serverActions(), ui.wrapBlock());
 
         LinearLayout recent = ui.card();
-        TextView historyTitle = ui.eyebrow("ULTIME OPERAZIONI");
+        TextView historyTitle = ui.eyebrow("Ultime operazioni");
         historyTitle.setPadding(0, 0, 0, ui.dp(7));
         TextView recentActions = ui.text("", 12, NexusUi.MUTED);
         recentActions.setLineSpacing(ui.dp(2), 1f);
@@ -411,11 +411,10 @@ final class ServicesSection {
         TextView number = ui.bold(ui.text(String.valueOf(Math.max(0, value)), 19, NexusUi.TEXT));
         number.setTag("service:" + tag);
         number.setGravity(Gravity.CENTER);
-        TextView name = ui.text(label, 9, NexusUi.MUTED);
+        TextView name = ui.text(label, 12, NexusUi.MUTED);
         name.setGravity(Gravity.CENTER);
         name.setMaxLines(2);
         name.setLineSpacing(0, .92f);
-        name.setLetterSpacing(.07f);
         metric.addView(number);
         metric.addView(name);
         return metric;

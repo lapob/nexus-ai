@@ -43,7 +43,7 @@ test('high-load notifications stay opaque and open Sistema, which shows the heav
   assert.match(notifications, /LINK_LOAD\.equals\(value\)/, 'deep link is accepted');
   assert.match(notifications, /setPublicVersion\(publicVersion\)[\s\S]*NOTIFICATION_HIGH_LOAD, value/);
   assert.match(activity, /LINK_LOAD\.equals\(data\.toString\(\)\)[\s\S]{0,160}pendingSection = DashboardScreen\.SYSTEM/);
-  assert.match(system, /optJSONObject\("loadAlert"\)[\s\S]{0,200}"CARICO ALTO"/);
+  assert.match(system, /optJSONObject\("loadAlert"\)[\s\S]{0,200}"Carico alto"/);
   assert.match(system, /"Processo più pesante"/);
 });
 

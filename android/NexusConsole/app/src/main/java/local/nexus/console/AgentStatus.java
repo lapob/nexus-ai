@@ -106,7 +106,7 @@ final class AgentStatus {
         dot.setTag("agent-dot");
         dot.setPadding(0, 0, ui.dp(8), 0);
         head.addView(dot);
-        head.addView(ui.eyebrow("L'AGENTE ATTENDE IL TUO CONSENSO"));
+        head.addView(ui.eyebrow("L'agente attende il tuo consenso"));
         card.addView(head);
 
         String label = item.optString("label", "Azione");

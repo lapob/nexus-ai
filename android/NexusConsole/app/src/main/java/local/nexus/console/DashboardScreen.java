@@ -78,10 +78,7 @@ final class DashboardScreen {
         if (buildIdentityChip != null && buildIdentityChip.getParent() != null) return;
         TextView chip = ui.chip(buildIdentity(BuildConfig.VERSION_NAME, BuildConfig.GIT_COMMIT), Color.rgb(150, 220, 218),
             Color.rgb(7, 30, 31), Color.argb(60, 101, 221, 218));
-        // Testo tecnico: niente maiuscoletto spaziato del chip, una riga sola e compatta.
-        chip.setAllCaps(false);
-        chip.setLetterSpacing(0f);
-        chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        // Testo tecnico: una riga sola e compatta.
         chip.setMaxLines(1);
         chip.setEllipsize(TextUtils.TruncateAt.END);
         chip.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);

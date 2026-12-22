@@ -116,7 +116,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         Button confirm = ui.action("Spegni per " + span, "power", NexusUi.DANGER_TEXT, true, true);
         confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAi("ai-stop", proposal.optString("id"))));
         session.prefetchProof("service-execute");
-        renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Spegnere l’AI per " + span + "?",
+        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", "Spegnere l’AI per " + span + "?",
             "La chat si ferma e la memoria video si libera. Dopo " + span + " il motore si riaccende da solo; puoi riaccenderlo prima da Servizi.",
             confirm, cancelButton());
     }
@@ -152,7 +152,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
                 Button confirm = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, true, true);
                 confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAll("all-stop", proposal.optString("id"))));
                 session.prefetchProof("service-execute");
-                renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Spegnere tutto?",
+                renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", "Spegnere tutto?",
                     "Si fermano motore AI, ricerca web locale e generatore di immagini: memoria video e RAM tornano libere. Il PC resta acceso e Control collegato.",
                     confirm, cancelButton());
             });
@@ -178,7 +178,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             restart ? Color.rgb(211, 242, 241) : NexusUi.DANGER_TEXT, true, !restart);
         confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAi(action, proposal.optString("id"))));
         session.prefetchProof("service-execute");
-        renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", restart ? "Riavviare l’AI?" : "Spegnere l’AI?",
+        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", restart ? "Riavviare l’AI?" : "Spegnere l’AI?",
             restart ? "Le risposte in corso si interrompono e il modello si ricarica. Control resta collegato al PC."
                 : "La chat si ferma e la memoria video si libera. Control resta collegato al PC: alimentazione, app e file restano disponibili.",
             confirm, cancelButton());
@@ -214,7 +214,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         String when = CarePanel.date(proposal.optLong("createdAt"));
         Button confirm = ui.action("Ripristina il backup", "restart", NexusUi.DANGER_TEXT, true, true);
         confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeBackupRestore(proposal.optString("id"), when)));
-        renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Tornare al " + when + "?",
+        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", "Tornare al " + when + "?",
             "Chat, memoria, progetti e impostazioni tornano a quel giorno: quello fatto dopo si perde. Lo stato attuale "
                 + "viene salvato prima, per sicurezza. Il server si riavvia e Control si ricollega da solo.",
             confirm, cancelButton());
@@ -289,7 +289,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         Button confirm = ui.action("Arresta server", "stop", NexusUi.DANGER_TEXT, true, true);
         confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeServerStop(proposal.optString("id"))));
         session.prefetchProof("service-execute");
-        renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Arrestare il server?",
+        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", "Arrestare il server?",
             "Si ferma tutto, anche il collegamento di Control al PC, finché non lo riaccendi da qui o dal PC. Per spegnere solo l’AI usa Spegni AI.",
             confirm, cancelButton());
     }
@@ -315,7 +315,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         // Mentre si legge la conferma e si usa l'impronta, la sfida dell'esecuzione è già pronta.
         session.prefetchProof("power-execute");
         boolean aiBusy = PcPower.aiBusy(host.dashboardSnapshot());
-        renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", shutdown ? "Spegnere il PC?" : "Riavviare il PC?",
+        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", shutdown ? "Spegnere il PC?" : "Riavviare il PC?",
             (aiBusy ? "L'AI sta ancora rispondendo. " : "")
                 + (shutdown ? "Si spegne il computer: con lui server, motore AI e collegamento di Control. Per liberare solo la GPU usa Spegni AI. Salva prima il lavoro aperto."
                 : "Il computer si riavvia: server e Control tornano da soli, il motore AI resta spento finché non lo accendi. Salva prima il lavoro aperto."),
@@ -363,7 +363,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         GateStage.Spec spec = new GateStage.Spec();
         spec.emblem = NexusGateView.PC_OFFLINE;
         spec.emblemDescription = "Dispositivo scollegato";
-        spec.chip = "SCOLLEGATO";
+        spec.chip = "Scollegato";
         spec.chipColor = Color.rgb(150, 220, 218);
         spec.chipFill = Color.rgb(7, 30, 31);
         spec.chipStroke = Color.argb(60, 101, 221, 218);
@@ -384,7 +384,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             abort.setOnClickListener(v -> abortPower(shutdown, abort));
             Button back = ui.button("Torna allo stato", false, false);
             back.setOnClickListener(v -> host.cancelPowerConfirmation());
-            renderEmblemScreen(NexusGateView.SENT, "IN ATTESA DELL'AI", shutdown ? "Si spegne quando l'AI ha finito" : "Si riavvia quando l'AI ha finito",
+            renderEmblemScreen(NexusGateView.SENT, "In attesa dell'AI", shutdown ? "Si spegne quando l'AI ha finito" : "Si riavvia quando l'AI ha finito",
                 "Appena l'AI smette di rispondere parte il conto alla rovescia di 15 secondi. Se dopo 2 ore è ancora al lavoro, il PC resta acceso.",
                 abort, back);
             session.prefetchProof("power-abort");
@@ -413,7 +413,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             abort.setOnClickListener(v -> abortPower(shutdown, abort));
             Button back = ui.button("Torna allo stato", false, false);
             back.setOnClickListener(v -> host.cancelPowerConfirmation());
-            renderEmblemScreen(NexusGateView.SENT, shutdown ? "PC IN SPEGNIMENTO" : "PC IN RIAVVIO",
+            renderEmblemScreen(NexusGateView.SENT, shutdown ? "PC in spegnimento" : "PC in riavvio",
                 shutdown ? "Il PC si spegne" : "Il PC si riavvia",
                 shutdown ? "Con il PC si fermano server, motore AI e collegamento. Lo riaccendi da qui dal Wi-Fi di casa."
                     : "Windows riparte e Control rientra da solo appena il server risponde.", abort, back);

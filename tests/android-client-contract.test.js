@@ -128,8 +128,8 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /Dati in tempo reale/);
   assert.match(activity, /panel\.addView\(services, ui\.wrapBlock\(\)\)/, 'la scheda servizi deve adattarsi a sessioni e font grandi senza tagliare righe');
   assert.doesNotMatch(activity, /content\.addView\(services, block\(dp\(178\)\)\)/, 'la scheda servizi non deve avere un altezza rigida');
-  assert.match(activity, /serviceMetric\("SESSIONI"/);
-  assert.match(activity, /serviceMetric\("STREAM LIVE"/);
+  assert.match(activity, /serviceMetric\("Sessioni"/);
+  assert.match(activity, /serviceMetric\("Stream live"/);
   assert.match(activity, /service:sessions/);
   assert.match(activity, /Preparazione P95/);
   assert.match(activity, /Primo output P95/);
@@ -326,7 +326,7 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   // nodo gia sfocato, senza saveLayer per banda (4-6% di frame persi su Panoramica).
   assert.match(backdrop, /base\.draw\(recording\);\s*\n\s*\}\s*\n\s*source\.draw\(recording\);\s*\n\s*recording\.drawRect\(0, start, width, end, mask\);/);
   assert.doesNotMatch(backdrop, /saveLayer\(/);
-  assert.match(controlFile('SystemSection.java'), /group\(system, \"SICUREZZA\"\)/);
+  assert.match(controlFile('SystemSection.java'), /group\(system, \"Sicurezza\"\)/);
   const motion = controlFile('ui', 'Motion.java');
   assert.match(motion, /setRequestedFrameRate\(BREATH_FRAME_RATE\)/);
   assert.match(motion, /if \(now - lastApplied\[0\] < BREATH_FRAME_MS\) return;/);
@@ -457,7 +457,7 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
 test('Control 1.28: salute del runtime, accessibilità e nucleo allineato al core web', () => {
   const system = controlFile('SystemSection.java');
   // Salute e VRAM arrivano dalla telemetria privata e si aggiornano dal vivo.
-  assert.match(system, /group\(system, "RUNTIME AI"\)/);
+  assert.match(system, /group\(system, "Motore AI"\)/);
   assert.match(system, /ui\.infoRow\("Salute", runtimeHealth\(runtime\)\)/);
   assert.match(system, /ui\.infoRow\("VRAM", runtimeVram\(runtime\)\)/);
   assert.match(system, /dashboard\.setTaggedText\("value:Salute", runtimeHealth\(runtime\)\)/);

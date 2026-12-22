@@ -38,7 +38,7 @@ final class WhatsNewCard {
         LinearLayout card = ui.card();
         card.setBackground(ui.withEdgeLight(ui.rounded(Color.rgb(9, 33, 35), 24, Color.argb(90, 101, 221, 218)), 24, true));
         card.setContentDescription("Novità di Control " + notesVersion());
-        card.addView(ui.eyebrow("NOVITÀ · " + notesVersion()));
+        card.addView(ui.eyebrow("Novità " + notesVersion()));
         for (String note : NOTES) {
             // Punto e testo in colonne separate: le righe lunghe restano allineate al testo, non al punto.
             LinearLayout row = new LinearLayout(ui.context());

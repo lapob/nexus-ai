@@ -69,7 +69,7 @@ final class AiShield {
         int level = Integer.parseInt(status[3]);
         int tone = level == 2 ? NexusUi.DANGER_TEXT : level == 1 ? WARN : NexusUi.ACCENT;
         LinearLayout card = ui.card();
-        card.addView(ui.eyebrow("SCUDO AI"));
+        card.addView(ui.eyebrow("Scudo AI"));
         LinearLayout row = new LinearLayout(ui.context());
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, ui.dp(6), 0, 0);

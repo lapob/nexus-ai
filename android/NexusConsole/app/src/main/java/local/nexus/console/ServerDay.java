@@ -215,7 +215,7 @@ final class ServerDay {
         slot.removeAllViews();
         LinearLayout card = ui.card();
         card.setTag("server-day");
-        card.addView(ui.eyebrow("OGGI SUL SERVER"));
+        card.addView(ui.eyebrow("Oggi sul server"));
         String sentence = summary(entries);
         TextView title = ui.bold(ui.text(sentence, 15, NexusUi.TEXT));
         title.setPadding(0, ui.dp(4), 0, entries.isEmpty() ? 0 : ui.dp(6));

@@ -172,8 +172,8 @@ final class OfflineGate {
         spec.emblemDescription = waking ? "PC in accensione" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
             : gateKind == SERVER_STARTING ? "Server in riaccensione" : server ? "Server spento" : "Verifica del collegamento";
 
-        spec.chip = waking ? "NEXUS · ACCENSIONE" : ownOff ? (ownShutdown ? "PC SPENTO DA CONTROL" : "PC IN RIAVVIO") : gateKind == PC_OFFLINE ? "NEXUS · OFFLINE"
-            : gateKind == SERVER_STARTING ? "NEXUS · AVVIO" : server ? "NEXUS · SERVER SPENTO" : "NEXUS · VERIFICA";
+        spec.chip = waking ? "Accensione" : ownOff ? (ownShutdown ? "Spento da Control" : "PC in riavvio") : gateKind == PC_OFFLINE ? "Offline"
+            : gateKind == SERVER_STARTING ? "Avvio" : server ? "Server spento" : "Verifica";
         spec.chipColor = server ? Color.rgb(246, 205, 160) : Color.rgb(150, 178, 180);
         spec.chipFill = server ? Color.rgb(28, 20, 12) : Color.rgb(9, 22, 24);
         spec.chipStroke = server ? Color.argb(70, 246, 190, 128) : Color.argb(40, 132, 190, 192);
