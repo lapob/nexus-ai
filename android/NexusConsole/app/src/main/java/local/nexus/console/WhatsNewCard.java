@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Campanella sempre in alto: problemi, eventi di oggi e sicurezza in un posto solo.",
-        "Panoramica: CPU, GPU, RAM, VRAM, disco e rete dal vivo, con picco e ultimo minuto.",
-        "Una diagnosi dice cosa non va e ti porta dove si risolve.",
+        "I pulsanti si adattano a ogni telefono: stessa altezza, scritte mai tagliate.",
+        "Control si aggiorna da solo quando esci: verificato prima, mai durante una conferma.",
+        "Stesso carattere di app e sito, cifre che non ballano, icone accanto alle parole."
     };
 
     private WhatsNewCard() {}

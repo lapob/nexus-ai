@@ -213,9 +213,7 @@ final class ResourcePanel {
                 : "Risparmio VRAM: libera la memoria dopo " + durationLabel(minutes) + " senza richieste.", 12, NexusUi.MUTED);
         note.setPadding(0, ui.dp(14), 0, ui.dp(6));
         card.addView(note);
-        LinearLayout row = new LinearLayout(ui.context());
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setBaselineAligned(false);
+        LinearLayout row = ui.buttons();
         int[] options = { 0, 30, 60, 180 };
         for (int index = 0; index < options.length; index++) {
             int option = options[index];
@@ -223,16 +221,13 @@ final class ResourcePanel {
             boolean selected = option == minutes;
             Button choice = ui.button(action.equals(acting) ? "…" : option == 0 ? "Mai" : durationLabel(option), selected, false);
             choice.setTag("resources:" + action);
-            choice.setMaxLines(1);
             choice.setEnabled(acting.isEmpty() && !selected);
             choice.setContentDescription(option == 0 ? "Tieni il modello sempre pronto" : "Libera la VRAM dopo " + durationLabel(option) + " senza richieste");
             if (android.os.Build.VERSION.SDK_INT >= 30) choice.setStateDescription(selected ? "Selezionato" : "");
             choice.setOnClickListener(view -> act(action, option == 0
                 ? "Risparmio VRAM spento: modello sempre pronto."
                 : "La VRAM si libera dopo " + durationLabel(option) + " senza richieste."));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
-            if (index > 0) params.leftMargin = ui.dp(6);
-            row.addView(choice, params);
+            row.addView(choice);
         }
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }

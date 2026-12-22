@@ -88,6 +88,11 @@ let release = await request(`${apiRoot}/releases/tags/${encodeURIComponent(tag)}
 if (release && !release.draft) {
   assertPublishedReleaseMatches(release, prepared);
   process.stdout.write(`Release ${tag} gia pubblicata: hash e dimensioni identici, nessun asset modificato.\n`);
+  // I file non cambiano mai; le note sì, se nel frattempo sono state corrette.
+  if (!String(release.body || '').includes(previewNotes)) {
+    await request(`${apiRoot}/releases/${release.id}`, token, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: previewNotes }) });
+    process.stdout.write('Note della release aggiornate.\n');
+  }
   process.exit(0);
 }
 if (!release) {

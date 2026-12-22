@@ -73,11 +73,6 @@ final class PowerPanel {
         addPart(research, "Ricerca web", "power:research", () -> toggleResearch(!"on".equals(AllPower.research(snapshot))));
         addPart(images, "Immagini", "power:images", () -> toggleImages("off".equals(AllPower.images(snapshot))));
 
-        boolean stacked = ui.context().getResources().getConfiguration().screenWidthDp < 360
-            || ui.context().getResources().getConfiguration().fontScale >= 1.3f;
-        LinearLayout pair = new LinearLayout(ui.context());
-        pair.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        pair.setPadding(0, ui.dp(10), 0, 0);
         start = ui.action("Accendi tutto", "power", Color.rgb(211, 242, 241), true, false);
         start.setTag("all:start");
         start.setContentDescription("Accende motore AI e ricerca web sul PC. Le immagini partono da sole quando servono");
@@ -86,8 +81,10 @@ final class PowerPanel {
         stop.setTag("all:stop");
         stop.setContentDescription("Spegne motore AI, ricerca web e immagini, dopo la conferma. Il PC resta acceso");
         stop.setOnClickListener(v -> controls.planAll("all-stop"));
-        addButton(pair, start, stacked, true);
-        addButton(pair, stop, stacked, false);
+        start.setMinHeight(ui.dp(54));
+        stop.setMinHeight(ui.dp(54));
+        LinearLayout pair = ui.buttons(start, stop);
+        pair.setPadding(0, ui.dp(10), 0, 0);
         card.addView(pair, new LinearLayout.LayoutParams(-1, -2));
 
         engine = engineTools();
@@ -141,17 +138,13 @@ final class PowerPanel {
         TextView label = ui.text("Metti in pausa il motore AI: si riaccende da solo", 12, NexusUi.MUTED);
         label.setPadding(0, ui.dp(14), 0, ui.dp(6));
         tools.addView(label);
-        LinearLayout row = new LinearLayout(ui.context());
-        row.setBaselineAligned(false);
+        LinearLayout row = ui.buttons();
         for (int minutes : new int[] { 60, 120, 240 }) {
             Button choice = ui.button((minutes / 60) + " h", false, false);
             choice.setTag("ai:pause-" + minutes);
-            choice.setMaxLines(1);
             choice.setContentDescription("Spegni il motore AI per " + (minutes == 60 ? "1 ora" : (minutes / 60) + " ore") + ", poi si riaccende da solo");
             choice.setOnClickListener(v -> controls.planAiPause(minutes));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
-            if (row.getChildCount() > 0) params.leftMargin = ui.dp(6);
-            row.addView(choice, params);
+            row.addView(choice);
         }
         tools.addView(row, new LinearLayout.LayoutParams(-1, -2));
         Button restart = ui.action("Riavvia motore AI", "restart", Color.rgb(142, 211, 211), false, false);
@@ -162,13 +155,6 @@ final class PowerPanel {
         params.topMargin = ui.dp(8);
         tools.addView(restart, params);
         return tools;
-    }
-
-    private void addButton(LinearLayout row, Button button, boolean stacked, boolean first) {
-        button.setMinHeight(ui.dp(54));
-        LinearLayout.LayoutParams params = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
-        if (!first) params.setMargins(stacked ? 0 : ui.dp(8), stacked ? ui.dp(8) : 0, 0, 0);
-        row.addView(button, params);
     }
 
     // #endregion

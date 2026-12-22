@@ -32,13 +32,17 @@ import java.util.Locale;
  * Aggiornamenti di Control senza ADB né store: il server offre l'ultima APK taggata sullo stesso
  * ingresso autenticato (Tailscale o tunnel). Prima dell'installazione Control verifica l'impronta
  * SHA-256 annunciata; Android accetta il pacchetto solo se firmato con la stessa chiave dell'app.
- * Dalla seconda volta (Control installatore di record, Android 12+) l'aggiornamento non chiede altro.
+ * Quando Control è l'installatore di sé stesso (Android 12+) fa tutto da solo: scarica e verifica mentre lo usi,
+ * installa pochi secondi dopo che esci dalla dashboard, mai durante una conferma o uno sblocco.
  */
 final class ControlUpdater {
     static final String ACTION_INSTALL_STATUS = "local.nexus.console.CONTROL_INSTALL_STATUS";
     private static final String PREFS = "nexus_control_update";
     private static final String PREF_SESSION = "session";
-    private static final long CHECK_INTERVAL_MS = 6 * 60 * 60_000L;
+    private static final String PREF_AUTO = "auto";
+    private static final String PREF_AUTO_REFUSED = "auto_refused";
+    private static final long CHECK_INTERVAL_MS = 30 * 60_000L;
+    private static final long QUIET_MS = 4_000L;
 
     private final Activity activity;
     private final NexusUi ui;
@@ -55,6 +59,9 @@ final class ControlUpdater {
     private boolean checking;
     private boolean installing;
     private boolean installWhenReady;
+    /** Pacchetto già scaricato e verificato, in attesa che Control esca dallo schermo. */
+    private byte[] staged;
+    private final Runnable installStaged = this::installStaged;
     private LinearLayout slot;
     /** Riga delle versioni: in fondo alla Panoramica, separata dalla scheda d'aggiornamento che sta in alto. */
     private LinearLayout historySlot;
@@ -66,7 +73,7 @@ final class ControlUpdater {
         this.main = main;
     }
 
-    /** Collega lo spazio della Panoramica e controlla il server al massimo ogni sei ore. */
+    /** Collega lo spazio della Panoramica e controlla il server al massimo ogni mezz'ora. */
     void attach(LinearLayout target, LinearLayout historyTarget) {
         slot = target;
         historySlot = historyTarget;
@@ -112,7 +119,7 @@ final class ControlUpdater {
             if (installNow) {
                 if (availableVersion.isEmpty()) toast("Control è già aggiornato.");
                 else install();
-            }
+            } else if (!availableVersion.isEmpty() && automatic()) stage();
         }, true, () -> { checking = false; if (installWhenReady) { installWhenReady = false; toast("Server non raggiungibile: riprova più tardi."); } });
     }
 
@@ -161,8 +168,8 @@ final class ControlUpdater {
         TextView title = ui.bold(ui.text("Control " + availableVersion + " è pronto", 16, NexusUi.TEXT));
         title.setPadding(0, ui.dp(4), 0, ui.dp(2));
         card.addView(title);
-        card.addView(ui.text(installing ? "Scarico e verifico il pacchetto…" : "Dal tuo server, " + Formats.formatBytes(availableBytes) + " · firma verificata da Android"
-            + (versionsBehind > 1 ? " · include le novità di " + versionsBehind + " versioni" : ""), 13, NexusUi.MUTED));
+        card.addView(ui.text(installing ? "Scarico e verifico il pacchetto…" : staged != null ? "Già verificato: si installa da solo quando esci da Control" : "Dal tuo server, " + Formats.formatBytes(availableBytes) + " · firma verificata da Android"
+            + (staged == null && !installing && versionsBehind > 1 ? " · include le novità di " + versionsBehind + " versioni" : ""), 13, NexusUi.MUTED));
         if (!availableNotes.isEmpty()) {
             LinearLayout notes = new LinearLayout(ui.context());
             notes.setOrientation(LinearLayout.VERTICAL);
@@ -193,6 +200,46 @@ final class ControlUpdater {
         slot.addView(card, ui.wrapBlock());
     }
 
+    /** Android accetta l'aggiornamento senza chiedere nulla solo se è stato Control a installare sé stesso. */
+    private boolean automatic() {
+        if (Build.VERSION.SDK_INT < 31 || !activity.getPackageManager().canRequestPackageInstalls()) return false;
+        if (availableVersion.equals(prefs(activity).getString(PREF_AUTO_REFUSED, ""))) return false;
+        try {
+            return activity.getPackageName().equals(activity.getPackageManager().getInstallSourceInfo(activity.getPackageName()).getInstallingPackageName());
+        } catch (Exception error) { return false; }
+    }
+
+    private void stage() {
+        if (staged != null || installing) return;
+        final String version = availableVersion;
+        final String expected = availableSha256;
+        session.request("GET", "/api/console/control-update/package?version=" + Uri.encode(version), null, true, result -> new Thread(() -> {
+            try {
+                byte[] bytes = Base64.decode(result.optString("data"), Base64.DEFAULT);
+                if (!version.equals(result.optString("versionName")) || !expected.equals(sha256(bytes))) return;
+                main.post(() -> { staged = bytes; render(); });
+            } catch (Exception ignored) { }
+        }, "nexus-control-stage").start(), true, () -> { });
+    }
+
+    /** Control non è più visibile: se è fermo sulla dashboard, l'aggiornamento pronto parte dopo un attimo. */
+    void leftScreen(boolean idle) {
+        if (staged != null && idle && !installing) main.postDelayed(installStaged, QUIET_MS);
+    }
+
+    void backOnScreen() { main.removeCallbacks(installStaged); }
+
+    private void installStaged() {
+        byte[] bytes = staged;
+        if (bytes == null || installing) return;
+        installing = true;
+        staged = null;
+        prefs(activity).edit().putString(PREF_AUTO, availableVersion).apply();
+        new Thread(() -> {
+            try { commit(bytes); } catch (Exception error) { main.post(() -> { installing = false; render(); }); }
+        }, "nexus-control-update").start();
+    }
+
     private void install() {
         if (installing || availableVersion.isEmpty()) return;
         if (!activity.getPackageManager().canRequestPackageInstalls()) {
@@ -204,6 +251,7 @@ final class ControlUpdater {
         }
         final String version = availableVersion;
         final String expected = availableSha256;
+        prefs(activity).edit().remove(PREF_AUTO).remove(PREF_AUTO_REFUSED).apply();
         installing = true;
         render();
         session.request("GET", "/api/console/control-update/package?version=" + Uri.encode(version), null, true, result -> {
@@ -249,6 +297,14 @@ final class ControlUpdater {
 
     /** Sessione d'installazione avviata da Control: l'unica di cui il ricevitore accetta l'esito. */
     static int pendingSession(Context context) { return prefs(context).getInt(PREF_SESSION, -1); }
+
+    /** Vero se l'installazione in corso è partita da sola; un rifiuto non si ripropone per quella versione. */
+    static boolean refusedAutomatic(Context context) {
+        String version = prefs(context).getString(PREF_AUTO, "");
+        if (version.isEmpty()) return false;
+        prefs(context).edit().remove(PREF_AUTO).putString(PREF_AUTO_REFUSED, version).apply();
+        return true;
+    }
 
     static void clearPending(Context context) { prefs(context).edit().remove(PREF_SESSION).apply(); }
 

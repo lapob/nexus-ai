@@ -188,6 +188,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        if (updater != null) updater.backOnScreen();
         ConsoleNotifications.appInForeground = true;
         NotificationWatchJob.cancel(this);
         consumeNotificationLink(getIntent());
@@ -240,6 +241,11 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!consent) ConsoleNotifications.cancelResponse(this);
         if (consent) return;
         Toast.makeText(this, "Risposta pronta: la trovi nella conversazione NexusNXS.", Toast.LENGTH_LONG).show();
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (updater != null && !isChangingConfigurations()) updater.leftScreen(screen() == SCREEN_DASHBOARD);
     }
 
     @Override protected void onPause() {

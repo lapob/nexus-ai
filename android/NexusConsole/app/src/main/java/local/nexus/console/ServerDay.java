@@ -299,13 +299,7 @@ final class ServerDay {
                 clear(context);
                 android.widget.Toast.makeText(context, "Notifiche azzerate.", android.widget.Toast.LENGTH_SHORT).show();
             });
-            LinearLayout actions = new LinearLayout(context);
-            actions.setOrientation(LinearLayout.HORIZONTAL);
-            actions.setBaselineAligned(false);
-            actions.addView(listen, new LinearLayout.LayoutParams(0, -2, 1));
-            LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -2, 1);
-            second.leftMargin = ui.dp(8);
-            actions.addView(reset, second);
+            LinearLayout actions = ui.buttons(listen, reset);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             params.topMargin = ui.dp(12);
             card.addView(actions, params);

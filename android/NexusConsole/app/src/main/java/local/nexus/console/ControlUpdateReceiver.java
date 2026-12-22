@@ -18,6 +18,12 @@ public final class ControlUpdateReceiver extends BroadcastReceiver {
         int sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
         if (sessionId < 0 || sessionId != ControlUpdater.pendingSession(context)) return;
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (status != PackageInstaller.STATUS_SUCCESS && ControlUpdater.refusedAutomatic(context)) {
+            // Partito da solo e non accettato in silenzio: nessuna finestra a sorpresa, resta il pulsante Installa.
+            ControlUpdater.clearPending(context);
+            try { context.getPackageManager().getPackageInstaller().abandonSession(sessionId); } catch (Exception ignored) { }
+            return;
+        }
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = Build.VERSION.SDK_INT >= 33
                 ? intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class)

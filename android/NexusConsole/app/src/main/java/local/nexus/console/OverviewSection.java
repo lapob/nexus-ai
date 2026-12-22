@@ -152,20 +152,13 @@ final class OverviewSection {
     }
 
     private LinearLayout quickRow(android.widget.Button left, android.widget.Button right) {
-        LinearLayout row = new LinearLayout(ui.context());
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setBaselineAligned(false);
-        row.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(right, ui.spaced(0, -2, 1, 8));
-        return row;
+        return ui.buttons(left, right);
     }
 
     private android.widget.Button quickAction(String label, String glyph, String description, Runnable action) {
         android.widget.Button button = ui.action(label, glyph, Color.rgb(151, 190, 191), false, false);
         button.setTag("quick:" + glyph);
         button.setContentDescription(description);
-        button.setMaxLines(1);
-        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
         button.setOnClickListener(view -> action.run());
         return button;
     }

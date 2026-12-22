@@ -48,8 +48,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
 
     /** Dock della dashboard: Riavvia e Spegni portano sempre alla conferma. */
     LinearLayout powerActions() {
-        LinearLayout row = new LinearLayout(ui.context());
-        row.setOrientation(LinearLayout.HORIZONTAL);
         Button restart = ui.action("Riavvia PC", "restart", Color.rgb(142, 211, 211), false, false);
         restart.setContentDescription("Riavvia il computer, dopo la conferma");
         restart.setOnClickListener(v -> planPower("restart"));
@@ -59,9 +57,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         shutdown.setContentDescription("Spegni il computer, dopo la conferma. Per la sola AI usa Spegni AI");
         shutdown.setOnClickListener(v -> planPower("shutdown"));
         armOnTouch(shutdown, "power-plan");
-        row.addView(restart, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(shutdown, ui.spaced(0, -2, 1, 8));
-        return row;
+        return ui.buttons(restart, shutdown);
     }
 
     private void armOnTouch(android.view.View view, String purpose) {

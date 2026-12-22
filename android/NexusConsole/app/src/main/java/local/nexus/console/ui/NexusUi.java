@@ -11,6 +11,9 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.text.Layout;
+import android.graphics.Rect;
+import android.graphics.Canvas;
 import android.graphics.Typeface;
 import android.graphics.fonts.Font;
 import android.graphics.fonts.FontFamily;
@@ -115,6 +118,9 @@ public final class NexusUi {
         // Bersaglio tattile minimo 48 dp anche se il tema o il font cambiano.
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setPadding(dp(10), dp(8), dp(10), dp(8));
         button.setStateListAnimator(null);
         int fill = danger ? Color.rgb(33, 15, 13) : primary ? Color.rgb(7, 35, 36) : Color.rgb(5, 17, 18);
         int stroke = danger ? Color.argb(70, 232, 153, 132) : primary ? Color.argb(60, 101, 221, 218) : Color.argb(26, 132, 190, 192);
@@ -155,6 +161,13 @@ public final class NexusUi {
         button.setCompoundDrawables(icon, null, null, null);
         button.setCompoundDrawablePadding(dp(9));
         button.setGravity(Gravity.CENTER);
+    }
+
+    /** Pulsanti affiancati: l'unico modo di metterne più di uno sulla stessa riga. */
+    public ButtonRow buttons(Button... buttons) {
+        ButtonRow row = new ButtonRow(context, dp(8));
+        for (Button button : buttons) row.addView(button);
+        return row;
     }
 
     /** Pulsante con icona: forma la base di ogni azione esplicita. */
@@ -317,6 +330,19 @@ public final class NexusUi {
     /** Pulsante Nexus: feedback aptico al tocco, spento ma leggibile se disattivato. */
     private static final class NexusButton extends Button {
         NexusButton(Context context) { super(context); }
+        /** Icona accanto alla parola: il gruppo è centrato, l'icona non resta appesa al bordo. */
+        @Override protected void onDraw(Canvas canvas) {
+            Drawable icon = getCompoundDrawables()[0];
+            Layout lines = getLayout();
+            if (icon != null && lines != null && (getGravity() & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL) {
+                float widest = 0;
+                for (int line = 0; line < lines.getLineCount(); line++) widest = Math.max(widest, lines.getLineWidth(line));
+                int shift = Math.max(0, Math.round((getWidth() - getCompoundPaddingLeft() - getCompoundPaddingRight() - widest) / 2f));
+                Rect bounds = icon.getBounds();
+                if (bounds.left != shift) icon.setBounds(shift, bounds.top, shift + bounds.width(), bounds.bottom);
+            }
+            super.onDraw(canvas);
+        }
         @Override public boolean performClick() { performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); return super.performClick(); }
         @Override public void setEnabled(boolean enabled) { super.setEnabled(enabled); setAlpha(enabled ? 1f : .44f); }
     }
