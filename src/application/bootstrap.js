@@ -65,7 +65,7 @@ const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch'
 const { startLoadWatch } = require('../remote/load-watch');
 const { startBusyHost, OWN_PROCESS } = require('../remote/busy-host');
 const { watchWakeTarget } = require('../remote/wake-target');
-const { sharedSensorSampler } = require('../remote/windows-sensor-sampler');
+const { createWindowsSensorSampler, sharedSensorSampler } = require('../remote/windows-sensor-sampler');
 const { startControlUpdateWatch } = require('../remote/control-update-channel');
 recordModuleStage('ai');
 const { ActionRuntime } = require('../agents/action-runtime');
@@ -107,6 +107,7 @@ const { takeQuickPayload } = require('./quick-prompt');
 const { WebResearchService } = require('../research/web-research-service');
 const { runSearchControlTask } = require('../infrastructure/windows/search-control-task');
 const { createPowerLedger } = require('../infrastructure/windows/power-ledger');
+const { createFlightRecorder } = require('../infrastructure/windows/flight-recorder');
 const { createLogMaintenance } = require('../services/log-maintenance');
 const { createDiskSpaceWatch } = require('../infrastructure/windows/disk-space-watch');
 const { ImageGenerationService } = require('../ai/image-generation-service');
@@ -321,6 +322,7 @@ function bootstrapElectron({ env = process.env } = {}) {
   let proactiveUnsubscribe = null;
   let proactiveSensorHub = null;
   let availabilityMonitor = null;
+  let flightRecorder = null;
   const proactivePowerListeners = [];
   const whisperDirectory = app.isPackaged
     ? path.join(process.resourcesPath, 'whisper', 'windows-x64')
@@ -417,7 +419,8 @@ function bootstrapElectron({ env = process.env } = {}) {
           proactiveEvents.close();
         } },
         { label: 'aggiornamenti', run: () => updateManager.stop?.() },
-        { label: 'monitor disponibilita', run: () => availabilityMonitor?.stop() }
+        { label: 'monitor disponibilita', run: () => availabilityMonitor?.stop() },
+        { label: 'scatola nera', run: () => flightRecorder?.stop() }
       ],
       stores: storeCloseables.splice(0),
       // Il lock viene rilasciato per ultimo: un secondo avvio non può entrare
@@ -914,6 +917,19 @@ function bootstrapElectron({ env = process.env } = {}) {
         const powerLedger = createPowerLedger({ filePath: path.join(sharedDataRoot, 'power-ledger.json'), logger });
         remoteGateway.powerLedger = powerLedger;
         const stopPowerLedger = powerLedger.start();
+        // Scatola nera: con Control aperto riusa i suoi sensori; da sola li accende solo mentre il PC lavora, uno ogni 5 s.
+        if (serverMode) {
+          const slowSensors = createWindowsSensorSampler({ intervalMs: 5_000, staleMs: 15_000 });
+          process.once('exit', () => slowSensors.stop());
+          flightRecorder = createFlightRecorder({
+            root: path.join(sharedDataRoot, 'black-box'),
+            sensors: (busy) => sharedSensorSampler().peek() || (busy ? slowSensors.read() : slowSensors.peek()),
+            notify: () => remoteGateway.deviceNotifications.publish('black-box', { reference: `black-box-${Date.now()}` }),
+            logger
+          });
+          remoteGateway.flightRecorder = flightRecorder;
+          void flightRecorder.start();
+        }
         const stopBeforePowerLedger = stopNotificationRelay;
         // Pulizia settimanale dei log (età, dimensione per file e totale): primo giro 90 s dopo l'avvio.
         const logMaintenance = createLogMaintenance({

@@ -6,7 +6,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { APPLICATION_IDS } = require('../src/remote/desktop-presence-contract');
 const {
+  DESKTOP_APPLICATIONS,
   closeDesktopApplication,
   closeSupremoPrivileged,
   desktopApplicationStatus,
@@ -57,7 +59,7 @@ test('risolve soltanto candidati statici e avvia senza shell', async () => {
   const env = { LOCALAPPDATA: 'C:\\Profile', ProgramFiles: 'C:\\Programs', WINDIR: 'C:\\Windows' };
   assert.equal(resolveExecutable('notepad', { env, exists: () => true }), 'C:\\Profile\\Microsoft\\WindowsApps\\notepad.exe');
   await openDesktopApplication('notepad', {
-    platform: 'win32', env, exists: () => true,
+    platform: 'win32', env, exists: () => true, topWindows: async () => '{"found":false}',
     spawnProcess: (file, args, options) => {
       launched.push({ file, args, options });
       return { once: (name, done) => { if (name === 'spawn') queueMicrotask(done); }, unref() {} };
@@ -81,7 +83,7 @@ test('Brave distingue i processi residenti da una finestra davvero visibile', as
   assert.equal(applications.find((entry) => entry.id === 'brave').open, false);
   const launched = [];
   await openDesktopApplication('brave', {
-    platform: 'win32', env, exists: () => true,
+    platform: 'win32', env, exists: () => true, topWindows: async () => '{"found":false}',
     spawnProcess: (file, args, options) => {
       launched.push({ file, args, options });
       return { once: (name, done) => { if (name === 'spawn') queueMicrotask(done); }, unref() {} };
@@ -333,4 +335,36 @@ test('Terminale: alias WindowsApps riconosciuto, fallback console visibile, chiu
 test('i launcher giochi sono rimossi: nessun eseguibile fuori catalogo e nessun comando remoto', () => {
   const env = { ProgramFiles: 'C:\\Programs', 'ProgramFiles(x86)': 'C:\\Programs x86' };
   for (const id of ['steam', 'epic', 'steam; shutdown /s', 'brave; shutdown /s']) assert.equal(resolveExecutable(id, { env, exists: () => true }), '');
+});
+
+test('ogni app del catalogo è nel contratto remoto e viceversa', () => {
+  assert.deepEqual(DESKTOP_APPLICATIONS.map((entry) => entry.id).sort(), [...APPLICATION_IDS].sort());
+});
+
+test('un’app già aperta torna davanti invece di aprire una seconda finestra, e dice quanta RAM usa', async () => {
+  const env = { LOCALAPPDATA: 'C:\\Local', ProgramFiles: 'C:\\Programs', WINDIR: 'C:\\Windows' };
+  const asked = [];
+  const result = await openDesktopApplication('chrome', {
+    platform: 'win32', env, exists: () => true,
+    topWindows: async (action, options) => { asked.push([action, options.applicationId]); return '{"found":true}'; },
+    spawnProcess: () => { throw new Error('non deve avviare una seconda finestra'); }
+  });
+  assert.deepEqual([result.focused, asked], [true, [['focus-app', 'chrome']]]);
+  const applications = await desktopApplicationStatus({
+    platform: 'win32', env, exists: () => true, supremoPrivilege: async () => false,
+    listProcesses: async () => ({ stdout: '"chrome.exe","1","Console","1","204.800 K"\r\n"chrome.exe","2","Console","1","102,400 K"\r\n"obs64.exe","3","Console","1","1.024 K"' }),
+    listVisibleWindows: async () => new Set(['chrome.exe'])
+  });
+  assert.equal(applications.find((entry) => entry.id === 'chrome').memoryMb, 300);
+});
+
+test('OBS e VS Code non si chiudono mai con la forza: potrebbero registrare o chiedere di salvare', async () => {
+  for (const id of ['obs', 'vscode']) {
+    const calls = [];
+    await assert.rejects(closeDesktopApplication(id, {
+      platform: 'win32', terminateProcess: async (_file, args) => { calls.push(args); throw Object.assign(new Error('refused'), { stderr: 'forcefully' }); }
+    }), { code: 'DESKTOP_APP_CLOSE_REFUSED' });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].includes('/F'), false);
+  }
 });

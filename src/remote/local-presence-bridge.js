@@ -178,7 +178,9 @@ function sanitizeStatus(value, { mutationsAvailable = true } = {}) {
       icon: entry.icon,
       available: entry.available,
       open: entry.state === 'open',
-      canClose: entry.canClose
+      canClose: entry.canClose,
+      ...(entry.memoryMb ? { memoryMb: entry.memoryMb } : {}),
+      ...(entry.id === 'supremo' ? { adminReady: entry.adminReady === true } : {})
     }))),
     foregroundApplicationId: normalized.foregroundApplicationId,
     selectedDisplayId: normalized.selectedDisplayId,

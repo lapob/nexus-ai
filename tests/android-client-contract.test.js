@@ -188,22 +188,24 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /controlDesktopApp\("close-full-app"/);
   assert.match(activity, /controlDesktopApp\("open-claude"/);
   assert.match(activity, /controlDesktopApp\("close-claude"/);
-  assert.match(activity, /applicationGrid\(\)/);
+  assert.match(activity, /applicationGrid\(closed, applications\)/);
   assert.match(activity, /screenWidthDp < 360/);
   assert.match(activity, /fontScale >= 1\.25f/);
   assert.doesNotMatch(activity, /Mostra pannello completo|Vista essenziale|overviewMode/);
   assert.match(activity, /onConfigurationChanged/);
   assert.match(activity, /"open-application"/);
   assert.match(activity, /"close-application"/);
-  assert.match(activity, /controlCatalogApplication/);
-  assert.match(activity, /Chiudi app in primo piano/);
+  // Un'app aperta ha due comandi separati: un tocco distratto sulla riga non la chiude.
+  assert.match(activity, /"Porta " \+ label \+ " in primo piano sul PC", "app-show:" \+ id/);
+  assert.match(activity, /"Chiudi " \+ label \+ " sul PC", "app-close:" \+ id/);
+  assert.match(activity, /new LinearLayout\.LayoutParams\(ui\.dp\(48\), ui\.dp\(48\)\)/);
+  assert.match(activity, /void quickCloseForeground\(\)/);
   assert.match(activity, /foregroundApplicationId/);
   assert.match(activity, /foregroundApplicationLabel/);
   assert.match(activity, /L’app in primo piano non è controllabile da NexusNXS/);
   assert.match(activity, /Apertura…/);
   assert.match(activity, /Chiusura…/);
-  assert.match(activity, /String actionHint = enabled && !pending && open != null/);
-  assert.match(activity, /setContentDescription\(label \+ ", " \+ status[\s\S]*?\+ actionHint\)/);
+  assert.match(activity, /tile\.isEnabled\(\) \? ", tocca per aprire" : ""/);
   assert.doesNotMatch(activity, /Aperta · tocca per chiudere|Chiusa · tocca per aprire/);
   assert.match(activity, /class NexusGlyphDrawable extends Drawable/);
   assert.match(activity, /class ControlCoreView extends NexusCanvasView/);
@@ -224,8 +226,8 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /Verifica non disponibile\. La connessione resta attiva\./);
   assert.match(activity, /"supremo", "Supremo"/);
   assert.match(activity, /case "supremo": return "RemoteDesktop"/);
-  assert.match(activity, /Aperta · UAC pronto/);
-  assert.match(activity, /Chiusa · configura UAC sul PC/);
+  assert.match(activity, /Configura UAC sul PC/);
+  assert.match(activity, /, UAC limitato/);
   assert.doesNotMatch(activity, /"settings", "Impostazioni", "settings"/);
   assert.match(activity, /import local\.nexus\.motion\.NexusMotion/);
   assert.match(activity, /new PathInterpolator\(NexusMotion\.EMPHASIZED_X1/);
@@ -335,7 +337,8 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   const apps = controlFile('DesktopApps.java');
   const dashboard = controlFile('DashboardScreen.java');
   // Tessere e schede ridisegnate non perdono lo stato di focus.
-  assert.match(apps, /tile\.setBackground\(ui\.pressableSurface\(/);
+  assert.match(apps, /button\.setBackground\(ui\.pressable\(/);
+  assert.match(apps, /if \(next\.equals\(layoutSignature\)\)/, 'la sezione App si ridisegna solo quando cambia qualcosa');
   assert.match(dashboard, /tab\.setBackground\(ui\.pressable\(/);
   assert.doesNotMatch(ui, /public Drawable ripple\(/);
   const gate = controlFile('OfflineGate.java');

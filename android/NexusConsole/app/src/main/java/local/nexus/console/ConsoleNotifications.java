@@ -86,6 +86,9 @@ final class ConsoleNotifications {
     /** Un'unità del PC sta finendo lo spazio: apre Sistema, dove l'unità è segnata. */
     static final String KIND_DISK_LOW = "disk-low";
     static final String CHANNEL_DISK = "nexus_disk_space";
+    /** Il PC o il server si sono fermati da soli: apre la scatola nera nel centro notifiche. */
+    static final String KIND_BLACK_BOX = "black-box";
+    private static final int NOTIFICATION_BLACK_BOX = 3115;
     private static final int NOTIFICATION_DISK_LOW = 3114;
     private static final int NOTIFICATION_PC_ONLINE = 3113;
     private static final long DAY_MS = 24 * 60 * 60_000L;
@@ -105,7 +108,7 @@ final class ConsoleNotifications {
         channel(manager, CHANNEL_LOAD, "Carico del server", "GPU o RAM del server oltre il 90% da cinque minuti", NotificationManager.IMPORTANCE_DEFAULT, false);
         channel(manager, CHANNEL_UPDATE, "Aggiornamenti di Control", "Una nuova versione di Control è pronta sul tuo server", NotificationManager.IMPORTANCE_LOW, true);
         channel(manager, CHANNEL_BACKUP, "Backup", "Esito dei backup cifrati e delle prove di ripristino", NotificationManager.IMPORTANCE_LOW, true);
-        channel(manager, CHANNEL_PC, "PC acceso", "Il PC si è riacceso e il server è pronto mentre Control era chiuso", NotificationManager.IMPORTANCE_DEFAULT, false);
+        channel(manager, CHANNEL_PC, "Stato del PC", "Il PC si è riacceso mentre Control era chiuso, oppure si è fermato da solo", NotificationManager.IMPORTANCE_DEFAULT, false);
         channel(manager, CHANNEL_DISK, "Spazio su disco", "Un'unità del PC sta finendo lo spazio libero", NotificationManager.IMPORTANCE_DEFAULT, true);
     }
 
@@ -160,6 +163,11 @@ final class ConsoleNotifications {
     static boolean showDiskLow(Context context) {
         return canPost(context) && post(context, NOTIFICATION_DISK_LOW, base(context, CHANNEL_DISK, NOTIFICATION_DISK_LOW, LINK_SYSTEM,
             "Disco del PC quasi pieno", "Un'unità sta finendo lo spazio libero. Tocca per vedere quale.", "Avviso del server"), DAY_MS);
+    }
+
+    static boolean showBlackBox(Context context) {
+        return canPost(context) && post(context, NOTIFICATION_BLACK_BOX, base(context, CHANNEL_PC, NOTIFICATION_BLACK_BOX, LINK_SECTION_PREFIX + "notifications",
+            "Arresto improvviso", "Il PC o il server si sono fermati da soli. Tocca per vedere la causa e i minuti prima.", "Avviso del server"), DAY_MS);
     }
 
     /** «PC acceso»: l'ora dell'avvio di Windows e lo stato del motore AI; tocca per aprire la Panoramica. */
@@ -327,7 +335,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -368,6 +376,9 @@ final class ConsoleNotifications {
                     // Anche in primo piano: l'unità interessata si vede in Sistema › Archiviazione.
                     diskShown = showDiskLow(context);
                     if (diskShown) shown++;
+                } else if (KIND_BLACK_BOX.equals(kind) && !boxShown) {
+                    boxShown = showBlackBox(context);
+                    if (boxShown) shown++;
                 } else if (KIND_CONSENT.equals(kind) && !consentShown) {
                     consentShown = show(context, KIND_CONSENT);
                     if (consentShown) shown++;

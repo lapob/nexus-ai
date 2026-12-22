@@ -827,6 +827,8 @@ class RemoteSessionGateway {
     this.aiBusyProvider = null;
     /** Registro accensioni e spegnimenti del PC (createPowerLedger), facoltativo. */
     this.powerLedger = null;
+    /** Scatola nera (createFlightRecorder), facoltativa. */
+    this.flightRecorder = null;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
     // usare un bridge locale autenticato verso il processo --presence, ma non
@@ -3209,6 +3211,11 @@ class RemoteSessionGateway {
       if (request.method === 'GET' && url.pathname === '/api/system/models') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         return this.json(response, 200, this.modelInventory ? { available: true, ...this.modelInventory() } : { available: false, models: [] });
+      }
+      // Scatola nera: ultimi minuti prima di ogni arresto improvviso del PC o del server.
+      if (request.method === 'GET' && url.pathname === '/api/system/black-box') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        return this.json(response, 200, this.flightRecorder?.summary() || { available: false, incidents: [] });
       }
       // Storico delle accensioni del motore AI: tempi di verifica, avvio e caricamento del modello.
       if (request.method === 'GET' && url.pathname === '/api/system/ai-starts') {

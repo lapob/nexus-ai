@@ -41,6 +41,7 @@ function Get-TopWindows {
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int command);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
 public static System.Collections.Generic.List<string> List() {
@@ -73,12 +74,13 @@ if ($action -eq 'list') {
   exit 0
 }
 $windows = @(Get-TopWindows)
-if ($action -eq 'focus-console') {
-  $target = $windows | Where-Object Console | Select-Object -First 1
+if ($action -like 'focus-*') {
+  $target = $windows | Where-Object { if ($action -eq 'focus-console') { $_.Console } else { -not $_.Console -and $processes -contains $_.Name } } | Select-Object -First 1
   if ($target) {
     # Un tasto Alt sintetico autorizza il cambio di primo piano richiesto da un processo in background.
     [NexusNXS.TopWindows]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [NexusNXS.TopWindows]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-    [void][NexusNXS.TopWindows]::ShowWindow($target.Handle, 9)
+    # Solo se ridotta a icona: su una finestra a tutto schermo il ripristino la rimpicciolirebbe.
+    if ([NexusNXS.TopWindows]::IsIconic($target.Handle)) { [void][NexusNXS.TopWindows]::ShowWindow($target.Handle, 9) }
     [void][NexusNXS.TopWindows]::SetForegroundWindow($target.Handle)
   }
   @{ found = [bool]$target } | ConvertTo-Json -Compress
@@ -89,7 +91,7 @@ $count = 0
 foreach ($target in @($targets)) { if ([NexusNXS.TopWindows]::PostMessage($target.Handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) { $count += 1 } }
 @{ closed = $count } | ConvertTo-Json -Compress
 `;
-const TOP_WINDOW_ACTIONS = new Set(['list', 'focus-console', 'close-console', 'close-terminal']);
+const TOP_WINDOW_ACTIONS = new Set(['list', 'focus-console', 'focus-app', 'close-console', 'close-terminal']);
 const SUPREMO_WINDOW_SCRIPT = String.raw`
 $ErrorActionPreference='Stop'
 $signature='[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd,int nCmdShow); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);'
@@ -108,7 +110,8 @@ $visible=[NexusNXS.WindowControl]::IsWindowVisible($handle)
 // #region 01 — Catalogo e risoluzione confinata
 
 const DESKTOP_APPLICATIONS = Object.freeze([
-  Object.freeze({ id: 'brave', label: 'Brave', icon: 'browser', processes: ['brave.exe'] }),
+  Object.freeze({ id: 'brave', label: 'Brave', icon: 'browser', processes: ['brave.exe'], args: ['--new-window'] }),
+  Object.freeze({ id: 'chrome', label: 'Chrome', icon: 'browser', processes: ['chrome.exe'], args: ['--new-window'] }),
   // Un pwsh headless può appartenere al server: soltanto Windows Terminal
   // indica una finestra realmente aperta e controllabile dall'utente.
   Object.freeze({ id: 'terminal', label: 'Terminale', icon: 'terminal', processes: ['WindowsTerminal.exe', 'wt.exe'] }),
@@ -117,6 +120,12 @@ const DESKTOP_APPLICATIONS = Object.freeze([
   // la disponibilita remota configurata dall'utente.
   Object.freeze({ id: 'supremo', label: 'Supremo', icon: 'supremo', processes: ['Supremo.exe'] }),
   Object.freeze({ id: 'notepad', label: 'Note', icon: 'note', processes: ['Notepad.exe', 'notepad.exe'] }),
+  Object.freeze({ id: 'vscode', label: 'VS Code', icon: 'code', processes: ['Code.exe'], gentle: true }),
+  Object.freeze({ id: 'vlc', label: 'VLC', icon: 'video', processes: ['vlc.exe'] }),
+  // OBS può essere in registrazione: si chiude solo se accetta la richiesta, mai con la forza. Cerca i propri file
+  // nella cartella di lavoro, quindi parte da quella dell'eseguibile.
+  Object.freeze({ id: 'obs', label: 'OBS Studio', icon: 'video', processes: ['obs64.exe'], gentle: true, ownDirectory: true }),
+  Object.freeze({ id: 'amd-software', label: 'AMD Software', icon: 'gpu', processes: ['RadeonSoftware.exe'] }),
   // La console del server non ha un eseguibile proprio: si apre con l'opener del progetto (una sola
   // istanza, in primo piano) e si riconosce dal PID che lei stessa scrive. Chiuderla non ferma il server.
   Object.freeze({ id: 'server-console', label: 'Console server', icon: 'console', processes: [] })
@@ -161,6 +170,17 @@ function executableCandidates(id, env = process.env) {
     path.join(programFiles, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
     path.join(programFilesX86, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe')
   ];
+  if (id === 'chrome') return [
+    path.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe')
+  ];
+  if (id === 'vscode') return [
+    path.join(local, 'Programs', 'Microsoft VS Code', 'Code.exe'),
+    path.join(programFiles, 'Microsoft VS Code', 'Code.exe')
+  ];
+  if (id === 'vlc') return [path.join(programFiles, 'VideoLAN', 'VLC', 'vlc.exe')];
+  if (id === 'obs') return [path.join(programFiles, 'obs-studio', 'bin', '64bit', 'obs64.exe')];
+  if (id === 'amd-software') return [path.join(programFiles, 'AMD', 'CNext', 'CNext', 'RadeonSoftware.exe')];
   if (id === 'terminal') return [
     path.join(local, 'Microsoft', 'WindowsApps', 'wt.exe'),
     path.join(programFiles, 'PowerShell', '7', 'pwsh.exe'),
@@ -190,10 +210,12 @@ function pathExists(candidate) {
   try { fs.lstatSync(candidate); return true; } catch { return false; }
 }
 
-async function controlTopWindows(action, { env = process.env, execute = execFileAsync } = {}) {
+async function controlTopWindows(action, { env = process.env, execute = execFileAsync, applicationId = '' } = {}) {
   if (!TOP_WINDOW_ACTIONS.has(action)) throw Object.assign(new Error('Azione finestra non consentita.'), { code: 'DESKTOP_APP_NOT_ALLOWED' });
   const powershell = path.join(String(env.WINDIR || 'C:\\Windows'), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const command = `$action='${action}'\n$title='${SERVER_CONSOLE_TITLE}'\n${TOP_WINDOWS_SCRIPT}`;
+  // Nomi dei processi solo dal catalogo statico: nello script non entra alcun testo ricevuto da fuori.
+  const names = (APPLICATION_BY_ID.get(applicationId)?.processes || []).map((name) => `'${name.replace(/\.exe$/i, '')}'`).join(',');
+  const command = `$action='${action}'\n$title='${SERVER_CONSOLE_TITLE}'\n$processes=@(${names})\n${TOP_WINDOWS_SCRIPT}`;
   const { stdout = '' } = await execute(powershell, [
     '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command
   ], { windowsHide: true, timeout: 6_000, encoding: 'utf8', maxBuffer: 256 * 1024 });
@@ -304,6 +326,18 @@ function parseTaskList(value) {
   return names;
 }
 
+/** RAM per nome di processo, in MB: ultima colonna di tasklist, con i separatori della lingua di Windows. */
+function parseTaskListMemory(value) {
+  const memory = new Map();
+  for (const line of String(value || '').split(/\r?\n/)) {
+    const match = line.match(/^"([^"]+)","\d+",.*"([^"]*)"\s*$/);
+    if (!match) continue;
+    const name = match[1].toLowerCase();
+    memory.set(name, (memory.get(name) || 0) + Number(match[2].replace(/\D/g, '')) / 1024);
+  }
+  return memory;
+}
+
 function parseVisibleProcessNames(value) {
   let rows = [];
   try { rows = JSON.parse(String(value || '[]')); } catch { return new Set(); }
@@ -343,12 +377,14 @@ async function desktopApplicationStatus({ platform = process.platform, listProce
   if (platform !== 'win32') return DESKTOP_APPLICATIONS.map(({ id, label, icon }) => ({ id, label, icon, available: false, open: false, canClose: false }));
   let running = new Set();
   let pids = new Map();
+  let memory = new Map();
   try {
     const { stdout = '' } = await listProcesses('tasklist.exe', ['/FO', 'CSV', '/NH'], {
       windowsHide: true, timeout: 2_000, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024
     });
     running = parseTaskList(stdout);
     pids = parseTaskListPids(stdout);
+    memory = parseTaskListMemory(stdout);
   } catch {}
   // Aperta solo se il PID scritto dalla console appartiene ancora a un PowerShell (niente PID riciclati).
   const consolePid = readServerConsolePid(env, readFile);
@@ -373,6 +409,7 @@ async function desktopApplicationStatus({ platform = process.platform, listProce
       : entry.id === 'server-console' ? consoleOpen
         : entry.processes.some((name) => visible.has(name.toLowerCase())),
     canClose: entry.processes.length > 0 || entry.id === 'server-console',
+    memoryMb: Math.round([...new Set(entry.processes.map((name) => name.toLowerCase()))].reduce((sum, name) => sum + (memory.get(name) || 0), 0)),
     ...(entry.id === 'supremo' ? { adminReady: supremoAdminReady } : {})
   }));
 }
@@ -392,7 +429,7 @@ function launchPlan(id, executable, env) {
   const fileName = path.basename(executable).toLowerCase();
   const consoleHost = CONSOLE_PROCESSES.has(fileName);
   const windowsTerminal = fileName === 'wt.exe';
-  let args = id === 'brave' ? ['--new-window'] : [];
+  let args = [...(APPLICATION_BY_ID.get(id)?.args || [])];
   if (id === 'server-console') {
     const pwsh = executableCandidates('server-console', env)[0];
     const consoleArgs = [pwsh, '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(PROJECT_ROOT, 'scripts', 'server-console.ps1'), '-Color'];
@@ -439,11 +476,20 @@ async function openDesktopApplication(id, { platform = process.platform, env = p
     try { await topWindows('focus-console', { env }); } catch {}
     return Object.freeze({ id: application.id, launched: false, focused: true });
   }
+  // Già aperta: la finestra torna davanti invece di aprirne un'altra.
+  if (application.processes.length && application.id !== 'supremo') {
+    try {
+      if (JSON.parse(await topWindows('focus-app', { env, applicationId: application.id }) || '{}').found === true) {
+        return Object.freeze({ id: application.id, launched: false, focused: true });
+      }
+    } catch { /* stato delle finestre non leggibile: si avvia normalmente */ }
+  }
   const plan = launchPlan(application.id, executable, env);
   await new Promise((resolve, reject) => {
     // windowsHide solo per il cmd di passaggio: su Chromium crea un processo senza finestra visibile.
     const child = spawnProcess(plan.file, plan.args, {
       detached: true, stdio: 'ignore', windowsHide: Boolean(plan.verbatim), env: plan.env,
+      ...(application.ownDirectory ? { cwd: path.dirname(plan.file) } : {}),
       ...(plan.verbatim ? { windowsVerbatimArguments: true } : {})
     });
     child.once('spawn', resolve);
@@ -512,6 +558,7 @@ async function closeDesktopApplication(id, { platform = process.platform, env = 
     } catch (error) {
       const output = `${error?.stdout || ''}\n${error?.stderr || ''}`;
       if (/not found|non trovato|impossibile trovare|nessuna attivit|no running instance/i.test(output)) continue;
+      if (application.gentle) throw Object.assign(new Error(`${application.label} non si è chiusa: forse chiede di salvare sul PC.`), { code: 'DESKTOP_APP_CLOSE_REFUSED', status: 409, cause: error });
       // Alcune app multi-processo (in particolare i browser Chromium) non
       // accettano WM_CLOSE tramite taskkill /T. Il comando e gia passato da
       // plan + approvazione esplicita: il fallback /F resta confinato ai soli
@@ -528,6 +575,7 @@ async function closeDesktopApplication(id, { platform = process.platform, env = 
 // #endregion
 
 module.exports = {
+  DESKTOP_APPLICATIONS,
   closeDesktopApplication,
   launchPlan,
   closeSupremoPrivileged,

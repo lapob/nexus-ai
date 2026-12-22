@@ -92,6 +92,9 @@ public final class NexusGlyphDrawable extends Drawable {
             case "gpu": return "DeveloperBoard";
             case "ram": return "MemoryAlt";
             case "heat": return "Thermostat";
+            case "code": return "Code";
+            case "video": return "Video";
+            case "front": return "BringFront";
             default: return "Apps";
         }
     }

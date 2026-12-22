@@ -158,6 +158,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RESTORE_TEST_OK: return "Prova di ripristino riuscita";
             case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return "Prova di ripristino non riuscita";
             case ConsoleNotifications.KIND_DISK_LOW: return "Disco del PC quasi pieno";
+            case ConsoleNotifications.KIND_BLACK_BOX: return "Arresto improvviso";
             case KIND_OFFLINE: return "Server non raggiungibile";
             case KIND_ONLINE: return "Server di nuovo online";
             default: return "";
@@ -170,6 +171,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RUNTIME_SECURITY:
             case ConsoleNotifications.KIND_CONSENT:
             case ConsoleNotifications.KIND_HIGH_LOAD:
+            case ConsoleNotifications.KIND_BLACK_BOX:
             case ConsoleNotifications.KIND_DISK_LOW: return Color.rgb(246, 205, 160);
             case KIND_OFFLINE:
             case ConsoleNotifications.KIND_BACKUP_FAILED:
@@ -181,6 +183,7 @@ final class ServerDay {
     private static String glyph(String kind) {
         switch (kind) {
             case ConsoleNotifications.KIND_RESPONSE: return "chat";
+            case ConsoleNotifications.KIND_BLACK_BOX:
             case ConsoleNotifications.KIND_CONSENT: return "warning";
             case ConsoleNotifications.KIND_DEVICE: return "phone";
             case ConsoleNotifications.KIND_RUNTIME_SECURITY: return "shield";
@@ -202,6 +205,8 @@ final class ServerDay {
             case ConsoleNotifications.KIND_DISK_LOW: return ConsoleNotifications.LINK_SYSTEM;
             case ConsoleNotifications.KIND_HIGH_LOAD: return ConsoleNotifications.LINK_LOAD;
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return ConsoleNotifications.LINK_UPDATE;
+            // La spiegazione è già in questa pagina, nella scheda Scatola nera.
+            case ConsoleNotifications.KIND_BLACK_BOX: return "";
             case ConsoleNotifications.KIND_BACKUP_FAILED:
             case ConsoleNotifications.KIND_BACKUP_RESTORED:
             case ConsoleNotifications.KIND_RESTORE_TEST_OK:
@@ -240,6 +245,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_BACKUP_RESTORED: return plural ? "ripristini" : "ripristino";
             case ConsoleNotifications.KIND_RESTORE_TEST_OK:
             case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return plural ? "prove di ripristino" : "prova di ripristino";
+            case ConsoleNotifications.KIND_BLACK_BOX: return plural ? "arresti improvvisi" : "arresto improvviso";
             case ConsoleNotifications.KIND_DISK_LOW: return plural ? "avvisi di disco pieno" : "avviso di disco pieno";
             default: return plural ? "interruzioni" : "interruzione";
         }

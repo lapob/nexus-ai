@@ -177,3 +177,12 @@ test('la campanella resta in alto in ogni sezione e il centro notifiche riunisce
   for (const [, group] of read('Diagnosis.java').matchAll(/"(?:Sistema)", "([^"]+)"/g)) assert.ok(titles.includes(`"${group}"`), group);
   assert.match(read('HardwarePanel.java'), /number\(JSONObject/);
 });
+
+test('la scatola nera sta nel centro notifiche, avvisa in modo opaco e si legge solo dal server', () => {
+  const panel = read('BlackBoxPanel.java');
+  assert.match(panel, /"GET", "\/api\/system\/black-box"/);
+  assert.match(read('InboxSection.java'), /blackBox\.accept\(box\)/);
+  const notifications = read('ConsoleNotifications.java');
+  assert.match(notifications, /KIND_BLACK_BOX\.equals\(kind\) && !boxShown/);
+  assert.match(notifications, /static boolean showBlackBox\(Context context\)[\s\S]*?LINK_SECTION_PREFIX \+ "notifications"/);
+});

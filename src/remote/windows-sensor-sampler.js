@@ -190,7 +190,8 @@ while ($true) {
 
 // #region 02 — Campionatore persistente
 
-const encodedScript = () => Buffer.from(SAMPLE_SCRIPT, 'utf16le').toString('base64');
+/** `intervalMs` più lungo di un secondo: la scatola nera, che legge ogni cinque. */
+const encodedScript = (intervalMs) => Buffer.from(SAMPLE_SCRIPT.replace('Start-Sleep -Milliseconds 1000', `Start-Sleep -Milliseconds ${intervalMs}`), 'utf16le').toString('base64');
 
 /** Una riga del campionatore → valori limitati e sicuri; null se la riga non è valida. */
 function parseSample(line, now = Date.now()) {
@@ -238,6 +239,7 @@ function createWindowsSensorSampler({
   platform = process.platform,
   idleMs = 30_000,
   staleMs = 5_000,
+  intervalMs = 1_000,
   now = () => Date.now()
 } = {}) {
   let child = null;
@@ -257,7 +259,7 @@ function createWindowsSensorSampler({
     if (child || platform !== 'win32') return;
     let started;
     try {
-      started = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedScript()], {
+      started = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedScript(intervalMs)], {
         windowsHide: true, stdio: ['ignore', 'pipe', 'ignore']
       });
     } catch { return; }
@@ -301,6 +303,8 @@ function createWindowsSensorSampler({
       }
       return value;
     },
+    /** Ultimo campione se il campionatore è già acceso per altri: non lo avvia e non lo tiene vivo. */
+    peek: () => (child && latest && now() - latest.at <= staleMs ? latest : null),
     running: () => Boolean(child),
     stop
   };

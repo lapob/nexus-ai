@@ -304,8 +304,8 @@ test('il contratto accetta solo app del catalogo: niente giochi né identificato
   }
 });
 
-test('console del server: "Apri" la riporta in primo piano anche se già aperta (ridotta a icona all accesso)', () => {
-  const status = normalizeDesktopPresenceStatus({ available: true, allowedActions: ['open-application', 'close-application'], applications: [
+test('"Apri" su un’app già aperta la porta davanti, tranne se è già in primo piano', () => {
+  const status = normalizeDesktopPresenceStatus({ available: true, allowedActions: ['open-application', 'close-application'], foregroundApplicationId: 'notepad', applications: [
     { id: 'server-console', label: 'Console server', available: true, open: true, canClose: true },
     { id: 'notepad', available: true, open: true, canClose: true }
   ] });

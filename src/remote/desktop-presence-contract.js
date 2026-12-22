@@ -22,9 +22,10 @@ const PRESENCE_ACTIONS = Object.freeze([
 ]);
 const PRESENCE_ACTION_SET = new Set(PRESENCE_ACTIONS);
 const LOGICAL_DISPLAY_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const APPLICATION_ID = /^(?:brave|terminal|supremo|notepad|server-console)$/;
-// Applicazioni che "Apri" riporta comunque in primo piano anche se già aperte (es. la console ridotta a icona).
-const FOCUSABLE_APPLICATIONS = new Set(['server-console']);
+/** Le sole applicazioni comandabili da remoto: il catalogo di Windows non può averne altre. */
+const APPLICATION_IDS = Object.freeze(['brave', 'chrome', 'terminal', 'supremo', 'notepad', 'vscode', 'vlc', 'obs', 'amd-software', 'server-console']);
+const APPLICATION_ID = { test: (id) => APPLICATION_IDS.includes(id) };
+const MAX_MEMORY_MB = 1024 * 1024;
 
 // #region 01 — Normalizzazione metadata-only
 
@@ -68,6 +69,8 @@ function normalizeApplications(value) {
       available: entry?.available === true,
       state: entry?.open === true ? 'open' : 'closed',
       canClose: entry?.canClose === true,
+      // RAM occupata in megabyte interi: un numero solo, nessun processo.
+      ...(entry?.open === true && Number(entry?.memoryMb) > 0 ? { memoryMb: Math.min(MAX_MEMORY_MB, Math.round(Number(entry.memoryMb))) } : {}),
       ...(id === 'supremo' ? { adminReady: entry?.adminReady === true } : {})
     }));
   }
@@ -159,14 +162,11 @@ function presenceActionChangesState(status, request) {
   assertPresenceActionAuthorized(status, request);
   if (request.action === 'show-nucleus') return status.nucleus !== 'visible';
   if (request.action === 'hide-nucleus') return status.nucleus !== 'hidden';
-  if (request.action === 'open-full-app') return status.fullApp !== 'open';
+  // «Apri» su un'app già aperta la porta davanti: cambia qualcosa, a meno che sia già in primo piano.
+  if (request.action === 'open-full-app' || request.action === 'open-claude') return true;
   if (request.action === 'close-full-app') return status.fullApp !== 'closed';
-  if (request.action === 'open-claude') return status.claude !== 'open';
   if (request.action === 'close-claude') return status.claude !== 'closed';
-  if (request.action === 'open-application') {
-    if (FOCUSABLE_APPLICATIONS.has(request.applicationId)) return true;
-    return status.applications.find((entry) => entry.id === request.applicationId)?.state !== 'open';
-  }
+  if (request.action === 'open-application') return status.foregroundApplicationId !== request.applicationId;
   if (request.action === 'close-application') {
     return status.applications.find((entry) => entry.id === request.applicationId)?.state !== 'closed';
   }
@@ -197,7 +197,7 @@ function presenceActionPreview(request) {
   if (request.action === 'close-full-app') return 'Chiudi in modo ordinato l applicazione completa.';
   if (request.action === 'open-claude') return 'Apri Claude sul computer.';
   if (request.action === 'close-claude') return 'Chiudi Claude sul computer.';
-  if (request.action === 'open-application') return 'Apri una applicazione autorizzata sul computer.';
+  if (request.action === 'open-application') return 'Apri una applicazione autorizzata sul computer, o portala in primo piano.';
   if (request.action === 'close-application') return 'Chiudi una applicazione autorizzata sul computer.';
   return 'Sposta il nucleo su un display autorizzato.';
 }
@@ -205,6 +205,7 @@ function presenceActionPreview(request) {
 // #endregion
 
 module.exports = {
+  APPLICATION_IDS,
   PRESENCE_PROTOCOL_VERSION,
   PRESENCE_ACTIONS,
   normalizeDesktopPresenceStatus,

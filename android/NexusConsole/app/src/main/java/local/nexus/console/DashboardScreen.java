@@ -103,6 +103,7 @@ final class DashboardScreen {
     private final SystemSection system;
     private final ServicesSection services;
     private final InboxSection inbox;
+    private final ResourcePanel resources;
     // Tenuto qui: ServerDay lo vede con un riferimento debole e non trattiene l'Activity.
     private final Runnable dayChanged = this::refreshBell;
     private BellView bell;
@@ -132,6 +133,7 @@ final class DashboardScreen {
         system = new SystemSection(this, ui);
         services = new ServicesSection(this, ui, history, serviceControls, resources);
         inbox = new InboxSection(this, ui);
+        this.resources = resources;
         ServerDay.onChange(dayChanged);
     }
 
@@ -297,7 +299,7 @@ final class DashboardScreen {
         system.build(dashboardPanels.get("Sistema"), snapshot, securitySummary);
         apps.renderApplicationsPanel(dashboardPanels.get("App"), content);
         services.build(dashboardPanels.get("Servizi"), snapshot);
-        inbox.build(inboxPanel, diagnosis, security);
+        inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox);
         apps.applyDesktopControlState();
 
         selectDashboardSection(dashboardSection);

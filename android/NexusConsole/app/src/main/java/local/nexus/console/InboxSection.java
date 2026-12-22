@@ -30,7 +30,8 @@ final class InboxSection {
         this.ui = ui;
     }
 
-    void build(LinearLayout panel, Diagnosis diagnosis, JSONObject summary) {
+    /** `blackBox` riempie il proprio spazio quando il server risponde. */
+    void build(LinearLayout panel, Diagnosis diagnosis, JSONObject summary, java.util.function.Consumer<LinearLayout> blackBox) {
         nowSignature = securitySignature = "";
         now = ui.group(panel, "Adesso");
         now.setTag("inbox-now");
@@ -38,6 +39,10 @@ final class InboxSection {
         day.setOrientation(LinearLayout.VERTICAL);
         panel.addView(day, new LinearLayout.LayoutParams(-1, -2));
         ServerDay.attach(day, ui);
+        LinearLayout box = new LinearLayout(ui.context());
+        box.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(box, new LinearLayout.LayoutParams(-1, -2));
+        blackBox.accept(box);
         security = ui.group(panel, "Sicurezza, ultime 24 ore");
         security.setTag("inbox-security");
         update(diagnosis);
@@ -87,7 +92,9 @@ final class InboxSection {
     private static String when(long at) { return (DateUtils.isToday(at) ? "oggi alle " : "ieri alle ") + Formats.clock(at); }
 
     /** Riga unica del centro notifiche: icona, titolo, spiegazione. Se si può fare qualcosa, è un pulsante. */
-    private View row(String glyph, int color, String title, String why, Runnable open) {
+    private View row(String glyph, int color, String title, String why, Runnable open) { return row(ui, glyph, color, title, why, open, "Tocca per aprire."); }
+
+    static View row(NexusUi ui, String glyph, int color, String title, String why, Runnable open, String hint) {
         LinearLayout row = new LinearLayout(ui.context());
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(ui.dp(6), ui.dp(9), ui.dp(6), ui.dp(9));
@@ -105,7 +112,7 @@ final class InboxSection {
         row.setBackground(ui.pressable(ui.rounded(Color.TRANSPARENT, 14, Color.TRANSPARENT), Color.rgb(9, 30, 32), 14, false));
         row.setClickable(true);
         row.setFocusable(true);
-        row.setContentDescription(title + ". " + why + ". Tocca per aprire.");
+        row.setContentDescription(title + ". " + why + (why.endsWith(".") ? " " : ". ") + hint);
         row.setOnClickListener(view -> open.run());
         return row;
     }
