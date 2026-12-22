@@ -86,8 +86,8 @@ Per i modelli ONNX della voce, Microsoft indica che
 [DirectML è in manutenzione e lo sviluppo si sposta su WinML](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html).
 Valutare WinML per selezione automatica del provider soltanto dopo compatibilità
 del worker e confronto locale CPU/GPU di avvio, RAM/VRAM, latenza e qualità.
-Il percorso attuale Kokoro ONNX CPU resta invariato: non sostituirlo sulla base
-del solo nome della tecnologia. Il nuovo modello
+La voce attuale è ZONOS3-Mini su CPU, con Kokoro ONNX di riserva (vedi `VOICE_RUNTIME.md`):
+non cambiarla sulla base del solo nome della tecnologia. Il nuovo modello
 [Qwen3.8-27B ufficiale](https://huggingface.co/Qwen/Qwen3.8-27B) resta una candidata
 da confrontare, distinta dalla quantizzazione di terzi e dal training Nexus.
 Nessuna di queste verifiche di documentazione promuove automaticamente un modello.

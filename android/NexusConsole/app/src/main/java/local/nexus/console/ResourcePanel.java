@@ -147,14 +147,14 @@ final class ResourcePanel {
         if (memory != null && memory.optDouble("totalBytes") > 0) {
             double total = memory.optDouble("totalBytes");
             double used = total - memory.optDouble("freeBytes");
-            meter(card, "Memoria", gib(used) + " di " + gib(total) + " GiB · " + memory.optInt("percent") + "%", memory.optInt("percent"));
+            meter(card, "Memoria", gib(used) + " di " + gib(total) + " GB · " + memory.optInt("percent") + "%", memory.optInt("percent"));
         }
         JSONObject gpu = value.optJSONObject("gpu");
         if (gpu != null && gpu.optDouble("totalBytes") > 0) {
             double total = gpu.optDouble("totalBytes");
             double used = gpu.optDouble("usedBytes");
             double shared = gpu.optDouble("sharedBytes");
-            String detail = gib(used) + " di " + gib(total) + " GiB" + (shared >= .5 * GIB ? " · +" + gib(shared) + " in RAM" : "");
+            String detail = gib(used) + " di " + gib(total) + " GB" + (shared >= .5 * GIB ? " · +" + gib(shared) + " in RAM" : "");
             meter(card, "Memoria video", detail, (int) Math.round(used * 100 / total));
         }
 
@@ -174,7 +174,7 @@ final class ResourcePanel {
         JSONObject model = value.optJSONObject("model");
         card.addView(ui.infoRow("Modello caricato", model == null || model.optString("name").isEmpty()
             ? "Nessuno"
-            : model.optString("name") + " · " + gib(model.optDouble("vramBytes")) + " GiB in VRAM"));
+            : model.optString("name") + " · " + gib(model.optDouble("vramBytes")) + " GB in VRAM"));
         JSONObject game = value.optJSONObject("gameMode");
         // A motore spento la GPU è già libera: modalità gioco e risparmio VRAM non servono.
         boolean aiOff = game != null && game.optBoolean("aiOff");

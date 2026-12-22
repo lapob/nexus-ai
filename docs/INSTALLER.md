@@ -9,12 +9,12 @@ in base al PC dell'utente.
 - applicazione Electron;
 - provider NexusNXS Service, configurato con un'origine HTTPS durante la release;
 - interfaccia vocale collegata al servizio e alle capacità del dispositivo;
-- nessun runtime o peso AI incorporato nel setup pubblico. Whisper e Kokoro
+- nessun runtime o peso AI incorporato nel setup pubblico. Whisper, ZONOS3-Mini e Kokoro
   appartengono all'ambiente server/sviluppatore, non ai componenti da scaricare
   durante l'installazione degli utenti.
 
 Il comando `npm run build:win` richiede `NEXUS_SERVICE_URL`, verifica che sia
-HTTPS e genera `release/NexusNXS-0.3.13-Setup.exe` senza runtime LLM locale.
+HTTPS e genera `release/NexusNXS-<versione>-Setup.exe` senza runtime LLM locale.
 
 La disinstallazione rimuove l'applicazione ma conserva configurazione, dataset
 approvati e preferenze locali. Un'eventuale funzione “rimuovi anche i miei dati”

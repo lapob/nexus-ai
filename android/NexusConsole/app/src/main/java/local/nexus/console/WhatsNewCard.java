@@ -20,8 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Accendi il PC compare solo quando sei sulla sua stessa rete.",
-        "Schermate iniziali ferme e scorciatoie dall'icona.",
+        "Sistema mostra tutto il PC: carico di ogni thread, VRAM, dischi, rete, protezioni.",
+        "«Accendi il PC» compare solo sulla rete del PC; schermate iniziali ferme.",
         "In Servizi motore AI, ricerca e immagini stanno insieme, con un interruttore ciascuno.",
     };
 

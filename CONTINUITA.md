@@ -1,3 +1,15 @@
+## Sistema con tutti i dati del PC, Accensione in una scheda, voce ZONOS3-Mini, Control 1.64.0 e desktop 0.3.59 (22 dicembre 2026)
+
+- **Voce**: predefinita **ZONOS3-Mini** (server locale su 127.0.0.1, solo CPU, RTF ~0,5, primo suono ~650 ms a motore caldo), Kokoro di riserva automatica; Qwen3-TTS e Chatterbox tolti da codice, script e documenti. Dettagli in `docs/VOICE_RUNTIME.md`. La naturalezza non è misurabile da qui: la giudica chi ascolta.
+- **Sistema** (`HardwarePanel.java`, `LiveRows.java`, `ui/LoadBarsView.java`): una scheda per componente (Processore, Scheda grafica, Memoria, Archiviazione, Rete, Computer), poi accensioni, motore AI, sicurezza. In vista ciò che cambia, dietro «Dettagli» la scheda tecnica. Ogni riga dichiara una volta sola come si legge dalla telemetria; un dato assente nasconde la riga.
+- **Dati nuovi**: carico di ogni thread, frequenza effettiva con boost, VRAM usata, consumo e frequenza memoria della GPU, ventola se il driver la espone, lettura/scrittura dei dischi, ricezione/invio, usura e ore dei dischi, moduli RAM, memoria impegnata e paging, scheda madre, BIOS, schermi, piano energetico, antivirus, firewall, avvio protetto, ultimo aggiornamento. Consumi in watt e temperatura CPU solo con HWiNFO aperto e memoria condivisa attiva (oggi non lo è). Nessun numero di serie o nome utente.
+- **Telemetria senza attese** (`src/remote/windows-system-info.js`): prima, ogni minuto, una lettura WMI da ~1,5 s fermava l'istantanea; ora il valore precedente resta valido mentre il nuovo si prepara (seconda lettura 0 ms).
+- **Servizi**: Motore AI, Ricerca web e Immagini in una scheda «Accensione» con un interruttore ciascuno e Accendi/Spegni tutto. Provato dal vivo sull'emulatore: ricerca accesa in meno di 30 s, immagini in circa 45 s, entrambe rispente. I modelli sono in sola lettura e si vedono solo quelli in uso.
+- **Wake-on-LAN** solo sulla stessa rete del PC; schermate iniziali senza scorrimento; in orizzontale Riavvia/Spegni PC nell'intestazione.
+- **Dipendenze**: Electron 45.8.2, React 19.3, Vite 8.4.5, pdfjs-dist al posto di pdf-parse. Sul server live `npm install` è fallito (EBUSY): il processo `--presence` tiene aperto `electron/dist`. Il server gira quindi ancora su Electron 43.9.2, con `pdfjs-dist` copiato a mano; per completare serve fermare la presenza, poi `npm install` nella finestra coordinata.
+- Test `workflow history discards a result…`: un fallimento isolato sotto carico, poi 5 giri completi in parallelo e 6 singoli senza errori.
+- Control 1.64.0 (versionCode 112), desktop 0.3.59.
+
 ## Scena d'ingresso unica: meno cambi di schermata all'avvio, Control 1.63.0 (21 dicembre 2026)
 
 - **Problema**: collegamento, varco offline e «Scollegato» erano schermate separate e ogni cambio di stato del varco («Verifica» → «PC non raggiungibile» → «Invio del segnale…» → «Accensione»…) ricostruiva tutto lo schermo con il velo di particelle; centrata in verticale, la scena saltava anche su e giù.
