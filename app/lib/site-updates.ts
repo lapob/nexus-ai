@@ -9,6 +9,9 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Il Core ha una forma per ogni momento", text: "A riposo lo attraversano veli di luce, mentre ti ascolta si increspa con la tua voce, mentre pensa si avvolge in spirali e quando parla manda impulsi dal centro. Passa da uno stato all’altro senza scatti." },
+  { date: "2026-12-22", label: "22 dicembre 2026", tag: "Migliorato", title: "Icone e voce che seguono l’azione", text: "Ogni icona compie il gesto di ciò che fa e lo porta sempre a termine, senza sfarfallii. Nella conversazione vocale un’onda segue il volume reale di chi parla." },
+  { date: "2026-12-22", label: "22 dicembre 2026", tag: "Migliorato", title: "Fluida anche sui dispositivi lenti", text: "Menu e pannelli chiedono meno lavoro al telefono. Se il dispositivo non tiene il passo, l’app se ne accorge e si alleggerisce da sola." },
   { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Lavagna infinita", text: "Note, chat, file e immagini su un piano senza bordi, da collegare con un filo. Funziona con mouse, dita e tastiera e resta sul tuo dispositivo. Quando vuoi, chiedi all’AI di ragionare sui nodi collegati." },
   { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Chiedi sul testo che stai leggendo", text: "Nell’app per PC seleziona un testo in qualsiasi programma e premi Alt+Maiusc+Spazio: riassumi, traduci, correggi o spiega. La selezione si legge solo quando premi i tasti, mai dai campi password." },
   { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Le nostre misure, in pubblico", text: "Una pagina con velocità, prove superate e disponibilità di NexusNXS AI, misurate sul PC che la fa funzionare. Anche i risultati più bassi." },
