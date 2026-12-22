@@ -182,7 +182,12 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   const allSources = fs.readdirSync(controlDir, { recursive: true })
     .filter((file) => String(file).endsWith('.java'))
     .map((file) => fs.readFileSync(path.join(controlDir, String(file)), 'utf8')).join('\n');
-  assert.doesNotMatch(allSources, /EditText|ImagesSection|\/api\/images\/|requestImage|ACTION_SEND\b/);
+  // L'unico campo di testo è la ricerca nella raccolta: filtra sul telefono e non invia nulla.
+  const searchField = read('android/NexusConsole/app/src/main/java/local/nexus/console/ui/SearchField.java');
+  assert.ok(allSources.includes(searchField));
+  assert.doesNotMatch(allSources.replace(searchField, ''), /EditText/);
+  assert.doesNotMatch(searchField, /request\(|\/api\//);
+  assert.doesNotMatch(allSources, /ImagesSection|\/api\/images\/|requestImage|ACTION_SEND\b/);
   assert.equal(fs.existsSync(path.join(controlDir, 'ImagesSection.java')), false);
 });
 
@@ -198,7 +203,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /controlDesktopApp\("close-full-app"/);
   assert.match(activity, /controlDesktopApp\("open-claude"/);
   assert.match(activity, /controlDesktopApp\("close-claude"/);
-  assert.match(activity, /applicationGrid\(closed, applications\)/);
+  assert.match(activity, /applicationGrid\(closedGrid, closed, applications\)/);
   assert.match(activity, /screenWidthDp < 360/);
   assert.match(activity, /fontScale >= 1\.25f/);
   assert.doesNotMatch(activity, /Mostra pannello completo|Vista essenziale|overviewMode/);

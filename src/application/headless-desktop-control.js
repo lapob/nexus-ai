@@ -39,6 +39,7 @@ function createHeadlessDesktopControl({
   sharedDataRoot,
   env = process.env,
   bridgeClient,
+  library = null,
   launchDesktop = launchInteractiveDesktop,
   desktopState = processLockState,
   claudeState = isClaudeDesktopRunning,
@@ -93,8 +94,22 @@ function createHeadlessDesktopControl({
     } catch { return null; }
   }
 
+  /** Il ponte manda i programmi installati aperti; quelli chiusi arrivano dalla raccolta, così si possono avviare. */
+  function withLibrary(value) {
+    const { revision = '', applications = [] } = library?.read() || {};
+    if (!revision) return value;
+    const open = new Set(value.applications.map(({ id }) => id));
+    return Object.freeze({
+      ...value,
+      libraryRevision: revision,
+      applications: [...value.applications, ...applications.filter(({ id }) => !open.has(id))
+        .map(({ id, label, kind }) => ({ id, label, icon: kind, available: true, open: false, canClose: true }))]
+    });
+  }
+
   async function status() {
-    return await bridgeStatus() || directStatus();
+    const bridge = await bridgeStatus();
+    return bridge ? withLibrary(bridge) : directStatus();
   }
 
   async function execute(command) {

@@ -3,15 +3,14 @@
  * @description Icone originali dei programmi del catalogo, lette da Windows ad alta risoluzione per Control.
  * Sorgenti fisse: dal telefono non arriva mai un percorso, al telefono non ne esce nessuno.
  */
-const fs = require('node:fs');
 const path = require('node:path').win32;
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { DESKTOP_APPLICATIONS, resolveExecutable } = require('./desktop-application-catalog');
 
-const ICON_SIZE = 160;
+const ICON_SIZE = 112;
 const MAX_ICON_BASE64 = 256 * 1024;
-const RETRY_MS = 60_000;
+const BATCH = 40;
 /** App dello Store: il loro eseguibile è un segnaposto senza icona, quella vera sta nel pacchetto. */
 const STORE_APPS = Object.freeze({
   notepad: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App',
@@ -34,6 +33,7 @@ public static class NexusShellIcon {
   [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string path, IntPtr context, ref Guid id, [MarshalAs(UnmanagedType.Interface)] out IFactory item);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
   [DllImport("gdi32.dll")] static extern int GetObject(IntPtr handle, int size, out BITMAP value);
+  static bool Clear(Bitmap image, int x, int y) { return image.GetPixel(x, y).A < 8; }
   public static string Read(string path, int size) {
     Guid id = typeof(IFactory).GUID; IFactory item; IntPtr handle;
     Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out item));
@@ -45,6 +45,9 @@ public static class NexusShellIcon {
       using (var shared = new Bitmap(info.width, info.height, info.stride, PixelFormat.Format32bppPArgb, info.data))
       using (var copy = new Bitmap(shared)) using (var memory = new MemoryStream()) {
         copy.RotateFlip(RotateFlipType.RotateNoneFlipY); // le bitmap della shell partono dal basso
+        // Icona solo a 48 pixel: Windows la mette al centro di una cornice. Si richiede a misura, senza cornice.
+        int w = copy.Width, h = copy.Height;
+        if (size > 48 && w == size && h == size && !Clear(copy, 1, h / 2) && !Clear(copy, w / 2, 1) && Clear(copy, 8, h / 2) && Clear(copy, w / 2, 8) && Clear(copy, w - 9, h / 2)) return Read(path, 48);
         copy.Save(memory, ImageFormat.Png);
         return Convert.ToBase64String(memory.ToArray());
       }
@@ -61,52 +64,38 @@ foreach ($entry in (ConvertFrom-Json $env:NEXUS_ICON_SOURCES)) {
 ConvertTo-Json -Compress $found
 `;
 
-function iconSources({ env = process.env, exists = fs.existsSync, extra = {} } = {}) {
-  const catalog = DESKTOP_APPLICATIONS.filter(({ id }) => id !== 'server-console').map(({ id }) => {
+/** Icone dei programmi con comandi propri; le altre voci portano le loro sorgenti. */
+function catalogIconSources({ env = process.env, exists } = {}) {
+  return DESKTOP_APPLICATIONS.filter(({ id }) => id !== 'server-console').map(({ id }) => {
     const executable = resolveExecutable(id, { env, exists });
     if (!executable) return null;
     return { id, sources: [STORE_APPS[id] && `shell:AppsFolder\\${STORE_APPS[id]}`, executable].filter(Boolean) };
   }).filter(Boolean);
-  return [...Object.entries(extra).map(([id, source]) => ({ id, sources: [source] })), ...catalog];
 }
 
 // #endregion
 
-// #region 02 — Una lettura sola per tutta la vita del server
+// #region 02 — Lettura a gruppi
 
-function createApplicationIcons({ env = process.env, extra = {}, execute = promisify(execFile), exists, now = Date.now } = {}) {
-  let cached = null;
-  let running = null;
-  let retryAt = 0;
-
-  async function extract() {
-    const sources = iconSources({ env, exists, extra });
-    const powershell = path.join(String(env.WINDIR || 'C:\\Windows'), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+async function readApplicationIcons(sources, { env = process.env, execute = promisify(execFile) } = {}) {
+  const powershell = path.join(String(env.WINDIR || 'C:\\Windows'), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const icons = [];
+  // A gruppi: una variabile d'ambiente non può superare i 32 KB.
+  for (let index = 0; index < sources.length; index += BATCH) {
+    const batch = sources.slice(index, index + BATCH);
     const { stdout = '' } = await execute(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ICON_SCRIPT], {
-      windowsHide: true, timeout: 8_000, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
-      env: { ...env, NEXUS_ICON_SOURCES: JSON.stringify(sources) }
+      windowsHide: true, timeout: 60_000, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+      env: { ...env, NEXUS_ICON_SOURCES: JSON.stringify(batch) }
     });
     const images = JSON.parse(String(stdout).trim() || '{}');
-    return sources
-      .filter(({ id }) => typeof images[id] === 'string' && images[id].length <= MAX_ICON_BASE64 && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(images[id]))
-      .map(({ id }) => Object.freeze({ id, png: images[id] }));
-  }
-
-  return Object.freeze({
-    async read() {
-      if (cached) return cached;
-      if (running) return running;
-      if (now() < retryAt) return [];
-      running = extract().then((icons) => {
-        if (icons.length) cached = icons;
-        else retryAt = now() + RETRY_MS;
-        return icons;
-      }, (error) => { retryAt = now() + RETRY_MS; throw error; }).finally(() => { running = null; });
-      return running;
+    for (const { id } of batch) {
+      const png = images[id];
+      if (typeof png === 'string' && png.length <= MAX_ICON_BASE64 && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(png)) icons.push({ id, png });
     }
-  });
+  }
+  return icons;
 }
 
 // #endregion
 
-module.exports = { createApplicationIcons, iconSources };
+module.exports = { STORE_APPS, catalogIconSources, readApplicationIcons };

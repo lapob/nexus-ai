@@ -6,6 +6,7 @@ import local.nexus.console.ui.AppPlateDrawable;
 import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.SearchField;
 import local.nexus.console.ui.ShareBarView;
 import local.nexus.motion.NexusMotion;
 
@@ -34,7 +35,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Controllo delle app sul PC dalla sezione App: catalogo autorizzato,
+ * Controllo delle app sul PC dalla sezione App: programmi e giochi installati con ricerca,
  * app aperte con RAM, primo piano, apertura/chiusura firmate con la chiave hardware (presence-plan →
  * presence-execute), verifica dell'esito quando la risposta non arriva e
  * chiusura dell'app in primo piano. Un solo comando alla volta.
@@ -63,13 +64,21 @@ final class DesktopApps {
     private static final String USES = "apps-uses";
     private static final long CONFIRM_MS = 4_000L;
     private static final int VERIFY_ATTEMPTS = 4;
+    /** Programmi mostrati prima di «Mostra tutti»: giochi e app usate stanno già sopra. */
+    private static final int PREVIEW = 6;
 
     private final NexusUi ui;
     private final ConsoleSession session;
     private final SafeActionHistory history;
     private final Host host;
     private final Handler main;
-    private final AppIcons icons;
+    private final AppLibrary library;
+    private final Map<String, String> installedLabels = new HashMap<>();
+    private final java.util.Set<String> background = new java.util.HashSet<>(), starting = new java.util.HashSet<>();
+    private LinearLayout rendered, collection;
+    private SearchField search;
+    private String query = "", collectionSignature = "";
+    private boolean expanded;
     /** App appena aperta da qui: la sua icona si posa quando entra nell'elenco. */
     private String landingId = "";
     private LinearLayout openCard;
@@ -102,7 +111,7 @@ final class DesktopApps {
         this.session = session;
         this.history = history;
         this.host = host;
-        icons = new AppIcons(session, main, ui.context().getCacheDir());
+        library = new AppLibrary(session, main, ui.context().getCacheDir());
     }
 
     private void toast(String message) {
@@ -113,26 +122,60 @@ final class DesktopApps {
 
     /** Le app aperte in alto, con «Mostra» e «Chiudi»; sotto, quelle da aprire con un tocco. */
     void renderApplicationsPanel(LinearLayout panel, JSONObject snapshot) {
-        panel.removeAllViews();
         JSONObject ram = snapshot.optJSONObject("memory");
         totalMemoryMb = ram == null ? 0 : ram.optLong("totalBytes") / (1024 * 1024);
+        // L'ordine per abitudine si decide entrando: le tessere non si scambiano di posto sotto il dito.
+        if (!panel.isShown() || byHabit.isEmpty()) {
+            SharedPreferences uses = uses();
+            byHabit = new ArrayList<>(uses.getAll().keySet());
+            byHabit.sort((a, b) -> Integer.compare(uses.getInt(b, 0), uses.getInt(a, 0)));
+        }
+        if (rendered == panel && panel.getChildCount() > 0) {
+            // Pagina già pronta: si aggiorna sul posto, così la ricerca e la tastiera non si chiudono da sole.
+            layoutApplications();
+            return;
+        }
+        rendered = panel;
+        panel.removeAllViews();
         openCard = ui.group(panel, "Aperte sul PC");
         openHeading = panel.findViewWithTag("group:Aperte sul PC");
-        // L'ordine per abitudine si decide entrando: le tessere non si scambiano di posto sotto il dito.
-        SharedPreferences uses = uses();
-        byHabit = new ArrayList<>(uses.getAll().keySet());
-        byHabit.sort((a, b) -> Integer.compare(uses.getInt(b, 0), uses.getInt(a, 0)));
         openCard.setTag("apps:open");
-        closedHeading = ui.eyebrow("Da aprire");
-        closedHeading.setPadding(0, ui.dp(20), 0, ui.dp(3));
-        if (android.os.Build.VERSION.SDK_INT >= 28) closedHeading.setAccessibilityHeading(true);
+        search = new SearchField(ui, "Cerca un programma o un gioco del PC", text -> {
+            query = plain(text);
+            layoutApplications();
+        });
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
+        searchParams.topMargin = ui.dp(16);
+        panel.addView(search, searchParams);
+        closedHeading = heading("Da aprire");
         panel.addView(closedHeading);
         closedGrid = new LinearLayout(ui.context());
         closedGrid.setOrientation(LinearLayout.VERTICAL);
         panel.addView(closedGrid, new LinearLayout.LayoutParams(-1, -2));
+        collection = new LinearLayout(ui.context());
+        collection.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(collection, new LinearLayout.LayoutParams(-1, -2));
+        layoutSignature = "";
+        collectionSignature = "";
+        layoutApplications();
+        library.restore(this::onLibrary);
+    }
+
+    private void onLibrary() {
         layoutSignature = "";
         layoutApplications();
-        icons.load(() -> { layoutSignature = ""; layoutApplications(); });
+    }
+
+    private TextView heading(String text) {
+        TextView heading = ui.eyebrow(text);
+        heading.setPadding(0, ui.dp(20), 0, ui.dp(3));
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        return heading;
+    }
+
+    /** Confronto senza accenti, maiuscole e punteggiatura: «watchdogs» trova «Watch Dogs 2». */
+    private static String plain(String text) {
+        return java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replaceAll("[^\\p{Alnum}]", "").toLowerCase(Locale.ROOT);
     }
 
     private Map<String, String> applications() {
@@ -140,6 +183,8 @@ final class DesktopApps {
         for (String[] application : CORE_APPS) result.put(application[0], application[1]);
         if (labels.isEmpty()) for (String[] application : EXPECTED) result.put(application[0], application[1]);
         else result.putAll(labels);
+        result.putAll(installedLabels);
+        for (Map.Entry<String, AppLibrary.Item> item : library.items().entrySet()) result.put(item.getKey(), item.getValue().label);
         return result;
     }
 
@@ -153,13 +198,16 @@ final class DesktopApps {
         Map<String, String> applications = applications();
         for (String id : applications.keySet()) {
             if (Boolean.TRUE.equals(knownState(id))) open.add(id);
+            // Della raccolta sale qui solo ciò che si apre spesso da Control.
+            else if (installed(id)) { if (habit(id) != Integer.MAX_VALUE) closed.add(id); }
             // Un'app non installata su questo PC non occupa posto.
             else if (!Boolean.FALSE.equals(knownAvailability(id))) closed.add(id);
         }
         if (open.remove(foregroundId)) open.add(0, foregroundId);
         closed.sort((a, b) -> Integer.compare(habit(a), habit(b)));
         summarize(open);
-        String next = open + "|" + closed + "|" + foregroundId + "|" + pendingApplicationId + launchCommandInFlight + "|" + desktopUnavailable + "|" + (claudeAppOpen == null);
+        layoutCollection(open, closed, applications);
+        String next = library.revision() + open + "|" + closed + "|" + foregroundId + "|" + pendingApplicationId + launchCommandInFlight + "|" + desktopUnavailable + "|" + (claudeAppOpen == null) + "|" + background + "|" + query.isEmpty();
         if (next.equals(layoutSignature)) {
             for (String id : open) {
                 View status = openCard.findViewWithTag("app-status:" + id);
@@ -191,10 +239,55 @@ final class DesktopApps {
         List<String> closable = new ArrayList<>(open);
         closable.removeAll(KEEP_OPEN);
         if (closable.size() > 1) openCard.addView(closeAllButton(closable));
-        closedHeading.setVisibility(closed.isEmpty() ? View.GONE : View.VISIBLE);
+        closedHeading.setVisibility(closed.isEmpty() || !query.isEmpty() ? View.GONE : View.VISIBLE);
+        closedGrid.setVisibility(query.isEmpty() ? View.VISIBLE : View.GONE);
         closedGrid.removeAllViews();
-        applicationGrid(closed, applications);
+        applicationGrid(closedGrid, closed, applications);
     }
+
+    /** Raccolta completa: giochi, poi programmi. Con una ricerca in corso, solo i risultati. */
+    private void layoutCollection(List<String> open, List<String> closed, Map<String, String> applications) {
+        Map<String, AppLibrary.Item> items = library.items();
+        search.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
+        List<String> games = new ArrayList<>(), programs = new ArrayList<>(), found = new ArrayList<>();
+        if (!query.isEmpty()) {
+            for (String id : applications.keySet()) {
+                if (!open.contains(id) && plain(applications.get(id)).contains(query) && !Boolean.FALSE.equals(knownAvailability(id))) found.add(id);
+            }
+        } else for (Map.Entry<String, AppLibrary.Item> item : items.entrySet()) {
+            if (!open.contains(item.getKey()) && !closed.contains(item.getKey())) (item.getValue().game ? games : programs).add(item.getKey());
+        }
+        int width = ui.context().getResources().getConfiguration().screenWidthDp;
+        String next = library.revision() + query + expanded + games + programs + found + background + desktopUnavailable + width
+            + (installed(pendingApplicationId) || !query.isEmpty() ? pendingApplicationId + launchCommandInFlight : "");
+        if (next.equals(collectionSignature)) return;
+        collectionSignature = next;
+        search.setHint("Cerca tra " + (items.size() + labels.size()) + " app e giochi");
+        collection.removeAllViews();
+        if (!query.isEmpty()) {
+            collection.addView(heading(found.isEmpty() ? "Nessun risultato" : found.size() == 1 ? "1 risultato" : found.size() + " risultati"));
+            if (found.isEmpty()) collection.addView(ui.text("Nessun programma chiuso con questo nome. Quelli aperti sono qui sopra.", 13, NexusUi.MUTED));
+            applicationGrid(collection, found, applications);
+            return;
+        }
+        if (!games.isEmpty()) {
+            collection.addView(heading("Giochi"));
+            applicationGrid(collection, games, applications);
+        }
+        if (programs.isEmpty()) return;
+        collection.addView(heading("Programmi"));
+        boolean all = expanded || programs.size() <= PREVIEW + 2;
+        applicationGrid(collection, all ? programs : programs.subList(0, PREVIEW), applications);
+        if (programs.size() <= PREVIEW + 2) return;
+        Button more = ui.action(all ? "Mostra meno" : "Mostra tutti i " + programs.size(), "apps", NexusUi.MUTED, false, false);
+        more.setTag("apps-more");
+        more.setOnClickListener(view -> { expanded = !expanded; layoutApplications(); });
+        LinearLayout.LayoutParams params = ui.wrapBlock();
+        params.topMargin = ui.dp(10);
+        collection.addView(more, params);
+    }
+
+    private boolean installed(String id) { return id.startsWith("pc-"); }
 
     private SharedPreferences uses() { return ui.context().getSharedPreferences(USES, Context.MODE_PRIVATE); }
 
@@ -260,7 +353,7 @@ final class DesktopApps {
         close(id, applications().getOrDefault(id, id));
     }
 
-    private void applicationGrid(List<String> ids, Map<String, String> applications) {
+    private void applicationGrid(LinearLayout host, List<String> ids, Map<String, String> applications) {
         boolean singleColumn = ui.context().getResources().getConfiguration().screenWidthDp < 360
             || ui.context().getResources().getConfiguration().fontScale >= 1.25f;
         int width = ui.context().getResources().getConfiguration().screenWidthDp;
@@ -273,14 +366,14 @@ final class DesktopApps {
                 // Posto vuoto a fine riga: l'ultima tessera resta larga come le altre.
                 row.addView(index + column < ids.size() ? applicationTile(ids.get(index + column), applications.get(ids.get(index + column))) : new View(ui.context()), params);
             }
-            closedGrid.addView(row, ui.wrapBlock());
+            host.addView(row, ui.wrapBlock());
         }
     }
 
     /** App chiusa: tutta la tessera la apre. */
     private Button applicationTile(String id, String label) {
         boolean pending = launchCommandInFlight && id.equals(pendingApplicationId);
-        String note = pending ? "Apertura…" : desktopUnavailable ? "" : knownState(id) == null ? "Stato in verifica…"
+        String note = pending ? "Apertura…" : desktopUnavailable ? "" : knownState(id) == null ? "Stato in verifica…" : background.contains(id) ? "In background"
             : "supremo".equals(id) && !Boolean.TRUE.equals(applicationAdminReady.get(id)) ? "Configura UAC sul PC" : "";
         Button tile = ui.button("", false, false);
         tile.setTag("app-tile:" + id);
@@ -297,7 +390,7 @@ final class DesktopApps {
         }
         tile.setText(styled);
         tile.setTextColor(Color.rgb(205, 224, 224));
-        tile.setCompoundDrawables(new AppPlateDrawable(ui, applicationGlyph(id), icons.get(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED), null, null, null);
+        tile.setCompoundDrawables(new AppPlateDrawable(ui, applicationGlyph(id), library.icon(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED), null, null, null);
         prepareOnTouch(tile);
         tile.setEnabled(!launchCommandInFlight && !desktopUnavailable);
         // La tessera che si sta aprendo resta piena: si attenuano le altre.
@@ -316,7 +409,7 @@ final class DesktopApps {
         row.setPadding(0, ui.dp(6), 0, ui.dp(6));
         boolean waiting = launchCommandInFlight && id.equals(pendingApplicationId);
         android.widget.ImageView icon = new android.widget.ImageView(ui.context());
-        AppPlateDrawable plate = new AppPlateDrawable(ui, applicationGlyph(id), icons.get(id), waiting ? AppPlateDrawable.WAITING : AppPlateDrawable.OPEN);
+        AppPlateDrawable plate = new AppPlateDrawable(ui, applicationGlyph(id), library.icon(id), waiting ? AppPlateDrawable.WAITING : AppPlateDrawable.OPEN);
         if (!waiting && id.equals(landingId)) { landingId = ""; plate.land(); }
         icon.setImageDrawable(plate);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -377,6 +470,7 @@ final class DesktopApps {
 
     private String statusOf(String id) {
         if (launchCommandInFlight && id.equals(pendingApplicationId)) return pendingApplicationOpening ? "La porto davanti…" : "Chiusura…";
+        if (starting.contains(id)) return "In avvio…";
         // Che è aperta lo dice già il titolo del riquadro: qui restano la RAM e, se serve, il primo piano.
         int megabytes = memory.getOrDefault(id, 0);
         String status = id.equals(foregroundId) ? "In primo piano" + (megabytes > 0 ? ", " + ram(megabytes) : "") : megabytes > 0 ? ram(megabytes) : "Aperta";
@@ -390,6 +484,7 @@ final class DesktopApps {
         if (closed) uses().edit().putInt(id, uses().getInt(id, 0) + 1).apply();
         if ("nexusnxs".equals(id)) openNexusNxs();
         else if ("claude".equals(id)) openClaude();
+        else if (installed(id)) controlDesktopApp("open-application", id, (closed ? "Avvio " : "Porto davanti ") + label + "…", label + " è già in primo piano", label + (closed ? ": avvio riuscito" : " in primo piano sul PC"));
         else controlDesktopApp("open-application", id, (closed ? "Apro " : "Porto davanti ") + label + "…", label + " è già in primo piano", label + (closed ? " aperta sul PC" : " in primo piano sul PC"));
     }
 
@@ -397,10 +492,12 @@ final class DesktopApps {
         if (launchCommandInFlight) return;
         if ("nexusnxs".equals(id)) closeNexusNxs();
         else if ("claude".equals(id)) closeClaude();
+        else if (installed(id)) controlDesktopApp("close-application", id, "Chiudo " + label + "…", label + ": già chiuso", label + ": chiuso sul PC");
         else controlDesktopApp("close-application", id, "Chiudo " + label + "…", label + " è già chiusa", label + " chiusa sul PC");
     }
 
     private Boolean knownState(String id) {
+        if (installed(id)) return Boolean.TRUE.equals(applicationStates.get(id));
         return "nexusnxs".equals(id) ? nexusAppOpen : "claude".equals(id) ? claudeAppOpen : applicationStates.get(id);
     }
 
@@ -416,7 +513,9 @@ final class DesktopApps {
             case "amd-software": return "gpu";
             case "claude": case "brave": case "chrome": case "vlc": case "obs": case "terminal": case "supremo": return id;
             case SERVER_CONSOLE: return "system";
-            default: return "apps";
+            default:
+                AppLibrary.Item item = library.items().get(id);
+                return item != null && item.game ? "game" : "apps";
         }
     }
 
@@ -565,7 +664,7 @@ final class DesktopApps {
                 return;
             }
             String operation = action.startsWith("open-") ? "apertura" : "chiusura";
-            toast("Impossibile confermare la " + operation + ". Riprova.");
+            toast(action.startsWith("close-") && installed(applicationId) ? "È ancora aperto: forse chiede di salvare sul PC." : "Impossibile confermare la " + operation + ". Riprova.");
         }, true, () -> {
             closeQueue.clear();
             finishDesktopCommand();
@@ -627,6 +726,9 @@ final class DesktopApps {
         applicationAdminReady.clear();
         memory.clear();
         labels.clear();
+        installedLabels.clear();
+        background.clear();
+        starting.clear();
         desktopUnavailable = !result.optBoolean("available", false);
         foregroundId = desktopUnavailable ? "" : result.optString("foregroundApplicationId");
         if (!result.optBoolean("available", false)) {
@@ -644,11 +746,14 @@ final class DesktopApps {
                 if (id.isEmpty()) continue;
                 applicationStates.put(id, "open".equals(application.optString("state")));
                 applicationAvailability.put(id, application.optBoolean("available"));
-                labels.put(id, application.optString("label", id));
+                (installed(id) ? installedLabels : labels).put(id, application.optString("label", id));
+                if (application.optBoolean("background")) background.add(id);
+                if (application.optBoolean("starting")) starting.add(id);
                 if (application.optInt("memoryMb") > 0) memory.put(id, application.optInt("memoryMb"));
                 if ("supremo".equals(id)) applicationAdminReady.put(id, application.optBoolean("adminReady"));
             }
         }
+        library.sync(result.optString("libraryRevision"), this::onLibrary);
         applyDesktopControlState();
     }
 

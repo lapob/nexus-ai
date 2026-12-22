@@ -21,7 +21,7 @@ const {
 } = require('./desktop-presence-contract');
 
 const BRIDGE_PROTOCOL_VERSION = 1;
-const MAX_FRAME_BYTES = 16 * 1024;
+const MAX_FRAME_BYTES = 64 * 1024;
 const DEFAULT_TIMEOUT_MS = 1_500;
 const ACTION_TIMEOUT_MS = 12_000;
 const REQUEST_CLOCK_SKEW_MS = 30_000;
@@ -181,6 +181,8 @@ function sanitizeStatus(value, { mutationsAvailable = true } = {}) {
       open: entry.state === 'open',
       canClose: entry.canClose,
       ...(entry.memoryMb ? { memoryMb: entry.memoryMb } : {}),
+      ...(entry.starting ? { starting: true } : {}),
+      ...(entry.background ? { background: true } : {}),
       ...(entry.id === 'supremo' ? { adminReady: entry.adminReady === true } : {})
     }))),
     foregroundApplicationId: normalized.foregroundApplicationId,

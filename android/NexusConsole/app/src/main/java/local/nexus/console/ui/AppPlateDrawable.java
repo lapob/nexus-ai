@@ -28,11 +28,27 @@ public final class AppPlateDrawable extends Drawable {
     public static final class Icon {
         final Bitmap bitmap;
         final int tint;
+        /** Segno nero su sfondo trasparente: sulla lastra scura sparirebbe, ne serve una chiara. */
+        final boolean dark;
 
         public Icon(Bitmap bitmap) {
             this.bitmap = bitmap;
             bitmap.setHasMipMap(true);
             tint = dominant(bitmap);
+            dark = isDarkMark(bitmap);
+        }
+
+        private static boolean isDarkMark(Bitmap source) {
+            int step = Math.max(1, source.getWidth() / 24), solid = 0, all = 0;
+            float light = 0;
+            for (int y = step / 2; y < source.getHeight(); y += step) for (int x = step / 2; x < source.getWidth(); x += step) {
+                int pixel = source.getPixel(x, y);
+                all++;
+                if (Color.alpha(pixel) < 128) continue;
+                solid++;
+                light += (Color.red(pixel) * .3f + Color.green(pixel) * .59f + Color.blue(pixel) * .11f) / 255f;
+            }
+            return solid > 0 && solid < all * .72f && light / solid < .14f;
         }
 
         private static int dominant(Bitmap source) {
@@ -70,7 +86,9 @@ public final class AppPlateDrawable extends Drawable {
         this.glyph = new NexusGlyphDrawable(motion, glyph, state == CLOSED ? Color.rgb(160, 200, 201) : NexusUi.ACCENT, ui.dp(24));
         tint = icon == null ? NexusUi.ACCENT : icon.tint;
         float light = state == CLOSED ? .07f : .30f;
-        plate.setShader(new LinearGradient(0, 0, 0, size, mix(Color.rgb(15, 33, 35), tint, light), mix(Color.rgb(7, 19, 21), tint, light * .4f), Shader.TileMode.CLAMP));
+        boolean pale = icon != null && icon.dark;
+        plate.setShader(new LinearGradient(0, 0, 0, size, pale ? Color.rgb(226, 242, 241) : mix(Color.rgb(15, 33, 35), tint, light),
+            pale ? Color.rgb(176, 206, 205) : mix(Color.rgb(7, 19, 21), tint, light * .4f), Shader.TileMode.CLAMP));
         if (icon == null) picture = null;
         else {
             picture = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);

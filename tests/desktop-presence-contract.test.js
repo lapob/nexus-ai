@@ -87,7 +87,7 @@ function fixture({ publicPort = 0 } = {}) {
     publicPort,
     logger: { info() {}, warn() {} },
     presenceStatusProvider: async () => state,
-    presenceIconsProvider: async () => [{ id: 'vlc', png: 'iVBORw0KGgoAAA', source: 'percorso privato' }],
+    presenceLibraryProvider: () => ({ revision: '0123456789ab', applications: [{ id: 'pc-0123456789ab', label: 'Un gioco', kind: 'game' }], icons: [], file: 'percorso privato' }),
     presenceActionExecutor: async (command, context) => {
       commands.push({ command, context });
       if (command.action === 'show-nucleus') state.nucleusVisible = true;
@@ -147,8 +147,8 @@ test('stato e capability non espongono dettagli monitor e ogni mutazione usa pla
     const capabilities = await (await fetch(`${baseUrl}/api/capabilities`, { headers })).json();
     assert.deepEqual(capabilities.desktopPresence.actions, PRESENCE_ACTIONS);
     assert.equal(capabilities.desktopPresence.workflow, 'plan-approval-execute-receipt-v1');
-    assert.equal((await fetch(`${baseUrl}/api/presence/icons`)).status, 401);
-    assert.deepEqual(await (await fetch(`${baseUrl}/api/presence/icons`, { headers })).json(), { icons: [{ id: 'vlc', png: 'iVBORw0KGgoAAA' }] });
+    assert.equal((await fetch(`${baseUrl}/api/presence/library`)).status, 401);
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/presence/library`, { headers })).json(), { revision: '0123456789ab', applications: [{ id: 'pc-0123456789ab', label: 'Un gioco', kind: 'game' }], icons: [] });
     const initial = await (await fetch(`${baseUrl}/api/presence/status`, { headers })).json();
     assert.equal(initial.available, true);
     assert.deepEqual(initial.logicalDisplays, [
@@ -281,7 +281,7 @@ test('il public ingress restituisce 404 per stato, piano ed esecuzione presence'
     await gateway.configure({ enabled: true, port: privatePort });
     const publicUrl = `http://127.0.0.1:${publicPort}`;
     assert.equal((await fetch(`${publicUrl}/api/presence/status`)).status, 404);
-    assert.equal((await fetch(`${publicUrl}/api/presence/icons`)).status, 404);
+    assert.equal((await fetch(`${publicUrl}/api/presence/library`)).status, 404);
     assert.equal((await fetch(`${publicUrl}/api/presence/plan`, { method: 'POST' })).status, 404);
     assert.equal((await fetch(`${publicUrl}/api/presence/execute`, { method: 'POST' })).status, 404);
   } finally {

@@ -12,7 +12,9 @@ const execFileAsync = promisify(execFile);
 const SUPREMO_WINDOW_ACTIONS = new Set(['status', 'open', 'close']);
 const SUPREMO_OPEN_TASK = 'NexusNXS Open Supremo';
 const SUPREMO_CLOSE_TASK = 'NexusNXS Close Supremo';
-let supremoRequestedVisible = false;
+/** Margine dopo un «Apri»: la finestra elevata impiega qualche istante. Poi conta solo ciò che si vede davvero. */
+const SUPREMO_OPENING_MS = 6_000;
+let supremoOpeningUntil = 0;
 /** Titolo fisso della finestra dedicata (scripts/open-server-console.ps1): distingue la console dal Terminale. */
 const SERVER_CONSOLE_TITLE = 'NexusNXS Server Console';
 const FOREGROUND_WINDOW_SCRIPT = String.raw`
@@ -273,7 +275,7 @@ async function runSupremoPrivilegedTask(taskName, { env = process.env, execute =
 
 async function openSupremoPrivileged(options = {}) {
   await runSupremoPrivilegedTask(SUPREMO_OPEN_TASK, options);
-  supremoRequestedVisible = true;
+  supremoOpeningUntil = Date.now() + SUPREMO_OPENING_MS;
   return Object.freeze({ found: true, launched: true, elevated: true });
 }
 
@@ -306,7 +308,7 @@ async function closeSupremoPrivileged({ env = process.env, execute = execFileAsy
   for (let attempt = 0; attempt < 20; attempt += 1) {
     await wait(150);
     if (!(await isRunning().catch(() => true))) {
-      supremoRequestedVisible = false;
+      supremoOpeningUntil = 0;
       return Object.freeze({ found: true, closed: true });
     }
   }
@@ -353,6 +355,26 @@ async function visibleWindowProcessNames({ env = process.env, execute = execFile
   return parseVisibleProcessNames(await controlTopWindows('list', { env, execute }));
 }
 
+/** Fotografia dell'osservatore delle finestre nella forma usata dal catalogo: una lettura al posto di quattro comandi. */
+function snapshotFromScan(scan) {
+  const snapshot = { running: new Set(), pids: new Map(), memory: new Map(), visible: new Set(), foreground: '' };
+  const nameOf = (id) => path.basename(scan.processes.get(id)?.file || '');
+  for (const { id, memoryMb } of scan.processes.values()) {
+    const name = nameOf(id);
+    snapshot.running.add(name);
+    snapshot.pids.set(id, name);
+    snapshot.memory.set(name, (snapshot.memory.get(name) || 0) + memoryMb);
+  }
+  // La finestra dedicata alla console del server non conta come Terminale.
+  for (const window of scan.windows) if (!window.console) snapshot.visible.add(nameOf(window.process));
+  if (scan.foregroundConsole) snapshot.foreground = 'server-console';
+  else {
+    const name = nameOf(scan.foreground);
+    if (snapshot.visible.has(name)) snapshot.foreground = DESKTOP_APPLICATIONS.find((entry) => entry.processes.some((process) => process.toLowerCase() === name))?.id || '';
+  }
+  return snapshot;
+}
+
 async function foregroundDesktopApplication({ platform = process.platform, env = process.env, execute = execFileAsync } = {}) {
   if (platform !== 'win32') return null;
   const powershell = path.join(String(env.WINDIR || 'C:\\Windows'), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -373,12 +395,15 @@ async function foregroundDesktopApplication({ platform = process.platform, env =
   }
 }
 
-async function desktopApplicationStatus({ platform = process.platform, listProcesses = execFileAsync, listVisibleWindows = visibleWindowProcessNames, env = process.env, exists, supremoWindow = controlSupremoWindow, supremoPrivilege = supremoPrivilegeReady, readFile, onMemory } = {}) {
+async function desktopApplicationStatus({ platform = process.platform, listProcesses = execFileAsync, listVisibleWindows = visibleWindowProcessNames, env = process.env, exists, supremoWindow = controlSupremoWindow, supremoPrivilege = supremoPrivilegeReady, readFile, onMemory, snapshot = null } = {}) {
   if (platform !== 'win32') return DESKTOP_APPLICATIONS.map(({ id, label, icon }) => ({ id, label, icon, available: false, open: false, canClose: false }));
   let running = new Set();
   let pids = new Map();
   let memory = new Map();
-  try {
+  if (snapshot) {
+    ({ running, pids, memory } = snapshot);
+    onMemory?.({ claude: Math.round(memory.get('claude.exe') || 0) });
+  } else try {
     const { stdout = '' } = await listProcesses('tasklist.exe', ['/FO', 'CSV', '/NH'], {
       windowsHide: true, timeout: 2_000, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024
     });
@@ -392,18 +417,23 @@ async function desktopApplicationStatus({ platform = process.platform, listProce
   const consolePid = readServerConsolePid(env, readFile);
   const consoleOpen = Boolean(consolePid && CONSOLE_PROCESSES.has(pids.get(consolePid)));
   let visible = running;
-  try { visible = await listVisibleWindows({ env }); } catch {}
+  if (snapshot) visible = snapshot.visible;
+  else try { visible = await listVisibleWindows({ env }); } catch {}
   const supremoRunning = running.has('supremo.exe');
-  if (!supremoRunning) supremoRequestedVisible = false;
-  let supremoVisible = supremoRunning && supremoRequestedVisible;
-  if (supremoRunning) {
+  if (!supremoRunning) supremoOpeningUntil = 0;
+  let supremoVisible = supremoRunning && Date.now() < supremoOpeningUntil;
+  if (snapshot) supremoVisible ||= visible.has('supremo.exe');
+  else if (supremoRunning) {
     try { supremoVisible = (await supremoWindow('status', { env })).visible || supremoVisible; } catch {}
   }
   const supremoAdminReady = await supremoPrivilege({ env });
+  const isRunning = (entry) => entry.processes.some((name) => running.has(name.toLowerCase()));
   return DESKTOP_APPLICATIONS.map((entry) => ({
     id: entry.id,
     label: entry.label,
     icon: entry.icon,
+    // Attiva senza finestra, per esempio nell'area di notifica: non è aperta, ma nemmeno spenta.
+    background: isRunning(entry),
     available: Boolean(resolveExecutable(entry.id, { env, exists })),
     // Per le app interattive "aperta" significa finestra realmente visibile:
     // i processi Chromium residenti non devono trasformare il tap Apri in Chiudi.
@@ -460,7 +490,7 @@ async function openDesktopApplication(id, { platform = process.platform, env = p
     try {
       const state = await supremoWindow('open', { env });
       if (state.found && state.visible) {
-        supremoRequestedVisible = true;
+        supremoOpeningUntil = Date.now() + SUPREMO_OPENING_MS;
         return Object.freeze({ id: application.id, launched: true, elevated: null });
       }
     } catch {}
@@ -498,7 +528,7 @@ async function openDesktopApplication(id, { platform = process.platform, env = p
     child.once('error', reject);
     child.unref?.();
   });
-  if (application.id === 'supremo') supremoRequestedVisible = true;
+  if (application.id === 'supremo') supremoOpeningUntil = Date.now() + SUPREMO_OPENING_MS;
   return Object.freeze({ id: application.id, launched: true });
 }
 
@@ -526,7 +556,7 @@ async function closeDesktopApplication(id, { platform = process.platform, env = 
     // dalla Console rispondeva "già chiusa" e non chiudeva nulla.
     const isRunning = () => supremoProcessRunning({ listProcesses });
     if (!(await isRunning().catch(() => true))) {
-      supremoRequestedVisible = false;
+      supremoOpeningUntil = 0;
       return Object.freeze({ id: application.id, closed: false, alreadyClosed: true });
     }
     try {
@@ -536,7 +566,7 @@ async function closeDesktopApplication(id, { platform = process.platform, env = 
       // Senza broker elevato: chiusura ordinata, poi forzata, sempre e solo di Supremo.exe.
       try { await terminateProcess('taskkill.exe', ['/IM', 'Supremo.exe', '/T'], { windowsHide: true, timeout: 4_000, encoding: 'utf8' }); }
       catch { await terminateProcess('taskkill.exe', ['/IM', 'Supremo.exe', '/T', '/F'], { windowsHide: true, timeout: 5_000, encoding: 'utf8' }); }
-      supremoRequestedVisible = false;
+      supremoOpeningUntil = 0;
     }
     return Object.freeze({ id: application.id, closed: true, alreadyClosed: false });
   }
@@ -607,5 +637,7 @@ module.exports = {
   openSupremoPrivileged,
   parseVisibleProcessNames,
   parseTaskList,
+  snapshotFromScan,
+  supremoPrivilegeReady,
   resolveExecutable
 };

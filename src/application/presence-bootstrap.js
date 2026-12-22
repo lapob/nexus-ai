@@ -13,7 +13,13 @@ const { launchInteractiveDesktop, processLockState } = require('../infrastructur
 const { ProcessLock, requestProcessShutdown } = require('../infrastructure/electron/process-lock');
 const { RENDERER_ENTRY_URL, registerRendererProtocol } = require('../infrastructure/electron/renderer-protocol');
 const { createSafeStorageSecretProtection } = require('../infrastructure/electron/safe-storage-secret');
-const { closeDesktopApplication, desktopApplicationStatus, foregroundDesktopApplication, openDesktopApplication } = require('../infrastructure/windows/desktop-application-catalog');
+const { closeDesktopApplication, desktopApplicationStatus, openDesktopApplication, snapshotFromScan, supremoPrivilegeReady } = require('../infrastructure/windows/desktop-application-catalog');
+const { catalogIconSources, readApplicationIcons } = require('../infrastructure/windows/application-icons');
+const { buildCatalog, pictureSources, readInventory } = require('../infrastructure/windows/installed-applications');
+const { createInstalledApplications } = require('../infrastructure/windows/installed-application-control');
+const { createWindowProbe } = require('../infrastructure/windows/window-probe');
+const { INSTALLED_APPLICATION_ID } = require('../remote/desktop-presence-contract');
+const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop-library');
 const { createLocalPresenceBridgeServer } = require('../remote/local-presence-bridge');
 const { createServerRescueGateway } = require('../remote/server-rescue-gateway');
 const { createWakeWordListener } = require('../infrastructure/windows/wake-word-listener');
@@ -83,6 +89,11 @@ async function claudeDesktopProcessIds({ platform = process.platform, listProces
     });
     return [...new Set(String(stdout).split(/\s+/).filter((value) => /^[1-9]\d{0,9}$/.test(value)))];
   } catch { return []; }
+}
+
+/** Claude Desktop nella fotografia dei processi: solo l'eseguibile del pacchetto, mai Claude Code. */
+function claudeInScan(scan) {
+  return [...scan.processes.values()].some(({ file }) => /\\windowsapps\\claude_[^\\]+\\app\\claude\.exe$/.test(file));
 }
 
 async function isClaudeDesktopRunning(options = {}) {
@@ -173,16 +184,46 @@ async function bootstrapPresence({ env = process.env } = {}) {
   let stopping = false;
   let claudeOpen = null;
   let applications = [];
+  // Programmi e giochi installati: inventario e icone si leggono solo quando Control guarda lo stato.
+  const probe = createWindowProbe({ env });
+  // Il compito elevato di Supremo si crea una volta per PC: basta controllarlo ogni tanto.
+  let supremoReady = { value: false, until: 0 };
+  const supremoPrivilege = async () => {
+    if (Date.now() >= supremoReady.until) supremoReady = { value: await supremoPrivilegeReady({ env }), until: Date.now() + 5 * 60_000 };
+    return supremoReady.value;
+  };
+  const catalogStatus = async (options = {}) => desktopApplicationStatus({ env, supremoPrivilege, snapshot: snapshotFromScan(await probe.scan()), ...options });
+  const installed = createInstalledApplications({
+    env,
+    logger,
+    probe,
+    discover: async () => buildCatalog(await readInventory({ env }), { env, managed: [CLAUDE_WINDOWS_APP_ID] }),
+    onCatalog: async (catalog) => {
+      // Prima i nomi, subito usabili; le icone richiedono qualche secondo in più.
+      if (!createDesktopLibraryReader({ sharedDataRoot }).read().revision) publishDesktopLibrary(sharedDataRoot, { applications: catalog, icons: [] });
+      const icons = await readApplicationIcons([
+        { id: 'nexusnxs', sources: [path.join(appRoot, 'build', 'icon.png')] },
+        { id: 'claude', sources: [`shell:AppsFolder\\${CLAUDE_WINDOWS_APP_ID}`] },
+        ...catalogIconSources({ env }),
+        ...catalog.map((entry) => ({ id: entry.id, sources: pictureSources(entry) }))
+      ], { env });
+      publishDesktopLibrary(sharedDataRoot, { applications: catalog, icons });
+    }
+  });
+  let installedOpen = [];
   const desktopStatus = createDesktopStatusSampler({
-    initial: { claudeOpen: null, applications: [], foregroundApplicationId: '' },
+    initial: { claudeOpen: null, applications: [], installedOpen: [], foregroundApplicationId: '' },
     load: async () => {
+      const scan = await probe.scan();
+      const snapshot = snapshotFromScan(scan);
       let claudeMemoryMb = 0;
-      const [claudeOpen, applications, foreground] = await Promise.all([
-        isClaudeDesktopRunning(), desktopApplicationStatus({ env, onMemory: (memory) => { claudeMemoryMb = memory.claude; } }), foregroundDesktopApplication({ env })
+      const [applications, others] = await Promise.all([
+        catalogStatus({ snapshot, onMemory: (memory) => { claudeMemoryMb = memory.claude; } }),
+        installed.status(scan)
       ]);
-      return { claudeOpen, claudeMemoryMb, applications, foregroundApplicationId: foreground?.id || '' };
+      return { claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId };
     },
-    onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; },
+    onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; installedOpen = value.installedOpen; },
     onError: error => logger.debug?.('Desktop status refresh unavailable.', { code: error?.code })
   });
   let backgroundActivity = 'idle';
@@ -256,6 +297,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
   };
   const shutdown = async () => {
     desktopStatus.dispose();
+    installed.dispose();
     if (stopping) return;
     stopping = true;
     if (stateTimer) clearInterval(stateTimer);
@@ -300,7 +342,10 @@ async function bootstrapPresence({ env = process.env } = {}) {
   presenceBridge = createLocalPresenceBridgeServer({
     sharedDataRoot,
     logger,
-    statusProvider: () => ({ ...manager.getSystemPresenceStatus(), ...desktopStatus.read() }),
+    statusProvider: () => {
+      const { installedOpen: others, ...state } = desktopStatus.read();
+      return { ...manager.getSystemPresenceStatus(), ...state, applications: [...state.applications, ...others] };
+    },
     stateSynchronizer: async (snapshot) => {
       if (snapshot.activityOnly === true) {
         backgroundActivity = snapshot.state;
@@ -357,6 +402,13 @@ async function bootstrapPresence({ env = process.env } = {}) {
         if (claudeOpen) throw Object.assign(new Error('Claude non si e chiusa in tempo.'), { code: 'CLAUDE_STOP_TIMEOUT' });
         return;
       }
+      if (INSTALLED_APPLICATION_ID.test(command.applicationId || '')) {
+        try {
+          if (command.action === 'open-application') await installed.open(command.applicationId);
+          else await installed.close(command.applicationId);
+        } finally { installedOpen = (await installed.status().catch(() => ({ applications: installedOpen }))).applications; }
+        return;
+      }
       if (command.action === 'open-application' || command.action === 'close-application') {
         // Conferma sullo stato reale: prima un avvio fallito tornava a Control come successo dopo 3 s.
         const expectedOpen = command.action === 'open-application';
@@ -365,7 +417,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
         const deadline = Date.now() + APPLICATION_TRANSITION_TIMEOUT_MS;
         let confirmed = false;
         do {
-          applications = await desktopApplicationStatus({ env });
+          applications = await catalogStatus();
           confirmed = applications.some((entry) => entry.id === command.applicationId && entry.open === expectedOpen);
           if (confirmed) break;
           await new Promise((resolve) => setTimeout(resolve, 150));
@@ -377,7 +429,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
         return;
       }
       throw Object.assign(new Error('Azione Presence non consentita.'), { code: 'PRESENCE_ACTION_NOT_ALLOWED' });
-      } finally { desktopStatus.patch({ claudeOpen, applications }); }
+      } finally { desktopStatus.patch({ claudeOpen, applications, installedOpen }); }
     },
     protectSecret: bridgeSecretProtection.protectSecret
   });

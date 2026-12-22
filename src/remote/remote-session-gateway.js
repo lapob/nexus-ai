@@ -24,6 +24,7 @@ const {
 const {
   PRESENCE_PROTOCOL_VERSION,
   PRESENCE_ACTIONS,
+  compactPresenceStatus,
   normalizeDesktopPresenceStatus,
   normalizePresenceAction,
   assertPresenceActionAuthorized,
@@ -750,7 +751,7 @@ function sanitizeRuntimeHealth(phase, raw) {
 }
 
 class RemoteSessionGateway {
-  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, powerAbortExecutor = abortPowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceIconsProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null } = {}) {
+  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, powerAbortExecutor = abortPowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceLibraryProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null } = {}) {
     this.statePath = statePath;
     /** Vettori per la ricerca per significato dal web: solo testi della richiesta, nulla viene salvato. */
     this.textEmbedder = textEmbedder;
@@ -835,7 +836,7 @@ class RemoteSessionGateway {
     // usare un bridge locale autenticato verso il processo --presence, ma non
     // viene importata qui e non puo ricevere comandi shell arbitrari.
     this.presenceStatusProvider = typeof presenceStatusProvider === 'function' ? presenceStatusProvider : null;
-    this.presenceIconsProvider = typeof presenceIconsProvider === 'function' ? presenceIconsProvider : null;
+    this.presenceLibraryProvider = typeof presenceLibraryProvider === 'function' ? presenceLibraryProvider : null;
     // Ponte verso le richieste di consenso dell'agente aperte nella finestra desktop: lettura e solo rifiuto.
     this.resourceMonitor = resourceMonitor && typeof resourceMonitor.snapshot === 'function' && typeof resourceMonitor.act === 'function' ? resourceMonitor : null;
     this.agentApprovals = agentApprovals && typeof agentApprovals.snapshot === 'function' && typeof agentApprovals.requestDenial === 'function' ? agentApprovals : null;
@@ -2946,17 +2947,12 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/api/presence/status') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        return this.json(response, 200, await this.desktopPresenceStatus(device, request));
+        return this.json(response, 200, compactPresenceStatus(await this.desktopPresenceStatus(device, request)));
       }
-      if (request.method === 'GET' && url.pathname === '/api/presence/icons') {
+      if (request.method === 'GET' && url.pathname === '/api/presence/library') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        // Un'icona mancante non è un guasto: Control ha già il proprio segno per ogni programma.
-        const icons = await Promise.resolve(this.presenceIconsProvider?.() ?? []).catch((error) => {
-          this.logger.warn?.('Icone dei programmi non lette.', { error });
-          return [];
-        });
-        this.assertRequestAuthorized(request);
-        return this.json(response, 200, { icons: icons.map(({ id, png }) => ({ id, png })) });
+        const { revision, applications, icons } = this.presenceLibraryProvider?.() ?? { revision: '', applications: [], icons: [] };
+        return this.json(response, 200, { revision, applications, icons });
       }
       if (request.method === 'POST' && url.pathname === '/api/device/challenge') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

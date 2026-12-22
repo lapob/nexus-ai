@@ -22,9 +22,12 @@ const PRESENCE_ACTIONS = Object.freeze([
 ]);
 const PRESENCE_ACTION_SET = new Set(PRESENCE_ACTIONS);
 const LOGICAL_DISPLAY_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-/** Le sole applicazioni comandabili da remoto: il catalogo di Windows non può averne altre. */
+/** Applicazioni con comandi propri, sempre nello stato. */
 const APPLICATION_IDS = Object.freeze(['brave', 'chrome', 'terminal', 'supremo', 'notepad', 'vscode', 'vlc', 'obs', 'amd-software', 'server-console']);
-const APPLICATION_ID = { test: (id) => APPLICATION_IDS.includes(id) };
+/** Programmi e giochi installati: identificatore opaco calcolato sul PC, mai un nome di file o un comando. */
+const INSTALLED_APPLICATION_ID = /^pc-[0-9a-f]{12}$/;
+const APPLICATION_ID = { test: (id) => APPLICATION_IDS.includes(id) || INSTALLED_APPLICATION_ID.test(id) };
+const MAX_APPLICATIONS = 320;
 const MAX_MEMORY_MB = 1024 * 1024;
 
 // #region 01 — Normalizzazione metadata-only
@@ -63,18 +66,20 @@ function memoryField(name, open, value) {
 function normalizeApplications(value) {
   const applications = [];
   const seen = new Set();
-  for (const entry of Array.isArray(value) ? value.slice(0, 12) : []) {
+  for (const entry of Array.isArray(value) ? value.slice(0, MAX_APPLICATIONS) : []) {
     const id = String(entry?.id || '').trim();
     if (!APPLICATION_ID.test(id) || seen.has(id)) continue;
     seen.add(id);
     applications.push(Object.freeze({
       id,
-      label: String(entry?.label || id).trim().slice(0, 32),
+      label: String(entry?.label || id).trim().slice(0, 48),
       icon: String(entry?.icon || 'application').trim().slice(0, 24),
       available: entry?.available === true,
       state: entry?.open === true ? 'open' : 'closed',
       canClose: entry?.canClose === true,
       ...memoryField('memoryMb', entry?.open, entry?.memoryMb),
+      ...(entry?.open === true && entry?.starting === true ? { starting: true } : {}),
+      ...(entry?.open !== true && entry?.background === true ? { background: true } : {}),
       ...(id === 'supremo' ? { adminReady: entry?.adminReady === true } : {})
     }));
   }
@@ -104,11 +109,17 @@ function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now 
     ...memoryField('claudeMemoryMb', source.claudeOpen, source.claudeMemoryMb),
     applications,
     foregroundApplicationId,
+    ...(/^[0-9a-f]{12}$/.test(source.libraryRevision) ? { libraryRevision: source.libraryRevision } : {}),
     selectedDisplayId,
     logicalDisplays,
     allowedActions: Object.freeze(available ? allowedActions : []),
     updatedAt: Number.isFinite(Number(now)) ? Number(now) : Date.now()
   });
+}
+
+/** Stato per il telefono: dei programmi installati bastano quelli in esecuzione, l'elenco completo ha la sua rotta. */
+function compactPresenceStatus(status) {
+  return { ...status, applications: status.applications.filter((entry) => entry.state === 'open' || entry.background || !INSTALLED_APPLICATION_ID.test(entry.id)) };
 }
 
 function normalizePresenceAction(value) {
@@ -211,6 +222,8 @@ function presenceActionPreview(request) {
 
 module.exports = {
   APPLICATION_IDS,
+  INSTALLED_APPLICATION_ID,
+  compactPresenceStatus,
   PRESENCE_PROTOCOL_VERSION,
   PRESENCE_ACTIONS,
   normalizeDesktopPresenceStatus,
