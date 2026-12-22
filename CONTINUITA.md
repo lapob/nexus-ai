@@ -1,3 +1,11 @@
+# Desktop 0.3.60, Orbita e carattere unico (22 dicembre 2026)
+
+- Shell AI sincronizzata con desktop 0.3.60 (nuova navigazione Orbita, icone animate, colori in oklab).
+- Carattere del sito: Geist al posto di Inter (`/fonts/geist-latin.woff2`, variabile CSS `--font-sans`), lo stesso di app e Control.
+- Telefono in orizzontale: il pulsante principale è intero nella prima schermata (`app/narrative.css`).
+- Novità: «Orbita, la nuova navigazione», «Risposte più rapide, server più leggero», «Più comodo su tablet e in orizzontale».
+- Release sincronizzata con v0.3.60-preview.1.
+
 # Desktop 0.3.59, voce ZONOS3-Mini ed Electron 45 (22 dicembre 2026)
 
 - Shell AI sincronizzata con desktop 0.3.59 (React 19.3, pdfjs-dist 6.5).

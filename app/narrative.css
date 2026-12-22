@@ -208,6 +208,17 @@ html { scroll-padding-top: 96px; }
   .astral-hero__track { min-height: 0; }
   .astral-hero__scene { position: relative; top: auto; }
 }
+/* Telefono in orizzontale: nome ai lati, nucleo più piccolo, pulsante intero nella prima schermata. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .home-continuum .astral-hero { padding-top: 56px; }
+  .astral-hero__scene, .astral-hero__scene:has(.hero-entry) { height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto auto; }
+  .astral-hero .home-neural-core, .home-continuum .astral-hero__scene .home-neural-core { grid-column: 2; grid-row: 1; width: 50svh; max-width: 50svh; }
+  .astral-hero .hero-product-name { display: contents; }
+  .astral-hero .hero-word { grid-column: 1; grid-row: 1; align-self: center; justify-content: flex-start; padding: 0; font-size: clamp(30px, 5vw, 44px); }
+  .astral-hero .hero-word:last-child { grid-column: 3; grid-row: 1; align-self: center; justify-content: flex-end; padding: 0; }
+  .astral-hero__scene .hero-entry { grid-column: 1 / -1; grid-row: 2; padding: 6px 0 16px; }
+  .hero-entry p { margin-bottom: 8px; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .nxs-motion-ready .narrative-copy.nxs-motion-candidate,

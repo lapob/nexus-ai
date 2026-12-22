@@ -234,7 +234,7 @@ function aiUnavailableResponse(request: Request, nonce: string, versionId?: stri
 }
 
 async function aiAsset(request: Request, env: Env, pathname: string): Promise<Response> {
-  const mapped = pathname === "/inter-latin.woff2" ? "/fonts/inter-latin.woff2" : pathname;
+  const mapped = pathname === "/geist-latin.woff2" ? "/fonts/geist-latin.woff2" : pathname;
   const assetUrl = new URL(request.url);
   assetUrl.hostname = CANONICAL_HOSTNAME;
   assetUrl.pathname = mapped;
@@ -261,7 +261,7 @@ async function proxyAi(request: Request, env: Env, nonce: string): Promise<Respo
         "Permissions-Policy": "camera=(), microphone=(self), geolocation=(), payment=(), usb=()" },
     }), env.CF_VERSION_METADATA?.id, "shell");
   }
-  if (request.method === "GET" && (url.pathname === "/nexus-icon.png" || url.pathname === "/inter-latin.woff2")) {
+  if (request.method === "GET" && (url.pathname === "/nexus-icon.png" || url.pathname === "/geist-latin.woff2")) {
     return secureAiResponse(await aiAsset(request, env, url.pathname), env.CF_VERSION_METADATA?.id);
   }
   // The shell's own build (entry module, chunks, fonts) is copied to /ai-assets by sync-ai-shell: served from

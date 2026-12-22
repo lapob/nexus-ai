@@ -4,7 +4,7 @@ const OFFLINE_RESOURCES = [
   "/nexus-operational.css",
   "/nexus-presence.js",
   "/nexus-icon.png",
-  "/fonts/inter-latin.woff2",
+  "/fonts/geist-latin.woff2",
 ];
 
 self.addEventListener("install", (event) => {

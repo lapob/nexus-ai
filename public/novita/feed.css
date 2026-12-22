@@ -1,6 +1,6 @@
 /* Il feed aperto nel browser: impaginato come il sito invece del testo XML grezzo. I lettori RSS lo ignorano. */
 :root { background: #040809; }
-feed { display: block; max-width: 680px; margin: 0 auto; padding: 64px 24px 80px; color: #e6f3f4; font: 16px/1.65 Inter, "Segoe UI", system-ui, sans-serif; }
+feed { display: block; max-width: 680px; margin: 0 auto; padding: 64px 24px 80px; color: #e6f3f4; font: 16px/1.65 Geist, "Segoe UI", system-ui, sans-serif; }
 feed > * { display: none; }
 feed > title { display: block; font-size: 44px; font-weight: 600; letter-spacing: -.04em; line-height: 1.05; }
 feed > subtitle { display: block; margin: 14px 0 40px; color: #9fbfc3; }

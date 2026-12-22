@@ -40,7 +40,7 @@ const checks = [
   // JavaScript o immagini: la nuova soglia resta stretta e verificabile.
   { label: "CSS applicazione", actual: sum((file) => site(file) && file.relative.endsWith(".css") && file.relative !== "nexus-operational.css"), maximum: 100 * 1024 },
   { label: "CSS fallback operativo", actual: find("nexus-operational.css"), maximum: 12 * 1024 },
-  { label: "Font condiviso Inter", actual: find("fonts/inter-latin.woff2"), maximum: 50 * 1024 },
+  { label: "Font condiviso Geist", actual: find("fonts/geist-latin.woff2"), maximum: 50 * 1024 },
   { label: "Cattura desktop", actual: find("products/desktop-home.png"), maximum: 190 * 1024 },
   { label: "Cattura desktop", actual: find("products/desktop-conversation.png"), maximum: 190 * 1024 },
   { label: "Icona prodotto", actual: find("nexus-icon.png"), maximum: 240 * 1024 },

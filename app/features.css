@@ -8,7 +8,7 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 .nxs-palette{position:fixed;inset:0;z-index:1000;display:grid;justify-items:center;align-items:start;padding:14vh 16px 16px;background:rgb(2 4 5/.62);backdrop-filter:blur(10px)}
 .nxs-palette>div{width:min(560px,100%);border:1px solid var(--nxs-glass-border);border-radius:18px;background:#0a1213f0;box-shadow:0 30px 90px #0009;overflow:hidden}
 .nxs-palette label{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line);color:var(--nxs-cyan)}
-.nxs-palette input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font:16px var(--font-inter)}
+.nxs-palette input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font:16px var(--font-sans)}
 .nxs-palette ul{list-style:none;margin:0;padding:8px;max-height:min(58vh,440px);overflow:auto}
 .nxs-palette a{display:flex;align-items:center;gap:13px;padding:10px 12px;border-radius:12px;font-size:12px;color:var(--muted)}
 .nxs-palette a[aria-selected=true]{background:#4be7e914}
@@ -53,5 +53,5 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 .nxs-palette a>svg{margin-left:auto;color:var(--nxs-cyan)}
 @media(prefers-reduced-motion:no-preference){.capabilities figure p,.nxs-palette>div{animation:cap-in .45s var(--nxs-ease) both}.capabilities figure p:nth-child(2){animation-delay:.15s}.capabilities figure p:nth-child(3){animation-delay:.3s}}
 @keyframes cap-in{from{opacity:0;transform:translateY(8px)}}
-.feed-button{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;color:var(--subtle);font:500 14px var(--font-inter);cursor:pointer;transition:color .2s,border-color .2s}.feed-button svg{color:var(--nxs-cyan)}.feed-button[data-copied]{color:var(--text);border-color:var(--success)}.feed-button[data-copied] svg{color:var(--success)}
+.feed-button{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;color:var(--subtle);font:500 14px var(--font-sans);cursor:pointer;transition:color .2s,border-color .2s}.feed-button svg{color:var(--nxs-cyan)}.feed-button[data-copied]{color:var(--text);border-color:var(--success)}.feed-button[data-copied] svg{color:var(--success)}
 .status-banner{border-radius:14px}.status-banner.paused{border-color:rgba(125,224,228,.22);color:var(--nxs-cyan)}.service-list .pause{color:var(--nxs-cyan)}
