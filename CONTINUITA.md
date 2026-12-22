@@ -8,6 +8,13 @@
 - **Avvio**: l'anello di Android raggiunge il nucleo e ci si fonde, mai due emblemi insieme.
 - **Scheda grafica**: la barra sotto la percentuale mostrava la memoria video; ora ognuna ha la sua.
 
+## Control 1.70.0: un solo vetro su ogni bordo (22 dicembre 2026)
+
+- **Vetro** (`ControlBackdropView`): la barra in alto aveva un velo quasi pieno che finiva in pochi pixel. Ora ogni bordo usa la stessa dissolvenza a tappe del dock (`veil`), in alto sopra la sfocatura vera; lati larghi quanto il margine, quindi mai sopra le schede; in orizzontale anche il bordo inferiore, dove il dock non c'è.
+- **Taglio della sfocatura**: il raggio allarga anche la maschera. La maschera finisce `spread` prima della banda, altrimenti resta una riga netta sul contenuto.
+- **Riquadri delle app**: nessuna parola spezzata e nessun numero da solo a capo.
+- **GitHub**: azioni aggiornate a Node 24; le firme npm si ricontrollano una seconda volta; il test delle icone gira solo su Windows.
+
 ## Control 1.69.0 e desktop 0.3.65: icone a misura unica, nucleo a risparmio, pulizia del PC (22 dicembre 2026)
 
 - **Sorgente** (`installed-applications.js`, `programsIn`): esclusi installer, anticheat e strumenti di contorno (Apex mostrava il logo EA di `__Installer`). Se il programma porta con sé un PNG «nome…icon» si usa anche quello (3DMark: 512 px invece di 48).

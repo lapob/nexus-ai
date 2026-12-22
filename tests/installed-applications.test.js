@@ -167,7 +167,7 @@ test('la raccolta passa solo nomi, identificatori opachi e PNG; un file alterato
 
 // #endregion
 
-test('icone: mai quella dell\'installer o dell\'anticheat; vale il PNG che il programma porta con sé', () => {
+test('icone: mai quella dell\'installer o dell\'anticheat; vale il PNG che il programma porta con sé', { skip: process.platform !== 'win32' && 'percorsi di Windows' }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-icone-'));
   const put = (file, size) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), Buffer.alloc(size)); };
   try {

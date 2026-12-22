@@ -383,7 +383,9 @@ final class DesktopApps {
         tile.setTextSize(14);
         tile.setMaxLines(4);
         tile.setCompoundDrawablePadding(ui.dp(12));
-        SpannableString styled = new SpannableString(note.isEmpty() ? label : label + "\n" + note);
+        // Il numero finale va a capo con la parola prima: «Counter-Strike 2» non lascia un «2» da solo.
+        String name = label.replaceAll(" (\\d)$", "\u00A0$1");
+        SpannableString styled = new SpannableString(note.isEmpty() ? name : name + "\n" + note);
         if (!note.isEmpty()) {
             styled.setSpan(new RelativeSizeSpan(.82f), label.length() + 1, styled.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             styled.setSpan(new ForegroundColorSpan(pending ? NexusUi.ACCENT : NexusUi.MUTED), label.length() + 1, styled.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -407,7 +409,7 @@ final class DesktopApps {
             int room = right - left - tile.getCompoundPaddingLeft() - tile.getCompoundPaddingRight();
             if (room <= 0 || right - left == oldRight - oldLeft) return;
             float longest = 0f;
-            for (String word : label.split(" ")) longest = Math.max(longest, tile.getPaint().measureText(word));
+            for (String word : label.split("[ -]")) longest = Math.max(longest, tile.getPaint().measureText(word));
             if (longest <= room) return;
             float size = tile.getTextSize() * Math.max(.7f, (room - 1) / longest);
             tile.post(() -> tile.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size));

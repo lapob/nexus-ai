@@ -108,11 +108,8 @@ final class ConsoleShell {
         navigation = new LinearLayout(activity);
         navigation.setOrientation(LinearLayout.VERTICAL);
         navigation.setVisibility(View.GONE);
-        // La barra sovrapposta lascia scorrere i contenuti sotto la sua coda
-        // sfumata; il padding dello scroller segue la misura reale del titolo.
-        int veil = Color.argb(218, 2, 6, 7);
-        navigation.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{veil, veil, veil, veil, veil, veil, veil, Color.TRANSPARENT}));
+        // La barra non ha un fondo suo: sfocatura e dissolvenza sotto di lei sono di ControlBackdropView,
+        // uguali su ogni bordo. Il padding dello scroller segue la misura reale del titolo.
         viewport.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         backdrop = new ControlBackdropView(activity, scroll, backdropSky);
         viewport.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
@@ -161,9 +158,10 @@ final class ConsoleShell {
             navigation.setPadding(horizontal, topInset + dp(8), horizontal, dp(16));
             int navigationHeight = navigationVisible ? navigation.getHeight() : topInset;
             scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (dockVisible && !landscape() ? powerDock.getHeight() : 0));
-            // Vetro solo in alto. In basso una dissolvenza scura continua (il dock stesso): la banda sfocata a
-            // un quarto di risoluzione mostrava sopra i pulsanti chiari una fascia più luminosa con bordo netto.
+            // Sfocatura in alto. In basso la dissolvenza è il dock stesso: la banda sfocata a un quarto di
+            // risoluzione mostrava sopra i pulsanti chiari una fascia più luminosa con bordo netto.
             backdrop.setBands(navigationVisible ? navigationHeight : 0, 0);
+            backdrop.setVeils(navigationVisible ? horizontal : 0, navigationVisible && landscape() ? dp(36) + bottomInset : 0);
             arrangeDock(horizontal, topInset, bottomInset);
             FrameLayout.LayoutParams frostParams = (FrameLayout.LayoutParams) statusFrostOverlay.getLayoutParams();
             frostParams.height = topInset + dp(14);
@@ -249,7 +247,7 @@ final class ConsoleShell {
             powerDock.setLayoutParams(params);
             // Dissolvenza morbida a più tappe (curva ease-out): nessun gradino visibile sopra i pulsanti.
             powerDock.setBackground(header ? null : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.TRANSPARENT, Color.argb(70, 2, 6, 7), Color.argb(165, 2, 6, 7), Color.argb(232, 2, 6, 7), NexusUi.BG, NexusUi.BG}));
+                new int[]{Color.TRANSPARENT, Color.argb(70, 2, 6, 7), Color.argb(165, 2, 6, 7), Color.argb(232, 2, 6, 7), NexusUi.BG, NexusUi.BG, NexusUi.BG, NexusUi.BG}));
             for (int i = 0; i < powerDock.getChildCount(); i++) {
                 android.widget.TextView button = (android.widget.TextView) powerDock.getChildAt(i);
                 button.setMinHeight(dp(header ? HEADER_DOCK_HEIGHT : 58));

@@ -20,8 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "App: icone tutte della stessa misura, senza cornici né ritagli.",
-        "Ogni programma mostra la sua icona vera, mai quella dell'installer.",
+        "Lo stesso vetro sfumato in alto, in basso e ai lati, anche in orizzontale.",
+        "App: icone vere, tutte della stessa misura, senza cornici né ritagli.",
         "Il nucleo a riposo consuma meno batteria."
     };
 
