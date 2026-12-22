@@ -204,7 +204,7 @@ final class DesktopApps {
         String title = "Aperte sul PC", detail = "";
         int megabytes = 0;
         for (String id : open) megabytes += memory.getOrDefault(id, 0);
-        if (!open.isEmpty()) detail = "   " + open.size() + " app" + (megabytes > 0 ? ", " + ram(megabytes) : "");
+        if (!open.isEmpty()) detail = "   " + open.size() + " app" + (megabytes > 0 ? ", " + ram(megabytes).replace(" di RAM", "") : "");
         if (openHeading == null || (title + detail).contentEquals(openHeading.getText())) return;
         SpannableString text = new SpannableString(title + detail);
         text.setSpan(new ForegroundColorSpan(NexusUi.MUTED), title.length(), text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -370,9 +370,9 @@ final class DesktopApps {
 
     private String statusOf(String id) {
         if (launchCommandInFlight && id.equals(pendingApplicationId)) return pendingApplicationOpening ? "La porto davanti…" : "Chiusura…";
-        String status = id.equals(foregroundId) ? "In primo piano" : "Aperta";
+        // Che è aperta lo dice già il titolo del riquadro: qui restano la RAM e, se serve, il primo piano.
         int megabytes = memory.getOrDefault(id, 0);
-        if (megabytes > 0) status += ", " + ram(megabytes);
+        String status = id.equals(foregroundId) ? "In primo piano" + (megabytes > 0 ? ", " + ram(megabytes) : "") : megabytes > 0 ? ram(megabytes) : "Aperta";
         if ("supremo".equals(id) && !Boolean.TRUE.equals(applicationAdminReady.get(id))) status += ", UAC limitato";
         if (SERVER_CONSOLE.equals(id)) status += ", chiuderla non ferma il server";
         return status;

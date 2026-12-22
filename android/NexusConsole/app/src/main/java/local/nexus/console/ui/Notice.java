@@ -43,6 +43,7 @@ public final class Notice {
         pill.setId(R.id.nexus_notice);
         pill.setText(message);
         pill.setTextSize(14);
+        pill.setTypeface(activity.getResources().getFont(R.font.geist_variable));
         pill.setTextColor(NexusUi.TEXT);
         pill.setGravity(Gravity.CENTER);
         pill.setPadding(px(18, density), px(12, density), px(18, density), px(12, density));
