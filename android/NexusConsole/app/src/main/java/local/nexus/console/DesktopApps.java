@@ -384,7 +384,7 @@ final class DesktopApps {
         tile.setMaxLines(4);
         tile.setCompoundDrawablePadding(ui.dp(12));
         // Il numero finale va a capo con la parola prima: «Counter-Strike 2» non lascia un «2» da solo.
-        String name = label.replaceAll(" (\\d)$", "\u00A0$1");
+        String name = label.replaceAll("-(\\S+) (\\d)$", "-\u200B$1\u00A0$2").replaceAll(" (\\d)$", "\u00A0$1");
         SpannableString styled = new SpannableString(note.isEmpty() ? name : name + "\n" + note);
         if (!note.isEmpty()) {
             styled.setSpan(new RelativeSizeSpan(.82f), label.length() + 1, styled.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

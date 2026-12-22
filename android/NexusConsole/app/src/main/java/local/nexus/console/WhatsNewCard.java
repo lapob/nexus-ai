@@ -21,7 +21,7 @@ final class WhatsNewCard {
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
         "Lo stesso vetro sfumato in alto, in basso e ai lati, anche in orizzontale.",
-        "App: icone vere, tutte della stessa misura, senza cornici né ritagli.",
+        "App: icone con lo stesso peso, centrate a occhio, senza cornici né scritte tagliate.",
         "Il nucleo a riposo consuma meno batteria."
     };
 

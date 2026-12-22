@@ -8,6 +8,13 @@
 - **Avvio**: l'anello di Android raggiunge il nucleo e ci si fonde, mai due emblemi insieme.
 - **Scheda grafica**: la barra sotto la percentuale mostrava la memoria video; ora ognuna ha la sua.
 
+## Control 1.71.0: icone delle app con lo stesso peso (22 dicembre 2026)
+
+- **Regole di `AppPlateDrawable.Icon`**, valide per ogni programma e mai per nome: forma libera 34,5-39,5dp in base a quanto è piena, spostata di metà dello sbilanciamento verso il centro ottico; disco o scudo grande quanto le altre icone tonde (`ROUND_ROOM`), con il suo colore attorno; cornice sottile tolta (`withoutFrame`) solo se dopo c'è uno sfondo calmo, altrimenti è il contorno del disegno (Notion); scritta a ridosso del bordo (`tight`) con il 7% d'aria.
+- **Marchio al centro** (`markOffset`): su una forma a punta come lo stendardo di Apex si centra il marchio, non la forma; zero se tocca il bordo o non si distingue dallo sfondo.
+- L'aria fa proseguire l'ultimo pixel dell'immagine: prima si ritaglia, o ricompare la cornice appena tolta (3DMark). Con gli angoli trasparenti non si aggiunge.
+- Verifica: confronto ingrandito di tutte le voci dell'elenco, compreso «Mostra tutti».
+
 ## Control 1.70.0: un solo vetro su ogni bordo (22 dicembre 2026)
 
 - **Vetro** (`ControlBackdropView`): la barra in alto aveva un velo quasi pieno che finiva in pochi pixel. Ora ogni bordo usa la stessa dissolvenza a tappe del dock (`veil`), in alto sopra la sfocatura vera; lati larghi quanto il margine, quindi mai sopra le schede; in orizzontale anche il bordo inferiore, dove il dock non c'è.

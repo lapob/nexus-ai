@@ -24,7 +24,7 @@ public final class AppPlateDrawable extends Drawable {
     public static final int CLOSED = 0, OPEN = 1, WAITING = 2, SIZE_DP = 46;
     private static final int RADIUS_DP = 14;
     /** Lato di un segno pieno; uno più vuoto cresce fino al massimo, così a occhio pesano uguale. */
-    private static final float ICON_DP = 32f, ICON_MIN_DP = 32f, ICON_MAX_DP = 38f;
+    private static final float ICON_DP = 34.5f, ICON_MIN_DP = 34.5f, ICON_MAX_DP = 39.5f;
     private static final float TURN_MS = 1100f, LAND_MS = 460f, PRESS_MS = 260f;
 
     /** Icona vera con il suo colore dominante, calcolato una volta sola. */
@@ -39,22 +39,77 @@ public final class AppPlateDrawable extends Drawable {
         final boolean full;
         /** Quota coperta dal disegno nel suo riquadro quadrato. */
         final float cover;
+        /** Aria lasciata attorno a un'icona piena, in quota del lato. */
+        final float air;
+        /** Distanza tra centro del riquadro e centro di massa, in quota del lato: un cono pesa in basso, una V in alto. */
+        final float leanX, leanY;
 
         public Icon(Bitmap bitmap) {
             tint = dominant(bitmap);
             dark = isDarkMark(bitmap);
             android.graphics.Rect box = drawn(bitmap);
-            cover = coverage(bitmap, box);
+            float[] mass = mass(bitmap, box);
+            cover = mass[0];
+            leanX = mass[1];
+            leanY = mass[2];
             boolean square = fillsPlate(bitmap, box);
+            if (square) box = withoutFrame(bitmap, box);
             Bitmap spread = spread(bitmap, box, cover, square);
             if (spread != null) {
                 bitmap = spread;
                 box = new android.graphics.Rect(0, 0, spread.getWidth(), spread.getHeight());
             }
+            full = square || spread != null;
+            air = full && tight(bitmap, box) ? .07f : 0f;
+            if (air > 0f) {
+                // Attorno prosegue l'ultimo colore dell'icona, non la cornice appena tolta.
+                bitmap = Bitmap.createBitmap(bitmap, box.left, box.top, box.width(), box.height());
+                box = new android.graphics.Rect(0, 0, bitmap.getWidth(), bitmap.getHeight());
+            }
             this.bitmap = bitmap;
             bitmap.setHasMipMap(true);
             content = box;
-            full = square || spread != null;
+        }
+
+        /** Colore a una certa profondità da un lato del riquadro: 0 sinistra, 1 alto, 2 destra, 3 basso. */
+        private static int along(Bitmap source, android.graphics.Rect box, int edge, float at, float depth) {
+            float x = edge == 0 ? depth : edge == 2 ? 1f - depth : at, y = edge == 1 ? depth : edge == 3 ? 1f - depth : at;
+            return source.getPixel(Math.min(box.right - 1, box.left + (int) (x * box.width())), Math.min(box.bottom - 1, box.top + (int) (y * box.height())));
+        }
+
+        /** Cornice sottile, anche sfumata: uno stacco netto alla stessa profondità su almeno tre lati. Il riquadro si stringe dentro. */
+        private static android.graphics.Rect withoutFrame(Bitmap source, android.graphics.Rect box) {
+            for (float depth = .055f; depth >= .012f; depth -= .006f) {
+                int sides = 0;
+                for (int edge = 0; edge < 4; edge++) {
+                    int steps = 0;
+                    for (int step = 0; step < 40; step++) {
+                        float at = .2f + .6f * step / 39f;
+                        int inside = along(source, box, edge, at, depth + .012f);
+                        // Dopo una cornice c'è lo sfondo; se il colore cambia ancora subito dopo, è il contorno del disegno.
+                        if (distance(along(source, box, edge, at, depth - .01f), inside) > 60 && distance(inside, along(source, box, edge, at, depth + .06f)) < 60) steps++;
+                    }
+                    if (steps >= 24) sides++;
+                }
+                if (sides < 3) continue;
+                android.graphics.Rect inner = new android.graphics.Rect(box);
+                inner.inset(Math.round((depth + .014f) * box.width()), Math.round((depth + .014f) * box.height()));
+                return inner;
+            }
+            return box;
+        }
+
+        /** Il disegno arriva a ridosso di un bordo dal colore calmo: gli serve aria, o la lastra lo taglierebbe. */
+        private static boolean tight(Bitmap source, android.graphics.Rect box) {
+            int rough = 0, marks = 0;
+            // Con gli angoli vuoti non c'è colore da far proseguire attorno.
+            for (int edge = 0; edge < 4; edge++) if (Color.alpha(along(source, box, edge, edge % 2 == 0 ? .02f : .98f, .02f)) < 220) return false;
+            for (int edge = 0; edge < 4; edge++) for (int step = 1; step < 80; step++) {
+                float at = .06f + .88f * step / 80f, before = at - .011f;
+                if (distance(along(source, box, edge, at, .01f), along(source, box, edge, before, .01f)) > 70) rough++;
+                if (distance(along(source, box, edge, at, .065f), along(source, box, edge, before, .065f)) > 90) marks++;
+            }
+            return rough <= 8 && marks >= 4 && marks > rough;
         }
 
         private static android.graphics.Rect drawn(Bitmap source) {
@@ -69,13 +124,18 @@ public final class AppPlateDrawable extends Drawable {
             return box;
         }
 
-        private static float coverage(Bitmap source, android.graphics.Rect box) {
+        /** Quota coperta e spostamento del centro di massa rispetto al centro del riquadro. */
+        private static float[] mass(Bitmap source, android.graphics.Rect box) {
             int solid = 0, side = Math.max(box.width(), box.height());
-            for (int y = box.top; y < box.bottom; y++) for (int x = box.left; x < box.right; x++) if (Color.alpha(source.getPixel(x, y)) > 128) solid++;
-            return Math.max(.05f, solid / (float) (side * side));
+            long sumX = 0, sumY = 0;
+            for (int y = box.top; y < box.bottom; y++) for (int x = box.left; x < box.right; x++) if (Color.alpha(source.getPixel(x, y)) > 128) { solid++; sumX += x; sumY += y; }
+            if (solid == 0) return new float[]{1f, 0f, 0f};
+            return new float[]{Math.max(.05f, solid / (float) (side * side)),
+                (sumX / (float) solid + .5f - box.exactCenterX()) / side, (sumY / (float) solid + .5f - box.exactCenterY()) / side};
         }
 
         private static final int RAYS = 360;
+        private static final float ROUND_ROOM = 1.12f;
 
         /**
          * Porta fino ai bordi della lastra una forma piena (quadrato, disco, scudo): il colore che ha tutto attorno prosegue
@@ -104,9 +164,18 @@ public final class AppPlateDrawable extends Drawable {
                 colors = inner;
                 break;
             }
-            if (colors == null || (square && peel == 0f)) return null;
+            // Un quadrato dagli angoli già pieni va bene com'è; con gli angoli vuoti si completa, o la lastra si vedrebbe dietro.
+            float corner = side * .46f;
+            boolean whole = solidAt(source, cx - corner, cy - corner) && solidAt(source, cx + corner, cy - corner) && solidAt(source, cx - corner, cy + corner) && solidAt(source, cx + corner, cy + corner);
+            if (colors == null || (square && peel == 0f && whole)) return null;
             // Senza cornice il disegno occupa meno: il nuovo riquadro si stringe della stessa quantità.
-            int size = Math.round(side - 2 * peel), left = Math.round(cx - size / 2f), top = Math.round(cy - size / 2f);
+            // Un disco o uno scudo resta grande quanto le altre icone tonde: attorno prosegue il suo colore.
+            int size = Math.round((side - 2 * peel) * (square ? 1f : ROUND_ROOM)), left = Math.round(cx - size / 2f), top = Math.round(cy - size / 2f);
+            if (!square) {
+                float[] mark = markOffset(source, box, colors[RAYS]);
+                left += Math.round(mark[0]);
+                top += Math.round(mark[1]);
+            }
             Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
                 float dx = left + x + .5f - cx, dy = top + y + .5f - cy;
@@ -115,6 +184,24 @@ public final class AppPlateDrawable extends Drawable {
                 result.setPixel(x, y, inside && solidAt(source, left + x, top + y) ? source.getPixel(left + x, top + y) : colors[ray]);
             }
             return result;
+        }
+
+        /**
+         * Di quanto il marchio è lontano dal centro della sua forma: su uno stendardo a punta, come quello di Apex, sta in
+         * alto. Zero se tocca il bordo, se non si distingue dallo sfondo o se è già al centro.
+         */
+        private static float[] markOffset(Bitmap source, android.graphics.Rect box, int background) {
+            int left = box.right, top = box.bottom, right = box.left, bottom = box.top;
+            for (int y = box.top; y < box.bottom; y++) for (int x = box.left; x < box.right; x++) {
+                int color = source.getPixel(x, y);
+                if (Color.alpha(color) < 220 || distance(color, background) < 190) continue;
+                left = Math.min(left, x); right = Math.max(right, x + 1);
+                top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+            }
+            float side = Math.max(box.width(), box.height()), air = side * .05f, none = side * .02f, most = side * .1f;
+            if (right - left < side * .3f || left - box.left < air || top - box.top < air || box.right - right < air || box.bottom - bottom < air) return new float[2];
+            float x = (left + right) / 2f - box.exactCenterX(), y = (top + bottom) / 2f - box.exactCenterY();
+            return new float[]{Math.abs(x) < none ? 0f : Math.max(-most, Math.min(most, x)), Math.abs(y) < none ? 0f : Math.max(-most, Math.min(most, y))};
         }
 
         /** Colori a una certa profondità dal bordo, ammorbiditi, con la media in fondo; null se non sono un colore solo. */
@@ -220,24 +307,28 @@ public final class AppPlateDrawable extends Drawable {
         unit = size / (float) SIZE_DP;
         this.state = state;
         this.icon = icon;
-        this.glyph = new NexusGlyphDrawable(motion, glyph, state == CLOSED ? Color.rgb(160, 200, 201) : NexusUi.ACCENT, ui.dp(24));
+        this.glyph = new NexusGlyphDrawable(motion, glyph, state == CLOSED ? Color.rgb(160, 200, 201) : NexusUi.ACCENT, ui.dp(28));
         tint = icon == null ? NexusUi.ACCENT : icon.tint;
-        float light = state == CLOSED ? .24f : .38f;
+        float light = state == CLOSED ? .42f : .52f;
         boolean pale = icon != null && icon.dark;
-        plate.setShader(new LinearGradient(0, 0, 0, size, pale ? Color.rgb(226, 242, 241) : mix(Color.rgb(26, 46, 48), tint, light),
-            pale ? Color.rgb(176, 206, 205) : mix(Color.rgb(15, 31, 33), tint, light * .6f), Shader.TileMode.CLAMP));
+        plate.setShader(new LinearGradient(0, 0, 0, size, pale ? Color.rgb(226, 242, 241) : mix(Color.rgb(34, 56, 58), tint, light),
+            pale ? Color.rgb(176, 206, 205) : mix(Color.rgb(20, 38, 40), tint, light * .72f), Shader.TileMode.CLAMP));
         if (icon == null) picture = null;
         else {
             picture = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             BitmapShader shader = new BitmapShader(icon.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             float side = side();
-            fit.setRectToRect(new RectF(icon.content), new RectF(0, 0, side, side), Matrix.ScaleToFit.CENTER);
+            fit.setRectToRect(new RectF(icon.content), new RectF(side * icon.air, side * icon.air, side * (1f - icon.air), side * (1f - icon.air)), Matrix.ScaleToFit.CENTER);
+            if (!icon.full) fit.postTranslate(balance(icon.leanX) * side, balance(icon.leanY) * side);
             if (icon.full) { shader.setLocalMatrix(fit); picture.setShader(shader); }
         }
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeCap(Paint.Cap.ROUND);
         setBounds(0, 0, size, size);
     }
+
+    /** Centro ottico: si recupera metà dello sbilanciamento, mai tanto da far sembrare storta la forma. */
+    private static float balance(float lean) { return Math.max(-.045f, Math.min(.045f, -lean * .5f)); }
 
     private float side() {
         if (icon == null) return glyph.getIntrinsicWidth();
@@ -307,7 +398,7 @@ public final class AppPlateDrawable extends Drawable {
             canvas.drawRoundRect(box, radius - unit, radius - unit, picture);
             if (state != WAITING) canvas.drawRoundRect(box, radius - unit, radius - unit, edge);
         } else {
-            canvas.clipRect(0, 0, side, side);
+            canvas.clipRect(-inset + unit, -inset + unit, side + inset - unit, side + inset - unit);
             canvas.drawBitmap(icon.bitmap, fit, picture);
         }
         canvas.restore();
