@@ -36,7 +36,7 @@ requireHttpsEndpoint("NEXUS_LAN_URL", localNexusUrl, ["", "/"])
 dependencies {
     implementation "androidx.profileinstaller:profileinstaller:1.4.1"
     implementation "androidx.activity:activity:1.13.1"
-    implementation "androidx.core:core:1.20.0"
+    implementation "androidx.core:core:1.18.0"
 }
 
 android {
