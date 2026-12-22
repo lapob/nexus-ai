@@ -77,7 +77,7 @@ test('the chat list hides on wide screens while Orbita stays whole, persists, an
   await page.getByRole('button', { name: /Nascondi elenco/ }).click();
   await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'true');
   // Orbita never shrinks: every section keeps its icon and its name.
-  await expect(page.locator('.orbit-node .orbit-label')).toHaveText(['Nuova', 'Chat', 'Codice', 'Progetti', 'Cerca']);
+  await expect(page.locator('.orbit-node .orbit-label')).toHaveText(['Nuova', 'Chat', 'Codice', 'Progetti', 'Lavagna', 'Cerca']);
   for (const label of await page.locator('.orbit-node .orbit-label').all()) await expect(label).toBeVisible();
   await page.reload();
   await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'true');
