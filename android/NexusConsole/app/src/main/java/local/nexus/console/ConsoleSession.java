@@ -285,7 +285,7 @@ final class ConsoleSession {
                         lastStatus = status;
                         lastResult = parsed;
                         if (status >= 200 && status < 300) break;
-                    } catch (Exception ignored) { }
+                    } catch (Exception error) { rescueFailure = failureReason(error); }
                     finally { release(connection); }
                 }
                 final int status = lastStatus;
@@ -293,6 +293,19 @@ final class ConsoleSession {
                 host.runOnUi(() -> done.accept(status, result));
             });
         } catch (RejectedExecutionException ignored) { }
+    }
+
+    private volatile String rescueFailure = "";
+
+    /** Perché l'ultima richiesta al Bridge non ha avuto risposta, in parole semplici. */
+    String rescueFailure() { return rescueFailure; }
+
+    private static String failureReason(Exception error) {
+        if (error instanceof java.net.UnknownHostException) return "nome del PC non trovato: rete o VPN assenti";
+        if (error instanceof java.net.SocketTimeoutException) return "nessuna risposta in tempo";
+        if (error instanceof javax.net.ssl.SSLException) return "collegamento cifrato interrotto";
+        if (error instanceof java.net.ConnectException) return "connessione rifiutata";
+        return "rete non disponibile";
     }
 
     /** Connessione HTTPS senza redirect: un ingresso non può dirottare la credenziale. */

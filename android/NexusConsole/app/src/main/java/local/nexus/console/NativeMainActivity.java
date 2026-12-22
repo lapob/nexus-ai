@@ -293,6 +293,17 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void openPendingSection() {
         if (pendingSection.isEmpty() || destroyed || currentScreen != SCREEN_DASHBOARD) return;
+        if (ConsoleNotifications.SHORTCUT_WAKE.equals(pendingSection)) {
+            pendingSection = "";
+            Toast.makeText(this, "Il PC è già acceso.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (ConsoleNotifications.SHORTCUT_AI_STOP.equals(pendingSection)) {
+            // Motore acceso: la solita conferma con sblocco. Già spento: Servizi, dove lo si vede e si riaccende.
+            boolean canStop = AiPower.canStop(AiPower.state(dashboard.snapshot()));
+            pendingSection = canStop ? "" : "Servizi";
+            if (canStop) { power.planAi("ai-stop"); return; }
+        }
         if (dashboard.openSection(pendingSection)) pendingSection = "";
         else main.postDelayed(this::openPendingSection, 250);
     }
@@ -578,6 +589,10 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         // Dal collegamento il varco prende la stessa scena sul posto; solo dalla dashboard è un vero cambio di schermo.
         // Da qui i nuovi tentativi li scandisce soltanto il varco, con il conto alla rovescia che mostra.
         gate.show();
+        if (ConsoleNotifications.SHORTCUT_WAKE.equals(pendingSection)) {
+            pendingSection = "";
+            gate.requestWake();
+        }
     }
 
     void showOfflineAfter(long delayMs) {
@@ -632,7 +647,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         double gpuLoad = activity == null ? 0 : activity.optDouble("gpuPercent", 0) / 100.0;
         shell.setServerLoad((float) Math.max(gpuLoad, cpuLoad * .7));
         ControlWidget.recordSnapshot(this, snapshot);
-        // Scheda cablata del PC: serve al varco per riaccenderlo dal Wi-Fi di casa quando è spento.
+        // Scheda cablata del PC: serve al varco per riaccenderlo dalla sua stessa rete quando è spento.
         WakeOnLan.remember(this, snapshot);
     }
 

@@ -3,9 +3,12 @@
  * @description Scheda di rete cablata del PC per riaccenderlo dal telefono (Wake-on-LAN). Control la memorizza
  * mentre il server è online e, a PC spento, invia il pacchetto magico in broadcast quando è sulla stessa rete di
  * casa: dall'esterno non serve e non funziona. Solo l'interfaccia della rotta predefinita, mai schede virtuali o
- * tunnel. Indirizzo MAC e broadcast escono solo verso Control (scope console).
+ * tunnel. Con la scheda esce anche l'identità della rete (gateway e impronta del certificato del router): Control
+ * offre l'accensione solo quando il telefono è sulla stessa rete. Tutto esce solo verso Control (scope console).
  */
 const { execFile } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const tls = require('node:tls');
 const { promisify } = require('node:util');
 
 const execFileAsync = promisify(execFile);
@@ -32,15 +35,38 @@ function normalizeWakeTarget(raw) {
   const broadcast = subnetBroadcast(raw?.address, raw?.prefix);
   if (!broadcast) return null;
   // Impostazioni della scheda lette da Windows: true/false se note, null se il driver non le espone.
+  // Il gateway deve stare nella stessa sottorete della scheda; l'impronta è lo SHA-256 del certificato del router.
+  const gateway = subnetBroadcast(raw?.gateway, raw?.prefix) === broadcast ? String(raw.gateway) : '';
+  const router = gateway && /^[0-9a-f]{64}$/.test(String(raw?.router || '')) ? raw.router : '';
   const flag = (value) => (value === true || value === false ? value : null);
   return Object.freeze({
     mac: mac.match(/.{2}/g).join(':'), broadcast, port: 9, label: String(raw?.label || 'Ethernet').slice(0, 60),
+    gateway, router,
     magicPacket: flag(raw?.magicPacket), afterShutdown: flag(raw?.afterShutdown), armed: flag(raw?.armed)
   });
 }
 
-/** Interfaccia della rotta predefinita su Windows (PowerShell, una sola volta all'avvio). */
-async function detectWakeTarget({ platform = process.platform, run = execFileAsync } = {}) {
+/**
+ * Impronta del certificato HTTPS del router. Serve solo a riconoscere l'apparecchio: la connessione si chiude
+ * appena letto il certificato, senza inviare nulla. Vuota se il router non ha una pagina HTTPS.
+ */
+function routerFingerprint(gateway, { connect = tls.connect, timeoutMs = 4_000 } = {}) {
+  return new Promise((resolve) => {
+    let socket;
+    const finish = (value) => { clearTimeout(timer); socket?.destroy(); resolve(value); };
+    const timer = setTimeout(() => finish(''), timeoutMs);
+    try {
+      socket = connect({ host: gateway, port: 443, rejectUnauthorized: false }, () => {
+        const raw = socket.getPeerCertificate()?.raw;
+        finish(raw ? createHash('sha256').update(raw).digest('hex') : '');
+      });
+      socket.on('error', () => finish(''));
+    } catch { finish(''); }
+  });
+}
+
+/** Interfaccia della rotta predefinita su Windows. */
+async function detectWakeTarget({ platform = process.platform, run = execFileAsync, fingerprint = routerFingerprint } = {}) {
   if (platform !== 'win32') return null;
   const script = "$r=Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue|Sort-Object RouteMetric,InterfaceMetric|Select-Object -First 1;"
     + "if(-not $r){return};$a=Get-NetAdapter -InterfaceIndex $r.ifIndex -ErrorAction SilentlyContinue;"
@@ -49,11 +75,30 @@ async function detectWakeTarget({ platform = process.platform, run = execFileAsy
     + "$f={param($k)if($p.ContainsKey($k)){$p[$k] -eq '1'}else{$null}};"
     + "$w=$null;try{$w=[bool]((powercfg.exe /devicequery wake_armed) -contains $a.InterfaceDescription)}catch{};"
     + "[pscustomobject]@{mac=$a.MacAddress;wired=($a.MediaType -eq '802.3' -and $a.InterfaceDescription -notmatch 'Virtual|VirtualBox|Hyper-V|VMware|Tailscale|TAP');"
-    + "address=$i.IPAddress;prefix=$i.PrefixLength;label=$a.Name;magicPacket=(& $f '*WakeOnMagicPacket');afterShutdown=(& $f 'S5WakeOnLan');armed=$w}|ConvertTo-Json -Compress}";
+    + "address=$i.IPAddress;prefix=$i.PrefixLength;gateway=$r.NextHop;label=$a.Name;magicPacket=(& $f '*WakeOnMagicPacket');afterShutdown=(& $f 'S5WakeOnLan');armed=$w}|ConvertTo-Json -Compress}";
   try {
     const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 15_000, maxBuffer: 16 * 1024 });
-    return normalizeWakeTarget(JSON.parse(String(stdout || '').trim() || 'null'));
+    const raw = JSON.parse(String(stdout || '').trim() || 'null');
+    const target = normalizeWakeTarget(raw);
+    return target?.gateway ? normalizeWakeTarget({ ...raw, router: await fingerprint(target.gateway) }) : target;
   } catch { return null; }
 }
 
-module.exports = { detectWakeTarget, normalizeWakeTarget, subnetBroadcast };
+/** Tiene aggiornata la scheda: rilegge ogni 6 ore, dopo 5 minuti se manca qualcosa (router lento all'accensione). */
+function watchWakeTarget({ detect = detectWakeTarget, completeMs = 6 * 3_600_000, retryMs = 300_000 } = {}) {
+  let current = null;
+  let timer = null;
+  let stopped = false;
+  const refresh = async () => {
+    const next = await detect().catch(() => null);
+    if (stopped) return;
+    // Router muto per un momento: l'impronta già nota dello stesso gateway resta valida.
+    if (next) current = !next.router && current?.router && current.gateway === next.gateway ? Object.freeze({ ...next, router: current.router }) : next;
+    timer = setTimeout(refresh, next?.router ? completeMs : retryMs);
+    timer.unref?.();
+  };
+  void refresh();
+  return { get: () => current, stop: () => { stopped = true; clearTimeout(timer); } };
+}
+
+module.exports = { detectWakeTarget, normalizeWakeTarget, routerFingerprint, subnetBroadcast, watchWakeTarget };

@@ -36,11 +36,11 @@ test('manifest minimizzano backup, debug e componenti esportati', () => {
     for (const entry of internal) assert.match(entry, /android:exported="false"/);
     // Nessun contenuto in ingresso da altre app: niente SEND, MIME, schemi o provider di file.
     assert.doesNotMatch(manifest, /android\.intent\.action\.SEND|android:mimeType=|<data android:scheme=|<provider\b/);
-    // Scorciatoie dell'icona (1.37.0): statiche, solo navigazione verso l'Activity già esportata come launcher.
+    // Scorciatoie dell'icona (1.37.0): statiche, verso l'Activity già esportata come launcher.
     const shortcuts = read('android/NexusConsole/app/src/main/res/xml/shortcuts.xml');
     for (const intent of shortcuts.match(/<intent\b[\s\S]*?\/>/g) || []) {
       assert.match(intent, /android:action="android\.intent\.action\.VIEW"/);
-      assert.match(intent, /android:data="nexusnxs-control:\/\/open\/section\/(?:home|system|apps|services)"/);
+      assert.match(intent, /android:data="nexusnxs-control:\/\/open\/section\/(?:wake|ai-stop|system|apps)"/);
       assert.match(intent, /android:targetClass="local\.nexus\.console\.NativeMainActivity"/);
     }
   }

@@ -20,7 +20,7 @@ import org.json.JSONObject;
 
 /**
  * Varco offline: sostituisce l'intero contenuto finché il server non risponde e offre solo ciò che serve a
- * tornare online — accendere il PC dal Wi-Fi di casa (Wake-on-LAN), riaccendere il server o tutto (server e AI).
+ * tornare online — accendere il PC dalla sua stessa rete (Wake-on-LAN), riaccendere il server o tutto (server e AI).
  *
  * Distingue il PC irraggiungibile (nessuna risposta dal collegamento privato)
  * dal server spento con PC acceso (risponde il Desktop Bridge su /rescue): in
@@ -47,6 +47,15 @@ final class OfflineGate {
     private boolean wakeUnanswered;
     private static final long WAKE_WINDOW_MS = 180_000L;
     private String renderedGateKey = "";
+    /** Dove si trova il telefono rispetto al PC ({@link WakeOnLan#place}), letto una volta per disegno. */
+    private int place = WakeOnLan.NO_LAN;
+    /** Scorciatoia «Accendi il PC»: vale per il primo esito certo, poi si dimentica. */
+    private boolean wakeRequested;
+    /** Ultimi tentativi (dal più recente), mostrati con la pressione prolungata sull'emblema. */
+    private final java.util.ArrayDeque<String> attempts = new java.util.ArrayDeque<>();
+    private static final int MAX_ATTEMPTS = 5;
+    private boolean attemptsShown;
+    private int attemptCount;
     private long lastGateFastReconnectAt;
     private long nextProbeAt;
     private TextView pulseLine;
@@ -81,6 +90,7 @@ final class OfflineGate {
      */
     void show() {
         boolean entering = !isRendered();
+        if (entering) attemptsShown = false;
         renderGate();
         if (entering || (!gateProbeInFlight && SystemClock.elapsedRealtime() >= nextProbeAt)) probeGate();
         else updatePulseLine();
@@ -97,9 +107,11 @@ final class OfflineGate {
     private void renderGate() {
         if (!host.isForegroundActive()) return;
         android.content.res.Configuration config = ui.context().getResources().getConfiguration();
+        boolean known = WakeOnLan.known(ui.context());
+        place = known ? WakeOnLan.place(ui.context(), this::renderIfShown) : WakeOnLan.NO_LAN;
         String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
             + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff()
-            + ":" + WakeOnLan.known(ui.context()) + ":" + WakeOnLan.onLocalNetwork(ui.context());
+            + ":" + known + ":" + place + ":" + (attemptsShown ? attemptCount : -1);
         if (key.equals(renderedGateKey) && isRendered()) return;
         // Dal collegamento (o da un altro stato del varco) cambia sul posto; dalla dashboard entra con il velo.
         shell.stage().present(OWNER, spec(), true);
@@ -107,6 +119,44 @@ final class OfflineGate {
         pulseLine = shell.stage().pulseLine();
         main.removeCallbacks(tick);
         updatePulseLine();
+        consumeWakeRequest();
+    }
+
+    private void renderIfShown() { if (gateOnScreen()) renderGate(); }
+
+    /** Dalla scorciatoia dell'icona: appena è certo che il PC è spento e la rete è la sua, chiede lo sblocco e lo accende. */
+    void requestWake() {
+        wakeRequested = true;
+        consumeWakeRequest();
+    }
+
+    private void consumeWakeRequest() {
+        if (!wakeRequested || !gateOnScreen() || gateKind == PROBING) return;
+        if (gateKind == PC_OFFLINE && place == WakeOnLan.CHECKING) return;
+        wakeRequested = false;
+        if (canWake()) wakePc();
+    }
+
+    /** Il comando esiste solo sulla rete del PC: altrove il segnale non può arrivare. */
+    private boolean canWake() { return gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()) && place == WakeOnLan.SAME_LAN; }
+
+    private void toggleAttempts() {
+        attemptsShown = !attemptsShown;
+        renderGate();
+    }
+
+    private void noteAttempt(String outcome) {
+        attempts.addFirst(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ITALIAN).format(new java.util.Date()) + "  ·  " + outcome);
+        while (attempts.size() > MAX_ATTEMPTS) attempts.removeLast();
+        attemptCount++;
+    }
+
+    private TextView attemptsView() {
+        TextView view = ui.text(attempts.isEmpty() ? "Ancora nessun tentativo." : android.text.TextUtils.join("\n", attempts), 13, NexusUi.MUTED);
+        view.setGravity(android.view.Gravity.CENTER);
+        view.setLineSpacing(ui.dp(5), 1f);
+        view.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(12));
+        return view;
     }
 
     /** Lo stato del varco come descrizione della scena: emblema, testi e i soli pulsanti utili adesso. */
@@ -134,11 +184,11 @@ final class OfflineGate {
 
         if (waking) spec.detail = "Segnale inviato. Windows si avvia e il server parte da solo; il motore AI resta spento finché non lo accendi tu. Control entra appena il PC risponde.";
         else if (ownShutdown) spec.detail = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
-            + ". Server, AI e collegamento ripartono quando riaccendi il PC" + (WakeOnLan.known(ui.context()) ? ": dal Wi-Fi di casa puoi farlo da qui." : ".");
+            + ". Server, AI e collegamento ripartono quando riaccendi il PC" + (canWake() ? ": sei sulla sua rete, puoi farlo da qui." : ".");
         else if (ownOff) spec.detail = "Riavvio chiesto da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
             + ". Windows riparte, il server si avvia da solo e Control rientra appena risponde. Il motore AI resta spento finché non lo accendi.";
         else if (gateKind == PC_OFFLINE && wakeUnanswered) spec.detail = "Il PC non ha risposto al segnale. Controlla che sia collegato via cavo e alimentato, poi riprova.";
-        else if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context())) spec.detail = "Il computer è spento, in sospensione o fuori dalla rete privata. Dal Wi-Fi di casa puoi accenderlo da qui; Control si riconnette da solo.";
+        else if (canWake()) spec.detail = "Il computer è spento, in sospensione o fuori dalla rete privata. Sei sulla sua rete: puoi accenderlo da qui.";
         else if (gateKind == PC_OFFLINE) spec.detail = "Il computer è spento, in sospensione o fuori dalla rete privata. Control si riconnette da solo appena torna disponibile.";
         else if (gateKind == SERVER_STARTING) spec.detail = "Il server si sta avviando sul PC. Il primo avvio può richiedere qualche minuto: Control entra da solo appena è pronto.";
         else if (server && !gateRescueAvailable) spec.detail = "Il PC è acceso ma il server non risponde e il collegamento desktop non è attivo. Riaccendi il server dal PC.";
@@ -160,21 +210,30 @@ final class OfflineGate {
             if (offerAll) spec.actions.add(new GateStage.Action("server-only", "Solo il server, AI spenta", "services", soft, false, true,
                 "Riaccendi il server lasciando spento il motore AI", () -> startServerFromGate(false)));
         }
-        // PC spento: dal Wi-Fi di casa Control lo riaccende con il Wake-on-LAN (scheda memorizzata dal server).
+        // PC spento: solo dalla sua stessa rete Control lo riaccende con il Wake-on-LAN (scheda memorizzata dal server).
         // In accensione lo stesso pulsante resta al suo posto e diventa l'avanzamento: nessun salto di schermata.
-        if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context())) {
-            boolean local = WakeOnLan.onLocalNetwork(ui.context());
+        if (canWake() || waking) {
             spec.actions.add(new GateStage.Action("wake", waking ? "Accensione in corso…" : wakeInFlight ? "Invio del segnale…" : wakeUnanswered ? "Riprova l'accensione" : "Accendi il PC",
-                "power", bright, true, local && !wakeInFlight && !waking,
-                waking ? "PC in accensione" : local ? "Accendi il PC dalla rete di casa" : "Accensione del PC disponibile solo dal Wi-Fi di casa", this::wakePc));
-            if (!waking) spec.note = local ? (wakeUnanswered ? "Windows è pronto: controlla nel BIOS «Power On By PCI-E» attivo ed «ErP» disattivato, e il cavo di rete."
-                    : "Funziona se il PC è collegato via cavo e il Wake-on-LAN è attivo nel BIOS.")
-                : "Collegati al Wi-Fi di casa per accendere il PC.";
+                "power", bright, true, !wakeInFlight && !waking,
+                waking ? "PC in accensione" : "Accendi il PC dalla sua rete", this::wakePc));
+            if (!waking) spec.note = wakeUnanswered ? "Windows è pronto: controlla nel BIOS «Power On By PCI-E» attivo ed «ErP» disattivato, e il cavo di rete."
+                    : "Funziona se il PC è collegato via cavo e il Wake-on-LAN è attivo nel BIOS.";
+        } else if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING) {
+            spec.note = "Per accenderlo da qui, collega il telefono alla stessa rete del PC.";
         }
         // Riprova anticipa il prossimo controllo; se uno è già in corso, non ne parte un secondo.
         spec.secondary.add(new GateStage.Action("retry", "Riprova", "restart", soft, false, true, "Controlla di nuovo adesso", this::probeGate));
         spec.pulse = true;
-        spec.footnote = "Le altre funzioni di Control tornano da sole appena il server è online.";
+        spec.emblemAction = this::toggleAttempts;
+        spec.emblemActionLabel = attemptsShown ? "nascondere gli ultimi tentativi" : "mostrare gli ultimi tentativi";
+        spec.footnote = attemptsShown ? "Tieni premuto l'emblema per chiudere." : "Tieni premuto l'emblema per vedere gli ultimi tentativi.";
+        if (attemptsShown) {
+            // Al posto della spiegazione: la scena resta in una schermata sola.
+            spec.detail = "";
+            spec.note = null;
+            spec.accessory = attemptsView();
+            spec.accessoryKey = "attempts:" + attemptCount;
+        }
         return spec;
     }
 
@@ -192,6 +251,7 @@ final class OfflineGate {
                 gateOwnerStopped = result.optBoolean("ownerStopped");
                 gateAiPaused = result.optBoolean("aiPaused");
                 gateRescueAvailable = result.optBoolean("canStart") || "starting".equals(core) || result.optLong("retryAfterMs") > 0;
+                noteAttempt("online".equals(core) ? "PC e server attivi, rientro" : "starting".equals(core) ? "PC acceso, server in avvio" : "PC acceso, server spento");
                 if ("online".equals(core)) {
                     // Il server è tornato: si rientra subito, senza attendere il backoff
                     // (al massimo una volta ogni pochi secondi se il Core è lento).
@@ -205,9 +265,11 @@ final class OfflineGate {
                 gateKind = "starting".equals(core) ? SERVER_STARTING : SERVER_OFFLINE;
             } else if (status > 0) {
                 // Il collegamento privato risponde (il PC è acceso) ma non il Desktop Bridge.
+                noteAttempt("PC acceso, il server non risponde (" + status + ")");
                 gateKind = SERVER_OFFLINE;
                 gateRescueAvailable = false;
             } else {
+                noteAttempt(session.rescueFailure().isEmpty() ? "nessuna risposta" : session.rescueFailure());
                 gateKind = PC_OFFLINE;
                 gateRescueAvailable = false;
                 gateOwnerStopped = false;
@@ -277,11 +339,11 @@ final class OfflineGate {
     }
 
     /**
-     * Accensione del PC: biometria, pacchetto magico sulla rete di casa, poi fase «Accensione» con controlli
+     * Accensione del PC: biometria, pacchetto magico sulla rete del PC, poi fase «Accensione» con controlli
      * ogni 3 secondi per 3 minuti. Il varco entra da solo appena il PC risponde, oppure dice che non ha risposto.
      */
     private void wakePc() {
-        if (wakeInFlight || waking() || gateKind != PC_OFFLINE) return;
+        if (wakeInFlight || waking() || !canWake()) return;
         authenticator.authenticateThen(() -> {
             if (!gateOnScreen()) return;
             wakeInFlight = true;
@@ -293,7 +355,7 @@ final class OfflineGate {
                     wakeUnanswered = false;
                     shell.content.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK);
                 } else {
-                    Toast.makeText(ui.context(), "Segnale non inviato: controlla di essere sul Wi-Fi di casa.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(ui.context(), "Segnale non inviato: il telefono non è più sulla rete del PC.", Toast.LENGTH_LONG).show();
                 }
                 renderedGateKey = "";
                 renderGate();

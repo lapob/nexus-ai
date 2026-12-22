@@ -1,9 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Scorciatoie dell'icona (pressione lunga): aprono direttamente una sezione di Control. Solo navigazione:
-  nessuna azione sul server parte da qui, le conferme restano dentro l'app.
+  Scorciatoie dell'icona (pressione lunga). «Accendi il PC» e «Spegni l'AI» aprono la richiesta dentro Control:
+  nulla parte senza lo sblocco del telefono. Le altre sono solo navigazione.
 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="wake"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_wake"
+        android:shortcutShortLabel="@string/shortcut_wake_short"
+        android:shortcutLongLabel="@string/shortcut_wake_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="nexusnxs-control://open/section/wake"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="ai-stop"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ai_stop"
+        android:shortcutShortLabel="@string/shortcut_ai_stop_short"
+        android:shortcutLongLabel="@string/shortcut_ai_stop_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="nexusnxs-control://open/section/ai-stop"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
     <shortcut
         android:shortcutId="system"
         android:enabled="true"
@@ -17,18 +41,6 @@
             android:targetClass="local.nexus.console.NativeMainActivity" />
     </shortcut>
     <shortcut
-        android:shortcutId="services"
-        android:enabled="true"
-        android:icon="@drawable/ic_shortcut_services"
-        android:shortcutShortLabel="@string/shortcut_services_short"
-        android:shortcutLongLabel="@string/shortcut_services_long">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:data="nexusnxs-control://open/section/services"
-            android:targetPackage="local.nexus.console"
-            android:targetClass="local.nexus.console.NativeMainActivity" />
-    </shortcut>
-    <shortcut
         android:shortcutId="apps"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_apps"
@@ -37,18 +49,6 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="nexusnxs-control://open/section/apps"
-            android:targetPackage="local.nexus.console"
-            android:targetClass="local.nexus.console.NativeMainActivity" />
-    </shortcut>
-    <shortcut
-        android:shortcutId="home"
-        android:enabled="true"
-        android:icon="@drawable/ic_shortcut_home"
-        android:shortcutShortLabel="@string/shortcut_home_short"
-        android:shortcutLongLabel="@string/shortcut_home_long">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:data="nexusnxs-control://open/section/home"
             android:targetPackage="local.nexus.console"
             android:targetClass="local.nexus.console.NativeMainActivity" />
     </shortcut>

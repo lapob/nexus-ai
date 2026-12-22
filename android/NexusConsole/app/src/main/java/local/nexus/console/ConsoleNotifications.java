@@ -54,12 +54,17 @@ final class ConsoleNotifications {
     /** Scorciatoie dell'icona: nexusnxs-control://open/section/{home|system|apps|services}. */
     static final String LINK_SECTION_PREFIX = "nexusnxs-control://open/section/";
 
+    static final String SHORTCUT_WAKE = "scorciatoia:accendi-pc", SHORTCUT_AI_STOP = "scorciatoia:spegni-ai";
+
     /** Sezione della dashboard per un link di scorciatoia; vuota se il link non è una scorciatoia nota. */
     static String sectionForLink(android.net.Uri data) {
         if (data == null) return "";
         String value = data.toString();
         if (!value.startsWith(LINK_SECTION_PREFIX)) return "";
         switch (value.substring(LINK_SECTION_PREFIX.length())) {
+            // Scorciatoie dell'icona: comandi che chiedono sempre lo sblocco del telefono dentro l'app.
+            case "wake": return SHORTCUT_WAKE;
+            case "ai-stop": return SHORTCUT_AI_STOP;
             case "home": return "Panoramica";
             case "system": return "Sistema";
             case "apps": return "App";

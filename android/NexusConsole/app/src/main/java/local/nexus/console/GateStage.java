@@ -9,8 +9,10 @@ import local.nexus.motion.NexusMotion;
 import android.animation.LayoutTransition;
 import android.graphics.Color;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -67,6 +69,9 @@ final class GateStage {
         /** Riga viva aggiornata da chi possiede la scena (conto alla rovescia). */
         boolean pulse;
         String footnote;
+        /** Pressione prolungata sull'emblema (per TalkBack: azione con questo nome); null se non serve. */
+        Runnable emblemAction;
+        String emblemActionLabel;
     }
 
     private final ConsoleShell shell;
@@ -77,6 +82,7 @@ final class GateStage {
     private boolean builtWide;
     private FrameLayout emblemHolder;
     private View emblemView;
+    private LinearLayout columnView;
     private int emblemKind = Integer.MIN_VALUE;
     private TextView chip, title, detail, note, pulse, footnote;
     private String chipStyle = "";
@@ -144,11 +150,15 @@ final class GateStage {
         chipStyle = "";
         for (ActionRow row : new ActionRow[] { actions, secondary }) { row.keys.clear(); row.shapes.clear(); }
         LinearLayout content = shell.content;
-        content.setGravity(Gravity.CENTER);
+        content.setGravity(wide ? Gravity.CENTER : Gravity.TOP);
+        // Dalla dashboard scorsa in basso la scena parte comunque dall'alto.
+        shell.scroll.scrollTo(0, 0);
         emblemHolder = new FrameLayout(ui.context());
+        // In orizzontale lo spazio è poco: margini più stretti, così la scena entra senza scorrere.
         LinearLayout column = new LinearLayout(ui.context());
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER);
+        columnView = column;
         if (wide) {
             // In orizzontale emblema a sinistra e colonna a destra: in verticale i pulsanti finivano sotto il bordo.
             android.content.res.Configuration config = ui.context().getResources().getConfiguration();
@@ -161,12 +171,9 @@ final class GateStage {
         } else {
             // Emblema ancorato a un terzo dello schermo: cambiano testi e pulsanti, il centro della scena resta fermo
             // (centrata, l'intera scena saltava su e giù a ogni stato). Il contenuto sotto cresce verso il basso.
-            int viewport = ui.context().getResources().getDisplayMetrics().heightPixels;
             LinearLayout scene = new LinearLayout(ui.context());
             scene.setOrientation(LinearLayout.VERTICAL);
             scene.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
-            scene.setMinimumHeight(viewport);
-            scene.setPadding(0, Math.round(viewport * ANCHOR) - ui.dp(108), 0, ui.dp(24));
             // I margini del contenuto cambiano con la schermata di provenienza (la dashboard ne ha di più):
             // a layout fatto l'ancora si misura sulla finestra, così l'emblema sta sempre nello stesso punto.
             scene.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> anchor(scene));
@@ -179,19 +186,19 @@ final class GateStage {
         chip.setVisibility(View.GONE);
         LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, -2);
         chipParams.gravity = Gravity.CENTER_HORIZONTAL;
-        chipParams.bottomMargin = ui.dp(14);
+        chipParams.bottomMargin = ui.dp(wide ? 8 : 14);
         column.addView(chip, chipParams);
 
         title = ui.bold(ui.text("", 23, NexusUi.TEXT));
         title.setGravity(Gravity.CENTER);
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        title.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(10));
+        title.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(wide ? 6 : 10));
         column.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         detail = ui.text("", 14, NexusUi.MUTED);
         detail.setGravity(Gravity.CENTER);
         detail.setLineSpacing(ui.dp(2), 1f);
-        detail.setPadding(ui.dp(18), 0, ui.dp(18), ui.dp(22));
+        detail.setPadding(ui.dp(18), 0, ui.dp(18), ui.dp(wide ? 12 : 22));
         column.addView(detail, new LinearLayout.LayoutParams(-1, -2));
 
         accessoryHolder = new FrameLayout(ui.context());
@@ -204,7 +211,7 @@ final class GateStage {
 
         note = ui.text("", 12, NexusUi.MUTED);
         note.setGravity(Gravity.CENTER);
-        note.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(14));
+        note.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(wide ? 8 : 14));
         note.setVisibility(View.GONE);
         column.addView(note, new LinearLayout.LayoutParams(-1, -2));
 
@@ -213,7 +220,7 @@ final class GateStage {
 
         pulse = ui.text("", 13, NexusUi.MUTED);
         pulse.setGravity(Gravity.CENTER);
-        pulse.setPadding(ui.dp(24), ui.dp(14), ui.dp(24), 0);
+        pulse.setPadding(ui.dp(24), ui.dp(wide ? 4 : 14), ui.dp(24), 0);
         // Cambia ogni secondo: TalkBack non deve rileggerla, il titolo resta la regione viva.
         pulse.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
         pulse.setVisibility(View.GONE);
@@ -221,7 +228,7 @@ final class GateStage {
 
         footnote = ui.text("", 12, Color.rgb(134, 158, 160));
         footnote.setGravity(Gravity.CENTER);
-        footnote.setPadding(ui.dp(24), ui.dp(10), ui.dp(24), 0);
+        footnote.setPadding(ui.dp(24), ui.dp(wide ? 4 : 10), ui.dp(24), 0);
         footnote.setVisibility(View.GONE);
         column.addView(footnote, new LinearLayout.LayoutParams(-1, -2));
 
@@ -249,12 +256,13 @@ final class GateStage {
             top += view.getTop() - view.getScrollY();
         }
         int wanted = Math.max(ui.dp(24), Math.round(window * ANCHOR) - ui.dp(108) - top);
-        int minimum = Math.max(0, window - top);
-        if (Math.abs(wanted - scene.getPaddingTop()) <= 2 && scene.getMinimumHeight() == minimum) return;
-        scene.post(() -> {
-            scene.setMinimumHeight(minimum);
-            scene.setPadding(0, wanted, 0, ui.dp(24));
-        });
+        // Con poco spazio (testo grande, schermo piccolo) l'emblema sale quanto basta: la scena sta in una schermata
+        // sola e non scorre. Resta scorrevole soltanto se il contenuto non entra comunque.
+        int bottom = shell.scroll.getPaddingBottom() + shell.content.getPaddingBottom();
+        int used = emblemHolder.getHeight() + columnView.getHeight();
+        int padding = Math.max(0, Math.min(wanted, window - top - bottom - used));
+        if (Math.abs(padding - scene.getPaddingTop()) <= 2) return;
+        scene.post(() -> scene.setPadding(0, padding, 0, 0));
     }
 
     private LinearLayout actionColumn() {
@@ -275,6 +283,7 @@ final class GateStage {
 
     private void apply(Spec spec, boolean animate) {
         setEmblem(spec, animate);
+        setEmblemAction(spec);
         String style = spec.chipColor + ":" + spec.chipFill + ":" + spec.chipStroke;
         if (spec.chip == null) setOptional(chip, null, animate);
         else if (!style.equals(chipStyle) || !spec.chip.contentEquals(chip.getText()) || chip.getVisibility() != View.VISIBLE) {
@@ -288,7 +297,7 @@ final class GateStage {
             else { restyle.run(); chip.setVisibility(View.VISIBLE); }
         }
         morph(title, spec.title, animate);
-        morph(detail, spec.detail, animate);
+        setOptional(detail, spec.detail, animate);
         setAccessory(spec, animate);
         setActions(actions, spec.actions);
         setOptional(note, spec.note, animate);
@@ -334,9 +343,27 @@ final class GateStage {
             .withEndAction(() -> { if (previous.getParent() == emblemHolder) emblemHolder.removeView(previous); }).start();
     }
 
+    private void setEmblemAction(Spec spec) {
+        Runnable action = spec.emblemAction;
+        emblemHolder.setOnLongClickListener(action == null ? null : view -> {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            action.run();
+            return true;
+        });
+        emblemHolder.setLongClickable(action != null);
+        emblemHolder.setContentDescription(action == null ? null : spec.emblemDescription);
+        emblemHolder.setAccessibilityDelegate(action == null ? null : new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, spec.emblemActionLabel));
+            }
+        });
+    }
+
     private void setAccessory(Spec spec, boolean animate) {
         String key = spec.accessory == null ? "" : spec.accessoryKey;
         if (key.equals(accessoryKey)) return;
+        boolean refreshing = !accessoryKey.isEmpty();
         accessoryKey = key;
         if (spec.accessory == null) {
             setGone(accessoryHolder, animate, accessoryHolder::removeAllViews);
@@ -345,8 +372,11 @@ final class GateStage {
         accessoryHolder.removeAllViews();
         if (spec.accessory.getParent() instanceof ViewGroup) ((ViewGroup) spec.accessory.getParent()).removeView(spec.accessory);
         accessoryHolder.addView(spec.accessory, new FrameLayout.LayoutParams(-1, -2));
+        accessoryHolder.animate().cancel();
+        accessoryHolder.setAlpha(1f);
         accessoryHolder.setVisibility(View.VISIBLE);
-        if (animate) rise(accessoryHolder);
+        // Stesso tipo di contenuto aggiornato: nessuna nuova entrata.
+        if (animate && !refreshing) rise(accessoryHolder);
     }
 
     /**
@@ -374,7 +404,7 @@ final class GateStage {
             } else {
                 if (existing >= 0) removeAction(row, existing);
                 button = ui.action(action.label, action.glyph, action.iconColor, action.primary, false);
-                button.setMinHeight(ui.dp(action.primary ? 56 : 50));
+                button.setMinHeight(ui.dp(builtWide ? 48 : action.primary ? 56 : 50));
                 insertAction(row, button, action, shape, position);
                 if (motion.enabled()) rise(button, action.enabled ? 1f : DISABLED_ALPHA);
             }

@@ -87,7 +87,7 @@ final class ConnectingScreen {
         LinearLayout track = new LinearLayout(ui.context());
         track.setOrientation(LinearLayout.HORIZONTAL);
         track.setGravity(Gravity.CENTER);
-        track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         for (int index = 0; index < segments.length; index++) {
             View segment = new View(ui.context());
             segment.setBackground(ui.rounded(NexusUi.ACCENT, 99, Color.TRANSPARENT));
@@ -96,7 +96,18 @@ final class ConnectingScreen {
             track.addView(segment, params);
             segments[index] = segment;
         }
-        return track;
+        String last = ControlWidget.lastKnown(ui.context());
+        if (last.isEmpty()) return track;
+        // Anteprima: l'ultimo stato visto, con la sua età, finché non arrivano i dati veri.
+        LinearLayout column = new LinearLayout(ui.context());
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.addView(track, new LinearLayout.LayoutParams(-1, -2));
+        android.widget.TextView preview = ui.text(last, 12, NexusUi.MUTED);
+        preview.setGravity(Gravity.CENTER);
+        preview.setLineSpacing(ui.dp(3), 1f);
+        preview.setPadding(ui.dp(18), ui.dp(26), ui.dp(18), 0);
+        column.addView(preview, new LinearLayout.LayoutParams(-1, -2));
+        return column;
     }
 
     private void applyStage(int next, boolean animate) {

@@ -35,7 +35,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Pressione lunga sull'icona: Sistema, Servizi, App, Panoramica. Solo navigazione. -->
+            <!-- Pressione lunga sull'icona: Accendi il PC, Spegni l'AI, Stato, App. I comandi chiedono lo sblocco in Control. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <!-- Widget della home: solo stato già visto dall'app, nessuna rete propria. -->

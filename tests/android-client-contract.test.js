@@ -487,21 +487,37 @@ test('Control 1.28: salute del runtime, accessibilità e nucleo allineato al cor
   assert.match(core, /Math\.exp\(-2\.45f \* dt\)/, 'energia che converge col tempo reale');
 });
 
-test('Control: le scorciatoie dell\'icona aprono solo sezioni note, senza azioni sul server', () => {
+test('Control: le scorciatoie dell\'icona aprono sezioni note; i comandi passano dallo sblocco', () => {
   const shortcuts = read('android/NexusConsole/app/src/main/res/xml/shortcuts.xml');
   const manifest = read('android/NexusConsole/app/src/main/AndroidManifest.xml');
   const notifications = read('android/NexusConsole/app/src/main/java/local/nexus/console/ConsoleNotifications.java');
   const activity = read('android/NexusConsole/app/src/main/java/local/nexus/console/NativeMainActivity.java');
   assert.match(manifest, /<meta-data android:name="android.app.shortcuts" android:resource="@xml\/shortcuts" \/>/);
   const links = [...shortcuts.matchAll(/android:data="([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(links, ['system', 'services', 'apps', 'home'].map((name) => `nexusnxs-control://open/section/${name}`));
+  assert.deepEqual(links, ['wake', 'ai-stop', 'system', 'apps'].map((name) => `nexusnxs-control://open/section/${name}`));
   assert.equal((shortcuts.match(/android:targetClass="local.nexus.console.NativeMainActivity"/g) || []).length, 4);
   for (const [key, section] of [['home', 'Panoramica'], ['system', 'Sistema'], ['apps', 'App'], ['services', 'Servizi']]) {
     assert.match(notifications, new RegExp(`case "${key}": return "${section}";`));
   }
-  // Solo navigazione: il link viene consumato e diventa una sezione, mai un'azione.
+  // Il link viene consumato e diventa una richiesta interna: accendere e spegnere restano dietro lo sblocco.
+  assert.match(activity, /if \(canStop\) \{ power\.planAi\("ai-stop"\); return; \}/);
+  assert.match(controlFile('OfflineGate.java'), /if \(canWake\(\)\) wakePc\(\);/);
+  assert.match(controlFile('OfflineGate.java'), /private void wakePc\(\) \{[\s\S]{0,120}authenticator\.authenticateThen/);
   assert.match(activity, /String shortcut = ConsoleNotifications.sectionForLink\(data\);\s*if \(!shortcut.isEmpty\(\)\) \{\s*intent.setData\(null\);\s*pendingSection = shortcut;\s*return;/);
-  for (const icon of ['home', 'system', 'services', 'apps']) {
+  for (const icon of ['wake', 'ai_stop', 'system', 'apps']) {
     assert.match(read(`android/NexusConsole/app/src/main/res/drawable/ic_shortcut_${icon}.xml`), /Lucide .*ISC/);
   }
+});
+
+test('Control: accensione del PC solo dalla sua stessa rete, varco in una schermata sola', () => {
+  const wake = controlFile('WakeOnLan.java');
+  assert.match(wake, /gateway\.isEmpty\(\) \|\| !sameSubnet\(link, broadcast\) \|\| !sameGateway\(link, gateway\)\) return ELSEWHERE;/);
+  assert.match(wake, /place\(context, \(\) -> \{ \}\) != SAME_LAN\) \{ main\.post\(\(\) -> done\.sent\(false\)\); return; \}/, 'ricontrollo all\'invio');
+  assert.match(wake, /if \(at \+ 4 \+ length > data\.length\) break;/, 'lettura del saluto entro i dati ricevuti');
+  const gate = controlFile('OfflineGate.java');
+  assert.match(gate, /place == WakeOnLan\.SAME_LAN; \}/);
+  assert.doesNotMatch(gate, /Wi-Fi di casa/);
+  const stage = controlFile('GateStage.java');
+  assert.match(stage, /shell\.scroll\.scrollTo\(0, 0\)/);
+  assert.doesNotMatch(stage, /setMinimumHeight/, 'nessuna altezza forzata: era la causa dello scorrimento a vuoto');
 });

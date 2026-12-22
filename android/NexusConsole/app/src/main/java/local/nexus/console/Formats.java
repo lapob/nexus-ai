@@ -100,6 +100,13 @@ final class Formats {
         return new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALIAN).format(new java.util.Date(timestamp));
     }
 
+    /** Età in parole: «meno di un minuto fa», «5 min fa», «3 h fa». */
+    static String ago(long millis) {
+        long minutes = Math.max(0L, millis / 60_000L);
+        if (minutes < 1) return "meno di un minuto fa";
+        return minutes < 60 ? minutes + " min fa" : (minutes / 60) + " h fa";
+    }
+
     /** Giorno breve in italiano («20 dic»). */
     static String day(long timestamp) {
         return new java.text.SimpleDateFormat("d MMM", java.util.Locale.ITALIAN).format(new java.util.Date(timestamp));

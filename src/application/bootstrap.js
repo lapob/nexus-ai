@@ -70,7 +70,7 @@ const { reviewedExceptionStatus } = require('../ai/ollama-runtime-security');
 const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch');
 const { startLoadWatch } = require('../remote/load-watch');
 const { startBusyHost, OWN_PROCESS } = require('../remote/busy-host');
-const { detectWakeTarget } = require('../remote/wake-target');
+const { watchWakeTarget } = require('../remote/wake-target');
 const { sharedSensorSampler } = require('../remote/windows-sensor-sampler');
 const { startControlUpdateWatch } = require('../remote/control-update-channel');
 recordModuleStage('ai');
@@ -1039,10 +1039,11 @@ function bootstrapElectron({ env = process.env } = {}) {
           const stopBeforeHousekeeping = stopNotificationRelay;
           stopNotificationRelay = () => { stopHousekeeping(); modelDownloader.stop(); stopBeforeHousekeeping?.(); };
         }
-        // Scheda cablata per il Wake-on-LAN dal telefono: rilevata una volta, in background.
-        let wakeTarget = null;
-        void detectWakeTarget().then((target) => { wakeTarget = target; }).catch(() => null);
-        remoteGateway.wakeTargetProvider = () => wakeTarget;
+        // Scheda cablata e identità della rete per il Wake-on-LAN dal telefono, in background.
+        const wakeTarget = watchWakeTarget();
+        remoteGateway.wakeTargetProvider = wakeTarget.get;
+        const stopBeforeWakeTarget = stopNotificationRelay;
+        stopNotificationRelay = () => { wakeTarget.stop(); stopBeforeWakeTarget?.(); };
         // Nuova versione di Control archiviata: un avviso opaco, una volta per versione.
         const controlUpdateWatch = startControlUpdateWatch({
           hub: remoteGateway.deviceNotifications,

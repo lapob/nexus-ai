@@ -40,6 +40,8 @@ public final class ControlWidget extends AppWidgetProvider {
         JSONObject cpu = snapshot.optJSONObject("cpu"), memory = snapshot.optJSONObject("memory"), activity = snapshot.optJSONObject("activity");
         prefs.edit()
             .putLong("at", now)
+            .putLong("seenAt", now)
+            .putInt("ai", AiPower.state(snapshot))
             .putBoolean("online", true)
             .putInt("cpu", cpu == null ? -1 : (int) Math.round(cpu.optDouble("percent", -1)))
             .putInt("gpu", activity == null ? -1 : (int) Math.round(activity.optDouble("gpuPercent", -1)))
@@ -47,6 +49,17 @@ public final class ControlWidget extends AppWidgetProvider {
             .remove("image")
             .apply();
         refreshAll(context);
+    }
+
+    /** «Ultimo stato · 5 min fa» con i valori visti allora; vuoto se mai visto o più vecchio di due giorni. */
+    static String lastKnown(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long seen = prefs.getLong("seenAt", 0L), age = System.currentTimeMillis() - seen;
+        if (seen <= 0L || age < 0L || age > 48 * 3_600_000L) return "";
+        int ai = prefs.getInt("ai", AiPower.UNKNOWN);
+        return "Ultimo stato · " + Formats.ago(age) + "\n" + String.format(Locale.ITALIAN, "CPU %s · GPU %s · RAM %s",
+            value(prefs.getInt("cpu", -1)), value(prefs.getInt("gpu", -1)), value(prefs.getInt("ram", -1)))
+            + (ai == AiPower.READY ? " · AI accesa" : ai == AiPower.PAUSED ? " · AI spenta" : "");
     }
 
     /** Server perso (varco offline): il widget lo dice invece di mostrare numeri vecchi come attuali. */
