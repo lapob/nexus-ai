@@ -62,13 +62,16 @@ test('Control announces a ready update with an opaque notification and shows the
 
 test('AI engine and PC link are two separate flows in Control', () => {
   const services = read('ServicesSection.java');
+  const panel = read('PowerPanel.java');
   const power = read('PowerConfirmations.java');
   const controls = read('ServiceControls.java');
   for (const method of ['void planServerStop()', 'void planAi(String action)', 'void startAi()']) assert.ok(controls.includes(method), method);
-  assert.match(services, /"Spegni AI"[\s\S]*controls\.planAi\("ai-stop"\)[\s\S]*"Riavvia AI"[\s\S]*controls\.planAi\("ai-restart"\)[\s\S]*"Accendi AI"[\s\S]*controls\.startAi\(\)/);
-  for (const [button, rule] of [['aiStart', 'canStart'], ['aiStop', 'canStop'], ['aiRestart', 'canRestart']]) {
-    assert.match(services, new RegExp(`${button}\\.setEnabled\\(AiPower\\.${rule}\\(state\\)\\)`), `${button} follows the engine state`);
-  }
+  // Una sola scheda: tre interruttori che seguono lo stato misurato, poi tutto insieme.
+  assert.match(panel, /"Motore AI"[\s\S]*"Ricerca web"[\s\S]*"Immagini"[\s\S]*"Accendi tutto"[\s\S]*"Spegni tutto"/);
+  assert.match(panel, /if \(AiPower\.canStart\(state\)\) controls\.startAi\(\);\s+else if \(AiPower\.canStop\(state\)\) controls\.planAi\("ai-stop"\);/, 'switching off always asks for confirmation');
+  assert.match(panel, /engine\.setVisibility\(!moving && AiPower\.canRestart\(aiState\)/, 'restart and timed pause only while the engine is on');
+  assert.match(panel, /controls\.planAi\("ai-restart"\)/);
+  for (const other of ['ResourcePanel.java', 'CarePanel.java', 'ServicesSection.java']) assert.doesNotMatch(read(other), /"(?:Accendi|Spegni) (?:immagini|ricerca locale|AI|tutto)"/, `${other} has no duplicate switch`);
   assert.match(services, /"Arresta server"[\s\S]*controls\.planServerStop\(\)/, 'the full stop stays available, separately');
   // Spegnere o riavviare l'AI chiede conferma e sblocco; dopo il comando si torna alla dashboard, senza varco offline.
   assert.match(power, /renderAiConfirmation[\s\S]*authenticator\.authenticateThen\(\(\) -> executeAi\(action/);

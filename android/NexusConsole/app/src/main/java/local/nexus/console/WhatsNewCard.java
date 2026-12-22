@@ -22,7 +22,7 @@ final class WhatsNewCard {
     static final String[] NOTES = {
         "Accendi il PC compare solo quando sei sulla sua stessa rete.",
         "Schermate iniziali ferme e scorciatoie dall'icona.",
-        "In Servizi vedi solo i modelli in uso: li gestisce il PC.",
+        "In Servizi motore AI, ricerca e immagini stanno insieme, con un interruttore ciascuno.",
     };
 
     private WhatsNewCard() {}

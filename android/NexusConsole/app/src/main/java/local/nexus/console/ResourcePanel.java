@@ -20,9 +20,8 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Risorse del server in Servizi: memoria, VRAM, modello linguistico caricato e generatore di immagini, che il
- * server accende solo quando serve e spegne dopo 10 minuti. Dal telefono solo azioni sicure sulle immagini
- * (accenderlo in anticipo, liberare la memoria o spegnerlo). Aggiorna ogni 6 s solo con la sezione visibile.
+ * Memoria e GPU in Servizi: RAM, VRAM, modello linguistico caricato, modalità gioco e risparmio VRAM. Porta anche i
+ * comandi del generatore di immagini per la scheda Accensione. Aggiorna ogni 6 s solo con la sezione visibile.
  */
 final class ResourcePanel {
     interface Foreground { boolean active(); }
@@ -108,7 +107,7 @@ final class ResourcePanel {
     private LinearLayout placeholder() {
         LinearLayout card = ui.card();
         card.setTag("resources");
-        card.addView(ui.bold(ui.text("Risorse del server", 16, NexusUi.TEXT)));
+        card.addView(ui.bold(ui.text("Memoria e GPU", 16, NexusUi.TEXT)));
         TextView note = ui.text("Lettura di memoria e VRAM…", 12, NexusUi.MUTED);
         note.setPadding(0, ui.dp(4), 0, 0);
         card.addView(note);
@@ -121,11 +120,9 @@ final class ResourcePanel {
         JSONObject memory = value.optJSONObject("memory");
         JSONObject gpu = value.optJSONObject("gpu");
         JSONObject model = value.optJSONObject("model");
-        JSONObject images = value.optJSONObject("images");
         return (memory == null ? "" : memory.optInt("percent")) + ";"
             + (gpu == null ? "" : Math.round(gpu.optDouble("usedBytes") / GIB * 10) + "/" + Math.round(gpu.optDouble("sharedBytes") / GIB * 10)) + ";"
             + (model == null ? "" : model.optString("name") + Math.round(model.optDouble("vramBytes") / GIB * 10)) + ";"
-            + (images == null ? "" : images.optString("state") + images.optLong("stopsAt") / 60_000) + ";"
             + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000 + value.optJSONObject("gameMode").optString("reason")
                 + value.optJSONObject("gameMode").optBoolean("aiOff")) + ";"
             + (value.optJSONObject("idleRelease") == null ? "" : value.optJSONObject("idleRelease").optInt("minutes") + "" + value.optJSONObject("idleRelease").optBoolean("released")) + ";"
@@ -142,12 +139,9 @@ final class ResourcePanel {
     private LinearLayout card(JSONObject value) {
         LinearLayout card = ui.card();
         card.setTag("resources");
-        TextView title = ui.bold(ui.text("Risorse del server", 16, NexusUi.TEXT));
+        TextView title = ui.bold(ui.text("Memoria e GPU", 16, NexusUi.TEXT));
         title.setPadding(0, 0, 0, ui.dp(4));
         card.addView(title);
-        TextView subtitle = ui.text("Il server carica i modelli solo quando servono e li libera da solo.", 12, NexusUi.MUTED);
-        subtitle.setPadding(0, 0, 0, ui.dp(8));
-        card.addView(subtitle);
 
         JSONObject memory = value.optJSONObject("memory");
         if (memory != null && memory.optDouble("totalBytes") > 0) {
@@ -181,40 +175,11 @@ final class ResourcePanel {
         card.addView(ui.infoRow("Modello caricato", model == null || model.optString("name").isEmpty()
             ? "Nessuno: si carica al primo messaggio"
             : model.optString("name") + " · " + gib(model.optDouble("vramBytes")) + " GiB in VRAM"));
-        JSONObject images = value.optJSONObject("images");
-        boolean imagesConfigured = images != null && images.optBoolean("configured");
-        String state = imagesConfigured ? images.optString("state") : "absent";
-        card.addView(ui.infoRow("Generatore di immagini", imageLabel(state, images)));
-
-        if ("on".equals(state)) {
-            LinearLayout row = new LinearLayout(ui.context());
-            boolean stacked = ui.context().getResources().getConfiguration().screenWidthDp < 420
-                || ui.context().getResources().getConfiguration().fontScale >= 1.3f;
-            row.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            row.setPadding(0, ui.dp(8), 0, 0);
-            Button free = actionButton("Libera memoria", "pulse", "images-free", "Memoria delle immagini liberata.");
-            Button stop = actionButton("Spegni immagini", "stop", "images-stop", "Generatore spento: si riaccende alla prossima immagine.");
-            LinearLayout.LayoutParams first = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
-            LinearLayout.LayoutParams second = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
-            if (stacked) second.topMargin = ui.dp(8); else second.leftMargin = ui.dp(8);
-            row.addView(free, first);
-            row.addView(stop, second);
-            card.addView(row);
-        } else if ("off".equals(state) && images.optBoolean("onDemand", true)) {
-            // Spento per risparmiare RAM e VRAM: si può preparare in anticipo, poi si rispegne da solo dopo 10 minuti.
-            Button start = actionButton("Accendi immagini", "power", "images-start", "Generatore in accensione: si spegne da solo dopo 10 minuti senza lavoro.");
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.topMargin = ui.dp(8);
-            card.addView(start, params);
-        }
-
         JSONObject game = value.optJSONObject("gameMode");
-        if (game != null && game.optBoolean("available") && game.optBoolean("aiOff")) {
-            // Motore AI spento: la GPU è già libera, niente modalità gioco né «Riattiva l'AI» (si accende dai Servizi).
-            TextView note = ui.text("Motore AI spento: la GPU è già tutta libera per giochi e altri programmi. Lo riaccendi da Servizi.", 12, NexusUi.MUTED);
-            note.setPadding(0, ui.dp(10), 0, ui.dp(6));
-            card.addView(note);
-        } else if (game != null && game.optBoolean("available")) {
+        // A motore spento la GPU è già libera: modalità gioco e risparmio VRAM non servono.
+        boolean aiOff = game != null && game.optBoolean("aiOff");
+        if (aiOff) return card;
+        if (game != null && game.optBoolean("available")) {
             boolean active = game.optBoolean("active");
             String until = Formats.clock(game.optLong("until"));
             String reason = game.optString("reason").replaceAll("[^\\p{L}\\p{N} ._-]", "");
@@ -281,19 +246,6 @@ final class ResourcePanel {
         card.addView(ui.progress(percent));
     }
 
-    private static String imageLabel(String state, JSONObject images) {
-        switch (state) {
-            case "busy": return "Al lavoro";
-            case "starting": return "In accensione…";
-            case "off": return "Spento: si accende quando chiedi un'immagine";
-            case "on": {
-                long stopsAt = images == null ? 0 : images.optLong("stopsAt");
-                return stopsAt > 0 ? "Acceso · si spegne alle " + Formats.clock(stopsAt) : "Acceso";
-            }
-            default: return "Non configurato";
-        }
-    }
-
     private Button actionButton(String label, String glyph, String action, String done) {
         boolean busy = action.equals(acting);
         Button button = ui.action(busy ? "Attendi…" : label, glyph, NexusUi.ACCENT, false, false);
@@ -305,7 +257,16 @@ final class ResourcePanel {
 
     // #endregion
 
-    private void act(String action, String done) {
+    /** Generatore di immagini, dall'interruttore in Accensione; `failed` rimette l'interruttore com'era. */
+    void switchImages(boolean on, Runnable failed) {
+        if (!acting.isEmpty()) { failed.run(); return; }
+        act(on ? "images-start" : "images-stop", on ? "Immagini in accensione: si spengono da sole dopo 10 minuti senza lavoro."
+            : "Immagini spente: ripartono da sole quando servono.", failed);
+    }
+
+    private void act(String action, String done) { act(action, done, () -> { }); }
+
+    private void act(String action, String done, Runnable failed) {
         if (!acting.isEmpty()) return;
         acting = action;
         render();
@@ -314,13 +275,14 @@ final class ResourcePanel {
         session.request("POST", "/api/resources/action", body, true, result -> {
             acting = "";
             String status = result.optString("status");
+            if (!"done".equals(status)) failed.run();
             boolean gpu = action.startsWith("gpu-") || action.startsWith("idle-");
             toast("done".equals(status) ? done : "busy".equals(status)
                 ? (gpu ? "L'AI sta rispondendo: la GPU si libera alla fine." : "Sta disegnando: riprova tra poco.")
                 : (gpu ? "Gestione della GPU non disponibile su questo server." : "Generatore di immagini non disponibile."));
             signature = "";
             refresh();
-        }, true, () -> { acting = ""; signature = ""; render(); toast("Non riuscito: riprova tra poco."); });
+        }, true, () -> { acting = ""; signature = ""; render(); failed.run(); toast("Non riuscito: riprova tra poco."); });
     }
 
     /**
