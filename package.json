@@ -249,6 +249,12 @@
     },
     "files": [
       "src/**/*",
+      "!node_modules/@napi-rs/**",
+      "!node_modules/pdfjs-dist/**",
+      "node_modules/pdfjs-dist/package.json",
+      "node_modules/pdfjs-dist/LICENSE",
+      "node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+      "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
       "!src/**/*.md",
       "!src/ai/providers/mock-provider.js",
       "renderer-dist/**/*",
@@ -367,7 +373,7 @@
   "dependencies": {
     "@modelcontextprotocol/client": "2.6.0",
     "electron-updater": "^6.8.11",
-    "pdf-parse": "^1.1.4",
+    "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4"
   },
   "overrides": {

@@ -79,7 +79,8 @@ if (fs.existsSync(unpackedAsar)) {
     'config/python-runtime.json',
     'renderer-dist/index.html',
     'src/main.js',
-    'node_modules/pdf-parse/index.js',
+    'node_modules/pdfjs-dist/legacy/build/pdf.mjs',
+    'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
     'node_modules/qrcode/lib/index.js'
   ]) {
     if (!packagedFiles.has(requiredModule)) throw new Error(`Dipendenza runtime assente dal pacchetto: ${requiredModule}`);
