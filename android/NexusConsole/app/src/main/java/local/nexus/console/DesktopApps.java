@@ -389,6 +389,7 @@ final class DesktopApps {
             styled.setSpan(new ForegroundColorSpan(pending ? NexusUi.ACCENT : NexusUi.MUTED), label.length() + 1, styled.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         tile.setText(styled);
+        keepWordsWhole(tile, label);
         tile.setTextColor(Color.rgb(205, 224, 224));
         tile.setCompoundDrawables(new AppPlateDrawable(ui, applicationGlyph(id), library.icon(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED), null, null, null);
         prepareOnTouch(tile);
@@ -398,6 +399,19 @@ final class DesktopApps {
         tile.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "PC non accessibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (tile.isEnabled() ? ", tocca per aprire" : ""));
         tile.setOnClickListener(view -> openOrShow(id, label, true));
         return tile;
+    }
+
+    /** Con testo o zoom grandi il nome si stringe quanto basta: mai una parola spezzata a metà. */
+    private static void keepWordsWhole(Button tile, String label) {
+        tile.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int room = right - left - tile.getCompoundPaddingLeft() - tile.getCompoundPaddingRight();
+            if (room <= 0 || right - left == oldRight - oldLeft) return;
+            float longest = 0f;
+            for (String word : label.split(" ")) longest = Math.max(longest, tile.getPaint().measureText(word));
+            if (longest <= room) return;
+            float size = tile.getTextSize() * Math.max(.7f, (room - 1) / longest);
+            tile.post(() -> tile.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size));
+        });
     }
 
     /** App aperta: nome, RAM e due comandi distinti, così un tocco distratto non chiude nulla. */
