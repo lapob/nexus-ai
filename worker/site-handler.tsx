@@ -1,5 +1,5 @@
 import { renderToReadableStream } from "react-dom/server.edge";
-import { SiteDocument, isPagePath } from "../app/site-document";
+import { SiteDocument, isPagePath, needsStatus } from "../app/site-document";
 import { checkNexusNxsAi } from "../app/lib/service-status";
 import { readTimeline, type UptimeDatabase } from "../app/lib/uptime-history";
 import { GET as statusResponse } from "../app/api/status/route";
@@ -45,7 +45,7 @@ async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
     if (path.startsWith("/api/") || /\.[^/]+$/.test(path)) return new Response("Not found", { status: 404 });
   }
   const data: SiteDocumentData = { pathname: path, nonce: request.headers.get("x-nexusnxs-csp-nonce") ?? undefined, assets: __NEXUS_SITE_ASSETS__ };
-  if (path === "/status") {
+  if (needsStatus(path)) {
     const [snapshot, uptime] = await Promise.all([checkNexusNxsAi(), env.UPDATE_HEALTH ? readTimeline(env.UPDATE_HEALTH, new Date()) : Promise.resolve(null)]);
     data.status = { ...snapshot, checkedAt: snapshot.checkedAt.toISOString(), checkedAtLabel: snapshot.checkedAt.toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "medium", timeStyle: "medium" }), uptime };
   }

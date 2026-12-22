@@ -24,6 +24,7 @@ const routeChecks = [
   ["/privacy", 200, /NEXUSNXS/],
   ["/terms", 200, /NEXUSNXS/],
   ["/novita", 200, /NEXUSNXS/],
+  ["/misure", 200, /Quante prove supera/],
   ["/maintenance", 200, /data-nexus-state="maintenance"/],
   ["/offline.html", 200, /Server NexusNXS/],
   ["/.well-known/security.txt", 200, /security@nexusnxs\.com/],

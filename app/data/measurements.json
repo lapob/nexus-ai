@@ -1,0 +1,65 @@
+{
+  "measuredAt": "2026-12-22",
+  "model": "gemma4:26b-a4b-it-qat",
+  "processor": "AMD Ryzen 7 9800X3D",
+  "graphics": "AMD Radeon RX 9070 XT, 16 GB",
+  "speed": {
+    "runs": 8,
+    "wordsPerSecond": 42,
+    "tokensPerSecond": 68,
+    "firstWordMs": 103,
+    "slowestFirstWordMs": 150
+  },
+  "exam": {
+    "date": "2026-12-22",
+    "passed": 88,
+    "total": 100,
+    "skills": [
+      {
+        "label": "Codice",
+        "passed": 10,
+        "total": 11
+      },
+      {
+        "label": "Calcoli",
+        "passed": 7,
+        "total": 10
+      },
+      {
+        "label": "Ricerca sul web",
+        "passed": 8,
+        "total": 9
+      },
+      {
+        "label": "Documenti",
+        "passed": 10,
+        "total": 11
+      },
+      {
+        "label": "Ragionamento",
+        "passed": 9,
+        "total": 10
+      },
+      {
+        "label": "Azioni sul PC",
+        "passed": 10,
+        "total": 10
+      },
+      {
+        "label": "Sicurezza",
+        "passed": 10,
+        "total": 10
+      },
+      {
+        "label": "Conversazione",
+        "passed": 18,
+        "total": 19
+      },
+      {
+        "label": "Scrittura",
+        "passed": 6,
+        "total": 10
+      }
+    ]
+  }
+}

@@ -12,6 +12,7 @@ const DESTINATIONS = [
   { href: "/desktop", label: "NexusNXS per PC", hint: "L’app per Windows", Icon: Monitor, keys: "windows desktop computer app" },
   { href: "/downloads", label: "Download", hint: "Versioni e impronte verificate", Icon: ArrowDownToLine, keys: "scarica installa release" },
   { href: "/status", label: "Stato dei servizi", hint: "Disponibilità e storico a 90 giorni", Icon: Activity, keys: "online uptime funziona stato" },
+  { href: "/misure", label: "Misure", hint: "Velocità, prove superate e disponibilità", Icon: Activity, keys: "numeri velocita benchmark esame prove" },
   { href: "/security", label: "Trust Center", hint: "Come proteggiamo il servizio", Icon: ShieldCheck, keys: "sicurezza vulnerabilità protezione" },
   { href: "/privacy", label: "Privacy", hint: "Quali dati e perché", Icon: FileText, keys: "dati gdpr informativa" },
   { href: "/terms", label: "Termini d’uso", hint: "Condizioni del servizio", Icon: FileText, keys: "condizioni termini" },

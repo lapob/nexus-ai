@@ -7,6 +7,7 @@ import Security, { metadata as security } from "./security/page";
 import Status, { metadata as status } from "./status/page";
 import Privacy, { metadata as privacy } from "./privacy/page";
 import Terms, { metadata as terms } from "./terms/page";
+import Measurements, { metadata as measurements } from "./misure/page";
 import Updates, { metadata as updates } from "./novita/page";
 import Maintenance, { metadata as maintenance } from "./maintenance/page";
 import NotFound, { metadata as notFound } from "./not-found";
@@ -28,7 +29,13 @@ const pages = {
   "/novita": { Page: Updates, metadata: updates },
   "/maintenance": { Page: Maintenance, metadata: maintenance },
 };
-export function isPagePath(pathname: string) { return pathname === "/status" || Object.hasOwn(pages, pathname); }
+/** Pagine che mostrano lo stato raccolto dal Worker al momento della richiesta. */
+const statusPages = {
+  "/status": { Page: Status, metadata: status },
+  "/misure": { Page: Measurements, metadata: measurements },
+};
+export function needsStatus(pathname: string): pathname is keyof typeof statusPages { return Object.hasOwn(statusPages, pathname); }
+export function isPagePath(pathname: string) { return needsStatus(pathname) || Object.hasOwn(pages, pathname); }
 
 class DocumentBoundary extends Component<{ data: SiteDocumentData; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -40,9 +47,10 @@ class DocumentBoundary extends Component<{ data: SiteDocumentData; children: Rea
 
 export function SiteDocument({ data }: { data: SiteDocumentData }) {
   const route = Object.hasOwn(pages, data.pathname) ? pages[data.pathname as keyof typeof pages] : null;
+  const statusPage = needsStatus(data.pathname) ? statusPages[data.pathname] : null;
   const base = generateMetadata();
   const page: Metadata = data.failed ? { title: "NexusNXS — Richiede attenzione", robots: { index: false, follow: false } }
-    : data.pathname === "/status" ? status : route?.metadata ?? { ...notFound, robots: { index: false, follow: true } };
+    : statusPage ? statusPage.metadata : route?.metadata ?? { ...notFound, robots: { index: false, follow: true } };
   const title = page.title ?? base.title;
   const description = page.description ?? base.description;
   const canonical = new URL(page.alternates?.canonical ?? base.alternates.canonical, base.metadataBase).href;
@@ -79,7 +87,7 @@ export function SiteDocument({ data }: { data: SiteDocumentData }) {
   return <DocumentBoundary data={data}><RootLayout pathname={data.pathname} nonce={data.nonce} head={head} tail={tail}>
     <SiteErrorBoundary>
       {data.failed ? <ErrorPage error={new Error("NexusNXS page unavailable")} reset={() => window.location.reload()} />
-        : data.pathname === "/status" ? data.status ? <Status status={data.status} /> : <Loading /> : <Page />}
+        : statusPage ? data.status ? <statusPage.Page status={data.status} /> : <Loading /> : <Page />}
       <SiteMotionRuntime /><NexusPresenceRuntime />
     </SiteErrorBoundary>
   </RootLayout></DocumentBoundary>;

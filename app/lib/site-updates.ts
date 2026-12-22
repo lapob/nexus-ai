@@ -9,6 +9,9 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Lavagna infinita", text: "Note, chat, file e immagini su un piano senza bordi, da collegare con un filo. Funziona con mouse, dita e tastiera e resta sul tuo dispositivo. Quando vuoi, chiedi all’AI di ragionare sui nodi collegati." },
+  { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Chiedi sul testo che stai leggendo", text: "Nell’app per PC seleziona un testo in qualsiasi programma e premi Alt+Maiusc+Spazio: riassumi, traduci, correggi o spiega. La selezione si legge solo quando premi i tasti, mai dai campi password." },
+  { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Le nostre misure, in pubblico", text: "Una pagina con velocità, prove superate e disponibilità di NexusNXS AI, misurate sul PC che la fa funzionare. Anche i risultati più bassi." },
   { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Orbita, la nuova navigazione", text: "Chat, Codice, Progetti e Cerca stanno su una colonna curva che non cambia mai forma: icone e nomi restano sempre visibili e una cometa raggiunge la sezione che apri. Ogni icona si muove a modo suo." },
   { date: "2026-12-22", label: "22 dicembre 2026", tag: "Migliorato", title: "Risposte più rapide, server più leggero", text: "Il motore AI si carica in circa metà del tempo e usa 11 GB di memoria in meno sul server, a parità di modello e di qualità." },
   { date: "2026-12-22", label: "22 dicembre 2026", tag: "Migliorato", title: "A misura di ogni schermo", text: "La home della chat sta intera su portatili, tablet, pieghevoli e telefoni, anche girati, senza schede tagliate. Sito e app ora usano lo stesso carattere, Geist." },

@@ -12,6 +12,7 @@ export const PUBLIC_PAGE_PATHS = [
   "/downloads",
   "/security",
   "/status",
+  "/misure",
   "/privacy",
   "/terms",
 ] as const;

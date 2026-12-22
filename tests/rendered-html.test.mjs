@@ -144,7 +144,7 @@ test("uses one semantic NexusNXS AI health check everywhere", async () => {
 });
 
 test("renders every public route with one shared, complete navigation", async () => {
-  const routes = ["/", "/desktop", "/downloads", "/security", "/status", "/privacy", "/terms", "/novita"];
+  const routes = ["/", "/desktop", "/downloads", "/security", "/status", "/privacy", "/terms", "/novita", "/misure"];
   const expectedNavigation = ["/desktop", "/security", "/status", "/downloads"];
 
   for (const route of routes) {
