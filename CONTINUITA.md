@@ -8,6 +8,14 @@
 - **Avvio**: l'anello di Android raggiunge il nucleo e ci si fonde, mai due emblemi insieme.
 - **Scheda grafica**: la barra sotto la percentuale mostrava la memoria video; ora ognuna ha la sua.
 
+## Control 1.69.0 e desktop 0.3.65: icone a misura unica, nucleo a risparmio, pulizia del PC (22 dicembre 2026)
+
+- **Sorgente** (`installed-applications.js`, `programsIn`): esclusi installer, anticheat e strumenti di contorno (Apex mostrava il logo EA di `__Installer`). Se il programma porta con sé un PNG «nome…icon» si usa anche quello (3DMark: 512 px invece di 48).
+- **Lastra** (`AppPlateDrawable.Icon.spread`): stessa sagoma per tutti. Cornici sottili (fino al 5%) tolte, forme piene estese agli angoli con il colore del loro bordo; forme libere con lo stesso peso ottico. Oltre il 5% è parte del marchio (anello di Supremo): non toccare la soglia.
+- **Nucleo** (`ControlCoreView`): a riposo 60 fotogrammi al secondo anche a 120 Hz, piena frequenza mentre reagisce.
+- **Emulatore**: resta solo l'AVD `NexusControl_Pixel9_API35`; quello API 36 era instabile ed è stato eliminato.
+- **PC**: tolti riferimenti morti e doppioni; copie di ogni voce in `D:\NexusNXS\backups\pulizia-pc-2026-12-22`.
+
 ## Control 1.67.0: scorrimento da ogni punto, pagina App (22 dicembre 2026)
 
 - **Scorrimento.** Un gesto verticale nato su titolo, campanella o schede non arrivava allo scroller (provato: 0 movimento in tutte le sezioni). `ConsoleShell.routePageDrag` ora inoltra il trascinamento da intestazione, dock e dalle pagine che stanno tutte nello schermo; da Android 12 gli estremi si tendono sotto il dito.

@@ -62,6 +62,7 @@ public final class ControlCoreView extends NexusCanvasView {
     private long lastFrame, ringFrom, ringUntil;
     private float hollow, hollowTarget;
     private boolean focused;
+    private final Runnable nextFrame = this::invalidate;
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int glowTone, glowSize;
 
@@ -173,7 +174,11 @@ public final class ControlCoreView extends NexusCanvasView {
         drawOrbit(canvas, cx, cy, half * .8f, seconds, dt, moving);
         heart.setAlpha(Math.round((120 + 110 * life) * (1f - hollow)));
         canvas.drawCircle(cx, cy, dp(4) * (.9f + inhale * .2f), heart);
-        if (moving) postInvalidateOnAnimation();
+        if (!moving) return;
+        // Mentre reagisce segue lo schermo; quando respira soltanto bastano 60 fotogrammi: a 120 Hz metà lavoro e meno batteria.
+        boolean settled = toneMix >= 1f && Math.abs(energyTarget - energy) < .02f && Math.abs(hollowTarget - hollow) < .01f && Math.abs(lifeTarget - life) < .02f;
+        removeCallbacks(nextFrame);
+        if (settled) postOnAnimationDelayed(nextFrame, 10L); else postInvalidateOnAnimation();
     }
 
     /** Alone sfumato attorno al nucleo: si ricrea solo quando cambia la tinta. */

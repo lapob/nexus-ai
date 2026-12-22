@@ -237,4 +237,5 @@ function pictureSources(entry, { files = fs } = {}) {
 
 // #endregion
 
-module.exports = { buildCatalog, pictureSources, readInventory, steamGames };
+module.exports = {
+  programsIn, buildCatalog, pictureSources, readInventory, steamGames };

@@ -6,7 +6,7 @@
 # sulla GPU l'emulatore occupava ~10 GB di VRAM e il modello del server non
 # entrava piu nella RX 9070 XT (warm-up in timeout). Chiuderlo a fine prove:
 #   adb -s emulator-5554 emu kill
-param([string]$Avd = 'NexusControl_Pixel9_API36')
+param([string]$Avd = 'NexusControl_Pixel9_API35')
 
 $sdk = Join-Path $PSScriptRoot '..\..\.toolchains\android-sdk'
 $emulator = Join-Path $sdk 'emulator\emulator.exe'

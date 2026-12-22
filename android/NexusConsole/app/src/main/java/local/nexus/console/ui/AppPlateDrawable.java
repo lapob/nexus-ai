@@ -93,12 +93,13 @@ public final class AppPlateDrawable extends Drawable {
                 while (at > 0 && !solidAt(source, cx + (float) Math.cos(angle) * at, cy + (float) Math.sin(angle) * at)) at -= .5f;
                 rim[ray] = at;
             }
-            float depth = Math.max(1.2f, side * .015f);
+            float depth = Math.max(1f, side * .008f);
             int[] outer = ring(source, cx, cy, rim, depth), colors = outer;
             float peel = 0f;
-            if (outer != null) for (float deeper = depth; deeper <= side * .08f; deeper += side * .01f) {
+            // Oltre il 5% non è più una cornice ma parte del marchio, come l'anello di Supremo.
+            for (float deeper = depth; deeper <= side * .052f; deeper += side * .007f) {
                 int[] inner = ring(source, cx, cy, rim, deeper), beyond = ring(source, cx, cy, rim, deeper + side * .02f);
-                if (inner == null || beyond == null || distance(inner[RAYS], outer[RAYS]) < 50 || distance(inner[RAYS], beyond[RAYS]) > 24) continue;
+                if (inner == null || beyond == null || outer != null && distance(inner[RAYS], outer[RAYS]) < 50 || distance(inner[RAYS], beyond[RAYS]) > 24) continue;
                 peel = deeper;
                 colors = inner;
                 break;

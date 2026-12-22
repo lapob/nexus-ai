@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "App: tutti i programmi e i giochi del PC, con ricerca e icone originali.",
-        "Spegni, Riavvia e AI: la conferma nasce dal pulsante e resta fino all'esito.",
-        "Le quattro sezioni sempre in vista e passaggi senza vuoti."
+        "App: icone tutte della stessa misura, senza cornici né ritagli.",
+        "Ogni programma mostra la sua icona vera, mai quella dell'installer.",
+        "Il nucleo a riposo consuma meno batteria."
     };
 
     private WhatsNewCard() {}

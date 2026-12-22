@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildCatalog, steamGames } = require('../src/infrastructure/windows/installed-applications');
+const { buildCatalog, programsIn, steamGames } = require('../src/infrastructure/windows/installed-applications');
 const { createInstalledApplications } = require('../src/infrastructure/windows/installed-application-control');
 const { parseScan } = require('../src/infrastructure/windows/window-probe');
 const { desktopApplicationStatus, snapshotFromScan } = require('../src/infrastructure/windows/desktop-application-catalog');
@@ -166,3 +166,13 @@ test('la raccolta passa solo nomi, identificatori opachi e PNG; un file alterato
 });
 
 // #endregion
+
+test('icone: mai quella dell\'installer o dell\'anticheat; vale il PNG che il programma porta con sé', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-icone-'));
+  const put = (file, size) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), Buffer.alloc(size)); };
+  try {
+    put('__Installer/Touchup.exe', 900); put('EAC.exe', 800); put('EpicOnlineServicesInstaller.exe', 700);
+    put('bin/Gioco.exe', 100); put('bin/web/img/gioco_icon_128px.png', 10); put('bin/web/img/gioco_icon_512px.png', 50); put('bin/web/img/altro_icon.png', 90);
+    assert.deepEqual(programsIn(root, fs, 'Gioco Demo').map((file) => path.basename(file)), ['Gioco.exe', 'gioco_icon_512px.png']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

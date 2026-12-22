@@ -57,7 +57,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm audit signatures
+      - run: npm audit signatures || { sleep 20; npm audit signatures; }
       - run: npm run cloud:check
       # I test del gateway servono la web app pubblica compilata (web-dist, gitignored).
       - run: npm run build:web
