@@ -82,7 +82,7 @@ test('NexusNXS Control non usa header navbar o footer persistenti', () => {
   assert.doesNotMatch(activity, /Ogni azione richiede la tua conferma\./);
   assert.doesNotMatch(activity, /TextView state(?:Dot)?;/);
   assert.match(activity, /visibleState = stateKey/);
-  assert.match(activity, /content\.setGravity\(Gravity\.CENTER\)/);
+  assert.match(activity, /content\.setGravity\(wide \? Gravity\.CENTER : Gravity\.TOP\)/);
 });
 
 test('Console integra i segnali di sicurezza nei dettagli senza una pagina duplicata', () => {
@@ -107,10 +107,10 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
   assert.doesNotMatch(activity, /density \* \.96f/, 'la densità non deve essere applicata due volte al tratto');
   assert.match(manifest, /android:enableOnBackInvokedCallback="true"/);
   assert.match(activity, /reverseContentTransition = true/);
-  assert.match(activity, /content\.setTranslationX\(enter \? 0f : reverse \? -dp\(NexusMotion\.CONTENT_TRAVEL_DP\) : dp\(NexusMotion\.CONTENT_TRAVEL_DP\)\)/);
+  assert.match(activity, /content\.setTranslationX\(still \? 0f : reverse \? -dp\(NexusMotion\.CONTENT_TRAVEL_DP\) : dp\(NexusMotion\.CONTENT_TRAVEL_DP\)\)/);
   assert.doesNotMatch(activity, /MaterializationView/, 'nessun velo di particelle davanti ai contenuti');
   assert.match(activity, /abstract class NexusCanvasView extends View/);
-  assert.match(activity, /cancel\.setOnClickListener\(v -> host\.cancelPowerConfirmation\(\)\)/, 'Annulla deve usare lo stesso ritorno immediato del Back Android');
+  assert.match(activity, /new GateStage\.Action\("cancel", "Annulla"[^;]*host::cancelPowerConfirmation\)\)/, 'Annulla deve usare lo stesso ritorno immediato del Back Android');
   assert.match(activity, /getOnBackPressedDispatcher\(\)\.onBackPressed\(\)/, 'il ritorno alla Home deve restare gestito da Android');
   assert.match(activity, /handleOnBackCancelled\(\)/, 'annullare il gesto deve ripristinare il contenuto');
   assert.match(activity, /boolean enter = enterNextContent;/, 'la dissolvenza d\'ingresso deve valere per ogni cambio superficie');
@@ -121,6 +121,12 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   const activity = controlSources();
   const secureStore = read('android', 'NexusConsole', 'app', 'src', 'main', 'java', 'local', 'nexus', 'console', 'SecureTokenStore.java');
   assert.match(activity, /authenticateThen\(\(\) -> executePower/);
+  // La conferma si vede subito, ma senza il piano firmato del server il suo pulsante è spento e non esegue nulla.
+  const confirmations = controlFile('PowerConfirmations.java');
+  assert.match(confirmations, /boolean ready = !ticket\.isEmpty\(\) && !sending;/);
+  assert.match(confirmations, /new GateStage\.Action\("confirm"[^;]*true, ready,/);
+  assert.equal((confirmations.match(/String approved = ticket;\s*if \(approved\.isEmpty\(\)\) return;\s*authenticator\.authenticateThen/g) || []).length, 2);
+  assert.match(confirmations, /if \(asking != ask\) return;/, 'il piano di una domanda precedente non abilita quella a schermo');
   assert.match(activity, /\/api\/system\/power\/plan/);
   assert.match(activity, /\/api\/system\/power\/execute/);
   assert.doesNotMatch(activity, /executeRemoteAction|AudioRecord|\/api\/voice\/transcribe|RecognizerIntent|ACTION_RECOGNIZE_SPEECH/);
@@ -161,7 +167,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /contentSwapGeneration/);
   assert.match(activity, /content\.animate\(\)\.cancel\(\)/);
   assert.match(activity, /content\.postOnAnimation\(/, 'la transizione deve iniziare sul frame Android successivo');
-  assert.match(activity, /content\.setTranslationX\(enter \? 0f : reverse \? -dp\(NexusMotion\.CONTENT_TRAVEL_DP\) : dp\(NexusMotion\.CONTENT_TRAVEL_DP\)\)/, 'la Console deve mostrare avanzamento e ritorno con direzione distinta');
+  assert.match(activity, /content\.setTranslationX\(still \? 0f : reverse \? -dp\(NexusMotion\.CONTENT_TRAVEL_DP\) : dp\(NexusMotion\.CONTENT_TRAVEL_DP\)\)/, 'la Console deve mostrare avanzamento e ritorno con direzione distinta');
   assert.doesNotMatch(activity, /content\.setAlpha\(0f\)/, 'un refresh sovrapposto non deve lasciare tutta la console trasparente');
   assert.match(activity, /ValueAnimator\.areAnimatorsEnabled\(\)/);
   assert.doesNotMatch(activity, /new LayoutTransition\(\)/, 'nessuna animazione automatica dei cambi di layout');
@@ -232,7 +238,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /getRefreshRate\(\)/);
   assert.match(activity, /\/api\/system\/service\/plan/);
   assert.match(activity, /\/api\/system\/service\/execute/);
-  assert.match(activity, /authenticateThen\(\(\) -> executeServerStop/);
+  assert.match(activity, /withTicket\(this::executeServerStop\)/);
   assert.match(activity, /Claude è già aperto/);
   assert.match(activity, /requestCommandWithProof\("presence-plan"/);
   assert.match(activity, /requestWithProof\(purpose, path, body, done, true/);
@@ -246,7 +252,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.doesNotMatch(activity, /"settings", "Impostazioni", "settings"/);
   assert.match(activity, /import local\.nexus\.motion\.NexusMotion/);
   assert.match(activity, /new PathInterpolator\(NexusMotion\.EMPHASIZED_X1/);
-  assert.match(activity, /content\.setAlpha\(enter \? \.2f : NexusMotion\.CONTENT_START_ALPHA\)/);
+  assert.match(activity, /content\.setAlpha\(landing \? \.06f : enter \? \.2f : NexusMotion\.CONTENT_START_ALPHA\)/);
   assert.match(consoleBuild, /shared-motion\/src\/main\/java/);
   assert.match(sharedMotion, /public static final int ENTER = 220/);
   assert.match(sharedMotion, /public static final int CONTENT_SWAP = 260/);
@@ -460,8 +466,8 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   assert.doesNotMatch(controlFile('OfflineGate.java'), /swapContent/, 'il varco non ricostruisce lo schermo a ogni stato');
   // Un movimento per volta: un solo nucleo per tutti gli stati e il tocco scambia solo la spiegazione, nello stesso spazio.
   assert.equal((stage.match(/new ControlCoreView\(/g) || []).length, 1);
-  assert.doesNotMatch(stage, /new NexusGateView|setScaleX|setTranslationX/);
-  assert.match(stage, /spec\.structure\(\)\.equals\(structure\)\) \{ apply\(spec\); showAttempts\(spec\.attemptsShown, animate\); return; \}/);
+  assert.doesNotMatch(stage, /setScaleX|setTranslationX/);
+  assert.match(stage, /spec\.structure\(\)\.equals\(structure\)\) \{ apply\(spec\); showAttempts\(spec\.attemptsShown, animate\); enterFromCommand\(inPlace\); return; \}/);
   assert.match(stage, /leaving\.setVisibility\(View\.INVISIBLE\)/, 'lo spazio resta riservato: niente si sposta');
   const shownText = (connecting.match(/"[^"]*"/g) || []).join(' ');
   assert.doesNotMatch(shownText, /raggiungibile|offline|errore/i, 'solo il varco dichiara il PC irraggiungibile');

@@ -350,9 +350,13 @@ final class DashboardScreen {
         for (String key : dashboardPanels.keySet()) {
             boolean selected = key.equals(name);
             LinearLayout panel = dashboardPanels.get(key);
-            panel.animate().cancel();
-            panel.setAlpha(1f);
-            panel.setTranslationY(0f);
+            // Stessa sezione chiesta di nuovo mentre entra: fermarla a metà la lasciava spostata di lato.
+            if (changed || !selected) {
+                panel.animate().cancel();
+                panel.setAlpha(1f);
+                panel.setTranslationX(0f);
+                panel.setTranslationY(0f);
+            }
             panel.setVisibility(selected ? View.VISIBLE : View.GONE);
             if (selected && changed) animateSectionEntry(panel, direction);
             Button tab = dashboardTabs.get(key);

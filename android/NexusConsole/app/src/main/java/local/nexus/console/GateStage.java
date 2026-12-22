@@ -3,6 +3,7 @@ package local.nexus.console;
 import local.nexus.console.ui.ControlCoreView;
 import local.nexus.console.ui.LinkPathView;
 import local.nexus.console.ui.Motion;
+import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.motion.NexusMotion;
 
@@ -13,6 +14,7 @@ import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -20,7 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Scena d'ingresso unica di Control: collegamento, varco offline e «Scollegato» sono stati della stessa superficie.
+ * Scena unica di Control: collegamento, conferme dei comandi, conto alla rovescia, varco offline e «Scollegato» sono
+ * stati della stessa superficie, quindi da «Spegnere il PC?» a «PC spento» il nucleo è sempre lo stesso.
  *
  * Regola di movimento: una cosa per volta. L'emblema è sempre lo stesso nucleo e cambia solo colore ed energia; se
  * cambia lo stato, il blocco sotto sfuma tutto insieme; se cambia solo un'etichetta, si aggiorna e basta. Il tocco
@@ -32,6 +35,7 @@ final class GateStage {
         final int iconColor;
         final boolean primary, enabled;
         final Runnable onClick;
+        boolean danger;
 
         Action(String key, String label, String glyph, int iconColor, boolean primary, boolean enabled, String description, Runnable onClick) {
             this.key = key;
@@ -44,7 +48,10 @@ final class GateStage {
             this.onClick = onClick;
         }
 
-        private String shape() { return key + ":" + glyph + ":" + primary + ":" + iconColor; }
+        /** Comando che spegne o interrompe: superficie rossa. */
+        Action danger(boolean value) { danger = value; return this; }
+
+        private String shape() { return key + ":" + glyph + ":" + primary + ":" + iconColor + ":" + danger; }
     }
 
     /** Umore del nucleo: tinta, energia e quanto è vivo (0 spento, 1 acceso). */
@@ -53,7 +60,10 @@ final class GateStage {
         OFFLINE(Color.rgb(104, 124, 126), ControlCoreView.ENERGY_ERROR, 0f),
         SERVER_OFF(Color.rgb(246, 190, 128), ControlCoreView.ENERGY_IDLE, .4f),
         STARTING(NexusUi.ACCENT, ControlCoreView.ENERGY_SPEAKING, 1f),
-        WAKING(NexusUi.ACCENT, ControlCoreView.ENERGY_LISTENING, .6f);
+        WAKING(NexusUi.ACCENT, ControlCoreView.ENERGY_LISTENING, .6f),
+        ASK_STOP(NexusUi.DANGER, ControlCoreView.ENERGY_LISTENING, .75f),
+        ASK_RESTART(Color.rgb(142, 211, 211), ControlCoreView.ENERGY_LISTENING, .9f),
+        STOPPING(NexusUi.DANGER, ControlCoreView.ENERGY_SPEAKING, 1f);
 
         final int tone;
         final float energy, life;
@@ -64,6 +74,8 @@ final class GateStage {
     static final class Spec {
         Mood mood = Mood.CONNECTING;
         String emblemDescription = "";
+        /** Al centro del nucleo: il segno del comando oppure un numero che scende; null lascia il nucleo intero. */
+        String badge, counter;
         String title = "";
         String detail = "";
         /** Stato di PC e server nel percorso ({@link LinkPathView}); -1 lo nasconde. */
@@ -102,6 +114,8 @@ final class GateStage {
     private boolean builtWide;
     private FrameLayout emblemHolder;
     private ControlCoreView emblem;
+    private ImageView badge;
+    private TextView counter;
     private LinearLayout columnView, actions, secondary;
     private LinkPathView path;
     private TextView title, detail, attempts, note, pulse, footnote;
@@ -125,6 +139,9 @@ final class GateStage {
 
     TextView pulseLine() { return pulse; }
 
+    /** L'emblema a schermo, per il volo da e verso il pulsante toccato; null se la scena non c'è. */
+    View flyingEmblem() { return onScreen() ? emblemHolder : null; }
+
     /** Mostra lo stato richiesto: se la scena non è a schermo entra una volta sola, altrimenti cambia sul posto. */
     void present(String who, Spec spec, boolean entrance) {
         boolean wide = wide();
@@ -144,9 +161,10 @@ final class GateStage {
         boolean animate = inPlace && motion.enabled();
         emblem.setMood(spec.mood.tone, spec.mood.energy, spec.mood.life, animate);
         emblem.setRing(ringFrom, ringUntil);
+        setCenter(spec, animate);
         setEmblemAction(spec);
         if (pending != null) { pending = spec; return; }
-        if (!animate || spec.structure().equals(structure)) { apply(spec); showAttempts(spec.attemptsShown, animate); return; }
+        if (!animate || spec.structure().equals(structure)) { apply(spec); showAttempts(spec.attemptsShown, animate); enterFromCommand(inPlace); return; }
         pending = spec;
         int shownAt = generation;
         columnView.animate().cancel();
@@ -158,6 +176,38 @@ final class GateStage {
             showAttempts(next.attemptsShown, false);
             columnView.animate().alpha(1f).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
         }).start();
+    }
+
+    /** Aperta da un comando: l'emblema vola dal punto toccato e i testi salgono in sequenza sotto di lui. */
+    private void enterFromCommand(boolean inPlace) {
+        if (inPlace || !shell.launched()) return;
+        shell.flyIn(emblemHolder);
+        // I testi aspettano che l'emblema sia passato sopra il loro posto.
+        motion.waveChildren(columnView, TEXT_LEAD_MS, this::onScreen);
+    }
+
+    /** Numero al centro (i secondi che mancano), sul posto. */
+    void setCounter(String text) {
+        if (onScreen() && !text.contentEquals(counter.getText())) counter.setText(text);
+    }
+
+    private static final int TEXT_LEAD_MS = 190;
+
+    private void setCenter(Spec spec, boolean animate) {
+        emblem.setHollow(spec.badge != null || spec.counter != null, animate);
+        if (spec.badge != null && !spec.badge.equals(badge.getTag())) {
+            badge.setTag(spec.badge);
+            badge.setImageDrawable(new NexusGlyphDrawable(motion, spec.badge, ControlCoreView.blend(spec.mood.tone, Color.WHITE, .55f), ui.dp(34)));
+        }
+        if (spec.counter != null) counter.setText(spec.counter);
+        fade(badge, spec.badge != null, animate);
+        fade(counter, spec.counter != null, animate);
+    }
+
+    private void fade(View view, boolean shown, boolean animate) {
+        view.animate().cancel();
+        if (animate) view.animate().alpha(shown ? 1f : 0f).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
+        else view.setAlpha(shown ? 1f : 0f);
     }
 
     /** Solo la spiegazione e il percorso (le tappe del collegamento), sul posto. */
@@ -197,6 +247,16 @@ final class GateStage {
         emblem = new ControlCoreView(ui.context(), motion);
         emblemHolder = new FrameLayout(ui.context());
         emblemHolder.addView(emblem, new FrameLayout.LayoutParams(-1, -1));
+        badge = new ImageView(ui.context());
+        badge.setAlpha(0f);
+        emblemHolder.addView(badge, new FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.CENTER));
+        counter = ui.bold(ui.text("", 34, NexusUi.TEXT));
+        counter.setGravity(Gravity.CENTER);
+        counter.setFontFeatureSettings("tnum");
+        counter.setAlpha(0f);
+        counter.setTag("power:countdown");
+        counter.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+        emblemHolder.addView(counter, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         LinearLayout column = new LinearLayout(ui.context());
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -207,6 +267,7 @@ final class GateStage {
             LinearLayout row = new LinearLayout(ui.context());
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
+            openForFlight(row);
             content.addView(row, new LinearLayout.LayoutParams(-1, -2));
             row.addView(emblemHolder, new LinearLayout.LayoutParams(0, ui.dp(Math.min(212, config.screenHeightDp - 96)), .9f));
             row.addView(column, new LinearLayout.LayoutParams(0, -2, 1.1f));
@@ -215,6 +276,7 @@ final class GateStage {
             LinearLayout scene = new LinearLayout(ui.context());
             scene.setOrientation(LinearLayout.VERTICAL);
             scene.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+            openForFlight(scene);
             // I margini del contenuto cambiano con la schermata di provenienza (la dashboard ne ha di più):
             // a layout fatto l'ancora si misura sulla finestra, così l'emblema sta sempre nello stesso punto.
             scene.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> anchor(scene));
@@ -267,6 +329,12 @@ final class GateStage {
         footnote.setTextColor(Color.rgb(134, 158, 160));
         footnote.setPadding(ui.dp(24), ui.dp(wide ? 4 : 8), ui.dp(24), 0);
         column.addView(footnote, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** L'emblema in volo esce dai bordi del suo contenitore: nessuno deve tagliarlo. */
+    private static void openForFlight(LinearLayout parent) {
+        parent.setClipChildren(false);
+        parent.setClipToPadding(false);
     }
 
     private TextView bodyText() {
@@ -399,7 +467,7 @@ final class GateStage {
         if (!same) {
             row.removeAllViews();
             for (Action action : wanted) {
-                Button button = ui.action(action.label, action.glyph, action.iconColor, action.primary, false);
+                Button button = ui.action(action.label, action.glyph, action.iconColor, action.primary, action.danger);
                 button.setTag(action.shape());
                 button.setMinHeight(ui.dp(builtWide ? 48 : action.primary ? 56 : 50));
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -412,7 +480,9 @@ final class GateStage {
             Button button = (Button) row.getChildAt(index);
             if (!action.label.contentEquals(button.getText())) button.setText(action.label);
             // Un pulsante in attesa («Invio del segnale…») si attenua: si vede che non serve toccarlo.
-            button.setAlpha(action.enabled ? 1f : .6f);
+            float shown = action.enabled ? 1f : .6f;
+            if (same && motion.enabled()) button.animate().alpha(shown).setDuration(motion.duration(NexusMotion.QUICK)).start();
+            else button.setAlpha(shown);
             button.setEnabled(action.enabled);
             button.setContentDescription(action.description);
             button.setOnClickListener(v -> action.onClick.run());

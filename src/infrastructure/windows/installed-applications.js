@@ -66,6 +66,11 @@ function steamGames(root, { files = fs } = {}) {
   if (!root) return [];
   const libraries = new Set([path.normalize(root)]);
   for (const [, folder] of read(path.join(root, 'steamapps', 'libraryfolders.vdf')).matchAll(/"path"\s+"([^"]+)"/g)) libraries.add(path.normalize(folder.replace(/\\\\/g, '\\')));
+  // Icona scelta dal gioco per la libreria di Steam: sempre presente, anche quando l'eseguibile non ne ha una.
+  const picture = (appid) => {
+    const folder = path.join(root, 'appcache', 'librarycache', appid);
+    try { return path.join(folder, files.readdirSync(folder).find((name) => /^[0-9a-f]{40}\.jpg$/.test(name)) || '.'); } catch { return ''; }
+  };
   const games = [];
   for (const library of libraries) {
     let names = [];
@@ -76,7 +81,7 @@ function steamGames(root, { files = fs } = {}) {
       const folder = valveField(manifest, 'installdir');
       // Il bit 4 vale «installato del tutto»: un download a metà non si può avviare.
       if (/^\d+$/.test(appid) && folder && (Number(valveField(manifest, 'StateFlags')) & 4)) {
-        games.push({ key: `steam:${appid}`, label: displayName(valveField(manifest, 'name')), kind: STEAM_TOOL.test(valveField(manifest, 'name')) ? 'app' : 'game', launch: `steam://rungameid/${appid}`, folder: path.join(library, 'steamapps', 'common', folder) });
+        games.push({ key: `steam:${appid}`, label: displayName(valveField(manifest, 'name')), kind: STEAM_TOOL.test(valveField(manifest, 'name')) ? 'app' : 'game', launch: `steam://rungameid/${appid}`, cover: picture(appid), folder: path.join(library, 'steamapps', 'common', folder) });
       }
     }
   }
@@ -208,7 +213,7 @@ function programsIn(root, files) {
       for (const entry of entries) {
         const file = path.join(folder, entry.name);
         if (entry.isDirectory()) deeper.push(file);
-        else if (/\.exe$/i.test(entry.name) && !/unins|setup|crash|redist|report|anticheat|vcredist/i.test(entry.name)) found.push({ file, size: files.statSync(file).size });
+        else if (/\.exe$/i.test(entry.name) && !/unins|setup|crash|redist|report|anticheat|vcredist|import|convert|compiler|console|workshop|resource/i.test(entry.name)) found.push({ file, size: files.statSync(file).size });
       }
     }
     folders = deeper;
@@ -219,7 +224,8 @@ function programsIn(root, files) {
 /** Immagini da provare per ogni voce, dalla più adatta: collegamento, icona del negozio, eseguibile più grande. */
 function pictureSources(entry, { files = fs } = {}) {
   const programs = entry.folder && !entry.executable ? programsIn(entry.folder, files) : [];
-  return [entry.picture, ...programs].filter(Boolean);
+  // Un eseguibile senza icona darebbe quella vuota di Windows: in quel caso si passa alla copertina.
+  return [entry.picture, ...programs, entry.cover].filter(Boolean);
 }
 
 // #endregion

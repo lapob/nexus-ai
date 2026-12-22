@@ -60,6 +60,7 @@ public final class ControlCoreView extends NexusCanvasView {
     private int tone = NexusUi.ACCENT, toneFrom = tone, toneTarget = tone;
     private float toneMix = 1f, life = 1f, lifeTarget = 1f, sweep, travel;
     private long lastFrame, ringFrom, ringUntil;
+    private float hollow, hollowTarget;
     private boolean focused;
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int glowTone, glowSize;
@@ -77,6 +78,13 @@ public final class ControlCoreView extends NexusCanvasView {
     public void setRing(long from, long until) {
         ringFrom = from;
         ringUntil = until;
+        invalidate();
+    }
+
+    /** Il centro si apre per ospitare il segno del comando o i secondi che mancano. */
+    public void setHollow(boolean open, boolean animate) {
+        hollowTarget = open ? 1f : 0f;
+        if (!animate) hollow = hollowTarget;
         invalidate();
     }
 
@@ -116,6 +124,7 @@ public final class ControlCoreView extends NexusCanvasView {
         float dt = lastFrame == 0L ? 0f : Math.min(.25f, (now - lastFrame) / 1000f);
         lastFrame = now;
         energy += (energyTarget - energy) * (moving ? 1f - (float) Math.exp(-2.45f * dt) : 1f);
+        hollow += (hollowTarget - hollow) * (moving ? 1f - (float) Math.exp(-7f * dt) : 1f);
         life += (lifeTarget - life) * (moving ? 1f - (float) Math.exp(-5f * dt) : 1f);
         if (toneMix < 1f) {
             toneMix = moving ? Math.min(1f, toneMix + dt / .5f) : 1f;
@@ -152,13 +161,17 @@ public final class ControlCoreView extends NexusCanvasView {
             float lift = Math.abs(b);
             float gx = cx + x * radius, gy = cy + breathed[1] * radius;
             float fade = radialFade((float) Math.hypot(gx - cx, gy - cy), half);
+            if (hollow > .01f) {
+                float edge = Math.min(1f, Math.max(0f, ((float) Math.hypot(gx - cx, gy - cy) / half - .2f) / .16f));
+                fade *= 1f - hollow * (1f - edge * edge * (3f - 2f * edge));
+            }
             if (fade < .002f) continue;
             float light = (92 + 120 * depth) * (.55f + .45f * energy) / .82f * (.5f + .5f * life) * (1f - .26f * lift) * fade;
             grain.setAlpha(Math.max(0, Math.min(255, Math.round(light))));
             canvas.drawCircle(gx, gy, dp(1) * (.65f + .75f * depth + (b > 0 ? .45f * lift : 0f)) * (1f + energy * .3f) * (.35f + .65f * fade), grain);
         }
         drawOrbit(canvas, cx, cy, half * .8f, seconds, dt, moving);
-        heart.setAlpha(Math.round(120 + 110 * life));
+        heart.setAlpha(Math.round((120 + 110 * life) * (1f - hollow)));
         canvas.drawCircle(cx, cy, dp(4) * (.9f + inhale * .2f), heart);
         if (moving) postInvalidateOnAnimation();
     }

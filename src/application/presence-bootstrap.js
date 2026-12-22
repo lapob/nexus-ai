@@ -202,7 +202,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
       // Prima i nomi, subito usabili; le icone richiedono qualche secondo in più.
       if (!createDesktopLibraryReader({ sharedDataRoot }).read().revision) publishDesktopLibrary(sharedDataRoot, { applications: catalog, icons: [] });
       const icons = await readApplicationIcons([
-        { id: 'nexusnxs', sources: [path.join(appRoot, 'build', 'icon.png')] },
+        { id: 'nexusnxs', sources: [path.join(appRoot, 'build', 'icon.ico')] },
         { id: 'claude', sources: [`shell:AppsFolder\\${CLAUDE_WINDOWS_APP_ID}`] },
         ...catalogIconSources({ env }),
         ...catalog.map((entry) => ({ id: entry.id, sources: pictureSources(entry) }))

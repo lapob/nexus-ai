@@ -8,7 +8,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { DESKTOP_APPLICATIONS, resolveExecutable } = require('./desktop-application-catalog');
 
-const ICON_SIZE = 112;
+const ICON_SIZE = 144;
 const MAX_ICON_BASE64 = 256 * 1024;
 const BATCH = 40;
 /** App dello Store: il loro eseguibile è un segnaposto senza icona, quella vera sta nel pacchetto. */
@@ -33,12 +33,18 @@ public static class NexusShellIcon {
   [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string path, IntPtr context, ref Guid id, [MarshalAs(UnmanagedType.Interface)] out IFactory item);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
   [DllImport("gdi32.dll")] static extern int GetObject(IntPtr handle, int size, out BITMAP value);
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);
   static bool Clear(Bitmap image, int x, int y) { return image.GetPixel(x, y).A < 8; }
+  public static int Side;
   public static string Read(string path, int size) {
+    // Senza un'icona propria Windows darebbe quella generica: meglio passare alla sorgente successiva.
+    if (!path.StartsWith("shell:") && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && ExtractIconEx(path, -1, null, null, 0) == 0) throw new InvalidDataException();
     Guid id = typeof(IFactory).GUID; IFactory item; IntPtr handle;
     Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out item));
     SIZE box; box.cx = size; box.cy = size;
-    Marshal.ThrowExceptionForHR(item.GetImage(box, 4, out handle));
+    // Di un programma serve l'icona, di un'immagine l'anteprima: altrimenti si vedrebbe l'icona del tipo di file.
+    bool picture = path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
+    Marshal.ThrowExceptionForHR(item.GetImage(box, picture ? 8 : 4, out handle));
     try {
       BITMAP info; GetObject(handle, Marshal.SizeOf(typeof(BITMAP)), out info);
       if (info.bits != 32) throw new InvalidDataException();
@@ -48,6 +54,7 @@ public static class NexusShellIcon {
         // Icona solo a 48 pixel: Windows la mette al centro di una cornice. Si richiede a misura, senza cornice.
         int w = copy.Width, h = copy.Height;
         if (size > 48 && w == size && h == size && !Clear(copy, 1, h / 2) && !Clear(copy, w / 2, 1) && Clear(copy, 8, h / 2) && Clear(copy, w / 2, 8) && Clear(copy, w - 9, h / 2)) return Read(path, 48);
+        Side = Math.Max(w, h);
         copy.Save(memory, ImageFormat.Png);
         return Convert.ToBase64String(memory.ToArray());
       }
@@ -57,8 +64,14 @@ public static class NexusShellIcon {
 '@
 $found=@{}
 foreach ($entry in (ConvertFrom-Json $env:NEXUS_ICON_SOURCES)) {
+  # Tra le sorgenti vince la più nitida: ci si ferma alla prima a grandezza piena.
+  $best=0
   foreach ($source in $entry.sources) {
-    try { $found[$entry.id]=[NexusShellIcon]::Read($source,${ICON_SIZE}); break } catch { }
+    try {
+      $png=[NexusShellIcon]::Read($source,${ICON_SIZE}); $side=[NexusShellIcon]::Side
+      if ($side -gt $best) { $best=$side; $found[$entry.id]=$png }
+      if ($best -ge ${ICON_SIZE}) { break }
+    } catch { }
   }
 }
 ConvertTo-Json -Compress $found

@@ -3,17 +3,14 @@ package local.nexus.console;
 import static local.nexus.console.ConsoleSession.json;
 import static local.nexus.console.NativeMainActivity.SCREEN_POWER;
 
-import local.nexus.console.ui.NexusGateView;
 import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
-import android.view.Gravity;
+import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import org.json.JSONObject;
 
@@ -21,7 +18,8 @@ import org.json.JSONObject;
  * Comandi sensibili con conferma esplicita: Riavvia, Spegni e Arresta server.
  *
  * Il flusso è sempre lo stesso: piano firmato dalla chiave hardware → schermata
- * di conferma con l'emblema rosso → biometria → esecuzione firmata del ticket.
+ * di conferma, che nasce dal pulsante toccato → biometria → esecuzione firmata del ticket. La conferma si apre subito e
+ * il suo pulsante si accende quando arriva il piano: senza piano firmato non c'è nulla da eseguire.
  * Una risposta tardiva non riapre mai la conferma dopo Indietro o in background.
  */
 final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
@@ -67,52 +65,131 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         });
     }
 
-    private void planPower(String action) {
+    // #region Conferma: una scena, dal tocco all'esito
+
+    private static final String OWNER = "power";
+    private static final int CALM = Color.rgb(211, 242, 241);
+
+    /** Una domanda: testi, segno e cosa parte se la risposta è sì. */
+    private static final class Ask {
+        String glyph, title, detail, label, sending, executeProof;
+        boolean danger = true;
+        Runnable confirm, later;
+        String laterDescription;
+    }
+
+    private Ask asking;
+    private String ticket = "";
+    private boolean sending;
+
+    private Ask question(String glyph, String title, String detail, String label, String sendingLabel) {
+        Ask ask = new Ask();
+        ask.glyph = glyph;
+        ask.title = title;
+        ask.detail = detail;
+        ask.label = label;
+        ask.sending = sendingLabel;
+        ask.executeProof = "service-execute";
+        return ask;
+    }
+
+    /** La domanda compare al tocco; intanto il PC prepara il piano firmato. */
+    private void ask(Ask ask, String proof, String path, JSONObject body) {
+        asking = ask;
+        ticket = "";
+        sending = false;
+        if (!shell.stage().onScreen()) shell.launchFromTouch();
         host.enterCommandScreen();
-        session.requestWithProof("power-plan", "/api/system/power/plan", json("action", action), result -> {
+        presentQuestion();
+        Runnable refused = () -> { if (host.screen() == SCREEN_POWER && asking == ask) host.cancelPowerConfirmation(); };
+        session.requestWithProof(proof, path, body, result -> {
             if (host.screen() != SCREEN_POWER) return;
             JSONObject proposal = result.optJSONObject("proposal");
-            if (proposal == null) return;
-            shell.enterNext();
-            shell.swapContent(() -> renderConfirmation(action, proposal));
+            if (asking != ask) return;
+            if (proposal == null) { refused.run(); return; }
+            ticket = proposal.optString("id");
+            // Mentre si legge e si usa l'impronta, la sfida dell'esecuzione è già pronta.
+            session.prefetchProof(ask.executeProof);
+            presentQuestion();
             host.setState("Da confermare", false);
-        });
+        }, false, refused);
+    }
+
+    private void presentQuestion() {
+        Ask ask = asking;
+        GateStage.Spec spec = new GateStage.Spec();
+        spec.mood = sending ? GateStage.Mood.STOPPING : ask.danger ? GateStage.Mood.ASK_STOP : GateStage.Mood.ASK_RESTART;
+        if (sending && !ask.danger) spec.mood = GateStage.Mood.STARTING;
+        spec.badge = ask.glyph;
+        spec.emblemDescription = ask.title;
+        spec.title = ask.title;
+        spec.detail = ask.detail;
+        boolean ready = !ticket.isEmpty() && !sending;
+        spec.actions.add(new GateStage.Action("confirm", sending ? ask.sending : ask.label, ask.glyph, ask.danger ? NexusUi.DANGER_TEXT : CALM, true, ready,
+            ask.label, ask.confirm).danger(ask.danger));
+        if (ask.later != null) spec.actions.add(new GateStage.Action("later", "Quando l'AI ha finito", "pulse", CALM, false, ready, ask.laterDescription, ask.later));
+        spec.secondary.add(new GateStage.Action("cancel", "Annulla", "close-app", NexusUi.MUTED, false, !sending, "Annulla e torna allo stato", host::cancelPowerConfirmation));
+        shell.stage().present(OWNER, spec, true);
+    }
+
+    /** Comando confermato e in viaggio: stessa scena, il nucleo si accende e il pulsante dice cosa sta succedendo. */
+    private void sending(boolean value) {
+        sending = value;
+        if (host.screen() == SCREEN_POWER && asking != null && shell.stage().ownedBy(OWNER)) presentQuestion();
+    }
+
+    private void withTicket(java.util.function.Consumer<String> execute) {
+        String approved = ticket;
+        if (approved.isEmpty()) return;
+        authenticator.authenticateThen(() -> execute.accept(approved));
+    }
+
+    // #endregion
+
+    private void planPower(String action) {
+        boolean shutdown = "shutdown".equals(action), aiBusy = PcPower.aiBusy(host.dashboardSnapshot());
+        Ask ask = question(shutdown ? "power" : "restart", shutdown ? "Spegnere il PC?" : "Riavviare il PC?",
+            (aiBusy ? "L'AI sta ancora rispondendo. " : "")
+                + (shutdown ? "Si spegne il computer: con lui server, motore AI e collegamento di Control. Per liberare solo la GPU usa Spegni AI. Salva prima il lavoro aperto."
+                : "Il computer si riavvia: server e Control tornano da soli, il motore AI resta spento finché non lo accendi. Salva prima il lavoro aperto."),
+            shutdown ? "Spegni il computer" : "Riavvia il computer", shutdown ? "Spengo…" : "Riavvio…");
+        ask.danger = shutdown;
+        ask.executeProof = "power-execute";
+        ask.confirm = () -> confirmPower(shutdown, false);
+        if (aiBusy) {
+            // L'AI è al lavoro: si può lasciarla finire, poi parte il solito conto alla rovescia.
+            ask.later = () -> confirmPower(shutdown, true);
+            ask.laterDescription = shutdown ? "Spegni il PC appena l'AI ha finito di rispondere" : "Riavvia il PC appena l'AI ha finito di rispondere";
+        }
+        ask(ask, "power-plan", "/api/system/power/plan", json("action", action));
+    }
+
+    private void confirmPower(boolean shutdown, boolean whenIdle) {
+        String approved = ticket;
+        if (approved.isEmpty()) return;
+        authenticator.authenticateThen(() -> executePower(approved, shutdown, whenIdle));
     }
 
     @Override public void planAi(String action) {
         if (!"ai-stop".equals(action) && !"ai-restart".equals(action)) return;
-        host.enterCommandScreen();
-        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", action), result -> {
-            if (host.screen() != SCREEN_POWER) return;
-            JSONObject proposal = result.optJSONObject("proposal");
-            if (proposal == null) return;
-            shell.enterNext();
-            shell.swapContent(() -> renderAiConfirmation(action, proposal));
-            host.setState("Da confermare", false);
-        });
+        boolean restart = "ai-restart".equals(action);
+        Ask ask = question(restart ? "restart" : "power", restart ? "Riavviare l’AI?" : "Spegnere l’AI?",
+            restart ? "Le risposte in corso si interrompono e il modello si ricarica. Control resta collegato al PC."
+                : "La chat si ferma e la memoria video si libera. Control resta collegato al PC: alimentazione, app e file restano disponibili.",
+            restart ? "Riavvia l’AI" : "Spegni l’AI", restart ? "Riavvio l’AI…" : "Spengo l’AI…");
+        ask.danger = !restart;
+        ask.confirm = () -> withTicket(approved -> executeAi(action, approved));
+        ask(ask, "service-plan", "/api/system/service/plan", json("action", action));
     }
 
     @Override public void planAiPause(int minutes) {
         if (minutes != 60 && minutes != 120 && minutes != 240) return;
-        host.enterCommandScreen();
-        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "ai-stop", "minutes", minutes), result -> {
-            if (host.screen() != SCREEN_POWER) return;
-            JSONObject proposal = result.optJSONObject("proposal");
-            if (proposal == null) return;
-            shell.enterNext();
-            shell.swapContent(() -> renderAiPauseConfirmation(minutes, proposal));
-            host.setState("Da confermare", false);
-        });
-    }
-
-    private void renderAiPauseConfirmation(int minutes, JSONObject proposal) {
         String span = minutes == 60 ? "1 ora" : (minutes / 60) + " ore";
-        Button confirm = ui.action("Spegni per " + span, "power", NexusUi.DANGER_TEXT, true, true);
-        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAi("ai-stop", proposal.optString("id"))));
-        session.prefetchProof("service-execute");
-        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", "Spegnere l’AI per " + span + "?",
+        Ask ask = question("power", "Spegnere l’AI per " + span + "?",
             "La chat si ferma e la memoria video si libera. Dopo " + span + " il motore si riaccende da solo; puoi riaccenderlo prima da Servizi.",
-            confirm, cancelButton());
+            "Spegni per " + span, "Spengo l’AI…");
+        ask.confirm = () -> withTicket(approved -> executeAi("ai-stop", approved));
+        ask(ask, "service-plan", "/api/system/service/plan", json("action", "ai-stop", "minutes", minutes));
     }
 
     @Override public void startAi() {
@@ -136,49 +213,27 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             return;
         }
         if (!"all-stop".equals(action)) return;
-        host.enterCommandScreen();
-        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "all-stop"), result -> {
-            if (host.screen() != SCREEN_POWER) return;
-            JSONObject proposal = result.optJSONObject("proposal");
-            if (proposal == null) return;
-            shell.enterNext();
-            shell.swapContent(() -> {
-                Button confirm = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, true, true);
-                confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAll("all-stop", proposal.optString("id"))));
-                session.prefetchProof("service-execute");
-                renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", "Spegnere tutto?",
-                    "Si fermano motore AI, ricerca web locale e generatore di immagini: memoria video e RAM tornano libere. Il PC resta acceso e Control collegato.",
-                    confirm, cancelButton());
-            });
-            host.setState("Da confermare", false);
-        });
+        Ask ask = question("power", "Spegnere tutto?",
+            "Si fermano motore AI, ricerca web locale e generatore di immagini: memoria video e RAM tornano libere. Il PC resta acceso e Control collegato.",
+            "Spegni tutto", "Spengo tutto…");
+        ask.confirm = () -> withTicket(approved -> executeAll("all-stop", approved));
+        ask(ask, "service-plan", "/api/system/service/plan", json("action", "all-stop"));
     }
 
     private void executeAll(String action, String ticket) {
         // Il cronometro parte al comando confermato: «Spegnimento in corso · N s» fino allo stato raggiunto.
-        if ("all-stop".equals(action)) AllPower.begin(AllPower.ALL_OFF);
+        if ("all-stop".equals(action)) { AllPower.begin(AllPower.ALL_OFF); sending(true); }
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
                 if ("all-stop".equals(action)) AiPower.markPending();
                 history.record("all-stop".equals(action) ? "Tutto spento (AI, ricerca, immagini)" : "Tutto acceso (AI e ricerca)");
                 if (!host.isForegroundActive()) return;
                 if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
-            }, false, AllPower::cancel);
-    }
-
-    private void renderAiConfirmation(String action, JSONObject proposal) {
-        boolean restart = "ai-restart".equals(action);
-        Button confirm = ui.action(restart ? "Riavvia l’AI" : "Spegni l’AI", restart ? "restart" : "power",
-            restart ? Color.rgb(211, 242, 241) : NexusUi.DANGER_TEXT, true, !restart);
-        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAi(action, proposal.optString("id"))));
-        session.prefetchProof("service-execute");
-        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", restart ? "Riavviare l’AI?" : "Spegnere l’AI?",
-            restart ? "Le risposte in corso si interrompono e il modello si ricarica. Control resta collegato al PC."
-                : "La chat si ferma e la memoria video si libera. Control resta collegato al PC: alimentazione, app e file restano disponibili.",
-            confirm, cancelButton());
+            }, false, () -> { AllPower.cancel(); sending(false); });
     }
 
     private void executeAi(String action, String ticket) {
+        if (!"ai-start".equals(action)) sending(true);
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
                 // I comandi del motore restano spenti finché la telemetria non riporta il nuovo stato.
@@ -188,108 +243,43 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
                 Notice.show(ui.context(), result.optString("message", "Comando inviato al motore AI."));
                 // Il collegamento resta: si torna alla dashboard, che segue lo stato del motore dalla telemetria live.
                 if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
-            });
+            }, false, () -> sending(false));
     }
 
     /** Ripristina un backup cifrato: stessa conferma con l'emblema rosso e sblocco del telefono di Spegni. */
     @Override public void planBackupRestore(String id, long createdAt) {
-        host.enterCommandScreen();
-        session.requestWithProof("backup-plan", "/api/system/backups/plan", json("id", id), result -> {
-            if (host.screen() != SCREEN_POWER) return;
-            JSONObject proposal = result.optJSONObject("proposal");
-            if (proposal == null) return;
-            shell.enterNext();
-            shell.swapContent(() -> renderBackupConfirmation(proposal));
-            host.setState("Da confermare", false);
-        });
-    }
-
-    private void renderBackupConfirmation(JSONObject proposal) {
-        String when = CarePanel.date(proposal.optLong("createdAt"));
-        Button confirm = ui.action("Ripristina il backup", "restart", NexusUi.DANGER_TEXT, true, true);
-        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeBackupRestore(proposal.optString("id"), when)));
-        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", "Tornare al " + when + "?",
+        String when = CarePanel.date(createdAt);
+        Ask ask = question("restart", "Tornare al " + when + "?",
             "Chat, memoria, progetti e impostazioni tornano a quel giorno: quello fatto dopo si perde. Lo stato attuale "
                 + "viene salvato prima, per sicurezza. Il server si riavvia e Control si ricollega da solo.",
-            confirm, cancelButton());
+            "Ripristina il backup", "Ripristino…");
+        ask.executeProof = "backup-execute";
+        ask.confirm = () -> withTicket(approved -> executeBackupRestore(approved, when));
+        ask(ask, "backup-plan", "/api/system/backups/plan", json("id", id));
     }
 
     private void executeBackupRestore(String ticket, String when) {
         host.setState("Ripristino…", false);
+        sending(true);
         session.requestWithProof("backup-execute", "/api/system/backups/execute", json("ticketId", ticket, "approved", true), result -> {
             history.record("Backup ripristinato: " + when);
             if (!host.isForegroundActive()) return;
             Notice.show(ui.context(), result.optString("message", "Ripristino in corso: il server si riavvia."));
             if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
-        });
+        }, false, () -> sending(false));
     }
 
     @Override public void planServerStop() {
-        host.enterCommandScreen();
-        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "stop"), result -> {
-            if (host.screen() != SCREEN_POWER) return;
-            JSONObject proposal = result.optJSONObject("proposal");
-            if (proposal == null) return;
-            shell.enterNext();
-            shell.swapContent(() -> renderServerStopConfirmation(proposal));
-            host.setState("Da confermare", false);
-        });
-    }
-
-    /**
-     * Struttura unica per conferme sensibili ed esiti: emblema Nexus animato,
-     * chip di stato, titolo, spiegazione e azioni. Stesso linguaggio del varco.
-     */
-    private void renderEmblemScreen(int emblem, String chip, String titleText, String detailText, Button primary, Button secondary) {
-        LinearLayout content = shell.content;
-        content.setGravity(Gravity.CENTER);
-        boolean danger = emblem == NexusGateView.CONFIRM;
-        NexusGateView mark = new NexusGateView(ui.context(), ui.motion(), emblem);
-        mark.setContentDescription(titleText);
-        content.addView(mark, new LinearLayout.LayoutParams(-1, ui.dp(196)));
-        TextView badge = ui.chip(chip, danger ? NexusUi.DANGER_TEXT : Color.rgb(150, 220, 218),
-            danger ? Color.rgb(33, 15, 13) : Color.rgb(7, 30, 31),
-            danger ? Color.argb(70, 232, 153, 132) : Color.argb(60, 101, 221, 218));
-        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(-2, -2);
-        badgeParams.gravity = Gravity.CENTER_HORIZONTAL;
-        badgeParams.bottomMargin = ui.dp(14);
-        content.addView(badge, badgeParams);
-        TextView title = ui.bold(ui.text(titleText, 26, NexusUi.TEXT));
-        title.setGravity(Gravity.CENTER);
-        title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        title.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(10));
-        content.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        TextView detail = ui.text(detailText, 14, NexusUi.MUTED);
-        detail.setGravity(Gravity.CENTER);
-        detail.setLineSpacing(ui.dp(2), 1f);
-        detail.setPadding(ui.dp(18), 0, ui.dp(18), ui.dp(26));
-        content.addView(detail, new LinearLayout.LayoutParams(-1, -2));
-        for (Button action : new Button[] { primary, secondary }) {
-            if (action == null) continue;
-            action.setMinHeight(ui.dp(action == primary ? 56 : 50));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(10));
-            content.addView(action, params);
-        }
-    }
-
-    private Button cancelButton() {
-        Button cancel = ui.button("Annulla", false, false);
-        cancel.setOnClickListener(v -> host.cancelPowerConfirmation());
-        return cancel;
-    }
-
-    private void renderServerStopConfirmation(JSONObject proposal) {
-        Button confirm = ui.action("Arresta server", "stop", NexusUi.DANGER_TEXT, true, true);
-        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeServerStop(proposal.optString("id"))));
-        session.prefetchProof("service-execute");
-        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", "Arrestare il server?",
+        Ask ask = question("stop", "Arrestare il server?",
             "Si ferma tutto, anche il collegamento di Control al PC, finché non lo riaccendi da qui o dal PC. Per spegnere solo l’AI usa Spegni AI.",
-            confirm, cancelButton());
+            "Arresta server", "Arresto il server…");
+        ask.confirm = () -> withTicket(this::executeServerStop);
+        ask(ask, "service-plan", "/api/system/service/plan", json("action", "stop"));
     }
 
     private void executeServerStop(String ticket) {
         host.setState("Arresto server…", false);
+        sending(true);
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
                 String message = result.optString("message", "Server NexusNXS in arresto.");
@@ -298,36 +288,12 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
                 if (!host.isForegroundActive() || host.screen() != SCREEN_POWER) return;
                 Notice.show(ui.context(), message);
                 host.showOfflineAfter(900);
-            });
-    }
-
-    private void renderConfirmation(String action, JSONObject proposal) {
-        boolean shutdown = "shutdown".equals(action);
-        Button confirm = ui.action(shutdown ? "Spegni il computer" : "Riavvia il computer", shutdown ? "power" : "restart",
-            shutdown ? NexusUi.DANGER_TEXT : Color.rgb(211, 242, 241), true, shutdown);
-        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executePower(proposal.optString("id"), shutdown, false)));
-        // Mentre si legge la conferma e si usa l'impronta, la sfida dell'esecuzione è già pronta.
-        session.prefetchProof("power-execute");
-        boolean aiBusy = PcPower.aiBusy(host.dashboardSnapshot());
-        renderEmblemScreen(NexusGateView.CONFIRM, "Conferma", shutdown ? "Spegnere il PC?" : "Riavviare il PC?",
-            (aiBusy ? "L'AI sta ancora rispondendo. " : "")
-                + (shutdown ? "Si spegne il computer: con lui server, motore AI e collegamento di Control. Per liberare solo la GPU usa Spegni AI. Salva prima il lavoro aperto."
-                : "Il computer si riavvia: server e Control tornano da soli, il motore AI resta spento finché non lo accendi. Salva prima il lavoro aperto."),
-            confirm, cancelButton());
-        if (aiBusy) {
-            // L'AI è al lavoro: si può lasciarla finire, poi parte il solito conto alla rovescia.
-            Button later = ui.action("Quando l'AI ha finito", "pulse", Color.rgb(211, 242, 241), false, false);
-            later.setContentDescription(shutdown ? "Spegni il PC appena l'AI ha finito di rispondere" : "Riavvia il PC appena l'AI ha finito di rispondere");
-            later.setOnClickListener(v -> authenticator.authenticateThen(() -> executePower(proposal.optString("id"), shutdown, true)));
-            later.setMinHeight(ui.dp(50));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(10));
-            shell.content.addView(later, shell.content.getChildCount() - 1, params);
-        }
+            }, false, () -> sending(false));
     }
 
     private void executePower(String ticket, boolean shutdown, boolean whenIdle) {
         host.setState(whenIdle ? "Programmo…" : shutdown ? "Spengo…" : "Riavvio…", false);
+        sending(true);
         JSONObject body = json("ticketId", ticket, "approved", true);
         try { if (whenIdle) body.put("whenIdle", true); } catch (org.json.JSONException ignored) { }
         session.requestWithProof("power-execute", "/api/system/power/execute", body, result -> {
@@ -340,7 +306,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (host.screen() != SCREEN_POWER || !host.isForegroundActive()) return;
             if (waiting) showWaitingForAi(shutdown);
             else showScheduled(shutdown);
-        });
+        }, false, () -> sending(false));
     }
 
     static final String DISCONNECTED = "disconnected";
@@ -366,19 +332,22 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
 
     /** In attesa che l'AI finisca: niente conto alla rovescia ancora, «Non spegnere più» sempre a portata. */
     private void showWaitingForAi(boolean shutdown) {
-        shell.enterNext();
-        shell.swapContent(() -> {
-            Button abort = ui.action(shutdown ? "Non spegnere più" : "Non riavviare più", "stop", Color.rgb(211, 242, 241), true, false);
-            abort.setContentDescription("Il PC resta acceso");
-            abort.setOnClickListener(v -> abortPower(shutdown, abort));
-            Button back = ui.button("Torna allo stato", false, false);
-            back.setOnClickListener(v -> host.cancelPowerConfirmation());
-            renderEmblemScreen(NexusGateView.SENT, "In attesa dell'AI", shutdown ? "Si spegne quando l'AI ha finito" : "Si riavvia quando l'AI ha finito",
-                "Appena l'AI smette di rispondere parte il conto alla rovescia di 15 secondi. Se dopo 2 ore è ancora al lavoro, il PC resta acceso.",
-                abort, back);
-            session.prefetchProof("power-abort");
-        });
+        asking = null;
+        GateStage.Spec spec = new GateStage.Spec();
+        spec.mood = GateStage.Mood.STARTING;
+        spec.badge = shutdown ? "power" : "restart";
+        spec.emblemDescription = "In attesa dell'AI";
+        spec.title = shutdown ? "Si spegne quando l'AI ha finito" : "Si riavvia quando l'AI ha finito";
+        spec.detail = "Appena l'AI smette di rispondere parte il conto alla rovescia di 15 secondi. Se dopo 2 ore è ancora al lavoro, il PC resta acceso.";
+        addAbort(spec, shutdown, shutdown ? "Non spegnere più" : "Non riavviare più", true);
+        shell.stage().present(OWNER, spec, true);
+        session.prefetchProof("power-abort");
         host.setState("In attesa dell'AI", false);
+    }
+
+    private void addAbort(GateStage.Spec spec, boolean shutdown, String label, boolean enabled) {
+        spec.actions.add(new GateStage.Action("abort", label, "stop", CALM, true, enabled, "Il PC resta acceso", () -> abortPower(shutdown)));
+        spec.secondary.add(new GateStage.Action("back", "Torna allo stato", "dashboard", NexusUi.MUTED, false, true, "Torna allo stato del PC", host::cancelPowerConfirmation));
     }
 
     /** Dalla scheda Tutto insieme: ferma uno spegnimento in attesa dell'AI (o nel conto alla rovescia). */
@@ -390,54 +359,62 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         }));
     }
 
+    private static final int COUNTING = 0, ABORTING = 1, EXPIRED = 2;
+    private int countdown;
+
     /**
-     * Conto alla rovescia del PC: numero grande che scende al secondo, «Annulla» finché il tempo non scade.
-     * Allo zero il PC si ferma e Control passa al varco «PC spento» (o «PC in riavvio») con il tempo trascorso.
+     * Conto alla rovescia del PC: i secondi scendono dentro il nucleo e l'orbita si riempie, «Annulla» finché il tempo
+     * non scade. Allo zero il PC si ferma e la stessa scena diventa «PC spento» (o «PC in riavvio»).
      */
     private void showScheduled(boolean shutdown) {
-        shell.enterNext();
-        shell.swapContent(() -> {
-            Button abort = ui.action(shutdown ? "Annulla lo spegnimento" : "Annulla il riavvio", "stop", Color.rgb(211, 242, 241), true, false);
-            abort.setContentDescription("Il PC resta acceso");
-            abort.setOnClickListener(v -> abortPower(shutdown, abort));
-            Button back = ui.button("Torna allo stato", false, false);
-            back.setOnClickListener(v -> host.cancelPowerConfirmation());
-            renderEmblemScreen(NexusGateView.SENT, shutdown ? "PC in spegnimento" : "PC in riavvio",
-                shutdown ? "Il PC si spegne" : "Il PC si riavvia",
-                shutdown ? "Con il PC si fermano server, motore AI e collegamento. Lo riaccendi da qui dal Wi-Fi di casa."
-                    : "Windows riparte e Control rientra da solo appena il server risponde.", abort, back);
-            TextView counter = ui.bold(ui.text("", 46, NexusUi.TEXT));
-            counter.setGravity(Gravity.CENTER);
-            counter.setTag("power:countdown");
-            counter.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
-            shell.content.addView(counter, 3, new LinearLayout.LayoutParams(-1, -2));
-            tickCountdown(counter, abort, shutdown);
-            // La sfida dell'annullamento è già pronta: il tocco su Annulla è un solo scambio col server.
-            session.prefetchProof("power-abort");
-        });
+        asking = null;
+        countdown = COUNTING;
+        presentCountdown(shutdown);
+        long left = Math.max(0L, PcPower.downAt(ui.context()) - System.currentTimeMillis()), now = SystemClock.uptimeMillis();
+        shell.stage().ring(now, now + left);
+        tickCountdown(shutdown);
+        // La sfida dell'annullamento è già pronta: il tocco su Annulla è un solo scambio col server.
+        session.prefetchProof("power-abort");
         host.setState(shutdown ? "PC in spegnimento" : "PC in riavvio", false);
         host.reconnectAfter(Math.max(7000, PcPower.downAt(ui.context()) - System.currentTimeMillis() + 3000));
     }
 
-    private void tickCountdown(TextView counter, Button abort, boolean shutdown) {
-        if (!counter.isAttachedToWindow() && counter.getParent() == null) return;
+    private void presentCountdown(boolean shutdown) {
+        GateStage.Spec spec = new GateStage.Spec();
+        spec.mood = shutdown ? GateStage.Mood.STOPPING : GateStage.Mood.STARTING;
+        if (countdown == EXPIRED) spec.badge = shutdown ? "power" : "restart";
+        else spec.counter = secondsLeft();
+        spec.emblemDescription = shutdown ? "PC in spegnimento" : "PC in riavvio";
+        spec.title = shutdown ? "Il PC si spegne" : "Il PC si riavvia";
+        spec.detail = shutdown ? "Con il PC si fermano server, motore AI e collegamento. Lo riaccendi da qui dal Wi-Fi di casa."
+            : "Windows riparte e Control rientra da solo appena il server risponde.";
+        addAbort(spec, shutdown, countdown == ABORTING ? "Annullo…" : countdown == EXPIRED ? "Tempo scaduto"
+            : shutdown ? "Annulla lo spegnimento" : "Annulla il riavvio", countdown == COUNTING);
+        shell.stage().present(OWNER, spec, true);
+    }
+
+    private String secondsLeft() {
+        return String.valueOf(Math.max(0L, (PcPower.downAt(ui.context()) - System.currentTimeMillis() + 999) / 1000));
+    }
+
+    private String lastSecond = "";
+
+    private void tickCountdown(boolean shutdown) {
+        if (host.screen() != SCREEN_POWER || asking != null || !shell.stage().ownedBy(OWNER) || PcPower.downAt(ui.context()) <= 0) return;
         long left = PcPower.downAt(ui.context()) - System.currentTimeMillis();
-        if (PcPower.downAt(ui.context()) <= 0) return;
-        if (left > 0) {
-            long seconds = (left + 999) / 1000;
-            String label = seconds + " s";
-            // Ultimi 5 secondi: un tic di vibrazione a ogni secondo, si sente senza guardare.
-            if (seconds <= 5 && !label.contentEquals(counter.getText()))
-                counter.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-            counter.setText(label);
-            checkAbortedOnPc(left, shutdown);
-            counter.postDelayed(() -> tickCountdown(counter, abort, shutdown), 250);
+        if (left <= 0) {
+            countdown = EXPIRED;
+            presentCountdown(shutdown);
             return;
         }
-        counter.setText(shutdown ? "Spento" : "Riavvio");
-        counter.setTextColor(NexusUi.MUTED);
-        abort.setEnabled(false);
-        abort.setText("Tempo scaduto");
+        String seconds = secondsLeft();
+        // Ultimi 5 secondi: un tic di vibrazione a ogni secondo, si sente senza guardare.
+        if (left <= 5_000L && !seconds.equals(lastSecond))
+            shell.root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+        lastSecond = seconds;
+        shell.stage().setCounter(seconds);
+        checkAbortedOnPc(left, shutdown);
+        shell.root.postDelayed(() -> tickCountdown(shutdown), 250);
     }
 
     private long lastPcAbortCheckAt;
@@ -461,9 +438,10 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     }
 
     /** Ripensamento: firma, shutdown /a sul PC, e Control torna allo stato con il PC acceso. */
-    private void abortPower(boolean shutdown, Button abort) {
-        abort.setEnabled(false);
-        abort.setText("Annullo…");
+    private void abortPower(boolean shutdown) {
+        boolean counting = PcPower.downAt(ui.context()) > 0;
+        countdown = ABORTING;
+        if (counting) presentCountdown(shutdown);
         session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), result -> {
             PcPower.clear(ui.context());
             history.record(shutdown ? "Spegnimento PC annullato" : "Riavvio PC annullato");
@@ -472,9 +450,8 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
         }, false, () -> {
             // Non annullato (tempo scaduto o rete): il pulsante torna utilizzabile solo se c'è ancora tempo.
-            boolean time = PcPower.downAt(ui.context()) > System.currentTimeMillis();
-            abort.setEnabled(time);
-            abort.setText(time ? (shutdown ? "Annulla lo spegnimento" : "Annulla il riavvio") : "Tempo scaduto");
+            countdown = PcPower.downAt(ui.context()) > System.currentTimeMillis() ? COUNTING : EXPIRED;
+            if (counting && host.screen() == SCREEN_POWER && shell.stage().ownedBy(OWNER)) presentCountdown(shutdown);
         });
     }
 }

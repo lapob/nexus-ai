@@ -157,7 +157,7 @@ final class ConsoleShell {
             boolean ime = Build.VERSION.SDK_INT >= 30 ? insets.isVisible(WindowInsets.Type.ime()) : bottomInset > dp(160);
             if (ime != imeVisible) { imeVisible = ime; view.post(this::applyDock); }
             boolean navigationVisible = navigation.getVisibility() == View.VISIBLE;
-            boolean dockVisible = powerDock.getVisibility() == View.VISIBLE;
+            boolean dockVisible = dockShown;
             navigation.setPadding(horizontal, topInset + dp(8), horizontal, dp(16));
             int navigationHeight = navigationVisible ? navigation.getHeight() : topInset;
             scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (dockVisible && !landscape() ? powerDock.getHeight() : 0));
@@ -223,6 +223,8 @@ final class ConsoleShell {
 
     void hideNavigation() {
         if (navigation.getVisibility() == View.GONE) return;
+        // La barra si dissolve salendo, invece di sparire: la ricostruisce comunque ogni ingresso nella dashboard.
+        if (motion.enabled() && navigation.isLaidOut()) for (View child : children(navigation)) leave(child, 1f, -dp(10), 0, Integer.MAX_VALUE, NexusMotion.EXIT);
         navigation.setVisibility(View.GONE);
         navigation.getRootView().requestApplyInsets();
     }
@@ -280,12 +282,35 @@ final class ConsoleShell {
 
     private void applyDock() {
         boolean visible = dockRequested && !imeVisible;
-        int visibility = visible ? View.VISIBLE : View.GONE;
-        if (powerDock.getVisibility() != visibility) {
-            powerDock.setVisibility(visibility);
+        if (dockShown != visible) {
+            dockShown = visible;
+            moveDock(visible);
             powerDock.getRootView().requestApplyInsets();
         }
         for (int i = 0; i < powerDock.getChildCount(); i++) powerDock.getChildAt(i).setEnabled(visible && dockEnabled);
+    }
+
+    private boolean dockShown;
+
+    /** Il dock sale entrando e scende uscendo; con la tastiera o senza animazioni compare e basta. */
+    private void moveDock(boolean visible) {
+        powerDock.animate().cancel();
+        float away = landscape() ? -dp(12) : dp(30);
+        if (!motion.enabled() || imeVisible) {
+            powerDock.setAlpha(1f);
+            powerDock.setTranslationY(0f);
+            powerDock.setVisibility(visible ? View.VISIBLE : View.GONE);
+            return;
+        }
+        if (visible && powerDock.getVisibility() != View.VISIBLE) {
+            powerDock.setAlpha(0f);
+            powerDock.setTranslationY(away);
+        }
+        powerDock.setVisibility(View.VISIBLE);
+        powerDock.animate().alpha(visible ? 1f : 0f).translationY(visible ? 0f : away)
+            .setDuration(motion.duration(visible ? NexusMotion.ENTER : NexusMotion.EXIT))
+            .setInterpolator(visible ? motion.emphasized() : motion.standard())
+            .withEndAction(() -> { if (!dockShown) powerDock.setVisibility(View.GONE); }).start();
     }
 
     /**
@@ -377,7 +402,103 @@ final class ConsoleShell {
         content.setScaleY(1f);
     }
 
+    /** Punto toccato (nel riquadro della finestra) da cui è partito il comando a schermo; null se non c'è. */
+    private float[] origin;
+    private boolean launchNext, landNext, launched;
+    private static final long TOUCH_FRESH_MS = 2_000L;
+
+    /** La prossima superficie nasce dal pulsante appena toccato: la pagina arretra e l'emblema gli vola via. */
+    void launchFromTouch() {
+        origin = null;
+        launchNext = motion.enabled() && android.os.SystemClock.uptimeMillis() - lastTouchAt < TOUCH_FRESH_MS;
+        if (!launchNext) return;
+        int[] window = new int[2];
+        root.getLocationOnScreen(window);
+        origin = new float[] { dragTouchX - window[0], dragTouchY - window[1] };
+    }
+
+    /** Il ritorno alla dashboard riporta l'emblema nel pulsante da cui era partito. */
+    void landOnOrigin() { landNext = origin != null && motion.enabled(); }
+
+    /** L'ultima superficie è nata da un comando. */
+    boolean launched() { return launched; }
+
+    private static java.util.List<View> children(ViewGroup parent) {
+        java.util.List<View> list = new java.util.ArrayList<>();
+        for (int index = 0; index < parent.getChildCount(); index++) if (parent.getChildAt(index).getVisibility() == View.VISIBLE) list.add(parent.getChildAt(index));
+        return list;
+    }
+
+    private ViewGroup stageArea() { return (ViewGroup) scroll.getParent(); }
+
+    /** Una vista che esce resta disegnata sopra la scena, senza toccare il layout, finché non è svanita. */
+    private void leave(View child, float scale, float travel, int hiddenAbove, int hiddenBelow, int baseMs) {
+        ViewGroup area = stageArea();
+        long duration = motion.duration(baseMs);
+        area.getOverlay().add(child);
+        if (origin != null) { child.setPivotX(origin[0] - child.getLeft()); child.setPivotY(origin[1] - child.getTop()); }
+        // Disegnata sopra tutto, coprirebbe barra e dock mentre escono: si ferma ai loro bordi.
+        child.setClipBounds(new android.graphics.Rect(0, Math.max(0, hiddenAbove - child.getTop()), child.getWidth(), Math.min(child.getHeight(), hiddenBelow - child.getTop())));
+        child.animate().cancel();
+        child.animate().setStartDelay(0L).alpha(0f).scaleX(scale).scaleY(scale).translationY(travel)
+            .setDuration(duration).setInterpolator(motion.standard()).start();
+        area.postDelayed(() -> area.getOverlay().remove(child), duration + 60L);
+    }
+
+    /** Quanto l'emblema è lontano dal suo posto: 1 nel pulsante toccato, 0 al centro della scena. */
+    private void place(View core, float away) {
+        float x = core.getWidth() / 2f, y = core.getHeight() / 2f;
+        for (View view = core; view != null && view != root; view = view.getParent() instanceof View ? (View) view.getParent() : null) {
+            x += view.getLeft() - view.getScrollX();
+            y += view.getTop() - view.getScrollY();
+        }
+        x += core.getScrollX();
+        y += core.getScrollY();
+        core.setTranslationX((origin[0] - x) * away);
+        core.setTranslationY((origin[1] - y) * away);
+        core.setScaleX(1f - .84f * away);
+        core.setScaleY(1f - .84f * away);
+    }
+
+    private void fly(View core, boolean arriving) {
+        android.animation.ValueAnimator flight = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        flight.setDuration(motion.duration(FLIGHT_MS));
+        flight.setInterpolator(motion.emphasized());
+        flight.addUpdateListener(animation -> {
+            float t = (float) animation.getAnimatedValue();
+            // La posizione si rilegge a ogni fotogramma: la scena può assestarsi mentre l'emblema è in volo.
+            if (origin != null) place(core, arriving ? 1f - t : t);
+            core.setAlpha(arriving ? Math.min(1f, t * 3f) : 1f - t * t * t * t);
+        });
+        flight.start();
+    }
+
+    private static final int FLIGHT_MS = 380;
+
+    void flyIn(View core) {
+        core.setAlpha(0f);
+        core.postOnAnimation(() -> { if (core.isAttachedToWindow() && origin != null) fly(core, true); else core.setAlpha(1f); });
+    }
+
+    /** La superficie uscente lascia il posto con un solo gesto, verso il pulsante o dal pulsante. */
+    private void clearStage(boolean landing) {
+        View core = landing && gateStage != null ? gateStage.flyingEmblem() : null;
+        ViewGroup area = stageArea();
+        if (core != null) core.animate().cancel();
+        int covered = landing ? 0 : navigation.getHeight();
+        int floor = landing || powerDock.getHeight() == 0 || landscape() ? Integer.MAX_VALUE : powerDock.getTop() + powerDock.getPaddingTop();
+        for (View child : children(content)) leave(child, landing ? 1.02f : .94f, 0f, covered, floor, landing ? NexusMotion.PRESS : NexusMotion.EXIT);
+        if (core == null) return;
+        // Dopo la scena: tolto da lei e ridisegnato sopra, torna da solo nel pulsante.
+        area.getOverlay().add(core);
+        fly(core, false);
+        area.postDelayed(() -> area.getOverlay().remove(core), motion.duration(FLIGHT_MS) + 60L);
+    }
+
     void swapContent(Runnable render) {
+        boolean landing = landNext;
+        launched = launchNext;
+        launchNext = landNext = false;
         int generation = ++contentSwapGeneration;
         boolean reverse = reverseContentTransition;
         boolean enter = enterNextContent;
@@ -387,19 +508,24 @@ final class ConsoleShell {
         // supersedes a pending transition.  Network telemetry can legitimately
         // trigger several swaps in quick succession on resume.
         settleContent();
+        if (motion.enabled() && (launched || landing)) clearStage(landing);
         content.removeAllViews();
         render.run();
         if (!host.dashboardShowing()) hideNavigation();
         if (!motion.enabled()) return;
+        // L'ingresso da un comando lo disegna la scena: emblema in volo e testi a onda.
+        if (launched) return;
         // Entrata breve e continua: la distanza resta minima per evitare
         // scatti anche su telefoni a 60 Hz, mentre opacita e scala ricreano
         // la morbidezza dei pannelli originali. Android disattiva tutto in
         // risparmio energetico o quando le animazioni di sistema sono spente.
-        content.setAlpha(enter ? .2f : NexusMotion.CONTENT_START_ALPHA);
+        content.setAlpha(landing ? .06f : enter ? .2f : NexusMotion.CONTENT_START_ALPHA);
         content.setScaleX(enter ? 1f : NexusMotion.CONTENT_START_SCALE);
         content.setScaleY(enter ? 1f : NexusMotion.CONTENT_START_SCALE);
-        content.setTranslationY(enter ? 0f : dp(4));
-        content.setTranslationX(enter ? 0f : reverse ? -dp(NexusMotion.CONTENT_TRAVEL_DP) : dp(NexusMotion.CONTENT_TRAVEL_DP));
+        // Tornando da un comando la pagina riemerge da dove era arretrata, senza scorrere di lato.
+        boolean still = enter || landing;
+        content.setTranslationY(still ? 0f : dp(4));
+        content.setTranslationX(still ? 0f : reverse ? -dp(NexusMotion.CONTENT_TRAVEL_DP) : dp(NexusMotion.CONTENT_TRAVEL_DP));
         if (enter && host.dashboardShowing()) cascadeChildren(content, generation);
         content.postOnAnimation(() -> {
             if (host.isClosed() || generation != contentSwapGeneration) {
@@ -407,6 +533,7 @@ final class ConsoleShell {
                 return;
             }
             content.animate()
+                .setStartDelay(landing ? motion.duration(NexusMotion.PRESS) * 2 / 3 : 0L)
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)

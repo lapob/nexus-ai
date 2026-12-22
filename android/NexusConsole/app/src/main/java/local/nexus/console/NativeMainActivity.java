@@ -556,6 +556,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     /** Annulla una conferma (pulsante Annulla o Indietro): stesso ritorno immediato. */
     void cancelPowerConfirmation() {
+        shell.landOnOrigin();
         shell.reverseNext();
         shell.enterNext();
         authenticator.cancelPending();

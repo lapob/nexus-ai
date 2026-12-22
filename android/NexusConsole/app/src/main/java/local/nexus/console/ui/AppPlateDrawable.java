@@ -21,7 +21,7 @@ import android.os.SystemClock;
  */
 public final class AppPlateDrawable extends Drawable {
     public static final int CLOSED = 0, OPEN = 1, WAITING = 2, SIZE_DP = 46;
-    private static final int ICON_DP = 32;
+    private static final int ICON_DP = 33, RADIUS_DP = 14;
     private static final float TURN_MS = 1100f, LAND_MS = 460f, PRESS_MS = 260f;
 
     /** Icona vera con il suo colore dominante, calcolato una volta sola. */
@@ -30,12 +30,49 @@ public final class AppPlateDrawable extends Drawable {
         final int tint;
         /** Segno nero su sfondo trasparente: sulla lastra scura sparirebbe, ne serve una chiara. */
         final boolean dark;
+        /** Disegno vero, senza i margini vuoti che ogni programma lascia a modo suo. */
+        final android.graphics.Rect content;
+        /** Icona piena fino ai bordi: riempie la lastra, invece di sembrare un ritaglio al centro. */
+        final boolean full;
 
         public Icon(Bitmap bitmap) {
             this.bitmap = bitmap;
             bitmap.setHasMipMap(true);
             tint = dominant(bitmap);
             dark = isDarkMark(bitmap);
+            content = drawn(bitmap);
+            full = fillsPlate(bitmap, content);
+        }
+
+        private static android.graphics.Rect drawn(Bitmap source) {
+            int width = source.getWidth(), height = source.getHeight();
+            int[] pixels = new int[width * height];
+            source.getPixels(pixels, 0, width, 0, 0, width, height);
+            android.graphics.Rect box = new android.graphics.Rect(width, height, 0, 0);
+            for (int index = 0; index < pixels.length; index++) if (Color.alpha(pixels[index]) > 40) box.union(index % width, index / width);
+            if (box.left > box.right || box.top > box.bottom) return new android.graphics.Rect(0, 0, width, height);
+            box.right = Math.min(width, box.right + 1);
+            box.bottom = Math.min(height, box.bottom + 1);
+            return box;
+        }
+
+        /** Si percorre il bordo della lastra sull'icona: se è quasi tutto colorato, l'icona può coprirla. */
+        private static boolean fillsPlate(Bitmap source, android.graphics.Rect box) {
+            if (Math.abs(box.width() - box.height()) > Math.max(box.width(), box.height()) * .06f) return false;
+            android.graphics.Path outline = new android.graphics.Path();
+            RectF inner = new RectF(box);
+            inner.inset(box.width() * .035f, box.height() * .035f);
+            float radius = inner.width() * RADIUS_DP / SIZE_DP;
+            outline.addRoundRect(inner, radius, radius, android.graphics.Path.Direction.CW);
+            android.graphics.PathMeasure walk = new android.graphics.PathMeasure(outline, true);
+            float[] at = new float[2];
+            int solid = 0, steps = 96;
+            for (int step = 0; step < steps; step++) {
+                walk.getPosTan(walk.getLength() * step / steps, at, null);
+                int x = Math.max(0, Math.min(source.getWidth() - 1, (int) at[0])), y = Math.max(0, Math.min(source.getHeight() - 1, (int) at[1]));
+                if (Color.alpha(source.getPixel(x, y)) > 200) solid++;
+            }
+            return solid >= steps * .9f;
         }
 
         private static boolean isDarkMark(Bitmap source) {
@@ -73,6 +110,8 @@ public final class AppPlateDrawable extends Drawable {
     private final float unit;
     private final Paint plate = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint picture;
+    private final Icon icon;
+    private final Matrix fit = new Matrix();
     private long landedAt, pressedAt;
     private boolean pressed;
     private final RectF box = new RectF();
@@ -83,6 +122,7 @@ public final class AppPlateDrawable extends Drawable {
         size = ui.dp(SIZE_DP);
         unit = size / (float) SIZE_DP;
         this.state = state;
+        this.icon = icon;
         this.glyph = new NexusGlyphDrawable(motion, glyph, state == CLOSED ? Color.rgb(160, 200, 201) : NexusUi.ACCENT, ui.dp(24));
         tint = icon == null ? NexusUi.ACCENT : icon.tint;
         float light = state == CLOSED ? .07f : .30f;
@@ -93,15 +133,16 @@ public final class AppPlateDrawable extends Drawable {
         else {
             picture = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             BitmapShader shader = new BitmapShader(icon.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            Matrix fit = new Matrix();
-            fit.setScale(ICON_DP * unit / icon.bitmap.getWidth(), ICON_DP * unit / icon.bitmap.getHeight());
-            shader.setLocalMatrix(fit);
-            picture.setShader(shader);
+            float side = side();
+            fit.setRectToRect(new RectF(icon.content), new RectF(0, 0, side, side), Matrix.ScaleToFit.CENTER);
+            if (icon.full) { shader.setLocalMatrix(fit); picture.setShader(shader); }
         }
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeCap(Paint.Cap.ROUND);
         setBounds(0, 0, size, size);
     }
+
+    private float side() { return icon == null ? glyph.getIntrinsicWidth() : icon.full ? size - 2 * unit : ICON_DP * unit; }
 
     /** Il PC ha confermato: l'icona si posa sulla lastra. */
     public void land() { if (motion.enabled()) landedAt = SystemClock.uptimeMillis(); }
@@ -140,12 +181,13 @@ public final class AppPlateDrawable extends Drawable {
     @Override public void draw(Canvas canvas) {
         canvas.save();
         canvas.translate(getBounds().exactCenterX() - size / 2f, getBounds().exactCenterY() - size / 2f);
-        float radius = 14 * unit;
+        float radius = RADIUS_DP * unit;
         box.set(unit, unit, size - unit, size - unit);
         canvas.drawRoundRect(box, radius, radius, plate);
         edge.setStrokeWidth(unit);
         edge.setColor(state == CLOSED ? Color.argb(30, 132, 190, 192) : Color.argb(state == OPEN ? 120 : 40, Color.red(tint), Color.green(tint), Color.blue(tint)));
-        canvas.drawRoundRect(box, radius, radius, edge);
+        boolean full = picture != null && icon.full;
+        if (!full) canvas.drawRoundRect(box, radius, radius, edge);
         if (state == WAITING) {
             boolean moving = isVisible() && motion.enabled();
             float turn = moving ? (SystemClock.uptimeMillis() % (long) TURN_MS) / TURN_MS : .75f;
@@ -155,14 +197,19 @@ public final class AppPlateDrawable extends Drawable {
             canvas.drawArc(box, turn * 360f, 84, false, edge);
             if (moving) scheduleSelf(next, SystemClock.uptimeMillis() + 16);
         }
-        float side = picture == null ? glyph.getIntrinsicWidth() : ICON_DP * unit, inset = (size - side) / 2f, scale = scale(SystemClock.uptimeMillis());
+        float side = side(), inset = (size - side) / 2f, scale = scale(SystemClock.uptimeMillis());
         canvas.translate(inset, inset);
         canvas.scale(scale, scale, side / 2f, side / 2f);
         if (picture == null) glyph.draw(canvas);
-        else {
-            // Angoli morbidi anche per le icone quadrate a tutto campo; le altre hanno già i loro.
+        else if (full) {
             box.set(0, 0, side, side);
-            canvas.drawRoundRect(box, 8 * unit, 8 * unit, picture);
+            canvas.drawRoundRect(box, radius - unit, radius - unit, picture);
+            edge.setStrokeWidth(unit);
+            edge.setColor(state == OPEN ? Color.argb(150, Color.red(tint), Color.green(tint), Color.blue(tint)) : Color.argb(38, 255, 255, 255));
+            canvas.drawRoundRect(box, radius - unit, radius - unit, edge);
+        } else {
+            canvas.clipRect(0, 0, side, side);
+            canvas.drawBitmap(icon.bitmap, fit, picture);
         }
         canvas.restore();
     }
