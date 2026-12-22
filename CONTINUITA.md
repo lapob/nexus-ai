@@ -1,5 +1,6 @@
 ## Desktop 0.3.63: icone vive rifatte, onda della voce, fluidità misurata (22 dicembre 2026)
 
+- **Nucleo** (`core-render.ts`, `Core.tsx`): messaggio `mode` (stato e livello) → forma di ascolto, pensiero e voce. Le fasi sono integrate (`mode.phase`): prima erano tempo × energia e dopo minuti di uso la sfera schizzava a ogni cambio di stato. Gli anelli dell'HUD cambiano velocità con `updatePlaybackRate`, non durata.
 - **Sfarfallio delle icone, tre cause**: `non-scaling-stroke` ricalcolato a ogni fotogramma, tratti ruotati uno per uno, animazioni CSS troncate all'uscita del puntatore. Ora i gesti sono dati (`icon-gestures.ts`) e li riproduce `icon-motion.ts` fino in fondo. Non rimettere animazioni di icone nel CSS: un test lo vieta.
 - **Voce** (`VoiceWave.tsx`, `voice-shape.ts`, `live-motion.ts`): si muovono gli estremi delle linee, non la scala, così restano tondi.
 - **Fluidità**: `--core-breath` e `--lv` non sono ereditati (ricalcolavano gli stili dei figli); niente `filter: blur` sui menu; al tocco i pannelli sono pieni. Con CPU rallentata 6 volte il menu modalità sul telefono passa da 104 a 188 fotogrammi al secondo.

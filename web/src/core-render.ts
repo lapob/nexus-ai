@@ -6,7 +6,7 @@
  * Nessun accesso al DOM: dimensioni, area visibile, movimento ridotto e visibilità arrivano dall'host (Core.tsx).
  */
 import { breatheCorePoint, coreBreath, coreZoom, CORE_BREATH_WGSL } from './core-breath';
-import { CORE_ENERGY, CORE_TINT_ONLINE, coreMood, corePulse, paletteTint, pulseLift, type CorePalette } from './nexus-core';
+import { CORE_ENERGY, CORE_TINT_ONLINE, coreMood, corePulse, paletteTint, pulseLift, type CorePalette, type CoreState } from './nexus-core';
 
 export type { CoreState } from './nexus-core';
 /** Energie degli stati: dal modulo condiviso `nexus-core` (stesse del sito e di Control). */
@@ -35,9 +35,13 @@ export const FEATHER = 64;
 // la particella perde luce e dimensione fino a sparire nel vuoto; mai un taglio netto.
 // Reazione (u.pulse): x = raggio del fronte d'onda, y = ampiezza (0 senza onda), w = luce (più bassa con il server
 // non raggiungibile). L'onda parte dal cuore: i grani sul fronte si sollevano appena e si accendono, poi tutto torna composto.
+// Forma di ogni stato (u.mode): x = energia accumulata nel tempo (le fasi avanzano, non si ricalcolano: un cambio di stato
+// accelera il nucleo senza farlo saltare), y = ascolto (onde che entrano dal volto della sfera), z = pensiero (bracci a
+// spirale che scorrono), w = voce (onde che partono dall'equatore). Gli ultimi tre valgono 0–1 e si mescolano.
+// A riposo: veli di luce lenti sulla superficie, qualche grano che brilla, una cometa in testa a ogni anello.
 // (I commenti stanno fuori dalla stringa: il testo WGSL entra intero nel bundle.)
 const SHADER = /* wgsl */ `
-struct U{time:f32,energy:f32,aspect:f32,scale:f32,tint:vec4f,clip:vec4f,feather:vec4f,pulse:vec4f};
+struct U{time:f32,energy:f32,aspect:f32,scale:f32,tint:vec4f,clip:vec4f,feather:vec4f,mode:vec4f,pulse:vec4f};
 @group(0)@binding(0)var<uniform>u:U;
 ${CORE_BREATH_WGSL}
 struct Out{@builtin(position)position:vec4f,@location(0)local:vec2f,@location(1)glow:f32,@location(2)white:f32};
@@ -59,9 +63,22 @@ let ct=f32(${SPHERE});
 let y=1.-(i/(ct-1.))*2.;
 let ring=sqrt(max(0.,1.-y*y));
 let th=2.39996323*i;
-let wave=sin(u.time*(.6+u.energy*1.4)+e0*6.2831+y*4.);
-let rd=.62+.05*wave*(.4+u.energy)+.12*(e0-.5)*u.energy;
-p=rotY(vec3f(cos(th)*ring,y,sin(th)*ring)*rd,u.time*(.08+.22*u.energy));
+let wave=sin(u.time*.6+u.mode.x*1.4+e0*6.2831+y*4.);
+var rd=.62+.05*wave*(.4+u.energy)+.05*(e0-.5)*u.energy;
+let an=u.time*.08+u.mode.x*.22+u.mode.z*.35*sin(y*3.+u.time*.5);
+let q=rotY(vec3f(cos(th)*ring,y,sin(th)*ring),an);
+let hear=sin((1.-q.z)*8.+u.time*6.);
+let say=sin(abs(y)*9.-u.time*8.)*(1.-y*y);
+rd+=.075*u.mode.y*hear*smoothstep(-.4,.9,q.z)+.09*u.mode.w*say;
+let veil=.5+.5*sin(q.x*2.1+q.y*3.2+u.time*.33+1.7*sin(q.y*2.6-q.z*1.9+u.time*.21));
+let arm=pow(.5+.5*sin((th+an)*3.+y*7.-u.time*2.2),3.);
+br=mix(.6+.85*veil*veil,.3+2.1*arm,u.mode.z)*(1.+.7*u.mode.y*hear*max(q.z,0.)+.8*u.mode.w*say);
+rd+=.07*u.mode.z*(arm-.3);
+let star=step(.985,e0)*pow(.5+.5*sin(u.time*1.3+e0*900.),6.);
+p=q*rd;
+br+=2.4*star;
+white=max(.9*star,.35*u.mode.z*arm);
+sb=1.+.7*star;
 g=.04+(1.-y)*.07;
 }else if(instance<${SPHERE + RING * 2}u){
 let k=i-f32(${SPHERE});
@@ -69,22 +86,23 @@ let sd=k>=f32(${RING});
 let j=select(k,k-f32(${RING}),sd);
 let a=j/f32(${RING})*6.2831853;
 let dir=select(1.,-1.,sd);
-let sp=u.time*dir*(.12+.35*u.energy);
+let sp=dir*(u.time*.12+u.mode.x*.35);
 let rd=select(.88,.97,sd)+.012*(e0-.5);
 p=vec3f(cos(a+sp)*rd,.006*(e0-.5),sin(a+sp)*rd);
 p=rotX(p,select(.22,-.3,sd));
 p=rotZ(p,select(.38,-.5,sd));
 let da=fract(a*select(9.,14.,sd)/6.2831853-u.time*.15*dir);
-br=select(.25,1.7,da<select(.55,.35,sd))*(.6+.4*u.energy);
-white=.4;
-sb=1.1;
+let co=pow(fract(dir*a/6.2831853-u.time*.045-u.mode.x*.1),22.);
+br=select(.25,1.7,da<select(.55,.35,sd))*(.6+.4*u.energy)+3.*co;
+white=.4+.6*co;
+sb=1.1+.9*co;
 g=.17+j/f32(${RING})*.1;
 }else{
 let k=i-f32(${SPHERE + RING * 2});
 let y=1.-(k/f32(${INNER - 1}))*2.;
 let ring=sqrt(max(0.,1.-y*y));
 let th=2.39996323*k;
-let pu=1.+.18*sin(u.time*(1.2+2.4*u.energy)+e0*3.)*(.3+u.energy);
+let pu=(1.+.18*sin(u.time*1.2+u.mode.x*2.4+e0*3.)*(.3+u.energy))*(1.+.3*u.mode.y+.55*u.mode.w-.22*u.mode.z);
 p=rotY(vec3f(cos(th)*ring,y,sin(th)*ring)*(.14+.1*e0)*pu,-u.time*.4);
 white=.7;
 br=.8+.6*u.energy;
@@ -126,7 +144,9 @@ export type Clip = { rect: [number, number, number, number]; feather: [number, n
 type Surface = HTMLCanvasElement | OffscreenCanvas;
 /** Reazione del nucleo in un fotogramma: fronte e ampiezza dell'onda d'energia, tinta e luce secondo lo stato del server. */
 type Reaction = { front: number; amp: number; tint: [number, number, number]; glow: number };
-type Renderer = { frame: (time: number, energy: number, breath: number, clip: Clip, react: Reaction) => void; resize: (width: number, height: number) => void; destroy: () => void };
+/** Forma dello stato in un fotogramma: energia accumulata e peso di ascolto, pensiero e voce (0–1). */
+type Mode = { phase: number; listen: number; think: number; speak: number };
+type Renderer = { frame: (time: number, energy: number, breath: number, clip: Clip, react: Reaction, mode: Mode) => void; resize: (width: number, height: number) => void; destroy: () => void };
 
 // Tipi WebGPU minimi e locali: niente dipendenza @webgpu/types da installare.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -152,19 +172,19 @@ async function webgpuRenderer(canvas: Surface): Promise<Renderer | null> {
     fragment: { module, entryPoint: 'fs', targets: [{ format, blend: { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } } }] },
     primitive: { topology: 'triangle-strip' }
   });
-  const uniforms = device.createBuffer({ size: 80, usage: BUFFER_UNIFORM | BUFFER_COPY_DST });
+  const uniforms = device.createBuffer({ size: 96, usage: BUFFER_UNIFORM | BUFFER_COPY_DST });
   const bindGroup = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: uniforms } }] });
-  const data = new Float32Array(20);
+  const data = new Float32Array(24);
   let aspect = 1;
   let lost = false;
   device.lost.then(() => { lost = true; });
   return {
     resize: (width, height) => { aspect = width / Math.max(1, height); },
-    frame: (time, energy, breath, clip, react) => {
+    frame: (time, energy, breath, clip, react, mode) => {
       if (lost) return;
       const { tint } = react;
       data.set([time, energy, aspect, Math.min(1, aspect < 1 ? aspect * 1.25 : 1), tint[0], tint[1], tint[2], breath, ...clip.rect, ...clip.feather, 0, 0,
-        react.front, react.amp, 0, react.glow]);
+        mode.phase, mode.listen, mode.think, mode.speak, react.front, react.amp, 0, react.glow]);
       device.queue.writeBuffer(uniforms, 0, data);
       const encoder = device.createCommandEncoder();
       const pass = encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] });
@@ -186,7 +206,7 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
   const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   return {
     resize: (w, h) => { width = w; height = h; },
-    frame: (time, energy, breath, clip, react) => {
+    frame: (time, energy, breath, clip, react, mode) => {
       const color = `rgb(${react.tint.map((value) => Math.round(value * 255)).join(' ')})`;
       context.clearRect(0, 0, width, height);
       context.fillStyle = color;
@@ -200,7 +220,7 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
       const edgeX = clip.feather[0] * width / 2, edgeY = clip.feather[1] * height / 2;
       const fade = (x: number, y: number) => (1 - smooth(0.56, 0.97, Math.hypot(x - width / 2, y - height / 2) / half))
         * smooth(0, 1, Math.min((x - (left + 1) * width / 2) / edgeX, ((right + 1) * width / 2 - x) / edgeX, (y - (1 - top) * height / 2) / edgeY, ((1 - bottom) * height / 2 - y) / edgeY));
-      const angle = time * (0.08 + 0.22 * energy);
+      const angle = time * 0.08 + mode.phase * 0.22;
       for (let i = 0; i < FALLBACK_PARTICLES; i += 1) {
         const y = 1 - (i / (FALLBACK_PARTICLES - 1)) * 2;
         const ring = Math.sqrt(1 - y * y);
@@ -212,7 +232,10 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
         // Stessa onda d'energia dello shader: i grani sul fronte si sollevano e si accendono.
         const wv = react.amp > 0 ? pulseLift(Math.hypot(p.x, p.y, p.z) * 0.62, react.front, react.amp) : 0;
         if (wv > 0) { const lift = 1 + 0.09 * wv; p.x *= lift; p.y *= lift; p.z *= lift; }
-        const wave = 1 + 0.06 * Math.sin(time * (0.6 + energy * 1.4) + i + y * 4) * (0.4 + energy);
+        // Forma dello stato, come nello shader: ascolto dal volto della sfera, voce dall'equatore, pensiero a bracci.
+        const hear = mode.listen * Math.sin((1 - p.z) * 8 + time * 6) * Math.max(0, p.z), say = mode.speak * Math.sin(Math.abs(y) * 9 - time * 8) * (1 - y * y);
+        const wave = 1 + 0.06 * Math.sin(time * 0.6 + mode.phase * 1.4 + i + y * 4) * (0.4 + energy) + 0.12 * hear + 0.14 * say;
+        const arm = mode.think > 0.01 ? 1 + mode.think * (1.4 * (0.5 + 0.5 * Math.sin(theta * 3 + y * 7 - time * 2.2)) ** 3 - 0.6) : 1;
         const depth = 1 / (2.2 - p.z);
         // Stessa resa del percorso WebGPU: particelle vicine più grandi e luminose.
         const front = Math.min(1, Math.max(0, p.z * 0.5 + 0.5));
@@ -221,7 +244,7 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
         if (f < 0.002) continue;
         const size = (1.2 + 2.4 * front) * dpr * (0.8 + 0.4 * energy) * (0.35 + 0.65 * f);
         const lift = react.glow * (1 + 1.4 * wv);
-        context.globalAlpha = Math.min(1, (0.35 + 0.65 * front) * (0.6 + 0.4 * energy) * (1 - 0.26 * Math.abs(b)) * f * lift);
+        context.globalAlpha = Math.min(1, (0.35 + 0.65 * front) * (0.6 + 0.4 * energy) * (1 - 0.26 * Math.abs(b)) * f * lift * arm * (1 + 0.6 * (hear + say)));
         context.fillRect(sx - size / 2, sy - size / 2, size, size);
       }
       // Anelli orbitali a segmenti, come nel percorso WebGPU.
@@ -232,7 +255,7 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
         const circumference = Math.PI * 2 * radius * scale;
         context.globalAlpha = (0.35 + 0.35 * energy) * react.glow;
         context.setLineDash([circumference / dash * 0.5, circumference / dash * 0.5]);
-        context.lineDashOffset = -direction * time * 40 * (0.3 + energy);
+        context.lineDashOffset = -direction * 40 * (time * 0.3 + mode.phase);
         context.beginPath();
         context.ellipse(width / 2, height / 2, radius * scale, radius * scale * 0.34, tilt, 0, Math.PI * 2);
         context.stroke();
@@ -250,6 +273,8 @@ export type CoreInput =
   | { type: 'size'; width: number; height: number; dpr: number; touch?: boolean }
   | { type: 'clip'; clip: Clip }
   | { type: 'energy'; target: number }
+  /** Stato e livello della voce (0–1): danno al nucleo la forma dell'azione in corso. */
+  | { type: 'mode'; state: CoreState; level: number }
   | { type: 'reduced'; reduced: boolean }
   | { type: 'visible'; visible: boolean }
   | { type: 'pulse'; strength: number }
@@ -281,6 +306,10 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
   let disposed = false;
   let frame = 0;
   let energy = energy0, target = energy0;
+  // Le fasi avanzano con l'energia (integrale nel tempo): tempo × energia faceva schizzare la sfera a ogni cambio di stato.
+  const mode: Mode = { phase: 0, listen: 0, think: 0, speak: 0 };
+  let state: CoreState = 'idle', level = 0;
+  let focus = 0; // quanto il nucleo è impegnato: più lo è, meno si disperde nel respiro e più la sua forma si legge
   let reduced = reduced0, visible = true;
   let clip: Clip = { rect: [-1, -1, 1, 1], feather: [0.08, 0.08] };
   let size: { width: number; height: number; dpr: number; touch?: boolean } = { width: 1, height: 1, dpr: 1 };
@@ -330,24 +359,33 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     adapt(at);
     const clock = now();
     // Stato del server: transizione a tempo (~0,6 s), istantanea quando il nucleo è fermo.
-    const moodStep = halted() || !lastMood ? 1 : 1 - Math.exp(-Math.min(0.25, (clock - lastMood) / 1000) * 3.5);
+    const elapsed = lastMood ? Math.min(0.25, (clock - lastMood) / 1000) : 0;
+    const moodStep = halted() || !lastMood ? 1 : 1 - Math.exp(-elapsed * 3.5);
     lastMood = clock;
     offline += (offlineTarget - offline) * moodStep;
-    energy = still !== null ? target : energy + (target - energy) * 0.04;
+    // Stesso passo a 30, 60 o 240 Hz.
+    const ease = (rate: number) => halted() ? 1 : 1 - Math.exp(-elapsed * rate);
+    energy += (target - energy) * ease(2.6);
     const time = still ?? (reduced ? 0 : (clock - startedAt) / 1000);
+    mode.phase = halted() ? time * energy : mode.phase + elapsed * energy;
+    const voiced = 0.22 + 0.78 * level;
+    mode.listen += ((state === 'listening' ? voiced : 0) - mode.listen) * ease(9);
+    mode.speak += ((state === 'speaking' ? voiced : 0) - mode.speak) * ease(9);
+    mode.think += ((state === 'thinking' ? 1 : state === 'responding' ? 0.6 : 0) - mode.think) * ease(2.2);
+    focus += ((state === 'idle' || state === 'error' ? 0 : 1) - focus) * ease(2.4);
     const wanted = paletteTint(palette, time, halted());
     for (let index = 0; index < 3; index += 1) accentTint[index] += (wanted[index] - accentTint[index]) * moodStep;
     const mood = coreMood(offline, accentTint);
     // Il respiro entra piano (~3 s) dopo l'avvio; con movimento ridotto il nucleo resta composto.
     const ramp = reduced ? 0 : Math.min(1, Math.max(0, (time - 1.2) / 3));
-    const breath = ramp * ramp * (3 - 2 * ramp);
+    const breath = ramp * ramp * (3 - 2 * ramp) * (1 - 0.86 * focus);
     const wave = halted() ? { front: 0, amp: 0 } : corePulse((clock - pulse.at) / 1000, pulse.strength);
     react.front = wave.front; react.amp = wave.amp;
     react.tint = mood.tint; react.glow = mood.glow;
     // Il nucleo respira sempre: fotogrammi pieni (60/120/144/240 Hz). Solo con la GPU
     // impegnata (es. dal modello) si dimezza il ritmo, mai la nitidezza.
     tick += 1;
-    if (!(throttle && tick % 2 === 1 && !halted())) renderer.frame(time, Math.min(energy, mood.energyCap), breath, clip, react);
+    if (!(throttle && tick % 2 === 1 && !halted())) renderer.frame(time, Math.min(energy, mood.energyCap), breath, clip, react, mode);
     if (still !== null && !qaAnnounced) { qaAnnounced = true; emit({ type: 'info', qa: 'ready' }); }
     if (!halted() && visible) frame = requestAnimationFrame(loop);
   };
@@ -367,6 +405,7 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
         case 'clip': clip = message.clip; if (halted()) wake(); break;
         // A nucleo fermo un cambio di stato ridisegna un frame.
         case 'energy': target = message.target; if (halted()) { energy = target; wake(); } break;
+        case 'mode': state = message.state; level = Math.min(1, Math.max(0, message.level)); if (halted()) wake(); break;
         case 'reduced': reduced = message.reduced; wake(); break;
         case 'visible': visible = message.visible; wake(); break;
         case 'pulse': if (!halted()) {

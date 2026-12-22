@@ -20,6 +20,8 @@ function currentPalette(date = new Date()): CorePalette {
 
 export type { CoreState } from './core-render';
 
+/** Velocità degli anelli rispetto al riposo (un giro al minuto). */
+const HUD_SPEED: Partial<Record<CoreState, number>> = { listening: 2.5, thinking: 5, responding: 4, speaking: 3.2 };
 const PULSE_EVENT = 'nxs-core-pulse';
 let lastPulseAt = 0;
 /**
@@ -45,6 +47,10 @@ export function Core({ state, className, level, offline = false }: { state: Core
   const offlineRef = useRef(offline);
   offlineRef.current = offline;
   // L'entità respira con la voce: quella dell'utente in ascolto, la propria mentre parla.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const levelRef = useRef(level);
+  levelRef.current = level;
   const target = { get current() { return Math.min(1, base.current + (level?.current ?? 0) * 0.6); } };
 
   useEffect(() => {
@@ -108,6 +114,8 @@ export function Core({ state, className, level, offline = false }: { state: Core
     let breathing: NodeListOf<HTMLElement> | HTMLElement[] = [];
     let lastPulse = '';
     let lastTarget = -1;
+    let lastState: CoreState | null = null;
+    let lastLevel = 0;
     let lastBreathAt = 0;
     const loop = () => {
       if (disposed) return;
@@ -115,6 +123,9 @@ export function Core({ state, className, level, offline = false }: { state: Core
       const at = performance.now();
       const value = target.current;
       if (Math.abs(value - lastTarget) > 0.002) { lastTarget = value; send({ type: 'energy', target: value }); }
+      // Forma dello stato: il livello conta solo mentre si ascolta o si parla.
+      const loud = stateRef.current === 'listening' || stateRef.current === 'speaking' ? Math.min(1, (levelRef.current?.current ?? 0) * 2.4) : 0;
+      if (stateRef.current !== lastState || Math.abs(loud - lastLevel) > 0.01) { lastState = stateRef.current; lastLevel = loud; send({ type: 'mode', state: lastState, level: loud }); }
       const time = still ?? (reduced.matches ? 0 : (performance.timeOrigin + performance.now() - startedAt) / 1000);
       const ramp = reduced.matches ? 0 : Math.min(1, Math.max(0, (time - 1.2) / 3));
       // Il respiro è lento: 30 aggiornamenti al secondo bastano. Scriverlo a ogni fotogramma (120 Hz su ProMotion)
@@ -143,6 +154,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
     const wake = () => {
       cancelAnimationFrame(frame);
       lastOffline = null;
+      lastState = null;
       syncMood();
       if (getAppearance().accent === 'season' && document.visibilityState === 'visible') applyAppearance(getAppearance());
       syncPalette();
@@ -227,6 +239,12 @@ export function Core({ state, className, level, offline = false }: { state: Core
   }, []);
 
   useEffect(() => { canvasRef.current?.dispatchEvent(new Event('nxs-core-state')); }, [state, offline]);
+
+  // Anelli dell'HUD: cambia la velocità, non la durata, così l'angolo non salta mai.
+  useEffect(() => {
+    const speed = HUD_SPEED[state] ?? 1;
+    canvasRef.current?.parentElement?.querySelectorAll('.core-hud i').forEach((ring) => ring.getAnimations?.().forEach((animation) => animation.updatePlaybackRate(speed)));
+  }, [state]);
 
   return <canvas ref={canvasRef} className={className} aria-hidden="true" data-state={state} />;
 }

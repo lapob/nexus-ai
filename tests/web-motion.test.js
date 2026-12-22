@@ -66,5 +66,15 @@ test('il nucleo non è chiuso in un box: canvas ampio e particelle che sfumano a
   assert.match(core, /smoothstep\(\.56,\.97,length\(/);
   assert.match(core, /ed=min\(c-u\.clip\.xy,u\.clip\.zw-c\)\/u\.feather\.xy/);
   assert.match(core, /smooth\(0\.56, 0\.97, Math\.hypot\(/);
-  assert.match(core, /size: 80, usage/);
+  assert.match(core, /size: 96, usage/);
+});
+
+test('un cambio di stato accelera il nucleo senza farlo saltare', () => {
+  const core = read('core-render.ts');
+  // tempo × energia ricalcola la fase da capo: dopo minuti di uso la sfera schizzava a ogni cambio di stato.
+  assert.doesNotMatch(core, /time ?\* ?(dir ?\* ?)?\([^)]*energy/);
+  assert.match(core, /mode\.phase \+ elapsed \* energy/);
+  const css = read('styles.css');
+  assert.doesNotMatch(css, /data-state='[a-z]+'\] \.core-hud \{[^}]*--spin/, 'cambiare la durata di un giro fa saltare gli anelli');
+  assert.match(read('Core.tsx'), /updatePlaybackRate\(speed\)/);
 });

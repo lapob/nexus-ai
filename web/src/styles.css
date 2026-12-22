@@ -194,7 +194,7 @@
   /* Il canvas è il doppio del nucleo (SPREAD in Core.tsx), centrato e senza ritaglio: le particelle che
      escono nella fioritura sfumano a vuoto nello shader invece di sparire contro il bordo del canvas. */
   .core-layer .core { position: absolute; left: 50%; top: 50%; width: calc(min(80vmin, 760px) * 2); aspect-ratio: 1; translate: -50% -50%; }
-  /* HUD stile Jarvis: tre anelli sottili con tacche, velocità e colore seguono lo stato. */
+  /* HUD stile Jarvis: tre anelli sottili con tacche, il colore segue lo stato (la velocità la regola Core.tsx). */
   .core-hud { grid-area: 1 / 1; width: min(80vmin, 760px); aspect-ratio: 1; position: relative; --hud: var(--cyan); --spin: 60s; }
   .core-hud i { position: absolute; border-radius: 50%; animation: hud-spin var(--spin) linear infinite; }
   .core-hud i:nth-child(1) { inset: 6%; border: 1px solid color-mix(in oklab, var(--hud) 22%, transparent);
@@ -206,10 +206,8 @@
     background: conic-gradient(from 0deg, transparent 0 20deg, color-mix(in oklab, var(--hud) 70%, transparent) 20deg 62deg, transparent 62deg 200deg, color-mix(in oklab, var(--hud) 45%, transparent) 200deg 228deg, transparent 228deg);
     mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px), #000 100%, transparent 100%);
     filter: drop-shadow(0 0 6px var(--hud)); opacity: .7; }
-  .core-layer[data-state='listening'] .core-hud { --spin: 24s; }
-  .core-layer[data-state='thinking'] .core-hud { --spin: 9s; --hud: oklch(80% .12 260); }
-  .core-layer[data-state='responding'] .core-hud { --spin: 14s; }
-  .core-layer[data-state='speaking'] .core-hud { --spin: 18s; --hud: oklch(88% .14 165); }
+  .core-layer[data-state='thinking'] .core-hud { --hud: oklch(80% .12 260); }
+  .core-layer[data-state='speaking'] .core-hud { --hud: oklch(88% .14 165); }
   .core-layer[data-state='error'] .core-hud { --hud: var(--attention); }
   .core-layer.ambient .core-hud { opacity: .5; }
   /* Telemetria olografica (CoreTelemetry): richiami ai lati dell'anello, solo in home e su schermi larghi.

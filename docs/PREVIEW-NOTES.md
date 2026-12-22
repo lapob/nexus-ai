@@ -1,5 +1,6 @@
 ### NexusNXS 0.3.63 (22 dicembre 2026)
 
+- **Nucleo nuovo**: una forma per ogni stato. Veli di luce a riposo, onde mentre ascolta, spirali mentre pensa, impulsi dal centro mentre parla. Cambia stato in modo continuo, senza scatti.
 - **Icone rifatte**: un solo motore, un gesto per ogni azione (la nuvola fluttua, la matita scrive, il cestino si apre). Nessuno sfarfallio: il gesto si completa sempre e torna alla posa di riposo.
 - **Onda della voce**: la stessa nel pulsante e nella conversazione dal vivo. Nasce al centro, segue il volume reale e cambia ritmo quando ascolta, pensa o parla.
 - **Fluidità su ogni dispositivo**: menu e pannelli più leggeri al tocco, meno lavoro continuo a riposo. Se il dispositivo non tiene il passo, con «Prestazioni: Auto» l'app si alleggerisce da sola.
