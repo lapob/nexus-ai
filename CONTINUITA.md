@@ -1,4 +1,4 @@
-## Control 1.68.0: tutte le app del PC, scena unica per i comandi, icone originali (22 dicembre 2026)
+## Control 1.68.0 e desktop 0.3.64: tutte le app del PC, scena unica per i comandi, icone originali (22 dicembre 2026)
 
 - **App** (`installed-applications.js`, `application-icons.js`, `window-probe.js`, `installed-application-control.js`): inventario del PC senza doppioni, icone a 144 px dalla sorgente più nitida (copertina di Steam come ultima risorsa). Il ponte pubblica il catalogo, Control lo legge in `AppLibrary`. «In background» = processo vivo senza finestra visibile: Supremo nella tray non è aperto.
 - **Minecraft**: le due voci erano la stessa installazione (pacchetto Store con cartella su D:). Resta una voce. Le finestre di accesso Xbox appartengono al gioco che si sta avviando.
