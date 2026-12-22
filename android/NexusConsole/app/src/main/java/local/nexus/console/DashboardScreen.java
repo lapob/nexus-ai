@@ -202,8 +202,15 @@ final class DashboardScreen {
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setContentDescription(host);
-        title.setPadding(0, 0, 0, ui.dp(compactHeader ? 6 : 12));
-        navigation.addView(title);
+        title.setPadding(0, 0, 0, compactHeader ? 0 : ui.dp(12));
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+        if (compactHeader) {
+            // Accanto al titolo stanno Riavvia PC e Spegni PC (ConsoleShell.arrangeDock).
+            title.setMinHeight(ui.dp(ConsoleShell.HEADER_DOCK_HEIGHT));
+            title.setGravity(Gravity.CENTER_VERTICAL);
+            titleParams.setMargins(0, 0, ui.dp(ConsoleShell.HEADER_DOCK_WIDTH + 12), ui.dp(6));
+        }
+        navigation.addView(title, titleParams);
         title.setLongClickable(true);
         title.setOnLongClickListener(view -> { showBuildIdentity(navigation, title); return true; });
 

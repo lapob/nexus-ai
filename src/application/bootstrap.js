@@ -74,10 +74,8 @@ const { NativeSpeechService } = require('../voice/native-speech');
 const { LocalIntegrations, connectionsFromFile, disableConnectionInFile } = require('../plugins/local-integrations');
 const { NeuralSpeechService } = require('../voice/neural-speech');
 const { RemoteSpeechQueue } = require('../voice/speech-arbiter');
-const { ExpressiveSpeechService } = require('../voice/expressive-speech');
-const { FallbackSpeechService, createQwen3SpeechService, qwen3Option } = require('../voice/qwen3-speech');
-const { createVoicePackController, installedPack } = require('../voice/voice-pack');
-const voicePackCatalog = require('../../config/voice-packs.json');
+const { FallbackSpeechService } = require('../voice/fallback-speech');
+const { ZonosSpeechService } = require('../voice/zonos-speech');
 recordModuleStage('agents-voice');
 const { TrainingStore } = require('../infrastructure/storage/training-store');
 const { PersonalMemoryStore } = require('../infrastructure/storage/personal-memory-store');
@@ -341,63 +339,18 @@ function bootstrapElectron({ env = process.env } = {}) {
       : path.join(appRoot, 'vendor', 'kokoro'),
     pythonRuntimeDirectory
   });
-  // Qwen3-TTS (GPU) è opzionale: NEXUS_VOICE_ENGINE=qwen3. Senza opzione,
-  // runtime o pesi la voce resta Kokoro; un errore Qwen3 ricade su Kokoro.
-  // NEXUS_QWEN3_RUNTIME=gguf usa llama.cpp Vulkan + ONNX DirectML (RTF ~0,2).
-  // Il pacchetto voce scaricato su richiesta (voice/voice-pack) attiva Qwen3 GGUF
-  // 0.6B con il suo Python; NEXUS_VOICE_ENGINE=kokoro lo lascia inattivo.
-  const voicePacksRoot = path.join(sharedDataRoot, 'voice-packs');
-  const voicePack = String(env.NEXUS_VOICE_ENGINE || '').trim().toLowerCase() === 'kokoro' ? null : installedPack(voicePacksRoot);
-  const qwen3 = voicePack ? { enabled: true, size: '0.6b', runtime: 'gguf', pack: voicePack } : qwen3Option();
-  const qwen3Gguf = qwen3.runtime === 'gguf';
-  const qwen3Folder = qwen3Gguf ? 'qwen3-tts-gguf' : 'qwen3-tts';
-  const qwen3Root = voicePack?.directory || process.env.NEXUS_QWEN3_ROOT
-    || (app.isPackaged ? path.join(process.resourcesPath, qwen3Folder) : path.join(appRoot, 'vendor', qwen3Folder));
-  const qwen3Service = qwen3.enabled
-    ? createQwen3SpeechService({
-      runtime: qwen3.runtime,
-      enabled: true,
-      size: qwen3.size,
-      runtimeDirectory: qwen3Root,
-      ...(voicePack ? { voicesDirectory: voicePack.layout.voices, pythonExecutable: voicePack.layout.python, sitePackages: voicePack.layout.sitePackages }
-        : qwen3Gguf && !app.isPackaged ? { voicesDirectory: path.join(appRoot, 'vendor', 'qwen3-tts', 'voices') } : {}),
-      workerPath: voicePack ? voicePack.layout.worker : app.isPackaged
-        ? path.join(qwen3Root, 'worker.py')
-        : path.join(appRoot, 'src', 'voice', qwen3Gguf ? 'qwen3-gguf-worker.py' : 'qwen3-worker.py')
-    })
-    : null;
-  const neuralSpeechService = qwen3Service
-    ? new FallbackSpeechService({ primary: qwen3Service, fallback: kokoroSpeechService })
-    : kokoroSpeechService;
-  let voicePackHardware = {};
-  const voicePackController = createVoicePackController({
-    packsRoot: voicePacksRoot,
-    catalog: voicePackCatalog,
-    getHardware: () => voicePackHardware,
-    // I file del pacchetto non devono essere in uso: la voce passa a Kokoro fino al riavvio.
-    releaseVoice: () => qwen3Service?.shutdown(),
-    localArchive: String(env.NEXUS_QWEN3_PACK_ARCHIVE || '').trim(),
-    localSha256: String(env.NEXUS_QWEN3_PACK_SHA256 || '').trim(),
-    activePackVersion: voicePack?.manifest.version ?? null,
-    // Il riavvio passa per la barriera di chiusura (servizi e worker fermati) e riapre l'interfaccia.
-    restartApp: () => { app.relaunch(); app.quit(); }
+  // ZONOS3-Mini (CPU) è la voce predefinita quando il suo runtime è presente; Kokoro è la riserva.
+  // NEXUS_VOICE_ENGINE=kokoro la esclude.
+  const zonosRoot = process.env.NEXUS_ZONOS_ROOT || (app.isPackaged ? path.join(process.resourcesPath, 'zonos3') : path.join(appRoot, 'vendor', 'zonos3'));
+  const zonosEnabled = String(env.NEXUS_VOICE_ENGINE || '').trim().toLowerCase() !== 'kokoro';
+  const zonosSpeechService = new ZonosSpeechService({ runtimeDirectory: zonosRoot, enabled: zonosEnabled });
+  const neuralSpeechService = new FallbackSpeechService({ primary: zonosSpeechService, fallback: kokoroSpeechService });
+  // Motori separati dal desktop; 24 kHz come la riserva: stessa banda di prima per chi ascolta da fuori casa.
+  const remoteNeuralSpeech = new FallbackSpeechService({
+    primary: new ZonosSpeechService({ runtimeDirectory: zonosRoot, enabled: zonosEnabled, sampleRate: 24_000 }),
+    fallback: new NeuralSpeechService({ runtimeDirectory: kokoroSpeechService.runtimeDirectory, workerPath: kokoroSpeechService.workerPath, pythonRuntimeDirectory })
   });
-  const expressiveSpeechService = new ExpressiveSpeechService({
-    runtimeDirectory: app.isPackaged
-      ? path.join(process.resourcesPath, 'chatterbox')
-      : path.join(appRoot, 'vendor', 'chatterbox'),
-    pythonRuntimeDirectory
-  });
-  const remoteNeuralSpeech = new NeuralSpeechService({
-    runtimeDirectory: neuralSpeechService.runtimeDirectory,
-    workerPath: neuralSpeechService.workerPath,
-    pythonRuntimeDirectory
-  });
-  const remoteExpressiveSpeech = new ExpressiveSpeechService({
-    runtimeDirectory: expressiveSpeechService.runtimeDirectory,
-    pythonRuntimeDirectory
-  });
-  const remoteSpeechQueue = new RemoteSpeechQueue({ neural: remoteNeuralSpeech, expressive: remoteExpressiveSpeech });
+  const remoteSpeechQueue = new RemoteSpeechQueue({ neural: remoteNeuralSpeech });
   let vaultLocation;
   const registry = new AIProviderRegistry()
     .register('ollama', (config) => new OllamaProvider(config))
@@ -448,7 +401,6 @@ function bootstrapElectron({ env = process.env } = {}) {
         { label: 'riconoscimento vocale', run: () => speechService.shutdown?.() ?? speechService.stop() },
         { label: 'trascrizione remota', run: () => remoteTranscriptionService.shutdown() },
         { label: 'voce neurale', run: () => neuralSpeechService.shutdown() },
-        { label: 'voce espressiva', run: () => expressiveSpeechService.shutdown() },
         { label: 'voce remota', run: () => remoteSpeechQueue.shutdown() },
         { label: 'sessione remota', run: () => { stopNotificationRelay?.(); return remoteGatewayInstance?.stop(); } },
         { label: 'bridge presenza', run: async () => {
@@ -561,16 +513,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         cachePath: path.join(sharedDataRoot, 'hardware-profile.json')
       });
       recordSmokeStage('hardware-ready');
-      voicePackHardware = { gpuMemoryBytes: hardwareProfile.gpuMemoryBytes, platform: process.platform };
-      // With the opt-in GPU voice the LLM context is capped so both fit in VRAM
-      // (docs/QWEN3-TTS-EVALUATION.md, «32K contro 16K»).
-      const tuning = runtimeTuning(hardwareProfile, { gpuVoice: qwen3.enabled });
-      // Chatterbox viene esposto soltanto con opt-in di sviluppo: il runtime
-      // PyTorch CPU-only attuale supera il limite di latenza anche su hardware
-      // performance. Sarà abilitato di default dopo un runtime GPU verificato.
-      expressiveSpeechService.enabled = hardwareProfile.tier === 'performance'
-        && env.NEXUS_DISABLE_EXPRESSIVE_VOICE !== '1';
-      remoteExpressiveSpeech.enabled = expressiveSpeechService.enabled;
+      const tuning = runtimeTuning(hardwareProfile);
       managedRuntime.configureHardware(tuning);
       const profileId = recommendedProfile(hardwareProfile);
       const requiredModels = publicClientMode ? [] : profileModels(MODEL_PROFILES[profileId]);
@@ -784,17 +727,17 @@ function bootstrapElectron({ env = process.env } = {}) {
         // Ricerca per significato dal web: stesso modello di embedding locale del desktop.
         textEmbedder: (texts, options) => ipcServices?.embedSearchTexts ? ipcServices.embedSearchTexts(texts, options) : { vectors: [], model: null },
         voiceTranscriber: ({ audio, language = 'auto', timeoutSeconds = 55, signal }) => privacyTelemetry.measure('voice.stt',
-          { component: 'voice', operation: 'transcribe', transport: 'http' }, () => remoteTranscriptionService.transcribeAudio({
+          { component: 'voice', operation: 'transcribe', transport: 'http' }, () => { remoteNeuralSpeech.warmUp(); return remoteTranscriptionService.transcribeAudio({
           audio,
           language,
           timeoutSeconds,
           signal
-        })),
+        }); }),
         voiceSynthesizer: (request) => privacyTelemetry.measure('voice.tts', { component: 'voice', operation: 'synthesize', transport: 'http' },
           () => remoteSpeechQueue.synthesize({ ...request, delivery: request.delivery || 'warm' })),
         voiceInputCapabilityProvider: () => remoteTranscriptionService.audioAvailable(),
         voiceCapabilityProvider: () => !remoteSpeechQueue.disposed
-          && (remoteNeuralSpeech.capabilities().available || remoteExpressiveSpeech.capabilities().available),
+          && remoteNeuralSpeech.capabilities().available,
         // Il listener headless può accettare health check immediatamente, ma
         // /readyz resta onesto finché il preload del modello rapido non termina.
         readinessProvider: () => {
@@ -1007,7 +950,8 @@ function bootstrapElectron({ env = process.env } = {}) {
             extras: [
               // Copia veloce se il disco locale la contiene, altrimenti quella portatile.
               { role: 'image', label: 'FLUX.2 klein 4B', directories: () => [imageModelDirectory()] },
-              { role: 'voice', label: qwen3Service ? `Qwen3-TTS ${qwen3.size.toUpperCase()}` : 'Kokoro', directories: () => [qwen3Service ? path.join(qwen3Root, 'models') : path.join(kokoroSpeechService.runtimeDirectory, 'models')] },
+              ...(zonosSpeechService.capabilities().available ? [{ role: 'voice', label: 'ZONOS3-Mini', directories: () => [path.join(zonosRoot, 'gguf')] }] : []),
+              { role: 'voice', label: 'Kokoro', directories: () => [path.join(kokoroSpeechService.runtimeDirectory, 'models')] },
               { role: 'hearing', label: 'Whisper', directories: () => [whisperDirectory] }
             ]
           });
@@ -1078,8 +1022,6 @@ function bootstrapElectron({ env = process.env } = {}) {
         workflowRuntime,
         speechService,
         neuralSpeechService,
-        voicePackController,
-        expressiveSpeechService,
         trainingStore,
         memoryStore,
         conversationStore,

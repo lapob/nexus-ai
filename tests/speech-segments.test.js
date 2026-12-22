@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { speechChunks, joinSpeechWaves, synthesizeSpeechSegments } = require('../src/voice/speech-segments');
 const { NeuralSpeechService } = require('../src/voice/neural-speech');
-const { ExpressiveSpeechService } = require('../src/voice/expressive-speech');
 
 function wave(values, rate=24000) {
   const data=Buffer.alloc(44+values.length*2);data.write('RIFF');data.writeUInt32LE(data.length-8,4);data.write('WAVEfmt ',8);
@@ -36,7 +35,7 @@ test('complete synthesis emits each segment once and can cancel between segments
   assert.equal(calls,1);
 });
 test('engines reject oversized direct segments instead of silently shortening speech',async()=>{
-  for(const service of [new NeuralSpeechService(),new ExpressiveSpeechService()]) {
+  for(const service of [new NeuralSpeechService()]) {
     await assert.rejects(service.synthesize({text:'x'.repeat(521)}),/troppo lungo/);
     service.shutdown();
   }

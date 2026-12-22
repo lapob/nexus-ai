@@ -58,8 +58,7 @@ const runtimeDirectory = insideRoot(manifest.runtimeDirectory);
 const pinFiles = [
   'package.json',
   'src/application/bootstrap.js',
-  'scripts/evaluate-local-voice.js',
-  'scripts/provision-expressive-voice.js'
+  'scripts/evaluate-local-voice.js'
 ];
 for (const relative of pinFiles) {
   const content = fs.readFileSync(path.join(root, relative), 'utf8');

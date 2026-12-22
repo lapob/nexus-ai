@@ -11,7 +11,7 @@ Microfono WebAudio
   -> NativeSpeechService (Whisper.cpp, fallback Windows)
   -> AI locale
   -> prepareSpokenText (riepilogo per la voce)
-  -> NeuralSpeechService (Kokoro) o SpeechSynthesis Windows
+  -> ZonosSpeechService (ZONOS3-Mini), NeuralSpeechService (Kokoro) o voce di sistema
 ```
 
 La risposta completa resta visibile. La sintesi legge al massimo due frasi,
@@ -29,43 +29,55 @@ quando i dettagli restano sullo schermo.
   termina senza inviare una richiesta vuota al modello;
 - una nuova richiesta, `Spazio`, `Escape`, la pausa voce o la privacy invalidano
   subito la sessione precedente;
-- Kokoro applica la politica `last-one-wins`: non mantiene una coda di risposte;
+- i motori applicano la politica `last-one-wins`: non mantengono una coda di risposte;
 - timer, file WAV parziali e Promise pendenti vengono chiusi durante lo stop;
 - un WAV completato in ritardo non può più iniziare la riproduzione.
 
 ## Voce italiana
 
-Kokoro usa `im_nicola` o `if_sara` e segmenti brevi. Le pause dipendono dalla
-punteggiatura, così il ritmo non è uniforme. Il motore viene caricato soltanto
-alla prima richiesta neurale esplicita, evitando di occupare centinaia di MB
-durante le sessioni che usano esclusivamente la voce di sistema.
+La voce predefinita è **ZONOS3-Mini** (Zyphra, pesi Apache-2.0), con le voci
+italiane native Lorenzo e Ginevra. Gira sulla sola CPU: la memoria video resta
+tutta al modello di chat. `FallbackSpeechService` passa a **Kokoro**
+(`im_nicola`, `if_sara`) quando il runtime manca o un errore arriva prima del
+primo suono; `NEXUS_VOICE_ENGINE=kokoro` usa soltanto Kokoro.
 
-Il dialogo avviato dal microfono usa sempre la migliore voce italiana di Windows:
-su CPU Kokoro impiega diversi secondi anche dopo il warm-up e interromperebbe il
-ritmo della conversazione. Kokoro resta disponibile per risposte non live e
-anteprime, secondo la preferenza scelta nelle impostazioni.
+| Ryzen 7 9800X3D | ZONOS3-Mini | Kokoro |
+|---|---:|---:|
+| Primo suono, motore caldo | ~650 ms | 810–847 ms |
+| Tempo di sintesi per secondo di voce | 0,47–0,55 s | 0,13–0,14 s |
+| Frequenza | 44,1 kHz (24 kHz da remoto) | 24 kHz |
+| Memoria video | 0 | 0 |
 
-Chatterbox è integrato come modalità locale sperimentale `Espressiva`, ma viene
-esposto soltanto su profilo `performance` con opt-in
-`NEXUS_ENABLE_EXPRESSIVE_VOICE=1`. Il runtime PyTorch presente è CPU-only e nel
-benchmark reale non ha completato una frase breve entro 120 secondi: abilitarlo
-di default renderebbe l'app più lenta e calda. Non viene usato nel dialogo
-realtime e non sostituisce automaticamente Kokoro. Nel setup pubblico resterà
-un componente opzionale finché un runtime GPU verificato non offrirà latenza,
-dimensioni e fallback adatti alla distribuzione generale.
+- Il server nativo ascolta solo su `127.0.0.1`, con porta e chiave casuali, e
+  termina insieme a NexusNXS perché legge fino alla chiusura del suo stdin.
+- I blocchi crescono durante la frase (`SpeechChunker`): il primo parte subito, i
+  successivi restano sempre davanti alla riproduzione.
+- L'interruzione chiude la richiesta e lascia caldo il motore; dopo 15 minuti di
+  silenzio il server si chiude e libera la memoria.
+- Desktop e richieste remote usano motori separati e non si fermano a vicenda.
 
-Qwen3-TTS (GPU, PyTorch ROCm) è un'opzione sperimentale `NEXUS_VOICE_ENGINE=qwen3`
-servita da `FallbackSpeechService`: usa Qwen3 quando runtime e pesi sono
-presenti e ricade automaticamente su Kokoro in caso di errore. Il worker genera
-in streaming (primo blocco ~200 ms sulla RX 9070 XT) e accetta `cancel` senza
-perdere il modello caldo. Con RTF ≈ 1 e il contratto attuale "una WAV per
-segmento" non è il predefinito. Misure e motivazioni sono in
-`docs/QWEN3-TTS-EVALUATION.md`.
+## Preparare ZONOS3-Mini
+
+In `vendor/zonos3` (escluso da Git) servono `bin/` con il server e le sue DLL, e
+`gguf/` con `backbone-ptq.gguf`, `zac-keep2.gguf`, `spk-encoder.gguf`,
+`steer.gguf` e `voices/Italian`, da `Zyphra/ZONOS3-Mini` su Hugging Face.
+Il server si compila dal sorgente `Zyphra/ZONOS3-Mini`, revisione
+`77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74`, con GCC per Windows, CMake, Ninja e Rust
+(`x86_64-pc-windows-gnu`):
+
+```powershell
+git apply config/patches/zonos3-windows.patch   # nella copia del sorgente
+cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DGGML_NATIVE=ON "-DCMAKE_EXE_LINKER_FLAGS=-static -s" servers/ggml
+cmake --build build --target zonos3-server
+```
+
+Accanto all'eseguibile vanno copiate `libgomp-1.dll`, `libdl.dll`,
+`libgcc_s_seh-1.dll` e `libwinpthread-1.dll` del compilatore.
 
 ## Verifica
 
 ```powershell
-node --test tests/neural-speech.test.js
+node --test tests/zonos-speech.test.js tests/speech-stream.test.js tests/speech-arbiter.test.js tests/neural-speech.test.js
 npm run typecheck
 npm run verify
 ```

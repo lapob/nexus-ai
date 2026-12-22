@@ -36,9 +36,6 @@ if (!pkg.build?.electronFuses?.enableEmbeddedAsarIntegrityValidation || !pkg.bui
   throw new Error('Hardening ASAR dell’installer incompleto.');
 }
 const resources = pkg.build?.extraResources || [];
-if (resources.some((entry) => String(entry.from || '').includes('chatterbox'))) {
-  throw new Error('Il runtime vocale espressivo opzionale non deve appesantire l’installer principale.');
-}
 const normalizedResource = (entry) => String(entry.from || '').replaceAll('\\', '/');
 const pythonRuntime = resources.find((entry) => String(entry.to || '').replaceAll('\\', '/') === 'python/windows-x64');
 if (!pythonRuntime || normalizedResource(pythonRuntime) !== pythonRuntimeManifest.runtimeDirectory

@@ -1,7 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createChunkRelay, synthesizeWithRelay, MAX_CHUNK_BYTES } = require('../src/voice/speech-stream');
-const { FallbackSpeechService, waveFromPcm } = require('../src/voice/qwen3-speech');
+const { FallbackSpeechService } = require('../src/voice/fallback-speech');
+const { waveFromPcm } = require('../src/voice/speech-pcm');
 const { SpeechArbiter } = require('../src/voice/speech-arbiter');
 
 const wav = (bytes = 960) => waveFromPcm(Buffer.alloc(bytes, 1), 24_000);
@@ -29,8 +30,8 @@ test('il relay numera i blocchi e scarta audio vuoto o troppo grande', () => {
 test('con blocchi inviati la risposta non ripete l’audio; senza relay resta invariata', async () => {
   const relay = createChunkRelay({ stream: true, streamId: 'stream-0002', send: () => {} });
   const streamed = await synthesizeWithRelay({ relay, options: { text: 'ciao' },
-    synthesize: async (request) => { request.onChunk({ audio: wav() }); return { backend: 'qwen3-tts', audio: wav(4000) }; } });
-  assert.deepEqual(streamed, { backend: 'qwen3-tts', mimeType: 'audio/wav', streamed: true, chunks: 1 });
+    synthesize: async (request) => { request.onChunk({ audio: wav() }); return { backend: 'zonos3', audio: wav(4000) }; } });
+  assert.deepEqual(streamed, { backend: 'zonos3', mimeType: 'audio/wav', streamed: true, chunks: 1 });
   const whole = await synthesizeWithRelay({ relay: null, options: { text: 'ciao' },
     synthesize: async (request) => { assert.equal(request.onChunk, undefined); return { backend: 'kokoro-onnx', audio: wav() }; } });
   assert.equal(whole.backend, 'kokoro-onnx');
@@ -43,7 +44,7 @@ function engine(name, behaviour) {
 }
 
 test('in streaming Kokoro di ripiego consegna il segmento intero come blocco', async () => {
-  const primary = engine('qwen3-tts', () => { throw new Error('GPU non disponibile'); });
+  const primary = engine('zonos3', () => { throw new Error('server non disponibile'); });
   const fallback = engine('kokoro-onnx', () => ({ backend: 'kokoro-onnx', mimeType: 'audio/wav', audio: wav() }));
   const voice = new FallbackSpeechService({ primary, fallback });
   const chunks = [];
@@ -53,8 +54,8 @@ test('in streaming Kokoro di ripiego consegna il segmento intero come blocco', a
   assert.equal(fallback.calls[0].onChunk, undefined, 'Kokoro non riceve il callback');
 });
 
-test('se Qwen3 cade dopo aver già parlato non ripete la frase con Kokoro', async () => {
-  const primary = engine('qwen3-tts', (options) => { options.onChunk({ audio: wav() }); throw new Error('worker terminato'); });
+test('se ZONOS3 cade dopo aver già parlato non ripete la frase con Kokoro', async () => {
+  const primary = engine('zonos3', (options) => { options.onChunk({ audio: wav() }); throw new Error('worker terminato'); });
   const fallback = engine('kokoro-onnx', () => ({ backend: 'kokoro-onnx', audio: wav() }));
   const voice = new FallbackSpeechService({ primary, fallback });
   const chunks = [];
@@ -65,7 +66,7 @@ test('se Qwen3 cade dopo aver già parlato non ripete la frase con Kokoro', asyn
 
 test('l’arbitro inoltra il callback di streaming a ogni segmento in ordine', async () => {
   const order = [];
-  const neural = engine('qwen3-tts', (options) => { order.push(options.text.length); options.onChunk?.({ audio: wav() }); return { backend: 'qwen3-tts', mimeType: 'audio/wav', audio: wav() }; });
+  const neural = engine('zonos3', (options) => { order.push(options.text.length); options.onChunk?.({ audio: wav() }); return { backend: 'zonos3', mimeType: 'audio/wav', audio: wav() }; });
   const arbiter = new SpeechArbiter({ neural });
   const relayed = [];
   const relay = createChunkRelay({ stream: true, streamId: 'stream-0003', send: (payload) => relayed.push(payload.seq) });

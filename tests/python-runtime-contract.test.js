@@ -17,7 +17,7 @@ test('il runtime Python pubblico ha origine e digest bloccati', () => {
 });
 
 test('tutti i consumer risolvono il manifest e il pacchetto esclude SQLite e PDB', () => {
-  for (const relative of ['src/application/bootstrap.js', 'scripts/evaluate-local-voice.js', 'scripts/provision-expressive-voice.js']) {
+  for (const relative of ['src/application/bootstrap.js', 'scripts/evaluate-local-voice.js']) {
     const source = fs.readFileSync(path.join(root, relative), 'utf8');
     assert.match(source, /python-runtime\.json/);
     assert.doesNotMatch(source, /3\.11\.15/);

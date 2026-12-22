@@ -210,7 +210,6 @@ async function verifyAppShutdown() {
       NEXUS_DISTRIBUTION_MODE: 'public',
       NEXUS_USE_SYSTEM_OLLAMA: '1',
       NEXUS_MANAGED_OLLAMA: '0',
-      NEXUS_DISABLE_EXPRESSIVE_VOICE: '1',
       NEXUS_LOCAL_CRASH_REPORTS: '0'
     }
   });

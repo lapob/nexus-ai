@@ -1,10 +1,11 @@
 /**
  * @module voice/speech-arbiter
- * @description Garantisce una sola sintesi naturale attiva fra i motori locali.
+ * @description Garantisce una sola sintesi naturale attiva per conversazione.
  */
 
 const LANGUAGE_PATTERN = /^[a-z]{2}(?:-[A-Z]{2})?$/;
 const { synthesizeSpeechSegments } = require('./speech-segments');
+const { SpeechChunker } = require('./speech-pcm');
 // #region 01 — Local conversation ownership
 
 function primaryLanguage(value = 'it') {
@@ -14,42 +15,32 @@ function primaryLanguage(value = 'it') {
 }
 
 class SpeechArbiter {
-  constructor({ neural, expressive = null } = {}) {
-    this.engines = { neural, expressive };
+  constructor({ neural } = {}) {
+    this.neural = neural;
     this.generation = 0;
   }
 
-  supports(engine, language) {
-    const service = this.engines[engine];
-    const capabilities = service?.capabilities?.() || {};
-    return capabilities.available === true
-      && (capabilities.languages || []).map((value) => String(value).toLowerCase()).includes(language);
-  }
-
-  select(preferred, language) {
-    if (preferred === 'expressive' && this.supports('expressive', language)) return this.engines.expressive;
-    if (this.supports('neural', language)) return this.engines.neural;
-    if (this.supports('expressive', language)) return this.engines.expressive;
+  select(language) {
+    const capabilities = this.neural?.capabilities?.() || {};
+    if (capabilities.available === true && (capabilities.languages || []).some((value) => String(value).toLowerCase() === language)) return this.neural;
     throw new Error(`Voce naturale non disponibile per la lingua ${language}.`);
   }
 
   stop() {
     this.invalidate();
-    const neuralStopped = this.engines.neural?.stop?.() || false;
-    const expressiveStopped = this.engines.expressive?.stop?.() || false;
-    return neuralStopped || expressiveStopped;
+    return this.neural?.stop?.() || false;
   }
 
   invalidate() { this.generation += 1; }
 
-  async synthesize({ engine = 'neural', language = 'it', ...options } = {}) {
+  async synthesize({ language = 'it', ...options } = {}) {
     const normalizedLanguage = primaryLanguage(language);
     const generation = this.generation + 1;
     this.stop();
     // stop() incrementa la generazione; questa richiesta ne diventa l'unica
     // proprietaria finché un nuovo speak/stop non la sostituisce.
     this.generation = generation;
-    const service = this.select(engine, normalizedLanguage);
+    const service = this.select(normalizedLanguage);
     const result = await synthesizeSpeechSegments({ text: options.text,
       synthesize: text => service.synthesize({ ...options, text, language: normalizedLanguage }),
       cancelled: () => this.generation !== generation });
@@ -65,8 +56,8 @@ class SpeechArbiter {
 // #endregion
 // #region 02 — Bounded remote admission on dedicated engines
 class RemoteSpeechQueue {
-  constructor({ neural, expressive = null, capacity = 4, timeoutMs = 60_000 } = {}) {
-    this.arbiter = new SpeechArbiter({ neural, expressive });
+  constructor({ neural, capacity = 4, timeoutMs = 60_000 } = {}) {
+    this.arbiter = new SpeechArbiter({ neural });
     this.capacity = capacity;
     this.timeoutMs = timeoutMs;
     this.queue = [];
@@ -84,7 +75,8 @@ class RemoteSpeechQueue {
     return new Promise((resolve, reject) => {
       const job = { owner, options, signal, resolve, reject, settled: false, cancelled: false };
       job.onAbort = () => this.cancel(job);
-      job.timer = setTimeout(job.onAbort, this.timeoutMs);
+      // Una risposta lunga chiede più tempo di sintesi: il limite segue il testo.
+      job.timer = setTimeout(job.onAbort, this.timeoutMs + String(options.text || '').length * 45);
       job.timer.unref?.();
       signal?.addEventListener('abort', job.onAbort, { once: true });
       this.queue.push(job);
@@ -128,19 +120,23 @@ class RemoteSpeechQueue {
 
   async run(job) {
     const language = primaryLanguage(job.options.language);
-    const service = this.arbiter.select('neural', language);
-    return synthesizeSpeechSegments({ text: job.options.text, onChunk: job.options.onChunk,
+    const service = this.arbiter.select(language);
+    const { onChunk, ...options } = job.options;
+    // Motore in streaming: i blocchi piccoli diventano pochi blocchi lunghi per tutta la risposta,
+    // così il client parte subito e resta nei limiti di segmenti del gateway.
+    const chunker = onChunk && service.capabilities().streaming ? new SpeechChunker({ emit: (chunk, index) => onChunk(chunk, index), maxSeconds: 14 }) : null;
+    const result = await synthesizeSpeechSegments({ text: options.text, onChunk: chunker ? () => chunker.drain() : onChunk,
       cancelled: () => job.cancelled || this.disposed,
       synthesize: async text => {
-        try { return await service.synthesize({ ...job.options, text, language }); }
+        try { return await service.synthesize({ ...options, text, language, ...(chunker ? { onChunk: (chunk) => chunker.push(chunk) } : {}) }); }
         catch (error) {
           if (job.cancelled || this.disposed) throw this.cancelled();
-          const fallback = this.arbiter.engines.expressive;
-          if (service === fallback || !this.arbiter.supports('expressive', language)) throw error;
-          return fallback.synthesize({ ...job.options, text, language });
+          throw error;
         }
       }
     });
+    await chunker?.flush();
+    return result;
   }
 
   shutdown() {
@@ -148,8 +144,7 @@ class RemoteSpeechQueue {
     this.disposed = true;
     for (const job of [...this.queue]) this.cancel(job);
     if (this.active) this.cancel(this.active);
-    this.arbiter.engines.neural?.shutdown?.();
-    this.arbiter.engines.expressive?.shutdown?.();
+    this.arbiter.neural?.shutdown?.();
   }
 }
 // #endregion

@@ -65,6 +65,11 @@ export const NON_NPM_COMPONENTS = Object.freeze([
     source: 'https://github.com/espeak-ng/espeak-ng'
   },
   {
+    name: 'zonos3-server (ggml port of ZONOS3, with ggml, cpp-httplib and Rust text normalisation)', license: 'MIT / Apache-2.0 (per component)',
+    scope: 'Voice server built from upstream source with config/patches/zonos3-windows.patch and run as a separate local process; not in the repository or installer',
+    source: 'https://github.com/Zyphra/ZONOS3-Mini'
+  },
+  {
     name: 'Ollama', license: 'MIT', scope: 'Local model runtime, downloaded and verified by the setup scripts, run as a separate process',
     source: 'https://github.com/ollama/ollama'
   },
@@ -84,7 +89,8 @@ export const MODEL_COMPONENTS = Object.freeze([
   { name: 'Qwen3 (embedding and vision models, served by Ollama)', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen' },
   { name: 'FLUX.2 [klein] 4B (image model, fp8) and FLUX.2 VAE', license: 'Apache-2.0', source: 'https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8' },
   { name: 'Qwen3 4B text encoder for FLUX.2 [klein] (fp8, ComfyUI packaging)', license: 'Apache-2.0', source: 'https://huggingface.co/Comfy-Org/z_image_turbo' },
-  { name: 'Kokoro-82M (voice model, ONNX export bundled with the Windows installer)', license: 'Apache-2.0', source: 'https://huggingface.co/hexgrad/Kokoro-82M' },
+  { name: 'ZONOS3-Mini by Zyphra (main voice model, GGUF, with the Italian default voices)', license: 'Apache-2.0', source: 'https://huggingface.co/Zyphra/ZONOS3-Mini' },
+  { name: 'Kokoro-82M (fallback voice model, ONNX export bundled with the Windows installer)', license: 'Apache-2.0', source: 'https://huggingface.co/hexgrad/Kokoro-82M' },
   { name: 'Whisper (speech recognition weights in ggml format)', license: 'MIT', source: 'https://github.com/openai/whisper' },
   {
     name: 'SDXL Turbo (rollback image model, not active)', license: 'Stability AI Non-Commercial Research Community License',

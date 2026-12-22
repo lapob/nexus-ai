@@ -11,19 +11,11 @@ function service(name, languages, task = async ({ language }) => ({ backend: nam
   };
 }
 
-test('seleziona Kokoro multilingua e ferma sempre entrambi i motori', async () => {
-  const neural = service('kokoro', ['it', 'en', 'es']);
-  const expressive = service('chatterbox', ['it', 'en', 'de']);
-  const arbiter = new SpeechArbiter({ neural, expressive });
-  const result = await arbiter.synthesize({ engine: 'neural', language: 'en-US', text: 'Hello' });
-  assert.deepEqual(result, { backend: 'kokoro', language: 'en' });
+test('normalizza la lingua e ferma la sintesi precedente', async () => {
+  const neural = service('zonos3', ['it', 'en', 'es']);
+  const result = await new SpeechArbiter({ neural }).synthesize({ language: 'en-US', text: 'Hello' });
+  assert.deepEqual(result, { backend: 'zonos3', language: 'en' });
   assert.equal(neural.stops, 1);
-  assert.equal(expressive.stops, 1);
-});
-
-test('usa il motore espressivo quando Kokoro non supporta la lingua', async () => {
-  const arbiter = new SpeechArbiter({ neural: service('kokoro', ['it']), expressive: service('chatterbox', ['de']) });
-  assert.equal((await arbiter.synthesize({ language: 'de', text: 'Hallo' })).backend, 'chatterbox');
 });
 
 test('una nuova richiesta invalida il risultato vocale precedente', async () => {
@@ -91,27 +83,23 @@ test('annullare un guest in attesa non ferma il guest attivo', async () => {
   assert.equal(neural.calls.length, 1); queue.shutdown();
 });
 
-test('annullamento attivo non attiva fallback e lascia procedere il guest seguente', async () => {
-  const neural = controlledEngine(); const expressive = controlledEngine();
-  const queue = new RemoteSpeechQueue({ neural, expressive });
+test('annullare il guest attivo lascia procedere il guest seguente', async () => {
+  const neural = controlledEngine();
+  const queue = new RemoteSpeechQueue({ neural });
   const abort = new AbortController();
   const a = queue.synthesize({ owner: 'a', text: 'Prima', signal: abort.signal });
   const rejected = assert.rejects(a, { name: 'AbortError' });
   const b = queue.synthesize({ owner: 'b', text: 'Seconda' });
   abort.abort(); await rejected; await tick();
-  assert.equal(expressive.calls.length, 0);
   assert.equal(neural.calls.length, 2);
   neural.finish(); await b; queue.shutdown();
 });
 
-test('lo slot resta riservato durante fallback e recupero da errore', async () => {
-  const neural = controlledEngine(); const expressive = controlledEngine();
-  const queue = new RemoteSpeechQueue({ neural, expressive });
-  const a = queue.synthesize({ owner: 'a', text: 'Prima' });
+test('un errore del motore libera lo slot per il guest seguente', async () => {
+  const neural = controlledEngine(); const queue = new RemoteSpeechQueue({ neural });
+  const a = assert.rejects(queue.synthesize({ owner: 'a', text: 'Prima' }), /engine failure/);
   const b = queue.synthesize({ owner: 'b', text: 'Seconda' });
-  neural.fail(); await tick();
-  assert.equal(expressive.calls.length, 1); assert.equal(neural.calls.length, 1);
-  expressive.finish(); await a; await tick();
+  neural.fail(); await a; await tick();
   assert.equal(neural.calls.length, 2); neural.finish(); await b; queue.shutdown();
 });
 
@@ -137,11 +125,11 @@ test('stop desktop e sintetizzatore guest dedicato rimangono indipendenti', asyn
 });
 
 test('a streamed multi-segment answer holds one owner slot and cancellation prevents subsequent inference',async()=>{
-  const neural=controlledEngine(),expressive=controlledEngine(),queue=new RemoteSpeechQueue({neural,expressive});const controller=new AbortController(),chunks=[];
+  const neural=controlledEngine(),queue=new RemoteSpeechQueue({neural});const controller=new AbortController(),chunks=[];
   const first=queue.synthesize({owner:'first',text:'Un segmento completo. '.repeat(40),signal:controller.signal,onChunk:async(result,index)=>chunks.push(index)});
   const rejected=assert.rejects(first,{code:'VOICE_CANCELLED'});
   const second=queue.synthesize({owner:'second',text:'Segue'});
   neural.finish();await tick();assert.deepEqual(chunks,[0]);assert.equal(neural.calls.length,2);assert.notEqual(neural.calls[1].text,'Segue');
-  controller.abort();await rejected;await tick();assert.equal(expressive.calls.length,0);
+  controller.abort();await rejected;await tick();
   assert.equal(neural.calls.at(-1).text,'Segue');neural.finish();await second;assert.deepEqual(chunks,[0]);queue.shutdown();
 });

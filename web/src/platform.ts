@@ -221,7 +221,7 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
         const bytes = audio instanceof Uint8Array ? audio : new Uint8Array((audio as ArrayLike<number>) || []);
         return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       };
-      // Streaming: i blocchi arrivano mentre la voce viene generata (Qwen3) e si
+      // Streaming: i blocchi arrivano mentre la voce viene generata (ZONOS3) e si
       // accodano in ordine; uno stream interrotto non suona più nulla.
       const streamId = typeof bridge.onVoiceChunk === 'function' && typeof crypto?.randomUUID === 'function' ? crypto.randomUUID() : null;
       let chain: Promise<void> = Promise.resolve();

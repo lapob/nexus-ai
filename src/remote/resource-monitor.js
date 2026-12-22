@@ -7,7 +7,7 @@
  */
 const fs = require('node:fs');
 const os = require('node:os');
-const { readWindowsSnapshot } = require('../voice/gpu-memory');
+const { readWindowsSnapshot } = require('./gpu-memory');
 
 // #region Lettura
 

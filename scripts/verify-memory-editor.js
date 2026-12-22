@@ -25,7 +25,7 @@ conversations.save({ id: 'artifact-fixture', title: 'Documento Aurora', turns: [
   try {
     app = await _electron.launch({ executablePath: require('electron'), args: [root], timeout: 60000,
       env: { ...process.env, NEXUS_USER_DATA_ROOT: profile, NEXUS_SHARED_DATA_ROOT: profile,
-        NEXUS_DISTRIBUTION_MODE: 'public', NEXUS_USE_SYSTEM_OLLAMA: '1', NEXUS_MANAGED_OLLAMA: '0', NEXUS_DISABLE_EXPRESSIVE_VOICE: '1' } });
+        NEXUS_DISTRIBUTION_MODE: 'public', NEXUS_USE_SYSTEM_OLLAMA: '1', NEXUS_MANAGED_OLLAMA: '0' } });
     const page = await app.firstWindow(); page.setDefaultTimeout(15000); await page.waitForLoadState('domcontentloaded');
     await page.locator('.shortcut-item').filter({ hasText: 'IMPOSTAZIONI' }).click();
     await page.locator('#settings-tab-data').click();

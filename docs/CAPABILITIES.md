@@ -20,7 +20,7 @@ budget o girare in CPU.
 | Memoria | Preferenze e fatti personali modificabili, con provenienza e scadenza | `personal-memory.sqlite3` | Solo proprietario; gli ospiti non hanno memoria |
 | Visione | Legge immagini allegate (schermate, foto, documenti) | qwen3-vl 8B / 4B | Cambia modello in VRAM: la prima risposta è più lenta |
 | Immagini | Genera e modifica immagini (anche con maschera e variazioni di stile) | ComfyUI + FLUX.2 [klein] 4B fp8 (4 passi, encoder Qwen3-4B, VAE FLUX.2); 7–12 s a 1024², ~4 GB di VRAM | Non contemporanea alla chat in VRAM; Z-Image-Turbo resta come ripiego in `config/local-image-runtime.json` |
-| Voce | Risponde a voce, interrompibile; trascrizione locale | Kokoro (predefinita), Qwen3-TTS GGUF 0.6B (pacchetto opzionale), Whisper | Control non registra audio per contratto |
+| Voce | Risponde a voce, interrompibile; trascrizione locale | ZONOS3-Mini (predefinita, CPU), Kokoro di riserva, Whisper | Control non registra audio per contratto |
 | Azioni sul PC | Apre app e file, legge e scrive file, crea progetti multi-file, esegue script e `npm run` | `agents/action-tools.js`: `open_application`, `open_path`, `read_file`, `write_file(s)`, `run_script`, `run_command`, cestino | Solo nella cartella di lavoro (vault), con consenso, checkpoint e ripristino; niente shell libera |
 | Integrazioni | Server MCP locali e flussi n8n configurati dal proprietario | `plugins/local-integrations.js`, `run_integration` | Solo integrazioni dichiarate e validate |
 | Controllo remoto | Control (Android): accensione, pausa, servizi, risorse, modelli, backup, notifiche | `remote-session-gateway.js`, app Control | Azioni sensibili con prova del dispositivo e sblocco del telefono |

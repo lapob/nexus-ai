@@ -375,7 +375,7 @@ function publicSettings(settings) {
 
 // #region 02 — Handler IPC privilegiati
 
-function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRendererUrl, vaultPath, vaultLocation, runtimeConfig, runtimeEndpointLocked = false, distributionMode = 'developer', logger, getIndex, aiRuntime, actionRuntime, workflowRuntime, speechService, neuralSpeechService, voicePackController = null, expressiveSpeechService, trainingStore, memoryStore, conversationStore, projectStore = null, performanceStore, responseCache, remoteGateway, webResearchService = null, hardwareProfile, runtimeTuning = { contextTokens: 4096, plannerTokens: 256, quickTokens: 768, deepTokens: 1536, keepAlive: '10m' }, managedRuntimeState, managedRuntime, presenceStateSynchronizer, approvalRelay = null }) {
+function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRendererUrl, vaultPath, vaultLocation, runtimeConfig, runtimeEndpointLocked = false, distributionMode = 'developer', logger, getIndex, aiRuntime, actionRuntime, workflowRuntime, speechService, neuralSpeechService = null, trainingStore, memoryStore, conversationStore, projectStore = null, performanceStore, responseCache, remoteGateway, webResearchService = null, hardwareProfile, runtimeTuning = { contextTokens: 4096, plannerTokens: 256, quickTokens: 768, deepTokens: 1536, keepAlive: '10m' }, managedRuntimeState, managedRuntime, presenceStateSynchronizer, approvalRelay = null }) {
   if (!workflowRuntime) throw new TypeError('WorkflowRuntime non disponibile.');
   // Consensi e conferme nel dialogo integrato dell'interfaccia; il dialogo di sistema resta come riserva.
   const consentDialog = createInAppDialog({ ipcMain, nativeDialog: dialog, channels: CHANNELS, logger });
@@ -459,7 +459,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     return remoteGateway.status();
   };
   const senderRequests = new Map(); const requestSignals = new Map(); const attachmentStore = new Map(); let activeConfig = JSON.stringify(runtimeConfig.ai); let provisioningController = null;
-  const naturalSpeech = new SpeechArbiter({ neural: neuralSpeechService, expressive: expressiveSpeechService });
+  const naturalSpeech = new SpeechArbiter({ neural: neuralSpeechService });
   let speculativePolicyCache = { key: '', expiresAt: 0, value: null };
   const inferencePolicy = (settings, mode) => {
     const key = `${mode}\u0000${settings.fastModel || ''}\u0000${settings.chatModel || ''}`;
@@ -1583,28 +1583,6 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     actionRuntime.integrations?.revoke(id);
     return { revoked: true };
   });
-  // Pacchetto voce Qwen3 opzionale (voice/voice-pack): mai nel client pubblico,
-  // che parla con la voce del Core.
-  const voicePacks = distributionMode === 'public' ? null : voicePackController;
-  const requireVoicePacks = () => { if (!voicePacks) throw new Error('Pacchetti voce non disponibili.'); return voicePacks; };
-  ipcMain.handle(CHANNELS.voicePackStatus, (event) => {
-    assertTrustedSender(event);
-    return voicePacks ? voicePacks.status() : { installed: false, available: false, eligible: false, reason: 'unsupported' };
-  });
-  ipcMain.handle(CHANNELS.voicePackInstall, async (event) => {
-    assertTrustedSender(event);
-    const sender = event.sender;
-    let last = 0;
-    return requireVoicePacks().install({ onProgress: (progress) => {
-      const now = Date.now();
-      if (progress.phase === 'download' && now - last < 250) return;
-      last = now;
-      if (!sender.isDestroyed?.()) sender.send(CHANNELS.voicePackEvent, { phase: progress.phase, received: progress.received || 0, total: progress.total || 0 });
-    } });
-  });
-  ipcMain.handle(CHANNELS.voicePackCancel, (event) => { assertTrustedSender(event); return requireVoicePacks().cancel(); });
-  ipcMain.handle(CHANNELS.voicePackRemove, (event) => { assertTrustedSender(event); return requireVoicePacks().remove(); });
-  ipcMain.handle(CHANNELS.voicePackRestart, (event) => { assertTrustedSender(event); return requireVoicePacks().restart(); });
   ipcMain.handle(CHANNELS.voiceCapabilities, (event) => {
     assertTrustedSender(event);
     if (distributionMode === 'public') return { available: true, backend: 'nexus-service', local: false, remote: true };
@@ -1616,31 +1594,18 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   });
   ipcMain.handle(CHANNELS.neuralVoiceCapabilities, (event) => {
     assertTrustedSender(event);
-    return {
-      ...neuralSpeechService.capabilities(),
-      engines: {
-        neural: neuralSpeechService.capabilities(),
-        expressive: expressiveSpeechService?.capabilities?.() || { available: false, local: true }
-      }
-    };
+    return neuralSpeechService.capabilities();
   });
   ipcMain.handle(CHANNELS.neuralVoiceSpeak, async (event, options = {}) => {
     assertTrustedSender(event);
     const text = String(options.text || '').trim();
     const gender = options.gender === 'female' ? 'female' : 'male';
-    const engine = options.engine === 'expressive' ? 'expressive' : 'neural';
     const delivery = ['neutral', 'warm', 'calm', 'serious', 'energetic'].includes(options.delivery)
       ? options.delivery
       : 'neutral';
     const language = /^[a-z]{2}$/.test(String(options.language || '')) ? String(options.language) : 'it';
     if (!text || text.length > 900) throw new Error('Testo vocale non valido.');
-    // Una preferenza Espressiva può provenire da una sessione di sviluppo o
-    // da un backup importato. Se Chatterbox non è disponibile, la voce
-    // naturale deve ricadere su Kokoro invece di fallire e saltare subito alla
-    // voce di sistema.
-    const expressiveReady = engine === 'expressive'
-      && expressiveSpeechService?.capabilities?.().available === true;
-    // stream:true + streamId: i blocchi (Qwen3) arrivano subito al renderer;
+    // stream:true + streamId: i blocchi (ZONOS3) arrivano subito al renderer;
     // con Kokoro ogni segmento intero diventa un blocco, senza ripetizioni.
     const sender = event.sender;
     const relay = createChunkRelay({ stream: options.stream, streamId: options.streamId,
@@ -1648,18 +1613,13 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     return synthesizeWithRelay({
       synthesize: (request) => naturalSpeech.synthesize(request),
       relay,
-      options: { engine: expressiveReady ? 'expressive' : 'neural', text, gender, language, delivery }
+      options: { text, gender, language, delivery }
     });
   });
   ipcMain.handle(CHANNELS.neuralVoiceStop, (event) => {
     assertTrustedSender(event);
-    // Non usare short-circuit: dopo un cambio motore possono esistere per un
-    // breve intervallo richieste pendenti in entrambi i worker. Entrambi vanno
-    // fermati per impedire una seconda riproduzione tardiva.
     naturalSpeech.invalidate();
-    const neuralStopped = neuralSpeechService.stop();
-    const expressiveStopped = expressiveSpeechService?.stop?.() || false;
-    return neuralStopped || expressiveStopped;
+    return neuralSpeechService.stop();
   });
   ipcMain.handle(CHANNELS.voiceStop, (event) => { assertTrustedSender(event); return speechService.stop(); });
   ipcMain.handle(CHANNELS.voiceFinish, (event) => { assertTrustedSender(event); return speechService.finish(); });

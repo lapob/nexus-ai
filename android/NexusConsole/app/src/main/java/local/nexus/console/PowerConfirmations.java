@@ -59,8 +59,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         shutdown.setContentDescription("Spegni il computer, dopo la conferma. Per la sola AI usa Spegni AI");
         shutdown.setOnClickListener(v -> planPower("shutdown"));
         armOnTouch(shutdown, "power-plan");
-        restart.setMinHeight(ui.dp(58));
-        shutdown.setMinHeight(ui.dp(58));
         row.addView(restart, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(shutdown, ui.spaced(0, -2, 1, 8));
         return row;

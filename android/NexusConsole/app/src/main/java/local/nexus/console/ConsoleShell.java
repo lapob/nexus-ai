@@ -160,23 +160,20 @@ final class ConsoleShell {
             boolean dockVisible = powerDock.getVisibility() == View.VISIBLE;
             navigation.setPadding(horizontal, topInset + dp(8), horizontal, dp(16));
             int navigationHeight = navigationVisible ? navigation.getHeight() : topInset;
-            scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (dockVisible ? powerDock.getHeight() : 0));
+            scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (dockVisible && !landscape() ? powerDock.getHeight() : 0));
             // Vetro solo in alto. In basso una dissolvenza scura continua (il dock stesso): la banda sfocata a
             // un quarto di risoluzione mostrava sopra i pulsanti chiari una fascia più luminosa con bordo netto.
             backdrop.setBands(navigationVisible ? navigationHeight : 0, 0);
-            powerDock.setPadding(horizontal, dp(32), horizontal, dp(8) + bottomInset);
+            arrangeDock(horizontal, topInset, bottomInset);
             FrameLayout.LayoutParams frostParams = (FrameLayout.LayoutParams) statusFrostOverlay.getLayoutParams();
             frostParams.height = topInset + dp(14);
             statusFrostOverlay.setLayoutParams(frostParams);
             return insets;
         });
         root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
-        powerDock.setPadding(dp(18), dp(32), dp(18), dp(12));
-        // Dissolvenza morbida a più tappe (curva ease-out): nessun gradino visibile sopra i pulsanti.
-        powerDock.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{Color.TRANSPARENT, Color.argb(70, 2, 6, 7), Color.argb(165, 2, 6, 7), Color.argb(232, 2, 6, 7), NexusUi.BG, NexusUi.BG}));
         powerDock.setVisibility(View.GONE);
         viewport.addView(powerDock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        arrangeDock(dp(18), 0, 0);
         powerDock.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (bottom - top != oldBottom - oldTop) root.requestApplyInsets();
         });
@@ -231,6 +228,37 @@ final class ConsoleShell {
         if (navigation.getVisibility() == View.GONE) return;
         navigation.setVisibility(View.GONE);
         navigation.getRootView().requestApplyInsets();
+    }
+
+    /** Altezza dei comandi e larghezza del dock nell'intestazione, con il telefono in orizzontale. */
+    static final int HEADER_DOCK_HEIGHT = 44, HEADER_DOCK_WIDTH = 330;
+
+    private boolean landscape() {
+        return activity.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    /** In verticale il dock sta in basso; in orizzontale sale accanto al titolo e lascia l'altezza ai contenuti. */
+    private void arrangeDock(int horizontal, int topInset, int bottomInset) {
+        boolean header = landscape();
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) powerDock.getLayoutParams();
+        int gravity = header ? Gravity.TOP | Gravity.END : Gravity.BOTTOM;
+        int width = header ? dp(HEADER_DOCK_WIDTH) + horizontal : -1;
+        if (params.gravity != gravity || params.width != width || powerDock.getTag() == null) {
+            powerDock.setTag(header);
+            params.gravity = gravity;
+            params.width = width;
+            powerDock.setLayoutParams(params);
+            // Dissolvenza morbida a più tappe (curva ease-out): nessun gradino visibile sopra i pulsanti.
+            powerDock.setBackground(header ? null : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.TRANSPARENT, Color.argb(70, 2, 6, 7), Color.argb(165, 2, 6, 7), Color.argb(232, 2, 6, 7), NexusUi.BG, NexusUi.BG}));
+            for (int i = 0; i < powerDock.getChildCount(); i++) {
+                android.widget.TextView button = (android.widget.TextView) powerDock.getChildAt(i);
+                button.setMinHeight(dp(header ? HEADER_DOCK_HEIGHT : 58));
+                button.setMinimumHeight(dp(header ? HEADER_DOCK_HEIGHT : 58));
+            }
+        }
+        if (header) powerDock.setPadding(0, topInset + dp(8), horizontal, 0);
+        else powerDock.setPadding(horizontal, dp(32), horizontal, dp(8) + bottomInset);
     }
 
     /** Il dock compare solo sulla dashboard e i comandi solo con sessione e server raggiungibile. */
