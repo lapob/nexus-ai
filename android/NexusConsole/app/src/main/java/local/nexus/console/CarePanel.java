@@ -191,23 +191,28 @@ final class CarePanel {
             boolean passed = test.optBoolean("ok");
             card.addView(ui.infoRow("Prova di ripristino", (passed ? "Riuscita, " : "Non riuscita, ") + date(test.optLong("at"))));
         }
+        LinearLayout actions = new LinearLayout(ui.context());
+        boolean stacked = ui.context().getResources().getConfiguration().screenWidthDp < 360
+            || ui.context().getResources().getConfiguration().fontScale >= 1.3f;
+        actions.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        actions.setBaselineAligned(false);
+        actions.setPadding(0, ui.dp(10), 0, 0);
         if (list != null && list.length() > 0 && pending.isEmpty()) {
-            Button check = ui.button(testing ? "Prova in corso…" : "Prova il ripristino", false, false);
+            Button check = ui.button(testing ? "Prova in corso…" : "Prova ripristino", false, false);
             check.setTag("backup-test");
             check.setEnabled(!testing && !backingUp);
             check.setContentDescription("Ripristina l'ultimo backup in una cartella separata e controlla che sia integro. I dati attuali non cambiano.");
             check.setOnClickListener(v -> runTest());
-            LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(-1, -2);
-            checkParams.topMargin = ui.dp(8);
-            card.addView(check, checkParams);
+            actions.addView(check, stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1));
         }
-        Button now = ui.action(backingUp ? "Backup in corso…" : "Backup ora", "restart", NexusUi.ACCENT, false, false);
+        Button now = ui.button(backingUp ? "Backup in corso…" : "Backup ora", true, false);
         now.setTag("backup-run");
         now.setEnabled(!backingUp && pending.isEmpty());
         now.setOnClickListener(v -> runBackup());
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = ui.dp(10);
-        card.addView(now, params);
+        LinearLayout.LayoutParams params = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
+        if (actions.getChildCount() > 0) params.setMargins(stacked ? 0 : ui.dp(8), stacked ? ui.dp(8) : 0, 0, 0);
+        actions.addView(now, params);
+        card.addView(actions, new LinearLayout.LayoutParams(-1, -2));
         return card;
     }
 

@@ -173,7 +173,7 @@ final class ResourcePanel {
         card.addView(ui.divider());
         JSONObject model = value.optJSONObject("model");
         card.addView(ui.infoRow("Modello caricato", model == null || model.optString("name").isEmpty()
-            ? "Nessuno: si carica al primo messaggio"
+            ? "Nessuno"
             : model.optString("name") + " · " + gib(model.optDouble("vramBytes")) + " GiB in VRAM"));
         JSONObject game = value.optJSONObject("gameMode");
         // A motore spento la GPU è già libera: modalità gioco e risparmio VRAM non servono.

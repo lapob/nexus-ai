@@ -227,7 +227,7 @@ final class PowerPanel {
         // Durante «Accendi tutto» il motore resta qualche secondo non pronto mentre parte la ricerca: è attesa, non un guasto.
         boolean queued = state == AiPower.DOWN && allOn;
         boolean changing = queued || state == AiPower.STARTING || state == AiPower.BUSY;
-        String text = queued ? "In coda, dopo la ricerca" : AiPower.hint(state, pausedUntil(service), service != null && service.optBoolean("aiQuickStart"));
+        String text = queued ? "In coda, dopo la ricerca" : AiPower.hint(state, pausedUntil(service));
         show(ai, text, changing ? WARM : state == AiPower.DOWN ? NexusUi.DANGER_TEXT : NexusUi.MUTED,
             changing ? PowerToggleView.MOVING : state == AiPower.READY || state == AiPower.DOWN ? PowerToggleView.ON : PowerToggleView.OFF,
             !moving && (AiPower.canStart(state) || AiPower.canStop(state)));
@@ -240,7 +240,7 @@ final class PowerPanel {
         show(research, waiting ? (turningOn ? "In accensione, uno o due minuti" : "In spegnimento…")
             : on ? "Accesa: legge i siti dal vivo, con le fonti" : "unknown".equals(state) ? "Verifico lo stato…"
             : "fallback".equals(state) ? "Spenta: usa solo Wikipedia" : "Spenta", waiting ? WARM : NexusUi.MUTED,
-            waiting ? PowerToggleView.MOVING : on ? PowerToggleView.ON : PowerToggleView.OFF, !moving && !waiting && (on || "fallback".equals(state)));
+            waiting ? PowerToggleView.MOVING : on ? PowerToggleView.ON : PowerToggleView.OFF, !moving && !waiting && !"unknown".equals(state));
     }
 
     private void renderImages(String state, boolean moving) {
@@ -306,7 +306,6 @@ final class PowerPanel {
 
     private static long pausedUntil(JSONObject service) {
         if (service == null) return 0;
-        if ("boot".equals(service.optString("aiPauseReason"))) return AiPower.PAUSED_AT_BOOT;
         return Math.max(0, service.optLong("aiPausedUntil"));
     }
 

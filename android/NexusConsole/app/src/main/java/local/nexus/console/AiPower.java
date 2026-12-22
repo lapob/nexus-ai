@@ -51,38 +51,16 @@ final class AiPower {
     static boolean canStop(int state) { return state == READY || state == STARTING || state == DOWN; }
     static boolean canRestart(int state) { return state == READY || state == DOWN; }
 
-    /** Valore di `pausedUntil` per il motore spento all'accensione del PC (nessuna riaccensione a tempo). */
-    static final long PAUSED_AT_BOOT = -1L;
-
-    /**
-     * Come {@link #hint(int, long)}; con `quickStart` il server ha già verificato il runtime mentre era spento
-     * (Control aperto): l'accensione richiede pochi secondi e lo si dice.
-     */
-    static String hint(int state, long pausedUntil, boolean quickStart) {
-        String text = hint(state, pausedUntil);
-        return state == PAUSED && quickStart ? text + " Accensione rapida pronta: pochi secondi." : text;
-    }
-
-    /** Come {@link #hint(int)}, con l'ora di riaccensione di una pausa a tempo. */
+    /** Stato in poche parole, per la riga del motore; `pausedUntil` è l'ora di fine di una pausa a tempo. */
     static String hint(int state, long pausedUntil) {
-        if (state == PAUSED && pausedUntil == PAUSED_AT_BOOT) {
-            return "Spento all'accensione del PC, così RAM e GPU restano libere. Accendilo quando ti serve.";
-        }
-        if (state == PAUSED && pausedUntil > System.currentTimeMillis()) {
-            return "Spento fino alle " + Formats.clock(pausedUntil)
-                + ", poi si riaccende da solo. Control resta collegato al PC.";
-        }
-        return hint(state);
-    }
-
-    static String hint(int state) {
         switch (state) {
-            case READY: return "Acceso. Spegnerlo libera la GPU senza scollegare Control dal PC.";
-            case STARTING: return "In accensione: controlli di sicurezza e caricamento del modello. Il riavvio torna attivo quando è pronto.";
-            case PAUSED: return "Spento: la chat è ferma e la memoria video è libera. Control resta collegato al PC.";
-            case DOWN: return "Non pronto: il motore non risponde o non ha superato i controlli. Puoi riavviarlo o spegnerlo.";
-            case BUSY: return "Comando inviato: i pulsanti tornano attivi appena il motore cambia stato.";
-            default: return "Verifico lo stato del motore…";
+            case READY: return "Acceso: la chat è pronta";
+            case STARTING: return "In accensione, circa un minuto";
+            case PAUSED: return pausedUntil > System.currentTimeMillis()
+                ? "Spento fino alle " + Formats.clock(pausedUntil) + ", poi si riaccende" : "Spento: la chat è ferma";
+            case DOWN: return "Non risponde: riavvialo o spegnilo";
+            case BUSY: return "Comando inviato…";
+            default: return "Verifico lo stato…";
         }
     }
 }
