@@ -1,12 +1,8 @@
 package local.nexus.console;
 
 import static local.nexus.console.ConsoleSession.json;
-import static local.nexus.console.ui.NexusGateView.PC_OFFLINE;
-import static local.nexus.console.ui.NexusGateView.PROBING;
-import static local.nexus.console.ui.NexusGateView.SERVER_OFFLINE;
-import static local.nexus.console.ui.NexusGateView.SERVER_STARTING;
 
-import local.nexus.console.ui.NexusGateView;
+import local.nexus.console.ui.LinkPathView;
 import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
@@ -28,6 +24,7 @@ import org.json.JSONObject;
  * della chiave hardware su una sfida del Bridge.
  */
 final class OfflineGate {
+    private static final int PROBING = 0, PC_OFFLINE = 1, SERVER_OFFLINE = 2, SERVER_STARTING = 3;
     private final NativeMainActivity host;
     private final ConsoleShell shell;
     private final NexusUi ui;
@@ -51,16 +48,17 @@ final class OfflineGate {
     private int place = WakeOnLan.NO_LAN;
     /** Scorciatoia «Accendi il PC»: vale per il primo esito certo, poi si dimentica. */
     private boolean wakeRequested;
-    /** Ultimi tentativi (dal più recente), mostrati con la pressione prolungata sull'emblema. */
+    /** Ultimi tentativi (dal più recente), mostrati al posto della spiegazione toccando l'emblema. */
     private final java.util.ArrayDeque<String> attempts = new java.util.ArrayDeque<>();
-    private static final int MAX_ATTEMPTS = 5;
+    private static final int MAX_ATTEMPTS = 3;
     private boolean attemptsShown;
-    private int attemptCount;
     private long lastGateFastReconnectAt;
-    private long nextProbeAt;
+    private long nextProbeAt, probeEndedAt;
+    /** Avvio tipico di Windows e server: in questo tempo l'orbita si chiude. */
+    private static final long WAKE_EXPECTED_MS = 90_000L;
     private TextView pulseLine;
     private final Runnable gateProbe = this::probeGate;
-    /** Riga viva del varco: prossimo controllo e ultimo contatto, aggiornati ogni secondo. */
+    /** Orbita e riga viva del varco: prossimo controllo e ultimo contatto. */
     private final Runnable tick = this::updatePulseLine;
 
     OfflineGate(NativeMainActivity host, ConsoleShell shell, NexusUi ui, ConsoleSession session, DeviceAuthenticator authenticator, Handler main) {
@@ -111,9 +109,9 @@ final class OfflineGate {
         place = known ? WakeOnLan.place(ui.context(), this::renderIfShown) : WakeOnLan.NO_LAN;
         String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
             + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff()
-            + ":" + known + ":" + place + ":" + (attemptsShown ? attemptCount : -1);
+            + ":" + known + ":" + place + ":" + attemptsShown + ":" + String.join("|", attempts);
         if (key.equals(renderedGateKey) && isRendered()) return;
-        // Dal collegamento (o da un altro stato del varco) cambia sul posto; dalla dashboard entra con il velo.
+        // Dal collegamento (o da un altro stato del varco) cambia sul posto; dalla dashboard entra con una dissolvenza.
         shell.stage().present(OWNER, spec(), true);
         renderedGateKey = key;
         pulseLine = shell.stage().pulseLine();
@@ -148,15 +146,6 @@ final class OfflineGate {
     private void noteAttempt(String outcome) {
         attempts.addFirst(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ITALIAN).format(new java.util.Date()) + "  ·  " + outcome);
         while (attempts.size() > MAX_ATTEMPTS) attempts.removeLast();
-        attemptCount++;
-    }
-
-    private TextView attemptsView() {
-        TextView view = ui.text(attempts.isEmpty() ? "Ancora nessun tentativo." : android.text.TextUtils.join("\n", attempts), 13, NexusUi.MUTED);
-        view.setGravity(android.view.Gravity.CENTER);
-        view.setLineSpacing(ui.dp(5), 1f);
-        view.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(12));
-        return view;
     }
 
     /** Lo stato del varco come descrizione della scena: emblema, testi e i soli pulsanti utili adesso. */
@@ -167,35 +156,27 @@ final class OfflineGate {
         // Spento o riavviato da Control: non è un guasto, lo si dice con l'ora e il tempo trascorso.
         boolean ownOff = ownPowerOff();
         boolean ownShutdown = ownOff && PcPower.shutdown(ui.context());
-        spec.emblem = waking ? NexusGateView.WAKING : gateKind;
-        if (waking) spec.emblemAgoMs = SystemClock.elapsedRealtime() - wakeStartedAt;
+        spec.mood = waking ? GateStage.Mood.WAKING : gateKind == PC_OFFLINE ? GateStage.Mood.OFFLINE : gateKind == SERVER_STARTING ? GateStage.Mood.STARTING
+            : server ? GateStage.Mood.SERVER_OFF : GateStage.Mood.CONNECTING;
+        spec.pc = server ? LinkPathView.OK : waking || gateKind == PROBING ? LinkPathView.TRYING : LinkPathView.BROKEN;
+        spec.server = gateKind == SERVER_STARTING ? LinkPathView.TRYING : server ? LinkPathView.BROKEN : LinkPathView.WAITING;
         spec.emblemDescription = waking ? "PC in accensione" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
             : gateKind == SERVER_STARTING ? "Server in riaccensione" : server ? "Server spento" : "Verifica del collegamento";
 
-        spec.chip = waking ? "Accensione" : ownOff ? (ownShutdown ? "Spento da Control" : "PC in riavvio") : gateKind == PC_OFFLINE ? "Offline"
-            : gateKind == SERVER_STARTING ? "Avvio" : server ? "Server spento" : "Verifica";
-        spec.chipColor = server ? Color.rgb(246, 205, 160) : Color.rgb(150, 178, 180);
-        spec.chipFill = server ? Color.rgb(28, 20, 12) : Color.rgb(9, 22, 24);
-        spec.chipStroke = server ? Color.argb(70, 246, 190, 128) : Color.argb(40, 132, 190, 192);
-
         spec.title = waking ? "Accensione del PC" : ownOff ? (ownShutdown ? "PC spento" : "PC in riavvio") : gateKind == PC_OFFLINE ? "PC non raggiungibile"
-            : gateKind == SERVER_STARTING ? "Riaccensione in corso"
-            : server ? "Server NexusNXS spento" : "Verifica del collegamento";
+            : gateKind == SERVER_STARTING ? "Server in avvio"
+            : server ? "Server spento" : "Verifica del collegamento";
 
-        if (waking) spec.detail = "Segnale inviato. Windows si avvia e il server parte da solo; il motore AI resta spento finché non lo accendi tu. Control entra appena il PC risponde.";
-        else if (ownShutdown) spec.detail = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
-            + ". Server, AI e collegamento ripartono quando riaccendi il PC" + (canWake() ? ": sei sulla sua rete, puoi farlo da qui." : ".");
-        else if (ownOff) spec.detail = "Riavvio chiesto da Control alle " + Formats.clock(PcPower.downAt(ui.context()))
-            + ". Windows riparte, il server si avvia da solo e Control rientra appena risponde. Il motore AI resta spento finché non lo accendi.";
-        else if (gateKind == PC_OFFLINE && wakeUnanswered) spec.detail = "Il PC non ha risposto al segnale. Controlla che sia collegato via cavo e alimentato, poi riprova.";
-        else if (canWake()) spec.detail = "Il computer è spento, in sospensione o fuori dalla rete privata. Sei sulla sua rete: puoi accenderlo da qui.";
-        else if (gateKind == PC_OFFLINE) spec.detail = "Il computer è spento, in sospensione o fuori dalla rete privata. Control si riconnette da solo appena torna disponibile.";
-        else if (gateKind == SERVER_STARTING) spec.detail = "Il server si sta avviando sul PC. Il primo avvio può richiedere qualche minuto: Control entra da solo appena è pronto.";
-        else if (server && !gateRescueAvailable) spec.detail = "Il PC è acceso ma il server non risponde e il collegamento desktop non è attivo. Riaccendi il server dal PC.";
-        else if (server && gateOwnerStopped && gateAiPaused) spec.detail = "Il server è stato spento di proposito e anche il motore AI era spento. Puoi riaccendere tutto o solo il server.";
-        else if (server && gateOwnerStopped) spec.detail = "Il server è stato spento di proposito. Riaccenderlo lo rimette in funzione e riattiva il riavvio automatico.";
+        if (waking) spec.detail = "Segnale inviato. Windows si avvia, il server parte da solo e Control entra appena risponde.";
+        else if (ownShutdown) spec.detail = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context())) + ". Al ritorno riparte tutto da solo, tranne il motore AI.";
+        else if (ownOff) spec.detail = "Riavvio chiesto da Control alle " + Formats.clock(PcPower.downAt(ui.context())) + ". Control rientra appena il server risponde.";
+        else if (gateKind == PC_OFFLINE && wakeUnanswered) spec.detail = "Nessuna risposta al segnale. Controlla cavo di rete e alimentazione, poi riprova.";
+        else if (gateKind == PC_OFFLINE) spec.detail = "È spento, in sospensione o fuori rete. Control rientra da solo appena torna.";
+        else if (gateKind == SERVER_STARTING) spec.detail = "Può richiedere qualche minuto. Control entra da solo appena è pronto.";
+        else if (server && !gateRescueAvailable) spec.detail = "Il PC è acceso, ma il collegamento desktop non è attivo: riaccendi il server dal PC.";
+        else if (server && gateOwnerStopped) spec.detail = "È stato spento di proposito" + (gateAiPaused ? ", come il motore AI." : ".") + " Puoi riaccenderlo da qui.";
         else if (server) spec.detail = "Il PC è acceso ma il server non risponde. Puoi riaccenderlo da qui.";
-        else spec.detail = "Sto controllando se il PC e il server sono raggiungibili.";
+        else spec.detail = "Controllo se PC e server rispondono.";
 
         int bright = Color.rgb(211, 242, 241), soft = Color.rgb(142, 211, 211);
         boolean starting = gateKind == SERVER_STARTING || rescueStartInFlight;
@@ -219,21 +200,16 @@ final class OfflineGate {
             if (!waking) spec.note = wakeUnanswered ? "Windows è pronto: controlla nel BIOS «Power On By PCI-E» attivo ed «ErP» disattivato, e il cavo di rete."
                     : "Funziona se il PC è collegato via cavo e il Wake-on-LAN è attivo nel BIOS.";
         } else if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING) {
-            spec.note = "Per accenderlo da qui, collega il telefono alla stessa rete del PC.";
+            spec.note = "Per accenderlo, collegati alla sua stessa rete.";
         }
         // Riprova anticipa il prossimo controllo; se uno è già in corso, non ne parte un secondo.
         spec.secondary.add(new GateStage.Action("retry", "Riprova", "restart", soft, false, true, "Controlla di nuovo adesso", this::probeGate));
         spec.pulse = true;
         spec.emblemAction = this::toggleAttempts;
         spec.emblemActionLabel = attemptsShown ? "nascondere gli ultimi tentativi" : "mostrare gli ultimi tentativi";
-        spec.footnote = attemptsShown ? "Tieni premuto l'emblema per chiudere." : "Tieni premuto l'emblema per vedere gli ultimi tentativi.";
-        if (attemptsShown) {
-            // Al posto della spiegazione: la scena resta in una schermata sola.
-            spec.detail = "";
-            spec.note = null;
-            spec.accessory = attemptsView();
-            spec.accessoryKey = "attempts:" + attemptCount;
-        }
+        spec.footnote = "Tocca l'emblema per gli ultimi tentativi.";
+        spec.attempts = attempts.isEmpty() ? "Ancora nessun tentativo." : String.join("\n", attempts);
+        spec.attemptsShown = attemptsShown;
         return spec;
     }
 
@@ -280,6 +256,7 @@ final class OfflineGate {
             else if (wakeStartedAt > 0L && !waking()) { wakeStartedAt = 0L; wakeUnanswered = true; }
             renderGate();
             long next = nextProbeDelay();
+            probeEndedAt = SystemClock.elapsedRealtime();
             nextProbeAt = SystemClock.elapsedRealtime() + next;
             main.postDelayed(gateProbe, next);
             updatePulseLine();
@@ -290,29 +267,31 @@ final class OfflineGate {
     private void updatePulseLine() {
         main.removeCallbacks(tick);
         if (pulseLine == null || !gateOnScreen()) return;
-        long remaining = (nextProbeAt - SystemClock.elapsedRealtime() + 999L) / 1000L;
+        // Il conto alla rovescia lo mostra l'orbita dell'emblema: la riga cambia solo quando cambia un fatto.
+        long uptimeNow = SystemClock.uptimeMillis(), offset = uptimeNow - SystemClock.elapsedRealtime();
+        if (waking()) shell.stage().ring(wakeStartedAt + offset, wakeStartedAt + offset + WAKE_EXPECTED_MS);
+        else if (gateProbeInFlight || nextProbeAt + offset <= uptimeNow) shell.stage().ring(0L, 0L);
+        else shell.stage().ring(probeEndedAt + offset, nextProbeAt + offset);
+        String text = pulseText();
+        if (!text.contentEquals(pulseLine.getText())) pulseLine.setText(text);
+        main.postDelayed(tick, 1_000L);
+    }
+
+    private String pulseText() {
+        long now = System.currentTimeMillis();
         if (waking()) {
             long seconds = (SystemClock.elapsedRealtime() - wakeStartedAt) / 1000L;
-            pulseLine.setText(String.format(java.util.Locale.ITALY, "In accensione da %d:%02d · %s", seconds / 60, seconds % 60,
-                gateProbeInFlight || remaining <= 0 ? "controllo in corso…" : "nuovo controllo tra " + remaining + " s"));
-            main.postDelayed(tick, 1_000L);
-            return;
+            return String.format(java.util.Locale.ITALY, "In accensione da %d:%02d", seconds / 60, seconds % 60);
         }
-        String next = gateProbeInFlight || remaining <= 0 ? "Controllo in corso…" : "Nuovo controllo tra " + remaining + " s";
         if (ownPowerOff()) {
-            long downAt = PcPower.downAt(ui.context()), now = System.currentTimeMillis();
+            long downAt = PcPower.downAt(ui.context());
             boolean shutdown = PcPower.shutdown(ui.context());
-            pulseLine.setText(now < downAt ? (shutdown ? "Si spegne tra " : "Si riavvia tra ") + PcPower.span(downAt - now)
-                : (shutdown ? "Spento da " : "In riavvio da ") + PcPower.span(now - downAt) + " · " + next.toLowerCase(java.util.Locale.ITALIAN));
-            main.postDelayed(tick, 1_000L);
-            return;
+            return now < downAt ? (shutdown ? "Si spegne tra " : "Si riavvia tra ") + PcPower.span(downAt - now)
+                : (shutdown ? "Spento da " : "In riavvio da ") + PcPower.span(now - downAt);
         }
-        long contact = host.lastContactAt(), now = System.currentTimeMillis();
-        String last = contact <= 0 ? ""
-            : now - contact < 60_000L ? " · ultimo contatto meno di un minuto fa"
-            : " · ultimo contatto " + PcPower.span(now - contact) + " fa";
-        pulseLine.setText(next + last);
-        main.postDelayed(tick, 1_000L);
+        long contact = host.lastContactAt();
+        return contact <= 0 ? "Riprovo da solo"
+            : now - contact < 60_000L ? "Ultimo contatto meno di un minuto fa" : "Ultimo contatto " + PcPower.span(now - contact) + " fa";
     }
 
     /**

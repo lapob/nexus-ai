@@ -68,7 +68,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private SafeActionHistory history;
     private String visibleState = "";
     private long lastSecurityEventAt = -1L;
-    private boolean materializeOnResume;
     private boolean telemetryInFlight;
     private boolean coldStartShown;
     private boolean dashboardLoadInFlight;
@@ -193,10 +192,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         NotificationWatchJob.cancel(this);
         consumeNotificationLink(getIntent());
         if (frameBudgetMonitor != null) frameBudgetMonitor.start();
-        if (materializeOnResume) {
-            materializeOnResume = false;
-            shell.materializeNow();
-        }
         if (session.rotateSessionIfDue(this::resumeForegroundRefreshes)) return;
         resumeForegroundRefreshes();
     }
@@ -256,7 +251,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         ConsoleNotifications.appInForeground = false;
         // Ascolto in background a bassa frequenza: solo con sessione e permesso.
         if (session.signedIn() && !isChangingConfigurations()) NotificationWatchJob.start(this);
-        materializeOnResume = !isFinishing();
         if (frameBudgetMonitor != null) frameBudgetMonitor.stop();
         stopLiveTelemetry();
         main.removeCallbacks(refresh);
@@ -404,21 +398,16 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     }
 
     /**
-     * Android 12+: l'icona animata dello splash si espande e svanisce mentre il
-     * velo si dissolve sul nucleo di collegamento, senza stacchi né schermo vuoto.
+     * Android 12+: lo splash si dissolve sul nucleo di collegamento con un solo
+     * movimento, senza stacchi né schermo vuoto.
      * Con animazioni ridotte lo splash lascia subito il posto all'app.
      */
     private void handOffSplash() {
         if (android.os.Build.VERSION.SDK_INT < 31) return;
         getSplashScreen().setOnExitAnimationListener(splash -> {
             if (!motion.enabled()) { splash.remove(); return; }
-            android.view.View icon = splash.getIconView();
-            if (icon != null) icon.animate().scaleX(1.28f).scaleY(1.28f).alpha(0f)
-                .setDuration(motion.duration(local.nexus.motion.NexusMotion.MATERIALIZE))
-                .setInterpolator(motion.emphasized()).start();
             splash.animate().alpha(0f)
-                .setStartDelay(motion.duration(local.nexus.motion.NexusMotion.PRESS))
-                .setDuration(motion.duration(local.nexus.motion.NexusMotion.MATERIALIZE))
+                .setDuration(motion.duration(local.nexus.motion.NexusMotion.ENTER))
                 .setInterpolator(motion.standard())
                 .withEndAction(splash::remove).start();
         });
@@ -489,7 +478,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboard.rememberDashboardPosition();
         currentScreen = SCREEN_CONNECTING;
         dashboardVisible = false;
-        // All'avvio a freddo la scena entra senza particelle: l'icona di avvio di Android si sta già dissolvendo.
+        // All'avvio a freddo la scena mostra solo il nucleo mentre l'icona di avvio di Android si dissolve.
         connecting.show(coldStartShown);
         coldStartShown = true;
         setState("Connessione…", false);
@@ -526,7 +515,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         NotificationWatchJob.markReachable(this);
         ConsoleNotifications.cancelPcOnline(this);
         setState("Online", false);
-        if (firstVisibleDashboard) shell.materializeNext();
+        if (firstVisibleDashboard) shell.enterNext();
         reflectServerLoad(snapshot);
         shell.swapContent(() -> renderDashboard(snapshot));
         apps.refreshDesktopControlStatus(true);
@@ -547,7 +536,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (lastDashboardSnapshot == null) { loadDashboard(); return; }
         dashboardVisible = true;
         setState("Online", false);
-        shell.materializeNext();
+        shell.enterNext();
         shell.swapContent(() -> renderDashboard(lastDashboardSnapshot));
         apps.refreshDesktopControlStatus(true);
         startLiveTelemetry();
@@ -558,7 +547,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     /** Annulla una conferma (pulsante Annulla o Indietro): stesso ritorno immediato. */
     void cancelPowerConfirmation() {
         shell.reverseNext();
-        shell.materializeNext();
+        shell.enterNext();
         authenticator.cancelPending();
         main.removeCallbacks(securityRefresh);
         main.removeCallbacks(refresh);

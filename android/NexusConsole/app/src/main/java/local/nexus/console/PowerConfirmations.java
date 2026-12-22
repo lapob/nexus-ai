@@ -73,7 +73,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (host.screen() != SCREEN_POWER) return;
             JSONObject proposal = result.optJSONObject("proposal");
             if (proposal == null) return;
-            shell.materializeNext();
+            shell.enterNext();
             shell.swapContent(() -> renderConfirmation(action, proposal));
             host.setState("Da confermare", false);
         });
@@ -86,7 +86,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (host.screen() != SCREEN_POWER) return;
             JSONObject proposal = result.optJSONObject("proposal");
             if (proposal == null) return;
-            shell.materializeNext();
+            shell.enterNext();
             shell.swapContent(() -> renderAiConfirmation(action, proposal));
             host.setState("Da confermare", false);
         });
@@ -99,7 +99,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (host.screen() != SCREEN_POWER) return;
             JSONObject proposal = result.optJSONObject("proposal");
             if (proposal == null) return;
-            shell.materializeNext();
+            shell.enterNext();
             shell.swapContent(() -> renderAiPauseConfirmation(minutes, proposal));
             host.setState("Da confermare", false);
         });
@@ -141,7 +141,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (host.screen() != SCREEN_POWER) return;
             JSONObject proposal = result.optJSONObject("proposal");
             if (proposal == null) return;
-            shell.materializeNext();
+            shell.enterNext();
             shell.swapContent(() -> {
                 Button confirm = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, true, true);
                 confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeAll("all-stop", proposal.optString("id"))));
@@ -198,7 +198,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (host.screen() != SCREEN_POWER) return;
             JSONObject proposal = result.optJSONObject("proposal");
             if (proposal == null) return;
-            shell.materializeNext();
+            shell.enterNext();
             shell.swapContent(() -> renderBackupConfirmation(proposal));
             host.setState("Da confermare", false);
         });
@@ -230,7 +230,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (host.screen() != SCREEN_POWER) return;
             JSONObject proposal = result.optJSONObject("proposal");
             if (proposal == null) return;
-            shell.materializeNext();
+            shell.enterNext();
             shell.swapContent(() -> renderServerStopConfirmation(proposal));
             host.setState("Da confermare", false);
         });
@@ -355,15 +355,10 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
      */
     void showDisconnected(Runnable reconnect) {
         GateStage.Spec spec = new GateStage.Spec();
-        spec.emblem = NexusGateView.PC_OFFLINE;
+        spec.mood = GateStage.Mood.OFFLINE;
         spec.emblemDescription = "Dispositivo scollegato";
-        spec.chip = "Scollegato";
-        spec.chipColor = Color.rgb(150, 220, 218);
-        spec.chipFill = Color.rgb(7, 30, 31);
-        spec.chipStroke = Color.argb(60, 101, 221, 218);
-        spec.title = "Questo dispositivo è scollegato";
-        spec.detail = "Il server non lo riconosce più: niente comandi, notifiche o dati finché non lo colleghi di nuovo. "
-            + "Collegarlo crea un nuovo accesso, visibile in Sistema › Sicurezza.";
+        spec.title = "Dispositivo scollegato";
+        spec.detail = "Il server non riconosce più questo telefono. Collegandolo di nuovo nasce un nuovo accesso, visibile in Sistema › Sicurezza.";
         spec.actions.add(new GateStage.Action("reconnect", "Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, true,
             "Associa di nuovo questo dispositivo al server", reconnect));
         shell.stage().present(DISCONNECTED, spec, true);
@@ -371,7 +366,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
 
     /** In attesa che l'AI finisca: niente conto alla rovescia ancora, «Non spegnere più» sempre a portata. */
     private void showWaitingForAi(boolean shutdown) {
-        shell.materializeNext();
+        shell.enterNext();
         shell.swapContent(() -> {
             Button abort = ui.action(shutdown ? "Non spegnere più" : "Non riavviare più", "stop", Color.rgb(211, 242, 241), true, false);
             abort.setContentDescription("Il PC resta acceso");
@@ -400,7 +395,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
      * Allo zero il PC si ferma e Control passa al varco «PC spento» (o «PC in riavvio») con il tempo trascorso.
      */
     private void showScheduled(boolean shutdown) {
-        shell.materializeNext();
+        shell.enterNext();
         shell.swapContent(() -> {
             Button abort = ui.action(shutdown ? "Annulla lo spegnimento" : "Annulla il riavvio", "stop", Color.rgb(211, 242, 241), true, false);
             abort.setContentDescription("Il PC resta acceso");

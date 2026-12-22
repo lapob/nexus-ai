@@ -93,14 +93,13 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
   assert.doesNotMatch(activity, /density \* \.96f/, 'la densità non deve essere applicata due volte al tratto');
   assert.match(manifest, /android:enableOnBackInvokedCallback="true"/);
   assert.match(activity, /reverseContentTransition = true/);
-  assert.match(activity, /content\.setTranslationX\(materialize \? 0f : reverse \? -dp\(NexusMotion\.CONTENT_TRAVEL_DP\) : dp\(NexusMotion\.CONTENT_TRAVEL_DP\)\)/);
-  assert.match(activity, /materializationOverlay\.materialize\(\)/);
-  assert.match(activity, /class MaterializationView extends NexusCanvasView/);
+  assert.match(activity, /content\.setTranslationX\(enter \? 0f : reverse \? -dp\(NexusMotion\.CONTENT_TRAVEL_DP\) : dp\(NexusMotion\.CONTENT_TRAVEL_DP\)\)/);
+  assert.doesNotMatch(activity, /MaterializationView/, 'nessun velo di particelle davanti ai contenuti');
   assert.match(activity, /abstract class NexusCanvasView extends View/);
   assert.match(activity, /cancel\.setOnClickListener\(v -> host\.cancelPowerConfirmation\(\)\)/, 'Annulla deve usare lo stesso ritorno immediato del Back Android');
   assert.match(activity, /getOnBackPressedDispatcher\(\)\.onBackPressed\(\)/, 'il ritorno alla Home deve restare gestito da Android');
   assert.match(activity, /handleOnBackCancelled\(\)/, 'annullare il gesto deve ripristinare il contenuto');
-  assert.match(activity, /boolean materialize = materializeNextContent;/, 'la materializzazione deve valere per ogni cambio superficie');
+  assert.match(activity, /boolean enter = enterNextContent;/, 'la dissolvenza d\'ingresso deve valere per ogni cambio superficie');
 });
 
 
@@ -148,13 +147,10 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /contentSwapGeneration/);
   assert.match(activity, /content\.animate\(\)\.cancel\(\)/);
   assert.match(activity, /content\.postOnAnimation\(/, 'la transizione deve iniziare sul frame Android successivo');
-  assert.match(activity, /content\.setTranslationX\(materialize \? 0f : reverse \? -dp\(NexusMotion\.CONTENT_TRAVEL_DP\) : dp\(NexusMotion\.CONTENT_TRAVEL_DP\)\)/, 'la Console deve mostrare avanzamento e ritorno con direzione distinta');
+  assert.match(activity, /content\.setTranslationX\(enter \? 0f : reverse \? -dp\(NexusMotion\.CONTENT_TRAVEL_DP\) : dp\(NexusMotion\.CONTENT_TRAVEL_DP\)\)/, 'la Console deve mostrare avanzamento e ritorno con direzione distinta');
   assert.doesNotMatch(activity, /content\.setAlpha\(0f\)/, 'un refresh sovrapposto non deve lasciare tutta la console trasparente');
   assert.match(activity, /ValueAnimator\.areAnimatorsEnabled\(\)/);
-  // Solo la scena d'ingresso anima i cambi di layout (stati sul posto); la dashboard mai.
-  const stage = controlFile('GateStage.java');
-  assert.doesNotMatch(activity.replace(stage, ''), /new LayoutTransition\(\)/, 'la dashboard non deve animare ogni figlio durante il rendering iniziale');
-  assert.match(stage, /if \(motion\.enabled\(\)\) \{[\s\S]*?new LayoutTransition\(\)/, 'transizioni di layout solo con animazioni attive');
+  assert.doesNotMatch(activity, /new LayoutTransition\(\)/, 'nessuna animazione automatica dei cambi di layout');
   assert.match(activity, /NEXUS_LAN_URL/);
   const consoleBuild = read('android/NexusConsole/app/build.gradle');
   assert.match(consoleBuild, /NEXUS_CONSOLE_FALLBACK_URL/);
@@ -231,7 +227,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.doesNotMatch(activity, /"settings", "Impostazioni", "settings"/);
   assert.match(activity, /import local\.nexus\.motion\.NexusMotion/);
   assert.match(activity, /new PathInterpolator\(NexusMotion\.EMPHASIZED_X1/);
-  assert.match(activity, /content\.setAlpha\(materialize \? \.42f : NexusMotion\.CONTENT_START_ALPHA\)/);
+  assert.match(activity, /content\.setAlpha\(enter \? \.2f : NexusMotion\.CONTENT_START_ALPHA\)/);
   assert.match(consoleBuild, /shared-motion\/src\/main\/java/);
   assert.match(sharedMotion, /public static final int ENTER = 220/);
   assert.match(sharedMotion, /public static final int CONTENT_SWAP = 260/);
@@ -305,12 +301,8 @@ test('Control riduce il budget grafico con isteresi sui frame reali', () => {
   assert.match(privateActivity, /new FrameBudgetMonitor/);
   assert.match(privateActivity, /frameBudgetMonitor\.start\(\)/);
   assert.match(privateActivity, /frameBudgetMonitor\.stop\(\)/);
-  assert.match(privateActivity, /private static final int PARTICLE_CAPACITY = 34/);
-  assert.match(privateActivity, /private static final int PARTICLE_CAPACITY = 14/);
   assert.doesNotMatch(privateActivity, /setLayerType\(View\.LAYER_TYPE_SOFTWARE/);
-  const materializationDraw = controlFile('ui', 'MaterializationView.java');
   const coreDraw = controlFile('ui', 'ControlCoreView.java');
-  assert.doesNotMatch(materializationDraw, /onDraw\([\s\S]*new float\[/);
   assert.doesNotMatch(coreDraw, /onDraw\([\s\S]*new float\[/);
   assert.match(privateActivity, /NotificationChannel\(NOTIFICATION_CHANNEL, "Avvisi operativi"/);
   assert.match(privateActivity, /deleteNotificationChannel\("nexus_console"\)/);
@@ -443,10 +435,15 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   const stage = controlFile('GateStage.java');
   assert.match(stage, /title\.setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_POLITE\)/);
   assert.match(stage, /boolean inPlace = onScreen\(\) && wide == builtWide;/);
-  assert.match(connecting, /stage\.present\(OWNER, spec, materialize\)/);
+  assert.match(connecting, /stage\.present\(OWNER, spec, entrance\)/);
   assert.match(controlFile('OfflineGate.java'), /shell\.stage\(\)\.present\(OWNER, spec\(\), true\)/);
   assert.match(controlFile('PowerConfirmations.java'), /shell\.stage\(\)\.present\(DISCONNECTED, spec, true\)/);
   assert.doesNotMatch(controlFile('OfflineGate.java'), /swapContent/, 'il varco non ricostruisce lo schermo a ogni stato');
+  // Un movimento per volta: un solo nucleo per tutti gli stati e il tocco scambia solo la spiegazione, nello stesso spazio.
+  assert.equal((stage.match(/new ControlCoreView\(/g) || []).length, 1);
+  assert.doesNotMatch(stage, /new NexusGateView|setScaleX|setTranslationX/);
+  assert.match(stage, /spec\.structure\(\)\.equals\(structure\)\) \{ apply\(spec\); showAttempts\(spec\.attemptsShown, animate\); return; \}/);
+  assert.match(stage, /leaving\.setVisibility\(View\.INVISIBLE\)/, 'lo spazio resta riservato: niente si sposta');
   const shownText = (connecting.match(/"[^"]*"/g) || []).join(' ');
   assert.doesNotMatch(shownText, /raggiungibile|offline|errore/i, 'solo il varco dichiara il PC irraggiungibile');
   // Varco: conto alla rovescia reale del prossimo controllo, fermo fuori schermo.

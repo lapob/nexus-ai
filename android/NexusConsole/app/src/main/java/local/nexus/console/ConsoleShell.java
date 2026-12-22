@@ -1,6 +1,5 @@
 package local.nexus.console;
 
-import local.nexus.console.ui.MaterializationView;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.motion.NexusMotion;
@@ -26,7 +25,7 @@ import java.util.function.Predicate;
  * Struttura fissa della finestra, senza header, navbar o footer persistenti:
  * un unico scroller edge-to-edge con il contenuto della schermata corrente,
  * la navigazione della dashboard sovrapposta in alto, il dock Riavvia/Spegni
- * in basso, il velo che protegge la status bar e il velo di materializzazione.
+ * in basso, il velo che protegge la status bar.
  *
  * Ogni schermata sostituisce il contenuto con {@link #swapContent}, che
  * applica la stessa transizione direzionale e l'entrata a onda.
@@ -64,7 +63,6 @@ final class ConsoleShell {
         backdropSky.setLoad(load);
         backdrop.invalidate();
     }
-    private final MaterializationView materializationOverlay;
     private final View statusFrostOverlay;
     private final Activity activity;
     private final NexusUi ui;
@@ -73,7 +71,7 @@ final class ConsoleShell {
     private int frostedStatusStep = -1;
     private int contentSwapGeneration;
     private boolean reverseContentTransition;
-    private boolean materializeNextContent;
+    private boolean enterNextContent;
     private boolean dockScrollCandidate, dockScrollActive;
     private float dockTouchX, dockTouchY;
 
@@ -119,9 +117,6 @@ final class ConsoleShell {
         navigation.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (bottom - top != oldBottom - oldTop) root.requestApplyInsets();
         });
-        materializationOverlay = new MaterializationView(activity, motion);
-        materializationOverlay.setVisibility(View.GONE);
-        viewport.addView(materializationOverlay, new FrameLayout.LayoutParams(-1, -1));
         // Android 15 puo ignorare il colore della status bar nelle finestre
         // edge-to-edge. Un velo interno, non interattivo, mantiene quindi lo
         // stesso contrasto su ogni versione senza acquisire tocchi o focus.
@@ -194,18 +189,15 @@ final class ConsoleShell {
         return gateStage;
     }
 
-    /** La prossima superficie si materializza dal velo di particelle. */
-    void materializeNext() { materializeNextContent = true; }
+    /** La prossima superficie entra con una sola dissolvenza (e, sulla dashboard, l'onda delle schede). */
+    void enterNext() { enterNextContent = true; }
 
     /** La prossima transizione va all'indietro (ritorno da una conferma). */
     void reverseNext() { reverseContentTransition = true; }
 
-    void materializeNow() { materializationOverlay.materialize(); }
-
     /** Budget grafico cambiato: le viste disegnate rileggono il profilo al prossimo frame. */
     void invalidateMotion() {
         content.invalidate();
-        materializationOverlay.invalidate();
     }
 
     private void updateStatusFrost(float progress) {
@@ -376,8 +368,8 @@ final class ConsoleShell {
     void swapContent(Runnable render) {
         int generation = ++contentSwapGeneration;
         boolean reverse = reverseContentTransition;
-        boolean materialize = materializeNextContent;
-        if (materialize) materializeNextContent = false;
+        boolean enter = enterNextContent;
+        if (enter) enterNextContent = false;
         reverseContentTransition = false;
         // The content container must never remain transparent when a refresh
         // supersedes a pending transition.  Network telemetry can legitimately
@@ -391,13 +383,12 @@ final class ConsoleShell {
         // scatti anche su telefoni a 60 Hz, mentre opacita e scala ricreano
         // la morbidezza dei pannelli originali. Android disattiva tutto in
         // risparmio energetico o quando le animazioni di sistema sono spente.
-        content.setAlpha(materialize ? .42f : NexusMotion.CONTENT_START_ALPHA);
-        content.setScaleX(materialize ? .978f : NexusMotion.CONTENT_START_SCALE);
-        content.setScaleY(materialize ? .978f : NexusMotion.CONTENT_START_SCALE);
-        content.setTranslationY(materialize ? dp(7) : dp(4));
-        content.setTranslationX(materialize ? 0f : reverse ? -dp(NexusMotion.CONTENT_TRAVEL_DP) : dp(NexusMotion.CONTENT_TRAVEL_DP));
-        if (materialize) materializationOverlay.materialize();
-        if (materialize) cascadeChildren(content, generation);
+        content.setAlpha(enter ? .2f : NexusMotion.CONTENT_START_ALPHA);
+        content.setScaleX(enter ? 1f : NexusMotion.CONTENT_START_SCALE);
+        content.setScaleY(enter ? 1f : NexusMotion.CONTENT_START_SCALE);
+        content.setTranslationY(enter ? 0f : dp(4));
+        content.setTranslationX(enter ? 0f : reverse ? -dp(NexusMotion.CONTENT_TRAVEL_DP) : dp(NexusMotion.CONTENT_TRAVEL_DP));
+        if (enter && host.dashboardShowing()) cascadeChildren(content, generation);
         content.postOnAnimation(() -> {
             if (host.isClosed() || generation != contentSwapGeneration) {
                 settleContent();
@@ -409,7 +400,7 @@ final class ConsoleShell {
                 .scaleY(1f)
                 .translationX(0f)
                 .translationY(0f)
-                .setDuration(motion.duration(materialize ? NexusMotion.MATERIALIZE : NexusMotion.CONTENT_SWAP))
+                .setDuration(motion.duration(enter ? NexusMotion.MATERIALIZE : NexusMotion.CONTENT_SWAP))
                 .setInterpolator(motion.emphasized())
                 .withEndAction(this::settleContent)
                 .start();
