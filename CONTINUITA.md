@@ -7,6 +7,10 @@
 - **Falso allarme risolto**: «Protezione: richiede attenzione» compariva quando gli spegnimenti firmati uscivano dagli ultimi 80 eventi. Ora il server conta su 24 ore (`unexpectedCritical`, `review`: solo tipi e conteggi).
 - Collegamenti da notifica con app aperta: la sezione si apriva a metà pagina; ora riparte dall'alto.
 - **Web app**: schede suggerimento non più tagliate su tablet e telefoni bassi o in orizzontale, categorie su una riga su tablet, anello staccato dal titolo. **Sito**: in orizzontale su telefono il pulsante principale è intero nella prima schermata.
+- **Orbita** (`web/src/Sidebar.tsx`): al posto di barra piena, colonna a icone e pannello trascinabile c'è una sola colonna, identica in ogni stato e su ogni schermo, con icone e nomi sempre visibili. Il bordo è una parabola: voci e cometa usano la stessa formula (`56·t·(1−t)`, `--t` registrata). Si apre e si chiude solo l'elenco delle chat (Ctrl+B). Circa 300 righe in meno.
+- **Icone vive** (`Icon.tsx` + CSS): ogni tratto è un elemento, il movimento racconta l'azione al passaggio o da tastiera; spento con movimento ridotto.
+- **Colore**: tutte le miscele CSS sono in `oklab`. In Chrome 159 `color-mix(in oklch, …, transparent)` perde la tinta e i vetri diventavano marroni; non tornare a `oklch` nelle miscele.
+- **Carattere unico**: Geist (OFL) in app, sito e Control. In Control pesi reali dall'asse `wght`, cifre a larghezza fissa (`tnum`), APK da ~0,7 a 0,3 MB. Il file Android è la versione latina di fontsource convertita in TTF.
 - Control 1.65.0 (versionCode 114), desktop 0.3.60.
 
 ## Sistema con tutti i dati del PC, Accensione in una scheda, voce ZONOS3-Mini, Control 1.64.0 e desktop 0.3.59 (22 dicembre 2026)
