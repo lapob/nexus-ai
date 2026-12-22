@@ -1,10 +1,7 @@
 package local.nexus.console;
 
 import static local.nexus.console.Formats.formatBytes;
-import static local.nexus.console.Formats.formatRate;
 import static local.nexus.console.Formats.formatUpdated;
-import static local.nexus.console.Formats.formatUptime;
-import static local.nexus.console.Formats.percent;
 
 import local.nexus.console.ui.NexusUi;
 
@@ -17,29 +14,25 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Sistema: scheda tecnica della workstation (OS, CPU, GPU, RAM, rete, dischi,
- * prestazioni AI) con i segnali di sicurezza integrati, senza una pagina
- * dedicata duplicata.
+ * Sistema: prima il PC pezzo per pezzo ({@link HardwarePanel}), poi accensioni, motore AI e sicurezza.
+ * Ogni riga viva è dichiarata una volta sola in {@link LiveRows}: stesso testo alla costruzione e a ogni secondo.
  */
 final class SystemSection {
     private final DashboardScreen dashboard;
     private final NexusUi ui;
+    private final LiveRows rows;
+    private final HardwarePanel hardware;
 
     SystemSection(DashboardScreen dashboard, NexusUi ui) {
         this.dashboard = dashboard;
         this.ui = ui;
+        rows = new LiveRows(ui);
+        hardware = new HardwarePanel(ui, rows);
     }
 
     void build(LinearLayout system, JSONObject snapshot, JSONObject lastSecuritySummary) {
-        JSONObject memory = snapshot.optJSONObject("memory");
-        JSONObject cpu = snapshot.optJSONObject("cpu");
-        JSONObject gpu = snapshot.optJSONObject("gpu");
-        JSONObject activity = snapshot.optJSONObject("activity");
-        JSONObject connection = snapshot.optJSONObject("network");
-        JSONObject performance = snapshot.optJSONObject("performance");
-
-        // Una scheda per argomento invece di un unico blocco lungo tre schermate:
-        // gerarchia leggibile a colpo d'occhio e nodi di disegno più piccoli
+        rows.clear();
+        // Una scheda per argomento: gerarchia leggibile a colpo d'occhio e nodi di disegno più piccoli
         // (la scheda unica costava 13-14 ms di GPU a ogni frame di scorrimento).
         JSONObject loadAlert = snapshot.optJSONObject("loadAlert");
         if (loadAlert != null) {
@@ -51,14 +44,7 @@ final class SystemSection {
             load.addView(ui.infoRow("Cosa fare", "Chiudi l'app da App o attendi la fine del lavoro"));
         }
 
-        LinearLayout workstation = group(system, "Computer");
-        workstation.setTag("technical-details");
-        JSONObject windows = snapshot.optJSONObject("windows");
-        String systemName = windows != null && !windows.optString("caption").isEmpty() ? windows.optString("caption") : Formats.platformName(snapshot.optString("platform"));
-        workstation.addView(ui.infoRow("Sistema", systemName));
-        if (windows != null) workstation.addView(ui.infoRow("Versione", windows.optString("version", snapshot.optString("release")) + " · build " + windows.optString("build", "—")));
-        workstation.addView(ui.infoRow("Architettura", snapshot.optString("architecture", "—").toUpperCase(Locale.ROOT)));
-        workstation.addView(ui.infoRow("Tempo di attività", formatUptime(snapshot.optLong("uptimeSeconds"))));
+        hardware.build(title -> group(system, title), snapshot);
 
         // Ultimi spegnimenti del PC, dal registro del server: quando, quanto è rimasto spento e se l'ha chiesto Control.
         JSONObject power = snapshot.optJSONObject("power");
@@ -69,83 +55,10 @@ final class SystemSection {
             boots.setTag("power-history");
             // Disponibilità del mese: quota di tempo acceso, solo sul periodo davvero coperto dal registro.
             if (availability != null) boots.addView(ui.infoRow(availabilityLabel(availability), availabilitySummary(availability)));
+            LinearLayout list = availability != null && powerHistory != null && powerHistory.length() > 0 ? rows.details(boots, "accensioni") : boots;
             if (powerHistory != null) for (int index = 0; index < powerHistory.length(); index++) {
                 JSONObject entry = powerHistory.optJSONObject(index);
-                if (entry != null) boots.addView(ui.infoRow(powerWhen(entry), powerSummary(entry)));
-            }
-        }
-
-        LinearLayout processing = group(system, "Processore e grafica");
-        processing.addView(ui.infoRow("CPU", cpu == null ? "Non rilevata" : cpu.optString("model", "CPU")));
-        processing.addView(ui.infoRow("Core logici", cpu == null ? "—" : String.valueOf(cpu.optInt("logicalCores"))));
-        if (cpu != null && cpu.optInt("speedMhz") > 0) processing.addView(ui.infoRow("Frequenza", cpu.optInt("speedMhz") + " MHz"));
-        if (cpu != null) processing.addView(ui.infoRow("Utilizzo CPU", cpu.optInt("percent") + "%"));
-        // Profilo "PC occupato": quando un altro programma satura la CPU, NexusNXS gli lascia spazio.
-        processing.addView(ui.infoRow("Profilo PC", Formats.hostProfile(snapshot)));
-        // Dalla memoria condivisa di HWiNFO, se è aperto: Windows da solo non la espone per i Ryzen.
-        if (activity != null && activity.optInt("cpuTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura CPU", activity.optInt("cpuTemperatureC") + " °C"));
-        // Regolatori di tensione e alimentatore: solo se HWiNFO li espone su questa scheda.
-        if (activity != null && activity.optInt("vrmTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura VRM", activity.optInt("vrmTemperatureC") + " °C"));
-        if (activity != null && activity.optInt("psuTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura alimentatore", activity.optInt("psuTemperatureC") + " °C"));
-        processing.addView(ui.divider());
-        JSONArray gpus = snapshot.optJSONArray("gpus");
-        if (gpus != null && gpus.length() > 0) {
-            for (int index = 0; index < gpus.length(); index++) {
-                JSONObject item = gpus.optJSONObject(index);
-                if (item == null) continue;
-                String suffix = item.optLong("memoryBytes") > 0 ? " · " + formatBytes(item.optLong("memoryBytes")) : "";
-                processing.addView(ui.infoRow("GPU " + (index + 1), item.optString("name", "GPU") + suffix));
-                if (!item.optString("driverVersion").isEmpty()) processing.addView(ui.infoRow("Driver GPU " + (index + 1), item.optString("driverVersion")));
-            }
-        } else {
-            processing.addView(ui.infoRow("GPU", gpu != null && gpu.optBoolean("available") ? gpu.optString("name", "Disponibile") : "Non rilevata"));
-        }
-        if (activity != null) processing.addView(ui.infoRow("Utilizzo GPU", activity.optInt("gpuPercent") + "%"));
-        // Solo se il driver la espone: la riga non compare con un valore inventato.
-        if (activity != null && activity.optInt("gpuTemperatureC", 0) > 0) processing.addView(ui.infoRow("Temperatura GPU", activity.optInt("gpuTemperatureC") + " °C"));
-
-        LinearLayout memoryGroup = group(system, "Memoria");
-        memoryGroup.addView(ui.infoRow("RAM", memory == null ? "Non rilevata" : formatBytes(memory.optLong("usedBytes")) + " / " + formatBytes(memory.optLong("totalBytes"))));
-        if (memory != null) memoryGroup.addView(ui.infoRow("RAM disponibile", formatBytes(memory.optLong("freeBytes"))));
-        if (memory != null) memoryGroup.addView(ui.infoRow("Utilizzo RAM", memory.optInt("percent") + "%"));
-        if (memory != null) memoryGroup.addView(ui.progress(memory.optInt("percent")));
-
-        LinearLayout network = group(system, "Rete");
-        network.addView(ui.infoRow("Rete", Formats.networkSummary(connection)));
-        if (connection != null && connection.optJSONArray("addresses") != null) network.addView(ui.infoRow("Indirizzi locali", Formats.join(connection.optJSONArray("addresses"))));
-        if (activity != null) network.addView(ui.infoRow("Traffico rete", formatRate(activity.optLong("networkBytesPerSecond"))));
-        network.addView(ui.infoRow("Accensione da rete", wakeSummary(snapshot.optJSONObject("wake"))));
-
-        JSONArray disks = snapshot.optJSONArray("storage");
-        JSONArray physicalDisks = snapshot.optJSONArray("physicalDisks");
-        boolean hasDisks = disks != null && disks.length() > 0;
-        boolean hasPhysical = physicalDisks != null && physicalDisks.length() > 0;
-        if (hasDisks || hasPhysical || activity != null) {
-            LinearLayout storage = group(system, "Archiviazione");
-            if (hasDisks) for (int index = 0; index < disks.length(); index++) {
-                JSONObject disk = disks.optJSONObject(index);
-                if (disk == null) continue;
-                boolean low = diskLow(disk.optLong("freeBytes"), disk.optLong("totalBytes"));
-                LinearLayout row = ui.infoRow("Unità " + disk.optString("name"), formatBytes(disk.optLong("freeBytes")) + " liberi / " + formatBytes(disk.optLong("totalBytes")) + (low ? " · quasi piena" : ""));
-                // Stessa soglia dell'avviso del server: testo e colore, mai solo colore.
-                if (low) {
-                    android.view.View value = row.findViewWithTag("value:Unità " + disk.optString("name"));
-                    if (value instanceof TextView) ((TextView) value).setTextColor(NexusUi.DANGER_TEXT);
-                }
-                storage.addView(row);
-            }
-            if (activity != null) storage.addView(ui.infoRow("Attività dischi", activity.optInt("diskPercent") + "%"));
-            // Pulizia settimanale dei log del server: spazio occupato e data dell'ultimo giro.
-            JSONObject logs = snapshot.optJSONObject("logs");
-            if (logs != null && logs.optLong("lastRunAt") > 0) storage.addView(ui.infoRow("Log del server", logsSummary(logs)));
-            if (hasPhysical) {
-                storage.addView(ui.divider());
-                for (int index = 0; index < physicalDisks.length(); index++) {
-                    JSONObject disk = physicalDisks.optJSONObject(index);
-                    if (disk == null) continue;
-                    String temperature = disk.isNull("temperatureCelsius") ? "" : " · " + disk.optInt("temperatureCelsius") + " °C";
-                    storage.addView(ui.infoRow("Disco fisico " + (index + 1), disk.optString("name") + " · " + Formats.translateHealth(disk.optString("health")) + temperature));
-                }
+                if (entry != null) list.addView(ui.infoRow(powerWhen(entry), powerSummary(entry)));
             }
         }
 
@@ -153,24 +66,23 @@ final class SystemSection {
         if (runtime != null) {
             LinearLayout health = group(system, "Motore AI");
             health.setTag("runtime-health");
-            health.addView(ui.infoRow("Salute", runtimeHealth(runtime)));
-            health.addView(ui.infoRow("VRAM", runtimeVram(runtime)));
-            health.addView(ui.infoRow("Modelli in memoria", runtimeModels(runtime)));
-            if (runtime.optJSONObject("storage") != null) health.addView(ui.infoRow("Archivio modelli", modelStorage(runtime)));
-            if (runtime.optJSONObject("securityExceptions") != null) health.addView(ui.infoRow("Eccezioni sicurezza", securityExceptions(runtime)));
-            styleRuntimeWarning(health, runtime);
-        }
-
-        if (performance != null && performance.optInt("samples") > 0) {
-            LinearLayout ai = group(system, "Prestazioni AI");
-            ai.addView(ui.infoRow("Richieste AI misurate", String.valueOf(performance.optInt("samples"))));
-            ai.addView(ui.infoRow("Preparazione P95", performance.optInt("prepareP95Ms") + " ms"));
-            ai.addView(ui.infoRow("Primo output P95", performance.optInt("firstTokenP95Ms") + " ms"));
-            ai.addView(ui.infoRow("Inferenza P95", performance.optInt("inferenceP95Ms") + " ms"));
-            ai.addView(ui.infoRow("Verifica P95", performance.optInt("verifyP95Ms") + " ms"));
+            rows.add(health, "Salute", s -> runtimeHealth(runtime(s)));
+            rows.add(health, "VRAM", s -> runtimeVram(runtime(s)));
+            rows.add(health, "Modelli in memoria", s -> runtimeModels(runtime(s)));
+            LinearLayout more = rows.details(health, "motore AI");
+            rows.add(more, "Archivio modelli", s -> runtime(s).optJSONObject("storage") == null ? null : modelStorage(runtime(s)));
+            rows.add(more, "Eccezioni sicurezza", s -> runtime(s).optJSONObject("securityExceptions") == null ? null : securityExceptions(runtime(s)));
+            // Tempi entro cui arriva il 95% delle risposte.
+            rows.add(more, "Richieste misurate", s -> measured(s, "samples", false));
+            rows.add(more, "Preparazione", s -> measured(s, "prepareP95Ms", true));
+            rows.add(more, "Prima parola", s -> measured(s, "firstTokenP95Ms", true));
+            rows.add(more, "Risposta completa", s -> measured(s, "inferenceP95Ms", true));
+            rows.add(more, "Verifica", s -> measured(s, "verifyP95Ms", true));
+            rows.onRefresh(s -> styleRuntimeWarning(health, runtime(s)));
         }
 
         LinearLayout security = group(system, "Sicurezza");
+        windowsProtection(security);
         appendSecurityOverview(security, lastSecuritySummary);
 
         LinearLayout openSource = group(system, "Open source");
@@ -179,6 +91,45 @@ final class SystemSection {
         openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));
         openSource.addView(openLink("Codice sorgente", "browser", SOURCE_URL));
         openSource.addView(openLink("Licenze di terze parti", "note", NOTICES_URL));
+        rows.refresh(snapshot);
+    }
+
+    /** Protezioni di Windows, lette ogni mezz'ora: antivirus, firewall, avvio protetto e ultimo aggiornamento. */
+    private void windowsProtection(LinearLayout card) {
+        rows.add(card, "Antivirus", s -> {
+            JSONObject state = protection(s);
+            if (state == null || state.isNull("antivirus")) return null;
+            if (!state.optBoolean("antivirus") || !state.optBoolean("realTime")) return "Attenzione: protezione spenta";
+            return state.optLong("signaturesAt") > 0 ? "Attivo · firme del " + Formats.day(state.optLong("signaturesAt")) : "Attivo";
+        });
+        rows.add(card, "Firewall", s -> toggled(protection(s), "firewall", "Attivo", "Attenzione: non attivo ovunque"));
+        rows.add(card, "Avvio protetto", s -> toggled(protection(s), "secureBoot", "Attivo", "Non attivo"));
+        rows.add(card, "Aggiornamenti Windows", s -> {
+            JSONObject state = protection(s);
+            if (state == null) return null;
+            if (state.optBoolean("restartPending")) return "Riavvio necessario per finire";
+            return state.optLong("updatedAt") > 0 ? "Ultimo il " + Formats.day(state.optLong("updatedAt")) : null;
+        });
+    }
+
+    private static JSONObject protection(JSONObject snapshot) { return HardwarePanel.hardware(snapshot).optJSONObject("security"); }
+
+    private static String toggled(JSONObject state, String field, String on, String off) {
+        return state == null || state.isNull(field) ? null : state.optBoolean(field) ? on : off;
+    }
+
+    private static JSONObject runtime(JSONObject snapshot) {
+        JSONObject value = snapshot.optJSONObject("runtime");
+        return value == null ? new JSONObject() : value;
+    }
+
+    /** Un tempo del motore in secondi («entro 1,2 s») o un conteggio; null senza misure. */
+    private static String measured(JSONObject snapshot, String field, boolean time) {
+        JSONObject performance = snapshot.optJSONObject("performance");
+        if (performance == null || performance.optInt("samples") <= 0) return null;
+        int value = performance.optInt(field);
+        if (!time) return String.valueOf(value);
+        return value < 100 ? "entro " + value + " ms" : String.format(Locale.ITALIAN, "entro %.1f s", value / 1000d);
     }
 
     /** «20 dic, 21:03»: quando si è spento (o, se ignoto, quando si è riacceso). */
@@ -195,7 +146,7 @@ final class SystemSection {
         String what = restart ? "Riavviato" : "Spento";
         String span = offline > 0 ? " " + PcPower.span(offline) : "";
         String who = cause.startsWith("control-") ? "da Control" : "fuori da Control";
-        return what + span + " · " + who + ", riacceso alle " + Formats.clock(entry.optLong("onAt"));
+        return what + span + " · " + who;
     }
 
     /** «Acceso negli ultimi 30 giorni» oppure, con un registro più giovane, il periodo davvero coperto. */
@@ -281,44 +232,7 @@ final class SystemSection {
         return card;
     }
 
-    void update(JSONObject snapshot) {
-        JSONObject memory = snapshot.optJSONObject("memory");
-        dashboard.setTaggedText("value:RAM", formatBytes(memory == null ? 0 : memory.optLong("usedBytes")) + " / " + formatBytes(memory == null ? 0 : memory.optLong("totalBytes")));
-        dashboard.setTaggedText("value:RAM disponibile", formatBytes(memory == null ? 0 : memory.optLong("freeBytes")));
-        dashboard.setTaggedText("value:Utilizzo RAM", percent(snapshot, "memory", "percent") + "%");
-        dashboard.setTaggedText("value:Utilizzo CPU", percent(snapshot, "cpu", "percent") + "%");
-        dashboard.setTaggedText("value:Profilo PC", Formats.hostProfile(snapshot));
-        JSONObject activity = snapshot.optJSONObject("activity");
-        if (activity != null) {
-            dashboard.setTaggedText("value:Utilizzo GPU", activity.optInt("gpuPercent") + "%");
-            if (activity.optInt("gpuTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura GPU", activity.optInt("gpuTemperatureC") + " °C");
-            if (activity.optInt("cpuTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura CPU", activity.optInt("cpuTemperatureC") + " °C");
-            if (activity.optInt("vrmTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura VRM", activity.optInt("vrmTemperatureC") + " °C");
-            if (activity.optInt("psuTemperatureC", 0) > 0) dashboard.setTaggedText("value:Temperatura alimentatore", activity.optInt("psuTemperatureC") + " °C");
-            dashboard.setTaggedText("value:Attività dischi", activity.optInt("diskPercent") + "%");
-            dashboard.setTaggedText("value:Traffico rete", formatRate(activity.optLong("networkBytesPerSecond")));
-        }
-        dashboard.setTaggedText("value:Tempo di attività", formatUptime(snapshot.optLong("uptimeSeconds")));
-        JSONObject performance = snapshot.optJSONObject("performance");
-        if (performance != null && performance.optInt("samples") > 0) {
-            dashboard.setTaggedText("value:Richieste AI misurate", String.valueOf(performance.optInt("samples")));
-            dashboard.setTaggedText("value:Preparazione P95", performance.optInt("prepareP95Ms") + " ms");
-            dashboard.setTaggedText("value:Primo output P95", performance.optInt("firstTokenP95Ms") + " ms");
-            dashboard.setTaggedText("value:Inferenza P95", performance.optInt("inferenceP95Ms") + " ms");
-            dashboard.setTaggedText("value:Verifica P95", performance.optInt("verifyP95Ms") + " ms");
-        }
-        dashboard.setTaggedText("value:Rete", Formats.networkSummary(snapshot.optJSONObject("network")));
-        JSONObject runtime = snapshot.optJSONObject("runtime");
-        if (runtime != null) {
-            dashboard.setTaggedText("value:Salute", runtimeHealth(runtime));
-            dashboard.setTaggedText("value:VRAM", runtimeVram(runtime));
-            dashboard.setTaggedText("value:Modelli in memoria", runtimeModels(runtime));
-            if (runtime.optJSONObject("storage") != null) dashboard.setTaggedText("value:Archivio modelli", modelStorage(runtime));
-            if (runtime.optJSONObject("securityExceptions") != null) dashboard.setTaggedText("value:Eccezioni sicurezza", securityExceptions(runtime));
-            android.view.View card = dashboard.findTagged("runtime-health");
-            if (card instanceof LinearLayout) styleRuntimeWarning((LinearLayout) card, runtime);
-        }
-    }
+    void update(JSONObject snapshot) { rows.refresh(snapshot); }
 
     // #region Salute del runtime AI
 
@@ -331,7 +245,8 @@ final class SystemSection {
         if (day == null) return label;
         int slow = Math.max(0, day.optInt("slow"));
         int recovered = Math.max(0, day.optInt("recovered"));
-        StringBuilder text = new StringBuilder(label).append(" · 24 h: ")
+        StringBuilder text = new StringBuilder(label);
+        if (slow > 0 || recovered > 0) text.append(" · 24 h: ")
                 .append(slow).append(slow == 1 ? " rallentamento, " : " rallentamenti, ")
                 .append(recovered).append(recovered == 1 ? " recupero" : " recuperi");
         int blocked = Math.max(0, day.optInt("blocked"));
@@ -347,10 +262,7 @@ final class SystemSection {
 
     static boolean runtimeWarning(JSONObject runtime) {
         JSONObject day = runtime.optJSONObject("last24h");
-        JSONObject storage = runtime.optJSONObject("storage");
-        // Copia portatile indietro: staccando il disco veloce mancherebbero dei modelli.
-        boolean mirrorBehind = storage != null && "fast".equals(storage.optString("chat")) && !storage.optBoolean("portableInSync", true);
-        return mirrorBehind || securityExceptionWarning(runtime) || (day != null && (day.optInt("blocked") > 0 || day.optInt("recoveryFailed") > 0));
+        return securityExceptionWarning(runtime) || (day != null && (day.optInt("blocked") > 0 || day.optInt("recoveryFailed") > 0));
     }
 
     /** Eccezione di sicurezza del runtime in scadenza, scaduta o policy illeggibile: il gate sta per fermare la chat. */
@@ -371,7 +283,7 @@ final class SystemSection {
         switch (state) {
             case "none": return "Nessuna · runtime senza deroghe";
             case "ok": return "Scade " + when;
-            case "expiring": return "Attenzione: scade " + when + " · aggiorna Ollama (npm run prepare:ollama)";
+            case "expiring": return "Attenzione: scade " + when + " · aggiorna Ollama";
             case "expired": return "Attenzione: scaduta · il gate blocca il runtime finché non aggiorni Ollama";
             default: return "Attenzione: policy illeggibile · il gate rifiuta il runtime";
         }
@@ -389,7 +301,7 @@ final class SystemSection {
         if (!"fast".equals(chat)) return text;
         int missing = Math.max(0, storage.optInt("missingModels"));
         if (storage.optBoolean("portableInSync")) return text + " · riserva allineata";
-        return text + " · riserva indietro" + (missing > 0 ? " di " + missing + (missing == 1 ? " modello" : " modelli") : "") + ": npm run models:mirror";
+        return text + " · riserva indietro" + (missing > 0 ? " di " + missing + (missing == 1 ? " modello" : " modelli") : "");
     }
 
     private static String storageLabel(String value) {
@@ -398,7 +310,7 @@ final class SystemSection {
 
     static String runtimeVram(JSONObject runtime) {
         if (!runtime.has("vramBytes")) return "Non disponibile";
-        if (runtime.has("reachable") && !runtime.optBoolean("reachable")) return "Runtime non raggiungibile";
+        if (runtime.has("reachable") && !runtime.optBoolean("reachable")) return "paused".equals(runtime.optString("phase")) ? "Libera · motore spento" : "Motore non raggiungibile";
         JSONArray models = runtime.optJSONArray("models");
         int count = models == null ? 0 : models.length();
         if (count == 0) return "Libera · nessun modello caricato";

@@ -24,9 +24,9 @@ const THERMAL_TYPE = String.raw`using System; using System.Runtime.InteropServic
 public static class NexusThermal {
   // Struttura HWiNFO SM2 (pack 1): intestazione «HWiS», sezione letture con etichetta, unità e valore.
   const uint HwInfoSignature = 0x53695748;
-  // [CPU, VRM, alimentatore]: -1 dove il sensore non c'è. VRM e alimentatore: il più caldo tra quelli esposti.
+  // [°C CPU, °C VRM, °C alimentatore, W CPU, W GPU]: -1 dove il sensore non c'è; VRM e alimentatore: il più caldo.
   public static double[] HwInfo(string name) {
-    var result = new double[] { -1, -1, -1 };
+    var result = new double[] { -1, -1, -1, -1, -1 };
     try {
       using (var map = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.Read))
       using (var view = map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) {
@@ -36,9 +36,16 @@ public static class NexusThermal {
         int rank = 99;
         for (long index = 0; index < count; index++) {
           long at = offset + index * size;
-          if (view.ReadUInt32(at) != 1) continue; // 1 = temperatura
+          uint type = view.ReadUInt32(at); // 1 = temperatura, 5 = potenza
+          if (type != 1 && type != 5) continue;
           string label = Text(view, at + 12, 128);
           double value = view.ReadDouble(at + 284);
+          if (type == 5) {
+            if (!(value > 0 && value < 2000)) continue;
+            if (label.StartsWith("CPU Package Power")) result[3] = value;
+            if (label.StartsWith("Total Board Power") || (result[4] < 0 && label.StartsWith("GPU Power"))) result[4] = value;
+            continue;
+          }
           if (!(value > 0 && value < 150)) continue;
           int current = Rank(label);
           if (current < rank) { result[0] = value; rank = current; }
@@ -75,23 +82,24 @@ public static class NexusThermal {
   [DllImport("gdi32.dll")] static extern int D3DKMTOpenAdapterFromLuid(ref OpenAdapter value);
   [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CloseAdapter value);
   [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref Query value);
-  public static double GpuCelsius(uint low, int high) {
+  // [°C, giri ventola, % del limite di potenza, MHz memoria]: 0 dove il driver non espone il valore.
+  public static double[] Gpu(uint low, int high) {
     var open = new OpenAdapter(); open.AdapterLuid.Low = low; open.AdapterLuid.High = high;
-    if (D3DKMTOpenAdapterFromLuid(ref open) != 0) return -1;
+    if (D3DKMTOpenAdapterFromLuid(ref open) != 0) return new double[4];
     var data = new PerfData(); int size = Marshal.SizeOf(data); IntPtr buffer = Marshal.AllocHGlobal(size);
     try {
       Marshal.StructureToPtr(data, buffer, false);
       var query = new Query(); query.Handle = open.Handle; query.Type = 62; query.Data = buffer; query.Size = (uint)size;
-      if (D3DKMTQueryAdapterInfo(ref query) != 0) return -1;
+      if (D3DKMTQueryAdapterInfo(ref query) != 0) return new double[4];
       data = (PerfData)Marshal.PtrToStructure(buffer, typeof(PerfData));
-      return data.Temperature / 10.0;
+      return new double[] { data.Temperature / 10.0, data.FanRpm, data.Power / 10.0, data.MemoryFrequency / 1000000.0 };
     } finally { Marshal.FreeHGlobal(buffer); var close = new CloseAdapter(); close.Handle = open.Handle; D3DKMTCloseAdapter(ref close); }
   }
 }`;
 
 const SAMPLE_SCRIPT = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
-$prevGpu = @{}; $prevDisk = @{}; $prevNet = @{}; $primed = $false
+$prevGpu = @{}; $prevDisk = @{}; $prevNet = @{}; $prevCpu = $null; $primed = $false
 # Temperature: GPU come Gestione attività (D3DKMT), CPU da HWiNFO se è aperto con la memoria condivisa attiva.
 $thermal = $false
 try {
@@ -113,32 +121,46 @@ while ($true) {
   }
   $prevGpu = $gpuNow
   # La scheda più calda (su un PC con grafica integrata e dedicata è quella che lavora).
-  $temperature = -1
+  $temperature = -1; $gpuCard = @(0, 0, 0, 0)
   if ($thermal) {
     foreach ($luid in $luids.Keys) {
       $parts = $luid -split '_'
-      $celsius = [NexusThermal]::GpuCelsius([Convert]::ToUInt32($parts[1], 16), [Convert]::ToInt32($parts[0], 16))
-      if ($celsius -gt 0 -and $celsius -lt 150 -and $celsius -gt $temperature) { $temperature = $celsius }
+      $card = [NexusThermal]::Gpu([Convert]::ToUInt32($parts[1], 16), [Convert]::ToInt32($parts[0], 16))
+      if ($card[0] -gt 0 -and $card[0] -lt 150 -and $card[0] -gt $temperature) { $temperature = $card[0]; $gpuCard = $card }
     }
   }
-  $hw = if ($thermal) { [NexusThermal]::HwInfo('Global\HWiNFO_SENS_SM2') } else { @(-1, -1, -1) }
+  $hw = if ($thermal) { [NexusThermal]::HwInfo('Global\HWiNFO_SENS_SM2') } else { @(-1, -1, -1, -1, -1) }
   $cpuTemperature = $hw[0]
-  $diskNow = @{}; $disk = 0
+  # Memoria video dedicata della scheda che ne usa di più (quella dell'AI e dei giochi).
+  $vram = [double](Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUAdapterMemory | Measure-Object DedicatedUsage -Maximum).Maximum
+  # Frequenza effettiva, boost compreso: frequenza nominale per le prestazioni medie dall'ultimo giro.
+  $cpuMhz = 0
+  $c = Get-CimInstance Win32_PerfRawData_Counters_ProcessorInformation -Filter "Name='_Total'"
+  if ($c) {
+    $cpuNow = @([double]$c.PercentProcessorPerformance, [double]$c.PercentProcessorPerformance_Base)
+    if ($prevCpu -and $cpuNow[1] -gt $prevCpu[1]) { $cpuMhz = [double]$c.ProcessorFrequency * ($cpuNow[0] - $prevCpu[0]) / ($cpuNow[1] - $prevCpu[1]) / 100 }
+    $prevCpu = $cpuNow
+  }
+  $diskNow = @{}; $disk = 0; $diskRead = 0; $diskWrite = 0
   foreach ($d in (Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk | Where-Object Name -ne '_Total')) {
-    $diskNow[$d.Name] = @([double]$d.PercentIdleTime, [double]$d.Timestamp_Sys100NS)
+    $diskNow[$d.Name] = @([double]$d.PercentIdleTime, [double]$d.Timestamp_Sys100NS, [double]$d.DiskReadBytesPersec, [double]$d.DiskWriteBytesPersec)
     $p = $prevDisk[$d.Name]
     if ($p -and $diskNow[$d.Name][1] -gt $p[1]) {
       $active = 100 - ($diskNow[$d.Name][0] - $p[0]) / ($diskNow[$d.Name][1] - $p[1]) * 100
       if ($active -gt $disk) { $disk = $active }
+      $seconds = ($diskNow[$d.Name][1] - $p[1]) / 10000000
+      $diskRead += ($diskNow[$d.Name][2] - $p[2]) / $seconds; $diskWrite += ($diskNow[$d.Name][3] - $p[3]) / $seconds
     }
   }
   $prevDisk = $diskNow
-  $netNow = @{}; $net = 0
+  $netNow = @{}; $net = 0; $netIn = 0; $netOut = 0
   foreach ($n in (Get-CimInstance Win32_PerfRawData_Tcpip_NetworkInterface)) {
-    $netNow[$n.Name] = @([double]$n.BytesTotalPersec, [double]$n.Timestamp_PerfTime, [double]$n.Frequency_PerfTime)
+    $netNow[$n.Name] = @([double]$n.BytesTotalPersec, [double]$n.Timestamp_PerfTime, [double]$n.Frequency_PerfTime, [double]$n.BytesReceivedPersec, [double]$n.BytesSentPersec)
     $p = $prevNet[$n.Name]
     if ($p -and $netNow[$n.Name][1] -gt $p[1] -and $netNow[$n.Name][2] -gt 0) {
-      $net += ($netNow[$n.Name][0] - $p[0]) / (($netNow[$n.Name][1] - $p[1]) / $netNow[$n.Name][2])
+      $seconds = ($netNow[$n.Name][1] - $p[1]) / $netNow[$n.Name][2]
+      $net += ($netNow[$n.Name][0] - $p[0]) / $seconds
+      $netIn += ($netNow[$n.Name][3] - $p[3]) / $seconds; $netOut += ($netNow[$n.Name][4] - $p[4]) / $seconds
     }
   }
   $prevNet = $netNow
@@ -148,6 +170,11 @@ while ($true) {
     $line = @{ gpuPercent = [int][math]::Round([math]::Min(100, [math]::Max(0, $gpu)));
       diskPercent = [int][math]::Round([math]::Min(100, [math]::Max(0, $disk)));
       networkBytesPerSecond = [long][math]::Max(0, $net);
+      networkReceiveBytesPerSecond = [long][math]::Max(0, $netIn); networkSendBytesPerSecond = [long][math]::Max(0, $netOut);
+      diskReadBytesPerSecond = [long][math]::Max(0, $diskRead); diskWriteBytesPerSecond = [long][math]::Max(0, $diskWrite);
+      cpuMhz = [int]$cpuMhz; gpuMemoryUsedBytes = [long]$vram;
+      gpuFanRpm = [int]$gpuCard[1]; gpuPowerPercent = [int]$gpuCard[2]; gpuMemoryMhz = [int]$gpuCard[3];
+      cpuPowerW = [int]$hw[3]; gpuPowerW = [int]$hw[4];
       gpuTemperatureC = if ($temperature -gt 0) { [int][math]::Round($temperature) } else { $null };
       cpuTemperatureC = if ($cpuTemperature -gt 0) { [int][math]::Round($cpuTemperature) } else { $null };
       vrmTemperatureC = if ($hw[1] -gt 0) { [int][math]::Round($hw[1]) } else { $null };
@@ -174,10 +201,27 @@ function parseSample(line, now = Date.now()) {
       const number = Number(input);
       return input != null && Number.isFinite(number) && number > 0 && number < 150 ? Math.round(number) : null;
     };
+    const bytes = (input) => Math.max(0, Math.round(Number(input) || 0));
+    /** Misura vera entro limiti plausibili, altrimenti null (sensore assente). */
+    const measure = (input, max) => {
+      const number = Math.round(Number(input));
+      return Number.isFinite(number) && number > 0 && number <= max ? number : null;
+    };
     return {
       gpuPercent: percent(value.gpuPercent),
       diskPercent: percent(value.diskPercent),
-      networkBytesPerSecond: Math.max(0, Math.round(Number(value.networkBytesPerSecond) || 0)),
+      networkBytesPerSecond: bytes(value.networkBytesPerSecond),
+      networkReceiveBytesPerSecond: bytes(value.networkReceiveBytesPerSecond),
+      networkSendBytesPerSecond: bytes(value.networkSendBytesPerSecond),
+      diskReadBytesPerSecond: bytes(value.diskReadBytesPerSecond),
+      diskWriteBytesPerSecond: bytes(value.diskWriteBytesPerSecond),
+      cpuMhz: measure(value.cpuMhz, 12_000),
+      gpuMemoryUsedBytes: measure(value.gpuMemoryUsedBytes, 2 ** 40),
+      gpuFanRpm: measure(value.gpuFanRpm, 10_000),
+      gpuPowerPercent: measure(value.gpuPowerPercent, 200),
+      gpuMemoryMhz: measure(value.gpuMemoryMhz, 40_000),
+      cpuPowerW: measure(value.cpuPowerW, 2_000),
+      gpuPowerW: measure(value.gpuPowerW, 2_000),
       // Assente (null) se il driver non la espone: mai uno zero finto.
       gpuTemperatureC: celsius(value.gpuTemperatureC),
       cpuTemperatureC: celsius(value.cpuTemperatureC),

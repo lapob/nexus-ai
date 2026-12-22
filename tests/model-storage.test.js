@@ -84,8 +84,7 @@ test('verso Control escono solo etichette e conteggi, mai percorsi', () => {
   assert.match(sanitizer, /images: label\(raw\.storage\.images, \['fast', 'portable'\]\)/);
   assert.doesNotMatch(sanitizer.slice(sanitizer.indexOf('raw.storage')), /path|directory|library/i);
   const control = fs.readFileSync(path.join(root, 'android/NexusConsole/app/src/main/java/local/nexus/console/SystemSection.java'), 'utf8');
-  assert.match(control, /infoRow\("Archivio modelli", modelStorage\(runtime\)\)/);
-  assert.match(control, /setTaggedText\("value:Archivio modelli", modelStorage\(runtime\)\)/);
+  assert.match(control, /rows\.add\(more, "Archivio modelli", s -> [\s\S]{0,80}modelStorage\(runtime\(s\)\)\)/);
   assert.match(control, /riserva indietro/);
 });
 

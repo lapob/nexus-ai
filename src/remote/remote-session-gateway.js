@@ -43,6 +43,7 @@ const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
 const { CSP_REPORT_PATH, MAX_REPORT_BYTES, parseCspReports, cspReportDetail } = require('./csp-report');
 const { sharedSensorSampler } = require('./windows-sensor-sampler');
+const { createWindowsSystemInfo } = require('./windows-system-info');
 const { RESOURCE_ACTIONS } = require('./resource-monitor');
 
 const execFileAsync = promisify(execFile);
@@ -321,77 +322,29 @@ async function deviceAttachments(value, { signal, extractPdf = extractPdfText } 
   return { context: contexts.join('\n\n========\n\n'), images };
 }
 
+/** Carico medio e di ogni thread dalla lettura precedente: nessun processo esterno, solo contatori di Node. */
 function cpuUtilization() {
-  const current = os.cpus().reduce((sum, cpu) => {
-    const total = Object.values(cpu.times).reduce((value, time) => value + time, 0);
-    return { total: sum.total + total, idle: sum.idle + cpu.times.idle };
-  }, { total: 0, idle: 0 });
-  if (!previousCpuTimes) {
-    previousCpuTimes = current;
-    return 0;
-  }
-  const totalDelta = current.total - previousCpuTimes.total;
-  const idleDelta = current.idle - previousCpuTimes.idle;
+  const current = os.cpus().map(({ times }) => ({ idle: times.idle, total: Object.values(times).reduce((sum, time) => sum + time, 0) }));
+  const previous = previousCpuTimes?.length === current.length ? previousCpuTimes : null;
   previousCpuTimes = current;
-  return totalDelta > 0 ? Math.max(0, Math.min(100, Math.round((1 - idleDelta / totalDelta) * 100))) : 0;
+  if (!previous) return { percent: 0, threads: [] };
+  const load = (idle, total) => total > 0 ? Math.max(0, Math.min(100, Math.round((1 - idle / total) * 100))) : 0;
+  const deltas = current.map((core, index) => ({ idle: core.idle - previous[index].idle, total: core.total - previous[index].total }));
+  return {
+    percent: load(deltas.reduce((sum, core) => sum + core.idle, 0), deltas.reduce((sum, core) => sum + core.total, 0)),
+    threads: deltas.map((core) => load(core.idle, core.total))
+  };
 }
 
-const STATIC_SYSTEM_INFO_TTL_MS = 60_000;
-let staticSystemInfo = null;
 const sensorSampler = sharedSensorSampler();
+const windowsSystemInfo = createWindowsSystemInfo();
 
 async function systemSnapshot() {
+  const { gpus, storage, physicalDisks, windows, commit, hardware } = await windowsSystemInfo.read();
   const total = os.totalmem();
   const free = os.freemem();
   const network = Object.values(os.networkInterfaces()).flat().filter((entry) => entry && !entry.internal && entry.family === 'IPv4');
-  let gpus = [];
-  let storage = [];
-  let physicalDisks = [];
-  let windows = {};
-  let activity = { gpuPercent: 0, diskPercent: 0, networkBytesPerSecond: 0 };
-  if (process.platform === 'win32') {
-    // GPU, unità, salute dei dischi e versione cambiano di rado: una lettura al minuto, non a ogni secondo.
-    if (staticSystemInfo && staticSystemInfo.expiresAt > Date.now()) ({ gpus, storage, physicalDisks, windows } = staticSystemInfo);
-    else try {
-      const script = "$v=@(Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Video' -Recurse -ErrorAction SilentlyContinue|Where-Object {$_.PSChildName -eq '0000'}|ForEach-Object {$p=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;if($p.'HardwareInformation.AdapterString'){$n=if($p.'HardwareInformation.AdapterString' -is [byte[]]){[Text.Encoding]::Unicode.GetString($p.'HardwareInformation.AdapterString')}else{[string]$p.'HardwareInformation.AdapterString'};[pscustomobject]@{Name=($n -replace '[\\x00\\uFFFD]','');Memory=[long]$p.'HardwareInformation.qwMemorySize'}}});$g=@(Get-CimInstance Win32_VideoController|Where-Object {$_.Name -notmatch 'Remote|Basic'}|ForEach-Object {$gpu=$_;$m=$v|Where-Object {$_.Name -eq $gpu.Name}|Select-Object -First 1;[pscustomobject]@{Name=$gpu.Name;AdapterRAM=if($m){$m.Memory}else{$gpu.AdapterRAM};DriverVersion=$gpu.DriverVersion}});$d=@(Get-CimInstance Win32_LogicalDisk|Where-Object {$_.DriveType -eq 3}|Select-Object DeviceID,Size,FreeSpace);$pd=@(Get-PhysicalDisk -ErrorAction SilentlyContinue|ForEach-Object {$disk=$_;$temp=$null;try{$temp=($disk|Get-StorageReliabilityCounter -ErrorAction Stop).Temperature}catch{};[pscustomobject]@{Name=$disk.FriendlyName;MediaType=[string]$disk.MediaType;HealthStatus=[string]$disk.HealthStatus;OperationalStatus=[string]($disk.OperationalStatus -join ', ');Size=[long]$disk.Size;Temperature=if($temp){[int]$temp}else{$null}}});$o=Get-CimInstance Win32_OperatingSystem|Select-Object Caption,Version,BuildNumber;@{gpus=$g;storage=$d;physicalDisks=$pd;windows=$o}|ConvertTo-Json -Compress -Depth 5";
-      const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 10_000, maxBuffer: 128 * 1024 });
-      const value = JSON.parse(stdout || '{}');
-      gpus = (Array.isArray(value?.gpus) ? value.gpus : value?.gpus ? [value.gpus] : []).map((item) => ({
-        available: true,
-        name: String(item.Name || 'GPU').slice(0, 100),
-        memoryBytes: Number(item.AdapterRAM || 0),
-        driverVersion: String(item.DriverVersion || '').slice(0, 40)
-      }));
-      storage = (Array.isArray(value?.storage) ? value.storage : value?.storage ? [value.storage] : []).map((item) => ({
-        name: String(item.DeviceID || '').slice(0, 8),
-        totalBytes: Number(item.Size || 0),
-        freeBytes: Number(item.FreeSpace || 0)
-      }));
-      physicalDisks = (Array.isArray(value?.physicalDisks) ? value.physicalDisks : value?.physicalDisks ? [value.physicalDisks] : []).map((item) => ({
-        name: String(item.Name || 'Unità').slice(0, 100),
-        mediaType: String(item.MediaType || '').slice(0, 30),
-        health: String(item.HealthStatus || 'Unknown').slice(0, 30),
-        operationalStatus: String(item.OperationalStatus || '').slice(0, 50),
-        sizeBytes: Number(item.Size || 0),
-        temperatureCelsius: item.Temperature === null || item.Temperature === undefined || Number(item.Temperature) <= 0
-          ? null
-          : Number(item.Temperature)
-      }));
-      windows = {
-        caption: String(value?.windows?.Caption || '').replace(/^Microsoft\s+/i, '').slice(0, 80),
-        version: String(value?.windows?.Version || '').slice(0, 32),
-        build: String(value?.windows?.BuildNumber || '').slice(0, 20)
-      };
-      staticSystemInfo = { gpus, storage, physicalDisks, windows, expiresAt: Date.now() + STATIC_SYSTEM_INFO_TTL_MS };
-    } catch {
-      // WMI non disponibile: restano gli ultimi valori buoni e si riprova tra poco, non a ogni secondo.
-      if (staticSystemInfo) ({ gpus, storage, physicalDisks, windows } = staticSystemInfo);
-      staticSystemInfo = { gpus, storage, physicalDisks, windows, expiresAt: Date.now() + 15_000 };
-    }
-    // Attività dal campionatore persistente: il primo secondo dopo l'apertura resta a zero.
-    activity = { ...activity, ...(sensorSampler.read() || {}) };
-  }
-  const gpu = gpus[0] || { available: false };
+  const cpu = cpuUtilization();
   return {
     displayName: os.hostname(),
     hostname: os.hostname(),
@@ -399,14 +352,16 @@ async function systemSnapshot() {
     release: os.release(),
     architecture: os.arch(),
     windows,
+    hardware,
     uptimeSeconds: Math.floor(os.uptime()),
-    cpu: { model: os.cpus()[0]?.model?.trim() || 'CPU', logicalCores: os.cpus().length, speedMhz: os.cpus()[0]?.speed || 0, percent: cpuUtilization() },
-    memory: { usedBytes: total - free, freeBytes: free, totalBytes: total, percent: total ? Math.round(((total - free) / total) * 100) : 0 },
-    gpu,
+    cpu: { model: os.cpus()[0]?.model?.trim() || 'CPU', logicalCores: os.cpus().length, speedMhz: os.cpus()[0]?.speed || 0, percent: cpu.percent, threads: cpu.threads },
+    memory: { usedBytes: total - free, freeBytes: free, totalBytes: total, percent: total ? Math.round(((total - free) / total) * 100) : 0, commit },
+    gpu: gpus[0] || { available: false },
     gpus,
     storage,
     physicalDisks,
-    activity,
+    // Attività dal campionatore persistente: il primo secondo dopo l'apertura resta a zero.
+    activity: { gpuPercent: 0, diskPercent: 0, networkBytesPerSecond: 0, ...(process.platform === 'win32' ? sensorSampler.read() : null) },
     network: { online: network.length > 0, interfaces: network.length, addresses: network.map((entry) => entry.address).slice(0, 4) },
     updatedAt: Date.now()
   };

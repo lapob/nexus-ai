@@ -112,6 +112,11 @@ final class Formats {
         return new java.text.SimpleDateFormat("d MMM", java.util.Locale.ITALIAN).format(new java.util.Date(timestamp));
     }
 
+    /** Data completa in italiano («13 dic 2026»). */
+    static String date(long timestamp) {
+        return new java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.ITALIAN).format(new java.util.Date(timestamp));
+    }
+
     static String formatUpdated(long timestamp) {
         if (timestamp <= 0) return "Adesso";
         return android.text.format.DateFormat.format("HH:mm:ss", timestamp).toString();

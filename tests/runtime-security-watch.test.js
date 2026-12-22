@@ -107,8 +107,8 @@ test('verso Control escono solo stato e conteggi; Control avvisa e notifica', ()
   assert.match(bootstrap, /startRuntimeSecurityWatch\(\{ status: \(\) => reviewedExceptionStatus\(\), hub: remoteGateway\.deviceNotifications/);
   const java = (name) => fs.readFileSync(path.join(root, 'android/NexusConsole/app/src/main/java/local/nexus/console', name), 'utf8');
   const system = java('SystemSection.java');
-  assert.match(system, /infoRow\("Eccezioni sicurezza", securityExceptions\(runtime\)\)/);
-  assert.match(system, /mirrorBehind \|\| securityExceptionWarning\(runtime\)/);
+  assert.match(system, /rows\.add\(more, "Eccezioni sicurezza", s -> [\s\S]{0,90}securityExceptions\(runtime\(s\)\)\)/);
+  assert.match(system, /return securityExceptionWarning\(runtime\) \|\|/);
   const notifications = java('ConsoleNotifications.java');
   assert.match(notifications, /KIND_RUNTIME_SECURITY = "runtime-security"/);
   assert.match(notifications, /LINK_SYSTEM = "nexusnxs-control:\/\/open\/system"/);

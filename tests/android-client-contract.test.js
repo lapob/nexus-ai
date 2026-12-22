@@ -131,10 +131,10 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /serviceMetric\("Sessioni"/);
   assert.match(activity, /serviceMetric\("Stream live"/);
   assert.match(activity, /service:sessions/);
-  assert.match(activity, /Preparazione P95/);
-  assert.match(activity, /Primo output P95/);
-  assert.match(activity, /Inferenza P95/);
-  assert.match(activity, /Verifica P95/);
+  assert.match(activity, /"Preparazione", s -> measured\(s, "prepareP95Ms", true\)/);
+  assert.match(activity, /"Prima parola", s -> measured\(s, "firstTokenP95Ms", true\)/);
+  assert.match(activity, /"Risposta completa", s -> measured\(s, "inferenceP95Ms", true\)/);
+  assert.match(activity, /"Verifica", s -> measured\(s, "verifyP95Ms", true\)/);
   assert.match(activity, /value\.contentEquals/, 'la telemetria non deve forzare un nuovo layout quando il valore non cambia');
   assert.doesNotMatch(activity, /infoRow\("Sessioni attive"/, 'le sessioni devono avere uno spazio proprio e non collidere con le righe descrittive');
   assert.match(activity, /onResume/);
@@ -458,9 +458,8 @@ test('Control 1.28: salute del runtime, accessibilità e nucleo allineato al cor
   const system = controlFile('SystemSection.java');
   // Salute e VRAM arrivano dalla telemetria privata e si aggiornano dal vivo.
   assert.match(system, /group\(system, "Motore AI"\)/);
-  assert.match(system, /ui\.infoRow\("Salute", runtimeHealth\(runtime\)\)/);
-  assert.match(system, /ui\.infoRow\("VRAM", runtimeVram\(runtime\)\)/);
-  assert.match(system, /dashboard\.setTaggedText\("value:Salute", runtimeHealth\(runtime\)\)/);
+  assert.match(system, /rows\.add\(health, "Salute", s -> runtimeHealth\(runtime\(s\)\)\)/);
+  assert.match(system, /rows\.add\(health, "VRAM", s -> runtimeVram\(runtime\(s\)\)\)/);
   // L'avviso è testuale oltre che cromatico.
   assert.match(system, /text\.append\(" · attenzione:"\)/);
   assert.match(system, /day\.optInt\("blocked"\) > 0 \|\| day\.optInt\("recoveryFailed"\) > 0/);

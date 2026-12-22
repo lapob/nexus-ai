@@ -116,8 +116,11 @@ test('Control shows the busy-PC profile and the 24-hour temperature chart', () =
   const resources = read('ResourcePanel.java');
   assert.match(formats, /optJSONObject\("hostBusy"\)/);
   assert.match(overview, /busy != null \? busy : critical/, 'a busy PC is said plainly, before the generic high-load text');
-  assert.match(system, /infoRow\("Profilo PC", Formats\.hostProfile\(snapshot\)\)/);
-  assert.match(system, /setTaggedText\("value:Profilo PC", Formats\.hostProfile\(snapshot\)\)/);
+  assert.match(read('HardwarePanel.java'), /rows\.add\(card, "Profilo PC", Formats::hostProfile\)/);
+  // Una riga viva è dichiarata una volta sola: costruzione e aggiornamento passano dallo stesso posto.
+  assert.match(system, /void update\(JSONObject snapshot\) \{ rows\.refresh\(snapshot\); \}/);
+  assert.match(system, /rows\.clear\(\);[\s\S]*hardware\.build\([\s\S]*rows\.refresh\(snapshot\);/);
+  assert.match(read('LiveRows.java'), /present \? View\.VISIBLE : View\.GONE/, 'un dato assente nasconde la riga, mai uno zero finto');
   assert.match(resources, /new HistoryChart\(ui\.context\(\), history, ui\.dp\(1\), "cpuC", "gpuC", 20, 100\)/);
   assert.match(resources, /history\.length\(\) \+ "@" \+/, 'a full 24-hour history still redraws');
 });
