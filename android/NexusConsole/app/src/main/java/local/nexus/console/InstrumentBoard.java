@@ -92,12 +92,22 @@ final class InstrumentBoard {
                 // La memoria video piena è normale con un modello caricato: colore d'allarme solo dove conta.
                 tile.value.setTextColor(value >= 90 && !"VRAM".equals(tile.key) ? NexusUi.DANGER : NexusUi.TEXT);
             }
-            set(tile.peak, "max " + (tile.rate ? formatRate(peak * 1024L) : peak + "%"));
+            showPeak(tile, tile.rate ? formatRate(peak * 1024L) : peak + "%");
             String note = tile.note.of(snapshot);
             set(tile.detail, note == null ? "" : note);
         }
         set(engineState, engineLabel(AiPower.state(snapshot)));
         set(engineDetail, engineNote(snapshot));
+    }
+
+    /** Il picco non spinge mai via il nome: se lo spazio è poco resta il solo valore. */
+    private void showPeak(Tile tile, String peak) {
+        View head = (View) tile.peak.getParent();
+        float name = tile.peak.getPaint().measureText(tile.key) * 13 / 12f + ui.dp(16 + 7 + 6);
+        String full = "max " + peak;
+        boolean fits = head.getWidth() == 0 || name + tile.peak.getPaint().measureText(full) + ui.dp(2) <= head.getWidth();
+        set(tile.peak, fits ? full : peak);
+        tile.peak.setContentDescription("Picco " + peak);
     }
 
     // #region Riquadri
@@ -146,6 +156,7 @@ final class InstrumentBoard {
         head.addView(icon, new LinearLayout.LayoutParams(ui.dp(16), ui.dp(16)));
         TextView name = ui.text(label, 13, NexusUi.MUTED);
         name.setPadding(ui.dp(7), 0, ui.dp(6), 0);
+        name.setMaxLines(1);
         head.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(right);
         return head;

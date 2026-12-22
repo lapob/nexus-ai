@@ -255,27 +255,24 @@ public final class NexusUi {
             new int[] { Color.argb(150, 75, 231, 233), ACCENT, Color.rgb(214, 250, 249) });
         beam.setCornerRadius(dp(999));
         fill.setBackground(beam);
-        track.addView(fill, new LinearLayout.LayoutParams(0, dp(3)));
+        // La parte piena è un peso su 100: giusta a ogni larghezza, anche se la barra non è ancora sullo schermo.
+        float share = Math.max(3, Math.min(100, percent));
+        track.setWeightSum(100);
+        track.addView(fill, new LinearLayout.LayoutParams(0, dp(3), motion.enabled() ? 0 : share));
         LinearLayout holder = new LinearLayout(context);
         holder.setPadding(0, 0, 0, dp(8));
         holder.addView(track, new LinearLayout.LayoutParams(-1, dp(3)));
-        track.post(() -> {
-            int width = Math.max(dp(18), Math.round(track.getWidth() * Math.max(0, Math.min(100, percent)) / 100f));
-            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) fill.getLayoutParams();
-            params.width = motion.enabled() ? 0 : width;
-            params.height = dp(3);
-            fill.setLayoutParams(params);
-            if (!motion.enabled()) return;
-            ValueAnimator reveal = ValueAnimator.ofInt(0, width);
+        if (motion.enabled()) {
+            ValueAnimator reveal = ValueAnimator.ofFloat(0, share);
             reveal.setDuration(motion.duration(NexusMotion.CURSOR_PULSE));
             reveal.setInterpolator(motion.standard());
             reveal.addUpdateListener(animation -> {
                 LinearLayout.LayoutParams animated = (LinearLayout.LayoutParams) fill.getLayoutParams();
-                animated.width = (int) animation.getAnimatedValue();
+                animated.weight = (float) animation.getAnimatedValue();
                 fill.setLayoutParams(animated);
             });
             reveal.start();
-        });
+        }
         return holder;
     }
 
@@ -297,8 +294,11 @@ public final class NexusUi {
             return row;
         }
         statusValue.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(statusValue, new LinearLayout.LayoutParams(0, -2, 1.65f));
+        // L'etichetta prende lo spazio che le serve; va a capo solo il valore, se è lungo.
+        name.setMaxWidth(dp(190));
+        name.setPadding(0, 0, dp(12), 0);
+        row.addView(name, new LinearLayout.LayoutParams(-2, -2));
+        row.addView(statusValue, new LinearLayout.LayoutParams(0, -2, 1));
         return row;
     }
 
