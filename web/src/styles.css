@@ -877,22 +877,29 @@
   .welcome p kbd { font-size: .78rem; }
   @media (min-width: 600px) { .suggestions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   /* Schermi bassi: entità più compatta e due suggerimenti, così la home sta tutta in vista senza scorrere. */
-  @media (max-height: 900px) {
+  @media (max-height: 1000px) and (min-width: 600px), (max-height: 900px) {
     .core-slot { width: clamp(120px, 24vh, 210px); }
     .welcome { gap: 10px; }
   }
   /* Su telefono i suggerimenti scorrono in orizzontale: si mostrano tutti. */
-  @media (max-height: 900px) and (min-width: 600px), (min-width: 600px) and (max-width: 1023px) and (max-height: 1100px) { .suggestions .chip:nth-child(n + 3) { display: none; } }
+  @media (max-height: 1000px) and (min-width: 600px), (min-width: 600px) and (max-width: 1023px) and (max-height: 1100px) { .suggestions .chip:nth-child(n + 3) { display: none; } }
 /* Tablet: tutte le categorie su una riga, senza un'icona rimasta sola sotto. */
-@media (min-width: 740px) and (max-width: 1023px) and (min-height: 501px) { .categories { gap: 6px; } .categories button { padding-inline: 10px; } }
+@media (min-width: 740px) and (max-width: 1023px) and (min-height: 501px) { .categories { gap: 5px; flex-wrap: nowrap; } .categories button { padding-inline: 9px; white-space: nowrap; } }
 /* Tablet orizzontali e finestre basse con l'elenco aperto: titolo su due righe, quindi nucleo raccolto e solo le categorie. */
 @media (min-width: 840px) and (max-width: 1199px) and (max-height: 860px) and (min-height: 501px) {
   .welcome { padding-block: 0 12px; }
   .core-slot { width: clamp(96px, 18vh, 150px); }
   .app:not([data-workspace='code']) .welcome > .suggestions { display: none; }
 }
+@media (min-width: 840px) and (max-width: 1199px) and (max-height: 700px) and (min-height: 501px) { .core-slot { width: 72px; } .welcome h2 { font-size: 1.9rem; } }
+/* Portatili 1366×768 e finestre simili: nucleo raccolto, così i suggerimenti entrano interi. */
+@media (min-width: 1200px) and (max-height: 800px) and (min-height: 501px) {
+  .welcome { gap: 8px; padding-block: 0 8px; }
+  .core-slot { width: clamp(84px, 15.5vh, 124px); }
+  .suggestions { margin-top: 2px; }
+}
 /* Telefoni piccoli: le schede finirebbero sotto il campo di scrittura; restano le categorie. */
-@media (max-width: 599px) and (max-height: 600px) { .welcome > .suggestions { display: none; } }
+@media (max-width: 599px) and (max-height: 700px) { .welcome > .suggestions { display: none; } }
 /* Le tacche dell'anello non arrivano sul titolo. */
 @media (min-height: 640px) { .welcome > .core-slot { margin-bottom: clamp(8px, 1.8vh, 18px); } }
   @media (max-height: 640px) { .welcome > p { display: none; } }

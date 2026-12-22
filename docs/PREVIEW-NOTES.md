@@ -1,9 +1,9 @@
-### NexusNXS 0.3.60 (22 dicembre 2026)
+### NexusNXS 0.3.61 (22 dicembre 2026)
 
 - **Orbita**: una sola colonna di navigazione, uguale su ogni schermo, con icone e nomi sempre visibili. Si apre e si chiude solo l'elenco delle chat (Ctrl+B).
 - **Icone animate** con un movimento legato all'azione; rispettano il movimento ridotto.
 - **Motore AI più leggero**: caricamento in circa metà del tempo e 11 GB di RAM in meno, misurati su Radeon RX 9070 XT con Gemma 4 26B.
-- **Tablet e telefoni in orizzontale**: la home sta in uno schermo, senza schede tagliate.
+- **Ogni schermo**: la home sta intera su portatili, tablet, pieghevoli e telefoni, anche in orizzontale. Provata su 18 formati con i motori di Chrome, Firefox e Safari.
 - **Voce** ZONOS3-Mini con Kokoro di riserva, Electron 45, React 19.3, nessuna vulnerabilità nota nelle dipendenze al momento del rilascio.
 
 L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.

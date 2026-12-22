@@ -90,7 +90,7 @@ if (release && !release.draft) {
   process.stdout.write(`Release ${tag} gia pubblicata: hash e dimensioni identici, nessun asset modificato.\n`);
   // I file non cambiano mai; le note sì, se nel frattempo sono state corrette.
   if (!String(release.body || '').includes(previewNotes)) {
-    await request(`${apiRoot}/releases/${release.id}`, token, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: previewNotes }) });
+    await request(`${apiRoot}/releases/${release.id}`, token, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: String(release.body || '').split('### ')[0] + previewNotes }) });
     process.stdout.write('Note della release aggiornate.\n');
   }
   process.exit(0);

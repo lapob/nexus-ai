@@ -1,9 +1,10 @@
-## Control 1.65.1: pulsanti adattivi, aggiornamento automatico, prova su sette dispositivi (22 dicembre 2026)
+## Desktop 0.3.61 e Control 1.65.1: prova su ogni dispositivo, pulsanti adattivi, aggiornamento automatico (22 dicembre 2026)
 
 - **Causa**: sul Galaxy S25 (360 dp) «Accendi tutto» andava a capo, si tagliava e finiva più in basso; le prove erano solo a 411 dp. Da ora ogni versione si prova sulla matrice: S25 (360 dp, caratteri 1,0/1,15/1,3 con zoom), 720×1280, pieghevole chiuso e aperto, tablet (`adb shell wm size/density`, `settings put system font_scale`).
 - **`ui/ButtonRow.java`** è l'unico modo di affiancare pulsanti (`ui.buttons`): stessa altezza e larghezza, scritte su una riga; se non bastano, testo all'88%, poi due colonne, poi una. Sostituisce sei righe scritte a mano. Icona e parola sono centrate insieme.
 - **Aggiornamento automatico** (`ControlUpdater`): con Control installatore di sé stesso scarica e verifica (SHA-256) mentre l'app è aperta e installa 4 s dopo l'uscita dalla dashboard; mai durante conferme o sblocco. Se Android rifiuta il silenzioso resta il pulsante, senza finestre a sorpresa.
 - Corretti: barre di avanzamento minuscole quando la vista non era ancora misurata, «Rete» e «Temperatura GPU» spezzate, velocità di disco e rete troncate.
+- **Web app**: la home sta intera su portatili 1366×768, Surface, iPad mini, iPhone SE e finestre basse (prima schede a metà o un'icona sola a capo). `check:ui` ora ha 22 risoluzioni e controlla anche questo (`homeProbe`); in più 18 formati × Chromium, Firefox e WebKit, impostazioni comprese.
 - `publish-github-preview.mjs` corregge le note di una release già pubblicata senza toccare i file; `PREVIEW-NOTES.md` era fermo alla 0.3.33.
 
 ## Quadro strumenti, diagnosi unica e centro notifiche in Control 1.65.0; motore AI senza copia in RAM, desktop 0.3.60 (22 dicembre 2026)

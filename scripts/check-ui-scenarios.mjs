@@ -637,7 +637,7 @@ for (const scenario of only.length ? scenarios.filter((item) => only.includes(it
 // Un elemento è "tagliato" se esce da un antenato che ritaglia (overflow o maschera) lungo un
 // asse in cui quell'antenato non scorre, o dallo schermo. Campionato mentre i riquadri entrano.
 const RESOLUTIONS = [[320, 568], [360, 640], [375, 667], [390, 844], [412, 915], [568, 320], [768, 1024], [844, 390],
-  [1024, 640], [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [3840, 2160]];
+  [690, 829], [744, 1133], [834, 1194], [1024, 640], [1024, 768], [1180, 820], [1280, 720], [1366, 768], [1368, 912], [1536, 730], [1440, 900], [1920, 1080], [2560, 1440], [3840, 2160]];
 const WATCHED = '.chip, .category, .welcome h2, .composer, .topbar .icon-button, .orbit-node';
 const clipProbe = (selector) => {
   const issues = [];
@@ -666,6 +666,15 @@ const clipProbe = (selector) => {
   }
   return issues;
 };
+/** A riposo la home sta in uno schermo: nessuna scheda a metà sotto il bordo e nessuna icona rimasta sola a capo. */
+const homeProbe = () => {
+  const edge = document.querySelector('.scroll').getBoundingClientRect().bottom;
+  const issues = [...document.querySelectorAll('.welcome .chip, .categories button')].filter((item) => item.getClientRects().length && item.getBoundingClientRect().bottom > edge + 1)
+    .map((item) => `home: ${item.textContent.slice(0, 20) || 'icona'} sotto il bordo`);
+  const rows = [...document.querySelectorAll('.categories button')].map((item) => Math.round(item.getBoundingClientRect().top));
+  if (new Set(rows).size > 1 && rows.filter((top) => top === Math.max(...rows)).length < 2) issues.push('home: icona sola a capo');
+  return issues;
+};
 let matrixFailures = 0;
 for (const [width, height] of RESOLUTIONS) {
   const mobileDevice = width < 600;
@@ -678,6 +687,7 @@ for (const [width, height] of RESOLUTIONS) {
     await page.goto(base, { waitUntil: 'load' });
     const sample = async (moment) => { for (const issue of await page.evaluate(clipProbe, WATCHED)) problems.add(`${moment}: ${issue}`); };
     for (const delay of [60, 180, 320, 520, 900, 1600]) { await page.waitForTimeout(delay === 60 ? 60 : 140); await sample(`ingresso ${delay}ms`); }
+    for (const issue of await page.evaluate(homeProbe)) problems.add(issue);
     await page.click('.category.shuffle');
     for (const delay of [80, 220, 420, 800]) { await page.waitForTimeout(120); await sample(`rimescolo ${delay}ms`); }
     if (!mobileDevice) for (const chip of await page.locator('.chip:visible').all()) { await chip.hover(); await page.waitForTimeout(260); await sample('passaggio'); }
