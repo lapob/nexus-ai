@@ -201,29 +201,36 @@ function buildCatalog(inventory, { env = process.env, exists, files = fs, manage
     .slice(0, MAX_APPLICATIONS);
 }
 
-/** Eseguibili di un gioco, anche due cartelle più in basso, dal più grande: di solito il primo è il gioco. */
-function programsIn(root, files) {
-  const found = [];
+/** Strumenti di contorno: la loro icona è quella dell'installer o dell'anticheat, non del programma. */
+const SIDE_PROGRAM = /unins|setup|install|touchup|cleanup|crash|redist|report|anticheat|\beac\b|vcredist|import|convert|compiler|console|workshop|resource|webhelper/i;
+
+/** Eseguibili del programma dal più grande (di solito il primo è lui), poi l'icona a immagine che porta con sé. */
+function programsIn(root, files, label = '') {
+  const found = [], pictures = [];
+  const name = (String(label).match(/[\p{L}\p{N}]{3,}/u) || [''])[0].toLowerCase();
   let folders = [root];
-  for (let depth = 0; depth < 4 && folders.length; depth += 1) {
+  for (let depth = 0; depth < 6 && folders.length; depth += 1) {
     const deeper = [];
     for (const folder of folders.slice(0, 60)) {
       let entries = [];
       try { entries = files.readdirSync(folder, { withFileTypes: true }); } catch { continue; }
       for (const entry of entries) {
         const file = path.join(folder, entry.name);
-        if (entry.isDirectory()) deeper.push(file);
-        else if (/\.exe$/i.test(entry.name) && !/unins|setup|crash|redist|report|anticheat|vcredist|import|convert|compiler|console|workshop|resource/i.test(entry.name)) found.push({ file, size: files.statSync(file).size });
+        if (entry.isDirectory()) { if (!/^__?installer$/i.test(entry.name)) deeper.push(file); }
+        else if (depth < 4 && /\.exe$/i.test(entry.name) && !SIDE_PROGRAM.test(entry.name)) found.push({ file, size: files.statSync(file).size });
+        // «3DMark_icon_512px.png»: molti programmi hanno nell'eseguibile solo un'icona piccola e quella vera accanto.
+        else if (name && /icon.*\.png$/i.test(entry.name) && entry.name.toLowerCase().includes(name)) pictures.push({ file, size: files.statSync(file).size });
       }
     }
     folders = deeper;
   }
-  return found.sort((a, b) => b.size - a.size).slice(0, 3).map(({ file }) => file);
+  const largest = (list, count) => list.sort((a, b) => b.size - a.size).slice(0, count).map(({ file }) => file);
+  return [...largest(found, 3), ...largest(pictures, 1)];
 }
 
 /** Immagini da provare per ogni voce, dalla più adatta: collegamento, icona del negozio, eseguibile più grande. */
 function pictureSources(entry, { files = fs } = {}) {
-  const programs = entry.folder && !entry.executable ? programsIn(entry.folder, files) : [];
+  const programs = entry.folder && !entry.executable ? programsIn(entry.folder, files, entry.label) : [];
   // Un eseguibile senza icona darebbe quella vuota di Windows: in quel caso si passa alla copertina.
   return [entry.picture, ...programs, entry.cover].filter(Boolean);
 }

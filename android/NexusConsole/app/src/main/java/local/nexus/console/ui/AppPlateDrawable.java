@@ -15,13 +15,16 @@ import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 
 /**
- * Programma del PC: la sua icona originale su una lastra di vetro. Aperto, la lastra prende il colore dell'icona; in
+ * Programma del PC: la sua icona originale su una lastra, sempre della stessa misura. L'icona quadrata la riempie, quella
+ * tonda ci si estende con il suo colore di bordo, quella dalla forma libera ci sta sopra con lo stesso peso. Aperto, in
  * attesa del PC un arco gli gira attorno, alla conferma l'icona si posa con un rimbalzo. Finché l'icona vera non è
  * arrivata si vede il segno disegnato da Control. Fermo con le animazioni ridotte.
  */
 public final class AppPlateDrawable extends Drawable {
     public static final int CLOSED = 0, OPEN = 1, WAITING = 2, SIZE_DP = 46;
-    private static final int ICON_DP = 33, RADIUS_DP = 14;
+    private static final int RADIUS_DP = 14;
+    /** Lato di un segno pieno; uno più vuoto cresce fino al massimo, così a occhio pesano uguale. */
+    private static final float ICON_DP = 32f, ICON_MIN_DP = 32f, ICON_MAX_DP = 38f;
     private static final float TURN_MS = 1100f, LAND_MS = 460f, PRESS_MS = 260f;
 
     /** Icona vera con il suo colore dominante, calcolato una volta sola. */
@@ -34,14 +37,29 @@ public final class AppPlateDrawable extends Drawable {
         final android.graphics.Rect content;
         /** Icona piena fino ai bordi: riempie la lastra, invece di sembrare un ritaglio al centro. */
         final boolean full;
+        /** Quota coperta dal disegno nel suo riquadro quadrato. */
+        final float cover;
 
         public Icon(Bitmap bitmap) {
-            this.bitmap = bitmap;
-            bitmap.setHasMipMap(true);
             tint = dominant(bitmap);
             dark = isDarkMark(bitmap);
-            content = drawn(bitmap);
-            full = fillsPlate(bitmap, content);
+            android.graphics.Rect box = drawn(bitmap);
+            cover = coverage(bitmap, box);
+            boolean square = fillsPlate(bitmap, box);
+            int rim = square ? 0 : rimColor(bitmap, box, cover);
+            if (rim != 0) {
+                // Disco o scudo con il bordo di un solo colore: lo stesso colore arriva fino agli angoli della lastra.
+                Bitmap spread = Bitmap.createBitmap(box.width(), box.height(), Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(spread);
+                canvas.drawColor(rim);
+                canvas.drawBitmap(bitmap, -box.left, -box.top, null);
+                bitmap = spread;
+                box = new android.graphics.Rect(0, 0, spread.getWidth(), spread.getHeight());
+            }
+            this.bitmap = bitmap;
+            bitmap.setHasMipMap(true);
+            content = box;
+            full = square || rim != 0;
         }
 
         private static android.graphics.Rect drawn(Bitmap source) {
@@ -54,6 +72,37 @@ public final class AppPlateDrawable extends Drawable {
             box.right = Math.min(width, box.right + 1);
             box.bottom = Math.min(height, box.bottom + 1);
             return box;
+        }
+
+        private static float coverage(Bitmap source, android.graphics.Rect box) {
+            int solid = 0, side = Math.max(box.width(), box.height());
+            for (int y = box.top; y < box.bottom; y++) for (int x = box.left; x < box.right; x++) if (Color.alpha(source.getPixel(x, y)) > 128) solid++;
+            return Math.max(.05f, solid / (float) (side * side));
+        }
+
+        /** Colore del bordo se è uno solo tutto attorno a una forma piena; 0 se il disegno è libero o sfumato. */
+        private static int rimColor(Bitmap source, android.graphics.Rect box, float cover) {
+            if (cover < .72f || Math.abs(box.width() - box.height()) > Math.max(box.width(), box.height()) * .08f) return 0;
+            int rays = 72;
+            int[] colors = new int[rays];
+            float cx = box.exactCenterX(), cy = box.exactCenterY(), reach = Math.max(box.width(), box.height()) * .72f, inset = Math.max(1.5f, box.width() * .02f);
+            long red = 0, green = 0, blue = 0;
+            for (int ray = 0; ray < rays; ray++) {
+                double angle = Math.PI * 2 * ray / rays;
+                float dx = (float) Math.cos(angle), dy = (float) Math.sin(angle), at = reach;
+                while (at > 0 && !solidAt(source, cx + dx * at, cy + dy * at)) at -= .5f;
+                if (at <= inset) return 0;
+                int color = source.getPixel((int) (cx + dx * (at - inset)), (int) (cy + dy * (at - inset)));
+                colors[ray] = color;
+                red += Color.red(color); green += Color.green(color); blue += Color.blue(color);
+            }
+            int mean = Color.rgb((int) (red / rays), (int) (green / rays), (int) (blue / rays)), near = 0;
+            for (int color : colors) if (Math.abs(Color.red(color) - Color.red(mean)) + Math.abs(Color.green(color) - Color.green(mean)) + Math.abs(Color.blue(color) - Color.blue(mean)) < 66) near++;
+            return near >= rays * .92f ? mean : 0;
+        }
+
+        private static boolean solidAt(Bitmap source, float x, float y) {
+            return x >= 0 && y >= 0 && x < source.getWidth() && y < source.getHeight() && Color.alpha(source.getPixel((int) x, (int) y)) > 220;
         }
 
         /** Si percorre il bordo della lastra sull'icona: se è quasi tutto colorato, l'icona può coprirla. */
@@ -125,10 +174,10 @@ public final class AppPlateDrawable extends Drawable {
         this.icon = icon;
         this.glyph = new NexusGlyphDrawable(motion, glyph, state == CLOSED ? Color.rgb(160, 200, 201) : NexusUi.ACCENT, ui.dp(24));
         tint = icon == null ? NexusUi.ACCENT : icon.tint;
-        float light = state == CLOSED ? .07f : .30f;
+        float light = state == CLOSED ? .24f : .38f;
         boolean pale = icon != null && icon.dark;
-        plate.setShader(new LinearGradient(0, 0, 0, size, pale ? Color.rgb(226, 242, 241) : mix(Color.rgb(15, 33, 35), tint, light),
-            pale ? Color.rgb(176, 206, 205) : mix(Color.rgb(7, 19, 21), tint, light * .4f), Shader.TileMode.CLAMP));
+        plate.setShader(new LinearGradient(0, 0, 0, size, pale ? Color.rgb(226, 242, 241) : mix(Color.rgb(26, 46, 48), tint, light),
+            pale ? Color.rgb(176, 206, 205) : mix(Color.rgb(15, 31, 33), tint, light * .6f), Shader.TileMode.CLAMP));
         if (icon == null) picture = null;
         else {
             picture = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -142,7 +191,11 @@ public final class AppPlateDrawable extends Drawable {
         setBounds(0, 0, size, size);
     }
 
-    private float side() { return icon == null ? glyph.getIntrinsicWidth() : icon.full ? size - 2 * unit : ICON_DP * unit; }
+    private float side() {
+        if (icon == null) return glyph.getIntrinsicWidth();
+        if (icon.full) return size - 2 * unit;
+        return unit * Math.max(ICON_MIN_DP, Math.min(ICON_MAX_DP, ICON_DP * (float) Math.sqrt(.92f / icon.cover)));
+    }
 
     /** Il PC ha confermato: l'icona si posa sulla lastra. */
     public void land() { if (motion.enabled()) landedAt = SystemClock.uptimeMillis(); }
@@ -185,7 +238,7 @@ public final class AppPlateDrawable extends Drawable {
         box.set(unit, unit, size - unit, size - unit);
         canvas.drawRoundRect(box, radius, radius, plate);
         edge.setStrokeWidth(unit);
-        edge.setColor(state == CLOSED ? Color.argb(30, 132, 190, 192) : Color.argb(state == OPEN ? 120 : 40, Color.red(tint), Color.green(tint), Color.blue(tint)));
+        edge.setColor(state == OPEN ? Color.argb(150, Color.red(tint), Color.green(tint), Color.blue(tint)) : Color.argb(38, 255, 255, 255));
         boolean full = picture != null && icon.full;
         if (!full) canvas.drawRoundRect(box, radius, radius, edge);
         if (state == WAITING) {
@@ -204,9 +257,7 @@ public final class AppPlateDrawable extends Drawable {
         else if (full) {
             box.set(0, 0, side, side);
             canvas.drawRoundRect(box, radius - unit, radius - unit, picture);
-            edge.setStrokeWidth(unit);
-            edge.setColor(state == OPEN ? Color.argb(150, Color.red(tint), Color.green(tint), Color.blue(tint)) : Color.argb(38, 255, 255, 255));
-            canvas.drawRoundRect(box, radius - unit, radius - unit, edge);
+            if (state != WAITING) canvas.drawRoundRect(box, radius - unit, radius - unit, edge);
         } else {
             canvas.clipRect(0, 0, side, side);
             canvas.drawBitmap(icon.bitmap, fit, picture);
