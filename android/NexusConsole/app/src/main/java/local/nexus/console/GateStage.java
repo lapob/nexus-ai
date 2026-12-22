@@ -186,19 +186,19 @@ final class GateStage {
         chip.setVisibility(View.GONE);
         LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, -2);
         chipParams.gravity = Gravity.CENTER_HORIZONTAL;
-        chipParams.bottomMargin = ui.dp(wide ? 8 : 14);
+        chipParams.bottomMargin = ui.dp(wide ? 6 : 14);
         column.addView(chip, chipParams);
 
         title = ui.bold(ui.text("", 23, NexusUi.TEXT));
         title.setGravity(Gravity.CENTER);
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        title.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(wide ? 6 : 10));
+        title.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(wide ? 4 : 10));
         column.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         detail = ui.text("", 14, NexusUi.MUTED);
         detail.setGravity(Gravity.CENTER);
         detail.setLineSpacing(ui.dp(2), 1f);
-        detail.setPadding(ui.dp(18), 0, ui.dp(18), ui.dp(wide ? 12 : 22));
+        detail.setPadding(ui.dp(18), 0, ui.dp(18), ui.dp(wide ? 8 : 22));
         column.addView(detail, new LinearLayout.LayoutParams(-1, -2));
 
         accessoryHolder = new FrameLayout(ui.context());
@@ -211,7 +211,7 @@ final class GateStage {
 
         note = ui.text("", 12, NexusUi.MUTED);
         note.setGravity(Gravity.CENTER);
-        note.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(wide ? 8 : 14));
+        note.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(wide ? 6 : 14));
         note.setVisibility(View.GONE);
         column.addView(note, new LinearLayout.LayoutParams(-1, -2));
 
@@ -428,7 +428,7 @@ final class GateStage {
 
     private void insertAction(ActionRow row, Button button, Action action, String shape, int position) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(10));
+        params.setMargins(ui.dp(26), 0, ui.dp(26), ui.dp(builtWide ? 6 : 10));
         int at = Math.min(position, row.view.getChildCount());
         row.view.addView(button, at, params);
         row.keys.add(at, action.key);

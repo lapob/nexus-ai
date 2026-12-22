@@ -202,7 +202,7 @@ final class CarePanel {
             card.addView(ui.infoRow("Prova di ripristino", (passed ? "Riuscita, " : "Non riuscita, ") + date(test.optLong("at"))));
         }
         if (list != null && list.length() > 0 && pending.isEmpty()) {
-            Button check = ui.button(testing ? "Prova in corso…" : "Prova il ripristino", false, true);
+            Button check = ui.button(testing ? "Prova in corso…" : "Prova il ripristino", false, false);
             check.setTag("backup-test");
             check.setEnabled(!testing && !backingUp);
             check.setContentDescription("Ripristina l'ultimo backup in una cartella separata e controlla che sia integro. I dati attuali non cambiano.");
@@ -252,7 +252,7 @@ final class CarePanel {
         if (live || fallback) {
             boolean busy = starting || stopping;
             Button toggle = ui.action(busy ? status : live ? "Spegni ricerca locale" : "Accendi ricerca locale",
-                live ? "power" : "restart", live ? NexusUi.DANGER_TEXT : NexusUi.ACCENT, false, false);
+                "power", live ? NexusUi.DANGER_TEXT : NexusUi.ACCENT, false, false);
             toggle.setTag("search-toggle");
             toggle.setEnabled(!busy);
             toggle.setContentDescription(live ? "Spegne la ricerca locale e chiude Docker Desktop sul PC" : "Accende Docker Desktop e la ricerca locale sul PC");

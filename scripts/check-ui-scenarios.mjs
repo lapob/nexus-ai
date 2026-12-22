@@ -17,7 +17,8 @@ const out = path.join(root, 'qa-artifacts', 'ui-scenarios');
 // #region 01 — Dipendenze (Playwright e axe del repository o del sito vicino; Chrome di sistema)
 
 function resolveModule(relative) {
-  for (const base of [path.join(root, 'node_modules'), path.join(root, '..', '.SITE', 'node_modules')]) {
+  // Anche da una copia di lavoro in .worktrees, dove il sito sta un livello più su.
+  for (const base of [path.join(root, 'node_modules'), path.join(root, '..', '.SITE', 'node_modules'), path.join(root, '..', '..', '.SITE', 'node_modules')]) {
     const candidate = path.join(base, relative);
     if (fs.existsSync(candidate)) return candidate;
   }

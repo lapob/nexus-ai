@@ -20,8 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Avvio, collegamento e PC offline in un'unica scena che cambia sul posto.",
-        "L'emblema resta fermo e si trasforma; i pulsanti cambiano senza saltare.",
+        "Accendi il PC compare solo quando sei sulla sua stessa rete.",
+        "Schermate iniziali ferme e scorciatoie dall'icona.",
+        "In Servizi vedi solo i modelli in uso: li gestisce il PC.",
     };
 
     private WhatsNewCard() {}

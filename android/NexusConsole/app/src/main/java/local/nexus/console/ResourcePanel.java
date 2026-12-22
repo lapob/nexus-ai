@@ -166,7 +166,8 @@ final class ResourcePanel {
 
         JSONArray history = value.optJSONArray("history");
         if (history != null && history.length() >= 2) {
-            TextView caption = ui.text("Ultime " + Math.max(1, Math.round(history.length() * 5 / 60f)) + " ore · memoria e VRAM", 11, NexusUi.MUTED);
+            int hours = Math.max(1, Math.round(history.length() * 5 / 60f));
+            TextView caption = ui.text((hours == 1 ? "Ultima ora" : "Ultime " + hours + " ore") + " · memoria e VRAM", 11, NexusUi.MUTED);
             caption.setPadding(0, ui.dp(2), 0, ui.dp(4));
             card.addView(caption);
             HistoryChart chart = new HistoryChart(ui.context(), history, ui.dp(1), "ram", "vram", 0, 100);
