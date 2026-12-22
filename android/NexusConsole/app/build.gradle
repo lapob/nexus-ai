@@ -47,8 +47,8 @@ android {
         applicationId "local.nexus.console"
         minSdk 26
         targetSdk 36
-        versionCode 117
-        versionName "1.66.0-nexus-control"
+        versionCode 118
+        versionName "1.67.0-nexus-control"
         buildConfigField "String", "NEXUS_URL", quotedBuildValue(consoleUrl)
         buildConfigField "String", "NEXUS_FALLBACK_URL", quotedBuildValue(fallbackUrl)
         buildConfigField "String", "NEXUS_LAN_URL", quotedBuildValue(localNexusUrl)

@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.Motion;
+import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.motion.NexusSystemBars;
 
@@ -15,7 +16,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.WindowManager;
-import android.widget.Toast;
 
 import androidx.activity.BackEventCompat;
 import androidx.activity.OnBackPressedCallback;
@@ -235,7 +235,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         boolean consent = ConsoleNotifications.LINK_CONSENT.equals(data.toString());
         if (!consent) ConsoleNotifications.cancelResponse(this);
         if (consent) return;
-        Toast.makeText(this, "Risposta pronta: la trovi nella conversazione NexusNXS.", Toast.LENGTH_LONG).show();
+        Notice.show(this, "Risposta pronta: la trovi nella conversazione NexusNXS.");
     }
 
     @Override protected void onStop() {
@@ -294,7 +294,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (pendingSection.isEmpty() || destroyed || currentScreen != SCREEN_DASHBOARD) return;
         if (ConsoleNotifications.SHORTCUT_WAKE.equals(pendingSection)) {
             pendingSection = "";
-            Toast.makeText(this, "Il PC è già acceso.", Toast.LENGTH_SHORT).show();
+            Notice.show(this, "Il PC è già acceso.");
             return;
         }
         if (ConsoleNotifications.SHORTCUT_AI_STOP.equals(pendingSection)) {
@@ -335,7 +335,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             intent.setData(null);
             pendingSection = DashboardScreen.HOME;
             if (agentStatus != null) agentStatus.resume();
-            Toast.makeText(this, "Se è l'agente sul PC, qui vedi cosa vuole cambiare. Per autorizzare serve il computer.", Toast.LENGTH_LONG).show();
+            Notice.show(this, "Se è l'agente sul PC, qui vedi cosa vuole cambiare. Per autorizzare serve il computer.");
             return;
         }
         // «Aggiorna ora» dalla notifica: la Panoramica, con l'installazione verificata avviata subito.
@@ -466,7 +466,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        if (shell != null && shell.routeDockScroll(event, currentScreen == SCREEN_DASHBOARD, super::dispatchTouchEvent)) return true;
+        if (shell != null && shell.routePageDrag(event, currentScreen == SCREEN_DASHBOARD, super::dispatchTouchEvent)) return true;
         return super.dispatchTouchEvent(event);
     }
 
@@ -506,6 +506,16 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private void showDashboard(JSONObject snapshot) {
         if (currentScreen != SCREEN_DASHBOARD) return;
         boolean firstVisibleDashboard = !dashboardVisible;
+        if (!firstVisibleDashboard) {
+            // Rete rinnovata mentre si legge: la pagina resta dov'è. Durante lo scorrimento si aggiornano solo i valori.
+            dashboard.rememberDashboardPosition();
+            if (shell.scrolling() && dashboard.snapshot() != null) {
+                updateDashboard(snapshot);
+                if (!pendingSection.isEmpty()) main.post(this::openPendingSection);
+                startLiveTelemetry();
+                return;
+            }
+        }
         connecting.dispose();
         main.removeCallbacks(refresh);
         dashboardVisible = true;
@@ -746,7 +756,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
                     session.forget();
                     return;
                 }
-                Toast.makeText(this, name + " non può più collegarsi al server.", Toast.LENGTH_LONG).show();
+                Notice.show(this, name + " non può più collegarsi al server.");
                 lastSecuritySummary = result;
                 if (dashboard != null) dashboard.deviceRevoked(result);
             }, false, onFailure), onFailure);

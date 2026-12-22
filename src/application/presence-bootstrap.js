@@ -176,10 +176,11 @@ async function bootstrapPresence({ env = process.env } = {}) {
   const desktopStatus = createDesktopStatusSampler({
     initial: { claudeOpen: null, applications: [], foregroundApplicationId: '' },
     load: async () => {
+      let claudeMemoryMb = 0;
       const [claudeOpen, applications, foreground] = await Promise.all([
-        isClaudeDesktopRunning(), desktopApplicationStatus({ env }), foregroundDesktopApplication({ env })
+        isClaudeDesktopRunning(), desktopApplicationStatus({ env, onMemory: (memory) => { claudeMemoryMb = memory.claude; } }), foregroundDesktopApplication({ env })
       ]);
-      return { claudeOpen, applications, foregroundApplicationId: foreground?.id || '' };
+      return { claudeOpen, claudeMemoryMb, applications, foregroundApplicationId: foreground?.id || '' };
     },
     onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; },
     onError: error => logger.debug?.('Desktop status refresh unavailable.', { code: error?.code })

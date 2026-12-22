@@ -4,6 +4,7 @@ import static local.nexus.console.Formats.formatBytes;
 import static local.nexus.console.Formats.formatUpdated;
 
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Notice;
 
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -215,7 +216,7 @@ final class SystemSection {
                 view.getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
                         .addCategory(android.content.Intent.CATEGORY_BROWSABLE));
             } catch (android.content.ActivityNotFoundException missing) {
-                android.widget.Toast.makeText(view.getContext(), "Nessun browser disponibile: " + url, android.widget.Toast.LENGTH_LONG).show();
+                Notice.show(view.getContext(), "Nessun browser disponibile: " + url);
             }
         });
         return button;

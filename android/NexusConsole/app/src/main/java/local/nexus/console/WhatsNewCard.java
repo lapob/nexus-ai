@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Ingresso più calmo: una sola scena, l'emblema risponde senza cambiare schermata.",
-        "Sezione App: apri, porta davanti e chiudi i programmi del PC.",
-        "Scatola nera degli arresti nelle notifiche, esame dei modelli AI in Servizi."
+        "La pagina scorre da ogni punto, anche partendo da titolo, schede e pulsanti.",
+        "App: icone proprie, RAM di ogni programma e prima quelle che apri di più.",
+        "Chiudi più programmi insieme, con conferma sullo stesso pulsante."
     };
 
     private WhatsNewCard() {}

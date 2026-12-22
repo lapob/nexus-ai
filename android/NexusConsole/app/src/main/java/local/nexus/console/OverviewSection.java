@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Notice;
 
 import android.graphics.Color;
 import android.view.Gravity;
@@ -148,7 +149,7 @@ final class OverviewSection {
     private void openAskNotification() {
         android.content.Context context = ui.context();
         boolean shown = ControlAsk.showPrompt(context);
-        android.widget.Toast.makeText(context, shown ? "Apri la tendina e scrivi la domanda nella notifica." : "Attiva le notifiche di Control per chiedere dalla tendina.", android.widget.Toast.LENGTH_LONG).show();
+        Notice.show(context, shown ? "Apri la tendina e scrivi la domanda nella notifica." : "Attiva le notifiche di Control per chiedere dalla tendina.");
     }
 
     private LinearLayout quickRow(android.widget.Button left, android.widget.Button right) {

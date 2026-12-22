@@ -194,6 +194,8 @@ test('usa /F soltanto come fallback approvato quando la chiusura ordinata viene 
   const calls = [];
   await closeDesktopApplication('brave', {
     platform: 'win32',
+    wait: async () => {},
+    listProcesses: async () => ({ stdout: '"brave.exe","10","Console","1","9.000 K"' }),
     terminateProcess: async (file, args) => {
       calls.push([file, args]);
       if (!args.includes('/F')) {
@@ -207,6 +209,21 @@ test('usa /F soltanto come fallback approvato quando la chiusura ordinata viene 
     ['taskkill.exe', ['/IM', 'brave.exe', '/T']],
     ['taskkill.exe', ['/IM', 'brave.exe', '/T', '/F']]
   ]);
+});
+
+test('un errore di taskkill su un programma già chiuso non è un comando fallito', async () => {
+  const calls = [];
+  const result = await closeDesktopApplication('notepad', {
+    platform: 'win32',
+    wait: async () => {},
+    listProcesses: async () => ({ stdout: 'INFO: No tasks are running which match the specified criteria.' }),
+    terminateProcess: async (file, args) => {
+      calls.push(args);
+      throw Object.assign(new Error('Command failed'), { stderr: 'ERROR: The process with PID 19368 (child process of PID 7) could not be terminated.' });
+    }
+  });
+  assert.equal(result.closed, true);
+  assert.deepEqual(calls, [['/IM', 'notepad.exe', '/T']], 'niente /F su un programma che si sta già chiudendo da solo');
 });
 
 test('i broker elevati sono confinati al solo eseguibile Supremo firmato', () => {
@@ -362,7 +379,8 @@ test('OBS e VS Code non si chiudono mai con la forza: potrebbero registrare o ch
   for (const id of ['obs', 'vscode']) {
     const calls = [];
     await assert.rejects(closeDesktopApplication(id, {
-      platform: 'win32', terminateProcess: async (_file, args) => { calls.push(args); throw Object.assign(new Error('refused'), { stderr: 'forcefully' }); }
+      platform: 'win32', wait: async () => {}, listProcesses: async () => ({ stdout: '"obs64.exe","10"\n"code.exe","11"' }),
+      terminateProcess: async (_file, args) => { calls.push(args); throw Object.assign(new Error('refused'), { stderr: 'forcefully' }); }
     }), { code: 'DESKTOP_APP_CLOSE_REFUSED' });
     assert.equal(calls.length, 1);
     assert.equal(calls[0].includes('/F'), false);

@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Notice;
 
 import android.content.Context;
 import android.content.Intent;
@@ -18,7 +19,6 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -320,7 +320,7 @@ final class ServerDay {
             reset.setOnClickListener(view -> {
                 stopVoice();
                 clear(context);
-                android.widget.Toast.makeText(context, "Notifiche azzerate.", android.widget.Toast.LENGTH_SHORT).show();
+                Notice.show(context, "Notifiche azzerate.");
             });
             LinearLayout actions = ui.buttons(listen, reset);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -369,7 +369,7 @@ final class ServerDay {
             if (status != TextToSpeech.SUCCESS) {
                 stopVoice();
                 rerender();
-                Toast.makeText(app, "Sintesi vocale non disponibile su questo telefono.", Toast.LENGTH_LONG).show();
+                Notice.show(app, "Sintesi vocale non disponibile su questo telefono.");
                 return;
             }
             voice.setLanguage(Locale.ITALIAN);

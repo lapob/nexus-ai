@@ -172,6 +172,7 @@ function sanitizeStatus(value, { mutationsAvailable = true } = {}) {
     nucleusVisible: normalized.nucleus === 'visible' ? true : normalized.nucleus === 'hidden' ? false : null,
     fullAppOpen: normalized.fullApp === 'open' ? true : normalized.fullApp === 'closed' ? false : null,
     claudeOpen: normalized.claude === 'open' ? true : normalized.claude === 'closed' ? false : null,
+    ...(normalized.claudeMemoryMb ? { claudeMemoryMb: normalized.claudeMemoryMb } : {}),
     applications: Object.freeze(normalized.applications.map((entry) => Object.freeze({
       id: entry.id,
       label: entry.label,

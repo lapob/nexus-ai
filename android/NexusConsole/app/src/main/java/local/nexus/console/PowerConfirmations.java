@@ -4,6 +4,7 @@ import static local.nexus.console.ConsoleSession.json;
 import static local.nexus.console.NativeMainActivity.SCREEN_POWER;
 
 import local.nexus.console.ui.NexusGateView;
+import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
@@ -13,7 +14,6 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -185,7 +185,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
                 if (!"ai-start".equals(action)) AiPower.markPending();
                 history.record("ai-stop".equals(action) ? "Motore AI spento" : "ai-start".equals(action) ? "Motore AI riacceso" : "Motore AI riavviato");
                 if (!host.isForegroundActive()) return;
-                Toast.makeText(ui.context(), result.optString("message", "Comando inviato al motore AI."), Toast.LENGTH_LONG).show();
+                Notice.show(ui.context(), result.optString("message", "Comando inviato al motore AI."));
                 // Il collegamento resta: si torna alla dashboard, che segue lo stato del motore dalla telemetria live.
                 if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
             });
@@ -219,7 +219,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         session.requestWithProof("backup-execute", "/api/system/backups/execute", json("ticketId", ticket, "approved", true), result -> {
             history.record("Backup ripristinato: " + when);
             if (!host.isForegroundActive()) return;
-            Toast.makeText(ui.context(), result.optString("message", "Ripristino in corso: il server si riavvia."), Toast.LENGTH_LONG).show();
+            Notice.show(ui.context(), result.optString("message", "Ripristino in corso: il server si riavvia."));
             if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
         });
     }
@@ -296,7 +296,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
                 history.record("Arresto server autorizzato");
                 alerts.notifyUser("server", message + " Le app torneranno online al prossimo avvio del servizio.");
                 if (!host.isForegroundActive() || host.screen() != SCREEN_POWER) return;
-                Toast.makeText(ui.context(), message, Toast.LENGTH_LONG).show();
+                Notice.show(ui.context(), message);
                 host.showOfflineAfter(900);
             });
     }
@@ -386,7 +386,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         authenticator.authenticateThen(() -> session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), result -> {
             PcPower.clear(ui.context());
             history.record("Spegnimento PC annullato");
-            if (host.isForegroundActive()) Toast.makeText(ui.context(), result.optString("message", "Annullato: il PC resta acceso."), Toast.LENGTH_LONG).show();
+            if (host.isForegroundActive()) Notice.show(ui.context(), result.optString("message", "Annullato: il PC resta acceso."));
         }));
     }
 
@@ -455,7 +455,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             PcPower.clear(ui.context());
             history.record(shutdown ? "Spegnimento annullato dal PC" : "Riavvio annullato dal PC");
             if (!host.isForegroundActive()) return;
-            Toast.makeText(ui.context(), "Annullato da chi è al PC: resta acceso.", Toast.LENGTH_LONG).show();
+            Notice.show(ui.context(), "Annullato da chi è al PC: resta acceso.");
             if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
         }, true, () -> { });
     }
@@ -468,7 +468,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             PcPower.clear(ui.context());
             history.record(shutdown ? "Spegnimento PC annullato" : "Riavvio PC annullato");
             if (!host.isForegroundActive()) return;
-            Toast.makeText(ui.context(), result.optString("message", "Annullato: il PC resta acceso."), Toast.LENGTH_LONG).show();
+            Notice.show(ui.context(), result.optString("message", "Annullato: il PC resta acceso."));
             if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
         }, false, () -> {
             // Non annullato (tempo scaduto o rete): il pulsante torna utilizzabile solo se c'è ancora tempo.

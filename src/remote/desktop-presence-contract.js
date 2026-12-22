@@ -55,6 +55,11 @@ function normalizeLogicalDisplays(value, selectedDisplayId = '') {
   return Object.freeze(displays);
 }
 
+/** RAM occupata in megabyte interi: un numero solo, nessun processo. Assente se l'app è chiusa. */
+function memoryField(name, open, value) {
+  return open === true && Number(value) > 0 ? { [name]: Math.min(MAX_MEMORY_MB, Math.round(Number(value))) } : {};
+}
+
 function normalizeApplications(value) {
   const applications = [];
   const seen = new Set();
@@ -69,8 +74,7 @@ function normalizeApplications(value) {
       available: entry?.available === true,
       state: entry?.open === true ? 'open' : 'closed',
       canClose: entry?.canClose === true,
-      // RAM occupata in megabyte interi: un numero solo, nessun processo.
-      ...(entry?.open === true && Number(entry?.memoryMb) > 0 ? { memoryMb: Math.min(MAX_MEMORY_MB, Math.round(Number(entry.memoryMb))) } : {}),
+      ...memoryField('memoryMb', entry?.open, entry?.memoryMb),
       ...(id === 'supremo' ? { adminReady: entry?.adminReady === true } : {})
     }));
   }
@@ -97,6 +101,7 @@ function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now 
     nucleus: source.nucleusVisible === true ? 'visible' : source.nucleusVisible === false ? 'hidden' : 'unknown',
     fullApp: source.fullAppOpen === true ? 'open' : source.fullAppOpen === false ? 'closed' : 'unknown',
     claude: source.claudeOpen === true ? 'open' : source.claudeOpen === false ? 'closed' : 'unknown',
+    ...memoryField('claudeMemoryMb', source.claudeOpen, source.claudeMemoryMb),
     applications,
     foregroundApplicationId,
     selectedDisplayId,

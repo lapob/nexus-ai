@@ -373,7 +373,7 @@ async function foregroundDesktopApplication({ platform = process.platform, env =
   }
 }
 
-async function desktopApplicationStatus({ platform = process.platform, listProcesses = execFileAsync, listVisibleWindows = visibleWindowProcessNames, env = process.env, exists, supremoWindow = controlSupremoWindow, supremoPrivilege = supremoPrivilegeReady, readFile } = {}) {
+async function desktopApplicationStatus({ platform = process.platform, listProcesses = execFileAsync, listVisibleWindows = visibleWindowProcessNames, env = process.env, exists, supremoWindow = controlSupremoWindow, supremoPrivilege = supremoPrivilegeReady, readFile, onMemory } = {}) {
   if (platform !== 'win32') return DESKTOP_APPLICATIONS.map(({ id, label, icon }) => ({ id, label, icon, available: false, open: false, canClose: false }));
   let running = new Set();
   let pids = new Map();
@@ -385,6 +385,8 @@ async function desktopApplicationStatus({ platform = process.platform, listProce
     running = parseTaskList(stdout);
     pids = parseTaskListPids(stdout);
     memory = parseTaskListMemory(stdout);
+    // Claude non è nel catalogo ma la sua RAM è già in questa lettura: nessun secondo tasklist.
+    onMemory?.({ claude: Math.round(memory.get('claude.exe') || 0) });
   } catch {}
   // Aperta solo se il PID scritto dalla console appartiene ancora a un PowerShell (niente PID riciclati).
   const consolePid = readServerConsolePid(env, readFile);
@@ -500,6 +502,20 @@ async function openDesktopApplication(id, { platform = process.platform, env = p
   return Object.freeze({ id: application.id, launched: true });
 }
 
+/** Vero se entro mezzo secondo nessun processo ha più quel nome; nel dubbio (elenco non leggibile) risponde di no. */
+async function processGone(processName, { listProcesses, wait }) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await wait(170);
+    try {
+      const { stdout = '' } = await listProcesses('tasklist.exe', ['/FO', 'CSV', '/NH', '/FI', `IMAGENAME eq ${processName}`], {
+        windowsHide: true, timeout: 2_000, encoding: 'utf8'
+      });
+      if (!parseTaskList(stdout).has(processName)) return true;
+    } catch { return false; }
+  }
+  return false;
+}
+
 async function closeDesktopApplication(id, { platform = process.platform, env = process.env, terminateProcess = execFileAsync, listProcesses = execFileAsync, supremoClose = closeSupremoPrivileged, readFile, topWindows = controlTopWindows, consoleProcess = serverConsoleProcess, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
   const application = APPLICATION_BY_ID.get(String(id || ''));
   if (!application) throw Object.assign(new Error('Applicazione non consentita.'), { code: 'DESKTOP_APP_NOT_ALLOWED' });
@@ -558,14 +574,20 @@ async function closeDesktopApplication(id, { platform = process.platform, env = 
     } catch (error) {
       const output = `${error?.stdout || ''}\n${error?.stderr || ''}`;
       if (/not found|non trovato|impossibile trovare|nessuna attivit|no running instance/i.test(output)) continue;
+      // Un'app con più processi (il Blocco note) si chiude, ma taskkill segnala errore per il figlio già morto col padre.
+      if (await processGone(processName, { listProcesses, wait })) { matched = true; continue; }
       if (application.gentle) throw Object.assign(new Error(`${application.label} non si è chiusa: forse chiede di salvare sul PC.`), { code: 'DESKTOP_APP_CLOSE_REFUSED', status: 409, cause: error });
       // Alcune app multi-processo (in particolare i browser Chromium) non
       // accettano WM_CLOSE tramite taskkill /T. Il comando e gia passato da
       // plan + approvazione esplicita: il fallback /F resta confinato ai soli
       // nomi statici dell'allowlist e non accetta input libero dal client.
-      await terminateProcess('taskkill.exe', ['/IM', processName, '/T', '/F'], {
-        windowsHide: true, timeout: 5_000, encoding: 'utf8'
-      });
+      try {
+        await terminateProcess('taskkill.exe', ['/IM', processName, '/T', '/F'], {
+          windowsHide: true, timeout: 5_000, encoding: 'utf8'
+        });
+      } catch (forced) {
+        if (!(await processGone(processName, { listProcesses, wait }))) throw forced;
+      }
       matched = true;
     }
   }

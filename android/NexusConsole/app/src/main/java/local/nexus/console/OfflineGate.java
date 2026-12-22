@@ -3,6 +3,7 @@ package local.nexus.console;
 import static local.nexus.console.ConsoleSession.json;
 
 import local.nexus.console.ui.LinkPathView;
+import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
@@ -10,7 +11,6 @@ import android.os.Handler;
 import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -334,7 +334,7 @@ final class OfflineGate {
                     wakeUnanswered = false;
                     shell.content.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK);
                 } else {
-                    Toast.makeText(ui.context(), "Segnale non inviato: il telefono non è più sulla rete del PC.", Toast.LENGTH_LONG).show();
+                    Notice.show(ui.context(), "Segnale non inviato: il telefono non è più sulla rete del PC.");
                 }
                 renderedGateKey = "";
                 renderGate();
@@ -382,7 +382,7 @@ final class OfflineGate {
     private void rescueStartFailed(JSONObject result) {
         rescueStartInFlight = false;
         String message = result == null ? "" : result.optString("error");
-        Toast.makeText(ui.context(), message.isEmpty() ? "Riaccensione non riuscita. Riprova tra poco." : message, Toast.LENGTH_LONG).show();
+        Notice.show(ui.context(), message.isEmpty() ? "Riaccensione non riuscita. Riprova tra poco." : message);
         renderedGateKey = "";
         renderGate();
         probeGate();

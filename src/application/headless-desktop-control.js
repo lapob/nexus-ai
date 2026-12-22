@@ -55,6 +55,7 @@ function createHeadlessDesktopControl({
   let cachedClaudeOpen = false;
   let statusCheckedAt = 0;
   let cachedApplications = [];
+  let claudeMemoryMb = 0;
 
   async function directStatus() {
     if (env.NEXUS_WINDOWS_NONINTERACTIVE === '1') {
@@ -65,7 +66,7 @@ function createHeadlessDesktopControl({
     if (now() - statusCheckedAt >= STATUS_CACHE_MS) {
       [cachedClaudeOpen, cachedApplications] = await Promise.all([
         claudeState(),
-        applicationStatus({ env })
+        applicationStatus({ env, onMemory: (memory) => { claudeMemoryMb = memory.claude; } })
       ]);
       statusCheckedAt = now();
     }
@@ -75,6 +76,7 @@ function createHeadlessDesktopControl({
       nucleusVisible: null,
       fullAppOpen: desktopState(uiLockPath).running,
       claudeOpen: cachedClaudeOpen,
+      claudeMemoryMb,
       applications: cachedApplications,
       foregroundApplicationId: foreground?.id || '',
       selectedDisplayId: '',

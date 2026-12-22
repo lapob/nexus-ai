@@ -1,12 +1,12 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Notice;
 
 import android.os.Handler;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -324,5 +324,5 @@ final class ResourcePanel {
 
     private static String gib(double bytes) { return String.format(Locale.ITALY, "%.1f", bytes / GIB); }
 
-    private void toast(String message) { Toast.makeText(ui.context(), message, Toast.LENGTH_SHORT).show(); }
+    private void toast(String message) { Notice.show(ui.context(), message); }
 }

@@ -1,5 +1,7 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.Notice;
+
 import static android.app.Activity.RESULT_OK;
 
 import android.app.Activity;
@@ -7,7 +9,6 @@ import android.app.KeyguardManager;
 import android.content.Intent;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.CancellationSignal;
-import android.widget.Toast;
 
 /**
  * Ogni comando sensibile (Riavvia, Spegni, Arresta server, Riaccendi server)
@@ -32,7 +33,7 @@ final class DeviceAuthenticator {
         if (android.os.Build.VERSION.SDK_INT < 28) {
             KeyguardManager keyguard = activity.getSystemService(KeyguardManager.class);
             if (keyguard == null || !keyguard.isDeviceSecure()) {
-                Toast.makeText(activity, "Imposta un blocco schermo sicuro per autorizzare l’operazione.", Toast.LENGTH_LONG).show();
+                Notice.show(activity, "Imposta un blocco schermo sicuro per autorizzare l’operazione.");
                 cancelled.run();
                 return;
             }
@@ -56,7 +57,7 @@ final class DeviceAuthenticator {
                 cancelled.run();
                 // Annullare resta silenzioso; ogni altro rifiuto dice perché: prima il tocco non faceva nulla.
                 if (code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) return;
-                Toast.makeText(activity, explain(code, message), Toast.LENGTH_LONG).show();
+                Notice.show(activity, explain(code, message));
             }
         });
     }

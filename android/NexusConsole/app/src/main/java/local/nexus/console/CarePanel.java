@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Notice;
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -12,7 +13,6 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -218,7 +218,7 @@ final class CarePanel {
         render();
         session.request("POST", "/api/system/backups/run", new JSONObject(), true, result -> {
             backingUp = false;
-            if (foreground.active()) Toast.makeText(ui.context(), result.optString("message", "Backup completato."), Toast.LENGTH_SHORT).show();
+            if (foreground.active()) Notice.show(ui.context(), result.optString("message", "Backup completato."));
             refreshNow();
         }, false, () -> { backingUp = false; signature = ""; render(); });
     }
@@ -231,7 +231,7 @@ final class CarePanel {
             JSONObject body = new JSONObject();
             try { body.put("ticketId", proposal.optString("id")).put("approved", true); } catch (Exception ignored) { }
             session.requestWithProof("service-execute", "/api/system/service/execute", body, result -> {
-                if (foreground.active()) Toast.makeText(ui.context(), result.optString("message", "Comando inviato."), Toast.LENGTH_LONG).show();
+                if (foreground.active()) Notice.show(ui.context(), result.optString("message", "Comando inviato."));
             }, false, failed);
         }, false, failed);
     }
@@ -248,7 +248,7 @@ final class CarePanel {
         render();
         session.request("POST", "/api/system/backups/test", new JSONObject(), true, result -> {
             testing = false;
-            if (foreground.active()) Toast.makeText(ui.context(), result.optString("message", "Prova completata."), Toast.LENGTH_SHORT).show();
+            if (foreground.active()) Notice.show(ui.context(), result.optString("message", "Prova completata."));
             refreshNow();
         }, false, () -> { testing = false; signature = ""; render(); });
     }

@@ -1,3 +1,11 @@
+## Control 1.67.0: scorrimento da ogni punto, pagina App (22 dicembre 2026)
+
+- **Scorrimento.** Un gesto verticale nato su titolo, campanella o schede non arrivava allo scroller (provato: 0 movimento in tutte le sezioni). `ConsoleShell.routePageDrag` ora inoltra il trascinamento da intestazione, dock e dalle pagine che stanno tutte nello schermo; da Android 12 gli estremi si tendono sotto il dito.
+- **Rete rinnovata.** `showDashboard` ricostruiva la pagina e la riportava a una posizione vecchia: ora la ricorda, e se il dito sta scorrendo aggiorna solo i valori.
+- **App.** Segni propri per Claude, Chrome, Brave, VLC e OBS (`NexusGlyphDrawable`), lastra con stato (`AppPlateDrawable`), RAM di ogni programma e di Claude, ordine per abitudine (solo sul telefono), «Chiudi N app» con conferma: non tocca NexusNXS, Claude, Supremo e console.
+- **Chiusura sul PC.** `taskkill` dava errore se un processo figlio moriva col padre (Blocco note): il server lo credeva fallito. `processGone` controlla prima di forzare o di dichiarare errore.
+- **Avvisi.** `ui/Notice` sostituisce i Toast bianchi di Android dentro l'app.
+
 ## Desktop 0.3.63: icone vive rifatte, onda della voce, fluidità misurata (22 dicembre 2026)
 
 - **Nucleo** (`core-render.ts`, `Core.tsx`): messaggio `mode` (stato e livello) → forma di ascolto, pensiero e voce. Le fasi sono integrate (`mode.phase`): prima erano tempo × energia e dopo minuti di uso la sfera schizzava a ogni cambio di stato. Gli anelli dell'HUD cambiano velocità con `updatePlaybackRate`, non durata.
@@ -5101,7 +5109,6 @@ Real human voice, STT accuracy and echo tests remain deferred; synthetic TTS doe
 - Live agent chip: the icon pulse drew a square box-shadow around the SVG; replaced by a breathing sparkle with soft glow and a conic light travelling around the pill (reduced motion respected). Phones: browser tap highlight removed; `press.ts` (lazy) gives a contained spring press via Web Animations without touching component transitions.
 - Server independence verified: NexusNXS Server, Desktop Bridge and Watchdog run from this source checkout and `.nexus-data`; nothing depends on the installed app under AppData\Local\Programs, so uninstalling it leaves server, phone control and notifications running.
 - Gates: npm test 1279 pass / 0 fail, check:ui 39/39 + 15/15, startup bundle 408907 bytes, real Electron smoke pass, overlay QA pass.
-
 
 - Release 0.3.40: release:public:preview passed (verify, smoke, SBOM 331 components), manifest refreshed, bundle verified (5 artefacts), Founder Preview prepared. Next: push main, publish-github-preview, coordinated server restart with maintenance.flag, readyz and live checks.
 

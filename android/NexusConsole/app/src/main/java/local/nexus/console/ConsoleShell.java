@@ -72,8 +72,9 @@ final class ConsoleShell {
     private int contentSwapGeneration;
     private boolean reverseContentTransition;
     private boolean enterNextContent;
-    private boolean dockScrollCandidate, dockScrollActive;
-    private float dockTouchX, dockTouchY;
+    private boolean pageDragCandidate, pageDragActive, fingerDown;
+    private float dragTouchX, dragTouchY;
+    private long lastTouchAt;
 
     ConsoleShell(Activity activity, NexusUi ui, LinearLayout powerDock, Host host) {
         this.activity = activity;
@@ -85,7 +86,8 @@ final class ConsoleShell {
         // Con tastiera o tasti fisici Android stende un velo grigio su tutto lo scroller: il fuoco si vede già sul singolo controllo.
         scroll.setDefaultFocusHighlightEnabled(false);
         scroll.setFillViewport(true);
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // Ai due estremi la pagina si tende sotto il dito e torna: un gesto senza risposta sembrava un blocco.
+        scroll.setOverScrollMode(Build.VERSION.SDK_INT >= 31 ? View.OVER_SCROLL_ALWAYS : View.OVER_SCROLL_NEVER);
         scroll.setVerticalScrollBarEnabled(false);
         // Lo spazio sicuro appartiene allo scroller, non alla finestra: con
         // clipToPadding disattivato il contenuto in movimento continua dietro
@@ -286,57 +288,66 @@ final class ConsoleShell {
     }
 
     /**
-     * Un trascinamento verticale che parte sul dock scorre la dashboard, come
-     * se il dock fosse trasparente; un tocco orizzontale resta ai pulsanti.
-     * Restituisce true se l'evento è stato consumato.
+     * Un trascinamento verticale scorre la pagina da qualunque punto parta: titolo, campanella, schede e dock sono
+     * sovrapposti allo scroller e da soli tratterrebbero il dito. Vale anche per una pagina che sta tutta nello
+     * schermo, dove lo scroller ignora i gesti nati su un pulsante. Tocchi e trascinamenti orizzontali restano ai
+     * controlli. Restituisce true se l'evento è stato consumato.
      */
-    boolean routeDockScroll(MotionEvent event, boolean dashboard, Predicate<MotionEvent> dispatchToWindow) {
+    boolean routePageDrag(MotionEvent event, boolean dashboard, Predicate<MotionEvent> dispatchToWindow) {
         int action = event.getActionMasked();
+        boolean ends = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        fingerDown = !ends;
+        lastTouchAt = android.os.SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
-            dockScrollActive = false;
-            dockTouchX = event.getRawX();
-            dockTouchY = event.getRawY();
-            int[] location = new int[2];
-            powerDock.getLocationOnScreen(location);
-            dockScrollCandidate = dashboard && powerDock.getVisibility() == View.VISIBLE
-                && dockTouchX >= location[0] && dockTouchX < location[0] + powerDock.getWidth()
-                && dockTouchY >= location[1] && dockTouchY < location[1] + powerDock.getHeight();
+            pageDragActive = false;
+            dragTouchX = event.getRawX();
+            dragTouchY = event.getRawY();
+            pageDragCandidate = dashboard && (touches(powerDock) || touches(navigation)
+                || !scroll.canScrollVertically(1) && !scroll.canScrollVertically(-1));
         }
-        if (dockScrollCandidate && action == MotionEvent.ACTION_MOVE && !dockScrollActive && event.getPointerCount() == 1) {
-            float dx = Math.abs(event.getRawX() - dockTouchX);
-            float dy = Math.abs(event.getRawY() - dockTouchY);
+        if (pageDragCandidate && action == MotionEvent.ACTION_MOVE && !pageDragActive && event.getPointerCount() == 1) {
+            float dx = Math.abs(event.getRawX() - dragTouchX);
+            float dy = Math.abs(event.getRawY() - dragTouchY);
             int slop = ViewConfiguration.get(activity).getScaledTouchSlop();
             if (dy > slop && dy > dx) {
                 MotionEvent cancel = MotionEvent.obtain(event);
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
                 dispatchToWindow.test(cancel);
                 cancel.recycle();
-                int[] location = new int[2];
-                scroll.getLocationOnScreen(location);
-                MotionEvent down = MotionEvent.obtain(event);
-                down.setAction(MotionEvent.ACTION_DOWN);
-                down.setLocation(dockTouchX - location[0], dockTouchY - location[1]);
-                scroll.dispatchTouchEvent(down);
-                down.recycle();
-                dockScrollActive = true;
-            } else if (dx > slop && dx > dy) dockScrollCandidate = false;
+                if (imeVisible) dismissKeyboard();
+                pageDragActive = true;
+                // Lo scroller riceve il gesto dall'inizio, senza passare dai controlli che gli stanno sotto.
+                forwardToScroll(event, MotionEvent.ACTION_DOWN, dragTouchX, dragTouchY);
+            } else if (dx > slop && dx > dy) pageDragCandidate = false;
         }
-        if (dockScrollActive) {
-            int[] location = new int[2];
-            scroll.getLocationOnScreen(location);
-            MotionEvent forwarded = MotionEvent.obtain(event);
-            forwarded.setLocation(event.getRawX() - location[0], event.getRawY() - location[1]);
-            scroll.dispatchTouchEvent(forwarded);
-            forwarded.recycle();
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                dockScrollCandidate = false;
-                dockScrollActive = false;
-            }
-            return true;
-        }
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) dockScrollCandidate = false;
-        return false;
+        boolean consumed = pageDragActive;
+        if (consumed) forwardToScroll(event, event.getAction(), event.getRawX(), event.getRawY());
+        if (ends) pageDragCandidate = pageDragActive = false;
+        return consumed;
     }
+
+    private boolean touches(View bar) {
+        if (bar.getVisibility() != View.VISIBLE) return false;
+        int[] location = new int[2];
+        bar.getLocationOnScreen(location);
+        return dragTouchX >= location[0] && dragTouchX < location[0] + bar.getWidth()
+            && dragTouchY >= location[1] && dragTouchY < location[1] + bar.getHeight();
+    }
+
+    private void forwardToScroll(MotionEvent event, int action, float rawX, float rawY) {
+        int[] location = new int[2];
+        scroll.getLocationOnScreen(location);
+        MotionEvent forwarded = MotionEvent.obtain(event);
+        forwarded.setAction(action);
+        forwarded.setLocation(rawX - location[0], rawY - location[1]);
+        scroll.onTouchEvent(forwarded);
+        forwarded.recycle();
+    }
+
+    /** Dito sullo schermo o pagina ancora in corsa: in questo momento i contenuti non vanno ricostruiti. */
+    boolean scrolling() { return fingerDown || android.os.SystemClock.uptimeMillis() - lastTouchAt < SCROLL_SETTLE_MS; }
+
+    private static final long SCROLL_SETTLE_MS = 1_500L;
 
     // #endregion
 

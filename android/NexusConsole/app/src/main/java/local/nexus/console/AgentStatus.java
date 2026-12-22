@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Notice;
 
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -9,7 +10,6 @@ import android.text.TextUtils;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -176,5 +176,5 @@ final class AgentStatus {
         }, true, () -> { denying.remove(ticketId); signature = ""; render(); toast("Non riuscito: la richiesta forse è già chiusa sul computer."); resume(); });
     }
 
-    private void toast(String message) { Toast.makeText(ui.context(), message, Toast.LENGTH_SHORT).show(); }
+    private void toast(String message) { Notice.show(ui.context(), message); }
 }

@@ -61,6 +61,20 @@ test('la telemetria Android disegna lo storico senza allocazioni a ogni frame', 
   assert.doesNotMatch(sparkline, /new Float\[/);
 });
 
+test('Control 1.67: la pagina scorre da ogni punto e non si ricostruisce sotto il dito', () => {
+  const shell = controlFile('ConsoleShell.java');
+  const main = controlFile('NativeMainActivity.java');
+  assert.match(shell, /touches\(powerDock\) \|\| touches\(navigation\)/);
+  assert.match(shell, /!scroll\.canScrollVertically\(1\) && !scroll\.canScrollVertically\(-1\)/);
+  assert.match(main, /shell\.routePageDrag\(event, currentScreen == SCREEN_DASHBOARD/);
+  assert.match(main, /if \(shell\.scrolling\(\) && dashboard\.snapshot\(\) != null\) \{\s*updateDashboard\(snapshot\);/);
+  const apps = controlFile('DesktopApps.java');
+  // «Chiudi tutte» chiede conferma e non tocca ciò che tiene in piedi il lavoro e il collegamento.
+  assert.match(apps, /KEEP_OPEN = List\.of\("nexusnxs", "claude", "supremo", SERVER_CONSOLE\)/);
+  assert.match(apps, /closable\.removeAll\(KEEP_OPEN\)/);
+  assert.match(apps, /if \(!button\.isSelected\(\)\)/);
+});
+
 test('NexusNXS Control non usa header navbar o footer persistenti', () => {
   const activity = controlSources();
   const shell = controlFile('ConsoleShell.java');

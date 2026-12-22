@@ -18,17 +18,25 @@ import java.util.Map;
 
 /**
  * Icone coerenti di Control: i vettori arrivano dal catalogo condiviso
- * NexusSymbolPaths (generato e firmato offline), il simbolo Nexus è disegnato.
+ * NexusSymbolPaths (generato e firmato offline); il simbolo Nexus e quelli dei programmi del PC sono disegnati qui.
  * I tracciati sono analizzati una sola volta e riusati da tutte le icone.
  */
 public final class NexusGlyphDrawable extends Drawable {
     private static final Map<String, Path> symbolPaths = new HashMap<>();
+    /** Un segno per programma, così Chrome e Brave o VLC e OBS non si confondono. Griglia 24, solo tratto. */
+    private static final Map<String, String> PROGRAMS = Map.of(
+        "claude", "M12 3v5.4M12 15.6V21M3 12h5.4M15.6 12H21M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9",
+        "chrome", "M3.4 12a8.6 8.6 0 1 0 17.2 0a8.6 8.6 0 1 0 -17.2 0M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0M12 8.6h7.9M14.95 13.7l-3.9 6.9M9.05 13.7L5 6.9",
+        "brave", "M12 2.9l3 1.5l2.7 -.3l1.9 2.9l-.5 2l.4 2.9l-2.3 5.2l-5.2 3.9l-5.2 -3.9l-2.3 -5.2l.4 -2.9l-.5 -2l1.9 -2.9l2.7 .3zM8.5 9.6l3.5 5.4l3.5 -5.4",
+        "vlc", "M10.6 3.6h2.8l3.9 12.6H6.7zM9.3 8h5.4M8 12.2h8M6.7 16.2H5.6L4 20.4h16l-1.6 -4.2h-1.1",
+        "obs", "M3.4 12a8.6 8.6 0 1 0 17.2 0a8.6 8.6 0 1 0 -17.2 0M9.3 12a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0M12 3.6a5 5 0 0 1 2.6 7.6M19.1 16.4a5 5 0 0 1 -7.7 -1.7M4.6 16a5 5 0 0 1 5.1 -5.7");
     private final Motion motion;
     private final String glyph;
     private final Runnable nextIconFrame = this::invalidateSelf;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path symbol;
+    private final boolean outlined;
     private final RectF page = new RectF();
     private final RectF orbit = new RectF(4, 4, 20, 20);
     private final int size;
@@ -43,7 +51,10 @@ public final class NexusGlyphDrawable extends Drawable {
         stroke.setStrokeWidth(1.7f); // in linea con i simboli Material a peso 600
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
+        outlined = PROGRAMS.containsKey(glyph);
         if ("nexus".equals(glyph)) symbol = null;
+        else if (outlined) symbol = symbolPaths.computeIfAbsent("program:" + glyph,
+            key -> androidx.core.graphics.PathParser.createPathFromPathData(PROGRAMS.get(glyph)));
         else {
             String name = symbolName(glyph);
             Path cached = symbolPaths.get(name);
@@ -115,7 +126,7 @@ public final class NexusGlyphDrawable extends Drawable {
             canvas.drawLine(12, 10 - lift, 16, 10 - lift, stroke);
             if (moving) scheduleSelf(nextIconFrame, SystemClock.uptimeMillis() + 16);
         }
-        if (symbol != null) canvas.drawPath(symbol, fill);
+        if (symbol != null) canvas.drawPath(symbol, outlined ? stroke : fill);
         else {
             canvas.drawCircle(12, 12, 2.1f, stroke);
             canvas.drawArc(orbit, -38, 84, false, stroke);

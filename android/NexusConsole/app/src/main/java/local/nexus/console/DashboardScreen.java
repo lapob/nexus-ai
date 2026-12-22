@@ -297,7 +297,7 @@ final class DashboardScreen {
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
         overview.build(dashboardPanels.get("Panoramica"), snapshot, apps.corePulseSummary(nexusService));
         system.build(dashboardPanels.get("Sistema"), snapshot, securitySummary);
-        apps.renderApplicationsPanel(dashboardPanels.get("App"), content);
+        apps.renderApplicationsPanel(dashboardPanels.get("App"), snapshot);
         services.build(dashboardPanels.get("Servizi"), snapshot);
         inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox);
         apps.applyDesktopControlState();

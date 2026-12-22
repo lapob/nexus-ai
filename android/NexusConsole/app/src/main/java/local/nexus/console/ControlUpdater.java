@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Notice;
 
 import android.app.Activity;
 import android.app.PendingIntent;
@@ -17,7 +18,6 @@ import android.util.Base64;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -315,5 +315,5 @@ final class ControlUpdater {
         return value.toString();
     }
 
-    private void toast(String message) { Toast.makeText(activity, message, Toast.LENGTH_LONG).show(); }
+    private void toast(String message) { Notice.show(activity, message); }
 }

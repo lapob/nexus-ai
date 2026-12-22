@@ -304,6 +304,13 @@ test('il contratto accetta solo app del catalogo: niente giochi né identificato
   }
 });
 
+test('la RAM di Claude passa come numero intero e solo quando è aperto', () => {
+  const read = (claudeOpen, claudeMemoryMb) => normalizeDesktopPresenceStatus({ available: true, claudeOpen, claudeMemoryMb }).claudeMemoryMb;
+  assert.equal(read(true, 812.4), 812);
+  assert.equal(read(false, 812), undefined);
+  assert.equal(read(true, 'C:\\claude.exe'), undefined);
+});
+
 test('"Apri" su un’app già aperta la porta davanti, tranne se è già in primo piano', () => {
   const status = normalizeDesktopPresenceStatus({ available: true, allowedActions: ['open-application', 'close-application'], foregroundApplicationId: 'notepad', applications: [
     { id: 'server-console', label: 'Console server', available: true, open: true, canClose: true },
