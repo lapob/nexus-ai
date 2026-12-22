@@ -41,10 +41,16 @@ final class AiPower {
     }
 
     private static synchronized int effective(int raw) {
+        // Fine di una pausa a tempo: il motore riparte senza un comando da qui, ma il passaggio è lo stesso.
+        if (pendingFrom < 0 && lastRaw == PAUSED && raw == DOWN) markPending();
         lastRaw = raw;
         if (pendingFrom < 0) return raw;
-        if (raw != pendingFrom || SystemClock.elapsedRealtime() > pendingUntil) { pendingFrom = -1; return raw; }
-        return BUSY;
+        if (SystemClock.elapsedRealtime() > pendingUntil) { pendingFrom = -1; return raw; }
+        // Tra «spento» e «in preparazione» il motore per qualche secondo non risponde: è attesa, non un guasto.
+        if (raw == DOWN) return pendingFrom == PAUSED ? STARTING : BUSY;
+        if (raw == pendingFrom) return BUSY;
+        pendingFrom = -1;
+        return raw;
     }
 
     static boolean canStart(int state) { return state == PAUSED; }

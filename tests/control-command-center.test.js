@@ -85,7 +85,7 @@ test('AI engine commands are enabled only when they make sense', () => {
   assert.match(power, /static boolean canStop\(int state\) \{ return state == READY \|\| state == STARTING \|\| state == DOWN; \}/, 'Spegni never while off, unknown or busy');
   assert.match(power, /static boolean canRestart\(int state\) \{ return state == READY \|\| state == DOWN; \}/, 'Riavvia never while starting');
   assert.match(power, /"warming"\.equals\(runtime\.optString\("phase"\)\) \? STARTING : DOWN/);
-  assert.match(power, /raw != pendingFrom \|\| SystemClock\.elapsedRealtime\(\) > pendingUntil/, 'a sent command keeps buttons off until the state changes, with a time limit');
+  assert.match(power, /if \(raw == pendingFrom\) return BUSY;/, 'a sent command keeps buttons off until the state changes, with a time limit');
   const confirmations = read('PowerConfirmations.java');
   assert.match(confirmations, /public void startAi\(\) \{[\s\S]{0,160}AiPower\.markPending\(\);/);
   assert.match(confirmations, /if \(!"ai-start"\.equals\(action\)\) AiPower\.markPending\(\);/);
@@ -107,6 +107,13 @@ test('one-tap update: the notification previews the notes and «Aggiorna ora» i
   assert.match(activity, /LINK_UPDATE_INSTALL\.equals[\s\S]{0,200}updater\.checkAndInstall\(\)/);
   assert.match(updater, /if \(installNow\) \{[\s\S]{0,120}else install\(\);/, 'installs only after the server confirms the version');
   assert.match(updater, /expected\.equals\(sha256\(bytes\)\)/, 'same fingerprint check as the card');
+});
+
+test('un motore che sta partendo non viene mai mostrato come guasto', () => {
+  const power = read('AiPower.java');
+  assert.match(power, /if \(raw == DOWN\) return pendingFrom == PAUSED \? STARTING : BUSY;/);
+  assert.match(power, /pendingFrom < 0 && lastRaw == PAUSED && raw == DOWN\) markPending\(\);/, 'anche quando riparte da solo');
+  assert.match(power, /elapsedRealtime\(\) > pendingUntil\) \{ pendingFrom = -1; return raw; \}/, 'oltre il margine il guasto vero si vede');
 });
 
 test('Control shows the busy-PC profile and the 24-hour temperature chart', () => {
