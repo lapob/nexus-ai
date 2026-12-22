@@ -71,9 +71,9 @@ final class InstrumentBoard {
             return gpu == null ? null : usage(big(s, "activity", "gpuMemoryUsedBytes"), gpu.optLong("memoryBytes"));
         }));
         views.add(tile("Disco", "disk", "Archiviazione", s -> number(s, "activity", "diskPercent"),
-            s -> "L " + formatRate(big(s, "activity", "diskReadBytesPerSecond")) + " · S " + formatRate(big(s, "activity", "diskWriteBytesPerSecond"))));
+            s -> Formats.formatRates("L", big(s, "activity", "diskReadBytesPerSecond"), "S", big(s, "activity", "diskWriteBytesPerSecond"))));
         views.add(tile("Rete", "network", "Rete", s -> kilobytes(big(s, "activity", "networkBytesPerSecond")),
-            s -> "↓ " + formatRate(big(s, "activity", "networkReceiveBytesPerSecond")) + " · ↑ " + formatRate(big(s, "activity", "networkSendBytesPerSecond"))));
+            s -> Formats.formatRates("↓", big(s, "activity", "networkReceiveBytesPerSecond"), "↑", big(s, "activity", "networkSendBytesPerSecond"))));
         grid(board, views);
         board.addView(engine(), row());
         update(snapshot);
@@ -102,10 +102,11 @@ final class InstrumentBoard {
 
     /** Il picco non spinge mai via il nome: se lo spazio è poco resta il solo valore. */
     private void showPeak(Tile tile, String peak) {
-        View head = (View) tile.peak.getParent();
-        float name = tile.peak.getPaint().measureText(tile.key) * 13 / 12f + ui.dp(16 + 7 + 6);
+        LinearLayout head = (LinearLayout) tile.peak.getParent();
+        TextView label = (TextView) head.getChildAt(1);
+        float name = label.getPaint().measureText(tile.key) + label.getPaddingLeft() + label.getPaddingRight() + ui.dp(16);
         String full = "max " + peak;
-        boolean fits = head.getWidth() == 0 || name + tile.peak.getPaint().measureText(full) + ui.dp(2) <= head.getWidth();
+        boolean fits = head.getWidth() == 0 || name + tile.peak.getPaint().measureText(full) <= head.getWidth();
         set(tile.peak, fits ? full : peak);
         tile.peak.setContentDescription("Picco " + peak);
     }

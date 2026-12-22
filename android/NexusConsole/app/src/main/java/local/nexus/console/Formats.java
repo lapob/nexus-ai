@@ -79,6 +79,15 @@ final class Formats {
         return String.format(Locale.getDefault(), "%.0f KB/s", bytesPerSecond / 1024d);
     }
 
+    /** Due velocità con l'unità scritta una volta sola: «L 44 · S 781 KB/s». */
+    static String formatRates(String first, long a, String second, long b) {
+        boolean mega = Math.max(a, b) >= 1048576;
+        String pattern = mega ? "%.1f" : "%.0f";
+        double unit = mega ? 1048576d : 1024d;
+        return first + " " + String.format(Locale.ITALIAN, pattern, Math.max(0, a) / unit) + " · " + second + " "
+            + String.format(Locale.ITALIAN, pattern, Math.max(0, b) / unit) + (mega ? " MB/s" : " KB/s");
+    }
+
     static String translateHealth(String value) {
         if ("Healthy".equalsIgnoreCase(value)) return "Integro";
         if ("Warning".equalsIgnoreCase(value)) return "Attenzione";
