@@ -205,7 +205,7 @@ const scenarios = [
     // Orbita non cambia mai forma: a elenco aperto e chiuso ogni voce ha icona e nome visibili, nello stesso punto.
     const read = () => page.$$eval('.orbit-node', (nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); const label = node.querySelector('.orbit-label').getBoundingClientRect(); const icon = node.querySelector('.icon').getBoundingClientRect(); return [node.dataset.id, Math.round(box.left), Math.round(box.top), label.width > 8 && icon.width >= 20]; }));
     const open = await read();
-    if (open.length !== 5 || open.some((node) => !node[3])) throw new Error(`voci di Orbita incomplete: ${JSON.stringify(open)}`);
+    if (open.length !== 6 || open.some((node) => !node[3])) throw new Error(`voci di Orbita incomplete: ${JSON.stringify(open)}`);
     await page.click('[aria-label="Nascondi elenco (Ctrl+B)"]'); await page.waitForTimeout(500);
     const closed = await read();
     if (JSON.stringify(open) !== JSON.stringify(closed)) throw new Error(`Orbita si muove quando l'elenco si chiude: ${JSON.stringify([open, closed])}`);
@@ -215,6 +215,51 @@ const scenarios = [
     const gap = await page.evaluate(() => { const active = document.querySelectorAll('.orbit-node[aria-current]'); const node = active[0].getBoundingClientRect(); const comet = document.querySelector('.orbit-comet').getBoundingClientRect(); return { active: active.length, id: active[0].dataset.id, gap: Math.abs(node.top + node.height / 2 - comet.top) }; });
     if (gap.active !== 1 || gap.id !== 'code' || gap.gap > 1.5) throw new Error(`cometa fuori posto: ${JSON.stringify(gap)}`);
   }, expect: ['.orbit-comet', '.orbit .avatar'] },
+  { name: 'board', viewport: desktop, state: thread, run: async (page) => {
+    // Lavagna vera, col mouse: due note, una chat, un filo trascinato, un nodo spostato, zoom, annulla, ricarica, domanda all'AI.
+    const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('nxs.board.v1') || '{}'));
+    const settled = async () => { await page.waitForTimeout(450); return read(); };
+    await page.click('.orbit-node[data-id="board"]'); await page.waitForSelector('.board-hint');
+    await page.mouse.dblclick(620, 300); await page.waitForSelector('.board-node textarea:focus'); await page.keyboard.type('Viaggio in Islanda a marzo');
+    await page.mouse.dblclick(1130, 330); await page.waitForTimeout(100); await page.keyboard.type('Budget: 1.800 euro');
+    await page.click('.board-add'); await page.click('.board-menu [role="menuitem"]:nth-child(2)'); await page.click('.board-menu [role="menuitem"] >> nth=0');
+    let board = await settled();
+    if (board.nodes?.length !== 3) throw new Error(`nodi attesi 3: ${JSON.stringify(board)}`);
+    const [first, second] = board.nodes.map((node) => `[data-node="${node.id}"]`);
+    await page.hover(first);
+    const port = await page.locator(`${first} .board-port`).boundingBox(); const goal = await page.locator(second).boundingBox();
+    await page.mouse.move(port.x + 16, port.y + 16); await page.mouse.down(); await page.mouse.move(goal.x + 40, goal.y + 60, { steps: 8 }); await page.mouse.up();
+    board = await settled();
+    if (board.links.length !== 1 || await page.locator('.board-tip').count()) throw new Error(`filo trascinato non collegato: ${JSON.stringify(board.links)}`);
+    const at = await page.locator(`${second} header strong`).boundingBox();
+    await page.mouse.move(at.x + 5, at.y + 8); await page.mouse.down(); await page.mouse.move(at.x + 45, at.y + 98, { steps: 8 }); await page.mouse.up();
+    const moved = await settled();
+    if (moved.nodes[1].x - board.nodes[1].x !== 40 || moved.nodes[1].y - board.nodes[1].y !== 90) throw new Error('il nodo non segue il mouse');
+    await page.keyboard.press('Control+z');
+    if ((await settled()).nodes[1].x !== board.nodes[1].x) throw new Error('Annulla non riporta il nodo');
+    await page.mouse.move(700, 600); await page.keyboard.down('Control'); await page.mouse.wheel(0, 200); await page.keyboard.up('Control');
+    if (!((await settled()).view.zoom < 0.95)) throw new Error('la rotella con Ctrl non riduce');
+    await page.click('[aria-label="Inquadra tutto"]'); await settled();
+    await page.click(`${first} header strong`); await page.waitForTimeout(200);
+  }, expect: ['.board-links path[data-link]', '.board-cut'] },
+  { name: 'board-ask', viewport: desktop, state: thread, init: fakeDesktopBridge, run: async (page) => {
+    // Rimane dopo una ricarica e arriva in una nuova chat come allegato, senza inviare niente da sola.
+    await page.click('.orbit-node[data-id="board"]'); await page.waitForSelector('.board-hint'); await page.mouse.dblclick(620, 300); await page.waitForTimeout(100); await page.keyboard.type('Idea che resta');
+    await page.waitForTimeout(500); await page.reload(); await page.waitForSelector('canvas.core[data-backend]'); await page.click('.orbit-node[data-id="board"]');
+    await page.waitForSelector('.board-node'); if (await page.inputValue('.board-node textarea') !== 'Idea che resta') throw new Error('la nota non è rimasta');
+    await page.click('.board-ask'); await page.waitForTimeout(900);
+    if (await page.locator('.message').count()) throw new Error('la lavagna ha inviato un messaggio da sola');
+    if (!/Lavagna\.md/.test(await page.innerText('.composer'))) throw new Error('allegato della lavagna assente');
+  }, expect: ['.composer'] },
+  { name: 'board-mobile', viewport: mobile, mobile: true, state: thread, run: async (page) => {
+    await page.click('button[aria-label="Apri barra laterale"]'); await page.waitForTimeout(500); await page.click('.orbit-node[data-id="board"]'); await page.waitForSelector('.board-hint'); await page.waitForTimeout(500);
+    await page.tap('.board-add'); await page.tap('.board-menu [role="menuitem"] >> nth=0'); await page.waitForTimeout(150); await page.keyboard.type('Nota dal telefono');
+    await page.tap('.board-add'); await page.tap('.board-menu [role="menuitem"]:nth-child(2)'); await page.tap('.board-menu [role="menuitem"] >> nth=0'); await page.waitForTimeout(300);
+    await page.tap('[aria-label="Inquadra tutto"]'); await page.waitForTimeout(300);
+    const ports = page.locator('.board-port'); await page.locator('.board-node header strong').nth(1).tap(); await ports.nth(1).tap(); await page.waitForSelector('.board-tip'); await ports.nth(0).tap(); await page.waitForTimeout(500);
+    const links = await page.evaluate(() => JSON.parse(localStorage.getItem('nxs.board.v1')).links.length);
+    if (links !== 1) throw new Error('i due tocchi non collegano i nodi');
+  }, expect: ['.board-node', '.board-links path[data-link]'] },
   { name: 'settings-from-sidebar-mobile', viewport: mobile, mobile: true, state: thread, run: async (page) => {
     // Con la cronologia aperta la pagina non deve allargarsi (Android la rimpicciolirebbe).
     await page.click('button[aria-label="Apri barra laterale"]'); await page.waitForTimeout(600);
@@ -577,12 +622,17 @@ const scenarios = [
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ headless: true, channel: 'chrome', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] });
 const failures = [];
-// NEXUS_UI_ONLY=nome1,nome2 esegue solo quegli scenari (sviluppo); il gate completo li esegue tutti.
+// NEXUS_UI_ONLY=nome1,nome2 esegue solo quegli scenari, senza matrice (sviluppo); il gate completo li esegue tutti.
+// NEXUS_UI_PART=1/4 … 4/4 e «matrix» dividono il gate completo in parti da lanciare insieme: tutte insieme coprono tutto.
 const only = (process.env.NEXUS_UI_ONLY || '').split(',').map((name) => name.trim()).filter(Boolean);
-for (const scenario of only.length ? scenarios.filter((item) => only.includes(item.name)) : scenarios) {
+const part = process.env.NEXUS_UI_PART || '';
+const [share, shares] = part.split('/').map(Number);
+const chosen = only.length ? scenarios.filter((item) => only.includes(item.name)) : part === 'matrix' ? [] : shares ? scenarios.filter((_, index) => index % shares === share - 1) : scenarios;
+for (const scenario of chosen) {
   const context = await browser.newContext({ viewport: scenario.viewport, deviceScaleFactor: 1, colorScheme: 'dark', reducedMotion: scenario.reducedMotion || 'no-preference',
     isMobile: Boolean(scenario.mobile), hasTouch: Boolean(scenario.mobile) });
   const page = await context.newPage();
+  page.setDefaultTimeout(12_000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   // I blocchi della sandbox (rete, storage) sono il comportamento atteso: contano solo gli errori della app.
@@ -626,7 +676,7 @@ for (const scenario of only.length ? scenarios.filter((item) => only.includes(it
     console.log(`${problems.length ? '✖' : '✔'} ${scenario.name}${problems.length ? `\n    ${problems.join('\n    ')}` : ''}`);
     if (problems.length) failures.push(scenario.name);
   } catch (error) {
-    console.log(`✖ ${scenario.name}\n    ${error.message.split('\n')[0]}`);
+    console.log(`✖ ${scenario.name}\n    ${error.message.split('\n').slice(0, 4).join(' ')}`);
     failures.push(scenario.name);
   } finally { await context.close(); }
 }
@@ -676,7 +726,8 @@ const homeProbe = () => {
   return issues;
 };
 let matrixFailures = 0;
-for (const [width, height] of RESOLUTIONS) {
+const resolutions = only.length || shares ? [] : RESOLUTIONS;
+for (const [width, height] of resolutions) {
   const mobileDevice = width < 600;
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: 'dark', isMobile: mobileDevice, hasTouch: mobileDevice });
   const page = await context.newPage();
@@ -701,7 +752,7 @@ if (matrixFailures) failures.push(`matrice (${matrixFailures})`);
 
 await browser.close();
 server.close();
-console.log(`\n${scenarios.length - failures.length}/${scenarios.length} scenari puliti · matrice ${RESOLUTIONS.length - matrixFailures}/${RESOLUTIONS.length} risoluzioni · catture in ${path.relative(root, out)}${axeSource ? '' : ' · axe non disponibile'}`);
+console.log(`\n${chosen.length - failures.length}/${chosen.length} scenari puliti · matrice ${resolutions.length - matrixFailures}/${resolutions.length} risoluzioni · catture in ${path.relative(root, out)}${axeSource ? '' : ' · axe non disponibile'}`);
 process.exit(failures.length ? 1 : 0);
 
 // #endregion

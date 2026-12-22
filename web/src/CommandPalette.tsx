@@ -42,7 +42,7 @@ export function CommandPalette({ actions, onClose }: { actions: Action[]; onClos
 
 const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl+K', 'Comandi e conversazioni'], ['Ctrl+Maiusc+O', 'Nuova conversazione'], ['Ctrl+B', 'Mostra o nascondi la barra laterale'],
-  ['Ctrl+Maiusc+L', 'Voce live'], ['Ctrl+Maiusc+Spazio', 'Barra rapida da qualsiasi programma (app desktop)'], ['Ctrl+,', 'Impostazioni e preferenze'], ['Ctrl+.', 'Scorciatoie da tastiera'], ['Ctrl+Maiusc+F', 'Modalità focus: solo nucleo e messaggio'], ['/', 'Comandi rapidi nel messaggio'],
+  ['Ctrl+Maiusc+L', 'Voce live'], ['Ctrl+Maiusc+Spazio', 'Barra rapida da qualsiasi programma (app desktop)'], ['Alt+Maiusc+Spazio', 'Chiedi sul testo selezionato in qualsiasi programma (app desktop)'], ['Ctrl+,', 'Impostazioni e preferenze'], ['Ctrl+.', 'Scorciatoie da tastiera'], ['Ctrl+Maiusc+F', 'Modalità focus: solo nucleo e messaggio'], ['/', 'Comandi rapidi nel messaggio'],
   ['Invio', 'Invia'], ['Maiusc+Invio', 'Vai a capo'], ['Esc', 'Chiudi pannelli, interrompi o esci dal focus']
 ];
 

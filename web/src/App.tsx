@@ -75,6 +75,7 @@ const loadMarkdown = loadChunk(() => import('./Markdown'));
 const Markdown = lazy(() => loadMarkdown().then((module) => ({ default: module.Markdown })));
 const loadProjects = loadChunk(() => import('./Projects'));
 const ProjectsPage = lazy(() => loadProjects().then((module) => ({ default: module.ProjectsPage })));
+const BoardPage = lazy(loadChunk(() => import('./Board').then((module) => ({ default: module.Board }))));
 const ProjectSheet = lazy(() => loadProjects().then((module) => ({ default: module.ProjectSheet })));
 const VoiceCaption = lazy(loadChunk(() => import('./VoiceCaption').then((module) => ({ default: module.VoiceCaption }))));
 if (typeof window !== 'undefined') {
@@ -250,7 +251,11 @@ export function App() {
     return () => { cancelled = true; stop?.(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Pagina Progetti (al posto della conversazione) e ricerca nella cronologia, aperta da «Cerca» nel pannello in fondo.
-  const [projectsOpen, setProjectsOpen] = useState(false);
+  /** Pagina aperta al posto della conversazione; chiudere i progetti chiude qualsiasi pagina. */
+  const [page, setPage] = useState<'projects' | 'board' | null>(null);
+  const projectsOpen = page === 'projects';
+  const boardOpen = page === 'board';
+  const setProjectsOpen = useCallback((open: boolean) => setPage(open ? 'projects' : null), []);
   const [searchOpen, setSearchOpen] = useState(false);
   // Cambio Chat/Codice in due tempi, come in Claude: il contenuto attuale si dissolve (150 ms, sfocato verso il lato
   // che lascia), poi arriva il nuovo spazio dal lato scelto. Il selettore risponde subito; con animazioni ridotte è istantaneo.
@@ -749,7 +754,7 @@ export function App() {
         if (event.defaultPrevented) return;
         if (liveRef.current && !paletteOpen && !settingsOpen) endLive();
         else if (paletteOpen || settingsOpen || sidebarOpen || shortcutsOpen || projectSheet) { setPaletteOpen(false); setSettingsOpen(false); setSidebarOpen(false); setShortcutsOpen(false); setProjectSheet(null); }
-        else if (projectsOpen) setProjectsOpen(false);
+        else if (page) setPage(null);
         else if (panelDoc) closePanel();
         else if (recording) recording.cancel();
         else if (getState().generating) stop();
@@ -759,7 +764,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [endLive, focusMode, paletteOpen, panelDoc, projectSheet, projectsOpen, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
+  }, [endLive, focusMode, paletteOpen, page, panelDoc, projectSheet, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
 
   // Gesti a scorrimento: solo su schermi touch, modulo caricato a parte (mouse e tastiera non lo scaricano).
   // Un foglio aperto (impostazioni, ricerca, comandi…) è in primo piano: niente gesti sotto di lui e,
@@ -767,7 +772,8 @@ export function App() {
   const overlayOpen = Boolean(settingsOpen || searchOpen || paletteOpen || shortcutsOpen || projectSheet);
   useEffect(() => { if (overlayOpen && window.matchMedia('(max-width: 839px)').matches) setSidebarOpen(false); }, [overlayOpen]);
   const swipe = useRef({ state: { sidebarOpen, panelOpen: Boolean(panelDoc), overlayOpen }, actions: { openSidebar: () => setSidebarOpen(true), closeSidebar: () => setSidebarOpen(false), closePanel } });
-  swipe.current.state = { sidebarOpen, panelOpen: Boolean(panelDoc), overlayOpen };
+  // Sulla lavagna il dito sposta il piano: nessun gesto apre la barra laterale.
+  swipe.current.state = { sidebarOpen, panelOpen: Boolean(panelDoc), overlayOpen: overlayOpen || boardOpen };
   useEffect(() => {
     if (!window.matchMedia('(any-pointer: coarse)').matches) return;
     let detach: (() => void) | null = null;
@@ -877,14 +883,15 @@ export function App() {
 
   return (
     <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion={motionPreference === 'auto' ? 'user' : motionPreference === 'reduced' ? 'always' : 'never'}>
-      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-live-phase={livePhase ?? undefined} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-swap={swap?.to} data-swap-phase={swap?.phase}>
+      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-live-phase={livePhase ?? undefined} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-board={boardOpen} data-swap={swap?.to} data-swap-phase={swap?.phase}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
           <OrbitRail brand={brandIcon} listOpen={compact || !sidebarHidden} onToggleList={compact ? () => setSidebarOpen(false) : toggleSidebar}
             create={{ id: 'new', label: 'Nuova', icon: 'compose', run: startNew, disabled: generating }}
             items={[
-              { id: 'chat', label: 'Chat', icon: 'chat', active: !projectsOpen && shownWorkspace === 'chat', disabled: generating, run: () => openWorkspace('chat') },
-              { id: 'code', label: 'Codice', icon: 'code', active: !projectsOpen && shownWorkspace === 'code', disabled: generating, run: () => openWorkspace('code') },
+              { id: 'chat', label: 'Chat', icon: 'chat', active: !page && shownWorkspace === 'chat', disabled: generating, run: () => openWorkspace('chat') },
+              { id: 'code', label: 'Codice', icon: 'code', active: !page && shownWorkspace === 'code', disabled: generating, run: () => openWorkspace('code') },
               { id: 'projects', label: 'Progetti', icon: 'stack', active: projectsOpen, run: () => { if (!projectsOpen) transition(() => { setProjectsOpen(true); setSidebarOpen(false); }); } },
+              { id: 'board', label: 'Lavagna', icon: 'board', active: boardOpen, run: () => { if (!boardOpen) transition(() => { setPage('board'); setSidebarOpen(false); }); } },
               { id: 'search', label: 'Cerca', icon: 'search', run: () => { setSearchOpen(true); setSidebarOpen(false); } }
             ]}
             profile={<ProfileMenu status={status} onSettings={() => setSettingsOpen('general')} onShortcuts={() => setShortcutsOpen(true)} />} />
@@ -902,11 +909,11 @@ export function App() {
           onDrop={(event) => { event.preventDefault(); setDragging(false); if (caps.attachments && platform.acceptsDroppedFiles) void addFiles([...event.dataTransfer.files]); }}>
           <header className="topbar">
             <button type="button" className="icon-button only-compact sidebar-toggle" aria-label="Apri barra laterale" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Icon name="sidebar" /></button>
-            {conversation && !empty
+            {boardOpen ? <h1 className="title">Lavagna</h1> : conversation && !empty
               ? <TitleEditor key={conversation.id} conversation={conversation} disabled={generating} />
               : <h1 className="title">{viewedProject ? viewedProject.name : <><img className="title-mark" src={brandIcon} alt="" width="18" height="18" />NexusNXS AI</>}</h1>}
-            {currentProject && !empty && <button type="button" className="project-chip only-wide" title="Istruzioni e file del progetto" onClick={() => setProjectSheet(currentProject.id)}><Icon name="folder" size={15} /><span>{currentProject.name}</span></button>}
-            {conversation && !empty && <span className="title-actions only-wide">
+            {currentProject && !empty && !boardOpen && <button type="button" className="project-chip only-wide" title="Istruzioni e file del progetto" onClick={() => setProjectSheet(currentProject.id)}><Icon name="folder" size={15} /><span>{currentProject.name}</span></button>}
+            {conversation && !empty && !boardOpen && <span className="title-actions only-wide">
               <button type="button" className="icon-button small" aria-label={pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa conversazione'} title={pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa in cima'}
                 aria-pressed={pinned.includes(conversation.id)} data-active={pinned.includes(conversation.id)} onClick={() => togglePin(conversation.id)}><Icon name="pin" size={18} /></button>
               <button type="button" className="icon-button small" aria-label="Esporta in Markdown" title="Esporta in Markdown" disabled={generating} onClick={() => exportConversation(conversation)}><Icon name="download" size={18} /></button>
@@ -920,12 +927,16 @@ export function App() {
           </header>
 
           {(live || livePhase === 'exit') && <div className="live-veil" data-phase={livePhase ?? 'on'} aria-hidden="true" />}
-            <div ref={coreLayerRef} className={`core-layer ${(empty && !projectsOpen) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}<Suspense fallback={null}>{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</Suspense></div>
+            <div ref={coreLayerRef} className={`core-layer ${(empty && !page) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}<Suspense fallback={null}>{empty && !live && !projectsOpen && <CoreTelemetry status={status} latency={latency} mode={mode} />}</Suspense></div>
           {/* Nexo vive solo nello spazio Codice (scelta del proprietario): in Chat la scena resta pulita. */}
           {!live && !focusMode && workspace === 'code' && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)}
           waiting={Boolean(conversation?.messages.at(-1)?.approvals?.some((item) => item.status === 'pending'))} voice={coreState === 'listening' || coreState === 'speaking' ? coreState : null} level={voiceLevel} /></Suspense>}
           {speakingId && <Suspense fallback={null}><VoiceCaption source={captionRef} /></Suspense>}
           {dragging && <div className="dropzone" aria-hidden="true"><span className="glass"><Icon name="paperclip" />{Number.isFinite(limitsFor(platform.kind).maxCount) ? 'Rilascia per allegare (max 2 file, 1,5 MB)' : 'Rilascia per allegare'}</span></div>}
+
+          {boardOpen && !live && <Suspense fallback={null}><BoardPage notify={notify} onClose={() => transition(() => setPage(null))}
+            onOpenChat={(id) => transition(() => { setPage(null); setState((state) => ({ ...state, workspace: state.workspaceOf[id] === 'code' ? 'code' : 'chat', projectView: state.projectOf[id] ?? null, activeId: id })); })}
+            onAsk={!caps.attachments || generating ? null : (document) => { transition(() => { setPage(null); newConversation(); }); void addFiles([new File([document], 'Lavagna.md', { type: 'text/markdown' })]); inputRef.current?.focus(); }} /></Suspense>}
 
           <div className="scroll" ref={scrollRef}
             // Intenzione dell'utente, non posizione: il primo gesto verso l'alto stacca subito lo scorrimento
@@ -1150,7 +1161,8 @@ export function App() {
             ] : []),
             ...(slashCommands?.SLASH_COMMANDS ?? []).map((item) => ({ id: `s-${item.command}`, label: `Comando rapido: ${item.label}`, hint: `/${item.command}`, icon: item.icon, run: () => applySlash(item) })),
             { id: 'sidebar', label: sidebarHidden ? 'Mostra elenco' : 'Nascondi elenco', hint: 'Ctrl+B', icon: 'sidebar', run: toggleSidebar },
-            { id: 'search', label: 'Cerca nelle conversazioni', hint: 'Ctrl+Maiusc+K', icon: 'search', run: () => setSearchOpen(true) },
+            { id: 'board', label: 'Lavagna: note, chat, file e immagini collegati', icon: 'board', run: () => transition(() => { setPage('board'); setSidebarOpen(false); }) },
+    { id: 'search', label: 'Cerca nelle conversazioni', hint: 'Ctrl+Maiusc+K', icon: 'search', run: () => setSearchOpen(true) },
             { id: 'prefs', label: 'Impostazioni e preferenze', hint: 'Ctrl+,', icon: 'sliders', run: () => setSettingsOpen('general') },
             { id: 'focus', label: focusMode ? 'Esci dalla modalità focus' : 'Modalità focus (solo nucleo e messaggio)', hint: 'Ctrl+Maiusc+F', icon: 'focus', run: () => setFocusMode((on) => !on) },
             { id: 'keys', label: 'Scorciatoie da tastiera', hint: 'Ctrl+.', icon: 'keyboard', run: () => setShortcutsOpen(true) },
