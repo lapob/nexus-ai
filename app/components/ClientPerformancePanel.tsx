@@ -46,7 +46,7 @@ export function ClientPerformancePanel() {
 
   return <section className="client-performance" aria-labelledby="client-performance-title">
     <div>
-      <p className="section-label">PRESTAZIONI DI QUESTA SESSIONE</p>
+      <p className="section-label">Prestazioni di questa sessione</p>
       <h2 id="client-performance-title">Velocità misurata.<br /><em>Privacy intatta.</em></h2>
       <p>Questi valori vengono calcolati nel browser e non sono inviati a NexusNXS.</p>
     </div>

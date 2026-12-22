@@ -13,7 +13,7 @@ function describe(day: UptimeDay): string {
 /** Timeline a 90 barre: una per giorno, colore per esito; nessuna percentuale prima della prima misura. */
 export function UptimeHistory({ timeline }: { timeline: UptimeTimeline | null | undefined }) {
   if (!timeline || timeline.ratio === null) {
-    return <div className="uptime-empty"><strong>Raccolta dati in corso</strong><p>Il servizio viene controllato ogni 5 minuti. La timeline a 90 giorni compare qui con la prima misura reale: nessuna percentuale simulata.</p><span>NESSUN INCIDENTE PUBBLICO REGISTRATO</span></div>;
+    return <div className="uptime-empty"><strong>Raccolta dati in corso</strong><p>Il servizio viene controllato ogni 5 minuti. La timeline a 90 giorni compare qui con la prima misura reale: nessuna percentuale simulata.</p><span>Nessun incidente pubblico registrato</span></div>;
   }
   const { days, measuredDays, ratio } = timeline;
   const first = days[0], last = days[days.length - 1];
@@ -30,6 +30,6 @@ export function UptimeHistory({ timeline }: { timeline: UptimeTimeline | null | 
     <p className="uptime-legend">
       <span data-level="ok">Operativo</span><span data-level="warn">Interruzioni brevi</span><span data-level="down">Interruzioni</span><span data-level="none">Nessuna misura</span>
     </p>
-    <span className="uptime-foot">{incidents ? `${incidents} ${incidents === 1 ? "GIORNO" : "GIORNI"} CON INTERRUZIONI` : "NESSUNA INTERRUZIONE NEL PERIODO MISURATO"} · CONTROLLO OGNI 5 MINUTI</span>
+    <span className="uptime-foot">{incidents ? `${incidents} ${incidents === 1 ? "giorno" : "giorni"} con interruzioni` : "Nessuna interruzione nel periodo misurato"} · controllo ogni 5 minuti</span>
   </div>;
 }

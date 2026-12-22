@@ -22,7 +22,7 @@ const releases = [
     platform: "Windows 11 · x64",
     size: sizeLabel(release.windows.bytes),
     date: releaseDate,
-    state: "PREVIEW · NON FIRMATA",
+    state: "Preview non firmata",
     text: "Assistente AI connesso per Windows con voce e strumenti locali.",
     requirements: "Windows 11 x64, connessione Internet e 4 GB di spazio libero consigliati.",
     warning: "Authenticode non presente. Microsoft Defender SmartScreen può mostrare ‘Autore sconosciuto’: verifica SHA-256 e non disattivare le protezioni.",
@@ -35,8 +35,8 @@ const releases = [
 export default function Downloads() {
   return <main className="inner-page" id="main-content">
     <section className="download-hero">
-      <div className="download-brand"><Image src="/nexus-icon.png" alt="Logo NexusNXS" width={92} height={92} priority unoptimized /><span>NEXUSNXS</span></div>
-      <p className="eyebrow"><Download size={14} /> DOWNLOAD CENTER</p>
+      <div className="download-brand"><Image src="/nexus-icon.png" alt="Logo NexusNXS" width={92} height={92} priority unoptimized /><span>NexusNXS</span></div>
+      <p className="eyebrow"><Download size={14} /> Centro download</p>
       <h1>Software autentico.<br /><em>Origine verificabile.</em></h1>
       <p>Ogni file pubblico espone versione, dimensione, stato della firma e impronta crittografica. Queste build sono anteprime autorizzate e non vengono presentate come release firmate.</p>
       <div className="release-policy"><ShieldAlert size={18} /><span><strong>Preview non firmate</strong> — verifica sempre l’impronta SHA-256 prima dell’installazione. Le firme di produzione arriveranno in una release successiva.</span></div>
@@ -65,7 +65,7 @@ export default function Downloads() {
       <div className="hash-preview"><Copy size={16} /><code>{`Get-FileHash .\\NexusNXS-${release.windows.version}-Setup.exe -Algorithm SHA256`}</code></div>
       <p><BadgeCheck /> Versioni, avvisi e impronte sono pubblicati insieme ai file.</p>
     </section>
-    <section className="release-notes"><div><CalendarDays /><p className="section-label">CRONOLOGIA RELEASE</p><h2>Versioni documentate,<br /><em>senza sorprese.</em></h2></div><p>La prima Preview pubblica rende disponibili il client PC con impronte verificabili. Firma di produzione, aggiornamenti automatici e distribuzione tramite store restano passaggi successivi esplicitamente separati.</p></section>
+    <section className="release-notes"><div><CalendarDays /><p className="section-label">Cronologia release</p><h2>Versioni documentate,<br /><em>senza sorprese.</em></h2></div><p>La prima Preview pubblica rende disponibili il client PC con impronte verificabili. Firma di produzione, aggiornamenti automatici e distribuzione tramite store restano passaggi successivi esplicitamente separati.</p></section>
     <SiteFooter ctaHref="/#apps" ctaLabel="Scopri l’app per PC" />
   </main>;
 }

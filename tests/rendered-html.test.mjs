@@ -26,8 +26,8 @@ test("server-renders the NexusNXS public homepage", async () => {
   assert.match(html, /NEXUSNXS/);
   assert.match(html, /hero-product-name/);
   assert.match(html, /Il tuo assistente AI su PC e web\./);
-  assert.match(html, /UN DIALOGO CONTINUO/);
-  assert.match(html, /IL CONTROLLO RESTA TUO/);
+  assert.match(html, /Un dialogo continuo/);
+  assert.match(html, /Il controllo resta tuo/);
   assert.match(html, /NexusNXS per PC/);
   assert.doesNotMatch(html, /NexusNXS per Android/);
   assert.match(html, /NexusNXS è in Preview/);
@@ -216,7 +216,7 @@ test("renders NexusNXS-owned maintenance and not-found states", async () => {
   const maintenanceHtml = await maintenance.text();
   assert.match(maintenanceHtml, /data-nexus-state="maintenance"/);
   assert.match(maintenanceHtml, /aria-busy="false"/);
-  assert.match(maintenanceHtml, /WORK IN CORSO/);
+  assert.match(maintenanceHtml, /Lavori in corso/);
   assert.match(maintenanceHtml, /Sto lavorando/);
 
   assert.equal(missing.status, 404);

@@ -120,7 +120,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     "/novita": Sparkles,
     "/downloads": ArrowDownToLine,
   } as const;
-  const networkLabel = online === null ? "VERIFICA RETE" : online ? "NEXUSNXS · ONLINE" : "STATO RETE";
+  const networkLabel = online === null ? "Verifica rete" : online ? "NexusNXS online" : "Stato rete";
 
   return <>
     <header className="nxs-desktop-header">
@@ -182,8 +182,8 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     </div>
     <span className="nxs-nav__progress" aria-hidden="true"><i /></span>
     <div className="nxs-nav__footer">
-      <span className={online === false ? "nxs-nav__status is-offline" : "nxs-nav__status"} aria-live="polite"><i aria-hidden="true" />{navigating ? "APERTURA PAGINA" : networkLabel}</span>
-      <span>AI PRIVATA · PROTETTA · CONNESSA</span>
+      <span className={online === false ? "nxs-nav__status is-offline" : "nxs-nav__status"} aria-live="polite"><i aria-hidden="true" />{navigating ? "Apertura pagina" : networkLabel}</span>
+      <span>AI privata, protetta e connessa</span>
     </div>
     </nav>
   </>;
@@ -193,7 +193,7 @@ export function SiteFooter({ ctaHref = "https://ai.nexusnxs.com", ctaLabel = "Ap
   return <footer className="premium-footer" data-cosmic-scene="center" data-cosmic-form="horizon">
     <div className="footer-callout"><h2>Un solo NexusNXS.<br /><em>Ovunque tu sia.</em></h2><HardNavigationLink className="primary-button" href={ctaHref}>{ctaLabel} <ArrowUpRight size={16} /></HardNavigationLink></div>
     <div className="footer-links"><div><strong>Prodotti</strong><HardNavigationLink href="https://ai.nexusnxs.com">NexusNXS AI</HardNavigationLink><HardNavigationLink href="/desktop">NexusNXS per PC</HardNavigationLink><HardNavigationLink href="/downloads">Download verificati</HardNavigationLink><HardNavigationLink href="/novita">Novità</HardNavigationLink></div><div><strong>Fiducia</strong><HardNavigationLink href="/security">Trust Center</HardNavigationLink><HardNavigationLink href="/status">Stato servizi</HardNavigationLink><a href="mailto:security@nexusnxs.com">Segnala una vulnerabilità</a></div><div><strong>Informazioni</strong><HardNavigationLink href="/privacy">Privacy</HardNavigationLink><HardNavigationLink href="/terms">Termini d’uso</HardNavigationLink><a href="https://github.com/lapob/nexus-ai" rel="noopener noreferrer">Codice sorgente · AGPL-3.0</a><a href="mailto:hello@nexusnxs.com">Contatti</a></div></div>
-    <div className="footer-bottom"><span>© 2026 NEXUSNXS · SOFTWARE LIBERO AGPL-3.0</span><span>PRIVACY-FIRST · MADE IN ITALY</span></div>
+    <div className="footer-bottom"><span>© 2026 NexusNXS, software libero AGPL-3.0</span><span>Prima la privacy. Fatto in Italia</span></div>
   </footer>;
 }
 
@@ -205,7 +205,7 @@ export function ProductMockup({ type }: { type: "desktop" }) {
       <div className="product-screen">
         <DesktopHomePreview />
       </div>
-      <figcaption><i aria-hidden="true" />APP PC REALE</figcaption>
+      <figcaption><i aria-hidden="true" />App PC reale</figcaption>
     </div>
   </figure>;
 }

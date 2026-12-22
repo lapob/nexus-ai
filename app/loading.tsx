@@ -5,7 +5,7 @@ export default function Loading() {
     <main className="nexus-operational-page" id="main-content">
       <NexusOperationalState
         state="loading"
-        eyebrow="NEXUSNXS · AVVIO"
+        eyebrow="Avvio di NexusNXS"
         title="Mi sto"
         emphasis="preparando."
         description="La presenza NexusNXS sta caricando il contesto richiesto."

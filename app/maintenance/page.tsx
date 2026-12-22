@@ -16,7 +16,7 @@ export default function Maintenance() {
     <main className="nexus-operational-page" id="main-content">
       <NexusOperationalState
         state="maintenance"
-        eyebrow="NEXUSNXS · WORK IN CORSO"
+        eyebrow="Lavori in corso"
         title="Sto lavorando"
         emphasis="all’aggiornamento."
         description="Manutenzione programmata in corso. Il sito tornerà disponibile automaticamente al termine della verifica."

@@ -29,7 +29,7 @@ export function CapabilityShowcase() {
   };
   return <section className="capabilities reveal" aria-labelledby="capabilities-title" data-cosmic-scene="left" data-cosmic-form="stream">
     <div className="capabilities__head">
-      <p className="section-label">COSA PUOI FARE OGGI</p>
+      <p className="section-label">Cosa puoi fare oggi</p>
       <h2 id="capabilities-title">Quattro gesti.<br /><em>Un solo assistente.</em></h2>
     </div>
     <div className="capabilities__tabs" role="tablist" aria-label="Funzioni di NexusNXS AI">
@@ -46,7 +46,7 @@ export function CapabilityShowcase() {
       </div>
       <figure className="capabilities__demo" aria-label="Anteprima dimostrativa">
         {current.demo.map((row, index) => <p key={index} data-who={row.who}>{row.line}</p>)}
-        <figcaption>ANTEPRIMA DIMOSTRATIVA</figcaption>
+        <figcaption>Anteprima dimostrativa</figcaption>
       </figure>
     </div>
   </section>;

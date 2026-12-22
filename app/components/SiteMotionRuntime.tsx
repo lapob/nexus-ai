@@ -189,8 +189,8 @@ export function SiteMotionRuntime() {
     let paintMs = 0;
     let drawCount = 0;
     const fieldStarted = performance.now();
-    const arrivalDelay = 3.2;
-    const arrivalDuration = 8.2;
+    const arrivalDelay = .35;
+    const arrivalDuration = 2.8;
     let initialSceneFinished = false;
     let breathRamp = 0;
     let entranceProgress = 0;
@@ -374,7 +374,7 @@ export function SiteMotionRuntime() {
         const targetRate = entranceRush ? 1 / entranceRushSeconds : age > arrivalDelay ? 1 / arrivalDuration : 0;
         entranceRate += (targetRate - entranceRate) * (1 - Math.exp(-5 * delta));
         entranceProgress = Math.min(1, entranceProgress + entranceRate * delta);
-        if (age > 1.5 || entranceRush) skyFade = Math.min(1, skyFade + delta / (entranceRush ? .8 : 1.7));
+        if (age > .15 || entranceRush) skyFade = Math.min(1, skyFade + delta / (entranceRush ? .6 : 1.1));
       }
       initialSceneFinished = entranceProgress >= 1;
       const entranceTime = entranceProgress;

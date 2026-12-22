@@ -13,7 +13,7 @@ export default function Updates() {
   const months = [...new Set(SITE_UPDATES.map((item) => item.label.replace(/^\d+\s/, "")))];
   return <main className="inner-page updates-page" id="main-content">
     <section className="updates-hero" data-cosmic-scene="right" data-cosmic-form="stream">
-      <p className="eyebrow"><Sparkles size={14} /> NOVITÀ</p>
+      <p className="eyebrow"><Sparkles size={14} /> Novità</p>
       <h1>Ogni settimana<br /><em>un passo avanti.</em></h1>
       <p>Le funzioni nuove di NexusNXS AI, man mano che arrivano. Solo ciò che è già disponibile e verificato.</p>
       <div className="updates-actions">

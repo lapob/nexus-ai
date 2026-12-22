@@ -24,11 +24,11 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 .home-status{padding-left:14px;color:var(--subtle);min-width:200px}.home-status i{width:7px;height:7px;border-radius:50%;background:var(--muted);flex:none}
 .home-status[data-state=online] i{background:#62e99d;box-shadow:0 0 10px #62e99d;animation:nxs-pulse 2.4s ease-in-out infinite}.home-status[data-state=offline] i{background:#f0ca68;box-shadow:0 0 10px #f0ca68}.home-status[data-state=paused] i{background:var(--nxs-cyan);opacity:.55;box-shadow:0 0 8px var(--nxs-cyan)}
 @keyframes nxs-pulse{50%{box-shadow:0 0 2px #62e99d;opacity:.7}}@media(prefers-reduced-motion:reduce){.home-status i{animation:none!important}}
-.latest-update span,.updates-tag{font-size:9px;font-weight:650;letter-spacing:.18em;color:var(--nxs-cyan)}
+.latest-update span,.updates-tag{font-size:12px;font-weight:650;color:var(--nxs-cyan)}
 .latest-update span{padding:4px 8px;border-radius:999px;background:#4be7e91f}
 .capabilities,.updates-hero,.updates-month{width:min(var(--content-max),100% - 2*var(--page-pad));margin:var(--nxs-section-space) auto}
 .capabilities{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
-.capabilities h2{font-size:var(--nxs-section-title-size);line-height:1;letter-spacing:-.04em;font-weight:500;margin:16px 0 0}
+.capabilities h2{font-size:var(--nxs-section-title-size);line-height:1.08;letter-spacing:-.04em;font-weight:500;margin:16px 0 0}
 .capabilities__tabs{display:flex;flex-wrap:wrap;gap:6px;width:max-content;max-width:100%;padding:5px}
 .capabilities__tabs button{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border:0;border-radius:999px;background:none;color:var(--subtle);font-size:13px;cursor:pointer;transition:background .25s,color .25s}
 .capabilities__tabs [aria-selected=true]{background:#4be7e921;color:var(--text);box-shadow:inset 0 0 0 1px #4be7e947}
@@ -38,10 +38,10 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 .capabilities figure{margin:0;padding:22px;border:1px solid var(--nxs-glass-border);border-radius:20px;background:#0a1416e6;display:grid;gap:10px;min-height:220px;align-content:start}
 .capabilities figure p{margin:0;padding:11px 14px;border-radius:14px;font-size:14px;background:#ffffff0a;border:1px solid var(--line);max-width:88%}
 .capabilities figure [data-who=tu]{justify-self:end;background:#4be7e91a}
-.capabilities figcaption{font-size:9px;letter-spacing:.2em;color:var(--muted)}
+.capabilities figcaption{font-size:12px;color:var(--muted)}
 .updates-hero{padding-top:110px}.updates-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px}
 .updates-hero h1{font-size:var(--nxs-page-title-size);line-height:.95;letter-spacing:-.05em;font-weight:500;margin:24px 0}
-.updates-month h2{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--nxs-cyan)}
+.updates-month h2{font-size:12px;color:var(--nxs-cyan)}
 .updates-list{list-style:none;margin:0;padding:0;border-left:1px solid var(--line)}
 .updates-list li{display:grid;grid-template-columns:72px 1fr;gap:20px;padding:22px 0 22px 24px;position:relative}
 .updates-list li::before{content:"";position:absolute;left:-4px;top:30px;width:7px;height:7px;border-radius:50%;background:var(--nxs-cyan);box-shadow:0 0 12px var(--nxs-cyan)}
@@ -54,3 +54,4 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 @media(prefers-reduced-motion:no-preference){.capabilities figure p,.nxs-palette>div{animation:cap-in .45s var(--nxs-ease) both}.capabilities figure p:nth-child(2){animation-delay:.15s}.capabilities figure p:nth-child(3){animation-delay:.3s}}
 @keyframes cap-in{from{opacity:0;transform:translateY(8px)}}
 .feed-button{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;color:var(--subtle);font:500 14px var(--font-inter);cursor:pointer;transition:color .2s,border-color .2s}.feed-button svg{color:var(--nxs-cyan)}.feed-button[data-copied]{color:var(--text);border-color:var(--success)}.feed-button[data-copied] svg{color:var(--success)}
+.status-banner{border-radius:14px}.status-banner.paused{border-color:rgba(125,224,228,.22);color:var(--nxs-cyan)}.service-list .pause{color:var(--nxs-cyan)}

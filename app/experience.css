@@ -124,8 +124,7 @@
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   color: rgba(215, 246, 248, .78);
-  font: 8px var(--font-geist-mono), ui-monospace, monospace;
-  letter-spacing: .11em;
+  font: 12px var(--font-geist-mono), ui-monospace, monospace;
 }
 
 .product-mockup--real figcaption i {
@@ -437,7 +436,7 @@
 .client-performance dt { min-height: 38px; color: rgba(201, 238, 241, .58); font-size: 12px; line-height: 1.45; }
 .client-performance dd { margin: 20px 0 0; }
 .client-performance dd span { display: block; margin-bottom: 7px; font-size: clamp(25px, 3vw, 38px); letter-spacing: -.04em; }
-.client-performance small { display: block; color: rgba(201, 238, 241, .66); font: 10px var(--font-geist-mono), monospace; letter-spacing: .1em; }
+.client-performance small { display: block; color: rgba(201, 238, 241, .66); font: 12px var(--font-geist-mono), monospace; }
 
 @media (max-width: 820px) {
   .client-performance { grid-template-columns: 1fr; }
@@ -475,8 +474,7 @@
   }
 
   .trust-seal span {
-    font-size: 7px;
-    letter-spacing: .08em;
+    font-size: 12px;
   }
 
   .status-banner {
