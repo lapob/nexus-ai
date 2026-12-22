@@ -9,7 +9,6 @@ const crypto = require('node:crypto');
 const os = require('node:os');
 const { evaluationPlan } = require('./lib/evaluation-isolation');
 const { selectManagedRuntimePort } = require('../src/ai/managed-ollama-runtime');
-const { recordModelUse, modelUsagePath } = require('../src/ai/model-housekeeping');
 
 function activeManagedEndpoint() {
   const dataRoot = String(process.env.NEXUS_USER_DATA_ROOT || path.resolve(__dirname, '..', '..', '.nexus-data')).trim();
@@ -208,8 +207,6 @@ async function evaluate(model) {
   inferenceOptions = plan.options;
   const report = [];
   // I modelli valutati contano come usati per la pulizia dei modelli di prova.
-  const usageLedger = modelUsagePath(String(process.env.NEXUS_USER_DATA_ROOT || path.resolve(__dirname, '..', '..', '.nexus-data')).trim());
-  for (const model of models) recordModelUse(usageLedger, model);
   for (const model of models) {
     try { report.push(await evaluate(model)); }
     finally {

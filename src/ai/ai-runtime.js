@@ -29,7 +29,6 @@ class AIRuntime {
     // Facoltativo: chi tiene la GPU (le immagini) la restituisce prima di una risposta. Mai oltre 6 s.
     this.beforeRequest = null;
     // Facoltativo: riceve il nome del modello di ogni richiesta vera (registro d'uso per la pulizia dei modelli di prova).
-    this.modelUseListener = null;
     this.breakerOptions = breakerOptions;
     this.breakers = this.createBreakers();
   }
@@ -126,13 +125,8 @@ class AIRuntime {
       throw cancelledRequest(this.providerName);
     }
   }
-  noteModelUse(model) {
-    if (typeof this.modelUseListener !== 'function' || !model) return;
-    try { this.modelUseListener(String(model)); } catch { /* il registro d'uso non può fermare una risposta */ }
-  }
   async chat(request) {
     const valid = validateChatRequest(request), breaker = this.permit('chat');
-    this.noteModelUse(valid.model);
     const controller = this.begin(valid.requestId, valid.signal), providerName = this.providerName;
     try {
       this.assertActive(valid.requestId, controller);
@@ -147,7 +141,6 @@ class AIRuntime {
   }
   async streamChat(request, handlers = {}) {
     const valid = validateChatRequest(request), breaker = this.permit('stream');
-    this.noteModelUse(valid.model);
     const controller = this.begin(valid.requestId, valid.signal), providerName = this.providerName;
     let closed = false, terminal = false;
     const current = () => !closed && this.requests.get(valid.requestId) === controller;

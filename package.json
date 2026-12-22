@@ -212,17 +212,17 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@types/qrcode": "^1.5.6",
-    "@types/react": "~19.2.18",
-    "@types/react-dom": "~19.2.7",
+    "@types/react": "~19.3.4",
+    "@types/react-dom": "~19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "electron": "43.9.2",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
-    "framer-motion": "^12.43.0",
-    "lucide-react": "1.93.0",
-    "react": "~19.2.9",
-    "react-dom": "~19.2.9",
-    "typescript": "^7.0.2",
-    "vite": "8.4.4"
+    "framer-motion": "^15.0.3",
+    "lucide-react": "1.95.0",
+    "react": "~19.3.1",
+    "react-dom": "~19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "8.4.5"
   },
   "build": {
     "appId": "local.nexus.ai",
@@ -365,7 +365,7 @@
     }
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "electron-updater": "^6.8.11",
     "pdf-parse": "^1.1.4",
     "qrcode": "^1.5.4"
@@ -378,6 +378,7 @@
     },
     "minimatch@>=7.0.0 <11.0.8": "11.0.12",
     "tar": "8.1.7",
+    "plist": "5.0.1",
     "@electron/asar": "4.3.4",
     "temp": {
       "rimraf": "6.1.5"

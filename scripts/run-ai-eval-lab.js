@@ -7,7 +7,6 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const { evaluationPlan } = require('./lib/evaluation-isolation');
-const { recordModelUse, modelUsagePath } = require('../src/ai/model-housekeeping');
 const { selectManagedRuntimePort } = require('../src/ai/managed-ollama-runtime');
 const { deterministicSecurityReply } = require('../src/application/prompt-security');
 const { deterministicCodeOutputReply } = require('../src/application/simple-code-output');
@@ -456,8 +455,6 @@ async function main(argv = process.argv.slice(2)) {
     const plan = await prepareEvaluation(endpoint, models);
     // I modelli valutati contano come usati: la pulizia dei modelli di prova non li cancella a metà di un confronto.
     // Solo nell'esecuzione reale: i test di prepareEvaluation non toccano il registro del server.
-    const usageLedger = modelUsagePath(String(process.env.NEXUS_USER_DATA_ROOT || path.resolve(__dirname, '..', '..', '.nexus-data')).trim());
-    for (const model of models) recordModelUse(usageLedger, model);
     modelReports = [];
     for (const model of models) {
       try { modelReports.push(await evaluateLiveModel({ suite, model, endpoint, deep: options.deep, timeoutMs: options.timeoutMs, inferenceOptions: plan.options })); }

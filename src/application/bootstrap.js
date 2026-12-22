@@ -48,20 +48,14 @@ const { NexusServiceProvider } = require('../ai/providers/nexus-service-provider
 const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, managedRuntimeSecurityUsage, selectManagedRuntimePort } = require('../ai/managed-ollama-runtime');
 const { detectHardware, runtimeTuning } = require('../ai/hardware-profile');
 const {
-  isUserSelectableModel,
-  MODEL_CATALOG,
   MODEL_PROFILES,
-  modelSuitability,
   preferredVisionModel,
   profileModels,
-  publicModelName,
-  recommendedProfile,
-  VISION_MODELS
+  recommendedProfile
 } = require('../ai/model-manifest');
 const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-library');
 const { createModelStorageReporter } = require('../ai/model-storage');
-const { createModelHousekeeper, modelUsagePath, recordModelUse } = require('../ai/model-housekeeping');
-const { createModelDownloader } = require('../ai/model-downloads');
+const { createModelInventory } = require('../ai/model-inventory');
 const { createStartHistory, startHistoryPath } = require('../ai/ai-start-history');
 const { createWeeklyBackup } = require('../infrastructure/storage/weekly-backup');
 const { launchManagedStart } = require('../remote/server-rescue-gateway');
@@ -581,7 +575,7 @@ function bootstrapElectron({ env = process.env } = {}) {
       const profileId = recommendedProfile(hardwareProfile);
       const requiredModels = publicClientMode ? [] : profileModels(MODEL_PROFILES[profileId]);
       let modelStorageReport = null;
-      // Librerie dei modelli (attiva e portatile, anche coincidenti) per Spazio modelli e pulizia dei modelli di prova.
+      // Librerie dei modelli (attiva e portatile, anche coincidenti) per lo stato e l’elenco in Control.
       let modelLibraries = [];
       if (managedRuntimeEnabled) {
         const libraryOptions = { env, preferredDriveRoots: [path.resolve(appRoot, '..')] };
@@ -995,49 +989,28 @@ function bootstrapElectron({ env = process.env } = {}) {
         const stopDiskWatch = diskWatch.start();
         stopNotificationRelay = () => { stopDiskWatch(); stopLogMaintenance(); stopPowerLedger(); stopBeforePowerLedger?.(); };
         remoteGateway.aiPrepareHint = () => managedRuntime.prepareAdmission();
-        // Spazio modelli e pulizia dei modelli di prova: protetti i modelli in uso, del profilo e della visione.
-        // Finché i servizi non sono pronti l'elenco dei protetti è ignoto e non si cancella nulla.
+        // Modelli davvero in uso, per la scheda di sola lettura in Control.
         if (modelLibraries.length) {
-          const modelHousekeeper = createModelHousekeeper({
-            libraries: modelLibraries,
-            ledgerPath: modelUsagePath(sharedDataRoot),
-            modelsInUse: () => {
-              if (typeof ipcServices?.modelsInUse !== 'function') return null;
-              const installed = listLibraryModels(modelLibraries[0]).map((model) => model.name);
-              return [...ipcServices.modelsInUse(), ...requiredModels, preferredVisionModel(installed)];
-            },
-            notify: (kind, text) => {
-              logger.info(text);
-              remoteGateway.deviceNotifications.publish(kind, { reference: `${kind}-${Date.now()}` });
-            },
-            logger
-          });
-          remoteGateway.modelHousekeeper = modelHousekeeper;
-          aiRuntime.modelUseListener = (model) => modelHousekeeper.noteUse(model);
-          const stopHousekeeping = modelHousekeeper.start();
-          // Download dei modelli consigliati da Control: catalogo NexusNXS adatto a questa GPU più i modelli visivi,
-          // su un motore dedicato che si spegne a fine download. Il modello appena scaricato conta come usato.
-          const modelDownloader = createModelDownloader({
+          const imageModelDirectory = () => {
+            const portable = path.resolve(appRoot, '..', '.services', 'comfyui', 'app', 'models');
+            try {
+              const fast = JSON.parse(fs.readFileSync(path.join(sharedDataRoot, 'runtime', 'model-library.json'), 'utf8')).imageModelDirectory;
+              return fast && fs.existsSync(fast) ? fast : portable;
+            } catch { return portable; }
+          };
+          remoteGateway.modelInventory = createModelInventory({
             library: modelLibraries[0],
-            executable: managedRuntime.securityExecutablePath,
-            securityCheck: (executable, options) => managedRuntime.runtimeSecurityCheck(executable, { ...options, scanMemo: managedRuntime.scanMemo }),
-            // Solo i modelli che NexusNXS usa su questo PC (profilo e visione migliore): niente alternative inutili.
-            catalog: () => [
-              ...requiredModels.map((id) => MODEL_CATALOG[id]).filter(Boolean)
-                .filter((entry) => isUserSelectableModel(entry.id) && modelSuitability(entry.id, hardwareProfile).compatible)
-                .map((entry) => ({ id: entry.id, name: entry.productName, bytes: entry.downloadBytes, role: entry.role })),
-              { id: VISION_MODELS[0], name: publicModelName(VISION_MODELS[0]), bytes: 0, role: 'vision' }
-            ],
-            onDownloaded: (model) => recordModelUse(modelUsagePath(sharedDataRoot), model),
-            notify: (kind, text) => {
-              logger.info(text);
-              remoteGateway.deviceNotifications.publish(kind, { reference: `${kind}-${Date.now()}` });
+            modelsInUse: () => {
+              const installed = listLibraryModels(modelLibraries[0]).map((model) => model.name);
+              return [...(ipcServices?.modelsInUse?.() || []), ...requiredModels, preferredVisionModel(installed)];
             },
-            logger
+            extras: [
+              // Copia veloce se il disco locale la contiene, altrimenti quella portatile.
+              { role: 'image', label: 'FLUX.2 klein 4B', directories: () => [imageModelDirectory()] },
+              { role: 'voice', label: qwen3Service ? `Qwen3-TTS ${qwen3.size.toUpperCase()}` : 'Kokoro', directories: () => [qwen3Service ? path.join(qwen3Root, 'models') : path.join(kokoroSpeechService.runtimeDirectory, 'models')] },
+              { role: 'hearing', label: 'Whisper', directories: () => [whisperDirectory] }
+            ]
           });
-          remoteGateway.modelDownloader = modelDownloader;
-          const stopBeforeHousekeeping = stopNotificationRelay;
-          stopNotificationRelay = () => { stopHousekeeping(); modelDownloader.stop(); stopBeforeHousekeeping?.(); };
         }
         // Scheda cablata e identità della rete per il Wake-on-LAN dal telefono, in background.
         const wakeTarget = watchWakeTarget();

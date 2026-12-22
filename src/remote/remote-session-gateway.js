@@ -3250,36 +3250,10 @@ class RemoteSessionGateway {
         this.securityEvents.append('resources.action', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: `${action}:${result.status}` });
         return this.json(response, 200, result);
       }
-      // Spazio modelli di Control: elenco con dimensioni e stato, «Tieni» ed eliminazione definitiva con conferma firmata.
+      // Modelli in uso sul PC: elenco di sola lettura per Control.
       if (request.method === 'GET' && url.pathname === '/api/system/models') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.modelHousekeeper) return this.json(response, 200, { available: false, models: [] });
-        const downloads = this.modelDownloader
-          ? { offered: this.modelDownloader.available(), status: this.modelDownloader.status() }
-          : null;
-        return this.json(response, 200, { available: true, ...this.modelHousekeeper.inventory(), downloads });
-      }
-      // Download dei modelli consigliati: solo nomi del catalogo, motore dedicato, avanzamento letto da GET models.
-      if (request.method === 'POST' && url.pathname === '/api/system/models/download') {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.modelDownloader) return this.json(response, 503, { error: 'Download dei modelli non disponibile.' });
-        const body = await this.body(request);
-        this.assertRequestAuthorized(request);
-        try {
-          const status = this.modelDownloader.start(String(body.model || '').slice(0, 200));
-          this.securityEvents.append('models.download', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: status.model });
-          return this.json(response, 202, { status, message: `Download di ${status.name} avviato.` });
-        } catch (error) {
-          const statusCode = { MODEL_NOT_OFFERED: 404, DOWNLOAD_IN_PROGRESS: 409, DISK_LOW: 507 }[error?.code] || 400;
-          return this.json(response, statusCode, { error: error?.message || 'Download non avviato.', code: error?.code });
-        }
-      }
-      if (request.method === 'POST' && url.pathname === '/api/system/models/download/cancel') {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.modelDownloader) return this.json(response, 503, { error: 'Download dei modelli non disponibile.' });
-        await this.body(request);
-        this.assertRequestAuthorized(request);
-        return this.json(response, 200, { cancelled: this.modelDownloader.cancel() });
+        return this.json(response, 200, this.modelInventory ? { available: true, ...this.modelInventory() } : { available: false, models: [] });
       }
       // Storico delle accensioni del motore AI: tempi di verifica, avvio e caricamento del modello.
       if (request.method === 'GET' && url.pathname === '/api/system/ai-starts') {
@@ -3355,64 +3329,6 @@ class RemoteSessionGateway {
         catch (error) { return this.json(response, 422, { error: error?.message || 'Il backup non si può ripristinare.', code: error?.code }); }
         this.securityEvents.append('backups.restore', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: ticket.backup });
         return this.json(response, 202, { status: 'restarting', message: 'Ripristino pronto: il server si riavvia e lo applica. Control si ricollega da solo.' });
-      }
-      if (request.method === 'POST' && url.pathname === '/api/system/models/keep') {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.modelHousekeeper) return this.json(response, 503, { error: 'Spazio modelli non disponibile.' });
-        const body = await this.body(request);
-        this.assertRequestAuthorized(request);
-        try {
-          const result = this.modelHousekeeper.setKeep(String(body.model || '').slice(0, 200), body.keep === true);
-          this.securityEvents.append('models.keep', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: `${result.model}:${result.status}` });
-          return this.json(response, 200, result);
-        } catch { return this.json(response, 404, { error: 'Modello non trovato.' }); }
-      }
-      if (request.method === 'POST' && url.pathname === '/api/system/models/plan') {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.modelHousekeeper) return this.json(response, 503, { error: 'Spazio modelli non disponibile.' });
-        const body = await this.body(request);
-        const identity = await this.verifySensitiveDevice(device, 'model-plan', body.deviceProof, request);
-        this.assertRequestAuthorized(request);
-        const binding = deviceActionBinding(device, identity);
-        const name = String(body.model || '').slice(0, 200);
-        const model = this.modelHousekeeper.inventory().models.find((item) => item.name === name);
-        if (!model) return this.json(response, 404, { error: 'Modello non trovato.' });
-        if (model.inUse) return this.json(response, 409, { error: 'Il modello è in uso da NexusNXS: non si può eliminare.', code: 'MODEL_IN_USE' });
-        for (const [id, candidate] of this.adminTickets) if (candidate.expiresAt < Date.now()) this.adminTickets.delete(id);
-        if (this.adminTickets.size >= MAX_ADMIN_TICKETS) return this.json(response, 429, { error: 'Troppe conferme amministrative in attesa.' });
-        const ticket = {
-          id: crypto.randomUUID(), kind: 'model', model: model.name, deviceId: device.id,
-          subjectId: binding.subjectId, keyFingerprint: binding.keyFingerprint, identityBound: binding.verified,
-          createdAt: Date.now(), expiresAt: Date.now() + ADMIN_TICKET_TTL_MS
-        };
-        this.adminTickets.set(ticket.id, ticket);
-        return this.json(response, 200, {
-          proposal: { id: ticket.id, model: model.name, freeableBytes: model.freeableBytes, copies: model.copies, risk: 'high', expiresAt: ticket.expiresAt }
-        });
-      }
-      if (request.method === 'POST' && url.pathname === '/api/system/models/execute') {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.modelHousekeeper) return this.json(response, 503, { error: 'Spazio modelli non disponibile.' });
-        const body = await this.body(request);
-        this.assertServing();
-        if (body.approved !== true) return this.json(response, 400, { error: 'Conferma esplicita richiesta.' });
-        const identity = await this.verifySensitiveDevice(device, 'model-execute', body.deviceProof, request);
-        this.assertRequestAuthorized(request);
-        const binding = deviceActionBinding(device, identity);
-        const ticket = this.adminTickets.get(String(body.ticketId || ''));
-        this.adminTickets.delete(String(body.ticketId || ''));
-        if (!ticket || ticket.kind !== 'model' || ticket.deviceId !== device.id || ticket.subjectId !== binding.subjectId
-          || ticket.keyFingerprint !== binding.keyFingerprint || ticket.identityBound !== binding.verified || ticket.expiresAt < Date.now()) {
-          return this.json(response, 400, { error: 'Conferma scaduta o non valida.' });
-        }
-        let result;
-        try { result = this.modelHousekeeper.remove(ticket.model); }
-        catch (error) {
-          if (error?.code === 'MODELS_UNKNOWN') return this.json(response, 503, { error: 'Servizi ancora in avvio: riprova tra poco.' });
-          return this.json(response, error?.code === 'MODEL_IN_USE' ? 409 : 404, { error: error?.code === 'MODEL_IN_USE' ? 'Il modello è in uso da NexusNXS: non si può eliminare.' : 'Modello non trovato.' });
-        }
-        this.securityEvents.append('models.removed', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: ticket.model });
-        return this.json(response, 200, { ...result, message: `${ticket.model} eliminato: ${(result.freedBytes / 1e9).toLocaleString('it-IT', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} GB liberati.` });
       }
       if (request.method === 'POST' && url.pathname === '/api/console/ask') {
         // «Chiedi a NexusNXS» dalla notifica di Control: solo testo, risposta rapida, una conversazione

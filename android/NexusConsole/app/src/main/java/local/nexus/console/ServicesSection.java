@@ -90,7 +90,7 @@ final class ServicesSection {
         resourceSlot.setOrientation(LinearLayout.VERTICAL);
         panel.addView(resourceSlot, new LinearLayout.LayoutParams(-1, -2));
         if (resources != null) resources.attach(resourceSlot);
-        // Spazio modelli: quanto pesa ogni modello e quali sono solo di prova (pulizia automatica con avviso).
+        // Modelli in uso, per cosa e quanto pesano: sola lettura.
         LinearLayout modelsSlot = new LinearLayout(ui.context());
         modelsSlot.setOrientation(LinearLayout.VERTICAL);
         panel.addView(modelsSlot, new LinearLayout.LayoutParams(-1, -2));

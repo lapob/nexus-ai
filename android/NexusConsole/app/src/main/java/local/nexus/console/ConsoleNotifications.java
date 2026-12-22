@@ -73,16 +73,13 @@ final class ConsoleNotifications {
         }
     }
     private static final int NOTIFICATION_CONTROL_UPDATE = 3111;
-    /** Pulizia dei modelli di prova: avviso il giorno prima ed esito. Nessun nome: i dettagli sono in Servizi. */
-    static final String CHANNEL_MODELS = "nexus_models";
-    static final String KIND_MODELS_EXPIRING = "models-expiring";
-    static final String KIND_MODELS_REMOVED = "models-removed";
-    static final String KIND_MODEL_DOWNLOADED = "model-downloaded";
+    /** Esiti del backup cifrato: i dettagli sono in Servizi. */
+    static final String CHANNEL_BACKUP = "nexus_backup";
     static final String KIND_BACKUP_FAILED = "backup-failed";
     static final String KIND_BACKUP_RESTORED = "backup-restored";
     static final String KIND_RESTORE_TEST_OK = "restore-test-ok";
     static final String KIND_RESTORE_TEST_FAILED = "restore-test-failed";
-    private static final int NOTIFICATION_MODELS = 3112;
+    private static final int NOTIFICATION_BACKUP = 3112;
     /** Il PC si è riacceso mentre Control era chiuso: apre la Panoramica. */
     static final String CHANNEL_PC = "nexus_pc_state";
     /** Un'unità del PC sta finendo lo spazio: apre Sistema, dove l'unità è segnata. */
@@ -125,11 +122,13 @@ final class ConsoleNotifications {
         update.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         update.setShowBadge(true);
         manager.createNotificationChannel(update);
-        NotificationChannel models = new NotificationChannel(CHANNEL_MODELS, "Spazio modelli", NotificationManager.IMPORTANCE_LOW);
-        models.setDescription("Modelli AI di prova non usati da 7 giorni: avviso prima della pulizia ed esito");
-        models.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        models.setShowBadge(true);
-        manager.createNotificationChannel(models);
+        // Fino alla 1.63 i backup usavano il canale dei modelli di prova, che non esiste più.
+        manager.deleteNotificationChannel("nexus_models");
+        NotificationChannel backup = new NotificationChannel(CHANNEL_BACKUP, "Backup", NotificationManager.IMPORTANCE_LOW);
+        backup.setDescription("Esito dei backup cifrati e delle prove di ripristino");
+        backup.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        backup.setShowBadge(true);
+        manager.createNotificationChannel(backup);
         NotificationChannel pc = new NotificationChannel(CHANNEL_PC, "PC acceso", NotificationManager.IMPORTANCE_DEFAULT);
         pc.setDescription("Il PC si è riacceso e il server è pronto mentre Control era chiuso");
         pc.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
@@ -271,29 +270,23 @@ final class ConsoleNotifications {
         context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_CONTROL_UPDATE);
     }
 
-    /** Pulizia dei modelli di prova: testo generico; nomi, dimensioni e «Tieni» sono in Servizi › Spazio modelli. */
-    static boolean showModels(Context context, boolean removed) {
-        return showModels(context, removed ? "Spazio liberato sul PC" : "Modelli di prova in scadenza",
-            removed ? "Eliminati i modelli di prova non usati da 8 giorni." : "Tra 24 ore si eliminano i modelli non usati da 7 giorni. Tocca per tenerli.");
-    }
-
-    /** Avvisi di Servizi (modelli e backup): titolo e testo generici, i dettagli si vedono aprendo la sezione. */
-    static boolean showModels(Context context, String title, String text) {
+    /** Avvisi del backup: titolo e testo generici, i dettagli si vedono aprendo Servizi. */
+    static boolean showBackup(Context context, String title, String text) {
         if (!canPost(context)) return false;
         ensureChannels(context);
         Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SECTION_PREFIX + "services"))
             .setClass(context, NativeMainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Notification publicVersion = new Notification.Builder(context, CHANNEL_MODELS)
+        Notification publicVersion = new Notification.Builder(context, CHANNEL_BACKUP)
             .setSmallIcon(R.drawable.ic_control_monochrome)
             .setContentTitle("NexusNXS")
             .setContentText("Avviso del server")
             .build();
-        Notification value = new Notification.Builder(context, CHANNEL_MODELS)
+        Notification value = new Notification.Builder(context, CHANNEL_BACKUP)
             .setSmallIcon(R.drawable.ic_control_monochrome)
             .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_MODELS, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_BACKUP, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
             .setCategory(Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
@@ -301,7 +294,7 @@ final class ConsoleNotifications {
             .setAutoCancel(true)
             .setTimeoutAfter(24 * 60 * 60_000L)
             .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_MODELS, value);
+        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_BACKUP, value);
         return true;
     }
 
@@ -443,7 +436,7 @@ final class ConsoleNotifications {
     /** Toglie dalla tendina le notifiche informative di Control; un consenso in attesa resta. */
     static void clearHistory(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        for (int id : new int[] { NOTIFICATION_RESPONSE, NOTIFICATION_DEVICE, NOTIFICATION_RUNTIME_SECURITY, NOTIFICATION_HIGH_LOAD, NOTIFICATION_CONTROL_UPDATE, NOTIFICATION_MODELS }) {
+        for (int id : new int[] { NOTIFICATION_RESPONSE, NOTIFICATION_DEVICE, NOTIFICATION_RUNTIME_SECURITY, NOTIFICATION_HIGH_LOAD, NOTIFICATION_CONTROL_UPDATE, NOTIFICATION_BACKUP }) {
             manager.cancel(id);
         }
     }
@@ -500,7 +493,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, modelsShown = false, diskShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -526,22 +519,17 @@ final class ConsoleNotifications {
                     updateShown = showControlUpdate(context);
                     // In background le novità arrivano subito dopo (vedi NotificationWatchJob); in primo piano c'è la scheda.
                     if (updateShown) { shown++; updatePreviewWanted = !foreground; }
-                } else if ((KIND_MODELS_EXPIRING.equals(kind) || KIND_MODELS_REMOVED.equals(kind)) && !modelsShown) {
+                } else if ((KIND_BACKUP_FAILED.equals(kind) || KIND_BACKUP_RESTORED.equals(kind)
+                    || KIND_RESTORE_TEST_OK.equals(kind) || KIND_RESTORE_TEST_FAILED.equals(kind)) && !backupShown) {
                     // Anche in primo piano: la scheda è in Servizi, l'utente può essere altrove.
-                    modelsShown = showModels(context, KIND_MODELS_REMOVED.equals(kind));
-                    if (modelsShown) shown++;
-                } else if ((KIND_MODEL_DOWNLOADED.equals(kind) || KIND_BACKUP_FAILED.equals(kind) || KIND_BACKUP_RESTORED.equals(kind)
-                    || KIND_RESTORE_TEST_OK.equals(kind) || KIND_RESTORE_TEST_FAILED.equals(kind)) && !modelsShown) {
-                    modelsShown = KIND_MODEL_DOWNLOADED.equals(kind)
-                        ? showModels(context, "Modello scaricato", "Il nuovo modello è sul PC e pronto da usare.")
-                        : KIND_RESTORE_TEST_OK.equals(kind)
-                            ? showModels(context, "Prova di ripristino riuscita", "L'ultimo backup si ripristina per intero: i dati sono al sicuro.")
+                    backupShown = KIND_RESTORE_TEST_OK.equals(kind)
+                            ? showBackup(context, "Prova di ripristino riuscita", "L'ultimo backup si ripristina per intero: i dati sono al sicuro.")
                         : KIND_RESTORE_TEST_FAILED.equals(kind)
-                            ? showModels(context, "Prova di ripristino non riuscita", "L'ultimo backup non si ripristina. Tocca per fare un backup nuovo.")
+                            ? showBackup(context, "Prova di ripristino non riuscita", "L'ultimo backup non si ripristina. Tocca per fare un backup nuovo.")
                         : KIND_BACKUP_RESTORED.equals(kind)
-                            ? showModels(context, "Backup ripristinato", "Chat, memoria e impostazioni sono tornate al backup scelto.")
-                            : showModels(context, "Backup non riuscito", "Il backup cifrato non è stato completato. Tocca per riprovare.");
-                    if (modelsShown) shown++;
+                            ? showBackup(context, "Backup ripristinato", "Chat, memoria e impostazioni sono tornate al backup scelto.")
+                            : showBackup(context, "Backup non riuscito", "Il backup cifrato non è stato completato. Tocca per riprovare.");
+                    if (backupShown) shown++;
                 } else if (KIND_DISK_LOW.equals(kind) && !diskShown) {
                     // Anche in primo piano: l'unità interessata si vede in Sistema › Archiviazione.
                     diskShown = showDiskLow(context);

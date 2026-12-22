@@ -24,7 +24,7 @@ budget o girare in CPU.
 | Azioni sul PC | Apre app e file, legge e scrive file, crea progetti multi-file, esegue script e `npm run` | `agents/action-tools.js`: `open_application`, `open_path`, `read_file`, `write_file(s)`, `run_script`, `run_command`, cestino | Solo nella cartella di lavoro (vault), con consenso, checkpoint e ripristino; niente shell libera |
 | Integrazioni | Server MCP locali e flussi n8n configurati dal proprietario | `plugins/local-integrations.js`, `run_integration` | Solo integrazioni dichiarate e validate |
 | Controllo remoto | Control (Android): accensione, pausa, servizi, risorse, modelli, backup, notifiche | `remote-session-gateway.js`, app Control | Azioni sensibili con prova del dispositivo e sblocco del telefono |
-| Cura del server | Spazio modelli, pulizia dei modelli di prova, download dei modelli, storico accensioni, backup cifrato settimanale | `model-library`, `model-housekeeping`, `model-downloads`, `ai-start-history`, `weekly-backup` | Download solo dal catalogo, su runtime dedicato 11435 |
+| Cura del server | Elenco dei modelli in uso (sola lettura), storico accensioni, backup cifrato settimanale | `model-library`, `model-inventory`, `ai-start-history`, `weekly-backup` | Download solo dal catalogo, su runtime dedicato 11435 |
 
 ## Cosa manca rispetto all'obiettivo
 

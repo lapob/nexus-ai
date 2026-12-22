@@ -2324,14 +2324,8 @@ test('guest ratings are scoped to the installation and do not submit training co
   } finally {await gateway.stop();fs.rmSync(root,{recursive:true,force:true});}
 });
 
-test('spazio modelli: elenco, Tieni ed eliminazione con conferma, mai un modello in uso', async () => {
+test('modelli in Control: elenco di sola lettura, nessun comando remoto per eliminarli o scaricarli', async () => {
   const { root, gateway } = fixture();
-  const removed = [];
-  const kept = [];
-  const models = [
-    { name: 'gemma4:26b-a4b-it-qat', bytes: 15e9, freeableBytes: 15e9, copies: 2, inUse: true, keep: false, lastUsedAt: null, deleteAt: null },
-    { name: 'qwen3:14b', bytes: 9e9, freeableBytes: 18e9, copies: 2, inUse: false, keep: false, lastUsedAt: null, deleteAt: null }
-  ];
   try {
     const port = await freePort();
     await gateway.configure({ enabled: true, allowLan: false, port });
@@ -2339,33 +2333,16 @@ test('spazio modelli: elenco, Tieni ed eliminazione con conferma, mai un modello
     const consoleDevice = await pair(baseUrl, gateway.createPairingCode({ scope: 'console' }).code, 'console');
     const headers = { Authorization: `Bearer ${consoleDevice.token}`, 'Content-Type': 'application/json' };
     assert.deepEqual(await (await fetch(`${baseUrl}/api/system/models`, { headers })).json(), { available: false, models: [] });
-    gateway.modelHousekeeper = {
-      inventory: () => ({ models, totalBytes: 48e9, checkedAt: 1 }),
-      setKeep: (model, keep) => { kept.push([model, keep]); return { status: keep ? 'kept' : 'released', model }; },
-      remove: (model) => { removed.push(model); return { status: 'removed', model, freedBytes: 18e9 }; }
-    };
+    gateway.modelInventory = () => ({ models: [{ name: 'gemma4:26b-a4b-it-qat', label: 'NexusNXS Apex', role: 'chat', bytes: 15e9, inUse: true }], totalBytes: 15e9 });
     const listed = await (await fetch(`${baseUrl}/api/system/models`, { headers })).json();
-    assert.deepEqual(listed.models.map((model) => [model.name, model.inUse]), [['gemma4:26b-a4b-it-qat', true], ['qwen3:14b', false]]);
-    assert.doesNotMatch(JSON.stringify(listed), /[A-Z]:\\|ollama-models|blobs/, 'nessun percorso verso il telefono');
+    assert.equal(listed.models[0].label, 'NexusNXS Apex');
     const chat = await pair(baseUrl, gateway.createPairingCode().code);
     assert.equal((await fetch(`${baseUrl}/api/system/models`, { headers: { Authorization: `Bearer ${chat.token}` } })).status, 403, 'serve l’ambito Console');
-    assert.deepEqual(await (await fetch(`${baseUrl}/api/system/models/keep`, { method: 'POST', headers, body: JSON.stringify({ model: 'qwen3:14b', keep: true }) })).json(), { status: 'kept', model: 'qwen3:14b' });
-    assert.deepEqual(kept, [['qwen3:14b', true]]);
-    // Il modello che la chat usa non arriva nemmeno alla conferma.
-    const refused = await fetch(`${baseUrl}/api/system/models/plan`, { method: 'POST', headers, body: JSON.stringify({ model: 'gemma4:26b-a4b-it-qat' }) });
-    assert.equal(refused.status, 409);
-    const plan = await (await fetch(`${baseUrl}/api/system/models/plan`, { method: 'POST', headers, body: JSON.stringify({ model: 'qwen3:14b' }) })).json();
-    assert.deepEqual([plan.proposal.model, plan.proposal.freeableBytes, plan.proposal.copies], ['qwen3:14b', 18e9, 2]);
-    assert.equal((await fetch(`${baseUrl}/api/system/models/execute`, { method: 'POST', headers, body: JSON.stringify({ ticketId: plan.proposal.id, approved: false }) })).status, 400);
-    assert.deepEqual(removed, [], 'senza conferma esplicita non si cancella nulla');
-    const again = await (await fetch(`${baseUrl}/api/system/models/plan`, { method: 'POST', headers, body: JSON.stringify({ model: 'qwen3:14b' }) })).json();
-    const done = await (await fetch(`${baseUrl}/api/system/models/execute`, { method: 'POST', headers, body: JSON.stringify({ ticketId: again.proposal.id, approved: true }) })).json();
-    assert.equal(done.status, 'removed');
-    assert.match(done.message, /qwen3:14b eliminato: 18,0 GB liberati/);
-    assert.deepEqual(removed, ['qwen3:14b']);
-    // Il ticket vale una volta sola.
-    assert.equal((await fetch(`${baseUrl}/api/system/models/execute`, { method: 'POST', headers, body: JSON.stringify({ ticketId: again.proposal.id, approved: true }) })).status, 400);
-  } finally { gateway.modelHousekeeper = null; await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+    for (const command of ['keep', 'plan', 'execute', 'download', 'download/cancel']) {
+      const refused = await fetch(`${baseUrl}/api/system/models/${command}`, { method: 'POST', headers, body: JSON.stringify({ model: 'gemma4:26b-a4b-it-qat', approved: true }) });
+      assert.equal(refused.status, 404, command);
+    }
+  } finally { gateway.modelInventory = null; await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('accensione rapida: Control aperto a motore spento chiede la pre-verifica e la telemetria la riporta', async () => {

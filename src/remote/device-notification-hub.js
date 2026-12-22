@@ -20,11 +20,7 @@ const NOTIFICATION_KINDS = Object.freeze({
   'high-load': Object.freeze({ link: 'nexusnxs-control://open/load', ttlMs: 30 * 60 * 1000 }),
   // Nuova versione di Control archiviata sul server: nessun numero di versione, la scheda in Panoramica lo mostra.
   'control-update': Object.freeze({ link: 'nexusnxs-control://open/update', ttlMs: 24 * 60 * 60 * 1000 }),
-  // Modelli di prova non usati da 7 giorni: avviso 24 ore prima della pulizia, poi esito. Nessun nome: i dettagli sono in Servizi.
-  'models-expiring': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
-  'models-removed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
-  // Download da Control finito ed esiti del backup cifrato: solo il tipo, i dettagli sono in Servizi.
-  'model-downloaded': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
+  // Esiti del backup cifrato: solo il tipo, i dettagli sono in Servizi.
   'backup-failed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
   'backup-restored': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
   // Prova di ripristino mensile in una cartella separata: solo l'esito.

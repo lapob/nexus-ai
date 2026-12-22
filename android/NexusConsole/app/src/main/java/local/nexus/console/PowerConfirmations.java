@@ -24,7 +24,7 @@ import org.json.JSONObject;
  * di conferma con l'emblema rosso → biometria → esecuzione firmata del ticket.
  * Una risposta tardiva non riapre mai la conferma dopo Indietro o in background.
  */
-final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, CarePanel.Restore {
+final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     private final NativeMainActivity host;
     private final NexusUi ui;
     private final ConsoleSession session;
@@ -32,7 +32,6 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
     private final SafeActionHistory history;
     private final OperationalAlerts alerts;
     private ConsoleShell shell;
-    private Runnable modelsChanged;
 
     PowerConfirmations(NativeMainActivity host, NexusUi ui, ConsoleSession session,
                        DeviceAuthenticator authenticator, SafeActionHistory history, OperationalAlerts alerts) {
@@ -43,9 +42,6 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
         this.history = history;
         this.alerts = alerts;
     }
-
-    /** Dopo un'eliminazione lo Spazio modelli si rilegge subito. */
-    void onModelsChanged(Runnable listener) { this.modelsChanged = listener; }
 
     /** La shell nasce col dock costruito qui: si collega subito dopo. */
     void attach(ConsoleShell shell) { this.shell = shell; }
@@ -199,41 +195,6 @@ final class PowerConfirmations implements ServiceControls, ModelsPanel.Removal, 
                 // Il collegamento resta: si torna alla dashboard, che segue lo stato del motore dalla telemetria live.
                 if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
             });
-    }
-
-    /** Elimina un modello AI dal PC: stessa conferma con l'emblema rosso e sblocco del telefono di Spegni. */
-    @Override public void planModelRemoval(String model, long freeableBytes, int copies) {
-        host.enterCommandScreen();
-        session.requestWithProof("model-plan", "/api/system/models/plan", json("model", model), result -> {
-            if (host.screen() != SCREEN_POWER) return;
-            JSONObject proposal = result.optJSONObject("proposal");
-            if (proposal == null) return;
-            shell.materializeNext();
-            shell.swapContent(() -> renderModelConfirmation(proposal));
-            host.setState("Da confermare", false);
-        });
-    }
-
-    private void renderModelConfirmation(JSONObject proposal) {
-        String model = proposal.optString("model");
-        int copies = Math.max(1, proposal.optInt("copies", 1));
-        Button confirm = ui.action("Elimina definitivamente", "stop", NexusUi.DANGER_TEXT, true, true);
-        confirm.setOnClickListener(v -> authenticator.authenticateThen(() -> executeModelRemoval(model, proposal.optString("id"))));
-        renderEmblemScreen(NexusGateView.CONFIRM, "CONFERMA RICHIESTA", "Eliminare " + model + "?",
-            "Si cancella da " + (copies > 1 ? "tutte le " + copies + " copie" : "il PC") + " e libera " + ModelsPanel.gb(proposal.optDouble("freeableBytes"))
-                + ". Non si può annullare: per riaverlo va scaricato di nuovo.",
-            confirm, cancelButton());
-    }
-
-    private void executeModelRemoval(String model, String ticket) {
-        host.setState("Eliminazione…", false);
-        session.requestWithProof("model-execute", "/api/system/models/execute", json("ticketId", ticket, "approved", true), result -> {
-            history.record("Modello eliminato: " + model);
-            if (modelsChanged != null) modelsChanged.run();
-            if (!host.isForegroundActive()) return;
-            Toast.makeText(ui.context(), result.optString("message", model + " eliminato."), Toast.LENGTH_LONG).show();
-            if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
-        });
     }
 
     /** Ripristina un backup cifrato: stessa conferma con l'emblema rosso e sblocco del telefono di Spegni. */

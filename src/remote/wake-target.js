@@ -13,6 +13,8 @@ const { promisify } = require('node:util');
 
 const execFileAsync = promisify(execFile);
 
+// #region 01 — Scheda e sottorete
+
 /** Broadcast della sottorete IPv4 privata (es. 192.168.1.20/24 → 192.168.1.255); null se non privata. */
 function subnetBroadcast(address, prefixLength) {
   const octets = String(address || '').split('.').map(Number);
@@ -45,6 +47,10 @@ function normalizeWakeTarget(raw) {
     magicPacket: flag(raw?.magicPacket), afterShutdown: flag(raw?.afterShutdown), armed: flag(raw?.armed)
   });
 }
+
+// #endregion
+
+// #region 02 — Rilevamento e aggiornamento
 
 /**
  * Impronta del certificato HTTPS del router. Serve solo a riconoscere l'apparecchio: la connessione si chiude
@@ -100,5 +106,7 @@ function watchWakeTarget({ detect = detectWakeTarget, completeMs = 6 * 3_600_000
   void refresh();
   return { get: () => current, stop: () => { stopped = true; clearTimeout(timer); } };
 }
+
+// #endregion
 
 module.exports = { detectWakeTarget, normalizeWakeTarget, routerFingerprint, subnetBroadcast, watchWakeTarget };

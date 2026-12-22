@@ -67,9 +67,7 @@ final class ResourcePanel {
 
     void attachCare(LinearLayout target) { care.attach(target); }
 
-    /** Spazio modelli: scheda sorella in Servizi, stesso ritmo di lettura legato alla sezione visibile. */
-    ModelsPanel models() { return models; }
-
+    /** Modelli in uso: scheda sorella in Servizi. */
     void attachModels(LinearLayout target) { models.attach(target); }
 
     void attach(LinearLayout target) {
