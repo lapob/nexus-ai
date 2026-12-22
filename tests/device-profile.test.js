@@ -32,3 +32,13 @@ test('installer: immagini NSIS presenti e BMP 24 bit, lingue Chromium ridotte a 
     assert.equal(file.readUInt16LE(28), 24, `${key} a 24 bit`);
   }
 });
+
+test('la fluidità misurata alleggerisce solo in Auto e ignora le pause', async () => {
+  const { isSlowWindow, pickPerformance } = await load();
+  assert.equal(isSlowWindow(Array(60).fill(8)), false);
+  assert.equal(isSlowWindow(Array(60).fill(16.7)), false);
+  assert.equal(isSlowWindow(Array(60).fill(40)), true);
+  assert.equal(isSlowWindow([...Array(55).fill(16.7), 2_000, 900, 700, 3_000, 5_000]), false);
+  assert.equal(pickPerformance('auto', { cores: 8, memory: 8, struggling: true }).lite, true);
+  assert.equal(pickPerformance('max', { struggling: true }).lite, false);
+});

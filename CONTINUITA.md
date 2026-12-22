@@ -1,3 +1,11 @@
+## Desktop 0.3.63: icone vive rifatte, onda della voce, fluidità misurata (22 dicembre 2026)
+
+- **Sfarfallio delle icone, tre cause**: `non-scaling-stroke` ricalcolato a ogni fotogramma, tratti ruotati uno per uno, animazioni CSS troncate all'uscita del puntatore. Ora i gesti sono dati (`icon-gestures.ts`) e li riproduce `icon-motion.ts` fino in fondo. Non rimettere animazioni di icone nel CSS: un test lo vieta.
+- **Voce** (`VoiceWave.tsx`, `voice-shape.ts`, `live-motion.ts`): si muovono gli estremi delle linee, non la scala, così restano tondi.
+- **Fluidità**: `--core-breath` e `--lv` non sono ereditati (ricalcolavano gli stili dei figli); niente `filter: blur` sui menu; al tocco i pannelli sono pieni. Con CPU rallentata 6 volte il menu modalità sul telefono passa da 104 a 188 fotogrammi al secondo.
+- **Profilo automatico** (`device-profile.ts`): misura i fotogrammi dopo l'avvio e passa al profilo leggero sotto i 36 al secondo.
+- **Limite noto**: aprire o chiudere la voce in una chat lunga costa un fotogramma pesante (circa 165 ms con CPU rallentata 6 volte): è il ridisegno di App.tsx.
+
 ## Control 1.66.0, desktop 0.3.62: ingresso calmo, App, scatola nera, esame, testo selezionato, lavagna, misure pubbliche (22 dicembre 2026)
 
 - **Presenza**: serve. L'attività Windows «NexusNXS Desktop Bridge» (invisibile, circa 100 MB) è l'unico modo per aprire e chiudere programmi nella sessione dell'utente da Control, e ospita le scorciatoie della barra rapida. Rimosse le due attività vecchie e spente («NexusNXS Presence», «NexusNXS Connectivity»). Per aggiornarla va chiuso il suo albero `start-electron.js --presence`: fermare l'attività non basta.

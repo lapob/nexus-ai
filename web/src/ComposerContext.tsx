@@ -11,9 +11,9 @@ import { CodeEnvironment } from './CodeEnvironment';
 import { assignProject, createProject, getState, openProject, projectFor, setState, useStore } from './store';
 
 const MENU_MOTION = {
-  initial: { opacity: 0, y: 6, scale: 0.97, filter: 'blur(4px)' },
-  animate: { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' },
-  exit: { opacity: 0, y: 4, scale: 0.98, filter: 'blur(3px)', transition: { duration: 0.12 } },
+  initial: { opacity: 0, y: 6, scale: 0.97 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: 4, scale: 0.98, transition: { duration: 0.12 } },
   transition: { type: 'spring' as const, stiffness: 520, damping: 38 }
 };
 
@@ -84,7 +84,7 @@ function ProjectPicker({ notify, onEditProject }: { notify: (text: string) => vo
   };
   return (
     <MenuChip label={current ? `Progetto: ${current.name}` : 'Progetto: nessuno, inizia da zero'} title="Progetto della conversazione"
-      icon={current ? 'folder' : 'plus'} chip={<span>{current ? current.name : 'Inizia da zero'}</span>}>
+      icon={current ? 'folder' : 'compose'} chip={<span>{current ? current.name : 'Inizia da zero'}</span>}>
       {(close) => (
         <>
           <p className="code-env-title">{started ? 'Sposta la conversazione' : 'Dove nasce la conversazione'}</p>

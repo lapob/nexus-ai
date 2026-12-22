@@ -13,6 +13,7 @@ import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
 import { Core, pulseCore, type CoreState } from './Core';
 import { Icon } from './Icon';
+import { VoiceWave } from './VoiceWave';
 import { CATEGORIES, greeting, mixedSuggestions, needsInput, sample } from './prompts';
 import type { SlashCommand } from './slash-commands';
 import { useFocusMode } from './focus';
@@ -564,14 +565,15 @@ export function App() {
     livePhaseTimer.current = window.setTimeout(() => setLivePhase(null), phase === 'enter' ? 1_250 : 760);
   }, []);
   useEffect(() => () => window.clearTimeout(livePhaseTimer.current), []);
-  // Livello della voce sulla pillola live (--lv, 0–1), un aggiornamento per fotogramma solo mentre la voce live è aperta.
+  // Livello della voce (--lv, 0–1) su pillola live o casella: un aggiornamento per fotogramma, solo mentre si ascolta o si parla.
   const livePanelRef = useRef<HTMLElement>(null);
+  const listeningNow = Boolean(recording);
   useEffect(() => {
-    if (!live) return undefined;
+    if (!live && !listeningNow) return undefined;
     let stop: (() => void) | null = null; let gone = false;
-    void import('./live-motion').then((module) => { liveMotion = module; if (!gone) stop = module.trackVoiceLevel(() => livePanelRef.current, voiceLevel); }).catch(() => null);
+    void import('./live-motion').then((module) => { liveMotion = module; if (!gone) stop = module.trackVoiceLevel(() => livePanelRef.current ?? composerRef.current?.querySelector<HTMLElement>('.mic') ?? null, voiceLevel); }).catch(() => null);
     return () => { gone = true; stop?.(); };
-  }, [live, voiceLevel]);
+  }, [live, listeningNow, voiceLevel]);
 
   const endLive = useCallback(() => {
     if (liveRef.current) markLivePhase('exit', '.live-panel');
@@ -1072,13 +1074,13 @@ export function App() {
           {live ? (
             <section ref={livePanelRef} className="live-panel glass" aria-label="Voce live">
               <span className="live-state" role="status" aria-live="polite" data-state={coreState}>
-                {/* Barre della voce: seguono il livello reale (microfono o audio) tramite --lv. */}
-                <span className="live-bars" aria-hidden="true"><b /><b /><b /><b /><b /></span>
+                {/* L'onda segue il livello reale (microfono o audio): la muove live-motion. */}
+                <VoiceWave size={28} />
                 <span key={`${coreState}${phase}`} className="live-text">{recording ? 'Ti ascolto…' : transcribing ? 'Comprendo…' : generating ? (phase || 'Penso…') : speakingId ? 'Parlo · parla sopra per interrompermi' : 'In attesa…'}</span>
               </span>
               <span className="live-actions">
-                {(speakingId || generating) && <button type="button" className="row-button" onClick={() => { if (generating) stop(); stopSpeaking(); }}><Icon name="stop" />Interrompi</button>}
-                <button type="button" className="live-end" onClick={endLive}><Icon name="close" />Termina</button>
+                {(speakingId || generating) && <button type="button" className="row-button" onClick={() => { if (generating) stop(); stopSpeaking(); }}><Icon name="stop" size={16} />Interrompi</button>}
+                <button type="button" className="live-end" onClick={endLive}><Icon name="close" size={16} />Termina</button>
               </span>
             </section>
           ) : (
@@ -1087,7 +1089,7 @@ export function App() {
               {showJump && !empty && (
                 <m.button key="jump" type="button" className="jump glass" aria-label="Torna in fondo" onClick={jumpToBottom}
                   initial={{ opacity: 0, y: 8, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.9 }} transition={{ duration: 0.18 }}>
-                  <Icon name="down" />
+                  <Icon name="down" size={18} />
                 </m.button>
               )}
             </AnimatePresence>
@@ -1103,7 +1105,7 @@ export function App() {
             )}
             {pending.length > 0 && <ul className="attachment-list">{pending.map((item) => (
               <li key={item.id} className="attachment">
-                {item.preview ? <img src={item.preview} alt="" width="28" height="28" /> : <Icon name="file" />}
+                {item.preview ? <img src={item.preview} alt="" width="28" height="28" /> : <Icon name="file" size={16} />}
                 <span>{item.name}</span><small>{formatSize(item.size)}</small>
                 <button type="button" className="icon-button small" aria-label={`Rimuovi ${item.name}`} onClick={() => removePending(item.id)}><Icon name="close" /></button>
               </li>
@@ -1124,7 +1126,7 @@ export function App() {
               </>}
               <span className="hint" aria-hidden="true" />
               {caps.voiceInput && caps.voiceOutput && !generating && !recording && !offline && (
-                <button type="button" className="icon-button small live-toggle" aria-label="Voce live (Ctrl+Maiusc+L)" title="Conversazione vocale continua" onClick={() => void startLive()}><Icon name="wave" /></button>
+                <button type="button" className="icon-button small live-toggle" aria-label="Voce live (Ctrl+Maiusc+L)" title="Conversazione vocale continua" onClick={() => void startLive()}><VoiceWave /></button>
               )}
               {caps.voiceInput && !generating && (
                 <button type="button" className="mic" data-active={Boolean(recording)} aria-pressed={Boolean(recording)} disabled={transcribing || (offline && !recording)}

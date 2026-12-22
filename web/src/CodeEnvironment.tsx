@@ -49,12 +49,12 @@ export function CodeEnvironment({ projectName, notify }: { projectName?: string 
     <div className="code-env" ref={root}>
       <button type="button" className="code-env-chip" data-local={local} aria-haspopup="menu" aria-expanded={open}
         aria-label={`Ambiente di lavoro: ${local ? `locale, cartella ${folder!.name}` : 'cloud'}`} onClick={() => setOpen((value) => !value)}>
-        <Icon name={local ? 'folder' : 'globe'} size={15} /><span>{label}</span><Icon name="chevron" size={13} />
+        <Icon name={local ? 'folder' : 'cloud'} size={15} /><span>{label}</span><Icon name="chevron" size={13} />
       </button>
       <AnimatePresence>
         {open && (
-          <m.div className="code-env-menu" role="menu" initial={{ opacity: 0, y: 6, scale: 0.97, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: 4, scale: 0.98, filter: 'blur(3px)', transition: { duration: 0.12 } }} transition={{ type: 'spring', stiffness: 520, damping: 38 }}>
+          <m.div className="code-env-menu" role="menu" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.98, transition: { duration: 0.12 } }} transition={{ type: 'spring', stiffness: 520, damping: 38 }}>
             <p className="code-env-title">Dove lavora Codice</p>
             <button type="button" role="menuitemradio" aria-checked={local} disabled={!bridge} onClick={choose}>
               <span className="code-env-icon"><Icon name="folder" size={17} /></span>
@@ -63,7 +63,7 @@ export function CodeEnvironment({ projectName, notify }: { projectName?: string 
               {local && <Icon name="check" size={16} />}
             </button>
             <button type="button" role="menuitemradio" aria-checked={!local} onClick={bridge ? toCloud : () => setOpen(false)}>
-              <span className="code-env-icon"><Icon name="globe" size={17} /></span>
+              <span className="code-env-icon"><Icon name="cloud" size={17} /></span>
               <span className="code-env-text"><strong>Cloud</strong><small>{projectName ? `Usa istruzioni e file del progetto «${projectName}».` : 'Usa istruzioni e file del progetto aperto, sincronizzati ovunque.'}</small></span>
               {!local && <Icon name="check" size={16} />}
             </button>

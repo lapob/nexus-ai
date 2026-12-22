@@ -364,13 +364,13 @@ const scenarios = [
     await page.evaluate(() => {
       const panel = document.createElement('section');
       panel.className = 'live-panel glass';
-      panel.innerHTML = '<span class="live-state" role="status" data-state="listening"><i aria-hidden="true"></i><span class="live-text">Ti ascolto… una frase lunga per verificare che l’ellissi tagli solo il testo e mai il pallino</span></span><span class="live-actions"><button type="button" class="live-end">Termina</button></span>';
+      panel.innerHTML = '<span class="live-state" role="status" data-state="listening"><svg class="icon voice-wave" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2"><line x1="2" x2="2" y1="10.5" y2="13.5"/><line x1="6" x2="6" y1="6.5" y2="17.5"/><line x1="10" x2="10" y1="3" y2="21"/><line x1="14" x2="14" y1="8.5" y2="15.5"/><line x1="18" x2="18" y1="5.5" y2="18.5"/><line x1="22" x2="22" y1="10.5" y2="13.5"/></svg><span class="live-text">Ti ascolto… una frase lunga per verificare che l’ellissi tagli solo il testo e mai l’onda</span></span><span class="live-actions"><button type="button" class="live-end">Termina</button></span>';
       (document.querySelector('.composer')?.parentElement || document.body).append(panel);
-    });    await page.waitForSelector('.live-panel .live-state i');
+    });    await page.waitForSelector('.live-panel .live-state .voice-wave');
     await page.waitForTimeout(700);
     const clip = await page.evaluate(() => {
-      const dot = document.querySelector('.live-state i');
-      const halo = 8;
+      const dot = document.querySelector('.live-state .voice-wave');
+      const halo = 2;
       const box = dot.getBoundingClientRect();
       for (let node = dot.parentElement; node && node !== document.body; node = node.parentElement) {
         const style = getComputedStyle(node);
@@ -381,7 +381,7 @@ const scenarios = [
       }
       return '';
     });
-    if (clip) throw new Error(`il pallino in ascolto è tagliato da .${clip}`);
+    if (clip) throw new Error(`l'onda in ascolto è tagliata da .${clip}`);
   }, expect: ['.live-panel .live-text'] },
   { name: 'guest-footer', viewport: desktop, state: thread,
   run: async (page) => {

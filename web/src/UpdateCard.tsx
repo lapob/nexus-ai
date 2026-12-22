@@ -84,9 +84,9 @@ export function UpdateCard({ update, hidden = false }: { update: DesktopUpdate; 
       <AnimatePresence>{show && state && (
         <m.section key={toast ? 'update-toast' : 'update-card'} className="update-card glass" data-state={status} data-variant={toast ? 'toast' : 'card'}
           role="status" aria-live="polite" aria-label="Aggiornamento di NexusNXS"
-          initial={toast ? { opacity: 0, x: 24, scale: 0.96, filter: 'blur(6px)' } : { opacity: 0, y: -16, scale: 0.96, filter: 'blur(6px)' }}
-          animate={{ opacity: 1, x: 0, y: 0, scale: 1, filter: 'blur(0px)' }}
-          exit={toast ? { opacity: 0, x: 16, scale: 0.97, filter: 'blur(4px)' } : { opacity: 0, y: -10, scale: 0.97, filter: 'blur(4px)' }} transition={SPRING}>
+          initial={toast ? { opacity: 0, x: 24, scale: 0.96 } : { opacity: 0, y: -16, scale: 0.96 }}
+          animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+          exit={toast ? { opacity: 0, x: 16, scale: 0.97 } : { opacity: 0, y: -10, scale: 0.97 }} transition={SPRING}>
           <span className="update-aura" aria-hidden="true" />
           <Orb state={state} />
           <div className="update-body">

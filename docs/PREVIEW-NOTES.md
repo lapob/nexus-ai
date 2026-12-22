@@ -1,3 +1,12 @@
+### NexusNXS 0.3.63 (22 dicembre 2026)
+
+- **Icone rifatte**: un solo motore, un gesto per ogni azione (la nuvola fluttua, la matita scrive, il cestino si apre). Nessuno sfarfallio: il gesto si completa sempre e torna alla posa di riposo.
+- **Onda della voce**: la stessa nel pulsante e nella conversazione dal vivo. Nasce al centro, segue il volume reale e cambia ritmo quando ascolta, pensa o parla.
+- **Fluidità su ogni dispositivo**: menu e pannelli più leggeri al tocco, meno lavoro continuo a riposo. Se il dispositivo non tiene il passo, con «Prestazioni: Auto» l'app si alleggerisce da sola.
+- **Tutto ciò che era nella 0.3.62**: lavagna infinita, testo selezionato, esame dei modelli.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.62 (22 dicembre 2026)
 
 - **Lavagna infinita**: note, chat, file e immagini come nodi collegati su un piano senza bordi, con mouse, tocco e tastiera. «Chiedi» porta in una nuova chat il nodo scelto e quelli collegati, senza inviare nulla da solo. Resta sul dispositivo.

@@ -157,7 +157,7 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
         <Row title="Animazioni" hint="Auto segue l’impostazione del sistema.">
           <Segmented label="Animazioni" value={look.motion} onChange={(value) => setAppearance({ motion: value })} options={[['auto', 'Auto'], ['full', 'Complete'], ['reduced', 'Ridotte']]} />
         </Row>
-        <Row title="Prestazioni" hint="Auto alleggerisce effetti e nucleo su dispositivi poco potenti, col risparmio dati o con la batteria scarica.">
+        <Row title="Prestazioni" hint="Auto alleggerisce effetti e nucleo se il dispositivo non tiene il passo, col risparmio dati o con la batteria scarica.">
           <Segmented label="Prestazioni" value={look.power} onChange={(value) => setAppearance({ power: value })} options={[['auto', 'Auto'], ['max', 'Massime'], ['saver', 'Risparmio']]} />
         </Row>
         <Row title="Dimensione del testo">
@@ -240,8 +240,8 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
           </nav>
           <div className="settings-panel" id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${section}`}>
             <AnimatePresence mode="wait" initial={false}>
-              <m.div key={section} className="settings-content" initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, y: -6, filter: 'blur(3px)', transition: { duration: 0.12 } }} transition={{ type: 'spring', stiffness: 460, damping: 38 }}>
+              <m.div key={section} className="settings-content" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6, transition: { duration: 0.12 } }} transition={{ type: 'spring', stiffness: 460, damping: 38 }}>
                 {body[section]}
               </m.div>
             </AnimatePresence>

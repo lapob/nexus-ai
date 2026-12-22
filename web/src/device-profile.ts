@@ -3,11 +3,12 @@
  * @description Profilo prestazioni del dispositivo. Con «Prestazioni: Auto» (Impostazioni → Aspetto) un dispositivo
  * debole (≤ 4 core o ≤ 4 GB dichiarati), il risparmio dati o la batteria sotto il 20% senza carica passano al profilo
  * leggero: `<html data-perf="lite">` toglie i vetri sfocati e le animazioni decorative continue, il nucleo scende a
- * 30 fps con densità contenuta. «Massime» lo esclude sempre, «Risparmio» lo forza. Caricato a browser libero.
+ * 30 fps con densità contenuta. In Auto conta anche la fluidità misurata: se il dispositivo non tiene il passo, passa al
+ * profilo leggero per il resto della visita. «Massime» lo esclude sempre, «Risparmio» lo forza. Caricato a browser libero.
  * Nessun dato lascia il dispositivo.
  */
 type BatteryLike = EventTarget & { charging: boolean; level: number };
-type Hints = { cores?: number; memory?: number; saveData?: boolean; battery?: { charging: boolean; level: number } | null };
+type Hints = { cores?: number; memory?: number; saveData?: boolean; battery?: { charging: boolean; level: number } | null; struggling?: boolean };
 
 /** Decisione pura (testabile): profilo leggero sì/no e il motivo. */
 export function pickPerformance(choice: string | undefined, hints: Hints): { lite: boolean; reason: string } {
@@ -17,14 +18,39 @@ export function pickPerformance(choice: string | undefined, hints: Hints): { lit
   if ((hints.memory ?? 8) <= 4) return { lite: true, reason: 'memoria' };
   if (hints.saveData) return { lite: true, reason: 'risparmio-dati' };
   if (hints.battery && !hints.battery.charging && hints.battery.level <= 0.2) return { lite: true, reason: 'batteria' };
+  if (hints.struggling) return { lite: true, reason: 'fluidità' };
   return { lite: false, reason: 'auto' };
+}
+
+/** Una finestra di fotogrammi è lenta sotto i 36 al secondo; le pause lunghe (scheda nascosta, caricamenti) non contano. */
+export function isSlowWindow(intervals: readonly number[]) {
+  const valid = intervals.filter((value) => value < 250);
+  return valid.length >= 45 && valid.reduce((sum, value) => sum + value, 0) / valid.length > 28;
+}
+
+/** Misura a finestre di 60 fotogrammi: tre lente di fila → `onSlow`; dopo otto buone smette, non resta mai accesa. */
+function watchFluidity(onSlow: () => void) {
+  let last = 0; let slow = 0; let good = 0; let intervals: number[] = [];
+  const tick = (now: number) => {
+    if (last) intervals.push(now - last);
+    last = now;
+    if (intervals.length >= 60) {
+      if (isSlowWindow(intervals)) { slow += 1; good = 0; } else { good += 1; slow = 0; }
+      intervals = [];
+      if (slow >= 3) { onSlow(); return; }
+      if (good >= 8) return;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 export function startDeviceProfile(root: HTMLElement = document.documentElement) {
   const nav = navigator as Navigator & { deviceMemory?: number; connection?: EventTarget & { saveData?: boolean }; getBattery?: () => Promise<BatteryLike> };
   let battery: BatteryLike | null = null;
+  let struggling = false;
   const evaluate = () => {
-    const { lite, reason } = pickPerformance(root.dataset.power, { cores: nav.hardwareConcurrency, memory: nav.deviceMemory, saveData: nav.connection?.saveData, battery });
+    const { lite, reason } = pickPerformance(root.dataset.power, { cores: nav.hardwareConcurrency, memory: nav.deviceMemory, saveData: nav.connection?.saveData, battery, struggling });
     root.dataset.perfReason = reason;
     const value = lite ? 'lite' : 'full';
     if (root.dataset.perf === value) return;
@@ -32,6 +58,8 @@ export function startDeviceProfile(root: HTMLElement = document.documentElement)
     window.dispatchEvent(new CustomEvent('nxs-perf', { detail: value }));
   };
   evaluate();
+  // Dopo l'avvio, quando i caricamenti non falsano la misura.
+  window.setTimeout(() => watchFluidity(() => { struggling = true; evaluate(); }), 5_000);
   new MutationObserver(evaluate).observe(root, { attributes: true, attributeFilter: ['data-power'] });
   nav.connection?.addEventListener?.('change', evaluate);
   void nav.getBattery?.().then((value) => {

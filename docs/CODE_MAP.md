@@ -37,6 +37,9 @@ web/src/RowMenu.tsx         Menu «…» delle conversazioni (fissa, rinomina, e
 web/src/AgentExtras.tsx     Su richiesta: piano di lavoro dell'agente e avviso di memoria
 web/src/PairingScreen.tsx   Su richiesta: associazione del telefono al server
 web/src/Sidebar.tsx         Selettore Chat/Codice e pannello in fondo con gesto progressivo (FLIP)
+web/src/icon-gestures.ts     Il gesto di ogni icona, come dati (azione → movimento); fotogrammi
+web/src/icon-motion.ts       Su richiesta: motore unico delle icone vive, un gesto non si interrompe mai
+web/src/VoiceWave.tsx        Onda della voce, posa di riposo; forma in voice-shape.ts, movimento in live-motion.ts
 web/src/Board.tsx           Su richiesta: lavagna infinita (gesti fuori da React, tastiera, tocco); stile in board.css
 web/src/board-model.ts      Lavagna, parte pura: archivio, geometria, collegamenti, documento per l'AI
 web/src/gestures.ts         Gesti touch: cronologia, pannello documenti, mai «Indietro» del browser per errore

@@ -15,4 +15,5 @@ applyAppearance(getAppearance());
 
 // Feedback al tocco caricato a parte: non pesa sull'avvio, arriva prima del primo tocco.
 void import('./press').then(({ installPressFeedback }) => installPressFeedback()).catch(() => {});
+void import('./icon-motion').then(({ installIconMotion }) => installIconMotion()).catch(() => {});
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

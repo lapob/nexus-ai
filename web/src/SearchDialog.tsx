@@ -68,8 +68,8 @@ export function SearchDialog({ onPick, onClose, initialFilter = 'all' }: { onPic
   return (
     <m.div className="overlay search-overlay" role="presentation" onMouseDown={onClose} {...VEIL}>
       <m.div className="search-dialog" role="dialog" aria-modal="true" aria-label="Cerca nelle conversazioni" onMouseDown={(event) => event.stopPropagation()}
-        initial={{ opacity: 0, scale: 0.97, y: -12, filter: 'blur(6px)' }} animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
-        exit={{ opacity: 0, scale: 0.985, y: -6, filter: 'blur(4px)', transition: { duration: 0.14 } }} transition={{ ...SPRING, stiffness: 500 }}>
+        initial={{ opacity: 0, scale: 0.97, y: -12 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.985, y: -6, transition: { duration: 0.14 } }} transition={{ ...SPRING, stiffness: 500 }}>
         <label className="search-field">
           <Icon name="search" size={19} />
           <input ref={field} type="search" autoFocus value={query} placeholder="Cerca nelle chat e nelle sessioni di codice" aria-label="Cerca nelle conversazioni"
