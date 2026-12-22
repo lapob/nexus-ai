@@ -30,7 +30,7 @@ import java.util.Map;
 
 /**
  * La giornata del server: gli eventi che Control ha ricevuto oggi (solo tipo e ora, mai contenuti),
- * da vedere come linea del tempo in Panoramica e da ascoltare con la sintesi vocale del telefono.
+ * da vedere nel centro notifiche e da ascoltare con la sintesi vocale del telefono.
  * Solo uscita audio: nessun microfono, come vuole il contratto di Control. I dati restano nelle
  * preferenze private dell'app e valgono per la giornata in corso.
  */
@@ -68,8 +68,11 @@ final class ServerDay {
         while (entries.size() > MAX_EVENTS) entries.remove(0);
         StringBuilder value = new StringBuilder();
         for (Entry entry : entries) value.append(entry.at).append('|').append(entry.kind).append('\n');
-        prefs(context).edit().putString("events", value.toString()).apply();
-        MAIN.post(ServerDay::rerender);
+        SharedPreferences.Editor editor = prefs(context).edit().putString("events", value.toString());
+        // Il ritorno online chiude l'interruzione: sta nell'elenco, ma non è una cosa nuova da vedere.
+        if (!KIND_ONLINE.equals(kind)) editor.putInt("unseen", Math.min(prefs(context).getInt("unseen", 0) + 1, MAX_EVENTS));
+        editor.apply();
+        MAIN.post(ServerDay::changed);
     }
 
     /** Eventi di oggi, dal più vecchio al più recente. */
@@ -92,11 +95,30 @@ final class ServerDay {
      * solo un consenso ancora in attesa: è una richiesta aperta, non uno storico.
      */
     static synchronized void clear(Context context) {
-        prefs(context).edit().remove("events").apply();
+        prefs(context).edit().remove("events").remove("unseen").apply();
         expanded = false;
         ConsoleNotifications.clearHistory(context);
         OperationalAlerts.clearAll(context);
-        MAIN.post(ServerDay::rerender);
+        MAIN.post(ServerDay::changed);
+    }
+
+    /** Eventi di oggi arrivati dopo l'ultima apertura del centro notifiche. */
+    static int unseen(Context context) {
+        int unseen = prefs(context).getInt("unseen", 0);
+        return unseen == 0 ? 0 : Math.min(unseen, today(context).size());
+    }
+
+    static void markSeen(Context context) { if (prefs(context).getInt("unseen", 0) != 0) prefs(context).edit().remove("unseen").apply(); }
+
+    private static WeakReference<Runnable> listener = new WeakReference<>(null);
+
+    /** Chi mostra il contatore; riferimento debole, il chiamante tiene vivo il proprio Runnable. */
+    static void onChange(Runnable changed) { listener = new WeakReference<>(changed); }
+
+    private static void changed() {
+        rerender();
+        Runnable target = listener.get();
+        if (target != null) target.run();
     }
 
     private static SharedPreferences prefs(Context context) {
@@ -137,6 +159,21 @@ final class ServerDay {
             case ConsoleNotifications.KIND_BACKUP_FAILED:
             case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return NexusUi.DANGER_TEXT;
             default: return NexusUi.ACCENT;
+        }
+    }
+
+    private static String glyph(String kind) {
+        switch (kind) {
+            case ConsoleNotifications.KIND_RESPONSE: return "chat";
+            case ConsoleNotifications.KIND_CONSENT: return "warning";
+            case ConsoleNotifications.KIND_DEVICE: return "phone";
+            case ConsoleNotifications.KIND_RUNTIME_SECURITY: return "shield";
+            case ConsoleNotifications.KIND_HIGH_LOAD: return "load";
+            case ConsoleNotifications.KIND_CONTROL_UPDATE: return "update";
+            case ConsoleNotifications.KIND_DISK_LOW: return "disk";
+            case KIND_OFFLINE:
+            case KIND_ONLINE: return "network";
+            default: return "backup";
         }
     }
 
@@ -194,9 +231,9 @@ final class ServerDay {
 
     // #endregion
 
-    // #region Scheda della Panoramica
+    // #region Scheda del centro notifiche
 
-    /** Collega lo spazio della Panoramica: la scheda si ridisegna da sola quando arriva un evento. */
+    /** Collega lo spazio nel centro notifiche: la scheda si ridisegna da sola quando arriva un evento. */
     static void attach(LinearLayout slot, NexusUi ui) {
         slotRef = new WeakReference<>(slot);
         uiRef = new WeakReference<>(ui);
@@ -213,12 +250,11 @@ final class ServerDay {
         Context context = ui.context();
         List<Entry> entries = today(context);
         slot.removeAllViews();
-        LinearLayout card = ui.card();
+        LinearLayout card = ui.group(slot, "Oggi sul server");
         card.setTag("server-day");
-        card.addView(ui.eyebrow("Oggi sul server"));
         String sentence = summary(entries);
         TextView title = ui.bold(ui.text(sentence, 15, NexusUi.TEXT));
-        title.setPadding(0, ui.dp(4), 0, entries.isEmpty() ? 0 : ui.dp(6));
+        title.setPadding(ui.dp(6), ui.dp(2), ui.dp(6), entries.isEmpty() ? 0 : ui.dp(6));
         card.addView(title);
 
         int shown = expanded ? entries.size() : Math.min(VISIBLE, entries.size());
@@ -257,7 +293,6 @@ final class ServerDay {
             params.topMargin = ui.dp(12);
             card.addView(actions, params);
         }
-        slot.addView(card, ui.wrapBlock());
     }
 
     private static View row(NexusUi ui, Entry entry) {
@@ -267,13 +302,11 @@ final class ServerDay {
         row.setPadding(ui.dp(6), ui.dp(7), ui.dp(6), ui.dp(7));
         String time = Formats.clock(entry.at);
         TextView clock = ui.text(time, 12, NexusUi.MUTED);
-        clock.setMinWidth(ui.dp(46));
-        TextView dot = ui.text("●", 9, color(entry.kind));
-        dot.setPadding(ui.dp(4), 0, ui.dp(10), 0);
+        clock.setPadding(ui.dp(10), 0, 0, 0);
         TextView text = ui.text(label(entry.kind), 14, NexusUi.TEXT);
-        row.addView(clock);
-        row.addView(dot);
+        row.addView(InboxSection.icon(ui, glyph(entry.kind), color(entry.kind)));
         row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(clock);
         String target = link(entry.kind);
         if (!target.isEmpty()) {
             // Come toccare la notifica: apre la sezione che spiega l'evento.

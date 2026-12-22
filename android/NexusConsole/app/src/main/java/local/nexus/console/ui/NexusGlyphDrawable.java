@@ -79,6 +79,19 @@ public final class NexusGlyphDrawable extends Drawable {
             case "dashboard": return "Dashboard";
             case "system": return "Memory";
             case "services": return "Services";
+            case "bell": return "Notifications";
+            case "shield": return "Shield";
+            case "warning": return "Warning";
+            case "ok": return "CheckCircle";
+            case "disk": return "HardDrive";
+            case "update": return "Download";
+            case "phone": return "Smartphone";
+            case "load": return "Speed";
+            case "backup": return "Database";
+            case "network": return "Lan";
+            case "gpu": return "DeveloperBoard";
+            case "ram": return "MemoryAlt";
+            case "heat": return "Thermostat";
             default: return "Apps";
         }
     }

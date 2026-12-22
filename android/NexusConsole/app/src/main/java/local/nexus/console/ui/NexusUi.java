@@ -268,36 +268,16 @@ public final class NexusUi {
         return row;
     }
 
-    /** Grafico sfumato dell'ultimo minuto con valore corrente a destra. */
-    public LinearLayout chartRow(String label, int initialValue) {
-        return chartRow(label, initialValue, false, initialValue + "%");
-    }
-
-    /**
-     * Come sopra, con scala automatica per i valori senza massimo (rete). Lo storico del minuto vive in
-     * {@link MetricHistory}: una dashboard ricostruita riprende la curva dove era rimasta.
-     */
-    public LinearLayout chartRow(String label, int initialValue, boolean autoScale, String valueText) {
-        LinearLayout row = new LinearLayout(context);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(5), 0, dp(5));
-        TextView name = text(label, 11, MUTED);
-        SparklineView chart = new SparklineView(context);
-        chart.setTag("chart:" + label);
-        chart.setAutoScale(autoScale);
-        MetricHistory.record(label, initialValue);
-        chart.seed(MetricHistory.values(label));
-        TextView value = text(valueText, 12, TEXT);
-        value.setTag("chart-value:" + label);
-        value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        name.setMinWidth(dp(50));
-        name.setPadding(0, 0, dp(8), 0);
-        value.setMinWidth(dp(50));
-        value.setPadding(dp(8), 0, 0, 0);
-        row.addView(name, new LinearLayout.LayoutParams(-2, -2));
-        row.addView(chart, new LinearLayout.LayoutParams(0, dp(34), 1));
-        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
-        return row;
+    /** Titoletto e scheda di un gruppo: gerarchia uguale in Sistema e Notifiche. Restituisce la scheda da riempire. */
+    public LinearLayout group(LinearLayout parent, String title) {
+        TextView heading = eyebrow(title);
+        heading.setTag("group:" + title);
+        heading.setPadding(0, dp(parent.getChildCount() == 0 ? 16 : 20), 0, dp(9));
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        parent.addView(heading);
+        LinearLayout card = card();
+        parent.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        return card;
     }
 
     public LinearLayout.LayoutParams wrapBlock() {

@@ -21,6 +21,24 @@ test('registro sicurezza concatena gli eventi e non espone hash nella sintesi', 
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('la sintesi separa gli spegnimenti firmati dagli eventi critici veri, anche oltre gli ultimi 80 eventi', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-security-review-'));
+  try {
+    const store = new SecurityEventStore({ filePath: path.join(root, 'security-audit.jsonl') });
+    store.append('power.executed', { severity: 'critical', deviceId: 'telefono' });
+    for (let index = 0; index < 90; index += 1) store.append('authentication.denied', { severity: 'warning', detail: '/.env' });
+    let summary = store.summary();
+    assert.equal(summary.events.some((event) => event.type === 'power.executed'), false, 'fuori dagli ultimi 80');
+    assert.equal(summary.unexpectedCritical, 0, 'uno spegnimento firmato non è un allarme');
+    assert.deepEqual(summary.review.map(({ type, count, expected }) => [type, count, expected]), [['authentication.denied', 90, false], ['power.executed', 1, true]]);
+    assert.equal(JSON.stringify(summary.review).includes('/.env'), false, 'solo tipi e conteggi, nessun dettaglio');
+    store.append('power.executed', { severity: 'critical' });
+    summary = store.summary();
+    assert.equal(summary.unexpectedCritical, 1, 'senza dispositivo firmatario resta critico');
+    assert.equal(summary.review[0].severity, 'critical');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('registro sicurezza segnala una riga corrotta', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-security-corrupt-'));
   try {

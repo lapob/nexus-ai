@@ -41,7 +41,7 @@ test('high-load notifications stay opaque and open Sistema, which shows the heav
   assert.match(notifications, /KIND_HIGH_LOAD = "high-load"/);
   assert.match(notifications, /LINK_LOAD = "nexusnxs-control:\/\/open\/load"/);
   assert.match(notifications, /LINK_LOAD\.equals\(value\)/, 'deep link is accepted');
-  assert.match(notifications, /setPublicVersion\(publicVersion\)[\s\S]*NOTIFICATION_HIGH_LOAD, value/);
+  assert.match(notifications, /showHighLoad\(Context context\) \{\s+return canPost\(context\) && post\(context, NOTIFICATION_HIGH_LOAD, base\(/);
   assert.match(activity, /LINK_LOAD\.equals\(data\.toString\(\)\)[\s\S]{0,160}pendingSection = DashboardScreen\.SYSTEM/);
   assert.match(system, /optJSONObject\("loadAlert"\)[\s\S]{0,200}"Carico alto"/);
   assert.match(system, /"Processo più pesante"/);
@@ -122,7 +122,8 @@ test('Control shows the busy-PC profile and the 24-hour temperature chart', () =
   const system = read('SystemSection.java');
   const resources = read('ResourcePanel.java');
   assert.match(formats, /optJSONObject\("hostBusy"\)/);
-  assert.match(overview, /busy != null \? busy : critical/, 'a busy PC is said plainly, before the generic high-load text');
+  assert.match(read('Diagnosis.java'), /if \(critical\(\)\)[^\n]+\n\s+if \(busy != null\)[^\n]+\n\s+if \(findings\.isEmpty\(\)\) return "Tutto regolare";/, 'a busy PC is said plainly, after real problems only');
+  assert.match(overview, /diagnosis\.headline\(\)/);
   assert.match(read('HardwarePanel.java'), /rows\.add\(card, "Profilo PC", Formats::hostProfile\)/);
   // Una riga viva è dichiarata una volta sola: costruzione e aggiornamento passano dallo stesso posto.
   assert.match(system, /void update\(JSONObject snapshot\) \{ rows\.refresh\(snapshot\); \}/);
@@ -153,4 +154,26 @@ test('an AI engine paused by the owner is a started server, and warm-up does not
   assert.match(script, /@\('ready', 'legacy', 'paused'\)/);
   const bootstrap = fs.readFileSync(path.join(__dirname, '../src/application/bootstrap.js'), 'utf8');
   assert.match(bootstrap, /if \(managedRuntime\.paused\) \{\s*logger\.info\('Warm-up AI sospeso/);
+});
+
+test('tutte le notifiche nascono da un solo modello, generico sulla schermata di blocco', () => {
+  const notifications = read('ConsoleNotifications.java');
+  assert.equal(notifications.split('.setPublicVersion(').length - 1, 1, 'un solo punto decide cosa si vede a telefono bloccato');
+  assert.equal(notifications.split('new Notification.Builder(').length - 1, 2, 'versione privata e versione pubblica, nello stesso metodo');
+  assert.doesNotMatch(read('OperationalAlerts.java'), /new Notification\.Builder\(/);
+  assert.match(notifications, /\.setVisibility\(Notification\.VISIBILITY_PRIVATE\)\s+\.setPublicVersion\(publicVersion\)/);
+});
+
+test('la campanella resta in alto in ogni sezione e il centro notifiche riunisce problemi, giornata e sicurezza', () => {
+  const dashboard = read('DashboardScreen.java');
+  const inbox = read('InboxSection.java');
+  assert.match(dashboard, /header\.addView\(bell, bellParams\);/);
+  assert.match(dashboard, /bell\.setState\(diagnosis\.findings\.size\(\) \+ ServerDay\.unseen\(ui\.context\(\)\), !diagnosis\.findings\.isEmpty\(\)\)/);
+  assert.match(inbox, /ServerDay\.attach\(day, ui\);/);
+  assert.match(inbox, /"review"/);
+  assert.doesNotMatch(inbox, /optString\("(?:detail|address|deviceId)"/, 'mai indirizzi o dettagli del registro');
+  // Ogni problema porta a un gruppo che esiste davvero.
+  const titles = ['SystemSection.java', 'HardwarePanel.java', 'InboxSection.java'].map(read).join('\n');
+  for (const [, group] of read('Diagnosis.java').matchAll(/"(?:Sistema)", "([^"]+)"/g)) assert.ok(titles.includes(`"${group}"`), group);
+  assert.match(read('HardwarePanel.java'), /number\(JSONObject/);
 });

@@ -89,11 +89,13 @@ final class ControlAsk {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         Notification publicVersion = new Notification.Builder(context, CHANNEL_ASK)
                 .setSmallIcon(R.drawable.ic_control_monochrome)
+                .setColor(local.nexus.console.ui.NexusUi.ACCENT)
                 .setContentTitle("NexusNXS")
                 .setContentText("Chiedi a NexusNXS")
                 .build();
         Notification.Builder builder = new Notification.Builder(context, CHANNEL_ASK)
                 .setSmallIcon(R.drawable.ic_control_monochrome)
+                .setColor(local.nexus.console.ui.NexusUi.ACCENT)
                 .setContentTitle(clip(title, 80))
                 .setContentText(clip(text, 200))
                 .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ASK, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))

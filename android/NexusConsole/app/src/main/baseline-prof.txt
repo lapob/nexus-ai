@@ -88,10 +88,10 @@ Llocal/nexus/console/ui/MaterializationView;
 HSPLlocal/nexus/console/ui/MaterializationView;->**(**)**
 Llocal/nexus/console/ui/MaterializationView$*;
 HSPLlocal/nexus/console/ui/MaterializationView$*;->**(**)**
-Llocal/nexus/console/ui/MetricGaugeView;
-HSPLlocal/nexus/console/ui/MetricGaugeView;->**(**)**
-Llocal/nexus/console/ui/MetricGaugeView$*;
-HSPLlocal/nexus/console/ui/MetricGaugeView$*;->**(**)**
+Llocal/nexus/console/ui/BellView;
+HSPLlocal/nexus/console/ui/BellView;->**(**)**
+Llocal/nexus/console/ui/BellView$*;
+HSPLlocal/nexus/console/ui/BellView$*;->**(**)**
 Llocal/nexus/console/ui/Motion;
 HSPLlocal/nexus/console/ui/Motion;->**(**)**
 Llocal/nexus/console/ui/Motion$*;

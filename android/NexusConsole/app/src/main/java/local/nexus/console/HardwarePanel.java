@@ -251,8 +251,8 @@ final class HardwarePanel {
         return value == null ? NONE : value;
     }
 
-    private static int number(JSONObject source, String block, String field) { return block(source, block).optInt(field, 0); }
-    private static long big(JSONObject source, String block, String field) { return block(source, block).optLong(field, 0); }
+    static int number(JSONObject source, String block, String field) { return block(source, block).optInt(field, 0); }
+    static long big(JSONObject source, String block, String field) { return block(source, block).optLong(field, 0); }
 
     private static String text(JSONObject source, String block, String field) {
         JSONObject value = block(source, block);
@@ -290,7 +290,7 @@ final class HardwarePanel {
         return best;
     }
 
-    private static int vramPercent(JSONObject snapshot) {
+    static int vramPercent(JSONObject snapshot) {
         JSONObject gpu = mainGpu(snapshot);
         return gpu == null ? 0 : share(big(snapshot, "activity", "gpuMemoryUsedBytes"), gpu.optLong("memoryBytes"));
     }
@@ -332,7 +332,7 @@ final class HardwarePanel {
 
     private static String usage(long used, long total) { return total <= 0 ? null : formatBytes(used) + " / " + formatBytes(total); }
     private static String unit(int value, String unit) { return value <= 0 ? null : value + unit; }
-    private static String gigahertz(int mhz) { return mhz <= 0 ? null : String.format(Locale.ITALIAN, "%.2f GHz", mhz / 1000d); }
+    static String gigahertz(int mhz) { return mhz <= 0 ? null : String.format(Locale.ITALIAN, "%.2f GHz", mhz / 1000d); }
     private static String dated(String value, long at) { return value.isEmpty() ? null : at > 0 ? value + " · " + Formats.date(at) : value; }
     private static String speed(JSONObject snapshot, String field) { return block(snapshot, "activity").has(field) ? formatRate(big(snapshot, "activity", field)) : null; }
 

@@ -37,6 +37,14 @@ public final class MetricHistory {
         return true;
     }
 
+    /** Valore più alto dell'ultimo minuto; 0 se non c'è ancora storia. */
+    public static synchronized float peak(String label) {
+        Series series = SERIES.get(label);
+        float peak = 0f;
+        for (int index = 0; series != null && index < series.count; index++) peak = Math.max(peak, series.values[index]);
+        return peak;
+    }
+
     /** Copia dei valori in ordine, dal più vecchio al più recente; vuota se il grafico non ha ancora storia. */
     public static synchronized float[] values(String label) {
         Series series = SERIES.get(label);

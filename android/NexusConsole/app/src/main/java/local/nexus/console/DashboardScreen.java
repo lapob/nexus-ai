@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.BellView;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.motion.NexusMotion;
@@ -53,6 +54,8 @@ final class DashboardScreen {
     void deviceRevoked(JSONObject summary) { system.deviceRevoked(summary); }
 
     static final String HOME = "Panoramica";
+    /** Centro notifiche: una sezione senza scheda, aperta dalla campanella sempre in vista. */
+    static final String INBOX = "Notifiche";
     private static final String[] SECTIONS = { "Panoramica", "Sistema", "App", "Servizi" };
 
     private final ConsoleShell shell;
@@ -73,7 +76,7 @@ final class DashboardScreen {
     private TextView buildIdentityChip;
 
     /** Tocco lungo sul nome del server: per qualche secondo mostra quale codice gira sul telefono. */
-    private void showBuildIdentity(LinearLayout navigation, TextView title) {
+    private void showBuildIdentity(LinearLayout navigation, View title) {
         title.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
         if (buildIdentityChip != null && buildIdentityChip.getParent() != null) return;
         TextView chip = ui.chip(buildIdentity(BuildConfig.VERSION_NAME, BuildConfig.GIT_COMMIT), Color.rgb(150, 220, 218),
@@ -99,6 +102,13 @@ final class DashboardScreen {
     private final OverviewSection overview;
     private final SystemSection system;
     private final ServicesSection services;
+    private final InboxSection inbox;
+    // Tenuto qui: ServerDay lo vede con un riferimento debole e non trattiene l'Activity.
+    private final Runnable dayChanged = this::refreshBell;
+    private BellView bell;
+    private JSONObject security;
+    private Diagnosis diagnosis = Diagnosis.of(null, null);
+    private String beforeInbox = HOME;
     private final Map<String, LinearLayout> dashboardPanels = new LinkedHashMap<>();
     private final Map<String, Button> dashboardTabs = new LinkedHashMap<>();
     private final Map<String, Integer> dashboardPositions = new HashMap<>();
@@ -121,6 +131,8 @@ final class DashboardScreen {
         overview = new OverviewSection(this, ui, apps, serviceControls, updater, agentStatus);
         system = new SystemSection(this, ui);
         services = new ServicesSection(this, ui, history, serviceControls, resources);
+        inbox = new InboxSection(this, ui);
+        ServerDay.onChange(dayChanged);
     }
 
     static final String SYSTEM = "Sistema";
@@ -132,7 +144,30 @@ final class DashboardScreen {
         return true;
     }
 
-    void preselect(String name) { if (Arrays.asList(SECTIONS).contains(name)) dashboardSection = name; }
+    void preselect(String name) { if (INBOX.equals(name) || Arrays.asList(SECTIONS).contains(name)) dashboardSection = name; }
+
+    /** Apre una sezione e porta in vista il gruppo indicato: dal riquadro o dall'avviso alla scheda che lo spiega. */
+    void openAt(String section, String group) {
+        if (!openSection(section)) return;
+        View heading = shell.content.findViewWithTag("group:" + group);
+        if (heading == null) return;
+        // Due passi: il primo post segue il ripristino della posizione, il secondo la misura del pannello appena mostrato.
+        shell.scroll.post(() -> shell.scroll.post(() -> {
+            if (host.isClosed() || !section.equals(dashboardSection) || !heading.isShown()) return;
+            android.graphics.Rect area = new android.graphics.Rect();
+            shell.content.offsetDescendantRectToMyCoords(heading, area);
+            shell.scroll.scrollTo(0, Math.max(0, area.top));
+        }));
+    }
+
+    Diagnosis diagnosis() { return diagnosis; }
+
+    /** La campanella conta i problemi aperti e gli eventi arrivati dall'ultima apertura del centro notifiche. */
+    private void refreshBell() {
+        if (host.isClosed()) return;
+        if (INBOX.equals(dashboardSection) && host.dashboardShowing()) ServerDay.markSeen(ui.context());
+        if (bell != null) bell.setState(diagnosis.findings.size() + ServerDay.unseen(ui.context()), !diagnosis.findings.isEmpty());
+    }
 
     NexusUi ui() { return ui; }
     JSONObject snapshot() { return lastDashboardSnapshot; }
@@ -202,7 +237,18 @@ final class DashboardScreen {
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setContentDescription(host);
-        title.setPadding(0, 0, 0, compactHeader ? 0 : ui.dp(12));
+        title.setPadding(0, compactHeader ? 0 : ui.dp(8), 0, compactHeader ? 0 : ui.dp(12));
+        // Nome del PC e campanella sulla stessa riga: gli avvisi restano in vista in ogni sezione.
+        LinearLayout header = new LinearLayout(ui.context());
+        header.setGravity(Gravity.TOP);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        bell = new BellView(ui.context(), ui);
+        bell.setTag("bell");
+        bell.setOnClickListener(view -> selectDashboardSection(INBOX.equals(dashboardSection) ? beforeInbox : INBOX));
+        LinearLayout.LayoutParams bellParams = new LinearLayout.LayoutParams(ui.dp(48), ui.dp(compactHeader ? ConsoleShell.HEADER_DOCK_HEIGHT : 48));
+        bellParams.leftMargin = ui.dp(12);
+        bellParams.bottomMargin = compactHeader ? 0 : ui.dp(10);
+        header.addView(bell, bellParams);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
         if (compactHeader) {
             // Accanto al titolo stanno Riavvia PC e Spegni PC (ConsoleShell.arrangeDock).
@@ -210,9 +256,9 @@ final class DashboardScreen {
             title.setGravity(Gravity.CENTER_VERTICAL);
             titleParams.setMargins(0, 0, ui.dp(ConsoleShell.HEADER_DOCK_WIDTH + 12), ui.dp(6));
         }
-        navigation.addView(title, titleParams);
+        navigation.addView(header, titleParams);
         title.setLongClickable(true);
-        title.setOnLongClickListener(view -> { showBuildIdentity(navigation, title); return true; });
+        title.setOnLongClickListener(view -> { showBuildIdentity(navigation, header); return true; });
 
         dashboardPanels.clear();
         dashboardTabs.clear();
@@ -236,15 +282,21 @@ final class DashboardScreen {
             tabParams.setMargins(0, 0, ui.dp(8), 0);
             tabRow.addView(tab, tabParams);
         }
+        LinearLayout inboxPanel = new LinearLayout(ui.context());
+        inboxPanel.setOrientation(LinearLayout.VERTICAL);
+        dashboardPanels.put(INBOX, inboxPanel);
         tabs.addView(tabRow);
         navigation.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
         for (LinearLayout panel : dashboardPanels.values()) content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
+        security = securitySummary;
+        diagnosis = Diagnosis.of(snapshot, security);
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
         overview.build(dashboardPanels.get("Panoramica"), snapshot, apps.corePulseSummary(nexusService));
         system.build(dashboardPanels.get("Sistema"), snapshot, securitySummary);
         apps.renderApplicationsPanel(dashboardPanels.get("App"), content);
         services.build(dashboardPanels.get("Servizi"), snapshot);
+        inbox.build(inboxPanel, diagnosis, security);
         apps.applyDesktopControlState();
 
         selectDashboardSection(dashboardSection);
@@ -277,6 +329,7 @@ final class DashboardScreen {
         List<String> order = new ArrayList<>(dashboardPanels.keySet());
         int direction = Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
         if (changed) rememberDashboardPosition();
+        if (changed && INBOX.equals(name)) beforeInbox = dashboardSection;
         dashboardSection = name;
         if (changed) {
             dashboardPositions.put(name, 0);
@@ -299,11 +352,12 @@ final class DashboardScreen {
             panel.setTranslationY(0f);
             panel.setVisibility(selected ? View.VISIBLE : View.GONE);
             if (selected && changed) animateSectionEntry(panel, direction);
-            if (selected && changed) bloomTab(dashboardTabs.get(key));
             Button tab = dashboardTabs.get(key);
+            if (tab == null) continue; // il centro notifiche ha la campanella, non una scheda
+            if (selected && changed) bloomTab(tab);
             tab.setSelected(selected);
             // TalkBack: "Sezione Sistema, 2 di 4, selezionata".
-            tab.setContentDescription("Sezione " + key + ", " + (order.indexOf(key) + 1) + " di " + order.size());
+            tab.setContentDescription("Sezione " + key + ", " + (order.indexOf(key) + 1) + " di " + SECTIONS.length);
             if (android.os.Build.VERSION.SDK_INT >= 30) tab.setStateDescription(selected ? "selezionata" : null);
             tab.setTextColor(selected ? NexusUi.BG : Color.rgb(176, 202, 203));
             ui.decorateButton(tab, dashboardGlyph(key), selected ? NexusUi.BG : Color.rgb(140, 184, 186));
@@ -312,6 +366,14 @@ final class DashboardScreen {
                 : ui.withEdgeLight(ui.rounded(NexusUi.SURFACE, 16, Color.argb(26, 132, 190, 192)), 16, false),
                 selected ? Color.rgb(206, 246, 244) : NexusUi.lighten(NexusUi.SURFACE, 6), 16, false));
         }
+        if (bell != null) {
+            boolean open = INBOX.equals(name);
+            bell.setOpen(open);
+            bell.setBackground(ui.pressable(open ? selectedTabSurface()
+                : ui.withEdgeLight(ui.rounded(NexusUi.SURFACE, 16, Color.argb(26, 132, 190, 192)), 16, false),
+                open ? Color.rgb(206, 246, 244) : NexusUi.lighten(NexusUi.SURFACE, 6), 16, false));
+        }
+        refreshBell();
         revealSelectedDashboardTab();
         host.onSectionChanged();
     }
@@ -461,17 +523,28 @@ final class DashboardScreen {
     void update(JSONObject snapshot) {
         lastDashboardSnapshot = snapshot;
         setTaggedText("value:host", Formats.workstationDisplayName(snapshot));
+        diagnosis = Diagnosis.of(snapshot, security);
         overview.update(snapshot);
+        inbox.update(diagnosis);
+        refreshBell();
         system.update(snapshot);
         services.update(snapshot);
         refreshCorePulse();
     }
 
-    void updateSecurityOverview(JSONObject summary) { system.updateSecurityOverview(summary); }
+    void updateSecurityOverview(JSONObject summary) {
+        security = summary;
+        system.updateSecurityOverview(summary);
+        inbox.updateSecurity(summary);
+        if (lastDashboardSnapshot == null) return;
+        diagnosis = Diagnosis.of(lastDashboardSnapshot, security);
+        inbox.update(diagnosis);
+        refreshBell();
+    }
 
     /** Telemetria in ritardo: lo dice nel riquadro di presenza. */
     void showStale(long lastTelemetryAt) {
-        setTaggedText("health-summary", "  Dati non aggiornati");
+        setTaggedText("health-summary", "Dati non aggiornati");
         setTaggedText("live-updated", "Ultimo aggiornamento · " + Formats.formatUpdated(lastTelemetryAt));
     }
 

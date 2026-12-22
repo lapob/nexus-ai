@@ -220,7 +220,21 @@ class SecurityEventStore {
     const recent = this.events.filter((event) => event.at >= Date.now() - 86_400_000);
     const critical = recent.filter((event) => event.severity === 'critical').length;
     const warnings = recent.filter((event) => event.severity === 'warning').length;
+    // Riepilogo per tipo su tutte le 24 ore: l'elenco degli eventi ne porta solo 80 e da solo farebbe scattare falsi allarmi.
+    const expected = (event) => event.type === 'power.executed' && Boolean(event.deviceId);
+    const groups = new Map();
+    for (const event of recent) {
+      if (event.severity === 'info') continue;
+      const key = `${event.severity}:${event.type}:${expected(event)}`;
+      const group = groups.get(key) || { type: event.type, severity: event.severity, expected: expected(event), count: 0, lastAt: 0 };
+      group.count += 1;
+      group.lastAt = Math.max(group.lastAt, event.at);
+      groups.set(key, group);
+    }
+    const rank = (group) => group.severity === 'critical' && !group.expected ? 0 : 1;
     return {
+      unexpectedCritical: recent.filter((event) => event.severity === 'critical' && !expected(event)).length,
+      review: [...groups.values()].sort((a, b) => rank(a) - rank(b) || b.lastAt - a.lastAt).slice(0, 12),
       status: critical ? 'critical' : warnings ? 'attention' : 'protected', integrity: this.verifyIntegrity(),
       retentionDays: Math.round(this.retentionMs / 86_400_000),
       counts: { last24Hours: recent.length, warnings, critical },

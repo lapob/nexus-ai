@@ -36,7 +36,7 @@ final class SystemSection {
         // (la scheda unica costava 13-14 ms di GPU a ogni frame di scorrimento).
         JSONObject loadAlert = snapshot.optJSONObject("loadAlert");
         if (loadAlert != null) {
-            LinearLayout load = group(system, "Carico alto");
+            LinearLayout load = ui.group(system, "Carico alto");
             load.setTag("load-alert");
             load.addView(ui.infoRow("Risorsa", loadSummary(loadAlert)));
             load.addView(ui.infoRow("Processo più pesante", loadAlert.optString("process").isEmpty() ? "Non rilevato" : loadAlert.optString("process")));
@@ -44,14 +44,14 @@ final class SystemSection {
             load.addView(ui.infoRow("Cosa fare", "Chiudi l'app da App o attendi la fine del lavoro"));
         }
 
-        hardware.build(title -> group(system, title), snapshot);
+        hardware.build(title -> ui.group(system, title), snapshot);
 
         // Ultimi spegnimenti del PC, dal registro del server: quando, quanto è rimasto spento e se l'ha chiesto Control.
         JSONObject power = snapshot.optJSONObject("power");
         JSONArray powerHistory = power == null ? null : power.optJSONArray("history");
         JSONObject availability = power == null ? null : power.optJSONObject("availability");
         if ((powerHistory != null && powerHistory.length() > 0) || availability != null) {
-            LinearLayout boots = group(system, "Accensioni del PC");
+            LinearLayout boots = ui.group(system, "Accensioni del PC");
             boots.setTag("power-history");
             // Disponibilità del mese: quota di tempo acceso, solo sul periodo davvero coperto dal registro.
             if (availability != null) boots.addView(ui.infoRow(availabilityLabel(availability), availabilitySummary(availability)));
@@ -64,7 +64,7 @@ final class SystemSection {
 
         JSONObject runtime = snapshot.optJSONObject("runtime");
         if (runtime != null) {
-            LinearLayout health = group(system, "Motore AI");
+            LinearLayout health = ui.group(system, "Motore AI");
             health.setTag("runtime-health");
             rows.add(health, "Salute", s -> runtimeHealth(runtime(s)));
             rows.add(health, "VRAM", s -> runtimeVram(runtime(s)));
@@ -81,11 +81,11 @@ final class SystemSection {
             rows.onRefresh(s -> styleRuntimeWarning(health, runtime(s)));
         }
 
-        LinearLayout security = group(system, "Sicurezza");
+        LinearLayout security = ui.group(system, "Sicurezza");
         windowsProtection(security);
         appendSecurityOverview(security, lastSecuritySummary);
 
-        LinearLayout openSource = group(system, "Open source");
+        LinearLayout openSource = ui.group(system, "Open source");
         openSource.setTag("open-source");
         openSource.addView(ui.infoRow("Licenza", PROJECT_LICENSE));
         openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));
@@ -118,13 +118,13 @@ final class SystemSection {
         return state == null || state.isNull(field) ? null : state.optBoolean(field) ? on : off;
     }
 
-    private static JSONObject runtime(JSONObject snapshot) {
+    static JSONObject runtime(JSONObject snapshot) {
         JSONObject value = snapshot.optJSONObject("runtime");
         return value == null ? new JSONObject() : value;
     }
 
     /** Un tempo del motore in secondi («entro 1,2 s») o un conteggio; null senza misure. */
-    private static String measured(JSONObject snapshot, String field, boolean time) {
+    static String measured(JSONObject snapshot, String field, boolean time) {
         JSONObject performance = snapshot.optJSONObject("performance");
         if (performance == null || performance.optInt("samples") <= 0) return null;
         int value = performance.optInt(field);
@@ -219,17 +219,6 @@ final class SystemSection {
             }
         });
         return button;
-    }
-
-    /** Titoletto e scheda di un gruppo tecnico; restituisce la scheda da riempire. */
-    private LinearLayout group(LinearLayout system, String title) {
-        TextView heading = ui.eyebrow(title);
-        heading.setPadding(0, ui.dp(system.getChildCount() == 0 ? 16 : 20), 0, ui.dp(9));
-        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        system.addView(heading);
-        LinearLayout card = ui.card();
-        system.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        return card;
     }
 
     void update(JSONObject snapshot) { rows.refresh(snapshot); }
@@ -488,9 +477,12 @@ final class SystemSection {
 
     /** true se nelle ultime 24 ore c'è un evento critico diverso da un comando di alimentazione firmato. */
     static boolean unexpectedCritical(JSONObject summary) {
+        // Il server conta su tutte le 24 ore; il calcolo sugli ultimi 80 eventi resta per i server meno recenti.
+        if (summary.has("unexpectedCritical")) return summary.optInt("unexpectedCritical") > 0;
         JSONArray events = summary.optJSONArray("events");
         JSONObject counts = summary.optJSONObject("counts");
         if (events == null) return true;
+        if (counts != null && counts.optInt("critical") == 0) return false;
         long since = System.currentTimeMillis() - 86_400_000L;
         int confirmedPower = 0, seenCritical = 0;
         for (int index = 0; index < events.length(); index++) {
@@ -526,7 +518,7 @@ final class SystemSection {
         return securityEventLabel(event.optString("type")) + " · " + formatUpdated(event.optLong("at"));
     }
 
-    private String securityEventLabel(String type) {
+    static String securityEventLabel(String type) {
         switch (type) {
             case "device.paired": return "Dispositivo associato";
             case "device.revoked": return "Accesso revocato";
@@ -539,6 +531,19 @@ final class SystemSection {
             case "power.aborted": return "Spegnimento annullato";
             case "power.idle-expired": return "Attesa dell'AI scaduta";
             case "guest.bootstrap.blocked": return "Sessione pubblica limitata";
+            case "guest.voice.blocked":
+            case "guest.voice-input.blocked":
+            case "guest.image.blocked": return "Limite di utilizzo raggiunto";
+            case "availability.degraded": return "Accesso pubblico interrotto";
+            case "availability.recovered": return "Accesso pubblico tornato";
+            case "csp.violation": return "Contenuto bloccato nel browser";
+            case "knowledge.extraction.blocked": return "Lettura della conoscenza bloccata";
+            case "device.identity.denied": return "Firma del dispositivo rifiutata";
+            case "scope.ingress_denied": return "Ingresso non consentito";
+            case "pairing.scope_denied": return "Permesso di abbinamento rifiutato";
+            case "agent.denied": return "Azione dell'agente rifiutata";
+            case "session.rotated": return "Chiave di sessione rinnovata";
+            case "journal.repaired": return "Registro riparato";
             default: return "Attività NexusNXS";
         }
     }

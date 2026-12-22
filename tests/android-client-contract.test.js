@@ -378,7 +378,7 @@ test('Control 1.43: giornata del server da vedere e ascoltare, senza contenuti n
   // Ogni evento nuovo entra nel diario, anche se non diventa notifica; interruzioni dal widget.
   assert.match(controlFile('ConsoleNotifications.java'), /ServerDay\.record\(context, kind, event\.optLong\("createdAt", 0L\) - skew\);/);
   assert.match(controlFile('ControlWidget.java'), /ServerDay\.record\(context, ServerDay\.KIND_OFFLINE/);
-  assert.match(controlFile('OverviewSection.java'), /ServerDay\.attach\(daySlot, ui\);/);
+  assert.match(controlFile('InboxSection.java'), /ServerDay\.attach\(day, ui\);/);
   // Solo tipo e ora, solo oggi, diario limitato.
   assert.match(day, /DateUtils\.isToday\(at\)/);
   assert.match(day, /while \(entries\.size\(\) > MAX_EVENTS\) entries\.remove\(0\);/);

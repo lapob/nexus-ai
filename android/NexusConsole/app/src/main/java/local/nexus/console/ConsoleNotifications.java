@@ -29,8 +29,8 @@ final class ConsoleNotifications {
     static final String LINK_CONSENT = "nexusnxs-control://open/consent";
     private static final int NOTIFICATION_RESPONSE = 3104;
     private static final int NOTIFICATION_CONSENT = 3105;
-    /** Canali della sezione Immagini, rimossa in Control 1.33.6: eliminati al primo avvio dopo l'aggiornamento. */
-    private static final String[] RETIRED_CHANNELS = { "nexus_image_ready", "nexus_image_progress" };
+    /** Canali di funzioni tolte (sezione Immagini, modelli di prova): eliminati al primo avvio dopo l'aggiornamento. */
+    private static final String[] RETIRED_CHANNELS = { "nexus_image_ready", "nexus_image_progress", "nexus_models" };
     /** Nuovo dispositivo collegato al server: avviso di sicurezza, senza nome né indirizzo. */
     static final String CHANNEL_SECURITY = "nexus_security";
     static final String KIND_DEVICE = "device-paired";
@@ -51,7 +51,7 @@ final class ConsoleNotifications {
     static final String LINK_UPDATE = "nexusnxs-control://open/update";
     /** Pulsante «Aggiorna ora» della notifica: apre Control e avvia subito l'installazione verificata. */
     static final String LINK_UPDATE_INSTALL = "nexusnxs-control://open/update/install";
-    /** Scorciatoie dell'icona: nexusnxs-control://open/section/{home|system|apps|services}. */
+    /** Scorciatoie dell'icona: nexusnxs-control://open/section/{home|system|apps|services|notifications}. */
     static final String LINK_SECTION_PREFIX = "nexusnxs-control://open/section/";
 
     static final String SHORTCUT_WAKE = "scorciatoia:accendi-pc", SHORTCUT_AI_STOP = "scorciatoia:spegni-ai";
@@ -69,6 +69,7 @@ final class ConsoleNotifications {
             case "system": return "Sistema";
             case "apps": return "App";
             case "services": return "Servizi";
+            case "notifications": return "Notifiche";
             default: return "";
         }
     }
@@ -87,6 +88,7 @@ final class ConsoleNotifications {
     static final String CHANNEL_DISK = "nexus_disk_space";
     private static final int NOTIFICATION_DISK_LOW = 3114;
     private static final int NOTIFICATION_PC_ONLINE = 3113;
+    private static final long DAY_MS = 24 * 60 * 60_000L;
     private static final String PREFS = "nexus_notification_watch";
 
     /** Vero mentre l'Activity è in primo piano (stesso processo del JobService). */
@@ -96,109 +98,77 @@ final class ConsoleNotifications {
 
     static void ensureChannels(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        NotificationChannel response = new NotificationChannel(CHANNEL_RESPONSE, "Risposte pronte", NotificationManager.IMPORTANCE_DEFAULT);
-        response.setDescription("Una risposta lunga di NexusNXS è terminata mentre l'app era chiusa");
-        response.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        response.setShowBadge(true);
-        NotificationChannel consent = new NotificationChannel(CHANNEL_CONSENT, "Consensi richiesti", NotificationManager.IMPORTANCE_HIGH);
-        consent.setDescription("Un'azione di NexusNXS attende la tua conferma");
-        consent.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        consent.setShowBadge(true);
-        manager.createNotificationChannel(response);
-        manager.createNotificationChannel(consent);
         for (String retired : RETIRED_CHANNELS) manager.deleteNotificationChannel(retired);
-        NotificationChannel security = new NotificationChannel(CHANNEL_SECURITY, "Sicurezza", NotificationManager.IMPORTANCE_HIGH);
-        security.setDescription("Nuovi dispositivi collegati e scadenze di sicurezza del runtime AI");
-        security.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        security.setShowBadge(true);
-        manager.createNotificationChannel(security);
-        NotificationChannel load = new NotificationChannel(CHANNEL_LOAD, "Carico del server", NotificationManager.IMPORTANCE_DEFAULT);
-        load.setDescription("GPU o RAM del server oltre il 90% da cinque minuti");
-        load.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        load.setShowBadge(false);
-        manager.createNotificationChannel(load);
-        NotificationChannel update = new NotificationChannel(CHANNEL_UPDATE, "Aggiornamenti di Control", NotificationManager.IMPORTANCE_LOW);
-        update.setDescription("Una nuova versione di Control è pronta sul tuo server");
-        update.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        update.setShowBadge(true);
-        manager.createNotificationChannel(update);
-        // Fino alla 1.63 i backup usavano il canale dei modelli di prova, che non esiste più.
-        manager.deleteNotificationChannel("nexus_models");
-        NotificationChannel backup = new NotificationChannel(CHANNEL_BACKUP, "Backup", NotificationManager.IMPORTANCE_LOW);
-        backup.setDescription("Esito dei backup cifrati e delle prove di ripristino");
-        backup.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        backup.setShowBadge(true);
-        manager.createNotificationChannel(backup);
-        NotificationChannel pc = new NotificationChannel(CHANNEL_PC, "PC acceso", NotificationManager.IMPORTANCE_DEFAULT);
-        pc.setDescription("Il PC si è riacceso e il server è pronto mentre Control era chiuso");
-        pc.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        pc.setShowBadge(false);
-        manager.createNotificationChannel(pc);
-        NotificationChannel disk = new NotificationChannel(CHANNEL_DISK, "Spazio su disco", NotificationManager.IMPORTANCE_DEFAULT);
-        disk.setDescription("Un'unità del PC sta finendo lo spazio libero");
-        disk.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        disk.setShowBadge(true);
-        manager.createNotificationChannel(disk);
+        channel(manager, CHANNEL_RESPONSE, "Risposte pronte", "Una risposta lunga di NexusNXS è terminata mentre l'app era chiusa", NotificationManager.IMPORTANCE_DEFAULT, true);
+        channel(manager, CHANNEL_CONSENT, "Consensi richiesti", "Un'azione di NexusNXS attende la tua conferma", NotificationManager.IMPORTANCE_HIGH, true);
+        channel(manager, CHANNEL_SECURITY, "Sicurezza", "Nuovi dispositivi collegati e scadenze di sicurezza del motore AI", NotificationManager.IMPORTANCE_HIGH, true);
+        channel(manager, CHANNEL_LOAD, "Carico del server", "GPU o RAM del server oltre il 90% da cinque minuti", NotificationManager.IMPORTANCE_DEFAULT, false);
+        channel(manager, CHANNEL_UPDATE, "Aggiornamenti di Control", "Una nuova versione di Control è pronta sul tuo server", NotificationManager.IMPORTANCE_LOW, true);
+        channel(manager, CHANNEL_BACKUP, "Backup", "Esito dei backup cifrati e delle prove di ripristino", NotificationManager.IMPORTANCE_LOW, true);
+        channel(manager, CHANNEL_PC, "PC acceso", "Il PC si è riacceso e il server è pronto mentre Control era chiuso", NotificationManager.IMPORTANCE_DEFAULT, false);
+        channel(manager, CHANNEL_DISK, "Spazio su disco", "Un'unità del PC sta finendo lo spazio libero", NotificationManager.IMPORTANCE_DEFAULT, true);
+    }
+
+    private static void channel(NotificationManager manager, String id, String name, String description, int importance, boolean badge) {
+        NotificationChannel channel = new NotificationChannel(id, name, importance);
+        channel.setDescription(description);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        channel.setShowBadge(badge);
+        manager.createNotificationChannel(channel);
+    }
+
+    /**
+     * Un solo modello per tutte le notifiche di Control: stessa icona, stesso colore, testo intero quando si espande e
+     * versione generica sulla schermata di blocco. Chi la usa aggiunge solo ciò che la distingue.
+     */
+    static Notification.Builder base(Context context, String channel, int id, String link, String title, String text, String publicText) {
+        ensureChannels(context);
+        Notification publicVersion = new Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setColor(local.nexus.console.ui.NexusUi.ACCENT)
+            .setContentTitle("NexusNXS")
+            .setContentText(publicText)
+            .build();
+        return new Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_control_monochrome)
+            .setColor(local.nexus.console.ui.NexusUi.ACCENT)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text))
+            .setContentIntent(opens(context, id, link))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true);
+    }
+
+    private static PendingIntent opens(Context context, int request, String link) {
+        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(link))
+            .setClass(context, NativeMainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(context, request, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Pubblica per il tempo indicato: un avviso vecchio non resta nella tendina, lo storico è in Notifiche. */
+    private static boolean post(Context context, int id, Notification.Builder notification, long timeoutMs) {
+        context.getSystemService(NotificationManager.class).notify(id, notification.setTimeoutAfter(timeoutMs).build());
+        return true;
     }
 
     /** Disco quasi pieno: testo generico, l'unità e lo spazio rimasto si vedono in Sistema › Archiviazione. */
     static boolean showDiskLow(Context context) {
-        if (!canPost(context)) return false;
-        ensureChannels(context);
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SYSTEM))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Notification publicVersion = new Notification.Builder(context, CHANNEL_DISK)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("NexusNXS")
-            .setContentText("Avviso del server")
-            .build();
-        Notification value = new Notification.Builder(context, CHANNEL_DISK)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("Disco del PC quasi pieno")
-            .setContentText("Un'unità sta finendo lo spazio libero. Tocca per vedere quale.")
-            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_DISK_LOW, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setTimeoutAfter(24 * 60 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_DISK_LOW, value);
-        return true;
+        return canPost(context) && post(context, NOTIFICATION_DISK_LOW, base(context, CHANNEL_DISK, NOTIFICATION_DISK_LOW, LINK_SYSTEM,
+            "Disco del PC quasi pieno", "Un'unità sta finendo lo spazio libero. Tocca per vedere quale.", "Avviso del server"), DAY_MS);
     }
 
     /** «PC acceso»: l'ora dell'avvio di Windows e lo stato del motore AI; tocca per aprire la Panoramica. */
     static boolean showPcOnline(Context context, long bootAt, long offlineMs, boolean aiPaused) {
-        if (!canPost(context)) return false;
-        ensureChannels(context);
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SECTION_PREFIX + "home"))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Notification publicVersion = new Notification.Builder(context, CHANNEL_PC)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("NexusNXS")
-            .setContentText("Avviso del server")
-            .build();
         String text = "Acceso alle " + Formats.clock(bootAt)
             + (offlineMs >= 60_000L ? " dopo " + PcPower.span(offlineMs) + " spento" : "") + ", server pronto. "
             + (aiPaused ? "Il motore AI resta spento finché non lo accendi." : "Il motore AI è attivo.");
-        Notification value = new Notification.Builder(context, CHANNEL_PC)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("PC acceso")
-            .setContentText(text)
-            .setStyle(new Notification.BigTextStyle().bigText(text))
-            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_PC_ONLINE, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setTimeoutAfter(2 * 60 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_PC_ONLINE, value);
-        return true;
+        return canPost(context) && post(context, NOTIFICATION_PC_ONLINE, base(context, CHANNEL_PC, NOTIFICATION_PC_ONLINE, LINK_SECTION_PREFIX + "home",
+            "PC acceso", text, "Avviso del server"), 2 * 60 * 60_000L);
     }
 
     static void cancelPcOnline(Context context) {
@@ -215,18 +185,6 @@ final class ConsoleNotifications {
      */
     static boolean showControlUpdate(Context context, java.util.List<String> notes) {
         if (!canPost(context)) return false;
-        ensureChannels(context);
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_UPDATE))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Intent installNow = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_UPDATE_INSTALL))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Notification publicVersion = new Notification.Builder(context, CHANNEL_UPDATE)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("NexusNXS")
-            .setContentText("Aggiornamento disponibile")
-            .build();
         StringBuilder preview = new StringBuilder();
         String first = "";
         for (int index = 0; notes != null && index < notes.size() && index < 5; index++) {
@@ -237,24 +195,12 @@ final class ConsoleNotifications {
             if (preview.length() > 0) preview.append('\n');
             preview.append("• ").append(note);
         }
-        Notification.Builder builder = new Notification.Builder(context, CHANNEL_UPDATE)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("Aggiornamento di Control pronto")
-            .setContentText(first.isEmpty() ? "Dal tuo server. Tocca per vedere le novità e installare." : first)
-            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_CONTROL_UPDATE, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .addAction(new Notification.Action.Builder(null, "Aggiorna ora",
-                PendingIntent.getActivity(context, NOTIFICATION_CONTROL_UPDATE + 1, installNow, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
-        if (preview.length() > 0) builder.setStyle(new Notification.BigTextStyle().bigText(preview).setSummaryText("Novità"));
-        Notification value = builder
+        Notification.Builder builder = base(context, CHANNEL_UPDATE, NOTIFICATION_CONTROL_UPDATE, LINK_UPDATE, "Aggiornamento di Control pronto",
+            first.isEmpty() ? "Dal tuo server. Tocca per vedere le novità e installare." : first, "Aggiornamento disponibile")
             .setCategory(Notification.CATEGORY_RECOMMENDATION)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setTimeoutAfter(24 * 60 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_CONTROL_UPDATE, value);
-        return true;
+            .addAction(new Notification.Action.Builder(null, "Aggiorna ora", opens(context, NOTIFICATION_CONTROL_UPDATE + 1, LINK_UPDATE_INSTALL)).build());
+        if (preview.length() > 0) builder.setStyle(new Notification.BigTextStyle().bigText(preview).setSummaryText("Novità"));
+        return post(context, NOTIFICATION_CONTROL_UPDATE, builder, DAY_MS);
     }
 
     /** La notifica d'aggiornamento è appena comparsa senza novità: il job in background le chiede al server. */
@@ -272,58 +218,14 @@ final class ConsoleNotifications {
 
     /** Avvisi del backup: titolo e testo generici, i dettagli si vedono aprendo Servizi. */
     static boolean showBackup(Context context, String title, String text) {
-        if (!canPost(context)) return false;
-        ensureChannels(context);
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SECTION_PREFIX + "services"))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Notification publicVersion = new Notification.Builder(context, CHANNEL_BACKUP)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("NexusNXS")
-            .setContentText("Avviso del server")
-            .build();
-        Notification value = new Notification.Builder(context, CHANNEL_BACKUP)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_BACKUP, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setTimeoutAfter(24 * 60 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_BACKUP, value);
-        return true;
+        return canPost(context) && post(context, NOTIFICATION_BACKUP, base(context, CHANNEL_BACKUP, NOTIFICATION_BACKUP, LINK_SECTION_PREFIX + "services",
+            title, text, "Avviso del server"), DAY_MS);
     }
 
     /** Carico alto prolungato: testo generico, il processo responsabile si vede in Sistema. */
     static boolean showHighLoad(Context context) {
-        if (!canPost(context)) return false;
-        ensureChannels(context);
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_LOAD))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Notification publicVersion = new Notification.Builder(context, CHANNEL_LOAD)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("NexusNXS")
-            .setContentText("Avviso del server")
-            .build();
-        Notification value = new Notification.Builder(context, CHANNEL_LOAD)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("Server sotto carico")
-            .setContentText("GPU o RAM oltre il 90% da 5 minuti. Tocca per vedere chi pesa.")
-            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_HIGH_LOAD, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setTimeoutAfter(30 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_HIGH_LOAD, value);
-        return true;
+        return canPost(context) && post(context, NOTIFICATION_HIGH_LOAD, base(context, CHANNEL_LOAD, NOTIFICATION_HIGH_LOAD, LINK_LOAD,
+            "Server sotto carico", "GPU o RAM oltre il 90% da 5 minuti. Tocca per vedere chi pesa.", "Avviso del server"), 30 * 60_000L);
     }
 
     static void cancelHighLoad(Context context) {
@@ -332,58 +234,14 @@ final class ConsoleNotifications {
 
     /** Avviso di nuovo dispositivo: tocca per aprire Sistema e verificare i dispositivi autorizzati. */
     static boolean showDevicePaired(Context context) {
-        if (!canPost(context)) return false;
-        ensureChannels(context);
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_DEVICES))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Notification publicVersion = new Notification.Builder(context, CHANNEL_SECURITY)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("NexusNXS")
-            .setContentText("Avviso di sicurezza")
-            .build();
-        Notification value = new Notification.Builder(context, CHANNEL_SECURITY)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("Nuovo dispositivo collegato")
-            .setContentText("Se non sei stato tu, revoca l'accesso dal server.")
-            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_DEVICE, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion)
-            .setAutoCancel(true)
-            .setTimeoutAfter(60 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_DEVICE, value);
-        return true;
+        return canPost(context) && post(context, NOTIFICATION_DEVICE, base(context, CHANNEL_SECURITY, NOTIFICATION_DEVICE, LINK_DEVICES,
+            "Nuovo dispositivo collegato", "Se non sei stato tu, tocca e revoca l'accesso da Sistema.", "Avviso di sicurezza").setOnlyAlertOnce(false), 60 * 60_000L);
     }
 
     /** Scadenza di sicurezza del runtime: testo generico, i dettagli restano in Sistema. */
     static boolean showRuntimeSecurity(Context context) {
-        if (!canPost(context)) return false;
-        ensureChannels(context);
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK_SYSTEM))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Notification publicVersion = new Notification.Builder(context, CHANNEL_SECURITY)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("NexusNXS")
-            .setContentText("Avviso di sicurezza")
-            .build();
-        Notification value = new Notification.Builder(context, CHANNEL_SECURITY)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("Runtime AI da aggiornare")
-            .setContentText("Un'eccezione di sicurezza scade: aggiorna Ollama prima che la chat si fermi.")
-            .setStyle(new Notification.BigTextStyle().bigText("Un'eccezione di sicurezza del runtime AI scade o è scaduta. Aggiorna Ollama sul server prima che il gate lo blocchi e la chat pubblica si fermi. Tocca per i dettagli in Sistema."))
-            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_RUNTIME_SECURITY, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setTimeoutAfter(12 * 60 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(NOTIFICATION_RUNTIME_SECURITY, value);
-        return true;
+        return canPost(context) && post(context, NOTIFICATION_RUNTIME_SECURITY, base(context, CHANNEL_SECURITY, NOTIFICATION_RUNTIME_SECURITY, LINK_SYSTEM,
+            "Motore AI da aggiornare", "Un'eccezione di sicurezza scade: aggiorna Ollama prima che la chat si fermi. Tocca per i dettagli.", "Avviso di sicurezza"), 12 * 60 * 60_000L);
     }
 
     static void cancelRuntimeSecurity(Context context) {
@@ -402,41 +260,17 @@ final class ConsoleNotifications {
     /** Pubblica la notifica per un tipo noto; ignora tipi o link sconosciuti. */
     static boolean show(Context context, String kind) {
         if (!canPost(context)) return false;
-        boolean consent = KIND_CONSENT.equals(kind);
-        if (!consent && !KIND_RESPONSE.equals(kind)) return false;
-        String channel = consent ? CHANNEL_CONSENT : CHANNEL_RESPONSE;
-        String title = consent ? "Consenso richiesto" : "Risposta pronta";
-        String text = consent ? "Un'azione di NexusNXS attende la tua conferma." : "NexusNXS ha completato la risposta.";
-        int id = consent ? NOTIFICATION_CONSENT : NOTIFICATION_RESPONSE;
-        Intent launch = new Intent(Intent.ACTION_VIEW, Uri.parse(consent ? LINK_CONSENT : LINK_RESPONSE))
-            .setClass(context, NativeMainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent contentIntent = PendingIntent.getActivity(context, id, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification publicVersion = new Notification.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle("NexusNXS")
-            .setContentText(consent ? "Conferma richiesta" : "Nuova risposta")
-            .build();
-        Notification value = new Notification.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_control_monochrome)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setContentIntent(contentIntent)
-            .setCategory(consent ? Notification.CATEGORY_REMINDER : Notification.CATEGORY_STATUS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion)
-            .setOnlyAlertOnce(!consent)
-            .setAutoCancel(true)
-            .setTimeoutAfter(consent ? 10 * 60_000L : 30 * 60_000L)
-            .build();
-        context.getSystemService(NotificationManager.class).notify(id, value);
-        return true;
+        if (KIND_CONSENT.equals(kind)) return post(context, NOTIFICATION_CONSENT, base(context, CHANNEL_CONSENT, NOTIFICATION_CONSENT, LINK_CONSENT,
+            "Consenso richiesto", "Un'azione di NexusNXS attende la tua conferma.", "Conferma richiesta")
+            .setCategory(Notification.CATEGORY_REMINDER).setOnlyAlertOnce(false), 10 * 60_000L);
+        return KIND_RESPONSE.equals(kind) && post(context, NOTIFICATION_RESPONSE, base(context, CHANNEL_RESPONSE, NOTIFICATION_RESPONSE, LINK_RESPONSE,
+            "Risposta pronta", "NexusNXS ha completato la risposta.", "Nuova risposta"), 30 * 60_000L);
     }
 
     /** Toglie dalla tendina le notifiche informative di Control; un consenso in attesa resta. */
     static void clearHistory(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        for (int id : new int[] { NOTIFICATION_RESPONSE, NOTIFICATION_DEVICE, NOTIFICATION_RUNTIME_SECURITY, NOTIFICATION_HIGH_LOAD, NOTIFICATION_CONTROL_UPDATE, NOTIFICATION_BACKUP }) {
+        for (int id : new int[] { NOTIFICATION_RESPONSE, NOTIFICATION_DEVICE, NOTIFICATION_RUNTIME_SECURITY, NOTIFICATION_HIGH_LOAD, NOTIFICATION_CONTROL_UPDATE, NOTIFICATION_BACKUP, NOTIFICATION_DISK_LOW, NOTIFICATION_PC_ONLINE }) {
             manager.cancel(id);
         }
     }

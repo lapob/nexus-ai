@@ -1,25 +1,18 @@
 package local.nexus.console;
 
-import static local.nexus.console.Formats.percent;
-
-import local.nexus.console.ui.MetricGaugeView;
-import local.nexus.console.ui.MetricHistory;
 import local.nexus.console.ui.NexusUi;
-import local.nexus.console.ui.SparklineView;
 
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.json.JSONObject;
 
 /**
- * Panoramica: presenza del PC che respira col nucleo, anelli di carico CPU e
- * GPU, memoria RAM e grafici sfumati dell'ultimo minuto. In cima, i comandi
- * rapidi: un tocco, sblocco del telefono, comando firmato verso il PC.
+ * Panoramica: la diagnosi del PC in una frase, ciò che aspetta te, il quadro strumenti dal vivo e i comandi
+ * rapidi (un tocco, sblocco del telefono, comando firmato verso il PC). Gli avvisi stanno nella campanella.
  */
 final class OverviewSection {
     private final DashboardScreen dashboard;
@@ -30,7 +23,7 @@ final class OverviewSection {
     private final ControlUpdater updater;
     private final AgentStatus agentStatus;
     private AiShield shield;
-    private JSONObject lastSnapshot;
+    private final InstrumentBoard board;
 
     OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, ServiceControls controls, ControlUpdater updater, AgentStatus agentStatus) {
         this.updater = updater;
@@ -39,29 +32,39 @@ final class OverviewSection {
         this.ui = ui;
         this.apps = apps;
         this.controls = controls;
+        board = new InstrumentBoard(dashboard, ui);
     }
 
     void build(LinearLayout overview, JSONObject snapshot, String corePulseSummary) {
         shield = new AiShield(ui);
-        lastSnapshot = snapshot;
         aiState = AiPower.state(snapshot);
-        // In cima lo stato del PC: è la prima cosa da sapere. Poi ciò che aspetta te (consenso dell'agente,
-        // aggiornamento), le novità una volta sola, i comandi rapidi e i numeri.
+        // In cima la diagnosi: è la prima cosa da sapere, e un tocco apre il centro notifiche. Poi ciò che aspetta te
+        // (consenso dell'agente, aggiornamento), gli strumenti, i comandi e le novità una volta sola.
         LinearLayout presence = ui.card();
+        presence.setBackground(ui.pressable(presence.getBackground(), NexusUi.lighten(NexusUi.SURFACE, 6), 22, false));
+        presence.setClickable(true);
+        presence.setFocusable(true);
+        presence.setOnClickListener(view -> dashboard.openSection(DashboardScreen.INBOX));
         LinearLayout presenceRow = new LinearLayout(ui.context());
         presenceRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView dot = ui.text("●", 17, NexusUi.ACCENT);
-        TextView online = ui.bold(ui.text("  PC connesso", 16, NexusUi.TEXT));
+        dot.setTag("health-dot");
+        dot.setPadding(0, 0, ui.dp(9), 0);
+        TextView online = ui.bold(ui.text("", 17, NexusUi.TEXT));
         online.setTag("health-summary");
         presenceRow.addView(dot);
-        presenceRow.addView(online);
-        TextView updated = ui.text("Dati in tempo reale · aggiornato ora", 13, NexusUi.MUTED);
+        presenceRow.addView(online, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView detail = ui.text("", 13, NexusUi.TEXT);
+        detail.setTag("health-detail");
+        detail.setPadding(0, ui.dp(6), 0, 0);
+        TextView updated = ui.text("PC connesso · dati in tempo reale", 12, NexusUi.MUTED);
         updated.setTag("live-updated");
-        updated.setPadding(0, ui.dp(7), 0, 0);
+        updated.setPadding(0, ui.dp(6), 0, 0);
         TextView corePulse = ui.text(corePulseSummary, 12, Color.rgb(113, 143, 144));
         corePulse.setTag("core-pulse-detail");
         corePulse.setPadding(0, ui.dp(5), 0, 0);
         presence.addView(presenceRow);
+        presence.addView(detail);
         presence.addView(updated);
         presence.addView(corePulse);
         overview.addView(presence, ui.wrapBlock());
@@ -75,49 +78,19 @@ final class OverviewSection {
         LinearLayout updateSlot = new LinearLayout(ui.context());
         updateSlot.setOrientation(LinearLayout.VERTICAL);
         overview.addView(updateSlot, new LinearLayout.LayoutParams(-1, -2));
+        overview.addView(board.build(snapshot), new LinearLayout.LayoutParams(-1, -2));
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
         overview.addView(quickActions(), ui.wrapBlock());
         // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.
         overview.addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
         shield.render(snapshot);
-        // La giornata del server: linea del tempo degli eventi di oggi e lettura ad alta voce.
-        LinearLayout daySlot = new LinearLayout(ui.context());
-        daySlot.setOrientation(LinearLayout.VERTICAL);
-        overview.addView(daySlot, new LinearLayout.LayoutParams(-1, -2));
-        ServerDay.attach(daySlot, ui);
-
-        LinearLayout liveMetrics = new LinearLayout(ui.context());
-        liveMetrics.setOrientation(LinearLayout.HORIZONTAL);
-        liveMetrics.addView(metricCard("CPU", percent(snapshot, "cpu", "percent")), new LinearLayout.LayoutParams(0, -2, 1));
-        liveMetrics.addView(metricCard("GPU", percent(snapshot, "activity", "gpuPercent")), ui.spaced(0, -2, 1, 7));
-        overview.addView(liveMetrics, ui.wrapBlock());
-
-        LinearLayout memoryCard = ui.card();
-        memoryCard.setBackground(ui.withEdgeLight(ui.rounded(Color.rgb(20, 38, 40), 24, Color.rgb(45, 69, 71)), 24, true));
-        int ram = percent(snapshot, "memory", "percent");
-        TextView memoryValue = ui.bold(ui.text(ram + "%", 40, NexusUi.TEXT));
-        memoryValue.setTag("metric:RAM");
-        memoryCard.addView(ui.eyebrow("Memoria RAM"));
-        memoryCard.addView(memoryValue);
-        memoryCard.addView(ui.chartRow("RAM", ram));
-        overview.addView(memoryCard, ui.wrapBlock());
-
-        TextView trends = ui.eyebrow("Ultimo minuto");
-        trends.setPadding(0, ui.dp(18), 0, ui.dp(8));
-        overview.addView(trends);
-        LinearLayout charts = ui.card();
-        charts.addView(ui.chartRow("CPU", percent(snapshot, "cpu", "percent")));
-        charts.addView(ui.chartRow("GPU", percent(snapshot, "activity", "gpuPercent")));
-        charts.addView(ui.chartRow("Disco", percent(snapshot, "activity", "diskPercent")));
-        long rate = networkRate(snapshot);
-        charts.addView(ui.chartRow("Rete", kilobytes(rate), true, Formats.formatRate(rate)));
-        overview.addView(charts);
         // Versioni in una riga, in fondo: un dettaglio, non una notizia.
         LinearLayout versionSlot = new LinearLayout(ui.context());
         versionSlot.setOrientation(LinearLayout.VERTICAL);
         versionSlot.setPadding(0, ui.dp(12), 0, 0);
         overview.addView(versionSlot, new LinearLayout.LayoutParams(-1, -2));
         updater.attach(updateSlot, versionSlot);
+        renderDiagnosis();
     }
 
     /** Griglia 2×2 dei comandi più usati. Spegni AI passa dalla stessa conferma della sezione Servizi; il collegamento resta. */
@@ -197,120 +170,12 @@ final class OverviewSection {
         return button;
     }
 
-    private LinearLayout metricCard(String label, int value) {
-        LinearLayout metric = ui.card();
-        metric.setGravity(Gravity.CENTER);
-        TextView name = ui.text(label, 12, NexusUi.MUTED);
-        name.setGravity(Gravity.CENTER);
-        TextView number = ui.bold(ui.text(value + "%", 19, value >= 90 ? NexusUi.DANGER : NexusUi.TEXT));
-        number.setTag("metric:" + label);
-        number.setGravity(Gravity.CENTER);
-        // Anello di carico attorno al valore: si aggiorna da solo con la telemetria.
-        FrameLayout dial = new FrameLayout(ui.context());
-        MetricGaugeView gauge = new MetricGaugeView(ui.context(), ui.motion(), value);
-        gauge.setTag("gauge:" + label);
-        dial.addView(gauge, new FrameLayout.LayoutParams(ui.dp(96), ui.dp(96), Gravity.CENTER));
-        dial.addView(number, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        metric.addView(name);
-        LinearLayout.LayoutParams dialParams = new LinearLayout.LayoutParams(-1, ui.dp(100));
-        dialParams.topMargin = ui.dp(4);
-        metric.addView(dial, dialParams);
-        // Temperatura sotto l'anello, solo se il PC la espone (vuota altrimenti, mai uno zero finto).
-        TextView note = ui.text(temperatureText(temperature(lastSnapshot, label)), 11, NexusUi.MUTED);
-        note.setTag("metric-note:" + label);
-        note.setGravity(Gravity.CENTER);
-        note.setContentDescription("Temperatura " + label);
-        metric.addView(note, new LinearLayout.LayoutParams(-1, -2));
-        return metric;
-    }
-
     void update(JSONObject snapshot) {
-        int cpu = percent(snapshot, "cpu", "percent");
-        int gpu = percent(snapshot, "activity", "gpuPercent");
-        int ram = percent(snapshot, "memory", "percent");
-        JSONObject activity = snapshot.optJSONObject("activity");
-        Integer gpuHeat = temperature(snapshot, "GPU");
-        Integer cpuHeat = temperature(snapshot, "CPU");
-        if (activity != null) {
-            addChartValue("GPU", gpu);
-            addChartValue("Disco", activity.optInt("diskPercent"));
-            long rate = networkRate(snapshot);
-            View chart = dashboard.findTagged("chart:RETE");
-            if (MetricHistory.record("Rete", kilobytes(rate)) && chart instanceof SparklineView) ((SparklineView) chart).add(kilobytes(rate));
-            dashboard.setTaggedText("chart-value:RETE", Formats.formatRate(rate));
-        }
-        setTemperature("GPU", gpuHeat);
-        setTemperature("CPU", cpuHeat);
-        addChartValue("CPU", cpu);
-        addChartValue("RAM", ram);
-        updateHealthSummary(cpu, ram, gpu, cpuHeat, gpuHeat, Formats.hostBusyProcess(snapshot));
+        board.update(snapshot);
+        renderDiagnosis();
         updateAiToggle(AiPower.state(snapshot));
         if (shield != null) shield.render(snapshot);
-        dashboard.setTaggedText("live-updated", "Dati in tempo reale · " + Formats.formatUpdated(snapshot.optLong("updatedAt")));
-        count("metric:CPU", cpu);
-        count("metric:GPU", gpu);
-        setGauge("CPU", cpu);
-        setGauge("GPU", gpu);
-        count("metric:RAM", ram);
-    }
-
-    /** I valori scorrono come un contatore insieme a anelli e grafici. */
-    private void count(String tag, int value) {
-        View target = dashboard.findTagged(tag);
-        if (target instanceof TextView) ui.motion().countTo((TextView) target, value, "%");
-        else dashboard.setTaggedText(tag, value + "%");
-    }
-
-    private void setGauge(String label, int value) {
-        View target = dashboard.findTagged("gauge:" + label);
-        if (target instanceof MetricGaugeView) ((MetricGaugeView) target).setValue(value);
-        View number = dashboard.findTagged("metric:" + label);
-        if (number instanceof TextView) ((TextView) number).setTextColor(value >= 90 ? NexusUi.DANGER : NexusUi.TEXT);
-    }
-
-    private void addChartValue(String label, int value) {
-        View target = dashboard.findTagged("chart:" + label);
-        // Un punto al secondo: due flussi insieme o una ricostruzione non accorciano il minuto.
-        if (MetricHistory.record(label, value) && target instanceof SparklineView) ((SparklineView) target).add(value);
-        count("chart-value:" + label, value);
-    }
-
-    /**
-     * Soglie di "molto calda": le GPU moderne rallentano verso i 90–100 °C; i Ryzen recenti hanno il limite a 95 °C
-     * (la CPU arriva da HWiNFO, se è aperto con la memoria condivisa attiva).
-     */
-    private static final int HOT_GPU_C = 88;
-    private static final int HOT_CPU_C = 90;
-
-    private static Integer temperature(JSONObject snapshot, String label) {
-        JSONObject activity = snapshot == null ? null : snapshot.optJSONObject("activity");
-        String key = "CPU".equals(label) ? "cpuTemperatureC" : "gpuTemperatureC";
-        if (activity == null || !activity.has(key) || activity.isNull(key)) return null;
-        int value = activity.optInt(key, -1);
-        return value > 0 ? value : null;
-    }
-
-    private static boolean hot(String label, Integer celsius) {
-        return celsius != null && celsius >= ("CPU".equals(label) ? HOT_CPU_C : HOT_GPU_C);
-    }
-
-    private void setTemperature(String label, Integer celsius) {
-        dashboard.setTaggedText("metric-note:" + label, temperatureText(celsius));
-        View note = dashboard.findTagged("metric-note:" + label);
-        if (note instanceof TextView) ((TextView) note).setTextColor(hot(label, celsius) ? NexusUi.DANGER : NexusUi.MUTED);
-    }
-
-    private static String temperatureText(Integer celsius) {
-        return celsius == null ? "" : celsius + " °C";
-    }
-
-    private static long networkRate(JSONObject snapshot) {
-        JSONObject activity = snapshot == null ? null : snapshot.optJSONObject("activity");
-        return activity == null ? 0 : Math.max(0, activity.optLong("networkBytesPerSecond"));
-    }
-
-    private static int kilobytes(long bytesPerSecond) {
-        return (int) Math.min(Integer.MAX_VALUE, bytesPerSecond / 1024L);
+        dashboard.setTaggedText("live-updated", "PC connesso · dati delle " + Formats.formatUpdated(snapshot.optLong("updatedAt")));
     }
 
     private void updateAiToggle(int state) {
@@ -324,15 +189,15 @@ final class OverviewSection {
         button.setEnabled(aiToggleEnabled());
     }
 
-    private void updateHealthSummary(int cpu, int ram, int gpu, Integer cpuHeat, Integer gpuHeat, String busyProcess) {
-        boolean cpuHot = hot("CPU", cpuHeat), gpuHot = hot("GPU", gpuHeat);
-        boolean critical = cpu >= 90 || ram >= 90 || gpu >= 95 || cpuHot || gpuHot;
-        // Un PC occupato da un tuo programma non è un allarme: lo si dice in chiaro, senza rosso.
-        String busy = busyProcess == null ? null : busyProcess.isEmpty() ? "  PC occupato" : "  PC occupato · " + busyProcess;
-        View target = dashboard.findTagged("health-summary");
-        if (target instanceof TextView) {
-            ((TextView) target).setText(cpuHot ? "  CPU molto calda" : gpuHot ? "  GPU molto calda" : busy != null ? busy : critical ? "  Carico elevato" : "  PC connesso");
-            ((TextView) target).setTextColor(critical ? NexusUi.DANGER : NexusUi.TEXT);
-        }
+    /** Frase e colore dalla diagnosi condivisa: mai solo colore, il testo dice sempre cosa succede. */
+    private void renderDiagnosis() {
+        Diagnosis diagnosis = dashboard.diagnosis();
+        dashboard.setTaggedText("health-summary", diagnosis.headline());
+        dashboard.setTaggedText("health-detail", diagnosis.detail());
+        int color = diagnosis.critical() ? NexusUi.DANGER_TEXT : diagnosis.findings.isEmpty() ? NexusUi.ACCENT : InboxSection.WARM;
+        View dot = dashboard.findTagged("health-dot");
+        if (dot instanceof TextView) ((TextView) dot).setTextColor(color);
+        View headline = dashboard.findTagged("health-summary");
+        if (headline instanceof TextView) ((TextView) headline).setTextColor(diagnosis.critical() ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
     }
 }
