@@ -69,6 +69,16 @@ function weightsFrom({ total, counts }, categories) {
 
 // #region 02 — Voto e verdetto
 
+/** Versione della correzione: se cambia, i voti vecchi non sono più confrontabili e si rifanno. */
+const GRADING = 2;
+
+/** Il grassetto attorno a una risposta giusta è impaginazione che la chat mostra già resa: non è un errore del modello. */
+function withoutEmphasis(result) {
+  const content = result?.message?.content;
+  if (typeof content !== 'string') return result;
+  return { ...result, message: { ...result.message, content: content.replace(/\*\*(?=\S)([^*\n]+)(?<=\S)\*\*/g, '$1') } };
+}
+
 function grade(results, weights) {
   const rows = Object.values(results || {});
   const byTask = {};
@@ -160,7 +170,8 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
     try {
       const pending = queue(manual);
       if (!pending.length) return false;
-      const { suite, hash, evaluate } = loadLab();
+      const { suite, hash: suiteHash, evaluate } = loadLab();
+      const hash = `${suiteHash}:${GRADING}`;
       if (state.suite !== hash) { state.exams = {}; state.suite = hash; }
       state.usage = usageProfile(conversations(), { now: now() });
       running = { controller, model: pending[0].name, done: 0, total: suite.cases.length, manual };
@@ -177,7 +188,7 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
             suite: { ...suite, cases: [item], gate: { ...suite.gate, categoryMinimums: { [item.category]: suite.gate.categoryMinimums[item.category] } } },
             model: name,
             deep: false,
-            infer: (payload) => infer(payload, AbortSignal.any([controller.signal, AbortSignal.timeout(CASE_TIMEOUT_MS)]))
+            infer: async (payload) => withoutEmphasis(await infer(payload, AbortSignal.any([controller.signal, AbortSignal.timeout(CASE_TIMEOUT_MS)])))
           });
           const row = report.results[0];
           exam.results[item.id] = { category: row.category, passed: row.passed, mustPass: row.mustPass, ms: row.durationMs, model: row.execution === 'model' };
@@ -257,4 +268,4 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
 
 // #endregion
 
-module.exports = { TASKS, beats, createModelExam, grade, taskOf, usageProfile, weightsFrom };
+module.exports = { TASKS, beats, createModelExam, grade, taskOf, usageProfile, weightsFrom, withoutEmphasis };

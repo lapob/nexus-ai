@@ -20,7 +20,7 @@ import java.util.Locale;
  * motore AI acceso; l'interruttore lo lascia girare di notte. Un modello nuovo viene solo proposto, mai messo in uso da qui.
  */
 final class ExamPanel {
-    private static final long POLL_MS = 2 * 60_000L, RUNNING_MS = 4_000L;
+    private static final long POLL_MS = 2 * 60_000L, RUNNING_MS = 4_000L, SHOWN_MS = 8_000L;
 
     private final NexusUi ui;
     private final ConsoleSession session;
@@ -36,7 +36,8 @@ final class ExamPanel {
             main.removeCallbacks(this);
             if (slot == null || !foreground.active()) return;
             if (slot.isShown() || last == null) refresh();
-            main.postDelayed(this, last != null && !last.isNull("running") && slot.isShown() ? RUNNING_MS : POLL_MS);
+            // A scheda visibile segue anche l'accensione e lo spegnimento dell'AI, da cui dipende «Esamina ora».
+            main.postDelayed(this, !slot.isShown() ? POLL_MS : last != null && !last.isNull("running") ? RUNNING_MS : SHOWN_MS);
         }
     };
 

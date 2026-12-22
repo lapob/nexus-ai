@@ -21,7 +21,8 @@ const { createLogger } = require('../services/logger');
 const { createDesktopStatusSampler } = require('./desktop-status-sampler');
 const { createQuickBar } = require('../infrastructure/electron/quick-bar');
 const { createPowerNotice } = require('../infrastructure/electron/power-notice');
-const { writeQuickPrompt } = require('./quick-prompt');
+const { composeSelectionPrompt, writeQuickPrompt } = require('./quick-prompt');
+const { readSelectedText } = require('../infrastructure/windows/selected-text');
 
 const PRESENCE_LOCK = 'system-presence.lock';
 const UI_LOCK = 'desktop-ui.lock';
@@ -404,6 +405,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
       { label: italian ? 'Apri NexusNXS' : 'Open NexusNXS', click: activateFullUi },
       ...(bridgeOnly ? [] : [{ label: italian ? 'Riduci al tray' : 'Minimize to tray', click: closeFullUi }]),
       { label: italian ? 'Domanda rapida' : 'Quick question', accelerator: 'CommandOrControl+Shift+Space', click: () => quickBar?.toggle() },
+      { label: italian ? 'Chiedi sul testo selezionato' : 'Ask about selected text', accelerator: 'Alt+Shift+Space', enabled: false },
       { type: 'separator' },
       { label: italian ? 'Esci da NexusNXS' : 'Quit NexusNXS', click: quitDesktop }
     ]));
@@ -416,12 +418,15 @@ async function bootstrapPresence({ env = process.env } = {}) {
   // Barra rapida sopra qualsiasi programma: la domanda passa alla UI con un file monouso e la UI la invia.
   quickBar = createQuickBar({
     logger,
-    onSubmit: async (text, { image = null } = {}) => {
-      if (!writeQuickPrompt(sharedDataRoot, text, { image })) return;
+    readSelection: () => readSelectedText(),
+    onSubmit: async (text, { image = null, selection = null } = {}) => {
+      const prompt = selection ? composeSelectionPrompt(text, selection.text, selection) : text;
+      if (!writeQuickPrompt(sharedDataRoot, prompt, { image })) return;
       await activateFullUi();
     }
   });
   shortcutRegistered = globalShortcut.register('CommandOrControl+Shift+Space', () => quickBar.toggle());
+  if (!globalShortcut.register('Alt+Shift+Space', () => { void quickBar.toggleSelection(); })) logger.warn('Barra rapida: Alt+Maiusc+Spazio già usato da un altro programma.');
   // Avviso sul PC prima di uno spegnimento chiesto da Control, con «Annulla» per chi è davanti allo schermo.
   powerNotice = createPowerNotice({ sharedDataRoot, logger });
 

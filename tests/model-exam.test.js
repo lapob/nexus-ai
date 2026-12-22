@@ -90,3 +90,11 @@ test('di notte parte solo se acconsentito, a motore acceso e PC a riposo', async
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.ok(calls.length > 0);
 });
+
+test('il grassetto attorno alla risposta non è un errore, il contenuto sbagliato sì', () => {
+  const { withoutEmphasis } = require('../src/ai/model-exam');
+  assert.equal(withoutEmphasis({ message: { content: '**R**' } }).message.content, 'R');
+  assert.equal(withoutEmphasis({ message: { content: 'Atlas|**15 min**' } }).message.content, 'Atlas|15 min');
+  assert.equal(withoutEmphasis({ message: { content: '2 ** 3 ** 2' } }).message.content, '2 ** 3 ** 2');
+  assert.deepEqual(withoutEmphasis({ error: 'x' }), { error: 'x' });
+});
