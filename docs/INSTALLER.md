@@ -28,7 +28,7 @@ Ollama resta disponibile esclusivamente sulla workstation sviluppatore/server:
 ```text
 npm run dev
 npm run ai:provision
-npm run ai:pull -- qwen3:14b
+npm run ai:pull -- gemma4:26b-a4b-it-qat
 ```
 
 Non legge, modifica o disinstalla un'eventuale installazione Ollama personale.

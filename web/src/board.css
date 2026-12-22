@@ -70,5 +70,7 @@
 @media (max-width: 599px) {
   .board-add span { display: none; } .board-add { padding: 0 10px; } .board-percent { display: none; } .board-ask { padding: 0 12px 0 10px; }
 }
+/* Sui telefoni resta l'icona: la frase intera è nel nome accessibile, la barra non esce mai dallo schermo. */
+@media (max-width: 479px) { .board-ask span { display: none; } .board-ask { padding: 0 10px; } }
 @media (max-width: 379px) { .board-zoom { display: none; } }
 @media (prefers-reduced-motion: reduce) { .board, .board-menu { animation: none; } .board-port, .board-node { transition: none; } }

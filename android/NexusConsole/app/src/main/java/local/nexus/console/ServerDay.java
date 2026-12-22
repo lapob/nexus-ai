@@ -40,6 +40,8 @@ final class ServerDay {
     private static final String PREFS = "nexus_server_day";
     private static final int MAX_EVENTS = 40;
     private static final int VISIBLE = 6;
+    /** Sotto il minuto è un riavvio o un aggiornamento: resta scritto, ma non è un problema da segnalare. */
+    private static final long BRIEF_MS = 60_000L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static WeakReference<LinearLayout> slotRef = new WeakReference<>(null);
@@ -71,6 +73,8 @@ final class ServerDay {
         return result;
     }
 
+    private static boolean brief(Entry entry) { return entry.outage > 0 && entry.outage < BRIEF_MS; }
+
     // #region Diario locale
 
     /** Registra un evento noto; i tipi sconosciuti sono ignorati. Sicuro da qualsiasi thread. */
@@ -85,6 +89,8 @@ final class ServerDay {
         StringBuilder value = new StringBuilder();
         for (Entry entry : entries) value.append(entry.at).append('|').append(entry.kind).append('\n');
         SharedPreferences.Editor editor = prefs(context).edit().putString("events", value.toString());
+        List<Entry> facts = paired(entries);
+        if (KIND_ONLINE.equals(kind) && brief(facts.get(facts.size() - 1))) editor.putInt("unseen", Math.max(0, prefs(context).getInt("unseen", 0) - 1));
         // Il ritorno online chiude l'interruzione: sta nell'elenco, ma non è una cosa nuova da vedere.
         if (!KIND_ONLINE.equals(kind)) editor.putInt("unseen", Math.min(prefs(context).getInt("unseen", 0) + 1, MAX_EVENTS));
         editor.apply();
@@ -220,14 +226,14 @@ final class ServerDay {
     /** Frase riassuntiva: «Oggi 4 eventi: 2 risposte pronte, 1 picco di carico e 1 interruzione.» */
     private static String summary(List<Entry> entries) {
         Map<String, Integer> counts = new LinkedHashMap<>();
-        for (Entry entry : entries) if (!KIND_ONLINE.equals(entry.kind)) counts.merge(entry.kind, 1, Integer::sum);
+        for (Entry entry : entries) if (entry.outage > 0 || !KIND_ONLINE.equals(entry.kind)) counts.merge(entry.outage > 0 ? KIND_OFFLINE : entry.kind, 1, Integer::sum);
         int total = 0;
         List<String> parts = new ArrayList<>();
         for (Map.Entry<String, Integer> count : counts.entrySet()) {
             total += count.getValue();
             parts.add(count.getValue() + " " + noun(count.getKey(), count.getValue() > 1));
         }
-        if (total == 0) return entries.isEmpty() ? "Nessun evento oggi: tutto tranquillo." : "Oggi il server è tornato online, nessun altro evento.";
+        if (total == 0) return entries.isEmpty() ? "Nessun problema oggi: tutto tranquillo." : "Oggi il server è tornato online, nessun altro evento.";
         String list = parts.size() == 1 ? parts.get(0)
             : String.join(", ", parts.subList(0, parts.size() - 1)) + " e " + parts.get(parts.size() - 1);
         // Con un solo tipo di evento il totale ripeterebbe lo stesso numero.
@@ -277,14 +283,22 @@ final class ServerDay {
         slot.removeAllViews();
         LinearLayout card = ui.group(slot, "Oggi sul server");
         card.setTag("server-day");
-        String sentence = summary(entries);
         entries = paired(entries);
+        int quick = entries.size();
+        entries.removeIf(ServerDay::brief);
+        quick -= entries.size();
+        String sentence = summary(entries);
         TextView title = ui.bold(ui.text(sentence, 15, NexusUi.TEXT));
         title.setPadding(ui.dp(6), ui.dp(2), ui.dp(6), entries.isEmpty() ? 0 : ui.dp(6));
         card.addView(title);
 
         int shown = expanded ? entries.size() : Math.min(VISIBLE, entries.size());
         for (int index = entries.size() - 1; index >= entries.size() - shown; index--) card.addView(row(ui, entries.get(index)));
+        if (quick > 0) {
+            TextView note = ui.text(quick == 1 ? "Una pausa sotto il minuto: riavvio o aggiornamento." : quick + " pause sotto il minuto: riavvii o aggiornamenti.", 13, NexusUi.MUTED);
+            note.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(2));
+            card.addView(note);
+        }
         if (entries.size() > VISIBLE) {
             TextView more = ui.text(expanded ? "Mostra meno" : "Mostra tutti (" + entries.size() + ")", 13, NexusUi.ACCENT);
             more.setPadding(ui.dp(6), ui.dp(10), ui.dp(6), ui.dp(2));

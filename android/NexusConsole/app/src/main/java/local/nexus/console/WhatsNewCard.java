@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "I pulsanti si adattano a ogni telefono: stessa altezza, scritte mai tagliate.",
-        "Control si aggiorna da solo quando esci: verificato prima, mai durante una conferma.",
-        "Stesso carattere di app e sito, cifre che non ballano, icone accanto alle parole."
+        "Ingresso più calmo: una sola scena, l'emblema risponde senza cambiare schermata.",
+        "Sezione App: apri, porta davanti e chiudi i programmi del PC.",
+        "Scatola nera degli arresti nelle notifiche, esame dei modelli AI in Servizi."
     };
 
     private WhatsNewCard() {}

@@ -37,6 +37,8 @@ web/src/RowMenu.tsx         Menu «…» delle conversazioni (fissa, rinomina, e
 web/src/AgentExtras.tsx     Su richiesta: piano di lavoro dell'agente e avviso di memoria
 web/src/PairingScreen.tsx   Su richiesta: associazione del telefono al server
 web/src/Sidebar.tsx         Selettore Chat/Codice e pannello in fondo con gesto progressivo (FLIP)
+web/src/Board.tsx           Su richiesta: lavagna infinita (gesti fuori da React, tastiera, tocco); stile in board.css
+web/src/board-model.ts      Lavagna, parte pura: archivio, geometria, collegamenti, documento per l'AI
 web/src/gestures.ts         Gesti touch: cronologia, pannello documenti, mai «Indietro» del browser per errore
 web/src/desktopPresence.ts  Desktop: parola di attivazione, Presence, avvisi proattivi
 vite.config.ts              Build desktop → renderer-dist (nexus://app)
@@ -64,6 +66,10 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `application/agent-chat.js` | modalità agente opt-in nella chat desktop: idoneità, strumenti del turno, fonti, consenso nativo |
 | `core/security.js` | endpoint locali e percorsi autorizzati |
 | `infrastructure/storage/portable-paths.js` | risoluzione della vault e storage locale |
+| `infrastructure/electron/quick-bar.js` | barra rapida da qualsiasi programma e azioni sul testo selezionato (Alt+Maiusc+Spazio) |
+| `infrastructure/windows/selected-text.js` | legge la selezione con UI Automation, solo su richiesta; mai tasti simulati, appunti o campi password |
+| `infrastructure/windows/flight-recorder.js` | scatola nera: ultimi valori prima di un arresto improvviso e causa registrata da Windows |
+| `ai/model-exam.js` | esame dei modelli installati, corretto da regole fisse e pesato sull'uso (da 20 richieste in su) |
 | `infrastructure/electron/window-state.js` | stato e posizione sicura della finestra |
 | `infrastructure/windows/desktop-application-catalog.js` | catalogo statico, stato metadata-only e avvio sicuro delle app Windows |
 | `voice/native-speech.js` | adapter del backend vocale Windows/Whisper |

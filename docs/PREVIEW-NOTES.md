@@ -1,3 +1,12 @@
+### NexusNXS 0.3.62 (22 dicembre 2026)
+
+- **Lavagna infinita**: note, chat, file e immagini come nodi collegati su un piano senza bordi, con mouse, tocco e tastiera. «Chiedi» porta in una nuova chat il nodo scelto e quelli collegati, senza inviare nulla da solo. Resta sul dispositivo.
+- **Testo selezionato**: Alt+Maiusc+Spazio in qualsiasi programma per riassumere, tradurre, correggere o spiegare. La selezione si legge solo in quel momento, mai dai campi password.
+- **Esame dei modelli**: 100 prove corrette da regole fisse; Gemma 4 26B ne supera 88. I risultati sono pubblici su nexusnxs.com/misure.
+- **Tutto ciò che era nella 0.3.61**: Orbita, icone animate, motore AI più leggero, home intera su ogni schermo.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.61 (22 dicembre 2026)
 
 - **Orbita**: una sola colonna di navigazione, uguale su ogni schermo, con icone e nomi sempre visibili. Si apre e si chiude solo l'elenco delle chat (Ctrl+B).

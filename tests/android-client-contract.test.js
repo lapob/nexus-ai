@@ -520,3 +520,10 @@ test('Control: accensione del PC solo dalla sua stessa rete, varco in una scherm
   assert.match(stage, /shell\.scroll\.scrollTo\(0, 0\)/);
   assert.doesNotMatch(stage, /setMinimumHeight/, 'nessuna altezza forzata: era la causa dello scorrimento a vuoto');
 });
+
+test('Control 1.66: le pause sotto il minuto non sono problemi e non accendono la campanella', () => {
+  const day = controlFile('ServerDay.java');
+  assert.match(day, /BRIEF_MS = 60_000L/);
+  assert.match(day, /entries\.removeIf\(ServerDay::brief\);[\s\S]*?summary\(entries\)/);
+  assert.match(day, /brief\(facts\.get\(facts\.size\(\) - 1\)\)\) editor\.putInt\("unseen", Math\.max\(0,/);
+});

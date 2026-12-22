@@ -98,3 +98,11 @@ test('il grassetto attorno alla risposta non è un errore, il contenuto sbagliat
   assert.equal(withoutEmphasis({ message: { content: '2 ** 3 ** 2' } }).message.content, '2 ** 3 ** 2');
   assert.deepEqual(withoutEmphasis({ error: 'x' }), { error: 'x' });
 });
+
+test('con poche richieste le abilità pesano uguale: una sola chat non decide il voto', () => {
+  const { weightsFrom } = require('../src/ai/model-exam');
+  const few = weightsFrom({ total: 1, counts: { italiano: 1 } }, ['italiano', 'codice']);
+  assert.deepEqual(few, { italiano: 0.5, codice: 0.5 });
+  const many = weightsFrom({ total: 40, counts: { italiano: 40 } }, ['italiano', 'codice']);
+  assert.ok(many.italiano > 0.9 && many.codice > 0);
+});

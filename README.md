@@ -103,7 +103,7 @@ Ollama models; local provisioning remains a maintainer/server capability.
 ```powershell
 npm run dev
 npm run ai:provision
-npm run ai:pull -- qwen3:14b
+npm run ai:pull -- gemma4:26b-a4b-it-qat
 ```
 
 Create the public Windows installer by providing the production service origin:

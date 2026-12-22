@@ -1,3 +1,15 @@
+## Control 1.66.0, desktop 0.3.62: ingresso calmo, App, scatola nera, esame, testo selezionato, lavagna, misure pubbliche (22 dicembre 2026)
+
+- **Presenza**: serve. L'attività Windows «NexusNXS Desktop Bridge» (invisibile, circa 100 MB) è l'unico modo per aprire e chiudere programmi nella sessione dell'utente da Control, e ospita le scorciatoie della barra rapida. Rimosse le due attività vecchie e spente («NexusNXS Presence», «NexusNXS Connectivity»). Per aggiornarla va chiuso il suo albero `start-electron.js --presence`: fermare l'attività non basta.
+- **Modelli tolti**: qwen3 14B e 8B, qwen3-vl 4B, il modello personale (istruzioni salvate in backups) e le due voci qwen3-tts. In uso: Gemma 4 26B, qwen3-vl 8B, qwen3-embedding 0.6B, FLUX.2 klein, ZONOS3-Mini con Kokoro, Whisper.
+- **Control, ingresso** (`GateStage`, `ConnectingScreen`, `LinkPathView`): una sola scena; il tocco sull'emblema cambia solo il testo, nello stesso spazio. Tolto il velo di particelle (`MaterializationView`).
+- **Control, notifiche** (`ServerDay`): le cadute sotto il minuto sono riavvii o aggiornamenti, una riga sola e nessun conteggio sulla campanella.
+- **Scatola nera** (`flight-recorder.js`): trovati tre arresti senza causa registrata da Windows (evento 41: 25/10, 6/11, 22/12).
+- **Esame** (`model-exam.js`): correzione versione 2, il grassetto non è un errore; 88/100. I pesi seguono l'uso solo da 20 richieste in su.
+- **Lavagna** (`Board.tsx`, `board-model.ts`, `board.css`): modulo su richiesta da 20 KiB; archivio `nxs.board.v1` separato dalle chat. Le immagini tolte si cancellano all'uscita, così «Annulla» le recupera.
+- **Misure** (`scripts/measure-site-figures.js` → `.SITE/app/data/measurements.json` → /misure): usa le stesse opzioni di caricamento dell'app, altrimenti il motore ricarica il modello e la RAM sale da 3,7 a 13,7 GB. Rifarle a ogni cambio di modello: motore acceso, esame completo, `--port` del motore in ascolto.
+- **check:ui** si divide con `NEXUS_UI_PART=1/4 … 4/4` e `matrix`: insieme coprono tutto in circa 40 secondi.
+
 ## Desktop 0.3.61 e Control 1.65.1: prova su ogni dispositivo, pulsanti adattivi, aggiornamento automatico (22 dicembre 2026)
 
 - **Causa**: sul Galaxy S25 (360 dp) «Accendi tutto» andava a capo, si tagliava e finiva più in basso; le prove erano solo a 411 dp. Da ora ogni versione si prova sulla matrice: S25 (360 dp, caratteri 1,0/1,15/1,3 con zoom), 720×1280, pieghevole chiuso e aperto, tablet (`adb shell wm size/density`, `settings put system font_scale`).

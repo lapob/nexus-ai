@@ -15,6 +15,8 @@ const NIGHT = { from: 1, to: 7 };
 const IDLE_MS = 20 * 60_000;
 const PROFILE_DAYS = 90;
 const MAX_REQUESTS = 2_000;
+/** Sotto questa soglia poche richieste direbbero una cosa falsa sulle abitudini: tutte le abilità contano uguale. */
+const MIN_REQUESTS = 20;
 const CASE_TIMEOUT_MS = 120_000;
 
 // #region 01 — Compiti reali, contati per tipo
@@ -60,6 +62,7 @@ function usageProfile(conversations, { now = Date.now() } = {}) {
 
 /** Peso di ogni categoria: l'uso reale, con una base uguale per tutte così nessuna abilità viene ignorata. */
 function weightsFrom({ total, counts }, categories) {
+  if (total < MIN_REQUESTS) return Object.fromEntries(categories.map((task) => [task, 1 / categories.length]));
   const base = Math.max(1, total * 0.03);
   const sum = categories.reduce((value, task) => value + (counts[task] || 0) + base, 0);
   return Object.fromEntries(categories.map((task) => [task, ((counts[task] || 0) + base) / sum]));
@@ -245,7 +248,7 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
     setNightly(value) { state.nightly = value === true; save(); if (!state.nightly && running && !running.manual) running.controller.abort(); },
     summary() {
       const rows = graded();
-      const usage = state.usage?.total ? Object.entries(state.usage.counts).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1])
+      const usage = state.usage?.total >= MIN_REQUESTS ? Object.entries(state.usage.counts).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1])
         .map(([task, count]) => ({ task, label: TASKS[task], share: Math.round(count / state.usage.total * 100) })) : [];
       const reference = rows.find((row) => row.current);
       const { aiOn } = situation();
