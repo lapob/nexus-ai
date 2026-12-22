@@ -72,7 +72,7 @@ test('Control mostra licenza AGPL, componenti inclusi e link HTTPS a codice e li
   // Senza browser l'app mostra un avviso invece di chiudersi.
   assert.match(system, /catch \(android\.content\.ActivityNotFoundException missing\)/);
   // I testi delle licenze dei componenti inclusi viaggiano nell'APK.
-  for (const asset of ['licenses/Inter-OFL.txt', 'material-symbols-license.txt']) {
+  for (const asset of ['licenses/Geist-OFL.txt', 'material-symbols-license.txt']) {
     assert.ok(fs.existsSync(path.join(androidMain, 'assets', asset)), asset);
   }
 });

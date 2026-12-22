@@ -1,3 +1,14 @@
+## Quadro strumenti, diagnosi unica e centro notifiche in Control 1.65.0; motore AI senza copia in RAM, desktop 0.3.60 (22 dicembre 2026)
+
+- **Motore AI** (`loadOptions` in `ollama-provider.js`): `use_mmap: false` in ogni richiesta (preload, chat, streaming) quando il PC ha almeno 15 GB di RAM e il modello non è forzato su CPU. Misurato due volte per verso su RX 9070 XT, Gemma 4 26B, contesto 32768: RAM del motore 2,6 GB invece di 13,7; caricamento 16-17 s invece di 35; 77-78 token/s contro 59-74. Le opzioni di caricamento devono restare identiche ovunque, altrimenti Ollama ricarica il modello.
+- **Diagnosi** (`Diagnosis.java`): un solo elenco di controlli (temperature, RAM, carico, unità, dischi, Windows, motore AI, sicurezza) usato da Panoramica, campanella e Notifiche. Ogni problema ha titolo, motivo e destinazione. La VRAM piena con un modello caricato non è un problema.
+- **Quadro strumenti** (`InstrumentBoard.java`): CPU, GPU, RAM, VRAM, disco e rete con valore, picco e curva dell'ultimo minuto, più il motore AI; un tocco apre il gruppo in Sistema (`DashboardScreen.openAt`, tag `group:<titolo>`). Due colonne in verticale, tre in orizzontale, una con caratteri molto grandi. Via `MetricGaugeView` e `chartRow`.
+- **Notifiche** (`BellView.java`, `InboxSection.java`): campanella nell'intestazione in ogni sezione con contatore (problemi aperti + eventi non visti); pagina con Adesso, Oggi sul server (caduta e ritorno in una riga con la durata) e Sicurezza 24 ore. Tutte le notifiche Android nascono da `ConsoleNotifications.base`: stessa icona, colore, testo esteso e versione generica a telefono bloccato.
+- **Falso allarme risolto**: «Protezione: richiede attenzione» compariva quando gli spegnimenti firmati uscivano dagli ultimi 80 eventi. Ora il server conta su 24 ore (`unexpectedCritical`, `review`: solo tipi e conteggi).
+- Collegamenti da notifica con app aperta: la sezione si apriva a metà pagina; ora riparte dall'alto.
+- **Web app**: schede suggerimento non più tagliate su tablet e telefoni bassi o in orizzontale, categorie su una riga su tablet, anello staccato dal titolo. **Sito**: in orizzontale su telefono il pulsante principale è intero nella prima schermata.
+- Control 1.65.0 (versionCode 114), desktop 0.3.60.
+
 ## Sistema con tutti i dati del PC, Accensione in una scheda, voce ZONOS3-Mini, Control 1.64.0 e desktop 0.3.59 (22 dicembre 2026)
 
 - **Voce**: predefinita **ZONOS3-Mini** (server locale su 127.0.0.1, solo CPU, RTF ~0,5, primo suono ~650 ms a motore caldo), Kokoro di riserva automatica; Qwen3-TTS e Chatterbox tolti da codice, script e documenti. Dettagli in `docs/VOICE_RUNTIME.md`. La naturalezza non è misurabile da qui: la giudica chi ascolta.

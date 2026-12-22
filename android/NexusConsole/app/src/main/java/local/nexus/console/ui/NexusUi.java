@@ -12,6 +12,9 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.fonts.Font;
+import android.graphics.fonts.FontFamily;
+import android.os.Build;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -23,9 +26,10 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.io.IOException;
 
 /**
- * Kit visivo di Control: token colore, tipografia Inter, superfici di vetro
+ * Kit visivo di Control: token colore, tipografia Geist (la stessa di app e sito), superfici di vetro
  * con filo di luce, pulsanti con stati contenuti nella forma, righe e
  * separatori. Ogni schermata costruisce le proprie viste solo da qui, così il
  * linguaggio resta unico anche con i file separati.
@@ -42,12 +46,27 @@ public final class NexusUi {
 
     private final Context context;
     private final Motion motion;
-    private final Typeface inter;
+    private final Typeface regular;
+    private final Typeface strong;
 
     public NexusUi(Context context, Motion motion) {
         this.context = context;
         this.motion = motion;
-        this.inter = context.getResources().getFont(R.font.inter_variable);
+        this.regular = context.getResources().getFont(R.font.geist_variable);
+        this.strong = weight(context, 600, regular);
+    }
+
+    /** Peso vero preso dall'asse del carattere; prima di Android 10 resta il grassetto del sistema. */
+    private static Typeface weight(Context context, int value, Typeface fallback) {
+        if (Build.VERSION.SDK_INT < 29) return Typeface.create(fallback, Typeface.BOLD);
+        try {
+            Font font = new Font.Builder(context.getResources(), R.font.geist_variable)
+                .setFontVariationSettings("'wght' " + value).setWeight(value).build();
+            return new Typeface.CustomFallbackBuilder(new FontFamily.Builder(font).build())
+                .setStyle(font.getStyle()).setSystemFallback("sans-serif").build();
+        } catch (IOException error) {
+            return Typeface.create(fallback, Typeface.BOLD);
+        }
     }
 
     public Context context() { return context; }
@@ -60,12 +79,14 @@ public final class NexusUi {
         view.setText(value);
         view.setTextSize(sp);
         view.setTextColor(color);
-        view.setTypeface(inter);
+        view.setTypeface(regular);
+        // Cifre tutte larghe uguali: i valori in tempo reale cambiano senza far ballare la riga.
+        view.setFontFeatureSettings("'tnum'");
         return view;
     }
 
     public TextView bold(TextView view) {
-        view.setTypeface(inter, Typeface.BOLD);
+        view.setTypeface(strong);
         return view;
     }
 
@@ -85,7 +106,7 @@ public final class NexusUi {
         Button button = new NexusButton(context);
         button.setText(label);
         button.setTextSize(15);
-        button.setTypeface(inter);
+        button.setTypeface(regular);
         button.setIncludeFontPadding(false);
         button.setLetterSpacing(.005f);
         button.setTextColor(danger ? DANGER_TEXT : primary ? Color.rgb(211, 242, 241) : Color.rgb(153, 188, 189));

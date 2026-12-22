@@ -7,32 +7,32 @@
     display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px;
     width: min(460px, calc(100% - 32px)); padding: 12px 12px 12px 14px; border-radius: 20px; color: var(--ice);
     isolation: isolate; overflow: hidden;
-    box-shadow: 0 18px 50px color-mix(in oklch, var(--ink) 72%, transparent), 0 0 0 1px color-mix(in oklch, var(--cyan) 10%, transparent);
+    box-shadow: 0 18px 50px color-mix(in oklab, var(--ink) 72%, transparent), 0 0 0 1px color-mix(in oklab, var(--cyan) 10%, transparent);
   }
   /* Bordo luminoso che ruota lentamente: la scheda "respira" senza distrarre. */
   .update-aura {
     position: absolute; inset: 0; z-index: -1; border-radius: inherit; padding: 1px; pointer-events: none;
-    background: conic-gradient(from var(--update-angle), transparent 0 62%, color-mix(in oklch, var(--cyan) 70%, transparent) 78%, oklch(85% .12 165) 86%, transparent 94%);
+    background: conic-gradient(from var(--update-angle), transparent 0 62%, color-mix(in oklab, var(--cyan) 70%, transparent) 78%, oklch(85% .12 165) 86%, transparent 94%);
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
     opacity: .75;
   }
   .update-card::after {
     content: ''; position: absolute; inset: -40% -10% auto; height: 120%; z-index: -2; pointer-events: none;
-    background: radial-gradient(60% 50% at 18% 50%, color-mix(in oklch, var(--cyan) 14%, transparent), transparent 70%);
+    background: radial-gradient(60% 50% at 18% 50%, color-mix(in oklab, var(--cyan) 14%, transparent), transparent 70%);
   }
 
   .update-orb { position: relative; display: grid; place-items: center; width: 44px; height: 44px; color: var(--cyan); }
   .update-orb::before {
     content: ''; position: absolute; inset: 6px; border-radius: 99px;
-    background: radial-gradient(circle, color-mix(in oklch, var(--cyan) 22%, transparent), transparent 70%);
+    background: radial-gradient(circle, color-mix(in oklab, var(--cyan) 22%, transparent), transparent 70%);
   }
   .update-ring { position: absolute; inset: 0; width: 44px; height: 44px; rotate: -90deg; overflow: visible; }
   .update-ring circle { fill: none; stroke-width: 2.25; stroke-linecap: round; }
-  .update-ring-track { stroke: color-mix(in oklch, var(--hairline) 34%, transparent); }
+  .update-ring-track { stroke: color-mix(in oklab, var(--hairline) 34%, transparent); }
   .update-ring-fill {
     stroke: url(#update-ring-gradient); transition: stroke-dashoffset .5s var(--ease-emphasized);
-    filter: drop-shadow(0 0 4px color-mix(in oklch, var(--cyan) 55%, transparent));
+    filter: drop-shadow(0 0 4px color-mix(in oklab, var(--cyan) 55%, transparent));
   }
   .update-orb-icon { position: relative; display: grid; place-items: center; }
   .update-orb[data-state='ready'] { color: var(--success); }
@@ -46,17 +46,17 @@
   }
   .update-track {
     position: relative; display: block; height: 4px; margin-top: 6px; border-radius: 99px; overflow: hidden;
-    background: color-mix(in oklch, var(--hairline) 28%, transparent);
+    background: color-mix(in oklab, var(--hairline) 28%, transparent);
   }
   .update-track > i {
     position: absolute; inset: 0; transform-origin: left center; border-radius: inherit;
     background: linear-gradient(90deg, var(--cyan), oklch(85% .12 165));
-    box-shadow: 0 0 12px color-mix(in oklch, var(--cyan) 60%, transparent);
+    box-shadow: 0 0 12px color-mix(in oklab, var(--cyan) 60%, transparent);
     transition: transform .5s var(--ease-emphasized);
   }
   .update-track > i::after {
     content: ''; position: absolute; inset: 0; translate: -100% 0;
-    background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--ice) 55%, transparent), transparent);
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ice) 55%, transparent), transparent);
   }
 
   .update-actions { display: flex; align-items: center; gap: 6px; }
@@ -66,16 +66,16 @@
     position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 15px;
     border-radius: 12px; font-weight: 600; font-size: .88rem; color: var(--ink);
     background: linear-gradient(100deg, var(--cyan), oklch(85% .12 165));
-    box-shadow: 0 0 24px color-mix(in oklch, var(--cyan) 30%, transparent);
+    box-shadow: 0 0 24px color-mix(in oklab, var(--cyan) 30%, transparent);
     transition: translate var(--dur-exit) var(--ease-standard), box-shadow var(--dur-exit), scale .12s var(--ease-standard);
   }
   .update-primary::after {
     content: ''; position: absolute; inset: 0; translate: -120% 0; pointer-events: none;
-    background: linear-gradient(100deg, transparent 30%, color-mix(in oklch, var(--ice) 60%, transparent) 50%, transparent 70%);
+    background: linear-gradient(100deg, transparent 30%, color-mix(in oklab, var(--ice) 60%, transparent) 50%, transparent 70%);
   }
-  .update-primary:hover { translate: 0 -1px; box-shadow: 0 0 34px color-mix(in oklch, var(--cyan) 45%, transparent); }
+  .update-primary:hover { translate: 0 -1px; box-shadow: 0 0 34px color-mix(in oklab, var(--cyan) 45%, transparent); }
   .update-primary:active { scale: .97; }
-  .update-card[data-state='error'] .update-primary { background: linear-gradient(100deg, var(--attention), oklch(82% .1 70)); box-shadow: 0 0 22px color-mix(in oklch, var(--attention) 28%, transparent); }
+  .update-card[data-state='error'] .update-primary { background: linear-gradient(100deg, var(--attention), oklch(82% .1 70)); box-shadow: 0 0 22px color-mix(in oklab, var(--attention) 28%, transparent); }
   .update-later { color: var(--mist); }
 
   /* Toast "Aggiornamento pronto": arrivato in background, discreto in alto a destra sotto l'intestazione,
@@ -93,7 +93,7 @@
   /* Velo del riavvio: l'app si oscura dolcemente mentre si chiude per installare. */
   .update-veil {
     position: fixed; inset: 0; z-index: 59; pointer-events: none;
-    background: radial-gradient(80% 60% at 50% 20%, color-mix(in oklch, var(--cyan) 8%, transparent), color-mix(in oklch, var(--ink) 78%, transparent) 70%);
+    background: radial-gradient(80% 60% at 50% 20%, color-mix(in oklab, var(--cyan) 8%, transparent), color-mix(in oklab, var(--ink) 78%, transparent) 70%);
     backdrop-filter: blur(6px) saturate(.9); -webkit-backdrop-filter: blur(6px) saturate(.9);
   }
 

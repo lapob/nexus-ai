@@ -180,7 +180,7 @@ const scenarios = [
   }, expect: ['.tooltip[role="tooltip"]'] },
   { name: 'new-chat-idempotent', viewport: desktop, state: thread, run: async (page) => {
     const count = () => page.evaluate(() => JSON.parse(localStorage.getItem('nxs.next.state.v1')).conversations.length);
-    for (let i = 0; i < 4; i += 1) { await page.click('.new-chat'); await page.waitForTimeout(450); }
+    for (let i = 0; i < 4; i += 1) { await page.click('.orbit-create'); await page.waitForTimeout(450); }
     const before = (thread.conversations || []).length;
     if (await count() !== before + 1) throw new Error(`"+" ripetuto: ${await count()} chat invece di ${before + 1}`);
     // La chat nuova e vuota non entra nell'elenco a sinistra finché non si scrive.
@@ -201,30 +201,20 @@ const scenarios = [
     await swipe(300, 60);
     if (await page.locator('.app[data-sidebar="closed"]').count() !== 1) throw new Error('lo swipe a sinistra non chiude la cronologia');
   }, expect: ['.thread'] },
-  { name: 'dock-fast-moves', viewport: desktop, state: thread, run: async (page) => {
-    // Movimenti rapidi sul separatore del pannello: vince sempre l'ultima intenzione, nessuna scritta resta a metà.
-    const divider = page.locator('.sidebar-dock .dock-divider');
-    const box = await divider.boundingBox();
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    const settle = async () => { await page.waitForTimeout(1100); return page.evaluate(() => {
-      const dock = document.querySelector('.sidebar-dock');
-      const label = dock.querySelector('.dock-label');
-      const running = dock.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity).length;
-      return { compact: dock.dataset.compact, labelOpacity: Number(getComputedStyle(label).opacity), running };
-    }); };
-    // Giù e subito su, in un unico gesto veloce: il pannello resta espanso con le scritte visibili.
-    await page.mouse.move(x, y); await page.mouse.down();
-    await page.mouse.move(x, y + 40, { steps: 2 }); await page.mouse.move(x, y - 30, { steps: 2 }); await page.mouse.up();
-    let state = await settle();
-    if (state.compact !== 'false' || state.labelOpacity < 0.99 || state.running) throw new Error(`giù-su veloce: ${JSON.stringify(state)}`);
-    // Clic ripetuti a raffica (numero dispari): alla fine ridotto, poi un altro clic lo riapre pulito.
-    for (let i = 0; i < 5; i += 1) { await divider.click(); await page.waitForTimeout(60); }
-    state = await settle();
-    if (state.compact !== 'true' || state.running) throw new Error(`clic a raffica: ${JSON.stringify(state)}`);
-    await divider.click();
-    state = await settle();
-    if (state.compact !== 'false' || state.labelOpacity < 0.99 || state.running) throw new Error(`riapertura dopo raffica: ${JSON.stringify(state)}`);
-  }, expect: ['.sidebar-dock[data-compact="false"]'] },
+  { name: 'orbit', viewport: desktop, state: thread, run: async (page) => {
+    // Orbita non cambia mai forma: a elenco aperto e chiuso ogni voce ha icona e nome visibili, nello stesso punto.
+    const read = () => page.$$eval('.orbit-node', (nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); const label = node.querySelector('.orbit-label').getBoundingClientRect(); const icon = node.querySelector('.icon').getBoundingClientRect(); return [node.dataset.id, Math.round(box.left), Math.round(box.top), label.width > 8 && icon.width >= 20]; }));
+    const open = await read();
+    if (open.length !== 5 || open.some((node) => !node[3])) throw new Error(`voci di Orbita incomplete: ${JSON.stringify(open)}`);
+    await page.click('[aria-label="Nascondi elenco (Ctrl+B)"]'); await page.waitForTimeout(500);
+    const closed = await read();
+    if (JSON.stringify(open) !== JSON.stringify(closed)) throw new Error(`Orbita si muove quando l'elenco si chiude: ${JSON.stringify([open, closed])}`);
+    // Cambi a raffica: conta l'ultimo e la cometa si ferma accanto alla voce attiva.
+    for (const id of ['code', 'chat', 'projects', 'code']) { await page.click(`.orbit-node[data-id="${id}"]`); await page.waitForTimeout(60); }
+    await page.waitForTimeout(1600);
+    const gap = await page.evaluate(() => { const active = document.querySelectorAll('.orbit-node[aria-current]'); const node = active[0].getBoundingClientRect(); const comet = document.querySelector('.orbit-comet').getBoundingClientRect(); return { active: active.length, id: active[0].dataset.id, gap: Math.abs(node.top + node.height / 2 - comet.top) }; });
+    if (gap.active !== 1 || gap.id !== 'code' || gap.gap > 1.5) throw new Error(`cometa fuori posto: ${JSON.stringify(gap)}`);
+  }, expect: ['.orbit-comet', '.orbit .avatar'] },
   { name: 'settings-from-sidebar-mobile', viewport: mobile, mobile: true, state: thread, run: async (page) => {
     // Con la cronologia aperta la pagina non deve allargarsi (Android la rimpicciolirebbe).
     await page.click('button[aria-label="Apri barra laterale"]'); await page.waitForTimeout(600);
@@ -247,33 +237,28 @@ const scenarios = [
     if (!page.url().startsWith(base)) throw new Error(`lo scorrimento ha fatto navigare il browser (${page.url()})`);
     if (await page.locator('.app[data-sidebar="open"]').count()) throw new Error('scorrere nelle impostazioni apre la cronologia');
   }, expect: ['.settings-sheet .settings-nav'] },
-  { name: 'sidebar-rail', viewport: desktop, state: thread, run: async (page) => {
-    await page.click('[aria-label="Nascondi barra laterale (Ctrl+B)"]'); await page.waitForTimeout(500);
-    const width = await page.$eval('.sidebar', (element) => Math.round(element.getBoundingClientRect().width));
-    if (width < 56 || width > 72) throw new Error(`colonna icone larga ${width}px`);
-    // «Cerca» dalla colonna apre il popup di ricerca con il campo già attivo.
-    await page.click('.sidebar-rail [aria-label="Cerca"], .sidebar-rail [aria-label="Cerca nelle conversazioni"]'); await page.waitForTimeout(600);
-    if (!(await page.evaluate(() => document.activeElement?.matches('.search-dialog input[type="search"]')))) throw new Error('Cerca dalla colonna non porta alla ricerca');
+  { name: 'orbit-search', viewport: desktop, state: thread, run: async (page) => {
+    await page.click('[aria-label="Nascondi elenco (Ctrl+B)"]'); await page.waitForTimeout(500);
+    // «Cerca» apre il popup di ricerca con il campo già attivo, anche a elenco chiuso.
+    await page.click('.orbit-node[data-id="search"]'); await page.waitForTimeout(600);
+    if (!(await page.evaluate(() => document.activeElement?.matches('.search-dialog input[type="search"]')))) throw new Error('Cerca da Orbita non porta alla ricerca');
   }, expect: ['.search-dialog .search-field'] },
-  { name: 'sidebar-rail-closed', viewport: desktop, state: thread, run: async (page) => {
-    await page.click('[aria-label="Nascondi barra laterale (Ctrl+B)"]'); await page.waitForTimeout(500);
-  }, expect: ['.sidebar-rail .rail-new', '.sidebar-rail .avatar'] },
   { name: 'profile-menu', viewport: desktop, state: thread, run: async (page) => {
-    await page.click('.sidebar-full .profile-button'); await page.waitForTimeout(300);
+    await page.click('.orbit .profile-button'); await page.waitForTimeout(300);
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     if (await page.locator('.profile-menu').count()) throw new Error('Esc non chiude il menu profilo');
-    await page.click('.sidebar-full .profile-button');
+    await page.click('.orbit .profile-button');
   }, expect: ['.profile-menu [role="menuitem"]'] },
-  { name: 'profile-menu-rail', viewport: desktop, state: thread, run: async (page) => {
-    await page.click('[aria-label="Nascondi barra laterale (Ctrl+B)"]'); await page.waitForTimeout(500);
-    await page.click('.sidebar-rail .profile-button'); await page.waitForTimeout(350);
-    // Il menu non deve essere ritagliato dalla colonna da 64px: ogni voce deve essere davvero visibile e cliccabile.
+  { name: 'profile-menu-closed-list', viewport: desktop, state: thread, run: async (page) => {
+    await page.click('[aria-label="Nascondi elenco (Ctrl+B)"]'); await page.waitForTimeout(500);
+    await page.click('.orbit .profile-button'); await page.waitForTimeout(350);
+    // Il menu non deve essere ritagliato dalla colonna: ogni voce deve essere davvero visibile e cliccabile.
     const clipped = await page.$$eval('.profile-menu [role="menuitem"]', (items) => items.filter((item) => {
       const box = item.getBoundingClientRect();
       const hit = document.elementFromPoint(box.right - 6, box.top + box.height / 2);
       return box.right > innerWidth || !(hit && item.contains(hit));
     }).map((item) => item.textContent?.trim()));
-    if (clipped.length) throw new Error(`menu profilo tagliato nella barra a icone: ${clipped.join(', ')}`);
+    if (clipped.length) throw new Error(`menu profilo tagliato: ${clipped.join(', ')}`);
   }, expect: ['.profile-menu [role="menuitem"]'] },
   { name: 'reasoning-trail', viewport: desktop, state: { ...thread, activeId: 'rt', conversations: [{ id: 'rt', title: 'Ragionamento', createdAt: now, updatedAt: now, messages: [
     msg('rt1', 'user', 'Come risparmio energia?', now - 4000),
@@ -355,16 +340,9 @@ const scenarios = [
   }, expect: ['.live-panel .live-text'] },
   { name: 'guest-footer', viewport: desktop, state: thread,
   run: async (page) => {
-    const contrast = await page.evaluate(() => {
-      const icon = [...document.querySelectorAll('.profile-button .profile-more')].find((node) => node.getClientRects().length);
-      if (!icon) return 0;
-      const color = getComputedStyle(icon).color.match(/[\d.]+/g).map(Number);
-      return color.length > 3 ? color[3] ?? 1 : 1;
-    });
-    if (contrast < 0.7) throw new Error(`indicatore del profilo poco visibile (alpha ${contrast})`);
     await page.locator('.profile-button:visible').first().hover();
     await page.waitForTimeout(250);
-  }, expect: ['.sidebar-full .profile-more svg'] },
+  }, expect: ['.orbit .profile-button .orbit-label'] },
   { name: 'icon-tooltips', viewport: desktop, state: thread,
   run: async (page) => {
     // Ogni controllo di sola icona, ovunque, deve avere un nome e quindi un suggerimento.
@@ -374,10 +352,10 @@ const scenarios = [
       return !(item.getAttribute('aria-label') || item.getAttribute('title') || item.dataset.tip || item.getAttribute('aria-labelledby'));
     }).map((item) => item.outerHTML.slice(0, 120)));
     const missing = [...await unnamed()];
-    await page.click('[aria-label="Nascondi barra laterale (Ctrl+B)"]'); await page.waitForTimeout(450);
+    await page.click('[aria-label="Nascondi elenco (Ctrl+B)"]'); await page.waitForTimeout(450);
     missing.push(...await unnamed());
     if (missing.length) throw new Error(`icone senza nome/suggerimento: ${missing.join(' | ')}`);
-    await page.click('[aria-label*="barra laterale"]'); await page.waitForTimeout(450);
+    await page.click('[aria-label="Mostra elenco (Ctrl+B)"]'); await page.waitForTimeout(450);
     // Un'icona con solo aria-label mostra il suggerimento in vetro.
     const target = page.locator('.message-actions button[aria-label]:visible, .msg-actions button[aria-label]:visible').first();
     const fallback = page.locator('button[aria-label]:not([title]):visible').filter({ hasNotText: /\S/ }).first();
@@ -660,7 +638,7 @@ for (const scenario of only.length ? scenarios.filter((item) => only.includes(it
 // asse in cui quell'antenato non scorre, o dallo schermo. Campionato mentre i riquadri entrano.
 const RESOLUTIONS = [[320, 568], [360, 640], [375, 667], [390, 844], [412, 915], [568, 320], [768, 1024], [844, 390],
   [1024, 640], [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [3840, 2160]];
-const WATCHED = '.chip, .category, .welcome h2, .composer, .topbar .icon-button, .new-chat';
+const WATCHED = '.chip, .category, .welcome h2, .composer, .topbar .icon-button, .orbit-node';
 const clipProbe = (selector) => {
   const issues = [];
   for (const element of document.querySelectorAll(selector)) {

@@ -452,7 +452,7 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
     <div ref={root} className="companion" data-mood={shownMood} data-dragging={dragging} data-settling={settling || undefined} data-yield={(yielding && !dragging) || undefined}
       data-side={position.x + SIZE / 2 > window.innerWidth / 2 ? 'left' : 'right'} data-bubble={position.y < 48 ? 'below' : undefined} style={{ left: position.x, top: position.y }}
       role="button" tabIndex={0} aria-roledescription="compagno animato" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Home" data-act={act ?? undefined}
-      aria-label={`${LABEL[mood]}${asleep && mood === 'idle' ? ', sta riposando' : ''}. Frecce per spostarlo, Invio per farlo girare, Home per riportarlo nell'angolo.`} onKeyDown={onKeyDown}
+      aria-label={`${bubble ? `${bubble} ` : ''}${LABEL[mood]}${asleep && mood === 'idle' ? ', sta riposando' : ''}. Frecce per spostarlo, Invio per farlo girare, Home per riportarlo nell'angolo.`} onKeyDown={onKeyDown}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { const moved = drag.current?.moved; drag.current = null; if (moved) settleAt(avoid(release())); setDragging(false); }}
       onPointerEnter={onEnter} onPointerLeave={onLeave} onDoubleClick={home} onWheel={onWheel}>
@@ -466,7 +466,7 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
               <radialGradient id="nexo-glow" cx="38%" cy="32%" r="72%">
                 <stop offset="0" stopColor="var(--ice)" />
                 <stop offset=".32" stopColor="var(--cyan)" />
-                <stop offset="1" stopColor="color-mix(in oklch, var(--cyan) 26%, var(--ink))" />
+                <stop offset="1" stopColor="color-mix(in oklab, var(--cyan) 26%, var(--ink))" />
               </radialGradient>
               <radialGradient id="nexo-nebula" cx="50%" cy="50%" r="50%">
                 <stop offset="0" stopColor="var(--ice)" stopOpacity=".55" />

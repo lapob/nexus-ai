@@ -134,7 +134,7 @@ async function inspectBridge(target) {
           for (let tries = 0; tries < 40 && !palettePresent; tries += 1) { await wait(100); palettePresent = Boolean(document.querySelector('.palette[role=dialog] input')); }
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await wait(200);
-          const historyPresent = Boolean(document.querySelector('.sidebar .conversation-list') && document.querySelector('.sidebar [aria-label="Cerca"], .sidebar [aria-label="Cerca nelle conversazioni"]'));
+          const historyPresent = Boolean(document.querySelector('.sidebar .conversation-list') && document.querySelector('.orbit-node[data-id="search"]'));
           const composer = document.querySelector('.composer');
           const composerInput = composer?.querySelector('textarea');
           const composerFits = fits(composer) && Boolean(composer?.querySelector('[aria-label="Allega file"]'));
@@ -156,7 +156,7 @@ async function inspectBridge(target) {
           const control = document.querySelector('.settings-sheet');
           const controlFits = fits(control) && document.querySelectorAll('.settings-sheet [role=tab]').length >= 10 && Boolean(document.querySelector('.settings-sheet .desktop-panel'));
           const controlGeometry = control ? (({ left, top, right, bottom }) => ({ left, top, right, bottom, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }))(settledRect(control))
-            : { missing: true, controlAppearedMs, footButtons: [...document.querySelectorAll('.sidebar-foot button')].map((button) => button.textContent.trim()), sheets: [...document.querySelectorAll('.sheet, [role=dialog]')].map((element) => element.className || element.getAttribute('role')) };
+            : { missing: true, controlAppearedMs, footButtons: [...document.querySelectorAll('.orbit button')].map((button) => button.textContent.trim()), sheets: [...document.querySelectorAll('.sheet, [role=dialog]')].map((element) => element.className || element.getAttribute('role')) };
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await wait(400);
           // Impostazioni: scorciatoia Ctrl+, e voce del menu profilo devono aprire davvero il pannello.
@@ -165,7 +165,7 @@ async function inspectBridge(target) {
           const settingsByShortcut = await settingsVisible();
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await wait(400);
-          document.querySelector('.sidebar-full .profile-button, .profile-button')?.click();
+          document.querySelector('.profile-button')?.click();
           await wait(250);
           [...document.querySelectorAll('.profile-menu [role=menuitem]')].find((item) => /Impostazioni/.test(item.textContent))?.click();
           const settingsByMenu = await settingsVisible();

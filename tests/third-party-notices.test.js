@@ -45,7 +45,7 @@ test('la lista di licenze ammesse accetta le compatibili e rifiuta le altre', as
 
 test('gli avvisi elencano modelli, servizi esterni e il rollback non commerciale', () => {
   const notices = read('THIRD_PARTY_NOTICES.md');
-  for (const name of ['Material Symbols', 'Inter', 'Ollama', 'ComfyUI', 'SearXNG', 'Qwen3', 'FLUX.2 [klein]', 'eSpeak NG', 'react', 'electron']) {
+  for (const name of ['Material Symbols', 'Geist', 'Ollama', 'ComfyUI', 'SearXNG', 'Qwen3', 'FLUX.2 [klein]', 'eSpeak NG', 'react', 'electron']) {
     assert.ok(notices.includes(name), name);
   }
   assert.match(notices, /SDXL Turbo[^\n]*Non-Commercial/);

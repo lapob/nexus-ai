@@ -39,8 +39,8 @@ export const NON_NPM_COMPONENTS = Object.freeze([
     source: 'https://github.com/google/material-design-icons'
   },
   {
-    name: 'Inter (variable font)', license: 'OFL-1.1', scope: 'Font shipped inside the Android Control app',
-    source: 'https://github.com/rsms/inter'
+    name: 'Geist (variable font)', license: 'OFL-1.1', scope: 'Typeface of the web app, the desktop app and the Android Control app',
+    source: 'https://github.com/vercel/geist-font'
   },
   {
     name: 'AndroidX Activity, Core, ProfileInstaller', license: 'Apache-2.0', scope: 'Android Control app libraries',

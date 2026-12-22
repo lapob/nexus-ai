@@ -52,7 +52,23 @@ final class ServerDay {
     private static final class Entry {
         final long at;
         final String kind;
-        Entry(long at, String kind) { this.at = at; this.kind = kind; }
+        /** Durata dell'interruzione, quando il server è già tornato; 0 per gli altri eventi. */
+        final long outage;
+        Entry(long at, String kind) { this(at, kind, 0L); }
+        Entry(long at, String kind, long outage) { this.at = at; this.kind = kind; this.outage = outage; }
+        String label() { return outage > 0 ? "Interruzione di " + PcPower.span(outage) : ServerDay.label(kind); }
+    }
+
+    /** Caduta e ritorno del server sono un fatto solo: una riga con la durata, non due avvisi. */
+    private static List<Entry> paired(List<Entry> entries) {
+        List<Entry> result = new ArrayList<>();
+        for (Entry entry : entries) {
+            Entry last = result.isEmpty() ? null : result.get(result.size() - 1);
+            if (KIND_ONLINE.equals(entry.kind) && last != null && KIND_OFFLINE.equals(last.kind))
+                result.set(result.size() - 1, new Entry(last.at, KIND_ONLINE, Math.max(1000L, entry.at - last.at)));
+            else result.add(entry);
+        }
+        return result;
     }
 
     // #region Diario locale
@@ -134,7 +150,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RESPONSE: return "Risposta pronta";
             case ConsoleNotifications.KIND_CONSENT: return "Consenso richiesto";
             case ConsoleNotifications.KIND_DEVICE: return "Nuovo dispositivo collegato";
-            case ConsoleNotifications.KIND_RUNTIME_SECURITY: return "Avviso di sicurezza del runtime AI";
+            case ConsoleNotifications.KIND_RUNTIME_SECURITY: return "Motore AI da aggiornare";
             case ConsoleNotifications.KIND_HIGH_LOAD: return "Server sotto carico";
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return "Aggiornamento di Control pronto";
             case ConsoleNotifications.KIND_BACKUP_FAILED: return "Backup non riuscito";
@@ -194,7 +210,7 @@ final class ServerDay {
         }
     }
 
-    /** Frase riassuntiva: "Oggi 4 eventi: 2 risposte pronte, 1 picco di carico e 1 interruzione." */
+    /** Frase riassuntiva: «Oggi 4 eventi: 2 risposte pronte, 1 picco di carico e 1 interruzione.» */
     private static String summary(List<Entry> entries) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (Entry entry : entries) if (!KIND_ONLINE.equals(entry.kind)) counts.merge(entry.kind, 1, Integer::sum);
@@ -207,9 +223,9 @@ final class ServerDay {
         if (total == 0) return entries.isEmpty() ? "Nessun evento oggi: tutto tranquillo." : "Oggi il server è tornato online, nessun altro evento.";
         String list = parts.size() == 1 ? parts.get(0)
             : String.join(", ", parts.subList(0, parts.size() - 1)) + " e " + parts.get(parts.size() - 1);
-        // I ritorni online non sono eventi da contare, ma stanno in elenco: lo si dice, così i numeri tornano.
-        boolean backOnline = entries.size() > total;
-        return "Oggi " + (total == 1 ? "1 evento: " : total + " eventi: ") + list + (backOnline ? "; il server è anche tornato online." : ".");
+        // Con un solo tipo di evento il totale ripeterebbe lo stesso numero.
+        String back = KIND_ONLINE.equals(entries.get(entries.size() - 1).kind) ? "; il server è di nuovo online." : ".";
+        return "Oggi " + (parts.size() == 1 ? "" : total + " eventi: ") + list + back;
     }
 
     private static String noun(String kind, boolean plural) {
@@ -253,6 +269,7 @@ final class ServerDay {
         LinearLayout card = ui.group(slot, "Oggi sul server");
         card.setTag("server-day");
         String sentence = summary(entries);
+        entries = paired(entries);
         TextView title = ui.bold(ui.text(sentence, 15, NexusUi.TEXT));
         title.setPadding(ui.dp(6), ui.dp(2), ui.dp(6), entries.isEmpty() ? 0 : ui.dp(6));
         card.addView(title);
@@ -268,7 +285,7 @@ final class ServerDay {
         }
         if (!entries.isEmpty()) {
             Entry last = entries.get(entries.size() - 1);
-            String spoken = sentence + " L'ultimo: " + label(last.kind).toLowerCase(Locale.ITALIAN)
+            String spoken = sentence + " L'ultimo: " + last.label().toLowerCase(Locale.ITALIAN)
                 + " alle " + Formats.clock(last.at) + ".";
             boolean speaking = voice != null;
             Button listen = ui.action(speaking ? "Ferma" : "Ascolta", "volume", NexusUi.ACCENT, false, false);
@@ -303,7 +320,7 @@ final class ServerDay {
         String time = Formats.clock(entry.at);
         TextView clock = ui.text(time, 12, NexusUi.MUTED);
         clock.setPadding(ui.dp(10), 0, 0, 0);
-        TextView text = ui.text(label(entry.kind), 14, NexusUi.TEXT);
+        TextView text = ui.text(entry.label(), 14, NexusUi.TEXT);
         row.addView(InboxSection.icon(ui, glyph(entry.kind), color(entry.kind)));
         row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(clock);
@@ -313,12 +330,12 @@ final class ServerDay {
             row.setBackground(ui.pressable(ui.rounded(Color.TRANSPARENT, 14, Color.TRANSPARENT), Color.rgb(9, 30, 32), 14, false));
             row.setFocusable(true);
             row.setClickable(true);
-            row.setContentDescription(label(entry.kind) + " alle " + time + ". Tocca per aprire.");
+            row.setContentDescription(entry.label() + " alle " + time + ". Tocca per aprire.");
             row.setOnClickListener(view -> context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target))
                 .setClass(context, NativeMainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)));
         } else {
-            row.setContentDescription(label(entry.kind) + " alle " + time);
+            row.setContentDescription(entry.label() + " alle " + time);
         }
         return row;
     }

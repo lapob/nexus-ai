@@ -61,7 +61,7 @@ const AnswerActions = lazy(loadChunk(() => import('./AnswerActions')));
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
 import { activeConversation, appendMessage, assignProject, createProject, deleteConversation, forkConversation, getState, groupConversations, isCodeConversation, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
-import { SidebarDock, WorkspaceSwitch } from './Sidebar';
+import { OrbitRail } from './Sidebar';
 // Fuori dal modulo d'ingresso ma precaricati appena il browser è libero: Markdown (risposte), progetti e sottotitoli vocali.
 // Voce e microfono: modulo a parte, precaricato a browser libero; il primo uso lo attende se serve.
 const loadVoiceModule = loadChunk(() => import('./voice'));
@@ -271,6 +271,10 @@ export function App() {
   }, []);
   useEffect(() => () => window.clearTimeout(swapTimer.current), []);
   const shownWorkspace = swap?.to ?? workspace;
+  /** Voce di Orbita: dai Progetti si torna allo spazio scelto, altrimenti si cambia spazio con il passaggio animato. */
+  const openWorkspace = useCallback((next: Workspace) => {
+    if (next === getState().workspace) transition(() => setProjectsOpen(false)); else chooseWorkspace(next);
+  }, [chooseWorkspace]);
   const panelDoc = usePanel();
   // Home dinamica: categoria scelta e rotazione dei suggerimenti (nuova a ogni conversazione o con «Altre idee»).
   const [category, setCategory] = useState<string | null>(null);
@@ -875,37 +879,20 @@ export function App() {
     <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion={motionPreference === 'auto' ? 'user' : motionPreference === 'reduced' ? 'always' : 'never'}>
       <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-live-phase={livePhase ?? undefined} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-swap={swap?.to} data-swap-phase={swap?.phase}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
-          {/* Desktop con barra chiusa: colonna di icone come in Claude, mai un vuoto. */}
-          <nav className="sidebar-rail" aria-label="Barra compatta" inert={compact || !sidebarHidden ? true : undefined}>
-            <button type="button" className="icon-button rail-brand" aria-label="Mostra barra laterale (Ctrl+B)" title="Mostra barra laterale" onClick={toggleSidebar}><img src={brandIcon} alt="" width="22" height="22" /><Icon name="sidebar" /></button>
-            <button type="button" className="icon-button rail-new" aria-label="Nuova conversazione" title="Nuova conversazione" onClick={startNew} disabled={generating}><Icon name="plus" /></button>
-            <button type="button" className="icon-button" aria-label="Cerca nelle conversazioni" title="Cerca" onClick={() => setSearchOpen(true)}><Icon name="search" /></button>
-            <button type="button" className="icon-button" aria-label={shownWorkspace === 'code' ? 'Passa alla chat' : 'Passa al codice'} title={shownWorkspace === 'code' ? 'Chat' : 'Codice'} onClick={() => chooseWorkspace(shownWorkspace === 'code' ? 'chat' : 'code')} disabled={generating}><Icon name={shownWorkspace === 'code' ? 'chat' : 'code'} /></button>
-            <button type="button" className="icon-button" aria-label="Progetti" title="Progetti" aria-pressed={projectsOpen} onClick={() => transition(() => setProjectsOpen((open) => !open))}><Icon name="stack" /></button>
-            <span className="rail-spacer" />
-            <ProfileMenu compactRail status={status} onSettings={() => setSettingsOpen('general')} onShortcuts={() => setShortcutsOpen(true)} />
-          </nav>
-          <div className="sidebar-full" inert={!compact && sidebarHidden ? true : undefined}>
-          <div className="sidebar-head">
-            {/* Come in Claude: a sinistra la capsula Chat/Codice, a destra il pulsante della barra laterale. */}
-            <WorkspaceSwitch value={shownWorkspace} onChange={chooseWorkspace} disabled={generating} />
-            <span className="sidebar-actions">
-              <button type="button" className="icon-button only-wide" aria-label="Nascondi barra laterale (Ctrl+B)" title="Nascondi barra laterale" onClick={toggleSidebar}><Icon name="sidebar" /></button>
-              {/* Telefono: la stessa icona chiude il pannello, come su Claude. */}
-              <button type="button" className="icon-button only-compact" aria-label="Chiudi barra laterale" onClick={() => setSidebarOpen(false)}><Icon name="sidebar" /></button>
-            </span>
-          </div>
-          {/* Nome = testo visibile (WCAG 2.5.3); la scorciatoia è dichiarata a parte, non letta due volte. */}
-          <button type="button" className="new-chat" aria-keyshortcuts="Control+Shift+O" onClick={startNew} disabled={generating}>
-            <Icon name="compose" size={18} /><span>{workspace === 'code' ? 'Nuova sessione di codice' : 'Nuova chat'}</span><kbd className="only-wide" aria-hidden="true">Ctrl+Maiusc+O</kbd>
-          </button>
-          <ConversationList workspace={workspace} onEditProject={setProjectSheet}
-            onPick={(id) => transition(() => { setProjectsOpen(false); setState((state) => ({ ...state, activeId: id })); setSidebarOpen(false); })} disabled={generating} />
-          <SidebarDock items={[
-            { id: 'projects', label: 'Progetti', icon: 'stack', pressed: projectsOpen, run: () => transition(() => { setProjectsOpen((open) => !open); setSidebarOpen(false); }) },
-            { id: 'search', label: 'Cerca', icon: 'search', pressed: searchOpen, run: () => { setSearchOpen(true); setSidebarOpen(false); } }
-          ]} profile={<ProfileMenu status={status} onSettings={() => setSettingsOpen('general')} onShortcuts={() => setShortcutsOpen(true)} />} />
-          </div>
+          <OrbitRail brand={brandIcon} listOpen={compact || !sidebarHidden} onToggleList={compact ? () => setSidebarOpen(false) : toggleSidebar}
+            create={{ id: 'new', label: 'Nuova', icon: 'compose', run: startNew, disabled: generating }}
+            items={[
+              { id: 'chat', label: 'Chat', icon: 'chat', active: !projectsOpen && shownWorkspace === 'chat', disabled: generating, run: () => openWorkspace('chat') },
+              { id: 'code', label: 'Codice', icon: 'code', active: !projectsOpen && shownWorkspace === 'code', disabled: generating, run: () => openWorkspace('code') },
+              { id: 'projects', label: 'Progetti', icon: 'stack', active: projectsOpen, run: () => { if (!projectsOpen) transition(() => { setProjectsOpen(true); setSidebarOpen(false); }); } },
+              { id: 'search', label: 'Cerca', icon: 'search', run: () => { setSearchOpen(true); setSidebarOpen(false); } }
+            ]}
+            profile={<ProfileMenu status={status} onSettings={() => setSettingsOpen('general')} onShortcuts={() => setShortcutsOpen(true)} />} />
+          <div className="sidebar-panel" inert={!compact && sidebarHidden ? true : undefined}><div className="sidebar-full">
+            <div className="sidebar-head"><h2>{workspace === 'code' ? 'Codice' : 'Chat'}</h2></div>
+            <ConversationList workspace={workspace} onEditProject={setProjectSheet}
+              onPick={(id) => transition(() => { setProjectsOpen(false); setState((state) => ({ ...state, activeId: id })); setSidebarOpen(false); })} disabled={generating} />
+          </div></div>
         </aside>
         <button type="button" className="scrim" aria-label="Chiudi menu" tabIndex={sidebarOpen ? 0 : -1} onClick={() => setSidebarOpen(false)} />
 
@@ -1162,7 +1149,7 @@ export function App() {
               { id: 'export-page', label: 'Esporta come pagina da condividere (HTML)', icon: 'globe' as const, run: () => { void import('./conversation-page').then(({ exportConversationPage }) => exportConversationPage(conversation)); notify('Pagina scaricata: si apre offline e si condivide come file.'); } }
             ] : []),
             ...(slashCommands?.SLASH_COMMANDS ?? []).map((item) => ({ id: `s-${item.command}`, label: `Comando rapido: ${item.label}`, hint: `/${item.command}`, icon: item.icon, run: () => applySlash(item) })),
-            { id: 'sidebar', label: sidebarHidden ? 'Mostra barra laterale' : 'Nascondi barra laterale', hint: 'Ctrl+B', icon: 'sidebar', run: toggleSidebar },
+            { id: 'sidebar', label: sidebarHidden ? 'Mostra elenco' : 'Nascondi elenco', hint: 'Ctrl+B', icon: 'sidebar', run: toggleSidebar },
             { id: 'search', label: 'Cerca nelle conversazioni', hint: 'Ctrl+Maiusc+K', icon: 'search', run: () => setSearchOpen(true) },
             { id: 'prefs', label: 'Impostazioni e preferenze', hint: 'Ctrl+,', icon: 'sliders', run: () => setSettingsOpen('general') },
             { id: 'focus', label: focusMode ? 'Esci dalla modalità focus' : 'Modalità focus (solo nucleo e messaggio)', hint: 'Ctrl+Maiusc+F', icon: 'focus', run: () => setFocusMode((on) => !on) },
@@ -1394,8 +1381,8 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
 type ServiceStatus = 'ready' | 'preparing' | 'offline' | 'unknown';
 const STATUS_LABEL: Record<ServiceStatus, string> = { ready: 'Online', preparing: 'In preparazione', offline: 'Offline', unknown: 'Connessione…' };
 
-/** Scheda profilo in fondo alla barra (stile Claude): chi sei, stato del PC e un menu con le impostazioni. */
-function ProfileMenu({ status, compactRail = false, onSettings, onShortcuts }: { status: ServiceStatus; compactRail?: boolean; onSettings: () => void; onShortcuts: () => void }) {
+/** Profilo in fondo a Orbita: da dove usi NexusNXS, stato del servizio e un menu con le impostazioni. */
+function ProfileMenu({ status, onSettings, onShortcuts }: { status: ServiceStatus; onSettings: () => void; onShortcuts: () => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const who = platform.kind === 'desktop' ? 'Questo dispositivo' : platform.kind === 'paired' ? 'Dispositivo collegato' : 'Ospite';
@@ -1409,12 +1396,10 @@ function ProfileMenu({ status, compactRail = false, onSettings, onShortcuts }: {
   }, [open]);
   const run = (action: () => void) => { setOpen(false); action(); };
   return (
-    <div className="profile" ref={root} data-rail={compactRail}>
-      <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={compactRail ? `${who}, ${STATUS_LABEL[status]}: menu` : undefined} onClick={() => setOpen((value) => !value)}>
+    <div className="profile" ref={root}>
+      <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={`Profilo: ${who}, ${STATUS_LABEL[status]}`} title={`${who} · ${STATUS_LABEL[status]}`} onClick={() => setOpen((value) => !value)}>
         {/* Avatar-orbita: l'anello gira con lo stato del servizio, l'icona dice da dove stai usando NexusNXS. */}
-        <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={15} /></span>
-        {!compactRail && <span className="profile-text"><strong>{who}</strong><small><i className="status-dot" data-status={status} />{STATUS_LABEL[status]}</small></span>}
-        {!compactRail && <span className="profile-more" aria-hidden="true"><Icon name="chevron" size={15} /></span>}
+        <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={16} /></span><span className="orbit-label">Profilo</span>
       </button>
       <AnimatePresence>
         {open && (

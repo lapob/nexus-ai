@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 type Tip = { text: string; x: number; y: number; place: 'top' | 'bottom' };
 
-const SPOTLIGHT = '.chip, .category, .new-chat, .project-row, .profile-button, .conversation';
+const SPOTLIGHT = '.chip, .category, .project-row, .profile-button, .conversation';
 const DELAY = 420;
 const WARM = 650; // dopo un tooltip, i successivi compaiono subito per questo tempo
 
