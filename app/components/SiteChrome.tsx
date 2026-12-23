@@ -99,7 +99,12 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
       if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener("keydown", onKeyDown);
+    // Android: the Back gesture closes the full-screen menu instead of leaving the site.
+    const Watcher = (window as unknown as { CloseWatcher?: new () => EventTarget & { destroy(): void } }).CloseWatcher;
+    const watcher = Watcher && window.matchMedia("(any-pointer: coarse)").matches ? new Watcher() : null;
+    watcher?.addEventListener("close", () => { setNavigating(false); setOpen(false); });
     return () => {
+      watcher?.destroy();
       cancelAnimationFrame(focusFrame);
       document.removeEventListener("keydown", onKeyDown);
     };
