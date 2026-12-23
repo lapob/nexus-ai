@@ -52,6 +52,7 @@ function fixture({ protectedToken = false, actionDelayMs = 0 } = {}) {
       if (command.action === 'select-display') state.selectedDisplayId = command.displayId;
     },
     stateSynchronizer: async (snapshot) => snapshots.push(snapshot),
+    mediaExecutor: async (command) => { if (command.op === 'shell') throw Object.assign(new Error('Comando audio non consentito.'), { code: 'MEDIA_COMMAND_INVALID' }); return { available: true, volume: command.value ?? 40 }; },
     ...(protectedToken ? { protectSecret: protection.protectSecret } : {})
   });
   const client = createLocalPresenceBridgeClient({
@@ -238,4 +239,14 @@ test('frame non autenticati vengono chiusi senza eseguire azioni e lo shutdown f
     await server.stop();
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('l’audio del PC passa dal ponte firmato, con e senza valore', async () => {
+  const { root, server, client } = fixture();
+  try {
+    await server.start();
+    assert.deepEqual(await client.media({ op: 'status', value: undefined }), { available: true, volume: 40 });
+    assert.deepEqual(await client.media({ op: 'volume', value: 0 }), { available: true, volume: 0 });
+    await assert.rejects(client.media({ op: 'shell' }), { code: 'MEDIA_COMMAND_INVALID' });
+  } finally { client.close(); await server.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });

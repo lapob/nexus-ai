@@ -588,7 +588,8 @@ function createLocalPresenceBridgeClient({
 
   return {
     status: () => call('status'),
-    media: (command) => call('media', command),
+    // La firma copre il messaggio com'è sul filo: un campo assente non deve entrarci come «undefined».
+    media: ({ op, value }) => call('media', value === undefined ? { op } : { op, value }),
     sync: (snapshot) => call('sync', normalizePresenceSync(snapshot)),
     verifyActivationTicket,
     execute: async (command) => {
