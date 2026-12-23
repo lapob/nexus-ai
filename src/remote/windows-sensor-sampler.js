@@ -303,7 +303,10 @@ function boardReading(values) {
 /** Processi di Windows che non dichiarano un nome leggibile a chi non è amministratore. */
 const KNOWN_PROGRAMS = Object.freeze({
   svchost: 'Servizi di Windows', MsMpEng: 'Antivirus Microsoft', System: 'Nucleo di Windows', Registry: 'Registro di Windows', dwm: 'Finestre di Windows',
-  csrss: 'Sessione di Windows', 'Secure System': 'Protezione di Windows', WmiPrvSE: 'Letture di Windows', audiodg: 'Audio di Windows', lsass: 'Accesso a Windows'
+  csrss: 'Sessione di Windows', 'Secure System': 'Protezione di Windows', WmiPrvSE: 'Letture di Windows', audiodg: 'Audio di Windows', lsass: 'Accesso a Windows',
+  'Host Process for Windows Services': 'Servizi di Windows', 'Antimalware Service Executable': 'Antivirus Microsoft', 'Microsoft Defender Antimalware Service': 'Antivirus Microsoft',
+  'WMI Provider Host': 'Letture di Windows', 'Desktop Window Manager': 'Finestre di Windows', 'Windows Audio Device Graph Isolation': 'Audio di Windows',
+  'Windows Modules Installer Worker': 'Aggiornamento di Windows', 'Windows Explorer': 'Esplora file'
 });
 
 /** Le classifiche dei programmi, al massimo cinque voci l'una. */
@@ -352,7 +355,7 @@ function parseSample(line, now = Date.now()) {
       gpuMemorySharedBytes: measure(value.gpuMemorySharedBytes, 2 ** 40),
       board,
       engines: gauges(value.engines, { graphics: 1_000, compute: 1_000, copy: 1_000, video: 1_000 }),
-      disks: list(value.disks).slice(0, 12).map((disk) => ({ name: label(disk?.name), ...gauges(disk, { activePercent: 100, readBytesPerSecond: COUNT, writeBytesPerSecond: COUNT, latencyMs: 60_000, operationsPerSecond: 1e8, queue: 1e6, readBytes: COUNT, writtenBytes: COUNT }) })).filter((disk) => disk.name),
+      disks: list(value.disks).slice(0, 12).map((disk) => ({ name: label(disk?.name), ...gauges(disk, { activePercent: 100, readBytesPerSecond: COUNT, writeBytesPerSecond: COUNT, latencyMs: 60_000, operationsPerSecond: 1e8, queue: 1e6, readBytes: COUNT, writtenBytes: COUNT }) })).filter((disk) => disk.name).sort((one, two) => one.name.localeCompare(two.name)),
       memory: gauges(value.memory, { cachedBytes: COUNT, compressedBytes: COUNT, kernelBytes: COUNT, pagesInPerSecond: 1e8 }),
       system: gauges(value.system, { queue: 1e6, switchesPerSecond: 1e9, processes: 1e6, threads: 1e7, handles: 1e9 }),
       connection: gauges(value.connection, { routerMs: 5_000, open: 1e7, repeated: COUNT, receivedBytes: COUNT, sentBytes: COUNT, errors: COUNT }),

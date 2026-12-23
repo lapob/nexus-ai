@@ -348,7 +348,7 @@ final class DashboardScreen {
         if (!quietEntry) shell.dropBack();
         List<String> order = new ArrayList<>(dashboardPanels.keySet());
         int direction = Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
-        if (changed) { rememberDashboardPosition(); apps.leaveSearch(); }
+        if (changed) { rememberDashboardPosition(); apps.leaveSearch(); enteredAt = android.os.SystemClock.uptimeMillis(); }
         if (changed && INBOX.equals(name)) beforeInbox = dashboardSection;
         String leaving = dashboardSection;
         dashboardSection = name;
@@ -505,15 +505,15 @@ final class DashboardScreen {
     /** Nuova telemetria: aggiorna i valori sul posto, senza ricostruire le viste. */
     void update(JSONObject snapshot) {
         waiting = snapshot;
-        // Mentre la pagina scorre i numeri si fermano al massimo due secondi, poi arrivano tutti insieme.
+        // Mentre la pagina scorre o una sezione entra i numeri si fermano al massimo due secondi, poi arrivano insieme.
         long now = android.os.SystemClock.uptimeMillis();
-        if (!shell.scroll.isMoving() || now - appliedAt >= 2_000) { apply(); return; }
+        if (!(shell.scroll.isMoving() || now - enteredAt < 450) || now - appliedAt >= 2_000) { apply(); return; }
         shell.scroll.removeCallbacks(settle);
         shell.scroll.postDelayed(settle, 150);
     }
 
     private JSONObject waiting;
-    private long appliedAt;
+    private long appliedAt, enteredAt;
     private final Runnable settle = this::settle;
 
     private void settle() { if (waiting != null && !host.isClosed()) update(waiting); }

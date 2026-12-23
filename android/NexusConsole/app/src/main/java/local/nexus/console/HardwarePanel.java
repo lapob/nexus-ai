@@ -103,7 +103,7 @@ final class HardwarePanel {
             return total <= 0 ? null : used > 0 ? usage(used, total) : formatBytes(total);
         });
         level(card, Formats::vramPercent).calm();
-        rows.add(card, "Frequenza GPU", s -> count(measure(s, "board", "coreMhz"), " MHz", " MHz"));
+        rows.add(card, "Frequenza GPU", s -> measure(s, "board", "coreMhz") == 0 ? "A riposo" : count(measure(s, "board", "coreMhz"), " MHz", " MHz"));
         rows.add(card, "Temperatura GPU", s -> unit(number(s, "activity", "gpuTemperatureC"), " °C"));
         rows.add(card, "Punto più caldo", s -> unit((int) measure(s, "board", "hotspotC"), " °C"));
         rows.add(card, "Temperatura VRAM", s -> unit((int) measure(s, "board", "memoryC"), " °C"));
@@ -290,14 +290,15 @@ final class HardwarePanel {
 
     /** «↓ 12 MB/s · ↑ 3 MB/s · 0,4 ms»: un disco fisico, con le lettere delle sue unità. */
     private void traffic(LiveRows rows, LinearLayout card, String name) {
-        rows.add(card, "Traffico " + name, s -> {
+        String letters = name.replace(": ", ": e ");
+        rows.add(card, "Disco " + letters, s -> {
             JSONObject disk = named(block(s, "activity").optJSONArray("disks"), name);
             if (disk == null) return null;
             String text = Formats.formatRates("L", disk.optLong("readBytesPerSecond"), "S", disk.optLong("writeBytesPerSecond"));
             double latency = disk.optDouble("latencyMs", 0);
             return latency > 0 ? text + String.format(Locale.ITALIAN, " · %.1f ms", latency) : text;
         });
-        rows.add(card, "Dall'accensione " + name, s -> {
+        rows.add(card, "Dall'accensione, " + letters, s -> {
             JSONObject disk = named(block(s, "activity").optJSONArray("disks"), name);
             return disk == null ? null : "letti " + formatBytes(disk.optLong("readBytes")) + ", scritti " + formatBytes(disk.optLong("writtenBytes"));
         });
@@ -309,7 +310,7 @@ final class HardwarePanel {
             if (disk == null) return null;
             StringBuilder text = new StringBuilder(Formats.translateHealth(disk.optString("health")));
             if (disk.optInt("temperatureCelsius") > 0) text.append(" · ").append(disk.optInt("temperatureCelsius")).append(" °C");
-            if (!disk.isNull("wearPercent") && disk.has("wearPercent")) text.append(" · usura ").append(disk.optInt("wearPercent")).append('%');
+            if (!disk.isNull("wearPercent") && disk.has("wearPercent")) text.append(" · usura\u00a0").append(disk.optInt("wearPercent")).append('%');
             if (disk.optInt("powerOnHours") > 0) text.append(" · ").append(disk.optInt("powerOnHours")).append(" ore");
             return text.toString();
         });
@@ -406,7 +407,14 @@ final class HardwarePanel {
         }
     }
 
-    private static String usage(long used, long total) { return total <= 0 ? null : formatBytes(used) + " / " + formatBytes(total); }
+    /** «1,8 di 15,9 GB»: numero e unità non si separano mai andando a capo. */
+    private static String usage(long used, long total) {
+        if (total <= 0) return null;
+        String part = formatBytes(used), whole = formatBytes(total);
+        String unit = whole.substring(whole.lastIndexOf(' '));
+        if (part.endsWith(unit)) part = part.substring(0, part.length() - unit.length());
+        return part.replace(' ', '\u00a0') + " di " + whole.replace(' ', '\u00a0');
+    }
     private static String unit(int value, String unit) { return value <= 0 ? null : value + unit; }
     private static String dated(String value, long at) { return value.isEmpty() ? null : at > 0 ? value + " · " + Formats.date(at) : value; }
     private static String speed(JSONObject snapshot, String field) { return block(snapshot, "activity").has(field) ? formatRate(big(snapshot, "activity", field)) : null; }

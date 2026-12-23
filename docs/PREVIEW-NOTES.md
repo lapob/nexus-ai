@@ -1,3 +1,11 @@
+### NexusNXS 0.3.68 (23 dicembre 2026)
+
+- **Installazione rifatta**: una finestra sola, scura e nitida a ogni ingrandimento dello schermo, in italiano o in inglese secondo la lingua di Windows. Scegli la cartella e l'icona sul desktop, poi pensa a tutto lei.
+- **Capisce da sola che cosa fare**: prima installazione, aggiornamento, reinstallazione o ritorno a una versione precedente. Le conversazioni restano sempre sul dispositivo.
+- **Più prudente**: controlla lo spazio e rifiuta una cartella che contiene file di altri, perché la disinstallazione la svuoterebbe.
+- **Indietro, un passo alla volta**: nella web app su telefono il gesto chiude prima il pannello aperto, poi la pagina.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
 ### NexusNXS 0.3.63 (22 dicembre 2026)
 
 - **Nucleo nuovo**: una forma per ogni stato. Veli di luce a riposo, onde mentre ascolta, spirali mentre pensa, impulsi dal centro mentre parla. Cambia stato in modo continuo, senza scatti.

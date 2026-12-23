@@ -1,3 +1,12 @@
+# Installer rifatto (desktop 0.3.68) e Control 1.76.0: molti dati in più, pagina sempre fluida (23 dicembre 2026)
+
+- **Installer** (`build/installer.nsh`, `docs/INSTALLER.md`): una finestra sola in tre momenti, italiano e inglese, cinque scale di immagini. Riconosce aggiornamento, reinstallazione e versione precedente. Rifiuta una cartella con file di altri (codice 2 anche con `/S`), perché la disinstallazione la svuota. In NSIS: `IntOp` non accetta espressioni; `.onGUIInit` va definito solo nel passaggio dell'installer; PrintWindow perde le immagini dei pulsanti, le foto vanno prese dallo schermo.
+- **Campionatore** (`windows-sensor-sampler.js`): lo script supera il limite della riga di comando di Windows e arriva da standard input. Nuove misure: scheda AMD (`amd-board-sensors.js`, ora condiviso con il misuratore della corrente), motori della GPU, singoli dischi con tempo di risposta, memoria tenuta pronta e compressa, thread, connessioni, router di casa. Costo misurato: da 0,048 a 0,055 secondi di processore al secondo.
+- **Programmi più pesanti** (`process-table.js`): una sola chiamata di sistema, ogni tre secondi; solo nomi e contatori, mai righe di comando. Solo per Control.
+- **Control**: scheda «Che cosa lavora adesso», cinque righe sempre presenti. Mentre si scorre o entra una sezione i numeri aspettano (al massimo due secondi); Sistema si aggiorna solo se si vede; i numeri che scorrono hanno larghezza fissa e non ricalcolano la pagina; «Memoria e GPU» si aggiorna sul posto.
+- **Misure** sull'emulatore: scorrimento di Sistema e di App senza fotogrammi lenti, 99% entro 18 ms; con il processore del telefono saturo il 90% entro 40 ms. Provato su otto formati, anche con testi a 2,0 e in orizzontale.
+- **Non leggibili senza un driver**: temperatura e tensione del processore, ventole del case. Compaiono solo con HWiNFO aperto.
+
 # Foto vere dell'app per il sito (23 dicembre 2026)
 
 - `scripts/capture-product-photos.js` (`npm run site:photos -- --site=<cartella>`, oppure `npm run photos` dal sito) apre l'app vera a finestra nascosta con un profilo temporaneo vuoto, chat dimostrative e un motore finto che dice solo «pronto»: non accende l'AI e non legge dati personali. Se il profilo contiene già chat si ferma.
