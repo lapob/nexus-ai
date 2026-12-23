@@ -1,5 +1,5 @@
 "use client";
-import { DesktopHomePreview } from "./DesktopHomePreview";
+import { ProductPhoto, photographedVersion, type ProductView } from "./ProductPhoto";
 
 import { useEffect, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, ArrowUpRight, BrainCircuit, House, Monitor, Search, ShieldCheck, Sparkles } from "lucide-react";
@@ -81,7 +81,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     if (!open) return;
     const nav = navRef.current;
     const brand = document.querySelector<HTMLElement>(".nxs-floating-brand");
-    const links = Array.from(nav?.querySelectorAll<HTMLElement>("a") ?? []);
+    const links = Array.from(nav?.querySelectorAll<HTMLElement>("a, button") ?? []);
     const initialFocus = nav?.querySelector<HTMLElement>('[aria-current="page"]') ?? links[0];
     const focusFrame = requestAnimationFrame(() => initialFocus?.focus());
     const onKeyDown = (event: KeyboardEvent) => {
@@ -125,6 +125,8 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     "/novita": Sparkles,
     "/downloads": ArrowDownToLine,
   } as const;
+  // Prima si chiude il menu, che tiene inerte la pagina; poi si apre la ricerca, che alla chiusura torna al pulsante.
+  const searchFromMenu = () => { toggleRef.current?.focus(); setOpen(false); requestAnimationFrame(() => window.dispatchEvent(new Event("nexus:palette"))); };
   const networkLabel = online === null ? "Verifica rete" : online ? "NexusNXS online" : "Stato rete";
 
   return <>
@@ -169,7 +171,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     aria-busy={navigating}
   >
     <div className="nxs-nav__links">
-      {navigationItems.map(({ href, label }, index) => {
+      {navigationItems.map(({ href, label }) => {
         const Icon = iconByHref[href];
         return <HardNavigationLink
           className={href === "/downloads" ? "nxs-nav__link nxs-nav__link--download" : "nxs-nav__link"}
@@ -178,12 +180,15 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
           onClick={() => setNavigating(true)}
           aria-current={pathname === href ? "page" : undefined}
         >
-          <span className="nxs-nav__number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
           <span className="nxs-nav__icon" aria-hidden="true"><Icon size={18} /></span>
           <span className="nxs-nav__label">{label}</span>
           <span className="nxs-nav__arrow" aria-hidden="true">↗</span>
         </HardNavigationLink>;
       })}
+      <button type="button" className="nxs-nav__link nxs-nav__search" onClick={searchFromMenu}>
+        <span className="nxs-nav__icon" aria-hidden="true"><Search size={18} /></span>
+        <span className="nxs-nav__label">Cerca</span>
+      </button>
     </div>
     <span className="nxs-nav__progress" aria-hidden="true"><i /></span>
     <div className="nxs-nav__footer">
@@ -202,15 +207,10 @@ export function SiteFooter({ ctaHref = "https://ai.nexusnxs.com", ctaLabel = "Ap
   </footer>;
 }
 
-export function ProductMockup({ type }: { type: "desktop" }) {
-  return <figure className={`product-mockup product-mockup--real ${type}`}>
+export function ProductMockup({ view = "home" }: { view?: ProductView }) {
+  return <figure className="product-mockup product-mockup--real desktop">
     <div className="mockup-glow" aria-hidden="true" />
-    <div className="device-frame">
-      <div className="device-bar" aria-hidden="true"><i /><i /><i /><span>NEXUSNXS / {type.toUpperCase()}</span></div>
-      <div className="product-screen">
-        <DesktopHomePreview />
-      </div>
-      <figcaption><i aria-hidden="true" />App PC reale</figcaption>
-    </div>
+    <div className="device-frame"><ProductPhoto view={view} /></div>
+    <figcaption>Foto vera dell’app, versione {photographedVersion}</figcaption>
   </figure>;
 }

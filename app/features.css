@@ -4,17 +4,21 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 .nxs-palette-trigger,.latest-update,.home-status,.feed-button,.capabilities__tabs{border:1px solid var(--nxs-glass-border);border-radius:999px;background:var(--nxs-glass)}
 .nxs-palette-trigger{display:inline-flex;align-items:center;gap:8px;margin-left:14px;padding:7px 12px;color:var(--subtle);font-size:12px;cursor:pointer}
 .nxs-palette-trigger:hover,.latest-update:hover,.home-status:hover,.feed-button:hover{color:var(--text);border-color:var(--nxs-cyan)}
-.nxs-palette kbd,.nxs-palette-trigger kbd{font-size:10px;padding:2px 6px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
-.nxs-palette{position:fixed;inset:0;z-index:1000;display:grid;justify-items:center;align-items:start;padding:14vh 16px 16px;background:rgb(2 4 5/.62);backdrop-filter:blur(10px)}
-.nxs-palette>div{width:min(560px,100%);border:1px solid var(--nxs-glass-border);border-radius:18px;background:#0a1213f0;box-shadow:0 30px 90px #0009;overflow:hidden}
-.nxs-palette label{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line);color:var(--nxs-cyan)}
-.nxs-palette input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font:16px var(--font-sans)}
-.nxs-palette ul{list-style:none;margin:0;padding:8px;max-height:min(58vh,440px);overflow:auto}
-.nxs-palette a{display:flex;align-items:center;gap:13px;padding:10px 12px;border-radius:12px;font-size:12px;color:var(--muted)}
-.nxs-palette a[aria-selected=true]{background:#4be7e914}
-.nxs-palette strong{display:block;font-size:14px;font-weight:550;color:var(--text)}
-.nxs-palette i{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;border:1px solid var(--line);color:var(--nxs-cyan)}
-.nxs-palette footer{display:flex;gap:18px;padding:10px 18px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}.nxs-palette footer kbd{margin-right:4px}
+.nxs-palette-trigger kbd{font-size:10px;padding:2px 6px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+/* Ricerca: un pannello basso, alto quanto il contenuto e mai più di mezzo schermo. */
+.nxs-palette{position:fixed;inset:0;z-index:1000;display:grid;justify-items:center;align-items:start;padding:max(12vh,72px) 16px 16px;background:rgb(2 4 5/.62);backdrop-filter:blur(10px)}
+.nxs-palette>div{width:min(580px,100%);border:1px solid var(--nxs-glass-border);border-radius:20px;background:#0a1213f5;box-shadow:0 30px 90px #0009;overflow:hidden}
+.nxs-palette__field{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 18px;border-bottom:1px solid var(--line);color:var(--nxs-cyan)}
+.nxs-palette__field input{flex:1;min-width:0;height:44px;background:none;border:0;outline:0;color:var(--text);font:16px var(--font-sans)}
+.nxs-palette__field button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:none;color:var(--muted);cursor:pointer}.nxs-palette__field button:hover{color:var(--text);background:#ffffff0a}
+.nxs-palette__list{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px;max-height:min(50dvh,400px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4be7e933 transparent}
+.nxs-palette__list p{margin:0;padding:6px 10px 4px;font-size:12px;color:var(--muted)}
+.nxs-palette__list a{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;font-size:13px;color:var(--muted)}
+.nxs-palette__list a[aria-selected=true]{background:#4be7e917}
+.nxs-palette__list svg{flex:none;color:var(--nxs-cyan)}.nxs-palette__list a>svg:last-child{opacity:0}.nxs-palette__list a[aria-selected=true]>svg:last-child{opacity:.8}
+.nxs-palette__list strong{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:550;color:var(--text)}
+.nxs-palette__list span{flex:none;margin-left:auto}
+.nxs-palette__list[data-start]>div:first-child{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}.nxs-palette__list[data-start]>div:first-child p{grid-column:1/-1}.nxs-palette__list[data-start]>div:first-child :is(span,svg:last-child){display:none}
 .updates-list li{scroll-margin-top:96px;border-radius:14px;transition:background .4s}.updates-list li:target{background:#4be7e90d}
 .updates-list h3{display:flex;align-items:center;gap:8px}.updates-list h3 a{color:inherit}.updates-list h3 a:hover{color:var(--nxs-cyan)}
 .copy-link{display:inline-flex;align-items:center;gap:6px;padding:6px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:11px;cursor:pointer;opacity:.55}
@@ -49,9 +53,11 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 .updates-list h3{font-size:20px;font-weight:550;margin:8px 0 6px}
 .updates-tag[data-tag=Sicurezza]{color:var(--success)}
 @media(max-width:959px){.nxs-palette-trigger{display:none}}
+/* Sul telefono i titoli hanno tutta la riga: niente data né simbolo di Invio. */
+@media(max-width:560px){.nxs-palette__list :is(span,a>svg:last-child){display:none}}
 @media(max-width:760px){.capabilities__panel,.updates-list li{grid-template-columns:minmax(0,1fr)}.capabilities__tabs{display:grid;grid-template-columns:1fr 1fr;width:100%;border-radius:18px}.capabilities__tabs button{justify-content:center;border-radius:13px}.home-badges{margin-top:8px}}
-.nxs-palette a>svg{margin-left:auto;color:var(--nxs-cyan)}
-@media(prefers-reduced-motion:no-preference){.capabilities figure p,.nxs-palette>div{animation:cap-in .45s var(--nxs-ease) both}.capabilities figure p:nth-child(2){animation-delay:.15s}.capabilities figure p:nth-child(3){animation-delay:.3s}}
+@media(prefers-reduced-motion:no-preference){.capabilities figure p{animation:cap-in .45s var(--nxs-ease) both}.nxs-palette{animation:nxs-fade .16s ease-out}.nxs-palette>div{animation:cap-in .24s var(--nxs-ease) both}.capabilities figure p:nth-child(2){animation-delay:.15s}.capabilities figure p:nth-child(3){animation-delay:.3s}}
+@keyframes nxs-fade{from{opacity:0}}
 @keyframes cap-in{from{opacity:0;transform:translateY(8px)}}
 .feed-button{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;color:var(--subtle);font:500 14px var(--font-sans);cursor:pointer;transition:color .2s,border-color .2s}.feed-button svg{color:var(--nxs-cyan)}.feed-button[data-copied]{color:var(--text);border-color:var(--success)}.feed-button[data-copied] svg{color:var(--success)}
 .status-banner{border-radius:14px}.status-banner.paused{border-color:rgba(125,224,228,.22);color:var(--nxs-cyan)}.service-list .pause{color:var(--nxs-cyan)}
@@ -70,3 +76,25 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 .measures-skills meter::-webkit-meter-inner-element{display:block;height:6px}.measures-skills meter::-webkit-meter-bar{height:6px;border:0;border-radius:3px;background:rgba(125,224,228,.12)}
 .measures-skills meter::-webkit-meter-optimum-value{border-radius:3px;background:var(--nxs-cyan)}.measures-skills meter::-moz-meter-bar{border-radius:3px;background:var(--nxs-cyan)}
 @media(max-width:560px){.measures-skills li{grid-template-columns:1fr auto;gap:8px 12px}.measures-skills meter{grid-row:2;grid-column:1/-1}}
+/* Foto vere dell'app: tre momenti d'uso, grandi quanto basta per leggerli; un tocco le ingrandisce. */
+.photo-gallery{width:min(calc(100% - 2*var(--page-pad)),var(--content-max));margin:0 auto var(--nxs-section-space);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,4vw,56px) clamp(20px,3vw,40px)}
+.photo-gallery figure{margin:0}.photo-gallery figure:first-child{grid-column:1/-1}
+.photo-gallery .product-photo{border:1px solid var(--nxs-glass-border);border-radius:16px;box-shadow:0 24px 70px #0008}
+.photo-gallery figcaption{margin-top:16px;font-size:14px;line-height:1.6;color:var(--subtle)}.photo-gallery strong{display:block;font-size:17px;font-weight:550;color:var(--text)}
+@media(max-width:760px){.photo-gallery{grid-template-columns:minmax(0,1fr)}}
+/* Un solo ritmo: etichetta, titolo e testo respirano allo stesso modo in ogni sezione. */
+.section-label{margin:0 0 14px}.section-label+h2{margin-top:0}
+.one-nexus-copy h2+p{margin-top:22px}.one-nexus-copy .text-link{margin-top:12px}.product-mockup--real figcaption{color:var(--subtle)}
+.narrative-page .one-nexus-copy h2{font-size:clamp(32px,3.3vw,46px)}
+.nexus-stage{min-height:0}.nexus-stage .product-mockup{position:relative;inset:auto;min-height:0;width:100%}
+.product-hero .product-mockup{min-height:0;align-content:center}
+.product-facts svg{width:26px;height:26px;color:var(--nxs-cyan)}.product-facts strong{margin-top:18px}
+/* Tutte le sezioni partono dalla stessa colonna: senza cornice, il vecchio margine interno le sfalsava. */
+.narrative-page :is(.presence-system,.one-nexus),.product-narrative .architecture-band,.inner-page>:is(.report-band,.data-flow){width:min(calc(100% - 2*var(--page-pad)),var(--content-max));margin-inline:auto;padding-inline:0}
+@media(min-width:1101px){.product-narrative .architecture-band{grid-template-columns:1.4fr 1fr}}
+.inner-page :is(.feature-grid,.control-grid)>article{padding-inline:0}.inner-page :is(.feature-grid,.control-grid){column-gap:clamp(24px,3vw,48px);background:none}
+.inner-page>:is(.uptime-panel,.client-performance,.status-note,.verify-guide,.release-notes){padding-inline:0;border:0;border-radius:0}
+.inner-page .service-list>div{padding-inline:0}
+.client-performance dd span{font-size:clamp(20px,2vw,28px);white-space:nowrap}
+/* Piè di pagina sul telefono: due colonne invece di dodici righe in fila. */
+@media(max-width:560px){.premium-footer .footer-links{grid-template-columns:1fr 1fr}.product-facts>div{padding-block:26px}}

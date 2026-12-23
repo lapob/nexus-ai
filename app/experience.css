@@ -42,97 +42,19 @@
   pointer-events: auto;
 }
 
-.product-mockup--real .device-bar {
-  position: relative;
-  z-index: 2;
-  border-bottom: 1px solid rgba(125, 224, 228, .08);
-  background: rgba(5, 10, 11, .92);
-  color: rgba(215, 246, 248, .68);
-}
-
-.product-screen {
-  position: relative;
-  height: calc(100% - 28px);
-  overflow: hidden;
-  border-radius: 10px;
-  background: #020405;
-}
-
-.product-screen::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(115deg, rgba(255, 255, 255, .03), transparent 22%),
-    linear-gradient(180deg, transparent 74%, rgba(2, 4, 5, .18));
-}
-
-.product-screen img {
-  display: block;
+.product-mockup--real.desktop .device-frame {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
-  -webkit-user-drag: none;
-  user-select: none;
-}
-
-/* The desktop capture is a real 1090 x 613 frame. Account for the compact
-   28px product bar so the screenshot remains fully visible and never looks
-   square or cropped on wide and narrow layouts. */
-.product-mockup--real.desktop .device-frame {
-  width: min(100%, 760px);
-  border-radius: 22px;
-}
-
-.product-mockup--real.desktop .product-screen img {
-  object-fit: contain;
-}
-
-/* La cornice segue la foto: niente padding interno né altezza fissa, così la
-   cattura 1090x613 resta intera (composer e barra laterale compresi). */
-.product-mockup--real.desktop .device-frame {
+  max-width: 760px;
   aspect-ratio: auto;
   padding: 0;
+  border-radius: 16px;
 }
-
-.product-mockup--real.desktop .product-screen {
-  height: auto;
-  border-radius: 0;
-}
-
-/* Il badge vive nella barra superiore e non copre mai i controlli della cattura. */
-.product-mockup--real .device-bar span { visibility: hidden; }
-
-
-
-
 
 .product-mockup--real figcaption {
-  position: absolute;
-  z-index: 3;
-  inset: 2px 12px auto auto;
-  min-height: 24px;
-  padding: 0 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid rgba(125, 224, 228, .15);
-  border-radius: 999px;
-  background: rgba(2, 7, 8, .78);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  color: rgba(215, 246, 248, .78);
-  font: 12px var(--font-geist-mono), ui-monospace, monospace;
-}
-
-.product-mockup--real figcaption i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #62e99d;
-  box-shadow: 0 0 10px rgba(98, 233, 157, .72);
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
 }
 
 /* A single shared motion system keeps the pages expressive without permanent heavy loops. */
@@ -186,17 +108,8 @@
 
 @media (max-width: 1024px) {
   #site-content { padding-left: 0; }
-  .product-mockup--real figcaption { inset: 2px 10px auto auto; }
 }
 
-@media (max-width: 560px) {
-  .product-mockup--real.desktop .device-frame {
-    width: 100%;
-    border-radius: 15px;
-  }
-
-  .product-mockup--real figcaption { font-size: 7px; }
-}
 
 /* Download center: centered editorial hero and release cards with one clear
    visual axis. Entry motion remains vertical-only; no panel flies in from a
@@ -332,15 +245,13 @@
   --nxs-reveal-duration: .72s;
 }
 
-.nxs-motion-lite .nxs-nav,
-.nxs-motion-lite .product-mockup--real figcaption {
+.nxs-motion-lite .nxs-nav {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .nxs-nav,
-  .product-mockup--real figcaption {
+  .nxs-nav {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background-color: #020405;
@@ -513,9 +424,6 @@
   }
 }
 
-@media (max-width: 560px) {
-  .client-performance { width: 100%; border-inline: 0; border-radius: 0; padding: 56px var(--page-pad); }
-}
 
 @media (max-width: 560px) {
   .status-hero h1,

@@ -129,7 +129,7 @@ body.menu-open .nexus-connectivity { visibility: hidden; pointer-events: none; }
 }
 .nxs-nav__link:hover,
 .nxs-nav__link[aria-current="page"] { color: #effeff; border-color: rgba(82, 238, 240, .32); background: rgba(82, 238, 240, .07); transform: translateY(-2px); }
-.nxs-nav__number { display: none; }
+.nxs-nav__search { grid-column: 1 / -1; text-align: left; cursor: pointer; }
 .nxs-nav__icon { width: 32px; height: 32px; display: grid; place-items: center; color: rgba(125, 224, 228, .72); }
 .nxs-nav__arrow { color: rgba(201, 238, 241, .34); font-size: 17px; transition: transform .18s ease, color .18s ease; }
 .nxs-nav__link:hover .nxs-nav__arrow { color: #52eef0; transform: translate(2px, -2px); }
@@ -172,7 +172,7 @@ body.menu-open .nexus-connectivity { visibility: hidden; pointer-events: none; }
   .nxs-noscript > div { justify-content: flex-start; }
 }
 
-@media (max-height: 620px) {
+@media (max-height: 720px) {
   .nxs-nav { grid-template-rows: auto auto; }
   .nxs-nav__link, .nxs-nav__link--download { min-height: 52px; font-size: 1rem; }
 }

@@ -9,6 +9,7 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-23", label: "23 dicembre 2026", tag: "Migliorato", title: "Un sito più facile da usare", text: "La ricerca è compatta, trova pagine e novità mentre scrivi e ora c’è anche nel menu del telefono. Le foto dell’app sono vere e si rifanno a ogni versione: le trovi nella pagina dell’app per PC." },
   { date: "2026-12-23", label: "23 dicembre 2026", tag: "Migliorato", title: "Fluidità prima di tutto", text: "Se un dispositivo fatica, il Core riduce la nitidezza quanto basta, entro un limite, invece di perdere fotogrammi. Torna nitido da solo appena può. Testi e spazi ora seguono un’unica scala." },
   { date: "2026-12-23", label: "23 dicembre 2026", tag: "Migliorato", title: "Ricerca sul web più rapida", text: "Le pagine si leggono in parallelo: nelle nostre prove una ricerca passa da circa 14 a 6 secondi, con le stesse fonti citate." },
   { date: "2026-12-22", label: "22 dicembre 2026", tag: "Nuovo", title: "Il Core ha una forma per ogni momento", text: "A riposo lo attraversano veli di luce, mentre ti ascolta si increspa con la tua voce, mentre pensa si avvolge in spirali e quando parla manda impulsi dal centro. Passa da uno stato all’altro senza scatti." },

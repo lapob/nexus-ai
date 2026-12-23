@@ -68,7 +68,9 @@ test("reading blur is feathered and transparent on desktop and mobile", async ({
     await page.screenshot({path:`outputs/reading-blur-${width}.png`});
     if(width===390) {
       const reserved=await page.locator('#vision').evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom));
-      expect(reserved).toBeGreaterThan(400);
+      // Spazio per la forma di particelle, senza lasciare mezzo schermo vuoto sotto il testo.
+      expect(reserved).toBeGreaterThan(150);
+      expect(reserved).toBeLessThan(260);
     }
   }
 });
@@ -121,7 +123,7 @@ test("real PC captures use precise hover targets", async ({ page }) => {
   await showcase.scrollIntoViewIfNeeded();
   const desktopFrame = showcase.locator(".product-mockup--real.desktop .device-frame");
   await expect(desktopFrame.locator("canvas")).toHaveCount(0);
-  await expect(desktopFrame.locator("img")).toHaveAttribute("src", "/products/desktop-home.png");
+  await expect(desktopFrame.locator("img")).toHaveAttribute("src", "/products/desktop-home.webp");
   const frameBox = await desktopFrame.boundingBox();
   expect(frameBox).not.toBeNull();
 
@@ -223,12 +225,12 @@ test("the mobile navigation is icon-only, fullscreen and keyboard safe at every 
     expect(Math.max(...state.linkSizes)).toBeLessThanOrEqual(38);
     const linkLayout = await navigation.locator("a").first().evaluate((link) => ({
       columns: getComputedStyle(link).gridTemplateColumns.split(" ").filter(Boolean).length,
-      number: getComputedStyle(link.querySelector(".nxs-nav__number")).display,
       icon: getComputedStyle(link.querySelector(".nxs-nav__icon")).display,
       wraps: link.scrollHeight > link.clientHeight + 1,
     }));
     expect(linkLayout.columns).toBe(3);
-    expect(linkLayout.number).toBe("none");
+    // La ricerca è raggiungibile anche dal telefono.
+    await expect(navigation.getByRole("button", { name: "Cerca", exact: true })).toBeVisible();
     expect(linkLayout.icon).toBe("grid");
     expect(linkLayout.wraps).toBe(false);
 
@@ -267,7 +269,7 @@ test("desktop navigation stays stable while scrolling and adapts to zoom", async
 
 test("product pages use real accessible app captures without hydration flashes", async ({ page }) => {
   for (const product of [
-    { route: "/desktop", image: "desktop-home.png", alt: /schermata principale.*PC/i },
+    { route: "/desktop", image: "desktop-home.webp", alt: /schermata principale.*PC/i },
   ]) {
     await page.goto(product.route, { waitUntil: "domcontentloaded" });
     const hero = page.locator(".product-hero");

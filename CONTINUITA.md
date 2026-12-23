@@ -1,3 +1,11 @@
+# Ricerca compatta, foto vere della 0.3.67 e un solo allineamento (23 dicembre 2026)
+
+- Ricerca (`CommandPalette.tsx`): il suo `<footer>` ereditava le regole del piè di pagina e allungava il pannello fino in fondo allo schermo. Ora è alta quanto il contenuto (363 px, al massimo mezzo schermo), a gruppi, su due colonne all'inizio, e si apre anche dal menu del telefono.
+- Foto dell'app: quattro WebP a doppia densità in `public/products`, scattate da `npm run photos` (`.AI/scripts/capture-product-photos.js`: app vera, profilo temporaneo, chat dimostrative). **A ogni versione: `release:sync`, poi `photos`**; `tests/product-photos.test.mjs` fallisce se la versione fotografata non è quella pubblicata.
+- Pagina PC: galleria con conversazione, codice e ricerca. Tolti i numeri 01/02/03 decorativi e la finta barra del browser.
+- Spazi: tutte le sezioni partono dalla stessa colonna, vuoti ridotti, testi minimi a 12 px, piè di pagina a due colonne sul telefono.
+- Release sincronizzata con v0.3.67-preview.1.
+
 # Desktop 0.3.61, Orbita e carattere unico (22 dicembre 2026)
 
 - Shell AI sincronizzata con desktop 0.3.61 (nuova navigazione Orbita, icone animate, colori in oklab).
