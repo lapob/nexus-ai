@@ -152,7 +152,9 @@ final class ConsoleShell {
             @SuppressWarnings("deprecation") int bottomInset = insets.getSystemWindowInsetBottom();
             // Con la tastiera aperta il dock di alimentazione si ritira: non deve salire sopra i tasti né coprire il campo.
             boolean ime = Build.VERSION.SDK_INT >= 30 ? insets.isVisible(WindowInsets.Type.ime()) : bottomInset > dp(160);
-            if (ime != imeVisible) { imeVisible = ime; view.post(this::applyDock); }
+            // Subito, nello stesso fotogramma: rimandato di uno, il dock saliva sopra la tastiera e lampeggiava.
+            if (ime != imeVisible) { imeVisible = ime; applyDock(); }
+            @SuppressWarnings("deprecation") int barInset = Build.VERSION.SDK_INT >= 30 ? insets.getInsets(WindowInsets.Type.navigationBars()).bottom : ime ? 0 : bottomInset;
             boolean navigationVisible = navigation.getVisibility() == View.VISIBLE;
             boolean dockVisible = dockShown;
             navigation.setPadding(horizontal, topInset + dp(8), horizontal, dp(16));
@@ -162,7 +164,8 @@ final class ConsoleShell {
             // risoluzione mostrava sopra i pulsanti chiari una fascia più luminosa con bordo netto.
             backdrop.setBands(navigationVisible ? navigationHeight : 0, 0);
             backdrop.setVeils(navigationVisible ? horizontal : 0, navigationVisible && landscape() ? dp(36) + bottomInset : 0);
-            arrangeDock(horizontal, topInset, bottomInset);
+            // Il dock conosce solo la barra di sistema: l'altezza della tastiera non lo sposta mai.
+            arrangeDock(horizontal, topInset, barInset);
             FrameLayout.LayoutParams frostParams = (FrameLayout.LayoutParams) statusFrostOverlay.getLayoutParams();
             frostParams.height = topInset + dp(14);
             statusFrostOverlay.setLayoutParams(frostParams);

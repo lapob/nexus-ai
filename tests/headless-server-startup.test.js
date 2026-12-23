@@ -115,16 +115,16 @@ test('portable boot waits for its own SSD and propagates a failing runner exit',
     const command = Buffer.from(encoded, 'base64').toString('utf16le');
     const drive = path.parse(fixture).root[0];
     const delayed = run(`$script:attempts=0;
-      function Get-Volume { $script:attempts++; if($script:attempts -ge 3){[pscustomobject]@{UniqueId='owned-ssd';DriveLetter='${drive}'}} }
+      function mountvol.exe { $script:attempts++; if($script:attempts -ge 40 -and $args[0] -eq '${drive}:\\'){'    owned-ssd'} }
       function Start-Sleep {}
       ${command}`);
     assert.equal(delayed.status, 7, delayed.stderr);
-    const absent = run(`function Get-Volume { [pscustomobject]@{UniqueId='different-ssd';DriveLetter='${drive}'} }
+    const absent = run(`function mountvol.exe { 'different-ssd' }
       function Start-Sleep {}
       ${command.replace('AddSeconds(120)', 'AddSeconds(0)')}`);
     assert.equal(absent.status, 20, absent.stderr);
     fs.unlinkSync(entry);
-    const missing = run(`function Get-Volume { [pscustomobject]@{UniqueId='owned-ssd';DriveLetter='${drive}'} }
+    const missing = run(`function mountvol.exe { if($args[0] -eq '${drive}:\\'){'owned-ssd'} }
       function Start-Sleep {}
       ${command.replace('AddSeconds(120)', 'AddSeconds(0)')}`);
     assert.equal(missing.status, 21, missing.stderr);
@@ -209,7 +209,7 @@ for (const mode of ['Boot', 'Logon']) {
         function New-ScheduledTaskAction {param($Execute,$Argument,$WorkingDirectory) @{Execute=$Execute}}
         function New-ScheduledTaskTrigger {param([switch]$AtStartup,[switch]$AtLogOn,$User) $script:trigger=if($AtStartup){'Boot'}else{'Logon'}; @{} }
         function New-ScheduledTaskPrincipal {param($UserId,$LogonType,$RunLevel) $script:principal=@{User=$UserId;Logon=$LogonType;Level=$RunLevel}; @{} }
-        function New-ScheduledTaskSettingsSet {param([switch]$StartWhenAvailable,[switch]$AllowStartIfOnBatteries,[switch]$DontStopIfGoingOnBatteries,$RestartCount,$RestartInterval,$ExecutionTimeLimit,$MultipleInstances) @{} }
+        function New-ScheduledTaskSettingsSet {param($Priority,[switch]$StartWhenAvailable,[switch]$AllowStartIfOnBatteries,[switch]$DontStopIfGoingOnBatteries,$RestartCount,$RestartInterval,$ExecutionTimeLimit,$MultipleInstances) @{} }
         function Register-ScheduledTask { $script:events+='register'; $script:registrations+=@{trigger=$script:trigger;principal=$script:principal}; ${fail ? "throw 'access denied'" : ''} }
         function Unregister-ScheduledTask { $script:events+='remove' }
         function Stop-PresenceProcess { $script:events+='stop' }

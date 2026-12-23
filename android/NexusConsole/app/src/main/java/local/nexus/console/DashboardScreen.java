@@ -326,7 +326,7 @@ final class DashboardScreen {
         boolean changed = !dashboardSection.equals(name);
         List<String> order = new ArrayList<>(dashboardPanels.keySet());
         int direction = Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
-        if (changed) rememberDashboardPosition();
+        if (changed) { rememberDashboardPosition(); apps.leaveSearch(); }
         if (changed && INBOX.equals(name)) beforeInbox = dashboardSection;
         String leaving = dashboardSection;
         dashboardSection = name;

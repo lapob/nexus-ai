@@ -469,6 +469,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             cancelPowerConfirmation();
             return;
         }
+        if (currentScreen == SCREEN_DASHBOARD && apps.leaveSearch()) return;
         if (currentScreen == SCREEN_DASHBOARD && !dashboard.atHome()) {
             dashboard.selectDashboardSection(DashboardScreen.HOME);
             return;

@@ -81,7 +81,8 @@ const READINESS_CACHE_TTL_MS = 2_000;
 const READINESS_PROBE_TIMEOUT_MS = 1_000;
 const STREAM_HEARTBEAT_MS = 10_000;
 const GUEST_RECONNECT_GRACE_MS = 15_000;
-const POWER_ACTION_DELAY_SECONDS = 15;
+// La conferma con sblocco è già avvenuta: cinque secondi bastano per ripensarci da Control o dal PC.
+const POWER_ACTION_DELAY_SECONDS = 5;
 // «Spegni quando l'AI ha finito»: controllo ogni 5 s, al massimo 2 ore di attesa poi si rinuncia.
 const IDLE_POWER_POLL_MS = 5_000;
 const IDLE_POWER_MAX_WAIT_MS = 2 * 60 * 60 * 1000;
@@ -3533,7 +3534,7 @@ class RemoteSessionGateway {
           createdAt: Date.now(), expiresAt: Date.now() + ADMIN_TICKET_TTL_MS
         };
         this.adminTickets.set(ticket.id, ticket);
-        return this.json(response, 200, { proposal: { id: ticket.id, action, risk: 'critical', expiresAt: ticket.expiresAt, preview: action === 'shutdown' ? 'Spegni il computer tra 15 secondi' : 'Riavvia il computer tra 15 secondi' } });
+        return this.json(response, 200, { proposal: { id: ticket.id, action, risk: 'critical', expiresAt: ticket.expiresAt, preview: `${action === 'shutdown' ? 'Spegni' : 'Riavvia'} il computer tra ${POWER_ACTION_DELAY_SECONDS} secondi` } });
       }
       if (request.method === 'POST' && url.pathname === '/api/system/power/execute') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });

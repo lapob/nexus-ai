@@ -211,15 +211,21 @@ function Get-PortableTaskArguments([Parameter(Mandatory)][string]$EntryPoint, [s
   $command = @"
 `$ErrorActionPreference = 'Stop'
 `$deadline = [DateTime]::UtcNow.AddSeconds(120)
+function Get-OwnDrive {
+  # mountvol risponde in pochi ms: il modulo Storage (Get-Volume) a freddo costava secondi a ogni accensione.
+  foreach (`$root in @('$volumeRoot') + [IO.Directory]::GetLogicalDrives()) {
+    if ((& mountvol.exe `$root /L 2>`$null | Out-String).Trim() -eq '$uniqueId') { return `$root }
+  }
+}
 do {
-  `$volume = Get-Volume -ErrorAction SilentlyContinue | Where-Object { `$_.UniqueId -eq '$uniqueId' } | Select-Object -First 1
-  if (`$volume -and `$volume.DriveLetter) {
-    `$entryPoint = Join-Path (([string]`$volume.DriveLetter) + ':\') '$relative'
+  `$drive = Get-OwnDrive
+  if (`$drive) {
+    `$entryPoint = [IO.Path]::Combine(`$drive, '$relative')
     if (Test-Path -LiteralPath `$entryPoint -PathType Leaf) { break }
   }
-  Start-Sleep -Seconds 2
+  Start-Sleep -Milliseconds 250
 } while ([DateTime]::UtcNow -lt `$deadline)
-if (-not `$volume -or -not `$volume.DriveLetter) { exit 20 }
+if (-not `$drive) { exit 20 }
 if (-not `$entryPoint -or -not (Test-Path -LiteralPath `$entryPoint -PathType Leaf)) { exit 21 }
 `$env:NEXUS_NODE_EXECUTABLE = '$nodeExecutable'
 `$env:NEXUS_WINDOWS_NONINTERACTIVE = '$nonInteractive'
@@ -230,6 +236,10 @@ exit `$LASTEXITCODE
   $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
   return "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand $encoded"
 }
+
+# Le attività di Windows nascono a priorità 7: processore, disco e memoria ridotti, ereditati da server, motore AI e
+# verifiche. Misurato il 23/12/2026: motore e modello pronti in 19,9 s contro 9,6 s a priorità normale.
+$taskPriority = 4
 
 function New-OwnerSessionTaskAction([Parameter(Mandatory)][string]$Arguments) {
   # Task nella sessione del proprietario: nessuna finestra, mai. Il codice di uscita
@@ -249,7 +259,7 @@ function Install-DesktopBridgeTask {
   $bridgeAction = New-OwnerSessionTaskAction -Arguments $bridgeArguments
   $bridgeTrigger = New-ScheduledTaskTrigger -AtLogOn -User $ownerSid
   $bridgePrincipal = New-ScheduledTaskPrincipal -UserId $ownerSid -LogonType Interactive -RunLevel Limited
-  $bridgeSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  $bridgeSettings = New-ScheduledTaskSettingsSet -Priority $taskPriority -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
   Register-ScheduledTask -TaskName $desktopBridgeTaskName -Action $bridgeAction -Trigger $bridgeTrigger `
     -Principal $bridgePrincipal -Settings $bridgeSettings `
@@ -334,6 +344,7 @@ function Install-ServerTask {
     $principal = New-ScheduledTaskPrincipal -UserId $ownerSid -LogonType Interactive -RunLevel Limited
   }
   $settings = New-ScheduledTaskSettingsSet `
+    -Priority $taskPriority `
     -StartWhenAvailable `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `

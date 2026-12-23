@@ -28,13 +28,13 @@ final class PcPower {
 
     /**
      * Conto alla rovescia annullato altrove (da chi è al PC o da un altro telefono): il server non lo dichiara più
-     * mentre qui mancano ancora secondi. I primi 4 s dopo la conferma si ignorano: una telemetria partita prima
+     * mentre qui mancano ancora secondi. I primi 2 s dopo la conferma si ignorano: una telemetria partita prima
      * del comando (cache di 1 s, lettura lenta) non deve cancellarlo per errore.
      */
     static boolean cancelledElsewhere(Context context, org.json.JSONObject snapshot) {
         if (snapshot == null || !snapshot.has("power") || pending(snapshot) != null) return false;
         long now = System.currentTimeMillis();
-        return downAt(context) - now > 1_500L && now - prefs(context).getLong("recordedAt", 0L) > 4_000L;
+        return downAt(context) - now > 1_500L && now - prefs(context).getLong("recordedAt", 0L) > 2_000L;
     }
 
     /** Annullato in tempo o PC tornato online: si dimentica. */

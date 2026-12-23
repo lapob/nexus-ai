@@ -299,7 +299,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         session.requestWithProof("power-execute", "/api/system/power/execute", body, result -> {
             String message = result.optString("message", shutdown ? "Spegnimento programmato." : "Riavvio programmato.");
             boolean waiting = result.optBoolean("waiting", false);
-            if (!waiting) PcPower.record(ui.context(), shutdown, Math.max(0, result.optInt("delaySeconds", 15)));
+            if (!waiting) PcPower.record(ui.context(), shutdown, Math.max(0, result.optInt("delaySeconds", 5)));
             history.record(waiting ? (shutdown ? "Spegnimento PC dopo l'AI autorizzato" : "Riavvio PC dopo l'AI autorizzato")
                 : shutdown ? "Spegnimento PC autorizzato" : "Riavvio PC autorizzato");
             alerts.notifyUser("power", message);
@@ -338,7 +338,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         spec.badge = shutdown ? "power" : "restart";
         spec.emblemDescription = "In attesa dell'AI";
         spec.title = shutdown ? "Si spegne quando l'AI ha finito" : "Si riavvia quando l'AI ha finito";
-        spec.detail = "Appena l'AI smette di rispondere parte il conto alla rovescia di 15 secondi. Se dopo 2 ore è ancora al lavoro, il PC resta acceso.";
+        spec.detail = "Appena l'AI smette di rispondere parte il conto alla rovescia di 5 secondi. Se dopo 2 ore è ancora al lavoro, il PC resta acceso.";
         addAbort(spec, shutdown, shutdown ? "Non spegnere più" : "Non riavviare più", true);
         shell.stage().present(OWNER, spec, true);
         session.prefetchProof("power-abort");

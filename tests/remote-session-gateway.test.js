@@ -1826,7 +1826,7 @@ test('pairing monouso, autenticazione e continuazione conversazione funzionano e
     assert.equal(processes.processes[0].name, 'nexus');
     assert.equal((await fetch(`${baseUrl}/api/system/power/plan`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ action: 'hibernate' }) })).status, 400);
     const powerPlan = await (await fetch(`${baseUrl}/api/system/power/plan`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ action: 'restart' }) })).json();
-    assert.equal(powerPlan.proposal.preview, 'Riavvia il computer tra 15 secondi');
+    assert.equal(powerPlan.proposal.preview, 'Riavvia il computer tra 5 secondi');
     assert.equal((await fetch(`${baseUrl}/api/system/power/execute`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: powerPlan.proposal.id, approved: false }) })).status, 400);
     const powerResult = await (await fetch(`${baseUrl}/api/system/power/execute`, { method: 'POST', headers: consoleHeaders, body: JSON.stringify({ ticketId: powerPlan.proposal.id, approved: true }) })).json();
     assert.equal(powerResult.message, 'restart:scheduled');

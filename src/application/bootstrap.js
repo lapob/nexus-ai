@@ -45,7 +45,7 @@ const { AIProviderRegistry } = require('../ai/ai-provider-registry');
 const { AIRuntime } = require('../ai/ai-runtime');
 const { OllamaProvider, loadOptions } = require('../ai/providers/ollama-provider');
 const { NexusServiceProvider } = require('../ai/providers/nexus-service-provider');
-const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, managedRuntimeSecurityUsage, selectManagedRuntimePort } = require('../ai/managed-ollama-runtime');
+const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, keepAdmissionFresh, managedRuntimeSecurityUsage, selectManagedRuntimePort } = require('../ai/managed-ollama-runtime');
 const { detectHardware, runtimeTuning } = require('../ai/hardware-profile');
 const {
   MODEL_PROFILES,
@@ -828,7 +828,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             webResearchService.probeCache = null;
             const note = failed.length ? ` Non riuscito: ${failed.join(' e ')}.` : '';
             return action === 'all-start'
-              ? { status: 'all-starting', message: `Accendo motore AI e ricerca locale: pronti in uno o due minuti.${note}` }
+              ? { status: 'all-starting', message: `Accendo motore AI e ricerca locale: l'AI è pronta tra pochi secondi, la ricerca poco dopo.${note}` }
               : { status: 'all-stopping', message: `Spengo motore AI, ricerca e immagini: memoria libera tra pochi secondi.${note}` };
           }
           if (action === 'search-start' || action === 'search-stop') {
@@ -837,7 +837,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             await runSearchControlTask(action === 'search-start' ? 'start' : 'stop');
             webResearchService.probeCache = null;
             return action === 'search-start'
-              ? { status: 'search-starting', message: 'Ricerca locale in accensione: pronta in uno o due minuti.' }
+              ? { status: 'search-starting', message: 'Ricerca locale in accensione.' }
               : { status: 'search-stopping', message: 'Ricerca locale in spegnimento: Docker Desktop si chiude e libera la RAM.' };
           }
           if (action !== 'stop') throw Object.assign(new Error('Azione servizio non consentita.'), { code: 'SERVICE_ACTION_NOT_ALLOWED' });
@@ -955,6 +955,11 @@ function bootstrapElectron({ env = process.env } = {}) {
         const stopDiskWatch = diskWatch.start();
         stopNotificationRelay = () => { stopDiskWatch(); stopLogMaintenance(); stopPowerLedger(); stopBeforePowerLedger?.(); };
         remoteGateway.aiPrepareHint = () => managedRuntime.prepareAdmission();
+        // «Accendi» sempre rapido: la verifica lunga si fa da sola poco dopo l'avvio e si rinnova prima di scadere.
+        // Non accende nulla; durante un gioco si rimanda al giro successivo.
+        const stopAdmissionRefresh = keepAdmissionFresh({ prepare: () => managedRuntime.prepareAdmission(), busy: () => resourceMonitor.paused() });
+        const stopBeforeAdmissionRefresh = stopNotificationRelay;
+        stopNotificationRelay = () => { stopAdmissionRefresh(); stopBeforeAdmissionRefresh?.(); };
         // Modelli davvero in uso, per la scheda di sola lettura in Control.
         if (modelLibraries.length) {
           const imageModelDirectory = () => {

@@ -258,7 +258,7 @@ class ManagedOllamaRuntime {
     const deadline = Date.now() + timeoutMs;
     while (!this.disposed && generation === this.lifecycleGeneration && Date.now() < deadline) {
       if (await this.health()) return !this.disposed && generation === this.lifecycleGeneration && this.hasAdmittedProcess();
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise((resolve) => setTimeout(resolve, 80));
     }
     return false;
   }
@@ -625,8 +625,22 @@ class ManagedOllamaRuntime {
   // #endregion
 }
 
+/**
+ * Tiene pronta la verifica lunga a motore spento: la prima poco dopo l'avvio del server, poi un controllo ogni
+ * mezz'ora (prepareAdmission la ripete solo quando sta per scadere). Restituisce la funzione che ferma tutto.
+ */
+function keepAdmissionFresh({ prepare, busy = () => false, firstMs = 4_000, everyMs = 30 * 60_000 }) {
+  const attempt = () => { if (!busy()) prepare(); };
+  const first = setTimeout(attempt, firstMs);
+  const timer = setInterval(attempt, everyMs);
+  first.unref?.();
+  timer.unref?.();
+  return () => { clearTimeout(first); clearInterval(timer); };
+}
+
 module.exports = {
   ManagedOllamaRuntime,
+  keepAdmissionFresh,
   assertRuntimeAdmission,
   claimBootStart,
   coreRuntimeBaseUrl,

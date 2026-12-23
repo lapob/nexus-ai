@@ -39,7 +39,7 @@ button[disabled]{cursor:default;opacity:.55;transform:none}
 @media (prefers-reduced-motion:reduce){.card{animation:none}.arc,button{transition:none}}
 </style></head><body><div class="card" role="alertdialog" aria-labelledby="t" aria-describedby="d">
 <div class="ring" aria-hidden="true"><svg viewBox="0 0 62 62"><circle class="track" cx="31" cy="31" r="27"/><circle class="arc" cx="31" cy="31" r="27"/></svg><span class="num">15</span></div>
-<div class="text"><h1 id="t">Il PC si spegne tra 15 s</h1><p id="d">Richiesto da NexusNXS Control. Salva il lavoro aperto.</p></div>
+<div class="text"><h1 id="t">Il PC si spegne tra 5 s</h1><p id="d">Richiesto da NexusNXS Control. Salva il lavoro aperto.</p></div>
 <button type="button" id="cancel">Annulla</button>
 </div><script>
 const arc=document.querySelector('.arc'),num=document.querySelector('.num'),title=document.getElementById('t'),detail=document.getElementById('d'),cancel=document.getElementById('cancel');
@@ -133,7 +133,7 @@ function createPowerNotice({ sharedDataRoot, logger, platform = process.platform
   };
 
   ipcMain.on('nexus:power-notice-cancel', cancel);
-  fs.watchFile(ledgerPath, { interval: 500, persistent: false }, check);
+  fs.watchFile(ledgerPath, { interval: 200, persistent: false }, check);
   check();
   return {
     check,
