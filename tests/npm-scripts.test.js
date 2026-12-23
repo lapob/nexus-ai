@@ -74,7 +74,7 @@ test('il packaging usa cache portabili indipendenti dalla lettera del volume', (
 });
 
 test('server avvia il runtime headless sullo storage portatile', () => {
-  assert.match(pkg.scripts.server, /manage-headless-server-task\.ps1 -Action start/);
+  assert.match(pkg.scripts['server:start'], /manage-headless-server-task\.ps1 -Action start/);
   assert.match(pkg.scripts['server:foreground'], /start-electron\.js --server/);
   assert.match(pkg.scripts['server:dashboard'], /open-server-dashboard\.ps1/);
   assert.match(pkg.scripts['control:status'], /server-dashboard\.ps1 -Once/);
