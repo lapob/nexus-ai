@@ -20,6 +20,19 @@ La disinstallazione rimuove l'applicazione ma conserva configurazione, dataset
 approvati e preferenze locali. Un'eventuale funzione “rimuovi anche i miei dati”
 dovrà richiedere un consenso separato ed esplicito.
 
+## Interfaccia del setup
+
+`build/installer.nsh` sostituisce le pagine classiche di NSIS con una finestra unica
+in tre momenti: scelta (cartella, spazio, icona sul desktop), avanzamento e fine. La
+stessa finestra riconosce nuova installazione, aggiornamento, reinstallazione e
+ritorno a una versione precedente. Italiano e inglese seguono la lingua di Windows.
+
+- Le immagini, in cinque scale (100–200%), nascono da `node scripts/generate-installer-art.mjs`;
+  `build/installer/geist.ttf` è lo stesso carattere dell'app e non viene rigenerato.
+- Il setup rifiuta una cartella che contiene file di altri (codice 2 anche con `/S`):
+  la disinstallazione svuota la cartella scelta.
+- Prove: `tests/installer-interface.test.js` e `npm run verify:installer`. Compilando con
+  `NXS_PREVIEW` si accettano `/NXSLANG=`, `/NXSSCALE=` e `/NXSKEYS` per fotografare ogni scala.
 ## Isolamento
 
 La versione installata conserva soltanto dati dell'app e conversazioni locali.

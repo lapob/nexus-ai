@@ -39,7 +39,7 @@ export const NON_NPM_COMPONENTS = Object.freeze([
     source: 'https://github.com/google/material-design-icons'
   },
   {
-    name: 'Geist (variable font)', license: 'OFL-1.1', scope: 'Typeface of the web app, the desktop app and the Android Control app',
+    name: 'Geist (variable font)', license: 'OFL-1.1', scope: 'Typeface of the web app, the desktop app, its Windows installer and the Android Control app',
     source: 'https://github.com/vercel/geist-font'
   },
   {

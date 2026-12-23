@@ -20,17 +20,8 @@ test('profilo prestazioni: la scelta dell’utente vince, «auto» legge process
   assert.deepEqual(pickPerformance(undefined, {}), { lite: false, reason: 'auto' });
 });
 
-test('installer: immagini NSIS presenti e BMP 24 bit, lingue Chromium ridotte a italiano e inglese', () => {
-  const root = path.join(__dirname, '..');
-  const build = require('../package.json').build;
-  assert.deepEqual(build.electronLanguages, ['it', 'en-US']);
-  for (const [key, width, height] of [['installerSidebar', 164, 314], ['installerHeader', 150, 57]]) {
-    const file = fs.readFileSync(path.join(root, build.nsis[key]));
-    assert.equal(file.toString('latin1', 0, 2), 'BM', key);
-    assert.equal(file.readInt32LE(18), width, key);
-    assert.equal(file.readInt32LE(22), height, key);
-    assert.equal(file.readUInt16LE(28), 24, `${key} a 24 bit`);
-  }
+test('installer: lingue Chromium ridotte a italiano e inglese', () => {
+  assert.deepEqual(require('../package.json').build.electronLanguages, ['it', 'en-US']);
 });
 
 test('la fluidità misurata alleggerisce solo in Auto e ignora le pause', async () => {

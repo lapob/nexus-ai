@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const pythonRuntimeManifest = require('../config/python-runtime.json');
 const { verifyInstallerArtifacts } = require('./lib/installer-artifacts');
+const { verifyInstallerInterface } = require('./lib/installer-interface');
 
 // #region 01 — Contratto della build e delle risorse
 
@@ -25,13 +26,10 @@ if (pkg.build?.productName !== 'NexusNXS' || pkg.build?.win?.artifactName !== 'N
   throw new Error('Nome prodotto o artefatto installer non coerente.');
 }
 if (pkg.build?.nsis?.deleteAppDataOnUninstall !== false) throw new Error('La disinstallazione deve preservare i dati personali.');
-if (pkg.build?.nsis?.oneClick !== false || pkg.build?.nsis?.perMachine !== false
-  || pkg.build?.nsis?.allowToChangeInstallationDirectory !== true) {
-  throw new Error('Il setup pubblico deve essere assistito, per utente corrente e consentire la directory di installazione.');
+if (pkg.build?.nsis?.oneClick !== false || pkg.build?.nsis?.perMachine !== false) {
+  throw new Error('Il setup pubblico deve essere assistito e per utente corrente.');
 }
-if (pkg.build?.nsis?.include || fs.existsSync(path.join(root, 'build', 'installer.nsh'))) {
-  throw new Error('Il setup pubblico non deve esporre pagine per motori o componenti locali.');
-}
+verifyInstallerInterface(root, pkg.build.nsis);
 if (!pkg.build?.electronFuses?.enableEmbeddedAsarIntegrityValidation || !pkg.build?.electronFuses?.onlyLoadAppFromAsar) {
   throw new Error('Hardening ASAR dell’installer incompleto.');
 }
