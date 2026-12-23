@@ -270,7 +270,14 @@ final class ConsoleShell {
 
     private boolean dockRequested;
     private boolean dockEnabled;
-    private boolean imeVisible;
+    private boolean imeVisible, searching;
+
+    /** La ricerca usa tutta l'altezza: il dock esce già al tocco sul campo, prima che la tastiera compaia. */
+    void setSearching(boolean value) {
+        if (searching == value) return;
+        searching = value;
+        applyDock();
+    }
 
     /**
      * Chiude solo la tastiera: il campo resta selezionato (toccarlo la riapre) e niente clearFocus, che
@@ -282,7 +289,7 @@ final class ConsoleShell {
     }
 
     private void applyDock() {
-        boolean visible = dockRequested && !imeVisible;
+        boolean visible = dockRequested && !imeVisible && !searching;
         if (dockShown != visible) {
             dockShown = visible;
             moveDock(visible);

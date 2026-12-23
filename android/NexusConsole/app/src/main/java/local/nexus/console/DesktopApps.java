@@ -48,6 +48,8 @@ final class DesktopApps {
         void onApplicationsChanged();
         /** Sblocco del telefono (biometria o PIN di sistema) prima di un comando rapido. */
         void confirmThen(Runnable action);
+        /** Ricerca aperta: i comandi del PC in basso lasciano il posto ai risultati. */
+        void onSearching(boolean searching);
     }
 
     private static final long PRESENCE_REFRESH_MS = 2_500L;
@@ -188,7 +190,10 @@ final class DesktopApps {
             return Boolean.TRUE.equals(knownState(id)) ? openRow(id, label, shown) : closedRow(id, label, shown, best);
         }
         @Override public void choose(String id, String label) { openOrShow(id, label, !Boolean.TRUE.equals(knownState(id))); }
-        @Override public void onSearching(boolean searching) { browse.setVisibility(searching ? View.GONE : View.VISIBLE); }
+        @Override public void onSearching(boolean searching) {
+            browse.setVisibility(searching ? View.GONE : View.VISIBLE);
+            host.onSearching(searching);
+        }
     };
 
     private Map<String, String> applications() {

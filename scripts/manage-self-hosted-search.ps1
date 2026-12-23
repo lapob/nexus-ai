@@ -21,7 +21,8 @@ $settingsPath = Join-Path $settingsDirectory 'settings.yml'
 $cacheDirectory = Join-Path $serviceRoot 'cache'
 $templatePath = Join-Path $projectRoot 'config\searxng\settings.yml.template'
 $composePath = Join-Path $projectRoot 'config\searxng\compose.yaml'
-$healthUrl = 'http://127.0.0.1:8080/search?q=nexusnxs&format=json&language=it&safesearch=1'
+# Domanda vuota: 400 = servizio pronto con risposte JSON attive, 403 = JSON disattivato. Non esce nulla su internet.
+$healthUrl = 'http://127.0.0.1:8080/search?q=&format=json'
 
 #region 01 - Runtime Docker
 
@@ -34,6 +35,8 @@ $env:DOCKER_CONFIG = $dockerConfig
 $env:DOCKER_HOST = 'npipe:////./pipe/dockerDesktopLinuxEngine'
 
 function Test-DockerReady {
+  # Senza il canale del motore è inutile avviare la riga di comando: la risposta è immediata.
+  if (-not [IO.File]::Exists('\\.\pipe\dockerDesktopLinuxEngine')) { return $false }
   $previousPreference = $ErrorActionPreference
   try {
     $ErrorActionPreference = 'Continue'
@@ -46,7 +49,7 @@ function Wait-DockerReady([int]$TimeoutSeconds = 90) {
   $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
   do {
     if (Test-DockerReady) { return $true }
-    Start-Sleep -Milliseconds 750
+    Start-Sleep -Milliseconds 150
   } while ((Get-Date) -lt $deadline)
   return $false
 }
@@ -109,10 +112,11 @@ function Wait-SearchReady([int]$TimeoutSeconds = 60) {
   $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
   do {
     try {
-      $payload = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 4
-      if ($null -ne $payload.results) { return $true }
+      $code = [int](Invoke-WebRequest -Uri $healthUrl -TimeoutSec 4 -SkipHttpErrorCheck).StatusCode
+      if ($code -eq 400) { return $true }
+      if ($code -eq 403) { return $false }
     } catch {}
-    Start-Sleep -Milliseconds 750
+    Start-Sleep -Milliseconds 150
   } while ((Get-Date) -lt $deadline)
   return $false
 }
@@ -185,11 +189,9 @@ if ($Action -eq 'start') {
 }
 
 if ($Action -eq 'stop') {
-  # Spegnimento completo e non invasivo: prima il contenitore, poi Docker Desktop con la sua VM WSL, così a riposo
-  # non resta RAM occupata. Configurazione, cache e immagine restano su disco per la prossima accensione.
+  # Spegnimento completo e non invasivo: Docker Desktop si chiude con la sua VM WSL e ferma da sé il contenitore, che
+  # resta pronto su disco: alla prossima accensione riparte insieme al motore invece di essere ricreato.
   if (Test-DockerReady) {
-    & $dockerCompose -f $composePath down
-    if ($LASTEXITCODE -ne 0) { throw 'Arresto del servizio di ricerca non riuscito.' }
     $previousPreference = $ErrorActionPreference
     # Docker's own clean shutdown (CLI plugin of the portable install, outside the config's plugin path).
     $desktopPlugin = Join-Path $dockerRoot 'resources\cli-plugins\docker-desktop.exe'

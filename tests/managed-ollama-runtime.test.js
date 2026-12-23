@@ -10,6 +10,7 @@ const {
   assertRuntimeAdmission,
   claimBootStart,
   coreRuntimeBaseUrl,
+  detectedGpuLibrary,
   managedRuntimeSecurityUsage,
   parseExcludedTcpPortRanges,
   readSavedAiPause,
@@ -67,6 +68,41 @@ test('il gate strict blocca il processo; sviluppo locale resta utilizzabile ma n
     if (securityUsage === 'development') await assertRuntimeAdmission(runtime, { provider: 'ollama' });
     runtime.shutdown();
   }
+});
+
+test('la libreria della scheda video si ricorda per versione e, se non vede più la scheda, si cercano tutte', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-runtime-gpu-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const executable = path.join(root, 'ollama');
+  fs.writeFileSync(executable, 'fixture');
+  const rocm = 'msg="inference compute" id=0 library=ROCm compute=gfx1201 libdirs=ollama,rocm_v7_1 driver=0.0\n';
+  assert.equal(detectedGpuLibrary(rocm), 'rocm_v7_1');
+  assert.equal(detectedGpuLibrary('msg="inference compute" id=cpu library=cpu libdirs=ollama\n'), '');
+  let version = '1.0.0'; let visible = true; const asked = [];
+  const boot = async () => {
+    let live = false;
+    const runtime = new ManagedOllamaRuntime({ enabled: true, executablePath: executable, userDataPath: root,
+      logger: { warn() {}, error() {}, info() {} }, runtimeSecurityCheck: () => ({ version }),
+      spawnProcess(_executable, _args, options) {
+        const pinned = options.env.OLLAMA_LLM_LIBRARY || '';
+        asked.push(pinned); live = true;
+        fs.writeSync(options.stdio[2], visible || !pinned ? rocm : 'msg="inference compute" id=cpu library=cpu\n');
+        return new EventEmitter();
+      }, terminateProcess() { live = false; } });
+    runtime.health = async () => live;
+    const result = await runtime.start();
+    runtime.shutdown();
+    return result.available;
+  };
+  assert.equal(await boot(), true);
+  assert.equal(await boot(), true);
+  assert.deepEqual(asked, ['', 'rocm_v7_1'], 'dal secondo avvio salta la ricerca');
+  visible = false;
+  assert.equal(await boot(), true);
+  assert.deepEqual(asked.slice(2), ['rocm_v7_1', ''], 'scheda non vista: riparte con la ricerca completa');
+  visible = true; version = '1.1.0';
+  await boot();
+  assert.equal(asked.at(-1), '', 'versione nuova: ricerca completa');
 });
 
 test('runtime esterno solo privato e risultato unavailable non ignorabile', async () => {

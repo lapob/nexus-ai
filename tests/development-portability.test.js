@@ -75,8 +75,8 @@ test('dataset e modelli developer restano relativi al workspace o al volume corr
 test('i task di avvio risolvono il volume per identità e percorso relativo', () => {
   const taskManager = read('scripts/manage-headless-server-task.ps1');
   assert.match(taskManager, /Get-PortableTaskArguments/);
-  assert.match(taskManager, /\.UniqueId -eq/);
-  assert.match(taskManager, /Join-Path \(\(\[string\]\`\$volume\.DriveLetter\)/);
+  assert.match(taskManager, /mountvol\.exe `\$root \/L 2>`\$null \| Out-String\)\.Trim\(\) -eq '\$uniqueId'/, 'l’unità si riconosce dall’identità del volume, non dalla lettera');
+  assert.match(taskManager, /`\$drive = Get-OwnDrive/);
   assert.match(taskManager, /-EncodedCommand/);
   assert.doesNotMatch(taskManager, /-File \"\{0\}\"/);
 });

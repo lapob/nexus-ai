@@ -68,7 +68,7 @@ final class AppSearch implements SearchField.Listener {
 
     void addTo(LinearLayout panel) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = ui.dp(14);
+        params.topMargin = ui.dp(4);
         panel.addView(field, params);
         panel.addView(results, new LinearLayout.LayoutParams(-1, -2));
     }

@@ -756,6 +756,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override public boolean onDashboard() { return foreground && currentScreen == SCREEN_DASHBOARD; }
 
+    @Override public void onSearching(boolean searching) { shell.setSearching(searching); }
+
     @Override public void confirmThen(Runnable action) { authenticator.authenticateThen(action); }
 
     /** Revoca da Sistema › Sicurezza: sblocco del telefono e firma del dispositivo, come per Spegni PC. */

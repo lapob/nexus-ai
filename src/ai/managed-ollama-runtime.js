@@ -12,6 +12,19 @@ const { auditOllamaRuntimeAsync, createScanMemo } = require('./ollama-runtime-se
 const { AIError, AI_ERROR_CODES } = require('./ai-errors');
 
 /**
+ * Con almeno 16 GB di RAM i pesi passano dal disco alla scheda video senza attraversare la cache di Windows: su
+ * RX 9070 XT con Gemma 4 26B il modello è pronto in 8,9 s invece di 13,5, a parità di memoria e velocità di risposta.
+ * Con meno RAM resta la mappatura del file, che il sistema può liberare quando serve.
+ */
+const DIRECT_LOAD = os.totalmem() >= 15 * 1024 ** 3;
+
+/** Libreria della scheda video scritta da Ollama nel registro: 'rocm_v7_1', oppure '' se usa altro (CPU, Vulkan…). */
+function detectedGpuLibrary(log) {
+  const line = String(log || '').split('\n').filter((entry) => entry.includes('msg="inference compute"')).at(-1) || '';
+  return /library=ROCm\b/.test(line) ? /libdirs=\S*?\b(rocm_v\d+(?:_\d+)*)\b/.exec(line)?.[1] || '' : '';
+}
+
+/**
  * Pausa del motore AI salvata dal proprietario: valida se decisa dopo l'ultimo avvio del PC e, se a tempo, non
  * ancora scaduta. Letta anche dal punto di ripristino (Desktop Bridge) quando il server è spento.
  */
@@ -203,6 +216,34 @@ class ManagedOllamaRuntime {
     this.logPath = options.logPath === undefined
       ? (this.userDataPath ? path.join(this.userDataPath, 'logs', 'ollama-runtime.log') : null)
       : options.logPath;
+    // Libreria della scheda video trovata all'ultimo avvio: cercarle tutte ogni volta costa circa 3 secondi.
+    this.gpuLibraryPath = this.userDataPath ? path.join(this.userDataPath, 'runtime', 'gpu-library.json') : null;
+  }
+
+  readGpuLibrary(version) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(this.gpuLibraryPath, 'utf8'));
+      return version && saved?.version === version && /^rocm_v\d+(_\d+)*$/.test(saved.library) ? saved.library : '';
+    } catch { return ''; }
+  }
+
+  saveGpuLibrary(library, version) {
+    if (!this.gpuLibraryPath) return;
+    try {
+      if (!library || !version) { fs.rmSync(this.gpuLibraryPath, { force: true }); return; }
+      fs.mkdirSync(path.dirname(this.gpuLibraryPath), { recursive: true });
+      fs.writeFileSync(this.gpuLibraryPath, JSON.stringify({ library, version }));
+    } catch { /* La ricerca completa resta sempre possibile. */ }
+  }
+
+  /** Righe scritte da Ollama dopo la posizione indicata: il registro resta aperto in scrittura dal processo figlio. */
+  readRuntimeLogFrom(position) {
+    let fd;
+    try {
+      fd = fs.openSync(this.logPath, 'r');
+      const buffer = Buffer.alloc(Math.min(256 * 1024, Math.max(0, fs.fstatSync(fd).size - position)));
+      return buffer.toString('utf8', 0, fs.readSync(fd, buffer, 0, buffer.length, position));
+    } catch { return ''; } finally { if (fd !== undefined) fs.closeSync(fd); }
   }
 
   openRuntimeLog() {
@@ -327,7 +368,23 @@ class ManagedOllamaRuntime {
     if (this.disposed || generation !== this.lifecycleGeneration) {
       return { managed: true, available: false, baseUrl: this.baseUrl, reason: 'runtime-stopped' };
     }
+    const version = String(this.securityAdmission?.version || '');
+    const knownLibrary = this.readGpuLibrary(version);
+    const first = await this.launch(generation, knownLibrary);
+    if (!first.available || !this.logPath) return first;
+    const found = detectedGpuLibrary(this.readRuntimeLogFrom(first.logStart));
+    if (found !== knownLibrary) this.saveGpuLibrary(found, version);
+    if (!knownLibrary || found) return first;
+    // La libreria ricordata non vede più la scheda video (driver o scheda cambiati): si riparte cercandole tutte.
+    this.logger?.warn('Scheda video non trovata con la libreria ricordata: nuova ricerca completa.');
+    this.stop();
+    return this.launch(this.lifecycleGeneration, '');
+  }
+
+  /** Avvia il processo e aspetta che risponda; `gpuLibrary` salta la ricerca delle altre librerie. */
+  async launch(generation, gpuLibrary) {
     const runtimeLog = this.openRuntimeLog();
+    const logStart = typeof runtimeLog === 'number' ? fs.fstatSync(runtimeLog).size : 0;
     const child = this.spawnProcess(this.executablePath, ['serve'], {
       windowsHide: true,
       detached: false,
@@ -350,7 +407,9 @@ class ManagedOllamaRuntime {
         OLLAMA_KV_CACHE_TYPE: ['f16', 'q8_0', 'q4_0'].includes(this.runtimeTuning?.kvCacheType) ? this.runtimeTuning.kvCacheType : 'q8_0',
         OLLAMA_MAX_LOADED_MODELS: String(this.runtimeTuning?.maxLoadedModels || 1),
         OLLAMA_NUM_PARALLEL: String(this.runtimeTuning?.parallelRequests || 1),
-        OLLAMA_CONTEXT_LENGTH: String(this.runtimeTuning?.contextTokens || 4096)
+        OLLAMA_CONTEXT_LENGTH: String(this.runtimeTuning?.contextTokens || 4096),
+        ...(DIRECT_LOAD ? { LLAMA_ARG_LOAD_MODE: 'dio' } : {}),
+        ...(gpuLibrary ? { OLLAMA_LLM_LIBRARY: gpuLibrary } : {})
       }
     });
     // Il figlio ha la sua copia del descrittore: quella del server si chiude subito.
@@ -370,7 +429,7 @@ class ManagedOllamaRuntime {
     const available = await this.waitUntilReady(20000, generation);
     if (!available) this.stop();
     else this.restartAttempts = 0;
-    return { managed: true, available, baseUrl: this.baseUrl, modelsPath: this.modelsPath };
+    return { managed: true, available, baseUrl: this.baseUrl, modelsPath: this.modelsPath, logStart };
   }
 
   async ensureHealthy({ requireDistribution = false } = {}) {
@@ -639,7 +698,9 @@ function keepAdmissionFresh({ prepare, busy = () => false, firstMs = 4_000, ever
 }
 
 module.exports = {
+  DIRECT_LOAD,
   ManagedOllamaRuntime,
+  detectedGpuLibrary,
   keepAdmissionFresh,
   assertRuntimeAdmission,
   claimBootStart,

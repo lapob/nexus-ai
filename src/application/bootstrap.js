@@ -43,7 +43,7 @@ const { RENDERER_ENTRY_URL, registerRendererProtocol, registerSandboxProtocol } 
 recordModuleStage('electron');
 const { AIProviderRegistry } = require('../ai/ai-provider-registry');
 const { AIRuntime } = require('../ai/ai-runtime');
-const { OllamaProvider, loadOptions } = require('../ai/providers/ollama-provider');
+const { OllamaProvider, loadOptions, runtimeLoadsDirectly } = require('../ai/providers/ollama-provider');
 const { NexusServiceProvider } = require('../ai/providers/nexus-service-provider');
 const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, keepAdmissionFresh, managedRuntimeSecurityUsage, selectManagedRuntimePort } = require('../ai/managed-ollama-runtime');
 const { detectHardware, runtimeTuning } = require('../ai/hardware-profile');
@@ -156,6 +156,8 @@ function bootstrapElectron({ env = process.env } = {}) {
       ? { ...env, NEXUS_OLLAMA_BASE_URL: managedBaseUrl, NEXUS_OLLAMA_ALLOW_LAN: '0' }
       : coreRuntimeUrl ? { ...env, NEXUS_OLLAMA_BASE_URL: coreRuntimeUrl, NEXUS_OLLAMA_ALLOW_LAN: '0' } : env;
   const runtimeConfig = loadRuntimeConfig(runtimeEnvironment);
+  // Stesse opzioni in ogni processo che usa il motore incluso: se cambiassero, Ollama ricaricherebbe il modello.
+  if (managedRuntimeEnabled || coreRuntimeUrl) runtimeLoadsDirectly();
   const logger = createLogger({
     level: runtimeConfig.logging.level,
     scope: 'main',

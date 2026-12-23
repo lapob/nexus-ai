@@ -46,9 +46,12 @@ function inferModelCapabilities(modelName) {
  * ricarica. Il caricamento diretto evita che una copia del file resti in RAM mentre i pesi sono già nella scheda video:
  * misurato su RX 9070 XT con Gemma 4 26B, 2,6 GB di RAM invece di 13,7 e modello pronto in 16 s invece di 35.
  * Con poca RAM o su sola CPU resta la mappatura del file, che il sistema può liberare quando serve.
+ * Il motore incluso legge già direttamente dal disco (LLAMA_ARG_LOAD_MODE) e un'opzione qui lo annullerebbe:
+ * chi lo usa chiama `runtimeLoadsDirectly` una volta, all'avvio.
  */
-const DIRECT_LOAD = os.totalmem() >= 15 * 1024 ** 3;
-function loadOptions({ numCtx, numGpu } = {}, directLoad = DIRECT_LOAD) {
+let directLoadOption = os.totalmem() >= 15 * 1024 ** 3;
+function runtimeLoadsDirectly() { directLoadOption = false; }
+function loadOptions({ numCtx, numGpu } = {}, directLoad = directLoadOption) {
   return { ...(numCtx ? { num_ctx: numCtx } : {}), ...(directLoad && numGpu !== 0 ? { use_mmap: false } : {}) };
 }
 
@@ -452,6 +455,6 @@ OllamaProvider.prototype.streamChat = async function normalizedStreamChat(reques
   handlers.onComplete?.(normalized);
   return normalized;
 };
-module.exports = { OllamaProvider, inferModelCapabilities, loadOptions, normalizeQwenContent };
+module.exports = { OllamaProvider, inferModelCapabilities, loadOptions, normalizeQwenContent, runtimeLoadsDirectly };
 
 // #endregion
