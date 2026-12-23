@@ -9,6 +9,7 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-23", label: "23 dicembre 2026", tag: "Nuovo", title: "Le tue chat in PDF", text: "Un tocco sul pulsante in alto e la conversazione diventa un documento già impaginato, con tabelle, elenchi, codice, fonti e numeri di pagina. Il file si crea sul tuo dispositivo." },
   { date: "2026-12-23", label: "23 dicembre 2026", tag: "Migliorato", title: "Schermata iniziale sempre intera", text: "La pagina iniziale misura lo spazio che ha e si adatta: niente più parti tagliate, dal telefono allo schermo grande. Più ordinate anche la pagina Progetti e la lista delle chat." },
   { date: "2026-12-23", label: "23 dicembre 2026", tag: "Migliorato", title: "Installazione rinnovata", text: "L’installazione dell’app per PC ha una nuova grafica. Aggiornamento e reinstallazione tengono le tue chat." },
   { date: "2026-12-23", label: "23 dicembre 2026", tag: "Migliorato", title: "Un sito più facile da usare", text: "La ricerca è compatta, trova pagine e novità mentre scrivi e ora c’è anche nel menu del telefono. Le foto dell’app sono vere e si rifanno a ogni versione: le trovi nella pagina dell’app per PC." },

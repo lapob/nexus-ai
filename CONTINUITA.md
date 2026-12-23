@@ -1,3 +1,8 @@
+# Chat in PDF e desktop 0.3.69 (23 dicembre 2026)
+
+- Novità pubblica sul PDF, foto rifatte sulla 0.3.69, app sul bordo allineata.
+- Tolti gli stili della vecchia cornice e della vecchia presenza nella pagina Stato, che nessuna pagina usava.
+
 # Ricerca compatta, foto vere della 0.3.67 e un solo allineamento (23 dicembre 2026)
 
 - Ricerca (`CommandPalette.tsx`): il suo `<footer>` ereditava le regole del piè di pagina e allungava il pannello fino in fondo allo schermo. Ora è alta quanto il contenuto (363 px, al massimo mezzo schermo), a gruppi, su due colonne all'inizio, e si apre anche dal menu del telefono.
