@@ -64,7 +64,10 @@ for (const filePath of files) {
   // Android launchers request round and regular resources independently.
   const launcherPair = relativePath.startsWith('android/shared-console/src/main/res/mipmap')
     && relativePath.replace('ic_launcher_round.xml', 'ic_launcher.xml') === duplicate;
-  if (duplicate && !launcherPair) failures.push(`duplicato identico: ${relativePath} = ${duplicate}`);
+  // Il setup può contenere solo file di build/installer (scripts/lib/installer-interface.js): il carattere ha lì la sua copia.
+  const installerFont = relativePath === 'build/installer/geist.ttf' && duplicate === 'android/shared-console/src/main/res/font/geist_variable.ttf'
+    || duplicate === 'build/installer/geist.ttf' && relativePath === 'android/shared-console/src/main/res/font/geist_variable.ttf';
+  if (duplicate && !launcherPair && !installerFont) failures.push(`duplicato identico: ${relativePath} = ${duplicate}`);
   else hashes.set(key, relativePath);
 }
 
