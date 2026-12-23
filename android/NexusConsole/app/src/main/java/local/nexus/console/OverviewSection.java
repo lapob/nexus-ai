@@ -71,35 +71,22 @@ final class OverviewSection {
         overview.addView(presence, ui.wrapBlock());
         ui.motion().breathe(dot);
         // Consenso chiesto dall'agente sul PC: subito sotto lo stato, perché è l'unica cosa che aspetta te.
-        LinearLayout agentSlot = new LinearLayout(ui.context());
-        agentSlot.setOrientation(LinearLayout.VERTICAL);
-        overview.addView(agentSlot, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout agentSlot = ui.slot(overview);
         if (agentStatus != null) agentStatus.attach(agentSlot);
         // Aggiornamento di Control dal server: la scheda compare solo quando c'è davvero una versione nuova.
-        LinearLayout updateSlot = new LinearLayout(ui.context());
-        updateSlot.setOrientation(LinearLayout.VERTICAL);
-        overview.addView(updateSlot, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout updateSlot = ui.slot(overview);
         overview.addView(board.build(snapshot), new LinearLayout.LayoutParams(-1, -2));
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
         overview.addView(quickActions(), ui.wrapBlock());
-        dashboard.attachEveryday(slot(overview), slot(overview));
+        dashboard.attachEveryday(ui.slot(overview), ui.slot(overview));
         // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.
         overview.addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
         shield.render(snapshot);
         // Versioni in una riga, in fondo: un dettaglio, non una notizia.
-        LinearLayout versionSlot = new LinearLayout(ui.context());
-        versionSlot.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout versionSlot = ui.slot(overview);
         versionSlot.setPadding(0, ui.dp(12), 0, 0);
-        overview.addView(versionSlot, new LinearLayout.LayoutParams(-1, -2));
         updater.attach(updateSlot, versionSlot);
         renderDiagnosis();
-    }
-
-    private LinearLayout slot(LinearLayout parent) {
-        LinearLayout slot = new LinearLayout(ui.context());
-        slot.setOrientation(LinearLayout.VERTICAL);
-        parent.addView(slot, new LinearLayout.LayoutParams(-1, -2));
-        return slot;
     }
 
     /** Griglia 2×2 dei comandi più usati. Spegni AI passa dalla stessa conferma della sezione Servizi; il collegamento resta. */

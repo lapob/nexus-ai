@@ -98,6 +98,8 @@ public final class SearchField extends LinearLayout {
             }
         });
         input.setOnFocusChangeListener((view, focused) -> { if (focused) setActive(true); });
+        // Già a fuoco dopo una chiusura: toccarlo di nuovo riapre la ricerca.
+        input.setOnClickListener(view -> setActive(true));
         input.setOnEditorActionListener((view, action, event) -> { hideKeyboard(); listener.onSubmit(); return true; });
         setOnClickListener(view -> {
             input.requestFocus();
@@ -116,15 +118,26 @@ public final class SearchField extends LinearLayout {
 
     /** Esce dalla ricerca: testo, tastiera e luce si spengono insieme. */
     public void close() {
+        // Prima si spegne, poi si svuota: l'elenco che esce non cambia sotto gli occhi.
+        setActive(false);
         if (input.length() > 0) input.setText("");
         hideKeyboard();
-        setActive(false);
     }
 
+    /**
+     * La tastiera scende con la sua animazione. Togliere subito il fuoco al campo la faceva sparire di colpo, anche nel
+     * mezzo del gesto Indietro: il fuoco si lascia solo quando è già scesa.
+     */
     public void hideKeyboard() {
-        input.clearFocus();
-        keyboard().hideSoftInputFromWindow(getWindowToken(), 0);
+        if (keyboard || Build.VERSION.SDK_INT < 30) keyboard().hideSoftInputFromWindow(getWindowToken(), 0);
+        removeCallbacks(release);
+        postDelayed(release, KEYBOARD_MS);
     }
+
+    private static final long KEYBOARD_MS = 420L;
+    private final Runnable release = this::releaseFocus;
+
+    private void releaseFocus() { if (!keyboard) input.clearFocus(); }
 
     private InputMethodManager keyboard() { return (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE); }
 
@@ -133,6 +146,7 @@ public final class SearchField extends LinearLayout {
     private void setActive(boolean value) {
         if (active == value) return;
         active = value;
+        if (value) removeCallbacks(release);
         clear.setVisibility(value ? VISIBLE : INVISIBLE);
         if (value) { surface.startTransition(fadeMs); lens.startTransition(fadeMs); }
         else { surface.reverseTransition(fadeMs); lens.reverseTransition(fadeMs); }

@@ -30,6 +30,7 @@ public final class FoldView extends ViewGroup {
     private boolean open;
     private float shown;
     private Chevron chevron;
+    private Runnable closed;
 
     public FoldView(NexusUi ui, boolean open) {
         super(ui.context());
@@ -49,6 +50,9 @@ public final class FoldView extends ViewGroup {
 
     /** La freccia del comando gira insieme all'apertura. */
     public void follow(Chevron value) { chevron = value; chevron.setTurn(shown); }
+
+    /** Una volta sola, appena la parte è del tutto chiusa: per togliere una riga dopo che è uscita. */
+    public void whenClosed(Runnable action) { if (open || shown > 0f) closed = action; else post(action); }
 
     public void setOpen(boolean value) { setOpen(value, false); }
 
@@ -87,6 +91,10 @@ public final class FoldView extends ViewGroup {
         body.setAlpha(Math.min(1f, shown * 1.25f));
         if (chevron != null) chevron.setTurn(shown);
         requestLayout();
+        if (shown > 0f || closed == null) return;
+        Runnable done = closed;
+        closed = null;
+        post(done);
     }
 
     /** Porta in vista la parte appena aperta, senza mai spingere fuori il suo inizio. */

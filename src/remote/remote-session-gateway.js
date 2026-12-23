@@ -835,8 +835,8 @@ class RemoteSessionGateway {
     /** Audio del PC (ponte desktop) e scambio di file con il telefono (createFileExchange), facoltativi. */
     this.mediaExecutor = null;
     this.fileExchange = null;
-    /** Attività programmate e regole (createAutomations), facoltative. */
-    this.automations = null;
+    /** Regole «se succede, allora» (createRules), facoltative. */
+    this.rules = null;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
     // usare un bridge locale autenticato verso il processo --presence, ma non
@@ -3298,23 +3298,21 @@ class RemoteSessionGateway {
         if (!this.fileExchange) return this.json(response, 200, { available: false });
         return this.exchangeFile({ request, response, device, url });
       }
-      // Attività programmate e regole «se succede, allora»: creazione, prova, sospensione ed eliminazione dal proprietario.
-      if (url.pathname === '/api/automations' && ['GET', 'POST'].includes(request.method)) {
+      // Regole «se succede, allora»: creazione, sospensione ed eliminazione dal proprietario.
+      if (url.pathname === '/api/rules' && ['GET', 'POST'].includes(request.method)) {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.automations) return this.json(response, request.method === 'GET' ? 200 : 503, { available: false, error: 'Attività programmate non disponibili.' });
-        if (request.method === 'GET') return this.json(response, 200, this.automations.summary());
+        if (!this.rules) return this.json(response, request.method === 'GET' ? 200 : 503, { available: false, error: 'Regole non disponibili.' });
+        if (request.method === 'GET') return this.json(response, 200, this.rules.summary());
         const body = await this.body(request, 8 * 1024);
         this.assertServing();
         this.assertRequestAuthorized(request);
         const op = String(body.op || '');
-        if (op === 'task') this.automations.addTask({ prompt: body.prompt, hour: body.hour, minute: body.minute, days: body.days, web: body.web });
-        else if (op === 'rule') this.automations.setRule({ sensor: body.sensor, above: body.above, action: body.action });
-        else if (op === 'run') void this.automations.runNow(body.id);
-        else if (op === 'enable') this.automations.setEnabled(body.id, body.on === true);
-        else if (op === 'remove') this.automations.remove(body.id);
+        if (op === 'rule') this.rules.set({ sensor: body.sensor, above: body.above, action: body.action });
+        else if (op === 'enable') this.rules.setEnabled(body.id, body.on === true);
+        else if (op === 'remove') this.rules.remove(body.id);
         else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
-        this.securityEvents.append('automations', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: op });
-        return this.json(response, 200, this.automations.summary());
+        this.securityEvents.append('rules', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: op });
+        return this.json(response, 200, this.rules.summary());
       }
       // Scatola nera: ultimi minuti prima di ogni arresto improvviso del PC o del server.
       if (request.method === 'GET' && url.pathname === '/api/system/black-box') {

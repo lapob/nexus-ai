@@ -48,8 +48,11 @@ final class ExamPanel {
         this.foreground = foreground;
     }
 
+    private PowerToggleView night;
+
     void attach(LinearLayout target) {
         slot = target;
+        night = null;
         signature = "";
         render();
         resume();
@@ -90,15 +93,12 @@ final class ExamPanel {
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
-        if (last == null) return;
+        if (last == null) { night = null; return; }
         JSONObject running = last.optJSONObject("running");
         JSONArray models = last.optJSONArray("models");
         boolean measured = models != null && models.length() > 0;
-        LinearLayout card = ui.card();
+        LinearLayout card = ui.group(slot, "Esame dei modelli");
         card.setTag("model-exam");
-        TextView title = ui.bold(ui.text("Esame dei modelli", 16, NexusUi.TEXT));
-        title.setPadding(0, 0, 0, ui.dp(4));
-        card.addView(title);
         card.addView(note(intro(running, measured)));
         String winner = last.isNull("winner") ? "" : last.optString("winner");
         if (!winner.isEmpty()) {
@@ -124,7 +124,6 @@ final class ExamPanel {
         LinearLayout actions = ui.buttons(action);
         actions.setPadding(0, ui.dp(8), 0, 0);
         card.addView(actions, new LinearLayout.LayoutParams(-1, -2));
-        slot.addView(card, ui.wrapBlock());
     }
 
     private String intro(JSONObject running, boolean measured) {
@@ -165,7 +164,10 @@ final class ExamPanel {
         words.addView(detail);
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         boolean nightly = last.optBoolean("nightly");
-        PowerToggleView toggle = new PowerToggleView(ui.context(), ui.motion());
+        // Lo stesso interruttore passa da una scheda all'altra: il cursore finisce la sua corsa.
+        if (night == null) night = new PowerToggleView(ui.context(), ui.motion());
+        PowerToggleView toggle = night;
+        if (toggle.getParent() != null) ((android.view.ViewGroup) toggle.getParent()).removeView(toggle);
         toggle.setTag("model-exam:nightly");
         toggle.setContentDescription("Esame di notte");
         toggle.setState(sending ? PowerToggleView.MOVING : nightly ? PowerToggleView.ON : PowerToggleView.OFF);

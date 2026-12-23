@@ -177,6 +177,8 @@ final class DesktopApps {
     /** Gesto Indietro o cambio sezione: la ricerca si chiude; vero se era aperta. */
     boolean leaveSearch() { return search != null && search.close(); }
 
+    boolean searching() { return search != null && search.active(); }
+
     private final AppSearch.Host searchHost = new AppSearch.Host() {
         @Override public Map<String, String> candidates() {
             Map<String, String> all = applications();
@@ -188,12 +190,24 @@ final class DesktopApps {
             return library.revision() + knownState(id) + noteOf(id) + id.equals(foregroundId) + launchCommandInFlight + desktopUnavailable + statusOf(id);
         }
         @Override public View resultRow(String id, String label, CharSequence shown, boolean best) {
-            return Boolean.TRUE.equals(knownState(id)) ? openRow(id, label, shown) : closedRow(id, label, shown, best);
+            if (!Boolean.TRUE.equals(knownState(id))) return closedRow(id, label, shown, best);
+            // Aperte e chiuse stanno nello stesso elenco: stesso margine, stessa altezza.
+            View row = openRow(id, label, shown);
+            row.setPadding(ui.dp(9), ui.dp(8), ui.dp(3), ui.dp(8));
+            row.findViewWithTag("app-share:" + id).setVisibility(View.GONE);
+            return row;
         }
         @Override public void choose(String id, String label) { openOrShow(id, label, !Boolean.TRUE.equals(knownState(id))); }
         @Override public void onSearching(boolean searching) {
-            browse.setVisibility(searching ? View.GONE : View.VISIBLE);
             host.onSearching(searching);
+        }
+        @Override public void showBrowse(boolean visible) {
+            browse.animate().cancel();
+            browse.setVisibility(visible ? View.VISIBLE : View.GONE);
+            boolean moving = visible && ui.motion().enabled();
+            browse.setAlpha(moving ? 0f : 1f);
+            browse.setTranslationY(moving ? -ui.dp(8) : 0f);
+            if (moving) browse.animate().alpha(1f).translationY(0f).setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP)).setInterpolator(ui.motion().emphasized()).start();
         }
     };
 
@@ -323,10 +337,7 @@ final class DesktopApps {
         for (String id : open) megabytes += memory.getOrDefault(id, 0);
         if (!open.isEmpty()) detail = "   " + open.size() + " app" + (megabytes > 0 ? ", " + ram(megabytes).replace(" di RAM", "") : "");
         if (openHeading == null || (title + detail).contentEquals(openHeading.getText())) return;
-        SpannableString text = new SpannableString(title + detail);
-        text.setSpan(new ForegroundColorSpan(NexusUi.MUTED), title.length(), text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        text.setSpan(new RelativeSizeSpan(.9f), title.length(), text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        openHeading.setText(text);
+        openHeading.setText(ui.counted(title, detail.trim()));
     }
 
     private static String ram(int megabytes) {
@@ -414,7 +425,7 @@ final class DesktopApps {
         row.addView(icon, iconSize);
         LinearLayout words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
-        TextView name = ui.text("", 15, NexusUi.TEXT);
+        TextView name = ui.bold(ui.text("", 15, NexusUi.TEXT));
         name.setText(shown);
         words.addView(name);
         AppLibrary.Item item = library.items().get(id);

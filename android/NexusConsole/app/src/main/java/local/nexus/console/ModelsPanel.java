@@ -73,14 +73,10 @@ final class ModelsPanel {
         signature = next;
         slot.removeAllViews();
         if (models == null) return;
-        LinearLayout card = ui.card();
+        LinearLayout card = ui.group(slot, "Modelli");
         card.setTag("models");
-        LinearLayout head = new LinearLayout(ui.context());
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(0, 0, 0, ui.dp(6));
-        head.addView(ui.bold(ui.text("Modelli", 16, NexusUi.TEXT)), new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(ui.text(gb(last.optDouble("totalBytes")), 12, NexusUi.MUTED));
-        card.addView(head);
+        TextView heading = slot.findViewWithTag("group:Modelli");
+        heading.setText(ui.counted("Modelli", gb(last.optDouble("totalBytes"))));
         boolean first = true;
         for (int index = 0; index < models.length(); index++) {
             JSONObject model = models.optJSONObject(index);
@@ -90,7 +86,6 @@ final class ModelsPanel {
             first = false;
             card.addView(row(model));
         }
-        slot.addView(card, ui.wrapBlock());
     }
 
     private LinearLayout row(JSONObject model) {

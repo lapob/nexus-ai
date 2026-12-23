@@ -12,7 +12,7 @@ import org.json.JSONObject;
 
 /**
  * Servizi, in ordine d'uso: accensione (motore AI, ricerca web, immagini e tutto insieme, vedi {@link PowerPanel}),
- * attività, automazioni, memoria e GPU, modelli, accensioni e backup, ultime operazioni. In fondo l'arresto del server intero.
+ * memoria e GPU, modelli ed esame, uso dell'AI, regole, accensioni e backup, ultime operazioni. In fondo l'arresto del server.
  */
 final class ServicesSection {
     private final DashboardScreen dashboard;
@@ -33,39 +33,27 @@ final class ServicesSection {
 
     void build(LinearLayout panel, JSONObject snapshot) {
         panel.addView(power.build(snapshot), ui.wrapBlock());
-        panel.addView(activityCard(snapshot.optJSONObject("nexusService")), ui.wrapBlock());
-        resources.attachAutomations(slot(panel));
-        // Memoria e GPU, modelli in uso, accensioni dell'AI e backup: ogni scheda si aggiorna da sola.
-        resources.attach(slot(panel));
-        resources.attachModels(slot(panel));
-        resources.attachExam(slot(panel));
-        resources.attachCare(slot(panel));
+        // Prima ciò che gira adesso, poi ciò che si controlla ogni tanto: ogni scheda si aggiorna da sola.
+        resources.attach(ui.slot(panel));
+        resources.attachModels(ui.slot(panel));
+        resources.attachExam(ui.slot(panel));
+        usage(panel, snapshot.optJSONObject("nexusService"));
+        resources.attachRules(ui.slot(panel));
+        resources.attachCare(ui.slot(panel));
 
-        LinearLayout recent = ui.card();
-        TextView historyTitle = ui.eyebrow("Ultime operazioni");
-        historyTitle.setPadding(0, 0, 0, ui.dp(7));
+        LinearLayout recent = ui.group(panel, "Ultime operazioni");
         TextView recentActions = ui.text("", 12, NexusUi.MUTED);
         recentActions.setLineSpacing(ui.dp(2), 1f);
-        recent.addView(historyTitle);
         recent.addView(recentActions);
         history.bind(recentActions);
-        panel.addView(recent, ui.wrapBlock());
-        panel.addView(serverActions(), ui.wrapBlock());
-    }
-
-    private LinearLayout slot(LinearLayout panel) {
-        LinearLayout slot = new LinearLayout(ui.context());
-        slot.setOrientation(LinearLayout.VERTICAL);
-        panel.addView(slot, new LinearLayout.LayoutParams(-1, -2));
-        return slot;
+        LinearLayout.LayoutParams last = ui.wrapBlock();
+        last.topMargin = ui.dp(20);
+        panel.addView(serverActions(), last);
     }
 
     /** Uso dell'AI pubblica dal vivo: disponibilità, richieste, sessioni e flussi aperti. */
-    private LinearLayout activityCard(JSONObject nexusService) {
-        LinearLayout card = ui.card();
-        TextView title = ui.bold(ui.text("Attività", 16, NexusUi.TEXT));
-        title.setPadding(0, 0, 0, ui.dp(4));
-        card.addView(title);
+    private void usage(LinearLayout panel, JSONObject nexusService) {
+        LinearLayout card = ui.group(panel, "Uso dell'AI");
         card.addView(ui.infoRow("AI pubblica", Formats.aiAvailability(nexusService)));
         JSONObject requests = nexusService == null ? null : nexusService.optJSONObject("requests");
         LinearLayout metrics = new LinearLayout(ui.context());
@@ -76,7 +64,6 @@ final class ServicesSection {
         metrics.addView(serviceMetric("Sessioni", nexusService == null ? 0 : nexusService.optInt("anonymousSessions"), "sessions"), serviceMetricParams(stacked, false));
         metrics.addView(serviceMetric("Stream live", nexusService == null ? 0 : nexusService.optInt("connectedStreams"), "streams"), serviceMetricParams(stacked, false));
         card.addView(metrics);
-        return card;
     }
 
     /** Arresto completo: ferma anche il collegamento di Control, per questo resta separato e sempre con conferma. */

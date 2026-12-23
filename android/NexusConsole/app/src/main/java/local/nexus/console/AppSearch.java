@@ -36,6 +36,8 @@ final class AppSearch implements SearchField.Listener {
         View resultRow(String id, String label, CharSequence shown, boolean best);
         void choose(String id, String label);
         void onSearching(boolean searching);
+        /** Il resto della sezione esce di scena o rientra. */
+        void showBrowse(boolean visible);
     }
 
     private static final int LIMIT = 12, SUGGESTED = 5;
@@ -44,7 +46,7 @@ final class AppSearch implements SearchField.Listener {
     private final SearchField field;
     private final LinearLayout results;
     private final TextView heading, empty;
-    private final LinearLayout card;
+    private final LinearLayout card, rows;
     private String query = "", signature = "";
     private List<String> shown = new ArrayList<>();
 
@@ -57,6 +59,8 @@ final class AppSearch implements SearchField.Listener {
         results.setVisibility(View.GONE);
         card = ui.group(results, "Risultati");
         card.setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(7));
+        // Scrivendo i risultati calano e crescono: la scheda li segue senza scatti.
+        rows = ui.slot(card);
         heading = results.findViewWithTag("group:Risultati");
         heading.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         empty = ui.text("", 14, NexusUi.MUTED);
@@ -96,15 +100,24 @@ final class AppSearch implements SearchField.Listener {
         if (active) for (ViewParent parent = field.getParent(); parent != null; parent = parent.getParent())
             if (parent instanceof ScrollView) { ((ScrollView) parent).scrollTo(0, 0); break; }
         results.animate().cancel();
-        results.setVisibility(active ? View.VISIBLE : View.GONE);
-        signature = "";
-        if (active) update();
         host.onSearching(active);
-        if (!active || !ui.motion().enabled()) return;
-        results.setAlpha(0f);
-        results.setTranslationY(ui.dp(12));
-        results.animate().alpha(1f).translationY(0f).setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP))
-            .setInterpolator(ui.motion().emphasized()).start();
+        boolean moving = ui.motion().enabled() && results.getParent() instanceof View && ((View) results.getParent()).isShown();
+        if (!active) {
+            // Prima l'elenco si spegne, poi il resto rientra: niente cambio di scena mentre la tastiera scende.
+            Runnable swap = () -> { results.setVisibility(View.GONE); host.showBrowse(true); };
+            if (moving) results.animate().alpha(0f).translationY(ui.dp(10)).setDuration(ui.motion().duration(NexusMotion.PRESS))
+                .setInterpolator(ui.motion().standard()).withEndAction(swap).start();
+            else swap.run();
+            return;
+        }
+        signature = "";
+        host.showBrowse(false);
+        results.setVisibility(View.VISIBLE);
+        update();
+        results.setAlpha(moving ? 0f : 1f);
+        results.setTranslationY(moving ? ui.dp(12) : 0f);
+        if (moving) results.animate().alpha(1f).translationY(0f).setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP))
+            .setInterpolator(ui.motion().emphasized()).withEndAction(null).start();
     }
 
     @Override public void onSubmit() {
@@ -133,10 +146,10 @@ final class AppSearch implements SearchField.Listener {
         empty.setText(query.isEmpty() ? "Scrivi il nome, anche solo le iniziali." : "Prova con meno lettere o con le iniziali.");
         empty.setPadding(ui.dp(2), ui.dp(query.isEmpty() ? 18 : 0), ui.dp(2), 0);
         card.setVisibility(total == 0 ? View.GONE : View.VISIBLE);
-        card.removeAllViews();
+        rows.removeAllViews();
         for (int index = 0; index < found.size(); index++) {
             String id = found.get(index), label = candidates.get(id);
-            card.addView(host.resultRow(id, label, highlighted(label), index == 0 && !query.isEmpty()));
+            rows.addView(host.resultRow(id, label, highlighted(label), index == 0 && !query.isEmpty()));
         }
     }
 

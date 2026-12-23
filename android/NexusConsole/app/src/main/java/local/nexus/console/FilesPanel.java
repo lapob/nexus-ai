@@ -42,7 +42,7 @@ final class FilesPanel {
     private FoldView shelf;
     private TextView status;
     private LevelBarView progress;
-    private View working;
+    private FoldView working;
     private JSONObject last;
     private String signature = "";
     private ConsoleSession.Transfer current;
@@ -138,7 +138,7 @@ final class FilesPanel {
         if (status == null) return;
         status.setText(text);
         progress.setLevel(0, false);
-        ui.reveal(working, true);
+        working.setOpen(true, true);
     }
 
     private void advance(int percent) { if (progress != null) progress.setLevel(percent, false); }
@@ -152,7 +152,7 @@ final class FilesPanel {
     }
 
     private void finished() {
-        if (working != null) ui.reveal(working, false);
+        if (working != null) working.setOpen(false);
         refresh();
     }
 
@@ -180,19 +180,18 @@ final class FilesPanel {
     }
 
     private void build() {
-        LinearLayout card = ui.card();
+        LinearLayout card = ui.group(slot, "File");
         card.setTag("files:card");
-        card.addView(ui.bold(ui.text("File", 16, NexusUi.TEXT)));
         TextView where = note("Ciò che invii arriva sul PC in Download\\NexusNXS.");
-        where.setPadding(0, ui.dp(4), 0, ui.dp(12));
+        where.setPadding(0, 0, 0, ui.dp(12));
         card.addView(where);
         Button send = ui.button("Invia al PC", true, false);
         send.setTag("files:send");
         send.setOnClickListener(view -> pick());
         card.addView(send, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout busy = new LinearLayout(ui.context());
-        busy.setOrientation(LinearLayout.VERTICAL);
+        working = new FoldView(ui, false);
+        LinearLayout busy = working.body();
         busy.setPadding(0, ui.dp(12), 0, 0);
         status = ui.text("", 13, NexusUi.TEXT);
         status.setMaxLines(1);
@@ -206,9 +205,7 @@ final class FilesPanel {
         LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(-1, -2);
         cancelParams.topMargin = ui.dp(10);
         busy.addView(cancel, cancelParams);
-        busy.setVisibility(View.GONE);
-        working = busy;
-        card.addView(busy, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(working, new LinearLayout.LayoutParams(-1, -2));
 
         shelf = new FoldView(ui, open);
         Button toggle = ui.fold("Dal PC", shelf);
@@ -216,7 +213,6 @@ final class FilesPanel {
         toggle.setOnClickListener(view -> { open = !shelf.isOpen(); if (open) refresh(); shelf.setOpen(open, true); });
         card.addView(toggle, ui.foldRow());
         card.addView(shelf, new LinearLayout.LayoutParams(-1, -2));
-        slot.addView(card, ui.wrapBlock());
     }
 
     private View file(JSONObject file) {

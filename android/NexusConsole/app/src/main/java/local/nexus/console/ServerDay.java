@@ -167,8 +167,6 @@ final class ServerDay {
             case ConsoleNotifications.KIND_DISK_LOW: return "Disco del PC quasi pieno";
             case ConsoleNotifications.KIND_BLACK_BOX: return "Arresto improvviso";
             case ConsoleNotifications.KIND_MODEL_EXAM: return "Trovato un modello migliore";
-            case ConsoleNotifications.KIND_TASK_DONE: return "Attività programmata completata";
-            case ConsoleNotifications.KIND_TASK_FAILED: return "Attività programmata non riuscita";
             case ConsoleNotifications.KIND_RULE: return "Una regola è scattata";
             case KIND_OFFLINE: return "Server non raggiungibile";
             case KIND_ONLINE: return "Server di nuovo online";
@@ -184,7 +182,6 @@ final class ServerDay {
             case ConsoleNotifications.KIND_HIGH_LOAD:
             case ConsoleNotifications.KIND_BLACK_BOX:
             case ConsoleNotifications.KIND_RULE:
-            case ConsoleNotifications.KIND_TASK_FAILED:
             case ConsoleNotifications.KIND_DISK_LOW: return Color.rgb(246, 205, 160);
             case KIND_OFFLINE:
             case ConsoleNotifications.KIND_BACKUP_FAILED:
@@ -195,8 +192,6 @@ final class ServerDay {
 
     private static String glyph(String kind) {
         switch (kind) {
-            case ConsoleNotifications.KIND_TASK_DONE:
-            case ConsoleNotifications.KIND_TASK_FAILED:
             case ConsoleNotifications.KIND_RESPONSE: return "chat";
             case ConsoleNotifications.KIND_BLACK_BOX:
             case ConsoleNotifications.KIND_CONSENT: return "warning";
@@ -223,8 +218,6 @@ final class ServerDay {
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return ConsoleNotifications.LINK_UPDATE;
             // La spiegazione è già in questa pagina, nella scheda Scatola nera.
             case ConsoleNotifications.KIND_BLACK_BOX: return "";
-            case ConsoleNotifications.KIND_TASK_DONE:
-            case ConsoleNotifications.KIND_TASK_FAILED:
             case ConsoleNotifications.KIND_RULE:
             case ConsoleNotifications.KIND_MODEL_EXAM: return ConsoleNotifications.LINK_SECTION_PREFIX + "services";
             case ConsoleNotifications.KIND_BACKUP_FAILED:
@@ -265,8 +258,6 @@ final class ServerDay {
             case ConsoleNotifications.KIND_BACKUP_RESTORED: return plural ? "ripristini" : "ripristino";
             case ConsoleNotifications.KIND_RESTORE_TEST_OK:
             case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return plural ? "prove di ripristino" : "prova di ripristino";
-            case ConsoleNotifications.KIND_TASK_DONE: return plural ? "attività completate" : "attività completata";
-            case ConsoleNotifications.KIND_TASK_FAILED: return plural ? "attività non riuscite" : "attività non riuscita";
             case ConsoleNotifications.KIND_RULE: return plural ? "regole scattate" : "regola scattata";
             case ConsoleNotifications.KIND_MODEL_EXAM: return plural ? "modelli migliori" : "modello migliore";
             case ConsoleNotifications.KIND_BLACK_BOX: return plural ? "arresti improvvisi" : "arresto improvviso";

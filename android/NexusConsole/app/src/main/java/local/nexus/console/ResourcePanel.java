@@ -52,7 +52,7 @@ final class ResourcePanel {
         this.care = new CarePanel(ui, session, main, foreground);
         this.blackBox = new BlackBoxPanel(ui, session, main, foreground);
         this.exam = new ExamPanel(ui, session, main, foreground);
-        this.automations = new AutomationsPanel(ui, session, main, foreground);
+        this.rules = new RulesPanel(ui, session, main, foreground);
         this.media = new MediaPanel(ui, session, main, foreground);
         this.files = new FilesPanel(ui, session);
     }
@@ -61,7 +61,7 @@ final class ResourcePanel {
     private final CarePanel care;
     private final BlackBoxPanel blackBox;
     private final ExamPanel exam;
-    private final AutomationsPanel automations;
+    private final RulesPanel rules;
     private final MediaPanel media;
     private final FilesPanel files;
 
@@ -70,8 +70,8 @@ final class ResourcePanel {
 
     FilesPanel files() { return files; }
 
-    /** Attività programmate e regole: scheda sorella in Servizi. */
-    void attachAutomations(LinearLayout target) { automations.attach(target); }
+    /** Regole «se succede, allora»: scheda sorella in Servizi. */
+    void attachRules(LinearLayout target) { rules.attach(target); }
 
     void attachExam(LinearLayout target) { exam.attach(target); }
 
@@ -93,9 +93,9 @@ final class ResourcePanel {
         resume();
     }
 
-    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); automations.resume(); media.resume(); files.refresh(); }
+    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); rules.resume(); media.resume(); files.refresh(); }
 
-    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); automations.pause(); media.pause(); }
+    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); rules.pause(); media.pause(); }
 
     private void refresh() {
         if (inFlight || !session.signedIn()) return;
@@ -116,19 +116,15 @@ final class ResourcePanel {
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
-        if (last != null) slot.addView(card(last), ui.wrapBlock());
-        else if (inFlight) slot.addView(placeholder(), ui.wrapBlock());
+        if (last != null) card(last);
+        else if (inFlight) placeholder();
     }
 
     /** Segnaposto durante la prima lettura: la scheda occupa subito il suo posto, niente salti. */
-    private LinearLayout placeholder() {
-        LinearLayout card = ui.card();
+    private void placeholder() {
+        LinearLayout card = ui.group(slot, "Memoria e GPU");
         card.setTag("resources");
-        card.addView(ui.bold(ui.text("Memoria e GPU", 16, NexusUi.TEXT)));
-        TextView note = ui.text("Lettura di memoria e VRAM…", 12, NexusUi.MUTED);
-        note.setPadding(0, ui.dp(4), 0, 0);
-        card.addView(note);
-        return card;
+        card.addView(ui.text("Lettura di memoria e VRAM…", 12, NexusUi.MUTED));
     }
 
     /** Ridisegna solo quando un valore visibile cambia: le barre non ripartono a ogni lettura. */
@@ -153,12 +149,9 @@ final class ResourcePanel {
         return history.length() + "@" + (last == null ? 0 : last.optLong("at"));
     }
 
-    private LinearLayout card(JSONObject value) {
-        LinearLayout card = ui.card();
+    private void card(JSONObject value) {
+        LinearLayout card = ui.group(slot, "Memoria e GPU");
         card.setTag("resources");
-        TextView title = ui.bold(ui.text("Memoria e GPU", 16, NexusUi.TEXT));
-        title.setPadding(0, 0, 0, ui.dp(4));
-        card.addView(title);
 
         JSONObject memory = value.optJSONObject("memory");
         if (memory != null && memory.optDouble("totalBytes") > 0) {
@@ -196,7 +189,7 @@ final class ResourcePanel {
         JSONObject game = value.optJSONObject("gameMode");
         // A motore spento la GPU è già libera: modalità gioco e risparmio VRAM non servono.
         boolean aiOff = game != null && game.optBoolean("aiOff");
-        if (aiOff) return card;
+        if (aiOff) return;
         if (game != null && game.optBoolean("available")) {
             boolean active = game.optBoolean("active");
             String until = Formats.clock(game.optLong("until"));
@@ -213,7 +206,6 @@ final class ResourcePanel {
             card.addView(gameButton, new LinearLayout.LayoutParams(-1, -2));
         }
         idleRelease(card, value.optJSONObject("idleRelease"));
-        return card;
     }
 
     /**

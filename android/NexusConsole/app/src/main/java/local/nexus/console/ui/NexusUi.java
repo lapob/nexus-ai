@@ -399,6 +399,21 @@ public final class NexusUi {
         return card;
     }
 
+    /** Titoletto con un dato accanto, più tenue: «Aperte sul PC   3 app, 2,1 GB». */
+    public CharSequence counted(String title, String detail) {
+        android.text.SpannableString text = new android.text.SpannableString(detail.isEmpty() ? title : title + "   " + detail);
+        text.setSpan(new android.text.style.ForegroundColorSpan(MUTED), title.length(), text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new android.text.style.RelativeSizeSpan(.9f), title.length(), text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
+    }
+
+    /** Posto per una scheda che arriva o cambia dopo: la pagina scorre invece di saltare. */
+    public LinearLayout slot(LinearLayout parent) {
+        GlideSlot slot = new GlideSlot(this);
+        parent.addView(slot, new LinearLayout.LayoutParams(-1, -2));
+        return slot;
+    }
+
     /** Il titolo in cima alla pagina sta vicino alle schede di navigazione, come la prima scheda delle altre sezioni. */
     public void settleTop(LinearLayout page) {
         View first = page.getChildAt(0);

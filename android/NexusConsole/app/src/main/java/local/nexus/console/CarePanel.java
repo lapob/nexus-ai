@@ -104,22 +104,19 @@ final class CarePanel {
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
-        if (starts != null) slot.addView(startsCard(starts), ui.wrapBlock());
-        if (backups != null) slot.addView(backupCard(backups), ui.wrapBlock());
+        if (starts != null) startsCard(starts);
+        if (backups != null) backupCard(backups);
     }
 
-    private LinearLayout startsCard(JSONObject value) {
-        LinearLayout card = ui.card();
+    private void startsCard(JSONObject value) {
+        LinearLayout card = ui.group(slot, "Accensioni dell'AI");
         card.setTag("ai-starts");
-        TextView title = ui.bold(ui.text("Accensioni dell'AI", 16, NexusUi.TEXT));
-        title.setPadding(0, 0, 0, ui.dp(4));
-        card.addView(title);
         JSONArray list = value.optJSONArray("starts");
         if (list == null || list.length() == 0) {
             TextView empty = ui.text("Ancora nessuna accensione misurata: la prima volta che accendi l'AI da qui compare il tempo.", 12, NexusUi.MUTED);
             empty.setLineSpacing(ui.dp(2), 1f);
             card.addView(empty);
-            return card;
+            return;
         }
         JSONObject latest = list.optJSONObject(0);
         String summary = "Ultima: " + seconds(latest.optLong("totalMs")) + (latest.optBoolean("ok") ? "" : ", non riuscita")
@@ -138,15 +135,11 @@ final class CarePanel {
         if (latest.optBoolean("ok")) {
             card.addView(ui.infoRow("Ultima, in dettaglio", seconds(latest.optLong("runtimeMs")) + " avvio + " + seconds(latest.optLong("warmupMs")) + " modello"));
         }
-        return card;
     }
 
-    private LinearLayout backupCard(JSONObject value) {
-        LinearLayout card = ui.card();
+    private void backupCard(JSONObject value) {
+        LinearLayout card = ui.group(slot, "Backup cifrato");
         card.setTag("backups");
-        TextView title = ui.bold(ui.text("Backup cifrato", 16, NexusUi.TEXT));
-        title.setPadding(0, 0, 0, ui.dp(4));
-        card.addView(title);
         long last = value.optLong("lastBackupAt");
         String pending = value.optString("pendingRestore");
         String intro = !pending.isEmpty()
@@ -207,7 +200,6 @@ final class CarePanel {
         now.setOnClickListener(v -> runBackup());
         actions.addView(now);
         card.addView(actions, new LinearLayout.LayoutParams(-1, -2));
-        return card;
     }
 
     // #endregion

@@ -58,7 +58,7 @@ const {
 const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-library');
 const { createModelStorageReporter } = require('../ai/model-storage');
 const { createModelInventory } = require('../ai/model-inventory');
-const { createAutomations } = require('./automations');
+const { createRules } = require('./rules');
 const { createModelExam } = require('../ai/model-exam');
 const { createStartHistory, startHistoryPath } = require('../ai/ai-start-history');
 const { createWeeklyBackup } = require('../infrastructure/storage/weekly-backup');
@@ -333,7 +333,7 @@ function bootstrapElectron({ env = process.env } = {}) {
   let proactiveSensorHub = null;
   let availabilityMonitor = null;
   let flightRecorder = null;
-  let automations = null;
+  let rules = null;
   const proactivePowerListeners = [];
   const whisperDirectory = app.isPackaged
     ? path.join(process.resourcesPath, 'whisper', 'windows-x64')
@@ -432,7 +432,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         { label: 'aggiornamenti', run: () => updateManager.stop?.() },
         { label: 'monitor disponibilita', run: () => availabilityMonitor?.stop() },
         { label: 'scatola nera', run: () => flightRecorder?.stop() },
-    { label: 'attività programmate', run: () => automations?.stop() }
+    { label: 'regole', run: () => rules?.stop() }
       ],
       stores: storeCloseables.splice(0),
       // Il lock viene rilasciato per ultimo: un secondo avvio non può entrare
@@ -941,28 +941,22 @@ function bootstrapElectron({ env = process.env } = {}) {
             logger
           });
           remoteGateway.flightRecorder = flightRecorder;
-          // Attività programmate e regole: stessa strada di una domanda del proprietario, solo a motore già acceso.
-          automations = createAutomations({
-            statePath: path.join(sharedDataRoot, 'automations.json'),
-            conversations: conversationStore,
-            ask: ({ conversation, text, web, signal }) => ipcServices.remoteChat({ conversation, text, mode: 'fast', webSearch: web, signal, attachments: { context: '', images: [] } }),
-            situation: () => ({
-              aiOn: Boolean(ipcServices) && !managedRuntime.paused && managedRuntime.hasAdmittedProcess(),
-              busy: aiRuntime.busy || Number(imageGenerationService.active) > 0 || Boolean(imageGenerationService.holdingGpu)
-            }),
+          // Regole «se succede, allora» create dal proprietario: avvisano o spengono il solo motore AI.
+          rules = createRules({
+            statePath: path.join(sharedDataRoot, 'rules.json'),
+            aiOn: () => Boolean(ipcServices) && !managedRuntime.paused && managedRuntime.hasAdmittedProcess(),
             sample: () => {
               const live = sharedSensorSampler().peek() || slowSensors.read();
               return { gpuC: live?.gpuTemperatureC, cpuC: live?.cpuTemperatureC, ram: Math.round((1 - os.freemem() / os.totalmem()) * 100) };
             },
             stopAi: () => managedRuntime.pause(),
-            notify: (kind, reference) => remoteGateway.deviceNotifications.publish(kind, { reference }),
-            logger
+            notify: (reference) => remoteGateway.deviceNotifications.publish('rule-fired', { reference })
           });
-          remoteGateway.automations = automations;
+          remoteGateway.rules = rules;
           remoteGateway.mediaExecutor = (command) => presenceBridgeClient.media(command);
           remoteGateway.fileExchange = createFileExchange();
           remoteGateway.fileExchange.clean();
-          automations.start();
+          rules.start();
           void flightRecorder.start();
         }
         const stopBeforePowerLedger = stopNotificationRelay;
@@ -1148,20 +1142,6 @@ function bootstrapElectron({ env = process.env } = {}) {
           return result;
         }
       });
-      // «Ogni giorno alle 8…» scritto in chat dal proprietario crea l'attività senza passare dal modello. Mai per gli ospiti.
-      if (automations && remoteGateway.onMessage) {
-        const chat = remoteGateway.onMessage;
-        remoteGateway.onMessage = async (request) => {
-          const owner = request.device?.id && request.ephemeral !== true && !request.attachments?.context && !request.attachments?.images?.length;
-          const reply = owner ? automations.fromChat(request.text) : null;
-          if (!reply) return chat(request);
-          request.assertAuthorized?.();
-          request.onToken?.(reply);
-          const at = Date.now();
-          return conversationStore.save({ ...request.conversation, updatedAt: at, incomplete: false, turns: [...request.conversation.turns,
-            { role: 'user', content: request.text, createdAt: at }, { role: 'assistant', content: reply, createdAt: at }] });
-        };
-      }
       recordSmokeStage('ipc-ready');
       proactiveSensorHub = new ProactiveSensorHub({
         eventBus: proactiveEvents,

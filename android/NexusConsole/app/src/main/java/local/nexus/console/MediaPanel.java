@@ -34,7 +34,7 @@ final class MediaPanel {
     private TextView title, artist, percent, output;
     private MediaKeyView previous, play, next, mute;
     private LevelBarView volume;
-    private FoldView outputs;
+    private FoldView outputs, song;
     private JSONObject last;
     private String outputsSignature = "";
     private boolean inFlight, virtualOpen;
@@ -115,17 +115,17 @@ final class MediaPanel {
         if (slot == null) return;
         if (last == null) { slot.removeAllViews(); volume = null; outputsSignature = ""; return; }
         if (volume == null) build();
-        JSONObject song = last.optJSONObject("playing");
-        ui.reveal(playing, song != null);
-        if (song != null) {
-            boolean active = song.optBoolean("active");
-            title.setText(song.optString("title"));
-            String by = song.optString("artist");
+        JSONObject track = last.optJSONObject("playing");
+        song.setOpen(track != null);
+        if (track != null) {
+            boolean active = track.optBoolean("active");
+            title.setText(track.optString("title"));
+            String by = track.optString("artist");
             artist.setText(by.isEmpty() ? active ? "In ascolto" : "In pausa" : active ? by : by + ", in pausa");
             play.setOn(active);
             play.setContentDescription(active ? "Metti in pausa" : "Riproduci");
-            previous.setEnabled(song.optBoolean("previous"));
-            next.setEnabled(song.optBoolean("next"));
+            previous.setEnabled(track.optBoolean("previous"));
+            next.setEnabled(track.optBoolean("next"));
         }
         int level = last.optInt("volume");
         boolean muted = last.optBoolean("muted");
@@ -138,13 +138,10 @@ final class MediaPanel {
 
     private void build() {
         slot.removeAllViews();
-        LinearLayout card = ui.card();
+        LinearLayout card = ui.group(slot, "Audio del PC");
         card.setTag("media:card");
-        TextView heading = ui.bold(ui.text("Audio del PC", 16, NexusUi.TEXT));
-        card.addView(heading);
 
         playing = row();
-        playing.setPadding(0, ui.dp(8), 0, 0);
         LinearLayout words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
         title = line(ui.bold(ui.text("", 14, NexusUi.TEXT)));
@@ -159,8 +156,10 @@ final class MediaPanel {
         playing.addView(previous);
         playing.addView(play);
         playing.addView(next);
-        playing.setVisibility(View.GONE);
-        card.addView(playing, new LinearLayout.LayoutParams(-1, -2));
+        // Il brano entra ed esce a fisarmonica quando qualcosa parte o si ferma sul PC.
+        song = new FoldView(ui, false);
+        song.body().addView(playing, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(song, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout level = row();
         mute = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE);
@@ -186,7 +185,6 @@ final class MediaPanel {
         toggleParams.topMargin = -ui.dp(8);
         card.addView(toggle, toggleParams);
         card.addView(outputs, new LinearLayout.LayoutParams(-1, -2));
-        slot.addView(card, ui.wrapBlock());
     }
 
     /** Prima l'uscita in uso, poi le altre: nomi puliti, senza il doppione tra parentesi. */

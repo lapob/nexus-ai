@@ -445,13 +445,15 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             @Override public void handleOnBackProgressed(BackEventCompat event) {
                 float progress = Math.max(0f, Math.min(1f, event.getProgress()));
                 shell.backProgress(progress, event.getSwipeEdge() == BackEventCompat.EDGE_LEFT);
-                if (currentScreen == SCREEN_DASHBOARD) dashboard.previewBack(progress);
+                // Con la ricerca aperta si torna all'elenco delle app, non alla Panoramica: nessuna anteprima della scheda.
+                if (currentScreen == SCREEN_DASHBOARD && !apps.searching()) dashboard.previewBack(progress);
             }
             @Override public void handleOnBackCancelled() {
                 shell.backCancelled();
                 dashboard.resetBackPreview();
             }
             @Override public void handleOnBackPressed() {
+                if (currentScreen == SCREEN_DASHBOARD && apps.leaveSearch()) { shell.backCancelled(); return; }
                 shell.settleContent();
                 dashboard.resetBackPreview();
                 navigateBack();
@@ -471,7 +473,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             cancelPowerConfirmation();
             return;
         }
-        if (currentScreen == SCREEN_DASHBOARD && apps.leaveSearch()) return;
         if (currentScreen == SCREEN_DASHBOARD && !dashboard.atHome()) {
             dashboard.selectDashboardSection(DashboardScreen.HOME);
             return;
