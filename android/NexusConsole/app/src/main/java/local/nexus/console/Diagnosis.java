@@ -82,7 +82,7 @@ final class Diagnosis {
     // #region Controlli
 
     private void load(JSONObject s) {
-        int cpuHeat = HardwarePanel.number(s, "activity", "cpuTemperatureC"), gpuHeat = HardwarePanel.number(s, "activity", "gpuTemperatureC");
+        int cpuHeat = Formats.number(s, "activity", "cpuTemperatureC"), gpuHeat = Formats.number(s, "activity", "gpuTemperatureC");
         if (cpuHeat > 0) check(cpuHeat >= HOT_CPU_C, CRITICAL, "heat", "CPU molto calda", cpuHeat + " °C: oltre " + HOT_CPU_C + " rallenta da sola", "Sistema", "Processore");
         if (gpuHeat > 0) check(gpuHeat >= HOT_GPU_C, CRITICAL, "heat", "GPU molto calda", gpuHeat + " °C: oltre " + HOT_GPU_C + " rallenta da sola", "Sistema", "Scheda grafica");
         int ram = percent(s, "memory", "percent");

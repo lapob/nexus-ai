@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 const manifest = require('../config/android-symbols.json');
 
 function controlSymbols() {
-  const control = fs.readFileSync(path.join(root, 'android/NexusConsole/app/src/main/java/local/nexus/console/ui/NexusGlyphDrawable.java'), 'utf8');
+  const control = require('./support/android-sources').controlFile('ui/NexusGlyphDrawable.java');
   const mapping = control.split('private String symbolName(String value) {')[1].split('@Override public void draw')[0];
   return new Set([...mapping.matchAll(/return "([A-Za-z]+)"/g)].map(([, name]) => name));
 }

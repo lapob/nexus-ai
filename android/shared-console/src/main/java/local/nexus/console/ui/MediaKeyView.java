@@ -59,7 +59,7 @@ public final class MediaKeyView extends NexusCanvasView {
         super.onDraw(canvas);
         float goal = on ? 1f : 0f;
         if (Math.abs(goal - shown) > .01f) { shown += (goal - shown) * .3f; postInvalidateOnAnimation(); } else shown = goal;
-        float x = getWidth() / 2f, y = getHeight() / 2f, unit = dp(1) * (isPressed() ? .92f : 1f);
+        float x = getWidth() / 2f, y = getHeight() / 2f, unit = getResources().getDisplayMetrics().density * (isPressed() ? .92f : 1f);
         paint.setStyle(Paint.Style.FILL);
         if (kind == PLAY || isPressed() || isFocused()) {
             paint.setColor(kind == PLAY ? Color.rgb(14, 62, 64) : Color.rgb(11, 40, 42));
@@ -83,6 +83,14 @@ public final class MediaKeyView extends NexusCanvasView {
 
     /** Due metà: triangolo a riposo, due barre in riproduzione. */
     private void play(float x, float y, float unit) {
+        // A riposo è un triangolo solo: due metà accostate lascerebbero vedere la giunta.
+        if (shown < .01f) {
+            path.moveTo(x - 6 * unit, y - 8.5f * unit);
+            path.lineTo(x + 9 * unit, y);
+            path.lineTo(x - 6 * unit, y + 8.5f * unit);
+            path.close();
+            return;
+        }
         float half = 8.5f * unit, left = x - mix(6, 7, shown) * unit, right = x + mix(9, 7, shown) * unit;
         float middle = x + mix(1.5f, 0, shown) * unit, gap = 2.2f * unit * shown, slope = half / 2f * (1f - shown);
         path.moveTo(left, y - half);

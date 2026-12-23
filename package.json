@@ -202,6 +202,7 @@
     "load:gateway": "node scripts/load-test-gateway.js",
     "ai:pull": "node scripts/pull-local-model.js",
     "android:console": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android-console.ps1",
+    "android:wear:install": "pwsh -NoProfile -File scripts/install-wear.ps1",
     "android:tag": "node scripts/tag-control-release.js",
     "qa:android:visual": "pwsh -NoProfile -File scripts/capture-android-visual-matrix.ps1 -App Control",
     "qa:android:device:strict": "pwsh -NoProfile -File scripts/run-android-device-gate.ps1"

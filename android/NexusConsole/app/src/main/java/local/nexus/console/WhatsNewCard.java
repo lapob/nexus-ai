@@ -20,9 +20,8 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Indietro: la pagina segue il dito e sotto vedi già la Panoramica.",
-        "Ricerca allineata, Servizi riordinati, via le attività programmate.",
-        "Sezioni, regole e schede entrano ed escono con lo stesso movimento."
+        "Control arriva anche sull'orologio: stato, AI, audio e PC dal polso.",
+        "Riproduci e pausa ridisegnati, nitidi su ogni schermo."
     };
 
     private WhatsNewCard() {}

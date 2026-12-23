@@ -11,11 +11,9 @@ const root = path.resolve(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 
 const consoleManifest = () => read('android/NexusConsole/app/src/main/AndroidManifest.xml');
-const consoleDir = path.join(root, 'android/NexusConsole/app/src/main/java/local/nexus/console');
+const { controlFile, controlSources, gradleFor } = require('./support/android-sources');
 // La Console e divisa in schermate e componenti: il contratto vale per tutti i sorgenti.
-const consoleActivity = () => fs.readdirSync(consoleDir, { recursive: true })
-  .filter((file) => String(file).endsWith('.java')).sort()
-  .map((file) => fs.readFileSync(path.join(consoleDir, String(file)), 'utf8')).join('\n');
+const consoleActivity = controlSources;
 
 test('manifest minimizzano backup, debug e componenti esportati', () => {
   for (const manifest of [consoleManifest()]) {
@@ -70,27 +68,21 @@ test('manifest minimizzano backup, debug e componenti esportati', () => {
 });
 
 test('rete Android richiede TLS, endpoint validi e nessun trust manager permissivo', () => {
-  for (const app of ['NexusConsole']) {
-    const config = read(`android/${app}/app/src/main/res/xml/network_security_config.xml`);
-    assert.match(config, /<base-config cleartextTrafficPermitted="false"\s*\/>/);
-    assert.doesNotMatch(config, /cleartextTrafficPermitted="true"|certificates src="user"/);
-  }
+  const config = read('android/shared-console/src/main/res/xml/network_security_config.xml');
+  assert.match(config, /<base-config cleartextTrafficPermitted="false"\s*\/>/);
+  assert.doesNotMatch(config, /cleartextTrafficPermitted="true"|certificates src="user"/);
   const sources = [consoleActivity()].join('\n');
   assert.doesNotMatch(sources, /HostnameVerifier|X509TrustManager|TrustAll|SSLContext/);
   assert.match(consoleActivity(), /setInstanceFollowRedirects\(false\)/);
-  assert.match(read('android/NexusConsole/app/build.gradle'), /requireHttpsEndpoint/);
-  assert.doesNotMatch(read('android/NexusConsole/app/build.gradle'), /work-runtime/);
+  assert.match(gradleFor('app'), /requireHttpsEndpoint/);
+  assert.doesNotMatch(gradleFor('app'), /work-runtime/);
 });
 
 test('sessioni restano cifrate con Android Keystore e fuori dai backup', () => {
-  for (const file of [
-    'android/NexusConsole/app/src/main/java/local/nexus/console/SecureTokenStore.java',
-  ]) {
-    const store = read(file);
-    assert.match(store, /AndroidKeyStore/);
-    assert.match(store, /AES\/GCM\/NoPadding/);
-    assert.doesNotMatch(store, /MODE_WORLD_READABLE|MODE_WORLD_WRITEABLE/);
-  }
+  const store = controlFile('SecureTokenStore.java');
+  assert.match(store, /AndroidKeyStore/);
+  assert.match(store, /AES\/GCM\/NoPadding/);
+  assert.doesNotMatch(store, /MODE_WORLD_READABLE|MODE_WORLD_WRITEABLE/);
 });
 
 test('azioni di alimentazione falliscono chiuse anche su Android 8', () => {
@@ -103,8 +95,8 @@ test('azioni di alimentazione falliscono chiuse anche su Android 8', () => {
 });
 
 test('build Preview sono ottimizzate ma non debuggable e la release pubblica esclude endpoint privati', () => {
-  for (const file of ['android/NexusConsole/app/build.gradle']) {
-    const gradle = read(file);
+  for (const app of ['app', 'wear']) {
+    const gradle = gradleFor(app);
     assert.match(gradle, /preview \{[\s\S]*initWith(?:\s*\(\s*release\s*\)|\s+release)[\s\S]*debuggable\s*(?:=\s*)?false/);
   }
   const consoleBuild = read('scripts/build-android-console.ps1');

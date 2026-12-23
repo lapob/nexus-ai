@@ -1,0 +1,495 @@
+package local.nexus.console;
+
+import static local.nexus.console.ConsoleSession.json;
+
+import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.Motion;
+import local.nexus.console.ui.NexusUi;
+import local.nexus.motion.NexusMotion;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.HapticFeedbackConstants;
+import android.view.InputDevice;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+
+import org.json.JSONObject;
+
+/**
+ * Control da polso. Stessa sessione, stessa chiave hardware e stessi comandi firmati del telefono: l'orologio è un
+ * dispositivo a sé, con un accesso che si revoca da solo. Qui vivono solo il collegamento e le conferme; la grafica
+ * sta in {@link WatchScene}.
+ */
+public final class WatchActivity extends Activity implements ConsoleSession.Host, LiveTelemetry.Listener, WatchPages.Commands, WatchScene.Listener {
+    private static final long FIRST_RETRY_MS = 6_000L, LAST_RETRY_MS = 30_000L, MEDIA_MS = 2_000L, VOLUME_MS = 120L, OUTCOME_MS = 1_300L;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Motion motion = new Motion(() -> this.foreground && !this.destroyed);
+    private boolean foreground, destroyed, online, loading;
+    private NexusUi ui;
+    private ConsoleSession session;
+    private LiveTelemetry live;
+    private DeviceAuthenticator authenticator;
+    private FrameBudgetMonitor frames;
+    private WatchScene scene;
+    private JSONObject snapshot;
+    private long retryMs = FIRST_RETRY_MS;
+
+    // #region Ciclo di vita
+
+    /** Diametro del progetto grafico, in dp: ogni orologio mostra la stessa pagina, in proporzione. */
+    private static final float DESIGN_DP = 227f;
+    /** Oltre questo ingrandimento i testi non entrerebbero nel cerchio. */
+    private static final float MAX_FONT = 1.1f;
+
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(base);
+        android.util.DisplayMetrics screen = base.getResources().getDisplayMetrics();
+        android.content.res.Configuration fitted = new android.content.res.Configuration();
+        fitted.densityDpi = Math.round(Math.min(screen.widthPixels, screen.heightPixels) / DESIGN_DP * 160f);
+        fitted.fontScale = Math.min(MAX_FONT, base.getResources().getConfiguration().fontScale);
+        applyOverrideConfiguration(fitted);
+    }
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        foreground = true;
+        motion.configure(this, false);
+        frames = new FrameBudgetMonitor(this, (constrained, slowRatio) -> motion.setFrameConstrained(constrained));
+        ui = new NexusUi(this, motion);
+        session = new ConsoleSession(this, getPreferences(MODE_PRIVATE), this);
+        live = new LiveTelemetry(session, this, this);
+        authenticator = new DeviceAuthenticator(this);
+        android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
+        int size = Math.min(screen.widthPixels, screen.heightPixels);
+        scene = new WatchScene(ui, size, this, this);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(NexusUi.BG);
+        root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
+        setContentView(root);
+        handOffSplash();
+        waiting("Collegamento", "Cerco il tuo PC");
+    }
+
+    /** L'anello d'avvio si raccoglie mentre il nucleo si accende: un solo emblema alla volta. */
+    private void handOffSplash() {
+        if (Build.VERSION.SDK_INT < 31) return;
+        getSplashScreen().setOnExitAnimationListener(splash -> {
+            if (!motion.enabled()) { splash.remove(); return; }
+            long time = motion.duration(NexusMotion.ENTER);
+            View icon = splash.getIconView();
+            if (icon != null) icon.animate().scaleX(.6f).scaleY(.6f).alpha(0f).setDuration(time).setInterpolator(motion.emphasized()).start();
+            splash.animate().alpha(0f).setDuration(time).withEndAction(splash::remove).start();
+        });
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        foreground = true;
+        scene.settle();
+        frames.start();
+        main.post(clock);
+        if (!session.rotateSessionIfDue(this::connect)) connect();
+    }
+
+    @Override protected void onPause() {
+        foreground = false;
+        frames.stop();
+        live.stop();
+        main.removeCallbacks(clock);
+        main.removeCallbacks(retry);
+        main.removeCallbacks(media);
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        destroyed = true;
+        authenticator.cancelPending();
+        main.removeCallbacksAndMessages(null);
+        session.shutdown();
+        live.shutdown();
+        super.onDestroy();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        authenticator.handleResult(request, result);
+    }
+
+    @SuppressWarnings("deprecation")
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed() { scene.back(); }
+
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (event.getAction() == MotionEvent.ACTION_SCROLL && event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER))
+            return scene.rotate(event.getAxisValue(MotionEvent.AXIS_SCROLL));
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    private final Runnable clock = new Runnable() {
+        @Override public void run() {
+            long now = System.currentTimeMillis();
+            scene.pages.setClock(Formats.clock(now));
+            if (foreground) main.postDelayed(this, 60_000L - now % 60_000L + 20L);
+        }
+    };
+
+    // #endregion
+
+    // #region Collegamento
+
+    private final Runnable retry = this::connect;
+
+    private void connect() {
+        main.removeCallbacks(retry);
+        if (destroyed || !foreground || session.rotationInFlight()) return;
+        if (!session.signedIn()) { session.bootstrapConsole(); return; }
+        if (online) live.start();
+        if (loading) return;
+        loading = true;
+        session.request("GET", "/api/system/telemetry", null, true, value -> { loading = false; if (foreground) onSnapshot(value); live.start(); },
+            true, () -> { loading = false; if (foreground && session.signedIn()) onConnectionLost(); });
+    }
+
+    @Override public boolean isForeground() { return foreground && !destroyed; }
+    @Override public boolean isClosed() { return destroyed; }
+    @Override public void runOnUi(Runnable action) { main.post(() -> { if (!destroyed) action.run(); }); }
+    @Override public void onSignedIn() { connect(); }
+    @Override public boolean wantsLive() { return foreground && !destroyed && online; }
+    @Override public void onNotifications(JSONObject batch) { }
+    @Override public void onStreamEnded() { if (foreground) main.postDelayed(retry, 1_000L); }
+    @Override public void onServerGone() { onConnectionLost(); }
+
+    @Override public void onSnapshot(JSONObject value) {
+        snapshot = value;
+        PcPower.sync(this, value);
+        if (!online) {
+            online = true;
+            retryMs = FIRST_RETRY_MS;
+            // Il PC risponde: un comando di spegnimento già scaduto è acqua passata.
+            if (PcPower.downAt(this) > 0 && PcPower.downAt(this) < System.currentTimeMillis()) PcPower.clear(this);
+            question = null;
+            scene.closeStage();
+            live.start();
+            if (scene.page() == WatchPages.AUDIO) main.post(media);
+        }
+        scene.pages.update(value);
+        scene.dial().setMetrics(Formats.number(value, "cpu", "percent"), Formats.number(value, "activity", "gpuPercent"),
+            Formats.number(value, "memory", "percent"), Formats.vramPercent(value));
+        if (!scene.asking()) coreMood();
+        if (counting && PcPower.downAt(this) <= 0) outcome("Annullato", "Il PC resta acceso");
+    }
+
+    /** Il nucleo dice lo stato dell'AI con colore ed energia, come su Control e nella chat. */
+    private void coreMood() {
+        int ai = AiPower.state(snapshot);
+        boolean off = ai == AiPower.PAUSED, down = ai == AiPower.DOWN, busy = ai == AiPower.STARTING || ai == AiPower.BUSY;
+        scene.setCore(off ? WatchStage.GREY : down ? NexusUi.DANGER : NexusUi.ACCENT,
+            off ? ControlCoreView.ENERGY_IDLE : busy || PcPower.aiBusy(snapshot) ? ControlCoreView.ENERGY_THINKING : ControlCoreView.ENERGY_LISTENING,
+            off ? .55f : 1f, off ? "AI spenta. Tocca per accenderla" : AiPower.canStop(ai) ? "AI accesa. Tocca per spegnerla" : "AI, un momento");
+    }
+
+    private void waiting(String title, String detail) {
+        scene.pages.setWaiting(title, detail);
+        scene.setCore(NexusUi.ACCENT, ControlCoreView.ENERGY_THINKING, 1f, title);
+    }
+
+    @Override public void onConnectionLost() {
+        if (destroyed || !foreground) return;
+        online = false;
+        counting = false;
+        question = null;
+        live.stop();
+        main.removeCallbacks(media);
+        scene.dial().setMetrics(0, 0, 0, 0);
+        scene.dial().setVolume(-1, false);
+        scene.setRing(0L, 0L);
+        boolean asked = PcPower.recent(this), off = asked && PcPower.shutdown(this);
+        boolean network = getSystemService(ConnectivityManager.class).getActiveNetwork() != null;
+        WatchStage.Spec spec = new WatchStage.Spec();
+        spec.tone = asked && !off ? WatchStage.WARM : WatchStage.GREY;
+        spec.energy = ControlCoreView.ENERGY_IDLE;
+        spec.life = asked && !off ? .8f : .45f;
+        spec.badge = off ? "power" : asked ? "restart" : null;
+        spec.title = off ? "PC spento" : asked ? "Il PC si riavvia" : network ? "PC non raggiungibile" : "Orologio senza rete";
+        spec.detail = off ? "Si riaccende da Control sul telefono" : asked ? "Mi ricollego da solo"
+            : network ? "Serve il telefono vicino, con Tailscale attivo" : "Avvicina il telefono o usa il Wi-Fi";
+        spec.single = "Riprova";
+        spec.singleGlyph = "restart";
+        spec.singleAction = () -> { retryMs = FIRST_RETRY_MS; connect(); };
+        scene.ask(spec);
+        main.removeCallbacks(retry);
+        main.postDelayed(retry, retryMs);
+        retryMs = Math.min(LAST_RETRY_MS, retryMs * 3 / 2);
+    }
+
+    @Override public void onUserDisconnected() {
+        online = false;
+        live.stop();
+        WatchStage.Spec spec = new WatchStage.Spec();
+        spec.tone = WatchStage.GREY;
+        spec.life = .45f;
+        spec.title = "Orologio scollegato";
+        spec.detail = "Il PC non riconosce più questo orologio";
+        spec.single = "Collega";
+        spec.singleGlyph = "restart";
+        spec.singleAction = session::reconnectByUser;
+        scene.ask(spec);
+    }
+
+    // #endregion
+
+    // #region Pagine e audio
+
+    @Override public void onPage(int page) {
+        main.removeCallbacks(media);
+        if (page == WatchPages.AUDIO && online) main.post(media);
+    }
+
+    @Override public void onCore() { if (online && !scene.asking()) toggleAi(); }
+
+    @Override public void onBack(boolean fromStage) {
+        if (!fromStage || !online) { finish(); return; }
+        leaveStage();
+    }
+
+    private long quietUntil;
+    private int waitingLevel = -1;
+    private boolean mediaInFlight;
+
+    private final Runnable media = new Runnable() {
+        @Override public void run() {
+            if (!foreground || !online || scene.page() != WatchPages.AUDIO) return;
+            main.postDelayed(this, MEDIA_MS);
+            if (mediaInFlight) return;
+            mediaInFlight = true;
+            session.request("GET", "/api/media", null, true, value -> { mediaInFlight = false; showMedia(value); }, true, () -> mediaInFlight = false);
+        }
+    };
+
+    private void showMedia(JSONObject value) {
+        // Una lettura partita prima dell'ultimo gesto riporterebbe indietro il volume per un istante.
+        if (!online || waitingLevel >= 0 || SystemClock.uptimeMillis() < quietUntil) return;
+        JSONObject known = value.optBoolean("available") ? value : null;
+        scene.pages.updateMedia(known);
+        scene.dial().setVolume(known == null ? -1 : known.optInt("volume"), scene.pages.muted());
+    }
+
+    @Override public void media(String op, Object value) {
+        JSONObject body = value == null ? json("op", op) : json("op", op, "value", value);
+        quietUntil = 0L;
+        session.request("POST", "/api/media", body, true, this::showMedia, true, () -> outcome("Non riuscito", "L’audio del PC non ha risposto"));
+    }
+
+    private final Runnable sendLevel = () -> {
+        int level = waitingLevel;
+        waitingLevel = -1;
+        if (level < 0) return;
+        media("volume", level);
+        quietUntil = SystemClock.uptimeMillis() + 400L;
+    };
+
+    @Override public void onVolume(int percent, boolean settled) {
+        boolean idle = waitingLevel < 0;
+        waitingLevel = percent;
+        if (settled) { main.removeCallbacks(sendLevel); sendLevel.run(); }
+        else if (idle) main.postDelayed(sendLevel, VOLUME_MS);
+    }
+
+    // #endregion
+
+    // #region Comandi con conferma
+
+    /** La domanda aperta; cambia oggetto a ogni domanda, così una risposta in ritardo non tocca quella dopo. */
+    private WatchStage.Spec question;
+    private boolean counting;
+    private String lastSecond = "";
+
+    private void leaveStage() {
+        question = null;
+        counting = false;
+        authenticator.cancelPending();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        scene.closeStage();
+        if (snapshot != null) coreMood();
+    }
+
+    private interface Approved { void with(String ticket); }
+
+    /** Domanda subito, piano firmato intanto: il tasto del sì si accende solo quando il PC ha dato il suo biglietto. */
+    private void ask(WatchStage.Spec spec, String proof, String executeProof, String path, JSONObject body, Approved approved) {
+        // Senza PIN sull'orologio il comando non potrebbe mai partire: lo si dice subito, invece di chiedere una conferma inutile.
+        if (!getSystemService(android.app.KeyguardManager.class).isDeviceSecure()) { outcome("Serve un PIN", "Imposta il blocco schermo dell’orologio"); return; }
+        question = spec;
+        spec.no = this::leaveStage;
+        scene.ask(spec);
+        session.requestWithProof(proof, path, body, result -> {
+            if (question != spec) return;
+            JSONObject proposal = result.optJSONObject("proposal");
+            String ticket = proposal == null ? "" : proposal.optString("id");
+            if (ticket.isEmpty()) { failed(spec); return; }
+            session.prefetchProof(executeProof);
+            spec.ready = true;
+            spec.yes = () -> authenticator.authenticateThen(() -> {
+                if (question != spec) return;
+                spec.ready = false;
+                spec.no = null;
+                spec.energy = ControlCoreView.ENERGY_THINKING;
+                scene.ask(spec);
+                approved.with(ticket);
+            });
+            scene.ask(spec);
+        }, true, () -> failed(spec));
+    }
+
+    private void failed(WatchStage.Spec spec) {
+        if (question != spec) return;
+        outcome("Non riuscito", "Nulla è cambiato");
+    }
+
+    /** L'esito lo racconta il nucleo, nella stessa scena: nessun messaggio copre le pagine. Poi si torna da soli. */
+    private void outcome(String title, String detail) {
+        if (!online) return;
+        counting = false;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        scene.setRing(0L, 0L);
+        WatchStage.Spec spec = new WatchStage.Spec();
+        question = spec;
+        spec.title = title;
+        spec.detail = detail;
+        scene.ask(spec);
+        main.postDelayed(() -> { if (question == spec) leaveStage(); }, OUTCOME_MS + detail.length() * 28L);
+    }
+
+    private WatchStage.Spec stop(String title, String detail, String yes) {
+        WatchStage.Spec spec = new WatchStage.Spec();
+        spec.tone = NexusUi.DANGER;
+        spec.badge = "power";
+        spec.title = title;
+        spec.detail = detail;
+        spec.yesGlyph = "power";
+        spec.yesDescription = yes;
+        spec.danger = true;
+        return spec;
+    }
+
+    @Override public void toggleAi() {
+        int ai = AiPower.state(snapshot);
+        if (AiPower.canStart(ai)) { start("ai-start"); return; }
+        if (!AiPower.canStop(ai)) return;
+        WatchStage.Spec spec = stop("Spegnere l’AI?", "Il PC resta acceso", "Spegni l’AI");
+        ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "ai-stop"), ticket -> service(ticket, spec, null));
+    }
+
+    @Override public void toggleAll() {
+        if (AllPower.overall(AiPower.state(snapshot), AllPower.research(snapshot), AllPower.images(snapshot)) != AllPower.ALL_ON) {
+            AllPower.begin(AllPower.ALL_ON);
+            start("all-start");
+            return;
+        }
+        WatchStage.Spec spec = stop("Spegnere tutto?", "Anche ricerca web e immagini. Il PC resta acceso", "Spegni tutto");
+        ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "all-stop"),
+            ticket -> { AllPower.begin(AllPower.ALL_OFF); service(ticket, spec, AllPower::cancel); });
+    }
+
+    /** Accendere non toglie nulla: parte subito, sempre con la firma della chiave dell'orologio. */
+    private void start(String action) {
+        AiPower.markPending();
+        scene.pages.update(snapshot);
+        coreMood();
+        Runnable undo = () -> { AllPower.cancel(); outcome("Non riuscito", "L’AI è rimasta spenta"); };
+        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", action), result -> {
+            JSONObject proposal = result.optJSONObject("proposal");
+            if (proposal == null) { undo.run(); return; }
+            session.requestWithProof("service-execute", "/api/system/service/execute",
+                json("ticketId", proposal.optString("id"), "approved", true), done -> { }, true, undo);
+        }, true, undo);
+    }
+
+    private void service(String ticket, WatchStage.Spec spec, Runnable undo) {
+        session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", ticket, "approved", true), result -> {
+            AiPower.markPending();
+            if (question == spec) leaveStage();
+        }, true, () -> { if (undo != null) undo.run(); failed(spec); });
+    }
+
+    @Override public void power(boolean shutdown) {
+        String busy = PcPower.aiBusy(snapshot) ? "L’AI sta ancora rispondendo" : "Salva il lavoro aperto";
+        WatchStage.Spec spec = stop(shutdown ? "Spegnere il PC?" : "Riavviare il PC?", busy, shutdown ? "Spegni il computer" : "Riavvia il computer");
+        if (!shutdown) {
+            spec.tone = WatchStage.WARM;
+            spec.badge = spec.yesGlyph = "restart";
+            spec.danger = false;
+        }
+        ask(spec, "power-plan", "power-execute", "/api/system/power/plan", json("action", shutdown ? "shutdown" : "restart"), ticket ->
+            session.requestWithProof("power-execute", "/api/system/power/execute", json("ticketId", ticket, "approved", true), result -> {
+                PcPower.record(this, shutdown, Math.max(0, result.optInt("delaySeconds", 5)));
+                session.prefetchProof("power-abort");
+                if (question == spec) countdown(shutdown);
+            }, true, () -> failed(spec)));
+    }
+
+    private void countdown(boolean shutdown) {
+        counting = true;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WatchStage.Spec spec = new WatchStage.Spec();
+        question = spec;
+        spec.tone = shutdown ? NexusUi.DANGER : WatchStage.WARM;
+        spec.energy = ControlCoreView.ENERGY_THINKING;
+        spec.counter = secondsLeft();
+        spec.title = shutdown ? "Il PC si spegne" : "Il PC si riavvia";
+        spec.detail = "Puoi ancora fermarlo";
+        spec.single = "Annulla";
+        spec.singleGlyph = "stop";
+        spec.singleAction = () -> abort(spec);
+        scene.ask(spec);
+        long now = SystemClock.uptimeMillis();
+        scene.setRing(now, now + Math.max(0L, PcPower.downAt(this) - System.currentTimeMillis()));
+        tick(spec, shutdown);
+    }
+
+    private String secondsLeft() { return String.valueOf(Math.max(0L, (PcPower.downAt(this) - System.currentTimeMillis() + 999) / 1000)); }
+
+    private void tick(WatchStage.Spec spec, boolean shutdown) {
+        if (question != spec || !counting) return;
+        String seconds = secondsLeft();
+        if (!seconds.equals(lastSecond)) scene.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        lastSecond = seconds;
+        scene.setCounter(seconds);
+        if (!"0".equals(seconds)) { main.postDelayed(() -> tick(spec, shutdown), 200L); return; }
+        counting = false;
+        spec.counter = null;
+        spec.badge = shutdown ? "power" : "restart";
+        spec.detail = "Tempo scaduto";
+        spec.singleAction = null;
+        scene.ask(spec);
+    }
+
+    private void abort(WatchStage.Spec spec) {
+        spec.singleAction = null;
+        spec.detail = "Annullo…";
+        scene.ask(spec);
+        session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), result -> {
+            PcPower.clear(this);
+            if (question != spec) return;
+            outcome("Annullato", "Il PC resta acceso");
+        }, true, () -> {
+            if (question != spec || !counting) return;
+            spec.detail = "Non riuscito, riprova";
+            spec.singleAction = () -> abort(spec);
+            scene.ask(spec);
+        });
+    }
+
+    // #endregion
+}

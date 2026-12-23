@@ -135,4 +135,35 @@ final class Formats {
     static String networkSummary(JSONObject connection) {
         return connection != null && connection.optBoolean("online") ? "Online · " + connection.optInt("interfaces") + " interfacce" : "Offline";
     }
+
+    // #region Letture della telemetria
+
+    private static JSONObject block(JSONObject source, String name) {
+        JSONObject value = source == null ? null : source.optJSONObject(name);
+        return value == null ? new JSONObject() : value;
+    }
+
+    static int number(JSONObject source, String block, String field) { return block(source, block).optInt(field, 0); }
+    static long big(JSONObject source, String block, String field) { return block(source, block).optLong(field, 0); }
+
+    static String gigahertz(int mhz) { return mhz <= 0 ? null : String.format(Locale.ITALIAN, "%.2f GHz", mhz / 1000d); }
+
+    /** La scheda grafica con più memoria: è quella che lavora per l'AI. */
+    static JSONObject mainGpu(JSONObject snapshot) {
+        JSONArray gpus = snapshot.optJSONArray("gpus");
+        JSONObject best = null;
+        for (int index = 0; gpus != null && index < gpus.length(); index++) {
+            JSONObject gpu = gpus.optJSONObject(index);
+            if (gpu != null && (best == null || gpu.optLong("memoryBytes") > best.optLong("memoryBytes"))) best = gpu;
+        }
+        return best;
+    }
+
+    static int vramPercent(JSONObject snapshot) {
+        JSONObject gpu = mainGpu(snapshot);
+        long total = gpu == null ? 0L : gpu.optLong("memoryBytes");
+        return total <= 0L ? 0 : (int) Math.max(0, Math.min(100, Math.round(big(snapshot, "activity", "gpuMemoryUsedBytes") * 100d / total)));
+    }
+
+    // #endregion
 }

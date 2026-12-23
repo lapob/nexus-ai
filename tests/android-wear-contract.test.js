@@ -1,0 +1,59 @@
+/**
+ * @module tests/android-wear-contract
+ * @description Contratti di Control per orologio: stessa sicurezza del telefono, conferme obbligatorie, niente pezzi superflui.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { controlFile, gradleFor, watchFile, watchSources } = require('./support/android-sources');
+
+const root = path.resolve(__dirname, '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+
+// #region Sicurezza
+test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', () => {
+  const manifest = read('android/NexusConsole/wear/src/main/AndroidManifest.xml');
+  for (const rule of [/android:allowBackup="false"/, /android:fullBackupContent="false"/, /android:usesCleartextTraffic="false"/,
+    /android:networkSecurityConfig="@xml\/network_security_config"/, /android\.hardware\.type\.watch" android:required="true"/]) assert.match(manifest, rule);
+  assert.doesNotMatch(manifest, /<receiver\b|<service\b|<provider\b|<data\b|<queries\b/);
+  assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.([A-Z_]+)"/g)].map((match) => match[1]).sort(),
+    ['ACCESS_NETWORK_STATE', 'INTERNET', 'USE_BIOMETRIC']);
+});
+
+test('orologio: identità propria, stesse garanzie di rete e nessuna libreria proprietaria', () => {
+  const gradle = gradleFor('wear');
+  assert.match(gradle, /applicationId "local\.nexus\.console\.wear"/);
+  assert.match(gradle, /requireHttpsEndpoint\("NEXUS_CONSOLE_URL"/);
+  assert.doesNotMatch(gradle, /com\.google\.android\.gms|play-services/);
+  assert.doesNotMatch(watchSources(), /HostnameVerifier|X509TrustManager|TrustAll|SSLContext|AudioRecord|Log\.[dvi]\(/);
+});
+
+test('orologio: chi spegne o riavvia passa sempre da piano firmato, sblocco e comando firmato', () => {
+  const activity = watchFile('WatchActivity.java');
+  // Un solo punto apre le domande: senza PIN si ferma prima, senza biglietto del PC il tasto resta spento.
+  assert.match(activity, /isDeviceSecure\(\)\) \{ outcome\("Serve un PIN"/);
+  assert.match(activity, /if \(ticket\.isEmpty\(\)\) \{ failed\(spec\); return; \}/);
+  assert.match(activity, /spec\.yes = \(\) -> authenticator\.authenticateThen\(\(\) -> \{\s*if \(question != spec\) return;/);
+  for (const path of ['power/plan', 'power/execute', 'power/abort', 'service/plan', 'service/execute']) {
+    for (const line of activity.split('\n').filter((entry) => entry.includes(`/api/system/${path}`))) assert.match(line, /requestWithProof\(|ask\(spec/, path);
+  }
+  assert.equal((activity.match(/power\/execute/g) || []).length, 1);
+  assert.match(watchFile('WatchStage.java'), /setEnabled\(spec\.ready\)/);
+  // La finestra biometrica degli orologi non offre il PIN: si passa dalla schermata di sblocco del sistema.
+  assert.match(controlFile('DeviceAuthenticator.java'), /FEATURE_WATCH\)\) \{\s*KeyguardManager keyguard[\s\S]{0,120}!keyguard\.isDeviceSecure\(\)/);
+});
+// #endregion
+
+// #region Grafica
+test('orologio: stesso nucleo e stessi componenti di Control, in proporzione al diametro', () => {
+  assert.match(watchFile('WatchScene.java'), /new ControlCoreView\(/);
+  assert.match(watchFile('WatchPages.java'), /new PowerToggleView\([\s\S]*new MediaKeyView\(/);
+  assert.match(watchFile('WatchActivity.java'), /\/ DESIGN_DP \* 160f/);
+  // Gli esiti stanno nella scena: nessun messaggio copre i comandi.
+  for (const file of ['WatchActivity.java', 'WatchScene.java', 'WatchPages.java', 'WatchStage.java']) assert.doesNotMatch(watchFile(file), /Notice\.|Toast/, file);
+  // Fermo o in secondo piano non chiede fotogrammi né dati.
+  assert.match(watchFile('WatchDial.java'), /if \(moving \|\| now < dotsUntil\) postInvalidateOnAnimation\(\);/);
+  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{[\s\S]{0,160}live\.stop\(\);/);
+});
+// #endregion

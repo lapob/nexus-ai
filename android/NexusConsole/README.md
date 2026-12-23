@@ -16,6 +16,17 @@ La grammatica di movimento proviene da `../shared-motion`: durate, curve e
 profilo adattivo sono condivisi con NexusNXS Android e non vanno ridefiniti
 dentro le singole Activity.
 
+## Moduli
+
+- `app`: Control per telefono.
+- `wear`: Control per orologio Wear OS (schermo tondo, API 30 e successive). È un dispositivo a sé, con la propria
+  chiave hardware e un accesso revocabile; i comandi che spengono o riavviano chiedono il blocco schermo.
+- `../shared-console`: sessione, sicurezza, telemetria e componenti grafici usati da entrambi.
+- `client.gradle`: ingressi privati, firma e varianti, uguali per i due client.
+
+`npm run android:console` compila e firma entrambi; `npm run android:wear:install` porta l'APK sull'orologio con il
+debug wireless.
+
 ## Supremo e richieste UAC
 
 Il comando Supremo tenta prima di riusare una finestra visibile. Per poter

@@ -1,0 +1,359 @@
+package local.nexus.console;
+
+import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.Motion;
+import local.nexus.console.ui.NexusGlyphDrawable;
+import local.nexus.console.ui.NexusUi;
+import local.nexus.motion.NexusMotion;
+
+import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
+import android.graphics.Color;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+/**
+ * La scena dell'orologio: anello al bordo, nucleo e pagine. Tutto dipende da tre numeri (pagina, apertura della domanda,
+ * trascinamento Indietro) e {@link #layoutScene} li traduce in posizioni: dito, ghiera e animazioni muovono gli stessi
+ * numeri, quindi un gesto interrotto riparte da dov'è. Solo trasformazioni, nessuna misura rifatta mentre si muove.
+ */
+@SuppressLint("ViewConstructor")
+final class WatchScene extends FrameLayout {
+    interface Listener {
+        void onPage(int page);
+        /** Indietro completato: true se c'era una domanda aperta. */
+        void onBack(boolean fromStage);
+        void onCore();
+        void onVolume(int percent, boolean settled);
+    }
+
+    private static final float CORE_BASE = .6f, HOME_Y = .425f, STAGE_Y = .235f, STAGE_SCALE = .62f;
+    private static final float ROTARY_STEP = .85f;
+
+    final WatchPages pages;
+    private final Motion motion;
+    private final NexusUi ui;
+    private final Listener listener;
+    private final int size, slop;
+    private final WatchDial dial;
+    private final WatchStage stage;
+    private final FrameLayout coreHolder;
+    private final ControlCoreView core;
+    private final ImageView badge;
+    private final TextView counter;
+    private float position, stageOpen, dismiss;
+    private int page;
+    private boolean asking;
+    private ValueAnimator pager, stager, dismisser;
+
+    WatchScene(NexusUi ui, int size, WatchPages.Commands commands, Listener listener) {
+        super(ui.context());
+        this.ui = ui;
+        this.motion = ui.motion();
+        this.size = size;
+        this.listener = listener;
+        slop = ViewConfiguration.get(ui.context()).getScaledTouchSlop();
+        dial = new WatchDial(ui.context(), motion, WatchPages.COUNT);
+        addView(dial, new LayoutParams(size, size));
+        coreHolder = new FrameLayout(ui.context());
+        core = new ControlCoreView(ui.context(), motion);
+        coreHolder.addView(core, new LayoutParams(-1, -1));
+        badge = new ImageView(ui.context());
+        badge.setAlpha(0f);
+        coreHolder.addView(badge, new LayoutParams(ui.dp(38), ui.dp(38), Gravity.CENTER));
+        counter = ui.bold(ui.text("", 40, NexusUi.TEXT));
+        counter.setAlpha(0f);
+        coreHolder.addView(counter, new LayoutParams(-2, -2, Gravity.CENTER));
+        int base = Math.round(size * CORE_BASE);
+        addView(coreHolder, new LayoutParams(base, base));
+        coreHolder.setClickable(true);
+        coreHolder.setFocusable(true);
+        coreHolder.setDefaultFocusHighlightEnabled(false);
+        coreHolder.setOnFocusChangeListener((view, focused) -> core.setHighlighted(focused));
+        coreHolder.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); listener.onCore(); });
+        pages = new WatchPages(ui, size, commands);
+        for (View view : pages.pages) addView(view, new LayoutParams(size, size));
+        stage = new WatchStage(ui, size);
+        addView(stage, new LayoutParams(size, size));
+        // Il nucleo sta sopra le pagine solo per ricevere il tocco: le pagine vuote lo lasciano passare.
+        layoutScene();
+    }
+
+    // #region Stato
+
+    int page() { return page; }
+    boolean asking() { return asking; }
+    WatchDial dial() { return dial; }
+
+    void setCore(int tone, float energy, float life, String description) {
+        core.setMood(tone, energy, life, motion.enabled());
+        coreHolder.setContentDescription(description);
+    }
+
+    void setRing(long from, long until) { core.setRing(from, until); }
+
+    /** Apre una domanda o ne aggiorna il contenuto: il nucleo sale e cambia tinta, le pagine arretrano. */
+    void ask(WatchStage.Spec spec) {
+        boolean moving = motion.enabled();
+        stage.show(spec, asking && stageOpen > .5f);
+        core.setMood(spec.tone, spec.energy, spec.life, moving);
+        core.setHollow(spec.badge != null || spec.counter != null, moving);
+        if (spec.badge != null) badge.setImageDrawable(new NexusGlyphDrawable(motion, spec.badge, ControlCoreView.blend(spec.tone, Color.WHITE, .55f), ui.dp(38)));
+        if (spec.counter != null) setCounter(spec.counter);
+        fade(badge, spec.badge != null);
+        fade(counter, spec.counter != null);
+        coreHolder.setContentDescription(spec.title);
+        if (!asking) { asking = true; animateStage(1f); }
+    }
+
+    void setCounter(String text) { if (!text.contentEquals(counter.getText())) counter.setText(text); }
+
+    void closeStage() {
+        if (!asking) return;
+        asking = false;
+        core.setHollow(false, motion.enabled());
+        core.setRing(0L, 0L);
+        fade(badge, false);
+        fade(counter, false);
+        animateStage(0f);
+    }
+
+    private void fade(View view, boolean shown) {
+        view.animate().cancel();
+        if (motion.enabled()) view.animate().alpha(shown ? 1f : 0f).setDuration(motion.duration(NexusMotion.ENTER)).start();
+        else view.setAlpha(shown ? 1f : 0f);
+    }
+
+    void go(int target) {
+        int next = Math.max(0, Math.min(WatchPages.COUNT - 1, target));
+        if (next != page) { page = next; performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); listener.onPage(next); }
+        if (pager != null) pager.cancel();
+        pager = glide(position, next, NexusMotion.SPRING, value -> { position = value; layoutScene(); });
+    }
+
+    private void animateStage(float goal) {
+        if (stager != null) stager.cancel();
+        stager = glide(stageOpen, goal, NexusMotion.SPRING, value -> { stageOpen = value; layoutScene(); });
+    }
+
+    private interface Step { void to(float value); }
+
+    private ValueAnimator glide(float from, float to, int base, Step step) {
+        if (!motion.enabled() || Math.abs(from - to) < .001f) { step.to(to); return null; }
+        ValueAnimator animator = ValueAnimator.ofFloat(from, to);
+        animator.setDuration(motion.duration(base));
+        animator.setInterpolator(motion.spring());
+        animator.addUpdateListener(animation -> step.to((float) animation.getAnimatedValue()));
+        animator.start();
+        return animator;
+    }
+
+    // #endregion
+
+    // #region Posizioni
+
+    private void layoutScene() {
+        float open = Math.max(0f, Math.min(1f, stageOpen));
+        for (int index = 0; index < WatchPages.COUNT; index++) {
+            View view = pages.pages[index];
+            float away = index - position, near = 1f - Math.min(1f, Math.abs(away));
+            float alpha = near * near * (1f - open);
+            boolean shown = alpha > .004f;
+            if (shown != (view.getVisibility() == VISIBLE)) view.setVisibility(shown ? VISIBLE : INVISIBLE);
+            if (!shown) continue;
+            float scale = (.86f + .14f * near) * (1f - .08f * open);
+            view.setAlpha(alpha);
+            view.setTranslationY(away * size * .62f);
+            view.setScaleX(scale);
+            view.setScaleY(scale);
+        }
+        float home = Math.max(0f, 1f - Math.abs(position)), alpha = Math.max(home * home, open);
+        boolean coreShown = alpha > .004f;
+        if (coreShown != (coreHolder.getVisibility() == VISIBLE)) coreHolder.setVisibility(coreShown ? VISIBLE : INVISIBLE);
+        if (coreShown) {
+            float homeScale = .72f + .28f * home, scale = homeScale + (STAGE_SCALE - homeScale) * stageOpen;
+            float homeY = HOME_Y - (1f - home) * .4f, y = homeY + (STAGE_Y - homeY) * stageOpen, half = size * CORE_BASE / 2f;
+            coreHolder.setAlpha(alpha);
+            coreHolder.setScaleX(scale);
+            coreHolder.setScaleY(scale);
+            coreHolder.setTranslationX(size / 2f - half);
+            coreHolder.setTranslationY(size * y - half);
+        }
+        boolean stageShown = open > .004f;
+        if (stageShown != (stage.getVisibility() == VISIBLE)) stage.setVisibility(stageShown ? VISIBLE : INVISIBLE);
+        if (stageShown) {
+            stage.setAlpha(open * open);
+            stage.setTranslationY((1f - open) * size * .16f);
+        }
+        dial.setPlace(position, open);
+        setTranslationX(dismiss * size * .9f);
+        setScaleX(1f - .16f * dismiss);
+        setScaleY(1f - .16f * dismiss);
+        setAlpha(1f - dismiss * .8f);
+    }
+
+    // #endregion
+
+    // #region Dito e ghiera
+
+    private static final int NONE = 0, PAGING = 1, BACK = 2, VOLUME = 3;
+    private int gesture = NONE;
+    private float downX, downY, startPosition;
+    private VelocityTracker velocity;
+
+    private boolean onVolumeRing(float x, float y) {
+        return !asking && page == WatchPages.AUDIO && pages.volume() >= 0 && Math.hypot(x - size / 2f, y - size / 2f) > size * .405f;
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = event.getX();
+                downY = event.getY();
+                gesture = NONE;
+                if (pager != null && pager.isRunning()) { pager.cancel(); begin(PAGING); return true; }
+                if (onVolumeRing(downX, downY)) { begin(VOLUME); return true; }
+                return false;
+            case MotionEvent.ACTION_MOVE: return decide(event);
+            default: return false;
+        }
+    }
+
+    private boolean decide(MotionEvent event) {
+        if (gesture != NONE) return true;
+        float dx = event.getX() - downX, dy = event.getY() - downY;
+        if (dx > slop && dx > Math.abs(dy) * 1.2f) begin(BACK);
+        else if (!asking && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) begin(PAGING);
+        if (gesture == NONE) return false;
+        // Il movimento parte da qui: senza lo scatto della soglia.
+        downX = event.getX();
+        downY = event.getY();
+        return true;
+    }
+
+    private void begin(int kind) {
+        gesture = kind;
+        startPosition = position;
+        if (kind == BACK) { if (stager != null) stager.cancel(); if (dismisser != null) dismisser.cancel(); }
+        velocity = VelocityTracker.obtain();
+    }
+
+    /** Le coordinate della scena si spostano con lei: per il gesto Indietro contano quelle dello schermo. */
+    @SuppressLint("ClickableViewAccessibility")
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) return true;
+        if (gesture == NONE && action == MotionEvent.ACTION_MOVE && !decide(event)) return true;
+        if (gesture == NONE) return true;
+        MotionEvent screen = MotionEvent.obtain(event);
+        screen.setLocation(event.getRawX(), event.getRawY());
+        velocity.addMovement(screen);
+        screen.recycle();
+        float dy = event.getY() - downY, dx = event.getRawX() - downX;
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (gesture == PAGING) {
+                float wanted = startPosition - dy / (size * .62f);
+                // Oltre la prima e l'ultima pagina la scena resiste e torna.
+                float last = WatchPages.COUNT - 1;
+                position = wanted < 0 ? wanted * .3f : wanted > last ? last + (wanted - last) * .3f : wanted;
+            } else if (gesture == BACK) {
+                float amount = Math.max(0f, Math.min(1f, dx / size));
+                if (asking) stageOpen = 1f - amount; else dismiss = amount;
+            } else turnVolume(event.getX(), event.getY(), false);
+            layoutScene();
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            velocity.computeCurrentVelocity(1000);
+            finish(action == MotionEvent.ACTION_CANCEL, velocity.getXVelocity(), velocity.getYVelocity(), dx, event);
+            velocity.recycle();
+            velocity = null;
+            gesture = NONE;
+        }
+        return true;
+    }
+
+    private void finish(boolean cancelled, float speedX, float speedY, float dx, MotionEvent event) {
+        float fling = size * 1.1f;
+        if (gesture == PAGING) {
+            int nearest = Math.round(position);
+            if (!cancelled && Math.abs(speedY) > fling) nearest = speedY < 0 ? (int) Math.ceil(position) : (int) Math.floor(position);
+            go(Math.max(page - 1, Math.min(page + 1, nearest)));
+        } else if (gesture == BACK) {
+            boolean leave = !cancelled && (dx > size * .38f && speedX > -fling || speedX > fling);
+            if (leave) back();
+            else if (asking) animateStage(1f);
+            else dismisser = glide(dismiss, 0f, NexusMotion.SPRING, value -> { dismiss = value; layoutScene(); });
+        } else turnVolume(event.getX(), event.getY(), true);
+    }
+
+    /** Indietro, dal gesto o dal tasto: chiude la domanda oppure fa uscire la scena. */
+    void back() {
+        if (asking) { listener.onBack(true); return; }
+        dismisser = glide(dismiss, 1f, NexusMotion.CONTENT_SWAP, value -> {
+            dismiss = Math.min(1f, value);
+            layoutScene();
+            if (value == 1f) listener.onBack(false);
+        });
+    }
+
+    /** Al ritorno in primo piano la scena è al suo posto. */
+    void settle() {
+        if (dismisser != null) dismisser.cancel();
+        dismiss = 0f;
+        stageOpen = asking ? 1f : 0f;
+        layoutScene();
+    }
+
+    /** L'arco del volume parte in basso a sinistra (130°) e gira per 280°. */
+    private void turnVolume(float x, float y, boolean settled) {
+        double angle = Math.toDegrees(Math.atan2(y - size / 2f, x - size / 2f));
+        double turned = ((angle - 130) % 360 + 360) % 360;
+        // Nello spazio vuoto in basso vale l'estremo più vicino.
+        int percent = turned > 320 ? 0 : (int) Math.round(Math.min(280, turned) / 2.8);
+        // Dal muto al massimo passando sotto non si salta mai.
+        if (Math.abs(percent - pages.volume()) > 45 && !settled) return;
+        if (!settled || Math.abs(percent - pages.volume()) <= 45) showVolume(percent);
+        listener.onVolume(pages.volume(), settled);
+    }
+
+    void showVolume(int percent) {
+        if (percent != pages.volume() && percent % 10 == 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        pages.showLevel(percent);
+        dial.setVolume(percent, pages.muted());
+    }
+
+    private float turned;
+    private long lastTurn;
+
+    /** Ghiera o corona: volume nella pagina Audio, altrimenti una pagina per scatto. */
+    boolean rotate(float axis) {
+        if (asking) return true;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastTurn > 400L) turned = 0f;
+        lastTurn = now;
+        float forward = -axis;
+        if (page == WatchPages.AUDIO && pages.volume() >= 0) {
+            turned += forward * 4f;
+            int steps = (int) turned;
+            if (steps == 0) return true;
+            turned -= steps;
+            showVolume(Math.max(0, Math.min(100, pages.volume() + steps)));
+            listener.onVolume(pages.volume(), false);
+            return true;
+        }
+        turned += forward;
+        if (Math.abs(turned) < ROTARY_STEP) return true;
+        int step = turned > 0 ? 1 : -1;
+        turned = 0f;
+        go(page + step);
+        return true;
+    }
+
+    // #endregion
+}

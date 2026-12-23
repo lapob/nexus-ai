@@ -30,7 +30,8 @@ final class DeviceAuthenticator {
     @SuppressWarnings("deprecation")
     void authenticateThen(Runnable action, Runnable onCancelled) {
         Runnable cancelled = onCancelled == null ? () -> { } : onCancelled;
-        if (android.os.Build.VERSION.SDK_INT < 28) {
+        // Sugli orologi la finestra biometrica di sistema non offre il PIN: si usa la schermata di sblocco, ugualmente obbligatoria.
+        if (android.os.Build.VERSION.SDK_INT < 28 || activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)) {
             KeyguardManager keyguard = activity.getSystemService(KeyguardManager.class);
             if (keyguard == null || !keyguard.isDeviceSecure()) {
                 Notice.show(activity, "Imposta un blocco schermo sicuro per autorizzare l’operazione.");
@@ -70,12 +71,12 @@ final class DeviceAuthenticator {
                 || code == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS || code == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE)
             return "Imposta un blocco schermo (PIN, segno o impronta) per autorizzare l’operazione. Nulla è stato eseguito.";
         if (code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT || code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT)
-            return "Troppi tentativi: sblocca il telefono e riprova. Nulla è stato eseguito.";
+            return "Troppi tentativi: sblocca il dispositivo e riprova. Nulla è stato eseguito.";
         if (code == BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT) return "Conferma scaduta: riprova. Nulla è stato eseguito.";
         return "Conferma non riuscita, nulla è stato eseguito" + (message == null || message.length() == 0 ? "." : ": " + message + ".");
     }
 
-    /** Ritorno dalla credenziale (Android 8): true se il risultato era nostro. */
+    /** Ritorno dalla credenziale (Android 8 e orologi): true se il risultato era nostro. */
     boolean handleResult(int requestCode, int resultCode) {
         if (requestCode == REQUEST_DEVICE_CREDENTIAL) {
             Runnable action = pendingAuthenticatedAction;

@@ -1,0 +1,23 @@
+plugins {
+    id "com.android.application"
+}
+apply from: "../client.gradle"
+
+dependencies {
+    implementation "androidx.profileinstaller:profileinstaller:1.4.1"
+    implementation "androidx.core:core:1.18.0"
+}
+
+android {
+    namespace "local.nexus.console"
+    compileSdkVersion "android-36.1"
+
+    defaultConfig {
+        // Identità propria: installato per errore su un telefono non sostituisce mai Control.
+        applicationId "local.nexus.console.wear"
+        minSdk 30
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0"
+    }
+}

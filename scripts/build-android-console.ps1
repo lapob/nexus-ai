@@ -1,6 +1,6 @@
 <#
   @module scripts/build-android-console
-  @description Compila, verifica e pubblica il client privato NexusNXS Control.
+  @description Compila, verifica e pubblica NexusNXS Control per telefono e per orologio.
 #>
 $ErrorActionPreference = "Stop"
 
@@ -46,34 +46,27 @@ if ($LASTEXITCODE -ne 0) {
 if ($LASTEXITCODE -ne 0) { throw "Compilazione NexusNXS Control non riuscita." }
 
 $variantFolder = $variant.ToLowerInvariant()
-$sourceApk = Join-Path $androidProject "app\build\outputs\apk\$variantFolder\app-$variantFolder.apk"
 $outputDir = Join-Path $projectRoot "release-android"
-$gradleConfig = Get-Content -LiteralPath (Join-Path $androidProject "app\build.gradle") -Raw
-$version = [regex]::Match($gradleConfig, 'versionName\s+"([^"]+)"').Groups[1].Value
-if (-not $version) { throw "Versione NexusNXS Control non rilevata." }
-$outputApk = Join-Path $outputDir "NexusNXS-Control-$version.apk"
-$stableApk = Join-Path $outputDir "NexusNXS-Control.apk"
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
-Copy-Item -LiteralPath $sourceApk -Destination $outputApk -Force
-Copy-Item -LiteralPath $sourceApk -Destination $stableApk -Force
-
 $apksigner = [IO.Directory]::EnumerateFiles(
     (Join-Path $sdkRoot "build-tools"),
     "apksigner.bat",
     [IO.SearchOption]::AllDirectories
 ) | Sort-Object -Descending | Select-Object -First 1
 if (-not $apksigner) { throw "apksigner non trovato nell'Android SDK." }
-& $apksigner verify --verbose --print-certs $outputApk
-if ($LASTEXITCODE -ne 0) { throw "Firma APK NexusNXS Control non valida." }
 
-$stream = [System.IO.File]::OpenRead($outputApk)
-try {
-    $sha256 = [System.Security.Cryptography.SHA256]::Create()
-    $hash = ([System.BitConverter]::ToString($sha256.ComputeHash($stream))).Replace("-", "")
-} finally {
-    if ($sha256) { $sha256.Dispose() }
-    $stream.Dispose()
+foreach ($client in @(@{ Module = 'app'; Name = 'NexusNXS-Control' }, @{ Module = 'wear'; Name = 'NexusNXS-Wear' })) {
+    $sourceApk = Join-Path $androidProject "$($client.Module)\build\outputs\apk\$variantFolder\$($client.Module)-$variantFolder.apk"
+    $gradleConfig = Get-Content -LiteralPath (Join-Path $androidProject "$($client.Module)\build.gradle") -Raw
+    $version = [regex]::Match($gradleConfig, 'versionName\s+"([^"]+)"').Groups[1].Value
+    if (-not $version) { throw "Versione di $($client.Name) non rilevata." }
+    $outputApk = Join-Path $outputDir "$($client.Name)-$version.apk"
+    $stableApk = Join-Path $outputDir "$($client.Name).apk"
+    Copy-Item -LiteralPath $sourceApk -Destination $outputApk -Force
+    Copy-Item -LiteralPath $sourceApk -Destination $stableApk -Force
+    & $apksigner verify --verbose --print-certs $outputApk
+    if ($LASTEXITCODE -ne 0) { throw "Firma APK di $($client.Name) non valida." }
+    Write-Host "APK pronto: $outputApk"
+    Write-Host "Alias stabile: $stableApk"
+    Write-Host "SHA256: $((Get-FileHash -LiteralPath $outputApk -Algorithm SHA256).Hash)"
 }
-Write-Host "APK pronto: $outputApk"
-Write-Host "Alias stabile: $stableApk"
-Write-Host "SHA256: $hash"

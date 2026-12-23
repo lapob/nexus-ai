@@ -1,5 +1,10 @@
 package local.nexus.console;
 
+import static local.nexus.console.Formats.big;
+import static local.nexus.console.Formats.gigahertz;
+import static local.nexus.console.Formats.mainGpu;
+import static local.nexus.console.Formats.number;
+
 import static local.nexus.console.Formats.formatBytes;
 import static local.nexus.console.Formats.formatRate;
 
@@ -82,7 +87,7 @@ final class HardwarePanel {
             long total = gpu == null ? 0 : gpu.optLong("memoryBytes"), used = big(s, "activity", "gpuMemoryUsedBytes");
             return total <= 0 ? null : used > 0 ? usage(used, total) : formatBytes(total);
         });
-        level(card, HardwarePanel::vramPercent).calm();
+        level(card, Formats::vramPercent).calm();
         rows.add(card, "Temperatura GPU", s -> unit(number(s, "activity", "gpuTemperatureC"), " °C"));
         rows.add(card, "Consumo GPU", s -> {
             int watts = number(s, "activity", "gpuPowerW");
@@ -251,10 +256,6 @@ final class HardwarePanel {
         JSONObject value = source.optJSONObject(name);
         return value == null ? NONE : value;
     }
-
-    static int number(JSONObject source, String block, String field) { return block(source, block).optInt(field, 0); }
-    static long big(JSONObject source, String block, String field) { return block(source, block).optLong(field, 0); }
-
     private static String text(JSONObject source, String block, String field) {
         JSONObject value = block(source, block);
         return value.isNull(field) ? "" : value.optString(field, "");
@@ -281,21 +282,6 @@ final class HardwarePanel {
     }
 
     /** La scheda con più memoria: quella dell'AI e dei giochi, non la grafica integrata nel processore. */
-    static JSONObject mainGpu(JSONObject snapshot) {
-        JSONArray gpus = snapshot.optJSONArray("gpus");
-        JSONObject best = null;
-        for (int index = 0; gpus != null && index < gpus.length(); index++) {
-            JSONObject gpu = gpus.optJSONObject(index);
-            if (gpu != null && (best == null || gpu.optLong("memoryBytes") > best.optLong("memoryBytes"))) best = gpu;
-        }
-        return best;
-    }
-
-    static int vramPercent(JSONObject snapshot) {
-        JSONObject gpu = mainGpu(snapshot);
-        return gpu == null ? 0 : share(big(snapshot, "activity", "gpuMemoryUsedBytes"), gpu.optLong("memoryBytes"));
-    }
-
     private static int share(long used, long total) { return total <= 0 ? 0 : (int) Math.max(0, Math.min(100, Math.round(used * 100d / total))); }
 
     /** «2 × 16 GB · DDR5 · 6000 MT/s». */
@@ -333,7 +319,6 @@ final class HardwarePanel {
 
     private static String usage(long used, long total) { return total <= 0 ? null : formatBytes(used) + " / " + formatBytes(total); }
     private static String unit(int value, String unit) { return value <= 0 ? null : value + unit; }
-    static String gigahertz(int mhz) { return mhz <= 0 ? null : String.format(Locale.ITALIAN, "%.2f GHz", mhz / 1000d); }
     private static String dated(String value, long at) { return value.isEmpty() ? null : at > 0 ? value + " · " + Formats.date(at) : value; }
     private static String speed(JSONObject snapshot, String field) { return block(snapshot, "activity").has(field) ? formatRate(big(snapshot, "activity", field)) : null; }
 

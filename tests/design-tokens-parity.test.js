@@ -48,7 +48,7 @@ test('il pericolo ha lo stesso colore su web e Control; gli avvisi restano ambra
   assert.match(styles, /\.confirm\[data-tone='danger'\] \{ --tone: var\(--danger\); \}/);
   assert.match(styles, /\.message\.error \.answer \{ color: var\(--danger-text\); \}/);
   assert.match(styles, /\.confirm\[data-tone='warning'\] \{ --tone: var\(--attention\); \}/);
-  const ui = read('android/NexusConsole/app/src/main/java/local/nexus/console/ui/NexusUi.java');
+  const ui = read('android/shared-console/src/main/java/local/nexus/console/ui/NexusUi.java');
   assert.match(ui, /DANGER = NexusColors\.DANGER;/);
   assert.match(ui, /DANGER_TEXT = NexusColors\.DANGER_TEXT;/);
 });

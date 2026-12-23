@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const base = path.join(__dirname, '../android/NexusConsole/app/src/main/java/local/nexus/console');
-const read = (name) => fs.readFileSync(path.join(base, name), 'utf8');
+const { controlFile, phoneDir: base } = require('./support/android-sources');
+const read = (name) => controlFile(name);
 
 test('Panoramica offers four quick commands, each gated by phone unlock or the AI confirmation', () => {
   const overview = read('OverviewSection.java');
@@ -177,7 +177,7 @@ test('la campanella resta in alto in ogni sezione e il centro notifiche riunisce
   // Ogni problema porta a un gruppo che esiste davvero.
   const titles = ['SystemSection.java', 'HardwarePanel.java', 'InboxSection.java'].map(read).join('\n');
   for (const [, group] of read('Diagnosis.java').matchAll(/"(?:Sistema)", "([^"]+)"/g)) assert.ok(titles.includes(`"${group}"`), group);
-  assert.match(read('HardwarePanel.java'), /number\(JSONObject/);
+  assert.match(read('Formats.java'), /number\(JSONObject/);
 });
 
 test('la scatola nera sta nel centro notifiche, avvisa in modo opaco e si legge solo dal server', () => {
@@ -190,8 +190,7 @@ test('la scatola nera sta nel centro notifiche, avvisa in modo opaco e si legge 
 });
 
 test('Control 1.72: vetro senza righe, avvisi sempre nello stile dell’app, grafici interi', () => {
-  const root = path.join(__dirname, '..', 'android', 'NexusConsole', 'app', 'src', 'main', 'java', 'local', 'nexus', 'console');
-  const source = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
+  const source = controlFile;
   // Una riga coperta a metà sfuggiva alla maschera e la sfocatura la ripeteva.
   assert.match(source('ControlBackdropView.java'), /end = start \+ sampledHeight \* 4;/);
   // Dopo il selettore dei file si aspetta il fuoco, invece di ripiegare sull'avviso bianco di Android.

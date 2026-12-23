@@ -73,6 +73,6 @@ test('Control mostra licenza AGPL, componenti inclusi e link HTTPS a codice e li
   assert.match(system, /catch \(android\.content\.ActivityNotFoundException missing\)/);
   // I testi delle licenze dei componenti inclusi viaggiano nell'APK.
   for (const asset of ['licenses/Geist-OFL.txt', 'material-symbols-license.txt']) {
-    assert.ok(fs.existsSync(path.join(androidMain, 'assets', asset)), asset);
+    assert.ok(fs.existsSync(path.join(__dirname, '../android/shared-console/src/main/assets', asset)), asset);
   }
 });

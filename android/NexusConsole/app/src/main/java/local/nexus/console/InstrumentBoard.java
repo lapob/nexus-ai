@@ -2,8 +2,8 @@ package local.nexus.console;
 
 import static local.nexus.console.Formats.formatBytes;
 import static local.nexus.console.Formats.formatRate;
-import static local.nexus.console.HardwarePanel.big;
-import static local.nexus.console.HardwarePanel.number;
+import static local.nexus.console.Formats.big;
+import static local.nexus.console.Formats.number;
 
 import local.nexus.console.ui.MetricHistory;
 import local.nexus.console.ui.NexusGlyphDrawable;
@@ -61,13 +61,13 @@ final class InstrumentBoard {
         board.setTag("instrument-board");
         List<View> views = new ArrayList<>();
         views.add(tile("CPU", "system", "Processore", s -> number(s, "cpu", "percent"),
-            s -> parts(HardwarePanel.gigahertz(number(s, "activity", "cpuMhz")), degrees(s, "cpuTemperatureC"), watts(s, "cpuPowerW"))));
+            s -> parts(Formats.gigahertz(number(s, "activity", "cpuMhz")), degrees(s, "cpuTemperatureC"), watts(s, "cpuPowerW"))));
         views.add(tile("GPU", "gpu", "Scheda grafica", s -> number(s, "activity", "gpuPercent"),
             s -> parts(degrees(s, "gpuTemperatureC"), power(s), number(s, "activity", "gpuFanRpm") > 0 ? number(s, "activity", "gpuFanRpm") + " giri" : null)));
         views.add(tile("RAM", "ram", "Memoria", s -> number(s, "memory", "percent"),
             s -> usage(big(s, "memory", "usedBytes"), big(s, "memory", "totalBytes"))));
-        views.add(tile("VRAM", "ram", "Scheda grafica", HardwarePanel::vramPercent, s -> {
-            JSONObject gpu = HardwarePanel.mainGpu(s);
+        views.add(tile("VRAM", "ram", "Scheda grafica", Formats::vramPercent, s -> {
+            JSONObject gpu = Formats.mainGpu(s);
             return gpu == null ? null : usage(big(s, "activity", "gpuMemoryUsedBytes"), gpu.optLong("memoryBytes"));
         }));
         views.add(tile("Disco", "disk", "Archiviazione", s -> number(s, "activity", "diskPercent"),

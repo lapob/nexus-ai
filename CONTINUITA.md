@@ -1,3 +1,12 @@
+## Control per orologio 1.0.0 e Control 1.73.1 (23 dicembre 2026)
+
+- **Codice** (`android/shared-console`): sessione, chiave hardware, telemetria, stati e componenti grafici sono di telefono e orologio insieme; `client.gradle` tiene ingressi, firma e varianti. Prima di cambiare un file condiviso si provano entrambe le app.
+- **Orologio** (`wear`): `WatchActivity` (collegamento e conferme), `WatchScene` (tre numeri: pagina, domanda aperta, Indietro), `WatchPages` (nucleo, sistema, accendi e spegni, audio, PC), `WatchDial` (anello), `WatchStage` (domande ed esiti). Identità `local.nexus.console.wear`: non sostituisce mai Control sul telefono.
+- **Sblocco**: su Wear OS `BiometricPrompt` si apre ma non offre il PIN e il comando resta appeso; si usa la schermata di sblocco del sistema. Senza PIN il comando non parte.
+- **Misure**: densità e caratteri sono legati al diametro (227 dp di progetto), ingrandimento dei testi al massimo 1,1. Provato a 384, 454 e 480 px sull'emulatore; 1.254 fotogrammi, 1 lento.
+- **Non verificato**: un orologio vero, e se la VPN del telefono copre il traffico dell'orologio collegato in Bluetooth.
+- **Conto alla rovescia**: provato con una build temporanea che non contatta il PC. L'accensione e lo spegnimento dell'AI sono stati provati davvero.
+
 ## Control 1.73.0 e desktop 0.3.67: un solo passaggio tra le sezioni, uscite abbinate all'azione (23 dicembre 2026)
 
 - **Passaggi** (`BackScene`, `PageScrollView.Scene`, `ConsoleShell.slide/beginBack`): aprire una sezione, tornare con il gesto e tornare con il tasto usano la stessa scena. Le due pagine si ridisegnano a ogni fotogramma dai disegni già pronti: una copia fatta una volta perdeva le schede sostituite da un aggiornamento. La lastra esce piena, mai in trasparenza. Sotto Android 10 o con telefono in affanno resta `dissolve`.

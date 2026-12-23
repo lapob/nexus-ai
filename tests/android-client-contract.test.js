@@ -11,11 +11,7 @@ const root = path.resolve(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 // Control è diviso in schermate e componenti: le garanzie valgono sull'insieme
 // dei sorgenti del pacchetto (Activity, sessione, schermate, pacchetto ui).
-const controlDir = path.join(root, 'android/NexusConsole/app/src/main/java/local/nexus/console');
-const controlFile = (...parts) => fs.readFileSync(path.join(controlDir, ...parts), 'utf8');
-const controlSources = () => fs.readdirSync(controlDir, { recursive: true })
-  .filter((file) => String(file).endsWith('.java')).sort()
-  .map((file) => fs.readFileSync(path.join(controlDir, String(file)), 'utf8')).join('\n');
+const { controlFile, controlSources, gradleFor, phoneDir: controlDir } = require('./support/android-sources');
 
 test('la release separa i due client pubblici dalla Console privata', () => {
   const packageJson = JSON.parse(read('package.json'));
@@ -119,7 +115,7 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
 
 test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell remota', () => {
   const activity = controlSources();
-  const secureStore = read('android', 'NexusConsole', 'app', 'src', 'main', 'java', 'local', 'nexus', 'console', 'SecureTokenStore.java');
+  const secureStore = controlFile('SecureTokenStore.java');
   assert.match(activity, /authenticateThen\(\(\) -> executePower/);
   // La conferma si vede subito, ma senza il piano firmato del server il suo pulsante è spento e non esegue nulla.
   const confirmations = controlFile('PowerConfirmations.java');
@@ -172,7 +168,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /ValueAnimator\.areAnimatorsEnabled\(\)/);
   assert.doesNotMatch(activity, /new LayoutTransition\(\)/, 'nessuna animazione automatica dei cambi di layout');
   assert.match(activity, /NEXUS_LAN_URL/);
-  const consoleBuild = read('android/NexusConsole/app/build.gradle');
+  const consoleBuild = gradleFor('app');
   assert.match(consoleBuild, /NEXUS_CONSOLE_FALLBACK_URL/);
   assert.doesNotMatch(consoleBuild, /providers\.gradleProperty\("NEXUS_FALLBACK_URL"\)/, 'la Console non deve ereditare il Funnel pubblico del client AI');
   assert.match(activity, /secureTokenStore\.read\(\)/);
@@ -185,11 +181,9 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.equal(fs.existsSync(path.join(root, 'android', 'NexusConsole', 'app', 'src', 'main', 'java', 'local', 'nexus', 'console', 'ConnectionHealthWorker.java')), false);
   assert.doesNotMatch(activity, /\/api\/system\/processes|ProcessBuilder|Runtime\.getRuntime\(\)\.exec/);
   // Centro di comando: nessun campo di testo libero e nessuna generazione di immagini.
-  const allSources = fs.readdirSync(controlDir, { recursive: true })
-    .filter((file) => String(file).endsWith('.java'))
-    .map((file) => fs.readFileSync(path.join(controlDir, String(file)), 'utf8')).join('\n');
+  const allSources = controlSources();
   // L'unico campo di testo è la ricerca nella raccolta: filtra sul telefono e non invia nulla.
-  const searchField = read('android/NexusConsole/app/src/main/java/local/nexus/console/ui/SearchField.java');
+  const searchField = controlFile('ui/SearchField.java');
   assert.ok(allSources.includes(searchField));
   assert.doesNotMatch(allSources.replace(searchField, ''), /EditText/);
   assert.doesNotMatch(searchField, /request\(|\/api\//);
@@ -199,7 +193,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
 
 test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri', () => {
   const activity = controlSources();
-  const consoleBuild = read('android/NexusConsole/app/build.gradle');
+  const consoleBuild = gradleFor('app');
   const sharedMotion = read('android/shared-motion/src/main/java/local/nexus/motion/NexusMotion.java');
   // Lo stato del server si aggiorna da solo: nessun pulsante di verifica manuale.
   assert.doesNotMatch(activity, /Verifica server/);
@@ -320,7 +314,7 @@ test('Control respira come il nucleo web/desktop, a tempo e non a frame', () => 
 });
 
 test('Control riduce il budget grafico con isteresi sui frame reali', () => {
-  const privateMonitor = read('android/NexusConsole/app/src/main/java/local/nexus/console/FrameBudgetMonitor.java');
+  const privateMonitor = controlFile('FrameBudgetMonitor.java');
   const privateActivity = controlSources();
   for (const monitor of [privateMonitor]) {
     assert.match(monitor, /Choreographer\.FrameCallback/);

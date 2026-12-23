@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const root = path.resolve(__dirname, '..');
 const manifestPath = path.join(root, 'config/android-symbols.json');
 const javaPath = path.join(root, 'android/shared-motion/src/main/java/local/nexus/motion/NexusSymbolPaths.java');
-const assets = ['NexusConsole'].map(app => path.join(root, `android/${app}/app/src/main/assets/material-symbols-license.txt`));
+const assets = [path.join(root, 'android/shared-console/src/main/assets/material-symbols-license.txt')];
 const sha = value => createHash('sha256').update(value).digest('hex');
 
 function validateManifest(manifest) {

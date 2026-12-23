@@ -1,0 +1,73 @@
+// In comune tra Control per telefono e per orologio: ingressi privati, firma, varianti e sorgenti condivisi.
+def consoleUrl = providers.gradleProperty("NEXUS_CONSOLE_URL")
+    .orElse(providers.environmentVariable("NEXUS_CONSOLE_URL"))
+    .orElse("")
+    .get()
+// La Console privata non eredita il fallback Funnel del client AI pubblico.
+// Un eventuale secondo ingresso deve essere configurato esplicitamente e
+// restare un endpoint privato con le stesse garanzie del primario.
+def fallbackUrl = providers.gradleProperty("NEXUS_CONSOLE_FALLBACK_URL")
+    .orElse(providers.environmentVariable("NEXUS_CONSOLE_FALLBACK_URL"))
+    .orElse("")
+    .get()
+def localNexusUrl = providers.gradleProperty("NEXUS_LAN_URL")
+    .orElse(providers.environmentVariable("NEXUS_LAN_URL"))
+    .orElse("")
+    .get()
+def gitCommit = providers.environmentVariable("NEXUS_GIT_COMMIT").orElse("").get()
+if (!(gitCommit ==~ /^([0-9a-f]{7,12}\+?)?$/)) gitCommit = ""
+def quotedBuildValue ={ value -> '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+def requireHttpsEndpoint = { name, value, allowedPaths ->
+    if (!value) return
+    URI endpoint
+    try { endpoint = new URI(value) }
+    catch (Exception ignored) { throw new GradleException("$name deve essere un URL HTTPS valido.") }
+    if (!"https".equalsIgnoreCase(endpoint.scheme) || !endpoint.host || endpoint.userInfo || endpoint.query || endpoint.fragment || !(endpoint.path in allowedPaths)) {
+        throw new GradleException("$name deve essere un endpoint HTTPS previsto, senza credenziali o query.")
+    }
+}
+requireHttpsEndpoint("NEXUS_CONSOLE_URL", consoleUrl, ["", "/", "/console"])
+requireHttpsEndpoint("NEXUS_CONSOLE_FALLBACK_URL", fallbackUrl, ["", "/"])
+requireHttpsEndpoint("NEXUS_LAN_URL", localNexusUrl, ["", "/"])
+
+android {
+    defaultConfig {
+        buildConfigField "String", "NEXUS_URL", quotedBuildValue(consoleUrl)
+        buildConfigField "String", "NEXUS_FALLBACK_URL", quotedBuildValue(fallbackUrl)
+        buildConfigField "String", "NEXUS_LAN_URL", quotedBuildValue(localNexusUrl)
+        buildConfigField "String", "APP_MODE", '"console"'
+        // Commit del codice (passato dallo script di build): solo esadecimale e "+" per le modifiche locali.
+        buildConfigField "String", "GIT_COMMIT", quotedBuildValue(gitCommit)
+    }
+
+    buildFeatures { buildConfig true }
+    sourceSets.main {
+        java.srcDirs += [file("../../shared-motion/src/main/java"), file("../../shared-console/src/main/java")]
+        res.srcDirs += file("../../shared-console/src/main/res")
+    }
+    def nexusKeystore = System.getenv("NEXUS_ANDROID_KEYSTORE")
+    signingConfigs {
+        nexusRelease {
+            if (nexusKeystore) {
+                storeFile file(nexusKeystore)
+                storePassword System.getenv("NEXUS_ANDROID_STORE_PASSWORD")
+                keyAlias System.getenv("NEXUS_ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("NEXUS_ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), rootProject.file("proguard-rules.pro")
+            if (nexusKeystore) signingConfig signingConfigs.nexusRelease
+        }
+        preview {
+            initWith release
+            signingConfig signingConfigs.debug
+            debuggable false
+            matchingFallbacks = ["release"]
+        }
+    }
+}
