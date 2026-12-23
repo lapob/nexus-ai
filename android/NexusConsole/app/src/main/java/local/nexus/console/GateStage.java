@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.HoldGesture;
 import local.nexus.console.ui.LinkPathView;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusGlyphDrawable;
@@ -9,9 +10,7 @@ import local.nexus.motion.NexusMotion;
 
 import android.graphics.Color;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -59,6 +58,8 @@ final class GateStage {
     enum Mood {
         CONNECTING(NexusUi.ACCENT, ControlCoreView.ENERGY_THINKING, 1f),
         OFFLINE(Color.rgb(104, 124, 126), ControlCoreView.ENERGY_ERROR, 0f),
+        /** Spento ma pronto: il nucleo aspetta di essere tenuto premuto. */
+        READY(Color.rgb(142, 211, 211), ControlCoreView.ENERGY_LISTENING, .5f),
         SERVER_OFF(Color.rgb(246, 190, 128), ControlCoreView.ENERGY_IDLE, .4f),
         STARTING(NexusUi.ACCENT, ControlCoreView.ENERGY_SPEAKING, 1f),
         WAKING(NexusUi.ACCENT, ControlCoreView.ENERGY_LISTENING, .6f),
@@ -97,6 +98,9 @@ final class GateStage {
         /** Tocco sull'emblema (per TalkBack: azione con questo nome); null se non serve. */
         Runnable emblemAction;
         String emblemActionLabel;
+        /** Emblema tenuto premuto ({@link HoldGesture}) e il suo nome per TalkBack; null se non serve. */
+        Runnable holdAction;
+        String holdLabel;
 
         private String structure() {
             StringBuilder key = new StringBuilder(title).append('|').append(detail).append('|').append(note).append('|').append(pulse)
@@ -115,6 +119,7 @@ final class GateStage {
     private boolean builtWide;
     private FrameLayout emblemHolder;
     private ControlCoreView emblem;
+    private HoldGesture gesture;
     private ImageView badge;
     private TextView counter;
     private LinearLayout sceneView, columnView, facts, actions, secondary;
@@ -163,7 +168,7 @@ final class GateStage {
         emblem.setMood(spec.mood.tone, spec.mood.energy, spec.mood.life, animate);
         emblem.setRing(ringFrom, ringUntil);
         setCenter(spec, animate);
-        setEmblemAction(spec);
+        gesture.set(spec.emblemAction, spec.emblemActionLabel, spec.holdAction, spec.holdLabel);
         if (pending != null) { pending = spec; return; }
         if (!animate || spec.structure().equals(structure)) { update(spec, animate); enterFromCommand(inPlace); return; }
         pending = spec;
@@ -248,6 +253,7 @@ final class GateStage {
         emblem = new ControlCoreView(ui.context(), motion);
         emblemHolder = new FrameLayout(ui.context());
         emblemHolder.addView(emblem, new FrameLayout.LayoutParams(-1, -1));
+        gesture = new HoldGesture(emblemHolder, emblem);
         badge = new ImageView(ui.context());
         badge.setAlpha(0f);
         emblemHolder.addView(badge, new FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.CENTER));
@@ -569,24 +575,6 @@ final class GateStage {
             y += at.getTop() + at.getTranslationY();
         }
         return new float[] { x, y };
-    }
-
-    private void setEmblemAction(Spec spec) {
-        Runnable action = spec.emblemAction;
-        emblemHolder.setOnClickListener(action == null ? null : view -> {
-            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-            action.run();
-        });
-        emblemHolder.setClickable(action != null);
-        emblemHolder.setFocusable(action != null);
-        emblemHolder.setDefaultFocusHighlightEnabled(false);
-        emblemHolder.setOnFocusChangeListener((view, focused) -> emblem.setHighlighted(focused));
-        emblemHolder.setAccessibilityDelegate(action == null ? null : new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(host, info);
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, spec.emblemActionLabel));
-            }
-        });
     }
 
     /** Stessi pulsanti: cambiano solo etichetta e stato, e chi li sta toccando non li perde. */

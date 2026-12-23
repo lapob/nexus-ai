@@ -10,8 +10,9 @@ import android.os.Handler;
 import android.os.SystemClock;
 
 /**
- * Accensione del PC dal polso, con le stesse verifiche del telefono ({@link WakeOnLan}). Accanto al telefono l'orologio
- * usa il Bluetooth e tiene spento il Wi-Fi: qui lo si chiede al sistema solo a PC irraggiungibile, e si lascia subito dopo.
+ * Accensione del PC dal polso, con le stesse verifiche del telefono ({@link WakeOnLan}). Il segnale può partire dal Wi-Fi
+ * del telefono, attraverso il Bluetooth, o da quello dell'orologio: quest'ultimo resta spento accanto al telefono, quindi
+ * lo si chiede al sistema solo a PC irraggiungibile e si lascia subito dopo.
  */
 final class WatchWake {
     static final long EXPECTED_MS = 90_000L;
@@ -52,6 +53,9 @@ final class WatchWake {
     void answered() { sentAt = 0L; unanswered = false; release(); }
 
     boolean ready() { return !sending && WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.SAME_LAN; }
+
+    /** La VPN dell'orologio non lascia raggiungere la rete di casa. */
+    boolean blocked() { return WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.VPN_BLOCKS; }
 
     boolean waking() {
         if (sentAt <= 0L) return false;

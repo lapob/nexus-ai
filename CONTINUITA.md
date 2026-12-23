@@ -1,3 +1,13 @@
+# Orologio attraverso il telefono, accensione dall'emblema, menu sempre interi: Control 1.79.0, orologio 1.2.0, desktop 0.3.70 (24 dicembre 2026)
+
+- **Accensione con la VPN attiva** (`WakeOnLan`): Android dà al tunnel i trasporti della rete che lo regge, quindi Control prendeva Tailscale per il Wi-Fi e diceva «altrove». Ora le reti VPN si saltano; se la VPN vieta di legarsi al Wi-Fi, il socket resta libero e si controlla che esca dall'indirizzo di casa. Il segnale si ripete per qualche secondo dopo l'esito.
+- **Gesto** (`ui/HoldGesture`, `ControlCoreView.setCharge`): il pulsante di accensione non c'è più, si tiene premuto l'emblema. Tocco, tasto Invio e TalkBack restano.
+- **Orologio attraverso il telefono** (`LinkRoute`, `LinkTunnel`), misurato sul Galaxy Watch7: la rete Bluetooth arriva al PC (circa 50 ms) ma Android non chiede i nomi al DNS di Tailscale, da qui il «non raggiungibile». L'app interroga da sé `100.100.100.100` attraverso il telefono e passa da un ingresso interno su loopback; TLS e certificato restano tra orologio e PC.
+- **Accensione dall'orologio senza Wi-Fi**: il ponte Bluetooth non inoltra 255.255.255.255, mentre il gruppo 224.0.0.1 esce dal Wi-Fi del telefono (visto arrivare al PC). Parte solo se dal telefono risponde il router del PC, riconosciuto dal certificato.
+- **Scorrimento sull'orologio**: un colpo di dito veloce arrivato in pochi passi si perdeva; la velocità ora si misura dal primo tocco.
+- **Menu web e desktop** (`menu-placement.ts`): lato e altezza dallo spazio vero. Nuova suite `node scripts/visual/run-web.mjs --suite=menus`: 9 superfici in 12 misure, home e chat.
+- **Non verificato**: l'accensione a PC davvero spento, da telefono e da orologio. L'orologio lontano dal telefono accende il PC dal proprio Wi-Fi ma non ne vede i dati: il server ascolta solo su Tailscale e aprirlo alla rete di casa è una scelta di sicurezza del proprietario.
+
 # Control 1.78.0: aggiornamenti chiari e schede che escono senza salti (23 dicembre 2026)
 
 - **Uscita delle novità** (`ui/HoloCard`): testo, superficie, filo di luce e altezza leggono un solo avanzamento; margini compresi, quindi la pagina sale insieme alla scheda. Usarla per ogni scheda che si chiude, mai una dissolvenza seguita da `removeView`.

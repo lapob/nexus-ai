@@ -33,6 +33,9 @@ final class WatchStage extends FrameLayout {
         /** Avviso: un solo tasto con il nome. */
         String single, singleGlyph;
         Runnable singleAction;
+        /** Nucleo tenuto premuto, con il suo nome per i lettori di schermo. */
+        Runnable hold;
+        String holdLabel;
 
         private String shape() { return title + "|" + (yesGlyph != null) + "|" + single; }
     }

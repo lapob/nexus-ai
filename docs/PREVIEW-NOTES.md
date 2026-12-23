@@ -1,3 +1,11 @@
+### NexusNXS 0.3.70 (24 dicembre 2026)
+
+- **Menu sempre interi**: modalità di risposta, progetti, cartella di lavoro e comandi rapidi si aprono dal lato in cui c'è spazio e non escono più dalla finestra, neanche se è bassa.
+- **Finestre basse**: Impostazioni, Scorciatoie e gli altri pannelli usano tutta l'altezza disponibile; se il contenuto è di più, scorre.
+- **Comandi con la tastiera**: la voce scelta con le frecce resta sempre in vista.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.69 (23 dicembre 2026)
 
 - **Conversazione in PDF**: dal pulsante in alto o dal menu dei comandi. Foglio A4 chiaro e già impaginato, con tabelle, elenchi, codice, formule leggibili, fonti e numeri di pagina. Scegli tu dove salvarlo; il testo non lascia il dispositivo.

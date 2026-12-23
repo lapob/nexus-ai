@@ -10,7 +10,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,6 +52,7 @@ final class ConsoleSession {
     private final java.util.Map<String, JSONObject> readyChallenges = new java.util.concurrent.ConcurrentHashMap<>();
     private static final long READY_CHALLENGE_MS = 60_000;
     private final Set<HttpURLConnection> activeConnections = ConcurrentHashMap.newKeySet();
+    private final Context context;
     private final SharedPreferences preferences;
     private final SecureTokenStore secureTokenStore;
     private final DeviceIdentityStore deviceIdentityStore;
@@ -63,6 +63,7 @@ final class ConsoleSession {
     private boolean bootstrapInFlight;
 
     ConsoleSession(Context context, SharedPreferences preferences, Host host) {
+        this.context = context.getApplicationContext();
         this.preferences = preferences;
         this.host = host;
         secureTokenStore = new SecureTokenStore(context);
@@ -322,13 +323,18 @@ final class ConsoleSession {
         return "rete non disponibile";
     }
 
+    /** Connessione dalla rete giusta ({@link LinkRoute}), già registrata tra quelle da chiudere. */
+    HttpURLConnection connect(String url) throws java.io.IOException {
+        HttpURLConnection connection = LinkRoute.open(context, url);
+        track(connection);
+        return connection;
+    }
+
     /** Connessione HTTPS senza redirect: un ingresso non può dirottare la credenziale. */
     private HttpURLConnection open(String url, String method, int readTimeout, String requestToken, JSONObject body) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        track(connection);
+        HttpURLConnection connection = connect(url);
         connection.setInstanceFollowRedirects(false);
         connection.setRequestMethod(method);
-        connection.setConnectTimeout(2500);
         connection.setReadTimeout(readTimeout);
         connection.setRequestProperty("Accept", "application/json");
         if (!requestToken.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + requestToken);

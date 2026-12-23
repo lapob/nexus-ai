@@ -628,7 +628,7 @@
   .send:not(:disabled):hover { scale: 1.05; }
   .send.stop { background: color-mix(in oklab, var(--ice) 14%, transparent); color: var(--ice); }
 
-  .overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: start center; padding: 12vh 16px 16px; background: color-mix(in oklab, var(--ink) 55%, transparent); }
+  .overlay { --overlay-top: 12vh; position: fixed; inset: 0; z-index: 50; display: grid; place-items: start center; padding: var(--overlay-top) 16px 16px; background: color-mix(in oklab, var(--ink) 55%, transparent); }
   .palette { width: min(620px, 100%); border-radius: 20px; overflow: hidden; box-shadow: 0 30px 80px -20px #000; }
   .palette input { width: 100%; padding: 18px 20px; background: none; border: 0; outline: none; font-size: var(--text-xl); border-bottom: 1px solid color-mix(in oklab, var(--hairline) 30%, transparent); }
   .palette ul { list-style: none; margin: 0; padding: 8px; max-height: 50dvh; overflow-y: auto; }
@@ -636,7 +636,9 @@
   .palette li[data-selected='true'] { background: color-mix(in oklab, var(--cyan) 11%, transparent); color: var(--ice); }
   .palette kbd { font: .72rem 'Geist Variable', sans-serif; color: var(--mist); padding: 2px 7px; border-radius: 6px; border: 1px solid color-mix(in oklab, var(--hairline) 40%, transparent); }
 
-  .sheet { width: min(520px, 100%); border-radius: 22px; padding: 20px; display: grid; gap: 10px; margin-top: auto; }
+  /* In una finestra bassa l'aria sopra serve al contenuto; un foglio non è mai più alto della finestra: semmai scorre. */
+  @media (max-height: 760px) { .overlay { --overlay-top: 16px; } }
+  .sheet { width: min(520px, 100%); max-height: calc(100dvh - var(--overlay-top, 16px) - 16px); overflow-y: auto; overscroll-behavior: contain; border-radius: 22px; padding: 20px; display: grid; gap: 10px; margin-top: auto; }
   /* I fogli devono leggersi come superfici piene: il testo dietro non deve trasparire. */
   .sheet.glass { background: color-mix(in oklab, var(--surface) 93%, transparent); box-shadow: 0 32px 90px -24px #000; }
   .sheet header { display: flex; justify-content: space-between; align-items: center; }
@@ -1006,7 +1008,7 @@
   .project-eyebrow { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 5px 12px; border-radius: 999px; font-size: var(--text-s); color: var(--mist);
     background: color-mix(in oklab, var(--cyan) 9%, transparent); border: 1px solid color-mix(in oklab, var(--cyan) 22%, transparent); }
   .project-eyebrow .icon { color: var(--cyan); }
-  .project-sheet { width: min(600px, 100%); max-height: min(88dvh, 820px); overflow-y: auto; margin-block: auto; background: color-mix(in oklab, var(--surface) 96%, transparent); }
+  .project-sheet { width: min(600px, 100%); max-height: min(calc(100dvh - var(--overlay-top, 16px) - 16px), 820px); margin-block: auto; background: color-mix(in oklab, var(--surface) 96%, transparent); }
   .project-sheet h2 { display: inline-flex; align-items: center; gap: 8px; }
   .project-sheet h2 .icon { color: var(--cyan); }
   .sheet > .project-instructions { min-height: 110px; resize: vertical; line-height: 1.5; }
@@ -1525,7 +1527,7 @@
   .settings-about strong { font-size: var(--text-xl); font-weight: 600; }
   .settings-about span { font-size: var(--text-m); color: var(--mist); line-height: 1.5; }
   @media (max-width: 680px) {
-    .settings-sheet { height: auto; max-height: calc(100dvh - 24px); margin-top: auto; }
+    .settings-sheet { height: auto; margin-top: auto; }
     /* minmax(0, 1fr): le schede scorrono dentro la propria riga, non allargano il foglio oltre lo schermo. */
     .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
     .settings-nav { display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 12px; scrollbar-width: none; border-right: 0; border-bottom: 1px solid color-mix(in oklab, var(--ice) 6%, transparent); padding: 8px 12px; }
@@ -1883,8 +1885,10 @@
   .context-model strong { font-weight: 600; color: var(--ice); }
   .composer-context .code-env-chip { font-size: var(--text-s); border-color: transparent; }
   .context-menu[data-align='end'] { left: auto; right: 0; transform-origin: 100% 100%; }
-  .composer[data-home='true'] .composer-context :is(.context-menu, .code-env-menu) { bottom: auto; top: calc(100% + 8px); transform-origin: 0 0; }
-  .composer[data-home='true'] .composer-context .context-menu[data-align='end'] { transform-origin: 100% 0; }
+  /* Il lato lo decide lo spazio vero (menu-placement.ts): il menu non esce mai dalla finestra, semmai scorre. */
+  :is(.code-env-menu, .slash-menu) { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  :is(.code-env-menu, .slash-menu)[data-side='down'] { bottom: auto; top: calc(100% + 8px); transform-origin: 0 0; }
+  .context-menu[data-align='end'][data-side='down'] { transform-origin: 100% 0; }
   .context-menu-list { display: grid; gap: 2px; max-height: min(260px, 36dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .context-menu-list:empty { display: none; }
   .context-menu-foot { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 4px; padding-top: 4px; border-top: 1px solid color-mix(in oklab, var(--ice) 7%, transparent); }

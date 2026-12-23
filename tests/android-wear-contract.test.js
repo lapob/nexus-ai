@@ -50,11 +50,32 @@ test('orologio: chi spegne o riavvia passa sempre da piano firmato, sblocco e co
 });
 // #endregion
 
+test('orologio: raggiunge il PC attraverso il telefono, con la cifratura che resta fino al PC', () => {
+  const route = controlFile('LinkRoute.java');
+  const tunnel = controlFile('LinkTunnel.java');
+  assert.match(route, /TRANSPORT_BLUETOOTH/);
+  assert.match(route, /FEATURE_WATCH/);
+  // Il passaggio vive solo dentro l'orologio e porta solo al PC: mai un proxy aperto agli altri.
+  assert.match(tunnel, /new ServerSocket\(0, 16, InetAddress\.getLoopbackAddress\(\)\)/);
+  assert.match(tunnel, /"CONNECT " \+ target \+ ":443 "/);
+  // L'indirizzo del PC vale solo se è della rete privata, e in chiaro non passa nulla.
+  assert.match(route, /PRIVATE_NET\.matcher\(found\)\.matches\(\)/);
+  assert.doesNotMatch(route + tunnel, /http:\/\/|setHostname|setSSLSocketFactory/);
+});
+
+test('orologio: dal telefono il segnale parte solo se risponde proprio il router del PC', () => {
+  const wake = controlFile('WakeOnLan.java');
+  assert.match(wake, /local\.relayed && router\.isEmpty\(\)\) return ELSEWHERE/);
+  assert.match(wake, /fingerprint\(socket\)\.equals\(router\) \? SAME_LAN : ELSEWHERE/);
+  assert.match(wake, /EVERY_HOST = "224\.0\.0\.1"/);
+});
+
 test('orologio: accende il PC solo dalla sua stessa rete e lascia subito il Wi-Fi', () => {
   const wake = watchFile('WatchWake.java');
   assert.match(wake, /boolean ready\(\) \{[^}]*WakeOnLan\.place\(context, changed\) == WakeOnLan\.SAME_LAN/);
   assert.doesNotMatch(wake, /DatagramSocket|magicPacket/, 'il segnale parte solo dal codice condiviso con le verifiche');
   assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*foreground = false;\s*wake\.release\(\);/);
+  assert.match(watchFile('WatchActivity.java'), /spec\.hold = \(\) -> \{ retryMs = FIRST_RETRY_MS; wake\.send\(\);/, 'stesso gesto del telefono');
   assert.match(wake, /void answered\(\) \{[^}]*release\(\);/);
 });
 

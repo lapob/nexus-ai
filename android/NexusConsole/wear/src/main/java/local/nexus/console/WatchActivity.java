@@ -254,15 +254,21 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.tone = asked && !off ? WatchStage.WARM : WatchStage.GREY;
         spec.energy = ControlCoreView.ENERGY_IDLE;
         spec.life = asked && !off ? .8f : .45f;
-        spec.badge = off ? "power" : asked ? "restart" : null;
+        spec.badge = off || starts ? "power" : asked ? "restart" : null;
         spec.title = off ? "PC spento" : asked ? "Il PC si riavvia" : network ? "PC non raggiungibile" : "Orologio senza rete";
-        spec.detail = starts ? wake.unanswered() ? "Nessuna risposta al segnale. Puoi riprovare" : "Sei sulla sua rete: puoi accenderlo"
-            : off ? WakeOnLan.known(this) ? "Per accenderlo collega l’orologio al suo Wi-Fi" : "Si riaccende da Control sul telefono" : asked ? "Mi ricollego da solo"
-            : network ? "Serve il telefono vicino, con Tailscale attivo" : "Avvicina il telefono o usa il Wi-Fi";
-        spec.single = starts ? "Accendi" : "Riprova";
-        spec.singleGlyph = starts ? "power" : "restart";
-        spec.singleAction = starts ? () -> { retryMs = FIRST_RETRY_MS; wake.send(); main.removeCallbacks(retry); main.postDelayed(retry, FIRST_RETRY_MS); }
-            : () -> { retryMs = FIRST_RETRY_MS; connect(); };
+        spec.detail = starts ? wake.unanswered() ? "Nessuna risposta. Tieni premuto il nucleo per riprovare" : "Tieni premuto il nucleo per accenderlo"
+            : wake.blocked() ? "La VPN chiude la rete di casa: mettila in pausa"
+            : off ? WakeOnLan.known(this) ? "Per accenderlo serve il Wi-Fi di casa, qui o sul telefono" : "Si riaccende da Control sul telefono" : asked ? "Mi ricollego da solo"
+            : LinkRoute.throughPhone(this) != null ? "Attiva Tailscale sul telefono, oppure il PC è spento" : "Avvicina il telefono: il PC si raggiunge da lui";
+        if (starts) {
+            spec.tone = WatchStage.CALM;
+            spec.energy = ControlCoreView.ENERGY_LISTENING;
+            spec.hold = () -> { retryMs = FIRST_RETRY_MS; wake.send(); main.removeCallbacks(retry); main.postDelayed(retry, FIRST_RETRY_MS); };
+            spec.holdLabel = "accendere il PC";
+        }
+        spec.single = "Riprova";
+        spec.singleGlyph = "restart";
+        spec.singleAction = () -> { retryMs = FIRST_RETRY_MS; connect(); };
         scene.ask(spec);
     }
 

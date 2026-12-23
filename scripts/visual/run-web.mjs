@@ -6,13 +6,15 @@
  *  - suite `core`: nucleo di particelle in ogni fase (ingresso, composto, fioritura, zoom massimo, ricomposizione,
  *    collasso), pose hero e ambiente, WebGPU e Canvas 2D: alpha ≈ 0 su bordi del canvas e dell'area visibile
  *    (nessuna particella tagliata da un "box invisibile") più baseline della forma in Canvas 2D.
- * Uso: npm run qa:visual [-- --build] [--suite=web|core] [--only=prefisso] [--update] [--no-webgpu]
+ *  - suite `menus`: ogni menu e finestra aperto in dodici misure, intero e raggiungibile (lib/menus.mjs).
+ * Uso: npm run qa:visual [-- --build] [--suite=web|core|menus] [--only=prefisso] [--update] [--no-webgpu]
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { checkMenus } from './lib/menus.mjs';
 import { advanceTo, captureCoreAlpha, closeNetwork, FROZEN_EPOCH, freezeTime, ISOLATE_CSS, launch, loadPlaywright, settle, startVitePreview } from './lib/browser.mjs';
 
 const require = createRequire(import.meta.url);
@@ -24,7 +26,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
 const option = (name, fallback) => argv.find((arg) => arg.startsWith(`--${name}=`))?.split('=').slice(1).join('=') ?? fallback;
-const suites = option('suite', 'web,core').split(',').map((value) => value.trim()).filter(Boolean);
+const suites = option('suite', 'web,core,menus').split(',').map((value) => value.trim()).filter(Boolean);
 const only = option('only', '');
 const update = flag('update');
 // --tag=nome: esecuzione separata (es. autoverifica) che non sovrascrive il rapporto principale.
@@ -203,6 +205,29 @@ async function checkQaTime(suite, browser, origin) {
   console.log(`${problems.length ? '✖' : '✔'} core qa-time fermo${problems.length ? `\n    ${problems.join('\n    ')}` : ''}`);
 }
 
+/** Menu e finestre in ogni misura, con l'orologio vero: contano le misure, non i pixel. */
+async function runMenuSuite(browser, origin) {
+  const suite = createSuite({ root, suite: 'menus', runName: runName('menus'), update: false, defaults: WEB_TOLERANCE });
+  const newPage = async ({ width, height, state }) => {
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: 'dark', locale: 'it-IT', timezoneId: 'Europe/Rome' });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    await closeNetwork(context, origin, MOCKS);
+    if (state) await context.addInitScript((value) => { if (window === window.top) localStorage.setItem('nxs.next.state.v1', JSON.stringify(value)); }, state);
+    await page.goto(`${origin}/`, { waitUntil: 'load' });
+    await page.waitForSelector('.composer-context .context-chip', { timeout: 20_000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(900);
+    return { context, page, errors };
+  };
+  await checkMenus({ newPage, states: { home: { ...thread, activeId: null }, chat: thread }, matches, report: (name, problems, png) => {
+    suite.assert(name, problems, png);
+    if (problems.length) console.log(`✖ ${name}: ${problems.join(' · ')}`);
+  } });
+  return suite.finish({ browser: browser.version(), origin: 'vite preview (rete chiusa)' });
+}
+
 // #endregion
 // #region 04 — Esecuzione
 
@@ -223,6 +248,7 @@ try {
   opened.push(pinned);
   const reports = [];
   if (suites.includes('web')) reports.push(await runWebSuite(pinned, server.origin));
+  if (suites.includes('menus')) reports.push(await runMenuSuite(pinned, server.origin));
   if (suites.includes('core')) {
     const backends = [['canvas2d', pinned]];
     if (!flag('no-webgpu')) {

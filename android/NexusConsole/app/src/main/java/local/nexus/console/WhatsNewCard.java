@@ -23,9 +23,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Le schede si raccolgono in un filo di luce e la pagina le segue, senza salti.",
-        "Aggiornamenti con avanzamento vero; se annulli, riprovi senza riscaricare.",
-        "In fondo alla Panoramica cerchi gli aggiornamenti e rileggi le novità.",
+        "PC spento: tieni premuto l'emblema per accenderlo, il pulsante non c'è più.",
+        "L'accensione riconosce la rete di casa anche con la VPN attiva.",
+        "L'orologio vede e accende il PC attraverso il telefono, anche senza Wi-Fi.",
     };
 
     private WhatsNewCard() {}

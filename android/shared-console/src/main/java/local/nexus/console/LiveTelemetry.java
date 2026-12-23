@@ -6,7 +6,6 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -68,12 +67,10 @@ final class LiveTelemetry {
                         if (!isLiveEventGeneration(generation, requestToken) || serverGone) break;
                         HttpURLConnection connection = null;
                         try {
-                            connection = (HttpURLConnection) new URL(candidate + "/api/system/telemetry/stream").openConnection();
+                            connection = session.connect(candidate + "/api/system/telemetry/stream");
                             liveEventConnection = connection;
-                            session.track(connection);
                             connection.setInstanceFollowRedirects(false);
                             connection.setRequestMethod("GET");
-                            connection.setConnectTimeout(2500);
                             connection.setReadTimeout(SILENCE_MS);
                             connection.setRequestProperty("Accept", "text/event-stream");
                             connection.setRequestProperty("Authorization", "Bearer " + requestToken);

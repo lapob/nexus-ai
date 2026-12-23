@@ -13,6 +13,7 @@ import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
 import { Core, pulseCore, type CoreState } from './Core';
 import { Icon } from './Icon';
+import { useMenuPlacement } from './menu-placement';
 import { VoiceWave } from './VoiceWave';
 import { CATEGORIES, greeting, mixedSuggestions, needsInput, sample } from './prompts';
 import type { SlashCommand } from './slash-commands';
@@ -849,6 +850,10 @@ export function App() {
   const empty = !conversation || conversation.messages.length === 0;
   const composerRef = useRef<HTMLFormElement>(null);
   const composerSlotRef = useRef<HTMLDivElement>(null);
+  const slashOpen = Boolean(slash?.length);
+  useMenuPlacement(slashOpen, composerRef, '.slash-menu', 380);
+  // Con le frecce la voce scelta resta sempre in vista, anche quando l'elenco scorre.
+  useEffect(() => { if (slashOpen) composerRef.current?.querySelector('.slash-menu [data-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [slashOpen, slashIndex]);
 
   // Home come in Claude: la casella del messaggio si posa al centro, sotto il saluto, e al primo messaggio scivola in
   // fondo. La composizione si misura, non si indovina: si parte dalla più ricca (data-fit 0) e si raccoglie finché sta

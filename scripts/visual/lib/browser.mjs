@@ -22,7 +22,9 @@ export const QA_TIME_PARAM = 'nxs-qa-time';
 export async function loadPlaywright(root) {
   const toolchain = path.resolve(root, '..', '.toolchains', 'playwright');
   if (!process.env.PLAYWRIGHT_BROWSERS_PATH && fs.existsSync(toolchain)) process.env.PLAYWRIGHT_BROWSERS_PATH = toolchain;
-  for (const base of [path.join(root, 'node_modules'), path.resolve(root, '..', '.SITE', 'node_modules'), path.resolve(root, '..', '.AI', 'node_modules')]) {
+  // Anche da un worktree (.worktrees/<nome>), dove i repository vicini stanno un livello più su.
+  const near = ['..', '../..'].flatMap((up) => ['.SITE', '.AI'].map((name) => path.resolve(root, up, name, 'node_modules')));
+  for (const base of [path.join(root, 'node_modules'), ...near]) {
     const candidate = path.join(base, 'playwright', 'index.mjs');
     if (fs.existsSync(candidate)) return import(pathToFileURL(candidate).href);
   }

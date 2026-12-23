@@ -17,6 +17,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.Inet4Address;
@@ -35,18 +36,27 @@ import java.util.regex.Pattern;
  * certificato del router, misurate dal PC. A PC spento il comando compare solo se la rete Wi-Fi del telefono ha
  * la stessa sottorete, lo stesso gateway e lo stesso router: molte case usano 192.168.1.x, gli indirizzi da soli
  * non bastano. Il pacchetto magico va al broadcast privato, mai a un indirizzo pubblico.
+ *
+ * Con una VPN attiva (Tailscale) Android elenca anche il tunnel, con i trasporti della rete che lo regge: qui si
+ * sceglie sempre la rete vera. Una VPN può anche vietare alle app di legarsi al Wi-Fi: allora il socket resta libero e
+ * si controlla che esca davvero dall'indirizzo di casa ({@link #reach}).
+ *
+ * L'orologio senza Wi-Fi passa dal telefono: il segnale parte dal Wi-Fi del telefono, e solo dopo aver riconosciuto da lì
+ * il router del PC. Il ponte in Bluetooth non inoltra il broadcast generale: per questo si usa anche {@link #EVERY_HOST}.
  */
 final class WakeOnLan {
     interface Done { void sent(boolean ok); }
 
     /** Dove si trova il telefono rispetto al PC. */
-    static final int NO_LAN = 0, CHECKING = 1, ELSEWHERE = 2, SAME_LAN = 3;
+    static final int NO_LAN = 0, CHECKING = 1, ELSEWHERE = 2, SAME_LAN = 3, VPN_BLOCKS = 4;
     private static final String PREFS = "nexus-wake";
     private static final Pattern MAC = Pattern.compile("^[0-9a-f]{2}(:[0-9a-f]{2}){5}$");
     private static final Pattern PRIVATE_BROADCAST = Pattern.compile("^(10\\.\\d{1,3}|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\.\\d{1,3}\\.\\d{1,3}$");
 
     private static final Pattern FINGERPRINT = Pattern.compile("^[0-9a-f]{64}$");
-    private static final long RETRY_MS = 12_000L;
+    private static final long RETRY_MS = 5_000L;
+    /** Gruppo «tutti i dispositivi di questa rete»: non esce dal router e ogni switch lo consegna, anche a un PC spento. */
+    private static final String EVERY_HOST = "224.0.0.1";
 
     /** Esito della verifica del router per una connessione: vale finché il telefono non cambia rete. */
     private static String verifiedKey = "";
@@ -82,29 +92,57 @@ final class WakeOnLan {
      * background una volta per connessione e {@code onChange} avvisa (thread principale) quando l'esito cambia.
      */
     static synchronized int place(Context context, Runnable onChange) {
-        Network network = localNetwork(context);
-        if (network == null) return NO_LAN;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String broadcast = prefs.getString("broadcast", ""), gateway = prefs.getString("gateway", ""), router = prefs.getString("router", "");
-        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
-        LinkProperties link = manager == null ? null : manager.getLinkProperties(network);
+        Local local = localNetwork(context, broadcast, gateway);
+        if (local == null) return NO_LAN;
         // Il gateway arriva dal PC: senza, la rete non è identificabile e il comando resta nascosto.
-        if (link == null || gateway.isEmpty() || !sameSubnet(link, broadcast) || !sameGateway(link, gateway)) return ELSEWHERE;
+        if (!local.home) return ELSEWHERE;
+        boolean vpn = vpnActive(context);
         // Router senza pagina HTTPS: restano sottorete e gateway.
-        if (router.isEmpty()) return SAME_LAN;
-        String key = network + "|" + gateway + "|" + router;
+        if (router.isEmpty() && !vpn) return SAME_LAN;
+        // Dal telefono non si leggono sottorete e gateway: fa fede solo il certificato del router.
+        if (local.relayed && router.isEmpty()) return ELSEWHERE;
+        String key = local.network + "|" + gateway + "|" + router + "|" + vpn;
         if (!key.equals(verifiedKey)) { verifiedKey = key; verdict = CHECKING; verdictAt = 0L; }
         if (verdict == SAME_LAN || verifying || (verdictAt > 0L && SystemClock.elapsedRealtime() - verdictAt < RETRY_MS)) return verdict;
         verifying = true;
         new Thread(() -> {
-            boolean same = router.equals(routerFingerprint(network, gateway));
+            int found = local.relayed ? judgeRelayed(local, gateway, router) : judge(local, gateway, router, vpn);
             synchronized (WakeOnLan.class) {
                 verifying = false;
-                if (key.equals(verifiedKey)) { verdict = same ? SAME_LAN : ELSEWHERE; verdictAt = SystemClock.elapsedRealtime(); }
+                if (key.equals(verifiedKey)) { verdict = found; verdictAt = SystemClock.elapsedRealtime(); }
             }
             new Handler(Looper.getMainLooper()).post(onChange);
         }, "nexus-lan-check").start();
         return verdict;
+    }
+
+    /**
+     * È il router del PC? Un certificato diverso, o un router che rifiuta la connessione, dice di no. Se tace, con la VPN
+     * attiva è lei a chiudere la rete di casa; senza VPN valgono sottorete e gateway, già uguali.
+     */
+    private static int judge(Local local, String gateway, String router, boolean vpn) {
+        try (Socket socket = reach(local, gateway)) {
+            if (socket == null) return VPN_BLOCKS;
+            if (router.isEmpty()) return SAME_LAN;
+            String found = fingerprint(socket);
+            return found.isEmpty() || found.equals(router) ? SAME_LAN : ELSEWHERE;
+        } catch (ConnectException refused) {
+            // Rifiuta subito: risponde, quindi la rete è raggiungibile, ma chi ha una pagina HTTPS non rifiuta.
+            boolean answered = refused.getMessage() != null && refused.getMessage().contains("ECONNREFUSED");
+            return answered ? router.isEmpty() ? SAME_LAN : ELSEWHERE : vpn ? VPN_BLOCKS : SAME_LAN;
+        } catch (IOException silent) {
+            return vpn ? VPN_BLOCKS : SAME_LAN;
+        }
+    }
+
+    /** Visto dall'orologio, il telefono è a casa solo se da lui risponde proprio il router del PC. */
+    private static int judgeRelayed(Local local, String gateway, String router) {
+        try (Socket socket = local.network.getSocketFactory().createSocket()) {
+            socket.connect(new InetSocketAddress(gateway, 443), 5_000);
+            return fingerprint(socket).equals(router) ? SAME_LAN : ELSEWHERE;
+        } catch (IOException away) { return ELSEWHERE; }
     }
 
     private static boolean sameSubnet(LinkProperties link, String broadcast) {
@@ -131,13 +169,27 @@ final class WakeOnLan {
 
     // #region Impronta del router
 
+    /** Connessione al router dalla rete di casa; null se la VPN la porterebbe nel suo tunnel. */
+    private static Socket reach(Local local, String gateway) throws IOException {
+        Socket socket = new Socket();
+        try {
+            boolean bound = true;
+            try { local.network.bindSocket(socket); } catch (IOException forbidden) { bound = false; }
+            // Il divieto lascia il socket inservibile su alcune versioni: se ne apre uno nuovo.
+            if (!bound) { socket.close(); socket = new Socket(); }
+            socket.connect(new InetSocketAddress(gateway, 443), 2_500);
+            if (bound || local.owns(socket.getLocalAddress())) return socket;
+            socket.close();
+            return null;
+        } catch (IOException error) { socket.close(); throw error; }
+    }
+
     /**
      * SHA-256 del certificato che il router presenta in chiaro nel saluto TLS 1.2. Si legge e si chiude: nessuna
      * sessione cifrata, nessuna fiducia concessa e nessun dato inviato oltre al saluto. Vuota se non risponde.
      */
-    private static String routerFingerprint(Network network, String gateway) {
-        try (Socket socket = network.getSocketFactory().createSocket()) {
-            socket.connect(new InetSocketAddress(gateway, 443), 2_500);
+    private static String fingerprint(Socket socket) {
+        try {
             socket.setSoTimeout(4_000);
             socket.getOutputStream().write(clientHello());
             byte[] certificate = firstCertificate(new DataInputStream(socket.getInputStream()));
@@ -198,21 +250,59 @@ final class WakeOnLan {
 
     // #endregion
 
-    /** La rete Wi-Fi/Ethernet attiva: il socket la usa anche quando Android preferisce i dati mobili. */
-    private static Network localNetwork(Context context) {
-        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
-        if (manager == null) return null;
-        for (Network network : manager.getAllNetworks()) {
-            NetworkCapabilities caps = manager.getNetworkCapabilities(network);
-            if (caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) return network;
+    /** Una rete Wi-Fi o cablata del dispositivo, e se ha gli indirizzi della rete del PC. */
+    private static final class Local {
+        final Network network;
+        final LinkProperties link;
+        /** {@code relayed}: la rete è quella del telefono, vista dall'orologio in Bluetooth. */
+        final boolean home, relayed;
+
+        Local(Network network, LinkProperties link, boolean home, boolean relayed) { this.network = network; this.link = link; this.home = home; this.relayed = relayed; }
+
+        boolean owns(InetAddress address) {
+            for (LinkAddress entry : link.getLinkAddresses()) if (entry.getAddress().equals(address)) return true;
+            return false;
         }
-        return null;
     }
 
     /**
-     * Tre giri di pacchetti magici, in background: broadcast della rete di casa e broadcast locale, porte 9 e 7
-     * (le schede di rete ascoltano l'una o l'altra). Il socket è legato al Wi-Fi, così un Wi-Fi senza internet
-     * non devia il segnale sui dati mobili. La risposta arriva sul thread principale.
+     * Tra le reti Wi-Fi e cablate (due bande insieme, adattatori USB) quella del PC, altrimenti la prima. Il tunnel di una
+     * VPN dichiara gli stessi trasporti ma non è una rete di casa. Sull'orologio, senza Wi-Fi di casa, vale il telefono.
+     */
+    private static Local localNetwork(Context context, String broadcast, String gateway) {
+        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+        Local first = null;
+        if (manager == null) return null;
+        for (Network network : manager.getAllNetworks()) {
+            NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+            LinkProperties link = manager.getLinkProperties(network);
+            if (caps == null || link == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) continue;
+            Local local = new Local(network, link, !gateway.isEmpty() && sameSubnet(link, broadcast) && sameGateway(link, gateway), false);
+            if (local.home) return local;
+            if (first == null) first = local;
+        }
+        Network phone = gateway.isEmpty() ? null : LinkRoute.throughPhone(context);
+        return phone == null ? first : new Local(phone, manager.getLinkProperties(phone), true, true);
+    }
+
+    static boolean vpnActive(Context context) {
+        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+        if (manager == null) return false;
+        for (Network network : manager.getAllNetworks()) {
+            NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
+        }
+        return false;
+    }
+
+    /** Dopo l'esito il segnale si ripete per qualche secondo: appena spento il PC, la sua scheda impiega un po' a rimettersi in ascolto. */
+    private static final int FIRST_ROUNDS = 3, LATER_ROUNDS = 6;
+
+    /**
+     * Pacchetti magici in background: broadcast della rete di casa e broadcast locale, porte 9 e 7 (le schede di rete
+     * ascoltano l'una o l'altra). Il socket è legato al Wi-Fi, così un Wi-Fi senza internet non devia il segnale sui dati
+     * mobili; se la VPN lo vieta parte dall'indirizzo di casa. La risposta, sul thread principale, arriva dopo i primi giri.
      */
     static void send(Context context, Done done) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -220,30 +310,44 @@ final class WakeOnLan {
         String broadcast = prefs.getString("broadcast", "");
         Handler main = new Handler(Looper.getMainLooper());
         if (!MAC.matcher(mac).matches() || !PRIVATE_BROADCAST.matcher(broadcast).matches()) { main.post(() -> done.sent(false)); return; }
-        Network network = localNetwork(context);
+        Local local = localNetwork(context, broadcast, prefs.getString("gateway", ""));
         // Ultimo controllo al momento dell'invio: cambiata rete, niente segnale.
-        if (network == null || place(context, () -> { }) != SAME_LAN) { main.post(() -> done.sent(false)); return; }
+        if (local == null || place(context, () -> { }) != SAME_LAN) { main.post(() -> done.sent(false)); return; }
         new Thread(() -> {
             int delivered = 0;
-            try (DatagramSocket socket = new DatagramSocket()) {
-                network.bindSocket(socket);
+            boolean told = false;
+            try (DatagramSocket socket = homeSocket(local)) {
                 socket.setBroadcast(true);
                 byte[] packet = magicPacket(mac);
-                InetAddress[] targets = { InetAddress.getByName(broadcast), InetAddress.getByName("255.255.255.255") };
+                InetAddress[] targets = { InetAddress.getByName(broadcast), InetAddress.getByName("255.255.255.255"), InetAddress.getByName(EVERY_HOST) };
                 int[] ports = { 9, 7 };
-                for (int round = 0; round < 3; round++) {
+                for (int round = 0; round < FIRST_ROUNDS + LATER_ROUNDS; round++) {
                     for (InetAddress target : targets) {
                         for (int port : ports) {
                             try { socket.send(new DatagramPacket(packet, packet.length, target, port)); delivered++; }
                             catch (Exception ignored) { /* un bersaglio può essere rifiutato: gli altri bastano */ }
                         }
                     }
-                    Thread.sleep(150);
+                    if (round == FIRST_ROUNDS - 1) {
+                        if (delivered == 0) break;
+                        told = true;
+                        main.post(() -> done.sent(true));
+                    }
+                    Thread.sleep(round < FIRST_ROUNDS - 1 ? 150L : 2_000L);
                 }
             } catch (Exception ignored) { /* socket non disponibile */ }
-            boolean result = delivered > 0;
-            main.post(() -> done.sent(result));
+            if (!told) main.post(() -> done.sent(false));
         }, "nexus-wake").start();
+    }
+
+    private static DatagramSocket homeSocket(Local local) throws IOException {
+        DatagramSocket socket = new DatagramSocket();
+        try { local.network.bindSocket(socket); return socket; }
+        catch (IOException forbidden) { socket.close(); }
+        for (LinkAddress entry : local.link.getLinkAddresses()) {
+            if (entry.getAddress() instanceof Inet4Address) return new DatagramSocket(new InetSocketAddress(entry.getAddress(), 0));
+        }
+        throw new IOException("Nessun indirizzo sulla rete di casa");
     }
 
     /** 6 byte 0xFF seguiti da 16 ripetizioni del MAC. */

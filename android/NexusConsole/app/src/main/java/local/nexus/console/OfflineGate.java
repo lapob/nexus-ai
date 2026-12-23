@@ -16,7 +16,8 @@ import org.json.JSONObject;
 
 /**
  * Varco offline: sostituisce l'intero contenuto finché il server non risponde e offre solo ciò che serve a
- * tornare online — accendere il PC dalla sua stessa rete (Wake-on-LAN), riaccendere il server o tutto (server e AI).
+ * tornare online — accendere il PC dalla sua stessa rete (Wake-on-LAN) tenendo premuto l'emblema, riaccendere il server
+ * o tutto (server e AI).
  *
  * Distingue il PC irraggiungibile (nessuna risposta dal collegamento privato)
  * dal server spento con PC acceso (risponde il Desktop Bridge su /rescue): in
@@ -177,7 +178,8 @@ final class OfflineGate {
         // Spento o riavviato da Control: non è un guasto, lo si dice con l'ora e il tempo trascorso.
         boolean ownOff = ownPowerOff();
         boolean ownShutdown = ownOff && PcPower.shutdown(ui.context());
-        spec.mood = waking ? GateStage.Mood.WAKING : gateKind == PC_OFFLINE ? GateStage.Mood.OFFLINE : gateKind == SERVER_STARTING ? GateStage.Mood.STARTING
+        boolean ready = canWake() && !waking;
+        spec.mood = waking ? GateStage.Mood.WAKING : ready ? GateStage.Mood.READY : gateKind == PC_OFFLINE ? GateStage.Mood.OFFLINE : gateKind == SERVER_STARTING ? GateStage.Mood.STARTING
             : server ? GateStage.Mood.SERVER_OFF : GateStage.Mood.CONNECTING;
         spec.pc = server ? LinkPathView.OK : waking || gateKind == PROBING ? LinkPathView.TRYING : LinkPathView.BROKEN;
         spec.server = gateKind == SERVER_STARTING ? LinkPathView.TRYING : server ? LinkPathView.BROKEN : LinkPathView.WAITING;
@@ -188,7 +190,14 @@ final class OfflineGate {
             : gateKind == SERVER_STARTING ? "Server in avvio"
             : server ? "Server spento" : "Verifica del collegamento";
 
-        if (waking) spec.detail = "Segnale inviato. Windows si avvia, il server parte da solo e Control entra appena risponde.";
+        // Il gesto sta nella spiegazione, sotto l'emblema che lo riceve: nessun pulsante in più.
+        String hold = "Tieni premuto l'emblema per " + (wakeUnanswered ? "riprovare." : "accenderlo.");
+        if (ready) spec.badge = "power";
+        if (wakeInFlight) spec.detail = "Invio del segnale di accensione…";
+        else if (waking) spec.detail = "Segnale inviato. Windows si avvia, il server parte da solo e Control entra appena risponde.";
+        else if (ready && wakeUnanswered) spec.detail = "Il segnale è partito, ma il PC non ha risposto. " + hold;
+        else if (ready && ownShutdown) spec.detail = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context())) + ". " + hold;
+        else if (ready && !ownOff) spec.detail = "Sei sulla sua stessa rete. " + hold;
         else if (ownShutdown) spec.detail = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context())) + ". Al ritorno riparte tutto da solo, tranne il motore AI.";
         else if (ownOff) spec.detail = "Riavvio chiesto da Control alle " + Formats.clock(PcPower.downAt(ui.context())) + ". Control rientra appena il server risponde.";
         else if (gateKind == PC_OFFLINE && wakeUnanswered) spec.detail = "Nessuna risposta al segnale. Controlla cavo di rete e alimentazione, poi riprova.";
@@ -213,14 +222,14 @@ final class OfflineGate {
                 "Riaccendi il server lasciando spento il motore AI", () -> startServerFromGate(false)));
         }
         // PC spento: solo dalla sua stessa rete Control lo riaccende con il Wake-on-LAN (scheda memorizzata dal server).
-        // In accensione lo stesso pulsante resta al suo posto e diventa l'avanzamento: nessun salto di schermata.
-        if (canWake() || waking) {
-            spec.actions.add(new GateStage.Action("wake", waking ? "Accensione in corso…" : wakeInFlight ? "Invio del segnale…" : wakeUnanswered ? "Riprova l'accensione" : "Accendi il PC",
-                "power", bright, true, !wakeInFlight && !waking,
-                waking ? "PC in accensione" : "Accendi il PC dalla sua rete", this::wakePc));
-            if (!waking) spec.note = wakeUnanswered ? "Windows è pronto: controlla nel BIOS «Power On By PCI-E» attivo ed «ErP» disattivato, e il cavo di rete."
-                    : "Funziona se il PC è collegato via cavo e il Wake-on-LAN è attivo nel BIOS.";
-        } else if (gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING) {
+        // L'avanzamento lo mostrano l'orbita e la riga viva.
+        if (ready) {
+            spec.holdAction = this::wakePc;
+            spec.holdLabel = "accendere il PC";
+            if (wakeUnanswered) spec.note = "Controlla il cavo di rete e, nel BIOS, «Power On By PCI-E» attivo ed «ErP» disattivato.";
+        } else if (gateKind == PC_OFFLINE && !waking && place == WakeOnLan.VPN_BLOCKS) {
+            spec.note = "La VPN del telefono chiude la rete di casa. Mettila in pausa un momento per accendere il PC da qui.";
+        } else if (gateKind == PC_OFFLINE && !waking && WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING) {
             spec.note = "Per accenderlo, collegati alla sua stessa rete.";
         }
         // Riprova anticipa il prossimo controllo; se uno è già in corso, non ne parte un secondo.
@@ -228,7 +237,9 @@ final class OfflineGate {
         spec.pulse = true;
         spec.emblemAction = this::toggleFacts;
         spec.emblemActionLabel = factsShown ? "chiudere i dettagli" : "aprire i dettagli";
-        spec.footnote = factsShown ? "Tocca l'emblema per chiudere i dettagli." : "Tocca l'emblema per i dettagli.";
+        // Coi dettagli aperti la spiegazione non si vede: il gesto lo ricorda la riga in fondo.
+        spec.footnote = !factsShown ? "Tocca l'emblema per i dettagli." : ready ? "Tocca per chiudere i dettagli, tieni premuto per accendere."
+            : "Tocca l'emblema per chiudere i dettagli.";
         addFacts(spec);
         spec.factsShown = factsShown;
         return spec;
@@ -241,7 +252,8 @@ final class OfflineGate {
         for (Outcome outcome : attempts) spec.facts.add(new String[] { time.format(new java.util.Date(outcome.last)), outcome.describe() });
         spec.facts.add(new String[] { "Nuovo controllo", "Ogni " + String.format(java.util.Locale.ITALIAN, nextProbeDelay() % 1_000L == 0L ? "%.0f" : "%.1f", nextProbeDelay() / 1_000f) + " secondi" });
         if (WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING)
-            spec.facts.add(new String[] { "Telefono", place == WakeOnLan.SAME_LAN ? "Sulla rete del PC" : "Fuori dalla rete del PC" });
+            spec.facts.add(new String[] { "Telefono", place == WakeOnLan.SAME_LAN ? "Sulla rete del PC"
+                : place == WakeOnLan.VPN_BLOCKS ? "Rete di casa chiusa dalla VPN" : "Fuori dalla rete del PC" });
         String[] known = ControlWidget.lastKnown(ui.context()).split("\n", 2);
         if (known.length == 2) spec.facts.add(new String[] { "Ultimi dati", known[1].replace(" · AI ", "\nAI ").replaceAll("(CPU|GPU|RAM) ", "$1\u00a0") });
     }

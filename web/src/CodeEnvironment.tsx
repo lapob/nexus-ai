@@ -8,6 +8,7 @@
 import { AnimatePresence, m } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { useMenuPlacement } from './menu-placement';
 import { desktopBridge } from './platform';
 
 interface Folder { path: string; name: string; active: boolean }
@@ -21,6 +22,7 @@ export function CodeEnvironment({ projectName, notify }: { projectName?: string 
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { if (bridge) void bridge.getWorkspace().then(setFolder).catch(() => setFolder(null)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useMenuPlacement(open, root, '.code-env-menu');
   useEffect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };

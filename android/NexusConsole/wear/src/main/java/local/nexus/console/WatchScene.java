@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.HoldGesture;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
@@ -46,6 +47,7 @@ final class WatchScene extends FrameLayout {
     private final WatchStage stage;
     private final FrameLayout coreHolder;
     private final ControlCoreView core;
+    private final HoldGesture hold;
     private final ImageView badge;
     private final TextView counter;
     private float position, stageOpen, dismiss;
@@ -73,11 +75,8 @@ final class WatchScene extends FrameLayout {
         coreHolder.addView(counter, new LayoutParams(-2, -2, Gravity.CENTER));
         int base = Math.round(size * CORE_BASE);
         addView(coreHolder, new LayoutParams(base, base));
-        coreHolder.setClickable(true);
-        coreHolder.setFocusable(true);
-        coreHolder.setDefaultFocusHighlightEnabled(false);
-        coreHolder.setOnFocusChangeListener((view, focused) -> core.setHighlighted(focused));
-        coreHolder.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); listener.onCore(); });
+        hold = new HoldGesture(coreHolder, core);
+        hold.set(listener::onCore, "comandare l’AI", null, null);
         pages = new WatchPages(ui, size, commands);
         for (View view : pages.pages) addView(view, new LayoutParams(size, size));
         stage = new WatchStage(ui, size);
@@ -110,6 +109,7 @@ final class WatchScene extends FrameLayout {
         fade(badge, spec.badge != null);
         fade(counter, spec.counter != null);
         coreHolder.setContentDescription(spec.title);
+        hold.set(null, null, spec.hold, spec.holdLabel);
         if (!asking) { asking = true; animateStage(1f); }
     }
 
@@ -118,6 +118,7 @@ final class WatchScene extends FrameLayout {
     void closeStage() {
         if (!asking) return;
         asking = false;
+        hold.set(listener::onCore, "comandare l’AI", null, null);
         core.setHollow(false, motion.enabled());
         core.setRing(0L, 0L);
         fade(badge, false);
@@ -218,12 +219,23 @@ final class WatchScene extends FrameLayout {
                 downX = event.getX();
                 downY = event.getY();
                 gesture = NONE;
+                if (velocity != null) velocity.recycle();
+                velocity = VelocityTracker.obtain();
+                track(event);
                 if (pager != null && pager.isRunning()) { pager.cancel(); begin(PAGING); return true; }
                 if (onVolumeRing(downX, downY)) { begin(VOLUME); return true; }
                 return false;
-            case MotionEvent.ACTION_MOVE: return decide(event);
+            case MotionEvent.ACTION_MOVE: track(event); return decide(event);
             default: return false;
         }
+    }
+
+    /** Le coordinate della scena si spostano con lei: per la velocità e il gesto Indietro contano quelle dello schermo. */
+    private void track(MotionEvent event) {
+        MotionEvent screen = MotionEvent.obtain(event);
+        screen.setLocation(event.getRawX(), event.getRawY());
+        velocity.addMovement(screen);
+        screen.recycle();
     }
 
     private boolean decide(MotionEvent event) {
@@ -232,9 +244,9 @@ final class WatchScene extends FrameLayout {
         if (dx > slop && dx > Math.abs(dy) * 1.2f) begin(BACK);
         else if (!asking && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) begin(PAGING);
         if (gesture == NONE) return false;
-        // Il movimento parte da qui: senza lo scatto della soglia.
-        downX = event.getX();
-        downY = event.getY();
+        // Il movimento parte dalla soglia: né scatti, né strada persa quando uno scorrimento veloce arriva in pochi passi.
+        downX += Math.signum(dx) * Math.min(Math.abs(dx), slop);
+        downY += Math.signum(dy) * Math.min(Math.abs(dy), slop);
         return true;
     }
 
@@ -242,20 +254,15 @@ final class WatchScene extends FrameLayout {
         gesture = kind;
         startPosition = position;
         if (kind == BACK) { if (stager != null) stager.cancel(); if (dismisser != null) dismisser.cancel(); }
-        velocity = VelocityTracker.obtain();
     }
 
-    /** Le coordinate della scena si spostano con lei: per il gesto Indietro contano quelle dello schermo. */
     @SuppressLint("ClickableViewAccessibility")
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) return true;
+        if (action == MotionEvent.ACTION_DOWN || velocity == null) return true;
+        track(event);
         if (gesture == NONE && action == MotionEvent.ACTION_MOVE && !decide(event)) return true;
         if (gesture == NONE) return true;
-        MotionEvent screen = MotionEvent.obtain(event);
-        screen.setLocation(event.getRawX(), event.getRawY());
-        velocity.addMovement(screen);
-        screen.recycle();
         float dy = event.getY() - downY, dx = event.getRawX() - downX;
         if (action == MotionEvent.ACTION_MOVE) {
             if (gesture == PAGING) {
@@ -282,7 +289,11 @@ final class WatchScene extends FrameLayout {
         float fling = size * 1.1f;
         if (gesture == PAGING) {
             int nearest = Math.round(position);
-            if (!cancelled && Math.abs(speedY) > fling) nearest = speedY < 0 ? (int) Math.ceil(position) : (int) Math.floor(position);
+            if (!cancelled && Math.abs(speedY) > fling) {
+                // Un colpo di dito cambia pagina nel suo verso; se torna indietro sullo stesso gesto, annulla.
+                if (speedY < 0) nearest = position < page ? page : page + 1;
+                else nearest = position > page ? page : page - 1;
+            }
             go(Math.max(page - 1, Math.min(page + 1, nearest)));
         } else if (gesture == BACK) {
             boolean leave = !cancelled && (dx > size * .38f && speedX > -fling || speedX > fling);

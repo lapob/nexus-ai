@@ -541,12 +541,21 @@ test('Control: le scorciatoie dell\'icona aprono sezioni note; i comandi passano
 
 test('Control: accensione del PC solo dalla sua stessa rete, varco in una schermata sola', () => {
   const wake = controlFile('WakeOnLan.java');
-  assert.match(wake, /gateway\.isEmpty\(\) \|\| !sameSubnet\(link, broadcast\) \|\| !sameGateway\(link, gateway\)\) return ELSEWHERE;/);
+  assert.match(wake, /!gateway\.isEmpty\(\) && sameSubnet\(link, broadcast\) && sameGateway\(link, gateway\)/);
+  assert.match(wake, /if \(!local\.home\) return ELSEWHERE;/);
+  // Con la VPN attiva Android dà al tunnel gli stessi trasporti del Wi-Fi: non è mai la rete di casa.
+  assert.match(wake, /caps\.hasTransport\(NetworkCapabilities\.TRANSPORT_VPN\)\) continue;/);
+  assert.match(wake, /if \(bound \|\| local\.owns\(socket\.getLocalAddress\(\)\)\) return socket;/, 'senza vincolo si controlla da dove esce');
   assert.match(wake, /place\(context, \(\) -> \{ \}\) != SAME_LAN\) \{ main\.post\(\(\) -> done\.sent\(false\)\); return; \}/, 'ricontrollo all\'invio');
   assert.match(wake, /if \(at \+ 4 \+ length > data\.length\) break;/, 'lettura del saluto entro i dati ricevuti');
   const gate = controlFile('OfflineGate.java');
   assert.match(gate, /place == WakeOnLan\.SAME_LAN; \}/);
   assert.doesNotMatch(gate, /Wi-Fi di casa/);
+  assert.match(gate, /if \(ready\) \{\s*spec\.holdAction = this::wakePc;/, 'si accende tenendo premuto l\'emblema');
+  assert.doesNotMatch(gate, /Action\("wake"/, 'nessun pulsante per accendere');
+  const hold = controlFile('ui', 'HoldGesture.java');
+  assert.match(hold, /ACTION_LONG_CLICK && command != null\) \{ command\.run\(\); return true; \}/, 'azione per i lettori di schermo');
+  assert.match(hold, /main\.postDelayed\(complete, HOLD_MS\)/, 'il tempo non dipende dalle animazioni');
   const stage = controlFile('GateStage.java');
   assert.match(stage, /shell\.scroll\.scrollTo\(0, 0\)/);
   assert.doesNotMatch(stage, /setMinimumHeight/, 'nessuna altezza forzata: era la causa dello scorrimento a vuoto');

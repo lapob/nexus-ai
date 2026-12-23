@@ -8,6 +8,7 @@ import { AnimatePresence, m } from 'framer-motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { CodeEnvironment } from './CodeEnvironment';
+import { useMenuPlacement } from './menu-placement';
 import { assignProject, createProject, getState, openProject, projectFor, setState, useStore } from './store';
 
 const MENU_MOTION = {
@@ -23,6 +24,7 @@ function MenuChip({ label, icon, chip, align = 'start', title, children }: {
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  useMenuPlacement(open, root, '.context-menu');
   useEffect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };

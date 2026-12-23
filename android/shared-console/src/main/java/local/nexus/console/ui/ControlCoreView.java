@@ -61,6 +61,7 @@ public final class ControlCoreView extends NexusCanvasView {
     private float toneMix = 1f, life = 1f, lifeTarget = 1f, sweep, travel;
     private long lastFrame, ringFrom, ringUntil;
     private float hollow, hollowTarget;
+    private float charge;
     private boolean focused;
     private final Runnable nextFrame = this::invalidate;
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -86,6 +87,12 @@ public final class ControlCoreView extends NexusCanvasView {
     public void setHollow(boolean open, boolean animate) {
         hollowTarget = open ? 1f : 0f;
         if (!animate) hollow = hollowTarget;
+        invalidate();
+    }
+
+    /** Pressione prolungata: l'orbita si carica da 0 a 1 e, lasciata a metà, si scarica da dove era. */
+    void setCharge(float value) {
+        charge = value;
         invalidate();
     }
 
@@ -139,10 +146,10 @@ public final class ControlCoreView extends NexusCanvasView {
         float zoom = 1f + (NexusCoreBreath.zoom(seconds) - 1f) * breath;
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
         float half = Math.min(getWidth(), getHeight()) / 2f;
-        float radius = half * .66f * zoom;
+        float radius = half * .66f * zoom * (1f - .1f * charge);
         float inhale = moving ? NexusCoreBreath.inhale(seconds) : .5f;
         tintGlow(cx, cy, half);
-        glow.setAlpha(Math.round((26 + 34 * life) * (.85f + .3f * energy)));
+        glow.setAlpha(Math.round((26 + 34 * life) * (.85f + .3f * energy) + 90 * charge));
         canvas.save();
         canvas.scale(.94f + inhale * .12f, .94f + inhale * .12f, cx, cy);
         canvas.drawCircle(cx, cy, half * .62f, glow);
@@ -203,6 +210,14 @@ public final class ControlCoreView extends NexusCanvasView {
         canvas.drawCircle(cx, cy, radius, stroke);
         outerBounds.set(cx - radius, cy - radius, cx + radius, cy + radius);
         stroke.setStrokeWidth(dp(2));
+        if (charge > .002f) {
+            // Mentre si tiene premuto conta solo la carica: attesa e conto alla rovescia lasciano il posto.
+            stroke.setColor(blend(tone, NexusUi.ACCENT, .6f + .4f * charge));
+            stroke.setStrokeWidth(dp(2) + dp(2) * charge);
+            stroke.setAlpha(255);
+            canvas.drawArc(outerBounds, -90f, 360f * charge, false, stroke);
+            return;
+        }
         if (sweep > 1f) {
             stroke.setAlpha(Math.round(110 + 90 * life));
             canvas.drawArc(outerBounds, -90f, sweep, false, stroke);
