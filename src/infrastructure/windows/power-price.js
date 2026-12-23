@@ -15,7 +15,7 @@ const MARKET_URL = 'https://api.energy-charts.info/price';
 const ARERA_URL = 'https://www.arera.it/fileadmin/allegati/dati/ele/eep35new.xlsx';
 const MARKET_MS = 6 * 3_600_000;
 const ARERA_MS = 7 * 86_400_000;
-const STEP_MS = 30 * 60_000;
+const STEP_MS = 10 * 60_000;
 const MAX_BYTES = 4 * 1024 * 1024;
 
 /** Centesimi al kWh. Perdite di rete e vendita da ARERA; dispacciamento e capacità dalle offerte indicizzate del 2026. */
@@ -74,20 +74,27 @@ function homePrice(market, { network, charges }) {
   return cent((market * BILL.losses + BILL.services + BILL.retail + network + charges + BILL.excise) * BILL.vat);
 }
 
-/** Media dei prezzi validi, da euro al MWh a centesimi al kWh; null se i dati sono troppo pochi. */
-function marketAverage(body) {
-  const values = (Array.isArray(body?.price) ? body.price : []).filter((value) => typeof value === 'number' && Math.abs(value) < 5_000);
-  return body?.unit === 'EUR / MWh' && values.length >= 23 ? values.reduce((sum, value) => sum + value, 0) / values.length / 10 : null;
+const monthOf = (at) => { const date = new Date(at); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`; };
+
+/** Media di ogni mese, da euro al MWh a centesimi al kWh; i mesi con troppo pochi dati si saltano. */
+function marketAverages(body) {
+  const months = {};
+  if (body?.unit !== 'EUR / MWh' || !Array.isArray(body.price) || !Array.isArray(body.unix_seconds)) return months;
+  body.price.forEach((value, index) => {
+    if (typeof value !== 'number' || Math.abs(value) >= 5_000 || !Number.isFinite(body.unix_seconds[index])) return;
+    (months[monthOf(body.unix_seconds[index] * 1_000)] ||= []).push(value);
+  });
+  return Object.fromEntries(Object.entries(months).filter(([, values]) => values.length >= 23).map(([month, values]) => [month, values.reduce((sum, value) => sum + value, 0) / values.length / 10]));
 }
 
 // #endregion
 
 // #region 03 — Aggiornamento
 
-function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.fetch, now = Date.now, logger = null, pauseMs = 3_000 }) {
+function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.fetch, now = Date.now, logger = null }) {
   let state = { months: {}, quarters: {}, areraAt: 0 }, timer = null, first = null, running = null;
 
-  const monthKey = (at = now()) => { const date = new Date(at); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`; };
+  const monthKey = (at = now()) => monthOf(at);
   const nextMonth = (month) => { const [year, number] = month.split('-').map(Number); return new Date(year, number, 1).getTime(); };
 
   function load() {
@@ -132,13 +139,14 @@ function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.
 
   async function refresh() {
     try {
-      const wanted = [...new Set([monthKey(), ...[...months()].reverse()])].filter((month) => /^\d{4}-\d{2}$/.test(month) && stale(month));
-      for (const [index, month] of wanted.entries()) {
-        if (index) await new Promise((resolve) => { setTimeout(resolve, pauseMs).unref?.(); });
-        const last = new Date(Math.min(now(), nextMonth(month) - 1)), end = `${monthKey(last)}-${String(last.getDate()).padStart(2, '0')}`;
-        const market = marketAverage(JSON.parse(await download(`${MARKET_URL}?bzn=IT-North&start=${month}-01&end=${end}`)));
-        if (market === null) throw new Error('Prezzi di borsa non validi.');
-        state.months[month] = { market, at: now() };
+      const wanted = [...new Set([...months(), monthKey()])].filter((month) => /^\d{4}-\d{2}$/.test(month) && stale(month)).sort();
+      if (wanted.length) {
+        // Una richiesta sola per tutti i mesi: la fonte limita quelle ravvicinate.
+        const end = `${monthKey()}-${String(new Date(now()).getDate()).padStart(2, '0')}`;
+        const averages = marketAverages(JSON.parse(await download(`${MARKET_URL}?bzn=IT-North&start=${wanted[0]}-01&end=${end}`)));
+        const found = wanted.filter((month) => month in averages);
+        if (!found.length) throw new Error('Prezzi di borsa non validi.');
+        for (const month of found) state.months[month] = { market: averages[month], at: now() };
         save();
       }
     } catch (error) { logger?.warn?.('Prezzo di borsa non aggiornato: resta l’ultimo.', { error: error?.message }); }
@@ -156,7 +164,7 @@ function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.
     start() {
       if (timer) return;
       load();
-      // La rete può arrivare dopo il servizio: primo tentativo tra poco, poi ogni mezz'ora solo se serve.
+      // La rete può arrivare dopo il servizio: primo tentativo tra poco, poi ogni dieci minuti solo se serve.
       first = setTimeout(() => void this.refresh(), 10_000);
       timer = setInterval(() => void this.refresh(), STEP_MS);
       first.unref?.();
@@ -175,4 +183,4 @@ function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.
 
 // #endregion
 
-module.exports = { createPowerPrice, homePrice, marketAverage, parseArera };
+module.exports = { createPowerPrice, homePrice, marketAverages, parseArera };

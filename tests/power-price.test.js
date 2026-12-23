@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { createPowerPrice, homePrice, marketAverage, parseArera } = require('../src/infrastructure/windows/power-price');
+const { createPowerPrice, homePrice, marketAverages, parseArera } = require('../src/infrastructure/windows/power-price');
 
 /** Un xlsx minimo: due file compressi e l'indice. */
 function xlsx(files) {
@@ -24,6 +24,12 @@ function xlsx(files) {
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(index.length, 10); end.writeUInt32LE(at, 16);
   return Buffer.concat([...bodies, ...index, end]);
 }
+/** Un giorno di prezzi orari per ogni mese indicato. */
+const prices = (months) => {
+  const body = { unit: 'EUR / MWh', unix_seconds: [], price: [] };
+  for (const [month, value] of Object.entries(months)) for (let hour = 0; hour < 24; hour += 1) { body.unix_seconds.push(new Date(2026, month - 1, 5, hour).getTime() / 1_000); body.price.push(value); }
+  return body;
+};
 const table = xlsx({
   'xl/sharedStrings.xml': '<sst><si><t>II 2026</t></si><si><t>nota</t></si></sst>',
   'xl/worksheets/sheet2.xml': '<row r="17"><c r="A17" t="s"><v>0</v></c><c r="B17" s="1"><v>18.05</v></c><c r="C17"><v>6.18</v></c><c r="D17"><v>3.03</v></c><c r="E17"><v>2.98</v></c></row><row r="18"><c r="A18" t="s"><v>1</v></c><c r="B18"><v>9</v></c></row>'
@@ -36,9 +42,9 @@ test('la tabella ufficiale si legge dal foglio e le righe estranee si saltano', 
 
 test('dalla borsa alla bolletta: perdite, servizi, rete, oneri, accisa e IVA', () => {
   assert.equal(homePrice(19, { network: 6.18, charges: 3.32 }), 38.7);
-  assert.equal(marketAverage({ unit: 'EUR / MWh', price: Array(24).fill(190).concat(null) }), 19);
-  assert.equal(marketAverage({ unit: 'EUR / MWh', price: [190] }), null);
-  assert.equal(marketAverage({ price: Array(24).fill(190) }), null);
+  assert.deepEqual(marketAverages(prices({ 11: 150, 12: 190 })), { '2026-11': 15, '2026-12': 19 });
+  assert.deepEqual(marketAverages({ unit: 'EUR / MWh', unix_seconds: [1], price: [190] }), {});
+  assert.deepEqual(marketAverages({ ...prices({ 12: 190 }), unit: 'altro' }), {});
 });
 
 test('un mese chiuso si legge una volta, quello in corso ogni sei ore; senza rete resta l’ultimo prezzo', async () => {
@@ -47,24 +53,24 @@ test('un mese chiuso si legge una volta, quello in corso ogni sei ore; senza ret
   const fetchImpl = async (url) => {
     asked.push(url);
     if (!online) throw new Error('rete assente');
-    const body = url.includes('arera') ? table : Buffer.from(JSON.stringify({ unit: 'EUR / MWh', price: Array(24).fill(url.includes('2026-12') ? 190 : 150) }));
+    const body = url.includes('arera') ? table : Buffer.from(JSON.stringify(prices({ 11: 150, 12: 190 })));
     return { ok: true, status: 200, arrayBuffer: async () => body };
   };
-  const make = () => createPowerPrice({ filePath: path.join(root, 'price.json'), months: () => ['2026-11', '2026-12'], fetchImpl, now: () => at, pauseMs: 0 });
+  const make = () => createPowerPrice({ filePath: path.join(root, 'price.json'), months: () => ['2026-11', '2026-12'], fetchImpl, now: () => at });
   try {
     const price = make();
     // Prima della rete: riferimento ARERA del trimestre, mai zero.
     assert.deepEqual([price.at('2026-12').cents, price.at('2026-12').source], [43.4, 'arera']);
     await price.refresh();
     assert.deepEqual([price.at('2026-12').cents, price.at('2026-11').cents, price.at().source], [38.7, 33.8, 'market']);
-    assert.ok(asked[0].endsWith('start=2026-12-01&end=2026-12-23') && asked[1].endsWith('start=2026-11-01&end=2026-11-30'));
-    assert.equal(asked.length, 3);
+    assert.ok(asked[0].endsWith('start=2026-11-01&end=2026-12-23'));
+    assert.equal(asked.length, 2);
     await price.refresh();
-    assert.equal(asked.length, 3);
+    assert.equal(asked.length, 2);
     online = false;
     at += 7 * 3_600_000;
     await price.refresh();
-    assert.equal(asked.length, 4);
+    assert.ok(asked.length === 3 && asked[2].endsWith('start=2026-12-01&end=2026-12-23'));
     assert.equal(price.at('2026-12').cents, 38.7);
     const again = make();
     again.start(); again.stop();
