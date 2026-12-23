@@ -84,7 +84,7 @@ function createFileExchange({ downloads = path.join(os.homedir(), 'Downloads'), 
     fs.renameSync(upload.partial, target);
     uploads.delete(upload.id);
     // Stesso contrassegno dei browser: Windows avvisa prima di aprire un programma arrivato da fuori.
-    try { fs.writeFileSync(`${target}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n'); } catch { /* disco senza flussi alternativi */ }
+    if (process.platform === 'win32') try { fs.writeFileSync(`${target}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n'); } catch { /* disco senza flussi alternativi */ }
     const result = { done: true, name: path.basename(target), received: upload.size };
     finished.set(upload.id, { deviceId: upload.deviceId, result });
     if (finished.size > 20) finished.delete(finished.keys().next().value);
