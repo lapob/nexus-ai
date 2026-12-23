@@ -67,7 +67,8 @@ public final class PartsBarView extends View {
             float width = shown[index] * getWidth();
             if (width <= 0f) continue;
             paint.setColor(colors[index]);
-            canvas.drawRect(left, 0, Math.max(left, left + width - gap), getHeight(), paint);
+            // Lo spazio sta fra due parti: la barra arriva sempre da un bordo all'altro.
+            canvas.drawRect(left == 0f ? 0f : Math.min(left + gap, left + width), 0, left + width, getHeight(), paint);
             left += width;
         }
         canvas.restore();

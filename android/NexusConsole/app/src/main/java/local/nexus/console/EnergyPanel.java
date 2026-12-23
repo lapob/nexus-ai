@@ -238,7 +238,7 @@ final class EnergyPanel {
             body.addView(row, new LinearLayout.LayoutParams(-1, -2));
             partRows[index] = row;
         }
-        TextView use = ui.eyebrow("Per uso, questo mese");
+        TextView use = ui.eyebrow("Per uso, nelle ore registrate");
         use.setPadding(0, ui.dp(14), 0, ui.dp(4));
         body.addView(use);
         for (String label : new String[] { "AI", "Giochi e grafica", "Tutto il resto" }) body.addView(ui.infoRow(label, ""));
