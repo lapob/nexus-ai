@@ -151,17 +151,27 @@ function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => fal
     return { onMin: Math.round(ms / 60_000), from: first, to: last };
   }
 
+  /**
+   * Un periodo con ciò che è registrato e, per le ore accese prima del registro, il minimo (tutto a riposo) e il massimo
+   * (tutto sotto sforzo): il consumo vero sta in mezzo e non si conosce.
+   */
+  function period(key, days, from, to) {
+    const recorded = total(days), missMin = onBetween(from, Math.min(to, state.since || to)).onMin;
+    const wh = (load) => round(recorded.wh + estimateWatts(load).watts * missMin / 60);
+    return { key, ...recorded, ...onBetween(from, to), missMin, lowWh: wh({}), highWh: wh({ cpu: 100, gpu: 100 }) };
+  }
+
   const midnight = (offset = 0) => { const day = new Date(now()); return new Date(day.getFullYear(), day.getMonth(), day.getDate() + offset).getTime(); };
   const monthStart = (offset = 0) => { const day = new Date(now()); return new Date(day.getFullYear(), day.getMonth() + offset, 1).getTime(); };
 
   function dayRow(offset) {
     const start = midnight(offset), key = dayKey(start);
-    return { key, ...total(state.days.filter((entry) => entry.day === key)), ...onBetween(start, midnight(offset + 1)) };
+    return period(key, state.days.filter((entry) => entry.day === key), start, midnight(offset + 1));
   }
 
   function monthRow(offset) {
     const start = monthStart(offset), key = dayKey(start).slice(0, 7);
-    return { key, ...total(state.days.filter((entry) => entry.day.slice(0, 7) === key)), ...onBetween(start, monthStart(offset + 1)) };
+    return period(key, state.days.filter((entry) => entry.day.slice(0, 7) === key), start, monthStart(offset + 1));
   }
 
   /** Dal più vecchio al più recente, senza i periodi di cui non si sa nulla. */

@@ -76,6 +76,9 @@ test('le accensioni passate arrivano da Windows una volta sola e non inventano c
     const page = energyReport(first.history());
     assert.match(page, /4 h 00 min<\/td><td>09:00<\/td><td>13:00<\/td>/);
     assert.match(page, /non registrato/);
+    // Quattro ore senza watt: tra il riposo e lo sforzo massimo, mai zero né un valore unico.
+    assert.deepEqual([days[0].missMin, days[0].lowWh, days[0].highWh], [240, 333.3, 2084.4]);
+    assert.match(page, /da 0,33 a 2,08<\/td><td>da 0,10 a 0,63<\/td>/);
     first.stop();
     const again = make();
     again.start();

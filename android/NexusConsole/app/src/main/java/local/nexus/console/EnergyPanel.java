@@ -96,8 +96,8 @@ final class EnergyPanel {
         if (!pricing) cents = last.optInt("cents");
         JSONObject today = last.optJSONObject("today"), month = last.optJSONObject("month");
         put("Adesso", last.optInt("watts") <= 0 ? "Leggo…" : (last.optBoolean("measured") ? "" : "circa ") + last.optInt("watts") + " W");
-        put("Oggi", cost(today.optDouble("wh")));
-        put("Questo mese", cost(month.optDouble("wh")));
+        put("Oggi", spent(today));
+        put("Questo mese", spent(month));
         put("Acceso oggi", today.optInt("onMin") > 0 ? span(today.optInt("onMin")) + ", dalle " + Formats.clock(today.optLong("from")) : "da poco");
         put("AI", cost(month.optDouble("ai")));
         put("Giochi e grafica", cost(month.optDouble("graphics")));
@@ -105,7 +105,8 @@ final class EnergyPanel {
         price.setText(String.format(Locale.ITALIAN, "%.2f € al kWh", cents / 100d));
         less.setEnabled(cents > last.optInt("minCents"));
         more.setEnabled(cents < last.optInt("maxCents"));
-        String since = last.optLong("since") > 0 ? " Conteggio iniziato il " + Formats.day(last.optLong("since")) + "." : "";
+        String since = last.optLong("since") > 0 ? " Conteggio iniziato il " + Formats.day(last.optLong("since")) + " alle " + Formats.clock(last.optLong("since"))
+            + ": per le ore accese prima vedi il minimo e il massimo possibili." : "";
         source.setText((month.optBoolean("measured") ? "Processore e scheda grafica misurati." : "Stima dal carico: con HWiNFO aperto diventa una misura.") + " Schermo escluso." + since);
     }
 
@@ -212,7 +213,7 @@ final class EnergyPanel {
         float top = 0f;
         for (int index = 0; index < values.length; index++) {
             JSONObject row = rows.optJSONObject(index);
-            values[index] = (float) (metric == 0 ? row.optDouble("wh", 0) : row.optInt("onMin"));
+            values[index] = (float) (metric == 0 ? row.optDouble("lowWh", row.optDouble("wh", 0)) : row.optInt("onMin"));
             top = Math.max(top, values[index]);
         }
         for (int index = 0; index < values.length; index++) values[index] = top <= 0f ? 0f : values[index] / top;
@@ -230,7 +231,7 @@ final class EnergyPanel {
         if (row == null) return;
         int minutes = row.optInt("onMin");
         moment.setText(range == 0 ? "Dalle " + row.optString("key") + ":00 alle " + String.format(Locale.ITALIAN, "%02d:00", choice + 1) : name(row.optString("key"), false));
-        amount.setText(row.optDouble("wh", 0) >= 1d ? cost(row.optDouble("wh")) : minutes > 0 ? "Consumo non registrato" : "Nessun consumo");
+        amount.setText(range > 0 ? spent(row) : row.optDouble("wh", 0) >= 1d ? cost(row.optDouble("wh")) : minutes > 0 ? "Consumo non registrato" : "Nessun consumo");
         uptime.setText(minutes <= 0 ? "PC spento" : "Acceso " + span(minutes)
             + (range == 1 ? ", tra le " + Formats.clock(row.optLong("from")) + " e le " + Formats.clock(row.optLong("to")) : ""));
         bars.setContentDescription(moment.getText() + ". " + amount.getText() + ". " + uptime.getText());
@@ -280,6 +281,12 @@ final class EnergyPanel {
     private void put(String label, String value) {
         TextView view = card.findViewWithTag("value:" + label);
         if (view != null && !value.contentEquals(view.getText())) view.setText(value);
+    }
+
+    /** Costo di un periodo; se in parte non è stato registrato, «da 2,51 a 15,83 €»: un valore unico sarebbe falso. */
+    private String spent(JSONObject row) {
+        if (row.optInt("missMin") <= 0) return cost(row.optDouble("wh", 0));
+        return String.format(Locale.ITALIAN, "da %.2f a %.2f €", row.optDouble("lowWh") / 1000d * cents / 100d, row.optDouble("highWh") / 1000d * cents / 100d);
     }
 
     /** «0,42 €, 1,4 kWh»; i valori piccoli non diventano uno zero. */
