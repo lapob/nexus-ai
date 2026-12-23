@@ -223,7 +223,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /void quickCloseForeground\(\)/);
   assert.match(activity, /foregroundApplicationId/);
   assert.match(activity, /foregroundApplicationLabel/);
-  assert.match(activity, /L’app in primo piano non è controllabile da NexusNXS/);
+  assert.match(activity, /Il programma in primo piano non si può chiudere da qui\./);
   assert.match(activity, /Apertura…/);
   assert.match(activity, /Chiusura…/);
   assert.match(activity, /tile\.isEnabled\(\) \? ", tocca per aprire" : ""/);
@@ -243,8 +243,8 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /requestCommandWithProof\("presence-plan"/);
   assert.match(activity, /requestWithProof\(purpose, path, body, done, true/);
   assert.match(activity, /verifyDesktopCommandOutcome/);
-  assert.match(activity, /Impossibile confermare la /);
-  assert.match(activity, /Verifica non disponibile\. La connessione resta attiva\./);
+  assert.match(activity, /: la finestra non è ancora comparsa sul PC\. Attendi qualche secondo\./);
+  assert.match(activity, /: il PC non ha risposto\. Controlla se il comando è riuscito\./);
   assert.match(activity, /"supremo", "Supremo"/);
   assert.match(activity, /case "supremo": return "RemoteDesktop"/);
   assert.match(activity, /Configura UAC sul PC/);
