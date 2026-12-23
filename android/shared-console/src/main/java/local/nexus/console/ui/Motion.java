@@ -150,7 +150,7 @@ public final class Motion {
         Object previous = view.getTag(R.id.nexus_count_animator);
         if (previous instanceof ValueAnimator) ((ValueAnimator) previous).cancel();
         int from = leadingNumber(view.getText());
-        if (!enabled() || from == Integer.MIN_VALUE || from == value || !view.isAttachedToWindow()) {
+        if (!enabled() || from == Integer.MIN_VALUE || from == value || !view.isShown()) {
             view.setText(value + suffix);
             return;
         }

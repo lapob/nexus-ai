@@ -31,13 +31,20 @@ final class HardwarePanel {
 
     private final NexusUi ui;
     private final LiveRows rows;
+    private final ProgramsPanel programs;
 
     HardwarePanel(NexusUi ui, LiveRows rows) {
         this.ui = ui;
         this.rows = rows;
+        programs = new ProgramsPanel(ui);
     }
 
     void build(Group group, JSONObject snapshot) {
+        // Un server più vecchio non manda la classifica: la scheda non compare.
+        if (block(snapshot, "activity").has("programs")) {
+            programs.build(group.open("Che cosa lavora adesso"));
+            rows.onRefresh(programs::update);
+        }
         processor(group.open("Processore"));
         graphics(group.open("Scheda grafica"));
         memory(group.open("Memoria"));
@@ -61,6 +68,7 @@ final class HardwarePanel {
             threads.setValues(values);
         });
         rows.add(card, "Frequenza", s -> gigahertz(number(s, "activity", "cpuMhz")));
+        rows.add(card, "Core più veloce", s -> gigahertz(number(s, "activity", "cpuPeakMhz")));
         rows.add(card, "Temperatura CPU", s -> unit(number(s, "activity", "cpuTemperatureC"), " °C"));
         rows.add(card, "Consumo CPU", s -> unit(number(s, "activity", "cpuPowerW"), " W"));
         // Profilo "PC occupato": quando un altro programma satura la CPU, NexusNXS gli lascia spazio.
@@ -76,6 +84,13 @@ final class HardwarePanel {
             return l3 > 0 ? "L2 " + formatBytes(l2) + " · L3 " + formatBytes(l3) : null;
         });
         rows.add(more, "Socket", s -> text(hardware(s), "cpu", "socket"));
+        // Quota di Windows (driver, dischi, rete) dentro il totale: alta senza programmi pesanti indica un driver.
+        rows.add(more, "Programmi e Windows", s -> {
+            int total = number(s, "cpu", "percent"), kernel = number(s, "cpu", "kernelPercent");
+            return block(s, "cpu").has("kernelPercent") ? Math.max(0, total - kernel) + "% e " + kernel + "%" : null;
+        });
+        rows.add(more, "In attesa di un core", s -> count(measure(s, "system", "queue"), " lavori", " lavoro"));
+        rows.add(more, "Cambi di lavoro", s -> count(measure(s, "system", "switchesPerSecond"), " al secondo", " al secondo"));
         rows.add(more, "Temperatura VRM", s -> unit(number(s, "activity", "vrmTemperatureC"), " °C"));
     }
 
@@ -88,13 +103,29 @@ final class HardwarePanel {
             return total <= 0 ? null : used > 0 ? usage(used, total) : formatBytes(total);
         });
         level(card, Formats::vramPercent).calm();
+        rows.add(card, "Frequenza GPU", s -> count(measure(s, "board", "coreMhz"), " MHz", " MHz"));
         rows.add(card, "Temperatura GPU", s -> unit(number(s, "activity", "gpuTemperatureC"), " °C"));
+        rows.add(card, "Punto più caldo", s -> unit((int) measure(s, "board", "hotspotC"), " °C"));
+        rows.add(card, "Memoria video, calore", s -> unit((int) measure(s, "board", "memoryC"), " °C"));
         rows.add(card, "Consumo GPU", s -> {
             int watts = number(s, "activity", "gpuPowerW");
             return watts > 0 ? watts + " W" : unit(number(s, "activity", "gpuPowerPercent"), "% del limite");
         });
-        rows.add(card, "Ventola GPU", s -> unit(number(s, "activity", "gpuFanRpm"), " giri/min"));
+        rows.add(card, "Ventola GPU", s -> {
+            int turns = number(s, "activity", "gpuFanRpm");
+            long share = measure(s, "board", "fanPercent");
+            // Sotto carico leggero la scheda ferma le ventole: è una misura, non un sensore mancante.
+            if (turns <= 0) return measure(s, "board", "fanRpm") == 0 ? "Ferma" : null;
+            return turns + " giri/min" + (share > 0 ? " · " + share + "%" : "");
+        });
         LinearLayout more = rows.details(card, "scheda grafica");
+        rows.add(more, "Grafica e giochi", s -> share(s, "graphics"));
+        rows.add(more, "Calcolo e AI", s -> share(s, "compute"));
+        rows.add(more, "Video", s -> share(s, "video"));
+        rows.add(more, "Copie di memoria", s -> share(s, "copy"));
+        rows.add(more, "In prestito dalla RAM", s -> { long shared = big(s, "activity", "gpuMemorySharedBytes"); return shared > 0 ? formatBytes(shared) : null; });
+        rows.add(more, "Tensione", s -> { long millivolts = measure(s, "board", "coreMv"); return millivolts <= 0 ? null : String.format(Locale.ITALIAN, "%.2f V", millivolts / 1000d); });
+        rows.add(more, "Collegamento", s -> { long lanes = measure(s, "board", "busLanes"); return lanes <= 0 ? null : "PCI Express × " + lanes; });
         rows.add(more, "Driver", s -> { JSONObject gpu = mainGpu(s); return gpu == null ? null : dated(gpu.optString("driverVersion"), gpu.optLong("driverAt")); });
         rows.add(more, "Frequenza memoria", s -> unit(number(s, "activity", "gpuMemoryMhz"), " MHz"));
         rows.add(more, "Schermo", s -> {
@@ -113,7 +144,12 @@ final class HardwarePanel {
         head(card, "RAM", s -> usage(big(s, "memory", "usedBytes"), big(s, "memory", "totalBytes")), s -> number(s, "memory", "percent"));
         level(card, s -> number(s, "memory", "percent"));
         rows.add(card, "RAM disponibile", s -> formatBytes(big(s, "memory", "freeBytes")));
+        // Dati tenuti pronti per riaprirli in fretta: Windows li libera da solo appena serve spazio.
+        rows.add(card, "Tenuta pronta", s -> sized(measure(s, "memory", "cachedBytes")));
         LinearLayout more = rows.details(card, "memoria");
+        rows.add(more, "Compressa", s -> sized(measure(s, "memory", "compressedBytes")));
+        rows.add(more, "Usata da Windows", s -> sized(measure(s, "memory", "kernelBytes")));
+        rows.add(more, "Riprese dal disco", s -> count(measure(s, "memory", "pagesInPerSecond"), " pagine al secondo", " pagina al secondo"));
         rows.add(more, "Moduli", s -> modules(hardware(s)));
         rows.add(more, "Modello", s -> {
             JSONArray modules = hardware(s).optJSONArray("memoryModules");
@@ -154,6 +190,11 @@ final class HardwarePanel {
         rows.add(card, "Lettura", s -> speed(s, "diskReadBytesPerSecond"));
         rows.add(card, "Scrittura", s -> speed(s, "diskWriteBytesPerSecond"));
         LinearLayout more = rows.details(card, "archiviazione");
+        JSONArray live = block(snapshot, "activity").optJSONArray("disks");
+        for (int index = 0; live != null && index < live.length(); index++) {
+            JSONObject disk = live.optJSONObject(index);
+            if (disk != null) traffic(more, disk.optString("name"));
+        }
         JSONArray disks = snapshot.optJSONArray("physicalDisks");
         for (int index = 0; disks != null && index < disks.length(); index++) {
             JSONObject disk = disks.optJSONObject(index);
@@ -168,7 +209,15 @@ final class HardwarePanel {
         rows.add(card, "Invio", s -> speed(s, "networkSendBytesPerSecond"));
         rows.add(card, "Collegamento", s -> { JSONObject link = link(s); return link == null ? Formats.networkSummary(s.optJSONObject("network")) : link.optString("name") + " · " + linkSpeed(link.optLong("bitsPerSecond")); });
         rows.add(card, "Accensione da rete", s -> SystemSection.wakeSummary(s.optJSONObject("wake")));
+        rows.add(card, "Risposta del router", s -> {
+            double millis = block(block(s, "activity"), "connection").optDouble("routerMs", -1);
+            return millis < 0 ? null : millis < 1 ? "meno di 1 ms" : String.format(Locale.ITALIAN, "%.1f ms", millis);
+        });
         LinearLayout more = rows.details(card, "rete");
+        rows.add(more, "Connessioni aperte", s -> count(measure(s, "connection", "open"), "", ""));
+        rows.add(more, "Ricevuti dall'accensione", s -> sized(measure(s, "connection", "receivedBytes")));
+        rows.add(more, "Inviati dall'accensione", s -> sized(measure(s, "connection", "sentBytes")));
+        rows.add(more, "Errori della scheda", s -> { long errors = measure(s, "connection", "errors"); return errors < 0 ? null : errors == 0 ? "Nessuno" : count(errors, "", ""); });
         rows.add(more, "Scheda di rete", s -> { JSONObject link = link(s); return link == null ? null : link.optString("card"); });
         rows.add(more, "Indirizzi locali", s -> Formats.join(array(s, "network", "addresses")));
     }
@@ -177,9 +226,11 @@ final class HardwarePanel {
         card.setTag("technical-details");
         rows.add(card, "Sistema", s -> { String name = text(s, "windows", "caption"); return name.isEmpty() ? Formats.platformName(s.optString("platform")) : name; });
         rows.add(card, "Acceso da", s -> Formats.formatUptime(s.optLong("uptimeSeconds")));
-        rows.add(card, "Processi attivi", s -> unit(number(s, "windows", "processes"), ""));
+        rows.add(card, "Processi attivi", s -> { long live = measure(s, "system", "processes"); return live > 0 ? count(live, "", "") : unit(number(s, "windows", "processes"), ""); });
         rows.add(card, "Piano energetico", s -> powerPlan(hardware(s).optString("powerPlan")));
         LinearLayout more = rows.details(card, "computer");
+        rows.add(more, "Thread", s -> count(measure(s, "system", "threads"), "", ""));
+        rows.add(more, "Risorse aperte", s -> count(measure(s, "system", "handles"), "", ""));
         rows.add(more, "Scheda madre", s -> (text(hardware(s), "board", "maker").replaceFirst("(?i)\\s+(computer|technology).*$", "") + " " + text(hardware(s), "board", "model")).trim());
         rows.add(more, "BIOS", s -> { JSONObject bios = hardware(s).optJSONObject("bios"); return bios == null ? null : dated(bios.optString("version"), bios.optLong("at")); });
         rows.add(more, "Schermi", s -> { JSONArray screens = hardware(s).optJSONArray("screens"); return screens == null || screens.length() == 0 ? null : Formats.join(screens); });
@@ -204,8 +255,11 @@ final class HardwarePanel {
         TextView title = ui.bold(ui.text("", 15, NexusUi.TEXT));
         TextView value = ui.bold(ui.text("", 22, NexusUi.TEXT));
         value.setTag("value:Utilizzo " + key);
+        // Larghezza fissa: il numero che scorre ridisegna sé stesso, senza ricalcolare la pagina a ogni fotogramma.
+        value.setGravity(Gravity.END);
+        int width = (int) Math.ceil(value.getPaint().measureText("100%")) + ui.dp(2);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(value, ui.spaced(-2, -2, 0, 12));
+        row.addView(value, ui.spaced(width, -2, 0, 12));
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));
         rows.onRefresh(s -> {
             String next = name.of(s);
@@ -227,6 +281,21 @@ final class HardwarePanel {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, ui.dp(height));
         params.bottomMargin = ui.dp(8);
         return params;
+    }
+
+    /** «↓ 12 MB/s · ↑ 3 MB/s · 0,4 ms»: un disco fisico, con le lettere delle sue unità. */
+    private void traffic(LinearLayout card, String name) {
+        rows.add(card, "Traffico " + name, s -> {
+            JSONObject disk = named(block(s, "activity").optJSONArray("disks"), name);
+            if (disk == null) return null;
+            String text = Formats.formatRates("L", disk.optLong("readBytesPerSecond"), "S", disk.optLong("writeBytesPerSecond"));
+            double latency = disk.optDouble("latencyMs", 0);
+            return latency > 0 ? text + String.format(Locale.ITALIAN, " · %.1f ms", latency) : text;
+        });
+        rows.add(card, "Dall'accensione " + name, s -> {
+            JSONObject disk = named(block(s, "activity").optJSONArray("disks"), name);
+            return disk == null ? null : "letti " + formatBytes(disk.optLong("readBytes")) + ", scritti " + formatBytes(disk.optLong("writtenBytes"));
+        });
     }
 
     private void disk(LinearLayout card, String name) {
@@ -256,6 +325,21 @@ final class HardwarePanel {
         JSONObject value = source.optJSONObject(name);
         return value == null ? NONE : value;
     }
+    /** Una misura estesa della telemetria; -1 se il sensore o il server non la danno. */
+    private static long measure(JSONObject snapshot, String group, String field) {
+        JSONObject values = block(block(snapshot, "activity"), group);
+        return values.isNull(field) ? -1 : values.optLong(field, -1);
+    }
+
+    /** Percentuale di una famiglia di motori della scheda grafica. */
+    private static String share(JSONObject snapshot, String engine) {
+        long value = measure(snapshot, "engines", engine);
+        return value < 0 ? null : Math.min(100, value) + "%";
+    }
+
+    private static String sized(long bytes) { return bytes < 0 ? null : formatBytes(bytes); }
+    private static String count(long value, String many, String one) { return value < 0 ? null : String.format(Locale.ITALIAN, "%,d", value) + (value == 1 ? one : many); }
+
     private static String text(JSONObject source, String block, String field) {
         JSONObject value = block(source, block);
         return value.isNull(field) ? "" : value.optString(field, "");

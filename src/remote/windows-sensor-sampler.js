@@ -11,6 +11,8 @@
  * prima richiesta e si chiude da solo dopo un periodo senza letture.
  */
 const { spawn } = require('node:child_process');
+const { AMD_BOARD_TYPE, SENSOR } = require('../infrastructure/windows/amd-board-sensors');
+const { NETWORK_TYPE, PROCESS_TYPE } = require('../infrastructure/windows/process-table');
 
 // #region 01 — Script di campionamento
 
@@ -101,9 +103,14 @@ public static class NexusThermal {
   }
 }`;
 
+/** Sensori della scheda AMD nell'ordine in cui lo script li legge. */
+const BOARD_ORDER = ['coreMhz', 'memoryC', 'fanRpm', 'fanPercent', 'coreMv', 'hotspotC', 'busLanes', 'boardW'];
+
 const SAMPLE_SCRIPT = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
-$prevGpu = @{}; $prevDisk = @{}; $prevNet = @{}; $prevCpu = $null; $primed = $false
+$prevGpu = @{}; $prevDisk = @{}; $prevNet = @{}; $prevCpu = @{}; $primed = $false
+$prevMemory = $null; $prevSystem = $null; $round = 0; $router = -1
+$memory = $null; $system = $null; $programs = $null; $tcp = $null
 # Temperature: GPU come Gestione attività (D3DKMT), CPU da HWiNFO se è aperto con la memoria condivisa attiva.
 $thermal = $false
 try {
@@ -112,15 +119,35 @@ ${THERMAL_TYPE}
 '@
   $thermal = $true
 } catch { $thermal = $false }
+# Fonti facoltative: se una non si compila o il driver manca, le sue voci non compaiono e il resto continua.
+$boardSensors = [int[]]@(${BOARD_ORDER.map((name) => SENSOR[name]).join(', ')})
+$hasBoard = $false; $hasProcesses = $false; $hasNetwork = $false
+try { Add-Type -TypeDefinition @'
+${AMD_BOARD_TYPE}
+'@
+  $hasBoard = $true } catch { }
+try { Add-Type -TypeDefinition @'
+${PROCESS_TYPE}
+'@
+  $hasProcesses = $true } catch { }
+try { Add-Type -TypeDefinition @'
+${NETWORK_TYPE}
+'@
+  $hasNetwork = $true } catch { }
 while ($true) {
-  $gpuNow = @{}; $engines = @{}; $luids = @{}
+  $gpuNow = @{}; $engines = @{}; $luids = @{}; $gpuByProcess = @{}
   foreach ($e in (Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine)) {
     if ($e.Name -match 'luid_0x([0-9A-Fa-f]{8})_0x([0-9A-Fa-f]{8})') { $luids["$($matches[1])_$($matches[2])"] = $true }
     $gpuNow[$e.Name] = @([double]$e.UtilizationPercentage, [double]$e.Timestamp_Sys100NS)
     $p = $prevGpu[$e.Name]
     if ($p -and $gpuNow[$e.Name][1] -gt $p[1]) {
-      $key = $e.Name -replace '^pid_\d+_', ''
-      $engines[$key] = [double]$engines[$key] + ($gpuNow[$e.Name][0] - $p[0]) / ($gpuNow[$e.Name][1] - $p[1]) * 100
+      $load = ($gpuNow[$e.Name][0] - $p[0]) / ($gpuNow[$e.Name][1] - $p[1]) * 100
+      if ($load -gt 0) {
+        $key = $e.Name -replace '^pid_\d+_', ''
+        $engines[$key] = [double]$engines[$key] + $load
+        $id = [int](($e.Name -split '_', 3)[1])
+        if ($load -gt [double]$gpuByProcess[$id]) { $gpuByProcess[$id] = $load }
+      }
     }
   }
   $prevGpu = $gpuNow
@@ -133,33 +160,55 @@ while ($true) {
       if ($card[0] -gt 0 -and $card[0] -lt 150 -and $card[0] -gt $temperature) { $temperature = $card[0]; $gpuCard = $card }
     }
   }
+  $board = $null
+  if ($hasBoard) { try { $board = [NexusBoard]::ReadAll($boardSensors) } catch { $hasBoard = $false } }
+  # Il motore più carico di ogni famiglia: grafica, calcolo (AI), copie e video.
+  $family = @{}
+  foreach ($key in $engines.Keys) {
+    $type = ($key -split 'engtype_', 2)[1]
+    $kind = if ($type -match '3D') { 'graphics' } elseif ($type -match 'Compute') { 'compute' } elseif ($type -match 'Copy') { 'copy' } elseif ($type -match 'Video') { 'video' } else { $null }
+    if ($kind -and $engines[$key] -gt [double]$family[$kind]) { $family[$kind] = $engines[$key] }
+  }
   $hw = if ($thermal) { [NexusThermal]::HwInfo('Global\HWiNFO_SENS_SM2') } else { @(-1, -1, -1, -1, -1, -1) }
   $cpuTemperature = $hw[0]
   # Memoria video dedicata della scheda che ne usa di più (quella dell'AI e dei giochi).
-  $vram = [double](Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUAdapterMemory | Measure-Object DedicatedUsage -Maximum).Maximum
+  $adapter = Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUAdapterMemory | Sort-Object DedicatedUsage -Descending | Select-Object -First 1
+  $vram = [double]$adapter.DedicatedUsage; $shared = [double]$adapter.SharedUsage
   # Frequenza effettiva, boost compreso: frequenza nominale per le prestazioni medie dall'ultimo giro.
-  $cpuMhz = 0
-  $c = Get-CimInstance Win32_PerfRawData_Counters_ProcessorInformation -Filter "Name='_Total'"
-  if ($c) {
-    $cpuNow = @([double]$c.PercentProcessorPerformance, [double]$c.PercentProcessorPerformance_Base)
-    if ($prevCpu -and $cpuNow[1] -gt $prevCpu[1]) { $cpuMhz = [double]$c.ProcessorFrequency * ($cpuNow[0] - $prevCpu[0]) / ($cpuNow[1] - $prevCpu[1]) / 100 }
-    $prevCpu = $cpuNow
+  $cpuMhz = 0; $cpuPeakMhz = 0; $cpuNow = @{}
+  foreach ($c in (Get-CimInstance Win32_PerfRawData_Counters_ProcessorInformation)) {
+    $cpuNow[$c.Name] = @([double]$c.PercentProcessorPerformance, [double]$c.PercentProcessorPerformance_Base)
+    $p = $prevCpu[$c.Name]
+    if ($p -and $cpuNow[$c.Name][1] -gt $p[1]) {
+      $mhz = [double]$c.ProcessorFrequency * ($cpuNow[$c.Name][0] - $p[0]) / ($cpuNow[$c.Name][1] - $p[1]) / 100
+      if ($c.Name -eq '_Total') { $cpuMhz = $mhz } elseif ($c.Name -notmatch '_Total' -and $mhz -gt $cpuPeakMhz) { $cpuPeakMhz = $mhz }
+    }
   }
-  $diskNow = @{}; $disk = 0; $diskRead = 0; $diskWrite = 0
+  $prevCpu = $cpuNow
+  $diskNow = @{}; $disk = 0; $diskRead = 0; $diskWrite = 0; $disks = @()
   foreach ($d in (Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk | Where-Object Name -ne '_Total')) {
-    $diskNow[$d.Name] = @([double]$d.PercentIdleTime, [double]$d.Timestamp_Sys100NS, [double]$d.DiskReadBytesPersec, [double]$d.DiskWriteBytesPersec)
+    $diskNow[$d.Name] = @([double]$d.PercentIdleTime, [double]$d.Timestamp_Sys100NS, [double]$d.DiskReadBytesPersec, [double]$d.DiskWriteBytesPersec, [long]$d.AvgDisksecPerTransfer, [long]$d.AvgDisksecPerTransfer_Base)
     $p = $prevDisk[$d.Name]
     if ($p -and $diskNow[$d.Name][1] -gt $p[1]) {
       $active = 100 - ($diskNow[$d.Name][0] - $p[0]) / ($diskNow[$d.Name][1] - $p[1]) * 100
       if ($active -gt $disk) { $disk = $active }
       $seconds = ($diskNow[$d.Name][1] - $p[1]) / 10000000
-      $diskRead += ($diskNow[$d.Name][2] - $p[2]) / $seconds; $diskWrite += ($diskNow[$d.Name][3] - $p[3]) / $seconds
+      $read = ($diskNow[$d.Name][2] - $p[2]) / $seconds; $write = ($diskNow[$d.Name][3] - $p[3]) / $seconds
+      $diskRead += $read; $diskWrite += $write
+      # Contatori a 32 bit: ripartono da zero, la differenza si prende modulo 2^32.
+      $transfers = ($diskNow[$d.Name][5] - $p[5] + 4294967296) % 4294967296
+      $busy = ($diskNow[$d.Name][4] - $p[4] + 4294967296) % 4294967296
+      $latency = if ($transfers -gt 0 -and $d.Frequency_PerfTime -gt 0) { [math]::Round($busy / [double]$d.Frequency_PerfTime / $transfers * 1000, 2) } else { 0 }
+      $disks += @{ name = ($d.Name -replace '^\d+\s*', ''); activePercent = [int][math]::Max(0, [math]::Min(100, $active)); readBytesPerSecond = [long]$read; writeBytesPerSecond = [long]$write;
+        latencyMs = $latency; operationsPerSecond = [int]($transfers / $seconds); queue = [int]$d.CurrentDiskQueueLength; readBytes = [long]$d.DiskReadBytesPersec; writtenBytes = [long]$d.DiskWriteBytesPersec }
     }
   }
   $prevDisk = $diskNow
-  $netNow = @{}; $net = 0; $netIn = 0; $netOut = 0
+  $netNow = @{}; $net = 0; $netIn = 0; $netOut = 0; $received = 0; $sent = 0; $faults = 0
   foreach ($n in (Get-CimInstance Win32_PerfRawData_Tcpip_NetworkInterface)) {
     $netNow[$n.Name] = @([double]$n.BytesTotalPersec, [double]$n.Timestamp_PerfTime, [double]$n.Frequency_PerfTime, [double]$n.BytesReceivedPersec, [double]$n.BytesSentPersec)
+    $received += [double]$n.BytesReceivedPersec; $sent += [double]$n.BytesSentPersec
+    $faults += [double]$n.PacketsReceivedErrors + [double]$n.PacketsOutboundErrors + [double]$n.PacketsReceivedDiscarded
     $p = $prevNet[$n.Name]
     if ($p -and $netNow[$n.Name][1] -gt $p[1] -and $netNow[$n.Name][2] -gt 0) {
       $seconds = ($netNow[$n.Name][1] - $p[1]) / $netNow[$n.Name][2]
@@ -168,6 +217,38 @@ while ($true) {
     }
   }
   $prevNet = $netNow
+  # Una volta ogni tre giri: classifiche leggibili e metà del lavoro.
+  if ($round % 3 -eq 0) {
+    $m = Get-CimInstance Win32_PerfRawData_PerfOS_Memory
+    if ($m) {
+      $faultRate = $null
+      if ($prevMemory -and $m.Timestamp_PerfTime -gt $prevMemory.Timestamp_PerfTime) { $faultRate = [int](([double]$m.PagesInputPersec - [double]$prevMemory.PagesInputPersec) / (([double]$m.Timestamp_PerfTime - [double]$prevMemory.Timestamp_PerfTime) / [double]$m.Frequency_PerfTime)) }
+      $memory = @{ cachedBytes = [long]$m.StandbyCacheNormalPriorityBytes + [long]$m.StandbyCacheReserveBytes + [long]$m.StandbyCacheCoreBytes + [long]$m.ModifiedPageListBytes;
+        kernelBytes = [long]$m.PoolPagedBytes + [long]$m.PoolNonpagedBytes; pagesInPerSecond = $faultRate; compressedBytes = 0 }
+      $prevMemory = $m
+    }
+    $s = Get-CimInstance Win32_PerfRawData_PerfOS_System
+    if ($s) {
+      $switches = $null
+      if ($prevSystem -and $s.Timestamp_PerfTime -gt $prevSystem.Timestamp_PerfTime) {
+        # Contatore a 32 bit anche qui.
+        $switches = [long]((([double]$s.ContextSwitchesPersec - [double]$prevSystem.ContextSwitchesPersec + 4294967296) % 4294967296) / (([double]$s.Timestamp_PerfTime - [double]$prevSystem.Timestamp_PerfTime) / [double]$s.Frequency_PerfTime))
+      }
+      $system = @{ queue = [int]$s.ProcessorQueueLength; switchesPerSecond = $switches; processes = [int]$s.Processes; threads = [int]$s.Threads; handles = 0 }
+      $prevSystem = $s
+    }
+    if ($hasProcesses) {
+      try {
+        $programs = [NexusProcesses]::Read($gpuByProcess)
+        if ($programs) {
+          if ($memory) { $memory.compressedBytes = [NexusProcesses]::Compressed }
+          if ($system) { $system.handles = [NexusProcesses]::Handles; $system.threads = [NexusProcesses]::Threads; $system.processes = [NexusProcesses]::Count }
+        }
+      } catch { $hasProcesses = $false }
+    }
+    if ($hasNetwork) { try { $router = [NexusNetwork]::Router(); $tcp = [NexusNetwork]::Tcp() } catch { $hasNetwork = $false } }
+  }
+  $round++
   # Il primo giro fissa solo i riferimenti: nessuno zero finto prima della prima differenza vera.
   if ($primed) {
     $gpu = if ($engines.Count) { ($engines.Values | Measure-Object -Maximum).Maximum } else { 0 }
@@ -176,13 +257,16 @@ while ($true) {
       networkBytesPerSecond = [long][math]::Max(0, $net);
       networkReceiveBytesPerSecond = [long][math]::Max(0, $netIn); networkSendBytesPerSecond = [long][math]::Max(0, $netOut);
       diskReadBytesPerSecond = [long][math]::Max(0, $diskRead); diskWriteBytesPerSecond = [long][math]::Max(0, $diskWrite);
-      cpuMhz = [int]$cpuMhz; gpuMemoryUsedBytes = [long]$vram;
+      cpuMhz = [int]$cpuMhz; cpuPeakMhz = [int]$cpuPeakMhz; gpuMemoryUsedBytes = [long]$vram; gpuMemorySharedBytes = [long]$shared;
+      board = $board; engines = @{ graphics = [int]$family.graphics; compute = [int]$family.compute; copy = [int]$family.copy; video = [int]$family.video };
+      disks = @($disks); memory = $memory; system = $system; programs = $programs;
+      connection = @{ routerMs = [math]::Round($router, 1); open = if ($tcp) { $tcp[0] } else { $null }; repeated = if ($tcp) { $tcp[1] } else { $null }; receivedBytes = [long]$received; sentBytes = [long]$sent; errors = [long]$faults };
       gpuFanRpm = [int]$gpuCard[1]; gpuPowerPercent = [int]$gpuCard[2]; gpuMemoryMhz = [int]$gpuCard[3];
       cpuPowerW = [int]$hw[3]; gpuPowerW = [int]$hw[4]; rail12Mv = [int]($hw[5] * 1000);
       gpuTemperatureC = if ($temperature -gt 0) { [int][math]::Round($temperature) } else { $null };
       cpuTemperatureC = if ($cpuTemperature -gt 0) { [int][math]::Round($cpuTemperature) } else { $null };
       vrmTemperatureC = if ($hw[1] -gt 0) { [int][math]::Round($hw[1]) } else { $null };
-      psuTemperatureC = if ($hw[2] -gt 0) { [int][math]::Round($hw[2]) } else { $null } } | ConvertTo-Json -Compress
+      psuTemperatureC = if ($hw[2] -gt 0) { [int][math]::Round($hw[2]) } else { $null } } | ConvertTo-Json -Compress -Depth 5
     try { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } catch { exit }
   }
   $primed = $true
@@ -194,8 +278,44 @@ while ($true) {
 
 // #region 02 — Campionatore persistente
 
+/** Windows accetta al massimo 32.767 caratteri di riga di comando: lo script vero arriva dallo standard input, in base64. */
+const LOADER = Buffer.from('& ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))))', 'utf16le').toString('base64');
+
 /** `intervalMs` più lungo di un secondo: la scatola nera, che legge ogni cinque. */
-const encodedScript = (intervalMs) => Buffer.from(SAMPLE_SCRIPT.replace('Start-Sleep -Milliseconds 1000', `Start-Sleep -Milliseconds ${intervalMs}`), 'utf16le').toString('base64');
+const scriptLine = (intervalMs = 1_000) => `${Buffer.from(SAMPLE_SCRIPT.replace('Start-Sleep -Milliseconds 1000', `Start-Sleep -Milliseconds ${intervalMs}`), 'utf8').toString('base64')}\n`;
+
+/** Testo di un programma o di un disco: corto, senza caratteri di controllo. */
+const label = (input) => String(input ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
+const list = (input) => (Array.isArray(input) ? input : input && typeof input === 'object' ? [input] : []);
+/** Contatore vero, zero compreso; null se la fonte non ha risposto. */
+const gauge = (input, max = Number.MAX_SAFE_INTEGER) => (input !== null && input !== undefined && Number.isFinite(Number(input)) && Number(input) >= 0 && Number(input) <= max ? Number(input) : null);
+const gauges = (input, limits) => (input && typeof input === 'object' ? Object.fromEntries(Object.entries(limits).map(([key, max]) => [key, gauge(input[key], max)])) : null);
+const COUNT = Number.MAX_SAFE_INTEGER;
+
+/** I sensori della scheda AMD per nome: [-1, …] del driver diventa null. */
+function boardReading(values) {
+  if (!Array.isArray(values) || values.length !== BOARD_ORDER.length || values.every((value) => !(Number(value) >= 0))) return null;
+  const read = Object.fromEntries(BOARD_ORDER.map((name, index) => [name, gauge(values[index], 40_000)]));
+  for (const key of ['memoryC', 'hotspotC']) if (!(read[key] > 0 && read[key] < 150)) read[key] = null;
+  return read;
+}
+
+/** Processi di Windows che non dichiarano un nome leggibile a chi non è amministratore. */
+const KNOWN_PROGRAMS = Object.freeze({
+  svchost: 'Servizi di Windows', MsMpEng: 'Antivirus Microsoft', System: 'Nucleo di Windows', Registry: 'Registro di Windows', dwm: 'Finestre di Windows',
+  csrss: 'Sessione di Windows', 'Secure System': 'Protezione di Windows', WmiPrvSE: 'Letture di Windows', audiodg: 'Audio di Windows', lsass: 'Accesso a Windows'
+});
+
+/** Le classifiche dei programmi, al massimo cinque voci l'una. */
+function programLists(input) {
+  if (!input || typeof input !== 'object') return null;
+  const lists = {};
+  for (const kind of ['cpu', 'memory', 'gpu', 'disk']) {
+    if (input[kind] === undefined || input[kind] === null) continue;
+    lists[kind] = list(input[kind]).slice(0, 5).map((row) => ({ name: KNOWN_PROGRAMS[row?.name] || label(row?.name), value: gauge(row?.value) })).filter((row) => row.name && row.value !== null);
+  }
+  return Object.keys(lists).length ? lists : null;
+}
 
 /** Una riga del campionatore → valori limitati e sicuri; null se la riga non è valida. */
 function parseSample(line, now = Date.now()) {
@@ -212,6 +332,7 @@ function parseSample(line, now = Date.now()) {
       const number = Math.round(Number(input));
       return Number.isFinite(number) && number > 0 && number <= max ? number : null;
     };
+    const board = boardReading(value.board);
     return {
       gpuPercent: percent(value.gpuPercent),
       diskPercent: percent(value.diskPercent),
@@ -226,7 +347,16 @@ function parseSample(line, now = Date.now()) {
       gpuPowerPercent: measure(value.gpuPowerPercent, 200),
       gpuMemoryMhz: measure(value.gpuMemoryMhz, 40_000),
       cpuPowerW: measure(value.cpuPowerW, 2_000),
-      gpuPowerW: measure(value.gpuPowerW, 2_000),
+      gpuPowerW: measure(value.gpuPowerW, 2_000) ?? (board?.boardW || null),
+      cpuPeakMhz: measure(value.cpuPeakMhz, 12_000),
+      gpuMemorySharedBytes: measure(value.gpuMemorySharedBytes, 2 ** 40),
+      board,
+      engines: gauges(value.engines, { graphics: 1_000, compute: 1_000, copy: 1_000, video: 1_000 }),
+      disks: list(value.disks).slice(0, 12).map((disk) => ({ name: label(disk?.name), ...gauges(disk, { activePercent: 100, readBytesPerSecond: COUNT, writeBytesPerSecond: COUNT, latencyMs: 60_000, operationsPerSecond: 1e8, queue: 1e6, readBytes: COUNT, writtenBytes: COUNT }) })).filter((disk) => disk.name),
+      memory: gauges(value.memory, { cachedBytes: COUNT, compressedBytes: COUNT, kernelBytes: COUNT, pagesInPerSecond: 1e8 }),
+      system: gauges(value.system, { queue: 1e6, switchesPerSecond: 1e9, processes: 1e6, threads: 1e7, handles: 1e9 }),
+      connection: gauges(value.connection, { routerMs: 5_000, open: 1e7, repeated: COUNT, receivedBytes: COUNT, sentBytes: COUNT, errors: COUNT }),
+      programs: programLists(value.programs),
       // Linea a 12 V della scheda madre, in millivolt: sotto carico deve restare vicina a 12000.
       rail12Mv: measure(value.rail12Mv, 16_000),
       // Assente (null) se il driver non la espone: mai uno zero finto.
@@ -265,9 +395,11 @@ function createWindowsSensorSampler({
     if (child || platform !== 'win32') return;
     let started;
     try {
-      started = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedScript(intervalMs)], {
-        windowsHide: true, stdio: ['ignore', 'pipe', 'ignore']
+      started = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', LOADER], {
+        windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']
       });
+      started.stdin?.on?.('error', () => { /* processo già chiuso: lo segnala 'exit' */ });
+      started.stdin?.end?.(scriptLine(intervalMs));
     } catch { return; }
     child = started;
     // Il campionatore non tiene mai in vita il server: all'uscita viene chiuso (vedi process 'exit').
@@ -328,4 +460,4 @@ function sharedSensorSampler() {
 
 // #endregion
 
-module.exports = { createWindowsSensorSampler, sharedSensorSampler, parseSample, SAMPLE_SCRIPT, THERMAL_TYPE };
+module.exports = { createWindowsSensorSampler, sharedSensorSampler, parseSample, scriptLine, LOADER, SAMPLE_SCRIPT, THERMAL_TYPE };

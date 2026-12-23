@@ -12,6 +12,22 @@ public final class PageScrollView extends ScrollView {
     interface Scene { void draw(Canvas canvas); }
 
     private Scene scene;
+    private long movedAt;
+    private boolean touched;
+
+    /** Vero col dito sullo schermo o con la pagina in corsa: i numeri aspettano, lo scorrimento no. */
+    public boolean isMoving() { return touched || android.os.SystemClock.uptimeMillis() - movedAt < 120; }
+
+    @Override protected void onScrollChanged(int left, int top, int oldLeft, int oldTop) {
+        super.onScrollChanged(left, top, oldLeft, oldTop);
+        movedAt = android.os.SystemClock.uptimeMillis();
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        int action = event.getActionMasked();
+        touched = action != android.view.MotionEvent.ACTION_UP && action != android.view.MotionEvent.ACTION_CANCEL;
+        return super.dispatchTouchEvent(event);
+    }
 
     void setScene(Scene value) { scene = value; invalidate(); }
 

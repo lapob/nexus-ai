@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Corrente: ora è in Sistema e conta tutta la postazione, monitor compresi.",
-        "Processore e scheda grafica sono misurati davvero, non più stimati.",
-        "Il prezzo segue la borsa elettrica da solo; puoi mettere quello del contratto."
+        "«Che cosa lavora adesso»: i programmi che pesano di più, in Sistema.",
+        "Molti dati in più: calore della GPU, ogni disco, memoria, rete e router.",
+        "I numeri aspettano mentre scorri: la pagina resta sempre fluida."
     };
 
     private WhatsNewCard() {}

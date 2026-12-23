@@ -2,13 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter, once } = require('node:events');
 const { PassThrough } = require('node:stream');
-const { createWindowsSensorSampler, parseSample, SAMPLE_SCRIPT } = require('../src/remote/windows-sensor-sampler');
+const { createWindowsSensorSampler, parseSample, scriptLine, LOADER, SAMPLE_SCRIPT } = require('../src/remote/windows-sensor-sampler');
 
 /** Campione senza sensori: velocità a zero, tutto ciò che Windows o HWiNFO non espongono è null. */
 const ABSENT = {
   gpuPercent: 0, diskPercent: 0, networkBytesPerSecond: 0, networkReceiveBytesPerSecond: 0, networkSendBytesPerSecond: 0,
   diskReadBytesPerSecond: 0, diskWriteBytesPerSecond: 0, cpuMhz: null, gpuMemoryUsedBytes: null, gpuFanRpm: null, gpuPowerPercent: null,
-  gpuMemoryMhz: null, cpuPowerW: null, gpuPowerW: null, gpuTemperatureC: null, cpuTemperatureC: null, vrmTemperatureC: null, psuTemperatureC: null, rail12Mv: null
+  gpuMemoryMhz: null, cpuPowerW: null, gpuPowerW: null, gpuTemperatureC: null, cpuTemperatureC: null, vrmTemperatureC: null, psuTemperatureC: null, rail12Mv: null,
+  cpuPeakMhz: null, gpuMemorySharedBytes: null, board: null, engines: null, disks: [], memory: null, system: null, connection: null, programs: null
 };
 
 function fakeSpawn() {
@@ -114,4 +115,39 @@ test('next() waits for the first sample of a sampler that was stopped, and gives
   assert.equal(await silent.next({ timeoutMs: 40, pollMs: 5 }), null);
   silent.stop();
   assert.equal(await createWindowsSensorSampler({ platform: 'linux' }).next({ timeoutMs: 1_000 }), null, 'other platforms return at once');
+});
+
+test('misure estese: sensori assenti null, zero vero conservato, classifiche corte e nomi puliti', () => {
+  const sample = parseSample(JSON.stringify({
+    board: [2400, 78, 0, 0, 890, -1, 16, 212], engines: { graphics: 4, compute: 97, copy: 0, video: 0 },
+    disks: { name: 'C:', activePercent: 3, readBytesPerSecond: 10, writeBytesPerSecond: 20, latencyMs: 0.4, operationsPerSecond: 5, queue: 0, readBytes: 1, writtenBytes: 2 },
+    memory: { cachedBytes: 5, compressedBytes: 0, kernelBytes: 7, pagesInPerSecond: null }, connection: { routerMs: -1, open: 38 },
+    programs: { cpu: Array.from({ length: 9 }, (_, index) => ({ name: `p${index}\u0007`, value: index })), memory: [{ name: 'svchost', value: 9 }], gpu: null }
+  }));
+  assert.equal(sample.board.hotspotC, null, 'sensore assente');
+  assert.equal(sample.board.fanPercent, 0, 'ventola ferma: è una misura, non un vuoto');
+  assert.equal(sample.gpuPowerW, 212, 'watt della scheda anche senza HWiNFO');
+  assert.equal(sample.engines.compute, 97);
+  assert.equal(sample.disks[0].latencyMs, 0.4, 'un solo disco: PowerShell lo scrive senza elenco');
+  assert.equal(sample.memory.pagesInPerSecond, null);
+  assert.equal(sample.connection.routerMs, null, 'router muto');
+  assert.equal(sample.programs.cpu.length, 5);
+  assert.equal(sample.programs.cpu[1].name, 'p1');
+  assert.equal(sample.programs.memory[0].name, 'Servizi di Windows');
+  assert.equal(sample.programs.gpu, undefined);
+  assert.equal(parseSample('{"board":[-1,-1,-1,-1,-1,-1,-1,-1]}').board, null, 'driver AMD assente');
+});
+
+test('lo script vero parte da standard input e misura il PC', { skip: process.platform !== 'win32', timeout: 90_000 }, async () => {
+  assert.ok(LOADER.length < 1_000, 'riga di comando lontana dal limite di Windows');
+  assert.match(Buffer.from(scriptLine(5_000), 'base64').toString('utf8'), /Start-Sleep -Milliseconds 5000/);
+  const sampler = createWindowsSensorSampler();
+  try {
+    const sample = await sampler.next({ timeoutMs: 80_000 });
+    assert.ok(sample, 'almeno un campione');
+    assert.ok(sample.system.processes > 20 && sample.system.threads > sample.system.processes && sample.system.handles > sample.system.threads);
+    assert.ok(sample.programs.memory.length === 5 && sample.programs.memory[0].value >= sample.programs.memory[4].value);
+    assert.ok(sample.memory.cachedBytes > 0 && sample.disks.length > 0);
+    assert.ok(sample.connection.open !== null);
+  } finally { sampler.stop(); }
 });

@@ -354,6 +354,7 @@ final class DashboardScreen {
         dashboardSection = name;
         // La scena del passaggio mostra già la sezione al suo posto: nessuna seconda entrata.
         boolean moved = quietEntry;
+        if (changed && SYSTEM.equals(name) && lastDashboardSnapshot != null) system.update(lastDashboardSnapshot);
         if (changed) {
             dashboardPositions.put(name, 0);
             // Una nuova sequenza touch interrompe lo scroller nativo; uno
@@ -503,13 +504,34 @@ final class DashboardScreen {
 
     /** Nuova telemetria: aggiorna i valori sul posto, senza ricostruire le viste. */
     void update(JSONObject snapshot) {
+        waiting = snapshot;
+        // Mentre la pagina scorre i numeri si fermano al massimo due secondi, poi arrivano tutti insieme.
+        long now = android.os.SystemClock.uptimeMillis();
+        if (!shell.scroll.isMoving() || now - appliedAt >= 2_000) { apply(); return; }
+        shell.scroll.removeCallbacks(settle);
+        shell.scroll.postDelayed(settle, 150);
+    }
+
+    private JSONObject waiting;
+    private long appliedAt;
+    private final Runnable settle = this::settle;
+
+    private void settle() { if (waiting != null && !host.isClosed()) update(waiting); }
+
+    private void apply() {
+        JSONObject snapshot = waiting;
+        waiting = null;
+        appliedAt = android.os.SystemClock.uptimeMillis();
+        shell.scroll.removeCallbacks(settle);
+        if (dashboardPanels.isEmpty()) return;
         lastDashboardSnapshot = snapshot;
         setTaggedText("value:host", Formats.workstationDisplayName(snapshot));
         diagnosis = Diagnosis.of(snapshot, security);
         overview.update(snapshot);
         inbox.update(diagnosis);
         refreshBell();
-        system.update(snapshot);
+        // Le schede di Sistema sono molte: si aggiornano solo se si vedono, e subito prima di entrare.
+        if (SYSTEM.equals(dashboardSection)) system.update(snapshot);
         services.update(snapshot);
         refreshCorePulse();
     }

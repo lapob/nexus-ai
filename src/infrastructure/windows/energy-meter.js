@@ -8,6 +8,7 @@
  * Un solo PowerShell sempre acceso, a bassa priorità: una riga ogni cinque secondi, nessun nome di programma.
  */
 const { spawn } = require('node:child_process');
+const { AMD_BOARD_TYPE } = require('./amd-board-sensors');
 
 const RESTART_MS = 60_000;
 const STALE_MS = 20_000;
@@ -22,30 +23,7 @@ try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' }
 $board = $false
 try {
   Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices;
-public static class NexusBoardPower {
-  const int BoardPower = 73, Size = 2052;
-  delegate IntPtr Allocate(int size);
-  static readonly Allocate allocate = size => Marshal.AllocCoTaskMem(size);
-  static IntPtr context = IntPtr.Zero, buffer = IntPtr.Zero; static int adapter = -1;
-  [DllImport("atiadlxx.dll")] static extern int ADL2_Main_Control_Create(Allocate allocate, int connected, out IntPtr context);
-  [DllImport("atiadlxx.dll")] static extern int ADL2_Adapter_NumberOfAdapters_Get(IntPtr context, out int count);
-  [DllImport("atiadlxx.dll")] static extern int ADL2_New_QueryPMLogData_Get(IntPtr context, int adapter, IntPtr data);
-  static int Query(int index) {
-    for (int at = 0; at < Size; at += 4) Marshal.WriteInt32(buffer, at, 0);
-    Marshal.WriteInt32(buffer, 0, Size);
-    if (ADL2_New_QueryPMLogData_Get(context, index, buffer) != 0 || Marshal.ReadInt32(buffer, 4 + BoardPower * 8) == 0) return -1;
-    return Marshal.ReadInt32(buffer, 8 + BoardPower * 8);
-  }
-  // Ogni uscita video compare come una scheda a sé: basta la prima che espone il valore.
-  public static int Read() {
-    if (context == IntPtr.Zero) { if (ADL2_Main_Control_Create(allocate, 1, out context) != 0) return -1; buffer = Marshal.AllocHGlobal(8192); }
-    if (adapter >= 0) { int value = Query(adapter); if (value >= 0) return value; adapter = -1; }
-    int count; if (ADL2_Adapter_NumberOfAdapters_Get(context, out count) != 0) return -1;
-    for (int index = 0; index < count; index++) { int value = Query(index); if (value >= 0) { adapter = index; return value; } }
-    return -1;
-  }
-}
+${AMD_BOARD_TYPE}
 '@
   $board = $true
 } catch { }
@@ -53,7 +31,7 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 while ($true) {
   $sum = 0; $count = 0
   foreach ($second in 1..5) {
-    if ($board) { try { $watts = [NexusBoardPower]::Read(); if ($watts -gt 0) { $sum += $watts; $count++ } } catch { $board = $false } }
+    if ($board) { try { $watts = [NexusBoard]::Read(); if ($watts -gt 0) { $sum += $watts; $count++ } } catch { $board = $false } }
     Start-Sleep -Milliseconds 1000
   }
   $cpu = Get-CimInstance Win32_PerfRawData_PowerMeterCounter_EnergyMeter -Filter "Name='RAPL_Package0_PKG'"

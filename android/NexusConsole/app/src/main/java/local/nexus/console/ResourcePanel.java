@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.LoadBarsView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 
@@ -30,6 +31,9 @@ final class ResourcePanel {
     private LinearLayout slot;
     private JSONObject last;
     private String signature = "";
+    // Memoria e memoria video cambiano sempre: si aggiornano sul posto, la scheda si ridisegna solo se cambia struttura.
+    private TextView memoryText, videoText;
+    private LoadBarsView memoryBar, videoBar;
     private String acting = "";
     private boolean inFlight;
 
@@ -117,9 +121,11 @@ final class ResourcePanel {
     private void render() {
         if (slot == null) return;
         String next = signatureOf(last) + "|" + acting + "|" + (last == null && inFlight);
-        if (next.equals(signature)) return;
+        if (next.equals(signature)) { meters(last); return; }
         signature = next;
         slot.removeAllViews();
+        memoryText = videoText = null;
+        memoryBar = videoBar = null;
         if (last != null) card(last);
         else if (inFlight) placeholder();
     }
@@ -131,14 +137,14 @@ final class ResourcePanel {
         card.addView(ui.text("Lettura di memoria e VRAM…", 12, NexusUi.MUTED));
     }
 
-    /** Ridisegna solo quando un valore visibile cambia: le barre non ripartono a ogni lettura. */
+    /** Che cosa contiene la scheda, senza i valori che scorrono da soli. */
     private static String signatureOf(JSONObject value) {
         if (value == null) return "";
         JSONObject memory = value.optJSONObject("memory");
         JSONObject gpu = value.optJSONObject("gpu");
         JSONObject model = value.optJSONObject("model");
-        return (memory == null ? "" : memory.optInt("percent")) + ";"
-            + (gpu == null ? "" : Math.round(gpu.optDouble("usedBytes") / GIB * 10) + "/" + Math.round(gpu.optDouble("sharedBytes") / GIB * 10)) + ";"
+        return (memory == null) + ";"
+            + (gpu == null) + ";"
             + (model == null ? "" : model.optString("name") + Math.round(model.optDouble("vramBytes") / GIB * 10)) + ";"
             + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000 + value.optJSONObject("gameMode").optString("reason")
                 + value.optJSONObject("gameMode").optBoolean("aiOff")) + ";"
@@ -159,18 +165,15 @@ final class ResourcePanel {
 
         JSONObject memory = value.optJSONObject("memory");
         if (memory != null && memory.optDouble("totalBytes") > 0) {
-            double total = memory.optDouble("totalBytes");
-            double used = total - memory.optDouble("freeBytes");
-            meter(card, "Memoria", gib(used) + " di " + gib(total) + " GB · " + memory.optInt("percent") + "%", memory.optInt("percent"));
+            memoryText = meter(card, "Memoria");
+            memoryBar = bar(card);
         }
         JSONObject gpu = value.optJSONObject("gpu");
         if (gpu != null && gpu.optDouble("totalBytes") > 0) {
-            double total = gpu.optDouble("totalBytes");
-            double used = gpu.optDouble("usedBytes");
-            double shared = gpu.optDouble("sharedBytes");
-            String detail = gib(used) + " di " + gib(total) + " GB" + (shared >= .5 * GIB ? " · +" + gib(shared) + " in RAM" : "");
-            meter(card, "Memoria video", detail, (int) Math.round(used * 100 / total));
+            videoText = meter(card, "Memoria video");
+            videoBar = bar(card).calm();
         }
+        meters(value);
 
         JSONArray history = value.optJSONArray("history");
         if (history != null && history.length() >= 2) {
@@ -250,10 +253,35 @@ final class ResourcePanel {
         return minutes < 60 ? minutes + " min" : (minutes / 60) + " h";
     }
 
-    private void meter(LinearLayout card, String label, String detail, int percent) {
-        card.addView(ui.infoRow(label, detail));
-        card.addView(ui.progress(percent));
+    private TextView meter(LinearLayout card, String label) {
+        LinearLayout row = ui.infoRow(label, "");
+        card.addView(row);
+        return row.findViewWithTag("value:" + label);
     }
+
+    private LoadBarsView bar(LinearLayout card) {
+        LoadBarsView bar = new LoadBarsView(ui.context(), ui.motion(), false);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, ui.dp(4));
+        params.bottomMargin = ui.dp(8);
+        card.addView(bar, params);
+        return bar;
+    }
+
+    private void meters(JSONObject value) {
+        JSONObject memory = value == null ? null : value.optJSONObject("memory"), gpu = value == null ? null : value.optJSONObject("gpu");
+        if (memory != null && memoryBar != null) {
+            double total = memory.optDouble("totalBytes");
+            set(memoryText, gib(total - memory.optDouble("freeBytes")) + " di " + gib(total) + " GB · " + memory.optInt("percent") + "%");
+            memoryBar.setValues(memory.optInt("percent"));
+        }
+        if (gpu != null && videoBar != null) {
+            double total = gpu.optDouble("totalBytes"), used = gpu.optDouble("usedBytes"), shared = gpu.optDouble("sharedBytes");
+            set(videoText, gib(used) + " di " + gib(total) + " GB" + (shared >= .5 * GIB ? " · +" + gib(shared) + " in RAM" : ""));
+            videoBar.setValues((int) Math.round(used * 100 / total));
+        }
+    }
+
+    private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }
 
     private Button actionButton(String label, String glyph, String action, String done) {
         boolean busy = action.equals(acting);

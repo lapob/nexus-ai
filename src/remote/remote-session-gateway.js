@@ -328,14 +328,17 @@ async function deviceAttachments(value, { signal, extractPdf = extractPdfText } 
 
 /** Carico medio e di ogni thread dalla lettura precedente: nessun processo esterno, solo contatori di Node. */
 function cpuUtilization() {
-  const current = os.cpus().map(({ times }) => ({ idle: times.idle, total: Object.values(times).reduce((sum, time) => sum + time, 0) }));
+  const current = os.cpus().map(({ times }) => ({ idle: times.idle, kernel: times.sys + times.irq, total: Object.values(times).reduce((sum, time) => sum + time, 0) }));
   const previous = previousCpuTimes?.length === current.length ? previousCpuTimes : null;
   previousCpuTimes = current;
-  if (!previous) return { percent: 0, threads: [] };
+  if (!previous) return { percent: 0, kernelPercent: 0, threads: [] };
   const load = (idle, total) => total > 0 ? Math.max(0, Math.min(100, Math.round((1 - idle / total) * 100))) : 0;
-  const deltas = current.map((core, index) => ({ idle: core.idle - previous[index].idle, total: core.total - previous[index].total }));
+  const deltas = current.map((core, index) => ({ idle: core.idle - previous[index].idle, kernel: core.kernel - previous[index].kernel, total: core.total - previous[index].total }));
+  const sum = (field) => deltas.reduce((total, core) => total + core[field], 0);
   return {
-    percent: load(deltas.reduce((sum, core) => sum + core.idle, 0), deltas.reduce((sum, core) => sum + core.total, 0)),
+    percent: load(sum('idle'), sum('total')),
+    // Quota spesa da Windows stesso (driver, dischi, rete), compresa nel totale.
+    kernelPercent: sum('total') > 0 ? Math.max(0, Math.min(100, Math.round(sum('kernel') / sum('total') * 100))) : 0,
     threads: deltas.map((core) => load(core.idle, core.total))
   };
 }
@@ -358,7 +361,7 @@ async function systemSnapshot() {
     windows,
     hardware,
     uptimeSeconds: Math.floor(os.uptime()),
-    cpu: { model: os.cpus()[0]?.model?.trim() || 'CPU', logicalCores: os.cpus().length, speedMhz: os.cpus()[0]?.speed || 0, percent: cpu.percent, threads: cpu.threads },
+    cpu: { model: os.cpus()[0]?.model?.trim() || 'CPU', logicalCores: os.cpus().length, speedMhz: os.cpus()[0]?.speed || 0, percent: cpu.percent, kernelPercent: cpu.kernelPercent, threads: cpu.threads },
     memory: { usedBytes: total - free, freeBytes: free, totalBytes: total, percent: total ? Math.round(((total - free) / total) * 100) : 0, commit },
     gpu: gpus[0] || { available: false },
     gpus,
