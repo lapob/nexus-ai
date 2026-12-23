@@ -40,8 +40,8 @@ final class HardwarePanel {
     }
 
     void build(Group group, JSONObject snapshot) {
-        // Un server più vecchio non manda la classifica: la scheda non compare.
-        if (block(snapshot, "activity").has("programs")) {
+        // Un server più vecchio non manda la classifica: la scheda non compare. I primi secondi dice che sta leggendo.
+        if (block(snapshot, "cpu").has("kernelPercent")) {
             programs.build(group.open("Che cosa lavora adesso"));
             rows.onRefresh(programs::update);
         }
@@ -106,7 +106,7 @@ final class HardwarePanel {
         rows.add(card, "Frequenza GPU", s -> count(measure(s, "board", "coreMhz"), " MHz", " MHz"));
         rows.add(card, "Temperatura GPU", s -> unit(number(s, "activity", "gpuTemperatureC"), " °C"));
         rows.add(card, "Punto più caldo", s -> unit((int) measure(s, "board", "hotspotC"), " °C"));
-        rows.add(card, "Memoria video, calore", s -> unit((int) measure(s, "board", "memoryC"), " °C"));
+        rows.add(card, "Temperatura VRAM", s -> unit((int) measure(s, "board", "memoryC"), " °C"));
         rows.add(card, "Consumo GPU", s -> {
             int watts = number(s, "activity", "gpuPowerW");
             return watts > 0 ? watts + " W" : unit(number(s, "activity", "gpuPowerPercent"), "% del limite");
@@ -190,11 +190,16 @@ final class HardwarePanel {
         rows.add(card, "Lettura", s -> speed(s, "diskReadBytesPerSecond"));
         rows.add(card, "Scrittura", s -> speed(s, "diskWriteBytesPerSecond"));
         LinearLayout more = rows.details(card, "archiviazione");
-        JSONArray live = block(snapshot, "activity").optJSONArray("disks");
-        for (int index = 0; live != null && index < live.length(); index++) {
-            JSONObject disk = live.optJSONObject(index);
-            if (disk != null) traffic(more, disk.optString("name"));
-        }
+        LinearLayout physical = new LinearLayout(ui.context());
+        physical.setOrientation(LinearLayout.VERTICAL);
+        more.addView(physical, new LinearLayout.LayoutParams(-1, -2));
+        // I dischi veri arrivano con la prima lettura, un paio di secondi dopo l'apertura: le righe nascono allora.
+        LiveRows traffic = new LiveRows(ui);
+        rows.onRefresh(s -> {
+            JSONArray disks = block(s, "activity").optJSONArray("disks");
+            if (physical.getChildCount() == 0) for (int index = 0; disks != null && index < disks.length(); index++) traffic(traffic, physical, disks.optJSONObject(index).optString("name"));
+            traffic.refresh(s);
+        });
         JSONArray disks = snapshot.optJSONArray("physicalDisks");
         for (int index = 0; disks != null && index < disks.length(); index++) {
             JSONObject disk = disks.optJSONObject(index);
@@ -284,7 +289,7 @@ final class HardwarePanel {
     }
 
     /** «↓ 12 MB/s · ↑ 3 MB/s · 0,4 ms»: un disco fisico, con le lettere delle sue unità. */
-    private void traffic(LinearLayout card, String name) {
+    private void traffic(LiveRows rows, LinearLayout card, String name) {
         rows.add(card, "Traffico " + name, s -> {
             JSONObject disk = named(block(s, "activity").optJSONArray("disks"), name);
             if (disk == null) return null;

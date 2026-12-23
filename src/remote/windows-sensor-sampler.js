@@ -104,7 +104,7 @@ public static class NexusThermal {
 }`;
 
 /** Sensori della scheda AMD nell'ordine in cui lo script li legge. */
-const BOARD_ORDER = ['coreMhz', 'memoryC', 'fanRpm', 'fanPercent', 'coreMv', 'hotspotC', 'busLanes', 'boardW'];
+const BOARD_ORDER = ['coreMhz', 'edgeC', 'memoryC', 'fanRpm', 'fanPercent', 'coreMv', 'hotspotC', 'busLanes', 'boardW'];
 
 const SAMPLE_SCRIPT = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
@@ -296,7 +296,7 @@ const COUNT = Number.MAX_SAFE_INTEGER;
 function boardReading(values) {
   if (!Array.isArray(values) || values.length !== BOARD_ORDER.length || values.every((value) => !(Number(value) >= 0))) return null;
   const read = Object.fromEntries(BOARD_ORDER.map((name, index) => [name, gauge(values[index], 40_000)]));
-  for (const key of ['memoryC', 'hotspotC']) if (!(read[key] > 0 && read[key] < 150)) read[key] = null;
+  for (const key of ['edgeC', 'memoryC', 'hotspotC']) if (!(read[key] > 0 && read[key] < 150)) read[key] = null;
   return read;
 }
 
@@ -360,7 +360,8 @@ function parseSample(line, now = Date.now()) {
       // Linea a 12 V della scheda madre, in millivolt: sotto carico deve restare vicina a 12000.
       rail12Mv: measure(value.rail12Mv, 16_000),
       // Assente (null) se il driver non la espone: mai uno zero finto.
-      gpuTemperatureC: celsius(value.gpuTemperatureC),
+      // Stessa fonte del punto più caldo, quando c'è: due letture diverse si contraddicevano di un grado.
+      gpuTemperatureC: board?.edgeC ?? celsius(value.gpuTemperatureC),
       cpuTemperatureC: celsius(value.cpuTemperatureC),
       // Regolatori di tensione e alimentatore: solo se HWiNFO li espone (molte schede e alimentatori non lo fanno).
       vrmTemperatureC: celsius(value.vrmTemperatureC),

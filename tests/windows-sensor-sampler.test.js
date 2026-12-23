@@ -119,12 +119,13 @@ test('next() waits for the first sample of a sampler that was stopped, and gives
 
 test('misure estese: sensori assenti null, zero vero conservato, classifiche corte e nomi puliti', () => {
   const sample = parseSample(JSON.stringify({
-    board: [2400, 78, 0, 0, 890, -1, 16, 212], engines: { graphics: 4, compute: 97, copy: 0, video: 0 },
+    gpuTemperatureC: 55, board: [2400, 54, 78, 0, 0, 890, -1, 16, 212], engines: { graphics: 4, compute: 97, copy: 0, video: 0 },
     disks: { name: 'C:', activePercent: 3, readBytesPerSecond: 10, writeBytesPerSecond: 20, latencyMs: 0.4, operationsPerSecond: 5, queue: 0, readBytes: 1, writtenBytes: 2 },
     memory: { cachedBytes: 5, compressedBytes: 0, kernelBytes: 7, pagesInPerSecond: null }, connection: { routerMs: -1, open: 38 },
     programs: { cpu: Array.from({ length: 9 }, (_, index) => ({ name: `p${index}\u0007`, value: index })), memory: [{ name: 'svchost', value: 9 }], gpu: null }
   }));
   assert.equal(sample.board.hotspotC, null, 'sensore assente');
+  assert.equal(sample.gpuTemperatureC, 54, 'temperatura e punto più caldo dalla stessa fonte');
   assert.equal(sample.board.fanPercent, 0, 'ventola ferma: è una misura, non un vuoto');
   assert.equal(sample.gpuPowerW, 212, 'watt della scheda anche senza HWiNFO');
   assert.equal(sample.engines.compute, 97);
@@ -135,7 +136,7 @@ test('misure estese: sensori assenti null, zero vero conservato, classifiche cor
   assert.equal(sample.programs.cpu[1].name, 'p1');
   assert.equal(sample.programs.memory[0].name, 'Servizi di Windows');
   assert.equal(sample.programs.gpu, undefined);
-  assert.equal(parseSample('{"board":[-1,-1,-1,-1,-1,-1,-1,-1]}').board, null, 'driver AMD assente');
+  assert.equal(parseSample('{"board":[-1,-1,-1,-1,-1,-1,-1,-1,-1]}').board, null, 'driver AMD assente');
 });
 
 test('lo script vero parte da standard input e misura il PC', { skip: process.platform !== 'win32', timeout: 90_000 }, async () => {
