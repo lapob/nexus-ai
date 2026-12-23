@@ -37,7 +37,7 @@ final class ClipboardExchange {
         take = ui.button("Prendi dal PC", false, false);
         take.setContentDescription("Copia sul telefono il testo copiato sul PC");
         take.setOnClickListener(view -> receive());
-        give = ui.button("Manda al PC", false, false);
+        give = ui.button("Invia al PC", false, false);
         give.setContentDescription("Copia sul PC il testo copiato sul telefono");
         give.setOnClickListener(view -> send());
         card.addView(ui.buttons(take, give), new LinearLayout.LayoutParams(-1, -2));

@@ -51,7 +51,7 @@ function cpuTimes() {
 
 function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => false, now = Date.now, readCpu = cpuTimes, logger = null, tickMs = TICK_MS }) {
   let state = { cents: PRICE.initial, since: 0, days: [] };
-  let timer = null, lastAt = 0, savedAt = 0, watts = 0, previousCpu = null, held = null;
+  let timer = null, lastAt = 0, savedAt = 0, watts = 0, measured = false, previousCpu = null, held = null;
 
   function load() {
     try {
@@ -86,6 +86,7 @@ function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => fal
     else if (held && at - held.at > HOLD_MS) held = null;
     const power = estimateWatts({ cpu, ...held });
     watts = Math.round(power.watts);
+    measured = power.measured;
     // Dopo una sospensione o un blocco il tempo perso non si conta: il PC non stava consumando.
     const elapsed = lastAt ? at - lastAt : 0;
     lastAt = at;
@@ -127,7 +128,7 @@ function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => fal
     summary() {
       const key = dayKey(now());
       return {
-        available: true, watts, cents: state.cents, minCents: PRICE.min, maxCents: PRICE.max, since: state.since,
+        available: true, watts, measured, cents: state.cents, minCents: PRICE.min, maxCents: PRICE.max, since: state.since,
         today: total(state.days.filter((entry) => entry.day === key)),
         month: total(state.days.filter((entry) => entry.day.slice(0, 7) === key.slice(0, 7)))
       };

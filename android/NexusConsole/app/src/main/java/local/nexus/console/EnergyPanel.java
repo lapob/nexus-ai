@@ -78,7 +78,7 @@ final class EnergyPanel {
         // Un tocco sul prezzo non ancora inviato vale più dell'ultima lettura.
         if (!pricing) cents = last.optInt("cents");
         JSONObject today = last.optJSONObject("today"), month = last.optJSONObject("month");
-        put("Adesso", last.optInt("watts") + " W");
+        put("Adesso", (last.optBoolean("measured") ? "" : "circa ") + last.optInt("watts") + " W");
         put("Oggi", cost(today.optDouble("wh")));
         put("Questo mese", cost(month.optDouble("wh")));
         put("AI", cost(month.optDouble("ai")));
@@ -140,9 +140,12 @@ final class EnergyPanel {
         if (view != null && !value.contentEquals(view.getText())) view.setText(value);
     }
 
-    /** «0,42 €, 1,4 kWh». */
+    /** «0,42 €, 1,4 kWh»; i valori piccoli non diventano uno zero. */
     private String cost(double wh) {
-        return String.format(Locale.ITALIAN, "%.2f €, %.1f kWh", wh / 1000d * cents / 100d, wh / 1000d);
+        if (wh < 1d) return "niente";
+        double euro = wh / 1000d * cents / 100d;
+        String energy = wh < 1000d ? Math.round(wh) + " Wh" : String.format(Locale.ITALIAN, "%.1f kWh", wh / 1000d);
+        return (euro < .01d ? "meno di 0,01 €" : String.format(Locale.ITALIAN, "%.2f €", euro)) + ", " + energy;
     }
 
     // #endregion

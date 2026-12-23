@@ -186,7 +186,7 @@ final class FilesPanel {
         TextView where = note("Ciò che invii arriva sul PC in Download\\NexusNXS.");
         where.setPadding(0, 0, 0, ui.dp(12));
         card.addView(where);
-        Button send = ui.button("Invia al PC", true, false);
+        Button send = ui.button("Invia un file", true, false);
         send.setTag("files:send");
         send.setOnClickListener(view -> pick());
         card.addView(send, new LinearLayout.LayoutParams(-1, -2));
