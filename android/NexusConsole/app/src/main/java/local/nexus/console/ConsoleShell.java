@@ -167,7 +167,9 @@ final class ConsoleShell {
             // Subito, nello stesso fotogramma: rimandato di uno, il dock saliva sopra la tastiera e lampeggiava.
             if (ime != imeVisible) { imeVisible = ime; if (!ime) keyboardGoneAt = android.os.SystemClock.uptimeMillis(); applyDock(); }
             @SuppressWarnings("deprecation") int barInset = Build.VERSION.SDK_INT >= 30 ? insets.getInsets(WindowInsets.Type.navigationBars()).bottom : ime ? 0 : bottomInset;
-            boolean navigationVisible = navigation.getVisibility() == View.VISIBLE;
+            // Orizzontale o telefono piccolo: tra barra e tastiera non resterebbe posto per il campo in cui si scrive.
+            stepAside(ime && root.getHeight() - bottomInset - navigation.getHeight() < dp(WRITING_ROOM_DP));
+            boolean navigationVisible = navigation.getVisibility() == View.VISIBLE && !navigationAside;
             boolean dockVisible = dockShown;
             navigation.setPadding(horizontal, topInset + dp(8), horizontal, dp(16));
             int navigationHeight = navigationVisible ? navigation.getHeight() : topInset;
@@ -241,6 +243,21 @@ final class ConsoleShell {
         if (motion.enabled() && navigation.isLaidOut()) for (View child : children(navigation)) leave(child, 1f, -dp(10), 0, Integer.MAX_VALUE, NexusMotion.EXIT);
         navigation.setVisibility(View.GONE);
         navigation.getRootView().requestApplyInsets();
+    }
+
+    /** Spazio minimo per il campo e un risultato intero sopra la tastiera. */
+    private static final int WRITING_ROOM_DP = 170;
+    private boolean navigationAside;
+
+    /** La barra esce verso l'alto finché si scrive e rientra quando la tastiera scende. */
+    private void stepAside(boolean aside) {
+        if (navigationAside == aside) return;
+        navigationAside = aside;
+        navigation.animate().cancel();
+        float away = -navigation.getHeight();
+        if (!motion.enabled()) { navigation.setTranslationY(aside ? away : 0f); navigation.setAlpha(aside ? 0f : 1f); return; }
+        navigation.animate().translationY(aside ? away : 0f).alpha(aside ? 0f : 1f)
+            .setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.standard()).start();
     }
 
     /** Altezza dei comandi e larghezza del dock nell'intestazione, con il telefono in orizzontale. */

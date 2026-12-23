@@ -190,6 +190,8 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   // La tastiera che scende non chiude la ricerca: lo fanno solo la croce e un Indietro a tastiera chiusa.
   assert.doesNotMatch(searchField, /post\(this::close\)/);
   assert.match(controlFile('NativeMainActivity.java'), /apps\.searching\(\)\) \{ apps\.leanSearch\(progress\); return; \}/);
+  // Se tra barra e tastiera non c'è posto, è la barra a uscire: il campo in cui si scrive resta in vista.
+  assert.match(controlFile('ConsoleShell.java'), /stepAside\(ime && root\.getHeight\(\) - bottomInset - navigation\.getHeight\(\) < dp\(WRITING_ROOM_DP\)\)/);
   assert.match(controlFile('ConsoleShell.java'), /ACTION_UP && along <= slop && across <= slop\) dismissKeyboard\(\)/);
   assert.doesNotMatch(allSources, /ImagesSection|\/api\/images\/|requestImage|ACTION_SEND\b/);
   assert.equal(fs.existsSync(path.join(controlDir, 'ImagesSection.java')), false);
