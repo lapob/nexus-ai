@@ -75,14 +75,17 @@ final class OverviewSection {
         if (agentStatus != null) agentStatus.attach(agentSlot);
         // Aggiornamento di Control dal server: la scheda compare solo quando c'è davvero una versione nuova.
         LinearLayout updateSlot = ui.slot(overview);
-        overview.addView(board.build(snapshot), new LinearLayout.LayoutParams(-1, -2));
-        if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
+        // Stesso respiro delle altre schede: senza, i quadranti stavano più vicini a ciò che li precede.
+        LinearLayout.LayoutParams instruments = new LinearLayout.LayoutParams(-1, -2);
+        instruments.topMargin = ui.dp(6);
+        overview.addView(board.build(snapshot), instruments);
+        if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), new LinearLayout.LayoutParams(-1, -2));
         overview.addView(quickActions(), ui.wrapBlock());
         dashboard.attachEveryday(ui.slot(overview), ui.slot(overview));
         // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.
         overview.addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
         shield.render(snapshot);
-        // Versioni in una riga, in fondo: un dettaglio, non una notizia.
+        // Versioni in fondo: un dettaglio, non una notizia.
         LinearLayout versionSlot = ui.slot(overview);
         versionSlot.setPadding(0, ui.dp(12), 0, 0);
         updater.attach(updateSlot, versionSlot);

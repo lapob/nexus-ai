@@ -22,6 +22,7 @@ public final class ControlUpdateReceiver extends BroadcastReceiver {
             // Partito da solo e non accettato in silenzio: nessuna finestra a sorpresa, resta il pulsante Installa.
             ControlUpdater.clearPending(context);
             try { context.getPackageManager().getPackageInstaller().abandonSession(sessionId); } catch (Exception ignored) { }
+            ControlUpdater.installationStopped();
             return;
         }
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -34,7 +35,12 @@ public final class ControlUpdateReceiver extends BroadcastReceiver {
             return;
         }
         ControlUpdater.clearPending(context);
-        if (status != PackageInstaller.STATUS_SUCCESS) {
+        if (status == PackageInstaller.STATUS_SUCCESS) {
+            if (ControlUpdater.finishedAlone(context)) return;
+            ConsoleNotifications.showControlUpdated(context);
+            Toast.makeText(context, "Control è aggiornata", Toast.LENGTH_LONG).show();
+        } else if (!ControlUpdater.installationStopped()) {
+            // Con Control aperta l'esito si legge nella scheda, con «Riprova»: il messaggio serve solo se è stata chiusa.
             Toast.makeText(context, "Aggiornamento non installato: riprova da Panoramica.", Toast.LENGTH_LONG).show();
         }
     }

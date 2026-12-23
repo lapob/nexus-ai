@@ -1,3 +1,11 @@
+# Control 1.78.0: aggiornamenti chiari e schede che escono senza salti (23 dicembre 2026)
+
+- **Uscita delle novità** (`ui/HoloCard`): testo, superficie, filo di luce e altezza leggono un solo avanzamento; margini compresi, quindi la pagina sale insieme alla scheda. Usarla per ogni scheda che si chiude, mai una dissolvenza seguita da `removeView`.
+- **Aggiornamenti** (`ControlUpdater`, `ui/ProgressBeam`): avanzamento sui byte arrivati, nella corsia dei file. La scheda non si ricostruisce più a ogni stato. Il pacchetto verificato resta in memoria: dopo un annullamento si riprova senza riscaricarlo. A fine installazione Android chiude l'app, quindi un avviso permette di riaprirla.
+- **R8 toglie i campi mai riletti**: un ascoltatore di preferenze tenuto solo lì spariva e la scheda restava su «in corso». L'esito passa da `ControlUpdater.installationStopped()`.
+- **Versioni**, in fondo alla Panoramica: ricerca a mano e novità da rileggere.
+- **Prove**: per avere un aggiornamento vero sull'emulatore, compilare una versione più vecchia di quella pubblicata; `cmd package set-silent-updates-policy --throttle-time 3600` fa comparire la conferma di Android.
+
 # Chat in PDF (desktop 0.3.69), emblema del carico (Control 1.77.0) e pulizia del codice (23 dicembre 2026)
 
 - **PDF** (`conversation-page.ts`, `print.css`): la conversazione diventa un foglio `.print-sheet` che esiste solo in stampa. L'app per PC lo salva con `printToPDF` (canale `nexus:conversation-pdf`), il browser apre la sua finestra di stampa. Il testo è sempre scritto come testo, mai come HTML. I nomi delle classi del foglio non devono coincidere con quelli dell'app: `.sources` ereditava un'animazione e in stampa restava invisibile.

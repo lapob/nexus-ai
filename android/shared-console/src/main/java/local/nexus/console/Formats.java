@@ -70,7 +70,10 @@ final class Formats {
         double gib = bytes / 1073741824d;
         if (gib >= 1000) return String.format(Locale.ITALIAN, "%.2f TB", gib / 1024d);
         if (gib >= 1) return String.format(Locale.ITALIAN, "%.1f GB", gib);
-        return String.format(Locale.getDefault(), "%d MB", Math.round(bytes / 1048576d));
+        double mib = bytes / 1048576d;
+        // Sotto i 10 MB serve il decimale: un pacchetto da 400 KB non è «0 MB».
+        if (mib >= 10) return String.format(Locale.ITALIAN, "%d MB", Math.round(mib));
+        return mib >= 1 ? String.format(Locale.ITALIAN, "%.1f MB", mib) : String.format(Locale.ITALIAN, "%d KB", Math.max(1, Math.round(bytes / 1024d)));
     }
 
     static String formatRate(long bytesPerSecond) {

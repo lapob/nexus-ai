@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.HoloCard;
 import local.nexus.console.ui.NexusUi;
 
 import android.content.SharedPreferences;
@@ -10,9 +11,11 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.Arrays;
+
 /**
  * Novità della versione: una scheda in cima alla Panoramica, solo alla prima apertura dopo un
- * aggiornamento. Si chiude con «Ho capito» e non torna finché non arriva una versione con note nuove.
+ * aggiornamento. Si chiude con «Ho capito»; poi le note si rileggono dalla scheda Versioni, in fondo alla Panoramica.
  * Le note sono testo fisso nel codice: nessun dato dal server, nessuna rete.
  */
 final class WhatsNewCard {
@@ -20,10 +23,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Accanto al nome del PC c'è l'emblema: l'orbita si riempie quanto lavora.",
-        "Il colore dice lo stato: ciano tranquillo, ambra impegnato, rosso al limite.",
-        "Toccalo per vedere subito che cosa sta lavorando.",
-        "Più leggera: tolte le parti che non servivano più."
+        "Le schede si raccolgono in un filo di luce e la pagina le segue, senza salti.",
+        "Aggiornamenti con avanzamento vero; se annulli, riprovi senza riscaricare.",
+        "In fondo alla Panoramica cerchi gli aggiornamenti e rileggi le novità.",
     };
 
     private WhatsNewCard() {}
@@ -35,35 +37,40 @@ final class WhatsNewCard {
         return NOTES.length > 0 && !notesVersion().equals(preferences.getString(SEEN_KEY, ""));
     }
 
+    /** Punto e testo in colonne separate: le righe lunghe restano allineate al testo, non al punto. */
+    static LinearLayout list(NexusUi ui, Iterable<String> notes, int size) {
+        LinearLayout list = new LinearLayout(ui.context());
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (String note : notes) {
+            LinearLayout row = new LinearLayout(ui.context());
+            row.setPadding(0, ui.dp(8), 0, 0);
+            View dot = ui.dot(5, NexusUi.ACCENT);
+            TextView line = ui.text(note, size, NexusUi.TEXT);
+            line.setLineSpacing(ui.dp(2), 1f);
+            // Al centro della prima riga con qualunque grandezza del testo.
+            ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMargins(0, Math.max(0, (line.getLineHeight() - ui.dp(2) - ui.dp(5)) / 2), ui.dp(12), 0);
+            row.addView(dot);
+            row.addView(line, new LinearLayout.LayoutParams(0, -2, 1));
+            list.addView(row);
+        }
+        return list;
+    }
+
     static View build(NexusUi ui, SharedPreferences preferences) {
         LinearLayout card = ui.card();
         card.setBackground(ui.withEdgeLight(ui.rounded(Color.rgb(9, 33, 35), 24, Color.argb(90, 101, 221, 218)), 24, true));
         card.setContentDescription("Novità di Control " + notesVersion());
         card.addView(ui.eyebrow("Novità " + notesVersion()));
-        for (String note : NOTES) {
-            // Punto e testo in colonne separate: le righe lunghe restano allineate al testo, non al punto.
-            LinearLayout row = new LinearLayout(ui.context());
-            row.setPadding(0, ui.dp(10), 0, 0);
-            android.view.View dot = ui.dot(6, NexusUi.ACCENT);
-            ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMargins(0, ui.dp(7), ui.dp(12), 0);
-            TextView line = ui.text(note, 14, NexusUi.TEXT);
-            line.setLineSpacing(ui.dp(2), 1f);
-            row.addView(dot);
-            row.addView(line, new LinearLayout.LayoutParams(0, -2, 1));
-            card.addView(row);
-        }
+        card.addView(list(ui, Arrays.asList(NOTES), 14));
         Button done = ui.button("Ho capito", false, false);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(14);
         card.addView(done, params);
-        done.setOnClickListener(v -> {
+        HoloCard holo = new HoloCard(ui, card, true);
+        done.setOnClickListener(view -> {
             preferences.edit().putString(SEEN_KEY, notesVersion()).apply();
-            ViewGroup parent = (ViewGroup) card.getParent();
-            if (parent == null) return;
-            if (!ui.motion().enabled()) { parent.removeView(card); return; }
-            card.animate().alpha(0f).translationY(-ui.dp(10)).setDuration(220)
-                .withEndAction(() -> parent.removeView(card)).start();
+            holo.leave(() -> { if (holo.getParent() instanceof ViewGroup) ((ViewGroup) holo.getParent()).removeView(holo); });
         });
-        return card;
+        return holo;
     }
 }

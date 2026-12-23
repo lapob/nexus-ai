@@ -205,3 +205,21 @@ test('l’app desktop pubblica non mostra il collegamento del telefono né nomin
   assert.match(web('platform.ts'), /distributionMode === 'developer'/);
   for (const name of ['App.tsx', 'Settings.tsx', 'ControlCenter.tsx']) assert.doesNotMatch(web(name), /NexusNXS Control|NXS-CORE/);
 });
+
+test('un aggiornamento annullato torna subito riprovabile e a fine installazione Control lo dice', () => {
+  const updater = read('ControlUpdater.java');
+  const receiver = read('ControlUpdateReceiver.java');
+  // Un ascoltatore tenuto solo in un campo mai riletto viene tolto da R8: l'esito passa da un collegamento diretto.
+  assert.doesNotMatch(updater, /OnSharedPreferenceChangeListener/);
+  assert.match(receiver, /else if \(!ControlUpdater\.installationStopped\(\)\)/);
+  assert.match(updater, /if \(staged != null\) \{ handOver\(staged\); return; \}/, 'il pacchetto verificato non si riscarica');
+  assert.match(updater, /if \(!sha\.equals\(availableSha256\)\) staged = null;/, 'una versione nuova scarta quello vecchio');
+  assert.match(receiver, /if \(ControlUpdater\.finishedAlone\(context\)\) return;\s+ConsoleNotifications\.showControlUpdated\(context\);/);
+});
+
+test('la scheda Novità esce insieme al suo spazio e resta rileggibile', () => {
+  const card = read('WhatsNewCard.java');
+  assert.match(card, /holo\.leave\(/);
+  assert.doesNotMatch(card, /\.animate\(\)/, 'nessuna dissolvenza che poi fa saltare la pagina');
+  assert.match(read('ControlUpdater.java'), /WhatsNewCard\.list\(ui, Arrays\.asList\(WhatsNewCard\.NOTES\)/);
+});

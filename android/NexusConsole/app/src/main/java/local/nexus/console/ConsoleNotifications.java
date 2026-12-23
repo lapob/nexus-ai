@@ -227,6 +227,12 @@ final class ConsoleNotifications {
         return post(context, NOTIFICATION_CONTROL_UPDATE, builder, DAY_MS);
     }
 
+    /** Android chiude Control mentre la sostituisce: a cose fatte lo dice e un tocco la riapre. */
+    static boolean showControlUpdated(Context context) {
+        return canPost(context) && post(context, NOTIFICATION_CONTROL_UPDATE, base(context, CHANNEL_UPDATE, NOTIFICATION_CONTROL_UPDATE + 2, LINK_SECTION_PREFIX + "home",
+            "Control è aggiornata", "Tocca per riaprirla e vedere le novità.", "Aggiornamento completato"), 60 * 60_000L);
+    }
+
     /** La notifica d'aggiornamento è appena comparsa senza novità: il job in background le chiede al server. */
     private static volatile boolean updatePreviewWanted;
 

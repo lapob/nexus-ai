@@ -445,6 +445,43 @@ final class ConsoleSession {
         return transfer;
     }
 
+    /**
+     * Una risposta grande, con l'avanzamento misurato sui byte arrivati. Usa la corsia dei file: comandi e letture
+     * continuano a passare. Prova gli stessi ingressi di {@link #request}.
+     */
+    void download(String path, long expectedBytes, Progress progress, ObjectCallback done, Failure failure) {
+        if (host.isClosed() || transfers.isShutdown()) return;
+        final String requestToken = token;
+        transfers.execute(() -> {
+            String reason = "rete non disponibile";
+            for (String candidate : connectionCandidates()) {
+                HttpURLConnection connection = null;
+                try {
+                    connection = open(candidate + path, "GET", 30_000, requestToken, null);
+                    int status = connection.getResponseCode();
+                    if (status != 200) { reason = status == 404 ? "versione non più disponibile" : "il PC non ha dato il pacchetto"; continue; }
+                    java.io.ByteArrayOutputStream text = new java.io.ByteArrayOutputStream((int) Math.max(1_024L, Math.min(64L << 20, expectedBytes)));
+                    byte[] block = new byte[64 * 1024];
+                    int read, shown = -1;
+                    try (InputStream input = connection.getInputStream()) {
+                        while ((read = input.read(block)) >= 0) {
+                            text.write(block, 0, read);
+                            int percent = expectedBytes <= 0 ? 0 : (int) Math.min(100, text.size() * 100L / expectedBytes);
+                            if (percent != shown) { shown = percent; host.runOnUi(() -> progress.at(percent)); }
+                        }
+                    }
+                    JSONObject result = new JSONObject(text.toString("UTF-8"));
+                    rememberServer(candidate);
+                    host.runOnUi(() -> done.accept(result));
+                    return;
+                } catch (Exception error) { reason = failureReason(error); }
+                finally { release(connection); }
+            }
+            String last = reason;
+            host.runOnUi(() -> failure.because(last));
+        });
+    }
+
     private String transferBase() { return connectionCandidates().get(0); }
 
     private JSONObject transferRequest(String base, String method, String path, JSONObject body, byte[] block, int length) throws Exception {

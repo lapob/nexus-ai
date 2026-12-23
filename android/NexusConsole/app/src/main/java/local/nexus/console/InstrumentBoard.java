@@ -251,7 +251,8 @@ final class InstrumentBoard {
         JSONObject service = snapshot.optJSONObject("nexusService");
         int requests = service == null ? 0 : Formats.requestCount(service.optJSONObject("requests"));
         String note = parts(models == null || models.length() == 0 ? "Nessun modello in memoria" : SystemSection.runtimeModels(runtime),
-            first == null ? null : "prima parola " + first, requests > 0 ? requests + (requests == 1 ? " richiesta" : " richieste") : null);
+            // Numero e unità restano insieme: la «s» da sola a capo non si legge.
+            first == null ? null : "prima parola " + first.replace(' ', '\u00A0'), requests > 0 ? requests + (requests == 1 ? " richiesta" : " richieste") : null);
         return note == null ? "" : note;
     }
 

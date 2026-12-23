@@ -1,7 +1,10 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.FoldView;
+import local.nexus.console.ui.HoloCard;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
+import local.nexus.console.ui.ProgressBeam;
 
 import android.app.Activity;
 import android.app.PendingIntent;
@@ -15,6 +18,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -23,8 +28,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -59,11 +66,30 @@ final class ControlUpdater {
     private boolean checking;
     private boolean installing;
     private boolean installWhenReady;
+    private boolean staging;
+    /** Installazione partita da sola: se Android chiede una conferma non è un errore da mostrare. */
+    private boolean silent;
+    /** Che cosa sta succedendo, in parole; vuoto a riposo. {@link #failure}: perché l'ultimo tentativo si è fermato. */
+    private String step = "", failure = "";
+    private float progress;
+    /** Esito dell'ultima ricerca chiesta a mano. */
+    private String checkOutcome = "";
+    private HoloCard updateCard;
+    private String cardVersion = "";
+    private TextView statusLine;
+    private FoldView beamFold;
+    private ProgressBeam beam;
+    private Button installButton;
+    private Button searchButton;
+    private TextView searchLine;
+    private boolean notesOpen;
+    /** La scheda viva, a cui il ricevitore riporta un'installazione annullata o fallita. */
+    private static WeakReference<ControlUpdater> live = new WeakReference<>(null);
     /** Pacchetto già scaricato e verificato, in attesa che Control esca dallo schermo. */
     private byte[] staged;
     private final Runnable installStaged = this::installStaged;
     private LinearLayout slot;
-    /** Riga delle versioni: in fondo alla Panoramica, separata dalla scheda d'aggiornamento che sta in alto. */
+    /** Scheda delle versioni: in fondo alla Panoramica, separata dalla scheda d'aggiornamento che sta in alto. */
     private LinearLayout historySlot;
 
     ControlUpdater(Activity activity, NexusUi ui, ConsoleSession session, Handler main) {
@@ -71,12 +97,14 @@ final class ControlUpdater {
         this.ui = ui;
         this.session = session;
         this.main = main;
+        live = new WeakReference<>(this);
     }
 
     /** Collega lo spazio della Panoramica e controlla il server al massimo ogni mezz'ora. */
     void attach(LinearLayout target, LinearLayout historyTarget) {
         slot = target;
         historySlot = historyTarget;
+        updateCard = null;
         render();
         check(false);
     }
@@ -94,6 +122,7 @@ final class ControlUpdater {
     void check(boolean force) {
         if (checking || installing || (!force && System.currentTimeMillis() - lastCheckAt < CHECK_INTERVAL_MS)) return;
         checking = true;
+        reflectSearch();
         String path = "/api/console/control-update?current=" + Uri.encode(BuildConfig.VERSION_NAME);
         session.request("GET", path, null, true, result -> {
             checking = false;
@@ -101,6 +130,7 @@ final class ControlUpdater {
             boolean available = result.optBoolean("available");
             String sha = result.optString("sha256").toLowerCase(Locale.ROOT);
             availableVersion = available && sha.matches("[a-f0-9]{64}") ? result.optString("latestVersion") : "";
+            if (!sha.equals(availableSha256)) staged = null;
             availableSha256 = availableVersion.isEmpty() ? "" : sha;
             availableBytes = result.optLong("sizeBytes");
             versionsBehind = availableVersion.isEmpty() ? 0 : Math.max(0, result.optInt("versionsBehind"));
@@ -113,6 +143,7 @@ final class ControlUpdater {
                 String note = notes.optString(index, "").trim();
                 if (!note.isEmpty()) availableNotes.add(note.length() > 160 ? note.substring(0, 160) : note);
             }
+            checkOutcome = availableVersion.isEmpty() ? "Control è aggiornata" : "Trovata la " + availableVersion + ", in cima alla pagina";
             render();
             boolean installNow = installWhenReady;
             installWhenReady = false;
@@ -120,85 +151,162 @@ final class ControlUpdater {
                 if (availableVersion.isEmpty()) toast("Control è già aggiornato.");
                 else install();
             } else if (!availableVersion.isEmpty() && automatic()) stage();
-        }, true, () -> { checking = false; if (installWhenReady) { installWhenReady = false; toast("Server non raggiungibile: riprova più tardi."); } });
+        }, true, () -> { checking = false; checkOutcome = "Server non raggiungibile"; reflectSearch(); if (installWhenReady) { installWhenReady = false; toast("Server non raggiungibile: riprova più tardi."); } });
     }
+
+    // #region Schede
 
     private void render() {
         if (slot == null) return;
-        slot.removeAllViews();
-        if (historySlot != null) historySlot.removeAllViews();
-        if (!availableVersion.isEmpty()) renderUpdate();
-        renderHistory();
-    }
-
-    /**
-     * Versioni in una riga: Control installato e server, più la data dell'ultima pubblicazione. Le novità stanno
-     * nella scheda «Novità» e nell'aggiornamento; l'impronta resta nella descrizione per l'accessibilità.
-     */
-    private void renderHistory() {
-        if (history == null || history.length() == 0) return;
-        LinearLayout card = ui.card();
-        card.setTag("control-history");
-        String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
-        JSONObject latest = history.optJSONObject(0);
-        long at = latest == null ? 0L : latest.optLong("publishedAt");
-        String sha = latest == null ? "" : latest.optString("sha256").replaceAll("[^a-f0-9]", "");
-        LinearLayout row = new LinearLayout(ui.context());
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView name = ui.text("Versioni", 13, NexusUi.MUTED);
-        TextView value = ui.text("Control " + installed + (desktopVersion.isEmpty() ? "" : " · server " + desktopVersion), 13, NexusUi.TEXT);
-        value.setGravity(android.view.Gravity.END);
-        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
-        card.addView(row);
-        if (at > 0) {
-            TextView when = ui.text("Ultima pubblicazione " + Formats.day(at) + " alle " + Formats.clock(at), 12, NexusUi.MUTED);
-            when.setPadding(0, ui.dp(3), 0, 0);
-            card.addView(when);
+        if (availableVersion.isEmpty()) dropUpdate();
+        else if (updateCard != null && cardVersion.equals(availableVersion)) reflect();
+        else {
+            // Prima apparizione mentre si guarda la pagina: la scheda si apre; a pagina appena costruita c'è già.
+            boolean arriving = slot.isLaidOut() && slot.isShown();
+            slot.removeAllViews();
+            updateCard = buildUpdate(!arriving);
+            slot.addView(updateCard, new LinearLayout.LayoutParams(-1, -2));
+            reflect();
+            if (arriving) updateCard.post(updateCard::open);
         }
-        card.setContentDescription("Control " + installed + " installata" + (desktopVersion.isEmpty() ? "" : ", server " + desktopVersion)
-            + (sha.isEmpty() ? "" : ", impronta " + sha));
-        (historySlot != null ? historySlot : slot).addView(card, ui.wrapBlock());
+        renderVersions();
     }
 
-    private void renderUpdate() {
+    private void dropUpdate() {
+        HoloCard leaving = updateCard;
+        updateCard = null;
+        cardVersion = "";
+        if (leaving != null) leaving.leave(() -> { if (leaving.getParent() == slot) slot.removeView(leaving); });
+    }
+
+    private HoloCard buildUpdate(boolean shown) {
+        cardVersion = availableVersion;
         LinearLayout card = ui.card();
         card.setTag("control-update");
         card.addView(ui.eyebrow("Aggiornamento"));
-        TextView title = ui.bold(ui.text("Control " + availableVersion + " è pronto", 16, NexusUi.TEXT));
+        TextView title = ui.bold(ui.text("Control " + availableVersion + " è pronta", 16, NexusUi.TEXT));
         title.setPadding(0, ui.dp(4), 0, ui.dp(2));
         card.addView(title);
-        card.addView(ui.text(installing ? "Scarico e verifico il pacchetto…" : staged != null ? "Già verificato: si installa da solo quando esci da Control" : "Dal tuo server, " + Formats.formatBytes(availableBytes) + " · firma verificata da Android"
-            + (staged == null && !installing && versionsBehind > 1 ? " · include le novità di " + versionsBehind + " versioni" : ""), 13, NexusUi.MUTED));
+        statusLine = ui.text("", 13, NexusUi.MUTED);
+        statusLine.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        card.addView(statusLine);
+        beam = new ProgressBeam(ui);
+        beamFold = new FoldView(ui, installing);
+        LinearLayout.LayoutParams beamParams = new LinearLayout.LayoutParams(-1, ui.dp(4));
+        beamParams.setMargins(0, ui.dp(12), 0, ui.dp(4));
+        beamFold.body().addView(beam, beamParams);
+        card.addView(beamFold);
         if (!availableNotes.isEmpty()) {
-            LinearLayout notes = new LinearLayout(ui.context());
-            notes.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout notes = WhatsNewCard.list(ui, availableNotes, 13);
             notes.setTag("control-update-notes");
             notes.setContentDescription("Novità di Control " + availableVersion);
-            notes.setPadding(0, ui.dp(6), 0, 0);
-            for (String note : availableNotes) {
-                // Punto e testo in colonne separate, come la scheda Novità.
-                LinearLayout row = new LinearLayout(ui.context());
-                row.setPadding(0, ui.dp(6), 0, 0);
-                android.view.View dot = ui.dot(5, NexusUi.ACCENT);
-                ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMargins(0, ui.dp(7), ui.dp(10), 0);
-                TextView line = ui.text(note, 13, NexusUi.TEXT);
-                line.setLineSpacing(ui.dp(2), 1f);
-                row.addView(dot);
-                row.addView(line, new LinearLayout.LayoutParams(0, -2, 1));
-                notes.addView(row);
-            }
+            notes.setPadding(0, ui.dp(4), 0, 0);
             card.addView(notes);
         }
-        Button install = ui.action(installing ? "Installazione in corso…" : "Installa", "restart", Color.rgb(150, 220, 218), true, false);
-        install.setEnabled(!installing);
-        install.setContentDescription("Installa Control " + availableVersion + " dal server");
-        install.setOnClickListener(view -> install());
+        installButton = ui.action("Installa", "restart", Color.rgb(150, 220, 218), true, false);
+        installButton.setOnClickListener(view -> install());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = ui.dp(12);
+        card.addView(installButton, params);
+        return new HoloCard(ui, card, shown);
+    }
+
+    /** Stato nuovo sulla stessa scheda: cambiano parole e avanzamento, nulla si ricostruisce sotto il dito. */
+    private void reflect() {
+        if (updateCard == null) return;
+        String status = installing ? step : !failure.isEmpty() ? failure
+            : staged != null ? automatic() ? "Già verificata: si installa da sola quando esci da Control" : "Già scaricata e verificata"
+            : "Dal tuo server, " + Formats.formatBytes(availableBytes) + " · firma verificata da Android"
+                + (versionsBehind > 1 ? " · include le novità di " + versionsBehind + " versioni" : "");
+        if (!status.contentEquals(statusLine.getText())) statusLine.setText(status);
+        statusLine.setTextColor(!installing && !failure.isEmpty() ? NexusUi.DANGER_TEXT : NexusUi.MUTED);
+        beam.set(progress, installing);
+        beamFold.setOpen(installing);
+        String label = installing ? "Aggiornamento in corso" : failure.isEmpty() ? "Installa" : "Riprova";
+        if (!label.contentEquals(installButton.getText())) installButton.setText(label);
+        installButton.setEnabled(!installing);
+        installButton.setContentDescription(installing ? label : label + ": Control " + availableVersion + " dal server");
+    }
+
+    private void advance(String words, float share) {
+        step = words;
+        progress = share;
+        reflect();
+    }
+
+    private void stopped(String reason) {
+        installing = false;
+        silent = false;
+        failure = reason;
+        progress = 0f;
+        reflect();
+    }
+
+    /** Android ha rinunciato: la scheda torna subito utilizzabile. Vero se c'era una scheda a mostrarlo. */
+    static boolean installationStopped() {
+        ControlUpdater updater = live.get();
+        if (updater == null || !updater.installing) return false;
+        updater.giveBack();
+        return true;
+    }
+
+    private void giveBack() {
+        // Dopo un rifiuto non si riprova da soli: il pacchetto resta pronto e decide chi usa Control.
+        prefs(activity).edit().putString(PREF_AUTO_REFUSED, availableVersion).apply();
+        stopped(silent ? "" : "Non installata: il pacchetto è già pronto.");
+    }
+
+    /**
+     * Versioni, in fondo alla Panoramica: installata e server, ricerca a mano e novità da rileggere. L'impronta resta
+     * nella descrizione per l'accessibilità.
+     */
+    private void renderVersions() {
+        if (historySlot == null) return;
+        historySlot.removeAllViews();
+        LinearLayout card = ui.card();
+        card.setTag("control-history");
+        String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
+        JSONObject latest = history == null ? null : history.optJSONObject(0);
+        long at = latest == null ? 0L : latest.optLong("publishedAt");
+        String sha = latest == null ? "" : latest.optString("sha256").replaceAll("[^a-f0-9]", "");
+        LinearLayout versions = ui.infoRow("Versioni", "Control " + installed + (desktopVersion.isEmpty() ? "" : " · server " + desktopVersion));
+        versions.setContentDescription("Control " + installed + " installata" + (desktopVersion.isEmpty() ? "" : ", server " + desktopVersion)
+            + (sha.isEmpty() ? "" : ", impronta " + sha));
+        card.addView(versions);
+        if (at > 0) card.addView(ui.infoRow("Ultima pubblicazione", Formats.day(at) + " alle " + Formats.clock(at)));
+        FoldView notes = new FoldView(ui, notesOpen);
+        notes.body().addView(WhatsNewCard.list(ui, Arrays.asList(WhatsNewCard.NOTES), 13));
+        notes.body().setPadding(0, 0, 0, ui.dp(10));
+        Button toggle = ui.fold("Novità della " + installed, notes);
+        toggle.setOnClickListener(view -> { notesOpen = !notes.isOpen(); notes.setOpen(notesOpen, true); });
+        card.addView(toggle, ui.foldRow());
+        card.addView(notes);
+        searchButton = ui.action("Cerca aggiornamenti", "search", Color.rgb(150, 220, 218), false, false);
+        searchButton.setOnClickListener(view -> { checkOutcome = ""; check(true); });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(10);
-        card.addView(install, params);
-        slot.addView(card, ui.wrapBlock());
+        card.addView(searchButton, params);
+        searchLine = ui.text("", 12, NexusUi.MUTED);
+        searchLine.setGravity(Gravity.CENTER);
+        searchLine.setPadding(0, ui.dp(8), 0, 0);
+        searchLine.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        card.addView(searchLine);
+        historySlot.addView(card, ui.wrapBlock());
+        reflectSearch();
     }
+
+    private void reflectSearch() {
+        if (searchButton == null) return;
+        searchButton.setEnabled(!checking && !installing);
+        String label = checking ? "Controllo…" : "Cerca aggiornamenti";
+        if (!label.contentEquals(searchButton.getText())) searchButton.setText(label);
+        searchLine.setText(checking ? "Chiedo al tuo server" : checkOutcome.isEmpty() ? "Il controllo parte anche da solo, ogni mezz'ora"
+            : lastCheckAt == 0L ? checkOutcome : checkOutcome + " · ore " + Formats.clock(lastCheckAt));
+    }
+
+    // #endregion
+
+    // #region Scaricamento e installazione
 
     /** Android accetta l'aggiornamento senza chiedere nulla solo se è stato Control a installare sé stesso. */
     private boolean automatic() {
@@ -209,22 +317,38 @@ final class ControlUpdater {
         } catch (Exception error) { return false; }
     }
 
-    private void stage() {
-        if (staged != null || installing) return;
-        final String version = availableVersion;
-        final String expected = availableSha256;
-        session.request("GET", "/api/console/control-update/package?version=" + Uri.encode(version), null, true, result -> new Thread(() -> {
+    private interface Package { void ready(byte[] bytes); }
+
+    /** Scarica e confronta l'impronta fuori dal filo dell'interfaccia: arriva a {@code done} solo un pacchetto giusto. */
+    private void fetch(String version, String expected, ConsoleSession.Progress track, Package done, ConsoleSession.Failure failed) {
+        // Il pacchetto viaggia in base64: quattro byte ogni tre.
+        session.download("/api/console/control-update/package?version=" + Uri.encode(version), availableBytes * 4 / 3, track, result -> new Thread(() -> {
+            byte[] good = null;
             try {
                 byte[] bytes = Base64.decode(result.optString("data"), Base64.DEFAULT);
-                if (!version.equals(result.optString("versionName")) || !expected.equals(sha256(bytes))) return;
-                main.post(() -> { staged = bytes; render(); });
+                if (version.equals(result.optString("versionName")) && expected.equals(sha256(bytes))) good = bytes;
             } catch (Exception ignored) { }
-        }, "nexus-control-stage").start(), true, () -> { });
+            final byte[] verified = good;
+            main.post(() -> { if (verified == null) failed.because("il pacchetto non corrisponde all'impronta"); else done.ready(verified); });
+        }, "nexus-control-verify").start(), failed);
+    }
+
+    /** Pronto prima che serva: scarica e verifica in silenzio, poi aspetta che Control esca dallo schermo. */
+    private void stage() {
+        if (staged != null || staging || installing) return;
+        final String expected = availableSha256;
+        staging = true;
+        fetch(availableVersion, expected, percent -> { }, bytes -> {
+            staging = false;
+            if (!expected.equals(availableSha256) || installing) return;
+            staged = bytes;
+            reflect();
+        }, reason -> staging = false);
     }
 
     /** Control non è più visibile: se è fermo sulla dashboard, l'aggiornamento pronto parte dopo un attimo. */
     void leftScreen(boolean idle) {
-        if (staged != null && idle && !installing) main.postDelayed(installStaged, QUIET_MS);
+        if (staged != null && idle && !installing && automatic()) main.postDelayed(installStaged, QUIET_MS);
     }
 
     void backOnScreen() { main.removeCallbacks(installStaged); }
@@ -232,11 +356,19 @@ final class ControlUpdater {
     private void installStaged() {
         byte[] bytes = staged;
         if (bytes == null || installing) return;
-        installing = true;
-        staged = null;
+        silent = true;
         prefs(activity).edit().putString(PREF_AUTO, availableVersion).apply();
+        handOver(bytes);
+    }
+
+    /** Il pacchetto verificato passa ad Android. Resta in memoria: se la conferma viene annullata non si riscarica. */
+    private void handOver(byte[] bytes) {
+        installing = true;
+        failure = "";
+        staged = bytes;
+        advance(silent ? "Installo…" : "Verificata. Conferma ad Android se te lo chiede", 1f);
         new Thread(() -> {
-            try { commit(bytes); } catch (Exception error) { main.post(() -> { installing = false; render(); }); }
+            try { commit(bytes); } catch (Exception error) { main.post(() -> stopped("Installazione non riuscita. Puoi riprovare.")); }
         }, "nexus-control-update").start();
     }
 
@@ -249,27 +381,17 @@ final class ControlUpdater {
             } catch (Exception ignored) { }
             return;
         }
-        final String version = availableVersion;
-        final String expected = availableSha256;
         prefs(activity).edit().remove(PREF_AUTO).remove(PREF_AUTO_REFUSED).apply();
+        silent = false;
+        failure = "";
+        if (staged != null) { handOver(staged); return; }
         installing = true;
-        render();
-        session.request("GET", "/api/console/control-update/package?version=" + Uri.encode(version), null, true, result -> {
-            new Thread(() -> {
-                String failure = null;
-                try {
-                    byte[] bytes = Base64.decode(result.optString("data"), Base64.DEFAULT);
-                    if (!version.equals(result.optString("versionName")) || !expected.equals(sha256(bytes))) failure = "Pacchetto non corrispondente: aggiornamento annullato.";
-                    else commit(bytes);
-                } catch (Exception error) {
-                    failure = "Installazione non riuscita.";
-                }
-                final String message = failure;
-                main.post(() -> {
-                    if (message != null) { installing = false; render(); toast(message); }
-                });
-            }, "nexus-control-update").start();
-        }, true, () -> { installing = false; render(); toast("Server non raggiungibile: riprova più tardi."); });
+        advance("Scarico dal tuo server…", .02f);
+        fetch(availableVersion, availableSha256, percent -> {
+            if (!installing) return;
+            if (percent < 100) advance("Scarico dal tuo server… " + percent + "%", .02f + percent * .0088f);
+            else advance("Verifico l'impronta…", .94f);
+        }, this::handOver, reason -> stopped("Aggiornamento fermo: " + reason + "."));
     }
 
     private void commit(byte[] bytes) throws Exception {
@@ -306,6 +428,13 @@ final class ControlUpdater {
         return true;
     }
 
+    /** Vero se l'installazione appena riuscita era partita da sola: in quel caso Control non era sullo schermo. */
+    static boolean finishedAlone(Context context) {
+        boolean alone = !prefs(context).getString(PREF_AUTO, "").isEmpty();
+        prefs(context).edit().remove(PREF_AUTO).apply();
+        return alone;
+    }
+
     static void clearPending(Context context) { prefs(context).edit().remove(PREF_SESSION).apply(); }
 
     static String sha256(byte[] bytes) throws Exception {
@@ -316,4 +445,6 @@ final class ControlUpdater {
     }
 
     private void toast(String message) { Notice.show(activity, message); }
+
+    // #endregion
 }
