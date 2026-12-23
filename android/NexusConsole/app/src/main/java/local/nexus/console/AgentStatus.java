@@ -4,7 +4,6 @@ import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.Handler;
 import android.text.TextUtils;
 import android.widget.Button;
@@ -102,9 +101,9 @@ final class AgentStatus {
         card.setTag("agent-approval");
         LinearLayout head = new LinearLayout(ui.context());
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView dot = ui.text("●", 11, NexusUi.ACCENT);
+        android.view.View dot = ui.dot(8, NexusUi.ACCENT);
         dot.setTag("agent-dot");
-        dot.setPadding(0, 0, ui.dp(8), 0);
+        ((LinearLayout.LayoutParams) dot.getLayoutParams()).rightMargin = ui.dp(9);
         head.addView(dot);
         head.addView(ui.eyebrow("L'agente attende il tuo consenso"));
         card.addView(head);
@@ -153,7 +152,6 @@ final class AgentStatus {
 
     private TextView codeLine(String value, int color) {
         TextView line = ui.text(value, 12, color);
-        line.setTypeface(Typeface.MONOSPACE);
         line.setSingleLine(true);
         line.setEllipsize(TextUtils.TruncateAt.END);
         line.setPadding(ui.dp(8), ui.dp(2), ui.dp(8), ui.dp(2));

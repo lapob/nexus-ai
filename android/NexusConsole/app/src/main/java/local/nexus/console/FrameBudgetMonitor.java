@@ -5,7 +5,10 @@ import android.hardware.display.DisplayManager;
 import android.view.Choreographer;
 import android.view.Display;
 
-/** Misura esclusivamente i tempi dei frame e adatta il budget, senza acquisire contenuti o input. */
+/**
+ * Misura esclusivamente i tempi dei frame e adatta il budget, senza acquisire contenuti o input. Due gradini: prima si
+ * tolgono gli effetti in più, poi, se non basta, anche il vetro sfocato. Oltre non si scende: resta tutto leggibile.
+ */
 final class FrameBudgetMonitor implements Choreographer.FrameCallback {
     interface Listener { void onBudgetChanged(boolean constrained, float slowRatio); }
 
@@ -13,6 +16,7 @@ final class FrameBudgetMonitor implements Choreographer.FrameCallback {
     private final Listener listener;
     private boolean running;
     private boolean constrained;
+    private boolean minimal;
     private boolean hasSmoothedSample;
     private int healthyWindows;
     private long previousNanos;
@@ -27,6 +31,9 @@ final class FrameBudgetMonitor implements Choreographer.FrameCallback {
     }
 
     boolean isConstrained() { return constrained; }
+
+    /** Gli effetti ridotti non sono bastati: via anche la sfocatura, che è la parte più pesante per la GPU. */
+    boolean isMinimal() { return minimal; }
 
     void start() {
         if (running) return;
@@ -52,7 +59,7 @@ final class FrameBudgetMonitor implements Choreographer.FrameCallback {
             if (duration > slowFrameThresholdNanos) windowSlowFrames++;
         }
         previousNanos = frameTimeNanos;
-        if (windowFrames >= 180) completeWindow();
+        if (windowFrames >= 90) completeWindow();
         Choreographer.getInstance().postFrameCallback(this);
     }
 
@@ -67,14 +74,16 @@ final class FrameBudgetMonitor implements Choreographer.FrameCallback {
         float measured = windowFrames == 0 ? 0f : (float) windowSlowFrames / (float) windowFrames;
         smoothedSlowRatio = hasSmoothedSample ? smoothedSlowRatio * .65f + measured * .35f : measured;
         hasSmoothedSample = true;
-        boolean previous = constrained;
+        boolean previous = constrained, wasMinimal = minimal;
+        if (constrained && measured >= .12f) minimal = true;
         if (!constrained && smoothedSlowRatio >= .12f) {
             constrained = true;
             healthyWindows = 0;
         } else if (constrained) {
             healthyWindows = smoothedSlowRatio <= .05f ? healthyWindows + 1 : 0;
             if (healthyWindows >= 3) {
-                constrained = false;
+                // Si risale di un gradino alla volta.
+                if (minimal) minimal = false; else constrained = false;
                 healthyWindows = 0;
             }
         }
@@ -84,6 +93,6 @@ final class FrameBudgetMonitor implements Choreographer.FrameCallback {
             .apply();
         windowFrames = 0;
         windowSlowFrames = 0;
-        if (previous != constrained && listener != null) listener.onBudgetChanged(constrained, smoothedSlowRatio);
+        if ((previous != constrained || wasMinimal != minimal) && listener != null) listener.onBudgetChanged(constrained, smoothedSlowRatio);
     }
 }

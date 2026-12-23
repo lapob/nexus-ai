@@ -2,9 +2,9 @@
  * @module web/device-profile
  * @description Profilo prestazioni del dispositivo. Con «Prestazioni: Auto» (Impostazioni → Aspetto) un dispositivo
  * debole (≤ 4 core o ≤ 4 GB dichiarati), il risparmio dati o la batteria sotto il 20% senza carica passano al profilo
- * leggero: `<html data-perf="lite">` toglie i vetri sfocati e le animazioni decorative continue, il nucleo scende a
- * 30 fps con densità contenuta. In Auto conta anche la fluidità misurata: se il dispositivo non tiene il passo, passa al
- * profilo leggero per il resto della visita. «Massime» lo esclude sempre, «Risparmio» lo forza. Caricato a browser libero.
+ * leggero: `<html data-perf="lite">` toglie i vetri sfocati e le animazioni decorative continue, il nucleo scende di
+ * densità (e a 30 fps solo per risparmiare batteria o dati). In Auto conta anche la fluidità misurata, per tutta la visita:
+ * se il dispositivo non tiene il passo del suo schermo, prima i fotogrammi e poi gli effetti. «Massime» lo esclude sempre, «Risparmio» lo forza. Caricato a browser libero.
  * Nessun dato lascia il dispositivo.
  */
 type BatteryLike = EventTarget & { charging: boolean; level: number };
@@ -22,13 +22,18 @@ export function pickPerformance(choice: string | undefined, hints: Hints): { lit
   return { lite: false, reason: 'auto' };
 }
 
-/** Una finestra di fotogrammi è lenta sotto i 36 al secondo; le pause lunghe (scheda nascosta, caricamenti) non contano. */
+/**
+ * Una finestra è lenta se perde più di un quinto del ritmo dello schermo: sotto 50 al secondo a 60 Hz, sotto 83 a 120 Hz.
+ * Le pause lunghe (scheda nascosta, caricamenti) non contano.
+ */
 export function isSlowWindow(intervals: readonly number[]) {
-  const valid = intervals.filter((value) => value < 250);
-  return valid.length >= 45 && valid.reduce((sum, value) => sum + value, 0) / valid.length > 28;
+  const valid = intervals.filter((value) => value < 250).sort((a, b) => a - b);
+  if (valid.length < 45) return false;
+  const beat = Math.min(17, valid[Math.floor(valid.length / 10)]);
+  return valid.reduce((sum, value) => sum + value, 0) / valid.length > Math.max(beat * 1.2, 12);
 }
 
-/** Misura a finestre di 60 fotogrammi: tre lente di fila → `onSlow`; dopo otto buone smette, non resta mai accesa. */
+/** Misura a finestre di 60 fotogrammi: tre lente di fila → `onSlow`; dopo quattro buone riposa venti secondi e riguarda. */
 function watchFluidity(onSlow: () => void) {
   let last = 0; let slow = 0; let good = 0; let intervals: number[] = [];
   const tick = (now: number) => {
@@ -38,7 +43,7 @@ function watchFluidity(onSlow: () => void) {
       if (isSlowWindow(intervals)) { slow += 1; good = 0; } else { good += 1; slow = 0; }
       intervals = [];
       if (slow >= 3) { onSlow(); return; }
-      if (good >= 8) return;
+      if (good >= 4) { good = 0; last = 0; window.setTimeout(() => requestAnimationFrame(tick), 20_000); return; }
     }
     requestAnimationFrame(tick);
   };

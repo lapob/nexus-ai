@@ -73,9 +73,11 @@ final class AiShield {
         LinearLayout row = new LinearLayout(ui.context());
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, ui.dp(6), 0, 0);
-        TextView dot = ui.text("●", 15, tone);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.view.View dot = ui.dot(9, tone);
+        ((LinearLayout.LayoutParams) dot.getLayoutParams()).rightMargin = ui.dp(9);
         row.addView(dot);
-        row.addView(ui.bold(ui.text("  " + status[0], 16, level == 0 ? NexusUi.TEXT : tone)));
+        row.addView(ui.bold(ui.text(status[0], 16, level == 0 ? NexusUi.TEXT : tone)));
         card.addView(row);
         TextView detail = ui.text(status[1], 13, NexusUi.MUTED);
         detail.setPadding(0, ui.dp(5), 0, ui.dp(status[2].isEmpty() ? 4 : 0));

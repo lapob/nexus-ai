@@ -25,7 +25,8 @@ final class AiPower {
         if (service == null || !(service.opt("aiReady") instanceof Boolean)) return effective(UNKNOWN);
         int raw;
         if (service.optBoolean("aiPaused")) raw = PAUSED;
-        else if (service.optBoolean("aiReady")) raw = READY;
+        // Il motore risponde ma il modello sta ancora entrando nella memoria video: non è ancora pronto a rispondere.
+        else if (service.optBoolean("aiReady")) raw = service.optBoolean("aiLoading") ? STARTING : READY;
         else {
             JSONObject runtime = snapshot.optJSONObject("runtime");
             raw = runtime != null && "warming".equals(runtime.optString("phase")) ? STARTING : DOWN;
@@ -61,7 +62,7 @@ final class AiPower {
     static String hint(int state, long pausedUntil) {
         switch (state) {
             case READY: return "Acceso: la chat è pronta";
-            case STARTING: return "In accensione, circa un minuto";
+            case STARTING: return "In accensione, pochi secondi";
             case PAUSED: return pausedUntil > System.currentTimeMillis()
                 ? "Spento fino alle " + Formats.clock(pausedUntil) + ", poi si riaccende" : "Spento: la chat è ferma";
             case DOWN: return "Non risponde: riavvialo o spegnilo";

@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 
@@ -289,23 +290,22 @@ final class ServerDay {
         quick -= entries.size();
         String sentence = summary(entries);
         TextView title = ui.bold(ui.text(sentence, 15, NexusUi.TEXT));
-        title.setPadding(ui.dp(6), ui.dp(2), ui.dp(6), entries.isEmpty() ? 0 : ui.dp(6));
+        title.setPadding(0, ui.dp(2), 0, entries.isEmpty() ? 0 : ui.dp(6));
         card.addView(title);
 
-        int shown = expanded ? entries.size() : Math.min(VISIBLE, entries.size());
+        int shown = Math.min(VISIBLE, entries.size());
         for (int index = entries.size() - 1; index >= entries.size() - shown; index--) card.addView(row(ui, entries.get(index)));
+        FoldView older = entries.size() > VISIBLE ? new FoldView(ui, expanded) : null;
+        if (older != null) {
+            for (int index = entries.size() - shown - 1; index >= 0; index--) older.body().addView(row(ui, entries.get(index)));
+            card.addView(older, new LinearLayout.LayoutParams(-1, -2));
+        }
         if (quick > 0) {
             TextView note = ui.text(quick == 1 ? "Una pausa sotto il minuto: riavvio o aggiornamento." : quick + " pause sotto il minuto: riavvii o aggiornamenti.", 13, NexusUi.MUTED);
-            note.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(2));
+            note.setPadding(0, ui.dp(8), 0, ui.dp(2));
             card.addView(note);
         }
-        if (entries.size() > VISIBLE) {
-            TextView more = ui.text(expanded ? "Mostra meno" : "Mostra tutti (" + entries.size() + ")", 13, NexusUi.ACCENT);
-            more.setPadding(ui.dp(6), ui.dp(10), ui.dp(6), ui.dp(2));
-            more.setFocusable(true);
-            more.setOnClickListener(view -> { expanded = !expanded; render(slot, ui); });
-            card.addView(more);
-        }
+        if (older != null) card.addView(ui.moreRow(older, entries.size(), open -> expanded = open), ui.foldRow());
         if (!entries.isEmpty()) {
             Entry last = entries.get(entries.size() - 1);
             String spoken = sentence + " L'ultimo: " + last.label().toLowerCase(Locale.ITALIAN)
@@ -333,7 +333,7 @@ final class ServerDay {
         Context context = ui.context();
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(6), ui.dp(7), ui.dp(6), ui.dp(7));
+        InboxSection.edgeToEdge(ui, row, 7);
         String time = Formats.clock(entry.at);
         TextView clock = ui.text(time, 12, NexusUi.MUTED);
         clock.setPadding(ui.dp(10), 0, 0, 0);

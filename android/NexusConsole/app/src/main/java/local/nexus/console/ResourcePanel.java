@@ -164,7 +164,7 @@ final class ResourcePanel {
         JSONArray history = value.optJSONArray("history");
         if (history != null && history.length() >= 2) {
             int hours = Math.max(1, Math.round(history.length() * 5 / 60f));
-            TextView caption = ui.text((hours == 1 ? "Ultima ora" : "Ultime " + hours + " ore") + " · memoria e VRAM", 11, NexusUi.MUTED);
+            TextView caption = ui.text((hours == 1 ? "Ultima ora" : "Ultime " + hours + " ore") + " · memoria e VRAM", 12, NexusUi.MUTED);
             caption.setPadding(0, ui.dp(2), 0, ui.dp(4));
             card.addView(caption);
             HistoryChart chart = new HistoryChart(ui.context(), history, ui.dp(1), "ram", "vram", 0, 100);
@@ -294,7 +294,7 @@ final class ResourcePanel {
         if (cpuPeak > 0) text.append(" CPU ").append(cpuPeak).append(" °C");
         if (cpuPeak > 0 && gpuPeak > 0) text.append(",");
         if (gpuPeak > 0) text.append(" GPU ").append(gpuPeak).append(" °C");
-        TextView caption = ui.text(text.toString(), 11, cpuPeak >= 90 || gpuPeak >= 88 ? NexusUi.DANGER : NexusUi.MUTED);
+        TextView caption = ui.text(text.toString(), 12, cpuPeak >= 90 || gpuPeak >= 88 ? NexusUi.DANGER : NexusUi.MUTED);
         caption.setTag("resources:temperature-caption");
         caption.setPadding(0, ui.dp(8), 0, ui.dp(4));
         card.addView(caption);

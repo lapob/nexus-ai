@@ -147,7 +147,10 @@ export function Core({ state, className, level, offline = false }: { state: Core
     const onPulse = (event: Event) => { if (!halted()) send({ type: 'pulse', strength: Number((event as CustomEvent<number>).detail) || 0 }); };
     window.addEventListener(PULSE_EVENT, onPulse);
     // Profilo prestazioni del dispositivo (device-profile): in risparmio il nucleo scende a 30 fps e densità 1,5×.
-    const onPerf = () => send({ type: 'power', saver: document.documentElement.dataset.perf === 'lite' });
+    const onPerf = () => {
+      const { perf, perfReason } = document.documentElement.dataset;
+      send({ type: 'power', saver: perf === 'lite', rest: ['scelta', 'batteria', 'risparmio-dati'].includes(perfReason || '') });
+    };
     window.addEventListener('nxs-perf', onPerf);
     let lastOffline: boolean | null = null;
     const syncMood = () => { if (offlineRef.current !== lastOffline) { lastOffline = offlineRef.current; send({ type: 'mood', offline: lastOffline }); } };

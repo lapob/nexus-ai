@@ -104,6 +104,9 @@ public final class SearchField extends LinearLayout {
             keyboard().showSoftInput(input, 0);
         });
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Il campo ha già la sua luce: il velo grigio squadrato che Android disegna sul fuoco la coprirebbe.
+        setDefaultFocusHighlightEnabled(false);
+        input.setDefaultFocusHighlightEnabled(false);
         describeClear();
     }
 

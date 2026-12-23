@@ -4,11 +4,9 @@ import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.SearchField;
 import local.nexus.motion.NexusMotion;
 
-import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
 import android.view.View;
 import android.view.ViewParent;
 import android.widget.LinearLayout;
@@ -223,7 +221,7 @@ final class AppSearch implements SearchField.Listener {
         }
         if (from < 0 || to < 0) return label;
         text.setSpan(new ForegroundColorSpan(NexusUi.ACCENT), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        text.setSpan(new StyleSpan(Typeface.BOLD), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(ui.emphasis(), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return text;
     }
 

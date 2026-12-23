@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.PageScrollView;
 
 import android.content.Context;
@@ -26,14 +27,16 @@ import android.view.View;
 final class ControlBackdropView extends View {
     private final PageScrollView source;
     private final Drawable base;
+    private final Motion motion;
     private final float fade;
     private final float bottomFade;
     private int topBand;
     private int bottomBand;
     private HardwareBackdrop hardware;
 
-    ControlBackdropView(Context context, PageScrollView source, Drawable base) {
+    ControlBackdropView(Context context, PageScrollView source, Drawable base, Motion motion) {
         super(context);
+        this.motion = motion;
         this.source = source;
         this.base = base;
         fade = 40f * getResources().getDisplayMetrics().density;
@@ -111,7 +114,7 @@ final class ControlBackdropView extends View {
     }
 
     private void drawGlass(Canvas canvas) {
-        if (Build.VERSION.SDK_INT < 31 || !canvas.isHardwareAccelerated()
+        if (Build.VERSION.SDK_INT < 31 || motion.minimal() || !canvas.isHardwareAccelerated()
                 || getWidth() == 0 || getHeight() == 0 || (topBand == 0 && bottomBand == 0)) return;
         if (hardware == null) hardware = new HardwareBackdrop(base, fade, bottomFade);
         float density = getResources().getDisplayMetrics().density;

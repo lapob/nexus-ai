@@ -8,7 +8,7 @@ const { createWindowsSensorSampler, parseSample, SAMPLE_SCRIPT } = require('../s
 const ABSENT = {
   gpuPercent: 0, diskPercent: 0, networkBytesPerSecond: 0, networkReceiveBytesPerSecond: 0, networkSendBytesPerSecond: 0,
   diskReadBytesPerSecond: 0, diskWriteBytesPerSecond: 0, cpuMhz: null, gpuMemoryUsedBytes: null, gpuFanRpm: null, gpuPowerPercent: null,
-  gpuMemoryMhz: null, cpuPowerW: null, gpuPowerW: null, gpuTemperatureC: null, cpuTemperatureC: null, vrmTemperatureC: null, psuTemperatureC: null
+  gpuMemoryMhz: null, cpuPowerW: null, gpuPowerW: null, gpuTemperatureC: null, cpuTemperatureC: null, vrmTemperatureC: null, psuTemperatureC: null, rail12Mv: null
 };
 
 function fakeSpawn() {
@@ -26,17 +26,19 @@ function fakeSpawn() {
 
 test('one persistent sampler, read like Task Manager (busiest engine, busiest disk), stopped when idle', async () => {
   const { calls, spawnImpl } = fakeSpawn();
-  const sampler = createWindowsSensorSampler({ spawnImpl, platform: 'win32', idleMs: 30 });
+  const sampler = createWindowsSensorSampler({ spawnImpl, platform: 'win32', idleMs: 250 });
   assert.equal(sampler.read(), null, 'no fake zeros before the first real sample');
   sampler.read();
   assert.equal(calls.length, 1, 'never one process per reading');
+  // In ascolto da subito: con il PC carico la chiusura può arrivare prima della fine delle verifiche.
+  const closed = once(calls[0].child, 'exit');
   assert.equal(calls[0].command, 'powershell.exe');
   assert.ok(calls[0].args.includes('-EncodedCommand'));
   assert.equal(calls[0].options.windowsHide, true);
   calls[0].child.stdout.write('{"gpuPercent":37.6,"diskPercent":140,"networkBytesPerSecond":2048,"gpuTemperatureC":61.4}\n{"broken');
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(sampler.read(), { ...ABSENT, gpuPercent: 38, diskPercent: 100, networkBytesPerSecond: 2048, gpuTemperatureC: 61 });
-  await once(calls[0].child, 'exit');
+  await closed;
   assert.equal(sampler.running(), false, 'closes itself when nobody reads');
 });
 
@@ -75,9 +77,9 @@ test('temperature da HWiNFO: C# compilato davvero, Tctl/Tdie per la CPU, VRM e a
   const script = [
     "Add-Type -ReferencedAssemblies System.Core -TypeDefinition @'", THERMAL_TYPE, "'@",
     "$name = 'Local\\nexus-hwinfo-test-' + $PID",
-    '$map = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($name, 44 + 9 * 316)',
+    '$map = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($name, 44 + 10 * 316)',
     '$view = $map.CreateViewAccessor()',
-    '$view.Write(0, [uint32]0x53695748); $view.Write(32, [uint32]44); $view.Write(36, [uint32]316); $view.Write(40, [uint32]9)',
+    '$view.Write(0, [uint32]0x53695748); $view.Write(32, [uint32]44); $view.Write(36, [uint32]316); $view.Write(40, [uint32]10)',
     'function Write-Reading($index, $type, $label, $value) { $at = 44 + $index * 316; $view.Write($at, [uint32]$type); $bytes = [Text.Encoding]::ASCII.GetBytes($label); $view.WriteArray($at + 12, $bytes, 0, $bytes.Length); $view.Write($at + 284, [double]$value) }',
     "Write-Reading 0 1 'Motherboard' 33.0",
     "Write-Reading 1 1 'CPU Die (average)' 58.5",
@@ -88,12 +90,13 @@ test('temperature da HWiNFO: C# compilato davvero, Tctl/Tdie per la CPU, VRM e a
     "Write-Reading 6 2 'VRM Voltage' 1.2",
     "Write-Reading 7 5 'CPU Package Power' 88.5",
     "Write-Reading 8 5 'Total Board Power (TBP)' 212.0",
+    "Write-Reading 9 2 '+12V' 11.904",
     '($([NexusThermal]::HwInfo($name)) | ForEach-Object { $_.ToString([Globalization.CultureInfo]::InvariantCulture) }) -join \'|\'',
     "($([NexusThermal]::HwInfo('Local\\nexus-missing-' + $PID)) | ForEach-Object { $_.ToString([Globalization.CultureInfo]::InvariantCulture) }) -join '|'"
   ].join('\n');
   const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.stdout.trim().split(/\r?\n/), ['61.25|52.5|38|88.5|212', '-1|-1|-1|-1|-1'], 'le letture non di temperatura (tensioni) sono ignorate');
+  assert.deepEqual(result.stdout.trim().split(/\r?\n/), ['61.25|52.5|38|88.5|212|11.904', '-1|-1|-1|-1|-1|-1'], 'delle tensioni conta solo la linea a 12 V');
   assert.equal(parseSample('{"cpuTemperatureC":61.25}').cpuTemperatureC, 61);
   assert.equal(parseSample('{"cpuTemperatureC":null}').cpuTemperatureC, null);
   assert.equal(parseSample('{"vrmTemperatureC":52.5,"psuTemperatureC":null}').vrmTemperatureC, 53);

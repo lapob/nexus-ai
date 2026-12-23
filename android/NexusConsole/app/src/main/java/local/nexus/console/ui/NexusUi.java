@@ -12,8 +12,11 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.text.Layout;
+import android.text.TextPaint;
+import android.text.style.MetricAffectingSpan;
 import android.graphics.Rect;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.fonts.Font;
 import android.graphics.fonts.FontFamily;
@@ -50,25 +53,27 @@ public final class NexusUi {
     private final Context context;
     private final Motion motion;
     private final Typeface regular;
+    private final Typeface medium;
     private final Typeface strong;
 
     public NexusUi(Context context, Motion motion) {
         this.context = context;
         this.motion = motion;
         this.regular = context.getResources().getFont(R.font.geist_variable);
+        this.medium = weight(context, 500, regular);
         this.strong = weight(context, 600, regular);
     }
 
     /** Peso vero preso dall'asse del carattere; prima di Android 10 resta il grassetto del sistema. */
     private static Typeface weight(Context context, int value, Typeface fallback) {
-        if (Build.VERSION.SDK_INT < 29) return Typeface.create(fallback, Typeface.BOLD);
+        if (Build.VERSION.SDK_INT < 29) return value < 600 ? fallback : Typeface.create(fallback, Typeface.BOLD);
         try {
             Font font = new Font.Builder(context.getResources(), R.font.geist_variable)
                 .setFontVariationSettings("'wght' " + value).setWeight(value).build();
             return new Typeface.CustomFallbackBuilder(new FontFamily.Builder(font).build())
                 .setStyle(font.getStyle()).setSystemFallback("sans-serif").build();
         } catch (IOException error) {
-            return Typeface.create(fallback, Typeface.BOLD);
+            return value < 600 ? fallback : Typeface.create(fallback, Typeface.BOLD);
         }
     }
 
@@ -85,12 +90,85 @@ public final class NexusUi {
         view.setTypeface(regular);
         // Cifre tutte larghe uguali: i valori in tempo reale cambiano senza far ballare la riga.
         view.setFontFeatureSettings("'tnum'");
+        refine(view, sp);
         return view;
+    }
+
+    /** Lettere posate sulla frazione di pixel e spaziatura per grandezza: titoli raccolti, testi piccoli ariosi. */
+    private static void refine(TextView view, int sp) {
+        view.setPaintFlags(view.getPaintFlags() | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);
+        view.setLetterSpacing(sp >= 26 ? -.028f : sp >= 20 ? -.02f : sp >= 16 ? -.011f : sp >= 14 ? -.003f : .006f);
     }
 
     public TextView bold(TextView view) {
         view.setTypeface(strong);
         return view;
+    }
+
+    /** Peso medio: valori e comandi, un gradino sopra le etichette. */
+    public TextView medium(TextView view) {
+        view.setTypeface(medium);
+        return view;
+    }
+
+    /** Parte di un testo in evidenza con il peso vero del carattere, non con il grassetto simulato. */
+    public MetricAffectingSpan emphasis() {
+        return new MetricAffectingSpan() {
+            @Override public void updateMeasureState(TextPaint paint) { paint.setTypeface(strong); }
+            @Override public void updateDrawState(TextPaint paint) { paint.setTypeface(strong); }
+        };
+    }
+
+    /** Puntino disegnato: tondo e centrato su ogni schermo, al posto del carattere «●». */
+    public View dot(int size, int color) {
+        View dot = new View(context);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setShape(GradientDrawable.OVAL);
+        shape.setColor(color);
+        dot.setBackground(shape);
+        dot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        dot.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return dot;
+    }
+
+    /** Comando che compare accendendosi; quando non serve più libera subito il posto. */
+    public void reveal(View view, boolean visible) {
+        if ((view.getVisibility() == View.VISIBLE) == visible) return;
+        view.setVisibility(visible ? View.VISIBLE : View.GONE);
+        // La trasparenza dice anche «disattivato»: qui si anima solo un tocco di scala e si lascia stare l'alfa.
+        if (!visible || !motion.enabled() || !view.isShown()) return;
+        view.setScaleX(.94f);
+        view.setScaleY(.94f);
+        view.animate().scaleX(1f).scaleY(1f).setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.emphasized()).start();
+    }
+
+    /** Riga che apre una {@link FoldView}: nome a sinistra, freccia a destra, area di tocco piena. */
+    public Button fold(String label, FoldView fold) {
+        Button toggle = button(label, false, false);
+        toggle.setTextSize(13);
+        toggle.setTextColor(ACCENT);
+        toggle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        toggle.setBackground(pressable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), Color.argb(26, 109, 224, 221), 14, false));
+        FoldView.Chevron chevron = new FoldView.Chevron(dp(20), dp(2) * .85f, ACCENT);
+        toggle.setCompoundDrawables(null, null, chevron, null);
+        fold.follow(chevron);
+        return toggle;
+    }
+
+    /** «Mostra tutti» in fondo a un elenco: apre il resto sul posto, senza ricostruire la scheda. */
+    public Button moreRow(FoldView fold, int total, java.util.function.Consumer<Boolean> remember) {
+        Button more = fold("", fold);
+        Runnable label = () -> more.setText(fold.isOpen() ? "Mostra meno" : "Mostra tutti (" + total + ")");
+        more.setOnClickListener(view -> { fold.setOpen(!fold.isOpen()); remember.accept(fold.isOpen()); label.run(); });
+        label.run();
+        return more;
+    }
+
+    /** Il comando della fisarmonica arriva ai bordi della scheda; il testo resta in linea con le righe. */
+    public LinearLayout.LayoutParams foldRow() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(-dp(10), dp(2), -dp(10), -dp(5));
+        return params;
     }
 
     public TextView eyebrow(String value) {
@@ -109,9 +187,9 @@ public final class NexusUi {
         Button button = new NexusButton(context);
         button.setText(label);
         button.setTextSize(15);
-        button.setTypeface(regular);
+        button.setTypeface(medium);
         button.setIncludeFontPadding(false);
-        button.setLetterSpacing(.005f);
+        refine(button, 15);
         button.setTextColor(danger ? DANGER_TEXT : primary ? Color.rgb(211, 242, 241) : Color.rgb(153, 188, 189));
         button.setTransformationMethod(null);
         button.setAllCaps(false);
@@ -192,6 +270,10 @@ public final class NexusUi {
 
     public LinearLayout card() {
         LinearLayout card = new LinearLayout(context);
+        // In dissolvenza la scheda si disegna direttamente: uno strato fuori schermo per scheda rallenta i telefoni lenti.
+        card.forceHasOverlappingRendering(false);
+        // I comandi a tutta larghezza arrivano fin dentro il margine: qui non vengono tagliati.
+        card.setClipToPadding(false);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(17), dp(13), dp(17), dp(13));
@@ -285,7 +367,7 @@ public final class NexusUi {
         row.setPadding(0, dp(7), 0, dp(7));
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView name = text(label, 13, MUTED);
-        TextView statusValue = text(value, 13, TEXT);
+        TextView statusValue = medium(text(value, 13, TEXT));
         statusValue.setTag("value:" + label);
         // TalkBack legge etichetta e valore come un'unica voce, nell'ordine visivo.
         if (android.os.Build.VERSION.SDK_INT >= 28) row.setScreenReaderFocusable(true);

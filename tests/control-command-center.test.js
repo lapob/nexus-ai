@@ -69,7 +69,7 @@ test('AI engine and PC link are two separate flows in Control', () => {
   // Una sola scheda: tre interruttori che seguono lo stato misurato, poi tutto insieme.
   assert.match(panel, /"Motore AI"[\s\S]*"Ricerca web"[\s\S]*"Immagini"[\s\S]*"Accendi tutto"[\s\S]*"Spegni tutto"/);
   assert.match(panel, /if \(AiPower\.canStart\(state\)\) controls\.startAi\(\);\s+else if \(AiPower\.canStop\(state\)\) controls\.planAi\("ai-stop"\);/, 'switching off always asks for confirmation');
-  assert.match(panel, /engine\.setVisibility\(!moving && AiPower\.canRestart\(aiState\)/, 'restart and timed pause only while the engine is on');
+  assert.match(panel, /engineFold\.setOpen\(!moving && AiPower\.canRestart\(aiState\)/, 'restart and timed pause only while the engine is on');
   assert.match(panel, /controls\.planAi\("ai-restart"\)/);
   for (const other of ['ResourcePanel.java', 'CarePanel.java', 'ServicesSection.java']) assert.doesNotMatch(read(other), /"(?:Accendi|Spegni) (?:immagini|ricerca locale|AI|tutto)"/, `${other} has no duplicate switch`);
   assert.match(services, /"Arresta server"[\s\S]*controls\.planServerStop\(\)/, 'the full stop stays available, separately');

@@ -5,6 +5,7 @@
  * thread della pagina: il nucleo non si ferma quando la UI rende, scorre o compone) o sul thread principale.
  * Nessun accesso al DOM: dimensioni, area visibile, movimento ridotto e visibilità arrivano dall'host (Core.tsx).
  */
+import { adaptQuality } from './adaptive-quality';
 import { breatheCorePoint, coreBreath, coreZoom, CORE_BREATH_WGSL } from './core-breath';
 import { CORE_ENERGY, CORE_TINT_ONLINE, coreMood, corePulse, paletteTint, pulseLift, type CorePalette, type CoreState } from './nexus-core';
 
@@ -279,8 +280,8 @@ export type CoreInput =
   | { type: 'mood'; offline: boolean }
   /** Colore dell'accento scelto e, con i temi stagionali, la deriva animata (vedi `seasonPalette`). */
   | { type: 'palette'; palette: CorePalette }
-  /** Profilo risparmio (dispositivo debole, batteria scarica, scelta dell'utente): 30 fps e densità al massimo 1,5×. */
-  | { type: 'power'; saver: boolean }
+  /** Profilo leggero: densità al massimo 1,25×. Con `rest` (batteria, risparmio dati, scelta dell'utente) anche 30 fps. */
+  | { type: 'power'; saver: boolean; rest?: boolean }
   | { type: 'stats' };
 /** Notizie dal motore all'host: backend scelto, qualità adattiva, istante QA disegnato, intervalli tra fotogrammi. */
 export type CoreOutput = { type: 'info'; backend?: string; quality?: string; qa?: 'ready' } | { type: 'stats'; intervals: number[] };
@@ -314,13 +315,14 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
   // Risoluzione adattiva: densità reale dello schermo (fino a 3× in WebGPU, 2× in Canvas),
   // al massimo ~4K di pixel; se i fotogrammi rallentano scende, quando torna fluido risale.
   let quality = 1;
-  let throttle = false; // con la GPU impegnata (es. dal modello) si dimezzano i fotogrammi, non la nitidezza
-  let saver = false; // profilo risparmio: ritmo dimezzato fisso e densità contenuta
+  let throttle = false; // ultima risorsa, a densità già minima: un fotogramma sì e uno no
+  let saver = false, rest = false; // profilo leggero: densità contenuta; a riposo (batteria, scelta) anche ritmo dimezzato
+  let calm = 0; // finestre fluide di fila: si risale solo dopo qualche secondo, senza altalena
   const apply = () => {
     // Sui telefoni (iPhone 3×, ProMotion 120 Hz) i grani sono già nitidi a 2×: oltre si pagava solo riempimento.
-    const cap = saver ? 1.5 : backend === 'canvas' || size.touch ? 2 : 3;
-    // Mai sotto la densità nativa (almeno 1 pixel reale per pixel CSS).
-    let ratio = Math.max(Math.min(size.dpr, cap) * quality, Math.min(size.dpr, 1.5));
+    const cap = saver ? 1.25 : backend === 'canvas' || size.touch ? 2 : 3;
+    // Limite di qualità: almeno 1 pixel reale per pixel CSS; sugli schermi a densità semplice, 7 su 10.
+    let ratio = Math.max(Math.min(size.dpr, cap) * quality, size.dpr > 1 ? 1 : 0.7);
     const budget = size.touch ? 2_500_000 : 3840 * 2160;
     if (size.width * size.height * ratio * ratio > budget) ratio = Math.sqrt(budget / Math.max(1, size.width * size.height));
     const width = Math.max(1, Math.round(size.width * ratio)), height = Math.max(1, Math.round(size.height * ratio));
@@ -330,23 +332,27 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     renderer?.resize(canvas.width, canvas.height);
     emit({ type: 'info', quality: quality.toFixed(2) });
   };
-  let last = 0, spent = 0, samples = 0;
+  let last = 0;
+  const spans: number[] = [];
   let previous = 0;
   const intervals: number[] = [];
   const adapt = (at: number) => {
     if (previous && intervals.length < 40_000) intervals.push(at - previous);
     previous = at;
-    if (last && at - last < 250) { spent += at - last; samples += 1; } // salta pause e cambi scheda
+    if (last && at - last < 250) spans.push(at - last); // salta pause e cambi scheda
     last = at;
     // ~0,5 s a 120 Hz: il nucleo si adatta prima che lo scatto si noti.
-    if (samples < 60) return;
-    const average = spent / samples;
-    spent = 0; samples = 0;
-    // Prima si riduce il ritmo (30 fps), poi — solo sugli schermi ad altissima densità — la risoluzione.
-    if (average > 24 && !throttle) { throttle = true; return; }
-    if (average < 15 && throttle && quality >= 1 && !saver) { throttle = false; return; }
-    const next = average > 30 ? Math.max(0.6, quality * 0.9) : average < 18.5 && quality < 1 ? Math.min(1, quality * 1.12) : quality;
-    if (Math.abs(next - quality) > 0.01) { quality = next; apply(); }
+    if (spans.length < 60) return;
+    const average = spans.reduce((sum, value) => sum + value, 0) / spans.length;
+    const beat = spans.sort((a, b) => a - b)[6];
+    spans.length = 0;
+    const next = adaptQuality({ quality, throttle }, average, beat);
+    const better = next.quality > quality || (throttle && !next.throttle);
+    calm = better ? calm + 1 : 0;
+    if (better && calm < 6) return;
+    calm = 0;
+    throttle = next.throttle;
+    if (Math.abs(next.quality - quality) > 0.01) { quality = next.quality; apply(); }
   };
   let tick = 0;
   // Fermo: movimento ridotto o istante QA. Il loop non gira, ogni cambiamento ridisegna un fotogramma.
@@ -380,10 +386,9 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     const wave = halted() ? { front: 0, amp: 0 } : corePulse((clock - pulse.at) / 1000, pulse.strength);
     react.front = wave.front; react.amp = wave.amp;
     react.tint = mood.tint; react.glow = mood.glow;
-    // Il nucleo respira sempre: fotogrammi pieni (60/120/144/240 Hz). Solo con la GPU
-    // impegnata (es. dal modello) si dimezza il ritmo, mai la nitidezza.
+    // Fotogrammi pieni (60/120/144/240 Hz): sotto sforzo cala prima la densità, il ritmo solo per ultimo.
     tick += 1;
-    if (!(throttle && tick % 2 === 1 && !halted())) renderer.frame(time, Math.min(energy, mood.energyCap), breath, clip, react, mode);
+    if (!((throttle || rest) && tick % 2 === 1 && !halted())) renderer.frame(time, Math.min(energy, mood.energyCap), breath, clip, react, mode);
     if (still !== null && !qaAnnounced) { qaAnnounced = true; emit({ type: 'info', qa: 'ready' }); }
     if (!halted() && visible) frame = requestAnimationFrame(loop);
   };
@@ -411,7 +416,7 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
           const running = corePulse((now() - pulse.at) / 1000, pulse.strength).amp;
           if (message.strength >= running) { pulse.at = now(); pulse.strength = Math.max(0, Math.min(1, message.strength)); }
         } break;
-        case 'power': saver = message.saver; throttle = saver; apply(); break;
+        case 'power': saver = message.saver; rest = saver && message.rest === true; apply(); break;
         case 'mood': offlineTarget = message.offline ? 1 : 0; if (halted()) wake(); break;
         case 'palette': palette = message.palette; if (halted()) wake(); break;
         case 'stats': emit({ type: 'stats', intervals: intervals.splice(0) }); break;

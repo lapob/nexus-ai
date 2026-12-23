@@ -36,6 +36,7 @@ public final class Motion {
     private float scale = 1f;
     private boolean baselineLowBudget;
     private boolean frameConstrained;
+    private boolean blurWorthIt = true;
 
     public Motion(Presence presence) {
         this.presence = presence;
@@ -50,6 +51,8 @@ public final class Motion {
         boolean powerSave = powerManager != null && powerManager.isPowerSaveMode();
         float refreshRate = activity.getWindowManager().getDefaultDisplay().getRefreshRate();
         baselineLowBudget = lowRam || powerSave;
+        // Memoria ridotta dichiarata dal sistema: la sfocatura non si prova nemmeno.
+        blurWorthIt = !lowRam;
         frameConstrained = constrained;
         scale = NexusMotion.profileScale(lowRam, powerSave, refreshRate);
     }
@@ -60,6 +63,13 @@ public final class Motion {
         frameConstrained = constrained;
         return before != lowBudget();
     }
+
+    private boolean minimal;
+
+    /** Telefono che non tiene il passo nemmeno con gli effetti ridotti: niente sfocature, solo velature. */
+    public boolean minimal() { return minimal || !blurWorthIt; }
+
+    public boolean setMinimal(boolean value) { boolean changed = minimal != value; minimal = value; return changed; }
 
     public boolean lowBudget() { return baselineLowBudget || frameConstrained; }
 

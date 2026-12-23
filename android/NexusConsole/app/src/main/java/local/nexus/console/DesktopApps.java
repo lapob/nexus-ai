@@ -5,6 +5,7 @@ import static local.nexus.console.ConsoleSession.json;
 import local.nexus.console.ui.AppPlateDrawable;
 import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.NexusGlyphDrawable;
+import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.ShareBarView;
 import local.nexus.motion.NexusMotion;
@@ -273,7 +274,7 @@ final class DesktopApps {
             if (!open.contains(item.getKey()) && !closed.contains(item.getKey())) (item.getValue().game ? games : programs).add(item.getKey());
         }
         int width = ui.context().getResources().getConfiguration().screenWidthDp;
-        String next = library.revision() + expanded + games + programs + background + desktopUnavailable + width
+        String next = library.revision() + games + programs + background + desktopUnavailable + width
             + (installed(pendingApplicationId) ? pendingApplicationId + launchCommandInFlight : "");
         if (next.equals(collectionSignature)) return;
         collectionSignature = next;
@@ -284,12 +285,22 @@ final class DesktopApps {
         }
         if (programs.isEmpty()) return;
         collection.addView(heading("Programmi"));
-        boolean all = expanded || programs.size() <= PREVIEW + 2;
-        applicationGrid(collection, all ? programs : programs.subList(0, PREVIEW), applications);
-        if (programs.size() <= PREVIEW + 2) return;
-        Button more = ui.action(all ? "Mostra meno" : "Mostra tutti i " + programs.size(), "apps", NexusUi.MUTED, false, false);
+        if (programs.size() <= PREVIEW + 2) { applicationGrid(collection, programs, applications); return; }
+        applicationGrid(collection, programs.subList(0, PREVIEW), applications);
+        // Le altre si preparano alla prima apertura e poi restano: aprire e chiudere non ricostruisce nulla.
+        List<String> rest = new ArrayList<>(programs.subList(PREVIEW, programs.size()));
+        FoldView fold = new FoldView(ui, expanded);
+        if (expanded) applicationGrid(fold.body(), rest, applications);
+        collection.addView(fold, new LinearLayout.LayoutParams(-1, -2));
+        Button more = ui.action(expanded ? "Mostra meno" : "Mostra tutti i " + programs.size(), "apps", NexusUi.MUTED, false, false);
         more.setTag("apps-more");
-        more.setOnClickListener(view -> { expanded = !expanded; layoutApplications(); });
+        more.setOnClickListener(view -> {
+            expanded = !expanded;
+            if (fold.body().getChildCount() == 0) applicationGrid(fold.body(), rest, applications);
+            more.setText(expanded ? "Mostra meno" : "Mostra tutti i " + programs.size());
+            // Il fotogramma dopo: prima si misurano le tessere nuove, poi parte il movimento.
+            fold.postOnAnimation(() -> fold.setOpen(expanded));
+        });
         LinearLayout.LayoutParams params = ui.wrapBlock();
         params.topMargin = ui.dp(10);
         collection.addView(more, params);

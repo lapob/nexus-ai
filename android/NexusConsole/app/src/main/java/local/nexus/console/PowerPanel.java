@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.PowerToggleView;
 
@@ -33,6 +34,7 @@ final class PowerPanel {
     private TextView title, detail, pc;
     private Button start, stop, pcAbort;
     private LinearLayout engine;
+    private FoldView engineFold, pcFold;
 
     /** Una riga: nome, stato in parole e interruttore; `wanted` è lo stato chiesto da qui e non ancora misurato. */
     private static final class Part {
@@ -88,20 +90,24 @@ final class PowerPanel {
         card.addView(pair, new LinearLayout.LayoutParams(-1, -2));
 
         engine = engineTools();
-        card.addView(engine, new LinearLayout.LayoutParams(-1, -2));
+        engineFold = new FoldView(ui, false);
+        engineFold.body().addView(engine, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(engineFold, new LinearLayout.LayoutParams(-1, -2));
 
         // Spegnimento del PC in attesa dell'AI: si ferma da qui, senza passare dal dock.
         pc = ui.text("", 12, WARM);
         pc.setTag("all:pc");
         pc.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         pc.setPadding(0, ui.dp(10), 0, 0);
-        card.addView(pc);
+        pcFold = new FoldView(ui, false);
+        pcFold.body().addView(pc);
         pcAbort = ui.button("Non spegnere il PC", false, false);
         pcAbort.setTag("all:pc-abort");
         pcAbort.setOnClickListener(v -> controls.abortPcPower());
         LinearLayout.LayoutParams abortParams = new LinearLayout.LayoutParams(-1, -2);
         abortParams.topMargin = ui.dp(8);
-        card.addView(pcAbort, abortParams);
+        pcFold.body().addView(pcAbort, abortParams);
+        card.addView(pcFold, new LinearLayout.LayoutParams(-1, -2));
         update(value);
         return card;
     }
@@ -201,7 +207,7 @@ final class PowerPanel {
         renderResearch(searchState, moving, allOn);
         renderImages(imageState, moving);
         renderSummary(aiState, overall, moving);
-        engine.setVisibility(!moving && AiPower.canRestart(aiState) ? View.VISIBLE : View.GONE);
+        engineFold.setOpen(!moving && AiPower.canRestart(aiState));
         renderPc();
 
         card.removeCallbacks(ticker);
@@ -272,8 +278,8 @@ final class PowerPanel {
         title.setTextColor(moving ? WARM : NexusUi.TEXT);
         detail.setText(text);
         // Un solo pulsante quando lo stato è netto; tutti e due quando è a metà. Mentre cambia, nessuno.
-        start.setVisibility(!moving && overall != AllPower.ALL_ON ? View.VISIBLE : View.GONE);
-        stop.setVisibility(moving || overall != AllPower.ALL_OFF ? View.VISIBLE : View.GONE);
+        ui.reveal(start, !moving && overall != AllPower.ALL_ON);
+        ui.reveal(stop, moving || overall != AllPower.ALL_OFF);
         stop.setEnabled(!moving && overall != AllPower.UNKNOWN);
         stop.setText(moving ? "Attendi…" : "Spegni tutto");
         start.setEnabled(overall != AllPower.UNKNOWN && aiState != AiPower.BUSY);
@@ -283,9 +289,9 @@ final class PowerPanel {
         JSONObject pending = PcPower.pending(snapshot);
         boolean waiting = pending != null && "idle".equals(pending.optString("mode"));
         boolean restart = pending != null && "restart".equals(pending.optString("action"));
-        pc.setVisibility(pending == null ? View.GONE : View.VISIBLE);
-        pcAbort.setVisibility(waiting ? View.VISIBLE : View.GONE);
+        pcFold.setOpen(pending != null);
         if (pending == null) return;
+        pcAbort.setVisibility(waiting ? View.VISIBLE : View.GONE);
         pc.setText((restart ? "Il PC si riavvia " : "Il PC si spegne ") + (waiting ? "appena l'AI ha finito di rispondere." : "tra pochi secondi."));
         pcAbort.setText(restart ? "Non riavviare il PC" : "Non spegnere il PC");
     }

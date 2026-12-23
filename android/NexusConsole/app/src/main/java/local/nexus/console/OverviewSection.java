@@ -48,9 +48,9 @@ final class OverviewSection {
         presence.setOnClickListener(view -> dashboard.openSection(DashboardScreen.INBOX));
         LinearLayout presenceRow = new LinearLayout(ui.context());
         presenceRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView dot = ui.text("●", 17, NexusUi.ACCENT);
+        View dot = ui.dot(10, NexusUi.ACCENT);
         dot.setTag("health-dot");
-        dot.setPadding(0, 0, ui.dp(9), 0);
+        ((LinearLayout.LayoutParams) dot.getLayoutParams()).rightMargin = ui.dp(10);
         TextView online = ui.bold(ui.text("", 17, NexusUi.TEXT));
         online.setTag("health-summary");
         presenceRow.addView(dot);
@@ -190,7 +190,7 @@ final class OverviewSection {
         dashboard.setTaggedText("health-detail", diagnosis.detail());
         int color = diagnosis.critical() ? NexusUi.DANGER_TEXT : diagnosis.findings.isEmpty() ? NexusUi.ACCENT : InboxSection.WARM;
         View dot = dashboard.findTagged("health-dot");
-        if (dot instanceof TextView) ((TextView) dot).setTextColor(color);
+        if (dot != null) dot.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
         View headline = dashboard.findTagged("health-summary");
         if (headline instanceof TextView) ((TextView) headline).setTextColor(diagnosis.critical() ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
     }

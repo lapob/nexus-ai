@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { createFlightRecorder, explain, readWindowsCrashes, POINTS } = require('../src/infrastructure/windows/flight-recorder');
+const { createFlightRecorder, explain, findPattern, readWindowsCrashes, POINTS } = require('../src/infrastructure/windows/flight-recorder');
 const { NOTIFICATION_KINDS } = require('../src/remote/device-notification-hub');
 
 const BOOT = 1_000_000_000;
@@ -45,6 +45,19 @@ test('scatola nera: dopo un blocco del PC restano gli ultimi minuti e la causa d
   assert.deepEqual(sent, ['Corrente mancata o blocco totale']);
   assert.ok(NOTIFICATION_KINDS['black-box'], 'tipo ammesso dal canale notifiche');
   await next.stop();
+});
+
+test('scatola nera: arresti ripetuti senza errori diventano un consiglio, distinto fra sforzo e riposo', () => {
+  const make = (points) => ({ kind: 'pc', ...explain('pc', quiet, points), points });
+  const at = (gpu, extra = {}) => Array.from({ length: 10 }, (_, index) => ({ at: index, cpu: 10, ram: 40, gpu, ...extra }));
+  assert.equal(findPattern([make([])]), null, 'uno solo non basta');
+  assert.match(findPattern([make([]), make([])]).detail, /^Nell’ordine: presa/);
+  assert.match(findPattern([make(at(99)), make(at(95))]).detail, /sotto sforzo/);
+  assert.match(findPattern([make(at(2)), make(at(4)), make([])]).title, /^3 arresti/);
+  assert.match(findPattern([make(at(2)), make(at(4))]).detail, /a riposo/);
+  assert.match(make(at(99, { cpuW: 90, gpuW: 300 })).detail, /GPU 99%, 390 W fra le due/);
+  assert.match(make(at(50, { mv12: 11_210 })).title, /Tensione/);
+  assert.match(make(at(50, { mv12: 11_210 })).detail, /11,21 V/);
 });
 
 test('scatola nera: spegnimento normale, chiusura ordinata e riavvio di Windows non sono blocchi', async (t) => {

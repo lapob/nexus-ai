@@ -24,9 +24,9 @@ const THERMAL_TYPE = String.raw`using System; using System.Runtime.InteropServic
 public static class NexusThermal {
   // Struttura HWiNFO SM2 (pack 1): intestazione «HWiS», sezione letture con etichetta, unità e valore.
   const uint HwInfoSignature = 0x53695748;
-  // [°C CPU, °C VRM, °C alimentatore, W CPU, W GPU]: -1 dove il sensore non c'è; VRM e alimentatore: il più caldo.
+  // [°C CPU, °C VRM, °C alimentatore, W CPU, W GPU, V linea 12 V]: -1 dove il sensore non c'è; VRM e alimentatore: il più caldo.
   public static double[] HwInfo(string name) {
-    var result = new double[] { -1, -1, -1, -1, -1 };
+    var result = new double[] { -1, -1, -1, -1, -1, -1 };
     try {
       using (var map = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.Read))
       using (var view = map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) {
@@ -36,10 +36,14 @@ public static class NexusThermal {
         int rank = 99;
         for (long index = 0; index < count; index++) {
           long at = offset + index * size;
-          uint type = view.ReadUInt32(at); // 1 = temperatura, 5 = potenza
-          if (type != 1 && type != 5) continue;
+          uint type = view.ReadUInt32(at); // 1 = temperatura, 2 = tensione, 5 = potenza
+          if (type != 1 && type != 2 && type != 5) continue;
           string label = Text(view, at + 12, 128);
           double value = view.ReadDouble(at + 284);
+          if (type == 2) {
+            if (value > 8 && value < 16 && label.StartsWith("+12V")) result[5] = value;
+            continue;
+          }
           if (type == 5) {
             if (!(value > 0 && value < 2000)) continue;
             if (label.StartsWith("CPU Package Power")) result[3] = value;
@@ -129,7 +133,7 @@ while ($true) {
       if ($card[0] -gt 0 -and $card[0] -lt 150 -and $card[0] -gt $temperature) { $temperature = $card[0]; $gpuCard = $card }
     }
   }
-  $hw = if ($thermal) { [NexusThermal]::HwInfo('Global\HWiNFO_SENS_SM2') } else { @(-1, -1, -1, -1, -1) }
+  $hw = if ($thermal) { [NexusThermal]::HwInfo('Global\HWiNFO_SENS_SM2') } else { @(-1, -1, -1, -1, -1, -1) }
   $cpuTemperature = $hw[0]
   # Memoria video dedicata della scheda che ne usa di più (quella dell'AI e dei giochi).
   $vram = [double](Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUAdapterMemory | Measure-Object DedicatedUsage -Maximum).Maximum
@@ -174,7 +178,7 @@ while ($true) {
       diskReadBytesPerSecond = [long][math]::Max(0, $diskRead); diskWriteBytesPerSecond = [long][math]::Max(0, $diskWrite);
       cpuMhz = [int]$cpuMhz; gpuMemoryUsedBytes = [long]$vram;
       gpuFanRpm = [int]$gpuCard[1]; gpuPowerPercent = [int]$gpuCard[2]; gpuMemoryMhz = [int]$gpuCard[3];
-      cpuPowerW = [int]$hw[3]; gpuPowerW = [int]$hw[4];
+      cpuPowerW = [int]$hw[3]; gpuPowerW = [int]$hw[4]; rail12Mv = [int]($hw[5] * 1000);
       gpuTemperatureC = if ($temperature -gt 0) { [int][math]::Round($temperature) } else { $null };
       cpuTemperatureC = if ($cpuTemperature -gt 0) { [int][math]::Round($cpuTemperature) } else { $null };
       vrmTemperatureC = if ($hw[1] -gt 0) { [int][math]::Round($hw[1]) } else { $null };
@@ -223,6 +227,8 @@ function parseSample(line, now = Date.now()) {
       gpuMemoryMhz: measure(value.gpuMemoryMhz, 40_000),
       cpuPowerW: measure(value.cpuPowerW, 2_000),
       gpuPowerW: measure(value.gpuPowerW, 2_000),
+      // Linea a 12 V della scheda madre, in millivolt: sotto carico deve restare vicina a 12000.
+      rail12Mv: measure(value.rail12Mv, 16_000),
       // Assente (null) se il driver non la espone: mai uno zero finto.
       gpuTemperatureC: celsius(value.gpuTemperatureC),
       cpuTemperatureC: celsius(value.cpuTemperatureC),

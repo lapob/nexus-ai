@@ -19,13 +19,13 @@
 .board-node[data-target='true'] { border-color: var(--cyan); box-shadow: 0 0 0 4px color-mix(in oklab, var(--cyan) 22%, transparent); }
 .board-node[data-dragging='true'] { cursor: grabbing; z-index: 2; box-shadow: 0 28px 56px -22px #000; }
 .board-node > header { flex: none; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 6px 0 13px; color: var(--cyan); }
-.board-node > header strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .88rem; font-weight: 600; color: var(--ice); }
+.board-node > header strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-m); font-weight: 600; color: var(--ice); }
 .board-node > header .icon-button { width: 34px; height: 34px; opacity: 0; transition: opacity var(--dur-quick) var(--ease-standard); }
 .board-node:hover > header .icon-button, .board-node:focus-within > header .icon-button, .board-node[data-selected='true'] > header .icon-button { opacity: 1; }
-.board-node > p, .board-node > pre { flex: 1; min-height: 0; margin: 0 14px 14px; overflow: hidden; font-size: .84rem; line-height: 1.45; color: var(--mist); overflow-wrap: anywhere; }
+.board-node > p, .board-node > pre { flex: 1; min-height: 0; margin: 0 14px 14px; overflow: hidden; font-size: var(--text-s); line-height: 1.45; color: var(--mist); overflow-wrap: anywhere; }
 .board-node > p { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; flex: none; }
 .board-node > pre { font: .74rem/1.45 var(--font-mono, ui-monospace, monospace); white-space: pre-wrap; mask-image: linear-gradient(#000 60%, transparent); }
-.board-node > textarea { flex: 1; min-height: 0; margin: 0 6px 6px; padding: 2px 8px 8px; border: 0; border-radius: 12px; resize: none; background: transparent; color: var(--ice); font: inherit; font-size: .9rem; line-height: 1.45; outline: none; cursor: text;
+.board-node > textarea { flex: 1; min-height: 0; margin: 0 6px 6px; padding: 2px 8px 8px; border: 0; border-radius: 12px; resize: none; background: transparent; color: var(--ice); font: inherit; font-size: var(--text-m); line-height: 1.45; outline: none; cursor: text;
   user-select: text; -webkit-user-select: text; scrollbar-width: thin; transition: background-color var(--dur-quick) var(--ease-standard); }
 .board-node > textarea:focus { background: color-mix(in oklab, var(--ink) 55%, transparent); }
 .board-node .board-image { flex: 1; min-height: 0; width: calc(100% - 16px); margin: 0 8px 8px; border-radius: 11px; object-fit: cover; background: color-mix(in oklab, var(--ink) 60%, transparent); }
@@ -42,22 +42,22 @@
 .board-hint { position: absolute; inset: 0 0 90px; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; pointer-events: none; }
 .board-hint h2 { margin: 0; font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); font-weight: 600; letter-spacing: -.03em; }
 .board-hint p { margin: 0; max-width: 46ch; line-height: 1.5; color: var(--mist); }
-.board-tip { position: absolute; left: 50%; top: 14px; translate: -50% 0; margin: 0; padding: 9px 16px; border-radius: 12px; font-size: .86rem; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+.board-tip { position: absolute; left: 50%; top: 14px; translate: -50% 0; margin: 0; padding: 9px 16px; border-radius: 12px; font-size: var(--text-m); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
 
 .board-bar { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 18px; max-width: calc(100% - 20px); }
 .board-bar button:disabled { opacity: .38; }
-.board-add, .board-ask { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 11px; border-radius: 12px; font-weight: 600; font-size: .88rem; white-space: nowrap; }
+.board-add, .board-ask { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 11px; border-radius: 12px; font-weight: 600; font-size: var(--text-m); white-space: nowrap; }
 .board-add { color: var(--ice); background: color-mix(in oklab, var(--ice) 8%, transparent); }
 .board-add:hover { background: color-mix(in oklab, var(--ice) 14%, transparent); }
 .board-ask { margin-left: 4px; color: var(--ink); background: var(--cyan); }
 .board-ask:not(:disabled):hover { background: color-mix(in oklab, var(--cyan) 86%, white); }
 .board-zoom { display: inline-flex; align-items: center; }
-.board-percent { min-width: 50px; height: 36px; border-radius: 10px; font-size: .82rem; font-variant-numeric: tabular-nums; color: var(--mist); }
+.board-percent { min-width: 50px; height: 36px; border-radius: 10px; font-size: var(--text-s); font-variant-numeric: tabular-nums; color: var(--mist); }
 .board-percent:hover { color: var(--ice); background: color-mix(in oklab, var(--ice) 7%, transparent); }
 .board-menu { position: absolute; left: 50%; bottom: calc(82px + env(safe-area-inset-bottom)); translate: -50% 0; display: grid; gap: 2px; width: min(320px, calc(100% - 24px)); max-height: min(420px, calc(100% - 110px)); overflow-y: auto; padding: 6px; border-radius: 18px; scrollbar-width: thin;
   background: color-mix(in oklab, var(--surface) 96%, transparent); animation: board-menu-in var(--dur-quick) var(--ease-emphasized) both; }
 @keyframes board-menu-in { from { opacity: 0; transform: translateY(8px); } }
-.board-menu > button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; text-align: left; color: var(--ice); font-size: .92rem; }
+.board-menu > button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; text-align: left; color: var(--ice); font-size: var(--text-l); }
 .board-menu > button span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .board-menu > button .icon { flex: none; color: var(--cyan); }
 .board-menu > button:hover, .board-menu > button:focus-visible { background: color-mix(in oklab, var(--ice) 8%, transparent); outline: none; }

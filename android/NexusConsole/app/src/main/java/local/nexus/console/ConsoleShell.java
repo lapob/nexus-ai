@@ -111,7 +111,7 @@ final class ConsoleShell {
         // La barra non ha un fondo suo: sfocatura e dissolvenza sotto di lei sono di ControlBackdropView,
         // uguali su ogni bordo. Il padding dello scroller segue la misura reale del titolo.
         viewport.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        backdrop = new ControlBackdropView(activity, scroll, backdropSky);
+        backdrop = new ControlBackdropView(activity, scroll, backdropSky, motion);
         viewport.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
         viewport.addView(navigation, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         navigation.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -202,6 +202,7 @@ final class ConsoleShell {
     /** Budget grafico cambiato: le viste disegnate rileggono il profilo al prossimo frame. */
     void invalidateMotion() {
         content.invalidate();
+        backdrop.invalidate();
     }
 
     private void updateStatusFrost(float progress) {

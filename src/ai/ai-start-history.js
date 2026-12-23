@@ -11,6 +11,8 @@ const path = require('node:path');
 
 const HISTORY_LIMIT = 30;
 
+// #region 01 — Lettura e mediana
+
 function readStartHistory(file) {
   try {
     const value = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -24,6 +26,10 @@ function median(values) {
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
 }
+
+// #endregion
+
+// #region 02 — Storico delle accensioni
 
 /**
  * Misura un'accensione: `startRuntime` (verifica e avvio) e poi `warmup` (modello in VRAM) se il runtime è pronto.
@@ -46,6 +52,8 @@ function createStartHistory({ file, limit = HISTORY_LIMIT, now = () => Date.now(
     } catch (error) { logger?.warn?.('Storico delle accensioni non salvato.', { code: error?.code }); }
   }
 
+  let warming = false;
+
   async function measure({ source = 'control', startRuntime, warmup, quick = () => false }) {
     const startedAt = now();
     let runtimeMs = 0, warmupMs = 0, ok = false, result = null;
@@ -54,7 +62,8 @@ function createStartHistory({ file, limit = HISTORY_LIMIT, now = () => Date.now(
       runtimeMs = now() - startedAt;
       if (result?.available) {
         const warmStarted = now();
-        await warmup?.();
+        warming = true;
+        try { await warmup?.(); } finally { warming = false; }
         warmupMs = now() - warmStarted;
         ok = true;
       }
@@ -67,11 +76,14 @@ function createStartHistory({ file, limit = HISTORY_LIMIT, now = () => Date.now(
     }
   }
 
-  return { list, record, measure };
+  /** `loading`: il motore risponde già, ma il modello sta ancora entrando nella memoria video. */
+  return { list, record, measure, loading: () => warming };
 }
 
 function startHistoryPath(dataRoot) {
   return path.join(dataRoot, 'runtime', 'ai-start-history.json');
 }
+
+// #endregion
 
 module.exports = { createStartHistory, readStartHistory, startHistoryPath, HISTORY_LIMIT };

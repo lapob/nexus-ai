@@ -1723,6 +1723,7 @@ class RemoteSessionGateway {
         nexusService: {
           status: aiReady ? 'online' : this.aiPaused() ? 'paused' : 'not_ready',
           aiReady,
+          aiLoading: aiReady && this.aiStartHistory?.loading?.() === true,
           aiPaused: this.aiPaused(),
           // Pausa a tempo: istante in cui il motore si riaccende da solo (0 = finché il proprietario non lo riaccende).
           aiPausedUntil: this.aiPaused() && typeof this.aiPauseUntilProvider === 'function' ? Number(this.aiPauseUntilProvider()) || 0 : 0,

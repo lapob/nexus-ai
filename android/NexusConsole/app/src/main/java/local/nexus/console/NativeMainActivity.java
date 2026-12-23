@@ -151,7 +151,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         NexusSystemBars.applyFrosted(getWindow());
         configureMotionProfile();
         frameBudgetMonitor = new FrameBudgetMonitor(this, (constrained, slowRatio) -> {
-            if (motion.setFrameConstrained(constrained) && shell != null) shell.invalidateMotion();
+            boolean changed = motion.setFrameConstrained(constrained) | motion.setMinimal(frameBudgetMonitor.isMinimal());
+            if (changed && shell != null) shell.invalidateMotion();
         });
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         retireImageData(preferences);

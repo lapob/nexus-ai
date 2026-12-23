@@ -180,8 +180,8 @@ final class ControlUpdater {
                 // Punto e testo in colonne separate, come la scheda Novità.
                 LinearLayout row = new LinearLayout(ui.context());
                 row.setPadding(0, ui.dp(6), 0, 0);
-                TextView dot = ui.text("●", 7, NexusUi.ACCENT);
-                dot.setPadding(0, ui.dp(5), ui.dp(10), 0);
+                android.view.View dot = ui.dot(5, NexusUi.ACCENT);
+                ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMargins(0, ui.dp(7), ui.dp(10), 0);
                 TextView line = ui.text(note, 13, NexusUi.TEXT);
                 line.setLineSpacing(ui.dp(2), 1f);
                 row.addView(dot);

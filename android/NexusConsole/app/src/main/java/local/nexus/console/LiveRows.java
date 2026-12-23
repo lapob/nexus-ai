@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
 
 import android.view.View;
@@ -51,37 +52,25 @@ final class LiveRows {
         return row;
     }
 
-    /** Dati meno usati dietro «Dettagli»: la scheda resta corta, un tocco mostra tutto. */
+    /** Dati meno usati dietro «Dettagli»: il comando resta fermo sotto il dito, le righe si aprono sotto di lui. */
     LinearLayout details(LinearLayout card, String key) {
-        LinearLayout body = new LinearLayout(ui.context());
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setTag("details:" + key);
-        Button toggle = ui.button("", false, false);
+        FoldView fold = new FoldView(ui, OPEN.contains(key));
+        fold.setTag("details:" + key);
+        Button toggle = ui.fold("Dettagli", fold);
         toggle.setTag("details-toggle:" + key);
-        // Comando secondario: solo testo sul vetro della scheda, area di tocco piena.
-        toggle.setTextSize(13);
-        toggle.setTextColor(NexusUi.ACCENT);
-        toggle.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT), NexusUi.RIPPLE, 16, false));
-        Runnable render = () -> {
-            boolean open = OPEN.contains(key);
-            body.setVisibility(open ? View.VISIBLE : View.GONE);
-            toggle.setText(open ? "Nascondi dettagli" : "Dettagli");
-            toggle.setContentDescription((open ? "Nascondi i dettagli: " : "Mostra i dettagli: ") + key);
+        Runnable describe = () -> {
+            toggle.setContentDescription((fold.isOpen() ? "Nascondi i dettagli: " : "Mostra i dettagli: ") + key);
+            if (android.os.Build.VERSION.SDK_INT >= 30) toggle.setStateDescription(fold.isOpen() ? "aperti" : "chiusi");
         };
         toggle.setOnClickListener(view -> {
-            boolean open = OPEN.add(key);
-            if (!open) OPEN.remove(key);
-            render.run();
-            if (!open || !ui.motion().enabled()) return;
-            body.setAlpha(0f);
-            body.animate().alpha(1f).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.SECTION_SWAP)).start();
+            boolean open = !fold.isOpen();
+            if (open) OPEN.add(key); else OPEN.remove(key);
+            fold.setOpen(open, true);
+            describe.run();
         });
-        render.run();
-        card.addView(body, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = ui.dp(4);
-        params.bottomMargin = -ui.dp(6);
-        card.addView(toggle, params);
-        return body;
+        describe.run();
+        card.addView(toggle, ui.foldRow());
+        card.addView(fold, new LinearLayout.LayoutParams(-1, -2));
+        return fold.body();
     }
 }

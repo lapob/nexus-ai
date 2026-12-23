@@ -43,8 +43,8 @@ final class WhatsNewCard {
             // Punto e testo in colonne separate: le righe lunghe restano allineate al testo, non al punto.
             LinearLayout row = new LinearLayout(ui.context());
             row.setPadding(0, ui.dp(10), 0, 0);
-            TextView dot = ui.text("●", 8, NexusUi.ACCENT);
-            dot.setPadding(0, ui.dp(6), ui.dp(12), 0);
+            android.view.View dot = ui.dot(6, NexusUi.ACCENT);
+            ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMargins(0, ui.dp(7), ui.dp(12), 0);
             TextView line = ui.text(note, 14, NexusUi.TEXT);
             line.setLineSpacing(ui.dp(2), 1f);
             row.addView(dot);

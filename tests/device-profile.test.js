@@ -38,7 +38,25 @@ test('la fluidità misurata alleggerisce solo in Auto e ignora le pause', async 
   assert.equal(isSlowWindow(Array(60).fill(8)), false);
   assert.equal(isSlowWindow(Array(60).fill(16.7)), false);
   assert.equal(isSlowWindow(Array(60).fill(40)), true);
+  assert.equal(isSlowWindow(Array(60).fill(33.3)), true, '30 al secondo non sono fluidi');
+  assert.equal(isSlowWindow(Array.from({ length: 60 }, (_, i) => i % 2 ? 8.3 : 16.7)), true, 'uno schermo a 120 Hz che ne perde uno su due');
   assert.equal(isSlowWindow([...Array(55).fill(16.7), 2_000, 900, 700, 3_000, 5_000]), false);
   assert.equal(pickPerformance('auto', { cores: 8, memory: 8, struggling: true }).lite, true);
   assert.equal(pickPerformance('max', { struggling: true }).lite, false);
+});
+
+test('il nucleo tiene alti i fotogrammi: cala la densità fino a un limite, il ritmo solo per ultimo, poi risale', async () => {
+  const { adaptQuality, QUALITY_FLOOR } = await import('../web/src/adaptive-quality.ts');
+  let state = { quality: 1, throttle: false };
+  state = adaptQuality(state, 22, 16.7);
+  assert.deepEqual(state, { quality: 0.8, throttle: false });
+  for (let step = 0; step < 10; step += 1) state = adaptQuality(state, 22, 16.7);
+  assert.deepEqual(state, { quality: QUALITY_FLOOR, throttle: false }, 'mai sotto il limite, ritmo pieno');
+  state = adaptQuality(state, 34, 33);
+  assert.deepEqual(state, { quality: QUALITY_FLOOR, throttle: true });
+  state = adaptQuality(state, 16.7, 16.7);
+  assert.equal(state.throttle, false);
+  for (let step = 0; step < 12; step += 1) state = adaptQuality(state, 16.7, 16.7);
+  assert.equal(state.quality, 1);
+  assert.equal(adaptQuality({ quality: 1, throttle: false }, 8.4, 8.3).quality, 1);
 });

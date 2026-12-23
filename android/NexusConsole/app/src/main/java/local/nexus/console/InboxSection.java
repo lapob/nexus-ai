@@ -97,7 +97,7 @@ final class InboxSection {
     static View row(NexusUi ui, String glyph, int color, String title, String why, Runnable open, String hint) {
         LinearLayout row = new LinearLayout(ui.context());
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(6), ui.dp(9), ui.dp(6), ui.dp(9));
+        edgeToEdge(ui, row, 9);
         row.addView(icon(ui, glyph, color));
         LinearLayout words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
@@ -115,6 +115,14 @@ final class InboxSection {
         row.setContentDescription(title + ". " + why + (why.endsWith(".") ? " " : ". ") + hint);
         row.setOnClickListener(view -> open.run());
         return row;
+    }
+
+    /** Testo in linea con il bordo delle altre schede; la superficie del tocco esce di 8 dp per lato. */
+    static void edgeToEdge(NexusUi ui, View row, int vertical) {
+        row.setPadding(ui.dp(8), ui.dp(vertical), ui.dp(8), ui.dp(vertical));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(-ui.dp(8), 0, -ui.dp(8), 0);
+        row.setLayoutParams(params);
     }
 
     /** Icona da 20 dp con lo stesso rientro in tutte le righe del centro notifiche. */

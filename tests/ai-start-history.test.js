@@ -32,7 +32,8 @@ test('storico accensioni: un caricamento fallito resta registrato come non riusc
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-starts-'));
   try {
     const history = createStartHistory({ file: path.join(root, 'starts.json') });
-    await assert.rejects(history.measure({ startRuntime: async () => ({ available: true }), warmup: async () => { throw new Error('VRAM'); } }), /VRAM/);
+    await assert.rejects(history.measure({ startRuntime: async () => ({ available: true }), warmup: async () => { assert.equal(history.loading(), true, 'modello in caricamento: non ancora pronto'); throw new Error('VRAM'); } }), /VRAM/);
+    assert.equal(history.loading(), false);
     assert.equal(history.list().starts[0].ok, false);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

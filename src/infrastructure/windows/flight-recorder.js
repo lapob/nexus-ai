@@ -20,6 +20,9 @@ const SAMPLE_MS = 5_000;
 const POINTS = 60;
 const MAX_INCIDENTS = 8;
 const RECENT_MS = 60 * 60_000;
+/** Lo standard ATX ammette il 5% sotto i 12 V. */
+const RAIL_MIN_MV = 11_400;
+const POWER_LOSS = 'Corrente mancata o blocco totale';
 const SESSION_FILE = 'black-box.json';
 const TAPES = Object.freeze(['black-box-a.ndjson', 'black-box-b.ndjson']);
 
@@ -63,7 +66,26 @@ function explain(kind, evidence, points) {
   if (evidence.gpu) return { title: 'Scheda grafica bloccata', detail: 'Il driver video si era fermato poco prima.' };
   if (peak('cpuC') >= 95 || peak('gpuC') >= 100) return { title: 'Temperatura troppo alta', detail: `CPU ${peak('cpuC') || '–'} °C, GPU ${peak('gpuC') || '–'} °C negli ultimi secondi.` };
   if (peak('ram') >= 97) return { title: 'Memoria piena', detail: `RAM al ${peak('ram')}% negli ultimi secondi.` };
-  return { title: 'Corrente mancata o blocco totale', detail: 'Windows non ha registrato alcun errore: di solito è l’alimentazione, oppure un blocco di RAM, scheda madre o scheda grafica.' };
+  const rails = last.map((point) => Number(point.mv12) || 0).filter(Boolean);
+  if (rails.length && Math.min(...rails) < RAIL_MIN_MV) return { title: 'Tensione dell’alimentatore troppo bassa', detail: `La linea a 12 V era scesa a ${(Math.min(...rails) / 1000).toFixed(2).replace('.', ',')} V negli ultimi secondi.` };
+  const watts = peak('cpuW') + peak('gpuW');
+  const load = last.length ? ` Un attimo prima: CPU ${peak('cpu')}%, GPU ${peak('gpu')}%${watts ? `, ${watts} W fra le due` : ''}.` : '';
+  return { title: POWER_LOSS, detail: `Windows non ha registrato alcun errore: di solito è l’alimentazione, oppure un blocco di RAM, scheda madre o scheda grafica.${load}` };
+}
+
+/**
+ * Più arresti senza alcuna traccia non sono un caso: cosa controllare, dal più probabile e meno costoso. Con i minuti
+ * registrati si distingue il blocco sotto sforzo (alimentatore) da quello a riposo (RAM, stati di risparmio, prese).
+ */
+function findPattern(incidents) {
+  const silent = incidents.filter((incident) => incident.kind === 'pc' && incident.title === POWER_LOSS);
+  if (silent.length < 2) return null;
+  const measured = silent.filter((incident) => incident.points.length > 5);
+  const busy = measured.filter((incident) => incident.points.slice(-6).some((point) => (Number(point.gpu) || 0) >= 70 || (Number(point.cpu) || 0) >= 70)).length;
+  const title = `${silent.length} arresti senza alcun errore`;
+  if (measured.length >= 2 && busy === measured.length) return { count: silent.length, title, detail: 'Succede sempre sotto sforzo: prova prima l’alimentatore e i cavi della scheda grafica.' };
+  if (measured.length >= 2 && busy === 0) return { count: silent.length, title, detail: 'Succede sempre a riposo: controlla presa e ciabatta, poi il profilo EXPO della RAM nel BIOS.' };
+  return { count: silent.length, title, detail: 'Nell’ordine: presa e ciabatta, cavi dell’alimentatore, profilo EXPO della RAM, aggiornamento del BIOS.' };
 }
 
 // #endregion
@@ -135,7 +157,10 @@ function createFlightRecorder({
     const known = (value) => (Number.isFinite(Number(value)) && value !== null && value !== undefined ? Math.round(Number(value)) : null);
     const lag = delay ? Math.round(delay.max / 1e6) : 0;
     delay?.reset();
-    return { at: now(), cpu: load, ram, gpu: known(live?.gpuPercent), gpuC: known(live?.gpuTemperatureC), cpuC: known(live?.cpuTemperatureC), lag };
+    const point = { at: now(), cpu: load, ram, gpu: known(live?.gpuPercent), gpuC: known(live?.gpuTemperatureC), cpuC: known(live?.cpuTemperatureC), lag };
+    // Sensori che non tutte le schede hanno: si scrivono solo quando esistono, così il nastro resta leggero.
+    for (const [key, value] of [['cpuW', live?.cpuPowerW], ['gpuW', live?.gpuPowerW], ['vrmC', live?.vrmTemperatureC], ['psuC', live?.psuTemperatureC], ['mv12', live?.rail12Mv]]) if (known(value)) point[key] = known(value);
+    return point;
   }
 
   function sample() {
@@ -204,10 +229,10 @@ function createFlightRecorder({
       save();
     },
     sample,
-    summary: () => ({ available: true, recording: Boolean(timer), minutes: Math.round(POINTS * sampleMs / 60_000), incidents: state.incidents })
+    summary: () => ({ available: true, recording: Boolean(timer), minutes: Math.round(POINTS * sampleMs / 60_000), incidents: state.incidents, pattern: findPattern(state.incidents) })
   };
 }
 
 // #endregion
 
-module.exports = { createFlightRecorder, explain, readWindowsCrashes, POINTS };
+module.exports = { createFlightRecorder, explain, findPattern, readWindowsCrashes, POINTS };

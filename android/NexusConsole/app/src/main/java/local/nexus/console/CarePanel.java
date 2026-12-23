@@ -132,7 +132,7 @@ final class CarePanel {
         chart.setTag("ai-starts:chart");
         chart.setContentDescription("Ultime " + list.length() + " accensioni. " + summary);
         card.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(64)));
-        TextView legend = ui.text("Ghiaccio: verifica e avvio · ciano: modello in memoria video · rosso: non riuscita", 11, NexusUi.MUTED);
+        TextView legend = ui.text("Ghiaccio: verifica e avvio · ciano: modello in memoria video · rosso: non riuscita", 12, NexusUi.MUTED);
         legend.setPadding(0, ui.dp(6), 0, 0);
         card.addView(legend);
         if (latest.optBoolean("ok")) {
