@@ -7,8 +7,6 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.Date;
-
 /** Cronologia locale e compatta delle ultime operazioni confermate (al massimo tre). */
 final class SafeActionHistory {
     private static final String SAFE_ACTION_HISTORY = "safeActionHistoryV1";

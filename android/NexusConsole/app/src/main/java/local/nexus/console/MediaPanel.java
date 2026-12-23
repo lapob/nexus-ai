@@ -8,7 +8,6 @@ import local.nexus.console.ui.NexusUi;
 import android.graphics.Rect;
 import android.os.Handler;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;

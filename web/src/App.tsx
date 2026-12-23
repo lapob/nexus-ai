@@ -149,8 +149,17 @@ function projectRef(conversationId: string) {
 const timeLabel = (at: number) => new Date(at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 
-/** Esportazione Markdown caricata a parte: il modulo d'ingresso resta leggero. */
+/** Esportazioni caricate a parte: il modulo d'ingresso resta leggero. */
 const exportConversation = (conversation: { title: string; messages: Message[] }) => void import('./conversation-page').then((module) => module.exportConversationMarkdown(conversation));
+const exportPdf = async (conversation: { title: string; messages: Message[] }, notify: (text: string) => void) => {
+  try {
+    const { exportConversationPdf } = await import('./conversation-page');
+    const save = desktopBridge?.saveConversationPdf;
+    const outcome = await exportConversationPdf(conversation, save && ((name) => save(name)));
+    if (outcome === 'saved') notify('PDF salvato.');
+    else if (outcome === 'unavailable') notify('Questo browser non crea PDF: usa «Esporta come pagina».');
+  } catch { notify('PDF non creato. Riprova.'); }
+};
 
 /**
  * Cambi di contesto senza View Transitions: la cattura sospende i fotogrammi della pagina (il nucleo
@@ -956,7 +965,7 @@ export function App() {
             {conversation && !empty && !boardOpen && <span className="title-actions only-wide">
               <button type="button" className="icon-button small" aria-label={pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa conversazione'} title={pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa in cima'}
                 aria-pressed={pinned.includes(conversation.id)} data-active={pinned.includes(conversation.id)} onClick={() => togglePin(conversation.id)}><Icon name="pin" size={18} /></button>
-              <button type="button" className="icon-button small" aria-label="Esporta in Markdown" title="Esporta in Markdown" disabled={generating} onClick={() => exportConversation(conversation)}><Icon name="download" size={18} /></button>
+              <button type="button" className="icon-button small" aria-label="Esporta in PDF" title="Esporta in PDF" disabled={generating} onClick={() => void exportPdf(conversation, notify)}><Icon name="download" size={18} /></button>
             </span>}
             <span className="status" data-status={status} role="status" aria-live="polite" title={status === 'ready' ? 'Online' : status === 'preparing' ? 'In preparazione' : status === 'offline' ? 'Offline' : 'Connessione…'}>
               <i aria-hidden="true" /><span className="status-text sr-only">{status === 'ready' ? 'Online' : status === 'preparing' ? 'In preparazione' : status === 'offline' ? 'Offline' : 'Connessione…'}</span>
@@ -1196,6 +1205,7 @@ export function App() {
             { id: 'mode', label: mode === 'fast' ? 'Passa a modalità Approfondita' : 'Passa a modalità Rapida', icon: mode === 'fast' ? 'sparkles' : 'bolt', run: toggleMode },
             ...(conversation?.messages.length ? [
               { id: 'pin', label: pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa conversazione', icon: 'pin' as const, run: () => togglePin(conversation.id) },
+              { id: 'export-pdf', label: 'Esporta in PDF', icon: 'download' as const, run: () => void exportPdf(conversation, notify) },
               { id: 'export', label: 'Esporta conversazione (Markdown)', icon: 'download' as const, run: () => exportConversation(conversation) },
               { id: 'export-page', label: 'Esporta come pagina da condividere (HTML)', icon: 'globe' as const, run: () => { void import('./conversation-page').then(({ exportConversationPage }) => exportConversationPage(conversation)); notify('Pagina scaricata: si apre offline e si condivide come file.'); } }
             ] : []),

@@ -181,7 +181,6 @@
   .conversation { display: flex; align-items: center; border-radius: 10px; min-width: 0; }
   .conversation > button:first-child { flex: 1; min-width: 0; text-align: left; padding: 9px 10px; font-size: var(--text-m); color: var(--mist); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Risultato di ricerca: titolo + estratto con il punto trovato; «simile» per le corrispondenze semantiche. */
-  .search-hit > button { display: grid; gap: 2px; padding: 8px 10px; }
   .hit-kind { flex: none; font-style: normal; font-size: var(--text-xs); font-weight: 600; letter-spacing: .02em; padding: 1px 6px; border-radius: 6px; color: var(--cyan); background: color-mix(in oklab, var(--cyan) 12%, transparent); }
   .snippet mark { background: none; color: var(--cyan); font-weight: 600; }
   .snippet { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); color: color-mix(in oklab, var(--mist) 85%, transparent); }
@@ -1243,8 +1242,6 @@
   /* Le prime parole emergono dalla luce: messa a fuoco e salita brevi, una volta per risposta. */
   .answer-text[data-ignite] { animation: answer-ignite .62s var(--ease-emphasized) both; }
   @keyframes answer-ignite { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
-  /* Ingresso senza spostamento laterale: la barra ritaglia i bordi, uno scivolamento verrebbe tagliato. */
-  @keyframes sidebar-in { from { opacity: 0; } }
   @keyframes tip-in { from { opacity: 0; scale: .94; transform: translateY(4px); } }
   @keyframes tip-in-below { from { opacity: 0; scale: .94; transform: translateY(-4px); } }
   @keyframes breathe { from { opacity: .55; scale: .92; } to { opacity: 1; scale: 1.06; } }

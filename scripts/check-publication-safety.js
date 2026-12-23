@@ -63,7 +63,6 @@ const broadConfigPatterns = packageFiles.filter((entry) => /^config[\\/](?:\*|\*
 if (broadConfigPatterns.length) failures.push(`package.json: replace broad config packaging with an allowlist (${broadConfigPatterns.join(', ')})`);
 const allowedPackagedConfig = new Set([
   'config/nexus-design-tokens.json',
-  'config/nexus-interaction-states.json',
   'config/access-profiles.json',
   // Public, pinned icon geometry and its Apache license; never user settings.
   'config/android-symbols.json',

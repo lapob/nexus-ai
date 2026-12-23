@@ -1,3 +1,11 @@
+### NexusNXS 0.3.69 (23 dicembre 2026)
+
+- **Conversazione in PDF**: dal pulsante in alto o dal menu dei comandi. Foglio A4 chiaro e già impaginato, con tabelle, elenchi, codice, formule leggibili, fonti e numeri di pagina. Scegli tu dove salvarlo; il testo non lascia il dispositivo.
+- **Anche la pagina esportata è più completa**: tabelle, elenchi annidati, citazioni e fonti, come nella chat.
+- **Più ordinata dentro**: tolte le parti che nessuno usava più.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.68 (23 dicembre 2026)
 
 - **Installazione rifatta**: una finestra sola, scura e nitida a ogni ingrandimento dello schermo, in italiano o in inglese secondo la lingua di Windows. Scegli la cartella e l'icona sul desktop, poi pensa a tutto lei.

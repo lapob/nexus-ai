@@ -128,10 +128,6 @@ Llocal/nexus/motion/NexusCoreBreath;
 HSPLlocal/nexus/motion/NexusCoreBreath;->**(**)**
 Llocal/nexus/motion/NexusCoreBreath$*;
 HSPLlocal/nexus/motion/NexusCoreBreath$*;->**(**)**
-Llocal/nexus/motion/NexusInteractionStates;
-HSPLlocal/nexus/motion/NexusInteractionStates;->**(**)**
-Llocal/nexus/motion/NexusInteractionStates$*;
-HSPLlocal/nexus/motion/NexusInteractionStates$*;->**(**)**
 Llocal/nexus/motion/NexusMotion;
 HSPLlocal/nexus/motion/NexusMotion;->**(**)**
 Llocal/nexus/motion/NexusMotion$*;

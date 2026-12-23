@@ -1,3 +1,10 @@
+# Chat in PDF (desktop 0.3.69), emblema del carico (Control 1.77.0) e pulizia del codice (23 dicembre 2026)
+
+- **PDF** (`conversation-page.ts`, `print.css`): la conversazione diventa un foglio `.print-sheet` che esiste solo in stampa. L'app per PC lo salva con `printToPDF` (canale `nexus:conversation-pdf`), il browser apre la sua finestra di stampa. Il testo è sempre scritto come testo, mai come HTML. I nomi delle classi del foglio non devono coincidere con quelli dell'app: `.sources` ereditava un'animazione e in stampa restava invisibile.
+- **Emblema** (`LoadEmblemView`, `LoadTone`): orbita e tinta seguono la risorsa più impegnata; la RAM conta solo sopra l'80%. Si muove solo quando il carico cambia. L'orologio usa la stessa scala.
+- **Ricerca unica in Control: provata e tolta su richiesta.** Resta solo la ricerca di app e giochi. Non riproporla.
+- **Pulizia**: tolti i moduli tenuti in vita solo dai loro test (contratto degli stati, vecchio nucleo Canvas, zoom, registro dei plugin, metriche pubbliche, ricette), costanti e stili mai usati, comandi npm doppi. Il generatore ora è `scripts/generate-design-tokens.js` (`npm run tokens:generate`). La catena llama.cpp resta: è il percorso alternativo descritto in `docs/ROADMAP.md`.
+
 # Home misurata sullo spazio vero (desktop 0.3.68) e Control 1.76.1: programmi portatili (23 dicembre 2026)
 
 - **Home** (`App.tsx`, `styles.css` `data-fit`): la casella al centro lasciava occupato il suo posto in fondo e tagliava le schede; ora `.scroll` usa anche quella riga. Una griglia senza colonna esplicita si allargava con le categorie e spostava tutto a destra. Al posto delle regole a misura fissa, sette gradi: si sceglie il primo che sta intero, si raccoglie subito, si riapre a movimento finito.

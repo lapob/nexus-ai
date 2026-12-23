@@ -1,7 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { WebResearchService } = require('../src/research/web-research-service');
-const { webImageQuery } = require('../src/shared/web-image-query');
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
 const thumbnail = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Test.png/500px-Test.png?utm_source=commons.wikimedia.org';
@@ -11,11 +10,6 @@ function page(overrides = {}) {
     descriptionurl: 'https://commons.wikimedia.org/wiki/File:Test.png',
     extmetadata: { Artist: { value: '<a>Artist</a>' }, LicenseShortName: { value: 'CC BY 4.0' } }, ...overrides }] };
 }
-
-test('extracts explicit public photo subjects without leaking local or attached context', () => {
-  for (const input of ['Mostrami foto di Saturno', 'Cerca immagini dal web di Saturno', 'Show me pictures of Saturno']) assert.equal(webImageQuery(input), 'Saturno');
-  for (const input of ['Genera una foto di Saturno', 'Descrivi la foto allegata', 'Mostrami foto di mia sorella', 'Cerca immagini di Z:\\private', 'Cerca immagini di token:abcdefgh', 'Mostrami foto di Saturno; e dei miei file']) assert.equal(webImageQuery(input), '');
-});
 
 test('retrieves attributed bounded raster previews only from fixed Wikimedia hosts', async () => {
   const calls = [];

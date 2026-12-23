@@ -68,7 +68,6 @@ if (fs.existsSync(unpackedAsar)) {
   const asar = require('@electron/asar');
   const packagedFiles = new Set(asar.listPackage(unpackedAsar).map((entry) => entry.replace(/^\\/, '').replaceAll('\\', '/')));
   for (const requiredModule of [
-    'config/nexus-interaction-states.json',
     'config/access-profiles.json',
     'config/public-client.release.json',
     'config/python-runtime.json',

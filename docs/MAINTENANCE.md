@@ -18,9 +18,9 @@ Le release binarie verificate usano gli asset GitHub Releases, non la storia Git
 ## Fonti grafiche
 
 `config/nexus-design-tokens.json` e la fonte dei colori condivisi.
-`node scripts/generate-interaction-contracts.js` genera
-`NexusColors.java` per i due client Android, insieme ai contratti degli stati.
-`npm run interaction:check` rifiuta copie generate non aggiornate. Non modificarle
+`npm run tokens:generate` genera `NexusColors.java` per telefono e orologio,
+`design-tokens.css` e `design-tokens.ts` per web e desktop.
+`npm run tokens:check` rifiuta copie generate non aggiornate. Non modificarle
 a mano. La web app legge il fondo direttamente dalla stessa configurazione.
 Le varianti di superficie e contrasto non ancora migrate restano esplicite nei client;
 questo passaggio non significa che ogni icona, colore o spaziatura sia centralizzato.

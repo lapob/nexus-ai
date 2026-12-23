@@ -9,8 +9,6 @@ import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
-import java.util.Date;
-
 /**
  * Riquadro nelle impostazioni rapide: lo stesso stato del widget (l'ultimo visto da Control, con l'ora),
  * senza rete propria e senza azioni sul server. Acceso = server online all'ultimo contatto; un tocco apre

@@ -3,9 +3,7 @@ package local.nexus.motion;
 /**
  * Grammatica di movimento unica per tutti i client Android NexusNXS.
  *
- * Le Activity possono usare tecnologie diverse (Compose o View native), ma
- * durate, curve e profilo adattivo restano definiti qui. In questo modo un
- * ritocco non crea velocita o sensazioni differenti tra le due applicazioni.
+ * Durate, curve e profilo adattivo sono definiti solo qui: telefono e orologio si muovono allo stesso modo.
  */
 public final class NexusMotion {
     private NexusMotion() {}
@@ -14,22 +12,12 @@ public final class NexusMotion {
     public static final int EXIT = 150;
     public static final int QUICK = 140;
     public static final int FADE_DELAY = 12;
-    public static final int REDUCED = 1;
-    public static final int THINKING_PULSE = 760;
     public static final int CURSOR_PULSE = 520;
-    public static final int STREAM_FADE = 250;
-    public static final int COMPOSER_RESIZE = 130;
-    public static final int VOICE_WAVE = 1050;
-    public static final int SKELETON_PULSE = 820;
-    public static final int PARTICLE_BUDGET = 480;
-    public static final int PARTICLE_TICK = 1000;
     public static final int CONTENT_SWAP = 260;
     public static final int MATERIALIZE = 430;
-    public static final int STATUS_PULSE = 360;
     public static final int AMBIENT_PULSE = 950;
     public static final int PRESS = 85;
     public static final int RELEASE = 180;
-    public static final int CORE_RELEASE = 650;
     /** Ritardo tra un blocco e il successivo nell'entrata a cascata di una schermata. */
     public static final int CASCADE_STEP = 34;
     /** Distanza verticale dell'entrata a cascata (dp). */

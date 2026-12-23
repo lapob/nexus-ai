@@ -38,10 +38,6 @@
     "contentTravelDp": 16,
     "emphasizedCurve": [0.2, 0, 0, 1],
     "standardCurve": [0.2, 0, 0.2, 1],
-    "thinkingPulseMs": 760,
-    "cursorPulseMs": 520,
-    "voiceWaveMs": 1050,
-    "skeletonPulseMs": 820,
     "adaptivePolicy": "system-animator-scale + reduced-motion + power-save + low-ram + refresh-rate"
   },
   "layout": {

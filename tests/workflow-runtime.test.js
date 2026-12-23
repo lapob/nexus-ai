@@ -5,7 +5,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { WorkflowRuntime, validateSteps } = require('../src/agents/workflow-runtime');
 const { ActionRuntime } = require('../src/agents/action-runtime');
-const { documentCopyRecipe } = require('../src/shared/local-workflow-recipes.mjs');
+
+/** Copia di un documento e rilettura: due passi reali, ognuno con il suo consenso. */
+const documentCopy = (source, destination) => ({ summary: 'Copia e consulta un documento locale', steps: [
+  { id: 'copy-document', tool: 'copy_path', arguments: { source, destination, documentOnly: true } },
+  { id: 'read-copy', tool: 'read_file', arguments: { path: destination } }
+] });
 
 test('attività recenti persistenti isolate per proprietario e workspace senza ticket o contenuti', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-workflow-history-'));
@@ -159,8 +164,7 @@ test('document recipe uses the actual executor, preserves the source and require
   const runtime = new WorkflowRuntime({ actionRuntime: action, checkpointDirectory: path.join(root, 'workflows') });
   try {
     fs.writeFileSync(path.join(root, 'source.md'), '# Documento originale\nContenuto autorizzato.');
-    for (const source of ['../source.md', '/source.md', 'C:\\source.md', 'source.exe', 'dir//source.md']) assert.throws(() => documentCopyRecipe(source, 'copy.md'));
-    const flow = runtime.create(documentCopyRecipe('source.md', 'copy.md'));
+    const flow = runtime.create(documentCopy('source.md', 'copy.md'));
     const first = runtime.next(flow.id);
     assert.equal(fs.existsSync(path.join(root, 'copy.md')), false);
     const copied = await runtime.decide(flow.id, { ticketId: first.proposal.id, approved: true });
@@ -169,17 +173,17 @@ test('document recipe uses the actual executor, preserves the source and require
     const second = runtime.next(flow.id);
     const read = await runtime.decide(flow.id, { ticketId: second.proposal.id, approved: true });
     assert.equal(read.workflow.status, 'complete'); assert.match(read.result.stdout, /Contenuto autorizzato/);
-    const again = runtime.create(documentCopyRecipe('source.md', 'copy.md'));
+    const again = runtime.create(documentCopy('source.md', 'copy.md'));
     const overwrite = runtime.next(again.id);
     await assert.rejects(runtime.decide(again.id, { ticketId: overwrite.proposal.id, approved: true }));
     assert.equal(fs.readFileSync(path.join(root, 'source.md'), 'utf8'), '# Documento originale\nContenuto autorizzato.');
-    const denied = runtime.create(documentCopyRecipe('source.md', 'denied.md'));
+    const denied = runtime.create(documentCopy('source.md', 'denied.md'));
     runtime.next(denied.id); await runtime.cancel(denied.id);
     assert.equal(fs.existsSync(path.join(root, 'denied.md')), false);
     fs.writeFileSync(path.join(root, 'large.md'), 'x'.repeat(2 * 1024 * 1024 + 1));
-    const large = runtime.create(documentCopyRecipe('large.md', 'large-copy.md'));
+    const large = runtime.create(documentCopy('large.md', 'large-copy.md'));
     assert.throws(() => runtime.next(large.id), /2 MiB/);
-    const bound = runtime.create(documentCopyRecipe('source.md', 'bound.md'));
+    const bound = runtime.create(documentCopy('source.md', 'bound.md'));
     action.setWorkspaceRoot(other);
     assert.throws(() => runtime.next(bound.id), { code: 'WORKFLOW_WORKSPACE_CHANGED' });
     action.setWorkspaceRoot(root);

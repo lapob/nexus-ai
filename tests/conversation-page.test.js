@@ -32,3 +32,24 @@ test('pagina esportata: testo sempre escapato, nessuno script, CSP che blocca tu
   // Messaggi in errore o vuoti non finiscono nella pagina.
   assert.equal((html.match(/<article /g) || []).length, 2);
 });
+
+test('foglio del PDF: tabelle, elenchi annidati, codice interrotto e fonti, sempre come testo', async () => {
+  const { conversationSheet } = await load();
+  const sheet = conversationSheet({
+    title: 'Viaggio <b>',
+    messages: [{
+      role: 'assistant',
+      content: '| Giorno | Costo |\n|:-:|--:|\n| **1** | 15 \\| 20 |\n\n- uno\n  1. dentro\n- [x] fatto\n\n> nota *lieve*\n\nVale $x^2$, costa 20 $ o 30 $. [Guida](https://example.org/a)\n\n```js\nconst a = "<i>";',
+      sources: [{ title: 'Fonte <script>', url: 'https://example.org' }, { title: 'senza indirizzo' }]
+    }]
+  }, new Date('2026-12-23T10:00:00Z'));
+  assert.match(sheet, /<h1>Viaggio &lt;b&gt;<\/h1>/);
+  assert.match(sheet, /<th class="center">Giorno<\/th><th class="right">Costo<\/th>/);
+  assert.match(sheet, /<td class="center"><strong>1<\/strong><\/td><td class="right">15 \| 20<\/td>/);
+  assert.match(sheet, /<ul><li>uno<ol><li>dentro<\/li><\/ol><\/li><li class="task">☑ fatto<\/li><\/ul>/);
+  assert.match(sheet, /<blockquote><p>nota <em>lieve<\/em><\/p><\/blockquote>/);
+  assert.match(sheet, /Vale x², costa 20 \$ o 30 \$\. Guida \(https:\/\/example\.org\/a\)/);
+  assert.match(sheet, /<pre><code>const a = &quot;&lt;i&gt;&quot;;<\/code><\/pre>/);
+  assert.match(sheet, /<div class="cited">Fonti<ol><li>Fonte &lt;script&gt;<br>https:\/\/example\.org<\/li><\/ol><\/div>/);
+  assert.doesNotMatch(sheet, /<script|<a |style=/i);
+});

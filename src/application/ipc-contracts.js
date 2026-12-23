@@ -57,6 +57,7 @@ const CHANNELS = Object.freeze({
   memoryForget: 'nexus:memory-forget',
   memoryUpdate: 'nexus:memory-update',
   memoryExport: 'nexus:memory-export',
+  conversationPdf: 'nexus:conversation-pdf',
   memoryDigest: 'nexus:memory-digest',
   embedTexts: 'nexus:embed-texts',
   memoryConfirm: 'nexus:memory-confirm',

@@ -72,7 +72,6 @@ test('il pacchetto desktop usa una allowlist per la configurazione pubblica', ()
   const files = packageJson.build.files.map((value) => String(value).replaceAll('\\', '/'));
   assert.equal(files.some((value) => /^config\/(?:\*|\*\*)/.test(value)), false);
   assert.equal(files.includes('config/public-client.release.json'), true);
-  assert.equal(files.includes('config/nexus-interaction-states.json'), true);
   assert.equal(files.includes('config/access-profiles.json'), true);
   assert.equal(files.includes('config/product-slo.json'), true);
   for (const forbidden of [

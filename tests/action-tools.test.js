@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { ActionRuntime } = require('../src/agents/action-runtime');
 const { TypedToolRegistry } = require('../src/agents/typed-tools');
-const { ACTION_TOOL_TIMEOUT_MS, registerActionTools, approvalRequired, createNativeActionApproval } = require('../src/agents/action-tools');
+const { ACTION_TOOL_TIMEOUT_MS, registerActionTools, approvalRequired } = require('../src/agents/action-tools');
 const { AgentLoop } = require('../src/agents/agent-loop');
 const { AIRuntime } = require('../src/ai/ai-runtime');
 const { validateChatRequest } = require('../src/ai/ai-provider');
@@ -150,17 +150,6 @@ test('ciclo agentico end-to-end: legge, poi scrive con consenso e riporta l’es
   assert.deepEqual(outcome.toolRuns.map(({ name, ok }) => [name, ok]), [['pc-read-file', true], ['pc-write-file', true]]);
   assert.match(fs.readFileSync(path.join(root, 'note.md'), 'utf8'), /uova/);
   assert.deepEqual(asked.map((entry) => entry.tool), ['write_file']);
-});
-
-test('dialogo nativo: rifiuto predefinito, anteprima mostrata, finestra chiusa = rifiuto', async () => {
-  let options;
-  const dialog = { showMessageBox: async (_window, value) => { options = value; return { response: 1 }; } };
-  const window = { isDestroyed: () => false };
-  const ticket = { tool: 'write_file', risk: 'high', preview: 'Crea file: todo.md\n1 righe aggiunte', capability: { rollback: 'automatic' } };
-  assert.equal(await createNativeActionApproval({ dialog, getWindow: () => window })({ ticket }), true);
-  assert.equal(options.defaultId, 0);
-  assert.match(options.detail, /Crea file: todo\.md/);
-  assert.equal(await createNativeActionApproval({ dialog, getWindow: () => null })({ ticket }), false);
 });
 
 test('verifica automatica: una scrittura con errore di sintassi lo riporta all agente e alla chat, senza annullarla', async (t) => {

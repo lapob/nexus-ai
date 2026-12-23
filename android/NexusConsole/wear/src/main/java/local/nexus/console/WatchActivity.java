@@ -202,11 +202,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (counting && PcPower.downAt(this) <= 0) outcome("Annullato", "Il PC resta acceso");
     }
 
-    /** Il nucleo dice lo stato dell'AI con colore ed energia, come su Control e nella chat. */
+    /** Il nucleo dice lo stato dell'AI con colore ed energia; accesa, la tinta segue il carico del PC come l'emblema di Control. */
     private void coreMood() {
         int ai = AiPower.state(snapshot);
         boolean off = ai == AiPower.PAUSED, down = ai == AiPower.DOWN, busy = ai == AiPower.STARTING || ai == AiPower.BUSY;
-        scene.setCore(off ? WatchStage.GREY : down ? NexusUi.DANGER : NexusUi.ACCENT,
+        scene.setCore(off ? WatchStage.GREY : down ? NexusUi.DANGER : LoadTone.color(LoadTone.of(snapshot)),
             off ? ControlCoreView.ENERGY_IDLE : busy || PcPower.aiBusy(snapshot) ? ControlCoreView.ENERGY_THINKING : ControlCoreView.ENERGY_LISTENING,
             off ? .55f : 1f, off ? "AI spenta. Tocca per accenderla" : AiPower.canStop(ai) ? "AI accesa. Tocca per spegnerla" : "AI, un momento");
     }

@@ -67,7 +67,6 @@ npm run nexus:restart
 npm run nexus:status
 npm run nexus:repair
 
-npm run server
 npm run server:install
 npm run server:start
 npm run server:stop
@@ -125,7 +124,7 @@ credentials; encrypted owner data must remain readable without weakening its
 protection. If these dependencies fail, provision an appropriate Windows
 service or a password-logon task through Windows' secure UI; never send a
 Windows password in chat or silently replace the owner profile.
-`npm run server` starts only the hidden background task. The optional dashboard
+`npm run server:start` starts only the hidden background task. The optional dashboard
 opens visibly in PowerShell 7 and shows health latency, active gateway clients,
 remote IP addresses, Tailscale devices, peer ping, processes, storage, and recent
 events. Closing the dashboard does not stop the server.

@@ -1367,6 +1367,18 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     await fs.promises.writeFile(result.filePath, JSON.stringify(exported, null, 2), { encoding: 'utf8', mode: 0o600 });
     return { status: 'saved', count: exported.memories.length, total: exported.totalActive, truncated: exported.truncated };
   });
+  // Conversazione in PDF: la finestra che chiede ha già il foglio pronto per la stampa; qui si sceglie solo dove salvarlo.
+  ipcMain.handle(CHANNELS.conversationPdf, async (event, name) => {
+    assertTrustedSender(event);
+    if (typeof name !== 'string' || !name.trim() || name.length > 80 || /[\\/:*?"<>|\u0000-\u001f]/.test(name)) throw new Error('Nome del PDF non valido.');
+    const result = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: 'Salva la conversazione in PDF', defaultPath: `${name.trim()}.pdf`, filters: [{ name: 'Documento PDF', extensions: ['pdf'] }]
+    });
+    if (result.canceled || !result.filePath) return { status: 'cancelled' };
+    const pdf = await event.sender.printToPDF({ pageSize: 'A4', printBackground: true, preferCSSPageSize: true, generateTaggedPDF: true, generateDocumentOutline: true });
+    await fs.promises.writeFile(result.filePath, pdf);
+    return { status: 'saved' };
+  });
   // Ricerca semantica nelle conversazioni locali: vettori calcolati sul PC dal modello di embedding, nulla esce.
   // Stessa funzione anche per il gateway (ricerca dal web): vettori arrotondati, mai il testo nei log.
   const embedSearchTexts = async (value, { signal } = {}) => {

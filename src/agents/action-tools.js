@@ -160,22 +160,6 @@ function registerActionTools(registry, { actionRuntime, getApprovalMode = () => 
   return { artifacts, receipts };
 }
 
-/** Dialogo nativo con l'anteprima del ticket: un solo uso, rifiuto predefinito. */
-function createNativeActionApproval({ dialog, getWindow }) {
-  return async ({ ticket, signal }) => {
-    const window = getWindow();
-    if (!window || window.isDestroyed() || signal?.aborted) return false;
-    const decision = await dialog.showMessageBox(window, {
-      type: ticket.risk === 'critical' || ticket.risk === 'high' ? 'warning' : 'question',
-      title: 'Autorizzazione azione',
-      message: `NexusNXS vuole eseguire: ${ticket.tool.replace(/_/g, ' ')}`,
-      detail: `${String(ticket.preview || '').slice(0, 1800)}\n\nRischio: ${ticket.risk} · Ripristino: ${ticket.capability?.rollback || 'non garantito'}\nAutorizzazione valida una sola volta.`,
-      buttons: ['Rifiuta', 'Autorizza una volta'], defaultId: 0, cancelId: 0, noLink: true
-    });
-    return decision.response === 1 && !signal?.aborted && !window.isDestroyed();
-  };
-}
-
 /**
  * Consenso dentro l'app: la revisione (diff a righe, comando esatto) va alla chat che ha avviato il turno e la
  * decisione torna con `decide`. Ogni richiesta è legata alla finestra che l'ha ricevuta, vale una sola volta e si
@@ -241,4 +225,4 @@ function createApprovalBroker({ now = () => Date.now(), setTimer = setTimeout, c
 
 // #endregion
 
-module.exports = { ACTION_TOOL_TIMEOUT_MS, approvalRequired, createApprovalBroker, createNativeActionApproval, observation, registerActionTools, toolName };
+module.exports = { ACTION_TOOL_TIMEOUT_MS, approvalRequired, createApprovalBroker, observation, registerActionTools, toolName };

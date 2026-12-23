@@ -20,10 +20,10 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Vodka e gli altri programmi portatili che usi compaiono da soli tra le app.",
-        "«Che cosa lavora adesso»: i programmi che pesano di più, in Sistema.",
-        "PC offline: tocca l'emblema e la scena si riordina per mostrarti i dettagli.",
-        "Avvisi riscritti: dicono quale programma e che cosa fare."
+        "Accanto al nome del PC c'è l'emblema: l'orbita si riempie quanto lavora.",
+        "Il colore dice lo stato: ciano tranquillo, ambra impegnato, rosso al limite.",
+        "Toccalo per vedere subito che cosa sta lavorando.",
+        "Più leggera: tolte le parti che non servivano più."
     };
 
     private WhatsNewCard() {}

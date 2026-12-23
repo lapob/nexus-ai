@@ -15,7 +15,7 @@ const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 const tokens = JSON.parse(read('config/nexus-design-tokens.json'));
 
 test('i file generati (CSS, TypeScript, Java) sono aggiornati rispetto ai token', () => {
-  const result = spawnSync(process.execPath, ['scripts/generate-interaction-contracts.js', '--check'], { cwd: root, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['scripts/generate-design-tokens.js', '--check'], { cwd: root, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
 

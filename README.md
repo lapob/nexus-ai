@@ -114,11 +114,10 @@ Useful commands:
 
 ```powershell
 npm start                 # Start the desktop application
-npm run server            # Start the headless AI server in the background
 npm run server:foreground # Diagnostic foreground mode
 npm run server:dashboard  # Open a minimized live technical monitor
 npm run server:install    # Register the headless server at boot (administrator setup)
-npm run server:start      # Start it manually without a visible window
+npm run server:start      # Start the headless AI server in the background
 npm run server:stop       # Stop the background server
 npm run server:restart    # Restart it and wait for the health check
 npm run server:status     # Inspect the scheduled server task
@@ -152,7 +151,7 @@ remains off until the user runs `npm start` or
 If automatic startup is unavailable, open PowerShell in this directory and run:
 
 ```powershell
-npm run server
+npm run server:start
 ```
 
 To stop the current development server, close that PowerShell session. For an

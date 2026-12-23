@@ -1,4 +1,4 @@
-/* Generated from config/nexus-design-tokens.json. Do not edit: npm run interaction:generate. */
+/* Generated from config/nexus-design-tokens.json. Do not edit: npm run tokens:generate. */
 @layer tokens {
   :root {
     --ink: #020405;
@@ -18,10 +18,6 @@
     --dur-exit: 150ms;
     --dur-enter: 220ms;
     --dur-swap: 260ms;
-    --dur-cursor: 520ms;
-    --dur-thinking: 760ms;
-    --dur-skeleton: 820ms;
-    --dur-voice: 1050ms;
     --travel: 16px;
     --scale-in: 0.987;
   }

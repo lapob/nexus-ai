@@ -1,8 +1,8 @@
 # NexusNXS runtime architecture
 
 NexusNXS uses one interaction language across desktop, Android and the public
-Web app. `config/nexus-interaction-states.json` is authoritative; generated
-TypeScript and Java contracts are checked before the main quality gate.
+Web app. `config/nexus-design-tokens.json` is authoritative; generated
+CSS, TypeScript and Java tokens are checked before the main quality gate.
 
 ## Runtime boundaries
 

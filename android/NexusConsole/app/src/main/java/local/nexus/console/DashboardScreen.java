@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.BellView;
+import local.nexus.console.ui.LoadEmblemView;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.motion.NexusMotion;
@@ -106,6 +107,7 @@ final class DashboardScreen {
     // Tenuto qui: ServerDay lo vede con un riferimento debole e non trattiene l'Activity.
     private final Runnable dayChanged = this::refreshBell;
     private BellView bell;
+    private LoadEmblemView emblem;
     private JSONObject security;
     private Diagnosis diagnosis = Diagnosis.of(null, null);
     private String beforeInbox = HOME;
@@ -250,6 +252,8 @@ final class DashboardScreen {
         shell.showNavigation();
         content.setGravity(Gravity.TOP);
         lastDashboardSnapshot = snapshot;
+        security = securitySummary;
+        diagnosis = Diagnosis.of(snapshot, security);
 
         String host = Formats.workstationDisplayName(snapshot);
         boolean compactHeader = ui.context().getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
@@ -258,23 +262,35 @@ final class DashboardScreen {
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setContentDescription(host);
-        title.setPadding(0, compactHeader ? 0 : ui.dp(8), 0, compactHeader ? 0 : ui.dp(12));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setIncludeFontPadding(false);
         // Nome del PC e campanella sulla stessa riga: gli avvisi restano in vista in ogni sezione.
         LinearLayout header = new LinearLayout(ui.context());
         header.setGravity(Gravity.TOP);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        // Caratteri molto grandi: il nome si ferma a una misura che lascia posto a emblema e campanella.
+        float grow = Math.min(1.25f, ui.context().getResources().getConfiguration().fontScale);
+        // Un nome lungo si rimpicciolisce prima di troncarsi.
+        title.setAutoSizeTextTypeUniformWithConfiguration(15, Math.round((compactHeader ? 20 : 24) * grow), 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
+        int headerHeight = ui.dp(compactHeader ? ConsoleShell.HEADER_DOCK_HEIGHT : 48);
+        emblem = new LoadEmblemView(ui.context(), ui);
+        emblem.setTag("emblem");
+        emblem.setOnClickListener(view -> openAt(SYSTEM, "Che cosa lavora adesso"));
+        LinearLayout.LayoutParams emblemParams = new LinearLayout.LayoutParams(ui.dp(44), headerHeight);
+        // L'orbita comincia in linea con le schede sotto; l'area di tocco sporge.
+        emblemParams.setMargins(-ui.dp(6), 0, ui.dp(5), 0);
+        header.addView(emblem, emblemParams);
+        reflectLoad(snapshot);
+        header.addView(title, new LinearLayout.LayoutParams(0, headerHeight, 1));
         bell = new BellView(ui.context(), ui);
         bell.setTag("bell");
         bell.setOnClickListener(view -> selectDashboardSection(INBOX.equals(dashboardSection) ? beforeInbox : INBOX));
-        LinearLayout.LayoutParams bellParams = new LinearLayout.LayoutParams(ui.dp(48), ui.dp(compactHeader ? ConsoleShell.HEADER_DOCK_HEIGHT : 48));
+        LinearLayout.LayoutParams bellParams = new LinearLayout.LayoutParams(ui.dp(48), headerHeight);
         bellParams.leftMargin = ui.dp(12);
         bellParams.bottomMargin = compactHeader ? 0 : ui.dp(10);
         header.addView(bell, bellParams);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
         if (compactHeader) {
             // Accanto al titolo stanno Riavvia PC e Spegni PC (ConsoleShell.arrangeDock).
-            title.setMinHeight(ui.dp(ConsoleShell.HEADER_DOCK_HEIGHT));
-            title.setGravity(Gravity.CENTER_VERTICAL);
             titleParams.setMargins(0, 0, ui.dp(ConsoleShell.HEADER_DOCK_WIDTH + 12), ui.dp(6));
         }
         navigation.addView(header, titleParams);
@@ -308,8 +324,6 @@ final class DashboardScreen {
         navigation.addView(tabRow, new LinearLayout.LayoutParams(-1, -2));
         for (LinearLayout panel : dashboardPanels.values()) content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
-        security = securitySummary;
-        diagnosis = Diagnosis.of(snapshot, security);
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
         overview.build(dashboardPanels.get("Panoramica"), snapshot, apps.corePulseSummary(nexusService));
         system.build(dashboardPanels.get("Sistema"), snapshot, securitySummary);
@@ -533,7 +547,20 @@ final class DashboardScreen {
         // Le schede di Sistema sono molte: si aggiornano solo se si vedono, e subito prima di entrare.
         if (SYSTEM.equals(dashboardSection)) system.update(snapshot);
         services.update(snapshot);
+        reflectLoad(snapshot);
         refreshCorePulse();
+    }
+
+    private float shownLoad;
+
+    /** L'emblema segue il carico: i picchi si vedono subito, la calma torna in pochi secondi invece di sfarfallare. */
+    private void reflectLoad(JSONObject snapshot) {
+        if (emblem == null) return;
+        float load = LoadTone.of(snapshot);
+        shownLoad = load > shownLoad ? load : shownLoad + (load - shownLoad) * .5f;
+        emblem.setLoad(shownLoad, diagnosis.critical() ? NexusUi.DANGER : LoadTone.color(shownLoad));
+        String spoken = "Carico del PC " + (diagnosis.critical() ? "con un problema da vedere" : LoadTone.words(shownLoad)) + ". Tocca per vedere che cosa lavora.";
+        if (!spoken.contentEquals(emblem.getContentDescription() == null ? "" : emblem.getContentDescription())) emblem.setContentDescription(spoken);
     }
 
     void updateSecurityOverview(JSONObject summary) {
