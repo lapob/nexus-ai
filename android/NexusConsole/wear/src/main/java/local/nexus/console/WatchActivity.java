@@ -30,6 +30,8 @@ import org.json.JSONObject;
  * sta in {@link WatchScene}.
  */
 public final class WatchActivity extends Activity implements ConsoleSession.Host, LiveTelemetry.Listener, WatchPages.Commands, WatchScene.Listener {
+    /** Il nome che Android dava alle preferenze di questa schermata: chi è già associato lo resta. */
+    static final String PREFERENCES = "local.nexus.console.WatchActivity";
     private static final long FIRST_RETRY_MS = 6_000L, LAST_RETRY_MS = 30_000L, MEDIA_MS = 2_000L, VOLUME_MS = 120L, OUTCOME_MS = 1_300L;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -66,7 +68,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         motion.configure(this, false);
         frames = new FrameBudgetMonitor(this, (constrained, slowRatio) -> motion.setFrameConstrained(constrained));
         ui = new NexusUi(this, motion);
-        session = new ConsoleSession(this, getPreferences(MODE_PRIVATE), this);
+        session = new ConsoleSession(this, getSharedPreferences(PREFERENCES, MODE_PRIVATE), this);
         live = new LiveTelemetry(session, this, this);
         authenticator = new DeviceAuthenticator(this);
         android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
@@ -173,6 +175,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override public void onSnapshot(JSONObject value) {
         snapshot = value;
         PcPower.sync(this, value);
+        FaceStatusService.seen(this, true, value);
         if (!online) {
             online = true;
             retryMs = FIRST_RETRY_MS;
@@ -209,6 +212,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         online = false;
         counting = false;
         question = null;
+        FaceStatusService.seen(this, false, null);
         live.stop();
         main.removeCallbacks(media);
         scene.dial().setMetrics(0, 0, 0, 0);

@@ -426,20 +426,20 @@ final class ConsoleShell {
     private float gateAway;
 
     /** Prepara il ritorno a una sezione già pronta; false se il telefono non lo regge o non lo prevede. */
-    boolean beginBack(View page, View destination) { return stage(page, destination, false); }
+    boolean beginBack(View page, View destination) { return stage(page, destination, false, null); }
 
     /** Passa da una sezione all'altra: verso destra la nuova arriva, verso sinistra quella aperta se ne va. */
-    boolean slide(View page, View next, boolean forward) {
-        if (!stage(page, next, forward)) return false;
+    boolean slide(View page, View next, boolean forward, View anchor) {
+        if (!stage(page, next, forward, anchor)) return false;
         if (!forward) commitBack();
         return true;
     }
 
-    private boolean stage(View page, View destination, boolean opening) {
+    private boolean stage(View page, View destination, boolean opening, View anchor) {
         if (Build.VERSION.SDK_INT < 29 || !motion.enabled() || motion.lowBudget() || page == null || destination == null || !page.isShown()) return false;
         if (backScene == null) backScene = new local.nexus.console.ui.BackScene(scroll, motion, backdrop::invalidate);
         int left = content.getLeft() + page.getLeft(), top = content.getTop() + page.getTop();
-        return opening ? backScene.open(page, destination, left, top) : backScene.begin(page, destination, left, top);
+        return opening ? backScene.open(page, destination, left, top, anchor) : backScene.begin(page, destination, left, top, anchor);
     }
 
     boolean backShowing() { return Build.VERSION.SDK_INT >= 29 && backScene != null && backScene.showing(); }

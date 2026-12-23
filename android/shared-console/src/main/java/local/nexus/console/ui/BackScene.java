@@ -58,16 +58,34 @@ public final class BackScene implements PageScrollView.Scene {
     public boolean showing() { return showing; }
 
     /** Torna: {@code page} è aperta e uscirà, {@code destination} aspetta sotto, dall'inizio. */
-    public boolean begin(View page, View destination, int left, int pageTop) {
-        return prepare(page, destination, page, left, pageTop - scroll.getScrollY(), pageTop);
+    public boolean begin(View page, View destination, int left, int pageTop) { return begin(page, destination, left, pageTop, null); }
+
+    /** Come sopra, ma la pagina di ritorno si vede già all'altezza di {@code anchor}. */
+    public boolean begin(View page, View destination, int left, int pageTop, View anchor) {
+        if (!prepare(page, destination, page, left, pageTop - scroll.getScrollY(), pageTop)) return false;
+        destinationY -= landing(destination, anchor, pageTop);
+        return true;
     }
 
     /** Apre: {@code next} arriva da destra sopra {@code page}. */
-    public boolean open(View page, View next, int left, int pageTop) {
+    public boolean open(View page, View next, int left, int pageTop, View anchor) {
         if (!prepare(next, page, page, left, pageTop, pageTop - scroll.getScrollY())) return false;
+        pageY -= landing(next, anchor, pageTop);
         lift = leave = 1f;
         run(0f, 0f, NexusMotion.BACK_COMMIT, motion.standard());
         return true;
+    }
+
+    /** Quanto sarà scorsa la pagina con {@code anchor} in cima, entro la sua fine: la lastra arriva già lì, senza saltarci dopo. */
+    private int landing(View page, View anchor, int pageTop) {
+        if (anchor == null) return 0;
+        int offset = pageTop - scroll.getPaddingTop();
+        int end = offset + page.getHeight() + scroll.getChildAt(0).getPaddingBottom() - (height - scroll.getPaddingTop() - scroll.getPaddingBottom());
+        for (View step = anchor; step != page; step = (View) step.getParent()) {
+            offset += step.getTop();
+            if (!(step.getParent() instanceof View)) return 0;
+        }
+        return Math.max(0, Math.min(end, offset));
     }
 
     /** {@code open} è la pagina ora a schermo: l'altra, nascosta, prende da lei larghezza e posto. */

@@ -148,16 +148,36 @@ final class DashboardScreen {
 
     /** Apre una sezione e porta in vista il gruppo indicato: dal riquadro o dall'avviso alla scheda che lo spiega. */
     void openAt(String section, String group) {
-        if (!openSection(section)) return;
-        View heading = shell.content.findViewWithTag("group:" + group);
-        if (heading == null) return;
-        // Due passi: il primo post segue il ripristino della posizione, il secondo la misura del pannello appena mostrato.
-        shell.scroll.post(() -> shell.scroll.post(() -> {
-            if (host.isClosed() || !section.equals(dashboardSection) || !heading.isShown()) return;
-            android.graphics.Rect area = new android.graphics.Rect();
-            shell.content.offsetDescendantRectToMyCoords(heading, area);
-            shell.scroll.scrollTo(0, Math.max(0, area.top));
-        }));
+        LinearLayout panel = dashboardPanels.get(section);
+        View heading = panel == null ? null : panel.findViewWithTag("group:" + group);
+        if (heading != null && section.equals(dashboardSection)) { shell.scroll.smoothScrollTo(0, topOf(heading)); return; }
+        anchor = heading;
+        openSection(section);
+        anchor = null;
+    }
+
+    /** Gruppo da avere in cima già mentre la sezione entra. */
+    private View anchor;
+
+    private int topOf(View heading) {
+        android.graphics.Rect area = new android.graphics.Rect();
+        shell.content.offsetDescendantRectToMyCoords(heading, area);
+        return Math.max(0, area.top);
+    }
+
+    /** Dopo la misura e prima del disegno: nessun fotogramma mostra la sezione dall'inizio. */
+    private void landOn(View heading) {
+        restoringDashboardPosition = true;
+        int generation = ++navigationGeneration;
+        shell.scroll.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                shell.scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (generation != navigationGeneration) return true;
+                if (heading.isShown()) shell.scroll.scrollTo(0, topOf(heading));
+                restoringDashboardPosition = false;
+                return true;
+            }
+        });
     }
 
     Diagnosis diagnosis() { return diagnosis; }
@@ -344,10 +364,10 @@ final class DashboardScreen {
             stop.setAction(MotionEvent.ACTION_CANCEL);
             shell.scroll.onTouchEvent(stop);
             stop.recycle();
-            if (!moved) moved = shell.slide(dashboardPanels.get(leaving), dashboardPanels.get(name), direction > 0);
+            if (!moved) moved = shell.slide(dashboardPanels.get(leaving), dashboardPanels.get(name), direction > 0, anchor);
             if (!moved) shell.dissolve(dashboardPanels.get(leaving), direction);
-            shell.scroll.scrollTo(0, 0);
-            restoreDashboardPosition();
+            if (anchor != null) landOn(anchor);
+            else { shell.scroll.scrollTo(0, 0); restoreDashboardPosition(); }
         }
         for (String key : dashboardPanels.keySet()) {
             boolean selected = key.equals(name);

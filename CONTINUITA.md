@@ -1,3 +1,11 @@
+## Control 1.74.0 e orologio 1.1.0: corrente, testo copiato, quadrante (23 dicembre 2026)
+
+- **Corrente** (`energy-ledger.js`, `/api/system/energy`, `EnergyPanel` in Servizi): watt, costo di oggi e del mese, divisi tra AI, giochi e grafica, resto. Con HWiNFO aperto processore e scheda grafica sono misurati, altrimenti stimati dal carico e la scheda lo dice; scheda madre, memoria e resa dell'alimentatore sono sempre una stima, lo schermo è escluso. Prezzo da 0,05 a 1,00 € al kWh, scelto in Control. Un totale per giorno, 62 giorni, nessun nome di programma.
+- **Testo copiato** (`clipboard-share.js`, `/api/clipboard`, `ClipboardExchange` in Panoramica): solo su tocco, firmato dalla chiave del dispositivo, 8.000 caratteri. Il registro segna solo il verso. Il testo che un gestore di password marca come riservato resta sul PC; sul telefono arriva marcato come riservato.
+- **Electron 45**: gli appunti sono asincroni e i formati di Windows hanno il prefisso `electron application/osclipboard`. Un oggetto finto nei test con la vecchia forma passava: provare sempre con quelli veri.
+- **Quadrante** (`FaceStatusService`): PC e AI in formato breve e lungo, ogni dieci minuti e subito quando l'app vede un cambiamento. Sola lettura: non associa e non comanda.
+- **Da uno strumento alla sua scheda** (`DashboardScreen.openAt`, `BackScene.landing`): la sezione entrava dall'inizio e saltava al gruppo a passaggio finito. Ora la lastra arriva già con il gruppo in cima; nella stessa sezione scorre.
+
 ## Control 1.73.4 e orologio 1.0.1: la revoca blocca anche la chiave (23 dicembre 2026)
 
 - **Difetto**: un dispositivo revocato da un altro perdeva il token ma, con l'app aperta sulla rete privata, si riassociava da solo in pochi secondi con un nuovo accesso.

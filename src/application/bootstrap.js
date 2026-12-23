@@ -114,6 +114,7 @@ const { WebResearchService } = require('../research/web-research-service');
 const { runSearchControlTask } = require('../infrastructure/windows/search-control-task');
 const { createPowerLedger } = require('../infrastructure/windows/power-ledger');
 const { createFlightRecorder } = require('../infrastructure/windows/flight-recorder');
+const { createEnergyLedger } = require('../infrastructure/windows/energy-ledger');
 const { createLogMaintenance } = require('../services/log-maintenance');
 const { createDiskSpaceWatch } = require('../infrastructure/windows/disk-space-watch');
 const { ImageGenerationService } = require('../ai/image-generation-service');
@@ -333,6 +334,7 @@ function bootstrapElectron({ env = process.env } = {}) {
   let proactiveSensorHub = null;
   let availabilityMonitor = null;
   let flightRecorder = null;
+  let energyLedger = null;
   let rules = null;
   const proactivePowerListeners = [];
   const whisperDirectory = app.isPackaged
@@ -432,7 +434,8 @@ function bootstrapElectron({ env = process.env } = {}) {
         { label: 'aggiornamenti', run: () => updateManager.stop?.() },
         { label: 'monitor disponibilita', run: () => availabilityMonitor?.stop() },
         { label: 'scatola nera', run: () => flightRecorder?.stop() },
-    { label: 'regole', run: () => rules?.stop() }
+        { label: 'registro della corrente', run: () => energyLedger?.stop() },
+        { label: 'regole', run: () => rules?.stop() }
       ],
       stores: storeCloseables.splice(0),
       // Il lock viene rilasciato per ultimo: un secondo avvio non può entrare
@@ -941,6 +944,14 @@ function bootstrapElectron({ env = process.env } = {}) {
             logger
           });
           remoteGateway.flightRecorder = flightRecorder;
+          energyLedger = createEnergyLedger({
+            filePath: path.join(sharedDataRoot, 'energy-ledger.json'),
+            sensors: (busy) => sharedSensorSampler().peek() || (busy ? slowSensors.read() : slowSensors.peek()),
+            aiBusy: () => remoteGateway.aiBusyProvider?.() === true,
+            logger
+          });
+          remoteGateway.energyLedger = energyLedger;
+          energyLedger.start();
           // Regole «se succede, allora» create dal proprietario: avvisano o spengono il solo motore AI.
           rules = createRules({
             statePath: path.join(sharedDataRoot, 'rules.json'),
@@ -954,6 +965,7 @@ function bootstrapElectron({ env = process.env } = {}) {
           });
           remoteGateway.rules = rules;
           remoteGateway.mediaExecutor = (command) => presenceBridgeClient.media(command);
+          remoteGateway.clipboardExecutor = (command) => presenceBridgeClient.clipboard(command);
           remoteGateway.fileExchange = createFileExchange();
           remoteGateway.fileExchange.clean();
           rules.start();

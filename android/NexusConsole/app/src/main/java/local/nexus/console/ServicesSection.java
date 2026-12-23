@@ -38,6 +38,7 @@ final class ServicesSection {
         resources.attachModels(ui.slot(panel));
         resources.attachExam(ui.slot(panel));
         usage(panel, snapshot.optJSONObject("nexusService"));
+        resources.attachEnergy(ui.slot(panel));
         resources.attachRules(ui.slot(panel));
         resources.attachCare(ui.slot(panel));
 

@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Control arriva anche sull'orologio: stato, AI, audio e PC dal polso.",
-        "Ricerca: un tocco nel vuoto o Indietro abbassa la tastiera, i risultati restano.",
-        "Un dispositivo revocato non può più ricollegarsi da solo al PC."
+        "Testo copiato: passa dal PC al telefono, e viceversa, con un tocco.",
+        "Corrente: in Servizi vedi quanto costano AI, giochi e resto.",
+        "Orologio: lo stato del PC e dell'AI direttamente sul quadrante."
     };
 
     private WhatsNewCard() {}

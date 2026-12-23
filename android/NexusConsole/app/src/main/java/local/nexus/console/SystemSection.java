@@ -545,6 +545,7 @@ final class SystemSection {
             case "authentication.denied": return "Accesso rifiutato";
             case "request.rate_limited": return "Traffico limitato";
             case "console.bootstrap.denied": return "Console bloccata";
+            case "clipboard": return "Testo copiato";
             case "console.bootstrap.revoked": return "Dispositivo revocato respinto";
             case "power.executed": return "Comando di alimentazione";
             case "power.aborted": return "Spegnimento annullato";

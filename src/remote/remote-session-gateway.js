@@ -120,7 +120,8 @@ const DEVICE_IDENTITY_ALGORITHMS = Object.freeze(['ed25519', 'ecdsa-p256-sha256'
 const SENSITIVE_DEVICE_PURPOSES = new Set([
   'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'device-revoke', 'device-confirm', 'presence-plan', 'presence-execute',
   'service-plan', 'service-execute', 'model-plan', 'model-execute', 'backup-plan', 'backup-execute',
-  'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe'
+  'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe',
+  'clipboard'
 ]);
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
@@ -838,6 +839,10 @@ class RemoteSessionGateway {
     this.modelExam = null;
     /** Audio del PC (ponte desktop) e scambio di file con il telefono (createFileExchange), facoltativi. */
     this.mediaExecutor = null;
+    /** Testo copiato tra PC e telefono (ponte desktop), facoltativo. */
+    this.clipboardExecutor = null;
+    /** Corrente usata dal PC (createEnergyLedger), facoltativa. */
+    this.energyLedger = null;
     this.fileExchange = null;
     /** Regole «se succede, allora» (createRules), facoltative. */
     this.rules = null;
@@ -3317,6 +3322,36 @@ class RemoteSessionGateway {
           if (request.method === 'GET') return this.json(response, 200, { available: false });
           return this.json(response, error.status || 503, { error: error.message, code: error.code });
         }
+      }
+      // Testo copiato: ogni lettura o invio porta la firma del dispositivo. Nel registro va solo il verso, mai il testo.
+      if (request.method === 'POST' && url.pathname === '/api/clipboard') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        const command = await this.body(request, 64 * 1024);
+        this.assertServing();
+        await this.verifySensitiveDevice(device, 'clipboard', command.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        if (!this.clipboardExecutor) return this.json(response, 200, { ok: false, reason: 'offline' });
+        try {
+          const result = await this.clipboardExecutor({ op: command.op, text: command.text });
+          if (result.ok) this.securityEvents.append('clipboard', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: command.op === 'read' ? 'dal PC' : 'al PC' });
+          return this.json(response, 200, result);
+        } catch (error) {
+          const reason = { CLIPBOARD_EMPTY: 'empty', CLIPBOARD_TOO_LONG: 'long' }[error?.code] || 'offline';
+          return this.json(response, 200, { ok: false, reason });
+        }
+      }
+      // Corrente usata dal PC e prezzo al kWh scelto dal proprietario.
+      if (url.pathname === '/api/system/energy' && ['GET', 'POST'].includes(request.method)) {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.energyLedger) return this.json(response, 200, { available: false });
+        if (request.method === 'POST') {
+          const body = await this.body(request, 1024);
+          this.assertServing();
+          this.assertRequestAuthorized(request);
+          try { this.energyLedger.setPrice(body.cents); }
+          catch (error) { return this.json(response, error.status || 500, { error: error.message }); }
+        }
+        return this.json(response, 200, this.energyLedger.summary());
       }
       // File tra telefono e PC: una cartella sola, a blocchi, senza aprire nulla.
       if (url.pathname === '/api/files' || url.pathname.startsWith('/api/files/')) {

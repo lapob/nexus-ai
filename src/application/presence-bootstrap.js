@@ -6,7 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
-const { app, globalShortcut, Menu, safeStorage, shell, Tray } = require('electron');
+const { app, clipboard, globalShortcut, Menu, safeStorage, shell, Tray } = require('electron');
 const { createPresenceSettings } = require('../infrastructure/electron/presence-settings');
 const { configureSessionSecurity, installShutdownBarrier } = require('../infrastructure/electron/app-lifecycle');
 const { launchInteractiveDesktop, processLockState } = require('../infrastructure/electron/desktop-launcher');
@@ -23,6 +23,7 @@ const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop
 const { createLocalPresenceBridgeServer } = require('../remote/local-presence-bridge');
 const { createServerRescueGateway } = require('../remote/server-rescue-gateway');
 const { createMediaRemote } = require('../infrastructure/windows/media-remote');
+const { createClipboardShare } = require('../infrastructure/windows/clipboard-share');
 const { createWakeWordListener } = require('../infrastructure/windows/wake-word-listener');
 const { createLogger } = require('../services/logger');
 const { createDesktopStatusSampler } = require('./desktop-status-sampler');
@@ -346,6 +347,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
   presenceBridge = createLocalPresenceBridgeServer({
     sharedDataRoot,
     mediaExecutor: (command) => mediaRemote.execute(command),
+    clipboardExecutor: (command) => createClipboardShare({ clipboard }).execute(command),
     logger,
     statusProvider: () => {
       const { installedOpen: others, ...state } = desktopStatus.read();

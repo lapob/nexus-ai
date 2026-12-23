@@ -16,7 +16,12 @@ test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', (
   const manifest = read('android/NexusConsole/wear/src/main/AndroidManifest.xml');
   for (const rule of [/android:allowBackup="false"/, /android:fullBackupContent="false"/, /android:usesCleartextTraffic="false"/,
     /android:networkSecurityConfig="@xml\/network_security_config"/, /android\.hardware\.type\.watch" android:required="true"/]) assert.match(manifest, rule);
-  assert.doesNotMatch(manifest, /<receiver\b|<service\b|<provider\b|<data\b|<queries\b/);
+  assert.doesNotMatch(manifest, /<receiver\b|<provider\b|<data\b|<queries\b/);
+  // Un solo servizio, per il quadrante, e lo può chiamare soltanto il sistema dell'orologio.
+  assert.equal((manifest.match(/<service\b/g) || []).length, 1);
+  assert.match(manifest, /<service\s[^>]*FaceStatusService[^>]*android:permission="com\.google\.android\.wearable\.permission\.BIND_COMPLICATION_PROVIDER"/);
+  // Il quadrante legge e basta: né associazione, né comandi.
+  assert.doesNotMatch(watchFile('FaceStatusService.java'), /bootstrapConsole|requestWithProof|"POST"|rotateSession/);
   assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.([A-Z_]+)"/g)].map((match) => match[1]).sort(),
     ['ACCESS_NETWORK_STATE', 'INTERNET', 'USE_BIOMETRIC']);
 });

@@ -180,6 +180,7 @@ final class FilesPanel {
     }
 
     private void build() {
+        new ClipboardExchange(ui, session).build(slot);
         LinearLayout card = ui.group(slot, "File");
         card.setTag("files:card");
         TextView where = note("Ciò che invii arriva sul PC in Download\\NexusNXS.");

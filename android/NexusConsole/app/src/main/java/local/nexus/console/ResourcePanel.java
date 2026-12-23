@@ -55,6 +55,7 @@ final class ResourcePanel {
         this.rules = new RulesPanel(ui, session, main, foreground);
         this.media = new MediaPanel(ui, session, main, foreground);
         this.files = new FilesPanel(ui, session);
+        this.energy = new EnergyPanel(ui, session, main, foreground);
     }
 
     private final ModelsPanel models;
@@ -64,6 +65,7 @@ final class ResourcePanel {
     private final RulesPanel rules;
     private final MediaPanel media;
     private final FilesPanel files;
+    private final EnergyPanel energy;
 
     /** Audio e file del PC: schede di Panoramica. */
     void attachEveryday(LinearLayout audio, LinearLayout exchange) { media.attach(audio); files.attach(exchange); }
@@ -72,6 +74,8 @@ final class ResourcePanel {
 
     /** Regole «se succede, allora»: scheda sorella in Servizi. */
     void attachRules(LinearLayout target) { rules.attach(target); }
+
+    void attachEnergy(LinearLayout target) { energy.attach(target); }
 
     void attachExam(LinearLayout target) { exam.attach(target); }
 
@@ -93,9 +97,9 @@ final class ResourcePanel {
         resume();
     }
 
-    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); rules.resume(); media.resume(); files.refresh(); }
+    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); rules.resume(); media.resume(); energy.resume(); files.refresh(); }
 
-    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); rules.pause(); media.pause(); }
+    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); rules.pause(); media.pause(); energy.pause(); }
 
     private void refresh() {
         if (inFlight || !session.signedIn()) return;
