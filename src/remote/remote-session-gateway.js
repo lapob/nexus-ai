@@ -12,6 +12,7 @@ const { imageSubject } = require('../ai/image-prompt');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { extractPdfText } = require('./pdf-extraction');
+const { energyReport } = require('../infrastructure/windows/energy-report');
 const controlUpdateChannel = require('./control-update-channel');
 const { SecurityEventStore } = require('../security/security-event-store');
 const { PersistentQuotaStore, extractionRisk } = require('../security/abuse-guard');
@@ -3352,6 +3353,18 @@ class RemoteSessionGateway {
           catch (error) { return this.json(response, error.status || 500, { error: error.message }); }
         }
         return this.json(response, 200, this.energyLedger.summary());
+      }
+      if (request.method === 'GET' && url.pathname === '/api/system/energy/history') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        return this.json(response, 200, this.energyLedger?.history() || { available: false });
+      }
+      // Riepilogo di tutti i giorni conservati, tra i file da scaricare.
+      if (request.method === 'POST' && url.pathname === '/api/system/energy/report') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.energyLedger || !this.fileExchange) return this.json(response, 503, { error: 'Riepilogo non disponibile.' });
+        this.assertServing();
+        this.assertRequestAuthorized(request);
+        return this.json(response, 200, this.fileExchange.publish('Consumi del PC.html', energyReport(this.energyLedger.history({ days: 400 }))));
       }
       // File tra telefono e PC: una cartella sola, a blocchi, senza aprire nulla.
       if (url.pathname === '/api/files' || url.pathname.startsWith('/api/files/')) {

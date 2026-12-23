@@ -8,12 +8,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createEnergyLedger, estimateWatts, kindOf } = require('../src/infrastructure/windows/energy-ledger');
+const { energyReport } = require('../src/infrastructure/windows/energy-report');
+const { parseSpans } = require('../src/infrastructure/windows/power-on-history');
 
 function ledger(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-energy-'));
   const clock = { at: new Date(2026, 11, 23, 12).getTime() };
   const filePath = path.join(root, 'energy.json');
-  const make = () => createEnergyLedger({ filePath, now: () => clock.at, readCpu: () => ({ idle: 0, total: 0 }), ...options });
+  const make = () => createEnergyLedger({ filePath, now: () => clock.at, bootTimeMs: () => clock.at, readCpu: () => ({ idle: 0, total: 0 }), ...options });
   return { clock, make, filePath, clean: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
@@ -39,6 +41,11 @@ test('un’ora a 400 W fa 0,4 kWh, divisa per uso; la sospensione non conta; il 
     const { today, month } = first.summary();
     assert.deepEqual([today.wh, today.ai, today.graphics, today.rest, today.measured], [400, 200, 200, 0, true]);
     assert.equal(month.wh, 400);
+    // Dodici ore in punto: un'ora di lavoro, un'ora sospeso che non è acceso.
+    assert.equal(today.onMin, 60);
+    const { hours, days, months } = first.history();
+    assert.ok(Math.abs(hours[12].wh - 400) < 2 && hours[14].wh === 0);
+    assert.deepEqual([days.length, months.length, days[0].key, months[0].key], [1, 1, '2026-12-23', '2026-12']);
     assert.throws(() => first.setPrice(0), { status: 400 });
     assert.throws(() => first.setPrice('30'), { status: 400 });
     first.setPrice(24);
@@ -54,4 +61,27 @@ test('un’ora a 400 W fa 0,4 kWh, divisa per uso; la sospensione non conta; il 
     assert.equal(fresh.summary().cents, 30);
     fresh.stop();
   } finally { first.stop(); clean(); }
+});
+
+test('le accensioni passate arrivano da Windows una volta sola e non inventano consumi', async () => {
+  let reads = 0;
+  const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+  const { make, clean } = ledger({ readPast: async () => { reads += 1; return [[at(20, 9), at(20, 13)], [at(21, 22), at(22, 1, 30)]]; } });
+  const first = make();
+  try {
+    first.start();
+    await new Promise(setImmediate);
+    const { days } = first.history();
+    assert.deepEqual(days.map((row) => [row.key.slice(8), row.onMin, row.wh]), [['20', 240, 0], ['21', 120, 0], ['22', 90, 0], ['23', 0, 0]]);
+    const page = energyReport(first.history());
+    assert.match(page, /4 h 00 min<\/td><td>09:00<\/td><td>13:00<\/td>/);
+    assert.match(page, /non registrato/);
+    first.stop();
+    const again = make();
+    again.start();
+    await new Promise(setImmediate);
+    again.stop();
+    assert.equal(reads, 1);
+  } finally { first.stop(); clean(); }
+  assert.deepEqual(parseSpans('1000,2000;3000,2500;x,1;'), [[1000, 2000]]);
 });

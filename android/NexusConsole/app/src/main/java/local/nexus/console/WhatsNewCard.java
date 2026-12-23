@@ -21,8 +21,8 @@ final class WhatsNewCard {
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
         "Testo copiato: passa dal PC al telefono, e viceversa, con un tocco.",
-        "Corrente: in Servizi vedi quanto costano AI, giochi e resto.",
-        "Orologio: lo stato del PC e dell'AI direttamente sul quadrante."
+        "Corrente: in Servizi vedi quando il PC consuma e quanto ti costa.",
+        "Orologio: stato sul quadrante e PC da accendere sulla stessa rete."
     };
 
     private WhatsNewCard() {}

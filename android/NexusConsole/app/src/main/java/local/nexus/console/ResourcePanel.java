@@ -55,7 +55,7 @@ final class ResourcePanel {
         this.rules = new RulesPanel(ui, session, main, foreground);
         this.media = new MediaPanel(ui, session, main, foreground);
         this.files = new FilesPanel(ui, session);
-        this.energy = new EnergyPanel(ui, session, main, foreground);
+        this.energy = new EnergyPanel(ui, session, main, foreground, files::download);
     }
 
     private final ModelsPanel models;

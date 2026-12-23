@@ -23,7 +23,7 @@ test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', (
   // Il quadrante legge e basta: né associazione, né comandi.
   assert.doesNotMatch(watchFile('FaceStatusService.java'), /bootstrapConsole|requestWithProof|"POST"|rotateSession/);
   assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.([A-Z_]+)"/g)].map((match) => match[1]).sort(),
-    ['ACCESS_NETWORK_STATE', 'INTERNET', 'USE_BIOMETRIC']);
+    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'INTERNET', 'USE_BIOMETRIC']);
 });
 
 test('orologio: identità propria, stesse garanzie di rete e nessuna libreria proprietaria', () => {
@@ -49,6 +49,14 @@ test('orologio: chi spegne o riavvia passa sempre da piano firmato, sblocco e co
   assert.match(controlFile('DeviceAuthenticator.java'), /FEATURE_WATCH\)\) \{\s*KeyguardManager keyguard[\s\S]{0,120}!keyguard\.isDeviceSecure\(\)/);
 });
 // #endregion
+
+test('orologio: accende il PC solo dalla sua stessa rete e lascia subito il Wi-Fi', () => {
+  const wake = watchFile('WatchWake.java');
+  assert.match(wake, /boolean ready\(\) \{[^}]*WakeOnLan\.place\(context, changed\) == WakeOnLan\.SAME_LAN/);
+  assert.doesNotMatch(wake, /DatagramSocket|magicPacket/, 'il segnale parte solo dal codice condiviso con le verifiche');
+  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*foreground = false;\s*wake\.release\(\);/);
+  assert.match(wake, /void answered\(\) \{[^}]*release\(\);/);
+});
 
 // #region Grafica
 test('orologio: stesso nucleo e stessi componenti di Control, in proporzione al diametro', () => {

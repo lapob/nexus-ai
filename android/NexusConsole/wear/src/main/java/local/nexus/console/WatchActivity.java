@@ -45,6 +45,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private WatchScene scene;
     private JSONObject snapshot;
     private long retryMs = FIRST_RETRY_MS;
+    private WatchWake wake;
+    /** La schermata del PC che non risponde è aperta: solo allora si ridisegna quando cambia la rete. */
+    private boolean lost;
 
     // #region Ciclo di vita
 
@@ -71,6 +74,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         session = new ConsoleSession(this, getSharedPreferences(PREFERENCES, MODE_PRIVATE), this);
         live = new LiveTelemetry(session, this, this);
         authenticator = new DeviceAuthenticator(this);
+        wake = new WatchWake(this, main, () -> { if (lost && isForeground()) showLost(); });
         android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
         int size = Math.min(screen.widthPixels, screen.heightPixels);
         scene = new WatchScene(ui, size, this, this);
@@ -105,6 +109,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override protected void onPause() {
         foreground = false;
+        wake.release();
         frames.stop();
         live.stop();
         main.removeCallbacks(clock);
@@ -175,9 +180,13 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override public void onSnapshot(JSONObject value) {
         snapshot = value;
         PcPower.sync(this, value);
+        WakeOnLan.remember(this, value);
         FaceStatusService.seen(this, true, value);
         if (!online) {
             online = true;
+            lost = false;
+            wake.answered();
+            scene.setRing(0L, 0L);
             retryMs = FIRST_RETRY_MS;
             // Il PC risponde: un comando di spegnimento già scaduto è acqua passata.
             if (PcPower.downAt(this) > 0 && PcPower.downAt(this) < System.currentTimeMillis()) PcPower.clear(this);
@@ -217,28 +226,50 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         main.removeCallbacks(media);
         scene.dial().setMetrics(0, 0, 0, 0);
         scene.dial().setVolume(-1, false);
+        lost = true;
+        wake.look();
+        showLost();
+        main.removeCallbacks(retry);
+        main.postDelayed(retry, wake.waking() ? FIRST_RETRY_MS : retryMs);
+        retryMs = Math.min(LAST_RETRY_MS, retryMs * 3 / 2);
+    }
+
+    /** PC che non risponde: sulla sua stessa rete si accende da qui, altrove si dice che cosa serve. */
+    private void showLost() {
+        WatchStage.Spec spec = new WatchStage.Spec();
+        if (wake.waking()) {
+            spec.energy = ControlCoreView.ENERGY_THINKING;
+            spec.badge = "power";
+            spec.title = "Il PC si accende";
+            spec.detail = "Di solito risponde entro un minuto e mezzo";
+            long start = SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - wake.sentAt());
+            scene.setRing(start, start + WatchWake.EXPECTED_MS);
+            scene.ask(spec);
+            return;
+        }
         scene.setRing(0L, 0L);
         boolean asked = PcPower.recent(this), off = asked && PcPower.shutdown(this);
         boolean network = getSystemService(ConnectivityManager.class).getActiveNetwork() != null;
-        WatchStage.Spec spec = new WatchStage.Spec();
+        boolean starts = (off || !asked) && wake.ready();
         spec.tone = asked && !off ? WatchStage.WARM : WatchStage.GREY;
         spec.energy = ControlCoreView.ENERGY_IDLE;
         spec.life = asked && !off ? .8f : .45f;
         spec.badge = off ? "power" : asked ? "restart" : null;
         spec.title = off ? "PC spento" : asked ? "Il PC si riavvia" : network ? "PC non raggiungibile" : "Orologio senza rete";
-        spec.detail = off ? "Si riaccende da Control sul telefono" : asked ? "Mi ricollego da solo"
+        spec.detail = starts ? wake.unanswered() ? "Nessuna risposta al segnale. Puoi riprovare" : "Sei sulla sua rete: puoi accenderlo"
+            : off ? WakeOnLan.known(this) ? "Per accenderlo collega l’orologio al suo Wi-Fi" : "Si riaccende da Control sul telefono" : asked ? "Mi ricollego da solo"
             : network ? "Serve il telefono vicino, con Tailscale attivo" : "Avvicina il telefono o usa il Wi-Fi";
-        spec.single = "Riprova";
-        spec.singleGlyph = "restart";
-        spec.singleAction = () -> { retryMs = FIRST_RETRY_MS; connect(); };
+        spec.single = starts ? "Accendi" : "Riprova";
+        spec.singleGlyph = starts ? "power" : "restart";
+        spec.singleAction = starts ? () -> { retryMs = FIRST_RETRY_MS; wake.send(); main.removeCallbacks(retry); main.postDelayed(retry, FIRST_RETRY_MS); }
+            : () -> { retryMs = FIRST_RETRY_MS; connect(); };
         scene.ask(spec);
-        main.removeCallbacks(retry);
-        main.postDelayed(retry, retryMs);
-        retryMs = Math.min(LAST_RETRY_MS, retryMs * 3 / 2);
     }
 
     @Override public void onUserDisconnected() {
         online = false;
+        lost = false;
+        wake.release();
         live.stop();
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.GREY;

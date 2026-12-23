@@ -110,7 +110,7 @@ final class FilesPanel {
             () -> { current = null; sent++; nextUpload(); }, message -> stopped(shown, message));
     }
 
-    private void download(JSONObject file) {
+    void download(JSONObject file) {
         if (current != null) { Notice.show(ui.context(), "Aspetta la fine del trasferimento in corso."); return; }
         if (Build.VERSION.SDK_INT < 29) { Notice.show(ui.context(), "Per ricevere file serve Android 10 o più recente."); return; }
         Context context = ui.context();

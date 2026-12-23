@@ -3,7 +3,8 @@
  * @description Quanta corrente usa il PC e quanto costa: AI, giochi e grafica, tutto il resto.
  *
  * Con HWiNFO aperto i watt di processore e scheda grafica sono misurati; altrimenti si stimano dal carico e il
- * risultato lo dichiara. Lo schermo resta sempre fuori. Un totale per giorno: nessun processo, nessun titolo.
+ * risultato lo dichiara. Lo schermo resta sempre fuori. Totali per ora e per giorno e orari di accensione: nessun
+ * processo, nessun titolo. Le accensioni precedenti al registro arrivano dal registro eventi di Windows.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -11,7 +12,9 @@ const path = require('node:path');
 
 const TICK_MS = 15_000;
 const SAVE_MS = 5 * 60_000;
-const KEEP_DAYS = 62;
+/** Tredici mesi: ogni bolletta si confronta con la stessa dell'anno prima. */
+const KEEP_DAYS = 400;
+const SAME_BOOT_MS = 2 * 60_000;
 /** A riposo i sensori si leggono ogni cinque minuti: l'ultimo valore vale fino alla lettura dopo. */
 const HOLD_MS = 6 * 60_000;
 const KINDS = Object.freeze(['ai', 'graphics', 'rest']);
@@ -41,7 +44,9 @@ function kindOf({ aiBusy, gpu }) { return aiBusy ? 'ai' : Number(gpu) >= 30 ? 'g
 
 const dayKey = (at) => { const day = new Date(at); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`; };
 const amount = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0);
-const emptyDay = (day) => ({ day, ai: 0, graphics: 0, rest: 0, measured: 0 });
+const emptyDay = (day) => ({ day, ai: 0, graphics: 0, rest: 0, measured: 0, hours: Array(24).fill(0) });
+const round = (value) => Math.round(value * 10) / 10;
+const validSpan = (span) => Array.isArray(span) && span.length === 2 && span.every((value) => Number.isFinite(value) && value > 0) && span[1] >= span[0];
 
 function cpuTimes() {
   let idle = 0; let total = 0;
@@ -49,8 +54,8 @@ function cpuTimes() {
   return { idle, total };
 }
 
-function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => false, now = Date.now, readCpu = cpuTimes, logger = null, tickMs = TICK_MS }) {
-  let state = { cents: PRICE.initial, since: 0, days: [] };
+function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => false, now = Date.now, readCpu = cpuTimes, bootTimeMs = () => now() - os.uptime() * 1000, readPast = null, logger = null, tickMs = TICK_MS }) {
+  let state = { cents: PRICE.initial, since: 0, past: false, spans: [], days: [] };
   let timer = null, lastAt = 0, savedAt = 0, watts = 0, measured = false, previousCpu = null, held = null;
 
   function load() {
@@ -60,8 +65,10 @@ function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => fal
       state = {
         cents: Number.isInteger(cents) && cents >= PRICE.min && cents <= PRICE.max ? cents : PRICE.initial,
         since: amount(saved.since),
+        past: saved.past === true,
+        spans: (Array.isArray(saved.spans) ? saved.spans : []).filter(validSpan),
         days: (Array.isArray(saved.days) ? saved.days : []).filter((entry) => /^\d{4}-\d{2}-\d{2}$/.test(entry?.day || ''))
-          .map((entry) => ({ day: entry.day, ai: amount(entry.ai), graphics: amount(entry.graphics), rest: amount(entry.rest), measured: amount(entry.measured) })).slice(-KEEP_DAYS)
+          .map((entry) => ({ day: entry.day, ai: amount(entry.ai), graphics: amount(entry.graphics), rest: amount(entry.rest), measured: amount(entry.measured), hours: Array.from({ length: 24 }, (_, hour) => amount(entry.hours?.[hour])) })).slice(-KEEP_DAYS)
       };
     } catch { /* primo avvio */ }
   }
@@ -70,6 +77,26 @@ function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => fal
     const temporary = `${filePath}.${process.pid}.tmp`;
     try { fs.mkdirSync(path.dirname(filePath), { recursive: true }); fs.writeFileSync(temporary, JSON.stringify(state)); fs.renameSync(temporary, filePath); savedAt = now(); }
     catch (error) { logger?.warn?.('Registro della corrente non salvato.', { error: error?.message }); }
+  }
+
+  /** Riavvii del server nella stessa accensione non interrompono l'intervallo. */
+  function resume(at) {
+    const boot = Math.min(at, Math.round(Number(bootTimeMs()) || at));
+    const last = state.spans.at(-1);
+    if (last && last[1] >= boot - SAME_BOOT_MS) last[1] = Math.max(last[1], at);
+    else state.spans.push([boot, at]);
+    state.spans = state.spans.filter((span) => span[1] > at - KEEP_DAYS * 86_400_000);
+  }
+
+  async function importPast() {
+    if (state.past || !readPast) return;
+    try {
+      const first = state.spans[0]?.[0] || now();
+      const older = (await readPast()).filter(validSpan).filter((span) => span[1] < first - SAME_BOOT_MS);
+      state.spans = [...older.sort((a, b) => a[0] - b[0]), ...state.spans];
+      state.past = true;
+      save();
+    } catch (error) { logger?.warn?.('Accensioni precedenti non lette.', { error: error?.message }); }
   }
 
   function tick() {
@@ -90,13 +117,16 @@ function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => fal
     // Dopo una sospensione o un blocco il tempo perso non si conta: il PC non stava consumando.
     const elapsed = lastAt ? at - lastAt : 0;
     lastAt = at;
-    if (elapsed <= 0 || elapsed > tickMs * 3) return;
+    if (elapsed <= 0) return;
+    if (elapsed > tickMs * 3) { state.spans.push([at, at]); return; }
+    state.spans.at(-1)[1] = at;
     const key = dayKey(at);
     let today = state.days.at(-1);
     if (today?.day !== key) { today = emptyDay(key); state.days = [...state.days, today].slice(-KEEP_DAYS); }
     if (!state.since) state.since = at;
     const energy = power.watts * elapsed / 3_600_000;
     today[kindOf({ aiBusy: working, gpu: held?.gpu })] += energy;
+    today.hours[new Date(at).getHours()] += energy;
     if (power.measured) today.measured += energy;
     if (at - savedAt >= SAVE_MS) save();
   }
@@ -105,9 +135,37 @@ function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => fal
     const sum = emptyDay('');
     for (const entry of days) for (const key of [...KINDS, 'measured']) sum[key] += entry[key];
     const all = KINDS.reduce((value, key) => value + sum[key], 0);
-    const round = (value) => Math.round(value * 10) / 10;
     return { wh: round(all), ai: round(sum.ai), graphics: round(sum.graphics), rest: round(sum.rest), measured: all > 0 && sum.measured / all >= 0.9 };
   }
+
+  /** Minuti di accensione tra due istanti, con il primo e l'ultimo momento. */
+  function onBetween(from, to) {
+    let ms = 0, first = 0, last = 0;
+    for (const [start, end] of state.spans) {
+      const a = Math.max(start, from), b = Math.min(end, to);
+      if (b <= a) continue;
+      ms += b - a;
+      first ||= a;
+      last = b;
+    }
+    return { onMin: Math.round(ms / 60_000), from: first, to: last };
+  }
+
+  const midnight = (offset = 0) => { const day = new Date(now()); return new Date(day.getFullYear(), day.getMonth(), day.getDate() + offset).getTime(); };
+  const monthStart = (offset = 0) => { const day = new Date(now()); return new Date(day.getFullYear(), day.getMonth() + offset, 1).getTime(); };
+
+  function dayRow(offset) {
+    const start = midnight(offset), key = dayKey(start);
+    return { key, ...total(state.days.filter((entry) => entry.day === key)), ...onBetween(start, midnight(offset + 1)) };
+  }
+
+  function monthRow(offset) {
+    const start = monthStart(offset), key = dayKey(start).slice(0, 7);
+    return { key, ...total(state.days.filter((entry) => entry.day.slice(0, 7) === key)), ...onBetween(start, monthStart(offset + 1)) };
+  }
+
+  /** Dal più vecchio al più recente, senza i periodi di cui non si sa nulla. */
+  const known = (rows) => { const first = rows.findIndex((row) => row.wh > 0 || row.onMin > 0); return first < 0 ? [] : rows.slice(first); };
 
   return {
     start() {
@@ -115,6 +173,8 @@ function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => fal
       load();
       previousCpu = readCpu();
       lastAt = savedAt = now();
+      resume(lastAt);
+      void importPast();
       timer = setInterval(tick, tickMs);
       timer.unref?.();
     },
@@ -126,12 +186,22 @@ function createEnergyLedger({ filePath, sensors = () => null, aiBusy = () => fal
       save();
     },
     summary() {
-      const key = dayKey(now());
       return {
         available: true, watts, measured, cents: state.cents, minCents: PRICE.min, maxCents: PRICE.max, since: state.since,
-        today: total(state.days.filter((entry) => entry.day === key)),
-        month: total(state.days.filter((entry) => entry.day.slice(0, 7) === key.slice(0, 7)))
+        today: dayRow(0),
+        month: monthRow(0)
       };
+    },
+    /** Oggi ora per ora, i giorni e i mesi conservati. */
+    history({ days = 31 } = {}) {
+      const today = state.days.find((entry) => entry.day === dayKey(now()));
+      const start = new Date(midnight());
+      const hours = Array.from({ length: 24 }, (_, hour) => {
+        const at = (value) => new Date(start.getFullYear(), start.getMonth(), start.getDate(), value).getTime();
+        return { key: String(hour).padStart(2, '0'), wh: round(today?.hours[hour] || 0), ...onBetween(at(hour), at(hour + 1)) };
+      });
+      const list = (count, row) => known(Array.from({ length: count }, (_, index) => row(index - count + 1)));
+      return { available: true, cents: state.cents, since: state.since, hours, days: list(Math.min(days, KEEP_DAYS), dayRow), months: list(13, monthRow) };
     }
   };
 }

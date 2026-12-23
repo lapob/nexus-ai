@@ -115,6 +115,7 @@ const { runSearchControlTask } = require('../infrastructure/windows/search-contr
 const { createPowerLedger } = require('../infrastructure/windows/power-ledger');
 const { createFlightRecorder } = require('../infrastructure/windows/flight-recorder');
 const { createEnergyLedger } = require('../infrastructure/windows/energy-ledger');
+const { readPowerOnHistory } = require('../infrastructure/windows/power-on-history');
 const { createLogMaintenance } = require('../services/log-maintenance');
 const { createDiskSpaceWatch } = require('../infrastructure/windows/disk-space-watch');
 const { ImageGenerationService } = require('../ai/image-generation-service');
@@ -948,6 +949,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             filePath: path.join(sharedDataRoot, 'energy-ledger.json'),
             sensors: (busy) => sharedSensorSampler().peek() || (busy ? slowSensors.read() : slowSensors.peek()),
             aiBusy: () => remoteGateway.aiBusyProvider?.() === true,
+            readPast: readPowerOnHistory,
             logger
           });
           remoteGateway.energyLedger = energyLedger;

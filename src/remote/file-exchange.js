@@ -138,6 +138,14 @@ function createFileExchange({ downloads = path.join(os.homedir(), 'Downloads'), 
       prepare();
       return { available: true, folder: `Download\\${FOLDER}`, outbox: `Download\\${FOLDER}\\${OUTBOX}`, files: entries().map(({ id, name, size, mtimeMs }) => ({ id, name, size, at: Math.round(mtimeMs) })) };
     },
+    /** Un documento creato dal server, pronto da scaricare; la versione dopo prende il posto della precedente. */
+    publish(name, content) {
+      prepare();
+      const target = path.join(outbox, safeFileName(name));
+      fs.writeFileSync(target, content);
+      const { id, size } = entries().find((entry) => entry.name === path.basename(target));
+      return { id, name: path.basename(target), size };
+    },
     /** Solo un file dell'elenco: l'identificativo non contiene e non accetta percorsi. */
     open(id) {
       const entry = entries().find((file) => file.id === String(id || ''));
