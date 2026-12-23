@@ -385,7 +385,15 @@ final class SystemSection {
             android.view.View row = container.getChildAt(index);
             if (row.getAlpha() == 1f && row.getTag() instanceof String && !devices.toString().contains("\"" + ((String) row.getTag()).substring(7) + "\"")) gone.add(row);
         }
-        if (!gone.isEmpty()) { local.nexus.console.ui.Sweep.out(ui, gone, this::rerenderDevices); return; }
+        if (!gone.isEmpty()) {
+            // Le righe si tolgono prima di ridisegnare: senza animazioni, o da un'altra pagina, il seguito parte subito
+            // e ritrovandole ancora lì richiamerebbe se stesso all'infinito.
+            local.nexus.console.ui.Sweep.out(ui, gone, () -> {
+                for (android.view.View row : gone) container.removeView(row);
+                rerenderDevices();
+            });
+            return;
+        }
         devicesSignature = signature.toString();
         container.removeAllViews();
         if (devices == null || devices.length() == 0) return;

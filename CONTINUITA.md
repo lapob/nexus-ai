@@ -3,6 +3,7 @@
 - **Difetto**: un dispositivo revocato da un altro perdeva il token ma, con l'app aperta sulla rete privata, si riassociava da solo in pochi secondi con un nuovo accesso.
 - **Server** (`revokeDevice(id, { block })`, `blockedKeys` in `remote-access.json`): la revoca decisa altrove blocca l'impronta della chiave hardware; `/api/console/bootstrap` risponde 403 `DEVICE_REVOKED` e scrive al massimo una riga all'ora. Un codice di associazione dato dal proprietario riammette la chiave. Scollegare se stessi e ritirare un doppione non bloccano nulla.
 - **App** (`ConsoleSession.onRevoked`): schermata «Accesso revocato», nessun tentativo in sottofondo.
+- **Arresto di Control**: con le animazioni disattivate, o da un'altra pagina, un dispositivo tolto dall'elenco causava una ricorsione infinita (`Sweep.out` esegue subito il seguito). Chi usa `Sweep.out` deve togliere le righe prima di ridisegnare.
 - **Conferma di revoca**: restava armata per sempre, perché la scadenza era affidata al pulsante appena sostituito. Ora torna «Revoca» dopo 4 secondi.
 - **Avviso**: anche un'associazione diretta dalla rete privata avvisa ora gli altri dispositivi.
 - **Limite**: il blocco segue la chiave. Cancellando i dati dell'app ne nasce una nuova: per un telefono perso va tolto anche il dispositivo da Tailscale.

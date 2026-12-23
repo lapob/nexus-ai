@@ -563,3 +563,9 @@ test('la conferma di revoca scade: il timer parte prima che il pulsante venga ri
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../android/NexusConsole/app/src/main/java/local/nexus/console/SystemSection.java'), 'utf8');
   assert.match(source, /armedDeviceId = id;\s*(?:\/\/[^\n]*\s*)?v\.postDelayed\([^\n]*4_000\);\s*rerenderDevices\(\);/);
 });
+
+test('un dispositivo tolto dall’elenco esce dalla pagina prima del ridisegno: mai una ricorsione senza animazioni', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../android/NexusConsole/app/src/main/java/local/nexus/console/SystemSection.java'), 'utf8');
+  assert.doesNotMatch(source, /Sweep\.out\(ui, gone, this::rerenderDevices\)/);
+  assert.match(source, /Sweep\.out\(ui, gone, \(\) -> \{\s*for \(android\.view\.View row : gone\) container\.removeView\(row\);\s*rerenderDevices\(\);/);
+});
