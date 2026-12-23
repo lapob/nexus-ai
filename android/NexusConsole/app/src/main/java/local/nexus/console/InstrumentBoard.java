@@ -47,7 +47,8 @@ final class InstrumentBoard {
     private final DashboardScreen dashboard;
     private final NexusUi ui;
     private final List<Tile> tiles = new ArrayList<>();
-    private TextView engineState, engineDetail;
+    private TextView engineState, engineDetail, energyNow, energyDetail;
+    private View energy;
 
     InstrumentBoard(DashboardScreen dashboard, NexusUi ui) {
         this.dashboard = dashboard;
@@ -75,6 +76,7 @@ final class InstrumentBoard {
         views.add(tile("Rete", "network", "Rete", s -> kilobytes(big(s, "activity", "networkBytesPerSecond")),
             s -> Formats.formatRates("↓", big(s, "activity", "networkReceiveBytesPerSecond"), "↑", big(s, "activity", "networkSendBytesPerSecond"))));
         grid(board, views);
+        board.addView(energy = energy(), row());
         board.addView(engine(), row());
         update(snapshot);
         return board;
@@ -95,6 +97,13 @@ final class InstrumentBoard {
             showPeak(tile, tile.rate ? formatRate(peak * 1024L) : peak + "%");
             String note = tile.note.of(snapshot);
             set(tile.detail, note == null ? "" : note);
+        }
+        JSONObject power = snapshot.optJSONObject("energy");
+        // Un server senza registro della corrente non lascia un riquadro vuoto.
+        energy.setVisibility(power == null ? View.GONE : View.VISIBLE);
+        if (power != null) {
+            set(energyNow, power.optInt("watts") > 0 ? power.optInt("watts") + " W" : "Leggo…");
+            set(energyDetail, energyNote(power));
         }
         set(engineState, engineLabel(AiPower.state(snapshot)));
         set(engineDetail, engineNote(snapshot));
@@ -199,6 +208,18 @@ final class InstrumentBoard {
         return card;
     }
 
+    /** Corrente di tutta la postazione: watt di adesso, costo all'ora e di oggi. */
+    private View energy() {
+        LinearLayout card = surface("Corrente", "Tocca per vedere che cosa consuma");
+        card.setTag("tile:Corrente");
+        energyNow = ui.bold(line(15, NexusUi.TEXT));
+        card.addView(heading("power", "Corrente", energyNow));
+        energyDetail = ui.text("", 12, NexusUi.MUTED);
+        energyDetail.setPadding(0, ui.dp(5), 0, 0);
+        card.addView(energyDetail);
+        return card;
+    }
+
     private TextView line(int size, int color) {
         TextView text = ui.text("", size, color);
         text.setMaxLines(1);
@@ -231,6 +252,15 @@ final class InstrumentBoard {
         int requests = service == null ? 0 : Formats.requestCount(service.optJSONObject("requests"));
         String note = parts(models == null || models.length() == 0 ? "Nessun modello in memoria" : SystemSection.runtimeModels(runtime),
             first == null ? null : "prima parola " + first, requests > 0 ? requests + (requests == 1 ? " richiesta" : " richieste") : null);
+        return note == null ? "" : note;
+    }
+
+    private static String energyNote(JSONObject power) {
+        double euro = power.optDouble("cents") / 100_000d;
+        String today = power.optBoolean("partial")
+            ? String.format(Locale.ITALIAN, "oggi da %.2f a %.2f €", power.optDouble("lowWh") * euro, power.optDouble("highWh") * euro)
+            : String.format(Locale.ITALIAN, "oggi %.2f €", power.optDouble("todayWh") * euro);
+        String note = parts(power.optInt("watts") > 0 ? String.format(Locale.ITALIAN, "%.2f € l'ora", power.optInt("watts") * euro) : null, today);
         return note == null ? "" : note;
     }
 

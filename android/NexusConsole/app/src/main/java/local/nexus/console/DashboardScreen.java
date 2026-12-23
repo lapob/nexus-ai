@@ -128,7 +128,7 @@ final class DashboardScreen {
         this.apps = apps;
         this.host = host;
         overview = new OverviewSection(this, ui, apps, serviceControls, updater, agentStatus);
-        system = new SystemSection(this, ui);
+        system = new SystemSection(this, ui, resources);
         services = new ServicesSection(this, ui, history, serviceControls, resources);
         inbox = new InboxSection(this, ui);
         this.resources = resources;

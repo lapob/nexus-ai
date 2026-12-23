@@ -1,3 +1,13 @@
+## Control 1.75.0: corrente di tutta la postazione, misurata, al prezzo di mercato (23 dicembre 2026)
+
+- **Misura** (`energy-meter.js`): Windows pubblica il contatore interno del Ryzen («Energy Meter», RAPL, cumulativo, in picowattora) e il driver AMD la potenza dell'intera scheda (ADL, sensore 73). Nessun driver nuovo, HWiNFO non serve più per i watt. Un PowerShell sempre acceso a bassa priorità; funziona anche dal servizio in sessione 0.
+- **Monitor** (`display-state.js`, operazione `displays` del ponte): numero, acceso o in attesa e luminosità via DDC/CI, in sola lettura, ogni cinque minuti. Il servizio non vede gli schermi: risponde la sessione dell'utente.
+- **Stime dichiarate**: scheda madre, memoria, dischi e USB 35 W; alimentatore 10%; monitor 35 W l'uno a piena luminosità (i dati dei due HKC non sono pubblici), altri apparecchi 0 W, PC spento 3 W. Gli ultimi tre si correggono da «Prezzo e watt».
+- **Registro in formato 2** (`energy-ledger.js`): energia per componente. I primi totali, senza monitor, non sono confrontabili e ripartono; le ore di accensione restano.
+- **Prezzo** (`power-price.js`): media mensile della borsa (energy-charts.info, zona Nord, CC BY 4.0) × 1,1 di perdite, più 2,4 c€ di dispacciamento e capacità, 2,11 di vendita, trasporto e oneri dal foglio trimestrale ARERA, accisa e IVA al 10%. IVA più 0,255 c€ riproduce al centesimo le imposte ARERA di due trimestri. Un mese chiuso conserva il suo prezzo. Un prezzo scritto a mano vince finché non si tocca «Segui il mercato». Le altre zone di energy-charts non hanno licenza aperta: non usarle.
+- **Da aggiornare a mano**: `KNOWN_QUARTERS` solo se la tabella ARERA resta indietro; `BILL.services` una volta l'anno.
+- **Control**: «Corrente» sta in Sistema, prima delle accensioni; in Panoramica c'è un riquadro che ci porta. `PartsBarView` mostra dove vanno i watt.
+
 ## Control 1.74.0 e orologio 1.1.0: corrente, testo copiato, quadrante, accensione dal polso (23 dicembre 2026)
 
 - **Corrente** (`energy-ledger.js`, `/api/system/energy`, `EnergyPanel` in Servizi): watt, costo e ore di accensione per ora, giorno e mese, divisi tra AI, giochi e grafica, resto. Con HWiNFO aperto processore e scheda grafica sono misurati, altrimenti stimati dal carico e la scheda lo dice; scheda madre, memoria e resa dell'alimentatore sono sempre una stima, lo schermo è escluso. Prezzo da 0,05 a 1,00 € al kWh. 400 giorni, nessun nome di programma.

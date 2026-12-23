@@ -24,6 +24,7 @@ const { createLocalPresenceBridgeServer } = require('../remote/local-presence-br
 const { createServerRescueGateway } = require('../remote/server-rescue-gateway');
 const { createMediaRemote } = require('../infrastructure/windows/media-remote');
 const { createClipboardShare } = require('../infrastructure/windows/clipboard-share');
+const { readDisplays } = require('../infrastructure/windows/display-state');
 const { createWakeWordListener } = require('../infrastructure/windows/wake-word-listener');
 const { createLogger } = require('../services/logger');
 const { createDesktopStatusSampler } = require('./desktop-status-sampler');
@@ -348,6 +349,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
     sharedDataRoot,
     mediaExecutor: (command) => mediaRemote.execute(command),
     clipboardExecutor: (command) => createClipboardShare({ clipboard }).execute(command),
+    displayReader: () => readDisplays(),
     logger,
     statusProvider: () => {
       const { installedOpen: others, ...state } = desktopStatus.read();

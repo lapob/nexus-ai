@@ -114,7 +114,10 @@ const { WebResearchService } = require('../research/web-research-service');
 const { runSearchControlTask } = require('../infrastructure/windows/search-control-task');
 const { createPowerLedger } = require('../infrastructure/windows/power-ledger');
 const { createFlightRecorder } = require('../infrastructure/windows/flight-recorder');
+const { createDisplayWatch } = require('../infrastructure/windows/display-state');
 const { createEnergyLedger } = require('../infrastructure/windows/energy-ledger');
+const { createEnergyMeter } = require('../infrastructure/windows/energy-meter');
+const { createPowerPrice } = require('../infrastructure/windows/power-price');
 const { readPowerOnHistory } = require('../infrastructure/windows/power-on-history');
 const { createLogMaintenance } = require('../services/log-maintenance');
 const { createDiskSpaceWatch } = require('../infrastructure/windows/disk-space-watch');
@@ -945,7 +948,16 @@ function bootstrapElectron({ env = process.env } = {}) {
             logger
           });
           remoteGateway.flightRecorder = flightRecorder;
+          // Watt veri di processore e scheda grafica; i monitor rispondono dalla sessione dell'utente.
+          const energyMeter = createEnergyMeter();
+          process.once('exit', () => energyMeter.stop());
+          energyMeter.start();
+          remoteGateway.energyMeter = energyMeter;
+          const powerPrice = createPowerPrice({ filePath: path.join(sharedDataRoot, 'power-price.json'), months: () => energyLedger.months(), logger });
           energyLedger = createEnergyLedger({
+            price: (month) => powerPrice.at(month),
+            meter: () => energyMeter.take(),
+            displays: createDisplayWatch({ read: () => presenceBridgeClient.displays() }),
             filePath: path.join(sharedDataRoot, 'energy-ledger.json'),
             sensors: (busy) => sharedSensorSampler().peek() || (busy ? slowSensors.read() : slowSensors.peek()),
             aiBusy: () => remoteGateway.aiBusyProvider?.() === true,
@@ -954,6 +966,7 @@ function bootstrapElectron({ env = process.env } = {}) {
           });
           remoteGateway.energyLedger = energyLedger;
           energyLedger.start();
+          powerPrice.start();
           // Regole «se succede, allora» create dal proprietario: avvisano o spengono il solo motore AI.
           rules = createRules({
             statePath: path.join(sharedDataRoot, 'rules.json'),

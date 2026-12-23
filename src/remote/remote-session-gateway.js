@@ -844,6 +844,8 @@ class RemoteSessionGateway {
     this.clipboardExecutor = null;
     /** Corrente usata dal PC (createEnergyLedger), facoltativa. */
     this.energyLedger = null;
+    /** Watt misurati di processore e scheda grafica (createEnergyMeter), facoltativi. */
+    this.energyMeter = null;
     this.fileExchange = null;
     /** Regole «se succede, allora» (createRules), facoltative. */
     this.rules = null;
@@ -1731,6 +1733,13 @@ class RemoteSessionGateway {
     if (this.telemetryProbe) return this.telemetryProbe;
     this.telemetryProbe = Promise.resolve().then(async () => {
       const system = await this.systemSnapshotProvider();
+      // Watt misurati: riempiono solo ciò che il campionatore non ha letto da HWiNFO.
+      const energy = this.energyMeter?.peek();
+      if (energy && system?.activity) {
+        system.activity.cpuPowerW ||= Math.round(energy.cpuW) || null;
+        system.activity.gpuPowerW ||= Math.round(energy.gpuW) || null;
+      }
+      if (this.energyLedger && system) system.energy = this.energyLedger.brief();
       const aiReady = await this.isReady();
       // Stato misurato della ricerca locale: se la prova tarda oltre 0,3 s la telemetria parte lo stesso.
       await Promise.race([Promise.resolve(this.researchProbe?.()).catch(() => null), new Promise((resolve) => { setTimeout(resolve, 300).unref?.(); })]);
@@ -3349,7 +3358,7 @@ class RemoteSessionGateway {
           const body = await this.body(request, 1024);
           this.assertServing();
           this.assertRequestAuthorized(request);
-          try { this.energyLedger.setPrice(body.cents); }
+          try { this.energyLedger.configure(body); }
           catch (error) { return this.json(response, error.status || 500, { error: error.message }); }
         }
         return this.json(response, 200, this.energyLedger.summary());
@@ -3364,7 +3373,7 @@ class RemoteSessionGateway {
         if (!this.energyLedger || !this.fileExchange) return this.json(response, 503, { error: 'Riepilogo non disponibile.' });
         this.assertServing();
         this.assertRequestAuthorized(request);
-        return this.json(response, 200, this.fileExchange.publish('Consumi del PC.html', energyReport(this.energyLedger.history({ days: 400 }))));
+        return this.json(response, 200, this.fileExchange.publish('Consumi della postazione.html', energyReport(this.energyLedger.history({ days: 400 }))));
       }
       // File tra telefono e PC: una cartella sola, a blocchi, senza aprire nulla.
       if (url.pathname === '/api/files' || url.pathname.startsWith('/api/files/')) {

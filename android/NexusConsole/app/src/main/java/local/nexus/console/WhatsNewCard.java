@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Testo copiato: passa dal PC al telefono, e viceversa, con un tocco.",
-        "Corrente: in Servizi vedi quando il PC consuma e quanto ti costa.",
-        "Orologio: stato sul quadrante e PC da accendere sulla stessa rete."
+        "Corrente: ora è in Sistema e conta tutta la postazione, monitor compresi.",
+        "Processore e scheda grafica sono misurati davvero, non più stimati.",
+        "Il prezzo segue la borsa elettrica da solo; puoi mettere quello del contratto."
     };
 
     private WhatsNewCard() {}

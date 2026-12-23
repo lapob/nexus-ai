@@ -15,7 +15,7 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Sistema: prima il PC pezzo per pezzo ({@link HardwarePanel}), poi accensioni, motore AI e sicurezza.
+ * Sistema: prima il PC pezzo per pezzo ({@link HardwarePanel}), poi corrente, accensioni, motore AI e sicurezza.
  * Ogni riga viva è dichiarata una volta sola in {@link LiveRows}: stesso testo alla costruzione e a ogni secondo.
  */
 final class SystemSection {
@@ -23,8 +23,10 @@ final class SystemSection {
     private final NexusUi ui;
     private final LiveRows rows;
     private final HardwarePanel hardware;
+    private final ResourcePanel resources;
 
-    SystemSection(DashboardScreen dashboard, NexusUi ui) {
+    SystemSection(DashboardScreen dashboard, NexusUi ui, ResourcePanel resources) {
+        this.resources = resources;
         this.dashboard = dashboard;
         this.ui = ui;
         rows = new LiveRows(ui);
@@ -46,6 +48,7 @@ final class SystemSection {
         }
 
         hardware.build(title -> ui.group(system, title), snapshot);
+        resources.attachEnergy(ui.slot(system));
 
         // Ultimi spegnimenti del PC, dal registro del server: quando, quanto è rimasto spento e se l'ha chiesto Control.
         JSONObject power = snapshot.optJSONObject("power");

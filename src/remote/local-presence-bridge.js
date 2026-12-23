@@ -241,6 +241,7 @@ function createLocalPresenceBridgeServer({
   stateSynchronizer,
   mediaExecutor = null,
   clipboardExecutor = null,
+  displayReader = null,
   protectSecret,
   logger = console,
   platform = process.platform,
@@ -290,7 +291,7 @@ function createLocalPresenceBridgeServer({
     const currentTime = now();
     if (!request || request.version !== BRIDGE_PROTOCOL_VERSION || !REQUEST_ID.test(String(request.requestId || ''))
       || !Number.isFinite(Number(request.timestamp)) || Math.abs(currentTime - Number(request.timestamp)) > REQUEST_CLOCK_SKEW_MS
-      || !TOKEN_SECRET.test(String(request.nonce || '')) || !['status', 'action', 'sync', 'media', 'clipboard'].includes(request.operation)
+      || !TOKEN_SECRET.test(String(request.nonce || '')) || !['status', 'action', 'sync', 'media', 'clipboard', 'displays'].includes(request.operation)
       || !timingSafeText(request.mac, requestSignature(secret, request))) {
       throw bridgeError('Richiesta bridge non autenticata.', 'PRESENCE_BRIDGE_UNAUTHORIZED', 401);
     }
@@ -348,6 +349,10 @@ function createLocalPresenceBridgeServer({
         if (typeof clipboardExecutor !== 'function') throw bridgeError('Appunti del PC non disponibili.', 'CLIPBOARD_UNAVAILABLE');
         allowActionTime();
         response = signedResponse(request.requestId, true, await clipboardExecutor(request.payload));
+      } else if (request.operation === 'displays') {
+        if (typeof displayReader !== 'function') throw bridgeError('Stato dei monitor non disponibile.', 'DISPLAYS_UNAVAILABLE');
+        allowActionTime();
+        response = signedResponse(request.requestId, true, await displayReader());
       } else {
         if (typeof stateSynchronizer !== 'function') {
           throw bridgeError('Sincronizzazione Presence non disponibile.', 'PRESENCE_SYNC_UNAVAILABLE');
@@ -535,7 +540,7 @@ function createLocalPresenceBridgeClient({
       const socket = net.createConnection(paths.endpoint);
       sockets.add(socket);
       socket.setEncoding('utf8');
-      const requestTimeout = ['action', 'media', 'clipboard'].includes(operation)
+      const requestTimeout = ['action', 'media', 'clipboard', 'displays'].includes(operation)
         ? Math.min(ACTION_TIMEOUT_MS, Math.max(100, Number(actionTimeoutMs) || ACTION_TIMEOUT_MS))
         : Math.max(100, Number(timeoutMs) || DEFAULT_TIMEOUT_MS);
       const timer = setTimeout(() => complete(bridgeError('Shell Presence non risponde.', 'PRESENCE_BRIDGE_TIMEOUT')), requestTimeout);
@@ -597,6 +602,7 @@ function createLocalPresenceBridgeClient({
     status: () => call('status'),
     // La firma copre il messaggio com'è sul filo: un campo assente non deve entrarci come «undefined».
     media: ({ op, value }) => call('media', value === undefined ? { op } : { op, value }),
+    displays: () => call('displays'),
     clipboard: ({ op, text }) => call('clipboard', text === undefined ? { op } : { op, text }),
     sync: (snapshot) => call('sync', normalizePresenceSync(snapshot)),
     verifyActivationTicket,

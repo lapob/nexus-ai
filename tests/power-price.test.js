@@ -1,0 +1,73 @@
+/**
+ * @module tests/power-price
+ * @description Prezzo della corrente: formula della bolletta, tabella ARERA, medie mensili e tenuta senza rete.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { createPowerPrice, homePrice, marketAverage, parseArera } = require('../src/infrastructure/windows/power-price');
+
+/** Un xlsx minimo: due file compressi e l'indice. */
+function xlsx(files) {
+  const bodies = [], index = [];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const data = zlib.deflateRawSync(text), local = Buffer.alloc(30 + name.length), entry = Buffer.alloc(46 + name.length);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(name.length, 26); local.write(name, 30);
+    entry.writeUInt32LE(0x02014b50, 0); entry.writeUInt16LE(8, 10); entry.writeUInt32LE(data.length, 20); entry.writeUInt16LE(name.length, 28); entry.writeUInt32LE(at, 42); entry.write(name, 46);
+    bodies.push(local, data); index.push(entry); at += local.length + data.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(index.length, 10); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...bodies, ...index, end]);
+}
+const table = xlsx({
+  'xl/sharedStrings.xml': '<sst><si><t>II 2026</t></si><si><t>nota</t></si></sst>',
+  'xl/worksheets/sheet2.xml': '<row r="17"><c r="A17" t="s"><v>0</v></c><c r="B17" s="1"><v>18.05</v></c><c r="C17"><v>6.18</v></c><c r="D17"><v>3.03</v></c><c r="E17"><v>2.98</v></c></row><row r="18"><c r="A18" t="s"><v>1</v></c><c r="B18"><v>9</v></c></row>'
+});
+
+test('la tabella ufficiale si legge dal foglio e le righe estranee si saltano', () => {
+  assert.deepEqual(parseArera(table), { '2026-2': { energy: 18.05, network: 6.18, charges: 3.03, taxes: 2.98 } });
+  assert.deepEqual(parseArera(Buffer.from('<html>non è un foglio</html>')), {});
+});
+
+test('dalla borsa alla bolletta: perdite, servizi, rete, oneri, accisa e IVA', () => {
+  assert.equal(homePrice(19, { network: 6.18, charges: 3.32 }), 38.7);
+  assert.equal(marketAverage({ unit: 'EUR / MWh', price: Array(24).fill(190).concat(null) }), 19);
+  assert.equal(marketAverage({ unit: 'EUR / MWh', price: [190] }), null);
+  assert.equal(marketAverage({ price: Array(24).fill(190) }), null);
+});
+
+test('un mese chiuso si legge una volta, quello in corso ogni sei ore; senza rete resta l’ultimo prezzo', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-price-')), asked = [];
+  let at = new Date(2026, 11, 23, 12).getTime(), online = true;
+  const fetchImpl = async (url) => {
+    asked.push(url);
+    if (!online) throw new Error('rete assente');
+    const body = url.includes('arera') ? table : Buffer.from(JSON.stringify({ unit: 'EUR / MWh', price: Array(24).fill(url.includes('2026-12') ? 190 : 150) }));
+    return { ok: true, status: 200, arrayBuffer: async () => body };
+  };
+  const make = () => createPowerPrice({ filePath: path.join(root, 'price.json'), months: () => ['2026-11', '2026-12'], fetchImpl, now: () => at, pauseMs: 0 });
+  try {
+    const price = make();
+    // Prima della rete: riferimento ARERA del trimestre, mai zero.
+    assert.deepEqual([price.at('2026-12').cents, price.at('2026-12').source], [43.4, 'arera']);
+    await price.refresh();
+    assert.deepEqual([price.at('2026-12').cents, price.at('2026-11').cents, price.at().source], [38.7, 33.8, 'market']);
+    assert.ok(asked[0].endsWith('start=2026-12-01&end=2026-12-23') && asked[1].endsWith('start=2026-11-01&end=2026-11-30'));
+    assert.equal(asked.length, 3);
+    await price.refresh();
+    assert.equal(asked.length, 3);
+    online = false;
+    at += 7 * 3_600_000;
+    await price.refresh();
+    assert.equal(asked.length, 4);
+    assert.equal(price.at('2026-12').cents, 38.7);
+    const again = make();
+    again.start(); again.stop();
+    assert.equal(again.at('2026-11').cents, 33.8);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
