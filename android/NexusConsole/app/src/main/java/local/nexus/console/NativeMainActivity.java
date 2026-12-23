@@ -205,6 +205,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (currentScreen == SCREEN_POWER) return;
         if (!session.signedIn()) main.post(reconnect);
         else if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) {
+            relayoutDashboard();
             main.removeCallbacks(refresh);
             startLiveTelemetry();
             main.post(refresh);
@@ -370,11 +371,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         super.onConfigurationChanged(configuration);
         configureMotionProfile();
         if (frameBudgetMonitor != null) frameBudgetMonitor.refreshBudget();
-        if (!destroyed && foreground && dashboardVisible && currentScreen == SCREEN_DASHBOARD && dashboard.snapshot() != null) {
-            JSONObject lastDashboardSnapshot = dashboard.snapshot();
-            shell.swapContent(() -> renderDashboard(lastDashboardSnapshot));
-            apps.refreshDesktopControlStatus(true);
-        }
+        if (!destroyed && foreground) relayoutDashboard();
         // Il varco offline cambia impaginazione tra verticale e orizzontale: lo ridisegna senza nuovi controlli.
         if (!destroyed && foreground && gate != null) gate.relayout();
     }
@@ -557,7 +554,24 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!live.isActive()) main.postDelayed(refresh, LIVE_REFRESH_MS);
     }
 
+    /** La finestra per cui la pagina è stata disegnata: verso, larghezza, densità e grandezza del testo. */
+    private String drawnFor = "";
+
+    private String windowShape() {
+        android.content.res.Configuration now = getResources().getConfiguration();
+        return now.orientation + "|" + now.screenWidthDp + "|" + now.densityDpi + "|" + now.fontScale;
+    }
+
+    /** Ridisegna la pagina se la finestra è cambiata, anche mentre Control era in secondo piano. */
+    private void relayoutDashboard() {
+        JSONObject lastDashboardSnapshot = dashboard.snapshot();
+        if (!dashboardVisible || currentScreen != SCREEN_DASHBOARD || lastDashboardSnapshot == null || windowShape().equals(drawnFor)) return;
+        shell.swapContent(() -> renderDashboard(lastDashboardSnapshot));
+        apps.refreshDesktopControlStatus(true);
+    }
+
     private void renderDashboard(JSONObject snapshot) {
+        drawnFor = windowShape();
         dashboard.render(snapshot, lastSecuritySummary);
         if (!pendingSection.isEmpty()) main.post(this::openPendingSection);
     }

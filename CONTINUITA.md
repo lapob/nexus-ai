@@ -5,6 +5,7 @@
 - **Orologio attraverso il telefono** (`LinkRoute`, `LinkTunnel`), misurato sul Galaxy Watch7: la rete Bluetooth arriva al PC (circa 50 ms) ma Android non chiede i nomi al DNS di Tailscale, da qui il «non raggiungibile». L'app interroga da sé `100.100.100.100` attraverso il telefono e passa da un ingresso interno su loopback; TLS e certificato restano tra orologio e PC.
 - **Accensione dall'orologio senza Wi-Fi**: il ponte Bluetooth non inoltra 255.255.255.255, mentre il gruppo 224.0.0.1 esce dal Wi-Fi del telefono (visto arrivare al PC). Parte solo se dal telefono risponde il router del PC, riconosciuto dal certificato.
 - **Scorrimento sull'orologio**: un colpo di dito veloce arrivato in pochi passi si perdeva; la velocità ora si misura dal primo tocco.
+- **Finestra cambiata in secondo piano** (`NativeMainActivity.relayoutDashboard`): telefono girato o testo ingrandito mentre Control non si vedeva lasciavano la vecchia impaginazione, senza intestazione. Al ritorno la pagina confronta la forma della finestra e si ridisegna.
 - **Menu web e desktop** (`menu-placement.ts`): lato e altezza dallo spazio vero. Nuova suite `node scripts/visual/run-web.mjs --suite=menus`: 9 superfici in 12 misure, home e chat.
 - **Non verificato**: l'accensione a PC davvero spento, da telefono e da orologio. L'orologio lontano dal telefono accende il PC dal proprio Wi-Fi ma non ne vede i dati: il server ascolta solo su Tailscale e aprirlo alla rete di casa è una scelta di sicurezza del proprietario.
 
