@@ -16,6 +16,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.Gravity;
@@ -74,6 +75,9 @@ final class ControlUpdater {
     private float progress;
     /** Esito dell'ultima ricerca chiesta a mano. */
     private String checkOutcome = "";
+    /** Il server risponde in un lampo: la ricerca resta visibile abbastanza da capire che è avvenuta. */
+    private long searchVisibleUntil;
+    private final Runnable settleSearch = this::reflectSearch;
     private HoloCard updateCard;
     private String cardVersion = "";
     private TextView statusLine;
@@ -282,7 +286,7 @@ final class ControlUpdater {
         card.addView(toggle, ui.foldRow());
         card.addView(notes);
         searchButton = ui.action("Cerca aggiornamenti", "search", Color.rgb(150, 220, 218), false, false);
-        searchButton.setOnClickListener(view -> { checkOutcome = ""; check(true); });
+        searchButton.setOnClickListener(view -> { searchVisibleUntil = SystemClock.uptimeMillis() + 700L; checkOutcome = ""; check(true); });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(10);
         card.addView(searchButton, params);
@@ -297,10 +301,14 @@ final class ControlUpdater {
 
     private void reflectSearch() {
         if (searchButton == null) return;
-        searchButton.setEnabled(!checking && !installing);
-        String label = checking ? "Controllo…" : "Cerca aggiornamenti";
+        long left = searchVisibleUntil - SystemClock.uptimeMillis();
+        boolean searching = checking || left > 0;
+        main.removeCallbacks(settleSearch);
+        if (!checking && left > 0) main.postDelayed(settleSearch, left);
+        searchButton.setEnabled(!searching && !installing);
+        String label = searching ? "Controllo…" : "Cerca aggiornamenti";
         if (!label.contentEquals(searchButton.getText())) searchButton.setText(label);
-        searchLine.setText(checking ? "Chiedo al tuo server" : checkOutcome.isEmpty() ? "Il controllo parte anche da solo, ogni mezz'ora"
+        searchLine.setText(searching ? "Chiedo al tuo server" : checkOutcome.isEmpty() ? "Il controllo parte anche da solo, ogni mezz'ora"
             : lastCheckAt == 0L ? checkOutcome : checkOutcome + " · ore " + Formats.clock(lastCheckAt));
     }
 
