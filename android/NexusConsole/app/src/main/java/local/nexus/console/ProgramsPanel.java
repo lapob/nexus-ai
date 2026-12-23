@@ -106,5 +106,9 @@ final class ProgramsPanel {
         if (view.getVisibility() != next) view.setVisibility(next);
     }
 
-    private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }
+    /** Lo spazio fisso al posto del vuoto: una riga senza lettere sarebbe un punto più bassa e sposterebbe la pagina. */
+    private static void set(TextView view, String value) {
+        String text = value.isEmpty() ? "\u00a0" : value;
+        if (!text.contentEquals(view.getText())) view.setText(text);
+    }
 }
