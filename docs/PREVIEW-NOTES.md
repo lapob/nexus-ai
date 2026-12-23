@@ -2,6 +2,7 @@
 
 - **Installazione rifatta**: una finestra sola, scura e nitida a ogni ingrandimento dello schermo, in italiano o in inglese secondo la lingua di Windows. Scegli la cartella e l'icona sul desktop, poi pensa a tutto lei.
 - **Capisce da sola che cosa fare**: prima installazione, aggiornamento, reinstallazione o ritorno a una versione precedente. Le conversazioni restano sempre sul dispositivo.
+- **Schermata iniziale sempre intera**: suggerimenti e categorie si adattano allo spazio vero della finestra, dal portatile al 4K, senza tagli e sempre al centro.
 - **Più prudente**: controlla lo spazio e rifiuta una cartella che contiene file di altri, perché la disinstallazione la svuoterebbe.
 - **Indietro, un passo alla volta**: nella web app su telefono il gesto chiude prima il pannello aperto, poi la pagina.
 
