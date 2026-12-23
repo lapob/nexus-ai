@@ -20,7 +20,7 @@ import org.json.JSONObject;
  */
 final class PowerPanel {
     /** Attesa massima del cambio di stato di ricerca e immagini, poi l'interruttore torna disponibile. */
-    private static final long PENDING_MS = 180_000L;
+    private static final long PENDING_MS = 90_000L;
     private static final int WARM = Color.rgb(246, 205, 160);
 
     private final NexusUi ui;
@@ -210,10 +210,10 @@ final class PowerPanel {
 
     private void renderAi(int state, boolean moving, boolean allOn) {
         JSONObject service = snapshot == null ? null : snapshot.optJSONObject("nexusService");
-        // Durante «Accendi tutto» il motore resta qualche secondo non pronto mentre parte la ricerca: è attesa, non un guasto.
+        // Durante «Accendi tutto» il motore resta qualche secondo non pronto mentre carica il modello: è attesa, non un guasto.
         boolean queued = state == AiPower.DOWN && allOn;
         boolean changing = queued || state == AiPower.STARTING || state == AiPower.BUSY;
-        String text = queued ? "In coda, dopo la ricerca" : AiPower.hint(state, pausedUntil(service));
+        String text = queued ? "In accensione…" : AiPower.hint(state, pausedUntil(service));
         show(ai, text, changing ? WARM : state == AiPower.DOWN ? NexusUi.DANGER_TEXT : NexusUi.MUTED,
             changing ? PowerToggleView.MOVING : state == AiPower.READY || state == AiPower.DOWN ? PowerToggleView.ON : PowerToggleView.OFF,
             !moving && (AiPower.canStart(state) || AiPower.canStop(state)));
@@ -223,7 +223,7 @@ final class PowerPanel {
         boolean on = "on".equals(state);
         boolean waiting = research.waiting(on) || (moving && on != allOn);
         boolean turningOn = research.wanted != null ? research.wanted : allOn;
-        show(research, waiting ? (turningOn ? "In accensione, uno o due minuti" : "In spegnimento…")
+        show(research, waiting ? (turningOn ? "In accensione…" : "In spegnimento…")
             : on ? "Accesa: legge i siti dal vivo, con le fonti" : "unknown".equals(state) ? "Verifico lo stato…"
             : "fallback".equals(state) ? "Spenta: usa solo Wikipedia" : "Spenta", waiting ? WARM : NexusUi.MUTED,
             waiting ? PowerToggleView.MOVING : on ? PowerToggleView.ON : PowerToggleView.OFF, !moving && !waiting && !"unknown".equals(state));
@@ -254,7 +254,7 @@ final class PowerPanel {
         if (moving) {
             boolean stopping = AllPower.target() == AllPower.ALL_OFF;
             heading = (stopping ? "Spegnimento in corso, " : "Accensione in corso, ") + PcPower.span(AllPower.elapsedMs());
-            text = stopping ? "Si fermano AI, ricerca e immagini, una alla volta." : "Prima la ricerca, poi il modello AI nella memoria video.";
+            text = stopping ? "Si fermano AI, ricerca e immagini, una alla volta." : "Ricerca web e motore AI partono insieme.";
         } else if (overall == AllPower.ALL_OFF) {
             heading = "Tutto spento";
             text = (result == AllPower.ALL_OFF ? "Spento in " + PcPower.span(AllPower.resultMs()) + ". " : "") + "RAM e memoria video sono libere.";

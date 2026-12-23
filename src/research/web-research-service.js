@@ -103,6 +103,9 @@ class WebResearchService {
     this.now = now;
     this.cache = new Map();
     this.lastLiveFailureAt = 0;
+    this.probeCache = null;
+    this.probing = null;
+    this.watchUntil = 0;
   }
 
   activeProvider() {
@@ -118,12 +121,23 @@ class WebResearchService {
   }
 
   /**
-   * Controlla davvero il motore locale (`/healthz`, 1,5 s; esito tenuto 15 s): Control mostra lo stato reale
-   * anche quando nessuno ha ancora cercato. Solo con SearXNG come provider attivo.
+   * Controlla davvero il motore locale (`/healthz`, 1,5 s; esito tenuto 15 s, 1 s dopo un comando): Control mostra lo
+   * stato reale anche quando nessuno ha ancora cercato. Solo con SearXNG come provider attivo.
    */
-  async probeLive() {
+  probeLive() {
+    this.probing ??= this.measureLive().finally(() => { this.probing = null; });
+    return this.probing;
+  }
+
+  /** Accensione o spegnimento appena chiesti: per 90 secondi lo stato si rilegge ogni secondo, poi torna il ritmo normale. */
+  expectChange() {
+    this.probeCache = null;
+    this.watchUntil = this.now() + 90_000;
+  }
+
+  async measureLive() {
     if (this.activeProvider() !== 'searxng' || typeof this.fetch !== 'function') return null;
-    if (this.probeCache && this.now() - this.probeCache.at < 15_000) return this.probeCache.ok;
+    if (this.probeCache && this.now() - this.probeCache.at < (this.now() < this.watchUntil ? 1_000 : 15_000)) return this.probeCache.ok;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1_500);
     let ok = false;

@@ -827,17 +827,17 @@ function bootstrapElectron({ env = process.env } = {}) {
               }
               await runSearchControlTask('start').catch(() => failed.push('ricerca'));
             }
-            webResearchService.probeCache = null;
+            webResearchService.expectChange();
             const note = failed.length ? ` Non riuscito: ${failed.join(' e ')}.` : '';
             return action === 'all-start'
-              ? { status: 'all-starting', message: `Accendo motore AI e ricerca locale: l'AI è pronta tra pochi secondi, la ricerca poco dopo.${note}` }
+              ? { status: 'all-starting', message: `Accendo motore AI e ricerca locale: pronti tra pochi secondi.${note}` }
               : { status: 'all-stopping', message: `Spengo motore AI, ricerca e immagini: memoria libera tra pochi secondi.${note}` };
           }
           if (action === 'search-start' || action === 'search-stop') {
             // Il server gira fuori dalla sessione utente: Docker Desktop parte da un'attività di Windows nella sessione
             // interattiva, installata una volta con scripts/manage-search-control-task.ps1 -Action install.
             await runSearchControlTask(action === 'search-start' ? 'start' : 'stop');
-            webResearchService.probeCache = null;
+            webResearchService.expectChange();
             return action === 'search-start'
               ? { status: 'search-starting', message: 'Ricerca locale in accensione.' }
               : { status: 'search-stopping', message: 'Ricerca locale in spegnimento: Docker Desktop si chiude e libera la RAM.' };

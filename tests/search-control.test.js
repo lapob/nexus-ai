@@ -31,5 +31,16 @@ test('ricerca locale: lo stato per Control si misura su healthz, con esito tenut
   assert.deepEqual(service.capabilityState(), { state: 'available', mode: 'live' });
   assert.equal(urls[0], 'http://127.0.0.1:8080/healthz');
   assert.equal(urls.length, 2);
+  up = false;
+  service.expectChange();
+  assert.equal(await service.probeLive(), false, 'dopo un comando si rimisura subito');
+  up = true;
+  now += 1_100;
+  assert.equal(await service.probeLive(), true, 'dopo un comando si rilegge ogni secondo');
+  now += 90_000;
+  assert.equal(await service.probeLive(), true);
+  up = false;
+  now += 2_000;
+  assert.equal(await service.probeLive(), true, 'poi torna il ritmo di 15 s');
   assert.equal(await new WebResearchService({ provider: 'wikipedia' }).probeLive(), null);
 });

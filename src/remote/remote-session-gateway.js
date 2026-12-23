@@ -1716,6 +1716,8 @@ class RemoteSessionGateway {
     this.telemetryProbe = Promise.resolve().then(async () => {
       const system = await this.systemSnapshotProvider();
       const aiReady = await this.isReady();
+      // Stato misurato della ricerca locale: se la prova tarda oltre 0,3 s la telemetria parte lo stesso.
+      await Promise.race([Promise.resolve(this.researchProbe?.()).catch(() => null), new Promise((resolve) => { setTimeout(resolve, 300).unref?.(); })]);
       const value = {
         ...system,
         nexusService: {
@@ -1733,8 +1735,7 @@ class RemoteSessionGateway {
           anonymousSessions: this.guestSessions.size,
           connectedStreams: this.eventStreams.size + this.telemetryStreams.size,
           // Centro di comando: stato misurato di ricerca locale e immagini, insieme al motore AI (solo stati, niente indirizzi).
-          // La verifica dal vivo (al massimo ogni 15 s) non trattiene la telemetria: lo stato arriva alla lettura dopo.
-          research: (this.researchProbe?.()?.catch?.(() => null), this.researchState()),
+          research: this.researchState(),
           images: (typeof this.imageStateProvider === 'function' && this.imageStateProvider()) || null
         },
         // Scheda di rete cablata del PC per riaccenderlo dal telefono in Wi-Fi di casa (Wake-on-LAN). Solo scope console.
