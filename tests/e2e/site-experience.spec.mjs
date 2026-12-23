@@ -24,7 +24,8 @@ test('hero entry stays separate from the introduction throughout scrolling', asy
     for (const y of [0, 200, 400, 600, 800, 1000, 600, 200]) {
       await page.evaluate(y => scrollTo(0, y), y);
       await page.waitForTimeout(100);
-      expect(await page.evaluate(() => document.querySelector('.hero-entry .primary-button').getBoundingClientRect().bottom <= document.querySelector('.hero-intro').getBoundingClientRect().top)).toBe(true);
+      // I due riquadri si toccano: mezzo pixel copre l'arrotondamento dei decimali di Firefox.
+      expect(await page.evaluate(() => document.querySelector('.hero-entry .primary-button').getBoundingClientRect().bottom - document.querySelector('.hero-intro').getBoundingClientRect().top)).toBeLessThan(.5);
     }
     await expect(page.getByRole('link', { name: 'Prova NexusNXS AI' })).toHaveCount(1);
   }
