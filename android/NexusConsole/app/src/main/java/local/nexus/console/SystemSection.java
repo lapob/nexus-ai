@@ -426,8 +426,9 @@ final class SystemSection {
         action.setOnClickListener(v -> {
             if (!armed) {
                 armedDeviceId = id;
-                rerenderDevices();
+                // Prima la scadenza, poi il ridisegno: un pulsante già tolto dalla pagina non fa più scattare i suoi timer.
                 v.postDelayed(() -> { if (id.equals(armedDeviceId)) { armedDeviceId = ""; rerenderDevices(); } }, 4_000);
+                rerenderDevices();
                 return;
             }
             armedDeviceId = "";
