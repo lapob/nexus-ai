@@ -18,7 +18,7 @@ export default function Measurements({ status }: { status: StatusSnapshot }) {
   return <main className="inner-page measures-page" id="main-content">
     <section className="updates-hero" data-cosmic-scene="right" data-cosmic-form="stream">
       <h1>Numeri veri,<br /><em>anche quelli scomodi.</em></h1>
-      <p>Misurati il {day(figures.measuredAt)} sul PC che fa funzionare NexusNXS AI: {figures.processor}, {figures.graphics}. Nessun dato di chi la usa.</p>
+      <p>Misurati il {day(figures.measuredAt)} sul server che fa funzionare NexusNXS AI, con una scheda grafica da 16 GB. Nessun dato di chi la usa.</p>
     </section>
 
     <section className="measures-block" aria-labelledby="measure-speed">
@@ -43,7 +43,7 @@ export default function Measurements({ status }: { status: StatusSnapshot }) {
     <section className="measures-block" aria-labelledby="measure-uptime">
       <h2 id="measure-uptime">Quanto è raggiungibile</h2>
       <UptimeHistory timeline={status.uptime} />
-      <p>L’AI gira su un PC di casa e a volte viene spenta di proposito: anche quelle ore contano come interruzione. <HardNavigationLink href="/status">Guarda lo stato adesso</HardNavigationLink></p>
+      <p>A volte l’AI viene messa in pausa di proposito: anche quelle ore contano come interruzione. <HardNavigationLink href="/status">Guarda lo stato adesso</HardNavigationLink></p>
     </section>
     <SiteFooter />
   </main>;

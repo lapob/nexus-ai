@@ -1,8 +1,6 @@
 {
   "measuredAt": "2026-12-22",
   "model": "gemma4:26b-a4b-it-qat",
-  "processor": "AMD Ryzen 7 9800X3D",
-  "graphics": "AMD Radeon RX 9070 XT, 16 GB",
   "speed": {
     "runs": 8,
     "wordsPerSecond": 42,
