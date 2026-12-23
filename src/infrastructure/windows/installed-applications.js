@@ -1,7 +1,7 @@
 /**
  * @module infrastructure/windows/installed-applications
  * @description Programmi e giochi installati sul PC: menu Start, pacchetti dello Store e librerie di Steam, Epic, EA,
- * Ubisoft e Rockstar. Ogni voce ha un identificatore opaco: percorsi e comandi di avvio non lasciano mai il PC.
+ * Ubisoft e Rockstar, più quelli portatili che si usano davvero. Ogni voce ha un identificatore opaco: percorsi e comandi di avvio non lasciano mai il PC.
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -15,7 +15,9 @@ const MAX_APPLICATIONS = 300;
 /** Programmi di servizio che da soli non hanno una finestra propria riconoscibile. */
 const HOST_PROGRAMS = new Set(['wsl.exe', 'wslg.exe', 'node.exe', 'python.exe', 'pythonw.exe', 'cmd.exe', 'pwsh.exe', 'powershell.exe', 'conhost.exe', 'msiexec.exe', 'mmc.exe']);
 const NOT_A_PROGRAM = /\buninstall\b|disinstalla|read ?me|manual\b|documentation|website|homepage|\bhelp\b|licen[sc]e|release notes|troubleshoot|error reporter|recovery|updater|bug report|get started|feedback hub|click to do|python|redistributable|steamworks|soundtrack|\bruntime\b|private browsing|\blegacy\b|audio processing|audio console|install manager|driverhub|wsl settings/i;
-const GAME_LAUNCHER = /^(steam$|epic games|ea$|ea app|ubisoft connect|rockstar games|client riot|riot client|xbox|minecraft|valorant|league of legends|battle\.net|gog galaxy)/i;
+const GAME_LAUNCHER = /^(steam$|fivem|vodka|epic games|ea$|ea app|ubisoft connect|rockstar games|client riot|riot client|xbox|minecraft|valorant|league of legends|battle\.net|gog galaxy)/i;
+/** Programmi portatili: cartelle di lavoro o temporanee e strumenti di contorno non sono voci da mostrare. */
+const NOT_PORTABLE = /\\(\.[^\\]+|\$[^\\]*|temp|te?mp\\.*|node_modules|windowsapps|package cache|pending|_?redist|downloads)\\|setup|unins|updat|install|anticheat|battleye|\beac\b|helper|crash|report|migrate|redirector|\btray\b/i;
 /** App di Windows che servono da lontano; le altre preinstallate sarebbero solo rumore. */
 const WINDOWS_APPS = /^(calculator|calcolatrice|photos|foto|paint|settings|impostazioni|snipping tool|strumento di cattura|camera|fotocamera|sticky notes|media player|microsoft store)/i;
 const WINDOWS_PUBLISHER = /_(8wekyb3d8bbwe|cw5n1h2txyewy)$/;
@@ -44,8 +46,12 @@ try { $games=@(Get-AppxPackage | Where-Object { -not $_.IsFramework -and (Test-P
 $roots='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
 $installed=@(Get-ItemProperty $roots -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^(EpicGames-|Uplay Install )' -or $_.Publisher -match '^(Rockstar Games|Electronic Arts)' } | ForEach-Object {
   @{ key=$_.PSChildName; name=[string]$_.DisplayName; publisher=[string]$_.Publisher; folder=[string]$_.InstallLocation; icon=[string]$_.DisplayIcon; uninstall=[string]$_.UninstallString } })
+$cache=Get-Item 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache' -ErrorAction SilentlyContinue
+$used=@($cache.Property | Where-Object { $_ -match '^[A-Za-z]:\\.+\.exe\.FriendlyAppName$' -and $_ -notlike "$env:WINDIR\*" } | ForEach-Object {
+  $file=$_.Substring(0,$_.Length-16)
+  if (Test-Path -LiteralPath $file -PathType Leaf) { @{ file=$file; name=[string]$cache.GetValue($_); product=[string](Get-Item -LiteralPath $file).VersionInfo.ProductName } } })
 $steam=[string](Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam' -ErrorAction SilentlyContinue).InstallPath
-@{ start=$start; games=$games; installed=$installed; steam=$steam } | ConvertTo-Json -Compress -Depth 4
+@{ start=$start; games=$games; installed=$installed; used=$used; steam=$steam } | ConvertTo-Json -Compress -Depth 4
 `;
 
 async function readInventory({ env = process.env, execute = promisify(execFile) } = {}) {
@@ -145,6 +151,21 @@ function startEntry(entry, { games, windows, files, metadata }) {
   return { ...base, kind: GAME_LAUNCHER.test(label) ? 'game' : 'app', executable, folder: ownFolder(executable) };
 }
 
+/**
+ * Programma senza collegamento nel menu Start ma già aperto da chi usa il PC (portatili, strumenti di sviluppo, progetti
+ * propri). Il nome deve ritrovarsi nella cartella: così restano fuori i pezzi interni di altri programmi.
+ */
+function usedEntry({ file = '', name = '', product = '' }) {
+  const executable = path.normalize(String(file));
+  const generic = (value) => !value || /^electron$|\.exe$|^microsoft/i.test(value.trim());
+  const label = displayName([product, name].find((value) => !generic(String(value))) || path.basename(executable, '.exe'));
+  const folder = ownFolder(executable);
+  if (!folder || !/^[a-z]:\\.+\.exe$/i.test(executable) || NOT_PORTABLE.test(executable) || NOT_A_PROGRAM.test(label) || HOST_PROGRAMS.has(path.basename(executable).toLowerCase())) return null;
+  const place = plainText(folder);
+  if (!label.split(/[^\p{L}\p{N}]+/u).some((word) => word.length > 3 && place.includes(plainText(word))) && !(plainText(label).length > 3 && place.includes(plainText(label)))) return null;
+  return { key: `used:${executable.toLowerCase()}`, label, kind: GAME_LAUNCHER.test(label) ? 'game' : 'app', executable, folder, launch: executable, picture: executable, plain: true };
+}
+
 const plainText = (value) => String(value).toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** Un prodotto, una voce: via accessori della stessa cartella, sottoprogrammi, varianti e nomi ripetuti. */
@@ -192,7 +213,12 @@ function buildCatalog(inventory, { env = process.env, exists, files = fs, manage
   const programs = starts.filter((entry) => entry.plain || !entry.executable || !plain.has(entry.executable.toLowerCase()) || GAME_LAUNCHER.test(entry.label));
   const libraries = [...steamGames(inventory.steam, { files }), ...[].concat(inventory.installed || []).map((entry) => storeGame(entry, { files })).filter(Boolean)]
     .filter((entry) => entry.label && !NOT_A_PROGRAM.test(entry.label));
-  return withoutDuplicates([...libraries.map((entry) => ({ ...entry, plain: true })), ...programs])
+  const known = [...libraries, ...programs];
+  const inside = (folder) => (other) => other.folder && `${folder.toLowerCase()}\\`.startsWith(`${other.folder.toLowerCase()}\\`);
+  const named = (label) => known.some((other) => plainText(other.label).startsWith(plainText(label)) || plainText(label).startsWith(plainText(other.label)));
+  const portable = [].concat(inventory.used || []).map(usedEntry)
+    .filter((entry) => entry && !taken.has(entry.executable.toLowerCase()) && !named(entry.label) && !known.some(inside(entry.folder)));
+  return withoutDuplicates([...libraries.map((entry) => ({ ...entry, plain: true })), ...programs, ...portable])
     .map(({ key, plain: _plain, ...entry }) => Object.freeze({
       ...entry, label: entry.label.slice(0, 48), standalone: _plain !== false,
       id: `pc-${crypto.createHash('sha256').update(key).digest('hex').slice(0, 12)}`

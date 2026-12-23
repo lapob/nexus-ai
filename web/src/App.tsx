@@ -23,6 +23,8 @@ import type { CaptionSource } from './VoiceCaption';
 import type { SettingsSection } from './Settings';
 import type { Recording } from './voice';
 import { loadChunk } from './chunks';
+/** Ultimo grado di raccoglimento della home (`data-fit` in styles.css). */
+const HOME_FITS = 6;
 // Solo desktop: caricati a parte, così la web app non ne paga il peso all'avvio.
 const PairingScreen = lazy(loadChunk(() => import('./PairingScreen').then((module) => ({ default: module.PairingScreen }))));
 const loadAgentExtras = loadChunk(() => import('./AgentExtras'));
@@ -840,34 +842,57 @@ export function App() {
   const composerSlotRef = useRef<HTMLDivElement>(null);
 
   // Home come in Claude: la casella del messaggio si posa al centro, sotto il saluto, e al primo messaggio scivola in
-  // fondo. Solo se c'è spazio (schermi larghi e alti): altrimenti resta in basso e non copre mai nucleo o titolo.
+  // fondo. La composizione si misura, non si indovina: si parte dalla più ricca (data-fit 0) e si raccoglie finché sta
+  // intera nella finestra, con qualsiasi testo. Se non basta nemmeno l'ultima, la casella resta in basso.
   useLayoutEffect(() => {
     const form = composerRef.current;
     const slot = composerSlotRef.current;
     if (!form) return;
-    const place = () => {
-      if (!slot?.isConnected) { form.style.removeProperty('--home-y'); form.removeAttribute('data-home'); return; }
+    const welcome = slot?.parentElement;
+    const scroller = scrollRef.current;
+    let settle = 0, measured = '';
+    const release = () => { form.style.removeProperty('--home-y'); form.removeAttribute('data-home'); };
+    const overflows = () => scroller!.scrollHeight > scroller!.clientHeight + 1;
+    const place = (from = Number(welcome?.dataset.fit ?? 0)) => {
+      if (!slot?.isConnected || !welcome || !scroller) { release(); return; }
       // La riga di contesto sta sotto la casella (fuori dal riquadro): lo spazio della home la include.
       const context = form.querySelector<HTMLElement>(':scope > .composer-context');
       slot.style.height = `${form.offsetHeight + (context ? context.offsetHeight + 8 : 0)}px`;
-      const roomy = window.innerWidth >= 700 && window.innerHeight >= 620;
+      const roomy = window.innerWidth >= 700 && window.innerHeight >= 540;
+      const wide = window.innerWidth >= 600 && window.innerHeight > 500;
+      slot.dataset.active = String(roomy);
+      if (roomy) form.dataset.home = 'true'; else form.removeAttribute('data-home');
+      if (!wide) delete welcome.dataset.fit;
+      else {
+        let fit = from; welcome.dataset.fit = String(fit);
+        while (overflows() && fit < HOME_FITS) welcome.dataset.fit = String(fit += 1);
+      }
+      if (roomy && overflows()) { slot.dataset.active = 'false'; release(); return; }
       // Posizione di layout (offsetTop ignora translate): stabile anche mentre la casella sta scivolando.
       const parent = form.offsetParent as HTMLElement | null;
       const resting = (parent?.getBoundingClientRect().top ?? 0) + form.offsetTop;
       const target = slot.getBoundingClientRect().top;
       const shift = Math.round(target - resting);
-      if (!roomy || shift > -40) { form.style.removeProperty('--home-y'); form.removeAttribute('data-home'); slot.dataset.active = 'false'; return; }
-      form.style.setProperty('--home-y', `${shift}px`); form.dataset.home = 'true'; slot.dataset.active = 'true';
+      if (!roomy) { release(); return; }
+      form.style.setProperty('--home-y', `${shift}px`);
     };
-    place();
-    const observer = new ResizeObserver(place);
+    // Mentre la finestra o l'elenco si muovono la home può solo raccogliersi; torna ad aprirsi a movimento finito.
+    const follow = () => {
+      place();
+      const size = `${scroller?.clientWidth}x${window.innerHeight}x${form.offsetHeight}`;
+      if (size === measured) return;
+      measured = size; window.clearTimeout(settle); settle = window.setTimeout(() => place(0), 140);
+    };
+    const track = () => place();
+    place(0);
+    const observer = new ResizeObserver(follow);
     observer.observe(form);
-    if (slot) observer.observe(slot.parentElement ?? slot);
-    const scroller = scrollRef.current;
-    scroller?.addEventListener('scroll', place, { passive: true });
-    window.addEventListener('resize', place);
-    return () => { observer.disconnect(); scroller?.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
-  }, [empty, live, projectsOpen]);
+    // Anche i singoli blocchi: un testo più lungo sposta la casella pur lasciando uguale la home.
+    if (welcome) for (const block of [welcome, ...welcome.children]) if (block !== slot) observer.observe(block);
+    scroller?.addEventListener('scroll', track, { passive: true });
+    window.addEventListener('resize', follow);
+    return () => { window.clearTimeout(settle); observer.disconnect(); scroller?.removeEventListener('scroll', track); window.removeEventListener('resize', follow); };
+  }, [empty, live, projectsOpen, category, roll, workspace]);
 
   // L'entità della home si posa sul suo spazio nel layout: niente sovrapposizioni
   // con titolo e pulsanti, a qualsiasi dimensione e anche scorrendo.

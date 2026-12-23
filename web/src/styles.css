@@ -93,9 +93,13 @@
   /* La barra e l'intestazione laterale trascinano la finestra; i controlli restano cliccabili. */
   .orbit, .topbar, .sidebar-head { -webkit-app-region: drag; app-region: drag; }
   :is(.orbit, .topbar, .sidebar-head) :is(button, a, input, select, textarea, [role='button'], [role='switch'], [tabindex]) { -webkit-app-region: no-drag; app-region: no-drag; }
-  .title { flex: 1; min-width: 0; margin: 0; font-size: var(--text-l); font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title { flex: 1; min-width: 0; margin: 0 0 0 -8px; padding-left: 8px; font-size: var(--text-l); font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* overflow-anchor: mentre la risposta cresce, la parte che si sta leggendo resta ferma. */
-  .scroll { overflow-y: auto; overscroll-behavior: contain; overflow-anchor: auto; padding: 8px 16px 24px; z-index: 2; }
+  .scroll { grid-row: 2; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: auto; padding: 8px 16px 24px; z-index: 2; }
+  .stage > :is(.topbar, .scroll, .composer, .live-panel) { grid-column: 1; }
+  .stage > :is(.composer, .live-panel) { grid-row: 3; }
+  /* Casella al centro: il suo posto in fondo è vuoto e il contenuto usa tutta l'altezza, senza un bordo invisibile. */
+  .stage:has(> .composer[data-home='true']) > .scroll { grid-row: 2 / -1; padding-bottom: 8px; }
   .composer { width: min(var(--content), calc(100% - 32px)); margin: 0 auto max(16px, env(safe-area-inset-bottom)); border-radius: 22px; padding: 10px 10px 8px 16px; z-index: 6; container-type: inline-size; }
   .scrim { display: none; }
   .only-compact { display: none; }
@@ -256,13 +260,6 @@
      Solo opacità (niente maschere sul canvas animato: costerebbero un passaggio GPU a ogni fotogramma). */
   .core-layer.ambient { opacity: .14; transform: scale(1.25); }
   @media (max-width: 599px) { .core-slot { width: clamp(140px, 28vh, 230px); } }
-  /* Finestre basse (portatili, finestre affiancate): testo più compatto e meno suggerimenti. */
-  @media (max-height: 760px) {
-    .core-slot { width: clamp(110px, 26vh, 200px); }
-    .welcome { gap: 10px; padding-bottom: 3vh; }
-    .welcome h2 { font-size: clamp(1.8rem, 4.4vw, 2.8rem); }
-    .suggestions .chip:nth-child(n + 3) { display: none; }
-  }
   /* Voce live: l'entità occupa la scena, il testo resta un'eco discreta. */
   .app[data-live='true'] .core-layer.hero { transform: translateY(-6vh) scale(1); }
   .app[data-live='true'] .scroll { mask-image: linear-gradient(to bottom, transparent 0, #000 55%); opacity: .55; transition: opacity .4s; }
@@ -290,7 +287,7 @@
   @media (max-width: 599px) { .live-state { font-size: var(--text-s); } }
 
   /* `safe center`: se il benvenuto supera lo schermo (telefono) parte dall'alto invece di uscire sopra, dove non si scorre. */
-  .welcome { position: relative; min-height: 100%; display: grid; align-content: safe center; justify-items: center; text-align: center; padding: 2vh 0 6vh; gap: 14px; }
+  .welcome { position: relative; min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-content: safe center; justify-items: center; text-align: center; padding: 2vh 0 6vh; gap: 14px; }
   .welcome h2 { margin: 0; font-size: clamp(2rem, 5.2vw, 3.6rem); font-weight: 600; letter-spacing: -.035em; line-height: 1.04; text-wrap: balance; }
   /* Longhand espliciti: la scorciatoia `background` veniva fusa dal minificatore e annullava il clip. */
   .welcome h2 .accent { background-image: linear-gradient(100deg, var(--cyan), oklch(85% .12 165)); background-clip: text; -webkit-background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
@@ -868,32 +865,30 @@
   .chip .icon { flex: none; margin-top: 1px; color: color-mix(in oklab, var(--cyan) 80%, var(--mist)); }
   .welcome p kbd { font-size: var(--text-s); }
   @media (min-width: 600px) { .suggestions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  /* Schermi bassi: entità più compatta e due suggerimenti, così la home sta tutta in vista senza scorrere. */
-  @media (max-height: 1000px) and (min-width: 600px), (max-height: 900px) {
-    .core-slot { width: clamp(120px, 24vh, 210px); }
-    .welcome { gap: 10px; }
-  }
-  /* Su telefono i suggerimenti scorrono in orizzontale: si mostrano tutti. */
-  @media (max-height: 1000px) and (min-width: 600px), (min-width: 600px) and (max-width: 1023px) and (max-height: 1100px) { .suggestions .chip:nth-child(n + 3) { display: none; } }
-/* Tablet: tutte le categorie su una riga, senza un'icona rimasta sola sotto. */
-@media (min-width: 740px) and (max-width: 1023px) and (min-height: 501px) { .categories { gap: 5px; flex-wrap: nowrap; } .categories button { padding-inline: 9px; white-space: nowrap; } }
-/* Tablet orizzontali e finestre basse con l'elenco aperto: titolo su due righe, quindi nucleo raccolto e solo le categorie. */
-@media (min-width: 840px) and (max-width: 1199px) and (max-height: 860px) and (min-height: 501px) {
-  .welcome { padding-block: 0 12px; }
-  .core-slot { width: clamp(96px, 18vh, 150px); }
-  .app:not([data-workspace='code']) .welcome > .suggestions { display: none; }
-}
-@media (min-width: 840px) and (max-width: 1199px) and (max-height: 700px) and (min-height: 501px) { .core-slot { width: 72px; } .welcome h2 { font-size: 1.9rem; } }
-/* Portatili 1366×768 e finestre simili: nucleo raccolto, così i suggerimenti entrano interi. */
-@media (min-width: 1200px) and (max-height: 800px) and (min-height: 501px) {
-  .welcome { gap: 8px; padding-block: 0 8px; }
-  .core-slot { width: clamp(84px, 15.5vh, 124px); }
-  .suggestions { margin-top: 2px; }
-}
+  /* Telefoni: entità più compatta, così la home sta in vista senza scorrere. */
+  @media (max-width: 599px) and (max-height: 900px) { .core-slot { width: clamp(120px, 24vh, 210px); } .welcome { gap: 10px; } }
+  @media (max-width: 599px) and (max-height: 760px) { .core-slot { width: clamp(96px, 19vh, 150px); } }
+  /* Finestre e tablet: App misura lo spazio e sceglie il primo grado che sta intero (0 il più ricco, 6 il più raccolto).
+     Il margine del nucleo tiene l'anello, più largo della sfera, lontano dal titolo e dalla barra in alto. */
+  .welcome[data-fit] { --entity: clamp(180px, 25vh, 280px); padding-block: 0; gap: 14px; }
+  .welcome[data-fit] > .core-slot { width: var(--entity); margin-block: calc(var(--entity) * .2); }
+  .welcome[data-fit] h2 { font-size: clamp(2rem, 3.4vw, 3.6rem); }
+  .welcome[data-fit='1'] { --entity: 168px; gap: 12px; }
+  .welcome[data-fit='2'] { --entity: 150px; gap: 11px; }
+  .welcome:is([data-fit='3'], [data-fit='4']) { --entity: 116px; gap: 10px; }
+  .welcome[data-fit='4'] { --entity: 88px; gap: 8px; }
+  .welcome[data-fit='5'] { --entity: 104px; gap: 10px; }
+  .welcome[data-fit='6'] { --entity: 64px; gap: 6px; }
+  .welcome:is([data-fit='4'], [data-fit='6']) h2 { font-size: clamp(1.7rem, 2.6vw, 2.2rem); }
+  .welcome:is([data-fit='4'], [data-fit='6']) .categories { margin-top: 4px; }
+  .welcome:is([data-fit='2'], [data-fit='3'], [data-fit='4']) .chip:nth-child(n + 3) { display: none; }
+  .welcome:is([data-fit='5'], [data-fit='6']) > .suggestions { display: none; }
+  /* Colonna stretta: le categorie si dividono in due righe pari invece di lasciarne due sole sotto. */
+  @media (min-width: 600px) and (min-height: 501px) { .scroll { container: scena / inline-size; } @container scena (max-width: 850px) { .categories { max-width: 560px; } } }
 /* Telefoni piccoli: le schede finirebbero sotto il campo di scrittura; restano le categorie. */
 @media (max-width: 599px) and (max-height: 700px) { .welcome > .suggestions { display: none; } }
 /* Le tacche dell'anello non arrivano sul titolo. */
-@media (min-height: 640px) { .welcome > .core-slot { margin-bottom: clamp(8px, 1.8vh, 18px); } }
+@media (max-width: 599px) and (min-height: 640px) { .welcome > .core-slot { margin-bottom: clamp(8px, 1.8vh, 18px); } }
   @media (max-height: 640px) { .welcome > p { display: none; } }
   @media (max-width: 599px) {
     .categories { --edge: 22px; flex-wrap: nowrap; justify-content: flex-start; width: 100%; overflow-x: auto; scrollbar-width: none; padding: 4px 2px; scroll-padding-inline: 16px;
@@ -1109,7 +1104,7 @@
   /* Proporzionate all'altezza: su un telefono in orizzontale non coprono il contenuto. */
   .stage::before { top: 0; height: clamp(52px, 11dvh, 84px); mask-image: linear-gradient(to bottom, #000 30%, transparent); }
   .stage::after { bottom: 0; height: clamp(84px, 16dvh, 132px); mask-image: linear-gradient(to top, #000 45%, transparent); }
-  .app[data-live='true'] .stage::before, .app[data-live='true'] .stage::after { display: none; }
+  .app[data-live='true'] .stage::before, .app[data-live='true'] .stage::after, .stage:has(> .composer[data-home='true'])::after { display: none; }
 
   /* Profilo in fondo a Orbita, con menu */
   .profile { position: relative; }

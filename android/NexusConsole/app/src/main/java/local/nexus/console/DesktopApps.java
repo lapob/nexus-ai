@@ -716,7 +716,7 @@ final class DesktopApps {
             String label = foregroundApplicationLabel(result, applicationId);
             if (applicationId.isEmpty() || label.isEmpty()) {
                 host.setState("Online");
-                toast("L’app in primo piano non è controllabile da NexusNXS");
+                toast("Il programma in primo piano non si può chiudere da qui.");
                 return;
             }
             controlDesktopApp("close-application", applicationId,
@@ -724,7 +724,7 @@ final class DesktopApps {
         }, true, () -> {
             foregroundCommandLookupInFlight = false;
             host.setState("Online");
-            toast("Non riesco a rilevare l’app in primo piano");
+            toast("Non riesco a leggere il programma in primo piano. Riprova.");
         });
     }
 
@@ -812,14 +812,24 @@ final class DesktopApps {
                 toast(completed);
                 return;
             }
-            String operation = action.startsWith("open-") ? "apertura" : "chiusura";
-            toast(action.startsWith("close-") && installed(applicationId) ? "È ancora aperto: forse chiede di salvare sul PC." : "Impossibile confermare la " + operation + ". Riprova.");
+            // Il nome sta sempre davanti e la frase non dipende dal suo genere («Chrome», «Impostazioni»).
+            String name = commandLabel(action, applicationId);
+            toast(action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
+                : name + ": la finestra è ancora sul PC, forse chiede di salvare.");
+            if (action.startsWith("open-")) refreshDesktopControlStatus(true);
         }, true, () -> {
             closeQueue.clear();
             finishDesktopCommand();
             host.setState("Online");
-            toast("Verifica non disponibile. La connessione resta attiva.");
+            toast(commandLabel(action, applicationId) + ": il PC non ha risposto. Controlla se il comando è riuscito.");
         }), 650);
+    }
+
+    private String commandLabel(String action, String applicationId) {
+        if (action.endsWith("full-app")) return "NexusNXS";
+        if (action.endsWith("claude")) return "Claude";
+        String label = (installed(applicationId) ? installedLabels : labels).get(applicationId);
+        return label == null || label.isEmpty() ? "Programma" : label;
     }
 
     private boolean desktopCommandMatches(JSONObject result, String action, String applicationId) {

@@ -1,3 +1,10 @@
+# Home misurata sullo spazio vero (desktop 0.3.68) e Control 1.76.1: programmi portatili (23 dicembre 2026)
+
+- **Home** (`App.tsx`, `styles.css` `data-fit`): la casella al centro lasciava occupato il suo posto in fondo e tagliava le schede; ora `.scroll` usa anche quella riga. Una griglia senza colonna esplicita si allargava con le categorie e spostava tutto a destra. Al posto delle regole a misura fissa, sette gradi: si sceglie il primo che sta intero, si raccoglie subito, si riapre a movimento finito.
+- **Prova**: nove viste su 38 misure (360×740–3840×2112), testi più lunghi possibili, elenco aperto e chiuso; per ogni comando taglio, centratura e clic raggiungibile. Una finestra Electron nascosta disegna troppo di rado per misurare: usare Chromium sulla stessa interfaccia.
+- **Programmi portatili** (`installed-applications.js` `usedEntry`): dai programmi già aperti (MuiCache), solo se il file esiste e il nome si ritrova nella cartella. Fuori installer, aggiornatori, anticheat, cartelle temporanee o di sviluppo e doppioni.
+- **Avvisi di Control**: il nome del programma sta davanti, la frase non dipende dal genere.
+
 # Installer rifatto (desktop 0.3.68) e Control 1.76.0: molti dati in più, pagina sempre fluida (23 dicembre 2026)
 
 - **Installer** (`build/installer.nsh`, `docs/INSTALLER.md`): una finestra sola in tre momenti, italiano e inglese, cinque scale di immagini. Riconosce aggiornamento, reinstallazione e versione precedente. Rifiuta una cartella con file di altri (codice 2 anche con `/S`), perché la disinstallazione la svuota. In NSIS: `IntOp` non accetta espressioni; `.onGUIInit` va definito solo nel passaggio dell'installer; PrintWindow perde le immagini dei pulsanti, le foto vanno prese dallo schermo.

@@ -65,6 +65,19 @@ test('un registro manomesso non può far partire un comando: solo indirizzi del 
   assert.deepEqual(catalogOf([], { installed }).map(({ launch }) => launch), ['com.epicgames.launcher://apps/abc%3Adef?action=launch&silent=true']);
 });
 
+test('i programmi portatili usati compaiono; pezzi interni, installer, doppioni e cartelle di lavoro no', () => {
+  const used = [
+    ['D:\\Games\\Gioco\\vodka-win64\\vodka-launcher.exe', 'VODKA', 'VODKA'], ['D:\\Games\\Gioco\\AmericasLauncher.exe', 'AmericasLauncher', 'AmericasLauncher'],
+    ['Z:\\Dev\\Microsoft VS Code\\Code.exe', 'Visual Studio Code', 'Visual Studio Code'], ['Z:\\Progetti\\Roulette\\dist\\win-unpacked\\Roulette.exe', 'Electron', 'Electron'],
+    ['Z:\\Progetti\\Roulette\\node_modules\\electron\\dist\\electron.exe', 'Electron', 'Electron'], ['Z:\\Progetti\\Roulette\\dist\\RouletteSetup.exe', 'Roulette', 'Roulette'],
+    ['Z:\\.toolchains\\emulator\\emulator.exe', 'emulator.exe', ''], ['D:\\Suite\\Notion\\Notion.exe', 'Notion', 'Notion'], ['D:\\Suite\\Chat\\parti\\ChatVoce.exe', 'Chat Voce', ''], ['\\\\server\\Rete\\Rete.exe', 'Rete', 'Rete'],
+    ['D:\\Altro\\Minecraft Launcher\\Content\\Minecraft.exe', 'Minecraft.exe', '']
+  ].map(([file, name, product]) => ({ file, name, product }));
+  const catalog = catalogOf([program('Notion', 'C:\\Altro\\Notion\\Notion.exe'), program('Chat', 'D:\\Suite\\Chat\\Chat.exe'), program('Minecraft Launcher', 'C:\\Giochi\\Minecraft\\Launcher.exe')], { used });
+  assert.deepEqual(labels(catalog), ['Chat', 'Minecraft Launcher', 'Notion', 'Roulette', 'Visual Studio Code', 'VODKA']);
+  assert.equal(catalog.at(-1).launch, 'D:\\Games\\Gioco\\vodka-win64\\vodka-launcher.exe');
+});
+
 // #endregion
 // #region Stato e comandi
 
