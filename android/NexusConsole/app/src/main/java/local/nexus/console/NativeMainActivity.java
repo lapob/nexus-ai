@@ -448,17 +448,19 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             @Override public void handleOnBackProgressed(BackEventCompat event) {
                 float progress = Math.max(0f, Math.min(1f, event.getProgress()));
                 boolean left = event.getSwipeEdge() == BackEventCompat.EDGE_LEFT;
+                // Con la ricerca aperta si torna all'elenco delle app, non alla Panoramica: cedono solo i risultati.
+                if (currentScreen == SCREEN_DASHBOARD && apps.searching()) { apps.leanSearch(progress); return; }
                 if (shell.backShowing()) shell.backDrag(progress, left, (event.getTouchY() - startY) / Math.max(1f, shell.scroll.getHeight()));
                 else shell.backProgress(progress, left);
-                // Con la ricerca aperta si torna all'elenco delle app, non alla Panoramica: nessuna anteprima della scheda.
-                if (currentScreen == SCREEN_DASHBOARD && !apps.searching()) dashboard.previewBack(progress);
+                if (currentScreen == SCREEN_DASHBOARD) dashboard.previewBack(progress);
             }
             @Override public void handleOnBackCancelled() {
+                apps.settleSearch();
                 shell.backCancelled();
                 dashboard.resetBackPreview();
             }
             @Override public void handleOnBackPressed() {
-                if (currentScreen == SCREEN_DASHBOARD && apps.leaveSearch()) { shell.backCancelled(); return; }
+                if (currentScreen == SCREEN_DASHBOARD && apps.leaveSearch()) return;
                 shell.settleContent();
                 dashboard.resetBackPreview();
                 navigateBack();

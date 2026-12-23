@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from './back-stack';
 import { Icon } from './Icon';
 
 const WIDTH = 200;
@@ -25,6 +26,7 @@ export interface RowMenuProps {
 export default function RowMenu({ anchor, title, pinned, disabled, onPin, onRename, onDelete, onClose }: RowMenuProps) {
   const root = useRef<HTMLDivElement>(null);
   const [confirm, setConfirm] = useState(false);
+  useBackLayer(true, () => onClose(true));
   const box = anchor.getBoundingClientRect();
   const up = box.bottom + HEIGHT + 12 > window.innerHeight;
   const left = Math.max(8, Math.min(box.right - WIDTH, window.innerWidth - WIDTH - 8));

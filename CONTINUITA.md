@@ -1,3 +1,10 @@
+## Control 1.73.2 e web app: Indietro chiude un livello alla volta (23 dicembre 2026)
+
+- **Ricerca di Control** (`AppSearch`, `SearchField`): la tastiera che scendeva a campo vuoto chiudeva l'intera ricerca, e la scena cambiava sotto i tasti. Ora un tocco nel vuoto, uno scorrimento o il primo Indietro abbassano solo la tastiera; il secondo Indietro chiude la ricerca seguendo il dito e si può annullare. Risultati ed elenco stanno uno sull'altro e un solo numero (`open`) muove ogni passaggio.
+- **Conferme**: annullando Riavvia o Spegni la pagina riemerge intera, senza l'onda che la lasciava vuota per qualche istante.
+- **Web app** (`web/src/back-stack.ts`): sul telefono Indietro usciva dal sito con un pannello aperto. Ogni pannello, menu e conferma si iscrive con `useBackLayer`; una sola voce di cronologia per tutti. Un nuovo pannello deve iscriversi.
+- **Misure** (emulatore, animazioni attive): ricerca aperta e chiusa 90% dei fotogrammi entro 17 ms e 99% entro 18; schede 21 e 26. Web: al massimo 2 fotogrammi oltre 34 ms per azione con processore rallentato sei volte.
+
 ## Control per orologio 1.0.0 e Control 1.73.1 (23 dicembre 2026)
 
 - **Codice** (`android/shared-console`): sessione, chiave hardware, telemetria, stati e componenti grafici sono di telefono e orologio insieme; `client.gradle` tiene ingressi, firma e varianti. Prima di cambiare un file condiviso si provano entrambe le app.

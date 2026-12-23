@@ -6,6 +6,7 @@
  */
 import { m } from 'framer-motion';
 import { useEffect, useId, useRef } from 'react';
+import { useBackLayer } from './back-stack';
 import { settleConfirm, type PendingConfirm } from './confirm';
 import { Icon, type IconName } from './Icon';
 
@@ -17,6 +18,7 @@ export function ConfirmDialog({ request }: { request: PendingConfirm }) {
   const box = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const tone = request.tone ?? 'default';
+  useBackLayer(true, () => settleConfirm(request.id, false));
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;

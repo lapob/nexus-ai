@@ -6,6 +6,7 @@
 import { AnimatePresence, m } from 'framer-motion';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from './back-stack';
 import { Icon } from './Icon';
 import { imageUrl } from './imagine';
 import { shownImageId, type ImageNotice } from './store';
@@ -108,6 +109,7 @@ export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale, 
   }, [zoomed]);
 
   const closeZoom = () => { setZoomed(false); trigger.current?.focus(); };
+  useBackLayer(zoomed, closeZoom);
   const fileName = `nexusnxs-${new Date(notice.startedAt).toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`;
   const shape = SIZE_CLASS[notice.size] ?? 'square';
 

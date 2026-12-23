@@ -62,6 +62,7 @@ const AnswerActions = lazy(loadChunk(() => import('./AnswerActions')));
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
 import { leave } from './leave';
+import { useBackLayer } from './back-stack';
 import { activeConversation, appendMessage, assignProject, createProject, deleteConversation, forkConversation, getState, groupConversations, isCodeConversation, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
 import { OrbitRail } from './Sidebar';
 // Fuori dal modulo d'ingresso ma precaricati appena il browser è libero: Markdown (risposte), progetti e sottotitoli vocali.
@@ -768,6 +769,17 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [endLive, focusMode, paletteOpen, page, panelDoc, projectSheet, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
+
+  // Indietro del telefono: dal livello più basso al più alto, chiude sempre quello in cima.
+  useBackLayer(Boolean(page), () => transition(() => setPage(null)));
+  useBackLayer(Boolean(panelDoc), closePanel);
+  useBackLayer(live, endLive);
+  useBackLayer(compact && sidebarOpen, () => setSidebarOpen(false));
+  useBackLayer(Boolean(settingsOpen), () => setSettingsOpen(false));
+  useBackLayer(Boolean(projectSheet), () => setProjectSheet(null));
+  useBackLayer(shortcutsOpen, () => setShortcutsOpen(false));
+  useBackLayer(paletteOpen, () => setPaletteOpen(false));
+  useBackLayer(searchOpen, () => setSearchOpen(false));
 
   // Gesti a scorrimento: solo su schermi touch, modulo caricato a parte (mouse e tastiera non lo scaricano).
   // Un foglio aperto (impostazioni, ricerca, comandi…) è in primo piano: niente gesti sotto di lui e,

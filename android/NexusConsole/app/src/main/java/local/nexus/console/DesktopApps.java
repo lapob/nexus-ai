@@ -77,7 +77,7 @@ final class DesktopApps {
     private final AppLibrary library;
     private final Map<String, String> installedLabels = new HashMap<>();
     private final java.util.Set<String> background = new java.util.HashSet<>(), starting = new java.util.HashSet<>();
-    private LinearLayout rendered, browse, collection;
+    private LinearLayout rendered, collection;
     private AppSearch search;
     private String collectionSignature = "";
     private boolean expanded;
@@ -141,10 +141,9 @@ final class DesktopApps {
         panel.removeAllViews();
         // La ricerca sta in cima e non si sposta mai: finché è accesa, il suo elenco prende il posto di tutto il resto.
         search = new AppSearch(ui, searchHost);
-        search.addTo(panel);
-        browse = new LinearLayout(ui.context());
+        LinearLayout browse = new LinearLayout(ui.context());
         browse.setOrientation(LinearLayout.VERTICAL);
-        panel.addView(browse, new LinearLayout.LayoutParams(-1, -2));
+        search.addTo(panel, browse);
         openCard = ui.group(browse, "Aperte sul PC");
         openHeading = browse.findViewWithTag("group:Aperte sul PC");
         openCard.setTag("apps:open");
@@ -179,6 +178,10 @@ final class DesktopApps {
 
     boolean searching() { return search != null && search.active(); }
 
+    void leanSearch(float progress) { if (search != null) search.lean(progress); }
+
+    void settleSearch() { if (search != null) search.settle(); }
+
     private final AppSearch.Host searchHost = new AppSearch.Host() {
         @Override public Map<String, String> candidates() {
             Map<String, String> all = applications();
@@ -198,17 +201,7 @@ final class DesktopApps {
             return row;
         }
         @Override public void choose(String id, String label) { openOrShow(id, label, !Boolean.TRUE.equals(knownState(id))); }
-        @Override public void onSearching(boolean searching) {
-            host.onSearching(searching);
-        }
-        @Override public void showBrowse(boolean visible) {
-            browse.animate().cancel();
-            browse.setVisibility(visible ? View.VISIBLE : View.GONE);
-            boolean moving = visible && ui.motion().enabled();
-            browse.setAlpha(moving ? .35f : 1f);
-            browse.setTranslationY(moving ? -ui.dp(8) : 0f);
-            if (moving) browse.animate().alpha(1f).translationY(0f).setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP)).setInterpolator(ui.motion().emphasized()).start();
-        }
+        @Override public void onSearching(boolean searching) { host.onSearching(searching); }
     };
 
     private Map<String, String> applications() {

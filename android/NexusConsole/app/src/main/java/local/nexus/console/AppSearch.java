@@ -4,11 +4,13 @@ import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.SearchField;
 import local.nexus.motion.NexusMotion;
 
+import android.animation.ValueAnimator;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.view.ViewParent;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -36,8 +38,6 @@ final class AppSearch implements SearchField.Listener {
         View resultRow(String id, String label, CharSequence shown, boolean best);
         void choose(String id, String label);
         void onSearching(boolean searching);
-        /** Il resto della sezione esce di scena o rientra. */
-        void showBrowse(boolean visible);
     }
 
     private static final int LIMIT = 12, SUGGESTED = 5;
@@ -49,6 +49,10 @@ final class AppSearch implements SearchField.Listener {
     private final LinearLayout card, rows;
     private String query = "", signature = "";
     private List<String> shown = new ArrayList<>();
+    private View browse;
+    /** 0 elenco delle app, 1 ricerca: ogni passaggio, gesto Indietro compreso, muove solo questo numero. */
+    private float open;
+    private ValueAnimator passage;
 
     AppSearch(NexusUi ui, Host host) {
         this.ui = ui;
@@ -68,11 +72,16 @@ final class AppSearch implements SearchField.Listener {
         results.addView(empty);
     }
 
-    void addTo(LinearLayout panel) {
+    /** Risultati ed elenco delle app stanno uno sull'altro: si passano il posto senza lasciare mai il vuoto. */
+    void addTo(LinearLayout panel, View browse) {
+        this.browse = browse;
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(4);
         panel.addView(field, params);
-        panel.addView(results, new LinearLayout.LayoutParams(-1, -2));
+        FrameLayout stage = new FrameLayout(ui.context());
+        stage.addView(browse, new FrameLayout.LayoutParams(-1, -2));
+        stage.addView(results, new FrameLayout.LayoutParams(-1, -2));
+        panel.addView(stage, new LinearLayout.LayoutParams(-1, -2));
     }
 
     boolean active() { return field.active(); }
@@ -98,26 +107,50 @@ final class AppSearch implements SearchField.Listener {
 
     @Override public void onActive(boolean active) {
         if (active) for (ViewParent parent = field.getParent(); parent != null; parent = parent.getParent())
-            if (parent instanceof ScrollView) { ((ScrollView) parent).scrollTo(0, 0); break; }
-        results.animate().cancel();
+            if (parent instanceof ScrollView) { if (ui.motion().enabled()) ((ScrollView) parent).smoothScrollTo(0, 0); else ((ScrollView) parent).scrollTo(0, 0); break; }
         host.onSearching(active);
-        boolean moving = ui.motion().enabled() && results.getParent() instanceof View && ((View) results.getParent()).isShown();
-        if (!active) {
-            // Prima l'elenco si spegne, poi il resto rientra: niente cambio di scena mentre la tastiera scende.
-            Runnable swap = () -> { results.setVisibility(View.GONE); host.showBrowse(true); };
-            if (moving) results.animate().alpha(0f).translationY(ui.dp(10)).setDuration(ui.motion().duration(NexusMotion.PRESS) / 2)
-                .setInterpolator(ui.motion().standard()).withEndAction(swap).start();
-            else swap.run();
-            return;
+        if (active) {
+            signature = "";
+            update();
         }
-        signature = "";
-        host.showBrowse(false);
-        results.setVisibility(View.VISIBLE);
-        update();
-        results.setAlpha(moving ? 0f : 1f);
-        results.setTranslationY(moving ? ui.dp(12) : 0f);
-        if (moving) results.animate().alpha(1f).translationY(0f).setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP))
-            .setInterpolator(ui.motion().emphasized()).withEndAction(null).start();
+        // Uscendo con la tastiera alzata, prima scende lei: le app non le compaiono attraverso.
+        travel(active ? 1f : 0f, !active && field.typing() ? KEYBOARD_LEAD_MS : 0L);
+    }
+
+    private static final long KEYBOARD_LEAD_MS = 110L;
+    private static final float LEAN = .3f;
+
+    /** Gesto Indietro: i risultati cedono sotto il dito, pronti a lasciare il posto alle app. */
+    void lean(float progress) {
+        if (passage != null) passage.cancel();
+        if (field.active() && ui.motion().enabled()) place(1f - LEAN * progress);
+    }
+
+    /** Gesto annullato: tutto torna al suo posto. */
+    void settle() { if (field.active()) travel(1f, 0L); }
+
+    private void travel(float target, long delay) {
+        if (passage != null) passage.cancel();
+        if (!ui.motion().enabled() || browse.getParent() == null || !((View) browse.getParent()).isShown()) { place(target); return; }
+        if (open == target) return;
+        passage = ValueAnimator.ofFloat(open, target);
+        passage.setStartDelay(delay);
+        passage.setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP));
+        passage.setInterpolator(ui.motion().standard());
+        passage.addUpdateListener(animation -> place((float) animation.getAnimatedValue()));
+        passage.start();
+    }
+
+    /** Le app svaniscono nella prima metà, i risultati compaiono nella seconda: mai due elenchi leggibili insieme. */
+    private void place(float value) {
+        open = value;
+        float list = Math.max(0f, 1f - value / .5f), found = Math.max(0f, (value - .4f) / .6f);
+        browse.setAlpha(list);
+        browse.setTranslationY(-ui.dp(10) * value);
+        browse.setVisibility(list > 0f ? View.VISIBLE : value < 1f ? View.INVISIBLE : View.GONE);
+        results.setAlpha(found);
+        results.setTranslationY(ui.dp(16) * (1f - value));
+        results.setVisibility(found > 0f ? View.VISIBLE : View.GONE);
     }
 
     @Override public void onSubmit() {

@@ -187,6 +187,10 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.ok(allSources.includes(searchField));
   assert.doesNotMatch(allSources.replace(searchField, ''), /EditText/);
   assert.doesNotMatch(searchField, /request\(|\/api\//);
+  // La tastiera che scende non chiude la ricerca: lo fanno solo la croce e un Indietro a tastiera chiusa.
+  assert.doesNotMatch(searchField, /post\(this::close\)/);
+  assert.match(controlFile('NativeMainActivity.java'), /apps\.searching\(\)\) \{ apps\.leanSearch\(progress\); return; \}/);
+  assert.match(controlFile('ConsoleShell.java'), /ACTION_UP && along <= slop && across <= slop\) dismissKeyboard\(\)/);
   assert.doesNotMatch(allSources, /ImagesSection|\/api\/images\/|requestImage|ACTION_SEND\b/);
   assert.equal(fs.existsSync(path.join(controlDir, 'ImagesSection.java')), false);
 });
@@ -307,7 +311,7 @@ test('Control respira come il nucleo web/desktop, a tempo e non a frame', () => 
   const back = controlFile('ui/BackScene.java');
   assert.match(back, /recordedAt != scroll\.getDrawingTime\(\)/, 'le pagine del gesto Indietro restano vive: una copia sola perdeva le schede aggiornate dal PC');
   assert.doesNotMatch(back, /Bitmap|saveLayer\(/, 'nessuna immagine per il passaggio tra sezioni');
-  assert.match(activity, /imeVisible && !fromEdge && event/, 'il gesto Indietro non deve chiudere la tastiera al primo contatto');
+  assert.match(activity, /if \(imeVisible && !fromEdge\) \{\s+float across/, 'il gesto Indietro non deve chiudere la tastiera al primo contatto');
   assert.doesNotMatch(activity, /AutomationsPanel|\/api\/automations/, 'le attività programmate sono state tolte');
   assert.match(activity, /if \(!moving \|\| index >= count\)/, 'con animazioni ridotte nessun blocco resta nascosto');
   assert.match(motion, /public static long waveDelay\(int index, long stepMs\)/);

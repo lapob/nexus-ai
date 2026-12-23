@@ -23,7 +23,7 @@ import android.widget.LinearLayout;
 
 /**
  * Campo di ricerca di Control. Toccato si accende (bordo e lente) e apre la ricerca; il tasto della tastiera conferma
- * il primo risultato; la croce svuota il testo e, a campo vuoto, esce. Chiudere la tastiera senza aver scritto esce.
+ * il primo risultato; la croce svuota il testo e, a campo vuoto, esce. Se la tastiera scende la ricerca resta com'è.
  */
 @SuppressLint("ViewConstructor")
 public final class SearchField extends LinearLayout {
@@ -101,11 +101,12 @@ public final class SearchField extends LinearLayout {
         // Con una tastiera fisica il fuoco ci passa da solo: la ricerca si apre toccando o scrivendo, non attraversandola.
         input.setOnFocusChangeListener((view, focused) -> { if (focused && view.isInTouchMode()) setActive(true); });
         // Già a fuoco dopo una chiusura: toccarlo di nuovo riapre la ricerca.
-        input.setOnClickListener(view -> setActive(true));
+        input.setOnClickListener(view -> { setActive(true); input.setCursorVisible(true); });
         input.setOnEditorActionListener((view, action, event) -> { hideKeyboard(); listener.onSubmit(); return true; });
         setOnClickListener(view -> {
             input.requestFocus();
             setActive(true);
+            input.setCursorVisible(true);
             keyboard().showSoftInput(input, 0);
         });
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -118,6 +119,9 @@ public final class SearchField extends LinearLayout {
     public void setHint(String hint) { if (!hint.contentEquals(input.getHint() == null ? "" : input.getHint())) input.setHint(hint); }
 
     public boolean active() { return active; }
+
+    /** La tastiera è alzata su questo campo. */
+    public boolean typing() { return keyboard; }
 
     /** Esce dalla ricerca: testo, tastiera e luce si spengono insieme. */
     public void close() {
@@ -160,9 +164,9 @@ public final class SearchField extends LinearLayout {
     @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
         if (Build.VERSION.SDK_INT >= 30) {
             boolean shown = insets.isVisible(WindowInsets.Type.ime());
-            boolean closed = keyboard && !shown;
+            // Senza tastiera il cursore non lampeggia a vuoto; il campo resta acceso con i suoi risultati.
+            if (keyboard != shown) input.setCursorVisible(active && shown);
             keyboard = shown;
-            if (closed && active && input.length() == 0) post(this::close);
         }
         return super.onApplyWindowInsets(insets);
     }

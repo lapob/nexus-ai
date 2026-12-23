@@ -148,9 +148,12 @@ final class ConsoleShell {
         // Solo un vero scorrimento verticale: bastava il dito appoggiato al bordo per il gesto Indietro e la tastiera spariva
         // prima ancora che il gesto partisse.
         scroll.setOnTouchListener((view, event) -> {
-            if (imeVisible && !fromEdge && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            // Anche un tocco nel vuoto la chiude: qui arrivano solo i tocchi che nessun controllo ha preso.
+            if (imeVisible && !fromEdge) {
                 float across = Math.abs(event.getRawX() - fingerX), along = Math.abs(event.getRawY() - fingerY);
-                if (along > ViewConfiguration.get(activity).getScaledTouchSlop() && along > across * 1.5f) dismissKeyboard();
+                int slop = ViewConfiguration.get(activity).getScaledTouchSlop(), action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_MOVE && along > slop && along > across * 1.5f
+                    || action == MotionEvent.ACTION_UP && along <= slop && across <= slop) dismissKeyboard();
             }
             return false;
         });
@@ -647,7 +650,8 @@ final class ConsoleShell {
         boolean still = enter || landing;
         content.setTranslationY(still ? 0f : dp(4));
         content.setTranslationX(still ? 0f : reverse ? -dp(NexusMotion.CONTENT_TRAVEL_DP) : dp(NexusMotion.CONTENT_TRAVEL_DP));
-        if (enter && host.dashboardShowing()) cascadeChildren(content, generation);
+        // Annullando un comando la pagina riemerge intera: con l'onda restava vuota per qualche istante.
+        if (enter && !landing && host.dashboardShowing()) cascadeChildren(content, generation);
         content.postOnAnimation(() -> {
             if (host.isClosed() || generation != contentSwapGeneration) {
                 settleContent();
