@@ -22,7 +22,7 @@ final class WhatsNewCard {
     static final String[] NOTES = {
         "Control arriva anche sull'orologio: stato, AI, audio e PC dal polso.",
         "Ricerca: un tocco nel vuoto o Indietro abbassa la tastiera, i risultati restano.",
-        "Un secondo Indietro torna alle app. In orizzontale il campo resta in vista."
+        "Un dispositivo revocato non può più ricollegarsi da solo al PC."
     };
 
     private WhatsNewCard() {}

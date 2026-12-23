@@ -321,6 +321,41 @@ test('revoca da Control: firmata, un altro dispositivo o se stesso, mai senza fi
   }
 });
 
+test('un dispositivo revocato da un altro non si riassocia da solo; scollegare se stessi resta reversibile', async () => {
+  const { root, gateway } = gatewayFixture();
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const ownerKey = deviceKey(), lostKey = deviceKey();
+    const owner = await pairConsole(baseUrl, gateway, ownerKey, 'Telefono');
+    const bootstrap = (key) => fetch(`${baseUrl}/api/console/bootstrap`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Tailscale-User-Login': 'owner@example.test' },
+      body: JSON.stringify({ deviceName: 'Orologio', deviceIdentity: key.enrollment })
+    });
+    const revoke = async (deviceId, by = owner) => fetch(`${baseUrl}/api/security/devices/revoke`, {
+      method: 'POST', headers: { Authorization: `Bearer ${by.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId, deviceProof: (await proof(baseUrl, by, 'device-revoke')).deviceProof })
+    });
+    const first = await (await bootstrap(lostKey)).json();
+    assert.equal((await revoke(first.device.id)).status, 200);
+    const refused = await bootstrap(lostKey);
+    assert.equal(refused.status, 403);
+    assert.equal((await refused.json()).code, 'DEVICE_REVOKED');
+    await bootstrap(lostKey);
+    assert.equal(gateway.securityEvents.events.filter((event) => event.type === 'console.bootstrap.revoked').length, 1, 'una riga sola nel registro');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'remote-access.json'), 'utf8')).blockedKeys.length, 1, 'il blocco resta dopo un riavvio');
+    await pairConsole(baseUrl, gateway, lostKey, 'Orologio');
+    assert.equal(gateway.state.blockedKeys.length, 0, 'il codice del proprietario riammette il dispositivo');
+    assert.equal((await revoke(owner.device.id)).status, 200);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal((await bootstrap(ownerKey)).status, 201, 'chi si è scollegato da sé può tornare');
+  } finally {
+    await gateway.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('stessa chiave associata di nuovo: la voce vecchia sparisce solo dopo la firma del nuovo accesso', async () => {
   const { root, gateway } = gatewayFixture();
   try {

@@ -1035,7 +1035,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     // control is provisioned by the private Console path, never by this QR.
     return remoteGateway.createPairingCode({ scope: 'chat' });
   });
-  ipcMain.handle(CHANNELS.remoteRevoke, (event, id) => { assertTrustedSender(event); return remoteGateway.revokeDevice(String(id || '').slice(0, 128)); });
+  ipcMain.handle(CHANNELS.remoteRevoke, (event, id) => { assertTrustedSender(event); return remoteGateway.revokeDevice(String(id || '').slice(0, 128), { block: true }); });
   ipcMain.handle(CHANNELS.remoteSetup, async (event, mode) => {
     assertTrustedSender(event);
     if (!['home', 'away'].includes(mode)) throw new Error('Modalità remota non valida.');

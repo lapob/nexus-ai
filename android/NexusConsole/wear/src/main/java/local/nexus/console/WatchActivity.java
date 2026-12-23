@@ -239,9 +239,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.GREY;
         spec.life = .45f;
-        spec.title = "Orologio scollegato";
-        spec.detail = "Il PC non riconosce più questo orologio";
-        spec.single = "Collega";
+        spec.title = session.revoked() ? "Accesso revocato" : "Orologio scollegato";
+        spec.detail = session.revoked() ? "Tolto da un altro tuo dispositivo" : "Il PC non riconosce più questo orologio";
+        spec.single = session.revoked() ? "Riprova" : "Collega";
         spec.singleGlyph = "restart";
         spec.singleAction = session::reconnectByUser;
         scene.ask(spec);

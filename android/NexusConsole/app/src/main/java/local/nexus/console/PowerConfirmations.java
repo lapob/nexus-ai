@@ -319,13 +319,14 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
      * Dopo «Scollegato»: il telefono non ha più accesso finché non si ricollega di proposito. È uno stato
      * della scena d'ingresso, così «Collega di nuovo» torna al collegamento sul posto.
      */
-    void showDisconnected(Runnable reconnect) {
+    void showDisconnected(boolean revoked, Runnable reconnect) {
         GateStage.Spec spec = new GateStage.Spec();
         spec.mood = GateStage.Mood.OFFLINE;
-        spec.emblemDescription = "Dispositivo scollegato";
-        spec.title = "Dispositivo scollegato";
-        spec.detail = "Il server non riconosce più questo telefono. Collegandolo di nuovo nasce un nuovo accesso, visibile in Sistema › Sicurezza.";
-        spec.actions.add(new GateStage.Action("reconnect", "Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, true,
+        spec.emblemDescription = revoked ? "Accesso revocato" : "Dispositivo scollegato";
+        spec.title = spec.emblemDescription;
+        spec.detail = revoked ? "Un altro dispositivo autorizzato ha tolto l'accesso a questo telefono. Il PC non accetta più i suoi comandi."
+            : "Il server non riconosce più questo telefono. Collegandolo di nuovo nasce un nuovo accesso, visibile in Sistema › Sicurezza.";
+        spec.actions.add(new GateStage.Action("reconnect", revoked ? "Riprova" : "Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, true,
             "Associa di nuovo questo dispositivo al server", reconnect));
         shell.stage().present(DISCONNECTED, spec, true);
     }

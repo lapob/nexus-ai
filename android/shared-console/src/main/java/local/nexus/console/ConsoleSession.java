@@ -84,9 +84,17 @@ final class ConsoleSession {
 
     boolean userDisconnected() { return preferences.getBoolean("userDisconnected", false); }
 
+    /** Accesso tolto da un altro dispositivo: il server rifiuta questa chiave finché il proprietario non la riammette. */
+    boolean revoked() { return preferences.getBoolean("accessRevoked", false); }
+
+    private void onRevoked() {
+        preferences.edit().putBoolean("userDisconnected", true).putBoolean("accessRevoked", true).apply();
+        if (host.isForeground()) host.onUserDisconnected();
+    }
+
     /** «Collega di nuovo» dopo «Scollega»: da qui torna l'associazione automatica via Tailscale. */
     void reconnectByUser() {
-        preferences.edit().remove("userDisconnected").apply();
+        preferences.edit().remove("userDisconnected").remove("accessRevoked").apply();
         bootstrapConsole();
     }
 
@@ -244,6 +252,10 @@ final class ConsoleSession {
                                 if (sessionRotationInFlight && !"/api/session/rotate".equals(path)) return;
                                 rejectSession(requestToken);
                             });
+                            return;
+                        }
+                        if (status == 403 && !authenticated && text.contains("DEVICE_REVOKED")) {
+                            host.runOnUi(() -> { onFailure.run(); onRevoked(); });
                             return;
                         }
                         if (status < 200 || status >= 300) throw new Exception("unavailable");

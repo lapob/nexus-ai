@@ -522,7 +522,7 @@ function privateAddresses(port, networkInterfaces = os.networkInterfaces()) {
 }
 
 function defaultState() {
-  return { schemaVersion: 5, enabled: false, allowLan: false, port: DEFAULT_PORT, publicUrl: '', preferences: {}, devices: [] };
+  return { schemaVersion: 5, enabled: false, allowLan: false, port: DEFAULT_PORT, publicUrl: '', preferences: {}, devices: [], blockedKeys: [] };
 }
 
 function normalizeSyncedPreferences(value) {
@@ -623,7 +623,11 @@ function readState(filePath) {
           previousTokenExpiresAt: Number(device.previousTokenExpiresAt || 0),
           identity: normalizeStoredDeviceIdentity(device.identity)
         }))
-        .slice(-20) : []
+        .slice(-20) : [],
+      blockedKeys: Array.isArray(parsed.blockedKeys) ? parsed.blockedKeys
+        .filter((entry) => /^[a-f0-9]{64}$/.test(entry?.keyId || ''))
+        .map((entry) => ({ keyId: entry.keyId, name: cleanDeviceName(entry.name), at: Number(entry.at || 0) }))
+        .slice(-50) : []
     };
   } catch { return defaultState(); }
 }
@@ -885,6 +889,7 @@ class RemoteSessionGateway {
     this.trustPublicCloudflare = process.env.NEXUS_TRUST_PUBLIC_CLOUDFLARE === '1';
     this.pairing = null;
     this.failedPairings = new Map();
+    this.blockedAttempts = new Map();
     this.requestBuckets = new Map();
     this.persistentQuotas = new PersistentQuotaStore({ filePath: `${statePath}.quotas` });
     this.requestLedger = requestLedger || new PersistentRequestLedger({ filePath: `${statePath}.requests`, persistContent: false });
@@ -1879,11 +1884,20 @@ class RemoteSessionGateway {
     };
   }
 
-  revokeDevice(id) {
+  /**
+   * `block`: revoca decisa altrove dal proprietario. Anche la chiave hardware viene rifiutata, altrimenti l'app si
+   * riassocerebbe da sola dalla rete privata. Scollegare se stessi o ritirare un doppione non blocca nulla.
+   */
+  revokeDevice(id, { block = false } = {}) {
     const revoked = this.state.devices.find((device) => device.id === String(id));
     const before = this.state.devices.length;
     this.state.devices = this.state.devices.filter((device) => device.id !== String(id));
     if (before !== this.state.devices.length) {
+      const keyId = revoked?.identity?.keyId;
+      // La stessa chiave ha ancora un accesso valido: era solo una voce vecchia dello stesso dispositivo.
+      if (block && keyId && !this.state.devices.some((device) => device.identity?.keyId === keyId)) {
+        this.state.blockedKeys = [...this.state.blockedKeys.filter((entry) => entry.keyId !== keyId), { keyId, name: revoked.name, at: Date.now() }].slice(-50);
+      }
       for (const stream of [...this.eventStreams, ...this.telemetryStreams]) {
         if (stream.deviceId === String(id)) this.closeDeviceStream(stream);
       }
@@ -2883,6 +2897,15 @@ class RemoteSessionGateway {
           try { identity = parseDeviceIdentityEnrollment(body.deviceIdentity); }
           catch (error) { return this.json(response, error.status || 400, { error: error.message, code: error.code }); }
         }
+        const blocked = identity && this.state.blockedKeys.find((entry) => entry.keyId === identity.keyId);
+        if (blocked) {
+          // Un'app rimasta aperta riprova ogni pochi secondi: nel registro basta una riga all'ora.
+          if (Date.now() - (this.blockedAttempts.get(blocked.keyId) || 0) > 3_600_000) {
+            this.blockedAttempts.set(blocked.keyId, Date.now());
+            this.securityEvents.append('console.bootstrap.revoked', { severity: 'warning', address: requestAddress(request), deviceName: blocked.name, detail: 'Chiave revocata' });
+          }
+          return this.json(response, 403, { error: 'L’accesso di questo dispositivo è stato revocato.', code: 'DEVICE_REVOKED' });
+        }
         const token = crypto.randomBytes(32).toString('base64url');
         const device = {
           id: crypto.randomUUID(),
@@ -2898,6 +2921,7 @@ class RemoteSessionGateway {
         this.state.devices = this.state.devices.slice(-20);
         this.persist();
         this.securityEvents.append('device.paired', { address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: identity ? 'Console privata con identita dispositivo' : 'Console privata legacy' });
+        this.deviceNotifications?.publish?.('device-paired', { reference: `device:${device.id}` });
         return this.json(response, 201, {
           token,
           device: { id: device.id, name: device.name },
@@ -2941,6 +2965,8 @@ class RemoteSessionGateway {
         const device = { id: crypto.randomUUID(), name: cleanDeviceName(body.deviceName), scope, tokenHash: tokenHash(token), createdAt: Date.now(), lastSeenAt: Date.now(), rotatedAt: Date.now(), identity };
         this.state.devices.push(device);
         this.state.devices = this.state.devices.slice(-20);
+        // Il codice lo ha dato il proprietario: riammette anche una chiave revocata.
+        if (identity) this.state.blockedKeys = this.state.blockedKeys.filter((entry) => entry.keyId !== identity.keyId);
         this.pairing = null;
         this.persist();
         this.securityEvents.append('device.paired', { address, deviceId: device.id, deviceName: device.name, detail: `${scope}:${identity ? 'verified-capable' : 'legacy'}` });
@@ -3437,7 +3463,7 @@ class RemoteSessionGateway {
         if (targetId === device.id) return this.json(response, 400, { error: 'Non puoi revocare la sessione in uso.' });
         const existed = this.state.devices.some((entry) => entry.id === targetId);
         if (!existed) return this.json(response, 404, { error: 'Dispositivo non trovato.' });
-        this.revokeDevice(targetId);
+        this.revokeDevice(targetId, { block: true });
         return this.json(response, 200, this.securityEvents.summary({ devices: this.state.devices }));
       }
       if (request.method === 'POST' && url.pathname === '/api/device/confirm') {
@@ -3471,7 +3497,7 @@ class RemoteSessionGateway {
           setImmediate(() => this.revokeDevice(targetId));
           return undefined;
         }
-        this.revokeDevice(targetId);
+        this.revokeDevice(targetId, { block: true });
         return this.json(response, 200, payload);
       }
       if (request.method === 'POST' && url.pathname === '/api/presence/plan') {

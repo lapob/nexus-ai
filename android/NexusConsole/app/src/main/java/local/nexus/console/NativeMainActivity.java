@@ -747,7 +747,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         main.removeCallbacks(reconnect);
         enterCommandScreen();
         setState("Scollegato", true);
-        power.showDisconnected(() -> {
+        power.showDisconnected(session.revoked(), () -> {
             setState("Connessione…", false);
             showConnecting();
             session.reconnectByUser();
