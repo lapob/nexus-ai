@@ -30,6 +30,10 @@ const NOTIFICATION_KINDS = Object.freeze({
   'disk-low': Object.freeze({ link: 'nexusnxs-control://open/system', ttlMs: 24 * 60 * 60 * 1000 }),
   // Un modello installato ha vinto l'esame: nessun nome, la proposta è in Servizi.
   'model-exam': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
+  // Attività programmata finita o non riuscita, regola scattata: né testo né valori, solo il tipo.
+  'task-done': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
+  'task-failed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 24 * 60 * 60 * 1000 }),
+  'rule-fired': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 12 * 60 * 60 * 1000 }),
   // Il PC o il server si sono fermati da soli: solo il tipo, i minuti registrati sono nel centro notifiche.
   'black-box': Object.freeze({ link: 'nexusnxs-control://open/section/notifications', ttlMs: 24 * 60 * 60 * 1000 })
 });

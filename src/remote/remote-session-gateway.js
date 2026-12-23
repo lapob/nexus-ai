@@ -832,6 +832,8 @@ class RemoteSessionGateway {
     /** Scatola nera (createFlightRecorder), facoltativa. */
     this.flightRecorder = null;
     this.modelExam = null;
+    /** Attività programmate e regole (createAutomations), facoltative. */
+    this.automations = null;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
     // usare un bridge locale autenticato verso il processo --presence, ma non
@@ -3238,6 +3240,24 @@ class RemoteSessionGateway {
         else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
         this.securityEvents.append('model-exam', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: typeof body.nightly === 'boolean' ? `nightly-${body.nightly}` : body.run ? 'run' : 'stop' });
         return this.json(response, 200, this.modelExam.summary());
+      }
+      // Attività programmate e regole «se succede, allora»: creazione, prova, sospensione ed eliminazione dal proprietario.
+      if (url.pathname === '/api/automations' && ['GET', 'POST'].includes(request.method)) {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.automations) return this.json(response, request.method === 'GET' ? 200 : 503, { available: false, error: 'Attività programmate non disponibili.' });
+        if (request.method === 'GET') return this.json(response, 200, this.automations.summary());
+        const body = await this.body(request, 8 * 1024);
+        this.assertServing();
+        this.assertRequestAuthorized(request);
+        const op = String(body.op || '');
+        if (op === 'task') this.automations.addTask({ prompt: body.prompt, hour: body.hour, minute: body.minute, days: body.days, web: body.web });
+        else if (op === 'rule') this.automations.setRule({ sensor: body.sensor, above: body.above, action: body.action });
+        else if (op === 'run') void this.automations.runNow(body.id);
+        else if (op === 'enable') this.automations.setEnabled(body.id, body.on === true);
+        else if (op === 'remove') this.automations.remove(body.id);
+        else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
+        this.securityEvents.append('automations', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: op });
+        return this.json(response, 200, this.automations.summary());
       }
       // Scatola nera: ultimi minuti prima di ogni arresto improvviso del PC o del server.
       if (request.method === 'GET' && url.pathname === '/api/system/black-box') {

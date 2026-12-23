@@ -89,6 +89,9 @@ final class ConsoleNotifications {
     /** Un modello installato ha vinto l'esame: la proposta è in Servizi. */
     static final String KIND_MODEL_EXAM = "model-exam";
     private static final int NOTIFICATION_MODEL_EXAM = 3116;
+    /** Attività programmata finita o non riuscita, regola scattata: il risultato è in Servizi. */
+    static final String KIND_TASK_DONE = "task-done", KIND_TASK_FAILED = "task-failed", KIND_RULE = "rule-fired";
+    private static final int NOTIFICATION_TASK = 3117, NOTIFICATION_RULE = 3118;
     /** Il PC o il server si sono fermati da soli: apre la scatola nera nel centro notifiche. */
     static final String KIND_BLACK_BOX = "black-box";
     private static final int NOTIFICATION_BLACK_BOX = 3115;
@@ -171,6 +174,14 @@ final class ConsoleNotifications {
     static boolean showModelExam(Context context) {
         return canPost(context) && post(context, NOTIFICATION_MODEL_EXAM, base(context, CHANNEL_PC, NOTIFICATION_MODEL_EXAM, LINK_SECTION_PREFIX + "services",
             "Trovato un modello migliore", "Ha vinto l'esame sulle tue richieste. Tocca per vedere i voti.", "Avviso del server"), DAY_MS);
+    }
+
+    static boolean showAutomation(Context context, String kind) {
+        boolean rule = KIND_RULE.equals(kind), failed = KIND_TASK_FAILED.equals(kind);
+        int id = rule ? NOTIFICATION_RULE : NOTIFICATION_TASK;
+        return canPost(context) && post(context, id, base(context, CHANNEL_PC, id, LINK_SECTION_PREFIX + "services",
+            rule ? "Una regola è scattata" : failed ? "Attività non riuscita" : "Attività programmata pronta",
+            rule ? "Il PC ha superato una soglia che hai scelto. Tocca per vedere quale." : failed ? "Tocca per riprovare." : "L'AI ha finito. Tocca per leggere il risultato.", "Avviso del server"), DAY_MS);
     }
 
     static boolean showBlackBox(Context context) {
@@ -343,7 +354,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false, examShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false, examShown = false, taskShown = false, ruleShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -387,6 +398,12 @@ final class ConsoleNotifications {
                 } else if (KIND_MODEL_EXAM.equals(kind) && !examShown) {
                     examShown = showModelExam(context);
                     if (examShown) shown++;
+                } else if ((KIND_TASK_DONE.equals(kind) || KIND_TASK_FAILED.equals(kind)) && !taskShown) {
+                    taskShown = showAutomation(context, kind);
+                    if (taskShown) shown++;
+                } else if (KIND_RULE.equals(kind) && !ruleShown) {
+                    ruleShown = showAutomation(context, kind);
+                    if (ruleShown) shown++;
                 } else if (KIND_BLACK_BOX.equals(kind) && !boxShown) {
                     boxShown = showBlackBox(context);
                     if (boxShown) shown++;

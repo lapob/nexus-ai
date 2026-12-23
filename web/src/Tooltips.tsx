@@ -77,6 +77,8 @@ export function Tooltips() {
       if (element) show(element); else if (current) hide();
     };
     const focus = (event: FocusEvent) => {
+      // Col dito non c'è un puntatore da fermare: il fuoco spostato aprendo un pannello coprirebbe solo altri comandi.
+      if (window.matchMedia('(hover: none)').matches) return;
       const element = find(event.target);
       if (element && element === event.target && element.matches(':focus-visible')) show(element);
     };

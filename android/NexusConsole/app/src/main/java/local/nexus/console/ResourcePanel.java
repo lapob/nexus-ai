@@ -52,12 +52,17 @@ final class ResourcePanel {
         this.care = new CarePanel(ui, session, main, foreground);
         this.blackBox = new BlackBoxPanel(ui, session, main, foreground);
         this.exam = new ExamPanel(ui, session, main, foreground);
+        this.automations = new AutomationsPanel(ui, session, main, foreground);
     }
 
     private final ModelsPanel models;
     private final CarePanel care;
     private final BlackBoxPanel blackBox;
     private final ExamPanel exam;
+    private final AutomationsPanel automations;
+
+    /** Attività programmate e regole: scheda sorella in Servizi. */
+    void attachAutomations(LinearLayout target) { automations.attach(target); }
 
     void attachExam(LinearLayout target) { exam.attach(target); }
 
@@ -79,9 +84,9 @@ final class ResourcePanel {
         resume();
     }
 
-    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); }
+    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); automations.resume(); }
 
-    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); }
+    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); automations.pause(); }
 
     private void refresh() {
         if (inFlight || !session.signedIn()) return;

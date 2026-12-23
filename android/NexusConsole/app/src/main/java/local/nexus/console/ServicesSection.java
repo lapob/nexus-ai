@@ -12,7 +12,7 @@ import org.json.JSONObject;
 
 /**
  * Servizi, in ordine d'uso: accensione (motore AI, ricerca web, immagini e tutto insieme, vedi {@link PowerPanel}),
- * attività, memoria e GPU, modelli, accensioni e backup, ultime operazioni. In fondo l'arresto del server intero.
+ * attività, automazioni, memoria e GPU, modelli, accensioni e backup, ultime operazioni. In fondo l'arresto del server intero.
  */
 final class ServicesSection {
     private final DashboardScreen dashboard;
@@ -34,6 +34,7 @@ final class ServicesSection {
     void build(LinearLayout panel, JSONObject snapshot) {
         panel.addView(power.build(snapshot), ui.wrapBlock());
         panel.addView(activityCard(snapshot.optJSONObject("nexusService")), ui.wrapBlock());
+        resources.attachAutomations(slot(panel));
         // Memoria e GPU, modelli in uso, accensioni dell'AI e backup: ogni scheda si aggiorna da sola.
         resources.attach(slot(panel));
         resources.attachModels(slot(panel));
