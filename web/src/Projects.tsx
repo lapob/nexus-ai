@@ -60,16 +60,17 @@ export function ProjectsPage({ onEdit, onClose, disabled, storage }: { onEdit: (
           <h2 id="projects-title">Progetti</h2>
           <p className="muted">{storage}</p>
         </div>
-        <button type="button" className="primary-small" disabled={disabled || full} onClick={() => { onEdit(createProject()); onClose(); }}><Icon name="plus" size={17} />Nuovo progetto</button>
+        {projects.length > 0 && <button type="button" className="primary-small" disabled={disabled || full} onClick={() => { onEdit(createProject()); onClose(); }}><Icon name="plus" size={17} />Nuovo progetto</button>}
       </header>
       {projects.length > 3 && (
         <label className="search projects-search"><Icon name="search" size={18} /><input type="search" placeholder="Cerca un progetto" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cerca un progetto" /></label>
       )}
       {projects.length === 0 ? (
         <div className="projects-empty">
-          <Icon name="stack" size={28} />
+          <span className="projects-empty-mark"><Icon name="stack" size={30} /></span>
+          <h3>Tutto su un argomento, in un posto solo</h3>
           <p>Un progetto raccoglie chat, istruzioni e file su un argomento. Ogni chat aperta dentro il progetto li usa come contesto.</p>
-          <button type="button" className="row-button" disabled={disabled} onClick={() => { onEdit(createProject()); onClose(); }}><Icon name="folderPlus" size={18} />Crea il primo progetto</button>
+          <button type="button" className="primary-small" disabled={disabled} onClick={() => { onEdit(createProject()); onClose(); }}><Icon name="folderPlus" size={18} />Crea il primo progetto</button>
         </div>
       ) : (
         <ul className="project-grid">

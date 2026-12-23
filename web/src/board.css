@@ -41,7 +41,7 @@
 
 .board-hint { position: absolute; inset: 0 0 90px; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; pointer-events: none; }
 .board-hint h2 { margin: 0; font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); font-weight: 600; letter-spacing: -.03em; }
-.board-hint p { margin: 0; max-width: 46ch; line-height: 1.5; color: var(--mist); }
+.board-hint p { margin: 0; max-width: 46ch; text-wrap: balance; line-height: 1.5; color: var(--mist); }
 .board-tip { position: absolute; left: 50%; top: 14px; translate: -50% 0; margin: 0; padding: 9px 16px; border-radius: 12px; font-size: var(--text-m); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
 
 .board-bar { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 18px; max-width: calc(100% - 20px); }
