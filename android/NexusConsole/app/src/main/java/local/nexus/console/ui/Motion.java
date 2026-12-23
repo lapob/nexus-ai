@@ -92,6 +92,8 @@ public final class Motion {
         return new PathInterpolator(NexusMotion.EMPHASIZED_X1, NexusMotion.EMPHASIZED_Y1, NexusMotion.EMPHASIZED_X2, NexusMotion.EMPHASIZED_Y2);
     }
 
+    public android.animation.TimeInterpolator spring() { return NexusMotion::spring; }
+
     /**
      * Entrata a onda: ogni blocco sale, si posa (scala .965 -> 1) e si accende in
      * sequenza con un passo che accelera. Con animazioni ridotte tutto e subito
@@ -122,8 +124,8 @@ public final class Motion {
                 .scaleX(1f)
                 .scaleY(1f)
                 .setStartDelay(duration(leadMs) + NexusMotion.waveDelay(index, step))
-                .setDuration(duration(NexusMotion.WAVE_ENTER))
-                .setInterpolator(emphasized())
+                .setDuration(duration(NexusMotion.SPRING))
+                .setInterpolator(spring())
                 .withEndAction(() -> settle(child))
                 .start();
         }

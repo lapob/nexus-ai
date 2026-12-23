@@ -41,7 +41,12 @@ public final class GlideSlot extends LinearLayout {
             if (goal != shown && visibleNow()) glide();
         }
         shown = progress < 1f ? Math.round(from + (goal - from) * progress) : goal;
-        if (shown != goal) setMeasuredDimension(getMeasuredWidth(), shown);
+        if (shown == goal) return;
+        // Restringendosi, l'ultima scheda accompagna lo spazio: non si accorcia prima lasciando un vuoto sotto di sé.
+        View last = getChildAt(getChildCount() - 1);
+        if (shown > goal && last != null && last.getVisibility() != GONE) last.measure(MeasureSpec.makeMeasureSpec(last.getMeasuredWidth(), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(last.getMeasuredHeight() + shown - goal, MeasureSpec.EXACTLY));
+        setMeasuredDimension(getMeasuredWidth(), shown);
     }
 
     private boolean visibleNow() {

@@ -94,15 +94,18 @@ public final class SearchField extends LinearLayout {
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) { }
             @Override public void afterTextChanged(Editable text) {
                 describeClear();
+                if (text.length() > 0) setActive(true);
                 listener.onQuery(text.toString());
             }
         });
-        input.setOnFocusChangeListener((view, focused) -> { if (focused) setActive(true); });
+        // Con una tastiera fisica il fuoco ci passa da solo: la ricerca si apre toccando o scrivendo, non attraversandola.
+        input.setOnFocusChangeListener((view, focused) -> { if (focused && view.isInTouchMode()) setActive(true); });
         // Già a fuoco dopo una chiusura: toccarlo di nuovo riapre la ricerca.
         input.setOnClickListener(view -> setActive(true));
         input.setOnEditorActionListener((view, action, event) -> { hideKeyboard(); listener.onSubmit(); return true; });
         setOnClickListener(view -> {
             input.requestFocus();
+            setActive(true);
             keyboard().showSoftInput(input, 0);
         });
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -146,6 +149,7 @@ public final class SearchField extends LinearLayout {
     private void setActive(boolean value) {
         if (active == value) return;
         active = value;
+        input.setCursorVisible(value);
         if (value) removeCallbacks(release);
         clear.setVisibility(value ? VISIBLE : INVISIBLE);
         if (value) { surface.startTransition(fadeMs); lens.startTransition(fadeMs); }

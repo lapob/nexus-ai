@@ -6,6 +6,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { BOARD_KEY, BOARD_LIMITS, NODE_SIZE, boardDocument, connect, fitView, freeSpot, linkPath, linkedNodes, removeNode, sanitizeBoard, zoomAt, type BoardKind, type BoardNode, type BoardState, type BoardView } from './board-model';
 import { Icon, type IconName } from './Icon';
+import { leave } from './leave';
 import { deleteImages, imageUrl, saveImage } from './imagine';
 import { shownImageId, uid, useStore, type Conversation } from './store';
 import './board.css';
@@ -174,7 +175,9 @@ export function Board({ onClose, onOpenChat, onAsk, notify }: {
     if (refused) notify(refused === 1 ? 'Un file non è stato aggiunto: servono testo, codice o immagini fino a 12 MB.' : `${refused} file non aggiunti: servono testo, codice o immagini fino a 12 MB.`);
   }, [add, notify]);
 
-  const remove = useCallback((id: string) => { change((state) => removeNode(state, id)); setSelected(null); setLinking((value) => value === id ? null : value); stage.current?.focus({ preventScroll: true }); }, [change]);
+  const remove = useCallback((id: string) => void leave([stage.current?.querySelector(`[data-node="${CSS.escape(id)}"]`)], () => {
+    change((state) => removeNode(state, id)); setSelected(null); setLinking((value) => value === id ? null : value); stage.current?.focus({ preventScroll: true });
+  }, 'shrink'), [change]);
   const undo = useCallback(() => { const before = history.current.pop(); if (!before) return; latest.current = before; setBoard(before); scheduleSave(); }, []);
   const typing = useRef('');
   /** Una sola voce di «Annulla» per ogni sessione di scrittura nella stessa nota, non una per lettera. */

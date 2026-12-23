@@ -48,10 +48,32 @@ public final class BellView extends NexusCanvasView {
         badge.setColor(problem ? WARM : NexusUi.ACCENT);
         String spoken = next == 0 ? "Notifiche, niente da vedere" : "Notifiche, " + next + (next == 1 ? " cosa da vedere" : " cose da vedere");
         if (!spoken.contentEquals(getContentDescription() == null ? "" : getContentDescription())) setContentDescription(spoken);
-        boolean grew = count >= 0 && next > count;
+        // Stesso numero: un aggiornamento durante lo spegnimento non lo tronca.
+        if (next == count) { invalidate(); return; }
+        boolean grew = count >= 0 && next > count, moving = motion.enabled() && isShown();
+        // Il numero nasce e si spegne con una molla: azzerando, resta leggibile finché si rimpicciolisce.
+        if (moving && count > 0 && next == 0) { shownCount = count; pop(1f, 0f); }
+        else {
+            shownCount = next;
+            if (moving && count == 0) pop(0f, 1f);
+            else { if (pop != null) pop.cancel(); badgeSize = 1f; }
+        }
         count = next;
         invalidate();
         if (grew && motion.enabled() && isShown()) ring();
+    }
+
+    private ValueAnimator pop;
+    private int shownCount;
+    private float badgeSize = 1f;
+
+    private void pop(float from, float to) {
+        if (pop != null) pop.cancel();
+        ValueAnimator size = pop = ValueAnimator.ofFloat(from, to);
+        size.setDuration(motion.duration(to > from ? NexusMotion.SPRING : NexusMotion.ENTER));
+        size.setInterpolator(to > from ? motion.spring() : motion.standard());
+        size.addUpdateListener(animation -> { badgeSize = (float) animation.getAnimatedValue(); invalidate(); });
+        size.start();
     }
 
     private void ring() {
@@ -68,6 +90,7 @@ public final class BellView extends NexusCanvasView {
 
     @Override protected void onDetachedFromWindow() {
         if (swing != null) swing.cancel();
+        if (pop != null) { pop.cancel(); badgeSize = count > 0 ? 1f : 0f; }
         angle = 0f;
         super.onDetachedFromWindow();
     }
@@ -80,9 +103,11 @@ public final class BellView extends NexusCanvasView {
         canvas.translate(centerX - half, centerY - half);
         glyph.draw(canvas);
         canvas.restore();
-        if (count <= 0) return;
-        String text = count > 9 ? "9+" : String.valueOf(count);
+        if (shownCount <= 0 || badgeSize <= 0f) return;
+        String text = shownCount > 9 ? "9+" : String.valueOf(shownCount);
         float radius = dp(8), x = centerX + dp(9), y = centerY - dp(9);
+        canvas.save();
+        canvas.scale(badgeSize, badgeSize, x, y);
         float width = Math.max(radius * 2, number.measureText(text) + dp(8));
         // Alone del colore di fondo: il numero si stacca dalla campanella senza bordi.
         int color = badge.getColor();
@@ -91,5 +116,6 @@ public final class BellView extends NexusCanvasView {
         badge.setColor(color);
         canvas.drawRoundRect(x - width / 2, y - radius, x + width / 2, y + radius, radius, radius, badge);
         canvas.drawText(text, x, y - (number.ascent() + number.descent()) / 2f, number);
+        canvas.restore();
     }
 }

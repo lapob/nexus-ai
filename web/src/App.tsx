@@ -61,6 +61,7 @@ const CoreTelemetry = lazy(loadChunk(() => import('./CoreTelemetry').then((modul
 const AnswerActions = lazy(loadChunk(() => import('./AnswerActions')));
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
+import { leave } from './leave';
 import { activeConversation, appendMessage, assignProject, createProject, deleteConversation, forkConversation, getState, groupConversations, isCodeConversation, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
 import { OrbitRail } from './Sidebar';
 // Fuori dal modulo d'ingresso ma precaricati appena il browser è libero: Markdown (risposte), progetti e sottotitoli vocali.
@@ -1107,7 +1108,7 @@ export function App() {
               <li key={item.id} className="attachment">
                 {item.preview ? <img src={item.preview} alt="" width="28" height="28" /> : <Icon name="file" size={16} />}
                 <span>{item.name}</span><small>{formatSize(item.size)}</small>
-                <button type="button" className="icon-button small" aria-label={`Rimuovi ${item.name}`} onClick={() => removePending(item.id)}><Icon name="close" /></button>
+                <button type="button" className="icon-button small" aria-label={`Rimuovi ${item.name}`} onClick={(event) => void leave([event.currentTarget.closest('.attachment')], () => removePending(item.id), 'shrink')}><Icon name="close" /></button>
               </li>
             ))}</ul>}
             <textarea ref={inputRef} value={draft} rows={1} maxLength={platform.kind === 'desktop' ? 48_000 : 12_000}
@@ -1358,7 +1359,7 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
           <section key={group.label} className="conversation-group" aria-label={group.label}>
             <h3>{group.label === 'Fissate' && <Icon name="pin" size={13} />}{group.label}</h3>
             {group.items.map((item) => (
-              <div key={item.id} className="conversation" data-active={item.id === activeId} data-menu={menu?.id === item.id}>
+              <div key={item.id} className="conversation" data-id={item.id} data-active={item.id === activeId} data-menu={menu?.id === item.id}>
                 {renaming === item.id ? (
                   <input className="rename" autoFocus defaultValue={item.title} maxLength={80} aria-label="Nuovo titolo"
                     onBlur={(event) => { rename(item.id, event.currentTarget.value); setRenaming(null); }}
@@ -1381,7 +1382,7 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
       {menu && (() => {
         const item = conversations.find((entry) => entry.id === menu.id);
         return item ? <Suspense fallback={null}><RowMenu anchor={menu.anchor} title={item.title} pinned={pinned.includes(item.id)} disabled={disabled} onClose={closeMenu}
-          onPin={() => togglePin(item.id)} onRename={() => setRenaming(item.id)} onDelete={() => { platform.removeConversation(item.id); deleteConversation(item.id); }} /></Suspense> : null;
+          onPin={() => togglePin(item.id)} onRename={() => setRenaming(item.id)} onDelete={() => void leave([menu.anchor.closest('.conversation')], () => { platform.removeConversation(item.id); deleteConversation(item.id); })} /></Suspense> : null;
       })()}
     </>
   );

@@ -129,7 +129,10 @@ final class CarePanel {
         chart.setTag("ai-starts:chart");
         chart.setContentDescription("Ultime " + list.length() + " accensioni. " + summary);
         card.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(64)));
-        TextView legend = ui.text("Ghiaccio: verifica e avvio · ciano: modello in memoria video · rosso: non riuscita", 12, NexusUi.MUTED);
+        boolean failed = false;
+        for (int index = 0; index < list.length(); index++) failed |= !list.optJSONObject(index).optBoolean("ok");
+        TextView legend = ui.text("Tempo di avvio e di modello" + (failed ? ", in rosso le non riuscite" : ""), 12, NexusUi.MUTED);
+        ResourcePanel.legend(legend, "modello", "avvio");
         legend.setPadding(0, ui.dp(6), 0, 0);
         card.addView(legend);
         if (latest.optBoolean("ok")) {
@@ -171,6 +174,7 @@ final class CarePanel {
                 long createdAt = entry.optLong("createdAt");
                 Button button = ui.button("Ripristina", false, true);
                 button.setTag("backup-restore:" + id);
+                button.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
                 button.setContentDescription("Ripristina il backup del " + date(createdAt) + ", dopo la conferma");
                 button.setOnClickListener(v -> restore.planBackupRestore(id, createdAt));
                 row.addView(button, new LinearLayout.LayoutParams(-2, -2));
@@ -286,7 +290,7 @@ final class CarePanel {
             }
             max = top;
             radius = unit * 2f;
-            runtimePaint.setColor(Color.argb(190, 214, 250, 249));
+            runtimePaint.setColor(HistoryChart.SECOND);
             warmupPaint.setColor(NexusUi.ACCENT);
             failedPaint.setColor(NexusUi.DANGER_TEXT);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);

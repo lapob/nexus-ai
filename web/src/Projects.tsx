@@ -4,6 +4,7 @@
  * Sul desktop restano su disco, con la web app collegata stanno sul tuo server (project-sync), sul web ospite nel browser.
  */
 import { m } from 'framer-motion';
+import { leave } from './leave';
 import { SHEET, VEIL } from './motion';
 import { useEffect, useRef, useState } from 'react';
 import { acceptedMime, formatSize } from './attachments';
@@ -135,7 +136,7 @@ export function ProjectSheet({ projectId, onClose, notify }: { projectId: string
               {project.files.map((file) => (
                 <li key={file.id} className="attachment">
                   <Icon name="file" /><span title={file.name}>{file.name}</span><small>{formatSize(file.size)}</small>
-                  <button type="button" className="icon-button small" aria-label={`Rimuovi ${file.name}`} onClick={() => updateProject(project.id, (current) => ({ files: current.files.filter((item) => item.id !== file.id) }))}><Icon name="close" /></button>
+                  <button type="button" className="icon-button small" aria-label={`Rimuovi ${file.name}`} onClick={(event) => void leave([event.currentTarget.closest('.attachment')], () => updateProject(project.id, (current) => ({ files: current.files.filter((item) => item.id !== file.id) })))}><Icon name="close" /></button>
                 </li>
               ))}
             </ul>

@@ -1,3 +1,14 @@
+## Control 1.73.0 e desktop 0.3.67: un solo passaggio tra le sezioni, uscite abbinate all'azione (23 dicembre 2026)
+
+- **Passaggi** (`BackScene`, `PageScrollView.Scene`, `ConsoleShell.slide/beginBack`): aprire una sezione, tornare con il gesto e tornare con il tasto usano la stessa scena. Le due pagine si ridisegnano a ogni fotogramma dai disegni già pronti: una copia fatta una volta perdeva le schede sostituite da un aggiornamento. La lastra esce piena, mai in trasparenza. Sotto Android 10 o con telefono in affanno resta `dissolve`.
+- **Molla** (`NexusMotion.spring`): una formula, uguale a 60, 90 e 120 Hz; usata da schede, pulsanti in basso e gesto annullato.
+- **Tastiera**: un dito appoggiato al bordo la chiudeva prima del gesto Indietro. Ora conta solo uno scorrimento verticale non partito dal bordo; i pulsanti in basso aspettano che sia scesa (`KEYBOARD_FALL_MS`).
+- **Uscite** (`Sweep` in Control, `leave.ts` nella web app): ciò che si toglie esce prima, il dato sparisce dopo e il posto si chiude; l'azione parte sempre, anche con la scheda in secondo piano. Vale per Azzera, app chiuse, dispositivi revocati, conversazioni, allegati, file e nodi della Lavagna.
+- **Elenco delle app**: mai una dissolvenza su viste ricreate, o a ogni comando lampeggia tutto. Si muovono solo i riquadri e le tessere che cambiano posto.
+- **Tolte le attività programmate** per scelta di chi usa Control: `automations.js` → `rules.js` (`/api/rules`), `RulesPanel` aggiorna le regole sul posto.
+- **Servizi**: titoli fuori dalle schede, nomi leggibili dei modelli (`publicModelName`, `readable`).
+- **Misure** sull'emulatore con processore occupato, Panoramica → Sistema: fotogrammi lenti dal 40% al 10%.
+
 ## Control 1.72.0 e desktop 0.3.66: avvio rapido, attività a orario, audio e file del PC (23 dicembre 2026)
 
 - **Accensione** (`ai-start-history.js`): modello letto direttamente dal disco e fasi in parallelo; ~22 s → ~12 s, ricerca web 13,7 → 5,5-6,8 s. Attività di Windows a priorità 4; conto alla rovescia dello spegnimento 5 s.

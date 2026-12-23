@@ -8,6 +8,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const { publicModelName } = require('./model-manifest');
 
 const SCHEMA = 1;
 const DAY = 24 * 60 * 60_000;
@@ -256,14 +257,14 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
         available: true,
         nightly: state.nightly,
         aiOn,
-        running: running ? { model: running.model, done: running.done, total: running.total } : null,
+        running: running ? { model: publicModelName(running.model), done: running.done, total: running.total } : null,
         requests: state.usage?.total || 0,
         usage: usage.slice(0, 4),
-        models: rows.map((row) => ({ name: row.name, current: row.current, score: row.score, passed: row.passed, total: row.total, medianMs: row.medianMs, at: row.completedAt })),
+        models: rows.map((row) => ({ name: row.name, label: publicModelName(row.name), current: row.current, score: row.score, passed: row.passed, total: row.total, medianMs: row.medianMs, at: row.completedAt })),
         weakest: reference ? Object.entries(reference.tasks).map(([task, value]) => ({ label: TASKS[task] || task, passed: value.passed, total: value.total }))
           .filter((row) => row.passed < row.total).sort((a, b) => a.passed / a.total - b.passed / b.total).slice(0, 2) : [],
         waiting: Math.max(0, queue(false).length),
-        winner: verdict()?.name || null
+        winner: verdict() ? publicModelName(verdict().name) : null
       };
     }
   };

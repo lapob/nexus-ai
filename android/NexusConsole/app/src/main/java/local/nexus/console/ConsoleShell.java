@@ -74,7 +74,11 @@ final class ConsoleShell {
     private boolean reverseContentTransition;
     private boolean enterNextContent;
     private boolean pageDragCandidate, pageDragActive, fingerDown;
-    private float dragTouchX, dragTouchY;
+    private float dragTouchX, dragTouchY, fingerX, fingerY;
+    /** Dito partito dalla fascia laterale: è il gesto Indietro del telefono, non uno scorrimento. */
+    private boolean fromEdge;
+    private long keyboardGoneAt;
+    private static final long KEYBOARD_FALL_MS = 230L;
     private long lastTouchAt;
 
     ConsoleShell(Activity activity, NexusUi ui, LinearLayout powerDock, Host host) {
@@ -141,8 +145,13 @@ final class ConsoleShell {
         updateStatusFrost(0f);
         // Scorrere chiude la tastiera, come nelle app di messaggi: prima restava aperta e copriva metà pagina.
         // Lo ScrollView riceve il tocco solo dopo aver preso il trascinamento, quindi i tocchi sul campo non la chiudono.
+        // Solo un vero scorrimento verticale: bastava il dito appoggiato al bordo per il gesto Indietro e la tastiera spariva
+        // prima ancora che il gesto partisse.
         scroll.setOnTouchListener((view, event) -> {
-            if (imeVisible && event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) dismissKeyboard();
+            if (imeVisible && !fromEdge && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                float across = Math.abs(event.getRawX() - fingerX), along = Math.abs(event.getRawY() - fingerY);
+                if (along > ViewConfiguration.get(activity).getScaledTouchSlop() && along > across * 1.5f) dismissKeyboard();
+            }
             return false;
         });
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -153,7 +162,7 @@ final class ConsoleShell {
             // Con la tastiera aperta il dock di alimentazione si ritira: non deve salire sopra i tasti né coprire il campo.
             boolean ime = Build.VERSION.SDK_INT >= 30 ? insets.isVisible(WindowInsets.Type.ime()) : bottomInset > dp(160);
             // Subito, nello stesso fotogramma: rimandato di uno, il dock saliva sopra la tastiera e lampeggiava.
-            if (ime != imeVisible) { imeVisible = ime; applyDock(); }
+            if (ime != imeVisible) { imeVisible = ime; if (!ime) keyboardGoneAt = android.os.SystemClock.uptimeMillis(); applyDock(); }
             @SuppressWarnings("deprecation") int barInset = Build.VERSION.SDK_INT >= 30 ? insets.getInsets(WindowInsets.Type.navigationBars()).bottom : ime ? 0 : bottomInset;
             boolean navigationVisible = navigation.getVisibility() == View.VISIBLE;
             boolean dockVisible = dockShown;
@@ -316,9 +325,11 @@ final class ConsoleShell {
             powerDock.setTranslationY(away);
         }
         powerDock.setVisibility(View.VISIBLE);
-        powerDock.animate().alpha(visible ? 1f : 0f).translationY(visible ? 0f : away)
-            .setDuration(motion.duration(visible ? NexusMotion.ENTER : NexusMotion.EXIT))
-            .setInterpolator(visible ? motion.emphasized() : motion.standard())
+        // Prima finisce di scendere la tastiera, poi salgono i pulsanti: insieme si vedevano uno sopra l'altra.
+        long fall = visible ? Math.max(0L, keyboardGoneAt + KEYBOARD_FALL_MS - android.os.SystemClock.uptimeMillis()) : 0L;
+        powerDock.animate().setStartDelay(fall).alpha(visible ? 1f : 0f).translationY(visible ? 0f : away)
+            .setDuration(motion.duration(visible ? NexusMotion.SPRING : NexusMotion.EXIT))
+            .setInterpolator(visible ? motion.spring() : motion.standard())
             .withEndAction(() -> { if (!dockShown) powerDock.setVisibility(View.GONE); }).start();
     }
 
@@ -334,6 +345,9 @@ final class ConsoleShell {
         fingerDown = !ends;
         lastTouchAt = android.os.SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
+            fingerX = event.getRawX();
+            fingerY = event.getRawY();
+            fromEdge = fingerX < dp(32) || fingerX > root.getWidth() - dp(32);
             pageDragActive = false;
             dragTouchX = event.getRawX();
             dragTouchY = event.getRawY();
@@ -349,7 +363,7 @@ final class ConsoleShell {
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
                 dispatchToWindow.test(cancel);
                 cancel.recycle();
-                if (imeVisible) dismissKeyboard();
+                if (imeVisible && !fromEdge) dismissKeyboard();
                 pageDragActive = true;
                 // Lo scroller riceve il gesto dall'inizio, senza passare dai controlli che gli stanno sotto.
                 forwardToScroll(event, MotionEvent.ACTION_DOWN, dragTouchX, dragTouchY);
@@ -380,7 +394,7 @@ final class ConsoleShell {
     }
 
     /** Dito sullo schermo o pagina ancora in corsa: in questo momento i contenuti non vanno ricostruiti. */
-    boolean scrolling() { return fingerDown || android.os.SystemClock.uptimeMillis() - lastTouchAt < SCROLL_SETTLE_MS; }
+    boolean scrolling() { return fingerDown || backShowing() || android.os.SystemClock.uptimeMillis() - lastTouchAt < SCROLL_SETTLE_MS; }
 
     private static final long SCROLL_SETTLE_MS = 1_500L;
 
@@ -388,17 +402,66 @@ final class ConsoleShell {
 
     // #region Transizioni
 
+    private local.nexus.console.ui.BackScene backScene;
+    private float gateAway;
+
+    /** Prepara il ritorno a una sezione già pronta; false se il telefono non lo regge o non lo prevede. */
+    boolean beginBack(View page, View destination) { return stage(page, destination, false); }
+
+    /** Passa da una sezione all'altra: verso destra la nuova arriva, verso sinistra quella aperta se ne va. */
+    boolean slide(View page, View next, boolean forward) {
+        if (!stage(page, next, forward)) return false;
+        if (!forward) commitBack();
+        return true;
+    }
+
+    private boolean stage(View page, View destination, boolean opening) {
+        if (Build.VERSION.SDK_INT < 29 || !motion.enabled() || motion.lowBudget() || page == null || destination == null || !page.isShown()) return false;
+        if (backScene == null) backScene = new local.nexus.console.ui.BackScene(scroll, motion, backdrop::invalidate);
+        int left = content.getLeft() + page.getLeft(), top = content.getTop() + page.getTop();
+        return opening ? backScene.open(page, destination, left, top) : backScene.begin(page, destination, left, top);
+    }
+
+    boolean backShowing() { return Build.VERSION.SDK_INT >= 29 && backScene != null && backScene.showing(); }
+
+    void backDrag(float progress, boolean fromLeftEdge, float drift) { if (Build.VERSION.SDK_INT >= 29 && backShowing()) backScene.drag(progress, fromLeftEdge, drift); }
+
+    void commitBack() { if (Build.VERSION.SDK_INT >= 29 && backShowing()) backScene.commit(); }
+
+    void dropBack() { if (Build.VERSION.SDK_INT >= 29 && backShowing()) backScene.finish(); }
+
+    /** Nel varco di un comando l'emblema si raccoglie sotto il dito; vola nel pulsante solo a gesto compiuto, o coprirebbe il titolo. */
+    private View returningEmblem() { return gateStage == null || origin == null || host.dashboardShowing() ? null : gateStage.flyingEmblem(); }
+
+    private void leanGate(View core, float away) {
+        gateAway = away;
+        place(core, 0f, away);
+        for (View child : children(content)) child.setAlpha(1f - away);
+    }
+
     /** Gesto Indietro predittivo: il contenuto arretra appena verso il bordo di partenza. */
     void backProgress(float progress, boolean fromLeftEdge) {
-        if (!motion.enabled()) return;
+        if (!motion.enabled() || backShowing()) return;
+        View core = returningEmblem();
+        if (core != null) { leanGate(core, .3f * progress); return; }
         content.setScaleX(1f - .025f * progress);
         content.setScaleY(1f - .025f * progress);
         content.setTranslationX(dp(16) * progress * (fromLeftEdge ? 1 : -1));
     }
 
     void backCancelled() {
+        if (Build.VERSION.SDK_INT >= 29 && backShowing()) { backScene.cancel(); return; }
+        View core = returningEmblem();
+        if (core != null && gateAway > 0f) {
+            android.animation.ValueAnimator back = android.animation.ValueAnimator.ofFloat(gateAway, 0f);
+            back.setDuration(motion.duration(NexusMotion.SPRING));
+            back.setInterpolator(motion.spring());
+            back.addUpdateListener(animation -> { if (returningEmblem() == core) leanGate(core, Math.max(0f, (float) animation.getAnimatedValue())); });
+            back.start();
+            return;
+        }
         content.animate().scaleX(1f).scaleY(1f).translationX(0f)
-            .setDuration(motion.duration(NexusMotion.EXIT)).setInterpolator(motion.standard()).start();
+            .setDuration(motion.duration(NexusMotion.SPRING)).setInterpolator(motion.spring()).start();
     }
 
     /** Nessuna trasformazione residua: usato in pausa e prima di ogni nuova superficie. */
@@ -455,7 +518,7 @@ final class ConsoleShell {
     }
 
     /** Quanto l'emblema è lontano dal suo posto: 1 nel pulsante toccato, 0 al centro della scena. */
-    private void place(View core, float away) {
+    private void place(View core, float away, float gathered) {
         float x = core.getWidth() / 2f, y = core.getHeight() / 2f;
         for (View view = core; view != null && view != root; view = view.getParent() instanceof View ? (View) view.getParent() : null) {
             x += view.getLeft() - view.getScrollX();
@@ -465,18 +528,21 @@ final class ConsoleShell {
         y += core.getScrollY();
         core.setTranslationX((origin[0] - x) * away);
         core.setTranslationY((origin[1] - y) * away);
-        core.setScaleX(1f - .84f * away);
-        core.setScaleY(1f - .84f * away);
+        core.setScaleX(1f - .84f * gathered);
+        core.setScaleY(1f - .84f * gathered);
     }
 
     private void fly(View core, boolean arriving) {
+        // Se il gesto l'aveva già avvicinato al pulsante, il volo prosegue da lì.
+        float ahead = arriving ? 0f : gateAway;
+        gateAway = 0f;
         android.animation.ValueAnimator flight = android.animation.ValueAnimator.ofFloat(0f, 1f);
         flight.setDuration(motion.duration(FLIGHT_MS));
         flight.setInterpolator(motion.emphasized());
         flight.addUpdateListener(animation -> {
             float t = (float) animation.getAnimatedValue();
             // La posizione si rilegge a ogni fotogramma: la scena può assestarsi mentre l'emblema è in volo.
-            if (origin != null) place(core, arriving ? 1f - t : t);
+            if (origin != null) place(core, arriving ? 1f - t : t, arriving ? 1f - t : ahead + (1f - ahead) * t);
             core.setAlpha(arriving ? Math.min(1f, t * 3f) : 1f - t * t * t * t);
         });
         flight.start();

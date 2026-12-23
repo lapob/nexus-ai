@@ -341,10 +341,8 @@ final class SystemSection {
         target.addView(ui.infoRow("Avvisi 24 ore", securityWarningCount(summary)));
         target.addView(ui.infoRow("Ultimo evento", latestSecurityEvent(summary)));
         target.addView(ui.infoRow("Registro locale", securityRegister(summary)));
-        LinearLayout devices = new LinearLayout(ui.context());
-        devices.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout devices = ui.slot(target);
         devices.setTag("security-devices");
-        target.addView(devices, new LinearLayout.LayoutParams(-1, -2));
         renderDevices(devices, summary);
     }
 
@@ -381,6 +379,13 @@ final class SystemSection {
             if (entry != null) signature.append('|').append(entry.optString("id")).append(':').append(entry.optLong("lastSeenAt") / 60_000L);
         }
         if (signature.toString().equals(devicesSignature) && container.getChildCount() > 0) return;
+        // Il dispositivo revocato esce dall'elenco, poi gli altri si richiudono.
+        java.util.List<android.view.View> gone = new java.util.ArrayList<>();
+        for (int index = 0; devices != null && index < container.getChildCount(); index++) {
+            android.view.View row = container.getChildAt(index);
+            if (row.getAlpha() == 1f && row.getTag() instanceof String && !devices.toString().contains("\"" + ((String) row.getTag()).substring(7) + "\"")) gone.add(row);
+        }
+        if (!gone.isEmpty()) { local.nexus.console.ui.Sweep.out(ui, gone, this::rerenderDevices); return; }
         devicesSignature = signature.toString();
         container.removeAllViews();
         if (devices == null || devices.length() == 0) return;
@@ -400,6 +405,7 @@ final class SystemSection {
         String id = entry.optString("id");
         String name = deviceName(entry.optString("name"));
         LinearLayout row = new LinearLayout(ui.context());
+        row.setTag("device:" + id);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         row.setPadding(0, ui.dp(10), 0, 0);
@@ -413,6 +419,7 @@ final class SystemSection {
         String label = busy ? "…" : armed ? (self ? "Conferma" : "Conferma revoca") : (self ? "Scollega" : "Revoca");
         android.widget.Button action = ui.button(label, false, armed || busy);
         action.setTag("device-revoke:" + id);
+        action.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         action.setEnabled(revokingDeviceId.isEmpty());
         action.setContentDescription(armed ? "Tocca di nuovo per " + (self ? "scollegare questo dispositivo" : "revocare " + name)
             : (self ? "Scollega questo dispositivo dal server" : "Revoca l'accesso di " + name));

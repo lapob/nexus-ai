@@ -229,6 +229,7 @@ final class FilesPanel {
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         Button get = ui.button("Scarica", false, false);
         get.setContentDescription("Scarica " + file.optString("name") + " sul telefono");
+        get.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         get.setOnClickListener(view -> download(file));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
         params.leftMargin = ui.dp(12);

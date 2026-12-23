@@ -68,12 +68,9 @@ final class AiShield {
         slot.setVisibility(View.VISIBLE);
         int level = Integer.parseInt(status[3]);
         int tone = level == 2 ? NexusUi.DANGER_TEXT : level == 1 ? WARN : NexusUi.ACCENT;
-        LinearLayout card = ui.card();
-        card.addView(ui.eyebrow("Scudo AI"));
+        LinearLayout card = ui.group(slot, "Scudo AI");
         LinearLayout row = new LinearLayout(ui.context());
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, ui.dp(6), 0, 0);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         android.view.View dot = ui.dot(9, tone);
         ((LinearLayout.LayoutParams) dot.getLayoutParams()).rightMargin = ui.dp(9);
         row.addView(dot);
@@ -92,7 +89,6 @@ final class AiShield {
         card.setContentDescription("Scudo AI: " + status[0] + ". " + status[1] + (status[2].isEmpty() ? "" : ". " + status[2]));
         card.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         for (int index = 0; index < card.getChildCount(); index++) card.getChildAt(index).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        slot.addView(card, ui.wrapBlock());
         if (level == 0) ui.motion().breathe(dot);
     }
 }

@@ -148,7 +148,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /panel\.addView\(power\.build\(snapshot\), ui\.wrapBlock\(\)\)/, 'la scheda servizi deve adattarsi a sessioni e font grandi senza tagliare righe');
   assert.doesNotMatch(activity, /content\.addView\(services, block\(dp\(178\)\)\)/, 'la scheda servizi non deve avere un altezza rigida');
   assert.match(activity, /serviceMetric\("Sessioni"/);
-  assert.match(activity, /serviceMetric\("Stream live"/);
+  assert.match(activity, /serviceMetric\("Connessi"/);
   assert.match(activity, /service:sessions/);
   assert.match(activity, /"Preparazione", s -> measured\(s, "prepareP95Ms", true\)/);
   assert.match(activity, /"Prima parola", s -> measured\(s, "firstTokenP95Ms", true\)/);
@@ -309,6 +309,12 @@ test('Control respira come il nucleo web/desktop, a tempo e non a frame', () => 
   assert.match(activity, /void waveChildren\(ViewGroup parent/);
   assert.match(activity, /NexusMotion\.waveDelay\(index, step\)/);
   assert.match(activity, /animateSectionEntry\(panel, direction\)/);
+  assert.doesNotMatch(controlFile('DesktopApps.java'), /transition\.Fade/, 'un comando su un\'app non fa lampeggiare tutto l\'elenco');
+  const back = controlFile('ui/BackScene.java');
+  assert.match(back, /recordedAt != scroll\.getDrawingTime\(\)/, 'le pagine del gesto Indietro restano vive: una copia sola perdeva le schede aggiornate dal PC');
+  assert.doesNotMatch(back, /Bitmap|saveLayer\(/, 'nessuna immagine per il passaggio tra sezioni');
+  assert.match(activity, /imeVisible && !fromEdge && event/, 'il gesto Indietro non deve chiudere la tastiera al primo contatto');
+  assert.doesNotMatch(activity, /AutomationsPanel|\/api\/automations/, 'le attività programmate sono state tolte');
   assert.match(activity, /if \(!moving \|\| index >= count\)/, 'con animazioni ridotte nessun blocco resta nascosto');
   assert.match(motion, /public static long waveDelay\(int index, long stepMs\)/);
 });
@@ -398,7 +404,7 @@ test('Control 1.43: giornata del server da vedere e ascoltare, senza contenuti n
   // Ogni evento nuovo entra nel diario, anche se non diventa notifica; interruzioni dal widget.
   assert.match(controlFile('ConsoleNotifications.java'), /ServerDay\.record\(context, kind, event\.optLong\("createdAt", 0L\) - skew\);/);
   assert.match(controlFile('ControlWidget.java'), /ServerDay\.record\(context, ServerDay\.KIND_OFFLINE/);
-  assert.match(controlFile('InboxSection.java'), /ServerDay\.attach\(day, ui\);/);
+  assert.match(controlFile('InboxSection.java'), /ServerDay\.attach\(ui\.slot\(panel\), ui\);/);
   // Solo tipo e ora, solo oggi, diario limitato.
   assert.match(day, /DateUtils\.isToday\(at\)/);
   assert.match(day, /while \(entries\.size\(\) > MAX_EVENTS\) entries\.remove\(0\);/);
@@ -438,7 +444,7 @@ test('Control 1.43.1: risorse in Servizi pronte subito, senza attendere il giro 
   assert.match(panel, /if \(slot\.isShown\(\) \|\| last == null\) refresh\(\);/);
   assert.match(controlFile('NativeMainActivity.java'), /onSectionChanged\(\) \{[\s\S]*?resourcePanel\.resume\(\);/);
   // Segnaposto durante la prima lettura, mai una scheda vuota che salta.
-  assert.match(panel, /else if \(inFlight\) slot\.addView\(placeholder\(\)/);
+  assert.match(panel, /else if \(inFlight\) placeholder\(\);/);
   // Il server risponde con l'ultimo valore GPU mentre lo rinnova in background.
   assert.match(read('src/remote/resource-monitor.js'), /return age < this\.staleMs \? this\.cached\.value : this\.inflight;/);
 });

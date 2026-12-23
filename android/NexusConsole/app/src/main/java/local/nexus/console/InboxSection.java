@@ -36,10 +36,7 @@ final class InboxSection {
         now = ui.group(panel, "Adesso");
         now.setTag("inbox-now");
         ui.settleTop(panel);
-        LinearLayout day = new LinearLayout(ui.context());
-        day.setOrientation(LinearLayout.VERTICAL);
-        panel.addView(day, new LinearLayout.LayoutParams(-1, -2));
-        ServerDay.attach(day, ui);
+        ServerDay.attach(ui.slot(panel), ui);
         LinearLayout box = new LinearLayout(ui.context());
         box.setOrientation(LinearLayout.VERTICAL);
         panel.addView(box, new LinearLayout.LayoutParams(-1, -2));

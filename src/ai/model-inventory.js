@@ -24,6 +24,11 @@ function weightBytes(directory) {
   return total;
 }
 
+/** «qwen3-vl:8b» → «Qwen3 VL 8B»: un nome leggibile anche per i modelli senza nome di prodotto. */
+function readable(id) {
+  return id.split(/[:\-\s]+/).map((part) => /^(?:vl|\d+b)$/i.test(part) ? part.toUpperCase() : part[0].toUpperCase() + part.slice(1)).join(' ');
+}
+
 function roleOf(name) {
   if (VISION_MODELS.includes(name)) return 'vision';
   return MODEL_CATALOG[name]?.role || 'chat';
@@ -43,7 +48,7 @@ function createModelInventory({ library, modelsInUse = () => [], extras = [] } =
       .filter((model) => wanted.has(model.id))
       .map((model) => {
         const label = publicModelName(model.id);
-        return { name: model.id, label: label === model.id ? null : label, role: roleOf(model.id), bytes: model.bytes, inUse: true };
+        return { name: model.id, label: label === model.id ? readable(model.id) : label, role: roleOf(model.id), bytes: model.bytes, inUse: true };
       });
     for (const extra of extras) {
       const bytes = extra.directories().reduce((sum, directory) => sum + weightBytes(directory), 0);

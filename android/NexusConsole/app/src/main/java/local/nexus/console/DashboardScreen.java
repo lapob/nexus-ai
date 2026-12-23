@@ -325,12 +325,15 @@ final class DashboardScreen {
 
     void selectDashboardSection(String name) {
         boolean changed = !dashboardSection.equals(name);
+        if (!quietEntry) shell.dropBack();
         List<String> order = new ArrayList<>(dashboardPanels.keySet());
         int direction = Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
         if (changed) { rememberDashboardPosition(); apps.leaveSearch(); }
         if (changed && INBOX.equals(name)) beforeInbox = dashboardSection;
         String leaving = dashboardSection;
         dashboardSection = name;
+        // La scena del passaggio mostra già la sezione al suo posto: nessuna seconda entrata.
+        boolean moved = quietEntry;
         if (changed) {
             dashboardPositions.put(name, 0);
             // Una nuova sequenza touch interrompe lo scroller nativo; uno
@@ -341,7 +344,8 @@ final class DashboardScreen {
             stop.setAction(MotionEvent.ACTION_CANCEL);
             shell.scroll.onTouchEvent(stop);
             stop.recycle();
-            shell.dissolve(dashboardPanels.get(leaving), direction);
+            if (!moved) moved = shell.slide(dashboardPanels.get(leaving), dashboardPanels.get(name), direction > 0);
+            if (!moved) shell.dissolve(dashboardPanels.get(leaving), direction);
             shell.scroll.scrollTo(0, 0);
             restoreDashboardPosition();
         }
@@ -356,10 +360,10 @@ final class DashboardScreen {
                 panel.setTranslationY(0f);
             }
             panel.setVisibility(selected ? View.VISIBLE : View.GONE);
-            if (selected && changed) animateSectionEntry(panel, direction);
+            if (selected && changed && !moved) animateSectionEntry(panel, direction);
             Button tab = dashboardTabs.get(key);
             if (tab == null) continue; // il centro notifiche ha la campanella, non una scheda
-            if (selected && changed) bloomTab(tab);
+            if (selected && changed && !quietEntry) settleTab(tab);
             tab.setSelected(selected);
             // TalkBack: "Sezione Sistema, 2 di 4, selezionata".
             tab.setContentDescription("Sezione " + key + ", " + (order.indexOf(key) + 1) + " di " + SECTIONS.length);
@@ -382,49 +386,13 @@ final class DashboardScreen {
         host.onSectionChanged();
     }
 
-    /**
-     * Transizione tra sezioni: una copia luminosa della scheda scelta si stacca, scende verso la pagina e
-     * si dissolve allargandosi, come se l'icona diventasse il contenuto. Vive nell'overlay della finestra.
-     */
-    private void bloomTab(Button tab) {
-        if (tab == null || !motion.enabled() || motion.lowBudget() || tab.getWidth() == 0 || !tab.isShown()) return;
-        View rootView = tab.getRootView();
-        if (!(rootView instanceof ViewGroup)) return;
-        ViewGroup root = (ViewGroup) rootView;
-        tab.post(() -> {
-            if (tab.getWidth() == 0) return;
-            android.graphics.Bitmap copy;
-            try {
-                copy = android.graphics.Bitmap.createBitmap(tab.getWidth(), tab.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
-                tab.draw(new android.graphics.Canvas(copy));
-            } catch (RuntimeException error) { return; }
-            int[] origin = new int[2], at = new int[2];
-            float w = tab.getWidth(), h = tab.getHeight();
-            android.graphics.drawable.BitmapDrawable ghost = new android.graphics.drawable.BitmapDrawable(tab.getResources(), copy);
-            ghost.setAlpha(0);
-            root.getOverlay().add(ghost);
-            android.animation.ValueAnimator bloom = android.animation.ValueAnimator.ofFloat(0f, 1f);
-            bloom.setDuration(motion.duration(NexusMotion.WAVE_ENTER));
-            bloom.setInterpolator(motion.emphasized());
-            float travel = ui.dp(56);
-            bloom.addUpdateListener(animation -> {
-                float t = (float) animation.getAnimatedValue();
-                float scale = 1f + .7f * t;
-                // La barra delle sezioni scorre per centrare la scheda mentre il fantasma sboccia: la posizione
-                // si rilegge a ogni fotogramma, altrimenti la copia restava indietro sfalsata (visto sul telefono).
-                root.getLocationInWindow(origin);
-                tab.getLocationInWindow(at);
-                float cx = at[0] - origin[0] + w / 2f, cy = at[1] - origin[1] + h / 2f + travel * t;
-                ghost.setBounds(Math.round(cx - w * scale / 2f), Math.round(cy - h * scale / 2f), Math.round(cx + w * scale / 2f), Math.round(cy + h * scale / 2f));
-                ghost.setAlpha(Math.round(200 * (1f - t) * (1f - t)));
-                root.invalidate();
-            });
-            bloom.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(android.animation.Animator animation) { root.getOverlay().remove(ghost); copy.recycle(); }
-                @Override public void onAnimationCancel(android.animation.Animator animation) { onAnimationEnd(animation); }
-            });
-            bloom.start();
-        });
+    /** La scheda scelta risponde al tocco: si comprime appena e torna con la stessa molla delle pagine. */
+    private void settleTab(View tab) {
+        if (!motion.enabled()) return;
+        tab.animate().cancel();
+        tab.setScaleX(.93f);
+        tab.setScaleY(.93f);
+        tab.animate().scaleX(1f).scaleY(1f).setDuration(motion.duration(NexusMotion.SPRING)).setInterpolator(motion.spring()).start();
     }
 
     /**
@@ -433,15 +401,32 @@ final class DashboardScreen {
      */
     void previewBack(float progress) {
         if (atHome() || !motion.enabled()) return;
+        boolean scene = shell.backShowing();
         LinearLayout panel = dashboardPanels.get(dashboardSection);
         Button home = dashboardTabs.get(HOME);
-        if (panel != null) panel.setAlpha(1f - .35f * progress);
+        if (panel != null && !scene) panel.setAlpha(1f - .35f * progress);
         if (home != null) {
             home.setScaleX(1f + .08f * progress);
             home.setScaleY(1f + .08f * progress);
             ui.glow(home, progress > .15f);
         }
     }
+
+    /** Mostra sotto la sezione aperta la Panoramica vera; con la ricerca aperta si torna solo all'elenco. */
+    void beginBack() {
+        if (!atHome() && !apps.searching()) shell.beginBack(dashboardPanels.get(dashboardSection), dashboardPanels.get(HOME));
+    }
+
+    /** Indietro, con il gesto o con il tasto: stessa uscita, la Panoramica è già al suo posto sotto la scena. */
+    void goBackHome() {
+        if (!shell.backShowing()) beginBack();
+        quietEntry = shell.backShowing();
+        selectDashboardSection(HOME);
+        quietEntry = false;
+        shell.commitBack();
+    }
+
+    private boolean quietEntry;
 
     void resetBackPreview() {
         LinearLayout panel = dashboardPanels.get(dashboardSection);
@@ -483,8 +468,8 @@ final class DashboardScreen {
                 panel.setTranslationX(direction * travel);
                 if (panel instanceof ViewGroup) motion.waveChildren((ViewGroup) panel, 0,
                     () -> !host.isClosed() && Integer.valueOf(generation).equals(sectionEntryGenerations.get(panel)));
-                panel.animate().alpha(1f).translationX(0f).setDuration(motion.duration(NexusMotion.SECTION_SWAP))
-                    .setInterpolator(motion.emphasized())
+                panel.animate().alpha(1f).translationX(0f).setDuration(motion.duration(NexusMotion.SPRING))
+                    .setInterpolator(motion.spring())
                     .withEndAction(() -> { panel.setAlpha(1f); panel.setTranslationX(0f); })
                     .start();
                 return true;

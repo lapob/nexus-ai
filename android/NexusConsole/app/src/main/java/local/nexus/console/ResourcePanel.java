@@ -314,7 +314,7 @@ final class ResourcePanel {
     }
 
     /** La didascalia fa da legenda: ogni nome ha il colore della sua curva. */
-    private static void legend(TextView caption, String first, String second) {
+    static void legend(TextView caption, String first, String second) {
         String text = caption.getText().toString();
         android.text.SpannableString styled = new android.text.SpannableString(text);
         int one = text.lastIndexOf(first), two = text.lastIndexOf(second);

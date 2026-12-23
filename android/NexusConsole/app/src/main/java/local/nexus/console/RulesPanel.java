@@ -118,7 +118,7 @@ final class RulesPanel {
         }
         for (String id : new ArrayList<>(rules.keySet())) if (!alive.contains(id)) rules.remove(id).leave();
         intro.setText(alive.isEmpty() ? "Ti avviso quando il PC si scalda o la RAM si riempie, e se vuoi spengo l'AI. Mai il PC, mai un'app."
-            : "Contano solo se durano almeno 45 secondi. Mai il PC, mai un'app.");
+            : "Scattano se la soglia dura almeno 45 secondi.");
     }
 
     private void build() {

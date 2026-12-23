@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Panoramica: audio del PC e file tra telefono e PC, nei due sensi.",
-        "Servizi: attività AI a orario e regole che ti avvisano o spengono l'AI.",
-        "Ricerca app rifatta, AI pronta in metà tempo, animazioni più fluide."
+        "Indietro: la pagina segue il dito e sotto vedi già la Panoramica.",
+        "Ricerca allineata, Servizi riordinati, via le attività programmate.",
+        "Sezioni, regole e schede entrano ed escono con lo stesso movimento."
     };
 
     private WhatsNewCard() {}

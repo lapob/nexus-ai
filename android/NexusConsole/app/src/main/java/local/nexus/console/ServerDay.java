@@ -2,6 +2,7 @@ package local.nexus.console;
 
 import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Sweep;
 import local.nexus.console.ui.Notice;
 
 import android.content.Context;
@@ -277,6 +278,8 @@ final class ServerDay {
         render(slot, ui);
     }
 
+    private static boolean justCleared;
+
     private static void rerender() {
         LinearLayout slot = slotRef.get();
         NexusUi ui = uiRef.get();
@@ -297,6 +300,7 @@ final class ServerDay {
         TextView title = ui.bold(ui.text(sentence, 15, NexusUi.TEXT));
         title.setPadding(0, ui.dp(2), 0, entries.isEmpty() ? 0 : ui.dp(6));
         card.addView(title);
+        if (justCleared) { justCleared = false; Sweep.settle(ui, title); title.announceForAccessibility("Notifiche azzerate."); }
 
         int shown = Math.min(VISIBLE, entries.size());
         for (int index = entries.size() - 1; index >= entries.size() - shown; index--) card.addView(row(ui, entries.get(index)));
@@ -324,8 +328,15 @@ final class ServerDay {
             reset.setContentDescription("Azzera gli eventi di oggi e le notifiche di Control nella tendina");
             reset.setOnClickListener(view -> {
                 stopVoice();
-                clear(context);
-                Notice.show(context, "Notifiche azzerate.");
+                reset.setEnabled(false);
+                listen.setEnabled(false);
+                // Le righe se ne vanno una dopo l'altra, dalla più recente; i pulsanti per ultimi, poi la scheda si richiude.
+                List<View> leaving = new ArrayList<>();
+                for (int index = 1; index < card.getChildCount(); index++) if (card.getChildAt(index).getHeight() > 0) leaving.add(card.getChildAt(index));
+                Sweep.out(ui, leaving, () -> {
+                    justCleared = true;
+                    clear(context);
+                });
             });
             LinearLayout actions = ui.buttons(listen, reset);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);

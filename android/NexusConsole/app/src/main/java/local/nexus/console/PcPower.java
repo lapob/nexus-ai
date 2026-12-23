@@ -93,6 +93,7 @@ final class PcPower {
     static String span(long millis) {
         long seconds = Math.max(0L, millis / 1000L);
         if (seconds < 60) return seconds + " s";
+        if (seconds < 3600 && seconds % 60 == 0) return seconds / 60 + " min";
         if (seconds < 3600) return String.format(java.util.Locale.ITALIAN, "%d min %02d s", seconds / 60, seconds % 60);
         return String.format(java.util.Locale.ITALIAN, "%d h %02d min", seconds / 3600, (seconds % 3600) / 60);
     }

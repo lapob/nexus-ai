@@ -205,7 +205,7 @@ final class DesktopApps {
             browse.animate().cancel();
             browse.setVisibility(visible ? View.VISIBLE : View.GONE);
             boolean moving = visible && ui.motion().enabled();
-            browse.setAlpha(moving ? 0f : 1f);
+            browse.setAlpha(moving ? .35f : 1f);
             browse.setTranslationY(moving ? -ui.dp(8) : 0f);
             if (moving) browse.animate().alpha(1f).translationY(0f).setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP)).setInterpolator(ui.motion().emphasized()).start();
         }
@@ -225,6 +225,9 @@ final class DesktopApps {
      * Ridisegna solo quando un'app cambia posto o stato; RAM e altri dettagli si aggiornano sulla riga esistente,
      * così scorrimento, focus e TalkBack non ripartono a ogni lettura.
      */
+    private List<String> lastOpen = new ArrayList<>();
+    private boolean sweeping;
+
     private void layoutApplications() {
         if (openCard == null) return;
         List<String> open = new ArrayList<>(), closed = new ArrayList<>();
@@ -252,22 +255,36 @@ final class DesktopApps {
             }
             return;
         }
+        // Un'app chiusa esce dall'elenco prima che gli altri salgano a prenderne il posto.
+        if (sweeping) return;
+        List<View> gone = new ArrayList<>();
+        for (String id : lastOpen) if (!open.contains(id) && openCard.findViewWithTag("app-open:" + id) != null) gone.add(openCard.findViewWithTag("app-open:" + id));
+        lastOpen = open;
+        if (!gone.isEmpty() && openCard.isShown() && !ui.motion().lowBudget() && ui.motion().enabled()) {
+            sweeping = true;
+            local.nexus.console.ui.Sweep.out(ui, gone, () -> { sweeping = false; layoutApplications(); });
+            return;
+        }
         boolean animate = !layoutSignature.isEmpty() && openCard.isShown() && ui.motion().enabled() && !ui.motion().lowBudget();
         layoutSignature = next;
         if (animate) {
-            // Un'app che si apre lascia la griglia ed entra nell'elenco: lo spazio si muove, non salta.
-            // Solo spostamento ed entrata: con la dissolvenza in uscita le tessere vecchie restavano come fantasmi.
-            android.transition.TransitionSet move = new android.transition.TransitionSet()
-                .addTransition(new android.transition.ChangeBounds()).addTransition(new android.transition.Fade(android.transition.Fade.IN));
+            // Si spostano solo i riquadri. Righe e tessere vengono ricreate: con la dissolvenza su tutto, a ogni comando
+            // l'elenco intero spariva e riappariva.
+            android.transition.Transition move = new android.transition.ChangeBounds();
+            for (View block : new View[] {openCard, closedHeading, closedGrid, collection}) if (block != null) move.addTarget(block);
             move.setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP));
             move.setInterpolator(ui.motion().emphasized());
             android.transition.TransitionManager.beginDelayedTransition((android.view.ViewGroup) openCard.getParent(), move);
         }
+        Map<String, int[]> places = animate ? tilePlaces() : new java.util.HashMap<>();
         openCard.removeAllViews();
         for (int index = 0; index < open.size(); index++) {
             if (index > 0) openCard.addView(ui.divider());
-            openCard.addView(openRow(open.get(index), applications.get(open.get(index))));
+            View row = openRow(open.get(index), applications.get(open.get(index)));
+            openCard.addView(row);
+            if (animate && !shownOpen.contains(open.get(index))) local.nexus.console.ui.Sweep.settle(ui, row);
         }
+        shownOpen = open;
         if (open.isEmpty()) openCard.addView(InboxSection.row(ui, "apps", NexusUi.MUTED,
             desktopUnavailable ? "PC non accessibile" : claudeAppOpen == null ? "Verifica in corso" : "Nessuna app aperta",
             desktopUnavailable ? "Accedi a Windows sul PC per aprire e chiudere le app da qui." : claudeAppOpen == null ? "Leggo le finestre aperte sul PC." : "Tocca un'app qui sotto per aprirla sul PC.", null, ""));
@@ -277,6 +294,47 @@ final class DesktopApps {
         closedHeading.setVisibility(closed.isEmpty() ? View.GONE : View.VISIBLE);
         closedGrid.removeAllViews();
         applicationGrid(closedGrid, closed, applications);
+        if (animate) glideTiles(places);
+    }
+
+    private List<String> shownOpen = new ArrayList<>();
+
+    /** Posto di ogni tessera nella griglia, per farla scivolare da lì al posto nuovo. */
+    private Map<String, int[]> tilePlaces() {
+        Map<String, int[]> places = new java.util.HashMap<>();
+        for (int line = 0; line < closedGrid.getChildCount(); line++) {
+            LinearLayout row = (LinearLayout) closedGrid.getChildAt(line);
+            for (int index = 0; index < row.getChildCount(); index++) {
+                View tile = row.getChildAt(index);
+                if (tile.getTag() != null) places.put(String.valueOf(tile.getTag()), new int[] {tile.getLeft(), row.getTop()});
+            }
+        }
+        return places;
+    }
+
+    private void glideTiles(Map<String, int[]> before) {
+        closedGrid.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                closedGrid.getViewTreeObserver().removeOnPreDrawListener(this);
+                for (Map.Entry<String, int[]> now : tilePlaces().entrySet()) {
+                    View tile = closedGrid.findViewWithTag(now.getKey());
+                    int[] from = before.get(now.getKey());
+                    if (tile == null) continue;
+                    // Chi cambia riga si accende al posto nuovo quando si è liberato: in diagonale le tessere si incrociavano.
+                    if (from == null || from[1] != now.getValue()[1]) {
+                        tile.setAlpha(0f);
+                        tile.animate().alpha(1f).setStartDelay(ui.motion().duration(NexusMotion.EXIT)).setDuration(ui.motion().duration(NexusMotion.ENTER)).start();
+                        continue;
+                    }
+                    int x = from[0] - now.getValue()[0];
+                    if (x == 0) continue;
+                    ((LinearLayout) tile.getParent()).setClipChildren(false);
+                    tile.setTranslationX(x);
+                    tile.animate().translationX(0f).setDuration(ui.motion().duration(NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
+                }
+                return true;
+            }
+        });
     }
 
     /** Raccolta completa: giochi, poi programmi. */
@@ -439,7 +497,7 @@ final class DesktopApps {
             row.addView(open);
         }
         row.setEnabled(!launchCommandInFlight && !desktopUnavailable);
-        row.setAlpha(row.isEnabled() || pending ? 1f : .5f);
+        row.setAlpha(desktopUnavailable && !pending ? .5f : 1f);
         row.setClickable(true);
         row.setFocusable(true);
         row.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "PC non accessibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (row.isEnabled() ? ", tocca per aprire" : ""));
@@ -474,8 +532,9 @@ final class DesktopApps {
         tile.setCompoundDrawables(new AppPlateDrawable(ui, applicationGlyph(id), library.icon(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED), null, null, null);
         prepareOnTouch(tile);
         tile.setEnabled(!launchCommandInFlight && !desktopUnavailable);
-        // La tessera che si sta aprendo resta piena: si attenuano le altre.
-        if (pending) { tile.setAlpha(1f); ui.glow(tile, true); }
+        // Durante un comando le altre restano com'erano: attenuarle tutte per mezzo secondo era un lampeggio.
+        tile.setAlpha(desktopUnavailable && !pending ? .5f : 1f);
+        if (pending) ui.glow(tile, true);
         tile.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "PC non accessibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (tile.isEnabled() ? ", tocca per aprire" : ""));
         tile.setOnClickListener(view -> openOrShow(id, label, true));
         return tile;
@@ -551,7 +610,6 @@ final class DesktopApps {
         button.setClickable(true);
         button.setFocusable(true);
         button.setEnabled(!launchCommandInFlight);
-        button.setAlpha(button.isEnabled() ? 1f : .44f);
         prepareOnTouch(button);
         button.setOnClickListener(view -> { view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); action.run(); });
         return button;
@@ -874,7 +932,7 @@ final class DesktopApps {
         host.onApplicationsChanged();
     }
 
-    /** Riepilogo del nucleo nella Panoramica: AI, app aperte, flussi live. */
+    /** Riepilogo del nucleo nella Panoramica: AI, app aperte, dispositivi connessi. */
     String corePulseSummary(JSONObject nexusService) {
         int open = 0;
         int known = 0;
@@ -888,7 +946,7 @@ final class DesktopApps {
         int streams = nexusService == null ? 0 : nexusService.optInt("connectedStreams");
         String apps = known == 0 ? "app in verifica" : open + (open == 1 ? " app aperta" : " app aperte");
         String aiState = "AI " + Formats.aiAvailability(nexusService).toLowerCase(Locale.ROOT);
-        return aiState + "  ·  " + apps + "  ·  " + streams + (streams == 1 ? " flusso live" : " flussi live");
+        return aiState + "  ·  " + apps + "  ·  " + streams + (streams == 1 ? " connesso" : " connessi");
     }
 
     // #endregion

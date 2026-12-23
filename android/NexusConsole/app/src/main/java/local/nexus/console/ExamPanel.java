@@ -99,7 +99,9 @@ final class ExamPanel {
         boolean measured = models != null && models.length() > 0;
         LinearLayout card = ui.group(slot, "Esame dei modelli");
         card.setTag("model-exam");
-        card.addView(note(intro(running, measured)));
+        TextView intro = note(intro(running, measured));
+        intro.setPadding(0, 0, 0, ui.dp(8));
+        card.addView(intro);
         String winner = last.isNull("winner") ? "" : last.optString("winner");
         if (!winner.isEmpty()) {
             TextView proposal = ui.bold(ui.text(winner + " ha vinto: conviene passare a questo modello. La scelta resta tua, sul PC.", 13, NexusUi.ACCENT));
@@ -140,7 +142,7 @@ final class ExamPanel {
         row.setPadding(0, ui.dp(8), 0, ui.dp(8));
         LinearLayout words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(ui.bold(ui.text(model.optString("name"), 14, NexusUi.TEXT)));
+        words.addView(ui.bold(ui.text(model.optString("label", model.optString("name")), 14, NexusUi.TEXT)));
         TextView detail = note((model.optBoolean("current") ? "In uso, " : "") + model.optInt("passed") + " prove su " + model.optInt("total")
             + String.format(Locale.ITALY, ", %.1f s a risposta", model.optLong("medianMs") / 1000d));
         detail.setPadding(0, ui.dp(3), ui.dp(12), 0);

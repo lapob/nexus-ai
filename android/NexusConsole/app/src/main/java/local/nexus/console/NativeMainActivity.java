@@ -439,12 +439,17 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void registerSystemBackNavigation() {
         backNavigation = new OnBackPressedCallback(false) {
+            private float startY;
             @Override public void handleOnBackStarted(BackEventCompat event) {
                 shell.content.animate().cancel();
+                startY = event.getTouchY();
+                if (currentScreen == SCREEN_DASHBOARD) dashboard.beginBack();
             }
             @Override public void handleOnBackProgressed(BackEventCompat event) {
                 float progress = Math.max(0f, Math.min(1f, event.getProgress()));
-                shell.backProgress(progress, event.getSwipeEdge() == BackEventCompat.EDGE_LEFT);
+                boolean left = event.getSwipeEdge() == BackEventCompat.EDGE_LEFT;
+                if (shell.backShowing()) shell.backDrag(progress, left, (event.getTouchY() - startY) / Math.max(1f, shell.scroll.getHeight()));
+                else shell.backProgress(progress, left);
                 // Con la ricerca aperta si torna all'elenco delle app, non alla Panoramica: nessuna anteprima della scheda.
                 if (currentScreen == SCREEN_DASHBOARD && !apps.searching()) dashboard.previewBack(progress);
             }
@@ -474,7 +479,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             return;
         }
         if (currentScreen == SCREEN_DASHBOARD && !dashboard.atHome()) {
-            dashboard.selectDashboardSection(DashboardScreen.HOME);
+            dashboard.goBackHome();
             return;
         }
         // Dalla Panoramica il ritorno alla Home resta gestito da Android.

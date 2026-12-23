@@ -10,6 +10,7 @@ import { Suspense, lazy, useEffect, useState, type CSSProperties, type ReactNode
 import type { Preferences } from './api';
 import { Icon, type IconName } from './Icon';
 import { confirmDialog } from './confirm';
+import { leave } from './leave';
 import { desktopBridge, isOwnerInstall, platform } from './platform';
 import { clearAll, getState, setState } from './store';
 import { loadChunk } from './chunks';
@@ -196,8 +197,13 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
         <Row title="Cancella dati locali" hint="Elimina conversazioni e progetti da questo dispositivo.">
           <button type="button" className="settings-button danger-button" onClick={async () => {
             if (!await confirmDialog({ title: 'Cancellare tutte le conversazioni?', message: 'Le conversazioni salvate su questo dispositivo verranno eliminate. L’operazione non si può annullare.', confirmLabel: 'Cancella tutto', tone: 'danger' })) return;
-            for (const conversation of getState().conversations) platform.removeConversation(conversation.id);
-            clearAll(); await platform.forgetRemote(); onClose(); onCleared();
+            // Prima si chiude la finestra, poi le conversazioni escono in fila: si vede che cosa è stato cancellato.
+            onClose();
+            await leave(document.querySelectorAll('.conversation-list .conversation'), () => {
+              for (const conversation of getState().conversations) platform.removeConversation(conversation.id);
+              clearAll();
+            });
+            await platform.forgetRemote(); onCleared();
           }}><Icon name="trash" size={16} />Cancella</button>
         </Row>
         {desktopBridge && (

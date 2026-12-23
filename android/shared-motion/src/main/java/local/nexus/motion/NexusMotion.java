@@ -34,14 +34,28 @@ public final class NexusMotion {
     public static final int CASCADE_STEP = 34;
     /** Distanza verticale dell'entrata a cascata (dp). */
     public static final int CASCADE_TRAVEL_DP = 12;
-    /** Entrata a onda: durata di ciascun blocco e scala iniziale (si "posa" sul piano). */
-    public static final int WAVE_ENTER = 420;
+    /** Entrata a onda: scala iniziale di ciascun blocco (si "posa" sul piano). */
     public static final float WAVE_START_SCALE = .965f;
     /** Massimo numero di blocchi che partecipano all'onda: oltre, compaiono insieme. */
     public static final int WAVE_LIMIT = 10;
     /** Cambio sezione: scorrimento laterale breve nella direzione della scheda scelta. */
     public static final int SECTION_SWAP = 360;
     public static final int SECTION_TRAVEL_DP = 22;
+    /** Gesto Indietro completato: la pagina esce e quella sotto viene avanti. */
+    public static final int BACK_COMMIT = 420;
+    /** Assestamento a molla: la gran parte del movimento avviene nel primo terzo. */
+    public static final int SPRING = 560;
+
+    /**
+     * Molla smorzata da 0 a 1: supera la meta di circa l'1% e si posa. Una formula, non una simulazione: stesso
+     * movimento a 60, 90 e 120 Hz.
+     */
+    public static float spring(float t) {
+        if (t <= 0f) return 0f;
+        if (t >= 1f) return 1f;
+        double damping = .82, speed = 9.5, wave = speed * Math.sqrt(1 - damping * damping);
+        return (float) (1 - Math.exp(-damping * speed * t) * (Math.cos(wave * t) + damping * speed / wave * Math.sin(wave * t)));
+    }
 
     /**
      * Ritardo del blocco {@code index} nell'onda: il passo si accorcia man mano,

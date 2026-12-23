@@ -171,7 +171,7 @@ test('la campanella resta in alto in ogni sezione e il centro notifiche riunisce
   const inbox = read('InboxSection.java');
   assert.match(dashboard, /header\.addView\(bell, bellParams\);/);
   assert.match(dashboard, /bell\.setState\(diagnosis\.findings\.size\(\) \+ ServerDay\.unseen\(ui\.context\(\)\), !diagnosis\.findings\.isEmpty\(\)\)/);
-  assert.match(inbox, /ServerDay\.attach\(day, ui\);/);
+  assert.match(inbox, /ServerDay\.attach\(ui\.slot\(panel\), ui\);/);
   assert.match(inbox, /"review"/);
   assert.doesNotMatch(inbox, /optString\("(?:detail|address|deviceId)"/, 'mai indirizzi o dettagli del registro');
   // Ogni problema porta a un gruppo che esiste davvero.

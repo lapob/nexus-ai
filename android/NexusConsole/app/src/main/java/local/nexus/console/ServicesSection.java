@@ -62,7 +62,7 @@ final class ServicesSection {
         metrics.setPadding(0, ui.dp(6), 0, ui.dp(4));
         metrics.addView(serviceMetric("Richieste", Formats.requestCount(requests), "requests"), serviceMetricParams(stacked, true));
         metrics.addView(serviceMetric("Sessioni", nexusService == null ? 0 : nexusService.optInt("anonymousSessions"), "sessions"), serviceMetricParams(stacked, false));
-        metrics.addView(serviceMetric("Stream live", nexusService == null ? 0 : nexusService.optInt("connectedStreams"), "streams"), serviceMetricParams(stacked, false));
+        metrics.addView(serviceMetric("Connessi", nexusService == null ? 0 : nexusService.optInt("connectedStreams"), "streams"), serviceMetricParams(stacked, false));
         card.addView(metrics);
     }
 

@@ -86,7 +86,7 @@ final class AppSearch implements SearchField.Listener {
 
     void setTotal(int count) {
         field.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
-        field.setHint("Cerca tra " + count + " app e giochi");
+        field.setHint("Cerca tra " + count + " app");
     }
 
     // #region Campo
@@ -105,7 +105,7 @@ final class AppSearch implements SearchField.Listener {
         if (!active) {
             // Prima l'elenco si spegne, poi il resto rientra: niente cambio di scena mentre la tastiera scende.
             Runnable swap = () -> { results.setVisibility(View.GONE); host.showBrowse(true); };
-            if (moving) results.animate().alpha(0f).translationY(ui.dp(10)).setDuration(ui.motion().duration(NexusMotion.PRESS))
+            if (moving) results.animate().alpha(0f).translationY(ui.dp(10)).setDuration(ui.motion().duration(NexusMotion.PRESS) / 2)
                 .setInterpolator(ui.motion().standard()).withEndAction(swap).start();
             else swap.run();
             return;
