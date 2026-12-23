@@ -22,7 +22,7 @@ final class WhatsNewCard {
     static final String[] NOTES = {
         "Vodka e gli altri programmi portatili che usi compaiono da soli tra le app.",
         "«Che cosa lavora adesso»: i programmi che pesano di più, in Sistema.",
-        "Molti dati in più: calore della GPU, ogni disco, memoria, rete e router.",
+        "PC offline: tocca l'emblema e la scena si riordina per mostrarti i dettagli.",
         "Avvisi riscritti: dicono quale programma e che cosa fare."
     };
 

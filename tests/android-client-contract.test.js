@@ -470,11 +470,11 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   assert.match(controlFile('OfflineGate.java'), /shell\.stage\(\)\.present\(OWNER, spec\(\), true\)/);
   assert.match(controlFile('PowerConfirmations.java'), /shell\.stage\(\)\.present\(DISCONNECTED, spec, true\)/);
   assert.doesNotMatch(controlFile('OfflineGate.java'), /swapContent/, 'il varco non ricostruisce lo schermo a ogni stato');
-  // Un movimento per volta: un solo nucleo per tutti gli stati e il tocco scambia solo la spiegazione, nello stesso spazio.
+  // Un solo nucleo per tutti gli stati; il tocco apre i dettagli e la scena si risistema con una sola misura.
   assert.equal((stage.match(/new ControlCoreView\(/g) || []).length, 1);
-  assert.doesNotMatch(stage, /setScaleX|setTranslationX/);
-  assert.match(stage, /spec\.structure\(\)\.equals\(structure\)\) \{ apply\(spec\); showAttempts\(spec\.attemptsShown, animate\); enterFromCommand\(inPlace\); return; \}/);
-  assert.match(stage, /leaving\.setVisibility\(View\.INVISIBLE\)/, 'lo spazio resta riservato: niente si sposta');
+  assert.match(stage, /spec\.structure\(\)\.equals\(structure\)\) \{ update\(spec, animate\); enterFromCommand\(inPlace\); return; \}/);
+  assert.match(stage, /detail\.setVisibility\(show \? View\.GONE : View\.VISIBLE\);\s*facts\.setVisibility\(show \? View\.VISIBLE : View\.GONE\);/, 'si misura solo ciò che si vede');
+  assert.doesNotMatch(stage, /ValueAnimator/, 'nessuna misura a ogni fotogramma: si muove solo il compositor');
   const shownText = (connecting.match(/"[^"]*"/g) || []).join(' ');
   assert.doesNotMatch(shownText, /raggiungibile|offline|errore/i, 'solo il varco dichiara il PC irraggiungibile');
   // Varco: conto alla rovescia reale del prossimo controllo, fermo fuori schermo.

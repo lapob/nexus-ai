@@ -4,6 +4,7 @@
 - **Prova**: nove viste su 38 misure (360×740–3840×2112), testi più lunghi possibili, elenco aperto e chiuso; per ogni comando taglio, centratura e clic raggiungibile. Una finestra Electron nascosta disegna troppo di rado per misurare: usare Chromium sulla stessa interfaccia.
 - **Programmi portatili** (`installed-applications.js` `usedEntry`): dai programmi già aperti (MuiCache), solo se il file esiste e il nome si ritrova nella cartella. Fuori installer, aggiornatori, anticheat, cartelle temporanee o di sviluppo e doppioni.
 - **`web-dist` non segue il codice da sola**: è ignorata da git, quindi un merge non la aggiorna. Ora `npm run check` e `npm run qa:visual` la ricompilano sempre, perché la web app online era rimasta alla versione di prima.
+- **Dettagli dall'emblema** (`GateStage.reflow`): emblema, testi e pulsanti vanno al nuovo posto in un movimento solo. La disposizione finale si misura una volta, poi si animano spostamento e scala. Esiti uguali di fila contano come una riga, così la scheda non cresce a ogni controllo.
 - **Avvisi di Control**: il nome del programma sta davanti, la frase non dipende dal genere.
 
 # Installer rifatto (desktop 0.3.68) e Control 1.76.0: molti dati in più, pagina sempre fluida (23 dicembre 2026)

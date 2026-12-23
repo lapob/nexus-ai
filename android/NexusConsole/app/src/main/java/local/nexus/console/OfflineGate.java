@@ -48,10 +48,21 @@ final class OfflineGate {
     private int place = WakeOnLan.NO_LAN;
     /** Scorciatoia «Accendi il PC»: vale per il primo esito certo, poi si dimentica. */
     private boolean wakeRequested;
-    /** Ultimi tentativi (dal più recente), mostrati al posto della spiegazione toccando l'emblema. */
-    private final java.util.ArrayDeque<String> attempts = new java.util.ArrayDeque<>();
-    private static final int MAX_ATTEMPTS = 3;
-    private boolean attemptsShown;
+    /** Esiti dei controlli (dal più recente), nei dettagli che si aprono toccando l'emblema. Esiti uguali di fila contano come uno. */
+    private final java.util.ArrayDeque<Outcome> attempts = new java.util.ArrayDeque<>();
+    private static final int MAX_ATTEMPTS = 4;
+    private boolean factsShown;
+
+    private static final class Outcome {
+        final String text;
+        final long since;
+        long last;
+        int times = 1;
+
+        Outcome(String text, long at) { this.text = text; since = last = at; }
+
+        String describe() { return times < 2 ? text : text + "\n" + times + " volte dalle " + Formats.clock(since); }
+    }
     private long lastGateFastReconnectAt;
     private long nextProbeAt, probeEndedAt;
     /** Avvio tipico di Windows e server: in questo tempo l'orbita si chiude. */
@@ -88,7 +99,7 @@ final class OfflineGate {
      */
     void show() {
         boolean entering = !isRendered();
-        if (entering) attemptsShown = false;
+        if (entering) factsShown = false;
         renderGate();
         if (entering || (!gateProbeInFlight && SystemClock.elapsedRealtime() >= nextProbeAt)) probeGate();
         else updatePulseLine();
@@ -109,7 +120,7 @@ final class OfflineGate {
         place = known ? WakeOnLan.place(ui.context(), this::renderIfShown) : WakeOnLan.NO_LAN;
         String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
             + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff()
-            + ":" + known + ":" + place + ":" + attemptsShown + ":" + String.join("|", attempts);
+            + ":" + known + ":" + place + ":" + factsShown + ":" + (factsShown ? attemptsKey() : "");
         if (key.equals(renderedGateKey) && isRendered()) return;
         // Dal collegamento (o da un altro stato del varco) cambia sul posto; dalla dashboard entra con una dissolvenza.
         shell.stage().present(OWNER, spec(), true);
@@ -138,13 +149,23 @@ final class OfflineGate {
     /** Il comando esiste solo sulla rete del PC: altrove il segnale non può arrivare. */
     private boolean canWake() { return gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()) && place == WakeOnLan.SAME_LAN; }
 
-    private void toggleAttempts() {
-        attemptsShown = !attemptsShown;
+    private void toggleFacts() {
+        factsShown = !factsShown;
         renderGate();
     }
 
+    private String attemptsKey() {
+        StringBuilder key = new StringBuilder();
+        for (Outcome outcome : attempts) key.append(outcome.last).append(outcome.text);
+        return key.toString();
+    }
+
     private void noteAttempt(String outcome) {
-        attempts.addFirst(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ITALIAN).format(new java.util.Date()) + "  ·  " + outcome);
+        outcome = Character.toUpperCase(outcome.charAt(0)) + outcome.substring(1);
+        long now = System.currentTimeMillis();
+        Outcome latest = attempts.peekFirst();
+        if (latest != null && latest.text.equals(outcome)) { latest.last = now; latest.times++; return; }
+        attempts.addFirst(new Outcome(outcome, now));
         while (attempts.size() > MAX_ATTEMPTS) attempts.removeLast();
     }
 
@@ -205,12 +226,24 @@ final class OfflineGate {
         // Riprova anticipa il prossimo controllo; se uno è già in corso, non ne parte un secondo.
         spec.secondary.add(new GateStage.Action("retry", "Riprova", "restart", soft, false, true, "Controlla di nuovo adesso", this::probeGate));
         spec.pulse = true;
-        spec.emblemAction = this::toggleAttempts;
-        spec.emblemActionLabel = attemptsShown ? "nascondere gli ultimi tentativi" : "mostrare gli ultimi tentativi";
-        spec.footnote = "Tocca l'emblema per gli ultimi tentativi.";
-        spec.attempts = attempts.isEmpty() ? "Ancora nessun tentativo." : String.join("\n", attempts);
-        spec.attemptsShown = attemptsShown;
+        spec.emblemAction = this::toggleFacts;
+        spec.emblemActionLabel = factsShown ? "chiudere i dettagli" : "aprire i dettagli";
+        spec.footnote = factsShown ? "Tocca l'emblema per chiudere i dettagli." : "Tocca l'emblema per i dettagli.";
+        addFacts(spec);
+        spec.factsShown = factsShown;
         return spec;
+    }
+
+    /** Dettagli del caso: dov'è il telefono, ogni quanto si riprova, com'era il PC e gli esiti con la loro ora. */
+    private void addFacts(GateStage.Spec spec) {
+        java.text.SimpleDateFormat time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ITALIAN);
+        if (attempts.isEmpty()) spec.facts.add(new String[] { "Controllo", "In corso" });
+        for (Outcome outcome : attempts) spec.facts.add(new String[] { time.format(new java.util.Date(outcome.last)), outcome.describe() });
+        spec.facts.add(new String[] { "Nuovo controllo", "Ogni " + String.format(java.util.Locale.ITALIAN, nextProbeDelay() % 1_000L == 0L ? "%.0f" : "%.1f", nextProbeDelay() / 1_000f) + " secondi" });
+        if (WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING)
+            spec.facts.add(new String[] { "Telefono", place == WakeOnLan.SAME_LAN ? "Sulla rete del PC" : "Fuori dalla rete del PC" });
+        String[] known = ControlWidget.lastKnown(ui.context()).split("\n", 2);
+        if (known.length == 2) spec.facts.add(new String[] { "Ultimi dati", known[1].replace(" · AI ", "\nAI ").replaceAll("(CPU|GPU|RAM) ", "$1\u00a0") });
     }
 
     private void probeGate() {
@@ -245,7 +278,7 @@ final class OfflineGate {
                 gateKind = SERVER_OFFLINE;
                 gateRescueAvailable = false;
             } else {
-                noteAttempt(session.rescueFailure().isEmpty() ? "nessuna risposta" : session.rescueFailure());
+                noteAttempt(session.rescueFailure().isEmpty() ? "Nessuna risposta" : session.rescueFailure());
                 gateKind = PC_OFFLINE;
                 gateRescueAvailable = false;
                 gateOwnerStopped = false;
