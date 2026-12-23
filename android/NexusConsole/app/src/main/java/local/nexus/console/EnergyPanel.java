@@ -95,7 +95,7 @@ final class EnergyPanel {
         // Un tocco sul prezzo non ancora inviato vale più dell'ultima lettura.
         if (!pricing) cents = last.optInt("cents");
         JSONObject today = last.optJSONObject("today"), month = last.optJSONObject("month");
-        put("Adesso", (last.optBoolean("measured") ? "" : "circa ") + last.optInt("watts") + " W");
+        put("Adesso", last.optInt("watts") <= 0 ? "Leggo…" : (last.optBoolean("measured") ? "" : "circa ") + last.optInt("watts") + " W");
         put("Oggi", cost(today.optDouble("wh")));
         put("Questo mese", cost(month.optDouble("wh")));
         put("Acceso oggi", today.optInt("onMin") > 0 ? span(today.optInt("onMin")) + ", dalle " + Formats.clock(today.optLong("from")) : "da poco");
