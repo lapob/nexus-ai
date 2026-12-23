@@ -1,0 +1,211 @@
+/**
+ * @module infrastructure/windows/media-remote
+ * @description Telecomando audio del PC: volume, muto, uscita e brano in ascolto (lo stesso pannello di Windows).
+ * Vive nella sessione desktop, dove l'audio esiste davvero; un solo processo di appoggio parte alla prima richiesta e
+ * si chiude da sé dopo un minuto senza richieste. Titolo e artista passano al telefono e non vengono mai registrati.
+ */
+const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
+
+const IDLE_MS = 60_000;
+const REPLY_MS = 6_000;
+const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output']);
+const OUTPUT_ID = /^[0-9a-f]{12}$/;
+
+// #region 01 — Processo di appoggio
+
+const AUDIO_TYPE = String.raw`using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class DeviceEnumerator { }
+[ComImport, Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")] class PolicyClient { }
+[StructLayout(LayoutKind.Sequential)] struct Key { public Guid Id; public int Pid; public Key(string g, int p) { Id = new Guid(g); Pid = p; } }
+[StructLayout(LayoutKind.Sequential)] struct Variant { public short Type; short a, b, c; public IntPtr Value; IntPtr d; }
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")] interface IEnumerator {
+  [PreserveSig] int EnumAudioEndpoints(int flow, int state, out ICollection list); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDevice device); }
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")] interface ICollection { void GetCount(out int count); void Item(int index, out IDevice device); }
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("D666063F-1587-4E43-81F1-B948E807363F")] interface IDevice {
+  void Activate(ref Guid id, int context, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); void OpenPropertyStore(int access, out IStore store); void GetId([MarshalAs(UnmanagedType.LPWStr)] out string id); }
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")] interface IStore { void GetCount(out int c); void GetAt(int i, out Key k); void GetValue(ref Key k, out Variant v); }
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("5CDF2C82-841E-4546-9722-0CF74078229A")] interface IVolume {
+  void a(IntPtr p); void b(IntPtr p); void GetChannelCount(out int c); void SetLevel(float l, ref Guid g); void SetScalar(float l, ref Guid g); void GetLevel(out float l); void GetScalar(out float l);
+  void c(int i, float l, ref Guid g); void d(int i, float l, ref Guid g); void e(int i, out float l); void f(int i, out float l); void SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g); void GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("F8679F50-850A-41CF-9C72-430F290290C8")] interface IPolicy {
+  void a(); void b(); void c(); void d(); void e(); void f(); void g(); void h(); void i(); void j(); void SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role); }
+public static class NexusAudio {
+  static IEnumerator All() { return (IEnumerator)(object)new DeviceEnumerator(); }
+  static IDevice Default() { IDevice d; return All().GetDefaultAudioEndpoint(0, 1, out d) == 0 ? d : null; }
+  static IVolume Volume() { var d = Default(); if (d == null) return null; object o; var id = typeof(IVolume).GUID; d.Activate(ref id, 23, IntPtr.Zero, out o); return (IVolume)o; }
+  public static double[] Read() { var v = Volume(); if (v == null) return new double[] { -1, 0 }; float l; bool m; v.GetScalar(out l); v.GetMute(out m); return new double[] { Math.Round(l * 100), m ? 1 : 0 }; }
+  public static void Set(int percent) { var v = Volume(); var g = Guid.Empty; if (v != null) { v.SetScalar(percent / 100f, ref g); if (percent > 0) v.SetMute(false, ref g); } }
+  public static void Mute(bool on) { var v = Volume(); var g = Guid.Empty; if (v != null) v.SetMute(on, ref g); }
+  public static string[][] Outputs() {
+    var result = new List<string[]>(); ICollection list; int count; string current = ""; var chosen = Default(); if (chosen != null) chosen.GetId(out current);
+    if (All().EnumAudioEndpoints(0, 1, out list) != 0) return result.ToArray();
+    list.GetCount(out count);
+    for (int i = 0; i < count; i++) { IDevice d; IStore s; Variant v; string id; list.Item(i, out d); d.GetId(out id); d.OpenPropertyStore(0, out s);
+      var key = new Key("A45C254E-DF1C-4EFD-8020-67D146A850E0", 14); s.GetValue(ref key, out v);
+      result.Add(new[] { id, v.Type == 31 ? Marshal.PtrToStringUni(v.Value) : "Uscita audio", id == current ? "1" : "" }); }
+    return result.ToArray(); }
+  public static void Use(string id) { var p = (IPolicy)(object)new PolicyClient(); for (int role = 0; role < 3; role++) p.SetDefaultEndpoint(id, role); }
+}`;
+
+const HELPER_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+Add-Type -TypeDefinition @'
+${AUDIO_TYPE}
+'@
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation${'`'}1' })[0]
+function Wait-Operation($operation, $type) { $task = $asTask.MakeGenericMethod($type).Invoke($null, @($operation)); if ($task.Wait(2500)) { $task.Result } }
+$managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]
+$manager = $null
+try { $manager = Wait-Operation ($managerType::RequestAsync()) $managerType } catch { }
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $id = ''
+  try {
+    $request = $line | ConvertFrom-Json; $id = $request.id
+    $session = if ($manager) { $manager.GetCurrentSession() } else { $null }
+    switch ($request.op) {
+      'volume' { [NexusAudio]::Set([int]$request.value) }
+      'mute' { [NexusAudio]::Mute([bool]$request.value) }
+      'output' { [NexusAudio]::Use([string]$request.value) }
+      'toggle' { if ($session) { $null = Wait-Operation ($session.TryTogglePlayPauseAsync()) ([bool]); Start-Sleep -Milliseconds 250 } }
+      'next' { if ($session) { $null = Wait-Operation ($session.TrySkipNextAsync()) ([bool]); Start-Sleep -Milliseconds 700 } }
+      'previous' { if ($session) { $null = Wait-Operation ($session.TrySkipPreviousAsync()) ([bool]); Start-Sleep -Milliseconds 700 } }
+    }
+    $playing = $null
+    $session = if ($manager) { $manager.GetCurrentSession() } else { $null }
+    if ($session) {
+      $info = $session.GetPlaybackInfo()
+      $media = Wait-Operation ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+      $playing = @{ title = [string]$media.Title; artist = [string]$media.Artist; active = ([string]$info.PlaybackStatus -eq 'Playing'); next = [bool]$info.Controls.IsNextEnabled; previous = [bool]$info.Controls.IsPreviousEnabled }
+    }
+    $level = [NexusAudio]::Read()
+    $outputs = @([NexusAudio]::Outputs() | ForEach-Object { @{ id = $_[0]; name = $_[1]; current = [bool]$_[2] } })
+    $reply = @{ id = $id; ok = $true; volume = [int]$level[0]; muted = ($level[1] -eq 1); outputs = $outputs; playing = $playing }
+  } catch { $reply = @{ id = $id; ok = $false } }
+  [Console]::Out.WriteLine(($reply | ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush()
+}
+`;
+
+// #endregion
+
+// #region 02 — Comandi e stato
+
+const clean = (value, limit) => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit);
+const outputId = (raw) => crypto.createHash('sha256').update(String(raw)).digest('hex').slice(0, 12);
+const failure = (message, code, status = 503) => Object.assign(new Error(message), { code, status });
+
+/** Un comando ammesso, con il solo valore che gli serve; altrimenti errore. */
+function normalizeMediaRequest(value) {
+  const op = String(value?.op || 'status');
+  if (!OPERATIONS.includes(op)) throw failure('Comando audio non consentito.', 'MEDIA_COMMAND_INVALID', 400);
+  if (op === 'volume') {
+    if (!Number.isInteger(value.value) || value.value < 0 || value.value > 100) throw failure('Volume non valido.', 'MEDIA_COMMAND_INVALID', 400);
+    return Object.freeze({ op, value: value.value });
+  }
+  if (op === 'mute') return Object.freeze({ op, value: value.value === true });
+  if (op === 'output') {
+    if (!OUTPUT_ID.test(String(value.value || ''))) throw failure('Uscita audio non valida.', 'MEDIA_COMMAND_INVALID', 400);
+    return Object.freeze({ op, value: value.value });
+  }
+  return Object.freeze({ op });
+}
+
+/** Stato essenziale: gli identificativi di Windows delle uscite restano sul PC. */
+function publicState(reply) {
+  const outputs = (Array.isArray(reply.outputs) ? reply.outputs : []).slice(0, 12)
+    .map((entry) => ({ id: outputId(entry.id), name: clean(entry.name, 60) || 'Uscita audio', current: entry.current === true }));
+  const title = clean(reply.playing?.title, 120);
+  return {
+    available: Number(reply.volume) >= 0,
+    volume: Math.max(0, Math.min(100, Math.round(Number(reply.volume) || 0))),
+    muted: reply.muted === true,
+    outputs,
+    playing: title ? { title, artist: clean(reply.playing.artist, 80), active: reply.playing.active === true, next: reply.playing.next === true, previous: reply.playing.previous === true } : null
+  };
+}
+
+function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPLY_MS, platform = process.platform } = {}) {
+  let child = null, buffer = '', idle = null, sequence = 0, queue = Promise.resolve();
+  const waiting = new Map();
+  let devices = new Map();
+
+  function stop() {
+    clearTimeout(idle);
+    const current = child;
+    child = null; buffer = '';
+    for (const { reject, timer } of waiting.values()) { clearTimeout(timer); reject(failure('Audio del PC non disponibile.', 'MEDIA_OFFLINE')); }
+    waiting.clear();
+    try { current?.kill?.(); } catch { /* già terminato */ }
+  }
+
+  function receive(line) {
+    let reply;
+    try { reply = JSON.parse(line); } catch { return; }
+    const pending = waiting.get(reply.id);
+    if (!pending) return;
+    waiting.delete(reply.id);
+    clearTimeout(pending.timer);
+    if (reply.ok) pending.resolve(reply); else pending.reject(failure('Comando audio non riuscito.', 'MEDIA_COMMAND_FAILED'));
+  }
+
+  function ensure() {
+    if (child) return child;
+    if (platform !== 'win32') throw failure('Audio del PC non disponibile.', 'MEDIA_UNSUPPORTED');
+    const started = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(HELPER_SCRIPT, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    child = started;
+    started.stdout.setEncoding('utf8');
+    started.stdout.on('data', (chunk) => {
+      buffer += chunk;
+      if (buffer.length > 64 * 1024) { stop(); return; }
+      let index;
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        receive(line);
+      }
+    });
+    started.stdin.on('error', () => { /* chiuso: lo segnala 'exit' */ });
+    const gone = () => { if (child === started) stop(); };
+    started.once('error', gone);
+    started.once('exit', gone);
+    return started;
+  }
+
+  async function send(request) {
+    const helper = ensure();
+    clearTimeout(idle);
+    idle = setTimeout(stop, idleMs);
+    idle.unref?.();
+    const id = String(sequence += 1);
+    const reply = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { waiting.delete(id); reject(failure('L’audio del PC non risponde.', 'MEDIA_TIMEOUT')); stop(); }, replyMs);
+      waiting.set(id, { resolve, reject, timer });
+      helper.stdin.write(`${JSON.stringify({ id, ...request })}\n`);
+    });
+    devices = new Map((reply.outputs || []).map((entry) => [outputId(entry.id), entry.id]));
+    return publicState(reply);
+  }
+
+  /** Uno alla volta: trascinando il volume i comandi arrivano in ordine. */
+  async function execute(value) {
+    const request = normalizeMediaRequest(value);
+    const run = queue.then(async () => {
+      if (request.op !== 'output') return send(request);
+      if (!devices.has(request.value)) await send({ op: 'status' });
+      const target = devices.get(request.value);
+      if (!target) throw failure('Uscita audio non più collegata.', 'MEDIA_OUTPUT_MISSING', 409);
+      return send({ op: 'output', value: target });
+    });
+    queue = run.catch(() => null);
+    return run;
+  }
+
+  return { execute, stop, running: () => Boolean(child) };
+}
+
+// #endregion
+
+module.exports = { createMediaRemote, normalizeMediaRequest, publicState, HELPER_SCRIPT };

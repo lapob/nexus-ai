@@ -82,6 +82,7 @@ final class OverviewSection {
         overview.addView(board.build(snapshot), new LinearLayout.LayoutParams(-1, -2));
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), ui.wrapBlock());
         overview.addView(quickActions(), ui.wrapBlock());
+        dashboard.attachEveryday(slot(overview), slot(overview));
         // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.
         overview.addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
         shield.render(snapshot);
@@ -92,6 +93,13 @@ final class OverviewSection {
         overview.addView(versionSlot, new LinearLayout.LayoutParams(-1, -2));
         updater.attach(updateSlot, versionSlot);
         renderDiagnosis();
+    }
+
+    private LinearLayout slot(LinearLayout parent) {
+        LinearLayout slot = new LinearLayout(ui.context());
+        slot.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(slot, new LinearLayout.LayoutParams(-1, -2));
+        return slot;
     }
 
     /** Griglia 2×2 dei comandi più usati. Spegni AI passa dalla stessa conferma della sezione Servizi; il collegamento resta. */

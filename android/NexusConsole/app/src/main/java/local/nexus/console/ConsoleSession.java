@@ -47,6 +47,8 @@ final class ConsoleSession {
     private final ExecutorService network = Executors.newFixedThreadPool(2);
     /** Corsia riservata ai comandi firmati: spegni, riavvia e conferme non aspettano gli aggiornamenti di stato. */
     private final ExecutorService commands = Executors.newFixedThreadPool(2);
+    /** I file hanno la loro corsia: un invio lungo non rallenta mai i comandi. */
+    private final ExecutorService transfers = Executors.newSingleThreadExecutor();
     /** Sfide del server già pronte per uno scopo (preparate mentre l'utente legge la conferma): valgono 90 s, si usano entro 60. */
     private final java.util.Map<String, JSONObject> readyChallenges = new java.util.concurrent.ConcurrentHashMap<>();
     private static final long READY_CHALLENGE_MS = 60_000;
@@ -335,6 +337,125 @@ final class ConsoleSession {
         return text.toString();
     }
 
+    // #region Trasferimento di file
+
+    interface Source { InputStream open() throws Exception; }
+    interface Sink { OutputStream open() throws Exception; }
+    interface Progress { void at(int percent); }
+    interface Failure { void because(String message); }
+
+    /** Un trasferimento in corso: annullarlo chiude la connessione e non lascia pezzi. */
+    static final class Transfer {
+        private volatile boolean cancelled;
+        void cancel() { cancelled = true; }
+    }
+
+    private static final int TRANSFER_ATTEMPTS = 6;
+
+    /** Invia a blocchi: se la rete cade, riparte dall'ultimo blocco arrivato davvero sul PC. */
+    Transfer sendFile(Source source, String name, long size, Progress progress, Runnable done, Failure failure) {
+        Transfer transfer = new Transfer();
+        transfers.execute(() -> {
+            String id = "", base = transferBase(), message = "";
+            try (InputStream input = source.open()) {
+                JSONObject answer = transferRequest(base, "POST", "/api/files", json("name", name, "size", size), null, 0);
+                id = answer.optString("id");
+                byte[] block = new byte[Math.max(64 * 1024, Math.min(16 * 1024 * 1024, answer.optInt("chunkBytes", 1024 * 1024)))];
+                long received = 0;
+                int shown = -1;
+                while (!answer.optBoolean("done")) {
+                    int length = 0;
+                    while (length < block.length && received + length < size) {
+                        int read = input.read(block, length, (int) Math.min(block.length - length, size - received - length));
+                        if (read < 0) throw new IllegalStateException("il file è cambiato durante l'invio");
+                        length += read;
+                    }
+                    int sent = 0;
+                    for (int attempt = 0; sent < length; ) {
+                        if (transfer.cancelled) throw new InterruptedException();
+                        try {
+                            answer = transferRequest(base, "PUT", "/api/files/" + id + "?offset=" + (received + sent), null, java.util.Arrays.copyOfRange(block, sent, length), length - sent);
+                            long now = answer.optLong("received") - received;
+                            if (now < sent || now > length) throw new IllegalStateException("il PC ha perso il filo");
+                            sent = (int) now;
+                        } catch (java.io.IOException dropped) {
+                            if (++attempt >= TRANSFER_ATTEMPTS) throw dropped;
+                            Thread.sleep(700L * attempt);
+                        }
+                    }
+                    received += length;
+                    int percent = size == 0 ? 100 : (int) (received * 100 / size);
+                    if (percent != shown) { shown = percent; host.runOnUi(() -> progress.at(percent)); }
+                }
+                host.runOnUi(done);
+                return;
+            } catch (InterruptedException stopped) { message = ""; }
+            catch (IllegalStateException refused) { message = refused.getMessage(); }
+            catch (Exception error) { message = failureReason(error); }
+            if (!id.isEmpty()) try { transferRequest(base, "DELETE", "/api/files/" + id, null, null, 0); } catch (Exception ignored) { }
+            String reason = message;
+            host.runOnUi(() -> failure.because(reason));
+        });
+        return transfer;
+    }
+
+    /** Scarica un file dell'elenco: è completo solo se arrivano tutti i byte annunciati. */
+    Transfer receiveFile(String id, long size, Sink sink, Progress progress, Runnable done, Failure failure) {
+        Transfer transfer = new Transfer();
+        transfers.execute(() -> {
+            HttpURLConnection connection = null;
+            String message;
+            try (OutputStream output = sink.open()) {
+                connection = open(transferBase() + "/api/files/" + id, "GET", 30_000, token, null);
+                if (connection.getResponseCode() != 200) throw new IllegalStateException("il file non c'è più sul PC");
+                byte[] block = new byte[256 * 1024];
+                long received = 0;
+                int shown = -1, read;
+                try (InputStream input = connection.getInputStream()) {
+                    while ((read = input.read(block)) >= 0) {
+                        if (transfer.cancelled) throw new InterruptedException();
+                        output.write(block, 0, read);
+                        received += read;
+                        int percent = size == 0 ? 100 : (int) Math.min(100, received * 100 / size);
+                        if (percent != shown) { shown = percent; host.runOnUi(() -> progress.at(percent)); }
+                    }
+                }
+                if (received != size) throw new IllegalStateException("arrivato incompleto, riprova");
+                output.flush();
+                message = null;
+            } catch (InterruptedException stopped) { message = ""; }
+            catch (IllegalStateException refused) { message = refused.getMessage(); }
+            catch (Exception error) { message = failureReason(error); }
+            finally { release(connection); }
+            String reason = message;
+            host.runOnUi(() -> { if (reason == null) done.run(); else failure.because(reason); });
+        });
+        return transfer;
+    }
+
+    private String transferBase() { return connectionCandidates().get(0); }
+
+    private JSONObject transferRequest(String base, String method, String path, JSONObject body, byte[] block, int length) throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            connection = open(base + path, method, 60_000, token, body);
+            if (block != null) {
+                connection.setDoOutput(true);
+                connection.setFixedLengthStreamingMode(length);
+                connection.setRequestProperty("Content-Type", "application/octet-stream");
+                try (OutputStream output = connection.getOutputStream()) { output.write(block, 0, length); }
+            }
+            int status = connection.getResponseCode();
+            String text = readBody(connection, status, 16_384);
+            JSONObject answer = text.isEmpty() ? new JSONObject() : new JSONObject(text);
+            if (status >= 200 && status < 300) return answer;
+            if (status >= 500 && status != 507) throw new java.io.IOException("HTTP " + status);
+            throw new IllegalStateException(answer.optString("error", "il PC ha rifiutato il file"));
+        } finally { release(connection); }
+    }
+
+    // #endregion
+
     void track(HttpURLConnection connection) { activeConnections.add(connection); }
 
     void release(HttpURLConnection connection) {
@@ -377,5 +498,6 @@ final class ConsoleSession {
         activeConnections.clear();
         network.shutdownNow();
         commands.shutdownNow();
+        transfers.shutdownNow();
     }
 }

@@ -239,6 +239,7 @@ function createLocalPresenceBridgeServer({
   statusProvider,
   actionExecutor,
   stateSynchronizer,
+  mediaExecutor = null,
   protectSecret,
   logger = console,
   platform = process.platform,
@@ -288,7 +289,7 @@ function createLocalPresenceBridgeServer({
     const currentTime = now();
     if (!request || request.version !== BRIDGE_PROTOCOL_VERSION || !REQUEST_ID.test(String(request.requestId || ''))
       || !Number.isFinite(Number(request.timestamp)) || Math.abs(currentTime - Number(request.timestamp)) > REQUEST_CLOCK_SKEW_MS
-      || !TOKEN_SECRET.test(String(request.nonce || '')) || !['status', 'action', 'sync'].includes(request.operation)
+      || !TOKEN_SECRET.test(String(request.nonce || '')) || !['status', 'action', 'sync', 'media'].includes(request.operation)
       || !timingSafeText(request.mac, requestSignature(secret, request))) {
       throw bridgeError('Richiesta bridge non autenticata.', 'PRESENCE_BRIDGE_UNAUTHORIZED', 401);
     }
@@ -337,6 +338,11 @@ function createLocalPresenceBridgeServer({
           requestId: request.requestId
         }));
         response = signedResponse(request.requestId, true, sanitizeStatus(await statusProvider(), { mutationsAvailable: true }));
+      } else if (request.operation === 'media') {
+        // Audio del PC: chi esegue valida il comando e restituisce uno stato già ridotto all'essenziale.
+        if (typeof mediaExecutor !== 'function') throw bridgeError('Audio del PC non disponibile.', 'MEDIA_UNAVAILABLE');
+        allowActionTime();
+        response = signedResponse(request.requestId, true, await mediaExecutor(request.payload));
       } else {
         if (typeof stateSynchronizer !== 'function') {
           throw bridgeError('Sincronizzazione Presence non disponibile.', 'PRESENCE_SYNC_UNAVAILABLE');
@@ -522,7 +528,7 @@ function createLocalPresenceBridgeClient({
       const socket = net.createConnection(paths.endpoint);
       sockets.add(socket);
       socket.setEncoding('utf8');
-      const requestTimeout = operation === 'action'
+      const requestTimeout = operation === 'action' || operation === 'media'
         ? Math.min(ACTION_TIMEOUT_MS, Math.max(100, Number(actionTimeoutMs) || ACTION_TIMEOUT_MS))
         : Math.max(100, Number(timeoutMs) || DEFAULT_TIMEOUT_MS);
       const timer = setTimeout(() => complete(bridgeError('Shell Presence non risponde.', 'PRESENCE_BRIDGE_TIMEOUT')), requestTimeout);
@@ -582,6 +588,7 @@ function createLocalPresenceBridgeClient({
 
   return {
     status: () => call('status'),
+    media: (command) => call('media', command),
     sync: (snapshot) => call('sync', normalizePresenceSync(snapshot)),
     verifyActivationTicket,
     execute: async (command) => {

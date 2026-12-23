@@ -1,0 +1,246 @@
+package local.nexus.console;
+
+import local.nexus.console.ui.FoldView;
+import local.nexus.console.ui.LevelBarView;
+import local.nexus.console.ui.MediaKeyView;
+import local.nexus.console.ui.NexusUi;
+
+import android.graphics.Rect;
+import android.os.Handler;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Audio del PC in Panoramica: brano in ascolto, volume, muto e uscita. Interroga il PC solo mentre la scheda è davvero
+ * sullo schermo; se il desktop non c'è (PC senza accesso) la scheda non compare.
+ */
+final class MediaPanel {
+    private static final long POLL_MS = 3_000L, RETRY_MS = 30_000L, DRAG_MS = 180L;
+
+    private final NexusUi ui;
+    private final ConsoleSession session;
+    private final Handler main;
+    private final ResourcePanel.Foreground foreground;
+    private LinearLayout slot, playing;
+    private TextView title, artist, percent, output;
+    private MediaKeyView previous, play, next, mute;
+    private LevelBarView volume;
+    private FoldView outputs;
+    private JSONObject last;
+    private String outputsSignature = "";
+    private boolean inFlight;
+    private int waitingLevel = -1;
+    private long quietUntil;
+
+    private final Runnable poll = new Runnable() {
+        @Override public void run() {
+            main.removeCallbacks(this);
+            if (slot == null || !foreground.active()) return;
+            if (last == null || onScreen()) refresh();
+            main.postDelayed(this, last == null ? RETRY_MS : POLL_MS);
+        }
+    };
+
+    private final Runnable sendLevel = this::flushLevel;
+
+    MediaPanel(NexusUi ui, ConsoleSession session, Handler main, ResourcePanel.Foreground foreground) {
+        this.ui = ui;
+        this.session = session;
+        this.main = main;
+        this.foreground = foreground;
+    }
+
+    void attach(LinearLayout target) { slot = target; volume = null; outputsSignature = ""; render(); resume(); }
+
+    void resume() { main.removeCallbacks(poll); main.post(poll); }
+
+    void pause() { main.removeCallbacks(poll); main.removeCallbacks(sendLevel); waitingLevel = -1; }
+
+    private boolean onScreen() { return slot.isShown() && slot.getLocalVisibleRect(new Rect()); }
+
+    // #region Dati
+
+    private void refresh() {
+        if (inFlight || !session.signedIn()) return;
+        inFlight = true;
+        session.request("GET", "/api/media", null, true, this::received, true, () -> inFlight = false);
+    }
+
+    private void received(JSONObject result) {
+        inFlight = false;
+        // Una lettura partita prima dell'ultimo gesto riporterebbe indietro il volume per un istante.
+        if (volume != null && (volume.dragging() || waitingLevel >= 0 || android.os.SystemClock.uptimeMillis() < quietUntil)) return;
+        last = result.optBoolean("available") ? result : null;
+        render();
+    }
+
+    private void send(String op, Object value) {
+        JSONObject body = new JSONObject();
+        try { body.put("op", op); if (value != null) body.put("value", value); } catch (Exception ignored) { }
+        quietUntil = 0;
+        session.request("POST", "/api/media", body, true, this::received, false, () -> { });
+    }
+
+    /** Trascinando parte un comando ogni tanto con l'ultimo valore; al rilascio sempre quello finale. */
+    private void levelChanged(int level, boolean settled) {
+        percent.setText(level + "%");
+        boolean idle = waitingLevel < 0;
+        waitingLevel = level;
+        if (settled) { main.removeCallbacks(sendLevel); flushLevel(); }
+        else if (idle) main.postDelayed(sendLevel, DRAG_MS);
+    }
+
+    private void flushLevel() {
+        if (waitingLevel < 0) return;
+        int level = waitingLevel;
+        waitingLevel = -1;
+        send("volume", level);
+        quietUntil = android.os.SystemClock.uptimeMillis() + 400L;
+    }
+
+    // #endregion
+
+    // #region Scheda
+
+    private void render() {
+        if (slot == null) return;
+        if (last == null) { slot.removeAllViews(); volume = null; outputsSignature = ""; return; }
+        if (volume == null) build();
+        JSONObject song = last.optJSONObject("playing");
+        ui.reveal(playing, song != null);
+        if (song != null) {
+            boolean active = song.optBoolean("active");
+            title.setText(song.optString("title"));
+            String by = song.optString("artist");
+            artist.setText(by.isEmpty() ? active ? "In ascolto" : "In pausa" : active ? by : by + ", in pausa");
+            play.setOn(active);
+            play.setContentDescription(active ? "Metti in pausa" : "Riproduci");
+            previous.setEnabled(song.optBoolean("previous"));
+            next.setEnabled(song.optBoolean("next"));
+        }
+        int level = last.optInt("volume");
+        boolean muted = last.optBoolean("muted");
+        volume.setLevel(level, muted);
+        percent.setText(muted ? "Muto" : level + "%");
+        mute.setOn(muted);
+        mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
+        renderOutputs(last.optJSONArray("outputs"));
+    }
+
+    private void build() {
+        slot.removeAllViews();
+        LinearLayout card = ui.card();
+        card.setTag("media:card");
+        TextView heading = ui.bold(ui.text("Audio del PC", 16, NexusUi.TEXT));
+        card.addView(heading);
+
+        playing = row();
+        playing.setPadding(0, ui.dp(8), 0, 0);
+        LinearLayout words = new LinearLayout(ui.context());
+        words.setOrientation(LinearLayout.VERTICAL);
+        title = line(ui.bold(ui.text("", 14, NexusUi.TEXT)));
+        artist = line(ui.text("", 12, NexusUi.MUTED));
+        artist.setPadding(0, ui.dp(2), 0, 0);
+        words.addView(title);
+        words.addView(artist);
+        playing.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        previous = key(MediaKeyView.PREVIOUS, "Brano precedente", "previous");
+        play = key(MediaKeyView.PLAY, "Riproduci", "toggle");
+        next = key(MediaKeyView.NEXT, "Brano successivo", "next");
+        playing.addView(previous);
+        playing.addView(play);
+        playing.addView(next);
+        playing.setVisibility(View.GONE);
+        card.addView(playing, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout level = row();
+        mute = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE);
+        mute.setOnClickListener(view -> send("mute", !last.optBoolean("muted")));
+        LinearLayout.LayoutParams muteParams = new LinearLayout.LayoutParams(-2, -2);
+        muteParams.leftMargin = -ui.dp(12);
+        level.addView(mute, muteParams);
+        volume = new LevelBarView(ui.context(), ui.motion(), this::levelChanged);
+        volume.setContentDescription("Volume del PC");
+        level.addView(volume, new LinearLayout.LayoutParams(0, -2, 1));
+        percent = ui.medium(ui.text("", 13, NexusUi.TEXT));
+        percent.setGravity(Gravity.END);
+        percent.setMinWidth(ui.dp(52));
+        level.addView(percent);
+        card.addView(level, new LinearLayout.LayoutParams(-1, -2));
+
+        outputs = new FoldView(ui, outputs != null && outputs.isOpen());
+        Button toggle = ui.fold("Uscita", outputs);
+        output = toggle;
+        toggle.setOnClickListener(view -> outputs.setOpen(!outputs.isOpen(), true));
+        card.addView(toggle, ui.foldRow());
+        card.addView(outputs, new LinearLayout.LayoutParams(-1, -2));
+        slot.addView(card, ui.wrapBlock());
+    }
+
+    /** Prima l'uscita in uso, poi le altre: nomi puliti, senza il doppione tra parentesi. */
+    private void renderOutputs(JSONArray list) {
+        String signature = String.valueOf(list);
+        if (signature.equals(outputsSignature)) return;
+        outputsSignature = signature;
+        List<JSONObject> sorted = new ArrayList<>();
+        for (int index = 0; list != null && index < list.length(); index++) {
+            JSONObject item = list.optJSONObject(index);
+            if (item != null) sorted.add(item.optBoolean("current") ? 0 : sorted.size(), item);
+        }
+        output.setText(sorted.isEmpty() ? "Nessuna uscita" : "Uscita: " + shortName(sorted.get(0).optString("name")));
+        LinearLayout body = outputs.body();
+        body.removeAllViews();
+        for (JSONObject item : sorted) {
+            boolean current = item.optBoolean("current");
+            Button choice = ui.button(shortName(item.optString("name")), current, false);
+            choice.setSelected(current);
+            choice.setMaxLines(1);
+            choice.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            choice.setOnClickListener(view -> { if (!current) send("output", item.optString("id")); });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.bottomMargin = ui.dp(8);
+            body.addView(choice, params);
+        }
+    }
+
+    /** «Altoparlanti (Logitech G733)» → «Logitech G733»; «Voicemeeter Input (VB-Audio …)» → «Voicemeeter Input». */
+    static String shortName(String name) {
+        int open = name.indexOf('(');
+        if (open <= 0 || !name.endsWith(")")) return name;
+        String kind = name.substring(0, open).trim(), device = name.substring(open + 1, name.length() - 1).replaceFirst("^\\d+- ", "").trim();
+        return kind.matches("(?i)altoparlanti|speakers|cuffie|headphones|auricolare.*") ? device : kind;
+    }
+
+    private MediaKeyView key(int kind, String label, String op) {
+        MediaKeyView key = new MediaKeyView(ui.context(), ui.motion(), kind);
+        key.setContentDescription(label);
+        key.setOnClickListener(view -> {
+            if (kind == MediaKeyView.PLAY && last.optJSONObject("playing") != null) play.setOn(!last.optJSONObject("playing").optBoolean("active"));
+            send(op, null);
+        });
+        return key;
+    }
+
+    private LinearLayout row() {
+        LinearLayout row = new LinearLayout(ui.context());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        return row;
+    }
+
+    private static TextView line(TextView view) {
+        view.setMaxLines(1);
+        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return view;
+    }
+
+    // #endregion
+}

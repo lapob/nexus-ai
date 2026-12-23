@@ -28,6 +28,7 @@ final class AutomationsPanel {
     private static final Object[][] READY = {
         { "Notizie, 8:00", "Riassumi le notizie più importanti di oggi in Italia e nel mondo, in cinque punti", 8 },
         { "Meteo, 7:00", "Dimmi il meteo di oggi in Italia e se serve l'ombrello", 7 },
+        { "Inglese, 18:00", "Insegnami cinque parole inglesi utili, con pronuncia e una frase d'esempio", 18 },
         { "Curiosità, 21:00", "Raccontami una curiosità scientifica che pochi conoscono", 21 }
     };
 
@@ -125,6 +126,7 @@ final class AutomationsPanel {
     private TextView note(String text) {
         TextView view = ui.text(text, 12, NexusUi.MUTED);
         view.setLineSpacing(ui.dp(2), 1f);
+        view.setPadding(0, 0, 0, ui.dp(8));
         return view;
     }
 
@@ -141,7 +143,7 @@ final class AutomationsPanel {
             ready[index] = ui.button((String) idea[0], false, false);
             ready[index].setTag("automation:ready-" + index);
             ready[index].setContentDescription("Aggiungi ogni giorno: " + idea[0]);
-            ready[index].setOnClickListener(view -> send("task", "prompt", idea[1], "hour", idea[2], "minute", 0, "days", new JSONArray(java.util.Arrays.asList(0, 1, 2, 3, 4, 5, 6)), "web", !"21".equals(String.valueOf(idea[2]))));
+            ready[index].setOnClickListener(view -> send("task", "prompt", idea[1], "hour", idea[2], "minute", 0, "days", new JSONArray(java.util.Arrays.asList(0, 1, 2, 3, 4, 5, 6)), "web", (int) idea[2] < 12));
         }
         LinearLayout ideas = ui.buttons(ready);
         ideas.setPadding(0, ui.dp(10), 0, 0);
@@ -245,11 +247,11 @@ final class AutomationsPanel {
         for (int index = 0; index < then.length; index++) {
             JSONObject item = actions.optJSONObject(index);
             String id = item.optString("id");
-            then[index] = choice("ai-stop".equals(id) ? "E spegni l'AI" : item.optString("label"), id.equals(action), () -> { action = id; buildRule(builder); });
+            then[index] = choice("ai-stop".equals(id) ? "Spegni anche l'AI" : item.optString("label"), id.equals(action), () -> { action = id; buildRule(builder); });
             then[index].setContentDescription(item.optString("label"));
         }
         builder.addView(ui.buttons(then), new LinearLayout.LayoutParams(-1, -2));
-        Button create = ui.action("Crea la regola", "check", NexusUi.ACCENT, true, false);
+        Button create = ui.button("Crea la regola", true, false);
         create.setTag("automation:create-rule");
         create.setOnClickListener(view -> { open.remove("regola"); send("rule", "sensor", sensor, "above", above, "action", action); });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -331,7 +333,7 @@ final class AutomationsPanel {
 
     /** Il risultato si legge come testo: via i segni di impaginazione della chat. */
     private static String plain(String markdown) {
-        return markdown.replaceAll("(?m)^#{1,6}\\s*", "").replaceAll("\\*\\*([^*]+)\\*\\*", "$1").replaceAll("(?m)^\\s*[-*]\\s+", "• ")
+        return markdown.replaceAll("(?m)^>\\s*\\[![A-Z]+]\\s*\\n?", "").replaceAll("(?m)^>\\s?", "").replaceAll("(?m)^#{1,6}\\s*", "").replaceAll("\\*\\*([^*]+)\\*\\*", "$1").replaceAll("(?m)^\\s*[-*]\\s+", "• ")
             .replaceAll("\\[([^\\]]+)]\\([^)]*\\)", "$1").replaceAll("\\n{3,}", "\n\n").trim();
     }
 

@@ -832,6 +832,9 @@ class RemoteSessionGateway {
     /** Scatola nera (createFlightRecorder), facoltativa. */
     this.flightRecorder = null;
     this.modelExam = null;
+    /** Audio del PC (ponte desktop) e scambio di file con il telefono (createFileExchange), facoltativi. */
+    this.mediaExecutor = null;
+    this.fileExchange = null;
     /** Attività programmate e regole (createAutomations), facoltative. */
     this.automations = null;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
@@ -2118,6 +2121,41 @@ class RemoteSessionGateway {
     return device || null;
   }
 
+  /** GET elenco o file; POST inizio; PUT blocco; DELETE annulla. Nel registro solo il verso, mai il nome. */
+  async exchangeFile({ request, response, device, url }) {
+    const id = decodeURIComponent(url.pathname.slice('/api/files/'.length));
+    const record = (detail) => this.securityEvents.append('files', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail });
+    if (request.method === 'GET' && !id) return this.json(response, 200, this.fileExchange.list());
+    if (request.method === 'GET') {
+      const file = this.fileExchange.open(id);
+      response.writeHead(200, {
+        'Content-Type': 'application/octet-stream', 'Content-Length': file.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`
+      });
+      record('verso il telefono');
+      file.stream.once('error', () => response.destroy());
+      response.once('close', () => file.stream.destroy());
+      return file.stream.pipe(response);
+    }
+    if (request.method === 'POST' && !id) {
+      const body = await this.body(request, 4 * 1024);
+      this.assertServing();
+      this.assertRequestAuthorized(request);
+      const result = await this.fileExchange.begin({ deviceId: device.id, name: body.name, size: body.size });
+      record('verso il PC');
+      return this.json(response, 201, result);
+    }
+    if (request.method === 'PUT' && id) {
+      this.assertRequestAuthorized(request);
+      return this.json(response, 200, await this.fileExchange.append({ deviceId: device.id, id, offset: Number(url.searchParams.get('offset')), stream: request }));
+    }
+    if (request.method === 'DELETE' && id) {
+      this.fileExchange.cancel({ deviceId: device.id, id });
+      return this.json(response, 200, { cancelled: true });
+    }
+    return this.json(response, 405, { error: 'Metodo non consentito.' });
+  }
+
   rotateDeviceToken(device) {
     const token = crypto.randomBytes(32).toString('base64url');
     const now = Date.now();
@@ -3240,6 +3278,25 @@ class RemoteSessionGateway {
         else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
         this.securityEvents.append('model-exam', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: typeof body.nightly === 'boolean' ? `nightly-${body.nightly}` : body.run ? 'run' : 'stop' });
         return this.json(response, 200, this.modelExam.summary());
+      }
+      // Audio del PC: volume, uscita e brano in ascolto. Il titolo non entra mai nel registro.
+      if (url.pathname === '/api/media' && ['GET', 'POST'].includes(request.method)) {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.mediaExecutor) return this.json(response, 200, { available: false });
+        const command = request.method === 'GET' ? { op: 'status' } : await this.body(request, 1024);
+        this.assertServing();
+        this.assertRequestAuthorized(request);
+        try { return this.json(response, 200, await this.mediaExecutor({ op: command.op, value: command.value })); }
+        catch (error) {
+          if (request.method === 'GET') return this.json(response, 200, { available: false });
+          return this.json(response, error.status || 503, { error: error.message, code: error.code });
+        }
+      }
+      // File tra telefono e PC: una cartella sola, a blocchi, senza aprire nulla.
+      if (url.pathname === '/api/files' || url.pathname.startsWith('/api/files/')) {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.fileExchange) return this.json(response, 200, { available: false });
+        return this.exchangeFile({ request, response, device, url });
       }
       // Attività programmate e regole «se succede, allora»: creazione, prova, sospensione ed eliminazione dal proprietario.
       if (url.pathname === '/api/automations' && ['GET', 'POST'].includes(request.method)) {

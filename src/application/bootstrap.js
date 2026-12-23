@@ -66,6 +66,7 @@ const { launchManagedStart } = require('../remote/server-rescue-gateway');
 const { listLibraryModels } = require('../ai/model-library');
 const { reviewedExceptionStatus } = require('../ai/ollama-runtime-security');
 const { startRuntimeSecurityWatch } = require('../remote/runtime-security-watch');
+const { createFileExchange } = require('../remote/file-exchange');
 const { startLoadWatch } = require('../remote/load-watch');
 const { startBusyHost, OWN_PROCESS } = require('../remote/busy-host');
 const { watchWakeTarget } = require('../remote/wake-target');
@@ -958,6 +959,9 @@ function bootstrapElectron({ env = process.env } = {}) {
             logger
           });
           remoteGateway.automations = automations;
+          remoteGateway.mediaExecutor = (command) => presenceBridgeClient.media(command);
+          remoteGateway.fileExchange = createFileExchange();
+          remoteGateway.fileExchange.clean();
           automations.start();
           void flightRecorder.start();
         }

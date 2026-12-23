@@ -170,6 +170,7 @@ final class DashboardScreen {
     }
 
     NexusUi ui() { return ui; }
+    void attachEveryday(LinearLayout audio, LinearLayout exchange) { if (resources != null) resources.attachEveryday(audio, exchange); }
     JSONObject snapshot() { return lastDashboardSnapshot; }
     String section() { return dashboardSection; }
     boolean atHome() { return HOME.equals(dashboardSection); }

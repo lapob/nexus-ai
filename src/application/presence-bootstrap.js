@@ -22,6 +22,7 @@ const { INSTALLED_APPLICATION_ID } = require('../remote/desktop-presence-contrac
 const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop-library');
 const { createLocalPresenceBridgeServer } = require('../remote/local-presence-bridge');
 const { createServerRescueGateway } = require('../remote/server-rescue-gateway');
+const { createMediaRemote } = require('../infrastructure/windows/media-remote');
 const { createWakeWordListener } = require('../infrastructure/windows/wake-word-listener');
 const { createLogger } = require('../services/logger');
 const { createDesktopStatusSampler } = require('./desktop-status-sampler');
@@ -173,6 +174,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
   const bridgeOnly = env.NEXUS_DESKTOP_BRIDGE_ONLY === '1';
   let refreshTrayMenu = () => {};
   let presenceBridge = null;
+  let mediaRemote = null;
   let serverRescue = null;
   let wakeWordListener = null;
   let stateTimer = null;
@@ -307,6 +309,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
     powerNotice?.dispose();
     try {
       await wakeWordListener?.stop?.();
+      mediaRemote?.stop();
       await presenceBridge?.stop?.();
       await serverRescue?.stop?.();
     } finally {
@@ -339,8 +342,10 @@ async function bootstrapPresence({ env = process.env } = {}) {
     ...manager.getSystemPresenceConfiguration(),
     wakeWordLocale: app.getLocale?.() || 'en-US'
   });
+  mediaRemote = createMediaRemote();
   presenceBridge = createLocalPresenceBridgeServer({
     sharedDataRoot,
+    mediaExecutor: (command) => mediaRemote.execute(command),
     logger,
     statusProvider: () => {
       const { installedOpen: others, ...state } = desktopStatus.read();

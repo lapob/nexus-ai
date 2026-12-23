@@ -53,6 +53,8 @@ final class ResourcePanel {
         this.blackBox = new BlackBoxPanel(ui, session, main, foreground);
         this.exam = new ExamPanel(ui, session, main, foreground);
         this.automations = new AutomationsPanel(ui, session, main, foreground);
+        this.media = new MediaPanel(ui, session, main, foreground);
+        this.files = new FilesPanel(ui, session);
     }
 
     private final ModelsPanel models;
@@ -60,6 +62,13 @@ final class ResourcePanel {
     private final BlackBoxPanel blackBox;
     private final ExamPanel exam;
     private final AutomationsPanel automations;
+    private final MediaPanel media;
+    private final FilesPanel files;
+
+    /** Audio e file del PC: schede di Panoramica. */
+    void attachEveryday(LinearLayout audio, LinearLayout exchange) { media.attach(audio); files.attach(exchange); }
+
+    FilesPanel files() { return files; }
 
     /** Attività programmate e regole: scheda sorella in Servizi. */
     void attachAutomations(LinearLayout target) { automations.attach(target); }
@@ -84,9 +93,9 @@ final class ResourcePanel {
         resume();
     }
 
-    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); automations.resume(); }
+    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); automations.resume(); media.resume(); files.refresh(); }
 
-    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); automations.pause(); }
+    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); automations.pause(); media.pause(); }
 
     private void refresh() {
         if (inFlight || !session.signedIn()) return;
@@ -182,7 +191,7 @@ final class ResourcePanel {
         JSONObject model = value.optJSONObject("model");
         card.addView(ui.infoRow("Modello caricato", model == null || model.optString("name").isEmpty()
             ? "Nessuno"
-            : model.optString("name") + " · " + gib(model.optDouble("vramBytes")) + " GB in VRAM"));
+            : model.optString("name") + " · " + gib(model.optDouble("vramBytes")) + " GB"));
         JSONObject game = value.optJSONObject("gameMode");
         // A motore spento la GPU è già libera: modalità gioco e risparmio VRAM non servono.
         boolean aiOff = game != null && game.optBoolean("aiOff");

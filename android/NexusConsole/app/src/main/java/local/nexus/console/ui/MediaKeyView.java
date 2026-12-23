@@ -1,0 +1,129 @@
+package local.nexus.console.ui;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.CornerPathEffect;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+/**
+ * Tasto del telecomando audio: brano precedente, riproduci o pausa, successivo, muto. Il triangolo si apre nelle due
+ * barre della pausa seguendo lo stato vero del PC.
+ */
+@SuppressLint("ViewConstructor")
+public final class MediaKeyView extends NexusCanvasView {
+    public static final int PREVIOUS = 0, PLAY = 1, NEXT = 2, MUTE = 3;
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+    private final int kind;
+    private float shown = -1f;
+    private boolean on;
+
+    public MediaKeyView(Context context, Motion motion, int kind) {
+        super(context, motion);
+        this.kind = kind;
+        setClickable(true);
+        setFocusable(true);
+        setDefaultFocusHighlightEnabled(false);
+        paint.setPathEffect(new CornerPathEffect(dp(2)));
+    }
+
+    /** In riproduzione (PLAY) o silenziato (MUTE). */
+    public void setOn(boolean value) {
+        if (shown < 0 || !motion.enabled()) shown = value ? 1f : 0f;
+        if (value == on) return;
+        on = value;
+        invalidate();
+    }
+
+    @Override public void setEnabled(boolean enabled) {
+        if (enabled == isEnabled()) return;
+        super.setEnabled(enabled);
+        invalidate();
+    }
+
+    @Override protected void drawableStateChanged() { super.drawableStateChanged(); invalidate(); }
+
+    @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.setClassName("android.widget.Button");
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) { setMeasuredDimension(dp(48), dp(48)); }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        float goal = on ? 1f : 0f;
+        if (Math.abs(goal - shown) > .01f) { shown += (goal - shown) * .3f; postInvalidateOnAnimation(); } else shown = goal;
+        float x = getWidth() / 2f, y = getHeight() / 2f, unit = dp(1) * (isPressed() ? .92f : 1f);
+        paint.setStyle(Paint.Style.FILL);
+        if (kind == PLAY || isPressed() || isFocused()) {
+            paint.setColor(kind == PLAY ? Color.rgb(14, 62, 64) : Color.rgb(11, 40, 42));
+            canvas.drawCircle(x, y, 22 * unit, paint);
+        }
+        if (isFocused()) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setColor(Color.argb(200, 120, 236, 233));
+            canvas.drawCircle(x, y, 21 * unit, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+        paint.setColor(!isEnabled() ? Color.argb(80, 222, 252, 251) : kind == MUTE && on ? Color.rgb(246, 205, 160) : Color.rgb(222, 252, 251));
+        path.rewind();
+        if (kind == PLAY) play(x, y, unit);
+        else if (kind == MUTE) mute(canvas, x, y, unit);
+        else skip(x, y, unit * (kind == NEXT ? 1 : -1), unit);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawPath(path, paint);
+    }
+
+    /** Due metà: triangolo a riposo, due barre in riproduzione. */
+    private void play(float x, float y, float unit) {
+        float half = 8.5f * unit, left = x - mix(6, 7, shown) * unit, right = x + mix(9, 7, shown) * unit;
+        float middle = x + mix(1.5f, 0, shown) * unit, gap = 2.2f * unit * shown, slope = half / 2f * (1f - shown);
+        path.moveTo(left, y - half);
+        path.lineTo(middle - gap, y - half + slope);
+        path.lineTo(middle - gap, y + half - slope);
+        path.lineTo(left, y + half);
+        path.close();
+        path.moveTo(middle + gap, y - half + slope);
+        path.lineTo(right, y - half * shown);
+        path.lineTo(right, y + half * shown);
+        path.lineTo(middle + gap, y + half - slope);
+        path.close();
+    }
+
+    private void skip(float x, float y, float side, float unit) {
+        path.moveTo(x - 7 * side, y - 7.5f * unit);
+        path.lineTo(x + 4 * side, y);
+        path.lineTo(x - 7 * side, y + 7.5f * unit);
+        path.close();
+        path.addRect(Math.min(x + 5 * side, x + 7.4f * side), y - 7.5f * unit, Math.max(x + 5 * side, x + 7.4f * side), y + 7.5f * unit, Path.Direction.CW);
+    }
+
+    private void mute(Canvas canvas, float x, float y, float unit) {
+        path.moveTo(x - 9 * unit, y - 3.4f * unit);
+        path.lineTo(x - 5 * unit, y - 3.4f * unit);
+        path.lineTo(x, y - 8 * unit);
+        path.lineTo(x, y + 8 * unit);
+        path.lineTo(x - 5 * unit, y + 3.4f * unit);
+        path.lineTo(x - 9 * unit, y + 3.4f * unit);
+        path.close();
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(1.8f * unit);
+        if (on) {
+            canvas.drawLine(x + 4 * unit, y - 3.2f * unit, x + 10 * unit, y + 3.2f * unit, paint);
+            canvas.drawLine(x + 10 * unit, y - 3.2f * unit, x + 4 * unit, y + 3.2f * unit, paint);
+        } else {
+            canvas.drawArc(x - 3.5f * unit, y - 4.5f * unit, x + 5.5f * unit, y + 4.5f * unit, -45, 90, false, paint);
+            canvas.drawArc(x - 7 * unit, y - 8.5f * unit, x + 10 * unit, y + 8.5f * unit, -45, 90, false, paint);
+        }
+    }
+
+    private static float mix(float from, float to, float at) { return from + (to - from) * at; }
+}

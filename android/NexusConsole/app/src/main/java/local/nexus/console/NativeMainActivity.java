@@ -382,6 +382,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @SuppressWarnings("deprecation")
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (resourcePanel != null && resourcePanel.files().onPicked(requestCode, resultCode, data)) return;
         authenticator.handleResult(requestCode, resultCode);
     }
 
