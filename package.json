@@ -95,6 +95,7 @@
     "check:publication": "node scripts/check-publication-safety.js && node scripts/generate-third-party-notices.mjs --check && node scripts/generate-android-symbols.js --check && node scripts/check-python-runtime.js",
     "test": "node scripts/run-tests.js",
     "smoke": "node tests/electron-smoke.js",
+    "site:photos": "node scripts/capture-product-photos.js",
     "verify:shutdown": "node scripts/verify-app-shutdown.js",
     "verify:memory-editor": "node scripts/verify-memory-editor.js",
     "smoke:packaged": "node scripts/smoke-packaged.js",

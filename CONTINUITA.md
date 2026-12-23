@@ -1,3 +1,8 @@
+# Foto vere dell'app per il sito (23 dicembre 2026)
+
+- `scripts/capture-product-photos.js` (`npm run site:photos -- --site=<cartella>`, oppure `npm run photos` dal sito) apre l'app vera a finestra nascosta con un profilo temporaneo vuoto, chat dimostrative e un motore finto che dice solo «pronto»: non accende l'AI e non legge dati personali. Se il profilo contiene già chat si ferma.
+- Va eseguito a ogni nuova versione desktop: una prova del sito fallisce se la versione fotografata non è quella pubblicata.
+
 ## Control 1.75.0: corrente di tutta la postazione, misurata, al prezzo di mercato (23 dicembre 2026)
 
 - **Misura** (`energy-meter.js`): Windows pubblica il contatore interno del Ryzen («Energy Meter», RAPL, cumulativo, in picowattora) e il driver AMD la potenza dell'intera scheda (ADL, sensore 73). Nessun driver nuovo, HWiNFO non serve più per i watt. Un PowerShell sempre acceso a bassa priorità; funziona anche dal servizio in sessione 0.
