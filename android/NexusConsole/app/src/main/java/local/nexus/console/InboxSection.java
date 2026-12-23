@@ -35,6 +35,7 @@ final class InboxSection {
         nowSignature = securitySignature = "";
         now = ui.group(panel, "Adesso");
         now.setTag("inbox-now");
+        ui.settleTop(panel);
         LinearLayout day = new LinearLayout(ui.context());
         day.setOrientation(LinearLayout.VERTICAL);
         panel.addView(day, new LinearLayout.LayoutParams(-1, -2));

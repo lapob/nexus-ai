@@ -1171,7 +1171,6 @@ export function App() {
             ...(desktopBridge ? [
               { id: 'models', label: 'Modelli e motore locale', icon: 'sparkles' as const, run: () => setSettingsOpen('models') },
               { id: 'memory', label: 'Memoria: cosa ricorda NexusNXS', icon: 'memory' as const, run: () => setSettingsOpen('memory') },
-              { id: 'phone', label: 'Collega un telefono', icon: 'phone' as const, run: () => setSettingsOpen('phone') },
               { id: 'system', label: 'Sistema e aggiornamenti', icon: 'classic' as const, run: () => setSettingsOpen('system') }
             ] : []),
           ]} /></Suspense>}

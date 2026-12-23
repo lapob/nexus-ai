@@ -5,7 +5,6 @@
  * Uso: node scripts/measure-site-figures.js --out <file.json> [--port 17640]
  */
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { TASKS } = require('../src/ai/model-exam');
 const { loadOptions } = require('../src/ai/providers/ollama-provider');
@@ -51,7 +50,7 @@ async function main() {
     const cases = suite.cases.filter((item) => item.category === task && exam.results[item.id]);
     return { label, passed: cases.filter((item) => exam.results[item.id].passed).length, total: cases.length };
   }).filter((item) => item.total);
-  const figures = { measuredAt: new Date().toISOString().slice(0, 10), model, processor: os.cpus()[0].model.replace(/\s+\d+-Core Processor/, '').trim(), graphics: 'AMD Radeon RX 9070 XT, 16 GB',
+  const figures = { measuredAt: new Date().toISOString().slice(0, 10), model,
     speed: { runs: runs.length, wordsPerSecond: Math.round(median(runs.map((run) => run.words))), tokensPerSecond: Math.round(median(runs.map((run) => run.tokens))), firstWordMs: Math.round(median(runs.map((run) => run.firstMs))), slowestFirstWordMs: Math.round(Math.max(...runs.map((run) => run.firstMs))) },
     exam: { date: new Date(exam.completedAt).toISOString().slice(0, 10), passed: skills.reduce((sum, item) => sum + item.passed, 0), total: skills.reduce((sum, item) => sum + item.total, 0), skills } };
   fs.writeFileSync(out, `${JSON.stringify(figures, null, 2)}\n`);

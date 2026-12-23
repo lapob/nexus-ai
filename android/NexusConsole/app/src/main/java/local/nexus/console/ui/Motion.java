@@ -183,6 +183,9 @@ public final class Motion {
             view.setAlpha(1f); view.setScaleX(1f); view.setScaleY(1f);
             return;
         }
+        // Al massimo del respiro il punto supera di poco i suoi bordi: né la riga né la scheda lo devono tagliare.
+        android.view.ViewParent around = view.getParent();
+        for (int level = 0; level < 2 && around instanceof android.view.ViewGroup; level++, around = around.getParent()) ((android.view.ViewGroup) around).setClipChildren(false);
         long born = SystemClock.uptimeMillis();
         long[] lastApplied = { 0L };
         // Un respiro di ~14 s su un punto di pochi dp non ha bisogno di 120 Hz:

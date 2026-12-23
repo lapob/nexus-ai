@@ -35,6 +35,8 @@ public final class SparklineView extends View {
     private final Path area = new Path();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint head = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** Il minuto ancora da misurare: una guida tenue, distinta dalla curva, così il riquadro è intero da subito. */
+    private final Paint guide = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix fadeMatrix = new Matrix();
     private float shaderStart = Float.NaN;
     private float progress = 1f;
@@ -50,6 +52,7 @@ public final class SparklineView extends View {
             paint.setStrokeJoin(Paint.Join.ROUND);
         }
         head.setColor(NexusUi.ACCENT);
+        guide.setColor(Color.argb(38, 150, 200, 200)); guide.setStrokeWidth(dp(1)); guide.setStrokeCap(Paint.Cap.ROUND);
         slide.setDuration(760);
         slide.setInterpolator(new android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f));
         slide.addUpdateListener(animation -> { progress = (float) animation.getAnimatedValue(); invalidate(); });
@@ -128,6 +131,7 @@ public final class SparklineView extends View {
         float start = plot - (sampleCount - 1) * step + (1f - progress) * step;
         float inset = dp(6); // anche a 0% o 100% l'alone resta dentro la vista
         float span = getHeight() - inset * 2;
+        if (start > dp(4)) canvas.drawLine(0, yOf(0, inset, span), start - dp(4), yOf(0, inset, span), guide);
         curve.reset();
         float previousX = start, previousY = yOf(0, inset, span);
         float beforeLastY = previousY;

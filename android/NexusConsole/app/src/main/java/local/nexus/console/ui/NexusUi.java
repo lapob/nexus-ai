@@ -391,12 +391,18 @@ public final class NexusUi {
     public LinearLayout group(LinearLayout parent, String title) {
         TextView heading = eyebrow(title);
         heading.setTag("group:" + title);
-        heading.setPadding(0, dp(parent.getChildCount() == 0 ? 16 : 20), 0, dp(9));
+        heading.setPadding(0, dp(20), 0, dp(9));
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         parent.addView(heading);
         LinearLayout card = card();
         parent.addView(card, new LinearLayout.LayoutParams(-1, -2));
         return card;
+    }
+
+    /** Il titolo in cima alla pagina sta vicino alle schede di navigazione, come la prima scheda delle altre sezioni. */
+    public void settleTop(LinearLayout page) {
+        View first = page.getChildAt(0);
+        if (first instanceof TextView) first.setPadding(0, dp(4), 0, first.getPaddingBottom());
     }
 
     public LinearLayout.LayoutParams wrapBlock() {

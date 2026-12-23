@@ -188,3 +188,21 @@ test('la scatola nera sta nel centro notifiche, avvisa in modo opaco e si legge 
   assert.match(notifications, /KIND_BLACK_BOX\.equals\(kind\) && !boxShown/);
   assert.match(notifications, /static boolean showBlackBox\(Context context\)[\s\S]*?LINK_SECTION_PREFIX \+ "notifications"/);
 });
+
+test('Control 1.72: vetro senza righe, avvisi sempre nello stile dell’app, grafici interi', () => {
+  const root = path.join(__dirname, '..', 'android', 'NexusConsole', 'app', 'src', 'main', 'java', 'local', 'nexus', 'console');
+  const source = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
+  // Una riga coperta a metà sfuggiva alla maschera e la sfocatura la ripeteva.
+  assert.match(source('ControlBackdropView.java'), /end = start \+ sampledHeight \* 4;/);
+  // Dopo il selettore dei file si aspetta il fuoco, invece di ripiegare sull'avviso bianco di Android.
+  assert.match(source('ui', 'Notice.java'), /!activity\.hasWindowFocus\(\) && tries > 0/);
+  assert.match(source('ResourcePanel.java'), /chart\.fit\(24\)/);
+  assert.match(source('ui', 'SparklineView.java'), /start - dp\(4\), yOf\(0, inset, span\), guide/);
+});
+
+test('l’app desktop pubblica non mostra il collegamento del telefono né nomina Control', () => {
+  const web = (name) => fs.readFileSync(path.join(__dirname, '..', 'web', 'src', name), 'utf8');
+  assert.match(web('Settings.tsx'), /owner \|\| item\.id !== 'phone'/);
+  assert.match(web('platform.ts'), /distributionMode === 'developer'/);
+  for (const name of ['App.tsx', 'Settings.tsx', 'ControlCenter.tsx']) assert.doesNotMatch(web(name), /NexusNXS Control|NXS-CORE/);
+});

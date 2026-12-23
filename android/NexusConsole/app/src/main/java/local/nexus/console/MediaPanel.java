@@ -37,7 +37,7 @@ final class MediaPanel {
     private FoldView outputs;
     private JSONObject last;
     private String outputsSignature = "";
-    private boolean inFlight;
+    private boolean inFlight, virtualOpen;
     private int waitingLevel = -1;
     private long quietUntil;
 
@@ -181,7 +181,10 @@ final class MediaPanel {
         Button toggle = ui.fold("Uscita", outputs);
         output = toggle;
         toggle.setOnClickListener(view -> outputs.setOpen(!outputs.isOpen(), true));
-        card.addView(toggle, ui.foldRow());
+        // La barra del volume ha già la sua aria per il dito: la riga sotto le sta vicina.
+        LinearLayout.LayoutParams toggleParams = ui.foldRow();
+        toggleParams.topMargin = -ui.dp(8);
+        card.addView(toggle, toggleParams);
         card.addView(outputs, new LinearLayout.LayoutParams(-1, -2));
         slot.addView(card, ui.wrapBlock());
     }
@@ -199,7 +202,24 @@ final class MediaPanel {
         output.setText(sorted.isEmpty() ? "Nessuna uscita" : "Uscita: " + shortName(sorted.get(0).optString("name")));
         LinearLayout body = outputs.body();
         body.removeAllViews();
-        for (JSONObject item : sorted) {
+        List<JSONObject> virtual = new ArrayList<>();
+        for (JSONObject item : sorted) if (!item.optBoolean("current") && isVirtual(item.optString("name"))) virtual.add(item);
+        sorted.removeAll(virtual);
+        addOutputs(body, sorted);
+        if (virtual.isEmpty()) return;
+        // Mixer e altoparlanti fittizi: a portata di mano, ma non davanti alle cuffie.
+        FoldView more = new FoldView(ui, virtualOpen);
+        Button toggle = ui.fold("Uscite virtuali", more);
+        toggle.setOnClickListener(view -> { virtualOpen = !more.isOpen(); more.setOpen(virtualOpen, true); });
+        addOutputs(more.body(), virtual);
+        body.addView(toggle, ui.foldRow());
+        body.addView(more, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private static boolean isVirtual(String name) { return name.matches("(?i).*(vb-audio|voicemeeter|virtual|steam streaming|cable (in|out)).*"); }
+
+    private void addOutputs(LinearLayout body, List<JSONObject> list) {
+        for (JSONObject item : list) {
             boolean current = item.optBoolean("current");
             Button choice = ui.button(shortName(item.optString("name")), current, false);
             choice.setSelected(current);

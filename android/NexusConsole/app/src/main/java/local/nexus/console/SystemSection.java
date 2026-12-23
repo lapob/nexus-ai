@@ -92,6 +92,7 @@ final class SystemSection {
         openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));
         openSource.addView(openLink("Codice sorgente", "browser", SOURCE_URL));
         openSource.addView(openLink("Licenze di terze parti", "note", NOTICES_URL));
+        ui.settleTop(system);
         rows.refresh(snapshot);
     }
 

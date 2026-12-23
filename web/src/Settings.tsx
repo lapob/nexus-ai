@@ -10,7 +10,7 @@ import { Suspense, lazy, useEffect, useState, type CSSProperties, type ReactNode
 import type { Preferences } from './api';
 import { Icon, type IconName } from './Icon';
 import { confirmDialog } from './confirm';
-import { desktopBridge, platform } from './platform';
+import { desktopBridge, isOwnerInstall, platform } from './platform';
 import { clearAll, getState, setState } from './store';
 import { loadChunk } from './chunks';
 import type { DesktopSectionId } from './ControlCenter';
@@ -55,7 +55,7 @@ const HINTS: Partial<Record<Section, string>> = {
   models: 'Modello di conversazione, modalità agente e motore locale.',
   memory: 'Cosa ricorda NexusNXS di te. Puoi correggere o dimenticare ogni ricordo.',
   workspace: 'La cartella su cui Codice e l’agente lavorano sul computer.',
-  phone: 'Collega NexusNXS Control e gestisci i dispositivi autorizzati.',
+  phone: 'Collega un telefono e gestisci i dispositivi autorizzati.',
   system: 'Avvio, aggiornamenti, stato del motore e azioni eseguite sul computer.'
 };
 
@@ -114,6 +114,9 @@ function exportConversations() {
 }
 
 export function Settings({ preferences, onClose, onCleared, notify, initialSection }: { preferences: Preferences; onClose: () => void; onCleared: () => void; notify: (text: string) => void; initialSection?: Section }) {
+  const [owner, setOwner] = useState(false);
+  useEffect(() => { let alive = true; void isOwnerInstall().then((value) => { if (alive) setOwner(value); }); return () => { alive = false; }; }, []);
+  const sections = SECTIONS.filter((item) => owner || item.id !== 'phone');
   const [section, setSection] = useState<Section>(() => SECTIONS.some((item) => item.id === initialSection) ? initialSection as Section : 'general');
   // Sul telefono le schede scorrono in orizzontale: quella attiva viene portata in vista con morbidezza.
   useEffect(() => {
@@ -226,11 +229,11 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
               const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0;
               if (!step) return;
               event.preventDefault();
-              const next = SECTIONS[(SECTIONS.findIndex((item) => item.id === section) + step + SECTIONS.length) % SECTIONS.length];
+              const next = sections[(sections.findIndex((item) => item.id === section) + step + sections.length) % sections.length];
               setSection(next.id);
               (event.currentTarget.querySelector(`[data-id="${next.id}"]`) as HTMLButtonElement | null)?.focus();
             }}>
-            {SECTIONS.map((item) => (
+            {sections.map((item) => (
               <button key={item.id} type="button" role="tab" data-id={item.id} id={`settings-tab-${item.id}`} aria-selected={section === item.id} aria-controls="settings-panel" tabIndex={section === item.id ? 0 : -1}
                 data-active={section === item.id} onClick={() => setSection(item.id)}>
                 {section === item.id && <m.span className="settings-nav-thumb" layoutId="settings-thumb" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}

@@ -28,8 +28,18 @@ public final class Notice {
 
     private Notice() { }
 
-    public static void show(Context context, CharSequence message) {
+    /** Il selettore dei file o la conferma del telefono restano davanti un attimo ancora: si aspetta che tocchi a noi. */
+    private static final int FOCUS_TRIES = 6;
+    private static final long FOCUS_WAIT_MS = 250L;
+
+    public static void show(Context context, CharSequence message) { show(context, message, FOCUS_TRIES); }
+
+    private static void show(Context context, CharSequence message, int tries) {
         Activity activity = activityOf(context);
+        if (activity != null && !activity.isFinishing() && !activity.hasWindowFocus() && tries > 0) {
+            activity.getWindow().getDecorView().postDelayed(() -> show(context, message, tries - 1), FOCUS_WAIT_MS);
+            return;
+        }
         if (activity == null || activity.isFinishing() || activity.isDestroyed() || !activity.hasWindowFocus()) {
             Toast.makeText(context, message, Toast.LENGTH_LONG).show();
             return;

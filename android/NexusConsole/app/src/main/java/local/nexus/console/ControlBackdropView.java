@@ -186,6 +186,8 @@ final class ControlBackdropView extends View {
                 origin = start;
                 int sampledWidth = Math.max(1, (width + 3) / 4);
                 int sampledHeight = Math.max(1, (end - start + 3) / 4);
+                // Fascia a righe intere: l'ultima, coperta a metà, sfuggiva alla maschera e la sfocatura la ripeteva in una riga chiara.
+                end = start + sampledHeight * 4;
                 node.setPosition(0, 0, sampledWidth, sampledHeight);
                 // Raggio a passi di mezzo dp: l'effetto si ricrea solo quando cambia davvero.
                 float stepped = Math.round(blurDp * 2f) / 2f;

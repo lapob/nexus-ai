@@ -20,9 +20,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Lo stesso vetro sfumato in alto, in basso e ai lati, anche in orizzontale.",
-        "App: icone con lo stesso peso, centrate a occhio, senza cornici né scritte tagliate.",
-        "Il nucleo a riposo consuma meno batteria."
+        "Panoramica: audio del PC e file tra telefono e PC, nei due sensi.",
+        "Servizi: attività AI a orario e regole che ti avvisano o spengono l'AI.",
+        "Ricerca app rifatta, AI pronta in metà tempo, animazioni più fluide."
     };
 
     private WhatsNewCard() {}

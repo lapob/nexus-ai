@@ -182,7 +182,7 @@ function Phone({ notify }: { notify: (text: string) => void }) {
   };
   return (
     <>
-      <p className="muted">Collega NexusNXS Control: inquadra il QR con l’app sul telefono. Il codice vale pochi minuti e si può revocare.</p>
+      <p className="muted">Inquadra il QR con il telefono da collegare. Il codice vale pochi minuti e si può revocare.</p>
       <button type="button" className="primary" disabled={busy} onClick={() => void connect()}><Icon name="plus" />{busy ? 'Preparo…' : 'Collega un telefono'}</button>
       {pairing && (
         <div className="pairing">

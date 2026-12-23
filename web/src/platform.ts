@@ -273,4 +273,9 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
 const bridge = (window as unknown as { nexus?: Bridge }).nexus;
 /** Ponte IPC del desktop, null sul web: lo usano i pannelli del Centro di controllo. */
 export const desktopBridge: Bridge | null = bridge && typeof bridge.streamChat === 'function' ? bridge : null;
+let ownerInstall: Promise<boolean> | null = null;
+/** Installazione di chi gestisce il server: solo lì compare il collegamento del telefono, mai nell'app pubblica. */
+export const isOwnerInstall = (): Promise<boolean> => ownerInstall ??= desktopBridge
+  ? Promise.resolve(desktopBridge.bootstrap?.()).then((value: { runtime?: { distributionMode?: string } }) => value?.runtime?.distributionMode === 'developer').catch(() => false)
+  : Promise.resolve(false);
 export const platform: Platform = desktopBridge ? desktopPlatform(desktopBridge) : isPairedIngress() ? pairedPlatform() : webPlatform;

@@ -1,3 +1,15 @@
+## Control 1.72.0 e desktop 0.3.66: avvio rapido, attività a orario, audio e file del PC (23 dicembre 2026)
+
+- **Accensione** (`ai-start-history.js`): modello letto direttamente dal disco e fasi in parallelo; ~22 s → ~12 s, ricerca web 13,7 → 5,5-6,8 s. Attività di Windows a priorità 4; conto alla rovescia dello spegnimento 5 s.
+- **Windows** (reversibile): `WaitToKillServiceTimeout` 5000 → 2000; `NetPipeActivator`, `NetTcpActivator`, `AppHostSvc` da automatici a manuali.
+- **Attività e regole** (`automations.js`, `AutomationsPanel`): partono solo a motore AI acceso e libero; le regole avvisano o spengono l'AI, mai il PC o un'app.
+- **Audio** (`media-remote.js`, operazione `media` del ponte, `MediaPanel`): il ponte firma il messaggio com'è sul filo, quindi mai campi `undefined` nel comando.
+- **File** (`file-exchange.js`, `FilesPanel`): solo `Download\\NexusNXS` e `Per il telefono`, blocchi da 8 MB, contrassegno di Windows sui file ricevuti, nessuna apertura automatica.
+- **Fluidità**: `adaptive-quality.ts` abbassa la densità fino a metà prima di toccare i fotogrammi; in Control `Motion.minimal()` toglie la sfocatura. Fisarmonica unica in `FoldView`.
+- **Vetro**: la fascia sfocata è alta un multiplo di quattro pixel, o la maschera perde l'ultima riga e compare una linea chiara.
+- **Pubblico e privato**: web app, desktop e sito non nominano Control né l'hardware. «Telefono» compare solo con `distributionMode` developer (`isOwnerInstall`).
+- **Scelte scartate**: app preferite (l'ordine per abitudine c'è già), scena di gioco (la pausa nei giochi è automatica).
+
 ## Control 1.68.0 e desktop 0.3.64: tutte le app del PC, scena unica per i comandi, icone originali (22 dicembre 2026)
 
 - **App** (`installed-applications.js`, `application-icons.js`, `window-probe.js`, `installed-application-control.js`): inventario del PC senza doppioni, icone a 144 px dalla sorgente più nitida (copertina di Steam come ultima risorsa). Il ponte pubblica il catalogo, Control lo legge in `AppLibrary`. «In background» = processo vivo senza finestra visibile: Supremo nella tray non è aperto.

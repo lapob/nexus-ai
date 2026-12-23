@@ -179,7 +179,8 @@ final class ResourcePanel {
         if (history != null && history.length() >= 2) {
             int hours = Math.max(1, Math.round(history.length() * 5 / 60f));
             TextView caption = ui.text((hours == 1 ? "Ultima ora" : "Ultime " + hours + " ore") + " · memoria e VRAM", 12, NexusUi.MUTED);
-            caption.setPadding(0, ui.dp(2), 0, ui.dp(4));
+            legend(caption, "memoria", "VRAM");
+            caption.setPadding(0, ui.dp(6), 0, ui.dp(4));
             card.addView(caption);
             HistoryChart chart = new HistoryChart(ui.context(), history, ui.dp(1), "ram", "vram", 0, 100);
             chart.setContentDescription("Andamento di memoria e VRAM nelle ultime ore");
@@ -310,12 +311,24 @@ final class ResourcePanel {
         if (gpuPeak > 0) text.append(" GPU ").append(gpuPeak).append(" °C");
         TextView caption = ui.text(text.toString(), 12, cpuPeak >= 90 || gpuPeak >= 88 ? NexusUi.DANGER : NexusUi.MUTED);
         caption.setTag("resources:temperature-caption");
-        caption.setPadding(0, ui.dp(8), 0, ui.dp(4));
+        if (cpuPeak < 90 && gpuPeak < 88) legend(caption, "CPU", "GPU");
+        caption.setPadding(0, ui.dp(10), 0, ui.dp(4));
         card.addView(caption);
         HistoryChart chart = new HistoryChart(ui.context(), history, ui.dp(1), "cpuC", "gpuC", 20, 100);
+        chart.fit(24);
         chart.setTag("resources:temperature-chart");
         chart.setContentDescription(text + " nelle ultime ore");
         card.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(56)));
+    }
+
+    /** La didascalia fa da legenda: ogni nome ha il colore della sua curva. */
+    private static void legend(TextView caption, String first, String second) {
+        String text = caption.getText().toString();
+        android.text.SpannableString styled = new android.text.SpannableString(text);
+        int one = text.lastIndexOf(first), two = text.lastIndexOf(second);
+        if (one >= 0) styled.setSpan(new android.text.style.ForegroundColorSpan(NexusUi.ACCENT), one, one + first.length(), 0);
+        if (two >= 0) styled.setSpan(new android.text.style.ForegroundColorSpan(HistoryChart.SECOND), two, two + second.length(), 0);
+        caption.setText(styled);
     }
 
     private static int peak(JSONArray history, String key) {

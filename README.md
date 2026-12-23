@@ -1,11 +1,7 @@
 # NexusNXS
 
-Public native AI clients for Android and iOS are retired. The assistant continues
-on Windows and the web; the private Android NexusNXS Control app is retained.
-
-NexusNXS is a privacy-first AI assistant for Windows with native Android
-clients, voice interaction, private computer control, and an isolated public
-guest mode. Public clients use NexusNXS Core through HTTPS; local model tooling
+NexusNXS is a privacy-first AI assistant for Windows and the web, with voice
+interaction, approved computer actions, and an isolated public guest mode. Public clients use NexusNXS Core through HTTPS; local model tooling
 is reserved for the maintainer/server profile. The architecture is built around
 explicit consent, portable storage, and strict separation between public AI
 access and private workstation operations.
@@ -14,18 +10,15 @@ access and private workstation operations.
 > to be exposed directly to the Internet. Put an authenticated, rate-limited
 > audited public edge in front of it before deployment. The configured server
 > profile uses a separate public listener behind Cloudflare Tunnel and keeps
-> the administrative gateway private on Tailscale.
+> the administrative gateway private.
 
 ## Product surfaces
 
 - **NexusNXS per PC** — the full Windows assistant, voice experience, local
   knowledge, projects, conversation history, and approved computer actions.
-- **NexusNXS per Android** — a mobile chat and voice client that uses the model
-  runtime hosted by the workstation. Guest conversations are isolated from the
-  owner's memory, private knowledge, files, and tools.
-- **NexusNXS PC Control** — a private Tailscale-only Android companion for health,
-  security telemetry, restart, and shutdown. Sensitive actions always require
-  explicit confirmation.
+- **NexusNXS on the web** — the same assistant in any browser, phone included,
+  installable as an app. Guest conversations are isolated from the operator's
+  memory, private knowledge, files, and tools.
 - **NexusNXS Server** — a windowless Windows process that starts only the local
   model runtime, local stores, security audit, and remote gateway. It does
   not launch the desktop interface, microphone, visualizer, or voice warm-up.
@@ -38,7 +31,7 @@ The public and private paths are intentionally different:
 | --- | --- | --- |
 | Public guest AI | Hardened public proxy on an isolated listener | Guest context separated from owner data; bounded response replay retention |
 | Personal AI sync | Paired device session | Owner conversations and synchronized preferences |
-| NexusNXS per PC | Tailscale private network | Telemetry and explicitly approved workstation actions |
+| NexusNXS per PC | Private network | Telemetry and explicitly approved workstation actions |
 | Model runtime | Loopback only | Never exposed directly to LAN or Internet |
 
 Do not publish `.env` files, pairing state, device tokens, private knowledge,
@@ -64,7 +57,6 @@ operational phases and the streamed final answer.
 - Node.js 24 for reproducible source checks
 - PowerShell 7 recommended
 - A compatible local Ollama model library
-- Android Studio only when building the private Control client
 
 Large models and bundled runtimes are deliberately not stored in Git. NexusNXS
 discovers or provisions them on the workstation independently from source code.
@@ -154,8 +146,8 @@ It runs only `scripts/start-electron.js --server`, which suppresses every
 desktop UI surface and starts the model runtime and protected gateways. A
 separate owner-session bridge provides private desktop controls after sign-in
 without owning the AI runtime or public gateway. The visible desktop assistant
-remains off until the user runs `npm start`,
-`npm run nexus:start`, or requests an approved launch from NexusNXS Control.
+remains off until the user runs `npm start` or
+`npm run nexus:start`.
 
 If automatic startup is unavailable, open PowerShell in this directory and run:
 
@@ -170,7 +162,7 @@ the operational scripts described in [`docs/SERVER_OPERATIONS.md`](docs/SERVER_O
 ## Repository layout
 
 - `src/` — desktop, AI runtime, voice, remote gateway, storage, and security
-- `android/` — private Android PC Control client
+- `android/` — private companion client
 - `knowledge-packs/` — curated public knowledge manifests
 - `scripts/` — build, verification, provisioning, and operations
 - `tests/` — security, runtime, remote, storage, UI contract, and voice tests
