@@ -1,3 +1,7 @@
+# Desktop 0.3.70 sul sito: menu sempre interi (24 dicembre 2026)
+
+- Novità pubblica sui menu, foto rifatte sulla 0.3.70, app sul bordo allineata.
+
 # Chat in PDF e desktop 0.3.69 (23 dicembre 2026)
 
 - Novità pubblica sul PDF, foto rifatte sulla 0.3.69, app sul bordo allineata.

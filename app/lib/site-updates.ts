@@ -9,6 +9,7 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-24", label: "24 dicembre 2026", tag: "Migliorato", title: "Menu sempre interi", text: "Modalità di risposta, progetti e comandi rapidi si aprono dal lato in cui c’è spazio: anche in una finestra bassa o su un telefono girato non escono più dallo schermo. Lo stesso vale per Impostazioni e Scorciatoie." },
   { date: "2026-12-23", label: "23 dicembre 2026", tag: "Nuovo", title: "Le tue chat in PDF", text: "Un tocco sul pulsante in alto e la conversazione diventa un documento già impaginato, con tabelle, elenchi, codice, fonti e numeri di pagina. Il file si crea sul tuo dispositivo." },
   { date: "2026-12-23", label: "23 dicembre 2026", tag: "Migliorato", title: "Schermata iniziale sempre intera", text: "La pagina iniziale misura lo spazio che ha e si adatta: niente più parti tagliate, dal telefono allo schermo grande. Più ordinate anche la pagina Progetti e la lista delle chat." },
   { date: "2026-12-23", label: "23 dicembre 2026", tag: "Migliorato", title: "Installazione rinnovata", text: "L’installazione dell’app per PC ha una nuova grafica. Aggiornamento e reinstallazione tengono le tue chat." },
