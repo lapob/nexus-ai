@@ -98,7 +98,10 @@ async function verifyAiHealth(expectedVersion, { attempts = 1 } = {}) {
         signal: AbortSignal.timeout(15_000),
       });
       const payload = await response.json().catch(() => null);
-      if (response.status !== 200 || payload?.status !== "ready") {
+      // A deliberate pause is a known, healthy state: the real server answered through the edge. Never wake the
+      // model just to publish the site; the version and edge checks below still apply.
+      const paused = response.status === 503 && payload?.status === "paused";
+      if (!paused && (response.status !== 200 || payload?.status !== "ready")) {
         throw new Error(`ai.nexusnxs.com health gate failed with status ${response.status}.`);
       }
       if (expectedVersion && response.headers.get("x-nexusnxs-worker-version") !== expectedVersion) {
@@ -107,7 +110,7 @@ async function verifyAiHealth(expectedVersion, { attempts = 1 } = {}) {
       if (expectedVersion && response.headers.get("x-nexusnxs-edge-state") !== "online") {
         throw new Error("ai.nexusnxs.com did not report an online edge state.");
       }
-      console.log("AI service verified independently: https://ai.nexusnxs.com/healthz");
+      console.log(`AI service verified independently (${paused ? "paused by its owner" : "ready"}): https://ai.nexusnxs.com/readyz`);
       return;
     } catch (error) {
       lastError = error;

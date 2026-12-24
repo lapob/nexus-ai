@@ -29,7 +29,6 @@ export function CapabilityShowcase() {
   };
   return <section className="capabilities reveal" aria-labelledby="capabilities-title" data-cosmic-scene="left" data-cosmic-form="stream">
     <div className="capabilities__head">
-      <p className="section-label">Cosa puoi fare oggi</p>
       <h2 id="capabilities-title">Quattro gesti.<br /><em>Un solo assistente.</em></h2>
     </div>
     <div className="capabilities__tabs" role="tablist" aria-label="Funzioni di NexusNXS AI">

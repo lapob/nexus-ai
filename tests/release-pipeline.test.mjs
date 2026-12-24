@@ -74,6 +74,7 @@ test("keeps bootstrap, cutover, promotion, and rollback as distinct guarded stag
   assert.match(releaseScript, /aiRoutePreviouslyAttached/);
   assert.match(releaseScript, /removeAiRoute/);
   assert.match(releaseScript, /verifyAiHealth\(deployedVersion, \{ attempts: 12 \}\)/);
+  assert.match(releaseScript, /response\.status === 503 && payload\?\.status === "paused"/, "only a declared pause is accepted, never a plain 503");
   assert.match(releaseScript, /artifact \? "dist\/server\/wrangler\.json" : "wrangler\.jsonc"/);
   assert.match(releaseScript, /AggregateError/);
   assert.match(verifier, /x-nexusnxs-worker-version/);

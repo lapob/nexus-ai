@@ -1,3 +1,10 @@
+# Sito più essenziale, desktop 0.3.72 (24 dicembre 2026)
+
+- Tolte le etichette sopra i titoli della home, della pagina PC e di quella sulla sicurezza: ripetevano il titolo. Restano dove danno un'informazione (Stato, Download, prestazioni). Intermezzi da 72 a 60 svh.
+- Dietro i testi una sfumatura al posto della sfocatura dello sfondo: niente ricalcolo mentre le particelle si muovono.
+- `release:promote` accetta anche l'AI in pausa voluta (503 con `{"status":"paused"}` attraverso la versione giusta del bordo): prima serviva accendere il modello. Un 503 qualsiasi blocca ancora.
+- Misurato su telefono simulato (CPU ×4): 60 fotogrammi al secondo scorrendo la home, come prima.
+
 # Controllo firme npm: secondo tentativo (24 dicembre 2026)
 
 - `verify:security` ripete una volta, dopo 20 secondi, la verifica delle firme se la prima non riesce; un errore vero fallisce due volte e blocca comunque. Stessa regola già in uso nel progetto AI.

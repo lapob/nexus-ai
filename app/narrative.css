@@ -31,7 +31,6 @@ html { scroll-padding-top: 96px; }
    and the section label never touches the display heading below it. */
 .release-list dt { font-size: 12px; color: #b4d0d1; }
 .platform-chip { color: #8fe6e3; font-size: max(10px, 1em); }
-.data-flow .section-label { margin-bottom: clamp(14px, 1.6vw, 22px); }
 .data-flow h2 { margin-top: 0; padding-top: .08em; }
 @keyframes nxs-seal-orbit { to { transform: rotate(1turn); } }
 @keyframes nxs-seal-glow { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
@@ -69,11 +68,10 @@ html { scroll-padding-top: 96px; }
 }
 .narrative-page h2, .product-narrative h2 { font-size: clamp(34px, 4.5vw, 64px); line-height: 1.08; letter-spacing: -.05em; font-weight: 500; }
 .narrative-page p, .product-narrative p { text-wrap: pretty; }
-.narrative-page .section-label, .narrative-page .platform { color: #92b0b4; font-size: 12px; }
 .narrative-page h2 em { color: #94e5e7; }
 
-/* Blur only the field behind reading surfaces, never the glyphs themselves.
-   A feathered mask removes the rectangular edge without adding a dark card. */
+/* A feathered shade behind reading surfaces, never on the glyphs: particles dim under the text.
+   Painted once (no backdrop blur to recompute while the field moves), so phones scroll freely. */
 .narrative-app-copy, .presence-copy, .one-nexus-copy,
 .narrative-copy > p, .narrative-copy > h2,
 .product-narrative h1, .product-narrative h2, .product-narrative p {
@@ -83,15 +81,12 @@ html { scroll-padding-top: 96px; }
 .narrative-copy > p::before, .narrative-copy > h2::before,
 .product-narrative h1::before, .product-narrative h2::before, .product-narrative p::before {
   content:''; position:absolute; inset:-32px -40px; z-index:-1;
-  pointer-events:none; background:transparent;
-  -webkit-backdrop-filter:blur(9px); backdrop-filter:blur(9px);
-  mask-image:radial-gradient(ellipse, #000 35%, transparent 72%);
-  -webkit-mask-image:radial-gradient(ellipse, #000 35%, transparent 72%);
+  pointer-events:none; background:radial-gradient(closest-side, #020607b8 30%, #02060700);
 }
 @media(max-width:800px){
   .narrative-app-copy::before, .presence-copy::before, .one-nexus-copy::before,
   .narrative-copy > p::before, .narrative-copy > h2::before {
-    inset:-24px -20px; -webkit-backdrop-filter:blur(7px); backdrop-filter:blur(7px);
+    inset:-24px -20px;
   }
 }
 
@@ -144,14 +139,14 @@ html { scroll-padding-top: 96px; }
 
 .narrative-copy { position: relative; max-width: 660px; margin: 0 auto 0 max(var(--page-pad), calc((100vw - var(--content-max)) / 2)); padding: clamp(80px, 10vw, 150px) 0; }
 .narrative-copy--right { margin-left: auto; margin-right: max(var(--page-pad), calc((100vw - var(--content-max)) / 2)); }
-.narrative-copy h2 { margin: 24px 0 32px; }
-.narrative-copy > p:not(.section-label), .narrative-app-copy > p:not(.platform) { max-width: 51ch; font-size: clamp(17px, 1.5vw, 21px); line-height: 1.7; color: #a4bbbe; margin-bottom: 24px; }
+.narrative-copy h2 { margin: 0 0 32px; }
+.narrative-copy > p, .narrative-app-copy > p { max-width: 51ch; font-size: clamp(17px, 1.5vw, 21px); line-height: 1.7; color: #a4bbbe; margin-bottom: 24px; }
 .narrative-copy .text-link, .narrative-app-copy .text-link { display: inline-flex; align-items: center; gap: 14px; min-height: 44px; font-size: 14px; color: #b9eff0; }
 .narrative-apps { padding: 0 var(--page-pad); }
 /* Nessun pannello a bordi netti: il campo cosmico scorre libero dietro testo e schermata. */
 .narrative-apps .app-grid { display: flex; flex-direction: column; max-width: var(--content-max); margin: auto; gap: clamp(100px, 13vw, 220px); background: none; border: 0; }
 .narrative-apps .app-card { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); align-items: center; gap: clamp(36px, 6vw, 100px); padding: 0; background: none; border: 0; border-radius: 0; backdrop-filter: none; box-shadow: none; overflow: visible; }
-.narrative-app-copy h2 { margin: 24px 0; }
+.narrative-app-copy h2 { margin: 0 0 24px; }
 .narrative-apps .app-card::before, .narrative-apps .app-card::after { display: none; }
 .narrative-apps .app-card:hover { transform: none; border: 0; background: none; box-shadow: none; }
 .narrative-apps .app-card-visual { border: 0; background: none; margin: 0; height: auto; aspect-ratio: 16 / 9; overflow: visible; }
@@ -167,8 +162,8 @@ html { scroll-padding-top: 96px; }
 .narrative-page .presence-grid article small { color: #92b0b4; font-size: 14px; line-height: 1.5; }
 .narrative-page .presence-grid article > i { display: none; }
 .narrative-forms { padding-block: 32px 80px; }
-.narrative-page .astral-interlude { max-width: none; min-height: 72svh; padding: 0; margin: 0; }
-.cosmic-stage { height: 72svh; }
+.narrative-page .astral-interlude { max-width: none; min-height: 60svh; padding: 0; margin: 0; }
+.cosmic-stage { height: 60svh; }
 .narrative-page .astral-interlude > p { position: relative; z-index: 1; max-width: 34ch; margin: -15svh auto 0; padding: 0 24px 10svh; }
 .narrative-page .one-nexus { padding-block: clamp(56px, 8vw, 120px); min-height: 0; }
 .product-narrative .product-facts, .product-narrative .feature-grid { border: 0; background: none; }

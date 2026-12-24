@@ -26,8 +26,8 @@ test("server-renders the NexusNXS public homepage", async () => {
   assert.match(html, /NEXUSNXS/);
   assert.match(html, /hero-product-name/);
   assert.match(html, /Il tuo assistente AI su PC e web\./);
-  assert.match(html, /Un dialogo continuo/);
-  assert.match(html, /Il controllo resta tuo/);
+  assert.match(html, /Vedi cosa sta facendo/);
+  assert.match(html, /Non di decidere per te/);
   assert.match(html, /NexusNXS per PC/);
   assert.doesNotMatch(html, /NexusNXS per Android/);
   assert.match(html, /NexusNXS è in Preview/);
@@ -200,7 +200,6 @@ test("keeps the floating navigation fullscreen, accessible, and paired with the 
   assert.match(navigationStyles, /prefers-reduced-motion: reduce/);
   assert.match(globalStyles, /--font-geist-mono:var\(--font-sans\)/);
   assert.equal((globalStyles.match(/@font-face/g) || []).length, 1, 'Import only the shared Geist family');
-  assert.match(globalStyles, /\.platform\{color:rgba\(176,210,214,\.60\)!important\}/);
   assert.match(globalStyles, /\.presence-grid small\{color:rgba\(176,210,214,\.60\)\}/);
   assert.match(globalStyles, /\.trust-hero > \*,[\s\S]*\.data-flow > \*[\s\S]*min-width: 0/);
   assert.match(globalStyles, /\.trust-hero h1,[\s\S]*\.data-flow h2[\s\S]*overflow-wrap: anywhere/);
