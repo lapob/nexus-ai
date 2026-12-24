@@ -51,13 +51,16 @@ final class InstrumentBoard {
     private final List<Tile> tiles = new ArrayList<>();
     private TextView engineState, engineDetail, energyNow, energyDetail;
     private View energy;
+    private Runnable resized = () -> { };
 
     InstrumentBoard(DashboardScreen dashboard, NexusUi ui) {
         this.dashboard = dashboard;
         this.ui = ui;
     }
 
-    LinearLayout build(JSONObject snapshot) {
+    /** {@code resized}: un riquadro è comparso, sparito o ha cambiato righe. */
+    LinearLayout build(JSONObject snapshot, Runnable resized) {
+        this.resized = resized;
         tiles.clear();
         LinearLayout board = new LinearLayout(ui.context());
         board.setOrientation(LinearLayout.VERTICAL);
@@ -109,14 +112,20 @@ final class InstrumentBoard {
         }
         JSONObject power = snapshot.optJSONObject("energy");
         // Un server senza registro della corrente non lascia un riquadro vuoto.
-        energy.setVisibility(power == null ? View.GONE : View.VISIBLE);
+        show(energy, power != null);
         if (power != null) {
             set(energyNow, power.optInt("watts") > 0 ? power.optInt("watts") + " W" : "Leggo…");
             set(energyDetail, energyNote(power));
         }
         set(engineState, engineLabel(AiPower.state(snapshot)));
         set(engineDetail, engineNote(snapshot));
-        engineDetail.setVisibility(engineDetail.length() == 0 ? View.GONE : View.VISIBLE);
+        show(engineDetail, engineDetail.length() > 0);
+    }
+
+    private void show(View view, boolean visible) {
+        if ((view.getVisibility() == View.VISIBLE) == visible) return;
+        view.setVisibility(visible ? View.VISIBLE : View.GONE);
+        resized.run();
     }
 
     /** Il picco non spinge mai via il nome: se lo spazio è poco resta il solo valore. */

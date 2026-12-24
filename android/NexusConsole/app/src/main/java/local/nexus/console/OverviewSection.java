@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.GlideSlot;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 
@@ -26,6 +27,8 @@ final class OverviewSection {
     private AiShield shield;
     private final InstrumentBoard board;
     private ArrivalsCard arrivals;
+    private GlideSlot top;
+    private String said = "";
 
     OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, ServiceControls controls, ControlUpdater updater, AgentStatus agentStatus) {
         this.updater = updater;
@@ -67,7 +70,9 @@ final class OverviewSection {
         presence.addView(presenceRow);
         presence.addView(detail);
         presence.addView(updated);
-        overview.addView(presence, ui.wrapBlock());
+        // La frase può andare a capo o tornare su una riga: ciò che sta sotto la segue scorrendo.
+        top = (GlideSlot) ui.slot(overview);
+        top.addView(presence, ui.wrapBlock());
         ui.motion().breathe(dot);
         // Consenso chiesto dall'agente sul PC: subito sotto lo stato, perché è l'unica cosa che aspetta te.
         LinearLayout agentSlot = ui.slot(overview);
@@ -80,13 +85,15 @@ final class OverviewSection {
         // Stesso respiro delle altre schede: senza, i quadranti stavano più vicini a ciò che li precede.
         LinearLayout.LayoutParams instruments = new LinearLayout.LayoutParams(-1, -2);
         instruments.topMargin = ui.dp(6);
-        overview.addView(board.build(snapshot), instruments);
+        GlideSlot stage = new GlideSlot(ui);
+        stage.addView(board.build(snapshot, stage::follow), new LinearLayout.LayoutParams(-1, -2));
+        overview.addView(stage, instruments);
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), new LinearLayout.LayoutParams(-1, -2));
-        overview.addView(apps.shelf());
+        ui.slot(overview).addView(apps.shelf());
         overview.addView(quickActions(), ui.wrapBlock());
         dashboard.attachEveryday(ui.slot(overview), ui.slot(overview));
         // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.
-        overview.addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
+        ui.slot(overview).addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
         shield.render(snapshot);
         // Versioni in fondo: un dettaglio, non una notizia.
         LinearLayout versionSlot = ui.slot(overview);
@@ -160,7 +167,7 @@ final class OverviewSection {
         updateAiToggle(AiPower.state(snapshot));
         if (shield != null) shield.render(snapshot);
         View late = dashboard.findTagged("live-updated");
-        if (late != null) late.setVisibility(View.GONE);
+        if (late != null && late.getVisibility() != View.GONE) { late.setVisibility(View.GONE); top.follow(); }
     }
 
     private void updateAiToggle(int state) {
@@ -184,6 +191,7 @@ final class OverviewSection {
         Diagnosis diagnosis = dashboard.diagnosis();
         dashboard.setTaggedText("health-summary", diagnosis.headline());
         dashboard.setTaggedText("health-detail", diagnosis.detail());
+        if (!said.equals(diagnosis.headline() + diagnosis.detail())) { said = diagnosis.headline() + diagnosis.detail(); top.follow(); }
         int color = diagnosis.critical() ? NexusUi.DANGER_TEXT : diagnosis.findings.isEmpty() ? NexusUi.ACCENT : InboxSection.WARM;
         View dot = dashboard.findTagged("health-dot");
         if (dot != null) dot.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));

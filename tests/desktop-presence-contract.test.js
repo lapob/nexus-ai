@@ -328,3 +328,18 @@ test('"Apri" su un’app già aperta la porta davanti, tranne se è già in prim
   assert.equal(presenceActionChangesState(status, open('server-console')), true);
   assert.equal(presenceActionChangesState(status, open('notepad')), false);
 });
+
+test('un doppio tocco sposta solo una finestra aperta, e solo se i monitor sono almeno due', () => {
+  const read = (extra) => normalizeDesktopPresenceStatus({ available: true, claudeOpen: true, allowedActions: ['move-application'], applications: [{ id: 'notepad', available: true, open: true, canClose: true }], ...extra });
+  const status = read({ monitors: 2, places: { claude: 0, notepad: 1, 'C:\\segreto.exe': 0, brave: 7, vlc: '1' } });
+  assert.equal(status.monitors, 2);
+  assert.deepEqual(status.places, { claude: 0, notepad: 1 }, 'solo app note e numeri di monitor veri');
+  const move = (applicationId) => normalizePresenceAction({ action: 'move-application', applicationId });
+  assert.equal(presenceActionChangesState(status, move('claude')), true);
+  assert.throws(() => presenceActionChangesState(status, move('nexusnxs')), { code: 'PRESENCE_APPLICATION_UNAVAILABLE', status: 409 });
+  assert.throws(() => presenceActionChangesState(read({ monitors: 1, places: { notepad: 0 } }), move('notepad')), { code: 'PRESENCE_SINGLE_MONITOR', status: 409 });
+  assert.throws(() => presenceActionChangesState(read({}), move('notepad')), { code: 'PRESENCE_SINGLE_MONITOR' });
+  assert.throws(() => move('explorer.exe'), { code: 'PRESENCE_APPLICATION_INVALID' });
+  assert.throws(() => normalizePresenceAction({ action: 'open-application', applicationId: 'claude' }), { code: 'PRESENCE_APPLICATION_INVALID' });
+  assert.equal('monitors' in read({}), false, 'un ponte che non li conosce non inventa monitor');
+});

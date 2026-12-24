@@ -289,6 +289,8 @@ final class ControlUpdater {
         wide.setMargins(-ui.dp(4), ui.dp(2), -ui.dp(4), ui.dp(8));
         card.addView(pill, wide);
         FoldView notes = new FoldView(ui, notesOpen);
+        View pictures = WhatsNewCard.pictures(ui);
+        if (pictures != null) notes.body().addView(pictures, ui.wrapBlock());
         notes.body().addView(WhatsNewCard.list(ui, Arrays.asList(WhatsNewCard.NOTES), 13));
         notes.body().setPadding(0, 0, 0, ui.dp(10));
         origin = ui.text("", 12, NexusUi.MUTED);

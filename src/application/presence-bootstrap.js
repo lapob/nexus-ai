@@ -18,7 +18,7 @@ const { catalogIconSources, readApplicationIcons } = require('../infrastructure/
 const { buildCatalog, pictureSources, readInventory } = require('../infrastructure/windows/installed-applications');
 const { createInstalledApplications } = require('../infrastructure/windows/installed-application-control');
 const { createWindowProbe } = require('../infrastructure/windows/window-probe');
-const { createWindowPreview } = require('../infrastructure/windows/window-preview');
+const { createWindowPreview, moveApplication, placesOf } = require('../infrastructure/windows/window-preview');
 const { INSTALLED_APPLICATION_ID } = require('../remote/desktop-presence-contract');
 const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop-library');
 const { createLocalPresenceBridgeServer } = require('../remote/local-presence-bridge');
@@ -223,6 +223,9 @@ async function bootstrapPresence({ env = process.env } = {}) {
     }
   });
   let installedOpen = [];
+  let places = {};
+  /** Le app fuori dal catalogo fisso, riconosciute dal loro processo. */
+  const special = { claude: isClaude, nexusnxs: ({ id }) => id === processLockState(uiLockPath).pid };
   const desktopStatus = createDesktopStatusSampler({
     initial: { claudeOpen: null, applications: [], installedOpen: [], foregroundApplicationId: '' },
     load: async () => {
@@ -235,9 +238,11 @@ async function bootstrapPresence({ env = process.env } = {}) {
       ]);
       const ahead = scan.processes.get(scan.foreground);
       const own = ahead && isClaude(ahead) ? 'claude' : ahead && ahead.id === processLockState(uiLockPath).pid ? 'nexusnxs' : '';
-      return { claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId || own };
+      const opened = [...applications, ...others.applications].filter(({ open }) => open).map(({ id }) => id);
+      const placed = placesOf(['nexusnxs', 'claude', ...opened], scan, { special, installed: (id) => others.windows.get(id) || [] });
+      return { monitors: scan.monitors, places: placed, claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId || own };
     },
-    onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; installedOpen = value.installedOpen; },
+    onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; installedOpen = value.installedOpen; places = value.places; },
     onError: error => logger.debug?.('Desktop status refresh unavailable.', { code: error?.code })
   });
   let backgroundActivity = 'idle';
@@ -362,7 +367,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
     displayReader: () => readDisplays(),
     previewReader: createWindowPreview({
       probe,
-      special: { claude: isClaude, nexusnxs: ({ id }) => id === processLockState(uiLockPath).pid },
+      special,
       installed: installed.windowsOf
     }),
     logger,
@@ -391,6 +396,11 @@ async function bootstrapPresence({ env = process.env } = {}) {
       if (command.action === 'close-full-app') {
         if ((await closeFullUi()).closed) return;
         throw Object.assign(new Error('NexusNXS non si e chiusa in tempo.'), { code: 'PRESENCE_UI_STOP_TIMEOUT' });
+      }
+      if (command.action === 'move-application') {
+        const monitor = await moveApplication(command.applicationId, { probe, special, installed: installed.windowsOf });
+        places = { ...places, [command.applicationId]: monitor };
+        return;
       }
       if (command.action === 'open-claude') {
         // Già aperta: avviarla di nuovo non basta, Windows non lascia passare davanti chi parte in sottofondo.
@@ -456,7 +466,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
         return;
       }
       throw Object.assign(new Error('Azione Presence non consentita.'), { code: 'PRESENCE_ACTION_NOT_ALLOWED' });
-      } finally { desktopStatus.patch({ claudeOpen, applications, installedOpen }); }
+      } finally { desktopStatus.patch({ claudeOpen, applications, installedOpen, places }); }
     },
     protectSecret: bridgeSecretProtection.protectSecret
   });

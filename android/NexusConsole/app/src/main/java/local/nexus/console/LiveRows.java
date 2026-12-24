@@ -20,6 +20,9 @@ import java.util.Set;
  * testo vale per la prima costruzione e per ogni secondo dopo. Un dato assente nasconde la riga: mai «0» finti.
  */
 final class LiveRows {
+    /** Letture mancate di fila prima di togliere la riga. */
+    private static final int ABSENT_AFTER = 5;
+
     interface Value { String of(JSONObject snapshot); }
     interface Refresh { void with(JSONObject snapshot); }
 
@@ -41,9 +44,13 @@ final class LiveRows {
     LinearLayout add(LinearLayout card, String label, Value value) {
         LinearLayout row = ui.infoRow(label, "");
         TextView text = row.findViewWithTag("value:" + label);
+        int[] missing = { ABSENT_AFTER };
         refreshes.add(snapshot -> {
             String next = value.of(snapshot);
             boolean present = next != null && !next.isEmpty();
+            // Un sensore che salta una lettura non fa sparire e tornare la riga: la pagina andrebbe su e giù.
+            missing[0] = present ? 0 : missing[0] + 1;
+            if (!present && missing[0] < ABSENT_AFTER) return;
             int visibility = present ? View.VISIBLE : View.GONE;
             if (row.getVisibility() != visibility) row.setVisibility(visibility);
             if (present && !next.contentEquals(text.getText())) text.setText(next);

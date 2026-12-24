@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.AppPlateDrawable;
+import local.nexus.console.ui.GlideSlot;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.TileGrid;
 
@@ -90,7 +91,11 @@ final class AppShelf {
             views.add(plate);
         }
         plates.keySet().retainAll(next);
-        block.setVisibility(next.isEmpty() ? View.GONE : View.VISIBLE);
+        int visible = next.isEmpty() ? View.GONE : View.VISIBLE;
+        if (block.getVisibility() != visible) {
+            block.setVisibility(visible);
+            if (block.getParent() instanceof GlideSlot) ((GlideSlot) block.getParent()).follow();
+        }
         row.show(views, places, seen);
     }
 

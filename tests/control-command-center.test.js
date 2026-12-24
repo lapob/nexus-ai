@@ -232,5 +232,39 @@ test('la scheda Novità esce insieme al suo spazio e resta rileggibile', () => {
   const card = read('WhatsNewCard.java');
   assert.match(card, /holo\.leave\(/);
   assert.doesNotMatch(card, /\.animate\(\)/, 'nessuna dissolvenza che poi fa saltare la pagina');
+  // Le immagini parlano della versione che le porta: se non sono le sue, tornano le righe scritte.
+  assert.match(card, /PICTURED\.equals\(notesVersion\(\)\)/);
+  assert.match(card, /pictures == null \? list\(ui, Arrays\.asList\(NOTES\), 14\) : pictures/);
+  assert.match(card, /String\.join\(" ", NOTES\)/, 'chi non vede le immagini sente le novità');
+  const sizes = ['prima', 'dopo'].map((name) => {
+    const image = fs.readFileSync(path.join(base, '../../../../res/drawable-nodpi', `novita_${name}.webp`));
+    assert.ok(image.length < 90_000, `novita_${name} pesa troppo per ogni aggiornamento`);
+    assert.equal(image.toString('latin1', 8, 16), 'WEBPVP8X');
+    return [image.readUIntLE(24, 3), image.readUIntLE(27, 3)];
+  });
+  assert.deepEqual(sizes[0], sizes[1], 'le due immagini combaciano');
   assert.match(read('ControlUpdater.java'), /WhatsNewCard\.list\(ui, Arrays\.asList\(WhatsNewCard\.NOTES\)/);
+});
+
+test('la pagina resta ferma sotto il dito mentre i dati arrivano', () => {
+  const page = read('ui/PageScrollView.java');
+  assert.match(page, /watch\(\);\s+super\.onLayout\(changed, left, top, right, bottom\);/, 'il posto si legge prima, si corregge nello stesso fotogramma');
+  assert.match(page, /scrollTo\(getScrollX\(\), before \+ shift\);\s+if \(coasting\) fling\(/, 'la corsa prosegue dopo la correzione');
+  const activity = read('NativeMainActivity.java');
+  assert.match(activity, /dashboard\.moving\(\) && now - arrivedAt < PATIENCE_MS/, 'le letture aspettano la pagina ferma, ma mai per sempre');
+  assert.match(read('ConsoleSession.java'), /if \(silentFailure && "GET"\.equals\(method\)\) host\.whenCalm/, 'solo le letture: un comando risponde subito');
+  assert.match(read('LiveRows.java'), /missing\[0\] < ABSENT_AFTER\) return;/);
+  assert.match(read('MediaPanel.java'), /if \(less && !lessBefore\) \{ lessBefore = true; return; \}/);
+  assert.doesNotMatch(read('DesktopApps.java'), /scrollBy\(/, 'un solo posto tiene ferma la pagina');
+  const dashboard = read('DashboardScreen.java');
+  assert.match(dashboard, /void selectDashboardSection\(String name\) \{\s+ready\(name\);/, 'una sezione aperta presto è già costruita');
+});
+
+test('due tocchi su una app aperta la portano sull\'altro monitor, uno solo mostra la finestra', () => {
+  const row = read('AppRow.java');
+  const apps = read('DesktopApps.java');
+  assert.match(row, /if \(!movable\) \{ actions\.look\(id\); return; \}/, 'con un monitor solo il tocco non aspetta');
+  assert.match(row, /AccessibilityAction\(R\.id\.move_app, "Sposta sull'altro monitor"\)/);
+  assert.match(apps, /if \(monitors < 2 \|\| from < 0 \|\| pending\(id\)\) return;/);
+  assert.match(apps, /if \(!moved && !done\.isEmpty\(\)\) \{\s+\/\/ Le righe/, 'spostare non cambia ciò che è aperto o chiuso');
 });

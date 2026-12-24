@@ -1,3 +1,13 @@
+# Pagina ferma sotto il dito, app sull'altro monitor, prima e dopo: Control 1.86.0 (24 dicembre 2026)
+
+- **Salti in su e in giù** (`PageScrollView`): quando una scheda più in alto arrivava, cresceva o spariva, tutto il resto si spostava (misurati 90 px in un fotogramma). Ora la pagina si corregge della stessa misura nello stesso fotogramma, anche col dito sopra o in piena corsa. `hold()` tiene ferma la tessera appena toccata: è l'unico posto che corregge lo scorrimento.
+- **All'apertura**: altezza delle barre misurata prima del primo disegno (`ConsoleShell.heightOf`) ed emblema già al suo posto (`GateStage.settle`). Prima la pagina nasceva in alto e scendeva di 338 px.
+- **Letture a turno** (`ConsoleSession.Host.whenCalm`): le risposte periodiche aspettano che la pagina sia ferma, al massimo 1,5 s, poi una per fotogramma. I comandi rispondono subito.
+- **Sezioni una alla volta** (`DashboardScreen.unbuilt`): all'avvio si costruisce solo quella che si vede, le altre a pagina ferma o quando si aprono.
+- **Niente righe che vanno e vengono**: `LiveRows` toglie un dato solo dopo cinque letture mancate, `MediaPanel` si richiude solo alla seconda conferma. Diagnosi, quadro strumenti, scudo e fila delle app cambiano altezza scorrendo.
+- **Doppio tocco** su un'app aperta: la finestra passa sul monitor accanto (azione firmata `move-application`; `window-probe.js` → `Move`). Mantiene misura, ingrandimento e schermo intero. Ogni riga mostra i monitor in miniatura con acceso quello giusto; al telefono arrivano solo quanti monitor e quale, mai misure o nomi. Con un monitor solo il tocco singolo non aspetta il secondo.
+- **Prima e dopo** (`BeforeAfterView`): la scheda Novità mostra due immagini da scorrere col dito. A ogni versione: due schermate con dati di esempio, `npm run android:pictures`, poi `WhatsNewCard.PICTURED` e `CHANGE_AT`. Se le immagini non sono della versione installata tornano le righe scritte.
+- Misure sull'emulatore, con la scheda grafica del PC al 97%: fotogrammi persi 5,7% → 4,3% nell'uso; l'app lavora 0,5 ms a fotogramma, il resto è la grafica dell'emulatore.
 # Corona per le app aperte, pagine più essenziali, avvio più corto: Control 1.85.0, orologio 1.13.0, desktop 0.3.72 (24 dicembre 2026)
 
 - **Corona** (`WatchSwitch`): dal nucleo, girando indietro, si sfogliano le app aperte del PC; un tocco porta davanti quella al centro. Arrivando al nucleo con la corona serve una pausa di 600 ms, così la scelta non si apre per inerzia. La stessa voce è nel menu («Passa a…»). Non chiude mai nulla.

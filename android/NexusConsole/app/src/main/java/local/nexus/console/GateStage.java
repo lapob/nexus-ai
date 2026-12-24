@@ -125,7 +125,7 @@ final class GateStage {
     private LinearLayout sceneView, columnView, facts, actions, secondary;
     private LinkPathView path;
     private TextView title, detail, note, pulse, footnote;
-    private boolean factsVisible, anchored;
+    private boolean factsVisible, anchored, placed;
     private String structure = "";
     /** Stato in arrivo mentre il blocco sta sfumando: vale sempre l'ultimo. */
     private Spec pending;
@@ -247,7 +247,7 @@ final class GateStage {
         builtWide = wide;
         structure = "";
         factsVisible = false;
-        anchored = false;
+        anchored = placed = false;
         LinearLayout content = shell.content;
         content.setGravity(wide ? Gravity.CENTER : Gravity.TOP);
         // Dalla dashboard scorsa in basso la scena parte comunque dall'alto.
@@ -389,18 +389,33 @@ final class GateStage {
         boolean resize = Math.abs(emblemHolder.getLayoutParams().height - size) > 2;
         if (Math.abs(shift) <= 2 && !resize) { anchored = true; return; }
         boolean glide = anchored && motion.enabled();
+        if (!placed) {
+            // Prima comparsa: la misura giusta arriva prima del disegno, così l'emblema non nasce in alto per poi scendere.
+            placed = true;
+            scene.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    scene.getViewTreeObserver().removeOnPreDrawListener(this);
+                    settle(scene, size, padding);
+                    return false;
+                }
+            });
+            return;
+        }
         scene.post(() -> {
-            scene.setPadding(0, padding, 0, 0);
-            if (resize) {
-                emblemHolder.getLayoutParams().height = size;
-                emblemHolder.requestLayout();
-            }
+            settle(scene, size, padding);
             // Se lo spazio obbliga a spostarlo, l'emblema scivola: non salta.
             if (glide) {
                 emblemHolder.setTranslationY(shift);
                 emblemHolder.animate().translationY(0f).setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.emphasized()).start();
             }
         });
+    }
+
+    private void settle(LinearLayout scene, int size, int padding) {
+        scene.setPadding(0, padding, 0, 0);
+        if (emblemHolder.getLayoutParams().height == size) return;
+        emblemHolder.getLayoutParams().height = size;
+        emblemHolder.requestLayout();
     }
 
     /** Misura dell'emblema e spazio sopra di lui per una colonna alta {@code column}; null prima del primo disegno. */

@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.BeforeAfterView;
 import local.nexus.console.ui.HoloCard;
 import local.nexus.console.ui.NexusUi;
 
@@ -23,12 +24,25 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Sull'orologio la corona sfoglia le app aperte: un tocco le porta davanti.",
-        "«Porta davanti» funziona anche con Claude.",
-        "Lo sfondo non lampeggia più cambiando scheda, neanche con il PC sotto carico."
+        "Doppio tocco su un'app aperta: la finestra passa sull'altro monitor.",
+        "La pagina resta ferma sotto il dito anche mentre arrivano i dati.",
+        "Le novità si vedono: un prima e un dopo da scorrere col dito."
     };
 
+    /**
+     * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
+     * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
+     */
+    static final String PICTURED = "1.86.0";
+    /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
+    private static final float CHANGE_AT = .275f;
+
     private WhatsNewCard() {}
+
+    /** Le due immagini da scorrere col dito, oppure niente se non sono di questa versione. */
+    static View pictures(NexusUi ui) {
+        return PICTURED.equals(notesVersion()) ? new BeforeAfterView(ui, R.drawable.novita_prima, R.drawable.novita_dopo, CHANGE_AT, "Prima e dopo. " + String.join(" ", NOTES)) : null;
+    }
 
     /** Versione delle note: cambia solo quando cambiano le note, non a ogni build. */
     static String notesVersion() { return BuildConfig.VERSION_NAME.replaceFirst("-nexus-control$", ""); }
@@ -61,7 +75,10 @@ final class WhatsNewCard {
         card.setBackground(ui.withEdgeLight(ui.rounded(Color.rgb(9, 33, 35), 24, Color.argb(90, 101, 221, 218)), 24, true));
         card.setContentDescription("Novità di Control " + notesVersion());
         card.addView(ui.eyebrow("Novità " + notesVersion()));
-        card.addView(list(ui, Arrays.asList(NOTES), 14));
+        View pictures = pictures(ui);
+        LinearLayout.LayoutParams story = new LinearLayout.LayoutParams(-1, -2);
+        if (pictures != null) story.topMargin = ui.dp(12);
+        card.addView(pictures == null ? list(ui, Arrays.asList(NOTES), 14) : pictures, story);
         Button done = ui.button("Ho capito", false, false);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(14);

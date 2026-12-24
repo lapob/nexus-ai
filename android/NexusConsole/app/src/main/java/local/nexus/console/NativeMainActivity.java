@@ -793,6 +793,30 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         runOnUiThread(() -> { if (!destroyed) action.run(); });
     }
 
+    private final java.util.ArrayDeque<Runnable> arrived = new java.util.ArrayDeque<>();
+    private long arrivedAt;
+    private final Runnable deliver = this::deliver;
+    private static final long FRAME_MS = 16L, PATIENCE_MS = 1_500L;
+
+    /** Le letture non si disegnano sotto il dito o mentre una pagina entra, e mai più d'una per fotogramma. */
+    @Override public void whenCalm(Runnable action) {
+        runOnUi(() -> {
+            if (arrived.isEmpty()) arrivedAt = android.os.SystemClock.uptimeMillis();
+            arrived.add(action);
+            if (arrived.size() == 1) deliver();
+        });
+    }
+
+    private void deliver() {
+        if (destroyed || arrived.isEmpty()) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (dashboardVisible && dashboard.moving() && now - arrivedAt < PATIENCE_MS) { main.postDelayed(deliver, FRAME_MS * 4); return; }
+        // Resta in fila finché non ha finito: una risposta arrivata nel frattempo si accoda.
+        arrived.peek().run();
+        arrived.poll();
+        if (!arrived.isEmpty()) main.postDelayed(deliver, FRAME_MS);
+    }
+
     @Override public void onConnectionLost() { showOffline(); }
 
     @Override public void onSignedIn() {

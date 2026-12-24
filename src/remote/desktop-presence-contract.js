@@ -18,6 +18,7 @@ const PRESENCE_ACTIONS = Object.freeze([
   'close-claude',
   'open-application',
   'close-application',
+  'move-application',
   'select-display'
 ]);
 const PRESENCE_ACTION_SET = new Set(PRESENCE_ACTIONS);
@@ -27,6 +28,10 @@ const APPLICATION_IDS = Object.freeze(['brave', 'chrome', 'terminal', 'supremo',
 /** Programmi e giochi installati: identificatore opaco calcolato sul PC, mai un nome di file o un comando. */
 const INSTALLED_APPLICATION_ID = /^pc-[0-9a-f]{12}$/;
 const APPLICATION_ID = { test: (id) => APPLICATION_IDS.includes(id) || INSTALLED_APPLICATION_ID.test(id) };
+/** Si spostano anche NexusNXS e Claude, che per aprirsi e chiudersi hanno comandi propri. */
+const MOVABLE_ID = { test: (id) => id === 'nexusnxs' || id === 'claude' || APPLICATION_ID.test(id) };
+const APPLICATION_ACTIONS = Object.freeze(['open-application', 'close-application', 'move-application']);
+const MAX_MONITORS = 8;
 const MAX_APPLICATIONS = 320;
 const MAX_MEMORY_MB = 1024 * 1024;
 
@@ -86,6 +91,17 @@ function normalizeApplications(value) {
   return Object.freeze(applications);
 }
 
+/** Quanti monitor sono accesi e su quale, contando da sinistra, sta ogni app aperta: mai misure, nomi o posizioni. */
+function monitorFields(source) {
+  const monitors = Math.min(MAX_MONITORS, Math.trunc(Number(source.monitors) || 0));
+  if (monitors < 1) return {};
+  const places = {};
+  if (monitors > 1 && source.places && typeof source.places === 'object') for (const [id, place] of Object.entries(source.places).slice(0, MAX_APPLICATIONS)) {
+    if (MOVABLE_ID.test(id) && Number.isInteger(place) && place >= 0 && place < monitors) places[id] = place;
+  }
+  return { monitors, places: Object.freeze(places) };
+}
+
 function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now = Date.now() } = {}) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const selectedCandidate = logicalDisplayId(source.selectedDisplayId);
@@ -110,6 +126,7 @@ function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now 
     ...memoryField('claudeMemoryMb', source.claudeOpen, source.claudeMemoryMb),
     applications,
     foregroundApplicationId,
+    ...monitorFields(source),
     ...(/^[0-9a-f]{12}$/.test(source.libraryRevision) ? { libraryRevision: source.libraryRevision } : {}),
     selectedDisplayId,
     logicalDisplays,
@@ -137,10 +154,10 @@ function normalizePresenceAction(value) {
   if (action !== 'select-display' && source.displayId != null) {
     throw presenceFailure('Questa azione non accetta un display.', 'PRESENCE_DISPLAY_UNEXPECTED');
   }
-  if ((action === 'open-application' || action === 'close-application') && !APPLICATION_ID.test(applicationId)) {
+  if (APPLICATION_ACTIONS.includes(action) && !(action === 'move-application' ? MOVABLE_ID : APPLICATION_ID).test(applicationId)) {
     throw presenceFailure('Applicazione non consentita.', 'PRESENCE_APPLICATION_INVALID');
   }
-  if (!['open-application', 'close-application'].includes(action) && source.applicationId != null) {
+  if (!APPLICATION_ACTIONS.includes(action) && source.applicationId != null) {
     throw presenceFailure('Questa azione non accetta una applicazione.', 'PRESENCE_APPLICATION_UNEXPECTED');
   }
   return Object.freeze({
@@ -173,6 +190,13 @@ function assertPresenceActionAuthorized(status, request) {
     && !status.applications.some((entry) => entry.id === request.applicationId && entry.canClose)) {
     throw presenceFailure('Questa applicazione non può essere chiusa da remoto.', 'PRESENCE_APPLICATION_CLOSE_UNAVAILABLE', 409);
   }
+  assertMovable(status, request);
+}
+
+function assertMovable(status, request) {
+  if (request.action !== 'move-application') return;
+  if (!(status.monitors > 1)) throw presenceFailure('Sul PC c\'è un solo monitor acceso.', 'PRESENCE_SINGLE_MONITOR', 409);
+  if (status.places[request.applicationId] === undefined) throw presenceFailure('Applicazione senza finestre aperte.', 'PRESENCE_APPLICATION_UNAVAILABLE', 409);
 }
 
 function presenceActionChangesState(status, request) {
@@ -187,6 +211,8 @@ function presenceActionChangesState(status, request) {
   if (request.action === 'close-application') {
     return status.applications.find((entry) => entry.id === request.applicationId)?.state !== 'closed';
   }
+  // Lo spostamento è sempre un cambiamento; che la finestra sia arrivata lo controlla chi la sposta.
+  if (request.action === 'move-application') return true;
   return status.selectedDisplayId !== request.displayId;
 }
 
@@ -204,6 +230,7 @@ function presencePostconditionSatisfied(status, request) {
   if (request.action === 'close-application') {
     return status.applications.some((entry) => entry.id === request.applicationId && entry.state === 'closed');
   }
+  if (request.action === 'move-application') return status.places?.[request.applicationId] !== undefined;
   return status.selectedDisplayId === request.displayId;
 }
 
@@ -216,6 +243,7 @@ function presenceActionPreview(request) {
   if (request.action === 'close-claude') return 'Chiudi Claude sul computer.';
   if (request.action === 'open-application') return 'Apri una applicazione autorizzata sul computer, o portala in primo piano.';
   if (request.action === 'close-application') return 'Chiudi una applicazione autorizzata sul computer.';
+  if (request.action === 'move-application') return 'Sposta la finestra di una applicazione sull\'altro monitor.';
   return 'Sposta il nucleo su un display autorizzato.';
 }
 

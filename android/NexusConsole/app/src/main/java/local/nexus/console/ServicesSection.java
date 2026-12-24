@@ -21,6 +21,7 @@ final class ServicesSection {
     private final ServiceControls controls;
     private final ResourcePanel resources;
     private final PowerPanel power;
+    private boolean built;
 
     ServicesSection(DashboardScreen dashboard, NexusUi ui, SafeActionHistory history, ServiceControls controls, ResourcePanel resources) {
         this.dashboard = dashboard;
@@ -32,6 +33,7 @@ final class ServicesSection {
     }
 
     void build(LinearLayout panel, JSONObject snapshot) {
+        built = true;
         panel.addView(power.build(snapshot), ui.wrapBlock());
         // Prima ciò che gira adesso, poi ciò che si controlla ogni tanto: ogni scheda si aggiorna da sola.
         resources.attach(ui.slot(panel));
@@ -109,11 +111,12 @@ final class ServicesSection {
     }
 
     void update(JSONObject snapshot) {
+        // Conto alla rovescia partito dopo l'attesa dell'AI: il varco «PC spento» lo saprà anche senza la schermata.
+        PcPower.sync(ui.context(), snapshot);
+        if (!built) return;
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
         dashboard.setTaggedText("value:AI pubblica", Formats.aiAvailability(nexusService));
         power.update(snapshot);
-        // Conto alla rovescia partito dopo l'attesa dell'AI: il varco «PC spento» lo saprà anche senza la schermata.
-        PcPower.sync(ui.context(), snapshot);
         dashboard.setTaggedText("service:requests", String.valueOf(Formats.requestCount(nexusService == null ? null : nexusService.optJSONObject("requests"))));
         dashboard.setTaggedText("service:sessions", nexusService == null ? "0" : String.valueOf(nexusService.optInt("anonymousSessions")));
         dashboard.setTaggedText("service:streams", nexusService == null ? "0" : String.valueOf(nexusService.optInt("connectedStreams")));

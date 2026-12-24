@@ -117,7 +117,7 @@ function createInstalledApplications({
   /** Solo le voci in esecuzione: l'elenco completo viaggia a parte, una volta sola. */
   async function status(scan) {
     refresh();
-    if (!catalog.length) return { applications: [], foregroundApplicationId: '' };
+    if (!catalog.length) return { applications: [], foregroundApplicationId: '', windows: new Map() };
     const seen = await observe(scan);
     const applications = catalog.filter(({ id }) => seen.processes.has(id) || starting.has(id)).map(({ id, label, kind }) => {
       const visible = seen.windows.has(id);
@@ -127,7 +127,7 @@ function createInstalledApplications({
         ...(visible ? { memoryMb: Math.round(seen.memory.get(id) || 0) } : starting.has(id) ? { starting: true } : { background: true })
       };
     });
-    return { applications, foregroundApplicationId: seen.windows.has(seen.foreground) ? seen.foreground : '' };
+    return { applications, foregroundApplicationId: seen.windows.has(seen.foreground) ? seen.foreground : '', windows: seen.windows };
   }
 
   /** Finestre di una voce del catalogo, per la sua anteprima. */

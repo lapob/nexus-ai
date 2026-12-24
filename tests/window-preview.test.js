@@ -4,8 +4,8 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createWindowPreview } = require('../src/infrastructure/windows/window-preview');
-const { parseLook } = require('../src/infrastructure/windows/window-probe');
+const { createWindowPreview, moveApplication, placesOf } = require('../src/infrastructure/windows/window-preview');
+const { parseLook, parseMove, parseScan } = require('../src/infrastructure/windows/window-probe');
 
 const scan = {
   processes: new Map([[1, { id: 1, file: 'c:\\chrome.exe' }], [2, { id: 2, file: 'c:\\altro.exe' }], [3, { id: 3, file: 'c:\\windowsterminal.exe' }]]),
@@ -41,4 +41,23 @@ test('motivi leggibili quando l\'immagine non c\'è', async () => {
   assert.deepEqual(parseLook('N\tbusy\r\n'), { reason: 'busy' });
   assert.deepEqual(parseLook('J\t10\t20\t/9j/AAAA\n'), { width: 10, height: 20, jpeg: '/9j/AAAA' });
   assert.deepEqual(parseLook('J\t10\t20\t<script>'), { reason: 'hidden' });
+});
+
+test('la finestra si sposta sul monitor accanto e lo stato dice dove sta ogni app', async () => {
+  const special = { claude: ({ id }) => id === 2 };
+  const placed = { ...scan, monitors: 2, windows: [{ window: '12', process: 1, monitor: 1 }, { ...scan.windows[0], monitor: 0 }, { ...scan.windows[1], monitor: 0 }] };
+  assert.deepEqual(placesOf(['chrome', 'claude', 'notepad'], placed, { special }), { chrome: 1, claude: 0 }, 'vale la finestra più vicina a chi guarda');
+  assert.deepEqual(placesOf(['chrome'], { ...placed, monitors: 1 }, { special }), {});
+  const asked = [];
+  const probe = (answer) => ({ scan: async () => placed, move: async (windows) => { asked.push(windows); return answer; } });
+  assert.equal(await moveApplication('claude', { probe: probe({ monitor: 1 }), special }), 1);
+  await assert.rejects(moveApplication('chrome', { probe: probe({ reason: 'denied' }), special }), { code: 'DESKTOP_APP_MOVE_FAILED', reason: 'denied' });
+  await assert.rejects(moveApplication('notepad', { probe: probe({ monitor: 1 }), special }), { reason: 'closed' });
+  assert.deepEqual(asked, [['22'], ['12', '11']], 'chiusa: nessun comando parte');
+  assert.deepEqual(parseMove('M\t1\r\n'), { monitor: 1 });
+  assert.deepEqual(parseMove('N\tbusy\n'), { reason: 'busy' });
+  assert.deepEqual(parseMove(''), { reason: 'denied' });
+  const read = parseScan('P\t5\t30\t\tC:\\a.exe\nW\t1\t5\t0\t1\nW\t2\t5\t0\t-1\nS\t2\nF\t5\t0');
+  assert.equal(read.monitors, 2);
+  assert.deepEqual(read.windows.map(({ monitor }) => monitor), [1, undefined]);
 });

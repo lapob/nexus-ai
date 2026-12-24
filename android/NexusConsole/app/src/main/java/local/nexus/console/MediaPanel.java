@@ -36,7 +36,7 @@ final class MediaPanel {
     private FoldView outputs, song;
     private JSONObject last;
     private String outputsSignature = "";
-    private boolean inFlight, virtualOpen;
+    private boolean inFlight, virtualOpen, lessBefore;
     private int waitingLevel = -1;
     private long quietUntil;
 
@@ -78,7 +78,12 @@ final class MediaPanel {
         inFlight = false;
         // Una lettura partita prima dell'ultimo gesto riporterebbe indietro il volume per un istante.
         if (volume != null && (volume.dragging() || waitingLevel >= 0 || android.os.SystemClock.uptimeMillis() < quietUntil)) return;
-        last = result.optBoolean("available") ? result : null;
+        boolean available = result.optBoolean("available");
+        // Tra un brano e l'altro il PC per un attimo non dice nulla: la scheda si richiude solo se resta così.
+        boolean less = last != null && (!available || last.optJSONObject("playing") != null && result.optJSONObject("playing") == null);
+        if (less && !lessBefore) { lessBefore = true; return; }
+        lessBefore = false;
+        last = available ? result : null;
         render();
     }
 

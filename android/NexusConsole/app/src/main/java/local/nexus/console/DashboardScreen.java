@@ -150,6 +150,7 @@ final class DashboardScreen {
 
     /** Apre una sezione e porta in vista il gruppo indicato: dal riquadro o dall'avviso alla scheda che lo spiega. */
     void openAt(String section, String group) {
+        if (!dashboardPanels.isEmpty()) ready(section);
         LinearLayout panel = dashboardPanels.get(section);
         View heading = panel == null ? null : panel.findViewWithTag("group:" + group);
         if (heading != null && section.equals(dashboardSection)) { shell.scroll.smoothScrollTo(0, topOf(heading)); return; }
@@ -325,15 +326,33 @@ final class DashboardScreen {
         for (LinearLayout panel : dashboardPanels.values()) content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
-        overview.build(dashboardPanels.get("Panoramica"), snapshot);
-        system.build(dashboardPanels.get("Sistema"), snapshot, securitySummary);
-        apps.renderApplicationsPanel(dashboardPanels.get("App"), snapshot);
-        services.build(dashboardPanels.get("Servizi"), snapshot);
-        inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox);
-        apps.applyDesktopControlState();
+        // Si costruisce subito solo la sezione che si vede; le altre una alla volta, a pagina ferma, o appena si aprono.
+        unbuilt.clear();
+        unbuilt.put(HOME, () -> overview.build(dashboardPanels.get(HOME), lastDashboardSnapshot));
+        unbuilt.put("App", () -> apps.renderApplicationsPanel(dashboardPanels.get("App"), lastDashboardSnapshot));
+        unbuilt.put(SYSTEM, () -> system.build(dashboardPanels.get(SYSTEM), lastDashboardSnapshot, security));
+        unbuilt.put("Servizi", () -> services.build(dashboardPanels.get("Servizi"), lastDashboardSnapshot));
+        unbuilt.put(INBOX, () -> inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox));
 
         selectDashboardSection(dashboardSection);
+        apps.applyDesktopControlState();
         restoreDashboardPosition();
+        shell.scroll.removeCallbacks(buildNext);
+        shell.scroll.postDelayed(buildNext, 700);
+    }
+
+    private final Map<String, Runnable> unbuilt = new LinkedHashMap<>();
+    private final Runnable buildNext = this::buildNext;
+
+    private void ready(String name) {
+        Runnable build = unbuilt.remove(name);
+        if (build != null) build.run();
+    }
+
+    private void buildNext() {
+        if (host.isClosed() || unbuilt.isEmpty()) return;
+        if (!moving()) ready(unbuilt.keySet().iterator().next());
+        shell.scroll.postDelayed(buildNext, 160);
     }
 
     private String dashboardGlyph(String section) {
@@ -358,6 +377,7 @@ final class DashboardScreen {
     // #region Sezioni
 
     void selectDashboardSection(String name) {
+        ready(name);
         boolean changed = !dashboardSection.equals(name);
         if (!quietEntry) shell.dropBack();
         List<String> order = new ArrayList<>(dashboardPanels.keySet());
@@ -522,10 +542,13 @@ final class DashboardScreen {
         waiting = snapshot;
         // Mentre la pagina scorre o una sezione entra i numeri si fermano al massimo due secondi, poi arrivano insieme.
         long now = android.os.SystemClock.uptimeMillis();
-        if (!(shell.scroll.isMoving() || now - enteredAt < 450) || now - appliedAt >= 2_000) { apply(); return; }
+        if (!moving() || now - appliedAt >= 2_000) { apply(); return; }
         shell.scroll.removeCallbacks(settle);
         shell.scroll.postDelayed(settle, 150);
     }
+
+    /** Il dito o la pagina sono in movimento, o una sezione sta entrando. */
+    boolean moving() { return shell.scroll.isMoving() || android.os.SystemClock.uptimeMillis() - enteredAt < 450; }
 
     private JSONObject waiting;
     private long appliedAt, enteredAt;

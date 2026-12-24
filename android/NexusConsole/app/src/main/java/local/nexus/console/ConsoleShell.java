@@ -164,8 +164,8 @@ final class ConsoleShell {
             boolean navigationVisible = navigation.getVisibility() == View.VISIBLE && !navigationAside;
             boolean dockVisible = dockShown;
             navigation.setPadding(horizontal, topInset + dp(8), horizontal, dp(16));
-            int navigationHeight = navigationVisible ? navigation.getHeight() : topInset;
-            scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (dockVisible && !landscape() ? powerDock.getHeight() : 0));
+            int navigationHeight = navigationVisible ? heightOf(navigation) : topInset;
+            scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (dockVisible && !landscape() ? heightOf(powerDock) : 0));
             // Sfocatura in alto. In basso la dissolvenza è il dock stesso: la banda sfocata a un quarto di
             // risoluzione mostrava sopra i pulsanti chiari una fascia più luminosa con bordo netto.
             backdrop.setBands(navigationVisible ? navigationHeight : 0, 0);
@@ -185,6 +185,15 @@ final class ConsoleShell {
             if (bottom - top != oldBottom - oldTop) root.requestApplyInsets();
         });
         for (int i = 0; i < powerDock.getChildCount(); i++) powerDock.getChildAt(i).setEnabled(false);
+    }
+
+    /** Altezza della barra già per il fotogramma che sta per uscire: con quella vecchia la pagina nasceva più in alto e poi scendeva. */
+    private int heightOf(View bar) {
+        if (bar.getHeight() > 0 && !bar.isLayoutRequested()) return bar.getHeight();
+        // I primi margini arrivano prima della prima misura: allora vale la larghezza della finestra.
+        int width = root.getWidth() > 0 ? root.getWidth() : activity.getResources().getDisplayMetrics().widthPixels;
+        bar.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return bar.getMeasuredHeight();
     }
 
     private float barsShown, barsTarget;

@@ -1,6 +1,6 @@
 /**
  * @module infrastructure/windows/window-preview
- * @description Anteprima di una sola finestra chiesta da Control. Arriva un identificatore del catalogo, mai un numero di
+ * @description Anteprima e monitor di una sola finestra chiesta da Control. Arriva un identificatore del catalogo, mai un numero di
  * finestra; l'immagine resta in memoria il tempo della risposta e le finestre che vietano la cattura restano nere.
  */
 const path = require('node:path').win32;
@@ -38,4 +38,23 @@ function createWindowPreview({ probe, special, installed, now = Date.now } = {})
   };
 }
 
-module.exports = { createWindowPreview, windowsOf };
+/** Porta la finestra di un'app sul monitor accanto e dice dov'è arrivata. */
+async function moveApplication(id, { probe, special, installed }) {
+  const windows = windowsOf(id, await probe.scan(), { special, installed });
+  const { monitor, reason } = windows.length ? await probe.move(windows) : { reason: 'closed' };
+  if (monitor === undefined) throw Object.assign(new Error('La finestra non si è spostata.'), { code: 'DESKTOP_APP_MOVE_FAILED', reason });
+  return monitor;
+}
+
+/** Su quale monitor sta ogni app aperta: vale la finestra più vicina a chi guarda. */
+function placesOf(ids, scan, { special, installed }) {
+  const monitors = new Map(scan.windows.map(({ window, monitor }) => [window, monitor]));
+  const places = {};
+  if (scan.monitors > 1) for (const id of ids) {
+    const place = monitors.get(windowsOf(id, scan, { special, installed })[0]);
+    if (place !== undefined) places[id] = place;
+  }
+  return places;
+}
+
+module.exports = { createWindowPreview, moveApplication, placesOf, windowsOf };

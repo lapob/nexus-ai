@@ -31,6 +31,8 @@ final class AppRow extends LinearLayout {
         CharSequence shown = "";
         AppPlateDrawable.Icon icon;
         boolean open, pending, arriving, front, unavailable, best;
+        /** Monitor accesi sul PC e quello su cui sta la finestra, contando da sinistra; -1 se non si sa. */
+        int monitors, place = -1;
         float share = -1f;
     }
 
@@ -40,6 +42,8 @@ final class AppRow extends LinearLayout {
         void close(String id);
         /** Mostra o nasconde, sotto la riga, che cosa c'è nella finestra. */
         void look(String id);
+        /** Porta la finestra sul monitor accanto. */
+        void move(String id);
         /** Il dito si è appoggiato su un comando: la sfida firmata può partire. */
         void prepare(View view);
     }
@@ -53,7 +57,12 @@ final class AppRow extends LinearLayout {
     private final TextView name, status, open;
     private final ShareBarView share;
     private final ImageView show, close;
+    private final local.nexus.console.ui.ScreensDrawable screens;
     private String surface = "";
+    private boolean movable;
+    private Runnable single;
+    /** Tempo per il secondo tocco: abbastanza per un doppio tocco naturale, poco da sentire in quello singolo. */
+    private static final long SECOND_TAP_MS = 230L;
 
     /** {@code result}: riga della ricerca, che si apre toccandola tutta e non mostra il filo della RAM. */
     AppRow(NexusUi ui, String id, boolean result, Actions actions) {
@@ -103,12 +112,56 @@ final class AppRow extends LinearLayout {
             line.setBackground(ui.pressable(ui.rounded(Color.TRANSPARENT, 16, Color.TRANSPARENT), Color.rgb(9, 30, 32), 16, false));
             line.setTag("app-look:" + id);
             line.setFocusable(true);
-            line.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); actions.look(id); });
+            line.setOnClickListener(view -> tapped(id, actions));
+            line.setAccessibilityDelegate(new AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View view, android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(view, info);
+                    if (movable) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.move_app, "Sposta sull'altro monitor"));
+                }
+                @Override public boolean performAccessibilityAction(View view, int action, android.os.Bundle arguments) {
+                    if (action != R.id.move_app || !movable) return super.performAccessibilityAction(view, action, arguments);
+                    actions.move(id);
+                    return true;
+                }
+            });
         }
+        screens = result ? null : new local.nexus.console.ui.ScreensDrawable(ui);
         if (result) {
             actions.prepare(this);
             setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); actions.open(id); });
         }
+    }
+
+    /** Un tocco mostra la finestra, due la portano sull'altro monitor. Con un monitor solo non si aspetta il secondo. */
+    private void tapped(String id, Actions actions) {
+        if (single != null) {
+            removeCallbacks(single);
+            single = null;
+            line.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS);
+            actions.move(id);
+            return;
+        }
+        line.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+        if (!movable) { actions.look(id); return; }
+        single = () -> { single = null; actions.look(id); };
+        postDelayed(single, SECOND_TAP_MS);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        removeCallbacks(single);
+        single = null;
+    }
+
+    /** L'icona esce dal lato del monitor di arrivo e rientra dall'altro. */
+    void hop(boolean right) {
+        if (!ui.motion().enabled()) return;
+        float way = ui.dp(right ? 16 : -16);
+        icon.animate().cancel();
+        icon.animate().translationX(way).alpha(0f).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.EXIT)).setInterpolator(ui.motion().standard()).withEndAction(() -> {
+            icon.setTranslationX(-way);
+            icon.animate().translationX(0f).alpha(1f).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
+        }).start();
     }
 
     private ImageView command(String glyph, String tag, Runnable action, Actions actions) {
@@ -131,6 +184,14 @@ final class AppRow extends LinearLayout {
         plate(icon, ui, look.glyph, look.icon, look.pending ? AppPlateDrawable.WAITING : look.open ? AppPlateDrawable.OPEN : AppPlateDrawable.CLOSED);
         if (!android.text.TextUtils.equals(name.getText(), look.shown) || look.shown instanceof android.text.Spanned || name.getText() instanceof android.text.Spanned) name.setText(look.shown);
         ui.motion().reword(status, look.status, look.pending || look.front ? NexusUi.ACCENT : NexusUi.MUTED);
+        if (!result) {
+            boolean placed = look.monitors > 1 && look.place >= 0;
+            movable = placed && look.open && !look.pending;
+            if (placed && screens.show(look.monitors, look.place) || placed != (status.getCompoundDrawables()[0] != null)) {
+                status.setCompoundDrawablePadding(ui.dp(7));
+                status.setCompoundDrawablesWithIntrinsicBounds(placed ? screens : null, null, null, null);
+            }
+        }
         share.setVisibility(!result && look.share > 0f ? VISIBLE : GONE);
         if (look.share >= 0f) share.setShare(look.share);
         boolean closed = !look.open;
@@ -146,7 +207,7 @@ final class AppRow extends LinearLayout {
         describe(close, "Chiudi " + look.label + " sul PC");
         if (!result) {
             words.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            line.setContentDescription(look.label + ", " + look.status.toLowerCase(Locale.ROOT) + (glancing() ? ". Tocca per nascondere la finestra" : ". Tocca per vedere la finestra"));
+            line.setContentDescription(look.label + ", " + look.status.toLowerCase(Locale.ROOT) + (glancing() ? ". Tocca per nascondere la finestra" : ". Tocca per vedere la finestra") + (look.monitors > 1 && look.place >= 0 ? ". Monitor " + (look.place + 1) + " di " + look.monitors : ""));
             return;
         }
         boolean opens = closed && !look.pending && !look.unavailable;

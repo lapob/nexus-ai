@@ -7,6 +7,7 @@ import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.GlideSlot;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.PageScrollView;
 import local.nexus.console.ui.PlateFlight;
 import local.nexus.console.ui.TileGrid;
 import local.nexus.console.ui.WindowView;
@@ -61,6 +62,7 @@ final class DesktopApps {
     private static final String[][] EXPECTED = {
         { "brave", "Brave" }, { "terminal", "Terminale" }, { "supremo", "Supremo" }, { "notepad", "Note" }, { "server-console", "Console server" }
     };
+    private static final String MOVE = "move-application";
     private static final String SERVER_CONSOLE = "server-console";
     /** «Chiudi tutte» non tocca ciò che serve a lavorare e a restare collegati al PC. */
     private static final List<String> KEEP_OPEN = List.of("nexusnxs", "claude", "supremo", SERVER_CONSOLE);
@@ -164,10 +166,6 @@ final class DesktopApps {
         openRows = new TileGrid(ui, 0, ui.dp(1), true);
         openCard.setClipChildren(false);
         ((GlideSlot) ui.slot(openCard)).addView(openRows, new LinearLayout.LayoutParams(-1, -2));
-        openCard.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            int grown = (bottom - top) - (oldBottom - oldTop);
-            if (grown != 0 && oldBottom > oldTop && android.os.SystemClock.uptimeMillis() < holdUntil && page() != null) page().scrollBy(0, grown);
-        });
         openEmpty = new LinearLayout(ui.context());
         openEmpty.setOrientation(LinearLayout.VERTICAL);
         openCard.addView(openEmpty, new LinearLayout.LayoutParams(-1, -2));
@@ -265,7 +263,13 @@ final class DesktopApps {
     private boolean sweeping, ordered;
 
     private void layoutApplications() {
-        if (openCard == null) return;
+        if (openCard == null) {
+            // La sezione non è ancora costruita, ma la fila della Panoramica si vede già.
+            readHabits();
+            library.restore(this::onLibrary);
+            shelf.update(applications());
+            return;
+        }
         Map<String, String> applications = applications();
         boolean seen = openCard.isShown();
         if (!seen) readHabits();
@@ -350,8 +354,9 @@ final class DesktopApps {
             Button tile = tiles.get(id);
             if (tile != null && tile.isShown() && tile.getCompoundDrawables()[0] != null) from.put(id, plateCentre(tile));
         }
-        // Toccando una tessera, o con le aperte già oltre il bordo, ciò che si guarda resta sotto il dito: l'elenco cresce verso l'alto.
-        if (animate && (!from.isEmpty() || above())) holdUntil = android.os.SystemClock.uptimeMillis() + ui.motion().duration(NexusMotion.CONTENT_SWAP) + 200L;
+        // La tessera toccata resta sotto il dito: l'elenco delle aperte cresce verso l'alto.
+        PageScrollView page = from.isEmpty() ? null : page();
+        if (page != null) page.hold(tiles.get(from.keySet().iterator().next()), ui.motion().duration(NexusMotion.CONTENT_SWAP) + 200L);
         summarize();
         List<View> rows = new ArrayList<>();
         for (String id : lastOpen) rows.add(openRow(id, applications.getOrDefault(id, id)));
@@ -389,21 +394,9 @@ final class DesktopApps {
         return at;
     }
 
-    private long holdUntil;
-
-    private android.widget.ScrollView page() {
-        for (android.view.ViewParent parent = openCard.getParent(); parent != null; parent = parent.getParent()) if (parent instanceof android.widget.ScrollView) return (android.widget.ScrollView) parent;
+    private PageScrollView page() {
+        for (android.view.ViewParent parent = openCard.getParent(); parent != null; parent = parent.getParent()) if (parent instanceof PageScrollView) return (PageScrollView) parent;
         return null;
-    }
-
-    /** Vero se le app aperte sono già passate oltre il bordo alto della pagina. */
-    private boolean above() {
-        android.widget.ScrollView page = page();
-        if (page == null) return false;
-        int[] place = new int[2], top = new int[2];
-        page.getLocationInWindow(top);
-        openCard.getLocationInWindow(place);
-        return place[1] + openCard.getHeight() <= top[1] + page.getPaddingTop();
     }
 
     private final Map<String, AppRow> openViews = new HashMap<>();
@@ -431,6 +424,7 @@ final class DesktopApps {
         @Override public void show(String id) { openOrShow(id, name(id), false); }
         @Override public void close(String id) { DesktopApps.this.close(id, name(id)); }
         @Override public void look(String id) { glance(id); }
+        @Override public void move(String id) { DesktopApps.this.move(id); }
         @Override public void prepare(View view) { prepareOnTouch(view); }
     };
 
@@ -471,6 +465,8 @@ final class DesktopApps {
         look.arriving = arriving(id);
         look.front = look.open && id.equals(foregroundId);
         look.unavailable = desktopUnavailable;
+        look.monitors = monitors;
+        look.place = placeOf(id);
         look.share = totalMemoryMb > 0 ? memory.getOrDefault(id, 0) / (float) totalMemoryMb : 0f;
         String note = noteOf(id);
         AppLibrary.Item item = library.items().get(id);
@@ -609,7 +605,7 @@ final class DesktopApps {
 
     /** Cosa dire di un'app chiusa, oltre al nome: di solito niente. */
     private String noteOf(String id) {
-        return pending(id) ? Boolean.TRUE.equals(pending.get(id)) ? "Apertura…" : "Chiusura…" : Boolean.TRUE.equals(knownState(id)) ? "Aperta" : desktopUnavailable ? "" : knownState(id) == null ? "Stato in verifica…" : background.contains(id) ? "In background"
+        return moving.containsKey(id) ? "La sposto…" : pending(id) ? Boolean.TRUE.equals(pending.get(id)) ? "Apertura…" : "Chiusura…" : Boolean.TRUE.equals(knownState(id)) ? "Aperta" : desktopUnavailable ? "" : knownState(id) == null ? "Stato in verifica…" : background.contains(id) ? "In background"
             : "supremo".equals(id) && !Boolean.TRUE.equals(applicationAdminReady.get(id)) ? "Configura UAC sul PC" : "";
     }
 
@@ -693,6 +689,7 @@ final class DesktopApps {
     }
 
     private String statusOf(String id) {
+        if (moving.containsKey(id)) return "La sposto…";
         if (pending(id)) return Boolean.TRUE.equals(pending.get(id)) ? "La porto davanti…" : "Chiusura…";
         if (Boolean.FALSE.equals(knownState(id))) return "Chiusa";
         if (starting.contains(id)) return "In avvio…";
@@ -719,6 +716,30 @@ final class DesktopApps {
         else if ("claude".equals(id)) closeClaude();
         else if (installed(id)) controlDesktopApp("close-application", id, "Chiudo " + label + "…", label + ": già chiuso", label + ": chiuso sul PC");
         else controlDesktopApp("close-application", id, "Chiudo " + label + "…", label + " è già chiusa", label + " chiusa sul PC");
+    }
+
+    /** Monitor accesi sul PC e quello di ogni app aperta. */
+    private int monitors;
+    private final Map<String, Integer> places = new HashMap<>();
+    /** App in viaggio verso il monitor accanto: da quale è partita. */
+    private final Map<String, Integer> moving = new HashMap<>();
+
+    private int placeOf(String id) {
+        Integer from = moving.get(id);
+        return from == null ? places.getOrDefault(id, -1) : nextTo(from);
+    }
+
+    private int nextTo(int place) { return monitors > 1 ? (place + 1) % monitors : place; }
+
+    /** La luce passa subito sul monitor di arrivo; se il PC non conferma torna dov'era. */
+    private void move(String id) {
+        int from = placeOf(id);
+        if (monitors < 2 || from < 0 || pending(id)) return;
+        moving.put(id, from);
+        AppRow row = openViews.get(id);
+        if (row != null) row.hop(nextTo(from) > from);
+        String label = name(id);
+        controlDesktopApp(MOVE, id, "Sposto " + label + "…", "", label + " sull'altro monitor");
     }
 
     private Boolean knownState(String id) {
@@ -924,7 +945,7 @@ final class DesktopApps {
             }
             // Il nome sta sempre davanti e la frase non dipende dal suo genere («Chrome», «Impostazioni»).
             String name = commandLabel(action, applicationId);
-            finishDesktopCommand(action, applicationId, "", action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
+            finishDesktopCommand(action, applicationId, "", MOVE.equals(action) ? name + ": la finestra non si è spostata sul PC." : action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
                 : name + ": la finestra è ancora sul PC, forse chiede di salvare.");
             if (action.startsWith("open-")) refreshDesktopControlStatus(true);
         }, true, () -> finishDesktopCommand(action, applicationId, "",
@@ -934,12 +955,17 @@ final class DesktopApps {
     private String commandLabel(String action, String applicationId) {
         if (action.endsWith("full-app")) return "NexusNXS";
         if (action.endsWith("claude")) return "Claude";
+        if (MOVE.equals(action)) return name(applicationId);
         String label = (installed(applicationId) ? installedLabels : labels).get(applicationId);
         return label == null || label.isEmpty() ? "Programma" : label;
     }
 
     private boolean desktopCommandMatches(JSONObject result, String action, String applicationId) {
         if (!result.optBoolean("available", false)) return false;
+        if (MOVE.equals(action)) {
+            JSONObject seen = result.optJSONObject("places");
+            return seen != null && moving.containsKey(applicationId) && seen.optInt(applicationId, -1) == placeOf(applicationId);
+        }
         boolean expectedOpen = action.startsWith("open-");
         if (action.endsWith("full-app")) return expectedOpen == "open".equals(result.optString("fullApp"));
         if (action.endsWith("claude")) return expectedOpen == "open".equals(result.optString("claude"));
@@ -965,13 +991,17 @@ final class DesktopApps {
         String id = applicationId.isEmpty() ? applicationIdForAction(action) : applicationId;
         boolean opening = Boolean.TRUE.equals(pending.remove(id));
         lastCommandAt = android.os.SystemClock.uptimeMillis();
-        if (!done.isEmpty()) {
+        // Uno spostamento lo racconta già la luce sul monitor: nessuna frase, a meno che non sia riuscito.
+        boolean moved = moving.containsKey(id);
+        if (moved && !done.isEmpty()) places.put(id, placeOf(id));
+        moving.remove(id);
+        if (!moved && !done.isEmpty()) {
             // Le righe e i loro stati cambiano adesso, tutti insieme: la lettura dal PC conferma dopo.
             if (opening) opened.put(id, lastCommandAt); else opened.remove(id);
             setKnown(id, opening);
         }
         running = Math.max(0, running - 1);
-        if (!done.isEmpty()) {
+        if (!moved && !done.isEmpty()) {
             lastDone = done;
             if (opening) openedCount++; else closedCount++;
         }
@@ -1021,6 +1051,10 @@ final class DesktopApps {
         installedLabels.clear();
         background.clear();
         starting.clear();
+        places.clear();
+        monitors = result.optInt("monitors");
+        JSONObject seen = result.optJSONObject("places");
+        if (seen != null) for (java.util.Iterator<String> ids = seen.keys(); ids.hasNext();) { String id = ids.next(); places.put(id, seen.optInt(id, -1)); }
         desktopUnavailable = !result.optBoolean("available", false);
         foregroundId = desktopUnavailable ? "" : result.optString("foregroundApplicationId");
         if (!result.optBoolean("available", false)) {

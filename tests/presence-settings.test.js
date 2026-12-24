@@ -36,7 +36,7 @@ test('le impostazioni persistono solo quando cambiano e sopravvivono al riavvio,
 test('Control non riceve più azioni sul nucleo o sui display', () => {
   const settings = createPresenceSettings({ statePath: temporary() });
   const status = settings.getSystemPresenceStatus();
-  assert.deepEqual(DESKTOP_ACTIONS, ['open-full-app', 'close-full-app', 'open-claude', 'close-claude', 'open-application', 'close-application']);
+  assert.deepEqual(DESKTOP_ACTIONS, ['open-full-app', 'close-full-app', 'open-claude', 'close-claude', 'open-application', 'close-application', 'move-application']);
   assert.deepEqual(status.allowedActions, DESKTOP_ACTIONS);
   assert.equal('nucleusVisible' in status, false);
   settings.setApplicationVisible(true);

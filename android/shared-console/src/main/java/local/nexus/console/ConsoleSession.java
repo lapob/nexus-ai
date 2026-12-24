@@ -31,6 +31,8 @@ final class ConsoleSession {
         boolean isForeground();
         boolean isClosed();
         void runOnUi(Runnable action);
+        /** Una lettura periodica è arrivata: chi disegna può aspettare che la pagina sia ferma. */
+        default void whenCalm(Runnable action) { runOnUi(action); }
         /** Nessun ingresso ha risposto: mostrare il varco offline. */
         void onConnectionLost();
         /** Bootstrap riuscito: aprire la superficie autenticata. */
@@ -264,7 +266,8 @@ final class ConsoleSession {
                         if (status < 200 || status >= 300) throw new Exception("unavailable");
                         JSONObject result = new JSONObject(text);
                         rememberServer(candidate);
-                        host.runOnUi(() -> done.accept(result));
+                        if (silentFailure && "GET".equals(method)) host.whenCalm(() -> done.accept(result));
+                        else host.runOnUi(() -> done.accept(result));
                         return;
                     } catch (Exception ignored) { }
                     finally { release(connection); }
