@@ -17,6 +17,8 @@ function conversationalTopic(text) {
     .replace(/^(?:e\s+)?(?:spiegami|dimmi|mostrami|indicami|raccontami|parlami(?:\s+(?:di|del|della|dello|dei|delle|degli))?|tell\s+me(?:\s+about)?|explain|show\s+me)(?=\s|$)\s*/iu, '')
     .replace(/^(?:in\s+una\s+sola\s+frase|in\s+breve|brevemente|in\s+poche\s+parole)(?=\s|$)\s*/iu, '')
     .replace(/^(?:che\s+cosa\s+significa|cosa\s+significa|che\s+cos['’]?è|cos['’]?è|chi\s+è|qual\s+è|com['’]?è|what\s+is|what\s+does|who\s+is)(?=\s|$)\s*/iu, '')
+    // «…? Cita la fonte» è un'istruzione per la risposta, non l'argomento da cercare.
+    .replace(/[,;.?!]?\s*(?:e\s+)?cita(?:ndo)?\s+(?:la|le|una|delle)?\s*font[ei]\b[\s\S]*$/iu, '')
     .replace(/[?!.]+$/u, '');
 }
 
@@ -48,8 +50,9 @@ function publicQuerySeed(question) {
 function softwareReleaseQuery(seed) {
   seed = seed.replace(/^(?:qual\s+[eè]|what\s+is|dimmi|tell\s+me)\s+/iu, '').trim();
   const match = seed.match(/^(?:la\s+)?(?:versione|release)\s+((?:(?:stabile|attuale|corrente|ultima)\s+)+)(?:di|per)\s+(.+?)[?.!]?$/iu);
+  const latest = seed.match(/^(?:l['’]\s*|la\s+)?ultima\s+(?:versione|release)\s+(?:stabile\s+|ufficiale\s+)?(?:di|per|del|della)\s+(.+?)[?.!]?$/iu);
   const english = seed.match(/^(?:the\s+)?latest\s+stable\s+(?:version|release)\s+(?:of|for)\s+(.+?)[?.!]?$/iu);
-  const name = match && /\bstabile\b/iu.test(match[1]) ? match[2] : english?.[1];
+  const name = match && /\bstabile\b/iu.test(match[1]) ? match[2] : latest?.[1] || english?.[1];
   if (!name || !/^[\p{L}\p{N}][\p{L}\p{N} ._+#-]{0,79}$/u.test(name)) return '';
   return `${name.trim()} latest stable release official`;
 }
@@ -63,8 +66,10 @@ function documentationQuery(seed) {
 }
 
 function researchLanguage(question = '') {
-  const text = String(question || '');
-  return /\b(?:il|lo|la|gli|le|che|come|cosa|perch[eé]|quale|quando|dove|cerca|ricerca|oggi|ultimo|ultima)\b/iu.test(text) ? 'it' : 'en';
+  const text = String(question || '').toLowerCase();
+  const italian = text.match(/(?<!\p{L})(?:il|lo|la|gli|le|i|un|una|uno|di|del|della|dei|delle|e|è|con|per|su|sul|sulla|nel|nella|che|chi|come|cosa|perch[eé]|quale|quanto|quanti|quando|dove|cerca|ricerca|oggi|ultim[oaie]|prezzo|prezzi|novità|notizie|versione|migliore|migliori|confronta)(?!\p{L})/gu)?.length || 0;
+  const english = text.match(/(?<!\p{L})(?:the|a|an|of|and|is|are|was|to|in|for|on|with|what|who|how|why|when|where|which|search|today|latest|price|news|best|compare)(?!\p{L})/gu)?.length || 0;
+  return italian >= english && (italian > 0 || /[àèéìòù]/u.test(text)) ? 'it' : 'en';
 }
 
 function researchTimeRange(question = '') {

@@ -1475,6 +1475,31 @@ test('lo stream pubblico invia heartbeat neutrali durante un ragionamento senza 
   }
 });
 
+test('sotto carico l’ospite vede una fase onesta e, se fallisce, un errore senza dettagli della macchina', async () => {
+  const { createLoadAdvisor } = require('../src/remote/load-advisor');
+  const { root, gateway } = fixture({
+    logger: { info() {}, warn() {} },
+    onMessage: async () => { await new Promise((resolve) => setTimeout(resolve, 120)); throw new Error('runtime 127.0.0.1:11434 esaurito'); }
+  });
+  gateway.loadAdvisor = createLoadAdvisor({ readActivity: () => ({ programs: { gpu: [{ name: 'Blender', value: 90 }] } }), limits: { noticeMs: 20 } });
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const guest = await bootstrapGuest(baseUrl, '019fa53a-63c1-79b1-bf97-08fdf3bb5e01');
+    const response = await fetch(`${baseUrl}/api/guest/messages/stream`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${guest.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Una domanda', history: [], clientMessageId: '019fa53a-63c1-79b1-bf97-08fdf3bb5e02' })
+    });
+    const body = await response.text();
+    const frames = body.trim().split('\n').map(JSON.parse);
+    assert.ok(frames.some((frame) => frame.type === 'phase' && /sotto carico/u.test(frame.activity.text)));
+    assert.match(frames.at(-1).error, /troppo carico/u);
+    assert.doesNotMatch(body, /Blender|11434|scheda grafica/u);
+  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('stop remoto svuota code e stato in-flight anche senza listener attivo', async () => {
   const { root, gateway } = fixture();
   const guests = Array.from({ length: 5 }, () => ({ inFlight: false }));

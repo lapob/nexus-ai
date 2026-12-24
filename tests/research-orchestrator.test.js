@@ -35,6 +35,9 @@ test('mantiene query e lingua deterministiche', () => {
   assert.equal(publicQuerySeed('Cerca sul web e spiegami in una sola frase che cosa significa intelligenza artificiale, citando la fonte.'), 'intelligenza artificiale');
   assert.equal(publicQuerySeed('Cerca sul web le ultime informazioni stabili su Node.js, spiegale in breve e cita le fonti.'), 'Node.js');
   assert.equal(researchLanguage('Qual è la versione attuale?'), 'it');
+  assert.equal(researchLanguage('Prezzo e novità di Node.js 26'), 'it');
+  assert.equal(researchLanguage('price of a flight to Rome'), 'en');
+  assert.deepEqual(deriveResearchQueries('Qual è l’ultima versione stabile di Node.js? Cita la fonte.', 1), ['Node.js latest stable release official']);
   assert.equal(researchLanguage('What is the current version?'), 'en');
 });
 

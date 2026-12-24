@@ -202,17 +202,22 @@ function researchPhase(event = {}) {
     return query ? `Cerco sul web: «${query}»…` : 'Cerco sul web…';
   }
   const hosts = [...new Set((event.sources || []).map((source) => { try { return new URL(source.url).hostname.replace(/^www\./, ''); } catch { return ''; } }).filter(Boolean))];
-  if (!hosts.length) return 'Nessuna fonte trovata: rispondo con quello che so…';
+  if (!hosts.length) return 'Nessuna fonte trovata…';
   // Conta le pagine, non i siti: «Leggo 4 pagine: it.wikipedia.org» resta coerente con «Confronto 4 fonti».
   const pages = new Set((event.sources || []).map((source) => source.url).filter(Boolean)).size;
   return `Leggo ${pages === 1 ? '1 pagina' : `${pages} pagine`}: ${hosts.slice(0, 3).join(', ')}${hosts.length > 3 ? '…' : ''}`;
 }
 
 function publicResearchUnavailablePhase(research) {
-  return research.emptyResults ? 'Nessuna fonte verificabile: evito dati non verificati…' : 'Ricerca web non disponibile: evito dati non verificati…';
+  const consequence = research.policy?.level === 'required' ? 'evito dati non verificati…' : 'rispondo con quello che so…';
+  return `${research.emptyResults ? 'Nessuna fonte verificabile' : 'Ricerca web non disponibile'}: ${consequence}`;
 }
 
-function publicResearchUnavailableAnswer(question = '', emptyResults = false) {
+function publicResearchUnavailableAnswer(question = '', emptyResults = false, provider = '') {
+  // Con la sola enciclopedia non è colpa della domanda: riformularla non servirebbe.
+  if (emptyResults && provider === 'wikipedia') return researchLanguage(question) === 'it'
+    ? 'In questo momento la ricerca web completa è spenta e l’enciclopedia da sola non basta per un dato che cambia nel tempo. Preferisco non darti un’informazione forse superata: riprova più tardi.'
+    : 'Full web search is currently off, and the encyclopedia alone is not enough for information that changes over time. I would rather not give you a possibly outdated fact: please try again later.';
   if (emptyResults) return researchLanguage(question) === 'it'
     ? 'Non ho trovato fonti verificabili per questa ricerca. Prova con termini più precisi: non presenterò informazioni non verificate come attuali.'
     : 'I found no verifiable sources for this search. Try more specific terms; I will not present unverified information as current.';
@@ -1788,7 +1793,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       const attachmentContext = resolveAttachmentContext(attachmentIds, event.sender.id);
       const prepared = await prepare({ question, mode, history, settings, signal: controller.signal, attachmentContext });
       if (prepared.research.unavailable && prepared.research.policy.level === 'required') {
-        return { answer: publicResearchUnavailableAnswer(question, prepared.research.emptyResults), sources: [], mode, requestId, usage: { promptTokens: 0, completionTokens: 0 } };
+        return { answer: publicResearchUnavailableAnswer(question, prepared.research.emptyResults, prepared.research.provider), sources: [], mode, requestId, usage: { promptTokens: 0, completionTokens: 0 } };
       }
       await ensureRuntime(settings);
       const selectedModel = (shouldPreferFastExecutionModel({ question, attachmentCount: attachmentIds.length, historyCount: history.length }) && settings.fastModel
@@ -1920,7 +1925,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         emit(event, { type: 'phase', requestId, phase: { step: 'plan', label: 'Preparo il contesto utile' } });
       }
       if (prepared.research.unavailable && prepared.research.policy.level === 'required') {
-        const answer = publicResearchUnavailableAnswer(question, prepared.research.emptyResults);
+        const answer = publicResearchUnavailableAnswer(question, prepared.research.emptyResults, prepared.research.provider);
         const result = { requestId, message: { role: 'assistant', content: answer }, finishReason: 'unavailable', sources: [], usage: { promptTokens: 0, completionTokens: 0 } };
         emit(event, { type: 'start', requestId, metadata: { mode: 'verified-unavailable' } });
         emit(event, { type: 'token', requestId, token: answer });
@@ -2249,7 +2254,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         if (prepared.publicSources?.length) { try { onSources?.(prepared.publicSources); } catch { /* le fonti restano comunque nella risposta */ } }
       } else report('Preparo l’intelligenza più adatta…', 'work', 'plan');
       if (prepared.research.unavailable && prepared.research.policy.level === 'required') {
-        const answer = publicResearchUnavailableAnswer(parsed.question, prepared.research.emptyResults);
+        const answer = publicResearchUnavailableAnswer(parsed.question, prepared.research.emptyResults, prepared.research.provider);
         publishRemoteToken(answer);
         report('Risposta pronta');
         const now = Date.now();
