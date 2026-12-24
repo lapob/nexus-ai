@@ -25,7 +25,7 @@ final class WhatsNewCard {
     static final String[] NOTES = {
         "Sull'orologio la corona sfoglia le app aperte: un tocco le porta davanti.",
         "«Porta davanti» funziona anche con Claude.",
-        "Aprendo Control niente più zeri finti: i sensori appaiono appena pronti."
+        "Lo sfondo non lampeggia più cambiando scheda, neanche con il PC sotto carico."
     };
 
     private WhatsNewCard() {}
