@@ -5,6 +5,7 @@
  * terminali (per i comandi c'è pc-run-shell, mostrato per intero) e campi password.
  */
 
+// #region 01 — Che cosa si può usare
 const WINDOW = { type: 'string', pattern: '^w[0-9]{1,3}$', description: 'Riferimento della finestra preso da window-list, per esempio "w2".' };
 const CONTROL = { type: 'string', pattern: '^c[0-9]{1,3}$', description: 'Riferimento del comando preso da window-read, per esempio "c7".' };
 /** Programmi che eseguono comandi o custodiscono segreti: mai letti né guidati. */
@@ -17,7 +18,9 @@ function windowAllowed(window, ownProcessIds = []) {
 }
 
 const ACTIONS = Object.freeze({ press: 'premere', type: 'scrivere in', select: 'selezionare' });
+// #endregion
 
+// #region 02 — Registrazione
 /**
  * @param {import('./typed-tools').TypedToolRegistry} registry
  * @param {{ desktop?: object, look?: Function, confirm?: Function }} options `desktop` è il pilota delle finestre,
@@ -77,5 +80,6 @@ function registerDesktopTools(registry, { desktop = null, look = null, confirm =
       return drive().act(target, item, { action, text, signal });
     }, 'critical');
 }
+// #endregion
 
 module.exports = { EXCLUDED_PROCESS, registerDesktopTools, windowAllowed };
