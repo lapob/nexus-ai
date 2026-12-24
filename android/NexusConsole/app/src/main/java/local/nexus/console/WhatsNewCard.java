@@ -24,18 +24,18 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Doppio tocco su un'app aperta: la finestra passa sull'altro monitor.",
-        "La pagina resta ferma sotto il dito anche mentre arrivano i dati.",
-        "Le novità si vedono: un prima e un dopo da scorrere col dito."
+        "Icone vere delle app fin dal primo istante, anche sull'orologio.",
+        "Servizi e Sistema più corti: via i doppioni, i dettagli a un tocco.",
+        "Le scorciatoie dell'icona aprono la sezione giusta senza chiudere Control."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.86.0";
+    static final String PICTURED = "1.87.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
-    private static final float CHANGE_AT = .275f;
+    private static final float CHANGE_AT = .5f;
 
     private WhatsNewCard() {}
 

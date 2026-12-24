@@ -161,11 +161,13 @@ final class OverviewSection {
     }
 
     void update(JSONObject snapshot) {
+        // Control aperta da una scorciatoia su un'altra sezione: questa si costruisce dopo, già con i dati di adesso.
+        if (shield == null) return;
         board.update(snapshot);
         if (arrivals != null) arrivals.show(snapshot);
         renderDiagnosis();
         updateAiToggle(AiPower.state(snapshot));
-        if (shield != null) shield.render(snapshot);
+        shield.render(snapshot);
         View late = dashboard.findTagged("live-updated");
         if (late != null && late.getVisibility() != View.GONE) { late.setVisibility(View.GONE); top.follow(); }
     }

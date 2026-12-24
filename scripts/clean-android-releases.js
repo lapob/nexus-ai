@@ -14,7 +14,7 @@ function cleanupAndroidReleases({ releaseRoot = path.resolve(__dirname, '..', 'r
   const groups = new Map();
   for (const entry of entries) {
     if (!entry.isFile()) continue;
-    const match = /^NexusNXS-(Android|Control|Wear)-(\d+)\.(\d+)\.(\d+)(?:-nexus-control)?\.(apk|aab)$/.exec(entry.name);
+    const match = /^NexusNXS-(Android|Control|Wear)-(\d+)\.(\d+)\.(\d+)(?:-nexus-control)?\.(apk|aab|dm)$/.exec(entry.name);
     if (!match) continue;
     const key = `${match[1]}.${match[5]}`;
     if (!groups.has(key)) groups.set(key, []);

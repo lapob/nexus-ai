@@ -101,7 +101,6 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
   assert.doesNotMatch(activity, /Centro sicurezza|loadSecurityCenter|SCREEN_SECURITY/);
   assert.match(activity, /appendSecurityOverview\(security, lastSecuritySummary\)/);
   assert.match(activity, /infoRow\("Protezione"/);
-  assert.match(activity, /infoRow\("Dispositivi autorizzati"/);
   assert.match(activity, /infoRow\("Avvisi 24 ore"/);
   assert.match(activity, /infoRow\("Ultimo evento"/);
   assert.match(activity, /updateSecurityOverview\(summary\)/, 'il refresh deve aggiornare il pannello tecnico senza ricostruire la dashboard');
@@ -150,9 +149,9 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /late\.setVisibility\(View\.VISIBLE\)/, 'il ritardo dei dati si vede solo quando c\'è');
   assert.match(activity, /panel\.addView\(power\.build\(snapshot\), ui\.wrapBlock\(\)\)/, 'la scheda servizi deve adattarsi a sessioni e font grandi senza tagliare righe');
   assert.doesNotMatch(activity, /content\.addView\(services, block\(dp\(178\)\)\)/, 'la scheda servizi non deve avere un altezza rigida');
-  assert.match(activity, /serviceMetric\("Sessioni"/);
-  assert.match(activity, /serviceMetric\("Connessi"/);
-  assert.match(activity, /service:sessions/);
+  assert.match(activity, /serviceMetric\(metrics, "Sessioni"/);
+  assert.match(activity, /serviceMetric\(metrics, "Connessi"/);
+  assert.match(activity, /AiPower\.state\(snapshot\) == AiPower\.PAUSED \? View\.GONE/, 'a motore spento niente zeri');
   assert.match(activity, /"Preparazione", s -> measured\(s, "prepareP95Ms", true\)/);
   assert.match(activity, /"Prima parola", s -> measured\(s, "firstTokenP95Ms", true\)/);
   assert.match(activity, /"Risposta completa", s -> measured\(s, "inferenceP95Ms", true\)/);
@@ -284,8 +283,6 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /telemetryFailures >= 3 && currentScreen == SCREEN_DASHBOARD/);
   assert.match(activity, /\/api\/presence\/status/);
   assert.match(activity, /applyDesktopControlState/);
-  assert.match(activity, /SAFE_ACTION_HISTORY/);
-  assert.match(activity, /Math\.min\(history\.length\(\), 3\)/, 'la cronologia locale deve restare compatta');
   // Control è tutta in italiano: ore a 24 h e mesi in italiano anche con il telefono in un'altra lingua.
   assert.match(activity, /new java\.text\.SimpleDateFormat\("HH:mm", java\.util\.Locale\.ITALIAN\)/, 'gli orari sono in italiano a 24 ore');
   assert.doesNotMatch(activity, /getTimeFormat\(/, 'nessun orario nel formato della lingua del telefono');
@@ -386,8 +383,6 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   assert.match(gate, /if \(server && \(gateRescueAvailable \|\| starting\)\)/);
   assert.match(gate, /if \(rescueStartInFlight \|\| !gateRescueAvailable \|\| gateKind != SERVER_OFFLINE\) return;/);
   assert.match(gate, /authenticator\.authenticateThen\(/);
-  const history = controlFile('SafeActionHistory.java');
-  assert.match(history, /DateUtils\.isToday\(at\)/);
 });
 
 test('Control 1.42: riquadro Server nelle impostazioni rapide, sola lettura e senza rete', () => {
@@ -460,8 +455,8 @@ test('Control 1.43.1: risorse in Servizi pronte subito, senza attendere il giro 
   // Prima lettura anche a sezione nascosta; aprendo una sezione si legge subito.
   assert.match(panel, /if \(slot\.isShown\(\) \|\| last == null\) refresh\(\);/);
   assert.match(controlFile('NativeMainActivity.java'), /onSectionChanged\(\) \{[\s\S]*?resourcePanel\.resume\(\);/);
-  // Segnaposto durante la prima lettura, mai una scheda vuota che salta.
-  assert.match(panel, /else if \(inFlight\) placeholder\(\);/);
+  // Modalità gioco e risparmio VRAM solo a motore acceso: niente comandi che non possono servire.
+  assert.match(panel, /if \(!charted && aiOff\) return;[\s\S]*if \(aiOff\) return;[\s\S]*idleRelease\(card/);
   // Il server risponde con l'ultimo valore GPU mentre lo rinnova in background.
   assert.match(read('src/remote/resource-monitor.js'), /return age < this\.staleMs \? this\.cached\.value : this\.inflight;/);
 });
@@ -623,4 +618,9 @@ test('il varco fissa sempre il controllo successivo, anche se il server attivo r
   const online = gate.slice(gate.indexOf('if ("online".equals(core)) {'), gate.indexOf('gateKind = "starting".equals(core)'));
   assert.ok(online.indexOf('scheduleProbe(') >= 0 && online.indexOf('scheduleProbe(') < online.indexOf('return;'), 'prima di uscire si programma il nuovo tentativo');
   assert.match(online, /Math\.min\(15_000L, 3_000L << Math\.min\(3, refusedEntries\+\+\)\)/, 'tentativi sempre più radi');
+});
+
+test('aprire una sezione da una scorciatoia non aggiorna la Panoramica prima che esista', () => {
+  const update = controlFile('OverviewSection.java').split('void update(JSONObject snapshot) {')[1];
+  assert.ok(update.indexOf('if (shield == null) return;') > -1 && update.indexOf('if (shield == null) return;') < update.indexOf('board.update(snapshot)'));
 });

@@ -52,7 +52,7 @@ test('orologio: chi spegne o riavvia passa sempre da piano firmato, sblocco e co
 
 test('orologio: si aggiorna dal proprio PC solo con impronta giusta e dopo un sì', () => {
   const updater = watchFile('WatchUpdater.java');
-  assert.match(updater, /expected\.equals\(sha256\(data\)\)\) good = data/);
+  assert.match(updater, /expected\.equals\(sha256\(data\)\)\) \{ good = data;/);
   assert.match(updater, /RECEIVER_NOT_EXPORTED/);
   assert.match(updater, /EXTRA_SESSION_ID, -1\) != installing/);
   assert.match(updater, /setAppPackageName\(activity\.getPackageName\(\)\)/, 'può sostituire solo sé stessa');
@@ -180,7 +180,7 @@ test('orologio: aggiornamento dal tunnel anche a mano, con il permesso chiesto u
 // #region Grafica
 test('orologio: stesso nucleo e stessi componenti di Control, in proporzione al diametro', () => {
   assert.match(watchFile('WatchScene.java'), /new ControlCoreView\(/);
-  assert.match(watchFile('WatchPages.java'), /new PowerToggleView\([\s\S]*new MediaKeyView\(/);
+  assert.match(watchFile('WatchPages.java'), /new WatchKey\([\s\S]*new MediaKeyView\(/);
   assert.match(watchFile('WatchActivity.java'), /\/ DESIGN_DP \* 160f/);
   // Gli esiti stanno nella scena: nessun messaggio copre i comandi.
   for (const file of ['WatchActivity.java', 'WatchScene.java', 'WatchPages.java', 'WatchStage.java']) assert.doesNotMatch(watchFile(file), /Notice\.|Toast/, file);
@@ -189,3 +189,24 @@ test('orologio: stesso nucleo e stessi componenti di Control, in proporzione al 
   assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{[\s\S]{0,160}live\.stop\(\);/);
 });
 // #endregion
+
+test('le icone delle app sono sempre quelle vere: pronte dall’avvio, mai un segno generico nell’attesa', () => {
+  const library = read('android/shared-console/src/main/java/local/nexus/console/AppLibrary.java');
+  // Fuori dalla cache di Android, un file per icona già preparata: niente da riscaricare né da rielaborare.
+  assert.match(library, /new File\(context\.getFilesDir\(\), "app-library"\)/);
+  assert.match(library, /AppPlateDrawable\.Icon\.read\(/);
+  assert.match(library, /content\.later\.contains\(id\) \|\| content\.loading\.contains\(id\)\) return "";/, 'in attesa la lastra è vuota');
+  assert.match(watchFile('WatchApps.java'), /library\.restore\(this::arrange\);\s*\}\s*AbsListView list\(\)/, 'si leggono all’avvio, non entrando nella pagina');
+  // Il menu non è una fotografia: si aggiorna mentre è aperto.
+  assert.match(watchFile('WatchActivity.java'), /scene\.showing\(menu\)\) menu\.refresh\(\)/);
+});
+
+test('orologio: la pagina Accensione comanda tutto o una parte, e spegnere l’AI chiede sempre conferma', () => {
+  const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java');
+  for (const label of ['"AI"', '"Web"', '"Immagini"']) assert.ok(pages.includes(`named(${label === '"AI"' ? 'engine' : label === '"Web"' ? 'search' : 'images'}, ${label})`), label);
+  assert.match(pages, /goal != null \|\| changing \? WatchKey\.MOVING/, 'la luce si accende solo quando il PC lo conferma');
+  assert.match(activity, /toggleAll\(\)[\s\S]{0,700}ask\(spec, "service-plan", "service-execute"[^;]*"all-stop"/);
+  assert.match(activity, /partFailed\(String part\) \{\s*scene\.pages\.forget\(\);/, 'un comando non riuscito non lascia luci in attesa');
+  // Una luce in attesa chiede fotogrammi solo mentre si vede.
+  assert.match(watchFile('WatchKey.java'), /motion\.enabled\(\) && isShown\(\)/);
+});

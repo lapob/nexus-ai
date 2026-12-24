@@ -100,7 +100,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             scene.dial().setScroll(place, tone);
         });
         switcher = new WatchSwitch(ui, apps, size, () -> { if (!destroyed) apps.setActive(appsWanted()); });
-        apps.watch(() -> { if (switcher.shown()) switcher.refresh(); });
+        apps.watch(() -> { if (switcher.shown()) switcher.refresh(); if (menu != null && scene.showing(menu)) menu.refresh(); });
         metrics = new WatchMetrics(ui, size, scene.dial()::setChosen);
         outputs = new WatchOutputs(ui, size, id -> media("output", id));
         start = new WatchStart(ui, size, this::showSettings);
@@ -642,12 +642,32 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             ticket -> { AllPower.begin(AllPower.ALL_OFF); service(ticket, spec, AllPower::cancel); });
     }
 
+    /** Ricerca e immagini si riaccendono in un attimo e non fermano nulla: nessuna domanda, come sul telefono. */
+    @Override public void toggleSearch(boolean on) {
+        scene.pages.update(snapshot);
+        signed(on ? "search-start" : "search-stop", () -> partFailed("Ricerca web"));
+    }
+
+    @Override public void toggleImages(boolean on) {
+        scene.pages.update(snapshot);
+        session.request("POST", "/api/resources/action", json("action", on ? "images-start" : "images-stop"), true, result -> { }, true, () -> partFailed("Immagini"));
+    }
+
+    private void partFailed(String part) {
+        scene.pages.forget();
+        if (snapshot != null) scene.pages.update(snapshot);
+        outcome("Non riuscito", part + ": nulla è cambiato");
+    }
+
     /** Accendere non toglie nulla: parte subito, sempre con la firma della chiave dell'orologio. */
     private void start(String action) {
         AiPower.markPending();
         scene.pages.update(snapshot);
         coreMood();
-        Runnable undo = () -> { AllPower.cancel(); outcome("Non riuscito", "L’AI è rimasta spenta"); };
+        signed(action, () -> { AllPower.cancel(); outcome("Non riuscito", "L’AI è rimasta spenta"); });
+    }
+
+    private void signed(String action, Runnable undo) {
         session.requestWithProof("service-plan", "/api/system/service/plan", json("action", action), result -> {
             JSONObject proposal = result.optJSONObject("proposal");
             if (proposal == null) { undo.run(); return; }

@@ -114,6 +114,7 @@ public final class NexusGlyphDrawable extends Drawable {
             case "heat": return "Thermostat";
             case "code": return "Code";
             case "video": return "Video";
+            case "image": return "Image";
             case "front": return "BringFront";
             default: return "Apps";
         }

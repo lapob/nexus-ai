@@ -365,6 +365,8 @@ final class ControlUpdater {
         } catch (Exception error) { return false; }
     }
 
+    private volatile byte[] profile;
+
     private interface Package { void ready(byte[] bytes); }
 
     /** Scarica e confronta l'impronta fuori dal filo dell'interfaccia: arriva a {@code done} solo un pacchetto giusto. */
@@ -374,7 +376,7 @@ final class ControlUpdater {
             byte[] good = null;
             try {
                 byte[] bytes = Base64.decode(result.optString("data"), Base64.DEFAULT);
-                if (version.equals(result.optString("versionName")) && expected.equals(sha256(bytes))) good = bytes;
+                if (version.equals(result.optString("versionName")) && expected.equals(sha256(bytes))) { good = bytes; profile = CompileProfile.of(result); }
             } catch (Exception ignored) { }
             final byte[] verified = good;
             main.post(() -> { if (verified == null) failed.because("il pacchetto non corrisponde all'impronta"); else done.ready(verified); });
@@ -454,6 +456,7 @@ final class ControlUpdater {
                 out.write(bytes);
                 installSession.fsync(out);
             }
+            CompileProfile.write(installSession, "control", profile, availableVersion, prefs(activity));
             // Ricevitore interno non esportato: nessuna app esterna può fingere un esito d'installazione.
             Intent status = new Intent(activity, ControlUpdateReceiver.class).setAction(ACTION_INSTALL_STATUS);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);

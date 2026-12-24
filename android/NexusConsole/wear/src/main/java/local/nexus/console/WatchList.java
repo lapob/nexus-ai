@@ -181,7 +181,7 @@ class WatchList implements WatchSheet {
         }
 
         private void dress(Row row) {
-            boolean plain = row.glyph.isEmpty();
+            boolean plain = row.glyph.isEmpty() && !row.plate;
             icon.setVisibility(plain || row.radar >= 0 ? View.GONE : View.VISIBLE);
             radar.setVisibility(row.radar >= 0 ? View.VISIBLE : View.GONE);
             // La lastra di un'app è più grande di un segno: il testo resta comunque in fila con gli altri.

@@ -83,36 +83,44 @@ final class SystemSection {
             rows.add(more, "Risposta completa", s -> measured(s, "inferenceP95Ms", true));
             rows.add(more, "Verifica", s -> measured(s, "verifyP95Ms", true));
             rows.onRefresh(s -> styleRuntimeWarning(health, runtime(s)));
+            // Motore spento da chi usa Control: niente da dire, finché non c'è un avviso.
+            android.view.View heading = system.findViewWithTag("group:Motore AI");
+            rows.onRefresh(s -> {
+                int shown = "paused".equals(runtime(s).optString("phase")) && !runtimeWarning(runtime(s)) ? android.view.View.GONE : android.view.View.VISIBLE;
+                if (health.getVisibility() == shown) return;
+                health.setVisibility(shown);
+                heading.setVisibility(shown);
+            });
         }
 
         LinearLayout security = ui.group(system, "Sicurezza");
-        windowsProtection(security);
         appendSecurityOverview(security, lastSecuritySummary);
 
         LinearLayout openSource = ui.group(system, "Open source");
         openSource.setTag("open-source");
         openSource.addView(ui.infoRow("Licenza", PROJECT_LICENSE));
         openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));
-        openSource.addView(openLink("Codice sorgente", "browser", SOURCE_URL));
-        openSource.addView(openLink("Licenze di terze parti", "note", NOTICES_URL));
+        LinearLayout links = ui.buttons(openLink("Codice", "browser", SOURCE_URL), openLink("Licenze", "note", NOTICES_URL));
+        links.setPadding(0, ui.dp(8), 0, ui.dp(3));
+        openSource.addView(links, new LinearLayout.LayoutParams(-1, -2));
         ui.settleTop(system);
         rows.refresh(snapshot);
     }
 
     /** Protezioni di Windows, lette ogni mezz'ora: antivirus, firewall, avvio protetto e ultimo aggiornamento. */
-    private void windowsProtection(LinearLayout card) {
+    private void windowsProtection(LinearLayout card, LinearLayout more) {
         rows.add(card, "Antivirus", s -> {
             JSONObject state = protection(s);
             if (state == null || state.isNull("antivirus")) return null;
             if (!state.optBoolean("antivirus") || !state.optBoolean("realTime")) return "Attenzione: protezione spenta";
             return state.optLong("signaturesAt") > 0 ? "Attivo · firme del " + Formats.day(state.optLong("signaturesAt")) : "Attivo";
         });
+        rows.add(card, "Windows", s -> protection(s) != null && protection(s).optBoolean("restartPending") ? "Riavvio necessario per finire" : null);
         rows.add(card, "Firewall", s -> toggled(protection(s), "firewall", "Attivo", "Attenzione: non attivo ovunque"));
-        rows.add(card, "Avvio protetto", s -> toggled(protection(s), "secureBoot", "Attivo", "Non attivo"));
-        rows.add(card, "Aggiornamenti Windows", s -> {
+        rows.add(more, "Avvio protetto", s -> toggled(protection(s), "secureBoot", "Attivo", "Non attivo"));
+        rows.add(more, "Aggiornamenti Windows", s -> {
             JSONObject state = protection(s);
             if (state == null) return null;
-            if (state.optBoolean("restartPending")) return "Riavvio necessario per finire";
             return state.optLong("updatedAt") > 0 ? "Ultimo il " + Formats.day(state.optLong("updatedAt")) : null;
         });
     }
@@ -212,9 +220,6 @@ final class SystemSection {
     /** Pulsante che apre un indirizzo HTTPS nel browser; senza browser resta un avviso, mai un crash. */
     private android.widget.Button openLink(String label, String glyph, String url) {
         android.widget.Button button = ui.action(label, glyph, android.graphics.Color.rgb(150, 220, 218), false, false);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = ui.dp(8);
-        button.setLayoutParams(params);
         button.setOnClickListener(view -> {
             try {
                 view.getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
@@ -340,10 +345,13 @@ final class SystemSection {
     /** Mantiene i segnali di sicurezza nel pannello tecnico, senza una pagina duplicata. */
     private void appendSecurityOverview(LinearLayout target, JSONObject summary) {
         target.addView(ui.infoRow("Protezione", securityProtection(summary)));
-        target.addView(ui.infoRow("Dispositivi autorizzati", securityDeviceCount(summary)));
-        target.addView(ui.infoRow("Avvisi 24 ore", securityWarningCount(summary)));
-        target.addView(ui.infoRow("Ultimo evento", latestSecurityEvent(summary)));
-        target.addView(ui.infoRow("Registro locale", securityRegister(summary)));
+        LinearLayout more = new LinearLayout(ui.context());
+        more.setOrientation(LinearLayout.VERTICAL);
+        windowsProtection(target, more);
+        more.addView(ui.infoRow("Avvisi 24 ore", securityWarningCount(summary)));
+        more.addView(ui.infoRow("Ultimo evento", latestSecurityEvent(summary)));
+        more.addView(ui.infoRow("Registro locale", securityRegister(summary)));
+        rows.details(target, "sicurezza").addView(more, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout devices = ui.slot(target);
         devices.setTag("security-devices");
         renderDevices(devices, summary);
@@ -351,7 +359,6 @@ final class SystemSection {
 
     void updateSecurityOverview(JSONObject summary) {
         dashboard.setTaggedText("value:Protezione", securityProtection(summary));
-        dashboard.setTaggedText("value:Dispositivi autorizzati", securityDeviceCount(summary));
         dashboard.setTaggedText("value:Avvisi 24 ore", securityWarningCount(summary));
         dashboard.setTaggedText("value:Ultimo evento", latestSecurityEvent(summary));
         dashboard.setTaggedText("value:Registro locale", securityRegister(summary));
@@ -490,38 +497,22 @@ final class SystemSection {
      * firmati da un dispositivo autorizzato restano critici nel registro (avvisano gli altri dispositivi), ma qui
      * non fanno scattare l'allarme: prima ogni spegnimento da Control lasciava «Richiede attenzione» per 24 ore.
      */
-    static String securityProtection(JSONObject summary) {
+    private String securityProtection(JSONObject summary) {
         if (summary == null) return "Verifica in corso";
         if (!summary.optBoolean("integrity", false)) return "Richiede attenzione";
-        if ("critical".equals(summary.optString("status")) && unexpectedCritical(summary)) return "Richiede attenzione";
-        // Gli avvisi (non critici) hanno la loro riga «Avvisi 24 ore» subito sotto.
+        if (alarm(summary, ServerDay.securitySeenAt(ui.context())) != null) return "Richiede attenzione";
+        // Gli avvisi (non critici) si contano nei dettagli.
         return "Protetta";
     }
 
-    /** true se nelle ultime 24 ore c'è un evento critico diverso da un comando di alimentazione firmato. */
-    static boolean unexpectedCritical(JSONObject summary) {
-        // Il server conta su tutte le 24 ore; il calcolo sugli ultimi 80 eventi resta per i server meno recenti.
-        if (summary.has("unexpectedCritical")) return summary.optInt("unexpectedCritical") > 0;
-        JSONArray events = summary.optJSONArray("events");
-        JSONObject counts = summary.optJSONObject("counts");
-        if (events == null) return true;
-        if (counts != null && counts.optInt("critical") == 0) return false;
-        long since = System.currentTimeMillis() - 86_400_000L;
-        int confirmedPower = 0, seenCritical = 0;
-        for (int index = 0; index < events.length(); index++) {
-            JSONObject event = events.optJSONObject(index);
-            if (event == null || event.optLong("at") < since || !"critical".equals(event.optString("severity"))) continue;
-            seenCritical++;
-            if ("power.executed".equals(event.optString("type")) && !event.optString("deviceId").isEmpty()) confirmedPower++;
-            else return true;
+    /** L'evento critico più recente non ancora guardato; i comandi di alimentazione firmati non lo sono mai. Null se tutto è a posto. */
+    static JSONObject alarm(JSONObject summary, long seenAt) {
+        JSONArray review = summary == null ? null : summary.optJSONArray("review");
+        for (int index = 0; review != null && index < review.length(); index++) {
+            JSONObject entry = review.optJSONObject(index);
+            if (entry != null && "critical".equals(entry.optString("severity")) && !entry.optBoolean("expected") && entry.optLong("lastAt") > seenAt) return entry;
         }
-        // L'elenco porta solo gli ultimi 80 eventi: se i critici del giorno sono di più, prudenza.
-        return counts != null && counts.optInt("critical") > seenCritical || confirmedPower == 0;
-    }
-
-    private String securityDeviceCount(JSONObject summary) {
-        JSONArray devices = summary == null ? null : summary.optJSONArray("devices");
-        return devices == null ? "—" : String.valueOf(devices.length());
+        return null;
     }
 
     private String securityWarningCount(JSONObject summary) {

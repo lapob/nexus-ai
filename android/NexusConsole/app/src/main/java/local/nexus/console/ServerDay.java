@@ -132,6 +132,11 @@ final class ServerDay {
 
     static void markSeen(Context context) { if (prefs(context).getInt("unseen", 0) != 0) prefs(context).edit().remove("unseen").apply(); }
 
+    /** Ultimo evento critico di sicurezza già guardato nel centro notifiche. */
+    static long securitySeenAt(Context context) { return prefs(context).getLong("securitySeenAt", 0L); }
+
+    static void sawSecurity(Context context, long at) { prefs(context).edit().putLong("securitySeenAt", at).apply(); }
+
     private static WeakReference<Runnable> listener = new WeakReference<>(null);
 
     /** Chi mostra il contatore; riferimento debole, il chiamante tiene vivo il proprio Runnable. */

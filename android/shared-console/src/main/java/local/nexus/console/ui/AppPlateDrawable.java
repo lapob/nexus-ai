@@ -17,8 +17,8 @@ import android.os.SystemClock;
 /**
  * Programma del PC: la sua icona originale su una lastra, sempre della stessa misura. L'icona quadrata la riempie, quella
  * tonda ci si estende con il suo colore di bordo, quella dalla forma libera ci sta sopra con lo stesso peso. Aperto, in
- * attesa del PC un arco gli gira attorno, alla conferma l'icona si posa con un rimbalzo. Finché l'icona vera non è
- * arrivata si vede il segno disegnato da Control. Fermo con le animazioni ridotte.
+ * attesa del PC un arco gli gira attorno, alla conferma l'icona si posa con un rimbalzo. Finché l'icona vera sta
+ * arrivando la lastra è vuota; il segno disegnato da Control resta a chi sul PC non ne ha una. Fermo con le animazioni ridotte.
  */
 public final class AppPlateDrawable extends Drawable {
     public static final int CLOSED = 0, OPEN = 1, WAITING = 2, SIZE_DP = 46;
@@ -46,6 +46,41 @@ public final class AppPlateDrawable extends Drawable {
 
         /** Colore vivo dell'icona, per accordarle ciò che le sta attorno. */
         public int tint() { return tint; }
+
+        /** Cambia quando cambia il modo di preparare le icone: quelle già pronte si rifanno. */
+        private static final int RECIPE = 1, HEAD = 40;
+
+        /** Il risultato della preparazione, da rileggere senza rifarla. */
+        public byte[] bytes() {
+            java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, png);
+            return java.nio.ByteBuffer.allocate(HEAD + png.size()).putInt(RECIPE).putInt(tint).putInt((dark ? 1 : 0) | (full ? 2 : 0))
+                .putFloat(cover).putFloat(air).putFloat(leanX).putFloat(leanY)
+                .putShort((short) content.left).putShort((short) content.top).putInt(content.right << 16 | content.bottom).putInt(png.size())
+                .put(png.toByteArray()).array();
+        }
+
+        public static Icon read(byte[] bytes) {
+            java.nio.ByteBuffer in = java.nio.ByteBuffer.wrap(bytes);
+            if (in.getInt() != RECIPE) throw new IllegalArgumentException("preparazione vecchia");
+            return new Icon(in, bytes);
+        }
+
+        private Icon(java.nio.ByteBuffer in, byte[] bytes) {
+            tint = in.getInt();
+            int marks = in.getInt();
+            dark = (marks & 1) != 0;
+            full = (marks & 2) != 0;
+            cover = in.getFloat();
+            air = in.getFloat();
+            leanX = in.getFloat();
+            leanY = in.getFloat();
+            int left = in.getShort(), top = in.getShort(), end = in.getInt(), length = in.getInt();
+            content = new android.graphics.Rect(left, top, end >>> 16, end & 0xffff);
+            bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, HEAD, length);
+            if (bitmap == null) throw new IllegalArgumentException("icona illeggibile");
+            bitmap.setHasMipMap(true);
+        }
 
         public Icon(Bitmap bitmap) {
             tint = dominant(bitmap);
@@ -342,7 +377,7 @@ public final class AppPlateDrawable extends Drawable {
             pale ? Color.rgb(176, 206, 205) : mix(Color.rgb(20, 38, 40), tint, light * .72f), Shader.TileMode.CLAMP);
     }
 
-    private void mark() { glyph = new NexusGlyphDrawable(motion, name, state == CLOSED ? Color.rgb(160, 200, 201) : NexusUi.ACCENT, ui.dp(28)); }
+    private void mark() { glyph = new NexusGlyphDrawable(motion, name.isEmpty() ? "apps" : name, state == CLOSED ? Color.rgb(160, 200, 201) : NexusUi.ACCENT, ui.dp(28)); }
 
     /** La stessa icona è già qui: basta cambiare stato, senza una lastra nuova. */
     public boolean shows(String glyph, Icon icon) { return name.equals(glyph) && this.icon == icon; }
@@ -441,7 +476,7 @@ public final class AppPlateDrawable extends Drawable {
         float side = side(), inset = (size - side) / 2f, scale = scale(now);
         canvas.translate(inset, inset);
         canvas.scale(scale, scale, side / 2f, side / 2f);
-        if (picture == null) glyph.draw(canvas);
+        if (picture == null) { if (!name.isEmpty()) glyph.draw(canvas); }
         else if (full) {
             box.set(0, 0, side, side);
             canvas.drawRoundRect(box, radius - unit, radius - unit, picture);

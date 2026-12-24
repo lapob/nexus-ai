@@ -3553,17 +3553,6 @@ class RemoteSessionGateway {
           return this.json(response, error?.code === 'BACKUP_IN_PROGRESS' ? 409 : 500, { error: error?.code === 'BACKUP_IN_PROGRESS' ? 'Backup già in corso.' : 'Backup non riuscito.', code: error?.code });
         }
       }
-      // Prova di ripristino su richiesta: ripristina l'ultimo backup in una cartella separata, mai nei dati.
-      if (request.method === 'POST' && url.pathname === '/api/system/backups/test') {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.weeklyBackup?.rehearseRestore) return this.json(response, 503, { error: 'Prova di ripristino non disponibile.' });
-        await this.body(request);
-        this.assertRequestAuthorized(request);
-        const result = this.weeklyBackup.rehearseRestore();
-        if (!result) return this.json(response, 404, { error: 'Nessun backup da provare.' });
-        this.securityEvents.append('backups.test', { severity: result.ok ? 'info' : 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: result.id });
-        return this.json(response, 200, { restoreTest: result, message: result.ok ? 'Prova di ripristino riuscita.' : 'Prova di ripristino non riuscita.' });
-      }
       if (request.method === 'POST' && url.pathname === '/api/system/backups/plan') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         if (!this.weeklyBackup || !this.backupRestoreExecutor) return this.json(response, 503, { error: 'Ripristino non disponibile.' });

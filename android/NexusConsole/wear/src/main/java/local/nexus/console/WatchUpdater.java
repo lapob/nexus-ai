@@ -42,6 +42,7 @@ final class WatchUpdater {
     private final Host host;
     private String version = "";
     private byte[] ready;
+    private volatile byte[] profile;
     private long checkedAt, lookedAt;
     private boolean busy, asked, permission;
     private int installing = -1;
@@ -99,7 +100,7 @@ final class WatchUpdater {
             byte[] good = null;
             try {
                 byte[] data = Base64.decode(result.optString("data"), Base64.DEFAULT);
-                if (latest.equals(result.optString("versionName")) && expected.equals(sha256(data))) good = data;
+                if (latest.equals(result.optString("versionName")) && expected.equals(sha256(data))) { good = data; profile = CompileProfile.of(result); }
             } catch (Exception ignored) { }
             final byte[] verified = good;
             activity.runOnUiThread(() -> {
@@ -148,6 +149,7 @@ final class WatchUpdater {
                         out.write(bytes);
                         open.fsync(out);
                     }
+                    CompileProfile.write(open, "watch", profile, version, prefs());
                     Intent answer = new Intent(STATUS).setPackage(activity.getPackageName());
                     int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
                     open.commit(PendingIntent.getBroadcast(activity, id, answer, flags).getIntentSender());

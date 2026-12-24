@@ -109,7 +109,7 @@ final class DashboardScreen {
     private BellView bell;
     private LoadEmblemView emblem;
     private JSONObject security;
-    private Diagnosis diagnosis = Diagnosis.of(null, null);
+    private Diagnosis diagnosis = Diagnosis.of(null, null, 0L);
     private String beforeInbox = HOME;
     private final Map<String, LinearLayout> dashboardPanels = new LinkedHashMap<>();
     private final Map<String, Button> dashboardTabs = new LinkedHashMap<>();
@@ -122,7 +122,7 @@ final class DashboardScreen {
     private JSONObject lastDashboardSnapshot;
 
     DashboardScreen(ConsoleShell shell, NexusUi ui, SharedPreferences preferences, DesktopApps apps,
-                    SafeActionHistory history, ServiceControls serviceControls, ControlUpdater updater, AgentStatus agentStatus, ResourcePanel resources, Host host) {
+                    ServiceControls serviceControls, ControlUpdater updater, AgentStatus agentStatus, ResourcePanel resources, Host host) {
         this.shell = shell;
         this.ui = ui;
         this.motion = ui.motion();
@@ -131,7 +131,7 @@ final class DashboardScreen {
         this.host = host;
         overview = new OverviewSection(this, ui, apps, serviceControls, updater, agentStatus);
         system = new SystemSection(this, ui, resources);
-        services = new ServicesSection(this, ui, history, serviceControls, resources);
+        services = new ServicesSection(ui, serviceControls, resources);
         inbox = new InboxSection(this, ui);
         this.resources = resources;
         ServerDay.onChange(dayChanged);
@@ -184,6 +184,19 @@ final class DashboardScreen {
     }
 
     Diagnosis diagnosis() { return diagnosis; }
+
+    private Diagnosis examine(JSONObject snapshot) { return Diagnosis.of(snapshot, security, ServerDay.securitySeenAt(ui.context())); }
+
+    /** Lasciando il centro notifiche l'evento di sicurezza è visto: non resta un allarme per 24 ore, ne serve uno nuovo. */
+    private void acknowledge() {
+        JSONObject event = SystemSection.alarm(security, ServerDay.securitySeenAt(ui.context()));
+        if (event == null || lastDashboardSnapshot == null) return;
+        ServerDay.sawSecurity(ui.context(), event.optLong("lastAt"));
+        diagnosis = examine(lastDashboardSnapshot);
+        system.updateSecurityOverview(security);
+        overview.update(lastDashboardSnapshot);
+        refreshBell();
+    }
 
     /** La campanella conta i problemi aperti e gli eventi arrivati dall'ultima apertura del centro notifiche. */
     private void refreshBell() {
@@ -254,7 +267,7 @@ final class DashboardScreen {
         content.setGravity(Gravity.TOP);
         lastDashboardSnapshot = snapshot;
         security = securitySummary;
-        diagnosis = Diagnosis.of(snapshot, security);
+        diagnosis = examine(snapshot);
 
         String host = Formats.workstationDisplayName(snapshot);
         boolean compactHeader = ui.context().getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
@@ -386,6 +399,7 @@ final class DashboardScreen {
         if (changed && INBOX.equals(name)) beforeInbox = dashboardSection;
         String leaving = dashboardSection;
         dashboardSection = name;
+        if (changed && INBOX.equals(leaving)) acknowledge();
         // La scena del passaggio mostra già la sezione al suo posto: nessuna seconda entrata.
         boolean moved = quietEntry;
         if (changed && SYSTEM.equals(name) && lastDashboardSnapshot != null) system.update(lastDashboardSnapshot);
@@ -564,7 +578,7 @@ final class DashboardScreen {
         if (dashboardPanels.isEmpty()) return;
         lastDashboardSnapshot = snapshot;
         setTaggedText("value:host", Formats.workstationDisplayName(snapshot));
-        diagnosis = Diagnosis.of(snapshot, security);
+        diagnosis = examine(snapshot);
         overview.update(snapshot);
         inbox.update(diagnosis);
         refreshBell();
@@ -591,7 +605,7 @@ final class DashboardScreen {
         system.updateSecurityOverview(summary);
         inbox.updateSecurity(summary);
         if (lastDashboardSnapshot == null) return;
-        diagnosis = Diagnosis.of(lastDashboardSnapshot, security);
+        diagnosis = examine(lastDashboardSnapshot);
         inbox.update(diagnosis);
         refreshBell();
     }
@@ -614,9 +628,16 @@ final class DashboardScreen {
         return service != null && Formats.requestCount(service.optJSONObject("requests")) > 0 || coming != null && coming.length() > 0;
     }
 
+    /** Viste già trovate: cercarle a ogni telemetria percorreva tutta la pagina. */
+    private final Map<String, View> tagged = new HashMap<>();
+
     View findTagged(String tag) {
+        View known = tagged.get(tag);
+        if (known != null && known.isAttachedToWindow() && tag.equals(known.getTag())) return known;
         View target = shell.content.findViewWithTag(tag);
-        return target == null ? shell.navigation.findViewWithTag(tag) : target;
+        if (target == null) target = shell.navigation.findViewWithTag(tag);
+        if (target == null) tagged.remove(tag); else tagged.put(tag, target);
+        return target;
     }
 
     void setTaggedText(String tag, String value) {

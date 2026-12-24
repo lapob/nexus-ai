@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
 
 import android.os.Handler;
@@ -26,7 +27,7 @@ final class ModelsPanel {
     private LinearLayout slot;
     private JSONObject last;
     private String signature = "";
-    private boolean inFlight;
+    private boolean inFlight, all;
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
@@ -77,15 +78,19 @@ final class ModelsPanel {
         card.setTag("models");
         TextView heading = slot.findViewWithTag("group:Modelli");
         heading.setText(ui.counted("Modelli", gb(last.optDouble("totalBytes"))));
-        boolean first = true;
+        // In vista il modello che risponde; gli altri si aprono sul posto.
+        FoldView others = new FoldView(ui, all);
+        int shown = 0;
         for (int index = 0; index < models.length(); index++) {
             JSONObject model = models.optJSONObject(index);
             // Un server non ancora aggiornato elenca anche i modelli di prova: qui contano solo quelli in uso.
             if (model == null || !model.optBoolean("inUse")) continue;
-            if (!first) card.addView(ui.divider());
-            first = false;
-            card.addView(row(model));
+            if (shown > 0) others.body().addView(ui.divider());
+            (shown++ == 0 ? card : others.body()).addView(row(model));
         }
+        if (shown < 2) return;
+        card.addView(others, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(ui.moreRow(others, shown, open -> all = open), ui.foldRow());
     }
 
     private LinearLayout row(JSONObject model) {

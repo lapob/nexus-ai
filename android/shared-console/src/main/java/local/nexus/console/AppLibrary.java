@@ -21,7 +21,8 @@ import java.util.Map;
 
 /**
  * Programmi e giochi del PC con le loro icone originali. Il PC dice a che revisione è la raccolta: si scarica solo
- * quando cambia e resta nella cache, così alla prossima apertura è già completa dal primo fotogramma.
+ * quando cambia. Sul dispositivo restano un indice piccolo e un file per icona, già pronta da disegnare: all'apertura
+ * si vedono subito quelle vere. Finché una non è pronta la lastra resta vuota, mai con un segno al posto suo.
  */
 final class AppLibrary {
     static final class Item {
@@ -35,26 +36,28 @@ final class AppLibrary {
         String revision = "";
         final Map<String, Item> items = new LinkedHashMap<>();
         final Map<String, AppPlateDrawable.Icon> icons = new HashMap<>();
-        /** Icone non ancora preparate: si leggono quando la loro riga compare. */
-        final Map<String, String> later = new HashMap<>();
+        /** Icone che esistono ma non sono ancora in memoria. */
+        final java.util.Set<String> later = new java.util.HashSet<>(), loading = new java.util.HashSet<>();
     }
 
     private static final long RETRY_MS = 20_000L;
     private static final int MAX_SIDE = 256;
     private final ConsoleSession session;
     private final Handler main;
-    private final File file;
+    private final File folder;
     /** Icone da preparare subito: il telefono tutte, l'orologio solo le più usate e le altre mentre si scorre. */
     private final java.util.function.Predicate<String> wanted;
     private Content content = new Content();
-    private boolean restored, loading;
+    private boolean restored, loading, unreachable;
     private long retryAt;
 
-    AppLibrary(ConsoleSession session, Handler main, File cache, java.util.function.Predicate<String> wanted) {
+    AppLibrary(ConsoleSession session, Handler main, android.content.Context context, java.util.function.Predicate<String> wanted) {
         this.wanted = wanted;
         this.session = session;
         this.main = main;
-        file = new File(cache, "app-library.json");
+        // Non nella cache: Android la svuota quando vuole, e le icone andrebbero riscaricate.
+        folder = new File(context.getFilesDir(), "app-library");
+        new File(context.getCacheDir(), "app-library.json").delete();
     }
 
     Map<String, Item> items() { return content.items; }
@@ -64,13 +67,13 @@ final class AppLibrary {
     /** Come {@link #icon(String)}, ma se l'icona non è pronta la prepara fuori dall'interfaccia e poi chiama {@code ready}. */
     AppPlateDrawable.Icon icon(String id, Runnable ready) {
         Content from = content;
-        String png = from.later.remove(id);
-        if (png != null) DECODER.execute(() -> {
-            Bitmap bitmap = decode(png);
-            if (bitmap == null) return;
-            AppPlateDrawable.Icon icon = new AppPlateDrawable.Icon(bitmap);
-            main.post(() -> { from.icons.put(id, icon); if (from == content) ready.run(); });
-        });
+        if (from.later.remove(id)) {
+            from.loading.add(id);
+            DECODER.execute(() -> {
+                AppPlateDrawable.Icon icon = load(id);
+                main.post(() -> { from.loading.remove(id); if (icon != null) from.icons.put(id, icon); if (from == content) ready.run(); });
+            });
+        }
         return from.icons.get(id);
     }
 
@@ -78,8 +81,9 @@ final class AppLibrary {
 
     String revision() { return content.revision; }
 
-    /** Segno disegnato da Control, finché l'icona vera non è arrivata. */
+    /** Segno disegnato da Control, solo per ciò che sul PC non ha un'icona; vuoto finché quella vera sta arrivando. */
     String glyph(String id) {
+        if (content.revision.isEmpty() ? !unreachable : content.later.contains(id) || content.loading.contains(id)) return "";
         switch (id) {
             case "nexusnxs": return "nexus";
             case "notepad": return "note";
@@ -99,7 +103,7 @@ final class AppLibrary {
         restored = true;
         work(() -> {
             try {
-                Content saved = read(new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)));
+                Content saved = read(new JSONObject(new String(Files.readAllBytes(new File(folder, "index.json").toPath()), StandardCharsets.UTF_8)));
                 main.post(() -> { if (content.revision.isEmpty()) publish(saved, changed); });
             } catch (Exception ignored) { }
         });
@@ -111,12 +115,10 @@ final class AppLibrary {
         loading = true;
         retryAt = now + RETRY_MS;
         session.request("GET", "/api/presence/library", null, true, result -> work(() -> {
+            keep(result);
             Content next = read(result);
-            main.post(() -> { loading = false; publish(next, changed); });
-            if (next.revision.isEmpty()) return;
-            try (FileOutputStream out = new FileOutputStream(file)) { out.write(result.toString().getBytes(StandardCharsets.UTF_8)); }
-            catch (Exception ignored) { }
-        }), true, () -> loading = false);
+            main.post(() -> { loading = unreachable = false; publish(next, changed); });
+        }), true, () -> { loading = false; unreachable = true; changed.run(); });
     }
 
     private void publish(Content next, Runnable changed) {
@@ -137,16 +139,63 @@ final class AppLibrary {
         if (icons != null) for (int index = 0; index < icons.length(); index++) {
             JSONObject entry = icons.optJSONObject(index);
             if (entry == null) continue;
-            if (!wanted.test(entry.optString("id"))) { next.later.put(entry.optString("id"), entry.optString("png")); continue; }
-            Bitmap bitmap = decode(entry.optString("png"));
-            if (bitmap != null) next.icons.put(entry.optString("id"), new AppPlateDrawable.Icon(bitmap));
+            String id = entry.optString("id");
+            AppPlateDrawable.Icon icon = wanted.test(id) ? load(id) : null;
+            if (icon != null) next.icons.put(id, icon); else if (!wanted.test(id)) next.later.add(id);
         }
         return next;
     }
 
-    private static Bitmap decode(String png) {
+    // #region Icone sul dispositivo
+
+    private File picture(String id, String kind) { return new File(folder, id.replaceAll("[^A-Za-z0-9-]", "_") + "-" + Integer.toHexString(id.hashCode()) + kind); }
+
+    /** Un file per icona e, per ultimo, l'indice: un'interruzione a metà lascia valida la raccolta di prima. */
+    private void keep(JSONObject source) {
+        JSONArray icons = source.optJSONArray("icons");
+        if (source.optString("revision").isEmpty() || icons == null || !folder.isDirectory() && !folder.mkdirs()) return;
         try {
-            byte[] bytes = Base64.decode(png, Base64.DEFAULT);
+            java.util.Set<String> kept = new java.util.HashSet<>(java.util.Set.of("index.json"));
+            JSONArray names = new JSONArray();
+            for (int index = 0; index < icons.length(); index++) {
+                JSONObject entry = icons.optJSONObject(index);
+                if (entry == null) continue;
+                String id = entry.optString("id");
+                byte[] png = Base64.decode(entry.optString("png"), Base64.DEFAULT);
+                File original = picture(id, ".png"), ready = picture(id, ".icon");
+                if (!original.exists() || !java.util.Arrays.equals(Files.readAllBytes(original.toPath()), png)) { ready.delete(); write(original, png); }
+                kept.add(original.getName());
+                kept.add(ready.getName());
+                names.put(new JSONObject().put("id", id));
+            }
+            JSONObject compact = new JSONObject().put("revision", source.optString("revision")).put("applications", source.optJSONArray("applications")).put("icons", names);
+            write(new File(folder, "index.json"), compact.toString().getBytes(StandardCharsets.UTF_8));
+            File[] all = folder.listFiles();
+            if (all != null) for (File file : all) if (!kept.contains(file.getName())) file.delete();
+        } catch (Exception full) { /* senza spazio si va avanti con ciò che c'è: alla prossima apertura si riscarica */ }
+    }
+
+    private static void write(File target, byte[] bytes) throws java.io.IOException {
+        File draft = new File(target.getPath() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(draft)) { out.write(bytes); }
+        if (!draft.renameTo(target)) throw new java.io.IOException("scrittura non riuscita");
+    }
+
+    /** L'icona già pronta; la prima volta si prepara dall'originale (ritaglio, colore, centro) e si mette da parte. */
+    private AppPlateDrawable.Icon load(String id) {
+        File ready = picture(id, ".icon");
+        try { return AppPlateDrawable.Icon.read(Files.readAllBytes(ready.toPath())); } catch (Exception missing) { }
+        try {
+            Bitmap bitmap = decode(Files.readAllBytes(picture(id, ".png").toPath()));
+            if (bitmap == null) return null;
+            AppPlateDrawable.Icon icon = new AppPlateDrawable.Icon(bitmap);
+            write(ready, icon.bytes());
+            return icon;
+        } catch (Exception missing) { return null; }
+    }
+
+    private static Bitmap decode(byte[] bytes) {
+        try {
             BitmapFactory.Options size = new BitmapFactory.Options();
             size.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(bytes, 0, bytes.length, size);
@@ -154,6 +203,8 @@ final class AppLibrary {
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
         } catch (IllegalArgumentException ignored) { return null; }
     }
+
+    // #endregion
 
     private static void work(Runnable task) { new Thread(task, "nexus-app-library").start(); }
 }

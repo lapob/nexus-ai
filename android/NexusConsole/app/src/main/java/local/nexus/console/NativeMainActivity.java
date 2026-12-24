@@ -65,7 +65,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private OnBackPressedCallback backNavigation;
     private boolean dashboardVisible;
     private JSONObject lastSecuritySummary;
-    private SafeActionHistory history;
     private String visibleState = "";
     private long lastSecurityEventAt = -1L;
     private boolean telemetryInFlight;
@@ -175,17 +174,17 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         session = new ConsoleSession(this, preferences, this);
         live = new LiveTelemetry(session, this, this);
         authenticator = new DeviceAuthenticator(this);
-        history = new SafeActionHistory(this, preferences);
-        power = new PowerConfirmations(this, ui, session, authenticator, history, alerts);
+        preferences.edit().remove("safeActionHistoryV1").apply();
+        power = new PowerConfirmations(this, ui, session, authenticator, alerts);
         shell = new ConsoleShell(this, ui, power.powerActions(), this);
         power.attach(shell);
         connecting = new ConnectingScreen(shell, ui, main);
-        apps = new DesktopApps(ui, session, history, main, this);
+        apps = new DesktopApps(ui, session, main, this);
         updater = new ControlUpdater(this, ui, session, main);
         agentStatus = new AgentStatus(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
         resourcePanel = new ResourcePanel(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
         resourcePanel.care().setRestore(power);
-        dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power, updater, agentStatus, resourcePanel, this);
+        dashboard = new DashboardScreen(shell, ui, preferences, apps, power, updater, agentStatus, resourcePanel, this);
         captureSectionLink(getIntent());
         dashboard.restoreNavigation(saved != null);
         preselectPending();
@@ -863,7 +862,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         session.prefetchProof("device-revoke");
         authenticator.authenticateThen(() -> session.requestWithProof("device-revoke", "/api/security/devices/revoke",
             ConsoleSession.json("deviceId", deviceId), result -> {
-                history.record(self ? "Questo dispositivo scollegato dal server" : "Accesso revocato: " + name);
                 if (self || result.optBoolean("self")) {
                     // Lo stato di sicurezza era di questo accesso: al prossimo collegamento si rilegge da zero.
                     lastSecuritySummary = null;

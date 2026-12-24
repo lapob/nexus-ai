@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 
@@ -41,7 +42,7 @@ final class CarePanel {
     private JSONObject backups;
     private String signature = "";
     private boolean backingUp;
-    private boolean testing;
+    private boolean all;
     private int inFlight;
 
     private final Runnable poll = new Runnable() {
@@ -99,7 +100,7 @@ final class CarePanel {
     private void render() {
         if (slot == null) return;
         String next = (starts == null ? "" : starts.optJSONArray("starts") == null ? "" : starts.optJSONArray("starts").toString())
-            + "|" + (backups == null ? "" : backups.toString()) + "|" + backingUp + "|" + testing;
+            + "|" + (backups == null ? "" : backups.toString()) + "|" + backingUp;
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
@@ -108,15 +109,10 @@ final class CarePanel {
     }
 
     private void startsCard(JSONObject value) {
+        JSONArray list = value.optJSONArray("starts");
+        if (list == null || list.length() == 0) return;
         LinearLayout card = ui.group(slot, "Accensioni dell'AI");
         card.setTag("ai-starts");
-        JSONArray list = value.optJSONArray("starts");
-        if (list == null || list.length() == 0) {
-            TextView empty = ui.text("Ancora nessuna accensione.", 12, NexusUi.MUTED);
-            empty.setLineSpacing(ui.dp(2), 1f);
-            card.addView(empty);
-            return;
-        }
         JSONObject latest = list.optJSONObject(0);
         String summary = "Ultima: " + seconds(latest.optLong("totalMs")) + (latest.optBoolean("ok") ? "" : ", non riuscita")
             + (latest.optBoolean("quick") ? " · accensione rapida" : "")
@@ -134,9 +130,6 @@ final class CarePanel {
         ResourcePanel.legend(legend, "modello", "avvio");
         legend.setPadding(0, ui.dp(6), 0, 0);
         card.addView(legend);
-        if (latest.optBoolean("ok")) {
-            card.addView(ui.infoRow("Ultima, in dettaglio", seconds(latest.optLong("runtimeMs")) + " avvio + " + seconds(latest.optLong("warmupMs")) + " modello"));
-        }
     }
 
     private void backupCard(JSONObject value) {
@@ -154,31 +147,19 @@ final class CarePanel {
         note.setPadding(0, 0, 0, ui.dp(6));
         card.addView(note);
         JSONArray list = value.optJSONArray("backups");
+        // In vista l'ultimo; i precedenti si aprono sul posto.
+        FoldView older = new FoldView(ui, all);
+        int shown = 0;
         for (int index = 0; list != null && index < list.length(); index++) {
             JSONObject entry = list.optJSONObject(index);
             if (entry == null) continue;
-            card.addView(ui.divider());
-            LinearLayout row = new LinearLayout(ui.context());
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(0, ui.dp(8), 0, ui.dp(8));
-            LinearLayout text = new LinearLayout(ui.context());
-            text.setOrientation(LinearLayout.VERTICAL);
-            boolean ok = entry.optBoolean("ok");
-            text.addView(ui.bold(ui.text(date(entry.optLong("createdAt")), 14, NexusUi.TEXT)));
-            text.addView(ui.text(ok ? entry.optInt("files") + " file · " + kb(entry.optLong("bytes")) : "Non integro: non si può ripristinare", 12, ok ? NexusUi.MUTED : NexusUi.DANGER_TEXT));
-            row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-            if (ok && restore != null && pending.isEmpty()) {
-                String id = entry.optString("id");
-                long createdAt = entry.optLong("createdAt");
-                Button button = ui.button("Ripristina", false, true);
-                button.setTag("backup-restore:" + id);
-                button.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
-                button.setContentDescription("Ripristina il backup del " + date(createdAt) + ", dopo la conferma");
-                button.setOnClickListener(v -> restore.planBackupRestore(id, createdAt));
-                row.addView(button, new LinearLayout.LayoutParams(-2, -2));
-            }
-            card.addView(row);
+            LinearLayout place = shown++ == 0 ? card : older.body();
+            place.addView(ui.divider());
+            place.addView(backupRow(entry, pending.isEmpty()));
+        }
+        if (shown > 1) {
+            card.addView(older, new LinearLayout.LayoutParams(-1, -2));
+            card.addView(ui.moreRow(older, shown, open -> all = open), ui.foldRow());
         }
         // Prova di ripristino mensile: l'ultimo backup ripristinato per intero in una cartella separata e controllato.
         JSONObject test = value.optJSONObject("restoreTest");
@@ -189,20 +170,34 @@ final class CarePanel {
         }
         LinearLayout actions = ui.buttons();
         actions.setPadding(0, ui.dp(10), 0, 0);
-        if (list != null && list.length() > 0 && pending.isEmpty()) {
-            Button check = ui.button(testing ? "Prova in corso…" : "Prova ripristino", false, false);
-            check.setTag("backup-test");
-            check.setEnabled(!testing && !backingUp);
-            check.setContentDescription("Ripristina l'ultimo backup in una cartella separata e controlla che sia integro. I dati attuali non cambiano.");
-            check.setOnClickListener(v -> runTest());
-            actions.addView(check);
-        }
         Button now = ui.button(backingUp ? "Backup in corso…" : "Backup ora", true, false);
         now.setTag("backup-run");
         now.setEnabled(!backingUp && pending.isEmpty());
         now.setOnClickListener(v -> runBackup());
         actions.addView(now);
         card.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private LinearLayout backupRow(JSONObject entry, boolean restorable) {
+        LinearLayout row = new LinearLayout(ui.context());
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, ui.dp(8), 0, ui.dp(8));
+        LinearLayout text = new LinearLayout(ui.context());
+        text.setOrientation(LinearLayout.VERTICAL);
+        boolean ok = entry.optBoolean("ok");
+        text.addView(ui.bold(ui.text(date(entry.optLong("createdAt")), 14, NexusUi.TEXT)));
+        text.addView(ui.text(ok ? entry.optInt("files") + " file · " + kb(entry.optLong("bytes")) : "Non integro: non si può ripristinare", 12, ok ? NexusUi.MUTED : NexusUi.DANGER_TEXT));
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!ok || restore == null || !restorable) return row;
+        String id = entry.optString("id");
+        long createdAt = entry.optLong("createdAt");
+        Button button = ui.button("Ripristina", false, true);
+        button.setTag("backup-restore:" + id);
+        button.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
+        button.setContentDescription("Ripristina il backup del " + date(createdAt) + ", dopo la conferma");
+        button.setOnClickListener(v -> restore.planBackupRestore(id, createdAt));
+        row.addView(button, new LinearLayout.LayoutParams(-2, -2));
+        return row;
     }
 
     // #endregion
@@ -235,17 +230,6 @@ final class CarePanel {
         JSONObject object = new JSONObject();
         try { object.put(key, value); } catch (Exception ignored) { }
         return object;
-    }
-
-    private void runTest() {
-        if (testing) return;
-        testing = true;
-        render();
-        session.request("POST", "/api/system/backups/test", new JSONObject(), true, result -> {
-            testing = false;
-            if (foreground.active()) Notice.show(ui.context(), result.optString("message", "Prova completata."));
-            refreshNow();
-        }, false, () -> { testing = false; signature = ""; render(); });
     }
 
     static String date(long at) {

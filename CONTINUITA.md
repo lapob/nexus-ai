@@ -1,3 +1,14 @@
+# Meno cose, icone sempre vere, Accensione al polso: Control 1.87.0, orologio 1.14.0 (24 dicembre 2026)
+
+- **Icone vere** (`AppLibrary`): erano nella cache di Android e si leggevano solo entrando nella pagina App, così il menu dell'orologio mostrava segni generici. Ora stanno in `files/app-library`, un file per icona già ritagliata (`AppPlateDrawable.Icon.bytes/read`; cambiando la preparazione va alzato `RECIPE`), e si leggono all'avvio. In attesa la lastra resta vuota; il segno disegnato rimane solo a ciò che sul PC non ha un'icona. Il menu si aggiorna mentre è aperto.
+- **Accensione al polso** (`WatchPages.engine`, `WatchKey.lamps`): un tasto per tutto con una luce per ogni parte, e AI, Web e Immagini da sole. La luce si accende quando il PC conferma, non al tocco. Spegnere l'AI o tutto chiede conferma; ricerca e immagini no, come sul telefono.
+- **Tolto**: cronologia locale delle azioni (doppione del registro), prova di ripristino a mano (resta quella mensile automatica), barre RAM e VRAM in Servizi, righe dei dispositivi e dei modelli sempre aperte, comandi dell'AI mentre è spenta.
+- **Allarmi**: un evento di sicurezza critico dice che cos'è e smette di comparire in Panoramica dopo aver aperto il centro notifiche.
+- **Carico alto** (`load-watch.js`): l'avviso restava trenta minuti anche a carico rientrato. Ora sparisce alla prima misura sotto l'85%.
+- **Profilo di compilazione** (`console-prof.txt`, `CompileProfile`): il file `.dm` viaggia con l'APK, con la sua impronta, così Android compila durante l'installazione. Vale dall'aggiornamento successivo a questo, perché a installare è la versione vecchia.
+- **Chiusura improvvisa** (già nella 1.86.0): aprendo Control, da chiusa, con una scorciatoia o un avviso che porta a un'altra sezione, gli strumenti della Panoramica venivano aggiornati prima di esistere. `OverviewSection.update` ora aspetta la costruzione.
+- **Fluidità**: il filo di luce sul bordo resta a pulsanti principali e schede; ripetuto su ogni pulsante costava fino a 3 ms a fotogramma. A regime l'avvio è uguale alla 1.86.0 (circa 0,17 s nell'emulatore).
+
 # Pagina ferma sotto il dito, app sull'altro monitor, prima e dopo: Control 1.86.0 (24 dicembre 2026)
 
 - **Salti in su e in giù** (`PageScrollView`): quando una scheda più in alto arrivava, cresceva o spariva, tutto il resto si spostava (misurati 90 px in un fotogramma). Ora la pagina si corregge della stessa misura nello stesso fotogramma, anche col dito sopra o in piena corsa. `hold()` tiene ferma la tessera appena toccata: è l'unico posto che corregge lo scorrimento.

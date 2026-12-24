@@ -81,10 +81,15 @@ final class InboxSection {
             JSONObject entry = review.optJSONObject(index);
             if (entry == null) continue;
             boolean critical = "critical".equals(entry.optString("severity")) && !entry.optBoolean("expected");
-            int count = entry.optInt("count");
             security.addView(row("shield", critical ? NexusUi.DANGER_TEXT : NexusUi.ACCENT, SystemSection.securityEventLabel(entry.optString("type")),
-                (count == 1 ? "Una volta, " : count + " volte, l'ultima ") + when(entry.optLong("lastAt")), null));
+                times(entry), null));
         }
+    }
+
+    /** «3 volte, l'ultima oggi alle 10:52». */
+    static String times(JSONObject entry) {
+        int count = entry.optInt("count");
+        return (count == 1 ? "Una volta, " : count + " volte, l'ultima ") + when(entry.optLong("lastAt"));
     }
 
     private static String when(long at) { return (DateUtils.isToday(at) ? "oggi alle " : "ieri alle ") + Formats.clock(at); }

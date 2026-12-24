@@ -97,6 +97,9 @@ function startLoadWatch({
     let value;
     try { value = await snapshot(); } catch { return null; }
     const at = now();
+    // Carico rientrato: l'avviso non vale più, anche se è recente. Senza misura resta com'è.
+    const reading = alert && metricPercent(value, alert.metric);
+    if (Number.isFinite(reading) && reading < settings.resetPercent) alert = null;
     const fired = evaluateLoad({ snapshot: value, now: at, memory, options: settings });
     if (!fired) return null;
     let processName = '';

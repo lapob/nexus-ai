@@ -22,7 +22,16 @@ final class WatchMenu extends WatchList {
         this.choice = choice;
     }
 
-    void open(int current) {
+    private int current;
+
+    void open(int page) {
+        current = page;
+        refresh();
+        if (current > 1) center(current); else rewind();
+    }
+
+    /** Le app cambiano mentre il menu è aperto: icone, stato e scelta restano quelli di adesso. */
+    void refresh() {
         List<Row> rows = new ArrayList<>();
         for (int index = 0; index < PAGES.length; index++) {
             int page = index;
@@ -34,6 +43,5 @@ final class WatchMenu extends WatchList {
         rows.addAll(choice.favourites());
         rows.add(new Row("Impostazioni").glyph("tune").action("", () -> choice.settings(view())));
         show(rows);
-        if (current > 1) center(current); else rewind();
     }
 }

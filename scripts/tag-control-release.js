@@ -55,7 +55,15 @@ function archiveApk({ version, commitTime, releaseDir = releaseRoot, name = 'Nex
     return { archived: true, target, sha256, already: true };
   }
   fs.writeFileSync(target, data);
-  fs.writeFileSync(`${target}.sha256`, `${sha256}  ${path.basename(target)}\n`);
+  let digests = `${sha256}  ${path.basename(target)}\n`;
+  // Il profilo di compilazione segue la sua APK: senza, l'aggiornamento resta valido e parte solo un po' più lento.
+  const profile = source.replace(/\.apk$/, '.dm');
+  if (fs.existsSync(profile)) {
+    const bytes = fs.readFileSync(profile);
+    fs.writeFileSync(target.replace(/\.apk$/, '.dm'), bytes);
+    digests += `${createHash('sha256').update(bytes).digest('hex')}  ${path.basename(target).replace(/\.apk$/, '.dm')}\n`;
+  }
+  fs.writeFileSync(`${target}.sha256`, digests);
   return { archived: true, target, sha256 };
 }
 

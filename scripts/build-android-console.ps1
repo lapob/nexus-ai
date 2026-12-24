@@ -64,6 +64,10 @@ foreach ($client in @(@{ Module = 'app'; Name = 'NexusNXS-Control' }, @{ Module 
     $stableApk = Join-Path $outputDir "$($client.Name).apk"
     Copy-Item -LiteralPath $sourceApk -Destination $outputApk -Force
     Copy-Item -LiteralPath $sourceApk -Destination $stableApk -Force
+    # Profilo di compilazione per Android 12 e successivi: viaggia accanto all'APK con lo stesso nome.
+    $profile = Join-Path $androidProject "$($client.Module)\build\outputs\apk\$variantFolder\baselineProfiles\0\$($client.Module)-$variantFolder.dm"
+    if (-not (Test-Path -LiteralPath $profile)) { throw "Profilo di avvio di $($client.Name) assente." }
+    Copy-Item -LiteralPath $profile -Destination ([IO.Path]::ChangeExtension($outputApk, '.dm')) -Force
     & $apksigner verify --verbose --print-certs $outputApk
     if ($LASTEXITCODE -ne 0) { throw "Firma APK di $($client.Name) non valida." }
     Write-Host "APK pronto: $outputApk"

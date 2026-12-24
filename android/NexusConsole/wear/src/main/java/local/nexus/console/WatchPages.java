@@ -5,7 +5,6 @@ import static local.nexus.console.Formats.number;
 
 import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
-import local.nexus.console.ui.PowerToggleView;
 
 import android.graphics.Color;
 import android.text.TextUtils;
@@ -30,6 +29,9 @@ final class WatchPages {
     interface Commands {
         void toggleAi();
         void toggleAll();
+        /** Una parte sola: ricerca web o immagini. */
+        void toggleSearch(boolean on);
+        void toggleImages(boolean on);
         void power(boolean shutdown);
         void media(String op, Object value);
         void timer(View from);
@@ -42,8 +44,10 @@ final class WatchPages {
     private final int size;
     private final Commands commands;
     private final TextView[] values = new TextView[4], notes = new TextView[4];
-    private TextView clock, state, hint, engineState, allState, track, artist, level, name, uptime;
-    private PowerToggleView engine, all;
+    private TextView clock, state, hint, engineState, track, artist, level, name, uptime;
+    private WatchKey all, engine, search, images;
+    private View imagesPart;
+    private final Wish searchWish = new Wish(), imagesWish = new Wish();
     private MediaKeyView previous, play, next, mute, output;
     private WatchKey timer;
     private String planned = "";
@@ -134,39 +138,68 @@ final class WatchPages {
         }
     }
 
+    /** Un tasto grande per tutto, con una luce per ogni parte, e sotto ciascuna parte da sola. */
     private void engine(FrameLayout page) {
-        engineState = line(12, NexusUi.MUTED, false);
-        engine = new PowerToggleView(ui.context(), ui.motion());
-        engine.setContentDescription("Motore AI");
-        engine.setOnClickListener(view -> commands.toggleAi());
-        place(page, row("Motore AI", engineState, engine), size, .5f, .365f, .79f);
-        allState = line(12, NexusUi.MUTED, false);
-        all = new PowerToggleView(ui.context(), ui.motion());
-        all.setContentDescription("Tutto: motore AI, ricerca web e immagini");
+        engineState = line(15, NexusUi.TEXT, true);
+        engineState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        place(page, engineState, size, .5f, .135f, .56f);
+        all = new WatchKey(ui, Math.round(size * .38f)).set("power", "Accendi tutto", false, true).lamps(WatchKey.OFF, WatchKey.OFF, WatchKey.OFF);
         all.setOnClickListener(view -> commands.toggleAll());
-        place(page, row("Tutto", allState, all), size, .5f, .635f, .79f);
+        place(page, all, size, .5f, .4f, 0f);
+        engine = part("nexus");
+        engine.setOnClickListener(view -> commands.toggleAi());
+        search = part("browser");
+        search.setOnClickListener(view -> commands.toggleSearch(searchWish.ask(!search.isSelected())));
+        images = part("image");
+        images.setOnClickListener(view -> commands.toggleImages(imagesWish.ask(!images.isSelected())));
+        place(page, named(engine, "AI"), size, .215f, .65f, 0f);
+        place(page, named(search, "Web"), size, .5f, .795f, 0f);
+        place(page, imagesPart = named(images, "Immagini"), size, .785f, .65f, 0f);
     }
 
-    /** Superficie di vetro con nome, stato misurato e interruttore; tutta la riga si può toccare. */
-    private View row(String label, TextView detail, PowerToggleView toggle) {
-        LinearLayout row = ui.card();
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(ui.dp(16), ui.dp(2), ui.dp(6), ui.dp(2));
-        row.setBackground(ui.pressable(row.getBackground(), NexusUi.lighten(NexusUi.SURFACE, 6), 22, false));
-        LinearLayout words = new LinearLayout(ui.context());
-        words.setOrientation(LinearLayout.VERTICAL);
-        TextView title = line(14, NexusUi.TEXT, true);
-        title.setText(label);
-        title.setGravity(Gravity.START);
-        detail.setGravity(Gravity.START);
-        words.addView(title);
-        words.addView(detail);
-        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(toggle);
-        row.setMinimumHeight(ui.dp(56));
-        row.setOnClickListener(view -> { if (toggle.isEnabled()) toggle.performClick(); });
-        row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return row;
+    private WatchKey part(String glyph) { return new WatchKey(ui, Math.round(size * .195f)).set(glyph, "", false, false).lamps(WatchKey.OFF); }
+
+    private View named(WatchKey key, String label) {
+        LinearLayout column = new LinearLayout(ui.context());
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        column.addView(key, new LinearLayout.LayoutParams(-2, -2));
+        TextView words = line(11, NexusUi.MUTED, false);
+        words.setText(label);
+        words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams params = ui.wrapBlock();
+        params.width = -2;
+        params.topMargin = ui.dp(1);
+        column.addView(words, params);
+        return column;
+    }
+
+    /** Ciò che è stato chiesto e il PC non ha ancora fatto: finché non arriva, o passa troppo tempo, la luce resta in attesa. */
+    private static final class Wish {
+        private static final long PATIENCE_MS = 150_000L;
+        private Boolean goal;
+        private long until;
+
+        boolean ask(boolean on) {
+            goal = on;
+            until = android.os.SystemClock.elapsedRealtime() + PATIENCE_MS;
+            return on;
+        }
+
+        int lamp(boolean on, boolean changing) {
+            if (goal != null && (goal == on || android.os.SystemClock.elapsedRealtime() > until)) goal = null;
+            return goal != null || changing ? WatchKey.MOVING : on ? WatchKey.ON : WatchKey.OFF;
+        }
+    }
+
+    /** Il comando non è partito: le luci tornano a dire soltanto ciò che è misurato. */
+    void forget() { searchWish.goal = imagesWish.goal = null; }
+
+    private static void light(WatchKey key, String label, int lamp, boolean usable) {
+        key.lamps(lamp);
+        key.setSelected(lamp == WatchKey.ON);
+        key.setEnabled(usable && lamp != WatchKey.MOVING);
+        key.setContentDescription(label + (lamp == WatchKey.ON ? ": acceso. Tocca per spegnere" : lamp == WatchKey.OFF ? ": spento. Tocca per accendere" : ": sta cambiando"));
     }
 
     private void audio(FrameLayout page) {
@@ -242,23 +275,39 @@ final class WatchPages {
         set(notes[2], gigabytes(big(s, "memory", "usedBytes")));
         set(notes[3], gigabytes(big(s, "activity", "gpuMemoryUsedBytes")));
 
-        // Acceso o spento lo dice già l'interruttore: le parole servono solo per ciò che non mostra.
-        say(engineState, ai == AiPower.READY || ai == AiPower.PAUSED ? "" : word(ai));
-        engine.setState(ai == AiPower.READY ? PowerToggleView.ON : ai == AiPower.PAUSED ? PowerToggleView.OFF : PowerToggleView.MOVING);
-        engine.setEnabled(AiPower.canStart(ai) || AiPower.canStop(ai));
-        int overall = AllPower.overall(ai, AllPower.research(s), AllPower.images(s));
-        AllPower.observe(overall);
-        boolean busy = AllPower.inProgress();
-        say(allState, busy ? (AllPower.target() == AllPower.ALL_ON ? "Accendo, " : "Spengo, ") + PcPower.span(AllPower.elapsedMs())
-            : overall == AllPower.ALL_ON || overall == AllPower.ALL_OFF ? "" : overall == AllPower.MIXED ? "In parte" : "Verifico…");
-        all.setState(busy ? PowerToggleView.MOVING : overall == AllPower.ALL_ON ? PowerToggleView.ON : PowerToggleView.OFF);
-        all.setEnabled(!busy && overall != AllPower.UNKNOWN);
+        power(s, ai);
 
         set(name, Formats.workstationDisplayName(s));
         planned = WatchTimer.planned(s);
         set(uptime, planned.isEmpty() ? Formats.formatUptime(s.optLong("uptimeSeconds")) : planned);
         uptime.setTextColor(planned.isEmpty() ? NexusUi.MUTED : WatchStage.WARM);
         timer.set("timer", planned.isEmpty() ? "Spegni il PC tra un po'" : planned + ". Tocca per cambiare", false, !planned.isEmpty());
+    }
+
+    private void power(JSONObject s, int ai) {
+        String research = AllPower.research(s), drawing = AllPower.images(s);
+        int overall = AllPower.overall(ai, research, drawing);
+        AllPower.observe(overall);
+        boolean busy = AllPower.inProgress(), allOn = busy && AllPower.target() == AllPower.ALL_ON, present = !"none".equals(drawing);
+        boolean searching = "on".equals(research), painting = "on".equals(drawing) || "busy".equals(drawing);
+        int engineLamp = ai == AiPower.READY && (!busy || allOn) ? WatchKey.ON : ai == AiPower.PAUSED && !allOn ? WatchKey.OFF : WatchKey.MOVING;
+        int searchLamp = searchWish.lamp(searching, busy && searching != allOn), imagesLamp = imagesWish.lamp(painting, "starting".equals(drawing) || busy && !allOn && painting);
+        light(engine, "Motore AI", engineLamp, !busy);
+        // Se non risponde si può comunque spegnere e riaccendere.
+        if (!busy && (AiPower.canStart(ai) || AiPower.canStop(ai))) engine.setEnabled(true);
+        light(search, "Ricerca web", searchLamp, !busy && !"unknown".equals(research));
+        light(images, "Immagini", imagesLamp, !busy && ("on".equals(drawing) || "off".equals(drawing)));
+        imagesPart.setVisibility(present ? View.VISIBLE : View.INVISIBLE);
+        if (present) all.lamps(engineLamp, imagesLamp, searchLamp); else all.lamps(engineLamp, searchLamp);
+        all.setContentDescription(overall == AllPower.ALL_ON ? "Spegni tutto" : "Accendi tutto");
+        all.setEnabled(!busy && overall != AllPower.UNKNOWN);
+        int result = AllPower.recentResult();
+        set(engineState, busy ? (allOn ? "Accendo, " : "Spengo, ") + PcPower.span(AllPower.elapsedMs())
+            : ai == AiPower.STARTING || ai == AiPower.DOWN || ai == AiPower.BUSY ? title(ai)
+            : overall == AllPower.ALL_ON ? result == overall ? "Acceso in " + PcPower.span(AllPower.resultMs()) : "Tutto acceso"
+            : overall == AllPower.ALL_OFF ? result == overall ? "Spento in " + PcPower.span(AllPower.resultMs()) : "Tutto spento"
+            : overall == AllPower.MIXED ? "In parte acceso" : "Verifico…");
+        engineState.setTextColor(busy || ai == AiPower.STARTING || ai == AiPower.DOWN ? WatchStage.WARM : NexusUi.TEXT);
     }
 
     /** Null: il PC non ha un desktop aperto, quindi nessun audio da comandare. */
@@ -306,14 +355,6 @@ final class WatchPages {
             case AiPower.DOWN: return "AI non risponde";
             case AiPower.BUSY: return "Un momento…";
             default: return "Verifico…";
-        }
-    }
-
-    private static String word(int ai) {
-        switch (ai) {
-            case AiPower.STARTING: return "Si accende…";
-            case AiPower.DOWN: return "Non risponde";
-            default: return "Un momento…";
         }
     }
 

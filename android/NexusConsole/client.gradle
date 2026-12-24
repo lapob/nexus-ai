@@ -44,6 +44,7 @@ android {
     sourceSets.main {
         java.srcDirs += [file("../../shared-motion/src/main/java"), file("../../shared-console/src/main/java")]
         res.srcDirs += file("../../shared-console/src/main/res")
+        baselineProfiles.srcDirs += file("../../shared-console/src/main/baselineProfiles")
     }
     def nexusKeystore = System.getenv("NEXUS_ANDROID_KEYSTORE")
     signingConfigs {

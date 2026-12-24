@@ -228,7 +228,9 @@ public final class NexusUi {
      * un'onda ritagliata sulla stessa forma, mai un riquadro nativo che deborda.
      */
     public Drawable pressableSurface(int fill, int stroke, boolean strongEdge, boolean danger) {
-        return pressable(withEdgeLight(rounded(fill, 19, stroke), 19, strongEdge), lighten(fill, 6), 19, danger);
+        // Il filo di luce resta alle schede e ai comandi in primo piano: su ogni pulsante costava fino a 3 ms a fotogramma.
+        GradientDrawable rest = rounded(fill, 19, stroke);
+        return pressable(strongEdge ? withEdgeLight(rest, 19, true) : rest, lighten(fill, 6), 19, danger);
     }
 
     /** Come {@link #pressableSurface}, per una superficie a riposo già costruita (schede, pillole). */

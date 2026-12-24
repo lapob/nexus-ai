@@ -1,0 +1,6 @@
+# Profilo di Control, unico per telefono e orologio: tutto il codice dell'app è piccolo e si usa dal primo tocco.
+# ART lo compila già all'installazione, invece di interpretarlo finché il telefono non resta fermo una notte.
+Llocal/nexus/console/**;
+HSPLlocal/nexus/console/**;->**(**)**
+Llocal/nexus/motion/**;
+HSPLlocal/nexus/motion/**;->**(**)**

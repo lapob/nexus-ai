@@ -27,17 +27,15 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     private final NexusUi ui;
     private final ConsoleSession session;
     private final DeviceAuthenticator authenticator;
-    private final SafeActionHistory history;
     private final OperationalAlerts alerts;
     private ConsoleShell shell;
 
     PowerConfirmations(NativeMainActivity host, NexusUi ui, ConsoleSession session,
-                       DeviceAuthenticator authenticator, SafeActionHistory history, OperationalAlerts alerts) {
+                       DeviceAuthenticator authenticator, OperationalAlerts alerts) {
         this.host = host;
         this.ui = ui;
         this.session = session;
         this.authenticator = authenticator;
-        this.history = history;
         this.alerts = alerts;
     }
 
@@ -270,7 +268,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
                 if ("all-stop".equals(action)) AiPower.markPending();
-                history.record("all-stop".equals(action) ? "Tutto spento (AI, ricerca, immagini)" : "Tutto acceso (AI e ricerca)");
                 whenVisible(() -> { if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation(); });
             }, false, () -> { AllPower.cancel(); failed(); });
     }
@@ -281,7 +278,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             json("ticketId", ticket, "approved", true), result -> {
                 // I comandi del motore restano spenti finché la telemetria non riporta il nuovo stato.
                 if (!"ai-start".equals(action)) AiPower.markPending();
-                history.record("ai-stop".equals(action) ? "Motore AI spento" : "ai-start".equals(action) ? "Motore AI riacceso" : "Motore AI riavviato");
                 // Il collegamento resta: si torna alla dashboard, che segue lo stato del motore dalla telemetria live.
                 finish(result.optString("message", "Comando inviato al motore AI."));
             }, false, () -> failed());
@@ -303,7 +299,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         host.setState("Ripristino…", false);
         sending(true);
         session.requestWithProof("backup-execute", "/api/system/backups/execute", json("ticketId", ticket, "approved", true), result -> {
-            history.record("Backup ripristinato: " + when);
             finish(result.optString("message", "Ripristino in corso: il server si riavvia."));
         }, false, () -> failed());
     }
@@ -322,7 +317,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
                 String message = result.optString("message", "Server NexusNXS in arresto.");
-                history.record("Arresto server autorizzato");
                 alerts.notifyUser("server", message + " Le app torneranno online al prossimo avvio del servizio.");
                 whenVisible(() -> {
                     if (host.screen() != SCREEN_POWER) return;
@@ -341,8 +335,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             String message = result.optString("message", shutdown ? "Spegnimento programmato." : "Riavvio programmato.");
             boolean waiting = result.optBoolean("waiting", false);
             if (!waiting) PcPower.record(ui.context(), shutdown, Math.max(0, result.optInt("delaySeconds", 5)));
-            history.record(waiting ? (shutdown ? "Spegnimento PC dopo l'AI autorizzato" : "Riavvio PC dopo l'AI autorizzato")
-                : shutdown ? "Spegnimento PC autorizzato" : "Riavvio PC autorizzato");
             alerts.notifyUser("power", message);
             whenVisible(() -> {
                 if (host.screen() != SCREEN_POWER) return;
@@ -398,7 +390,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     @Override public void abortPcPower() {
         authenticator.authenticateThen(() -> session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), result -> {
             PcPower.clear(ui.context());
-            history.record("Spegnimento PC annullato");
             if (host.isForegroundActive()) Notice.show(ui.context(), result.optString("message", "Annullato: il PC resta acceso."));
         }));
     }
@@ -474,7 +465,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         session.request("GET", "/api/system/telemetry", null, true, snapshot -> {
             if (!PcPower.cancelledElsewhere(ui.context(), snapshot)) return;
             PcPower.clear(ui.context());
-            history.record(shutdown ? "Spegnimento annullato dal PC" : "Riavvio annullato dal PC");
             finish("Annullato da chi è al PC: resta acceso.");
         }, true, () -> { });
     }
@@ -486,7 +476,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         if (counting) presentCountdown(shutdown);
         session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), result -> {
             PcPower.clear(ui.context());
-            history.record(shutdown ? "Spegnimento PC annullato" : "Riavvio PC annullato");
             finish(result.optString("message", "Annullato: il PC resta acceso."));
         }, false, () -> {
             // Non annullato (tempo scaduto o rete): il pulsante torna utilizzabile solo se c'è ancora tempo.

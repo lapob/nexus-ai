@@ -130,3 +130,18 @@ test('Control receives the release history: newest first, short fingerprint, a f
     assert.doesNotMatch(JSON.stringify(status), /[\\/]/, 'no file path leaves the server');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('the compile profile travels with the package, and a changed one is simply left out', () => {
+  const directory = archive([['1.41.0', 'apk-bytes']]);
+  const file = path.join(directory, 'NexusNXS-Control-1.41.0.dm'), sums = path.join(directory, 'NexusNXS-Control-1.41.0.apk.sha256');
+  try {
+    assert.equal(readControlPackage('1.41.0', directory).profile, undefined, 'older archives have none');
+    fs.writeFileSync(file, 'profile');
+    fs.appendFileSync(sums, `${crypto.createHash('sha256').update('profile').digest('hex')}  ${path.basename(file)}\n`);
+    assert.equal(Buffer.from(readControlPackage('1.41.0', directory).profile, 'base64').toString(), 'profile');
+    fs.writeFileSync(file, 'changed');
+    const item = readControlPackage('1.41.0', directory);
+    assert.equal(item.profile, undefined);
+    assert.equal(Buffer.from(item.data, 'base64').toString(), 'apk-bytes', 'the update itself still arrives');
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});

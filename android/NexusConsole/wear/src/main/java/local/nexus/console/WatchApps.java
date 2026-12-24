@@ -103,7 +103,7 @@ final class WatchApps {
         this.session = session;
         this.main = main;
         this.size = size;
-        library = new AppLibrary(session, main, ui.context().getCacheDir(), id -> uses().contains(id) || pins().contains(id));
+        library = new AppLibrary(session, main, ui.context(), id -> uses().contains(id) || pins().contains(id));
         list = new ListView(ui.context()) {
             @Override public void scrollListBy(int step) {
                 rolledAt = SystemClock.uptimeMillis();
@@ -148,6 +148,8 @@ final class WatchApps {
         empty.setMaxLines(3);
         WatchPages.place(page, empty, size, .5f, .5f, .66f);
         arrange();
+        // Subito, non entrando nella pagina: anche il menu e la scelta con la corona mostrano le icone vere.
+        library.restore(this::arrange);
     }
 
     AbsListView list() { return list; }
@@ -277,7 +279,6 @@ final class WatchApps {
         openedHere.clear();
         asking = "";
         touchedAt = -STILL_MS;
-        library.restore(this::arrange);
         arrange();
         list.setSelection(0);
         arrive();
@@ -793,7 +794,7 @@ final class WatchApps {
     /** Le fissate e le più aperte da qui, per il menu: si aprono da qualunque pagina. */
     List<WatchList.Row> shortcuts(int most, java.util.function.Consumer<String> chosen) {
         List<WatchList.Row> result = new ArrayList<>();
-        if (!known || !available) return result;
+        if (known && !available) return result;
         SharedPreferences uses = uses();
         List<String> ids = new ArrayList<>(uses.getAll().keySet());
         ids.removeIf(id -> !apps.containsKey(id) && !library.items().containsKey(id));
@@ -805,8 +806,8 @@ final class WatchApps {
         ids.addAll(0, pinned);
         for (String id : ids.subList(0, Math.min(most, ids.size()))) {
             App app = app(id);
-            result.add(new WatchList.Row(app.label).glyph(library.glyph(id)).picture(library.icon(id), app.open)
-                .detail(app.open ? "Porta davanti" : "Apri sul PC").action("", () -> chosen.accept(id)));
+            result.add(new WatchList.Row(app.label).glyph(library.glyph(id)).picture(picture(id), app.open)
+                .detail(app.open ? "Aperta" : "").action("", () -> chosen.accept(id)));
         }
         return result;
     }

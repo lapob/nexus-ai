@@ -74,7 +74,6 @@ final class DesktopApps {
 
     private final NexusUi ui;
     private final ConsoleSession session;
-    private final SafeActionHistory history;
     private final Host host;
     private final Handler main;
     private final AppLibrary library;
@@ -121,13 +120,12 @@ final class DesktopApps {
     private boolean presenceStatusInFlight;
     private long lastPresenceStatusAt;
 
-    DesktopApps(NexusUi ui, ConsoleSession session, SafeActionHistory history, Handler main, Host host) {
+    DesktopApps(NexusUi ui, ConsoleSession session, Handler main, Host host) {
         this.main = main;
         this.ui = ui;
         this.session = session;
-        this.history = history;
         this.host = host;
-        library = new AppLibrary(session, main, ui.context().getCacheDir(), id -> true);
+        library = new AppLibrary(session, main, ui.context(), id -> true);
         shelf = new AppShelf(ui, shelfHost);
     }
 
@@ -904,7 +902,6 @@ final class DesktopApps {
         JSONObject command = applicationId.isEmpty() ? json("action", action) : json("action", action, "applicationId", applicationId);
         session.requestCommandWithProof("presence-plan", "/api/presence/plan", command, plan -> {
             if (!plan.optBoolean("changed", true)) {
-                history.record(unchanged);
                 finishDesktopCommand(action, applicationId, unchanged, "");
                 return;
             }
@@ -915,7 +912,6 @@ final class DesktopApps {
             }
             session.requestCommandWithProof("presence-execute", "/api/presence/execute",
                 json("ticketId", proposal.optString("id"), "approved", true), result -> {
-                    history.record(completed);
                     finishDesktopCommand(action, applicationId, completed, "");
                     refreshDesktopControlStatus(true);
                 }, recover);
@@ -939,7 +935,6 @@ final class DesktopApps {
             }
             applyPresenceStatus(result);
             if (confirmed) {
-                history.record(completed);
                 finishDesktopCommand(action, applicationId, completed, "");
                 return;
             }

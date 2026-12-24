@@ -127,7 +127,7 @@ function evaluateArtifacts({ policy, artifactsRoot = path.join(root, 'qa-artifac
     : result('desktop-motion', 'not-measured', null, objectives.desktopMotion));
 
   const baselineFiles = [
-    'android/NexusConsole/app/src/main/baseline-prof.txt'
+    'android/shared-console/src/main/baselineProfiles/console-prof.txt'
   ];
   const baselineObserved = baselineFiles.map((file) => ({ file, present: fs.existsSync(path.join(projectRoot, file)) && fs.statSync(path.join(projectRoot, file)).size > 0 }));
   checks.push(result('android-baseline-profiles', baselineObserved.every((entry) => entry.present) ? 'pass' : 'fail', baselineObserved, { requiredForControl: true }));

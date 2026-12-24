@@ -16,8 +16,8 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Esame dei modelli in Servizi: il voto di ogni modello di chat sui compiti chiesti davvero. «Esamina ora» parte solo a
- * motore AI acceso; l'interruttore lo lascia girare di notte. Un modello nuovo viene solo proposto, mai messo in uso da qui.
+ * Esame dei modelli in Servizi: il voto di ogni modello di chat sui compiti chiesti davvero. I comandi compaiono
+ * solo a motore AI acceso; l'interruttore lo lascia girare di notte. Un modello nuovo viene solo proposto, mai messo in uso da qui.
  */
 final class ExamPanel {
     private static final long POLL_MS = 2 * 60_000L, RUNNING_MS = 4_000L, SHOWN_MS = 8_000L;
@@ -96,7 +96,9 @@ final class ExamPanel {
         if (last == null) { night = null; return; }
         JSONObject running = last.optJSONObject("running");
         JSONArray models = last.optJSONArray("models");
-        boolean measured = models != null && models.length() > 0;
+        boolean measured = models != null && models.length() > 0, aiOn = last.optBoolean("aiOn");
+        // A motore spento restano i voti già presi; senza voti non c'è nulla da mostrare né da far partire.
+        if (!aiOn && !measured && running == null) { night = null; return; }
         LinearLayout card = ui.group(slot, "Esame dei modelli");
         card.setTag("model-exam");
         TextView intro = note(intro(running, measured));
@@ -117,12 +119,13 @@ final class ExamPanel {
         }
         String weakest = weakest(last.optJSONArray("weakest"));
         if (!weakest.isEmpty()) card.addView(ui.infoRow("Da migliorare", weakest));
+        if (!aiOn && running == null) return;
         card.addView(ui.divider());
         card.addView(nightRow());
         Button action = running != null ? ui.button("Ferma l'esame", false, false) : ui.button(sending ? "Avvio…" : "Esamina ora", true, false);
         action.setTag("model-exam:run");
-        action.setEnabled(!sending && (running != null || last.optBoolean("aiOn")));
-        action.setContentDescription(running != null ? "Ferma l'esame; le prove già fatte restano" : last.optBoolean("aiOn") ? "Esamina ora i modelli installati" : "Esamina ora: serve il motore AI acceso");
+        action.setEnabled(!sending);
+        action.setContentDescription(running != null ? "Ferma l'esame; le prove già fatte restano" : "Esamina ora i modelli installati");
         action.setOnClickListener(view -> send("run", running == null));
         LinearLayout actions = ui.buttons(action);
         actions.setPadding(0, ui.dp(8), 0, 0);
@@ -133,7 +136,7 @@ final class ExamPanel {
         if (running != null) return "In corso: " + running.optString("model") + ", prova " + Math.min(running.optInt("total"), running.optInt("done") + 1) + " di " + running.optInt("total") + ". Se scrivi all'AI, si ferma e riprende dopo.";
         String usage = usage(last.optJSONArray("usage"));
         if (measured) return usage.isEmpty() ? "" : "Pesato su " + usage;
-        return last.optBoolean("aiOn") ? "Prova i modelli sulle richieste che fai davvero." : "Serve il motore AI acceso.";
+        return "Prova i modelli sulle richieste che fai davvero.";
     }
 
     private View row(JSONObject model) {

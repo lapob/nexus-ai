@@ -87,7 +87,7 @@ test('la policy SLO distingue prove conformi dalla disponibilita non misurata', 
     writeJson('gateway-load-test.json', { clients: 20, p95LatencyMs: 180, passed: true });
     writeJson('desktop-motion-qa.json', motionReport());
     for (const file of [
-      'android/NexusConsole/app/src/main/baseline-prof.txt'
+      'android/shared-console/src/main/baselineProfiles/console-prof.txt'
     ]) {
       fs.mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true });
       fs.writeFileSync(path.join(fixture, file), 'fixture\n', 'utf8');

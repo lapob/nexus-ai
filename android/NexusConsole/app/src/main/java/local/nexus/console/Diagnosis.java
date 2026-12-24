@@ -41,7 +41,8 @@ final class Diagnosis {
 
     private Diagnosis() { }
 
-    static Diagnosis of(JSONObject snapshot, JSONObject security) {
+    /** `seenAt`: ultimo evento di sicurezza già guardato, che non è più un allarme. */
+    static Diagnosis of(JSONObject snapshot, JSONObject security, long seenAt) {
         Diagnosis result = new Diagnosis();
         if (snapshot != null) {
             result.busy = Formats.hostBusyProcess(snapshot);
@@ -50,7 +51,7 @@ final class Diagnosis {
             result.windows(HardwarePanel.hardware(snapshot).optJSONObject("security"));
             result.engine(snapshot);
         }
-        result.security(security);
+        result.security(security, seenAt);
         result.findings.sort((left, right) -> Integer.compare(right.level, left.level));
         return result;
     }
@@ -132,10 +133,11 @@ final class Diagnosis {
             expiring ? SystemSection.securityExceptions(runtime) : SystemSection.runtimeHealth(runtime), "Sistema", "Motore AI");
     }
 
-    private void security(JSONObject summary) {
+    private void security(JSONObject summary, long seenAt) {
         if (summary == null) return;
         check(!summary.optBoolean("integrity", false), CRITICAL, "shield", "Registro di sicurezza alterato", "La catena degli eventi non torna", "Sistema", "Sicurezza");
-        check(SystemSection.unexpectedCritical(summary), CRITICAL, "shield", "Evento di sicurezza critico", "Nelle ultime 24 ore: tocca per vedere quale", DashboardScreen.INBOX, "Sicurezza, ultime 24 ore");
+        JSONObject event = SystemSection.alarm(summary, seenAt);
+        check(event != null, CRITICAL, "shield", event == null ? "" : SystemSection.securityEventLabel(event.optString("type")), event == null ? "" : InboxSection.times(event), DashboardScreen.INBOX, "Sicurezza, ultime 24 ore");
     }
 
     // #endregion

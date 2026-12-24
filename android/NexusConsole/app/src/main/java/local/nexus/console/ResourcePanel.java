@@ -1,6 +1,5 @@
 package local.nexus.console;
 
-import local.nexus.console.ui.LoadBarsView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 
@@ -12,17 +11,15 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.Locale;
 
 /**
- * Memoria e GPU in Servizi: RAM, VRAM, modello linguistico caricato, modalità gioco e risparmio VRAM. Porta anche i
+ * Memoria e GPU in Servizi: andamento delle ultime ore, modalità gioco e risparmio VRAM (i valori di adesso stanno in Panoramica). Porta anche i
  * comandi del generatore di immagini per la scheda Accensione. Aggiorna ogni 6 s solo con la sezione visibile.
  */
 final class ResourcePanel {
     interface Foreground { boolean active(); }
 
     private static final long POLL_MS = 6_000L;
-    private static final double GIB = 1024d * 1024d * 1024d;
 
     private final NexusUi ui;
     private final ConsoleSession session;
@@ -31,9 +28,6 @@ final class ResourcePanel {
     private LinearLayout slot;
     private JSONObject last;
     private String signature = "";
-    // Memoria e memoria video cambiano sempre: si aggiornano sul posto, la scheda si ridisegna solo se cambia struttura.
-    private TextView memoryText, videoText;
-    private LoadBarsView memoryBar, videoBar;
     private String acting = "";
     private boolean inFlight;
 
@@ -108,7 +102,6 @@ final class ResourcePanel {
     private void refresh() {
         if (inFlight || !session.signedIn()) return;
         inFlight = true;
-        if (last == null) render();
         session.request("GET", "/api/resources", null, true, result -> {
             inFlight = false;
             last = result.optBoolean("available") ? result : null;
@@ -120,32 +113,17 @@ final class ResourcePanel {
 
     private void render() {
         if (slot == null) return;
-        String next = signatureOf(last) + "|" + acting + "|" + (last == null && inFlight);
-        if (next.equals(signature)) { meters(last); return; }
+        String next = signatureOf(last) + "|" + acting;
+        if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
-        memoryText = videoText = null;
-        memoryBar = videoBar = null;
         if (last != null) card(last);
-        else if (inFlight) placeholder();
     }
 
-    /** Segnaposto durante la prima lettura: la scheda occupa subito il suo posto, niente salti. */
-    private void placeholder() {
-        LinearLayout card = ui.group(slot, "Memoria e GPU");
-        card.setTag("resources");
-        card.addView(ui.text("Lettura di memoria e VRAM…", 12, NexusUi.MUTED));
-    }
-
-    /** Che cosa contiene la scheda, senza i valori che scorrono da soli. */
+    /** Che cosa contiene la scheda: si ridisegna solo se cambia. */
     private static String signatureOf(JSONObject value) {
         if (value == null) return "";
-        JSONObject memory = value.optJSONObject("memory");
-        JSONObject gpu = value.optJSONObject("gpu");
-        JSONObject model = value.optJSONObject("model");
-        return (memory == null) + ";"
-            + (gpu == null) + ";"
-            + (model == null ? "" : model.optString("name") + Math.round(model.optDouble("vramBytes") / GIB * 10)) + ";"
+        return ""
             + (value.optJSONObject("gameMode") == null ? "" : value.optJSONObject("gameMode").optLong("until") / 60_000 + value.optJSONObject("gameMode").optString("reason")
                 + value.optJSONObject("gameMode").optBoolean("aiOff")) + ";"
             + (value.optJSONObject("idleRelease") == null ? "" : value.optJSONObject("idleRelease").optInt("minutes") + "" + value.optJSONObject("idleRelease").optBoolean("released")) + ";"
@@ -160,27 +138,19 @@ final class ResourcePanel {
     }
 
     private void card(JSONObject value) {
+        JSONObject game = value.optJSONObject("gameMode");
+        // A motore spento la GPU è già libera: modalità gioco e risparmio VRAM non servono.
+        boolean aiOff = game != null && game.optBoolean("aiOff");
+        JSONArray history = value.optJSONArray("history");
+        boolean charted = history != null && history.length() >= 2;
+        if (!charted && aiOff) return;
         LinearLayout card = ui.group(slot, "Memoria e GPU");
         card.setTag("resources");
-
-        JSONObject memory = value.optJSONObject("memory");
-        if (memory != null && memory.optDouble("totalBytes") > 0) {
-            memoryText = meter(card, "Memoria");
-            memoryBar = bar(card);
-        }
-        JSONObject gpu = value.optJSONObject("gpu");
-        if (gpu != null && gpu.optDouble("totalBytes") > 0) {
-            videoText = meter(card, "Memoria video");
-            videoBar = bar(card).calm();
-        }
-        meters(value);
-
-        JSONArray history = value.optJSONArray("history");
-        if (history != null && history.length() >= 2) {
+        if (charted) {
             int hours = Math.max(1, Math.round(history.length() * 5 / 60f));
             TextView caption = ui.text((hours == 1 ? "Ultima ora" : "Ultime " + hours + " ore") + " · memoria e VRAM", 12, NexusUi.MUTED);
             legend(caption, "memoria", "VRAM");
-            caption.setPadding(0, ui.dp(6), 0, ui.dp(4));
+            caption.setPadding(0, 0, 0, ui.dp(4));
             card.addView(caption);
             HistoryChart chart = new HistoryChart(ui.context(), history, ui.dp(1), "ram", "vram", 0, 100);
             chart.setContentDescription("Andamento di memoria e VRAM nelle ultime ore");
@@ -188,14 +158,6 @@ final class ResourcePanel {
             temperatureHistory(card, history);
         }
 
-        card.addView(ui.divider());
-        JSONObject model = value.optJSONObject("model");
-        card.addView(ui.infoRow("Modello caricato", model == null || model.optString("name").isEmpty()
-            ? "Nessuno"
-            : model.optString("name") + " · " + gib(model.optDouble("vramBytes")) + " GB"));
-        JSONObject game = value.optJSONObject("gameMode");
-        // A motore spento la GPU è già libera: modalità gioco e risparmio VRAM non servono.
-        boolean aiOff = game != null && game.optBoolean("aiOff");
         if (aiOff) return;
         if (game != null && game.optBoolean("available")) {
             boolean active = game.optBoolean("active");
@@ -252,36 +214,6 @@ final class ResourcePanel {
     private static String durationLabel(int minutes) {
         return minutes < 60 ? minutes + " min" : (minutes / 60) + " h";
     }
-
-    private TextView meter(LinearLayout card, String label) {
-        LinearLayout row = ui.infoRow(label, "");
-        card.addView(row);
-        return row.findViewWithTag("value:" + label);
-    }
-
-    private LoadBarsView bar(LinearLayout card) {
-        LoadBarsView bar = new LoadBarsView(ui.context(), ui.motion(), false);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, ui.dp(4));
-        params.bottomMargin = ui.dp(8);
-        card.addView(bar, params);
-        return bar;
-    }
-
-    private void meters(JSONObject value) {
-        JSONObject memory = value == null ? null : value.optJSONObject("memory"), gpu = value == null ? null : value.optJSONObject("gpu");
-        if (memory != null && memoryBar != null) {
-            double total = memory.optDouble("totalBytes");
-            set(memoryText, gib(total - memory.optDouble("freeBytes")) + " di " + gib(total) + " GB · " + memory.optInt("percent") + "%");
-            memoryBar.setValues(memory.optInt("percent"));
-        }
-        if (gpu != null && videoBar != null) {
-            double total = gpu.optDouble("totalBytes"), used = gpu.optDouble("usedBytes"), shared = gpu.optDouble("sharedBytes");
-            set(videoText, gib(used) + " di " + gib(total) + " GB" + (shared >= .5 * GIB ? " · +" + gib(shared) + " in RAM" : ""));
-            videoBar.setValues((int) Math.round(used * 100 / total));
-        }
-    }
-
-    private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }
 
     private Button actionButton(String label, String glyph, String action, String done) {
         boolean busy = action.equals(acting);
@@ -372,8 +304,6 @@ final class ResourcePanel {
         }
         return total;
     }
-
-    private static String gib(double bytes) { return String.format(Locale.ITALY, "%.1f", bytes / GIB); }
 
     private void toast(String message) { Notice.show(ui.context(), message); }
 }

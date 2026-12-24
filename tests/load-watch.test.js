@@ -77,3 +77,14 @@ test('process helpers pick the heaviest entry and ignore non-Windows GPU probes'
   assert.equal(await topGpuProcess({ platform: 'linux' }), '');
   assert.equal(await topGpuProcess({ platform: 'win32', run: async () => ({ stdout: 'LM Studio\r\n' }) }), 'LM Studio');
 });
+
+test('the alert goes away as soon as the load is measured back to normal', async () => {
+  let clock = 0, percent = 95;
+  const watch = startLoadWatch({ snapshot: async () => load(30, percent), now: () => clock, setTimer: () => 1, clearTimer: () => {} });
+  for (let minute = 0; minute <= 5; minute += 1) { clock = minute * MINUTE; await watch.sample(); }
+  assert.ok(watch.current());
+  percent = 88; clock += MINUTE; await watch.sample();
+  assert.ok(watch.current(), 'still heavy');
+  percent = 40; clock += MINUTE; await watch.sample();
+  assert.equal(watch.current(), null);
+});

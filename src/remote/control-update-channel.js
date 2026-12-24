@@ -16,6 +16,7 @@ const PACKAGE_PATTERNS = Object.freeze({
   wear: /^NexusNXS-Wear-(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.apk$/
 });
 const MAX_PACKAGE_BYTES = 64 * 1024 * 1024;
+const MAX_PROFILE_BYTES = 256 * 1024;
 
 // #region 01 — Archivio delle versioni
 /** «1.34.0-nexus-control» → [1, 34, 0]; null se non è una versione di Control. */
@@ -208,6 +209,15 @@ function startControlUpdateWatch({
 // #endregion
 
 // #region 04 — Consegna del pacchetto
+/** Profilo di compilazione dell'APK, se c'è e la sua impronta (seconda riga del .sha256) coincide; altrimenti si fa senza. */
+function compileProfile(apk) {
+  try {
+    const bytes = fs.readFileSync(apk.replace(/\.apk$/, '.dm'));
+    const declared = fs.readFileSync(`${apk}.sha256`, 'utf8').split('\n')[1]?.trim().split(/\s+/)[0];
+    return bytes.length <= MAX_PROFILE_BYTES && crypto.createHash('sha256').update(bytes).digest('hex') === declared ? bytes.toString('base64') : '';
+  } catch { return ''; }
+}
+
 /** Pacchetto da consegnare: rifiuta un file cambiato dopo il tag (impronta diversa). */
 function readControlPackage(versionName, directory = DEFAULT_DIRECTORY, product = 'control') {
   const latest = archivedReleases(directory, product)[0];
@@ -220,7 +230,8 @@ function readControlPackage(versionName, directory = DEFAULT_DIRECTORY, product 
   // Sempre ricalcolata sui byte consegnati: la cache dell'annuncio non basta per la consegna.
   const actual = crypto.createHash('sha256').update(bytes).digest('hex');
   if (actual !== declared) throw Object.assign(new Error('Impronta del pacchetto Control non valida.'), { code: 'CONTROL_PACKAGE_TAMPERED' });
-  return { versionName: latest.version.join('.'), sizeBytes: bytes.length, sha256: actual, data: bytes.toString('base64') };
+  const profile = compileProfile(latest.file);
+  return { versionName: latest.version.join('.'), sizeBytes: bytes.length, sha256: actual, data: bytes.toString('base64'), ...(profile ? { profile } : {}) };
 }
 
 // #endregion
