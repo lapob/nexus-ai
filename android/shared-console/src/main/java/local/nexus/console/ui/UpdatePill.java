@@ -23,7 +23,7 @@ import android.widget.Button;
  */
 @SuppressLint("ViewConstructor")
 public final class UpdatePill extends NexusCanvasView {
-    /** Che cosa dire: due righe e, a destra, la parola del comando (vuota se non c'è nulla da toccare). */
+    /** Che cosa dire: una o due righe e, a destra, la parola del comando (vuota se il segno basta o non c'è nulla da toccare). */
     private static final class Words {
         final String title, detail, action;
         StaticLayout head, body;
@@ -77,7 +77,10 @@ public final class UpdatePill extends NexusCanvasView {
     // #region Stato
 
     /** {@code state}: uno degli stati di {@link UpdateRadarView}. {@code progress}: da 0 a 1, negativo se non c'è un lavoro in corso. */
-    public void show(int state, String title, String detail, String action, float progress) {
+    public void show(int state, String title, String detail, String action, float progress) { show(state, title, detail, action, action, progress); }
+
+    /** {@code spoken}: il comando per chi ascolta lo schermo, anche quando a vederlo basta il segno. Vuoto se non si tocca. */
+    public void show(int state, String title, String detail, String action, String spoken, float progress) {
         long time = SystemClock.uptimeMillis();
         boolean moving = motion.enabled() && isShown() && isLaidOut();
         boolean changed = sign.show(state, time, moving);
@@ -97,8 +100,8 @@ public final class UpdatePill extends NexusCanvasView {
             changed = true;
         }
         if (!changed) return;
-        setEnabled(!action.isEmpty());
-        setContentDescription(title + ". " + detail + (action.isEmpty() ? "" : ". " + action));
+        setEnabled(!spoken.isEmpty());
+        setContentDescription(title + (detail.isEmpty() ? "" : ". " + detail) + (spoken.isEmpty() ? "" : ". " + spoken));
         invalidate();
     }
 
@@ -232,7 +235,7 @@ public final class UpdatePill extends NexusCanvasView {
     private void write(Canvas canvas, Words words, Words other, float alpha, float shift) {
         if (words.head == null) return;
         boolean leaving = other == now;
-        float x = edge + plate + gap, tall = words.head.getHeight() + dp(4) + words.body.getHeight(), top = (getHeight() - tall) / 2f;
+        float x = edge + plate + gap, tall = words.head.getHeight() + (words.detail.isEmpty() ? 0f : dp(4) + words.body.getHeight()), top = (getHeight() - tall) / 2f;
         boolean steady = other != null && other.head != null && words.head.getHeight() == other.head.getHeight() && words.body.getHeight() == other.body.getHeight();
         line(canvas, words.head, strong, 255, x, top, alpha, shift, steady && words.title.equals(other.title), leaving);
         line(canvas, words.body, quiet, Color.alpha(NexusUi.MUTED), x, top + words.head.getHeight() + dp(4), alpha, shift, steady && words.detail.equals(other.detail), leaving);

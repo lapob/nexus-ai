@@ -378,8 +378,8 @@ async function systemSnapshot() {
     gpus,
     storage,
     physicalDisks,
-    // Attività dal campionatore persistente: il primo secondo dopo l'apertura resta a zero.
-    activity: { gpuPercent: 0, diskPercent: 0, networkBytesPerSecond: 0, ...(process.platform === 'win32' ? sensorSampler.read() : null) },
+    // Attività dal campionatore persistente: finché si sveglia lo dice (`waiting`), così nessuno mostra uno zero finto.
+    activity: { gpuPercent: 0, diskPercent: 0, networkBytesPerSecond: 0, ...(process.platform === 'win32' ? sensorSampler.read() || { waiting: true } : null) },
     network: { online: network.length > 0, interfaces: network.length, addresses: network.map((entry) => entry.address).slice(0, 4) },
     updatedAt: Date.now()
   };

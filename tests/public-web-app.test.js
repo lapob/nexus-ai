@@ -54,6 +54,13 @@ test('documento: CSS incorporato, modulo d\'ingresso in /assets (i chunk lo impo
   assert.equal(loadPublicWebApp(path.join(os.tmpdir(), 'nexus-web-assente')), null);
 });
 
+test('avvio: carattere e moduli importati subito partono col documento, quelli su richiesta no', () => {
+  const files = { 'assets/index-abc.js': 'import{a as b}from"./react-1.js";import"./side-1.js";const x=()=>import("./lazy-1.js");', 'assets/react-1.js': 'import{n}from"./runtime-1.js";export{n as a};', 'assets/side-1.js': '', 'assets/runtime-1.js': 'export{n};', 'assets/style-abc.css': '@font-face{src:url(/assets/geist-latin-wght-normal-X_1.woff2)}' };
+  const html = inlineWebApp(INDEX, (file) => files[file]);
+  assert.deepEqual([...html.matchAll(/<script type="module" src="\/assets\/([^"]+)">/g)].map(([, name]) => name), ['index-abc.js', 'react-1.js', 'runtime-1.js', 'side-1.js'], 'l’ingresso resta il primo');
+  assert.match(html, /<link rel="preload" as="font" type="font\/woff2" href="\/assets\/geist-latin-wght-normal-X_1\.woff2" crossorigin><style>/);
+});
+
 test('nonce su ogni script e stile, CSP senza inline generico né origini esterne', () => {
   const html = withNonce('<style>a{}</style><script type="module">x()</script><script>y()</script>', 'n0nce');
   assert.equal(html, '<style nonce="n0nce">a{}</style><script nonce="n0nce" type="module">x()</script><script nonce="n0nce">y()</script>');

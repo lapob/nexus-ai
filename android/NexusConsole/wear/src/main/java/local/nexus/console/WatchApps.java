@@ -155,6 +155,45 @@ final class WatchApps {
     private Follower follower = (distance, place, tone) -> { };
     void follow(Follower value) { follower = value; }
 
+    // #region Per la scelta con la corona
+
+    private Runnable watcher = () -> { };
+    void watch(Runnable value) { watcher = value; }
+
+    boolean ready() { return known; }
+
+    /** Le app aperte: prima quella davanti, poi in ordine alfabetico come nell'elenco. */
+    List<String> opened() {
+        List<String> open = new ArrayList<>();
+        for (Map.Entry<String, App> entry : apps.entrySet()) if (entry.getValue().open) open.add(entry.getKey());
+        Collator names = Collator.getInstance(Locale.ITALIAN);
+        open.sort((a, b) -> names.compare(app(a).label, app(b).label));
+        if (open.remove(front)) open.add(0, front);
+        return open;
+    }
+
+    String label(String id) { return app(id).label; }
+    String glyph(String id) { return library.glyph(id); }
+    AppPlateDrawable.Icon picture(String id) { return library.icon(id, this::redraw); }
+    boolean waiting(String id) { return pending.containsKey(id); }
+
+    void bring(String id) { asking = ""; choose(id); }
+
+    String state(String id) {
+        App app = app(id);
+        Boolean moving = pending.get(id);
+        return moving != null ? moving ? app.open ? "La porto davanti…" : "Apro…" : "Chiudo…"
+            : id.equals(asking) ? "Chiudere?" : troubles.containsKey(id) ? troubles.get(id)
+            : app.starting ? "In avvio…" : app.open ? id.equals(front) ? "Davanti" : app.memory > 0 ? ram(app) : "Aperta"
+            : app.background ? "In background" : "";
+    }
+
+    int tone(String id) {
+        return id.equals(asking) || troubles.containsKey(id) && !pending.containsKey(id) ? NexusUi.DANGER_TEXT : id.equals(front) && app(id).open ? NexusUi.ACCENT : NexusUi.MUTED;
+    }
+
+    // #endregion
+
     // #region Fuoco
 
     private boolean sliding, touching, settling, atEdge;
@@ -454,6 +493,7 @@ final class WatchApps {
         }
         // Un'icona appena arrivata porta con sé anche il suo colore.
         curve();
+        watcher.run();
     }
 
     /** Verso l'alto e il basso le righe si stringono e sfumano: restano sempre dentro il tondo. */
@@ -628,7 +668,7 @@ final class WatchApps {
         private void showApp() {
             App app = app(id);
             Boolean moving = pending.get(id);
-            boolean sure = id.equals(asking), trouble = troubles.containsKey(id);
+            boolean sure = id.equals(asking);
             AppPlateDrawable.Icon picture = library.icon(id, WatchApps.this::redraw);
             String next = id + app.open + moving + (picture != null) + library.revision();
             if (!next.equals(look)) {
@@ -639,12 +679,9 @@ final class WatchApps {
                 if (plate != null && id.equals(shownId) && plate.shows(library.glyph(id), picture)) plate.become(now);
                 else icon.setImageDrawable(new AppPlateDrawable(ui, library.glyph(id), picture, now));
             }
-            String state = moving != null ? moving ? app.open ? "La porto davanti…" : "Apro…" : "Chiudo…"
-                : sure ? "Chiudere?" : trouble ? troubles.get(id)
-                : app.starting ? "In avvio…" : app.open ? id.equals(front) ? "Davanti" : app.memory > 0 ? ram(app) : "Aperta"
-                : app.background ? "In background" : "";
+            String state = state(id);
             set(name, app.label);
-            int tone = sure || trouble && moving == null ? NexusUi.DANGER_TEXT : id.equals(front) && app.open ? NexusUi.ACCENT : NexusUi.MUTED;
+            int tone = tone(id);
             boolean same = id.equals(shownId), closes = app.open && app.closable;
             fit(app.label, closes);
             if (same && detail.getVisibility() == View.VISIBLE && !state.isEmpty()) ui.motion().reword(detail, state, tone); else { ui.motion().say(detail, state); detail.setTextColor(tone); }

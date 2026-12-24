@@ -481,8 +481,8 @@ final class SystemSection {
     static String deviceSeen(JSONObject entry, boolean self) {
         long seen = entry.optLong("lastSeenAt");
         long created = entry.optLong("createdAt");
-        String when = self ? "in uso ora" : seen > 0 ? "ultimo accesso " + Formats.day(seen) + " " + Formats.clock(seen) : "mai collegato";
-        return created > 0 ? when + " · associato " + Formats.day(created) : when;
+        String when = self ? "in uso ora" : seen > 0 ? ("visto " + Formats.day(seen) + " " + Formats.clock(seen)).replace(' ', '\u00A0') : "mai collegato";
+        return created > 0 ? when + (" · dal " + Formats.day(created)).replace("l ", "l\u00A0").replaceAll("(\\d) ", "$1\u00A0") : when;
     }
 
     /**

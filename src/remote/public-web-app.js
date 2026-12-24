@@ -41,10 +41,22 @@ function rawText(source, tag) {
   return String(source).replace(new RegExp(`</(${tag})`, 'gi'), '<\\/$1').replace(/<!--/g, '<\\!--');
 }
 
+/** Moduli che l'ingresso importa subito, a ogni profondità: gli import() su richiesta restano fuori. */
+function startupModules(entry, readAsset, found = new Set()) {
+  for (const [, name] of readAsset(entry).matchAll(/(?:^|[;}])(?:import|export)[^"'();]*["']\.\/([A-Za-z0-9._-]+\.js)["']/g)) {
+    const file = `assets/${name}`;
+    if (found.has(file)) continue;
+    found.add(file);
+    startupModules(file, readAsset, found);
+  }
+  return found;
+}
+
 /**
  * Incorpora il CSS unico (primo disegno senza richieste) e lascia il modulo d'ingresso in /assets, con un
  * nonce aggiunto da withNonce: i chunk su richiesta lo importano per URL, quindi deve avere un URL suo.
  * Font e immagini restano URL /assets/…: la CSP non ammette data:.
+ * Carattere e moduli dell'avvio partono insieme al documento invece che uno dopo l'altro.
  */
 function inlineWebApp(indexHtml, readAsset) {
   let scripts = 0;
@@ -53,12 +65,13 @@ function inlineWebApp(indexHtml, readAsset) {
     .replace(/<link rel="modulepreload"[^>]*>/g, '')
     .replace(/<link rel="stylesheet"[^>]*href="\/(assets\/[A-Za-z0-9._-]+\.css)"[^>]*>/g, (_, file) => {
       styles += 1;
-      return `<style>${rawText(readAsset(file), 'style')}</style>`;
+      const css = readAsset(file);
+      const font = /\/assets\/geist-latin-wght-normal-[A-Za-z0-9_-]+\.woff2/.exec(css)?.[0];
+      return `${font ? `<link rel="preload" as="font" type="font/woff2" href="${font}" crossorigin>` : ''}<style>${rawText(css, 'style')}</style>`;
     })
     .replace(/<script type="module"[^>]*src="\/(assets\/[A-Za-z0-9._-]+\.js)"[^>]*><\/script>/g, (_, file) => {
       scripts += 1;
-      readAsset(file); // Il modulo d'ingresso deve esistere nella build servita.
-      return `<script type="module" src="/${file}"></script>`;
+      return [file, ...startupModules(file, readAsset)].map((name) => `<script type="module" src="/${name}"></script>`).join('');
     });
   const stray = html.replace(/<script type="module" src="\/assets\/[A-Za-z0-9._-]+\.js"><\/script>/g, '');
   if (scripts !== 1 || styles !== 1 || /\s(?:src|href)="\/assets\/[^"]+\.(?:js|css)"/.test(stray)) throw new Error('Build web non servibile: attesi un modulo d\'ingresso e un CSS.');

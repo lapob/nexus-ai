@@ -149,6 +149,9 @@ final class Formats {
     static int number(JSONObject source, String block, String field) { return block(source, block).optInt(field, 0); }
     static long big(JSONObject source, String block, String field) { return block(source, block).optLong(field, 0); }
 
+    /** I sensori si stanno svegliando: i loro numeri non ci sono ancora, zero sarebbe falso. */
+    static boolean waiting(JSONObject snapshot) { return block(snapshot, "activity").optBoolean("waiting"); }
+
     static String gigahertz(int mhz) { return mhz <= 0 ? null : String.format(Locale.ITALIAN, "%.2f GHz", mhz / 1000d); }
 
     /** «Altoparlanti (Logitech G733)» → «Logitech G733»; «Voicemeeter Input (VB-Audio …)» → «Voicemeeter Input». */

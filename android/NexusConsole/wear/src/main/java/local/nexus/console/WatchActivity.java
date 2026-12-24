@@ -99,6 +99,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             scene.sky().setGlow(WatchPages.APPS, tone, .8f);
             scene.dial().setScroll(place, tone);
         });
+        switcher = new WatchSwitch(ui, apps, size, () -> { if (!destroyed) apps.setActive(appsWanted()); });
+        apps.watch(() -> { if (switcher.shown()) switcher.refresh(); });
         metrics = new WatchMetrics(ui, size, scene.dial()::setChosen);
         outputs = new WatchOutputs(ui, size, id -> media("output", id));
         start = new WatchStart(ui, size, this::showSettings);
@@ -111,6 +113,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             @Override public void page(int page) { scene.jump(page); }
             @Override public void settings(View from) { showSettings(); }
             @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
+            @Override public boolean canSwitch() { return online && !apps.opened().isEmpty(); }
+            @Override public void switcher() { onSwitch(); }
             @Override public List<WatchList.Row> favourites() { return online ? apps.shortcuts(3, this::app) : List.of(); }
         });
         FrameLayout root = new FrameLayout(this);
@@ -148,6 +152,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private WatchOutputs outputs;
     private WatchSettings settings;
     private WatchMenu menu;
+    private WatchSwitch switcher;
     private WatchTimer timer;
     private WatchStart start;
     /** Oltre questa pausa il minuto dei grafici ricomincia. */
@@ -162,7 +167,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (question != null && pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > TICKET_MS) { if (online) leaveStage(); else question = null; }
         if (pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > HISTORY_GAP_MS) local.nexus.console.ui.MetricHistory.forget();
         pausedAt = 0L;
-        if (online) apps.setActive(scene.page() == WatchPages.APPS);
+        apps.setActive(appsWanted());
         if (updater.justAllowed()) installUpdate();
         frames.start();
         main.post(clock);
@@ -265,7 +270,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             if (!met) { met = true; scene.jump(WatchStart.page(this)); }
             live.start();
             if (scene.page() == WatchPages.AUDIO) main.post(media);
-            apps.setActive(scene.page() == WatchPages.APPS);
+            apps.setActive(appsWanted());
             apps.prepare();
         }
         scene.pages.update(value);
@@ -386,7 +391,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         main.removeCallbacks(media);
         if (page == WatchPages.AUDIO && online) main.post(media);
         if (page == WatchPages.APPS) apps.enter();
-        apps.setActive(page == WatchPages.APPS && online);
+        apps.setActive(appsWanted());
     }
 
     @Override public void onCore() { if (online && !scene.asking()) toggleAi(); }
@@ -394,6 +399,16 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override public boolean onLeaveStage() { return online; }
 
     @Override public void onStageLeft() { leaveStage(); }
+
+    /** Lo stato delle app si legge solo mentre si vedono: nella loro pagina o nella scelta con la corona. */
+    private boolean appsWanted() { return online && foreground && (scene.page() == WatchPages.APPS || switcher.shown()); }
+
+    @Override public void onSwitch() {
+        if (!online || scene.asking() || switcher.shown()) return;
+        WatchTouch.feel(WatchTouch.STEP);
+        switcher.open();
+        scene.openSheet(switcher, scene.getWidth() / 2f, scene.getHeight() / 2f);
+    }
 
     @Override public void onMenu(float x, float y) { scene.openSheet(menu, x, y); menu.open(scene.page()); }
 

@@ -1,3 +1,14 @@
+# Corona per le app aperte, pagine più essenziali, avvio più corto: Control 1.85.0, orologio 1.13.0, desktop 0.3.72 (24 dicembre 2026)
+
+- **Corona** (`WatchSwitch`): dal nucleo, girando indietro, si sfogliano le app aperte del PC; un tocco porta davanti quella al centro. Arrivando al nucleo con la corona serve una pausa di 600 ms, così la scelta non si apre per inerzia. La stessa voce è nel menu («Passa a…»). Non chiude mai nulla.
+- **«Porta davanti» con Claude** (`presence-bootstrap.js`): riavviarla non bastava, Windows non lascia passare davanti chi parte in sottofondo. Se è già aperta si usa la sua finestra (`claudeWindows`, `probe.front`). Claude e NexusNXS ora possono risultare in primo piano: prima il contratto li scartava.
+- **Zeri finti**: finché il lettore dei sensori si sveglia, lo stato dice `activity.waiting` e Control mostra «…» senza scrivere zeri nella storia.
+- **Aggiornamenti sul telefono** (`UpdatePill`): niente parola «Cerca», basta toccare; resta nella descrizione per l'accessibilità. Le righe dei dispositivi autorizzati non spezzano più la data.
+- **Web e desktop**: tolta la telemetria attorno al nucleo (`CoreTelemetry`), che ripeteva stato e modalità già visibili. Nucleo fino a 440 px sugli schermi alti.
+- **Avvio web** (`inlineWebApp`): carattere e moduli importati subito sono nel documento, dopo l'ingresso, quindi partono in parallelo. Quelli su richiesta restano fuori.
+- Misure: il primo avvio di un browser appena creato perde circa un secondo per accendere la scheda grafica, non per il nostro codice (84 ms senza GPU).
+- Non provato sui dispositivi fisici.
+
 # Essenziale, più leggero e con Indietro che resta in Control: Control 1.84.0, orologio 1.12.0 (24 dicembre 2026)
 
 - Varco: se il server rispondeva «attivo» ma rifiutava il rientro (troppe richieste dopo molti avvii ravvicinati) Control restava fermo su «Verifica del collegamento». Ora il controllo successivo è sempre programmato, da 3 a 15 s. Provato con dieci avvii in trenta secondi: rientra da solo.

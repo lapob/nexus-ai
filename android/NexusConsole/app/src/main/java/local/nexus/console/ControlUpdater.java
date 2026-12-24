@@ -327,6 +327,8 @@ final class ControlUpdater {
         reflectSearch();
     }
 
+    private static final String LOOK = "Tocca per cercare aggiornamenti";
+
     /** Tutto il racconto sta nel comando: ricerca, esito con la sua ora, scaricamento e installazione. */
     private void reflectSearch() {
         if (pill == null) return;
@@ -340,8 +342,8 @@ final class ControlUpdater {
         else if (found && !failure.isEmpty()) pill.show(UpdateRadarView.FAILED, "Control " + availableVersion, failure, "Riprova", -1f);
         else if (found) pill.show(UpdateRadarView.FOUND, "È pronta la " + availableVersion, staged != null ? "Già scaricata e verificata" : Formats.formatBytes(availableBytes) + " dal tuo server", "Installa", -1f);
         else if (failed) pill.show(UpdateRadarView.FAILED, UNREACHABLE, "Il PC è spento o scollegato", "Riprova", -1f);
-        else if (lastCheckAt > 0L) pill.show(UpdateRadarView.FRESH, "Control è aggiornata", "Controllato alle " + Formats.clock(lastCheckAt), "Cerca", -1f);
-        else pill.show(UpdateRadarView.IDLE, "Control " + BuildConfig.VERSION_NAME.replaceAll("-.*$", ""), "Cerca una versione nuova", "Cerca", -1f);
+        else if (lastCheckAt > 0L) pill.show(UpdateRadarView.FRESH, "Control è aggiornata", "Controllato alle " + Formats.clock(lastCheckAt), "", LOOK, -1f);
+        else pill.show(UpdateRadarView.IDLE, "Control " + BuildConfig.VERSION_NAME.replaceAll("-.*$", ""), "", "", LOOK, -1f);
         if (!byHand || searching) return;
         byHand = false;
         // Il dito sente l'esito quando il segno si disegna, non prima.

@@ -133,6 +133,10 @@ test('il contratto normalizza display logici e rifiuta comandi o parametri fuori
   });
   assert.equal(foreground.foregroundApplicationId, 'notepad');
   assert.equal(normalizeDesktopPresenceStatus({ ...foreground, foregroundApplicationId: 'explorer' }).foregroundApplicationId, '');
+  // Claude e l'app NexusNXS hanno il loro campo: davanti solo se risultano aperti.
+  assert.equal(normalizeDesktopPresenceStatus({ ...foreground, claudeOpen: true, foregroundApplicationId: 'claude' }).foregroundApplicationId, 'claude');
+  assert.equal(normalizeDesktopPresenceStatus({ ...foreground, claudeOpen: false, foregroundApplicationId: 'claude' }).foregroundApplicationId, '');
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'application', 'presence-bootstrap.js'), 'utf8'), /const \[already\] = claudeWindows\(await probe\.scan\(\)\);\s+if \(already\) \{ await probe\.front\(already\);/, 'già aperto: passa davanti la sua finestra');
 });
 
 test('stato e capability non espongono dettagli monitor e ogni mutazione usa plan approval execute receipt', async () => {

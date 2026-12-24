@@ -102,6 +102,11 @@ function claudeInScan(scan) {
   return [...scan.processes.values()].some(isClaude);
 }
 
+/** Finestre di Claude Desktop, dalla più vicina a chi guarda. */
+function claudeWindows(scan) {
+  return scan.windows.filter(({ process: owner }) => scan.processes.has(owner) && isClaude(scan.processes.get(owner))).map(({ window }) => window);
+}
+
 async function isClaudeDesktopRunning(options = {}) {
   return (await claudeDesktopProcessIds(options)).length > 0;
 }
@@ -228,7 +233,9 @@ async function bootstrapPresence({ env = process.env } = {}) {
         catalogStatus({ snapshot, onMemory: (memory) => { claudeMemoryMb = memory.claude; } }),
         installed.status(scan)
       ]);
-      return { claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId };
+      const ahead = scan.processes.get(scan.foreground);
+      const own = ahead && isClaude(ahead) ? 'claude' : ahead && ahead.id === processLockState(uiLockPath).pid ? 'nexusnxs' : '';
+      return { claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId || own };
     },
     onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; installedOpen = value.installedOpen; },
     onError: error => logger.debug?.('Desktop status refresh unavailable.', { code: error?.code })
@@ -386,6 +393,9 @@ async function bootstrapPresence({ env = process.env } = {}) {
         throw Object.assign(new Error('NexusNXS non si e chiusa in tempo.'), { code: 'PRESENCE_UI_STOP_TIMEOUT' });
       }
       if (command.action === 'open-claude') {
+        // Già aperta: avviarla di nuovo non basta, Windows non lascia passare davanti chi parte in sottofondo.
+        const [already] = claudeWindows(await probe.scan());
+        if (already) { await probe.front(already); claudeOpen = true; return; }
         await openClaudeDesktop();
         const deadline = Date.now() + 4_000;
         do {

@@ -38,6 +38,8 @@ final class InstrumentBoard {
         String key;
         /** true: valore in KB/s con scala automatica; false: percentuale. */
         boolean rate;
+        /** Letto dai sensori del PC, che si svegliano solo quando qualcuno guarda. */
+        boolean sensor;
         Reading reading;
         Note note;
         TextView value, peak, detail;
@@ -84,12 +86,18 @@ final class InstrumentBoard {
 
     void update(JSONObject snapshot) {
         for (Tile tile : tiles) {
+            tile.chart.setStill(ui.motion().resting());
+            if (tile.sensor && Formats.waiting(snapshot)) {
+                set(tile.value, "…");
+                tile.value.setTextColor(NexusUi.MUTED);
+                set(tile.detail, "");
+                continue;
+            }
             int value = tile.reading.of(snapshot);
             // Un punto al secondo: due flussi insieme o una ricostruzione non accorciano il minuto.
-            tile.chart.setStill(ui.motion().resting());
             if (MetricHistory.record(tile.key, value)) tile.chart.add(value);
             int peak = Math.round(MetricHistory.peak(tile.key));
-            if (tile.rate) set(tile.value, formatRate(value * 1024L));
+            if (tile.rate) { set(tile.value, formatRate(value * 1024L)); tile.value.setTextColor(NexusUi.TEXT); }
             else {
                 ui.motion().countTo(tile.value, value, "%");
                 // La memoria video piena è normale con un modello caricato: colore d'allarme solo dove conta.
@@ -178,6 +186,7 @@ final class InstrumentBoard {
         Tile tile = new Tile();
         tile.key = key;
         tile.rate = "Rete".equals(key);
+        tile.sensor = !"CPU".equals(key) && !"RAM".equals(key);
         tile.reading = reading;
         tile.note = note;
         LinearLayout card = surface(group, "Tocca per la scheda completa");

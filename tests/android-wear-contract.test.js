@@ -141,6 +141,16 @@ test('orologio: menu nello stesso ordine delle pagine, aperto anche con la press
   assert.doesNotMatch(pages, /WatchTouch\.change|VERSION_NAME/);
 });
 
+test('orologio: la corona sfoglia le app aperte e un tocco le porta davanti, senza mai chiuderle', () => {
+  const change = watchFile('WatchSwitch.java'), apps = watchFile('WatchApps.java'), scene = watchFile('WatchScene.java');
+  assert.match(change, /apps\.bring\(/);
+  assert.doesNotMatch(change, /close|Chiudi/);
+  assert.match(change, /WatchTouch\.EDGE/, 'con una sola app la corona lo fa sentire');
+  assert.match(scene, /onSwitch\(\)/);
+  assert.match(watchFile('WatchMenu.java'), /canSwitch\(\)/, 'la stessa scelta si trova anche dal menu');
+  assert.match(apps, /void bring\(/);
+});
+
 test('orologio: le righe scivolano senza ricrearsi e un attimo senza rete non cambia pagina', () => {
   const apps = watchFile('WatchApps.java');
   assert.match(apps, /id\.equals\(shownId\) && plate\.shows\([^;]*plate\.become\(now\);/);

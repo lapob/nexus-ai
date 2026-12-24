@@ -1,3 +1,10 @@
+### NexusNXS 0.3.72 (24 dicembre 2026)
+
+- **Pagina iniziale essenziale**: via le scritte tecniche attorno al nucleo. Resta lui, e sugli schermi alti è più grande.
+- **Prima parola più rapida nella web app**: caratteri e codice dell'avvio partono insieme alla pagina, non uno dopo l'altro.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.71 (24 dicembre 2026)
 
 - **Agente**: dal menu accanto a «NexusNXS Rapido» accendi «Agente» e chiedi di fare, non solo di spiegare. Cerca e usa i siti in un browser separato, senza i tuoi accessi; crea, legge e modifica file nella cartella che scegli; usa le finestre aperte; guarda lo schermo quando serve.

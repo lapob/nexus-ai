@@ -33,6 +33,8 @@ final class WatchScene extends FrameLayout {
         void onStageLeft();
         /** Dal nucleo non si torna più indietro: lo stesso gesto tira fuori il menu. */
         void onMenu(float x, float y);
+        /** Corona girata all'indietro sul nucleo, dove non ci sono altre pagine: le app aperte. */
+        void onSwitch();
         void onCore();
         void onVolume(int percent, boolean settled);
         /** Dito tenuto fermo in una pagina, nel punto dato. */
@@ -529,9 +531,9 @@ final class WatchScene extends FrameLayout {
     void glowVolume(int percent, boolean muted) { sky.setGlow(WatchPages.AUDIO, muted ? WatchStage.WARM : sky.coverTone(), .15f + Math.max(0, percent) / 100f * .6f); }
 
     private float turned;
-    private long lastTurn;
+    private long lastTurn, pagedAt;
 
-    /** Ghiera o corona: volume nella pagina Audio, altrimenti una pagina per scatto. */
+    /** Ghiera o corona: volume nella pagina Audio, altrimenti una pagina per scatto; prima del nucleo ci sono le app aperte. */
     boolean rotate(float axis) {
         if (asking) return true;
         long now = android.os.SystemClock.uptimeMillis();
@@ -564,6 +566,12 @@ final class WatchScene extends FrameLayout {
         int step = turned > 0 ? 1 : -1;
         turned = 0f;
         if (sheet != null) { sheet.step(step); return true; }
+        if (page == WatchPages.CORE && step < 0) {
+            // Chi arriva al nucleo girando si ferma lì: le app si aprono solo con un giro nuovo.
+            if (now - pagedAt > 600L) listener.onSwitch(); else pagedAt = now;
+            return true;
+        }
+        pagedAt = now;
         go(page + step);
         return true;
     }

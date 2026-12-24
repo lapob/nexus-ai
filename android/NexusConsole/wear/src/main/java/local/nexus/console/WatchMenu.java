@@ -9,7 +9,7 @@ import java.util.List;
 
 /** Tutto Control a un tocco: si tira fuori scorrendo verso destra dal nucleo, o tenendo premuto ovunque. */
 final class WatchMenu extends WatchList {
-    interface Choice { void page(int page); void settings(View from); void app(String id); List<Row> favourites(); }
+    interface Choice { void page(int page); void settings(View from); void app(String id); boolean canSwitch(); void switcher(); List<Row> favourites(); }
 
     /** Nello stesso ordine in cui si scorrono: vedi {@link WatchPages}. */
     static final String[][] PAGES = { { "Nucleo", "nexus" }, { "Valori", "load" }, { "Audio", "volume" },
@@ -29,6 +29,7 @@ final class WatchMenu extends WatchList {
             rows.add(new Row(PAGES[index][0]).glyph(PAGES[index][1]).chosen(index == current)
                 .action(index == current ? "Pagina aperta" : "", () -> choice.page(page)));
         }
+        if (choice.canSwitch()) rows.add(new Row("Passa a…").glyph("front").action("", choice::switcher));
         // Le app più usate si aprono da qualunque pagina, senza cercarle nell'elenco.
         rows.addAll(choice.favourites());
         rows.add(new Row("Impostazioni").glyph("tune").action("", () -> choice.settings(view())));

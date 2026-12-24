@@ -66,12 +66,14 @@ final class WatchMetrics extends FrameLayout implements WatchSheet {
         return new int[] { number(s, "cpu", "percent"), number(s, "activity", "gpuPercent"), number(s, "memory", "percent"), Formats.vramPercent(s) };
     }
 
+    private static boolean sensor(int metric) { return metric == WatchDial.GPU || metric == WatchDial.VRAM; }
+
     /** Ogni lettura entra nella storia, anche a foglio chiuso: aprendolo il grafico c'è già. */
     void update(JSONObject s) {
         last = s;
         int[] now = percents(s);
         for (int index = 0; index < NAMES.length; index++)
-            if (MetricHistory.record(SERIES[index], now[index]) && index == metric && isShown()) chart.add(now[index]);
+            if (!(sensor(index) && Formats.waiting(s)) && MetricHistory.record(SERIES[index], now[index]) && index == metric && isShown()) chart.add(now[index]);
         if (isShown()) write();
     }
 
@@ -101,7 +103,7 @@ final class WatchMetrics extends FrameLayout implements WatchSheet {
         if (last == null) return;
         int percent = percents(last)[metric];
         set(name, NAMES[metric]);
-        ui.motion().countTo(value, percent, "%");
+        if (sensor(metric) && Formats.waiting(last)) set(value, "…"); else ui.motion().countTo(value, percent, "%");
         value.setTextColor(percent >= 90 && metric != WatchDial.VRAM ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
         set(note, note());
         set(peak, "Massimo " + Math.max(percent, Math.round(MetricHistory.peak(SERIES[metric]))) + "%");

@@ -97,7 +97,8 @@ function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now 
   const available = source.available === true;
   const applications = normalizeApplications(source.applications);
   const foregroundCandidate = String(source.foregroundApplicationId || '').trim();
-  const foregroundApplicationId = applications.some((entry) => entry.id === foregroundCandidate && entry.available && entry.canClose && entry.state === 'open')
+  const foregroundApplicationId = (foregroundCandidate === 'claude' && source.claudeOpen === true) || (foregroundCandidate === 'nexusnxs' && source.fullAppOpen === true)
+    || applications.some((entry) => entry.id === foregroundCandidate && entry.available && entry.canClose && entry.state === 'open')
     ? foregroundCandidate
     : '';
   return Object.freeze({
