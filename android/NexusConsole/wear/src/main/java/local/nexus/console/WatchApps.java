@@ -252,9 +252,6 @@ final class WatchApps {
         session.request("GET", "/api/presence/status", null, true, value -> { reading = false; read(value); }, true, () -> reading = false);
     }
 
-    /** Una riga per il menu. */
-    String summary() { return !known || !available ? "" : count(); }
-
     private String count() {
         int open = 0;
         for (App app : apps.values()) if (app.open) open++;
@@ -272,7 +269,7 @@ final class WatchApps {
         @Override public void run() {
             main.removeCallbacks(this);
             if (!active) return;
-            main.postDelayed(this, REFRESH_MS);
+            main.postDelayed(this, ui.motion().pace(REFRESH_MS));
             if (!reading) look();
         }
     };
@@ -596,7 +593,7 @@ final class WatchApps {
         void show(Row row) {
             id = row.id;
             if (kind == TITLE) {
-                set(name, "App del PC");
+                name.setVisibility(View.GONE);
                 ui.motion().reword(detail, !outcome.isEmpty() ? outcome : !known ? "Leggo…" : count());
             } else if (kind == SECTION) set(name, id);
             else if (kind == EVERY) {

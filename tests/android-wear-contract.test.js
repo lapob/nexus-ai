@@ -118,9 +118,11 @@ test('orologio: la vibrazione ha tre forze e rispetta quella di sistema; la cope
   assert.match(activity, /name\.isEmpty\(\) \|\| coverTries >= 4 \|\| coverInFlight\) return;/);
 });
 
-test('orologio: i fogli a tutto schermo si chiudono con Indietro e una domanda li toglie di mezzo', () => {
+test('orologio: Indietro risale di un gradino e non esce mai da Control; una domanda toglie di mezzo i fogli', () => {
   const scene = watchFile('WatchScene.java');
-  assert.match(scene, /if \(sheet != null\) \{ closeSheet\(\); return; \}/);
+  assert.match(scene, /if \(trail\.isEmpty\(\)\) closeSheet\(\);\s+else openSheet\(trail\.peek\(\)/);
+  assert.match(scene, /if \(page == WatchPages\.CORE\) \{ listener\.onMenu\([^;]*\); return; \}/);
+  assert.doesNotMatch(watchFile('WatchActivity.java'), /[^.\w]finish\(\)|moveTaskToBack/);
   assert.match(scene, /void ask\(WatchStage\.Spec spec\) \{\s+closeSheet\(\);/);
   assert.match(watchFile('WatchActivity.java'), /HISTORY_GAP_MS\) local\.nexus\.console\.ui\.MetricHistory\.forget\(\);/);
   assert.match(watchFile('WatchOutputs.java'), /if \(item\.optBoolean\("current"\)\) items\.add\(0, item\);/);

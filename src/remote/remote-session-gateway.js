@@ -40,7 +40,6 @@ const { normalizeArtifacts } = require('../application/artifact-stream');
 const { normalizeConversationPreferences } = require('../shared/conversation-preferences');
 const { deviceGraph } = require('./device-graph');
 const { DeviceNotificationHub } = require('./device-notification-hub');
-const musicPass = require('./music-pass');
 const { MAX_SPEECH_TEXT, MAX_SPEECH_AUDIO } = require('../voice/speech-segments');
 const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
@@ -130,13 +129,12 @@ const SENSITIVE_DEVICE_PURPOSES = new Set([
   'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'device-revoke', 'device-confirm', 'presence-plan', 'presence-execute',
   'service-plan', 'service-execute', 'model-plan', 'model-execute', 'backup-plan', 'backup-execute',
   'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe',
-  'clipboard', 'window-preview', 'music-pass'
+  'clipboard', 'window-preview'
 ]);
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
   Object.freeze({ id: 'power', method: 'POST', pattern: /^\/api\/system\/power\/(?:plan|execute)$/, limit: 6 }),
   Object.freeze({ id: 'window-preview', method: 'POST', pattern: /^\/api\/presence\/preview$/, limit: 24 }),
-  Object.freeze({ id: 'music-pass', method: 'POST', pattern: /^\/api\/system\/music-pass$/, limit: 8 }),
   Object.freeze({ id: 'service', method: 'POST', pattern: /^\/api\/system\/service\/(?:plan|execute)$/, limit: 8 }),
   Object.freeze({ id: 'models', method: 'POST', pattern: /^\/api\/system\/models\/(?:plan|execute|keep|download|download\/cancel)$/, limit: 12 }),
   Object.freeze({ id: 'backups', method: 'POST', pattern: /^\/api\/system\/backups\/(?:run|plan|execute)$/, limit: 6 }),
@@ -868,8 +866,6 @@ class RemoteSessionGateway {
     this.previewExecutor = null;
     this.previewLogged = new Map();
     this.arrivalProvider = null;
-    /** Accesso ospite a tempo per musica e volume. */
-    this.musicPass = musicPass.createMusicPass();
     /** Corrente usata dal PC (createEnergyLedger), facoltativa. */
     this.energyLedger = null;
     /** Watt misurati di processore e scheda grafica (createEnergyMeter), facoltativi. */
@@ -1877,7 +1873,8 @@ class RemoteSessionGateway {
     this.writeDeviceStream(stream, `data: ${JSON.stringify({ type: 'ready', at: Date.now() })}\n\n`);
   }
 
-  openTelemetryStream(request, response, deviceId) {
+  /** `everyMs`: Control chiede dati più radi quando nessuno tocca lo schermo, per non tenere sveglia la radio. */
+  openTelemetryStream(request, response, deviceId, everyMs = 1_000) {
     response.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-store, no-transform',
@@ -1894,7 +1891,7 @@ class RemoteSessionGateway {
     this.watchDeviceStream(request, stream);
     const push = async () => {
       if (!this.canWriteDeviceStream(stream, 'console')) return;
-      // Istantanea lenta (PC sotto carico): un battito al secondo tiene vivo il flusso e il rilevamento rapido.
+      // Istantanea lenta (PC sotto carico): un battito per ogni passo tiene vivo il flusso e il rilevamento rapido.
       if (stream.inFlight) { this.writeDeviceStream(stream, ': keepalive\n\n', 'console'); return; }
       stream.inFlight = true;
       try {
@@ -1906,7 +1903,7 @@ class RemoteSessionGateway {
         this.writeDeviceStream(stream, ': keepalive\n\n', 'console');
       } finally { stream.inFlight = false; }
     };
-    stream.telemetry = setInterval(push, 1_000);
+    stream.telemetry = setInterval(push, Math.max(1_000, Math.min(10_000, Math.round(everyMs) || 1_000)));
     stream.telemetry.unref?.();
     void push();
   }
@@ -1984,8 +1981,6 @@ class RemoteSessionGateway {
     this.state.devices = this.state.devices.filter((device) => device.id !== String(id));
     if (before !== this.state.devices.length) {
       const keyId = revoked?.identity?.keyId;
-      // Un accesso ospite non sopravvive al dispositivo che lo ha creato.
-      this.musicPass.revoke(String(id));
       this.previewLogged.delete(String(id));
       // La stessa chiave ha ancora un accesso valido: era solo una voce vecchia dello stesso dispositivo.
       if (block && keyId && !this.state.devices.some((device) => device.identity?.keyId === keyId)) {
@@ -2226,38 +2221,6 @@ class RemoteSessionGateway {
       || (entry.previousTokenExpiresAt > now && sameHash(entry.previousTokenHash, hash)));
     if (device) device.lastSeenAt = Date.now();
     return device || null;
-  }
-
-  /** Pagina e comandi dell'ospite: solo brano e volume, solo con il collegamento in vigore. */
-  async serveMusicGuest(request, response, url, publicIngress) {
-    if (url.pathname === musicPass.PAGE_PATH) {
-      const nonce = crypto.randomBytes(18).toString('base64');
-      response.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
-        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; style-src-attr 'none'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
-        'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'Referrer-Policy': 'no-referrer',
-        'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-        'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'X-Robots-Tag': 'noindex, nofollow'
-      });
-      response.end(request.method === 'HEAD' ? undefined : withNonce(musicPass.PAGE, nonce));
-      return;
-    }
-    const address = requestAddress(request, { trustedCloudflare: publicIngress && this.trustPublicCloudflare });
-    if (!this.guestAllowed(`musica:${address}`, 360, REQUEST_WINDOW_MS)) return this.json(response, 429, { error: 'Troppe richieste.' });
-    const guest = this.musicPass.open(String(request.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1]);
-    if (!guest || request.method !== 'POST') return this.json(response, 404, { error: 'Risorsa non disponibile.' });
-    if (guest.first) this.securityEvents.append('music-pass', { severity: 'info', address, detail: 'usato' });
-    try {
-      const command = musicPass.guestCommand(await this.body(request, 1024));
-      this.assertServing();
-      // Tolto o scaduto mentre il comando era in viaggio: non si esegue.
-      if (!guest.valid()) return this.json(response, 404, { error: 'Risorsa non disponibile.' });
-      const state = this.mediaExecutor ? await this.mediaExecutor(command) : null;
-      return this.json(response, 200, musicPass.guestState(state, guest.until));
-    } catch (error) {
-      if (error.status === 400 || error instanceof SyntaxError) return this.json(response, 400, { error: 'Comando non valido.' });
-      return this.json(response, 200, musicPass.guestState(null, guest.until));
-    }
   }
 
   /** GET elenco o file; POST inizio; PUT blocco; DELETE annulla. Nel registro solo il verso, mai il nome. */
@@ -2578,7 +2541,6 @@ class RemoteSessionGateway {
         response.end(isHeadRequest ? undefined : withNonce(page, nonce));
         return;
       }
-      if ((isReadRequest && url.pathname === musicPass.PAGE_PATH) || url.pathname === musicPass.API_PATH) return await this.serveMusicGuest(request, response, url, publicIngress);
       if (isReadRequest && url.pathname === '/console') {
         const nonce = crypto.randomBytes(18).toString('base64');
         response.writeHead(200, {
@@ -3276,7 +3238,7 @@ class RemoteSessionGateway {
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry/stream') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         this.prepareQuickStart();
-        this.openTelemetryStream(request, response, device.id);
+        this.openTelemetryStream(request, response, device.id, Number(url.searchParams.get('every')));
         return;
       }
       if (request.method === 'GET' && url.pathname === '/api/notifications/events') {
@@ -3513,26 +3475,6 @@ class RemoteSessionGateway {
           if (error?.code === 'DEVICE_SESSION_REVOKED') throw error;
           return this.json(response, 200, { ok: false, reason: 'offline' });
         }
-      }
-      // Accesso ospite per la musica: crearlo richiede la firma del dispositivo, toglierlo no.
-      if (url.pathname === '/api/system/music-pass' && ['GET', 'POST'].includes(request.method)) {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        const origin = this.mediaExecutor ? cleanPublicUrl(process.env.NEXUS_PUBLIC_URL) : '';
-        if (request.method === 'GET') return this.json(response, 200, { available: Boolean(origin), ...this.musicPass.status() });
-        const command = await this.body(request, 4 * 1024);
-        this.assertServing();
-        this.assertRequestAuthorized(request);
-        if (command.op === 'revoke') {
-          if (this.musicPass.revoke()) this.securityEvents.append('music-pass', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: 'tolto' });
-          return this.json(response, 200, { available: Boolean(origin), active: false });
-        }
-        await this.verifySensitiveDevice(device, 'music-pass', command.deviceProof, request);
-        this.assertRequestAuthorized(request);
-        if (!origin) return this.json(response, 503, { error: 'Accesso ospite non disponibile.', code: 'MUSIC_PASS_UNAVAILABLE' });
-        const { token, until } = this.musicPass.create({ minutes: command.minutes, deviceId: device.id });
-        this.securityEvents.append('music-pass', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: 'creato' });
-        const link = `${origin.replace(/\/$/, '')}${musicPass.PAGE_PATH}#${token}`;
-        return this.json(response, 201, { available: true, active: true, until, usedAt: 0, link, qr: musicPass.qrRows(link) });
       }
       // Corrente usata dal PC e prezzo al kWh scelto dal proprietario.
       if (url.pathname === '/api/system/energy' && ['GET', 'POST'].includes(request.method)) {

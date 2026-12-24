@@ -69,6 +69,11 @@ public final class SparklineView extends View {
     /** Margine destro: raggio dell'alone più un respiro, così il punto finale è sempre intero. */
     private float headroom() { return dp(7); }
 
+    /** A riposo il punto nuovo entra senza scorrere: un fotogramma invece di quarantacinque. */
+    private boolean still;
+
+    public void setStill(boolean value) { still = value; }
+
     public void setAutoScale(boolean enabled) { autoScale = enabled; invalidate(); }
 
     /** Riparte dallo storico già raccolto, senza animazione: la ricostruzione della vista non si vede. */
@@ -85,7 +90,7 @@ public final class SparklineView extends View {
 
     public void add(int value) {
         float bounded = bound(value);
-        boolean animate = sampleCount >= 1 && isAttachedToWindow() && ValueAnimator.areAnimatorsEnabled() && isShown();
+        boolean animate = !still && sampleCount >= 1 && isAttachedToWindow() && ValueAnimator.areAnimatorsEnabled() && isShown();
         slide.cancel();
         if (sampleCount < SAMPLE_CAPACITY) {
             samples[sampleCount++] = bounded;

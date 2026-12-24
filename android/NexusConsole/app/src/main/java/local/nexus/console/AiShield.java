@@ -60,6 +60,8 @@ final class AiShield {
 
     void render(JSONObject snapshot) {
         String[] status = describe(snapshot == null ? null : snapshot.optJSONObject("runtime"));
+        // Protetta e senza deroghe è la normalità: lo scudo compare solo quando c'è qualcosa da sapere.
+        if (status != null && "AI protetta".equals(status[0])) status = null;
         String next = status == null ? "" : String.join("|", status);
         if (next.equals(signature)) return;
         signature = next;

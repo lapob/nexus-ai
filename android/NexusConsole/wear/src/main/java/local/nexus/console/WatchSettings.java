@@ -13,7 +13,7 @@ final class WatchSettings extends WatchList {
     private String note = "", link = "";
 
     WatchSettings(NexusUi ui, int size, Runnable updates, Runnable start) {
-        super(ui, size, "Impostazioni");
+        super(ui, size, "");
         this.updates = updates;
         this.start = start;
     }

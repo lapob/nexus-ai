@@ -20,24 +20,27 @@ import java.util.List;
 
 /**
  * Ascolto degli eventi server con l'app in background, senza servizi
- * persistenti né FCM. Un job JobScheduler tiene un long-poll autenticato:
- * la prima sessione dopo l'uscita dall'app dura pochi minuti (le generazioni
- * lunghe finiscono lì), poi le riprese si diradano con backoff fino a 30 min.
+ * persistenti né FCM. Resta collegato qualche minuto solo se uscendo c'era
+ * qualcosa in corso (una risposta, un download); altrimenti bastano controlli
+ * istantanei sempre più radi, fino a uno ogni 30 min: gli eventi hanno un
+ * cursore, quindi nessuno si perde. Tenere aperto il collegamento per niente
+ * impediva al telefono di dormire.
  * Doze e Battery Saver possono ritardare le riprese: è un compromesso voluto.
  */
 public final class NotificationWatchJob extends JobService {
     static final int JOB_ID = 4201;
     private static final long WAIT_MS = 50_000L;
-    private static final long FIRST_SESSION_MS = 8 * 60_000L;
-    private static final long[] BACKOFF_MS = { 0L, 60_000L, 2 * 60_000L, 5 * 60_000L, 10 * 60_000L, 15 * 60_000L, 30 * 60_000L };
+    private static final long BUSY_SESSION_MS = 8 * 60_000L;
+    private static final long[] BACKOFF_MS = { 0L, 2 * 60_000L, 5 * 60_000L, 15 * 60_000L, 30 * 60_000L };
 
     private volatile boolean stopped;
     private volatile HttpURLConnection active;
 
     /** Avvia l'ascolto dopo l'uscita dall'app; senza permesso o sessione non pianifica nulla. */
-    static void start(Context context) {
+    static void start(Context context, boolean awaiting) {
         if (!ConsoleNotifications.canPost(context)) return;
         ConsoleNotifications.markBackground(context);
+        ConsoleNotifications.prefs(context).edit().putBoolean("awaiting", awaiting).apply();
         schedule(context, 3_000L);
     }
 
@@ -95,7 +98,8 @@ public final class NotificationWatchJob extends JobService {
         Context context = getApplicationContext();
         SharedPreferences prefs = ConsoleNotifications.prefs(context);
         int step = prefs.getInt("backoffStep", 0);
-        long budget = step == 0 ? FIRST_SESSION_MS : WAIT_MS + 5_000L;
+        boolean listen = step == 0 && prefs.getBoolean("awaiting", false);
+        long budget = listen ? BUSY_SESSION_MS : WAIT_MS;
         long deadline = System.currentTimeMillis() + budget;
         boolean keepWatching = true;
         boolean delivered = false;
@@ -107,10 +111,11 @@ public final class NotificationWatchJob extends JobService {
             // riacceso (altrimenti l'avviso arriverebbe solo alla fine della prima attesa lunga).
             if (prefs.getLong("pcLostAt", 0L) > 0L) checkPcBack(context, token);
             long remaining = deadline - System.currentTimeMillis();
-            int outcome = poll(context, token, Math.max(1_000L, Math.min(WAIT_MS, remaining - 2_000L)));
+            int outcome = poll(context, token, listen ? Math.max(1_000L, Math.min(WAIT_MS, remaining - 2_000L)) : 0L);
             if (outcome == POLL_UNAUTHORIZED) keepWatching = false;
             else if (outcome == POLL_FAILED) { unreachable = true; break; }
             else if (outcome == POLL_DELIVERED) delivered = true;
+            if (!listen) break;
         }
         if (stopped) return;
         long lostAt = prefs.getLong("pcLostAt", 0L);
@@ -118,13 +123,15 @@ public final class NotificationWatchJob extends JobService {
         jobFinished(params, false);
         if (!keepWatching || ConsoleNotifications.appInForeground) return;
         int next = delivered ? 1 : Math.min(step + 1, BACKOFF_MS.length - 1);
-        // PC irraggiungibile: controlli più fitti per accorgersi presto della riaccensione (una connessione di
-        // pochi secondi ogni 2 min per 2 ore, poi ogni 5 min fino a 12 ore; oltre si torna al ritmo normale).
+        // PC irraggiungibile: all'inizio si controlla spesso, perché un riavvio dura pochi minuti; poi ogni quarto d'ora
+        // per tre ore e infine al ritmo normale. Una notte a PC spento costa una manciata di tentativi.
         if (unreachable && lostAt > 0L) {
             long lostFor = System.currentTimeMillis() - lostAt;
-            if (lostFor < 2 * 60 * 60_000L) next = Math.min(next, 2);
-            else if (lostFor < 12 * 60 * 60_000L) next = Math.min(next, 3);
+            if (lostFor < 15 * 60_000L) next = 1;
+            else if (lostFor < 3 * 60 * 60_000L) next = Math.min(next, 3);
         }
+        // Con il risparmio energetico attivo decide lui: solo il ritmo più lento.
+        if (context.getSystemService(android.os.PowerManager.class).isPowerSaveMode()) next = BACKOFF_MS.length - 1;
         prefs.edit().putInt("backoffStep", next).apply();
         schedule(context, BACKOFF_MS[next]);
     }

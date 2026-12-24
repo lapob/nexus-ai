@@ -28,10 +28,21 @@ final class LiveTelemetry {
     }
 
     /**
-     * Il server scrive ogni secondo (istantanea o battito): oltre questo silenzio il PC è spento o irraggiungibile.
+     * Il server scrive al passo chiesto (istantanea o battito): oltre questo silenzio, o tre passi mancati, il PC è spento o irraggiungibile.
      * Prima erano 35 s di attesa, più i tentativi di ripiego.
      */
     static final int SILENCE_MS = 6_000;
+
+    private volatile int everyMs = 1_000;
+
+    /** Ogni quanto arrivano i dati: più radi quando nessuno li guarda da vicino. Se il flusso è aperto riparte al nuovo passo. */
+    void pace(int periodMs) {
+        if (periodMs == everyMs) return;
+        everyMs = periodMs;
+        if (!liveEventsRunning) return;
+        stop();
+        start();
+    }
 
     private final ExecutorService liveEvents = Executors.newSingleThreadExecutor();
     private final ConsoleSession session;
@@ -67,11 +78,11 @@ final class LiveTelemetry {
                         if (!isLiveEventGeneration(generation, requestToken) || serverGone) break;
                         HttpURLConnection connection = null;
                         try {
-                            connection = session.connect(candidate + "/api/system/telemetry/stream");
+                            connection = session.connect(candidate + "/api/system/telemetry/stream?every=" + everyMs);
                             liveEventConnection = connection;
                             connection.setInstanceFollowRedirects(false);
                             connection.setRequestMethod("GET");
-                            connection.setReadTimeout(SILENCE_MS);
+                            connection.setReadTimeout(Math.max(SILENCE_MS, everyMs * 3));
                             connection.setRequestProperty("Accept", "text/event-stream");
                             connection.setRequestProperty("Authorization", "Bearer " + requestToken);
                             int status = connection.getResponseCode();

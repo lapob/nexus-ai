@@ -126,8 +126,9 @@ class WatchList implements WatchSheet {
                 TextView title = ui.bold(line(13, NexusUi.TEXT));
                 title.setText(heading);
                 title.setGravity(Gravity.CENTER);
-                title.setPadding(0, ui.dp(4), 0, ui.dp(12));
-                title.setAccessibilityHeading(true);
+                // Un menu si riconosce da sé: senza titolo resta solo lo spazio per portare la prima voce verso il centro.
+                title.setPadding(0, ui.dp(4), 0, ui.dp(heading.isEmpty() ? 0 : 12));
+                title.setAccessibilityHeading(!heading.isEmpty());
                 return title;
             }
             Holder holder = old == null ? new Holder() : (Holder) old.getTag();

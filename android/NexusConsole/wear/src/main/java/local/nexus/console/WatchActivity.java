@@ -78,6 +78,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         ui = new NexusUi(this, motion);
         session = new ConsoleSession(this, getSharedPreferences(PREFERENCES, MODE_PRIVATE), this);
         live = new LiveTelemetry(session, this, this);
+        // Al polso i dati arrivano ogni due secondi, e ogni cinque quando nessuno lo tocca: la radio costa più dello schermo.
+        live.pace(2_000);
+        motion.onRest(resting -> live.pace(resting ? 5_000 : 2_000));
         authenticator = new DeviceAuthenticator(this);
         updater = new WatchUpdater(this, session, this);
         wake = new WatchWake(this, main, () -> { if (lost && isForeground()) showLost(); });
@@ -89,7 +92,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         apps.setSheets(new WatchApps.Sheets() {
             @Override public void open(WatchSheet sheet, float x, float y) { scene.openSheet(sheet, x, y); if (sheet instanceof WatchList) ((WatchList) sheet).rewind(); }
             @Override public void close() { scene.closeSheet(); }
-            @Override public void menu() { WatchActivity.this.menu(apps.list()); }
+            @Override public void menu() { onMenu(scene.getWidth() / 2f, scene.getHeight() / 2f); }
         });
         apps.follow((distance, place, tone) -> {
             scene.sky().setScroll(distance);
@@ -109,7 +112,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             @Override public void settings(View from) { showSettings(); }
             @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
             @Override public List<WatchList.Row> favourites() { return online ? apps.shortcuts(3, this::app) : List.of(); }
-        }, page -> page == WatchPages.APPS ? apps.summary() : scene.pages.summary(page));
+        });
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NexusUi.BG);
         root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
@@ -153,6 +156,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        motion.stir();
         scene.settle();
         // Il biglietto di una domanda vale un minuto: al polso, dopo una pausa più lunga, si riparte dalle pagine.
         if (question != null && pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > TICKET_MS) { if (online) leaveStage(); else question = null; }
@@ -198,7 +202,10 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed() { scene.back(); }
 
+    @Override public void onUserInteraction() { super.onUserInteraction(); motion.stir(); }
+
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        motion.stir();
         if (event.getAction() == MotionEvent.ACTION_SCROLL && event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER))
             return scene.rotate(event.getAxisValue(MotionEvent.AXIS_SCROLL));
         return super.dispatchGenericMotionEvent(event);
@@ -384,10 +391,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void onCore() { if (online && !scene.asking()) toggleAi(); }
 
-    @Override public void onBack(boolean fromStage) {
-        if (!fromStage || !online) { finish(); return; }
-        leaveStage();
-    }
+    @Override public boolean onLeaveStage() { return online; }
+
+    @Override public void onStageLeft() { leaveStage(); }
+
+    @Override public void onMenu(float x, float y) { scene.openSheet(menu, x, y); menu.open(scene.page()); }
 
     private long quietUntil;
     private int waitingLevel = -1;
@@ -396,7 +404,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private final Runnable media = new Runnable() {
         @Override public void run() {
             if (!foreground || !online || scene.page() != WatchPages.AUDIO) return;
-            main.postDelayed(this, MEDIA_MS);
+            main.postDelayed(this, motion.pace(MEDIA_MS));
             if (mediaInFlight) return;
             mediaInFlight = true;
             session.request("GET", "/api/media", null, true, value -> { mediaInFlight = false; showMedia(value); }, true, () -> mediaInFlight = false);
@@ -506,10 +514,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void outputs(View from) { scene.openSheet(outputs, from); outputs.open(); }
 
-    @Override public void menu(View from) { scene.openSheet(menu, from); menu.open(scene.page()); }
-
     /** Su un'app la pressione lunga apre ciò che si può fare con lei; ovunque altrove il menu. */
-    @Override public void onHeld(float x, float y) { if (scene.page() == WatchPages.APPS && apps.held(x, y)) return; scene.openSheet(menu, x, y); menu.open(scene.page()); }
+    @Override public void onHeld(float x, float y) { if (scene.page() == WatchPages.APPS && apps.held(x, y)) return; onMenu(x, y); }
 
     private final Runnable quietVersion = () -> settings.setNote("");
 

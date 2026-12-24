@@ -2,6 +2,8 @@ package local.nexus.console;
 
 import android.content.Context;
 import android.hardware.display.DisplayManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Choreographer;
 import android.view.Display;
 
@@ -24,6 +26,13 @@ final class FrameBudgetMonitor implements Choreographer.FrameCallback {
     private long windowSlowFrames;
     private long slowFrameThresholdNanos = 24_000_000L;
     private float smoothedSlowRatio;
+    /** Se tutto scorre bene si misura a campione: chiedere ogni fotogramma terrebbe sveglio lo schermo per niente. */
+    private static final long REST_MS = 4_000L;
+    private final Handler rest = new Handler(Looper.getMainLooper());
+    private final Runnable resume = () -> {
+        previousNanos = 0;
+        if (running) Choreographer.getInstance().postFrameCallback(this);
+    };
 
     FrameBudgetMonitor(Context context, Listener listener) {
         this.context = context.getApplicationContext();
@@ -45,6 +54,7 @@ final class FrameBudgetMonitor implements Choreographer.FrameCallback {
 
     void stop() {
         running = false;
+        rest.removeCallbacks(resume);
         Choreographer.getInstance().removeFrameCallback(this);
         if (windowFrames > 0) completeWindow();
     }
@@ -59,7 +69,10 @@ final class FrameBudgetMonitor implements Choreographer.FrameCallback {
             if (duration > slowFrameThresholdNanos) windowSlowFrames++;
         }
         previousNanos = frameTimeNanos;
-        if (windowFrames >= 90) completeWindow();
+        if (windowFrames >= 90) {
+            completeWindow();
+            if (!constrained && smoothedSlowRatio < .05f) { rest.postDelayed(resume, REST_MS); return; }
+        }
         Choreographer.getInstance().postFrameCallback(this);
     }
 

@@ -86,6 +86,7 @@ final class InstrumentBoard {
         for (Tile tile : tiles) {
             int value = tile.reading.of(snapshot);
             // Un punto al secondo: due flussi insieme o una ricostruzione non accorciano il minuto.
+            tile.chart.setStill(ui.motion().resting());
             if (MetricHistory.record(tile.key, value)) tile.chart.add(value);
             int peak = Math.round(MetricHistory.peak(tile.key));
             if (tile.rate) set(tile.value, formatRate(value * 1024L));
@@ -107,6 +108,7 @@ final class InstrumentBoard {
         }
         set(engineState, engineLabel(AiPower.state(snapshot)));
         set(engineDetail, engineNote(snapshot));
+        engineDetail.setVisibility(engineDetail.length() == 0 ? View.GONE : View.VISIBLE);
     }
 
     /** Il picco non spinge mai via il nome: se lo spazio è poco resta il solo valore. */
@@ -247,10 +249,12 @@ final class InstrumentBoard {
     private static String engineNote(JSONObject snapshot) {
         JSONObject runtime = SystemSection.runtime(snapshot);
         JSONArray models = runtime.optJSONArray("models");
+        // Senza modelli in memoria non c'è altro da dire: lo stato accanto al nome basta.
+        if (models == null || models.length() == 0) return "";
         String first = SystemSection.measured(snapshot, "firstTokenP95Ms", true);
         JSONObject service = snapshot.optJSONObject("nexusService");
         int requests = service == null ? 0 : Formats.requestCount(service.optJSONObject("requests"));
-        String note = parts(models == null || models.length() == 0 ? "Nessun modello in memoria" : SystemSection.runtimeModels(runtime),
+        String note = parts(SystemSection.runtimeModels(runtime),
             // Numero e unità restano insieme: la «s» da sola a capo non si legge.
             first == null ? null : "prima parola " + first.replace(' ', '\u00A0'), requests > 0 ? requests + (requests == 1 ? " richiesta" : " richieste") : null);
         return note == null ? "" : note;

@@ -134,6 +134,8 @@ try { Add-Type -TypeDefinition @'
 ${NETWORK_TYPE}
 '@
   $hasNetwork = $true } catch { }
+# Cede sempre il passo ai programmi in uso.
+try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
 while ($true) {
   $gpuNow = @{}; $engines = @{}; $luids = @{}; $gpuByProcess = @{}
   foreach ($e in (Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine)) {
@@ -270,6 +272,8 @@ while ($true) {
     try { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } catch { exit }
   }
   $primed = $true
+  # Con un gioco o un lavoro pesante sulla scheda grafica si legge più di rado: le risorse servono a lui.
+  if ($gpu -ge 60) { Start-Sleep -Milliseconds 1200 }
   Start-Sleep -Milliseconds 1000
 }
 `;
@@ -377,7 +381,7 @@ function parseSample(line, now = Date.now()) {
 function createWindowsSensorSampler({
   spawnImpl = spawn,
   platform = process.platform,
-  idleMs = 30_000,
+  idleMs = 12_000,
   staleMs = 5_000,
   intervalMs = 1_000,
   now = () => Date.now()

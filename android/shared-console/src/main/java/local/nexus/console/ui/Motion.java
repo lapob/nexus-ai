@@ -42,6 +42,41 @@ public final class Motion {
         this.presence = presence;
     }
 
+    // #region Riposo
+
+    /** Da qui in poi nessuno tocca lo schermo: i movimenti continui rallentano fino a fermarsi. */
+    private static final long REST_AFTER_MS = 12_000L;
+    private final android.os.Handler idle = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.List<Runnable> asleep = new java.util.ArrayList<>();
+    private java.util.function.Consumer<Boolean> restListener = value -> { };
+    private boolean resting;
+    private final Runnable rest = () -> { resting = true; restListener.accept(true); };
+
+    /** Chi legge dati dal vivo può diradarli mentre nessuno guarda da vicino. */
+    public void onRest(java.util.function.Consumer<Boolean> listener) { restListener = listener; }
+
+    public boolean resting() { return resting; }
+
+    /** A riposo le letture periodiche passano da una a un terzo. */
+    public long pace(long periodMs) { return resting ? periodMs * 3L : periodMs; }
+
+    /** Un tocco, la corona o il ritorno in primo piano: tutto riprende da dove si era fermato. */
+    public void stir() {
+        idle.removeCallbacks(rest);
+        idle.postDelayed(rest, REST_AFTER_MS);
+        if (!resting) return;
+        resting = false;
+        java.util.List<Runnable> waking = new java.util.ArrayList<>(asleep);
+        asleep.clear();
+        for (Runnable wake : waking) wake.run();
+        restListener.accept(false);
+    }
+
+    /** Un movimento che si è fermato lascia qui come ripartire. */
+    void sleep(Runnable wake) { asleep.add(wake); }
+
+    // #endregion
+
     /** Legge RAM, risparmio energetico e frequenza dello schermo. */
     @SuppressWarnings("deprecation")
     public void configure(Activity activity, boolean constrained) {
@@ -150,7 +185,7 @@ public final class Motion {
         Object previous = view.getTag(R.id.nexus_count_animator);
         if (previous instanceof ValueAnimator) ((ValueAnimator) previous).cancel();
         int from = leadingNumber(view.getText());
-        if (!enabled() || from == Integer.MIN_VALUE || from == value || !view.isShown()) {
+        if (!enabled() || resting || from == Integer.MIN_VALUE || from == value || !view.isShown()) {
             view.setText(value + suffix);
             return;
         }
@@ -259,8 +294,9 @@ public final class Motion {
         // Al massimo del respiro il punto supera di poco i suoi bordi: né la riga né la scheda lo devono tagliare.
         android.view.ViewParent around = view.getParent();
         for (int level = 0; level < 2 && around instanceof android.view.ViewGroup; level++, around = around.getParent()) ((android.view.ViewGroup) around).setClipChildren(false);
-        long born = SystemClock.uptimeMillis();
-        long[] lastApplied = { 0L };
+        // Tempo respirato: a riposo si ferma con il punto e poi prosegue, senza salti.
+        long[] lastApplied = { SystemClock.uptimeMillis() };
+        float[] lived = { 0f };
         // Un respiro di ~14 s su un punto di pochi dp non ha bisogno di 120 Hz:
         // a riposo la dashboard ridisegnava 120 frame al secondo solo per lui.
         // Su Android 15+ il sistema può anche abbassare la frequenza dello schermo.
@@ -277,13 +313,15 @@ public final class Motion {
             }
             long now = SystemClock.uptimeMillis();
             if (now - lastApplied[0] < BREATH_FRAME_MS) return;
+            lived[0] += Math.min(100L, now - lastApplied[0]) / 1000f;
             lastApplied[0] = now;
-            float seconds = (now - born) / 1000f;
+            float seconds = lived[0];
             float inhale = NexusCoreBreath.inhale(seconds);
             float zoom = NexusCoreBreath.zoom(seconds);
             view.setAlpha(.46f + .54f * inhale);
             view.setScaleX(zoom * (.94f + .1f * inhale));
             view.setScaleY(zoom * (.94f + .1f * inhale));
+            if (resting && !animation.isPaused()) { animation.pause(); sleep(animation::resume); }
         });
         view.setTag(R.id.nexus_breath_animator, clock);
         clock.start();

@@ -325,7 +325,7 @@ final class DashboardScreen {
         for (LinearLayout panel : dashboardPanels.values()) content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
-        overview.build(dashboardPanels.get("Panoramica"), snapshot, apps.corePulseSummary(nexusService));
+        overview.build(dashboardPanels.get("Panoramica"), snapshot);
         system.build(dashboardPanels.get("Sistema"), snapshot, securitySummary);
         apps.renderApplicationsPanel(dashboardPanels.get("App"), snapshot);
         services.build(dashboardPanels.get("Servizi"), snapshot);
@@ -548,7 +548,6 @@ final class DashboardScreen {
         if (SYSTEM.equals(dashboardSection)) system.update(snapshot);
         services.update(snapshot);
         reflectLoad(snapshot);
-        refreshCorePulse();
     }
 
     private float shownLoad;
@@ -576,14 +575,19 @@ final class DashboardScreen {
     /** Telemetria in ritardo: lo dice nel riquadro di presenza. */
     void showStale(long lastTelemetryAt) {
         setTaggedText("health-summary", "Dati non aggiornati");
-        setTaggedText("live-updated", "Ultimo aggiornamento · " + Formats.formatUpdated(lastTelemetryAt));
+        setTaggedText("live-updated", "Fermi alle " + Formats.formatUpdated(lastTelemetryAt));
+        View late = findTagged("live-updated");
+        if (late != null) late.setVisibility(View.VISIBLE);
     }
 
     void showSecurityUnavailable() { setTaggedText("value:Protezione", "Verifica non disponibile"); }
 
-    void refreshCorePulse() {
-        JSONObject nexusService = lastDashboardSnapshot == null ? null : lastDashboardSnapshot.optJSONObject("nexusService");
-        setTaggedText("core-pulse-detail", apps.corePulseSummary(nexusService));
+    /** C'è qualcosa in corso sul PC di cui vale la pena sapere subito la fine: una risposta dell'AI o un arrivo. */
+    boolean awaiting() {
+        JSONObject service = lastDashboardSnapshot == null ? null : lastDashboardSnapshot.optJSONObject("nexusService");
+        JSONObject arrivals = lastDashboardSnapshot == null ? null : lastDashboardSnapshot.optJSONObject("arrivals");
+        org.json.JSONArray coming = arrivals == null ? null : arrivals.optJSONArray("active");
+        return service != null && Formats.requestCount(service.optJSONObject("requests")) > 0 || coming != null && coming.length() > 0;
     }
 
     View findTagged(String tag) {

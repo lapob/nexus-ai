@@ -147,7 +147,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /sessionRotationInFlight && !"\/api\/session\/rotate"\.equals\(path\)/, 'le risposte della vecchia sessione devono attendere la rotazione in corso');
   assert.match(activity, /private void handleTelemetryFailure\(\)/);
   assert.doesNotMatch(activity, /if \(!silentFailure\) showOffline\(null\);[\s\S]{0,260}telemetryInFlight = false/);
-  assert.match(activity, /dati in tempo reale/);
+  assert.match(activity, /late\.setVisibility\(View\.VISIBLE\)/, 'il ritardo dei dati si vede solo quando c\'è');
   assert.match(activity, /panel\.addView\(power\.build\(snapshot\), ui\.wrapBlock\(\)\)/, 'la scheda servizi deve adattarsi a sessioni e font grandi senza tagliare righe');
   assert.doesNotMatch(activity, /content\.addView\(services, block\(dp\(178\)\)\)/, 'la scheda servizi non deve avere un altezza rigida');
   assert.match(activity, /serviceMetric\("Sessioni"/);
@@ -200,10 +200,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   // Se tra barra e tastiera non c'è posto, è la barra a uscire: il campo in cui si scrive resta in vista.
   assert.match(controlFile('ConsoleShell.java'), /stepAside\(ime && root\.getHeight\(\) - bottomInset - navigation\.getHeight\(\) < dp\(WRITING_ROOM_DP\)\)/);
   assert.match(controlFile('ConsoleShell.java'), /ACTION_UP && along <= slop && across <= slop\) dismissKeyboard\(\)/);
-  assert.doesNotMatch(allSources, /ImagesSection|\/api\/images\/|requestImage/);
-  // L'unica cosa che Control passa ad altre app è il testo del collegamento ospite, scelto con un tocco.
-  assert.equal((allSources.match(/ACTION_SEND\b/g) || []).length, 1);
-  assert.match(allSources, /ACTION_SEND\)\.setType\("text\/plain"\)\.putExtra\(Intent\.EXTRA_TEXT, state\.optString\("link"\)\)/);
+  assert.doesNotMatch(allSources, /ImagesSection|\/api\/images\/|requestImage|ACTION_SEND\b/);
   assert.equal(fs.existsSync(path.join(controlDir, 'ImagesSection.java')), false);
 });
 
@@ -236,7 +233,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /Il programma in primo piano non si può chiudere da qui\./);
   assert.match(activity, /Apertura…/);
   assert.match(activity, /Chiusura…/);
-  assert.match(activity, /tile\.isEnabled\(\) \? ", tocca per aprire, tieni premuto[^"]*" : ""/);
+  assert.match(activity, /tile\.isEnabled\(\) \? \([^)]*", tocca per aprire"\) \+ ", tieni premuto[^"]*" : ""/);
   assert.doesNotMatch(activity, /Aperta · tocca per chiudere|Chiusa · tocca per aprire/);
   assert.match(activity, /class NexusGlyphDrawable extends Drawable/);
   assert.match(activity, /class ControlCoreView extends NexusCanvasView/);
@@ -270,8 +267,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.doesNotMatch(activity, /motion(?:Duration|\.duration)\([0-9]/, 'le durate della Console non devono tornare a essere valori sparsi');
   assert.match(activity, /NexusSymbolPaths\.path\(name\)/, 'le icone devono provenire dal catalogo vettoriale condiviso');
   assert.match(activity, /NXS-CORE-01/);
-  assert.match(activity, /corePulseSummary/);
-  assert.match(activity, /core-pulse-detail/);
+  assert.doesNotMatch(activity, /corePulseSummary|core-pulse-detail/, 'il riepilogo ripeteva ciò che le schede mostrano già');
   assert.match(activity, /Executors\.newSingleThreadExecutor\(\)/);
   assert.match(activity, /\/api\/system\/telemetry\/stream/);
   assert.match(activity, /stopLiveTelemetry\(\)/);
@@ -319,7 +315,7 @@ test('Control respira come il nucleo web/desktop, a tempo e non a frame', () => 
     assert.ok(breath.includes(constant), `costante del respiro allineata: ${constant}`);
   }
   const core = controlFile('ui', 'ControlCoreView.java');
-  assert.match(core, /SystemClock\.uptimeMillis\(\) - born/, 'il nucleo deve muoversi col tempo reale');
+  assert.match(core, /lived \+= dt \* tempo;/, 'il nucleo deve muoversi col tempo reale');
   assert.match(core, /NexusCoreBreath\.breath\(seconds, grainStagger/, 'ogni grano ha il suo sfasamento');
   assert.match(core, /NexusCoreBreath\.zoom\(seconds\)/, 'fioritura e collasso con zoom');
   assert.doesNotMatch(core, /phase = \(phase \+/, 'nessun avanzamento a passo fisso per frame (scatti a 120 Hz)');
@@ -572,10 +568,10 @@ test('Control: righe e tessere delle app restano le stesse viste, l\'icona cambi
   assert.match(apps, /Button known = tiles\.get\(id\);\s*if \(known != null\) \{ dress\(known, id, label\); return known; \}/);
   assert.match(row, /if \(plate != null && plate\.shows\(glyph, icon\)\) plate\.become\(state\);/);
   assert.doesNotMatch(apps, /closedGrid\.removeAllViews|openCard\.removeAllViews|collection\.removeAllViews/);
-  // Il controllo degli aggiornamenti cambia parole e radar, non ricostruisce la sua scheda.
+  // Il controllo degli aggiornamenti cambia parole e segno, non ricostruisce la sua scheda.
   const updater = controlFile('ControlUpdater.java');
   assert.equal((updater.match(/historySlot\.removeAllViews\(\)/g) || []).length, 1);
-  assert.match(controlFile('ui', 'UpdateRadarView.java'), /if \(moving\) postInvalidateOnAnimation\(\);/, 'fermo non chiede fotogrammi');
+  assert.match(controlFile('ui', 'UpdateRadarView.java'), /if \(sign\.draw\([^;]*\)\) postInvalidateOnAnimation\(\);/, 'fermo non chiede fotogrammi');
 });
 
 test('Control: accensione del PC solo dalla sua stessa rete, varco in una schermata sola', () => {

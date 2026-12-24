@@ -64,10 +64,11 @@ final class PowerPanel {
         card = ui.card();
         card.setTag("services:power");
         title = ui.bold(ui.text("", 20, NexusUi.TEXT));
+        title.setPadding(0, 0, 0, ui.dp(8));
         title.setTag("all:title");
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         detail = ui.text("", 12, NexusUi.MUTED);
-        detail.setPadding(0, ui.dp(3), 0, ui.dp(8));
+        detail.setPadding(0, 0, 0, ui.dp(8));
         card.addView(title);
         card.addView(detail);
 
@@ -119,6 +120,8 @@ final class PowerPanel {
         LinearLayout row = new LinearLayout(ui.context());
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, ui.dp(6), 0, ui.dp(6));
+        // Con o senza la seconda riga l'altezza è la stessa: niente si sposta mentre lo stato cambia.
+        row.setMinimumHeight(ui.dp(58));
         LinearLayout words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(ui.bold(ui.text(label, 15, NexusUi.TEXT)));
@@ -141,7 +144,7 @@ final class PowerPanel {
     private LinearLayout engineTools() {
         LinearLayout tools = new LinearLayout(ui.context());
         tools.setOrientation(LinearLayout.VERTICAL);
-        TextView label = ui.text("Metti in pausa il motore AI: si riaccende da solo", 12, NexusUi.MUTED);
+        TextView label = ui.text("Pausa", 12, NexusUi.MUTED);
         label.setPadding(0, ui.dp(14), 0, ui.dp(6));
         tools.addView(label);
         LinearLayout row = ui.buttons();
@@ -219,7 +222,7 @@ final class PowerPanel {
         // Durante «Accendi tutto» il motore resta qualche secondo non pronto mentre carica il modello: è attesa, non un guasto.
         boolean queued = state == AiPower.DOWN && allOn;
         boolean changing = queued || state == AiPower.STARTING || state == AiPower.BUSY;
-        String text = queued ? "In accensione…" : AiPower.hint(state, pausedUntil(service));
+        String text = queued ? "In accensione…" : state == AiPower.READY || state == AiPower.PAUSED && pausedUntil(service) <= System.currentTimeMillis() ? "" : AiPower.hint(state, pausedUntil(service));
         show(ai, text, changing ? WARM : state == AiPower.DOWN ? NexusUi.DANGER_TEXT : NexusUi.MUTED,
             changing ? PowerToggleView.MOVING : state == AiPower.READY || state == AiPower.DOWN ? PowerToggleView.ON : PowerToggleView.OFF,
             !moving && (AiPower.canStart(state) || AiPower.canStop(state)));
@@ -230,8 +233,8 @@ final class PowerPanel {
         boolean waiting = research.waiting(on) || (moving && on != allOn);
         boolean turningOn = research.wanted != null ? research.wanted : allOn;
         show(research, waiting ? (turningOn ? "In accensione…" : "In spegnimento…")
-            : on ? "Accesa: legge i siti dal vivo, con le fonti" : "unknown".equals(state) ? "Verifico lo stato…"
-            : "fallback".equals(state) ? "Spenta: usa solo Wikipedia" : "Spenta", waiting ? WARM : NexusUi.MUTED,
+            : on ? "" : "unknown".equals(state) ? "Verifico lo stato…"
+            : "fallback".equals(state) ? "Solo Wikipedia" : "", waiting ? WARM : NexusUi.MUTED,
             waiting ? PowerToggleView.MOVING : on ? PowerToggleView.ON : PowerToggleView.OFF, !moving && !waiting && !"unknown".equals(state));
     }
 
@@ -241,8 +244,8 @@ final class PowerPanel {
         boolean waiting = images.waiting(on) || "starting".equals(state);
         long until = AllPower.imagesStopAt(snapshot);
         show(images, waiting ? (Boolean.FALSE.equals(images.wanted) ? "In spegnimento…" : "In accensione…")
-            : "busy".equals(state) ? "Sta disegnando" : on ? (until > 0 ? "Accese fino alle " + Formats.clock(until) : "Accese")
-            : "unknown".equals(state) ? "Verifico lo stato…" : "Spente: partono da sole quando servono", waiting ? WARM : NexusUi.MUTED,
+            : "busy".equals(state) ? "Sta disegnando" : on ? (until > 0 ? "Fino alle " + Formats.clock(until) : "")
+            : "unknown".equals(state) ? "Verifico lo stato…" : "", waiting ? WARM : NexusUi.MUTED,
             waiting ? PowerToggleView.MOVING : on ? PowerToggleView.ON : PowerToggleView.OFF,
             !moving && !waiting && ("on".equals(state) || "off".equals(state)));
     }
@@ -250,6 +253,8 @@ final class PowerPanel {
     private void show(Part part, String text, int color, int toggle, boolean enabled) {
         if (!text.contentEquals(part.status.getText())) part.status.setText(text);
         part.status.setTextColor(color);
+        // Acceso e spento li dice l'interruttore: resta scritto solo ciò che non mostra.
+        part.status.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
         part.toggle.setState(toggle);
         part.toggle.setEnabled(enabled);
     }
@@ -260,16 +265,16 @@ final class PowerPanel {
         if (moving) {
             boolean stopping = AllPower.target() == AllPower.ALL_OFF;
             heading = (stopping ? "Spegnimento in corso, " : "Accensione in corso, ") + PcPower.span(AllPower.elapsedMs());
-            text = stopping ? "Si fermano AI, ricerca e immagini, una alla volta." : "Ricerca web e motore AI partono insieme.";
+            text = "";
         } else if (overall == AllPower.ALL_OFF) {
             heading = "Tutto spento";
-            text = (result == AllPower.ALL_OFF ? "Spento in " + PcPower.span(AllPower.resultMs()) + ". " : "") + "RAM e memoria video sono libere.";
+            text = (result == AllPower.ALL_OFF ? "Spento in " + PcPower.span(AllPower.resultMs()) : "");
         } else if (overall == AllPower.ALL_ON) {
             heading = "Tutto acceso";
-            text = (result == AllPower.ALL_ON ? "Pronto in " + PcPower.span(AllPower.resultMs()) + ". " : "") + "Chat, ricerca e immagini disponibili.";
+            text = (result == AllPower.ALL_ON ? "Pronto in " + PcPower.span(AllPower.resultMs()) : "");
         } else if (overall == AllPower.MIXED) {
             heading = "In parte acceso";
-            text = "Scegli le singole parti o cambia tutto insieme.";
+            text = "";
         } else {
             heading = "Verifico lo stato…";
             text = "";
@@ -277,6 +282,7 @@ final class PowerPanel {
         if (!heading.contentEquals(title.getText())) title.setText(heading);
         title.setTextColor(moving ? WARM : NexusUi.TEXT);
         detail.setText(text);
+        detail.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
         // Un solo pulsante quando lo stato è netto; tutti e due quando è a metà. Mentre cambia, nessuno.
         ui.reveal(start, !moving && overall != AllPower.ALL_ON);
         ui.reveal(stop, moving || overall != AllPower.ALL_OFF);

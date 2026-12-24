@@ -32,8 +32,9 @@ public final class ControlCoreView extends NexusCanvasView {
     private final float[] grainStagger = new float[GRAIN_CAPACITY];
     private final float[] breathed = new float[3];
     private final RectF outerBounds = new RectF();
-    /** Origine temporale: rotazioni e respiro dipendono dal tempo, mai dal numero di frame. */
-    private final long born = SystemClock.uptimeMillis();
+    /** Tempo vissuto: rotazioni e respiro dipendono da lui, mai dal numero di frame. A riposo rallenta e si ferma. */
+    private float lived, tempo = 1f;
+    private boolean restful, asleep;
 
     public ControlCoreView(Context context, Motion motion) {
         super(context, motion);
@@ -73,6 +74,18 @@ public final class ControlCoreView extends NexusCanvasView {
         energyTarget = energyLevel;
         lifeTarget = lifeLevel;
         if (!animate) { tone = color; toneMix = 1f; energy = energyLevel; life = lifeLevel; }
+        invalidate();
+    }
+
+    /** Può fermarsi quando nessuno tocca lo schermo: non dove l'orbita racconta un'attesa. */
+    public void setRestful(boolean value) {
+        restful = value;
+        if (!value) wake();
+    }
+
+    private void wake() {
+        asleep = false;
+        lastFrame = 0L;
         invalidate();
     }
 
@@ -125,12 +138,14 @@ public final class ControlCoreView extends NexusCanvasView {
         boolean lowBudget = motion.lowBudget();
         // Tempo reale: a 120 Hz il nucleo non gira piu veloce che a 60 Hz.
         // Con animazioni ridotte resta la forma composta, ferma e leggibile.
-        float seconds = moving ? (SystemClock.uptimeMillis() - born) / 1000f : 0f;
-        long now = born + Math.round(seconds * 1000f);
-        if (!moving) now = SystemClock.uptimeMillis();
+        long now = SystemClock.uptimeMillis();
         // Convergenza dell'energia indipendente dalla frequenza: 0,04 per frame a 60 Hz sul web.
         float dt = lastFrame == 0L ? 0f : Math.min(.25f, (now - lastFrame) / 1000f);
         lastFrame = now;
+        boolean calm = restful && motion.resting() && ringUntil <= now;
+        tempo += ((calm ? 0f : 1f) - tempo) * (1f - (float) Math.exp(-1.8f * dt));
+        lived += dt * tempo;
+        float seconds = moving ? lived : 0f;
         energy += (energyTarget - energy) * (moving ? 1f - (float) Math.exp(-2.45f * dt) : 1f);
         hollow += (hollowTarget - hollow) * (moving ? 1f - (float) Math.exp(-7f * dt) : 1f);
         life += (lifeTarget - life) * (moving ? 1f - (float) Math.exp(-5f * dt) : 1f);
@@ -182,10 +197,14 @@ public final class ControlCoreView extends NexusCanvasView {
         heart.setAlpha(Math.round((120 + 110 * life) * (1f - hollow)));
         canvas.drawCircle(cx, cy, dp(4) * (.9f + inhale * .2f), heart);
         if (!moving) return;
-        // Mentre reagisce segue lo schermo; quando respira soltanto bastano 60 fotogrammi: a 120 Hz metà lavoro e meno batteria.
+        // Mentre reagisce segue lo schermo; quando respira soltanto bastano 60 fotogrammi, e 30 se è un piccolo emblema.
         boolean settled = toneMix >= 1f && Math.abs(energyTarget - energy) < .02f && Math.abs(hollowTarget - hollow) < .01f && Math.abs(lifeTarget - life) < .02f;
         removeCallbacks(nextFrame);
-        if (settled) postOnAnimationDelayed(nextFrame, 10L); else postInvalidateOnAnimation();
+        if (settled && calm && tempo < .015f) {
+            if (!asleep) { asleep = true; motion.sleep(this::wake); }
+            return;
+        }
+        if (settled) postOnAnimationDelayed(nextFrame, motion.resting() || getWidth() < dp(96) ? 26L : 10L); else postInvalidateOnAnimation();
     }
 
     /** Alone sfumato attorno al nucleo: si ricrea solo quando cambia la tinta. */

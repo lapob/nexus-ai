@@ -5,6 +5,7 @@ import static local.nexus.console.ConsoleSession.json;
 import local.nexus.console.ui.AppPlateDrawable;
 import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.FoldView;
+import local.nexus.console.ui.GlideSlot;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.PlateFlight;
 import local.nexus.console.ui.TileGrid;
@@ -47,7 +48,6 @@ final class DesktopApps {
         boolean onDashboard();
         void setState(String value);
         /** Conteggio delle app aperte cambiato: aggiornare il riepilogo del nucleo. */
-        void onApplicationsChanged();
         /** Sblocco del telefono (biometria o PIN di sistema) prima di un comando rapido. */
         void confirmThen(Runnable action);
         /** Ricerca aperta: i comandi del PC in basso lasciano il posto ai risultati. */
@@ -106,10 +106,11 @@ final class DesktopApps {
     private final java.util.ArrayDeque<Runnable> waiting = new java.util.ArrayDeque<>();
     private int running;
     private static final int PARALLEL = 4;
-    /** Finché si tocca un'app dopo l'altra le tessere non cambiano posto: si aprirebbe quella sbagliata. */
-    private static final long STILL_MS = 2_200L;
-    private long lastTapAt;
-    private final Runnable settle = this::layoutApplications;
+    /** App appena aperte da qui, con l'ora: la finestra può metterci qualche secondo, e intanto la riga non sparisce. */
+    private final Map<String, Long> opened = new HashMap<>();
+    private static final long APPEARS_MS = 20_000L;
+    /** Una lettura partita prima dell'ultimo comando racconta il PC di prima: si butta. */
+    private long lastCommandAt;
     /** Esiti del gruppo di comandi in corso: si dicono insieme, una volta sola. */
     private int openedCount, closedCount;
     private String lastDone = "";
@@ -161,7 +162,12 @@ final class DesktopApps {
         lastOpen = new ArrayList<>();
         sweeping = ordered = false;
         openRows = new TileGrid(ui, 0, ui.dp(1), true);
-        openCard.addView(openRows, new LinearLayout.LayoutParams(-1, -2));
+        openCard.setClipChildren(false);
+        ((GlideSlot) ui.slot(openCard)).addView(openRows, new LinearLayout.LayoutParams(-1, -2));
+        openCard.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int grown = (bottom - top) - (oldBottom - oldTop);
+            if (grown != 0 && oldBottom > oldTop && android.os.SystemClock.uptimeMillis() < holdUntil && page() != null) page().scrollBy(0, grown);
+        });
         openEmpty = new LinearLayout(ui.context());
         openEmpty.setOrientation(LinearLayout.VERTICAL);
         openCard.addView(openEmpty, new LinearLayout.LayoutParams(-1, -2));
@@ -196,7 +202,7 @@ final class DesktopApps {
     private TileGrid grid(TextView heading) {
         browse.addView(heading);
         TileGrid grid = new TileGrid(ui, ui.dp(8), ui.dp(12), false);
-        browse.addView(grid, ui.wrapBlock());
+        ui.slot(browse).addView(grid, ui.wrapBlock());
         return grid;
     }
 
@@ -265,16 +271,22 @@ final class DesktopApps {
         if (!seen) readHabits();
         List<String> open = new ArrayList<>(), closed = new ArrayList<>(), games = new ArrayList<>(), programs = new ArrayList<>();
         for (String id : applications.keySet()) {
-            if (Boolean.TRUE.equals(knownState(id))) open.add(id);
+            if (Boolean.TRUE.equals(knownState(id)) || arriving(id)) {
+                open.add(id);
+                // La sua tessera resta dov'è, accesa: mentre si guarda la pagina nessun'altra cambia posto.
+                if (seen && ordered && lastClosed.contains(id)) closed.add(id);
+            }
             // Della raccolta sale qui solo ciò che si apre spesso da Control.
             else if (installed(id)) { if (habit(id) != Integer.MAX_VALUE) closed.add(id); }
             // Un'app non installata su questo PC non occupa posto.
             else if (!Boolean.FALSE.equals(knownAvailability(id))) closed.add(id);
         }
-        if (open.remove(foregroundId)) open.add(0, foregroundId);
+        // Entrando, prima quella davanti; poi ognuna tiene il suo posto e chi arriva si mette in fondo.
+        if (!seen && open.remove(foregroundId)) open.add(0, foregroundId);
+        if (seen) open = inPlace(lastOpen, open);
         closed.sort((a, b) -> Integer.compare(habit(a), habit(b)));
         for (Map.Entry<String, AppLibrary.Item> item : library.items().entrySet())
-            if (!open.contains(item.getKey()) && !closed.contains(item.getKey())) (item.getValue().game ? games : programs).add(item.getKey());
+            if (!closed.contains(item.getKey()) && (!open.contains(item.getKey()) || seen && ordered && (lastGames.contains(item.getKey()) || lastPrograms.contains(item.getKey())))) (item.getValue().game ? games : programs).add(item.getKey());
         // Finché il PC non ha detto quali app ha l'ordine è provvisorio: non vale la pena conservarlo.
         if (seen && ordered) {
             closed = TileGrid.steady(lastClosed, closed);
@@ -290,9 +302,6 @@ final class DesktopApps {
         if (search.active()) search.update();
         search.setTotal(library.items().isEmpty() ? 0 : library.items().size() + labels.size());
         refresh(applications);
-        long still = lastTapAt + STILL_MS - android.os.SystemClock.uptimeMillis();
-        main.removeCallbacks(settle);
-        if (still > 0L && !layoutSignature.isEmpty()) { main.postDelayed(settle, still); return; }
         // Un'app chiusa esce dall'elenco prima che gli altri salgano a prenderne il posto.
         if (sweeping) return;
         android.content.res.Configuration window = ui.context().getResources().getConfiguration();
@@ -318,6 +327,17 @@ final class DesktopApps {
         place(applications, arrived, animate);
     }
 
+    /** Chi c'era resta nel suo ordine, chi è uscito lascia il posto, chi arriva si aggiunge in fondo. */
+    private static List<String> inPlace(List<String> before, List<String> now) {
+        List<String> next = new ArrayList<>(before);
+        next.retainAll(now);
+        for (String id : now) if (!next.contains(id)) next.add(id);
+        return next;
+    }
+
+    /** Comando dato, finestra non ancora comparsa. */
+    private boolean arriving(String id) { return Boolean.TRUE.equals(pending.get(id)) && !Boolean.TRUE.equals(knownState(id)); }
+
     private static List<String> part(List<String> ids, boolean first) {
         int cut = Math.min(PREVIEW, ids.size());
         return new ArrayList<>(first ? ids.subList(0, cut) : ids.subList(cut, ids.size()));
@@ -330,22 +350,16 @@ final class DesktopApps {
             Button tile = tiles.get(id);
             if (tile != null && tile.isShown() && tile.getCompoundDrawables()[0] != null) from.put(id, plateCentre(tile));
         }
-        boolean hidden = animate && holdPage();
-        if (animate && !hidden) {
-            // Si spostano solo i riquadri: con la dissolvenza su tutto, a ogni comando l'elenco intero spariva e riappariva.
-            android.transition.Transition move = new android.transition.ChangeBounds();
-            for (int index = 0; index < browse.getChildCount(); index++) move.addTarget(browse.getChildAt(index));
-            move.setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP));
-            move.setInterpolator(ui.motion().emphasized());
-            android.transition.TransitionManager.beginDelayedTransition(browse, move);
-        }
+        // Toccando una tessera, o con le aperte già oltre il bordo, ciò che si guarda resta sotto il dito: l'elenco cresce verso l'alto.
+        if (animate && (!from.isEmpty() || above())) holdUntil = android.os.SystemClock.uptimeMillis() + ui.motion().duration(NexusMotion.CONTENT_SWAP) + 200L;
         summarize();
         List<View> rows = new ArrayList<>();
         for (String id : lastOpen) rows.add(openRow(id, applications.getOrDefault(id, id)));
-        openRows.show(rows, 1, animate);
+        if (openRows.show(rows, 1, animate)) ((GlideSlot) openRows.getParent()).follow();
         nothingOpen();
         List<String> closable = new ArrayList<>(lastOpen);
         closable.removeAll(KEEP_OPEN);
+        closable.removeIf(this::arriving);
         closeAll.offer(closable);
         closedHeading.setVisibility(lastClosed.isEmpty() ? View.GONE : View.VISIBLE);
         fill(closedGrid, lastClosed, applications, animate);
@@ -359,7 +373,7 @@ final class DesktopApps {
                     AppPlateDrawable.Icon icon = library.icon(start.getKey());
                     if (row == null || row.getParent() == null) continue;
                     AppPlateDrawable plate = new AppPlateDrawable(ui, library.glyph(start.getKey()), icon, AppPlateDrawable.WAITING);
-                    plate.become(AppPlateDrawable.OPEN);
+                    if (!pending(start.getKey())) plate.become(AppPlateDrawable.OPEN);
                     PlateFlight.fly(ui, rendered, plate, icon == null ? NexusUi.ACCENT : icon.tint(), start.getValue(), row.icon);
                 }
                 return true;
@@ -375,35 +389,21 @@ final class DesktopApps {
         return at;
     }
 
-    /** Se le app aperte sono già passate oltre il bordo, ciò che si sta guardando non si sposta quando l'elenco sopra cresce. */
-    private boolean holdPage() {
-        android.widget.ScrollView page = null;
-        for (android.view.ViewParent parent = openCard.getParent(); parent != null && page == null; parent = parent.getParent()) if (parent instanceof android.widget.ScrollView) page = (android.widget.ScrollView) parent;
+    private long holdUntil;
+
+    private android.widget.ScrollView page() {
+        for (android.view.ViewParent parent = openCard.getParent(); parent != null; parent = parent.getParent()) if (parent instanceof android.widget.ScrollView) return (android.widget.ScrollView) parent;
+        return null;
+    }
+
+    /** Vero se le app aperte sono già passate oltre il bordo alto della pagina. */
+    private boolean above() {
+        android.widget.ScrollView page = page();
         if (page == null) return false;
         int[] place = new int[2], top = new int[2];
         page.getLocationInWindow(top);
         openCard.getLocationInWindow(place);
-        int edge = top[1] + page.getPaddingTop();
-        if (place[1] + openCard.getHeight() > edge) return false;
-        View anchor = null;
-        for (int index = browse.indexOfChild(openCard) + 1; index < browse.getChildCount() && anchor == null; index++) {
-            View block = browse.getChildAt(index);
-            block.getLocationInWindow(place);
-            if (block.getVisibility() == View.VISIBLE && place[1] + block.getHeight() > edge) anchor = block;
-        }
-        if (anchor == null) return false;
-        View kept = anchor;
-        android.widget.ScrollView scroll = page;
-        int before = place[1];
-        page.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-            @Override public boolean onPreDraw() {
-                scroll.getViewTreeObserver().removeOnPreDrawListener(this);
-                kept.getLocationInWindow(place);
-                if (place[1] != before) scroll.scrollBy(0, place[1] - before);
-                return true;
-            }
-        });
-        return true;
+        return place[1] + openCard.getHeight() <= top[1] + page.getPaddingTop();
     }
 
     private final Map<String, AppRow> openViews = new HashMap<>();
@@ -468,6 +468,7 @@ final class DesktopApps {
         look.icon = library.icon(id);
         look.open = Boolean.TRUE.equals(knownState(id));
         look.pending = pending(id);
+        look.arriving = arriving(id);
         look.front = look.open && id.equals(foregroundId);
         look.unavailable = desktopUnavailable;
         look.share = totalMemoryMb > 0 ? memory.getOrDefault(id, 0) / (float) totalMemoryMb : 0f;
@@ -496,7 +497,7 @@ final class DesktopApps {
         List<View> views = new ArrayList<>();
         for (String id : ids) views.add(applicationTile(id, applications.getOrDefault(id, id)));
         grid.setVisibility(ids.isEmpty() ? View.GONE : View.VISIBLE);
-        grid.show(views, columns(), animate);
+        if (grid.show(views, columns(), animate) && grid.getParent() instanceof GlideSlot) ((GlideSlot) grid.getParent()).follow();
     }
 
     private int columns() {
@@ -608,7 +609,7 @@ final class DesktopApps {
 
     /** Cosa dire di un'app chiusa, oltre al nome: di solito niente. */
     private String noteOf(String id) {
-        return pending(id) ? "Apertura…" : Boolean.TRUE.equals(knownState(id)) ? "Aperta" : desktopUnavailable ? "" : knownState(id) == null ? "Stato in verifica…" : background.contains(id) ? "In background"
+        return pending(id) ? Boolean.TRUE.equals(pending.get(id)) ? "Apertura…" : "Chiusura…" : Boolean.TRUE.equals(knownState(id)) ? "Aperta" : desktopUnavailable ? "" : knownState(id) == null ? "Stato in verifica…" : background.contains(id) ? "In background"
             : "supremo".equals(id) && !Boolean.TRUE.equals(applicationAdminReady.get(id)) ? "Configura UAC sul PC" : "";
     }
 
@@ -628,7 +629,7 @@ final class DesktopApps {
         dress(tile, id, label);
         keepWordsWhole(tile, label);
         prepareOnTouch(tile);
-        tile.setOnClickListener(view -> openOrShow(id, name(id), true));
+        tile.setOnClickListener(view -> openOrShow(id, name(id), !Boolean.TRUE.equals(knownState(id))));
         tile.setOnLongClickListener(view -> pinToHome(id));
         tiles.put(id, tile);
         return tile;
@@ -666,7 +667,7 @@ final class DesktopApps {
         // Quella che si sta aprendo resta accesa: è lei che lavora.
         tile.setAlpha(rest);
         ui.glow(tile, pending);
-        tile.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "PC non accessibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (tile.isEnabled() ? ", tocca per aprire, tieni premuto per metterla sulla Home del telefono" : ""));
+        tile.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "PC non accessibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (tile.isEnabled() ? (state == AppPlateDrawable.OPEN ? ", tocca per portarla davanti" : ", tocca per aprire") + ", tieni premuto per metterla sulla Home del telefono" : ""));
     }
 
     /** Con testo o zoom grandi il nome si stringe quanto basta: mai una parola spezzata a metà. */
@@ -705,7 +706,6 @@ final class DesktopApps {
 
     private void openOrShow(String id, String label, boolean closed) {
         if (pending(id)) return;
-        lastTapAt = android.os.SystemClock.uptimeMillis();
         if (closed) uses().edit().putInt(id, uses().getInt(id, 0) + 1).apply();
         if ("nexusnxs".equals(id)) openNexusNxs();
         else if ("claude".equals(id)) openClaude();
@@ -883,10 +883,8 @@ final class DesktopApps {
         JSONObject command = applicationId.isEmpty() ? json("action", action) : json("action", action, "applicationId", applicationId);
         session.requestCommandWithProof("presence-plan", "/api/presence/plan", command, plan -> {
             if (!plan.optBoolean("changed", true)) {
-                if (!applicationId.isEmpty()) applicationStates.put(applicationId, "open-application".equals(action));
                 history.record(unchanged);
                 finishDesktopCommand(action, applicationId, unchanged, "");
-                updateDesktopControlState(action);
                 return;
             }
             JSONObject proposal = plan.optJSONObject("proposal");
@@ -896,10 +894,8 @@ final class DesktopApps {
             }
             session.requestCommandWithProof("presence-execute", "/api/presence/execute",
                 json("ticketId", proposal.optString("id"), "approved", true), result -> {
-                    if (!applicationId.isEmpty()) applicationStates.put(applicationId, "open-application".equals(action));
                     history.record(completed);
                     finishDesktopCommand(action, applicationId, completed, "");
-                    updateDesktopControlState(action);
                     refreshDesktopControlStatus(true);
                 }, recover);
         }, recover);
@@ -968,6 +964,12 @@ final class DesktopApps {
     private void finishDesktopCommand(String action, String applicationId, String done, String trouble) {
         String id = applicationId.isEmpty() ? applicationIdForAction(action) : applicationId;
         boolean opening = Boolean.TRUE.equals(pending.remove(id));
+        lastCommandAt = android.os.SystemClock.uptimeMillis();
+        if (!done.isEmpty()) {
+            // Le righe e i loro stati cambiano adesso, tutti insieme: la lettura dal PC conferma dopo.
+            if (opening) opened.put(id, lastCommandAt); else opened.remove(id);
+            setKnown(id, opening);
+        }
         running = Math.max(0, running - 1);
         if (!done.isEmpty()) {
             lastDone = done;
@@ -1000,10 +1002,12 @@ final class DesktopApps {
         if (presenceStatusInFlight || !session.signedIn() || !host.onDashboard()) return;
         if (!force && now - lastPresenceStatusAt < PRESENCE_REFRESH_MS) return;
         presenceStatusInFlight = true;
+        long asked = android.os.SystemClock.uptimeMillis();
         session.request("GET", "/api/presence/status", null, true, result -> {
             presenceStatusInFlight = false;
             lastPresenceStatusAt = System.currentTimeMillis();
             if (!host.onDashboard()) return;
+            if (asked < lastCommandAt) { refreshDesktopControlStatus(true); return; }
             applyPresenceStatus(result);
         }, true, () -> presenceStatusInFlight = false);
     }
@@ -1041,9 +1045,23 @@ final class DesktopApps {
                 if ("supremo".equals(id)) applicationAdminReady.put(id, application.optBoolean("adminReady"));
             }
         }
+        if (!desktopUnavailable) keepArrivals();
         library.sync(result.optString("libraryRevision"), this::onLibrary);
         applyDesktopControlState();
         serveRequested();
+    }
+
+    /** L'app aperta da qui la cui finestra il PC non vede ancora resta tra le aperte, «In avvio…». */
+    private void keepArrivals() {
+        long now = android.os.SystemClock.uptimeMillis();
+        opened.entrySet().removeIf(entry -> now - entry.getValue() > APPEARS_MS || Boolean.TRUE.equals(knownState(entry.getKey())));
+        for (String id : opened.keySet()) { setKnown(id, true); starting.add(id); }
+    }
+
+    private void setKnown(String id, boolean open) {
+        if ("nexusnxs".equals(id)) nexusAppOpen = open;
+        else if ("claude".equals(id)) claudeAppOpen = open;
+        else applicationStates.put(id, open);
     }
 
     private Boolean stateValue(String value) {
@@ -1052,34 +1070,8 @@ final class DesktopApps {
         return null;
     }
 
-    private void updateDesktopControlState(String action) {
-        if ("open-full-app".equals(action)) nexusAppOpen = Boolean.TRUE;
-        else if ("close-full-app".equals(action)) nexusAppOpen = Boolean.FALSE;
-        else if ("open-claude".equals(action)) claudeAppOpen = Boolean.TRUE;
-        else if ("close-claude".equals(action)) claudeAppOpen = Boolean.FALSE;
-        applyDesktopControlState();
-    }
-
     void applyDesktopControlState() {
         layoutApplications();
-        host.onApplicationsChanged();
-    }
-
-    /** Riepilogo del nucleo nella Panoramica: AI, app aperte, dispositivi connessi. */
-    String corePulseSummary(JSONObject nexusService) {
-        int open = 0;
-        int known = 0;
-        if (nexusAppOpen != null) { known++; if (Boolean.TRUE.equals(nexusAppOpen)) open++; }
-        if (claudeAppOpen != null) { known++; if (Boolean.TRUE.equals(claudeAppOpen)) open++; }
-        for (Boolean state : applicationStates.values()) {
-            if (state == null) continue;
-            known++;
-            if (Boolean.TRUE.equals(state)) open++;
-        }
-        int streams = nexusService == null ? 0 : nexusService.optInt("connectedStreams");
-        String apps = known == 0 ? "app in verifica" : open + (open == 1 ? " app aperta" : " app aperte");
-        String aiState = "AI " + Formats.aiAvailability(nexusService).toLowerCase(Locale.ROOT);
-        return aiState + "  ·  " + apps + "  ·  " + streams + (streams == 1 ? " connesso" : " connessi");
     }
 
     // #endregion

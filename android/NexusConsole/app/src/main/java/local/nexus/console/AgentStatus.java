@@ -43,7 +43,7 @@ final class AgentStatus {
             main.removeCallbacks(this);
             if (slot == null || !foreground.active()) return;
             refresh();
-            main.postDelayed(this, POLL_MS);
+            main.postDelayed(this, ui.motion().pace(POLL_MS));
         }
     };
 

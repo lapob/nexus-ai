@@ -23,9 +23,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Tocca un'app aperta per vedere la sua finestra dal vivo, anche dall'orologio.",
-        "Un avviso quando un download o un gioco è pronto sul PC.",
-        "Accesso ospite: un codice QR a tempo per cambiare musica e volume, nient'altro."
+        "Tutto più essenziale: meno scritte e comandi a simboli. Tieni premuta la chat per scrivere dalla tendina.",
+        "Le app aperte compaiono subito e restano al loro posto.",
+        "Sull'orologio Indietro riporta al nucleo, e dal nucleo apre il menu."
     };
 
     private WhatsNewCard() {}

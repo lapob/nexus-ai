@@ -23,7 +23,7 @@ import androidx.wear.watchface.complications.datasource.ComplicationRequest;
 import org.json.JSONObject;
 
 /**
- * PC e AI sul quadrante. L'orologio la rilegge ogni dieci minuti e subito quando l'app vede un cambiamento. Sola
+ * PC e AI sul quadrante. L'orologio la rilegge ogni mezz'ora e subito quando l'app vede un cambiamento. Sola
  * lettura: non associa l'orologio, non rinnova l'accesso e non invia comandi. Un tocco apre Control.
  */
 public final class FaceStatusService extends ComplicationDataSourceService {

@@ -36,7 +36,7 @@ final class WatchDial extends NexusCanvasView {
     private boolean volumeKnown, muted;
     private long lastFrame, dotsUntil;
     private int chosen = -1;
-    private float covered, over;
+    private float covered, over, returning;
     private float scroll = -1f;
     private int scrollTone = NexusUi.ACCENT;
     private android.graphics.Shader rise;
@@ -89,8 +89,9 @@ final class WatchDial extends NexusCanvasView {
         invalidate();
     }
 
-    /** Pagina (anche a metà strada), quanto è aperta la scena di conferma quanto un elenco copre la pagina e quanto la copre un foglio qualsiasi. */
-    void setPlace(float page, float stageOpen, float listOpen, float sheetOpen) {
+    /** Pagina (anche a metà strada), quanto è aperta la scena di conferma quanto un elenco copre la pagina, quanto la copre un foglio qualsiasi e quanto si è già tornati al nucleo. */
+    void setPlace(float page, float stageOpen, float listOpen, float sheetOpen, float home) {
+        returning = home;
         if (page != position) dotsUntil = SystemClock.uptimeMillis() + DOTS_MS;
         position = page;
         stage = stageOpen;
@@ -104,10 +105,11 @@ final class WatchDial extends NexusCanvasView {
         long now = SystemClock.uptimeMillis();
         float dt = lastFrame == 0L ? .016f : Math.min(.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
-        float ease = motion.enabled() ? 1f - (float) Math.exp(-7f * dt) : 1f;
+        // A riposo il livello nuovo si disegna una volta sola, senza rincorsa.
+        float ease = motion.enabled() && !motion.resting() ? 1f - (float) Math.exp(-7f * dt) : 1f;
         boolean moving = false;
         // Dietro all'elenco delle app i quarti non si vedono: seguono i dati senza chiedere fotogrammi.
-        if (position > WatchPages.APPS - .01f) System.arraycopy(target, 0, shown, 0, shown.length);
+        if (position > WatchPages.APPS - .01f && returning == 0f) System.arraycopy(target, 0, shown, 0, shown.length);
         for (int index = 0; index < shown.length; index++) {
             shown[index] += (target[index] - shown[index]) * ease;
             moving |= Math.abs(target[index] - shown[index]) > .002f;
@@ -121,10 +123,11 @@ final class WatchDial extends NexusCanvasView {
         float size = Math.min(getWidth(), getHeight()), stroke = size * .02f, inset = size * .024f;
         ring.set(inset, inset, size - inset, size - inset);
         paint.setStrokeWidth(stroke);
-        float audio = Math.max(0f, 1f - Math.abs(position - WatchPages.AUDIO)) * (volumeKnown ? 1f : 0f);
+        float audio = Math.max(0f, 1f - Math.abs(position - WatchPages.AUDIO)) * (volumeKnown ? 1f : 0f) * (1f - returning);
         // Pieno dove i numeri si leggono, tenue dove il protagonista è un altro.
         float focus = position <= 1f ? 1f : Math.max(.4f, 1f - (position - 1f) * .6f);
-        float apps = Math.max(0f, 1f - Math.abs(position - WatchPages.APPS));
+        focus += (1f - focus) * returning;
+        float apps = Math.max(0f, 1f - Math.abs(position - WatchPages.APPS)) * (1f - returning);
         float quarters = (1f - audio) * (1f - apps) * focus * (1f - .85f * stage) * (1f - covered);
         for (int index = 0; index < shown.length; index++) {
             float part = chosen < 0 || chosen == index ? quarters : quarters * .22f;
@@ -140,6 +143,15 @@ final class WatchDial extends NexusCanvasView {
             stroke(canvas, -24f + 36f * scroll, 12f, scrollTone, seen);
         }
         if (volume > .004f) level(canvas, 130f, 280f * volume, muted ? Color.rgb(246, 205, 160) : NexusUi.ACCENT, level);
+        // Un punto nel varco a sinistra: da lì il dito tira fuori il menu.
+        float handle = Math.max(returning, 1f - Math.min(1f, position)) * (1f - stage) * (1f - over);
+        if (handle > .01f) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(NexusUi.ACCENT);
+            paint.setAlpha(Math.round(150 * handle));
+            canvas.drawCircle(ring.left, size / 2f, stroke * .5f, paint);
+            paint.setStyle(Paint.Style.STROKE);
+        }
         drawDots(canvas, size);
         if (moving || now < dotsUntil) postInvalidateOnAnimation(); else lastFrame = 0L;
     }

@@ -183,11 +183,9 @@ final class FilesPanel {
         new ClipboardExchange(ui, session).build(slot);
         LinearLayout card = ui.group(slot, "File");
         card.setTag("files:card");
-        TextView where = note("Ciò che invii arriva sul PC in Download\\NexusNXS.");
-        where.setPadding(0, 0, 0, ui.dp(12));
-        card.addView(where);
         Button send = ui.button("Invia un file", true, false);
         send.setTag("files:send");
+        send.setContentDescription("Invia un file: arriva sul PC in Download, NexusNXS");
         send.setOnClickListener(view -> pick());
         card.addView(send, new LinearLayout.LayoutParams(-1, -2));
 

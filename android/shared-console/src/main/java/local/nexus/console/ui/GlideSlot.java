@@ -18,6 +18,7 @@ import android.widget.LinearLayout;
 public final class GlideSlot extends LinearLayout {
     private final Motion motion;
     private final int[] place = new int[2];
+    private final android.graphics.Rect window = new android.graphics.Rect();
     private ValueAnimator animator;
     private boolean rebuilt;
     private int from, shown;
@@ -27,6 +28,7 @@ public final class GlideSlot extends LinearLayout {
         super(ui.context());
         motion = ui.motion();
         setOrientation(VERTICAL);
+        setClipChildren(false);
     }
 
     /** Il contenuto ha cambiato righe al suo interno: l'altezza lo segue scorrendo. */
@@ -50,6 +52,15 @@ public final class GlideSlot extends LinearLayout {
         if (shown > goal && last != null && last.getVisibility() != GONE) last.measure(MeasureSpec.makeMeasureSpec(last.getMeasuredWidth(), MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(last.getMeasuredHeight() + shown - goal, MeasureSpec.EXACTLY));
         setMeasuredDimension(getMeasuredWidth(), shown);
+    }
+
+    /** Mentre l'altezza scorre si nasconde solo ciò che sta sotto: ai lati le luci dei comandi restano intere. */
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (progress >= 1f) { if (getClipBounds() != null) setClipBounds(null); return; }
+        int side = getWidth();
+        window.set(-side, -side, side * 2, bottom - top);
+        setClipBounds(window);
     }
 
     private boolean visibleNow() {

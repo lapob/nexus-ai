@@ -113,10 +113,12 @@ final class RulesPanel {
                 list.addView(rule.shell, new LinearLayout.LayoutParams(-1, -2));
                 rule.shell.setOpen(true);
             } else rule.show(item);
+            // Il filo separa una regola dall'altra: sopra la prima non serve.
+            rule.shell.body().getChildAt(0).setVisibility(alive.size() == 1 ? android.view.View.GONE : android.view.View.VISIBLE);
         }
         for (String id : new ArrayList<>(rules.keySet())) if (!alive.contains(id)) rules.remove(id).leave();
-        intro.setText(alive.isEmpty() ? "Ti avviso quando il PC si scalda o la RAM si riempie, e se vuoi spengo l'AI. Mai il PC, mai un'app."
-            : "Scattano se la soglia dura almeno 45 secondi.");
+        intro.setText(alive.isEmpty() ? "Un avviso quando il PC si scalda o la RAM si riempie." : "");
+        intro.setVisibility(alive.isEmpty() ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     private void build() {

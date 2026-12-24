@@ -21,22 +21,25 @@ import android.widget.TextView;
 
 /**
  * La scena dell'orologio: anello al bordo, nucleo e pagine. Tutto dipende da tre numeri (pagina, apertura della domanda,
- * trascinamento Indietro) e {@link #layoutScene} li traduce in posizioni: dito, ghiera e animazioni muovono gli stessi
+ * ritorno Indietro) e {@link #layoutScene} li traduce in posizioni: dito, ghiera e animazioni muovono gli stessi
  * numeri, quindi un gesto interrotto riparte da dov'è. Solo trasformazioni, nessuna misura rifatta mentre si muove.
  */
 @SuppressLint("ViewConstructor")
 final class WatchScene extends FrameLayout {
     interface Listener {
         void onPage(int page);
-        /** Indietro completato: true se c'era una domanda aperta. */
-        void onBack(boolean fromStage);
+        /** Vero se la domanda aperta si può lasciare con Indietro. */
+        boolean onLeaveStage();
+        void onStageLeft();
+        /** Dal nucleo non si torna più indietro: lo stesso gesto tira fuori il menu. */
+        void onMenu(float x, float y);
         void onCore();
         void onVolume(int percent, boolean settled);
         /** Dito tenuto fermo in una pagina, nel punto dato. */
         void onHeld(float x, float y);
     }
 
-    private static final float CORE_BASE = .6f, HOME_Y = .4f, STAGE_Y = .235f, STAGE_SCALE = .62f;
+    private static final float CORE_BASE = .6f, HOME_Y = .455f, STAGE_Y = .235f, STAGE_SCALE = .62f;
     private static final float ROTARY_STEP = .85f;
 
     final WatchPages pages;
@@ -52,13 +55,14 @@ final class WatchScene extends FrameLayout {
     private final HoldGesture hold;
     private final ImageView badge;
     private final TextView counter;
-    private float position, stageOpen, dismiss;
+    /** {@code returning}: quanto la pagina ha già lasciato il posto al nucleo, da 0 a 1. */
+    private float position, stageOpen, returning, resist;
     private int page;
     private boolean asking;
     private int stageTone = NexusUi.ACCENT;
     /** Elenco delle app: finché ha strada scorre lui, ai suoi estremi si torna a cambiare pagina. */
     private android.widget.AbsListView list;
-    private ValueAnimator pager, stager, dismisser;
+    private ValueAnimator pager, stager, returner;
 
     WatchScene(NexusUi ui, int size, WatchPages.Commands commands, Listener listener) {
         super(ui.context());
@@ -84,6 +88,7 @@ final class WatchScene extends FrameLayout {
         addView(coreHolder, new LayoutParams(base, base));
         hold = new HoldGesture(coreHolder, core);
         hold.set(listener::onCore, "comandare l’AI", null, null);
+        core.setRestful(true);
         pages = new WatchPages(ui, size, commands);
         for (View view : pages.pages) addView(view, new LayoutParams(size, size));
         stage = new WatchStage(ui, size);
@@ -124,6 +129,7 @@ final class WatchScene extends FrameLayout {
         fade(counter, spec.counter != null);
         coreHolder.setContentDescription(spec.title);
         hold.set(null, null, spec.hold, spec.holdLabel);
+        core.setRestful(false);
         if (!asking) { asking = true; animateStage(1f); }
     }
 
@@ -135,6 +141,7 @@ final class WatchScene extends FrameLayout {
         hold.set(listener::onCore, "comandare l’AI", null, null);
         core.setHollow(false, motion.enabled());
         core.setRing(0L, 0L);
+        core.setRestful(true);
         fade(badge, false);
         fade(counter, false);
         animateStage(0f);
@@ -175,6 +182,8 @@ final class WatchScene extends FrameLayout {
     // #region Foglio
 
     private WatchSheet sheet;
+    /** Fogli attraversati per arrivare a quello aperto: Indietro li ripercorre. */
+    private final java.util.ArrayDeque<WatchSheet> trail = new java.util.ArrayDeque<>();
     private float sheetOpen;
     private ValueAnimator sheeter;
 
@@ -192,7 +201,8 @@ final class WatchScene extends FrameLayout {
     void openSheet(WatchSheet value, float x, float y) {
         if (asking || sheet == value) return;
         if (sheeter != null) sheeter.cancel();
-        if (sheet != null) sheetOpen = .6f;
+        // Tornando a un foglio già attraversato la strada si accorcia, altrimenti si allunga.
+        if (sheet != null) { sheetOpen = .6f; if (trail.contains(value)) while (trail.pop() != value) { } else trail.push(sheet); }
         clearSheet();
         sheet = value;
         View view = value.view();
@@ -206,6 +216,7 @@ final class WatchScene extends FrameLayout {
     void jump(int target) {
         if (target != page) {
             if (pager != null) pager.cancel();
+            if (returner != null) returner.cancel();
             page = target;
             position = target;
             listener.onPage(target);
@@ -218,6 +229,7 @@ final class WatchScene extends FrameLayout {
     void closeSheet() {
         if (sheet == null) return;
         sheet = null;
+        trail.clear();
         dial.setChosen(-1);
         animateSheet(0f);
     }
@@ -248,28 +260,31 @@ final class WatchScene extends FrameLayout {
         }
         for (int index = 0; index < WatchPages.COUNT; index++) {
             View view = pages.pages[index];
-            float away = index - position, near = 1f - Math.min(1f, Math.abs(away));
+            // Tornando, la pagina esce a destra e il nucleo arriva da sinistra, senza passare per quelle in mezzo.
+            boolean arrives = returning > 0f && index == WatchPages.CORE;
+            float away = arrives ? 0f : index - position, near = arrives ? returning : (1f - Math.min(1f, Math.abs(away))) * (1f - returning);
             float alpha = near * near * (1f - open) * (1f - covered) * (1f - covered);
             boolean shown = alpha > .004f;
             if (shown != (view.getVisibility() == VISIBLE)) view.setVisibility(shown ? VISIBLE : INVISIBLE);
             if (!shown) continue;
             float scale = (.86f + .14f * near) * (1f - .08f * open) * (1f + .12f * covered);
             view.setAlpha(alpha);
+            view.setTranslationX(arrives ? (returning - 1f) * size * .3f : returning * size * .62f);
             view.setTranslationY(away * size * .62f);
             WatchPages.drift(pages.pages[index], away, size);
             view.setScaleX(scale);
             view.setScaleY(scale);
         }
-        float home = Math.max(0f, 1f - Math.abs(position)), alpha = Math.max(home * home * (1f - covered) * (1f - covered), open);
+        float home = Math.max(returning, 1f - Math.min(1f, Math.abs(position))), alpha = Math.max(home * home * (1f - covered) * (1f - covered), open);
         boolean coreShown = alpha > .004f;
         if (coreShown != (coreHolder.getVisibility() == VISIBLE)) coreHolder.setVisibility(coreShown ? VISIBLE : INVISIBLE);
         if (coreShown) {
             float homeScale = .72f + .28f * home, scale = homeScale + (STAGE_SCALE - homeScale) * stageOpen;
-            float homeY = HOME_Y - (1f - home) * .4f, y = homeY + (STAGE_Y - homeY) * stageOpen, half = size * CORE_BASE / 2f;
+            float homeY = returning > 0f ? HOME_Y : HOME_Y - (1f - home) * .4f, y = homeY + (STAGE_Y - homeY) * stageOpen, half = size * CORE_BASE / 2f;
             coreHolder.setAlpha(alpha);
             coreHolder.setScaleX(scale);
             coreHolder.setScaleY(scale);
-            coreHolder.setTranslationX(size / 2f - half);
+            coreHolder.setTranslationX(size / 2f - half + (returning > 0f ? (returning - 1f) * size * .3f * (1f - open) : 0f));
             coreHolder.setTranslationY(size * y - half);
         }
         boolean stageShown = open > .004f;
@@ -279,23 +294,22 @@ final class WatchScene extends FrameLayout {
             stage.setTranslationY((1f - open) * size * .16f);
         }
         // Sotto un elenco l'anello si spegne: le righe arrivano fino al bordo.
-        dial.setPlace(position, open, cover instanceof android.widget.AbsListView ? covered : 0f, covered);
-        sky.setPlace(position, open, stageTone);
-        setTranslationX(dismiss * size * .9f);
-        setScaleX(1f - .16f * dismiss);
-        setScaleY(1f - .16f * dismiss);
-        setAlpha(1f - dismiss * .8f);
+        dial.setPlace(position, open, cover instanceof android.widget.AbsListView ? covered : 0f, covered, returning);
+        sky.setPlace(position * (1f - returning), open, stageTone);
+        setTranslationX(resist * size * .1f);
     }
 
     // #endregion
 
     // #region Dito e ghiera
 
-    private static final int NONE = 0, PAGING = 1, BACK = 2, VOLUME = 3, STEP = 4, HELD = 5;
+    private static final int NONE = 0, PAGING = 1, BACK = 2, VOLUME = 3, STEP = 4, HELD = 5, MENU = 6;
     private int gesture = NONE;
     private float downX, downY, startPosition;
     private VelocityTracker velocity;
 
+    /** Il dito è sceso sull'anello del volume: lungo l'anello lo gira, di traverso è uno dei soliti gesti. */
+    private boolean ring;
     private float pressX, pressY;
     private final Runnable held = this::hold;
 
@@ -330,9 +344,10 @@ final class WatchScene extends FrameLayout {
                 if (velocity != null) velocity.recycle();
                 velocity = VelocityTracker.obtain();
                 track(event);
+                if (returner != null && returner.isRunning()) returner.cancel();
                 if (pager != null && pager.isRunning()) { pager.cancel(); begin(PAGING); return true; }
-                if (onVolumeRing(downX, downY)) { begin(VOLUME); return true; }
-                return false;
+                ring = onVolumeRing(downX, downY);
+                return ring;
             case MotionEvent.ACTION_MOVE: track(event); return decide(event);
             // Dopo una pressione lunga alzare il dito non preme anche ciò che c'era sotto.
             default: return gesture == HELD;
@@ -350,7 +365,12 @@ final class WatchScene extends FrameLayout {
     private boolean decide(MotionEvent event) {
         if (gesture != NONE) return true;
         float dx = event.getX() - downX, dy = event.getY() - downY;
-        if (dx > slop && dx > Math.abs(dy) * 1.2f) begin(BACK);
+        if (ring) {
+            float x = downX - size / 2f, y = downY - size / 2f;
+            if (Math.hypot(dx, dy) <= slop) return false;
+            if (Math.abs(dx * y - dy * x) >= Math.abs(dx * x + dy * y)) { begin(VOLUME); return true; }
+        }
+        if (dx > slop && dx > Math.abs(dy) * 1.2f) begin(asking || sheet != null || page != WatchPages.CORE ? BACK : MENU);
         else if (sheet != null) { if (sheet.list() == null && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) begin(STEP); }
         else if (!asking && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) && !listScrolls(dy < 0 ? 1 : -1)) begin(PAGING);
         if (gesture == NONE) return false;
@@ -381,7 +401,9 @@ final class WatchScene extends FrameLayout {
     private void begin(int kind) {
         gesture = kind;
         startPosition = position;
-        if (kind == BACK) { if (stager != null) stager.cancel(); if (dismisser != null) dismisser.cancel(); if (sheeter != null) sheeter.cancel(); }
+        if (kind == BACK) { if (stager != null) stager.cancel(); if (returner != null) returner.cancel(); if (sheeter != null) sheeter.cancel(); }
+        // Il menu esce dal bordo insieme al dito.
+        else if (kind == MENU) { listener.onMenu(0f, size / 2f); if (sheeter != null) sheeter.cancel(); sheetOpen = 0f; }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -390,7 +412,10 @@ final class WatchScene extends FrameLayout {
         if (action == MotionEvent.ACTION_DOWN || velocity == null) return true;
         track(event);
         if (gesture == NONE && action == MotionEvent.ACTION_MOVE && !decide(event)) return true;
-        if (gesture == NONE) return true;
+        if (gesture == NONE) {
+            if (ring && action == MotionEvent.ACTION_UP) turnVolume(event.getX(), event.getY(), true);
+            return true;
+        }
         float dy = event.getY() - downY, dx = event.getRawX() - downX;
         if (action == MotionEvent.ACTION_MOVE) {
             if (gesture == PAGING) {
@@ -400,8 +425,9 @@ final class WatchScene extends FrameLayout {
                 position = wanted < 0 ? wanted * .3f : wanted > last ? last + (wanted - last) * .3f : wanted;
             } else if (gesture == BACK) {
                 float amount = Math.max(0f, Math.min(1f, dx / size));
-                if (asking) stageOpen = 1f - amount; else if (sheet != null) sheetOpen = 1f - amount; else dismiss = amount;
-            } else if (gesture == VOLUME) turnVolume(event.getX(), event.getY(), false);
+                if (asking) { if (listener.onLeaveStage()) stageOpen = 1f - amount; else resist = amount; } else if (sheet != null) sheetOpen = 1f - amount; else returning = amount;
+            } else if (gesture == MENU) sheetOpen = Math.max(0f, Math.min(1f, dx / (size * .6f)));
+            else if (gesture == VOLUME) turnVolume(event.getX(), event.getY(), false);
             layoutScene();
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             velocity.computeCurrentVelocity(1000);
@@ -426,32 +452,58 @@ final class WatchScene extends FrameLayout {
         } else if (gesture == BACK) {
             boolean leave = !cancelled && (dx > size * .38f && speedX > -fling || speedX > fling);
             if (leave) back();
-            else if (asking) animateStage(1f);
+            else if (asking) { animateStage(1f); relax(); }
             else if (sheet != null) animateSheet(1f);
-            else dismisser = glide(dismiss, 0f, NexusMotion.SPRING, value -> { dismiss = value; layoutScene(); });
+            else returner = glide(returning, 0f, NexusMotion.SPRING, value -> { returning = Math.max(0f, value); layoutScene(); });
+        } else if (gesture == MENU) {
+            if (!cancelled && (dx > size * .22f && speedX > -fling || speedX > fling)) { WatchTouch.feel(WatchTouch.STEP); animateSheet(1f); } else closeSheet();
         } else if (gesture == STEP) {
             float dy = event.getY() - downY;
             if (!cancelled && sheet != null && Math.abs(dy) > slop) sheet.step(dy < 0 ? 1 : -1);
         } else if (gesture == VOLUME) turnVolume(event.getX(), event.getY(), true);
     }
 
-    /** Indietro, dal gesto o dal tasto: chiude la domanda oppure fa uscire la scena. */
+    /**
+     * Indietro, dal gesto o dal tasto, risale di un gradino: domanda, foglio, foglio di prima, pagina, nucleo. Dal nucleo
+     * apre il menu. Non chiude mai Control: per quello c'è la corona.
+     */
     void back() {
-        if (asking) { listener.onBack(true); return; }
-        if (sheet != null) { closeSheet(); return; }
-        dismisser = glide(dismiss, 1f, NexusMotion.CONTENT_SWAP, value -> {
-            dismiss = Math.min(1f, value);
+        if (asking) { if (listener.onLeaveStage()) listener.onStageLeft(); relax(); return; }
+        if (sheet != null) {
+            if (trail.isEmpty()) closeSheet();
+            else openSheet(trail.peek(), size / 2f, size / 2f);
+            return;
+        }
+        if (page == WatchPages.CORE) { listener.onMenu(0f, size / 2f); return; }
+        if (pager != null) pager.cancel();
+        position = page;
+        page = WatchPages.CORE;
+        WatchTouch.feel(WatchTouch.STEP);
+        listener.onPage(WatchPages.CORE);
+        returner = glide(returning, 1f, NexusMotion.SPRING, value -> {
+            returning = Math.max(0f, Math.min(1f, value));
             layoutScene();
-            if (value == 1f) listener.onBack(false);
         });
+        if (returner == null) arrived();
+        else returner.addListener(new android.animation.AnimatorListenerAdapter() { @Override public void onAnimationEnd(android.animation.Animator animation) { arrived(); } });
     }
+
+    /** Il nucleo è già al suo posto: la posizione lo raggiunge senza che si veda. */
+    private void arrived() {
+        returning = 0f;
+        position = page;
+        layoutScene();
+    }
+
+    /** La schermata che non si può lasciare cede un poco e torna. */
+    private void relax() { if (resist != 0f) glide(resist, 0f, NexusMotion.SPRING, value -> { resist = value; layoutScene(); }); }
 
     /** Al ritorno in primo piano la scena è al suo posto. */
     void settle() {
-        if (dismisser != null) dismisser.cancel();
-        dismiss = 0f;
+        if (returner != null) returner.cancel();
+        resist = 0f;
         stageOpen = asking ? 1f : 0f;
-        layoutScene();
+        arrived();
     }
 
     /** L'arco del volume parte in basso a sinistra (130°) e gira per 280°. */

@@ -112,7 +112,7 @@ final class CarePanel {
         card.setTag("ai-starts");
         JSONArray list = value.optJSONArray("starts");
         if (list == null || list.length() == 0) {
-            TextView empty = ui.text("Ancora nessuna accensione misurata: la prima volta che accendi l'AI da qui compare il tempo.", 12, NexusUi.MUTED);
+            TextView empty = ui.text("Ancora nessuna accensione.", 12, NexusUi.MUTED);
             empty.setLineSpacing(ui.dp(2), 1f);
             card.addView(empty);
             return;
@@ -147,8 +147,8 @@ final class CarePanel {
         String intro = !pending.isEmpty()
             ? "Ripristino pronto: si applica al riavvio del server."
             : last > 0
-                ? "Chat, memoria, progetti e impostazioni, su un altro disco. Ultimo: " + date(last) + ". Prossimo: " + date(value.optLong("nextBackupAt")) + "."
-                : "Chat, memoria, progetti e impostazioni, ogni settimana su un altro disco. Il primo parte a breve.";
+                ? "Prossimo: " + date(value.optLong("nextBackupAt"))
+                : "Il primo parte a breve.";
         TextView note = ui.text(intro, 12, NexusUi.MUTED);
         note.setLineSpacing(ui.dp(2), 1f);
         note.setPadding(0, 0, 0, ui.dp(6));

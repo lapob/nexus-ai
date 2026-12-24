@@ -1,3 +1,12 @@
+# Essenziale, più leggero e con Indietro che resta in Control: Control 1.84.0, orologio 1.12.0 (24 dicembre 2026)
+
+- **Accesso ospite tolto** su richiesta del proprietario: via `music-pass.js`, la pagina `/musica`, il QR nella scheda Audio e le prove collegate. Non va riproposto.
+- **Orologio, Indietro**: risale di un gradino (domanda, foglio, foglio di prima, pagina, nucleo) e dal nucleo apre il menu; Control si lascia solo con la corona. Il gesto segue il dito e la pagina lascia il posto al nucleo senza attraversare quelle in mezzo. Sull'anello del volume conta il verso: lungo l'anello lo gira, di traverso è Indietro o un cambio di pagina (prima un Indietro dal bordo cambiava il volume del PC).
+- **Grafica essenziale**: tolte spiegazioni, righe ripetute e parole che l'interruttore dice già; i comandi rapidi sono simboli, tenendo premuta la chat si scrive dalla tendina. Lo scudo AI compare solo se c'è qualcosa da sapere. I nomi restano nelle descrizioni per l'accessibilità.
+- **Aggiornamenti** (`UpdatePill`, `UpdateSign`): un solo comando con un solo movimento continuo, che non viene più tagliato a sinistra. **App**: la riga di un'app aperta compare subito e l'ordine non cambia più dopo qualche secondo.
+- **Batteria**: dopo 12 secondi senza tocchi (`Motion.stir`) i movimenti continui rallentano e si fermano, i dati arrivano ogni 3 secondi invece di 1 (orologio: 2, poi 5; `/api/system/telemetry/stream?every=`) e le altre letture si diradano a un terzo. In sottofondo `NotificationWatchJob` resta collegato solo se uscendo c'era una risposta o un download in corso: prima teneva aperto il collegamento 8 minuti a ogni uscita e ogni 2 minuti per due ore a PC spento. Il quadrante si rilegge ogni 30 minuti.
+- **PC**: il lettore dei sensori ha priorità bassa, legge più di rado con la scheda grafica impegnata e si chiude 12 secondi dopo l'ultima richiesta.
+
 # Finestra dal vivo, arrivi sul PC e accesso ospite: Control 1.83.0, orologio 1.11.0 (24 dicembre 2026)
 
 - **Finestra di un'app** (`window-preview.js`, comando `look` di `window-probe.js`): toccando un'app aperta la riga si apre e mostra la sua finestra, una ogni 5 secondi; un tocco avvicina, il dito sposta. Sull'orologio è «Guarda», tenendo premuta l'app. `PrintWindow` disegna una sola finestra, senza spostarla; chi vieta la cattura o è ridotto a icona lo dice a parole. L'immagine resta in memoria, passa solo con la firma del dispositivo (`POST /api/presence/preview`) e il registro non scrive quale app.

@@ -32,7 +32,6 @@ final class WatchPages {
         void toggleAll();
         void power(boolean shutdown);
         void media(String op, Object value);
-        void menu(View from);
         void timer(View from);
         void metric(int index, View from);
         void outputs(View from);
@@ -108,11 +107,8 @@ final class WatchPages {
         state = line(16, NexusUi.TEXT, true);
         hint = line(12, NexusUi.MUTED, false);
         place(page, clock, size, .5f, .105f, .4f);
-        place(page, state, size, .5f, .696f, .74f);
-        place(page, hint, size, .5f, .774f, .7f);
-        WatchKey menu = new WatchKey(ui, Math.round(size * .145f)).set("dashboard", "Apri il menu", false, false);
-        menu.setOnClickListener(commands::menu);
-        place(page, menu, size, .5f, .894f, 0f);
+        place(page, state, size, .5f, .822f, .66f);
+        place(page, hint, size, .5f, .895f, .5f);
     }
 
     /** Ogni valore sta accanto al suo quarto d'anello: non serve una legenda. */
@@ -139,20 +135,16 @@ final class WatchPages {
     }
 
     private void engine(FrameLayout page) {
-        TextView heading = line(13, Color.rgb(196, 212, 213), true);
-        heading.setText("Accendi e spegni");
-        heading.setAccessibilityHeading(true);
-        place(page, heading, size, .5f, .195f, .64f);
         engineState = line(12, NexusUi.MUTED, false);
         engine = new PowerToggleView(ui.context(), ui.motion());
         engine.setContentDescription("Motore AI");
         engine.setOnClickListener(view -> commands.toggleAi());
-        place(page, row("Motore AI", engineState, engine), size, .5f, .42f, .79f);
+        place(page, row("Motore AI", engineState, engine), size, .5f, .365f, .79f);
         allState = line(12, NexusUi.MUTED, false);
         all = new PowerToggleView(ui.context(), ui.motion());
         all.setContentDescription("Tutto: motore AI, ricerca web e immagini");
         all.setOnClickListener(view -> commands.toggleAll());
-        place(page, row("Tutto", allState, all), size, .5f, .685f, .79f);
+        place(page, row("Tutto", allState, all), size, .5f, .635f, .79f);
     }
 
     /** Superficie di vetro con nome, stato misurato e interruttore; tutta la riga si può toccare. */
@@ -171,6 +163,7 @@ final class WatchPages {
         words.addView(detail);
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(toggle);
+        row.setMinimumHeight(ui.dp(56));
         row.setOnClickListener(view -> { if (toggle.isEnabled()) toggle.performClick(); });
         row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return row;
@@ -218,20 +211,11 @@ final class WatchPages {
         WatchKey shutdown = new WatchKey(ui, diameter).set("power", "Spegni il computer, dopo la conferma", true, true);
         restart.setOnClickListener(view -> commands.power(false));
         shutdown.setOnClickListener(view -> commands.power(true));
-        place(page, restart, size, .3f, .475f, 0f);
-        place(page, shutdown, size, .7f, .475f, 0f);
-        label(page, "Riavvia", .3f, NexusUi.MUTED);
-        label(page, "Spegni", .7f, NexusUi.DANGER_TEXT);
+        place(page, restart, size, .3f, .51f, 0f);
+        place(page, shutdown, size, .7f, .51f, 0f);
         timer = new WatchKey(ui, Math.round(size * .19f)).set("timer", "Spegni il PC tra un po'", false, false);
         timer.setOnClickListener(commands::timer);
         place(page, timer, size, .5f, .845f, 0f);
-    }
-
-    private void label(FrameLayout page, String text, float x, int color) {
-        TextView view = line(13, color, false);
-        view.setText(text);
-        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        place(page, view, size, x, .678f, .32f);
     }
 
     // #endregion
@@ -246,7 +230,7 @@ final class WatchPages {
     void update(JSONObject s) {
         int ai = AiPower.state(s);
         set(state, title(ai));
-        set(hint, !WatchTimer.planned(s).isEmpty() ? "PC: " + WatchTimer.planned(s).toLowerCase(Locale.ITALIAN) : ai == AiPower.PAUSED ? "Tocca per accenderla" : ai == AiPower.READY ? "Tocca per spegnerla" : AiPower.STARTING == ai ? "Pochi secondi" : "");
+        set(hint, !WatchTimer.planned(s).isEmpty() ? "PC: " + WatchTimer.planned(s).toLowerCase(Locale.ITALIAN) : "");
         int[] percent = WatchMetrics.percents(s);
         for (int index = 0; index < 4; index++) {
             ui.motion().countTo(values[index], percent[index], "%");
@@ -258,20 +242,21 @@ final class WatchPages {
         set(notes[2], gigabytes(big(s, "memory", "usedBytes")));
         set(notes[3], gigabytes(big(s, "activity", "gpuMemoryUsedBytes")));
 
-        set(engineState, word(ai));
+        // Acceso o spento lo dice già l'interruttore: le parole servono solo per ciò che non mostra.
+        say(engineState, ai == AiPower.READY || ai == AiPower.PAUSED ? "" : word(ai));
         engine.setState(ai == AiPower.READY ? PowerToggleView.ON : ai == AiPower.PAUSED ? PowerToggleView.OFF : PowerToggleView.MOVING);
         engine.setEnabled(AiPower.canStart(ai) || AiPower.canStop(ai));
         int overall = AllPower.overall(ai, AllPower.research(s), AllPower.images(s));
         AllPower.observe(overall);
         boolean busy = AllPower.inProgress();
-        set(allState, busy ? (AllPower.target() == AllPower.ALL_ON ? "Accendo, " : "Spengo, ") + PcPower.span(AllPower.elapsedMs())
-            : overall == AllPower.ALL_ON ? "Acceso" : overall == AllPower.ALL_OFF ? "Spento" : overall == AllPower.MIXED ? "In parte" : "Verifico…");
+        say(allState, busy ? (AllPower.target() == AllPower.ALL_ON ? "Accendo, " : "Spengo, ") + PcPower.span(AllPower.elapsedMs())
+            : overall == AllPower.ALL_ON || overall == AllPower.ALL_OFF ? "" : overall == AllPower.MIXED ? "In parte" : "Verifico…");
         all.setState(busy ? PowerToggleView.MOVING : overall == AllPower.ALL_ON ? PowerToggleView.ON : PowerToggleView.OFF);
         all.setEnabled(!busy && overall != AllPower.UNKNOWN);
 
         set(name, Formats.workstationDisplayName(s));
         planned = WatchTimer.planned(s);
-        set(uptime, planned.isEmpty() ? "Acceso da " + Formats.formatUptime(s.optLong("uptimeSeconds")) : planned);
+        set(uptime, planned.isEmpty() ? Formats.formatUptime(s.optLong("uptimeSeconds")) : planned);
         uptime.setTextColor(planned.isEmpty() ? NexusUi.MUTED : WatchStage.WARM);
         timer.set("timer", planned.isEmpty() ? "Spegni il PC tra un po'" : planned + ". Tocca per cambiare", false, !planned.isEmpty());
     }
@@ -284,8 +269,8 @@ final class WatchPages {
         muted = known && media.optBoolean("muted");
         volume = known ? media.optInt("volume") : -1;
         String by = song == null ? "" : song.optString("artist");
-        set(track, song == null ? known ? "Audio del PC" : "Audio non disponibile" : song.optString("title"));
-        set(artist, song == null ? known ? "Niente in ascolto" : "Serve l'accesso a Windows" : by.isEmpty() ? playing ? "In ascolto" : "In pausa" : by);
+        set(track, song == null ? known ? "Niente in ascolto" : "Audio non disponibile" : song.optString("title"));
+        set(artist, song == null ? known ? "" : "Serve l'accesso a Windows" : by);
         play.setOn(playing);
         play.setContentDescription(playing ? "Metti in pausa" : "Riproduci");
         play.setEnabled(song != null);
@@ -307,19 +292,7 @@ final class WatchPages {
 
     void showLevel(int percent) {
         volume = percent;
-        set(level, percent < 0 ? "" : muted ? "Muto" : "Volume " + percent + "%");
-    }
-
-    /** Una riga per il menu: ciò che si vedrebbe entrando nella pagina. Le app contano da sé. */
-    String summary(int page) {
-        switch (page) {
-            case CORE: return state.getText().toString();
-            case SYSTEM: return "CPU " + values[0].getText() + ", GPU " + values[1].getText();
-            case AUDIO: return volume < 0 ? "" : playing ? track.getText().toString() : level.getText().toString();
-            case ENGINE: return allState.getText().length() == 0 ? "" : "Tutto: " + allState.getText().toString().toLowerCase(Locale.ITALIAN);
-            case PC: return planned.isEmpty() ? uptime.getText().toString().replace("Acceso da", "Da") : planned.replaceFirst("^Si \\S+", "Timer");
-            default: return "";
-        }
+        set(level, percent < 0 ? "" : percent + "%");
     }
 
     int volume() { return volume; }
@@ -338,9 +311,7 @@ final class WatchPages {
 
     private static String word(int ai) {
         switch (ai) {
-            case AiPower.READY: return "Acceso";
             case AiPower.STARTING: return "Si accende…";
-            case AiPower.PAUSED: return "Spento";
             case AiPower.DOWN: return "Non risponde";
             default: return "Un momento…";
         }
@@ -348,6 +319,7 @@ final class WatchPages {
 
     private static String degrees(int value) { return value > 0 ? value + " °C" : ""; }
     private static String gigabytes(long bytes) { return bytes <= 0 ? "" : String.format(Locale.ITALIAN, "%.1f GB", bytes / 1073741824d); }
+    private static void say(TextView view, String text) { set(view, text); view.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE); }
     private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }
 
     // #endregion

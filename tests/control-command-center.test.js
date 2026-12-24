@@ -6,12 +6,12 @@ const path = require('node:path');
 const { controlFile, phoneDir: base } = require('./support/android-sources');
 const read = (name) => controlFile(name);
 
-test('Panoramica offers four quick commands, each gated by phone unlock or the AI confirmation', () => {
+test('Panoramica offers its quick commands as symbols, each gated by phone unlock or the AI confirmation', () => {
   const overview = read('OverviewSection.java');
   const apps = read('DesktopApps.java');
   const activity = read('NativeMainActivity.java');
   for (const glyph of ['chat', 'terminal', 'close-app']) assert.match(overview, new RegExp(`quickAction\\("[^"]+", "${glyph}"`));
-  assert.match(overview, /aiToggle\(\)\), second\)/, 'the fourth command toggles only the AI engine');
+  assert.match(overview, /aiToggle\(\)\);/, 'the last command toggles only the AI engine');
   assert.match(overview, /quickAction\(aiToggleLabel\(\), "power", aiToggleDescription\(\), this::toggleAi\)/);
   assert.match(overview, /if \(AiPower\.canStart\(aiState\)\) \{ controls\.startAi\(\);[^}]*\}\s+else if \(AiPower\.canStop\(aiState\)\) controls\.planAi\("ai-stop"\);/, 'switching off reuses the Servizi confirmation');
   assert.match(overview, /button\.setEnabled\(aiToggleEnabled\(\)\)/, 'the quick command is off while the engine changes state');
@@ -110,6 +110,16 @@ test('one-tap update: the notification previews the notes and «Aggiorna ora» i
   assert.match(activity, /LINK_UPDATE_INSTALL\.equals[\s\S]{0,200}updater\.checkAndInstall\(\)/);
   assert.match(updater, /if \(installNow\) \{[\s\S]{0,120}else install\(\);/, 'installs only after the server confirms the version');
   assert.match(updater, /expected\.equals\(sha256\(bytes\)\)/, 'same fingerprint check as the card');
+});
+
+test('batteria: a riposo si fermano disegno e dati fitti, in sottofondo si ascolta solo se c\'è qualcosa in corso', () => {
+  const job = read('NotificationWatchJob.java');
+  assert.match(job, /boolean listen = step == 0 && prefs\.getBoolean\("awaiting", false\);/);
+  assert.match(job, /if \(!listen\) break;/);
+  assert.match(job, /isPowerSaveMode\(\)\) next = BACKOFF_MS\.length - 1;/);
+  assert.match(read('NativeMainActivity.java'), /motion\.onRest\(resting -> live\.pace\(resting \? 3_000 : 1_000\)\)/);
+  assert.match(controlFile('ui', 'ControlCoreView.java'), /if \(settled && calm && tempo < \.015f\) \{[\s\S]{0,120}return;/);
+  assert.match(controlFile('ui', 'Motion.java'), /animation\.pause\(\); sleep\(animation::resume\);/);
 });
 
 test('un motore che sta partendo non viene mai mostrato come guasto', () => {

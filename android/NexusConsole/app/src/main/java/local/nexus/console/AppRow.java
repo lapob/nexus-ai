@@ -30,7 +30,7 @@ final class AppRow extends LinearLayout {
         String label = "", status = "", glyph = "apps";
         CharSequence shown = "";
         AppPlateDrawable.Icon icon;
-        boolean open, pending, front, unavailable, best;
+        boolean open, pending, arriving, front, unavailable, best;
         float share = -1f;
     }
 
@@ -137,7 +137,9 @@ final class AppRow extends LinearLayout {
         open.setVisibility(result && closed && !look.pending ? VISIBLE : GONE);
         open.setTextColor(look.best ? NexusUi.ACCENT : NexusUi.MUTED);
         ui.reveal(show, look.open && !look.front);
-        ui.reveal(close, look.open);
+        // In arrivo la riga ha già la sua forma: il comando per chiudere si accende quando la finestra c'è.
+        ui.reveal(close, look.open || look.arriving && !result);
+        close.animate().alpha(look.arriving ? .3f : 1f).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.CONTENT_SWAP)).start();
         show.setEnabled(!look.pending);
         close.setEnabled(!look.pending);
         describe(show, "Porta " + look.label + " in primo piano sul PC");

@@ -183,7 +183,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         apps = new DesktopApps(ui, session, history, main, this);
         updater = new ControlUpdater(this, ui, session, main);
         agentStatus = new AgentStatus(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
-        resourcePanel = new ResourcePanel(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD, authenticator::authenticateThen);
+        resourcePanel = new ResourcePanel(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
         resourcePanel.care().setRestore(power);
         dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power, updater, agentStatus, resourcePanel, this);
         captureSectionLink(getIntent());
@@ -194,6 +194,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         handOffSplash();
         registerSystemBackNavigation();
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networkCallback);
+        motion.onRest(resting -> live.pace(resting ? 3_000 : 1_000));
         showConnecting();
         main.postDelayed(securityRefresh, 3_000);
     }
@@ -201,6 +202,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        motion.stir();
         if (updater != null) updater.backOnScreen();
         ConsoleNotifications.appInForeground = true;
         NotificationWatchJob.cancel(this);
@@ -269,7 +271,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (resourcePanel != null) resourcePanel.pause();
         ConsoleNotifications.appInForeground = false;
         // Ascolto in background a bassa frequenza: solo con sessione e permesso.
-        if (session.signedIn() && !isChangingConfigurations()) NotificationWatchJob.start(this);
+        if (session.signedIn() && !isChangingConfigurations()) NotificationWatchJob.start(this, dashboard.awaiting());
         if (frameBudgetMonitor != null) frameBudgetMonitor.stop();
         stopLiveTelemetry();
         main.removeCallbacks(refresh);
@@ -525,6 +527,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         backNavigation.setEnabled(false);
         getOnBackPressedDispatcher().onBackPressed();
     }
+
+    @Override public void onUserInteraction() { super.onUserInteraction(); motion.stir(); }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         if (shell != null && shell.routePageDrag(event, currentScreen == SCREEN_DASHBOARD, super::dispatchTouchEvent)) return true;
@@ -848,7 +852,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
                 if (dashboard != null) dashboard.deviceRevoked(result);
             }, false, onFailure), onFailure);
     }
-    @Override public void onApplicationsChanged() { if (dashboard != null) dashboard.refreshCorePulse(); }
 
     @Override public boolean wantsLive() { return foreground && currentScreen == SCREEN_DASHBOARD; }
 

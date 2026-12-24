@@ -30,10 +30,6 @@ final class ClipboardExchange {
     void build(LinearLayout parent) {
         LinearLayout card = ui.group(parent, "Testo copiato");
         card.setTag("clipboard:card");
-        TextView note = ui.text("Copia da una parte, incolla dall'altra. Le password dei gestori restano sul PC.", 12, NexusUi.MUTED);
-        note.setLineSpacing(ui.dp(2), 1f);
-        note.setPadding(0, 0, 0, ui.dp(12));
-        card.addView(note);
         take = ui.button("Prendi dal PC", false, false);
         take.setContentDescription("Copia sul telefono il testo copiato sul PC");
         take.setOnClickListener(view -> receive());

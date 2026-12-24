@@ -101,6 +101,7 @@ final class ExamPanel {
         card.setTag("model-exam");
         TextView intro = note(intro(running, measured));
         intro.setPadding(0, 0, 0, ui.dp(8));
+        intro.setVisibility(intro.length() == 0 ? View.GONE : View.VISIBLE);
         card.addView(intro);
         String winner = last.isNull("winner") ? "" : last.optString("winner");
         if (!winner.isEmpty()) {
@@ -111,7 +112,7 @@ final class ExamPanel {
         for (int index = 0; measured && index < models.length(); index++) {
             JSONObject model = models.optJSONObject(index);
             if (model == null) continue;
-            card.addView(ui.divider());
+            if (index > 0 || intro.length() > 0) card.addView(ui.divider());
             card.addView(row(model));
         }
         String weakest = weakest(last.optJSONArray("weakest"));
@@ -131,9 +132,8 @@ final class ExamPanel {
     private String intro(JSONObject running, boolean measured) {
         if (running != null) return "In corso: " + running.optString("model") + ", prova " + Math.min(running.optInt("total"), running.optInt("done") + 1) + " di " + running.optInt("total") + ". Se scrivi all'AI, si ferma e riprende dopo.";
         String usage = usage(last.optJSONArray("usage"));
-        if (measured) return usage.isEmpty() ? "Voto da 0 a 100 su tutte le abilità." : "Voto da 0 a 100, pesato su ciò che chiedi di più: " + usage + ".";
-        return "Mette alla prova i modelli installati sui tipi di richiesta che fai davvero. Conta solo i tipi: i testi delle chat non vengono salvati."
-            + (last.optBoolean("aiOn") ? "" : " Serve il motore AI acceso.");
+        if (measured) return usage.isEmpty() ? "" : "Pesato su " + usage;
+        return last.optBoolean("aiOn") ? "Prova i modelli sulle richieste che fai davvero." : "Serve il motore AI acceso.";
     }
 
     private View row(JSONObject model) {
@@ -161,9 +161,6 @@ final class ExamPanel {
         LinearLayout words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(ui.bold(ui.text("Di notte, da solo", 15, NexusUi.TEXT)));
-        TextView detail = note("Tra l'1 e le 7, se il motore AI è acceso e il PC è a riposo. Non accende nulla.");
-        detail.setPadding(0, ui.dp(2), ui.dp(12), 0);
-        words.addView(detail);
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         boolean nightly = last.optBoolean("nightly");
         // Lo stesso interruttore passa da una scheda all'altra: il cursore finisce la sua corsa.
@@ -171,7 +168,7 @@ final class ExamPanel {
         PowerToggleView toggle = night;
         if (toggle.getParent() != null) ((android.view.ViewGroup) toggle.getParent()).removeView(toggle);
         toggle.setTag("model-exam:nightly");
-        toggle.setContentDescription("Esame di notte");
+        toggle.setContentDescription("Esame di notte, tra l'una e le sette, solo con il motore AI già acceso e il PC a riposo");
         toggle.setState(sending ? PowerToggleView.MOVING : nightly ? PowerToggleView.ON : PowerToggleView.OFF);
         toggle.setEnabled(!sending);
         toggle.setOnClickListener(view -> send("nightly", !nightly));

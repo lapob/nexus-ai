@@ -5,6 +5,7 @@ import local.nexus.console.ui.HoloCard;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.ProgressBeam;
+import local.nexus.console.ui.UpdatePill;
 import local.nexus.console.ui.UpdateRadarView;
 
 import android.app.Activity;
@@ -20,7 +21,6 @@ import android.os.Handler;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Base64;
-import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.Button;
@@ -78,14 +78,16 @@ final class ControlUpdater {
     /** Perché l'ultima ricerca non ha avuto risposta; vuoto se è andata bene. */
     private String checkOutcome = "";
     /** Il server risponde in un lampo: la ricerca resta visibile abbastanza da capire che è avvenuta. */
-    private static final long SEARCH_MS = 1_500L;
+    private static final long SEARCH_MS = 1_350L;
     private static final String UNREACHABLE = "Server non raggiungibile";
-    private long searchFrom, searchVisibleUntil;
+    private long searchVisibleUntil;
     /** Ricerca chiesta a mano: solo questa si racconta, quelle automatiche non disturbano. */
     private boolean byHand;
-    private UpdateRadarView radar;
-    private LinearLayout versionsRow, publishedRow;
-    private TextView searchTitle;
+    /** Trovata cercandola dal comando in fondo: si installa da lì, senza far comparire un'altra scheda in cima. */
+    private boolean foundHere;
+    private UpdatePill pill;
+    /** Sotto le novità: da quale server arriva e quando è uscita. */
+    private TextView origin;
     private final Runnable settleSearch = this::reflectSearch;
     private HoloCard updateCard;
     private String cardVersion = "";
@@ -93,8 +95,6 @@ final class ControlUpdater {
     private FoldView beamFold;
     private ProgressBeam beam;
     private Button installButton;
-    private Button searchButton;
-    private TextView searchLine;
     private boolean notesOpen;
     /** La scheda viva, a cui il ricevitore riporta un'installazione annullata o fallita. */
     private static WeakReference<ControlUpdater> live = new WeakReference<>(null);
@@ -118,6 +118,7 @@ final class ControlUpdater {
         slot = target;
         historySlot = historyTarget;
         updateCard = null;
+        foundHere = false;
         buildVersions();
         render();
         check(false);
@@ -158,6 +159,7 @@ final class ControlUpdater {
                 if (!note.isEmpty()) availableNotes.add(note.length() > 160 ? note.substring(0, 160) : note);
             }
             checkOutcome = "";
+            if (byHand && updateCard == null) foundHere = true;
             render();
             boolean installNow = installWhenReady;
             installWhenReady = false;
@@ -174,7 +176,7 @@ final class ControlUpdater {
         if (slot == null) return;
         if (availableVersion.isEmpty()) dropUpdate();
         else if (updateCard != null && cardVersion.equals(availableVersion)) reflect();
-        else {
+        else if (!foundHere) {
             // Prima apparizione mentre si guarda la pagina: la scheda si apre; a pagina appena costruita c'è già.
             boolean arriving = slot.isLaidOut() && slot.isShown();
             slot.removeAllViews();
@@ -227,6 +229,7 @@ final class ControlUpdater {
 
     /** Stato nuovo sulla stessa scheda: cambiano parole e avanzamento, nulla si ricostruisce sotto il dito. */
     private void reflect() {
+        reflectSearch();
         if (updateCard == null) return;
         String status = installing ? step : !failure.isEmpty() ? failure
             : staged != null ? automatic() ? "Già verificata: si installa da sola quando esci da Control" : "Già scaricata e verificata"
@@ -271,59 +274,39 @@ final class ControlUpdater {
     }
 
     /**
-     * Versioni, in fondo alla Panoramica: ricerca a mano con il suo esito, installata e server, novità da rileggere.
-     * La scheda si costruisce una volta sola; ogni controllo cambia parole e radar sul posto.
+     * Versioni, in fondo alla Panoramica: un comando che cerca e installa, e le novità da rileggere.
+     * La scheda si costruisce una volta sola; ogni controllo cambia le parole sul posto.
      */
     private void buildVersions() {
         String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
         LinearLayout card = ui.card();
         card.setTag("control-history");
-        LinearLayout header = new LinearLayout(ui.context());
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, ui.dp(2), 0, ui.dp(8));
-        radar = new UpdateRadarView(ui, ui.dp(56));
-        LinearLayout.LayoutParams radarParams = new LinearLayout.LayoutParams(-2, -2);
-        radarParams.setMargins(-ui.dp(6), 0, ui.dp(10), 0);
-        header.addView(radar, radarParams);
-        LinearLayout words = new LinearLayout(ui.context());
-        words.setOrientation(LinearLayout.VERTICAL);
-        searchTitle = ui.bold(ui.text("Control " + installed, 16, NexusUi.TEXT));
-        searchTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        words.addView(searchTitle);
-        searchLine = ui.text(IDLE_WORDS, 12, NexusUi.MUTED);
-        searchLine.setPadding(0, ui.dp(3), 0, 0);
-        words.addView(searchLine);
-        header.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        card.addView(header);
-        versionsRow = ui.infoRow("Versioni", "Control " + installed);
-        card.addView(versionsRow);
-        publishedRow = ui.infoRow("Ultima pubblicazione", "");
-        publishedRow.setVisibility(View.GONE);
-        card.addView(publishedRow);
+        pill = ui.updatePill();
+        pill.setTag("control-search");
+        pill.expect(UNREACHABLE, "Il PC è spento o scollegato", "Riprova");
+        pill.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); press(); });
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-1, -2);
+        wide.setMargins(-ui.dp(4), ui.dp(2), -ui.dp(4), ui.dp(8));
+        card.addView(pill, wide);
         FoldView notes = new FoldView(ui, notesOpen);
         notes.body().addView(WhatsNewCard.list(ui, Arrays.asList(WhatsNewCard.NOTES), 13));
         notes.body().setPadding(0, 0, 0, ui.dp(10));
+        origin = ui.text("", 12, NexusUi.MUTED);
+        origin.setPadding(0, ui.dp(12), 0, 0);
+        origin.setVisibility(View.GONE);
+        notes.body().addView(origin);
         Button toggle = ui.fold("Novità della " + installed, notes);
         toggle.setOnClickListener(view -> { notesOpen = !notes.isOpen(); notes.setOpen(notesOpen, true); });
         card.addView(toggle, ui.foldRow());
         card.addView(notes);
-        searchButton = ui.action("Cerca aggiornamenti", "search", Color.rgb(150, 220, 218), false, false);
-        searchButton.setOnClickListener(view -> searchOrShow());
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = ui.dp(10);
-        card.addView(searchButton, params);
         historySlot.removeAllViews();
         historySlot.addView(card, ui.wrapBlock());
     }
 
-    /** Senza una versione nuova cerca; se c'è già, porta alla sua scheda in cima. */
-    private void searchOrShow() {
-        if (updateCard != null && !availableVersion.isEmpty()) {
-            updateCard.requestRectangleOnScreen(new android.graphics.Rect(0, -ui.dp(24), updateCard.getWidth(), updateCard.getHeight()));
-            return;
-        }
-        searchFrom = SystemClock.uptimeMillis();
-        searchVisibleUntil = searchFrom + SEARCH_MS;
+    /** Un tocco fa la cosa giusta: cerca oppure, se la versione nuova c'è già, la installa. */
+    private void press() {
+        if (!availableVersion.isEmpty()) { install(); return; }
+        searchVisibleUntil = SystemClock.uptimeMillis() + SEARCH_MS;
         byHand = true;
         checkOutcome = "";
         check(true);
@@ -337,40 +320,32 @@ final class ControlUpdater {
         long at = latest == null ? 0L : latest.optLong("publishedAt");
         // L'impronta resta nella descrizione per l'accessibilità.
         String sha = latest == null ? "" : latest.optString("sha256").replaceAll("[^a-f0-9]", "");
-        setValue(versionsRow, "Versioni", "Control " + installed + (desktopVersion.isEmpty() ? "" : " · server " + desktopVersion));
-        versionsRow.setContentDescription("Control " + installed + " installata" + (desktopVersion.isEmpty() ? "" : ", server " + desktopVersion)
-            + (sha.isEmpty() ? "" : ", impronta " + sha));
-        if (at > 0) setValue(publishedRow, "Ultima pubblicazione", Formats.day(at) + " alle " + Formats.clock(at));
-        publishedRow.setVisibility(at > 0 ? View.VISIBLE : View.GONE);
+        String told = (desktopVersion.isEmpty() ? "" : "Server " + desktopVersion) + (at > 0 ? (desktopVersion.isEmpty() ? "Uscita il " : ", uscita il ") + Formats.day(at) + " alle " + Formats.clock(at) : "");
+        ui.motion().reword(origin, told);
+        origin.setVisibility(told.isEmpty() ? View.GONE : View.VISIBLE);
+        origin.setContentDescription("Control " + installed + " installata. " + told + (sha.isEmpty() ? "" : ". Impronta " + sha));
         reflectSearch();
     }
 
-    private void setValue(LinearLayout row, String label, String value) { ui.motion().reword(row.findViewWithTag("value:" + label), value); }
-
-    private static final String IDLE_WORDS = "Il controllo parte anche da solo, ogni mezz'ora";
-
-    /** Il racconto della ricerca: due passi, poi l'esito che resta scritto con la sua ora. */
+    /** Tutto il racconto sta nel comando: ricerca, esito con la sua ora, scaricamento e installazione. */
     private void reflectSearch() {
-        if (searchButton == null) return;
-        long now = SystemClock.uptimeMillis(), left = searchVisibleUntil - now;
+        if (pill == null) return;
+        long left = searchVisibleUntil - SystemClock.uptimeMillis();
         boolean searching = checking && byHand || left > 0, found = !availableVersion.isEmpty();
         main.removeCallbacks(settleSearch);
-        long half = searchFrom + SEARCH_MS / 2 - now;
-        if (left > 0) main.postDelayed(settleSearch, half > 0 ? half : left);
-        searchButton.setEnabled(!searching && !installing);
-        String label = searching ? "Controllo…" : found ? "Vedi la " + availableVersion : "Cerca aggiornamenti";
-        ui.motion().reword(searchButton, label);
+        if (left > 0) main.postDelayed(settleSearch, left);
         boolean failed = checkOutcome.equals(UNREACHABLE);
-        int state = searching ? UpdateRadarView.SEARCHING : failed ? UpdateRadarView.FAILED : found ? UpdateRadarView.FOUND : lastCheckAt > 0L ? UpdateRadarView.FRESH : UpdateRadarView.IDLE;
-        if (byHand && !searching) {
-            byHand = false;
-            searchButton.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? failed ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK);
-        }
-        radar.show(state);
-        ui.motion().reword(searchTitle, searching ? "Cerco aggiornamenti" : failed ? UNREACHABLE : found ? "È pronta la " + availableVersion
-            : lastCheckAt > 0L ? "Control è aggiornata" : "Control " + BuildConfig.VERSION_NAME.replaceAll("-.*$", ""));
-        ui.motion().reword(searchLine, searching ? half > 0 || checking ? "Chiedo al tuo server" : "Confronto le versioni" : failed ? "Riprova quando il PC è acceso e collegato"
-            : lastCheckAt == 0L ? IDLE_WORDS : (found ? "La trovi in cima alla pagina, vista alle " : "Ultimo controllo alle ") + Formats.clock(lastCheckAt));
+        if (searching) pill.show(UpdateRadarView.SEARCHING, "Cerco aggiornamenti", "Chiedo al tuo server", "", -1f);
+        else if (installing) pill.show(UpdateRadarView.FOUND, "Installo la " + availableVersion, step, "", progress);
+        else if (found && !failure.isEmpty()) pill.show(UpdateRadarView.FAILED, "Control " + availableVersion, failure, "Riprova", -1f);
+        else if (found) pill.show(UpdateRadarView.FOUND, "È pronta la " + availableVersion, staged != null ? "Già scaricata e verificata" : Formats.formatBytes(availableBytes) + " dal tuo server", "Installa", -1f);
+        else if (failed) pill.show(UpdateRadarView.FAILED, UNREACHABLE, "Il PC è spento o scollegato", "Riprova", -1f);
+        else if (lastCheckAt > 0L) pill.show(UpdateRadarView.FRESH, "Control è aggiornata", "Controllato alle " + Formats.clock(lastCheckAt), "Cerca", -1f);
+        else pill.show(UpdateRadarView.IDLE, "Control " + BuildConfig.VERSION_NAME.replaceAll("-.*$", ""), "Cerca una versione nuova", "Cerca", -1f);
+        if (!byHand || searching) return;
+        byHand = false;
+        // Il dito sente l'esito quando il segno si disegna, non prima.
+        pill.postDelayed(() -> pill.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? failed ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK), ui.motion().duration(420));
     }
 
     // #endregion

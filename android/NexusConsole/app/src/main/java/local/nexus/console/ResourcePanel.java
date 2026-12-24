@@ -43,12 +43,11 @@ final class ResourcePanel {
             if (slot == null || !foreground.active()) return;
             // Prima lettura anche a sezione nascosta: aprendo Servizi i dati sono già pronti.
             if (slot.isShown() || last == null) refresh();
-            main.postDelayed(this, POLL_MS);
+            main.postDelayed(this, ui.motion().pace(POLL_MS));
         }
     };
 
-    /** {@code unlock}: sblocco del telefono prima di dare un accesso a qualcun altro. */
-    ResourcePanel(NexusUi ui, ConsoleSession session, Handler main, Foreground foreground, java.util.function.Consumer<Runnable> unlock) {
+    ResourcePanel(NexusUi ui, ConsoleSession session, Handler main, Foreground foreground) {
         this.ui = ui;
         this.session = session;
         this.main = main;
@@ -58,7 +57,7 @@ final class ResourcePanel {
         this.blackBox = new BlackBoxPanel(ui, session, main, foreground);
         this.exam = new ExamPanel(ui, session, main, foreground);
         this.rules = new RulesPanel(ui, session, main, foreground);
-        this.media = new MediaPanel(ui, session, main, foreground, unlock);
+        this.media = new MediaPanel(ui, session, main, foreground);
         this.files = new FilesPanel(ui, session);
         this.energy = new EnergyPanel(ui, session, main, foreground, files::download);
     }

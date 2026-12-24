@@ -203,6 +203,12 @@ public final class NexusUi {
         int fill = danger ? Color.rgb(33, 15, 13) : primary ? Color.rgb(7, 35, 36) : Color.rgb(5, 17, 18);
         int stroke = danger ? Color.argb(70, 232, 153, 132) : primary ? Color.argb(60, 101, 221, 218) : Color.argb(26, 132, 190, 192);
         button.setBackground(pressableSurface(fill, stroke, primary || danger, danger));
+        yields(button);
+        return button;
+    }
+
+    /** Sotto il dito cede appena, poi torna: lo stesso gesto per ogni comando. */
+    void yields(View button) {
         StateListAnimator feedback = new StateListAnimator();
         ObjectAnimator pressed = ObjectAnimator.ofPropertyValuesHolder(button, PropertyValuesHolder.ofFloat(View.SCALE_X, .97f), PropertyValuesHolder.ofFloat(View.SCALE_Y, .97f));
         pressed.setDuration(motion.duration(NexusMotion.PRESS));
@@ -211,8 +217,10 @@ public final class NexusUi {
         feedback.addState(new int[] { android.R.attr.state_pressed }, pressed);
         feedback.addState(new int[] {}, released);
         if (ValueAnimator.areAnimatorsEnabled()) button.setStateListAnimator(feedback);
-        return button;
     }
+
+    /** Il comando degli aggiornamenti: cerca, dice l'esito e installa nello stesso posto. */
+    public UpdatePill updatePill() { return new UpdatePill(this, strong, regular, medium); }
 
     /**
      * Superficie premibile con stati contenuti nella forma: il focus (tastiera,
@@ -266,6 +274,24 @@ public final class NexusUi {
         Button button = button(label, primary, danger);
         decorateButton(button, glyph, iconColor);
         return button;
+    }
+
+    /** Comando di solo simbolo: il nome sta nella descrizione e nel suggerimento, l'icona è al centro. */
+    public Button symbol(String glyph, int color, boolean lit) {
+        Button button = button("", lit, false);
+        dressSymbol(button, glyph, color, lit);
+        return button;
+    }
+
+    public void dressSymbol(Button button, String glyph, int color, boolean lit) {
+        NexusGlyphDrawable icon = new NexusGlyphDrawable(motion, glyph, color, dp(22));
+        Drawable before = button.getCompoundDrawables()[1];
+        if (before instanceof NexusGlyphDrawable) icon.follow((NexusGlyphDrawable) before);
+        button.setTextSize(0);
+        button.setPadding(0, dp(13), 0, dp(13));
+        button.setCompoundDrawablePadding(0);
+        button.setCompoundDrawables(null, icon, null, null);
+        button.setBackground(pressableSurface(lit ? Color.rgb(7, 35, 36) : Color.rgb(5, 17, 18), lit ? Color.argb(60, 101, 221, 218) : Color.argb(26, 132, 190, 192), lit, false));
     }
 
     public LinearLayout card() {
