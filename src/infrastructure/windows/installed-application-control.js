@@ -63,6 +63,8 @@ function createInstalledApplications({
   let refreshing = null;
   const launched = new Map();
   const starting = new Map();
+  /** Chiuse mentre partivano: la finestra che arriva dopo si chiude subito, senza mai fermare il programma a forza. */
+  const cancelled = new Map();
 
   /** L'inventario si rilegge soltanto mentre qualcuno guarda lo stato: a Control chiuso il PC resta tranquillo. */
   function refresh() {
@@ -98,6 +100,10 @@ function createInstalledApplications({
       if (id) windows.set(id, [...(windows.get(id) || []), window]);
     }
     for (const id of windows.keys()) starting.delete(id);
+    for (const [id, since] of cancelled) {
+      if (windows.has(id)) await probe.close(windows.get(id));
+      if (windows.has(id) || now() - since > STARTING_MS) cancelled.delete(id);
+    }
     for (const [id, since] of starting) if (now() - since > STARTING_MS) starting.delete(id);
     return { windows, memory, processes, foreground: owners.get(scan.foreground) || '' };
   }
@@ -126,6 +132,7 @@ function createInstalledApplications({
 
   async function open(id) {
     const entry = find(id);
+    cancelled.delete(id);
     const [window] = (await observe()).windows.get(id) || [];
     if (window) { await probe.front(window); return { id, launched: false, focused: true }; }
     launched.set(id, now());
@@ -153,6 +160,7 @@ function createInstalledApplications({
     let seen = await observe();
     if (!seen.windows.has(id)) {
       // Avvio annullato prima della finestra: si ferma solo un gioco appena lanciato da qui, mai un programma in background.
+      if (wasStarting && !(entry.kind === 'game' && seen.processes.has(id))) cancelled.set(id, now());
       if (!wasStarting || entry.kind !== 'game' || !seen.processes.has(id)) return { id, closed: false, alreadyClosed: true };
       await stop(seen.processes.get(id));
       return { id, closed: true, forced: true };

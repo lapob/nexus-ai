@@ -24,13 +24,14 @@ import java.util.Locale;
  * così la stessa pagina entra uguale in un orologio piccolo e in uno grande.
  */
 final class WatchPages {
-    static final int CORE = 0, SYSTEM = 1, ENGINE = 2, APPS = 3, AUDIO = 4, PC = 5, COUNT = 6;
+    static final int CORE = 0, SYSTEM = 1, ENGINE = 2, AUDIO = 3, PC = 4, APPS = 5, COUNT = 6;
 
     interface Commands {
         void toggleAi();
         void toggleAll();
         void power(boolean shutdown);
         void media(String op, Object value);
+        void updates();
     }
 
     final FrameLayout[] pages = new FrameLayout[COUNT];
@@ -38,7 +39,7 @@ final class WatchPages {
     private final int size;
     private final Commands commands;
     private final TextView[] values = new TextView[4], notes = new TextView[4];
-    private TextView clock, state, hint, engineState, allState, track, artist, level, name, uptime;
+    private TextView clock, state, hint, engineState, allState, track, artist, level, name, uptime, version;
     private PowerToggleView engine, all;
     private MediaKeyView previous, play, next, mute;
     private boolean playing, muted;
@@ -184,6 +185,14 @@ final class WatchPages {
         place(page, shutdown, size, .7f, .545f, 0f);
         label(page, "Riavvia", .3f, NexusUi.MUTED);
         label(page, "Spegni", .7f, NexusUi.DANGER_TEXT);
+        version = line(12, NexusUi.MUTED, false);
+        version.setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9));
+        version.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), NexusUi.lighten(NexusUi.SURFACE, 6), 17, false));
+        version.setFocusable(true);
+        version.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        version.setOnClickListener(view -> { view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); commands.updates(); });
+        setVersion("");
+        place(page, version, size, .5f, .875f, 0f);
     }
 
     private void label(FrameLayout page, String text, float x, int color) {
@@ -196,6 +205,12 @@ final class WatchPages {
     // #endregion
 
     // #region Dati
+
+    /** Vuoto: la versione installata, da toccare per cercarne una nuova. */
+    void setVersion(String note) {
+        set(version, note.isEmpty() ? "Control " + BuildConfig.VERSION_NAME : note);
+        version.setContentDescription(note.isEmpty() ? "Control " + BuildConfig.VERSION_NAME + ". Tocca per cercare aggiornamenti" : note);
+    }
 
     void setClock(String time) { set(clock, time); }
 

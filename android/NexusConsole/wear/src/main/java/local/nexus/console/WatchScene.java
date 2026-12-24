@@ -53,6 +53,8 @@ final class WatchScene extends FrameLayout {
     private float position, stageOpen, dismiss;
     private int page;
     private boolean asking;
+    /** Elenco delle app: finché ha strada scorre lui, ai suoi estremi si torna a cambiare pagina. */
+    private android.widget.AbsListView list;
     private ValueAnimator pager, stager, dismisser;
 
     WatchScene(NexusUi ui, int size, WatchPages.Commands commands, Listener listener) {
@@ -90,6 +92,7 @@ final class WatchScene extends FrameLayout {
     int page() { return page; }
     boolean asking() { return asking; }
     WatchDial dial() { return dial; }
+    void setList(android.widget.AbsListView value) { list = value; }
 
     void setCore(int tone, float energy, float life, String description) {
         core.setMood(tone, energy, life, motion.enabled());
@@ -242,13 +245,28 @@ final class WatchScene extends FrameLayout {
         if (gesture != NONE) return true;
         float dx = event.getX() - downX, dy = event.getY() - downY;
         if (dx > slop && dx > Math.abs(dy) * 1.2f) begin(BACK);
-        else if (!asking && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) begin(PAGING);
+        else if (!asking && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) && !listScrolls(dy < 0 ? 1 : -1)) begin(PAGING);
         if (gesture == NONE) return false;
         // Il movimento parte dalla soglia: né scatti, né strada persa quando uno scorrimento veloce arriva in pochi passi.
         downX += Math.signum(dx) * Math.min(Math.abs(dx), slop);
         downY += Math.signum(dy) * Math.min(Math.abs(dy), slop);
         return true;
     }
+
+    private boolean listScrolls(int direction) { return page == WatchPages.APPS && list != null && list.canScrollVertically(direction); }
+
+    private float owed;
+    private long listMovedAt;
+    /** La corona scorre l'elenco come una ruota: ogni scatto aggiunge strada, smaltita con dolcezza fotogramma dopo fotogramma. */
+    private final Runnable roll = new Runnable() {
+        @Override public void run() {
+            int step = Math.round(Math.abs(owed) < 2f || !motion.enabled() ? owed : owed * .34f);
+            if (step == 0 || !listScrolls(step > 0 ? 1 : -1)) { owed = 0f; return; }
+            owed -= step;
+            list.scrollListBy(step);
+            postOnAnimation(this);
+        }
+    };
 
     private void begin(int kind) {
         gesture = kind;
@@ -358,6 +376,15 @@ final class WatchScene extends FrameLayout {
             listener.onVolume(pages.volume(), false);
             return true;
         }
+        if (listScrolls(forward > 0 ? 1 : -1)) {
+            removeCallbacks(roll);
+            owed += forward * ViewConfiguration.get(getContext()).getScaledVerticalScrollFactor();
+            listMovedAt = now;
+            postOnAnimation(roll);
+            return true;
+        }
+        // Arrivati in cima all'elenco, lo stesso giro di corona non deve anche cambiare pagina.
+        if (page == WatchPages.APPS && now - listMovedAt < 600L) { listMovedAt = now; return true; }
         turned += forward;
         if (Math.abs(turned) < ROTARY_STEP) return true;
         int step = turned > 0 ? 1 : -1;

@@ -59,7 +59,7 @@ test('orologio: si aggiorna dal proprio PC solo con impronta giusta e dopo un sÃ
   assert.doesNotMatch(updater, /https?:\/\//, 'nessun altro indirizzo');
   const activity = watchFile('WatchActivity.java');
   assert.equal((activity.match(/updater\.install\(\)/g) || []).length, 1);
-  assert.match(activity, /spec\.yes = \(\) -> \{\s*if \(question != spec \|\| !updater\.allowed\(\)\) return;/);
+  assert.match(activity, /spec\.yes = \(\) -> \{ if \(question == spec && updater\.allowed\(\)\) installUpdate\(\); \};/);
 });
 
 test('orologio: raggiunge il PC attraverso il telefono, con la cifratura che resta fino al PC', () => {
@@ -89,6 +89,25 @@ test('orologio: accende il PC solo dalla sua stessa rete e lascia subito il Wi-F
   assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*foreground = false;\s*wake\.release\(\);/);
   assert.match(watchFile('WatchActivity.java'), /spec\.hold = \(\) -> \{ retryMs = FIRST_RETRY_MS; wake\.send\(\);/, 'stesso gesto del telefono');
   assert.match(wake, /void answered\(\) \{[^}]*release\(\);/);
+});
+
+test('orologio: tutte le app del PC, chiusura in due tocchi e nessuna riga che scappa', () => {
+  const apps = watchFile('WatchApps.java'), scene = watchFile('WatchScene.java');
+  assert.match(apps, /ids\.addAll\(library\.items\(\)\.keySet\(\)\)/, 'nessuna app nascosta');
+  assert.match(apps, /if \(!id\.equals\(asking\)\) \{[\s\S]{0,160}return;\s*\}/, 'il primo tocco chiede soltanto');
+  assert.match(apps, /KEEP_OPEN = List\.of\("nexusnxs", "claude", "supremo"\)/);
+  assert.match(apps, /presence-plan[\s\S]*presence-execute/);
+  assert.match(apps, /PER_MINUTE = 11/);
+  assert.match(apps, /list\.setSelectionFromTop\(row, child\.getTop\(\)\)/);
+  assert.match(scene, /&& !listScrolls\(dy < 0 \? 1 : -1\)\) begin\(PAGING\)/, 'lâ€™elenco scorre prima della pagina');
+});
+
+test('orologio: aggiornamento dal tunnel anche a mano, con il permesso chiesto una volta', () => {
+  const updater = watchFile('WatchUpdater.java');
+  assert.match(updater, /void look\(\) \{[^}]*remove\(LATER\)[^}]*check\(\);/);
+  assert.match(updater, /boolean justAllowed\(\)[^}]*canRequestPackageInstalls\(\)/);
+  assert.match(watchFile('WatchActivity.java'), /if \(updater\.justAllowed\(\)\) installUpdate\(\);/);
+  assert.match(updater, /expected\.equals\(sha256\(data\)\)/);
 });
 
 // #region Grafica

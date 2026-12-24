@@ -35,6 +35,8 @@ final class AppLibrary {
         String revision = "";
         final Map<String, Item> items = new LinkedHashMap<>();
         final Map<String, AppPlateDrawable.Icon> icons = new HashMap<>();
+        /** Icone non ancora preparate: si leggono quando la loro riga compare. */
+        final Map<String, String> later = new HashMap<>();
     }
 
     private static final long RETRY_MS = 20_000L;
@@ -42,7 +44,7 @@ final class AppLibrary {
     private final ConsoleSession session;
     private final Handler main;
     private final File file;
-    /** Icone da tenere: il telefono tutte, l'orologio solo quelle che può mostrare. */
+    /** Icone da preparare subito: il telefono tutte, l'orologio solo le più usate e le altre mentre si scorre. */
     private final java.util.function.Predicate<String> wanted;
     private Content content = new Content();
     private boolean restored, loading;
@@ -58,6 +60,21 @@ final class AppLibrary {
     Map<String, Item> items() { return content.items; }
 
     AppPlateDrawable.Icon icon(String id) { return content.icons.get(id); }
+
+    /** Come {@link #icon(String)}, ma se l'icona non è pronta la prepara fuori dall'interfaccia e poi chiama {@code ready}. */
+    AppPlateDrawable.Icon icon(String id, Runnable ready) {
+        Content from = content;
+        String png = from.later.remove(id);
+        if (png != null) DECODER.execute(() -> {
+            Bitmap bitmap = decode(png);
+            if (bitmap == null) return;
+            AppPlateDrawable.Icon icon = new AppPlateDrawable.Icon(bitmap);
+            main.post(() -> { from.icons.put(id, icon); if (from == content) ready.run(); });
+        });
+        return from.icons.get(id);
+    }
+
+    private static final java.util.concurrent.ExecutorService DECODER = java.util.concurrent.Executors.newSingleThreadExecutor(task -> new Thread(task, "nexus-app-icons"));
 
     String revision() { return content.revision; }
 
@@ -119,7 +136,9 @@ final class AppLibrary {
         }
         if (icons != null) for (int index = 0; index < icons.length(); index++) {
             JSONObject entry = icons.optJSONObject(index);
-            Bitmap bitmap = entry == null || !wanted.test(entry.optString("id")) ? null : decode(entry.optString("png"));
+            if (entry == null) continue;
+            if (!wanted.test(entry.optString("id"))) { next.later.put(entry.optString("id"), entry.optString("png")); continue; }
+            Bitmap bitmap = decode(entry.optString("png"));
             if (bitmap != null) next.icons.put(entry.optString("id"), new AppPlateDrawable.Icon(bitmap));
         }
         return next;

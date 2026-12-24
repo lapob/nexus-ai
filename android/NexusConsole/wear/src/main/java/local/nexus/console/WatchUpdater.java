@@ -27,7 +27,9 @@ import java.util.Locale;
 final class WatchUpdater {
     interface Host {
         /** Versione pronta, già verificata. */
-        void onUpdateReady(String version);
+        void onUpdateReady(String version, boolean asked);
+        /** Una ricerca chiesta a mano racconta ogni passo; vuoto quando non c'è più nulla da dire. */
+        void onUpdateNote(String note);
         /** Installazione non partita o rifiutata; vuoto se chi usa l'orologio ha annullato. */
         void onUpdateStopped(String reason);
     }
@@ -41,7 +43,7 @@ final class WatchUpdater {
     private String version = "";
     private byte[] ready;
     private long checkedAt;
-    private boolean busy;
+    private boolean busy, asked, permission;
     private int installing = -1;
 
     WatchUpdater(Activity activity, ConsoleSession session, Host host) {
@@ -55,11 +57,25 @@ final class WatchUpdater {
 
     private SharedPreferences prefs() { return activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
+    /** Chiesta a mano: vale anche dopo un «no» e dice sempre com'è andata. */
+    void look() {
+        if (installing >= 0) return;
+        prefs().edit().remove(LATER).apply();
+        checkedAt = 0L;
+        asked = true;
+        host.onUpdateNote("Cerco…");
+        check();
+    }
+
+    private void tell(String note) { if (asked) host.onUpdateNote(note); }
+    private void end(String note) { tell(note); asked = false; }
+    private void offer() { host.onUpdateNote(version + " pronta"); host.onUpdateReady(version, asked); asked = false; }
+
     /** Al massimo una richiesta ogni mezz'ora, e nessuna mentre un pacchetto è in viaggio o rimandato. */
     void check() {
         long now = System.currentTimeMillis();
         if (busy || installing >= 0 || now - prefs().getLong(LATER, 0L) < LATER_MS) return;
-        if (ready != null) { host.onUpdateReady(version); return; }
+        if (ready != null) { offer(); return; }
         if (now - checkedAt < CHECK_MS) return;
         busy = true;
         session.request("GET", "/api/console/control-update?app=wear&current=" + Uri.encode(BuildConfig.VERSION_NAME), null, true, value -> {
@@ -67,12 +83,13 @@ final class WatchUpdater {
             checkedAt = System.currentTimeMillis();
             String sha = value.optString("sha256").toLowerCase(Locale.ROOT);
             if (value.optBoolean("available") && sha.matches("[a-f0-9]{64}")) fetch(value.optString("latestVersion"), sha, value.optLong("sizeBytes"));
-        }, true, () -> busy = false);
+            else end("È la più recente");
+        }, true, () -> { busy = false; end("Il PC non risponde"); });
     }
 
     private void fetch(String latest, String expected, long bytes) {
         busy = true;
-        session.download("/api/console/control-update/package?app=wear&version=" + Uri.encode(latest), bytes * 4 / 3, percent -> { }, result -> new Thread(() -> {
+        session.download("/api/console/control-update/package?app=wear&version=" + Uri.encode(latest), bytes * 4 / 3, percent -> tell("Scarico " + percent + "%"), result -> new Thread(() -> {
             byte[] good = null;
             try {
                 byte[] data = Base64.decode(result.optString("data"), Base64.DEFAULT);
@@ -81,23 +98,32 @@ final class WatchUpdater {
             final byte[] verified = good;
             activity.runOnUiThread(() -> {
                 busy = false;
-                if (verified == null) return;
+                if (verified == null) { end("Riprova più tardi"); return; }
                 version = latest;
                 ready = verified;
-                host.onUpdateReady(latest);
+                offer();
             });
-        }, "nexus-watch-verify").start(), reason -> { busy = false; checkedAt = 0L; });
+        }, "nexus-watch-verify").start(), reason -> { busy = false; checkedAt = 0L; end("Riprova più tardi"); });
     }
 
     void later() { prefs().edit().putLong(LATER, System.currentTimeMillis()).apply(); }
 
-    /** Falso se Android vuole prima il permesso: si apre la sua pagina e la proposta resta pronta. */
+    /** Falso se Android vuole prima il permesso: si apre la sua pagina e, tornando con il sì, l'installazione parte da sola. */
     boolean allowed() {
         if (activity.getPackageManager().canRequestPackageInstalls()) return true;
         try {
             activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.getPackageName())));
-        } catch (Exception missing) { host.onUpdateStopped("Consenti a Control di installare app, nelle impostazioni"); }
-        return false;
+            permission = true;
+            return false;
+        // Orologio senza quella pagina: il permesso lo chiede Android stesso, durante l'installazione.
+        } catch (Exception missing) { return true; }
+    }
+
+    /** Al ritorno da quella pagina: vero una volta sola, se il permesso è arrivato. */
+    boolean justAllowed() {
+        boolean result = permission && ready != null && activity.getPackageManager().canRequestPackageInstalls();
+        permission = false;
+        return result;
     }
 
     void install() {

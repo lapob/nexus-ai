@@ -81,6 +81,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         int size = Math.min(screen.widthPixels, screen.heightPixels);
         scene = new WatchScene(ui, size, this, this);
         apps = new WatchApps(ui, session, main, scene.pages.pages[WatchPages.APPS], size);
+        scene.setList(apps.list());
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NexusUi.BG);
         root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
@@ -113,6 +114,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (question != null && pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > TICKET_MS) { if (online) leaveStage(); else question = null; }
         pausedAt = 0L;
         if (online) apps.setActive(scene.page() == WatchPages.APPS);
+        if (updater.justAllowed()) installUpdate();
         frames.start();
         main.post(clock);
         if (!session.rotateSessionIfDue(this::connect)) connect();
@@ -313,6 +315,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override public void onPage(int page) {
         main.removeCallbacks(media);
         if (page == WatchPages.AUDIO && online) main.post(media);
+        if (page == WatchPages.APPS) apps.enter();
         apps.setActive(page == WatchPages.APPS && online);
     }
 
@@ -371,8 +374,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     // #region Aggiornamento
 
     /** Si propone solo a riposo sulla prima pagina: mai sopra una domanda o mentre si comanda altro. */
-    @Override public void onUpdateReady(String version) {
-        if (!foreground || !online || question != null || scene.asking() || scene.page() != WatchPages.CORE) return;
+    @Override public void onUpdateReady(String version, boolean asked) {
+        if (!foreground || !online || question != null || scene.asking() || !asked && scene.page() != WatchPages.CORE) return;
         WatchStage.Spec spec = new WatchStage.Spec();
         question = spec;
         spec.badge = "restart";
@@ -382,18 +385,29 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.yesDescription = "Installa la versione " + version;
         spec.ready = true;
         spec.no = () -> { updater.later(); leaveStage(); };
-        spec.yes = () -> {
-            if (question != spec || !updater.allowed()) return;
-            WatchStage.Spec working = new WatchStage.Spec();
-            question = working;
-            working.energy = ControlCoreView.ENERGY_THINKING;
-            working.badge = "restart";
-            working.title = "Installo";
-            working.detail = "Control si chiude: riaprila tra un attimo";
-            scene.ask(working);
-            updater.install();
-        };
+        spec.yes = () -> { if (question == spec && updater.allowed()) installUpdate(); };
         scene.ask(spec);
+    }
+
+    private void installUpdate() {
+        WatchStage.Spec working = new WatchStage.Spec();
+        question = working;
+        working.energy = ControlCoreView.ENERGY_THINKING;
+        working.badge = "restart";
+        working.title = "Installo";
+        working.detail = "Control si chiude: riaprila tra un attimo";
+        scene.ask(working);
+        updater.install();
+    }
+
+    @Override public void updates() { updater.look(); }
+
+    private final Runnable quietVersion = () -> scene.pages.setVersion("");
+
+    @Override public void onUpdateNote(String note) {
+        scene.pages.setVersion(note);
+        main.removeCallbacks(quietVersion);
+        if (note.startsWith("È la") || note.startsWith("Il PC") || note.startsWith("Riprova")) main.postDelayed(quietVersion, OUTCOME_MS + 1_000L);
     }
 
     @Override public void onUpdateStopped(String reason) {

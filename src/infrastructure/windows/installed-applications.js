@@ -196,6 +196,11 @@ function withoutDuplicates(entries) {
   return [...byName.values()];
 }
 
+/** Alcuni programmi (EA) stanno dietro una cartella-collegamento che cambia a ogni versione: Windows dà i processi dal percorso vero. */
+function realPath(value, files) {
+  try { return files.realpathSync.native(value) || value; } catch { return value; }
+}
+
 /** Catalogo finale: senza doppioni, senza le app già gestite una per una, ordinato per nome. */
 function buildCatalog(inventory, { env = process.env, exists, files = fs, managed = [] } = {}) {
   const windows = String(env.WINDIR || 'C:\\Windows').toLowerCase();
@@ -221,6 +226,8 @@ function buildCatalog(inventory, { env = process.env, exists, files = fs, manage
   return withoutDuplicates([...libraries.map((entry) => ({ ...entry, plain: true })), ...programs, ...portable])
     .map(({ key, plain: _plain, ...entry }) => Object.freeze({
       ...entry, label: entry.label.slice(0, 48), standalone: _plain !== false,
+      ...(entry.folder ? { folder: realPath(entry.folder, files) } : {}),
+      ...(entry.executable ? { executable: realPath(entry.executable, files) } : {}),
       id: `pc-${crypto.createHash('sha256').update(key).digest('hex').slice(0, 12)}`
     }))
     .sort((a, b) => a.label.localeCompare(b.label, 'it', { sensitivity: 'base', numeric: true }))

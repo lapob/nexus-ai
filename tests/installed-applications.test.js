@@ -129,6 +129,25 @@ test('chiusura: un programma che chiede di salvare non si forza, un gioco blocca
   assert.deepEqual(game.calls.at(-1), ['taskkill.exe', '/PID', '1', '/F']);
 });
 
+test('un programma dietro una cartella-collegamento si riconosce dal percorso vero', () => {
+  const real = (value) => value.replace('\\EA Desktop\\EA Desktop', '\\EA Desktop\\13.841\\EA Desktop');
+  const [entry] = buildCatalog({ start: [program('Chat', 'D:\\Arti\\EA Desktop\\EA Desktop\\Chat.exe')] }, { env, exists: () => false, files: { ...noFiles, realpathSync: { native: real } } });
+  assert.equal(entry.folder, 'D:\\Arti\\EA Desktop\\13.841\\EA Desktop');
+  assert.equal(entry.executable, 'D:\\Arti\\EA Desktop\\13.841\\EA Desktop\\Chat.exe');
+});
+
+test('chiudere un programma ancora in avvio lo chiude appena compare la finestra, senza forzarlo', async () => {
+  const scans = [''];
+  const { control, calls } = controlled('app', scans);
+  await control.refresh();
+  await control.open('pc-000000000001');
+  assert.equal((await control.close('pc-000000000001')).alreadyClosed, true);
+  scans[0] = `${SCAN}W\t77\t1\t0`;
+  await control.status();
+  await control.status();
+  assert.deepEqual(calls.slice(1), [['close', '77']]);
+});
+
 test('gioco Xbox fermo sull\'accesso: la schermata di Gaming Services appartiene al gioco e si può chiudere', async () => {
   const helper = 'P\t8\t18\tMicrosoft.Gioco_x\tC:\\W\\gamelaunchhelper.exe\nP\t9\t90\t\tC:\\W\\gs\\gamingservicesui.exe\n';
   const calls = [];
