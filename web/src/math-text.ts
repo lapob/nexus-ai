@@ -5,28 +5,24 @@
  * Ciò che non si può rendere fedelmente resta esplicito (es. "^(x+1)"), mai comandi nudi.
  */
 
-const SUPERSCRIPTS: Record<string, string> = {
-  0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹',
-  '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ'
+/** Nomi separati da spazi e, nello stesso ordine, un carattere ciascuno. */
+const pairs = (names: string, signs: string): Record<string, string> => {
+  const values = [...signs];
+  return Object.fromEntries(names.split(' ').map((name, index) => [name, values[index]]));
 };
-const SUBSCRIPTS: Record<string, string> = {
-  0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉',
-  '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎', a: 'ₐ', e: 'ₑ', o: 'ₒ', x: 'ₓ', h: 'ₕ',
-  k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', p: 'ₚ', s: 'ₛ', t: 'ₜ', i: 'ᵢ', j: 'ⱼ', r: 'ᵣ', u: 'ᵤ', v: 'ᵥ'
-};
-const GREEK: Record<string, string> = {
-  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η',
-  theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π',
-  rho: 'ρ', sigma: 'σ', tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
-  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω'
-};
+const SUPERSCRIPTS = pairs('0 1 2 3 4 5 6 7 8 9 + - = ( ) n i', '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ');
+const SUBSCRIPTS = pairs('0 1 2 3 4 5 6 7 8 9 + - = ( ) a e o x h k l m n p s t i j r u v', '₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓₕₖₗₘₙₚₛₜᵢⱼᵣᵤᵥ');
+const GREEK = pairs(
+  'alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi pi rho sigma '
+  + 'tau upsilon phi varphi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega',
+  'αβγδεεζηθϑικλμνξπρστυφφχψωΓΔΘΛΞΠΣΦΨΩ');
 const SYMBOLS: Record<string, string> = {
-  cdot: '·', times: '×', div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠',
-  approx: '≈', sim: '∼', equiv: '≡', propto: '∝', infty: '∞', sum: '∑', prod: '∏', int: '∫', oint: '∮',
-  partial: '∂', nabla: '∇', to: '→', rightarrow: '→', leftarrow: '←', Rightarrow: '⇒', Leftrightarrow: '⇔',
-  in: '∈', notin: '∉', subset: '⊂', cup: '∪', cap: '∩', forall: '∀', exists: '∃', ldots: '…', dots: '…',
-  cdots: '⋯', circ: '∘', degree: '°', hbar: 'ℏ', ell: 'ℓ', log: 'log', ln: 'ln', sin: 'sin', cos: 'cos',
-  tan: 'tan', exp: 'exp', lim: 'lim', max: 'max', min: 'min'
+  ...pairs(
+    'cdot times div pm mp le leq ge geq neq ne approx sim equiv propto infty sum prod int oint partial nabla '
+    + 'to rightarrow leftarrow Rightarrow Leftrightarrow in notin subset cup cap forall exists ldots dots cdots '
+    + 'circ degree hbar ell',
+    '·×÷±∓≤≤≥≥≠≠≈∼≡∝∞∑∏∫∮∂∇→→←⇒⇔∈∉⊂∪∩∀∃……⋯∘°ℏℓ'),
+  ...Object.fromEntries('log ln sin cos tan exp lim max min'.split(' ').map((name) => [name, name]))
 };
 
 function script(value: string, table: Record<string, string>, marker: string): string {

@@ -176,14 +176,18 @@ ${turns}
 
 const fileName = (title: string) => title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'conversazione';
 
-/** Scarica la pagina: resta sul dispositivo, da condividere come file quando vuoi. */
-export function exportConversationPage(conversation: { title: string; messages: PageMessage[] }) {
-  const url = URL.createObjectURL(new Blob([conversationPage(conversation)], { type: 'text/html;charset=utf-8' }));
+function download(content: string, type: string, name: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: `text/${type};charset=utf-8` }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${fileName(conversation.title)}.html`;
+  link.download = name;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+/** Scarica la pagina: resta sul dispositivo, da condividere come file quando vuoi. */
+export function exportConversationPage(conversation: { title: string; messages: PageMessage[] }) {
+  download(conversationPage(conversation), 'html', `${fileName(conversation.title)}.html`);
 }
 
 // #endregion
@@ -192,12 +196,7 @@ export function exportConversationPage(conversation: { title: string; messages: 
 export function exportConversationMarkdown(conversation: { title: string; messages: Array<{ role: string; content?: string; error?: unknown }> }) {
   const body = conversation.messages.filter((message) => message.content && !message.error)
     .map((message) => `## ${message.role === 'user' ? 'Tu' : 'NexusNXS'}\n\n${message.content}`).join('\n\n');
-  const url = URL.createObjectURL(new Blob([`# ${conversation.title}\n\n${body}\n`], { type: 'text/markdown;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${fileName(conversation.title)}.md`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  download(`# ${conversation.title}\n\n${body}\n`, 'markdown', `${fileName(conversation.title)}.md`);
 }
 
 // #region 03 — PDF
