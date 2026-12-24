@@ -108,6 +108,11 @@ test('ciclo: dopo un gesto si può rileggere; se ripete e basta, conclude presto
   const loop = await run(['window-read']); assert.equal(loop.reads, 1); assert.equal(loop.stopReason, 'stalled'); assert.ok(loop.steps <= 4); assert.equal(loop.content, 'fine');
 });
 
+test('server: le parti della richiesta vengono nominate', () => {
+  const { requestPartsDirective } = require('../src/agents/agent-catalog');
+  assert.match(requestPartsDirective('Qual è l’ultima versione di Node.js e quando è uscita?'), /«quando è uscita»/); assert.equal(requestPartsDirective('Crea un file con pane e latte'), '');
+});
+
 test('server: l’ultimo passo trasforma i risultati in dati non fidati, senza chiamate in sospeso', () => {
   const { conclusionMessages } = require('../src/agents/agent-catalog');
   const out = conclusionMessages([{ role: 'user', content: 'prima' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'leggi' }, { role: 'assistant', content: '', toolCalls: [{ name: 't' }] }, { role: 'tool', toolName: 't', content: '{"a":1}' }]);

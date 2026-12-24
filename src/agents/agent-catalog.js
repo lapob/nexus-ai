@@ -66,4 +66,10 @@ function conclusionMessages(transcript) {
   ];
 }
 
-module.exports = { conclusionMessages, agentToolDefinitions, agentTranscript };
+/** «Qual è l'ultima versione e quando è uscita?»: la seconda parte si perde facilmente, quindi si nomina. */
+function requestPartsDirective(question = '') {
+  const parts = [...String(question).slice(0, 2_000).matchAll(/(?:,|;|\be|\bed|\band)\s+((?:quando|quanto|quanti|quante|quale|quali|chi|dove|come|perché|che|cosa|when|how|who|where|why|which|what)\b[^?.;\n]{2,90})/giu)].map((match) => match[1].trim()).slice(0, 4);
+  return parts.length ? `La richiesta ha più parti. Oltre alla prima, rispondi anche a: ${parts.map((part) => `«${part}»`).join(', ')}. Se la pagina aperta non lo dice, cerca ancora prima di concludere.` : '';
+}
+
+module.exports = { requestPartsDirective, conclusionMessages, agentToolDefinitions, agentTranscript };

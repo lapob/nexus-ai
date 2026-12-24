@@ -42,7 +42,7 @@ const { speculativeInferencePolicy } = require('./speculative-inference-policy')
 const { parseAgentPlan } = require('../agents/action-runtime');
 const { agentModelFor, createGestureConsent, createNativeToolConsent, createTurnTools, runAgentTurn } = require('./agent-chat');
 const { AGENT_GUIDANCE, todayNote } = require('../agents/agent-loop');
-const { agentToolDefinitions, agentTranscript, conclusionMessages } = require('../agents/agent-catalog');
+const { agentToolDefinitions, agentTranscript, conclusionMessages, requestPartsDirective } = require('../agents/agent-catalog');
 const { createAgentBrowser } = require('../infrastructure/electron/agent-browser');
 const { createWindowDriver } = require('../infrastructure/windows/window-driver');
 const { captureDisplay } = require('../infrastructure/electron/screen-capture');
@@ -2532,8 +2532,9 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     await ensureRuntime(settings, { requireDistribution: true });
     const question = [...transcript].reverse().find((message) => message.role === 'user').content;
     const security = analyzeUntrustedContent(transcript.filter((message) => message.role === 'tool').map((message) => message.content));
+    const parts = definitions.length ? requestPartsDirective(question) : '';
     const system = [
-      PUBLIC_IDENTITY + AGENT_BOUNDARY, AGENT_GUIDANCE,
+      PUBLIC_IDENTITY + AGENT_BOUNDARY, AGENT_GUIDANCE, ...(parts ? [parts] : []),
       todayNote(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone),
       responseLanguageDirective(question, normalizeConversationPreferences(conversationPreferences, {}).responseLanguage),
       ...(definitions.length ? [] : ['Non puoi più usare strumenti in questo turno: rispondi ora con i risultati già ottenuti e di’ che cosa non hai potuto verificare.'])
