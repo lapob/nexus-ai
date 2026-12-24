@@ -28,7 +28,7 @@
         android:theme="@style/Theme.NexusRemote">
         <activity
             android:name=".NativeMainActivity"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|navigation|colorMode|uiMode"
             android:exported="true"
             android:launchMode="singleTask">
             <intent-filter>
@@ -54,6 +54,26 @@
             android:exported="true"
             android:icon="@drawable/ic_control_monochrome"
             android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".AiTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_ai"
+            android:label="@string/tile_ai_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".AppsTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_apps"
+            android:label="@string/tile_apps_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

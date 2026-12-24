@@ -162,6 +162,77 @@ public final class Motion {
         counter.start();
     }
 
+    /** Parole nuove al posto delle vecchie: si spengono e si riaccendono sul posto. Se cambia solo un numero, cambia e basta. */
+    public void reword(android.widget.TextView view, CharSequence value) {
+        Object last = view.getTag(R.id.nexus_words);
+        if (android.text.TextUtils.equals(last == null ? view.getText() : (CharSequence) last, value)) return;
+        if (!enabled() || !view.isShown() || view.length() == 0) { say(view, value); return; }
+        if (last == null && shape(view.getText()).equals(shape(value))) { view.setText(value); return; }
+        view.setTag(R.id.nexus_words, value);
+        if (view instanceof android.widget.Button) { swap(view); return; }
+        // Sta già svanendo: riaccendendosi dirà l'ultima parola.
+        if (last != null && view.getAlpha() < 1f) return;
+        view.animate().alpha(0f).setStartDelay(0L).setDuration(duration(NexusMotion.PRESS)).setInterpolator(standard()).withEndAction(() -> {
+            view.setText((CharSequence) view.getTag(R.id.nexus_words));
+            view.setTag(R.id.nexus_words, null);
+            if (view.getTag(R.id.nexus_words_color) != null) view.setTextColor((int) view.getTag(R.id.nexus_words_color));
+            view.setTag(R.id.nexus_words_color, null);
+            view.animate().alpha(1f).setDuration(duration(NexusMotion.RELEASE)).start();
+        }).start();
+    }
+
+    /** In un pulsante si danno il cambio solo le parole: la superficie resta ferma, e la sua trasparenza dice se è attivo. */
+    private void swap(android.widget.TextView button) {
+        if (button.getTag(R.id.nexus_count_animator) instanceof ValueAnimator) return;
+        android.content.res.ColorStateList ink = button.getTextColors();
+        ValueAnimator turn = ValueAnimator.ofFloat(-1f, 1f);
+        turn.setDuration(duration(NexusMotion.PRESS + NexusMotion.RELEASE));
+        turn.setInterpolator(standard());
+        button.setTag(R.id.nexus_count_animator, turn);
+        turn.addUpdateListener(animation -> {
+            float at = (float) animation.getAnimatedValue();
+            if (at >= 0f) change(button);
+            button.setTextColor(ink.withAlpha(Math.round(Math.abs(at) * android.graphics.Color.alpha(ink.getDefaultColor()))));
+        });
+        turn.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                button.setTag(R.id.nexus_count_animator, null);
+                change(button);
+                button.setTextColor(ink);
+            }
+        });
+        turn.start();
+    }
+
+    private static void change(android.widget.TextView button) {
+        Object words = button.getTag(R.id.nexus_words);
+        if (words == null) return;
+        button.setTag(R.id.nexus_words, null);
+        button.setText((CharSequence) words);
+    }
+
+    /** Anche il colore cambia con le parole nuove, non su quelle vecchie. */
+    public void reword(android.widget.TextView view, CharSequence value, int color) {
+        reword(view, value);
+        if (view.getTag(R.id.nexus_words) == null) view.setTextColor(color); else view.setTag(R.id.nexus_words_color, color);
+    }
+
+    /** Le stesse parole subito, senza passaggio: per una riga che cambia proprietario. */
+    public void say(android.widget.TextView view, CharSequence value) {
+        view.animate().cancel();
+        view.setTag(R.id.nexus_words, null);
+        if (view instanceof android.widget.Button) {
+            if (view.getTag(R.id.nexus_count_animator) instanceof ValueAnimator) ((ValueAnimator) view.getTag(R.id.nexus_count_animator)).cancel();
+            view.setText(value);
+            return;
+        }
+        view.setTag(R.id.nexus_words_color, null);
+        if (!android.text.TextUtils.equals(view.getText(), value)) view.setText(value);
+        view.setAlpha(1f);
+    }
+
+    private static String shape(CharSequence words) { return words.toString().replaceAll("[\\d.,]+|MB|GB", ""); }
+
     private static int leadingNumber(CharSequence text) {
         int index = 0, value = 0;
         while (index < text.length() && Character.isDigit(text.charAt(index))) value = value * 10 + (text.charAt(index++) - '0');

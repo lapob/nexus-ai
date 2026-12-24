@@ -1,7 +1,9 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.AppPlateDrawable;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.UpdateRadarView;
 
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -30,15 +32,22 @@ class WatchList implements WatchSheet {
         String glyph = "", detail = "", hint = "";
         boolean chosen;
         Runnable action;
+        AppPlateDrawable.Icon picture;
+        boolean plate, lit;
+        int radar = -1;
         Row(String title) { this.title = title; }
         Row glyph(String value) { glyph = value; return this; }
         Row detail(String value) { detail = value; return this; }
         /** Cosa fa il tocco, per chi ascolta lo schermo. */
         Row action(String spoken, Runnable value) { hint = spoken; action = value; return this; }
         Row chosen(boolean value) { chosen = value; return this; }
+        /** Un'app del PC, con la sua lastra al posto del segno; accesa se è già aperta. */
+        Row picture(AppPlateDrawable.Icon value, boolean open) { picture = value; plate = true; lit = open; return this; }
+        /** Il segno è il radar degli aggiornamenti: uno degli stati di {@link UpdateRadarView}. */
+        Row radar(int state) { radar = state; return this; }
     }
 
-    private static final int SIDE_ICON = 20;
+    private static final int SIDE_ICON = 20, SIDE_PLATE = 34;
     protected final NexusUi ui;
     private final String heading;
     private final ListView list;
@@ -132,16 +141,21 @@ class WatchList implements WatchSheet {
         private final LinearLayout card = new LinearLayout(ui.context()), words = new LinearLayout(ui.context());
         private final ImageView icon = new ImageView(ui.context());
         private final TextView title = ui.bold(line(14, NexusUi.TEXT)), detail = line(12, NexusUi.MUTED);
-        private String look = "";
+        private final UpdateRadarView radar = new UpdateRadarView(ui, ui.dp(SIDE_PLATE));
+        private String look = "", shown = "";
 
         Holder() {
             root.setTag(this);
             root.setPadding(0, ui.dp(3), 0, ui.dp(3));
             card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setClipToPadding(false);
             card.setPadding(ui.dp(16), 0, ui.dp(16), 0);
             LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(ui.dp(SIDE_ICON), ui.dp(SIDE_ICON));
             side.setMarginEnd(ui.dp(12));
             card.addView(icon, side);
+            LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(ui.dp(SIDE_PLATE), ui.dp(SIDE_PLATE));
+            wide.setMargins(-ui.dp(7), 0, ui.dp(5), 0);
+            card.addView(radar, wide);
             words.setOrientation(LinearLayout.VERTICAL);
             words.addView(title, new LinearLayout.LayoutParams(-1, -2));
             words.addView(detail, new LinearLayout.LayoutParams(-1, -2));
@@ -151,10 +165,12 @@ class WatchList implements WatchSheet {
         }
 
         void show(Row row) {
-            String next = row.glyph + row.chosen + (row.action != null);
+            String next = row.glyph + row.chosen + (row.action != null) + (row.plate ? row.title + row.lit + (row.picture != null) : "") + (row.radar >= 0);
             if (!next.equals(look)) { look = next; dress(row); }
             title.setText(row.title);
-            detail.setText(row.detail);
+            if (row.title.equals(shown) && detail.getVisibility() == View.VISIBLE && !row.detail.isEmpty()) ui.motion().reword(detail, row.detail); else ui.motion().say(detail, row.detail);
+            shown = row.title;
+            if (row.radar >= 0) radar.show(row.radar);
             detail.setVisibility(row.detail.isEmpty() ? View.GONE : View.VISIBLE);
             card.setContentDescription(row.title + (row.detail.isEmpty() ? "" : ", " + row.detail) + (row.hint.isEmpty() ? "" : ". " + row.hint));
             card.setSelected(row.chosen);
@@ -165,8 +181,16 @@ class WatchList implements WatchSheet {
 
         private void dress(Row row) {
             boolean plain = row.glyph.isEmpty();
-            icon.setVisibility(plain ? View.GONE : View.VISIBLE);
-            if (!plain) icon.setImageDrawable(new NexusGlyphDrawable(ui.motion(), row.glyph, row.chosen ? NexusUi.ACCENT : Color.rgb(153, 188, 189), ui.dp(SIDE_ICON)));
+            icon.setVisibility(plain || row.radar >= 0 ? View.GONE : View.VISIBLE);
+            radar.setVisibility(row.radar >= 0 ? View.VISIBLE : View.GONE);
+            // La lastra di un'app è più grande di un segno: il testo resta comunque in fila con gli altri.
+            LinearLayout.LayoutParams side = (LinearLayout.LayoutParams) icon.getLayoutParams();
+            side.width = side.height = ui.dp(row.plate ? SIDE_PLATE : SIDE_ICON);
+            side.setMarginStart(row.plate ? -ui.dp(7) : 0);
+            side.setMarginEnd(ui.dp(row.plate ? 5 : 12));
+            icon.setLayoutParams(side);
+            if (row.plate) icon.setImageDrawable(new AppPlateDrawable(ui, row.glyph, row.picture, row.lit ? AppPlateDrawable.OPEN : AppPlateDrawable.CLOSED));
+            else if (!plain) icon.setImageDrawable(new NexusGlyphDrawable(ui.motion(), row.glyph, row.chosen ? NexusUi.ACCENT : Color.rgb(153, 188, 189), ui.dp(SIDE_ICON)));
             title.setGravity(plain ? Gravity.CENTER : Gravity.START);
             detail.setGravity(plain ? Gravity.CENTER : Gravity.START);
             title.setTextColor(row.chosen ? Color.WHITE : Color.rgb(214, 226, 227));

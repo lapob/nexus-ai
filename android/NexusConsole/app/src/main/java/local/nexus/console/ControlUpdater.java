@@ -5,6 +5,7 @@ import local.nexus.console.ui.HoloCard;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.ProgressBeam;
+import local.nexus.console.ui.UpdateRadarView;
 
 import android.app.Activity;
 import android.app.PendingIntent;
@@ -20,6 +21,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -73,10 +75,17 @@ final class ControlUpdater {
     /** Che cosa sta succedendo, in parole; vuoto a riposo. {@link #failure}: perché l'ultimo tentativo si è fermato. */
     private String step = "", failure = "";
     private float progress;
-    /** Esito dell'ultima ricerca chiesta a mano. */
+    /** Perché l'ultima ricerca non ha avuto risposta; vuoto se è andata bene. */
     private String checkOutcome = "";
     /** Il server risponde in un lampo: la ricerca resta visibile abbastanza da capire che è avvenuta. */
-    private long searchVisibleUntil;
+    private static final long SEARCH_MS = 1_500L;
+    private static final String UNREACHABLE = "Server non raggiungibile";
+    private long searchFrom, searchVisibleUntil;
+    /** Ricerca chiesta a mano: solo questa si racconta, quelle automatiche non disturbano. */
+    private boolean byHand;
+    private UpdateRadarView radar;
+    private LinearLayout versionsRow, publishedRow;
+    private TextView searchTitle;
     private final Runnable settleSearch = this::reflectSearch;
     private HoloCard updateCard;
     private String cardVersion = "";
@@ -109,6 +118,7 @@ final class ControlUpdater {
         slot = target;
         historySlot = historyTarget;
         updateCard = null;
+        buildVersions();
         render();
         check(false);
     }
@@ -147,7 +157,7 @@ final class ControlUpdater {
                 String note = notes.optString(index, "").trim();
                 if (!note.isEmpty()) availableNotes.add(note.length() > 160 ? note.substring(0, 160) : note);
             }
-            checkOutcome = availableVersion.isEmpty() ? "Control è aggiornata" : "Trovata la " + availableVersion + ", in cima alla pagina";
+            checkOutcome = "";
             render();
             boolean installNow = installWhenReady;
             installWhenReady = false;
@@ -155,7 +165,7 @@ final class ControlUpdater {
                 if (availableVersion.isEmpty()) toast("Control è già aggiornato.");
                 else install();
             } else if (!availableVersion.isEmpty() && automatic()) stage();
-        }, true, () -> { checking = false; checkOutcome = "Server non raggiungibile"; reflectSearch(); if (installWhenReady) { installWhenReady = false; toast("Server non raggiungibile: riprova più tardi."); } });
+        }, true, () -> { checking = false; checkOutcome = UNREACHABLE; reflectSearch(); if (installWhenReady) { installWhenReady = false; toast("Server non raggiungibile: riprova più tardi."); } });
     }
 
     // #region Schede
@@ -261,23 +271,35 @@ final class ControlUpdater {
     }
 
     /**
-     * Versioni, in fondo alla Panoramica: installata e server, ricerca a mano e novità da rileggere. L'impronta resta
-     * nella descrizione per l'accessibilità.
+     * Versioni, in fondo alla Panoramica: ricerca a mano con il suo esito, installata e server, novità da rileggere.
+     * La scheda si costruisce una volta sola; ogni controllo cambia parole e radar sul posto.
      */
-    private void renderVersions() {
-        if (historySlot == null) return;
-        historySlot.removeAllViews();
+    private void buildVersions() {
+        String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
         LinearLayout card = ui.card();
         card.setTag("control-history");
-        String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
-        JSONObject latest = history == null ? null : history.optJSONObject(0);
-        long at = latest == null ? 0L : latest.optLong("publishedAt");
-        String sha = latest == null ? "" : latest.optString("sha256").replaceAll("[^a-f0-9]", "");
-        LinearLayout versions = ui.infoRow("Versioni", "Control " + installed + (desktopVersion.isEmpty() ? "" : " · server " + desktopVersion));
-        versions.setContentDescription("Control " + installed + " installata" + (desktopVersion.isEmpty() ? "" : ", server " + desktopVersion)
-            + (sha.isEmpty() ? "" : ", impronta " + sha));
-        card.addView(versions);
-        if (at > 0) card.addView(ui.infoRow("Ultima pubblicazione", Formats.day(at) + " alle " + Formats.clock(at)));
+        LinearLayout header = new LinearLayout(ui.context());
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, ui.dp(2), 0, ui.dp(8));
+        radar = new UpdateRadarView(ui, ui.dp(56));
+        LinearLayout.LayoutParams radarParams = new LinearLayout.LayoutParams(-2, -2);
+        radarParams.setMargins(-ui.dp(6), 0, ui.dp(10), 0);
+        header.addView(radar, radarParams);
+        LinearLayout words = new LinearLayout(ui.context());
+        words.setOrientation(LinearLayout.VERTICAL);
+        searchTitle = ui.bold(ui.text("Control " + installed, 16, NexusUi.TEXT));
+        searchTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        words.addView(searchTitle);
+        searchLine = ui.text(IDLE_WORDS, 12, NexusUi.MUTED);
+        searchLine.setPadding(0, ui.dp(3), 0, 0);
+        words.addView(searchLine);
+        header.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(header);
+        versionsRow = ui.infoRow("Versioni", "Control " + installed);
+        card.addView(versionsRow);
+        publishedRow = ui.infoRow("Ultima pubblicazione", "");
+        publishedRow.setVisibility(View.GONE);
+        card.addView(publishedRow);
         FoldView notes = new FoldView(ui, notesOpen);
         notes.body().addView(WhatsNewCard.list(ui, Arrays.asList(WhatsNewCard.NOTES), 13));
         notes.body().setPadding(0, 0, 0, ui.dp(10));
@@ -286,30 +308,69 @@ final class ControlUpdater {
         card.addView(toggle, ui.foldRow());
         card.addView(notes);
         searchButton = ui.action("Cerca aggiornamenti", "search", Color.rgb(150, 220, 218), false, false);
-        searchButton.setOnClickListener(view -> { searchVisibleUntil = SystemClock.uptimeMillis() + 700L; checkOutcome = ""; check(true); });
+        searchButton.setOnClickListener(view -> searchOrShow());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(10);
         card.addView(searchButton, params);
-        searchLine = ui.text("", 12, NexusUi.MUTED);
-        searchLine.setGravity(Gravity.CENTER);
-        searchLine.setPadding(0, ui.dp(8), 0, 0);
-        searchLine.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        card.addView(searchLine);
+        historySlot.removeAllViews();
         historySlot.addView(card, ui.wrapBlock());
+    }
+
+    /** Senza una versione nuova cerca; se c'è già, porta alla sua scheda in cima. */
+    private void searchOrShow() {
+        if (updateCard != null && !availableVersion.isEmpty()) {
+            updateCard.requestRectangleOnScreen(new android.graphics.Rect(0, -ui.dp(24), updateCard.getWidth(), updateCard.getHeight()));
+            return;
+        }
+        searchFrom = SystemClock.uptimeMillis();
+        searchVisibleUntil = searchFrom + SEARCH_MS;
+        byHand = true;
+        checkOutcome = "";
+        check(true);
         reflectSearch();
     }
 
+    private void renderVersions() {
+        if (historySlot == null) return;
+        String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
+        JSONObject latest = history == null ? null : history.optJSONObject(0);
+        long at = latest == null ? 0L : latest.optLong("publishedAt");
+        // L'impronta resta nella descrizione per l'accessibilità.
+        String sha = latest == null ? "" : latest.optString("sha256").replaceAll("[^a-f0-9]", "");
+        setValue(versionsRow, "Versioni", "Control " + installed + (desktopVersion.isEmpty() ? "" : " · server " + desktopVersion));
+        versionsRow.setContentDescription("Control " + installed + " installata" + (desktopVersion.isEmpty() ? "" : ", server " + desktopVersion)
+            + (sha.isEmpty() ? "" : ", impronta " + sha));
+        if (at > 0) setValue(publishedRow, "Ultima pubblicazione", Formats.day(at) + " alle " + Formats.clock(at));
+        publishedRow.setVisibility(at > 0 ? View.VISIBLE : View.GONE);
+        reflectSearch();
+    }
+
+    private void setValue(LinearLayout row, String label, String value) { ui.motion().reword(row.findViewWithTag("value:" + label), value); }
+
+    private static final String IDLE_WORDS = "Il controllo parte anche da solo, ogni mezz'ora";
+
+    /** Il racconto della ricerca: due passi, poi l'esito che resta scritto con la sua ora. */
     private void reflectSearch() {
         if (searchButton == null) return;
-        long left = searchVisibleUntil - SystemClock.uptimeMillis();
-        boolean searching = checking || left > 0;
+        long now = SystemClock.uptimeMillis(), left = searchVisibleUntil - now;
+        boolean searching = checking && byHand || left > 0, found = !availableVersion.isEmpty();
         main.removeCallbacks(settleSearch);
-        if (!checking && left > 0) main.postDelayed(settleSearch, left);
+        long half = searchFrom + SEARCH_MS / 2 - now;
+        if (left > 0) main.postDelayed(settleSearch, half > 0 ? half : left);
         searchButton.setEnabled(!searching && !installing);
-        String label = searching ? "Controllo…" : "Cerca aggiornamenti";
-        if (!label.contentEquals(searchButton.getText())) searchButton.setText(label);
-        searchLine.setText(searching ? "Chiedo al tuo server" : checkOutcome.isEmpty() ? "Il controllo parte anche da solo, ogni mezz'ora"
-            : lastCheckAt == 0L ? checkOutcome : checkOutcome + " · ore " + Formats.clock(lastCheckAt));
+        String label = searching ? "Controllo…" : found ? "Vedi la " + availableVersion : "Cerca aggiornamenti";
+        ui.motion().reword(searchButton, label);
+        boolean failed = checkOutcome.equals(UNREACHABLE);
+        int state = searching ? UpdateRadarView.SEARCHING : failed ? UpdateRadarView.FAILED : found ? UpdateRadarView.FOUND : lastCheckAt > 0L ? UpdateRadarView.FRESH : UpdateRadarView.IDLE;
+        if (byHand && !searching) {
+            byHand = false;
+            searchButton.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? failed ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK);
+        }
+        radar.show(state);
+        ui.motion().reword(searchTitle, searching ? "Cerco aggiornamenti" : failed ? UNREACHABLE : found ? "È pronta la " + availableVersion
+            : lastCheckAt > 0L ? "Control è aggiornata" : "Control " + BuildConfig.VERSION_NAME.replaceAll("-.*$", ""));
+        ui.motion().reword(searchLine, searching ? half > 0 || checking ? "Chiedo al tuo server" : "Confronto le versioni" : failed ? "Riprova quando il PC è acceso e collegato"
+            : lastCheckAt == 0L ? IDLE_WORDS : (found ? "La trovi in cima alla pagina, vista alle " : "Ultimo controllo alle ") + Formats.clock(lastCheckAt));
     }
 
     // #endregion

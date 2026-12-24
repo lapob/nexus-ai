@@ -38,22 +38,24 @@ test('manifest minimizzano backup, debug e componenti esportati', () => {
     const shortcuts = read('android/NexusConsole/app/src/main/res/xml/shortcuts.xml');
     for (const intent of shortcuts.match(/<intent\b[\s\S]*?\/>/g) || []) {
       assert.match(intent, /android:action="android\.intent\.action\.VIEW"/);
-      assert.match(intent, /android:data="nexusnxs-control:\/\/open\/section\/(?:wake|ai-stop|system|apps)"/);
+      assert.match(intent, /android:data="nexusnxs-control:\/\/open\/section\/(?:wake|ai-stop|apps)"/);
       assert.match(intent, /android:targetClass="local\.nexus\.console\.NativeMainActivity"/);
     }
   }
   // Servizi ammessi: il JobService delle notifiche, non esportato e invocabile soltanto
-  // da JobScheduler (BIND_JOB_SERVICE), e il riquadro delle impostazioni rapide, che
+  // da JobScheduler (BIND_JOB_SERVICE), e i tre riquadri delle impostazioni rapide, che
   // solo l'interfaccia di sistema può collegare (BIND_QUICK_SETTINGS_TILE).
   const services = consoleManifest().match(/<service\b[^>]*>/g) || [];
-  assert.equal(services.length, 2);
+  assert.equal(services.length, 4);
   const job = services.find((entry) => /android:name="\.NotificationWatchJob"/.test(entry));
   assert.ok(job);
   assert.match(job, /android:exported="false"/);
   assert.match(job, /android:permission="android\.permission\.BIND_JOB_SERVICE"/);
-  const tile = services.find((entry) => /android:name="\.ControlTile"/.test(entry));
-  assert.ok(tile);
-  assert.match(tile, /android:permission="android\.permission\.BIND_QUICK_SETTINGS_TILE"/);
+  for (const name of ['ControlTile', 'AiTile', 'AppsTile']) {
+    const tile = services.find((entry) => entry.includes(`android:name=".${name}"`));
+    assert.ok(tile, name);
+    assert.match(tile, /android:permission="android\.permission\.BIND_QUICK_SETTINGS_TILE"/);
+  }
   assert.doesNotMatch(consoleManifest(), /FOREGROUND_SERVICE|RECEIVE_BOOT_COMPLETED|WAKE_LOCK/);
   assert.doesNotMatch(consoleManifest(), /android\.permission\.CAMERA|QrScannerActivity|android\.intent\.category\.BROWSABLE/);
   assert.equal(fs.existsSync(path.join(root, 'android/NexusConsole/app/src/main/java/local/nexus/console/QrScannerActivity.java')), false);

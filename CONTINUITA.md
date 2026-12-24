@@ -1,3 +1,11 @@
+# App senza ricaricamenti, radar degli aggiornamenti e scorciatoie: Control 1.82.0, orologio 1.10.0 (24 dicembre 2026)
+
+- **Sezione App** (`AppRow`, `TileGrid`, `PlateFlight`): righe e tessere sono viste permanenti. Aprendo un'app la sua icona vola dalla tessera alla riga, chiudendola la riga esce e le altre salgono; l'icona passa da chiusa ad attesa ad aperta con `AppPlateDrawable.become`. Se si sta guardando più in basso, la pagina resta ferma. L'ordine mostrato si conserva (`TileGrid.steady`) e si rifà alla visita dopo.
+- **Ritorno in Control**: un collegamento rinnovato aggiorna i dati e non ridisegna la pagina. Tra una rete e l'altra si aspettano 3,5 secondi prima dello stato offline; sull'orologio si riprova una volta dopo 0,9 secondi.
+- **Aggiornamenti** (`UpdateRadarView`): la scheda si costruisce una volta sola; il radar gira durante la ricerca e disegna l'esito. Lo stesso segno è nelle Impostazioni dell'orologio.
+- **Scorciatoie**: app più usate in Panoramica (`AppShelf`) e dietro la pressione lunga sull'icona di Control; tenendo premuta un'app la si mette sulla Home (`AppShortcuts`); riquadri rapidi «Motore AI» e «App del PC». I collegamenti `open/section/app/{id}` portano solo il nome e ogni comando aspetta lo sblocco. Tolta la scorciatoia «Sistema», per far posto alle app.
+- **Orologio**: app fissate e più usate anche nel menu; le righe scivolano al loro posto e i nomi lunghi si stringono prima di essere tagliati.
+- Prove sugli emulatori: Calcolatrice aperta e chiusa da telefono e orologio, rete tolta per 2 e per oltre 6 secondi, sei misure di schermo e caratteri. Non provato sull'orologio fisico.
 # Spegnimento a tempo, pagina iniziale e app fissate: orologio 1.9.0, Control 1.81.0 (24 dicembre 2026)
 
 - **Timer** (`remote-session-gateway.js`, modo `timer`): il piano accetta `afterMinutes` da 5 a 720, quindi la durata è dentro la conferma firmata. A un minuto dalla fine parte il conto alla rovescia di Windows con l'avviso sul PC. Lo ferma ogni dispositivo Console; una scelta nuova prende il suo posto. Vive in memoria: se il server riparte, il PC era in sospensione oltre l'ora o il dispositivo è stato revocato, decade e il PC resta acceso.

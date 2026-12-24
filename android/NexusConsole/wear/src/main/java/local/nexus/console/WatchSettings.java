@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.UpdateRadarView;
 
 import android.content.Context;
 
@@ -34,8 +35,15 @@ final class WatchSettings extends WatchList {
         show(List.of(
             new Row("Si apre su").glyph("front").detail(WatchMenu.PAGES[WatchStart.page(ui.context())][0]).action("Tocca per cambiarla", start),
             new Row("Vibrazione").glyph("pulse").detail(capital(WatchTouch.name())).action("Tocca per cambiarla", () -> { WatchTouch.change(ui.context()); draw(); }),
-            new Row("Aggiornamenti").glyph("update").detail(note.isEmpty() ? "Versione " + BuildConfig.VERSION_NAME : note).action("Tocca per cercarli", updates),
+            new Row("Aggiornamenti").glyph("update").radar(sweep()).detail(note.isEmpty() ? "Versione " + BuildConfig.VERSION_NAME : note).action("Tocca per cercarli", updates),
             new Row("Collegamento").glyph("network").detail(link)));
+    }
+
+    /** Il radar gira finché si cerca o si scarica, poi disegna l'esito. */
+    private int sweep() {
+        if (note.isEmpty()) return UpdateRadarView.IDLE;
+        if (note.startsWith("Cerco") || note.startsWith("Scarico")) return UpdateRadarView.SEARCHING;
+        return note.endsWith("pronta") ? UpdateRadarView.FOUND : note.startsWith("È la") ? UpdateRadarView.FRESH : UpdateRadarView.FAILED;
     }
 
     /** L'ingresso che ha risposto per ultimo dice da dove si passa. */

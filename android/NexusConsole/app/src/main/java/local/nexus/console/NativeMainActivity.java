@@ -118,8 +118,22 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!destroyed && foreground) main.postDelayed(securityRefresh, 15_000);
     }
 
+    /** Tra Wi-Fi e rete mobile il telefono resta un attimo senza collegamento: solo se dura si lascia la pagina. */
+    private static final long HANDOVER_MS = 3_500L;
+    private final Runnable networkGone = () -> {
+        if (!destroyed && foreground && !networked()) showOffline();
+    };
+
+    private boolean networked() {
+        ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+        Network active = manager.getActiveNetwork();
+        NetworkCapabilities capabilities = active == null ? null : manager.getNetworkCapabilities(active);
+        return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+
     private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network network) {
+            main.removeCallbacks(networkGone);
             main.postDelayed(() -> {
                 if (destroyed || !foreground) return;
                 if (session.rotationInFlight()) return;
@@ -131,11 +145,10 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         }
         @Override public void onLost(Network network) {
             main.postDelayed(() -> {
-                if (destroyed || !foreground) return;
-                ConnectivityManager manager = getSystemService(ConnectivityManager.class);
-                Network active = manager.getActiveNetwork();
-                NetworkCapabilities capabilities = active == null ? null : manager.getNetworkCapabilities(active);
-                if (capabilities == null || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) showOffline();
+                if (destroyed || !foreground || networked()) return;
+                if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) dashboard.showStale(lastTelemetryAt);
+                main.removeCallbacks(networkGone);
+                main.postDelayed(networkGone, currentScreen == SCREEN_POWER || dashboardVisible ? HANDOVER_MS : 0L);
             }, 250);
         }
     };
@@ -175,7 +188,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power, updater, agentStatus, resourcePanel, this);
         captureSectionLink(getIntent());
         dashboard.restoreNavigation(saved != null);
-        if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection);
+        preselectPending();
         gate = new OfflineGate(this, shell, ui, session, authenticator, main);
         setContentView(shell.root);
         handOffSplash();
@@ -274,7 +287,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!pendingSection.isEmpty()) {
             // Pannello già a schermo: lo cambia openPendingSection, che riparte dall'alto e anima il passaggio.
             if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) { main.post(this::openPendingSection); return; }
-            dashboard.preselect(pendingSection);
+            preselectPending();
         }
         reconnect.run();
     }
@@ -298,12 +311,33 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private String pendingSection = "";
 
+    private void preselectPending() {
+        if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection.startsWith(ConsoleNotifications.SHORTCUT_APP) ? "App" : pendingSection);
+    }
+
     private void openPendingSection() {
         if (pendingSection.isEmpty() || destroyed || currentScreen != SCREEN_DASHBOARD) return;
         if (ConsoleNotifications.SHORTCUT_WAKE.equals(pendingSection)) {
             pendingSection = "";
             Notice.show(this, "Il PC è già acceso.");
             return;
+        }
+        if (pendingSection.startsWith(ConsoleNotifications.SHORTCUT_APP)) {
+            String id = pendingSection.substring(ConsoleNotifications.SHORTCUT_APP.length());
+            pendingSection = "";
+            dashboard.openSection("App");
+            apps.quickOpen(id);
+            return;
+        }
+        if (ConsoleNotifications.SHORTCUT_AI.equals(pendingSection)) {
+            // Riquadro del telefono: spento si accende dopo lo sblocco, acceso passa dalla solita conferma.
+            if (AiPower.canStart(AiPower.state(dashboard.snapshot()))) {
+                pendingSection = "";
+                dashboard.openSection("Servizi");
+                confirmThen(power::startAi);
+                return;
+            }
+            pendingSection = ConsoleNotifications.SHORTCUT_AI_STOP;
         }
         if (ConsoleNotifications.SHORTCUT_AI_STOP.equals(pendingSection)) {
             // Motore acceso: la solita conferma con sblocco. Già spento: Servizi, dove lo si vede e si riaccende.
@@ -536,9 +570,11 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!firstVisibleDashboard) {
             // Rete rinnovata mentre si legge: la pagina resta dov'è. Durante lo scorrimento si aggiornano solo i valori.
             dashboard.rememberDashboardPosition();
-            if (shell.scrolling() && dashboard.snapshot() != null) {
+            if (dashboard.snapshot() != null && (shell.scrolling() || windowShape().equals(drawnFor))) {
+                // Collegamento rinnovato: la pagina è già quella giusta, cambiano solo i dati. Ridisegnarla faceva sembrare che Control ripartisse da capo.
                 updateDashboard(snapshot);
                 if (!pendingSection.isEmpty()) main.post(this::openPendingSection);
+                apps.refreshDesktopControlStatus(true);
                 startLiveTelemetry();
                 return;
             }
@@ -666,7 +702,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void handleTelemetryFailure() {
         telemetryInFlight = false;
-        telemetryFailures++;
+        // Senza rete non è il PC a mancare: decide networkGone, che aspetta il passaggio da una rete all'altra.
+        if (networked()) telemetryFailures++;
         // Server o PC persi: dopo pochi tentativi la dashboard (e con essa ogni
         // comando) lascia il posto al varco, che distingue i due casi.
         if (telemetryFailures >= 3 && currentScreen == SCREEN_DASHBOARD && foreground) {

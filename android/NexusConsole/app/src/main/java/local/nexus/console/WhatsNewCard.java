@@ -23,9 +23,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "L'orologio può spegnere il PC a tempo: qui vedi a che ora e puoi fermarlo.",
-        "Un minuto prima il PC avvisa, con il tasto per restare acceso.",
-        "Sull'orologio: menu rapido, app fissate in alto e pagina iniziale a scelta.",
+        "Le app si aprono senza ricaricare la pagina: l'icona vola tra quelle aperte.",
+        "Le app più usate sono in Panoramica; tienine premuta una per metterla sulla Home.",
+        "Nuovi riquadri rapidi «Motore AI» e «App del PC», e un radar per gli aggiornamenti."
     };
 
     private WhatsNewCard() {}

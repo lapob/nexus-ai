@@ -139,6 +139,14 @@ test('orologio: menu nello stesso ordine delle pagine, aperto anche con la press
   assert.doesNotMatch(pages, /WatchTouch\.change|VERSION_NAME/);
 });
 
+test('orologio: le righe scivolano senza ricrearsi e un attimo senza rete non cambia pagina', () => {
+  const apps = watchFile('WatchApps.java');
+  assert.match(apps, /id\.equals\(shownId\) && plate\.shows\([^;]*plate\.become\(now\);/);
+  assert.match(apps, /ui\.dp\(90\)\) continue;/, 'chi va lontano non attraversa le altre righe');
+  assert.match(watchFile('WatchActivity.java'), /if \(online && slips\+\+ == 0\) \{[^}]*postDelayed\(retry, SLIP_MS\);\s*return;/);
+  assert.match(watchFile('WatchMenu.java'), /rows\.addAll\(choice\.favourites\(\)\);/);
+});
+
 test('orologio: il timer di spegnimento chiede la stessa conferma e la durata sta nel piano firmato', () => {
   const activity = watchFile('WatchActivity.java');
   assert.match(activity, /ask\(spec, "power-plan", "power-execute", "\/api\/system\/power\/plan", json\("action", "shutdown", "afterMinutes", minutes\)/);

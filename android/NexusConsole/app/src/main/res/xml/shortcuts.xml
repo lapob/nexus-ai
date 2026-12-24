@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Scorciatoie dell'icona (pressione lunga). «Accendi il PC» e «Spegni l'AI» aprono la richiesta dentro Control:
-  nulla parte senza lo sblocco del telefono. Le altre sono solo navigazione.
+  nulla parte senza lo sblocco del telefono. «App» è solo navigazione; le due app più usate si aggiungono da sole (AppShortcuts).
 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
@@ -25,18 +25,6 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="nexusnxs-control://open/section/ai-stop"
-            android:targetPackage="local.nexus.console"
-            android:targetClass="local.nexus.console.NativeMainActivity" />
-    </shortcut>
-    <shortcut
-        android:shortcutId="system"
-        android:enabled="true"
-        android:icon="@drawable/ic_shortcut_system"
-        android:shortcutShortLabel="@string/shortcut_system_short"
-        android:shortcutLongLabel="@string/shortcut_system_long">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:data="nexusnxs-control://open/section/system"
             android:targetPackage="local.nexus.console"
             android:targetClass="local.nexus.console.NativeMainActivity" />
     </shortcut>

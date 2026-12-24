@@ -23,6 +23,8 @@ import android.widget.FrameLayout;
 
 import org.json.JSONObject;
 
+import java.util.List;
+
 /**
  * Control da polso. Stessa sessione, stessa chiave hardware e stessi comandi firmati del telefono: l'orologio è un
  * dispositivo a sé, con un accesso che si revoca da solo. Qui vivono solo il collegamento e le conferme; la grafica
@@ -105,6 +107,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         menu = new WatchMenu(ui, size, new WatchMenu.Choice() {
             @Override public void page(int page) { scene.jump(page); }
             @Override public void settings(View from) { showSettings(); }
+            @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
+            @Override public List<WatchList.Row> favourites() { return online ? apps.shortcuts(3, this::app) : List.of(); }
         }, page -> page == WatchPages.APPS ? apps.summary() : scene.pages.summary(page));
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NexusUi.BG);
@@ -236,6 +240,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void onSnapshot(JSONObject value) {
         snapshot = value;
+        slips = 0;
         PcPower.sync(this, value);
         WakeOnLan.remember(this, value);
         HomeLink.remember(this, value);
@@ -279,8 +284,19 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene.setCore(NexusUi.ACCENT, ControlCoreView.ENERGY_THINKING, 1f, title);
     }
 
+    /** Letture mancate di fila mentre si era collegati. */
+    private int slips;
+    private static final long SLIP_MS = 900L;
+
     @Override public void onConnectionLost() {
         if (destroyed || !foreground) return;
+        // Tra Bluetooth e Wi-Fi il collegamento salta un attimo: si riprova una volta prima di lasciare la pagina.
+        if (online && slips++ == 0) {
+            live.stop();
+            main.removeCallbacks(retry);
+            main.postDelayed(retry, SLIP_MS);
+            return;
+        }
         online = false;
         counting = false;
         question = null;

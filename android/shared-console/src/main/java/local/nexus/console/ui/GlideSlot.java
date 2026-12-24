@@ -29,6 +29,9 @@ public final class GlideSlot extends LinearLayout {
         setOrientation(VERTICAL);
     }
 
+    /** Il contenuto ha cambiato righe al suo interno: l'altezza lo segue scorrendo. */
+    public void follow() { rebuilt = true; requestLayout(); }
+
     @Override public void onViewAdded(View child) { super.onViewAdded(child); rebuilt = true; }
 
     @Override public void onViewRemoved(View child) { super.onViewRemoved(child); rebuilt = true; }

@@ -80,6 +80,7 @@ final class OverviewSection {
         instruments.topMargin = ui.dp(6);
         overview.addView(board.build(snapshot), instruments);
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), new LinearLayout.LayoutParams(-1, -2));
+        overview.addView(apps.shelf());
         overview.addView(quickActions(), ui.wrapBlock());
         dashboard.attachEveryday(ui.slot(overview), ui.slot(overview));
         // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.

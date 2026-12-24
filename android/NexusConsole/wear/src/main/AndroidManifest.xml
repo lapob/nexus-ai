@@ -24,7 +24,7 @@
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
         <activity
             android:name=".WatchActivity"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|navigation|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:enableOnBackInvokedCallback="false">

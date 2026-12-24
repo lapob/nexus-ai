@@ -1,7 +1,9 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.GlideSlot;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.SearchField;
+import local.nexus.console.ui.TileGrid;
 import local.nexus.motion.NexusMotion;
 
 import android.animation.ValueAnimator;
@@ -35,7 +37,8 @@ final class AppSearch implements SearchField.Listener {
         int habit(String id);
         /** Stato che cambia l'aspetto della riga: quando cambia, l'elenco si ridisegna. */
         String state(String id);
-        View resultRow(String id, String label, CharSequence shown, boolean best);
+        /** {@code known}: la riga già a schermo per quest'app, da aggiornare sul posto; null se va creata. */
+        View resultRow(View known, String id, String label, CharSequence shown, boolean best);
         void choose(String id, String label);
         void onSearching(boolean searching);
     }
@@ -46,7 +49,10 @@ final class AppSearch implements SearchField.Listener {
     private final SearchField field;
     private final LinearLayout results;
     private final TextView heading, empty;
-    private final LinearLayout card, rows;
+    private final LinearLayout card;
+    private final GlideSlot frame;
+    private final TileGrid rows;
+    private Map<String, View> known = new HashMap<>();
     private String query = "", signature = "";
     private List<String> shown = new ArrayList<>();
     private View browse;
@@ -64,7 +70,9 @@ final class AppSearch implements SearchField.Listener {
         card = ui.group(results, "Risultati");
         card.setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(7));
         // Scrivendo i risultati calano e crescono: la scheda li segue senza scatti.
-        rows = ui.slot(card);
+        frame = (GlideSlot) ui.slot(card);
+        rows = new TileGrid(ui, 0, 0, false);
+        frame.addView(rows, new LinearLayout.LayoutParams(-1, -2));
         heading = results.findViewWithTag("group:Risultati");
         heading.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         empty = ui.text("", 14, NexusUi.MUTED);
@@ -179,11 +187,17 @@ final class AppSearch implements SearchField.Listener {
         empty.setText(query.isEmpty() ? "Scrivi il nome, anche solo le iniziali." : "Prova con meno lettere o con le iniziali.");
         empty.setPadding(ui.dp(2), ui.dp(query.isEmpty() ? 18 : 0), ui.dp(2), 0);
         card.setVisibility(total == 0 ? View.GONE : View.VISIBLE);
-        rows.removeAllViews();
+        // Scrivendo restano le stesse righe: chi non c'entra più sparisce, gli altri salgono al loro posto.
+        Map<String, View> kept = new HashMap<>();
+        List<View> order = new ArrayList<>();
         for (int index = 0; index < found.size(); index++) {
             String id = found.get(index), label = candidates.get(id);
-            rows.addView(host.resultRow(id, label, highlighted(label), index == 0 && !query.isEmpty()));
+            View row = host.resultRow(known.get(id), id, label, highlighted(label), index == 0 && !query.isEmpty());
+            kept.put(id, row);
+            order.add(row);
         }
+        known = kept;
+        if (rows.show(order, 1, open >= 1f && !ui.motion().lowBudget())) frame.follow();
     }
 
     private List<String> suggestions(Map<String, String> candidates) {

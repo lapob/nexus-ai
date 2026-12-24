@@ -35,14 +35,14 @@ final class WatchUpdater {
     }
 
     private static final String PREFS = "watch-update", LATER = "later", STATUS = "local.nexus.console.WATCH_INSTALL_STATUS";
-    private static final long CHECK_MS = 30 * 60_000L, LATER_MS = 24 * 60 * 60_000L;
+    private static final long CHECK_MS = 30 * 60_000L, LATER_MS = 24 * 60 * 60_000L, SEARCH_MS = 1_300L;
 
     private final Activity activity;
     private final ConsoleSession session;
     private final Host host;
     private String version = "";
     private byte[] ready;
-    private long checkedAt;
+    private long checkedAt, lookedAt;
     private boolean busy, asked, permission;
     private int installing = -1;
 
@@ -63,12 +63,18 @@ final class WatchUpdater {
         prefs().edit().remove(LATER).apply();
         checkedAt = 0L;
         asked = true;
+        lookedAt = System.currentTimeMillis();
         host.onUpdateNote("Cerco…");
         check();
     }
 
     private void tell(String note) { if (asked) host.onUpdateNote(note); }
-    private void end(String note) { tell(note); asked = false; }
+    /** L'esito aspetta che la ricerca si sia vista: una risposta immediata sembrerebbe un controllo mai fatto. */
+    private void end(String note) {
+        if (!asked) return;
+        asked = false;
+        activity.getWindow().getDecorView().postDelayed(() -> { if (!busy) host.onUpdateNote(note); }, Math.max(0L, lookedAt + SEARCH_MS - System.currentTimeMillis()));
+    }
     private void offer() { host.onUpdateNote(version + " pronta"); host.onUpdateReady(version, asked); asked = false; }
 
     /** Al massimo una richiesta ogni mezz'ora, e nessuna mentre un pacchetto è in viaggio o rimandato. */

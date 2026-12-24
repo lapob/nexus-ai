@@ -68,7 +68,9 @@ test('Control 1.67: la pagina scorre da ogni punto e non si ricostruisce sotto i
   assert.match(shell, /touches\(powerDock\) \|\| touches\(navigation\)/);
   assert.match(shell, /!scroll\.canScrollVertically\(1\) && !scroll\.canScrollVertically\(-1\)/);
   assert.match(main, /shell\.routePageDrag\(event, currentScreen == SCREEN_DASHBOARD/);
-  assert.match(main, /if \(shell\.scrolling\(\) && dashboard\.snapshot\(\) != null\) \{\s*updateDashboard\(snapshot\);/);
+  // Neanche quando il collegamento si rinnova: stessa finestra, stessa pagina, cambiano solo i dati.
+  assert.match(main, /if \(dashboard\.snapshot\(\) != null && \(shell\.scrolling\(\) \|\| windowShape\(\)\.equals\(drawnFor\)\)\) \{[^}]*updateDashboard\(snapshot\);/);
+  assert.match(main, /postDelayed\(networkGone, currentScreen == SCREEN_POWER \|\| dashboardVisible \? HANDOVER_MS : 0L\)/, 'il passaggio da una rete all\'altra non lascia la pagina');
   const apps = controlFile('DesktopApps.java');
   // «Chiudi tutte» chiede conferma e non tocca ciò che tiene in piedi il lavoro e il collegamento.
   assert.match(apps, /KEEP_OPEN = List\.of\("nexusnxs", "claude", "supremo", SERVER_CONSOLE\)/);
@@ -214,7 +216,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /controlDesktopApp\("close-full-app"/);
   assert.match(activity, /controlDesktopApp\("open-claude"/);
   assert.match(activity, /controlDesktopApp\("close-claude"/);
-  assert.match(activity, /applicationGrid\(closedGrid, closed, applications\)/);
+  assert.match(activity, /fill\(closedGrid, lastClosed, applications, animate\)/);
   assert.match(activity, /screenWidthDp < 360/);
   assert.match(activity, /fontScale >= 1\.25f/);
   assert.doesNotMatch(activity, /Mostra pannello completo|Vista essenziale|overviewMode/);
@@ -222,8 +224,8 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /"open-application"/);
   assert.match(activity, /"close-application"/);
   // Un'app aperta ha due comandi separati: un tocco distratto sulla riga non la chiude.
-  assert.match(activity, /"Porta " \+ label \+ " in primo piano sul PC", "app-show:" \+ id/);
-  assert.match(activity, /"Chiudi " \+ label \+ " sul PC", "app-close:" \+ id/);
+  assert.match(activity, /"app-show:" \+ id[\s\S]*"Porta " \+ look\.label \+ " in primo piano sul PC"/);
+  assert.match(activity, /"app-close:" \+ id[\s\S]*"Chiudi " \+ look\.label \+ " sul PC"/);
   assert.match(activity, /new LinearLayout\.LayoutParams\(ui\.dp\(48\), ui\.dp\(48\)\)/);
   assert.match(activity, /void quickCloseForeground\(\)/);
   assert.match(activity, /foregroundApplicationId/);
@@ -372,7 +374,7 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   const apps = controlFile('DesktopApps.java');
   const dashboard = controlFile('DashboardScreen.java');
   // Tessere e schede ridisegnate non perdono lo stato di focus.
-  assert.match(apps, /button\.setBackground\(ui\.pressable\(/);
+  assert.match(controlFile('AppRow.java'), /button\.setBackground\(ui\.pressable\(/);
   assert.match(apps, /if \(next\.equals\(layoutSignature\)\)/, 'la sezione App si ridisegna solo quando cambia qualcosa');
   assert.match(dashboard, /tab\.setBackground\(ui\.pressable\(/);
   assert.doesNotMatch(ui, /public Drawable ripple\(/);
@@ -536,8 +538,8 @@ test('Control: le scorciatoie dell\'icona aprono sezioni note; i comandi passano
   const activity = read('android/NexusConsole/app/src/main/java/local/nexus/console/NativeMainActivity.java');
   assert.match(manifest, /<meta-data android:name="android.app.shortcuts" android:resource="@xml\/shortcuts" \/>/);
   const links = [...shortcuts.matchAll(/android:data="([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(links, ['wake', 'ai-stop', 'system', 'apps'].map((name) => `nexusnxs-control://open/section/${name}`));
-  assert.equal((shortcuts.match(/android:targetClass="local.nexus.console.NativeMainActivity"/g) || []).length, 4);
+  assert.deepEqual(links, ['wake', 'ai-stop', 'apps'].map((name) => `nexusnxs-control://open/section/${name}`));
+  assert.equal((shortcuts.match(/android:targetClass="local.nexus.console.NativeMainActivity"/g) || []).length, 3);
   for (const [key, section] of [['home', 'Panoramica'], ['system', 'Sistema'], ['apps', 'App'], ['services', 'Servizi']]) {
     assert.match(notifications, new RegExp(`case "${key}": return "${section}";`));
   }
@@ -546,9 +548,31 @@ test('Control: le scorciatoie dell\'icona aprono sezioni note; i comandi passano
   assert.match(controlFile('OfflineGate.java'), /if \(canWake\(\)\) wakePc\(\);/);
   assert.match(controlFile('OfflineGate.java'), /private void wakePc\(\) \{[\s\S]{0,120}authenticator\.authenticateThen/);
   assert.match(activity, /String shortcut = ConsoleNotifications.sectionForLink\(data\);\s*if \(!shortcut.isEmpty\(\)\) \{\s*intent.setData\(null\);\s*pendingSection = shortcut;\s*return;/);
-  for (const icon of ['wake', 'ai_stop', 'system', 'apps']) {
+  for (const icon of ['wake', 'ai_stop', 'apps']) {
     assert.match(read(`android/NexusConsole/app/src/main/res/drawable/ic_shortcut_${icon}.xml`), /Lucide .*ISC/);
   }
+});
+
+test('Control: un\'app sulla Home porta solo il suo nome e parte dopo lo sblocco', () => {
+  const notifications = controlFile('ConsoleNotifications.java'), activity = controlFile('NativeMainActivity.java'), apps = controlFile('DesktopApps.java');
+  assert.match(notifications, /place\.matches\(APP_PATH \+ "\[a-z0-9-\]\{1,80\}"\)/);
+  assert.match(activity, /apps\.quickOpen\(id\);/);
+  // Il collegamento può arrivare da chiunque tenga in mano il telefono: niente comando diretto, e solo app che il PC conosce.
+  assert.match(apps, /void serveRequested\(\) \{[\s\S]{0,420}applications\(\)\.containsKey\(id\)[\s\S]{0,160}host\.confirmThen\(/);
+  assert.match(activity, /SHORTCUT_AI\.equals\(pendingSection\)\) \{[\s\S]{0,420}confirmThen\(power::startAi\);/);
+  for (const tile of ['AiTile.java', 'AppsTile.java']) assert.doesNotMatch(controlFile(tile), /restart|shutdown|power\.|ConsoleSession|request\(/, tile);
+});
+
+test('Control: righe e tessere delle app restano le stesse viste, l\'icona cambia stato sul posto', () => {
+  const apps = controlFile('DesktopApps.java'), row = controlFile('AppRow.java');
+  assert.match(apps, /openViews\.computeIfAbsent\(id/);
+  assert.match(apps, /Button known = tiles\.get\(id\);\s*if \(known != null\) \{ dress\(known, id, label\); return known; \}/);
+  assert.match(row, /if \(plate != null && plate\.shows\(glyph, icon\)\) plate\.become\(state\);/);
+  assert.doesNotMatch(apps, /closedGrid\.removeAllViews|openCard\.removeAllViews|collection\.removeAllViews/);
+  // Il controllo degli aggiornamenti cambia parole e radar, non ricostruisce la sua scheda.
+  const updater = controlFile('ControlUpdater.java');
+  assert.equal((updater.match(/historySlot\.removeAllViews\(\)/g) || []).length, 1);
+  assert.match(controlFile('ui', 'UpdateRadarView.java'), /if \(moving\) postInvalidateOnAnimation\(\);/, 'fermo non chiede fotogrammi');
 });
 
 test('Control: accensione del PC solo dalla sua stessa rete, varco in una schermata sola', () => {

@@ -89,7 +89,6 @@ final class WatchApps {
     /** Comandi dati e non ancora confermati dal PC: vero se si apre. */
     private final Map<String, Boolean> pending = new HashMap<>();
     private final Map<String, String> troubles = new HashMap<>();
-    private final Set<String> landing = new HashSet<>();
     /** Le più usate si scelgono entrando: aprire un'app non rimescola l'elenco. */
     private List<String> often = new ArrayList<>();
     private final Set<String> openedHere = new HashSet<>();
@@ -344,11 +343,66 @@ final class WatchApps {
         String kept = first > 0 && child != null && at < rows.size() ? rows.get(at).toString() : "";
         int copies = 0;
         for (int row = at; !kept.isEmpty() && row < rows.size(); row++) if (rows.get(row).toString().equals(kept)) copies++;
+        Map<String, List<Float>> before = places();
         rows = next;
         adapter.notifyDataSetChanged();
         // Un'app aperta compare due volte: si conta dal fondo, dove l'elenco non cambia.
         for (int row = next.size() - 1; copies > 0 && row >= 0; row--)
             if (next.get(row).toString().equals(kept) && --copies == 0) list.setSelectionFromTop(row, child.getTop());
+        glide(before);
+    }
+
+    /** Quanto manca alla posa: chi cambia posto ci scivola, chi arriva prende luce. */
+    private float moved = 1f;
+    private android.animation.ValueAnimator moving;
+
+    private Map<String, List<Float>> places() {
+        Map<String, List<Float>> result = new HashMap<>();
+        for (int index = 0; index < list.getChildCount(); index++) {
+            View child = list.getChildAt(index);
+            int at = list.getFirstVisiblePosition() + index;
+            if (at < rows.size() && child.getTag() instanceof Holder)
+                result.computeIfAbsent(rows.get(at).toString(), key -> new ArrayList<>()).add(child.getTop() + ((Holder) child.getTag()).slide * (1f - moved));
+        }
+        return result;
+    }
+
+    private void glide(Map<String, List<Float>> before) {
+        if (moving != null) moving.cancel();
+        moved = 1f;
+        if (!active || !list.isShown() || !ui.motion().enabled() || before.isEmpty() || arrival < 1f) return;
+        list.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                list.getViewTreeObserver().removeOnPreDrawListener(this);
+                Map<String, List<Holder>> now = new HashMap<>();
+                for (int index = 0; index < list.getChildCount(); index++) {
+                    int at = list.getFirstVisiblePosition() + index;
+                    if (at >= rows.size() || !(list.getChildAt(index).getTag() instanceof Holder)) continue;
+                    Holder holder = (Holder) list.getChildAt(index).getTag();
+                    holder.slide = 0f;
+                    holder.fresh = true;
+                    now.computeIfAbsent(rows.get(at).toString(), key -> new ArrayList<>()).add(holder);
+                }
+                // La stessa app può comparire due volte: ogni posto di prima prende la riga nuova più vicina.
+                for (Map.Entry<String, List<Float>> old : before.entrySet()) for (float top : old.getValue()) {
+                    Holder nearest = null;
+                    for (Holder holder : now.getOrDefault(old.getKey(), new ArrayList<>()))
+                        if (holder.fresh && (nearest == null || Math.abs(holder.root.getTop() - top) < Math.abs(nearest.root.getTop() - top))) nearest = holder;
+                    // Chi va lontano attraverserebbe le altre righe: si spegne qui e si riaccende là.
+                    if (nearest == null || Math.abs(nearest.root.getTop() - top) > ui.dp(90)) continue;
+                    nearest.fresh = false;
+                    nearest.slide = top - nearest.root.getTop();
+                }
+                moving = android.animation.ValueAnimator.ofFloat(0f, 1f);
+                moving.setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.SECTION_SWAP));
+                moving.setInterpolator(ui.motion().emphasized());
+                moving.addUpdateListener(animation -> { moved = (float) animation.getAnimatedValue(); curve(); });
+                moved = 0f;
+                curve();
+                moving.start();
+                return true;
+            }
+        });
     }
 
     private List<Row> build() {
@@ -409,13 +463,15 @@ final class WatchApps {
     private void curve() {
         for (int index = 0; index < list.getChildCount(); index++) {
             View child = list.getChildAt(index);
-            float away = Math.min(1f, Math.abs((child.getTop() + child.getBottom()) / 2f - size / 2f) / (size / 2f)), bend = away * away;
+            Holder holder = child.getTag() instanceof Holder ? (Holder) child.getTag() : null;
+            float shift = holder == null ? 0f : holder.slide * (1f - moved), away = Math.min(1f, Math.abs((child.getTop() + child.getBottom()) / 2f + shift - size / 2f) / (size / 2f)), bend = away * away;
             float near = Math.max(0f, 1f - away * 2.6f), scale = 1f - .24f * bend + .035f * near;
             float risen = Math.max(0f, Math.min(1f, arrival * 1.7f - index * .14f));
-            child.setScaleX(scale);
-            child.setScaleY(scale);
-            child.setAlpha((.8f + .2f * near - .42f * bend * away) * risen);
-            child.setTranslationY((1f - risen) * ui.dp(44));
+            float born = holder != null && holder.fresh ? moved : 1f;
+            child.setScaleX(scale * (.9f + .1f * born));
+            child.setScaleY(scale * (.9f + .1f * born));
+            child.setAlpha((.8f + .2f * near - .42f * bend * away) * risen * born);
+            child.setTranslationY((1f - risen) * ui.dp(44) + shift);
         }
         View child = middle();
         feel(child);
@@ -452,6 +508,8 @@ final class WatchApps {
         @Override public View getView(int position, View old, ViewGroup parent) {
             Row row = rows.get(position);
             Holder holder = old == null ? new Holder(row.kind) : (Holder) old.getTag();
+            holder.slide = 0f;
+            holder.fresh = false;
             holder.show(row);
             return holder.root;
         }
@@ -480,7 +538,10 @@ final class WatchApps {
         ImageView icon;
         TextView name, detail;
         WatchKey close;
-        String look = "", id = "";
+        String look = "", id = "", shownId = "";
+        /** Strada che manca alla riga per arrivare al suo posto, e se è appena comparsa. */
+        float slide;
+        boolean fresh;
 
         Holder(int kind) {
             this.kind = kind;
@@ -536,13 +597,35 @@ final class WatchApps {
             id = row.id;
             if (kind == TITLE) {
                 set(name, "App del PC");
-                set(detail, !outcome.isEmpty() ? outcome : !known ? "Leggo…" : count());
+                ui.motion().reword(detail, !outcome.isEmpty() ? outcome : !known ? "Leggo…" : count());
             } else if (kind == SECTION) set(name, id);
             else if (kind == EVERY) {
                 boolean sure = ALL.equals(id) && ALL.equals(asking);
-                set(name, TOP.equals(id) ? "Torna in cima" : INDEX.equals(id) ? "Vai a…" : sure ? "Tocca per confermare" : "Chiudi tutte");
+                ui.motion().reword(name, TOP.equals(id) ? "Torna in cima" : INDEX.equals(id) ? "Vai a…" : sure ? "Tocca per confermare" : "Chiudi tutte");
                 name.setTextColor(sure ? NexusUi.DANGER_TEXT : NexusUi.MUTED);
             } else if (kind == APP) showApp();
+        }
+
+        /** Con il tasto per chiudere accanto, un nome lungo si stringe un poco prima di essere tagliato. */
+        private void fit(String label, boolean closes) {
+            float room = size * .81f - ui.dp(6 + 5 + 38 + 9 + 4 + (closes ? 42 : 6)), sp = 14f;
+            name.setTextSize(sp);
+            while (sp > 12f && name.getPaint().measureText(label) > room) name.setTextSize(sp -= .5f);
+        }
+
+        /** Quando sotto il nome compare o sparisce una riga, il nome le fa posto scivolando. */
+        private void line(boolean shows, boolean same) {
+            boolean was = detail.getVisibility() == View.VISIBLE;
+            if (was == shows && same) return;
+            detail.setVisibility(shows ? View.VISIBLE : View.GONE);
+            name.animate().cancel();
+            name.setTranslationY(0f);
+            if (was == shows || !same || !ui.motion().enabled() || !root.isShown()) return;
+            name.setTranslationY((shows ? .5f : -.5f) * detail.getLineHeight());
+            name.animate().translationY(0f).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.CONTENT_SWAP)).setInterpolator(ui.motion().emphasized()).start();
+            if (!shows) return;
+            detail.setAlpha(0f);
+            detail.animate().alpha(1f).setStartDelay(0L).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.CONTENT_SWAP)).start();
         }
 
         private void showApp() {
@@ -553,21 +636,24 @@ final class WatchApps {
             String next = id + app.open + moving + (picture != null) + library.revision();
             if (!next.equals(look)) {
                 look = next;
-                AppPlateDrawable plate = new AppPlateDrawable(ui, library.glyph(id), picture,
-                    moving != null ? AppPlateDrawable.WAITING : app.open ? AppPlateDrawable.OPEN : AppPlateDrawable.CLOSED);
-                if (moving == null && landing.remove(id)) plate.land();
-                icon.setImageDrawable(plate);
+                int now = moving != null ? AppPlateDrawable.WAITING : app.open ? AppPlateDrawable.OPEN : AppPlateDrawable.CLOSED;
+                AppPlateDrawable plate = (AppPlateDrawable) icon.getDrawable();
+                // Stessa app: l'anello nasce e si chiude sulla lastra che c'è; un'altra app ha la sua.
+                if (plate != null && id.equals(shownId) && plate.shows(library.glyph(id), picture)) plate.become(now);
+                else icon.setImageDrawable(new AppPlateDrawable(ui, library.glyph(id), picture, now));
             }
             String state = moving != null ? moving ? app.open ? "La porto davanti…" : "Apro…" : "Chiudo…"
                 : sure ? "Chiudere?" : trouble ? troubles.get(id)
                 : app.starting ? "In avvio…" : app.open ? id.equals(front) ? "Davanti" : app.memory > 0 ? ram(app) : "Aperta"
                 : app.background ? "In background" : "";
             set(name, app.label);
-            set(detail, state);
-            detail.setVisibility(state.isEmpty() ? View.GONE : View.VISIBLE);
-            detail.setTextColor(sure || trouble && moving == null ? NexusUi.DANGER_TEXT : id.equals(front) && app.open ? NexusUi.ACCENT : NexusUi.MUTED);
-            boolean closes = app.open && app.closable;
-            close.setVisibility(closes ? View.VISIBLE : View.GONE);
+            int tone = sure || trouble && moving == null ? NexusUi.DANGER_TEXT : id.equals(front) && app.open ? NexusUi.ACCENT : NexusUi.MUTED;
+            boolean same = id.equals(shownId), closes = app.open && app.closable;
+            fit(app.label, closes);
+            if (same && detail.getVisibility() == View.VISIBLE && !state.isEmpty()) ui.motion().reword(detail, state, tone); else { ui.motion().say(detail, state); detail.setTextColor(tone); }
+            shownId = id;
+            line(!state.isEmpty(), same);
+            if (same) ui.reveal(close, closes); else { close.animate().cancel(); close.setAlpha(1f); close.setScaleX(1f); close.setScaleY(1f); close.setVisibility(closes ? View.VISIBLE : View.GONE); }
             if (closes) {
                 close.set("close-app", sure ? "Conferma: chiudi " + app.label : "Chiudi " + app.label, sure, false);
                 close.setEnabled(moving == null);
@@ -668,6 +754,34 @@ final class WatchApps {
 
     // #region Comandi
 
+    /** Le fissate e le più aperte da qui, per il menu: si aprono da qualunque pagina. */
+    List<WatchList.Row> shortcuts(int most, java.util.function.Consumer<String> chosen) {
+        List<WatchList.Row> result = new ArrayList<>();
+        if (!known || !available) return result;
+        SharedPreferences uses = uses();
+        List<String> ids = new ArrayList<>(uses.getAll().keySet());
+        ids.removeIf(id -> !apps.containsKey(id) && !library.items().containsKey(id));
+        ids.sort((a, b) -> uses.getInt(b, 0) - uses.getInt(a, 0));
+        // Chi è fissato in alto è già una scelta: viene prima.
+        List<String> pinned = new ArrayList<>(pins().getAll().keySet());
+        pinned.removeIf(id -> !apps.containsKey(id) && !library.items().containsKey(id));
+        ids.removeAll(pinned);
+        ids.addAll(0, pinned);
+        for (String id : ids.subList(0, Math.min(most, ids.size()))) {
+            App app = app(id);
+            result.add(new WatchList.Row(app.label).glyph(library.glyph(id)).picture(library.icon(id), app.open)
+                .detail(app.open ? "Porta davanti" : "Apri sul PC").action("", () -> chosen.accept(id)));
+        }
+        return result;
+    }
+
+    /** Dal menu: la pagina delle app è già davanti e racconta com'è andata. */
+    void launch(String id) {
+        list.setSelection(0);
+        asking = "";
+        choose(id);
+    }
+
     private void choose(String id) {
         touchedAt = SystemClock.uptimeMillis();
         if (!asking.isEmpty()) { asking = ""; redraw(); return; }
@@ -751,7 +865,7 @@ final class WatchApps {
         App app = apps.computeIfAbsent(id, this::app);
         if (trouble.isEmpty()) {
             app.open = opening;
-            if (opening) { landing.add(id); front = id; } else if (id.equals(front)) front = "";
+            if (opening) { front = id; } else if (id.equals(front)) front = "";
             outcome = app.label + (opening ? ", aperta" : ", chiusa");
             main.removeCallbacks(quiet);
             main.postDelayed(quiet, NOTE_MS);

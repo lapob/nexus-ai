@@ -25,7 +25,7 @@ public final class AppPlateDrawable extends Drawable {
     private static final int RADIUS_DP = 14;
     /** Lato di un segno pieno; uno più vuoto cresce fino al massimo, così a occhio pesano uguale. */
     private static final float ICON_DP = 34.5f, ICON_MIN_DP = 34.5f, ICON_MAX_DP = 39.5f;
-    private static final float TURN_MS = 1100f, LAND_MS = 460f, PRESS_MS = 260f;
+    private static final float TURN_MS = 1100f, CHANGE_MS = 460f, PRESS_MS = 260f, GATHERED = .74f, ARC = 84f;
 
     /** Icona vera con il suo colore dominante, calcolato una volta sola. */
     public static final class Icon {
@@ -292,30 +292,36 @@ public final class AppPlateDrawable extends Drawable {
     }
 
     private final Motion motion;
-    private final NexusGlyphDrawable glyph;
-    private final int size, state, tint;
+    private final NexusUi ui;
+    private final String name;
+    private NexusGlyphDrawable glyph;
+    private final int size, tint;
+    private int state;
     private final float unit;
-    private final Paint plate = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint rest = new Paint(Paint.ANTI_ALIAS_FLAG), awake = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint picture;
     private final Icon icon;
     private final Matrix fit = new Matrix();
-    private long landedAt, pressedAt;
+    /** Da dove è partito l'ultimo cambio di stato: grandezza dell'icona, anello, luce della lastra, bordo acceso. */
+    private float fromScale, fromRing, fromLight, fromRim;
+    private long changedAt, pressedAt;
+    private int alpha = 255;
     private boolean pressed;
     private final RectF box = new RectF();
     private final Runnable next = this::invalidateSelf;
 
     public AppPlateDrawable(NexusUi ui, String glyph, Icon icon, int state) {
+        this.ui = ui;
+        name = glyph;
         motion = ui.motion();
         size = ui.dp(SIZE_DP);
         unit = size / (float) SIZE_DP;
         this.state = state;
         this.icon = icon;
-        this.glyph = new NexusGlyphDrawable(motion, glyph, state == CLOSED ? Color.rgb(160, 200, 201) : NexusUi.ACCENT, ui.dp(28));
         tint = icon == null ? NexusUi.ACCENT : icon.tint;
-        float light = state == CLOSED ? .42f : .52f;
-        boolean pale = icon != null && icon.dark;
-        plate.setShader(new LinearGradient(0, 0, 0, size, pale ? Color.rgb(226, 242, 241) : mix(Color.rgb(34, 56, 58), tint, light),
-            pale ? Color.rgb(176, 206, 205) : mix(Color.rgb(20, 38, 40), tint, light * .72f), Shader.TileMode.CLAMP));
+        mark();
+        rest.setShader(glass(.42f));
+        awake.setShader(glass(.52f));
         if (icon == null) picture = null;
         else {
             picture = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -330,6 +336,31 @@ public final class AppPlateDrawable extends Drawable {
         setBounds(0, 0, size, size);
     }
 
+    private LinearGradient glass(float light) {
+        boolean pale = icon != null && icon.dark;
+        return new LinearGradient(0, 0, 0, size, pale ? Color.rgb(226, 242, 241) : mix(Color.rgb(34, 56, 58), tint, light),
+            pale ? Color.rgb(176, 206, 205) : mix(Color.rgb(20, 38, 40), tint, light * .72f), Shader.TileMode.CLAMP);
+    }
+
+    private void mark() { glyph = new NexusGlyphDrawable(motion, name, state == CLOSED ? Color.rgb(160, 200, 201) : NexusUi.ACCENT, ui.dp(28)); }
+
+    /** La stessa icona è già qui: basta cambiare stato, senza una lastra nuova. */
+    public boolean shows(String glyph, Icon icon) { return name.equals(glyph) && this.icon == icon; }
+
+    /** Nuovo stato sulla stessa lastra: l'anello si chiude e l'icona si posa, o si raccoglie per aspettare. Riparte da dove si trova. */
+    public void become(int next) {
+        if (next == state) return;
+        long now = SystemClock.uptimeMillis();
+        fromScale = gathered(now);
+        fromRing = ring(now);
+        fromLight = eased(now, fromLight, state == CLOSED ? 0f : 1f);
+        fromRim = eased(now, fromRim, state == OPEN ? 1f : 0f);
+        state = next;
+        changedAt = motion.enabled() ? now : 0L;
+        mark();
+        invalidateSelf();
+    }
+
     /** Centro ottico: si recupera metà dello sbilanciamento, mai tanto da far sembrare storta la forma. */
     private static float balance(float lean) { return Math.max(-.045f, Math.min(.045f, -lean * .5f)); }
 
@@ -339,8 +370,22 @@ public final class AppPlateDrawable extends Drawable {
         return unit * Math.max(ICON_MIN_DP, Math.min(ICON_MAX_DP, ICON_DP * (float) Math.sqrt(.92f / icon.cover)));
     }
 
-    /** Il PC ha confermato: l'icona si posa sulla lastra. */
-    public void land() { if (motion.enabled()) landedAt = SystemClock.uptimeMillis(); }
+    /** Avanzamento dell'ultimo cambio, da 0 a 1; a riposo sempre 1. */
+    private float change(long now) { return changedAt == 0L ? 1f : Math.max(0f, Math.min(1f, (now - changedAt) / CHANGE_MS)); }
+
+    private float eased(long now, float from, float goal) {
+        float left = 1f - change(now);
+        return goal + (from - goal) * left * left * left;
+    }
+
+    private float ring(long now) { return eased(now, fromRing, state == WAITING ? 1f : 0f); }
+
+    /** L'icona si raccoglie calma e si posa superando appena la misura. */
+    private float gathered(long now) {
+        if (state == WAITING) return eased(now, fromScale, GATHERED);
+        float left = change(now) - 1f;
+        return fromScale + (1f - fromScale) * (left * left * (2.7f * left + 1.7f) + 1f);
+    }
 
     private static int mix(int base, int color, float amount) {
         return Color.rgb(Math.round(Color.red(base) + (Color.red(color) - Color.red(base)) * amount),
@@ -350,15 +395,10 @@ public final class AppPlateDrawable extends Drawable {
 
     /** Grandezza dell'icona in questo istante: attesa, atterraggio e tocco sono lo stesso gesto. */
     private float scale(long now) {
-        if (state == WAITING) return .74f;
-        float land = (now - landedAt) / LAND_MS, press = (now - pressedAt) / PRESS_MS, scale = 1f;
-        boolean landing = landedAt > 0 && land < 1f, pressing = pressedAt > 0 && press < 1f;
-        if (landing) {
-            float left = land - 1f;
-            scale = .74f + .26f * (left * left * (2.7f * left + 1.7f) + 1f);
-        }
+        float press = (now - pressedAt) / PRESS_MS, scale = changedAt == 0L ? state == WAITING ? GATHERED : 1f : gathered(now);
+        boolean pressing = pressedAt > 0 && press < 1f;
         if (pressing) scale *= 1f - .1f * (float) Math.sin(press * Math.PI);
-        if (landing || pressing) scheduleSelf(next, now + 4);
+        if (pressing || change(now) < 1f) scheduleSelf(next, now + 4);
         return scale;
     }
 
@@ -378,28 +418,38 @@ public final class AppPlateDrawable extends Drawable {
         canvas.translate(getBounds().exactCenterX() - size / 2f, getBounds().exactCenterY() - size / 2f);
         float radius = RADIUS_DP * unit;
         box.set(unit, unit, size - unit, size - unit);
-        canvas.drawRoundRect(box, radius, radius, plate);
+        long now = SystemClock.uptimeMillis();
+        float light = eased(now, fromLight, state == CLOSED ? 0f : 1f), rim = eased(now, fromRim, state == OPEN ? 1f : 0f), ring = ring(now);
+        if (light < 1f) { rest.setAlpha(alpha); canvas.drawRoundRect(box, radius, radius, rest); }
+        if (light > 0f) { awake.setAlpha(Math.round(alpha * light)); canvas.drawRoundRect(box, radius, radius, awake); }
         edge.setStrokeWidth(unit);
-        edge.setColor(state == OPEN ? Color.argb(150, Color.red(tint), Color.green(tint), Color.blue(tint)) : Color.argb(38, 255, 255, 255));
+        int border = Color.argb(Math.round((38 + 112 * rim) * alpha / 255f), Math.round(255 + (Color.red(tint) - 255) * rim),
+            Math.round(255 + (Color.green(tint) - 255) * rim), Math.round(255 + (Color.blue(tint) - 255) * rim));
+        edge.setColor(border);
         boolean full = picture != null && icon.full;
         if (!full) canvas.drawRoundRect(box, radius, radius, edge);
-        if (state == WAITING) {
-            boolean moving = isVisible() && motion.enabled();
-            float turn = moving ? (SystemClock.uptimeMillis() % (long) TURN_MS) / TURN_MS : .75f;
+        if (ring > .01f) {
+            boolean waits = state == WAITING, moving = isVisible() && motion.enabled();
+            float turn = moving ? (now % (long) TURN_MS) / TURN_MS : .75f;
             edge.setStrokeWidth(2 * unit);
-            edge.setColor(NexusUi.ACCENT);
+            edge.setColor(Color.argb(Math.round(alpha * Math.min(1f, ring)), Color.red(NexusUi.ACCENT), Color.green(NexusUi.ACCENT), Color.blue(NexusUi.ACCENT)));
             box.inset(3 * unit, 3 * unit);
-            canvas.drawArc(box, turn * 360f, 84, false, edge);
-            if (moving) scheduleSelf(next, SystemClock.uptimeMillis() + 16);
+            // Finita l'attesa l'arco si chiude in un cerchio intero mentre si spegne.
+            canvas.drawArc(box, turn * 360f, waits ? ARC * Math.max(.05f, ring) : ARC + (360f - ARC) * (1f - ring), false, edge);
+            if (waits && moving) scheduleSelf(next, now + 16);
         }
-        float side = side(), inset = (size - side) / 2f, scale = scale(SystemClock.uptimeMillis());
+        float side = side(), inset = (size - side) / 2f, scale = scale(now);
         canvas.translate(inset, inset);
         canvas.scale(scale, scale, side / 2f, side / 2f);
         if (picture == null) glyph.draw(canvas);
         else if (full) {
             box.set(0, 0, side, side);
             canvas.drawRoundRect(box, radius - unit, radius - unit, picture);
-            if (state != WAITING) canvas.drawRoundRect(box, radius - unit, radius - unit, edge);
+            if (ring < 1f) {
+                edge.setStrokeWidth(unit);
+                edge.setColor(Color.argb(Math.round(Color.alpha(border) * (1f - Math.max(0f, ring))), Color.red(border), Color.green(border), Color.blue(border)));
+                canvas.drawRoundRect(box, radius - unit, radius - unit, edge);
+            }
         } else {
             canvas.clipRect(-inset + unit, -inset + unit, side + inset - unit, side + inset - unit);
             canvas.drawBitmap(icon.bitmap, fit, picture);
@@ -412,8 +462,8 @@ public final class AppPlateDrawable extends Drawable {
         return super.setVisible(visible, restart);
     }
 
-    @Override public void setAlpha(int alpha) { plate.setAlpha(alpha); glyph.setAlpha(alpha); if (picture != null) picture.setAlpha(alpha); invalidateSelf(); }
-    @Override public void setColorFilter(ColorFilter filter) { plate.setColorFilter(filter); glyph.setColorFilter(filter); if (picture != null) picture.setColorFilter(filter); invalidateSelf(); }
+    @Override public void setAlpha(int alpha) { this.alpha = alpha; glyph.setAlpha(alpha); if (picture != null) picture.setAlpha(alpha); invalidateSelf(); }
+    @Override public void setColorFilter(ColorFilter filter) { rest.setColorFilter(filter); awake.setColorFilter(filter); glyph.setColorFilter(filter); if (picture != null) picture.setColorFilter(filter); invalidateSelf(); }
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     @Override public int getIntrinsicWidth() { return size; }
     @Override public int getIntrinsicHeight() { return size; }
