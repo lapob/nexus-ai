@@ -23,9 +23,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Tutto più essenziale: meno scritte e comandi a simboli. Tieni premuta la chat per scrivere dalla tendina.",
-        "Le app aperte compaiono subito e restano al loro posto.",
-        "Sull'orologio Indietro riporta al nucleo, e dal nucleo apre il menu."
+        "Più essenziale: tieni premuta la chat per scrivere dalla tendina.",
+        "Molta meno batteria, sul telefono e sull'orologio.",
+        "Sull'orologio Indietro riporta al nucleo, poi apre il menu."
     };
 
     private WhatsNewCard() {}
