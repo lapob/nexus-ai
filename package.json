@@ -18,7 +18,7 @@
     "qa:visual:approve": "node ../.AI/scripts/visual/approve.js --root=. site",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .wrangler",
     "typecheck": "tsc --noEmit --incremental false",
-    "verify:security": "npm audit signatures && node scripts/audit-dependencies.mjs",
+    "verify:security": "(npm audit signatures || (node -e \"setTimeout(()=>{},20000)\" && npm audit signatures)) && node scripts/audit-dependencies.mjs",
     "verify:performance": "node scripts/check-performance-budget.mjs",
     "verify:release": "npm run check && npm test && npm run verify:security && npm run verify:runtime && npm run test:e2e && npm run cloudflare:dry-run",
     "verify:deployment": "node scripts/verify-deployment.mjs",

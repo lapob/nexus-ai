@@ -1,3 +1,7 @@
+# Controllo firme npm: secondo tentativo (24 dicembre 2026)
+
+- `verify:security` ripete una volta, dopo 20 secondi, la verifica delle firme se la prima non riesce; un errore vero fallisce due volte e blocca comunque. Stessa regola già in uso nel progetto AI.
+
 # Desktop 0.3.71 sul sito: agente, icona leggera, finestra isolata (24 dicembre 2026)
 
 - Tre novità pubbliche (agente, risposte precise, attacchi simulati), foto rifatte sulla 0.3.71, app sul bordo allineata.
