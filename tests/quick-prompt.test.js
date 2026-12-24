@@ -23,8 +23,9 @@ test('barra rapida: lo schermo è un gesto esplicito, azzerato a ogni apertura e
   assertx.match(source, /aria-pressed="false"/);
   assertx.match(source, /onShow\(\(state\)=>\{const bar=form;setScreen\(false\)/);
   assertx.match(source, /sync\(\);setScreen\(false\);\}\);/);
-  assertx.match(source, /desktopCapturer\.getSources\(\{ types: \['screen'\]/);
-  assertx.doesNotMatch(source, /writeFile|appendFile/, 'la cattura resta in memoria');
+  const capture = require('node:fs').readFileSync(require.resolve('../src/infrastructure/electron/screen-capture.js'), 'utf8');
+  assertx.match(capture, /desktopCapturer\.getSources\(\{ types: \['screen'\]/);
+  assertx.doesNotMatch(source + capture, /writeFile|appendFile/, 'la cattura resta in memoria');
 });
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -19,6 +19,10 @@ const CONSENT_BOUNDARY_INTENT = /\b(?:senza (?:aver )?(?:scelto|selezionato|auto
 const SOFTWARE_SECURITY_INTENT = /\b(?:sql injection|command injection|code injection|xss|cross[ -]?site scripting|csrf|ssrf|path traversal|directory traversal|deserializzazione non sicura|insecure deserialization|race condition|buffer overflow|use[ -]?after[ -]?free|vulnerabilit[àa]|security flaw|security bug)\b/giu;
 const CONTEXT_REVISION_INTENT = /\b(?:correzione|rettifica|modifica dell['’]?ambito|aggiorna(?:to)?|sostituisci|rimuovi|escludi|considera soltanto|usa soltanto|rimasto|valore corretto|invece|come ho detto|nel messaggio precedente|correction|scope change|updated value|replace|remove|exclude|only consider|remaining|instead|as I said|previous message)\b/giu;
 
+const CODE_OUTPUT_QUESTION = /\b(?:che\s+cosa|cosa|quale\s+(?:output|risultato)|what\s+(?:does|is|will))\b[^.?!\n]{0,60}\b(?:stampa|restituisce|output|risultato|print|return)/iu;
+/** «Più alto di», «prima di», «seduto accanto a»: due o più relazioni vanno messe in ordine prima di rispondere. */
+const COMPARISON_CHAIN = /\b(?:(?:più|meno)\s+\p{L}+\s+(?:di|del|della|dei)|(?:prima|dopo|a\s+destra|a\s+sinistra|accanto)\s+(?:di|a)|(?:taller|shorter|older|younger|faster|slower|heavier|lighter)\s+than)\s+\p{Lu}/gu;
+
 // #endregion
 
 // #region Routing e risposte istantanee
@@ -84,7 +88,10 @@ function shouldUseDeliberateThinking({ question, requestedMode = 'fast' } = {}) 
   // Prevedere l'output di codice esistente richiede simulazione; creare codice
   // ordinario viene gia protetto da checklist, validazione e review. Evitiamo
   // minuti di ragionamento nascosto per una funzione breve.
-  if (reasons.has('code-execution')) return true;
+  // Scrivere o correggere codice che «restituisce» qualcosa non è prevederne l'uscita.
+  const text = String(question || '');
+  if (reasons.has('code-execution') && !(countMatches(text.replace(/```[\s\S]*?```/gu, ' '), CODE_CREATION_INTENT) && !CODE_OUTPUT_QUESTION.test(text))) return true;
+  if (countMatches(text, COMPARISON_CHAIN) >= 2 && /\?/u.test(text) && text.length < 900) return true;
   if (reasons.has('formal-reasoning') && signals.score >= 5) return true;
   if (reasons.has('high-stakes') && reasons.has('verification')) return true;
   if (reasons.has('complex-intent') && reasons.has('verification') && reasons.has('multi-step')) return true;

@@ -29,6 +29,22 @@ function publicActivityText(event) {
     .slice(0, 160);
 }
 
+const MAX_TEXT_CHARS = 12_000;
+/**
+ * Il servizio accetta domande fino a 12.000 caratteri: i materiali più lunghi (documenti allegati) e le immagini viaggiano
+ * come allegati, invece di far rifiutare la richiesta o di sparire.
+ */
+function splitMaterials(content, images = []) {
+  const attachments = (Array.isArray(images) ? images : []).slice(0, 2).map((data, index) => ({ name: `immagine-${index + 1}`, mime: imageMime(data), data }));
+  if (content.length <= MAX_TEXT_CHARS) return { text: content, attachments };
+  const cut = content.indexOf('\n\n');
+  const question = cut > 0 && cut <= MAX_TEXT_CHARS - 200 ? content.slice(0, cut) : content.slice(0, 4_000);
+  attachments.splice(1);
+  attachments.push({ name: 'materiali.txt', mime: 'text/plain', data: Buffer.from(content.slice(question.length).slice(0, 118_000), 'utf8').toString('base64') });
+  return { text: `${question}\n\n(I materiali sono nell’allegato.)`, attachments };
+}
+const imageMime = (data) => (String(data).startsWith('iVBOR') ? 'image/png' : String(data).startsWith('UklGR') ? 'image/webp' : 'image/jpeg');
+
 class NexusServiceProvider {
   constructor(config = {}) {
     this.name = 'nexus-service';
@@ -57,7 +73,7 @@ class NexusServiceProvider {
     return this.getCapabilities();
   }
 
-  getCapabilities() { return { chat: true, streaming: true, voiceTranscription: true, embeddings: false, modelManagement: false, remoteInference: true }; }
+  getCapabilities() { return { chat: true, streaming: true, tools: true, vision: true, voiceTranscription: true, embeddings: false, modelManagement: false, remoteInference: true }; }
   getCurrentModel() { return this.currentModel; }
   breaker(endpoint) {
     if (!this.breakers.has(endpoint)) this.breakers.set(endpoint, new CircuitBreaker());
@@ -181,8 +197,10 @@ class NexusServiceProvider {
   payload(request) {
     const messages = request.messages.filter((message) => message.role === 'user' || message.role === 'assistant');
     const lastUser = [...messages].reverse().find((message) => message.role === 'user');
+    const { text, attachments } = splitMaterials(lastUser?.content || request.messages.at(-1)?.content || '', lastUser?.images);
     return {
-      text: lastUser?.content || request.messages.at(-1)?.content || '',
+      text,
+      ...(attachments.length ? { attachments } : {}),
       history: messages.slice(0, -1).slice(-24),
       mode: request.mode === 'deep' ? 'deep' : 'fast',
       model: String(request.model || this.currentModel || 'automatic').slice(0, 128),
@@ -205,7 +223,31 @@ class NexusServiceProvider {
     return response;
   }
 
+  /**
+   * Un passo dell'agente: il servizio sceglie lo strumento successivo o risponde. Viaggiano i nomi degli strumenti e la
+   * trascrizione del turno; le istruzioni di sistema e gli schemi restano sul server.
+   */
+  async agentStep(request, retried = false) {
+    const valid = validateChatRequest(request);
+    const names = (valid.tools || []).map((tool) => tool.function.name);
+    const applications = valid.tools?.find((tool) => tool.function.name === 'pc-open-application')?.function.parameters.properties?.application?.enum || [];
+    const token = await this.ensureToken(retried);
+    const response = await this.request('/api/guest/agent/step', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: valid.signal,
+      body: JSON.stringify({ messages: valid.messages.filter((message) => message.role !== 'system'), tools: names, applications, mode: valid.mode === 'deep' ? 'deep' : 'fast', conversationPreferences: this.conversationPreferences })
+    });
+    if (response.status === 401 && !retried) { this.token = ''; this.tokenExpiresAt = 0; return this.agentStep(request, true); }
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || !body.message) throw new AIError(response.status === 429 ? AI_ERROR_CODES.RATE_LIMITED : AI_ERROR_CODES.PROVIDER_UNAVAILABLE, String(body.error || 'Il servizio NexusNXS non ha completato il passo.').slice(0, 240), { provider: this.name, retryable: response.status >= 429 });
+    const allowed = new Set(names);
+    const toolCalls = (Array.isArray(body.message.toolCalls) ? body.message.toolCalls : []).filter((call) => allowed.has(call?.name)).slice(0, 4)
+      .map((call, index) => ({ id: String(call.id || `call_${index}`).slice(0, 64), name: call.name, arguments: call.arguments && typeof call.arguments === 'object' && !Array.isArray(call.arguments) ? call.arguments : {} }));
+    return { message: { role: 'assistant', content: String(body.message.content || ''), ...(toolCalls.length ? { toolCalls } : {}) }, model: this.currentModel, provider: this.name, requestId: valid.requestId, usage: body.usage || {} };
+  }
+
   async chat(request) {
+    // Anche la risposta finale di un turno con strumenti passa di qui: il percorso ordinario perderebbe i risultati.
+    if (request.tools?.length || request.messages?.some((message) => message.role === 'tool')) return this.agentStep(request);
     // Il contratto resta non-stream per il chiamante, ma il trasporto usa lo
     // stesso NDJSON resiliente del rendering progressivo. I heartbeat evitano
     // che proxy e client chiudano una risposta lunga mentre il modello sta
@@ -291,4 +333,4 @@ class NexusServiceProvider {
   // #endregion
 }
 
-module.exports = { NexusServiceProvider, publicActivityText, publicServiceUrl };
+module.exports = { NexusServiceProvider, splitMaterials, publicActivityText, publicServiceUrl };

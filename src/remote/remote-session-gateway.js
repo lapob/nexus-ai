@@ -71,6 +71,9 @@ const REQUEST_LIMIT = 180;
 const ADMIN_TICKET_TTL_MS = 60 * 1000;
 const GUEST_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const GUEST_REQUEST_LIMIT = 24;
+/** Un compito dell'agente è fatto di molti passi brevi: conteggio proprio, senza toccare quello dei messaggi. */
+const AGENT_STEP_LIMIT = 40;
+const MAX_AGENT_STEP_BYTES = 768 * 1024;
 const GUEST_BOOTSTRAP_WINDOW_MS = 60 * 60 * 1000;
 const MAX_QUEUED_GUEST_REQUESTS = 24;
 const GUEST_QUEUE_TIMEOUT_MS = 90 * 1000;
@@ -777,6 +780,8 @@ class RemoteSessionGateway {
     this.projectStore = null;
     this.logger = logger;
     this.onMessage = onMessage;
+    /** Passo successivo per l'agente dell'app desktop: il server sceglie, l'app esegue sul computer dell'utente. */
+    this.onAgentStep = null;
     this.onActionPlan = onActionPlan;
     this.onActionExecute = onActionExecute;
     this.toolBus = new ToolBus({ audience: 'private' })
@@ -1155,6 +1160,18 @@ class RemoteSessionGateway {
     this.requestLedger.begin(descriptor.key, descriptor.fingerprint, guest.installationHash);
     const execution = this.startGuestExecution(guest, body, descriptor);
     return { descriptor, state: 'started', entry: null, execution };
+  }
+
+  /** Stessi confini di un messaggio: frequenza, quota giornaliera propria e tentativi di estrazione del servizio. */
+  assertGuestAgentStep(guest, body) {
+    if (!Array.isArray(body.messages) || !body.messages.length) throw requestFailure('Conversazione dell’agente non valida.', 'GUEST_INVALID_MESSAGE');
+    if (!this.guestAllowed(`agent:${guest.id}`, AGENT_STEP_LIMIT)) throw requestFailure('Troppe richieste. Attendi qualche secondo.', 'GUEST_RATE_LIMITED', 429);
+    const text = plainText(body.messages.findLast((message) => message?.role === 'user')?.content);
+    if (extractionRisk(text) >= 2) {
+      this.securityEvents.append('knowledge.extraction.blocked', { severity: 'critical', detail: 'Pattern di estrazione progressiva', sessionId: guest.id });
+      throw requestFailure('Questa richiesta non può accedere alla struttura interna del servizio.', 'GUEST_EXTRACTION_BLOCKED', 403);
+    }
+    if (!this.guestDailyAllowed(guest, 'agent-step', 1, 240)) throw requestFailure('Limite giornaliero raggiunto. Riprova più tardi.', 'GUEST_DAILY_LIMIT', 429);
   }
 
   startGuestExecution(guest, body, descriptor) {
@@ -2612,6 +2629,28 @@ class RemoteSessionGateway {
           finally { detach(); }
           return this.json(response, 200, result);
         } catch (error) { return this.guestError(response, error); }
+      }
+      if (request.method === 'POST' && url.pathname === '/api/guest/agent/step') {
+        const guest = this.guestSession(request);
+        if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
+        if (!this.onAgentStep) return this.json(response, 503, { error: 'L’agente non è disponibile.' });
+        if (!await this.isReady()) return this.json(response, 503, { error: this.notReadyMessage('Il servizio AI si sta preparando.'), status: this.runtimePhase(false) });
+        const body = await this.body(request, MAX_AGENT_STEP_BYTES);
+        const controller = new AbortController();
+        const abort = () => { if (!response.writableEnded) controller.abort(); };
+        response.once('close', abort);
+        let release;
+        try {
+          return this.json(response, 200, await this.measureStage('guest.agent-step', { component: 'gateway', operation: 'agent-step', tier: body.mode === 'deep' ? 'deep' : 'fast' }, async () => {
+            this.assertGuestAgentStep(guest, body);
+            release = await this.acquireGuestSlot(guest, () => {}, controller.signal, FAST_QUEUE_PRIORITY);
+            return this.onAgentStep({
+              messages: body.messages, tools: body.tools, applications: Array.isArray(body.applications) ? body.applications : [], mode: body.mode === 'deep' ? 'deep' : 'fast',
+              conversationPreferences: normalizeConversationPreferences(body.conversationPreferences), signal: controller.signal
+            });
+          }));
+        } catch (error) { return this.guestError(response, error); }
+        finally { response.off('close', abort); release?.(); }
       }
       if (request.method === 'POST' && url.pathname === '/api/guest/voice/transcribe') {
         const guest = this.guestSession(request);

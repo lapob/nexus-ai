@@ -3,6 +3,8 @@
  * @description Risposte locali istantanee per richieste temporali semplici.
  */
 
+const { deterministicTextReply } = require('./text-facts');
+
 // #region 01 — Ora, data e conversioni
 
 const TIME_CUE = /^(?:jarvis[,.]?\s*)?(?:che\s+ore\s+sono|dimmi\s+l['’]?ora|ora\s+attuale|what\s+time\s+is\s+it|current\s+time)[?!.\s]*$/iu;
@@ -97,6 +99,8 @@ function deterministicDaysUntilReply(text, now) {
 
 function deterministicUtilityReply(question = '', now = new Date()) {
   const text = String(question || '').normalize('NFKC').trim().replace(FORMAT_PREFIX, '').trim();
+  const exactText = deterministicTextReply(text);
+  if (exactText) return exactText;
   if (!text || text.length > 160 || Number.isNaN(now?.getTime?.())) return null;
   const conversion = deterministicConversionReply(text);
   if (conversion) return conversion;

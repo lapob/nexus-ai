@@ -95,7 +95,7 @@ function Models({ settings, save, notify }: { settings: Any; save: (patch: Any) 
         ? { autoSelectModel: true } : { autoSelectModel: false, chatModel: value, model: value })}
         options={[{ value: 'auto', label: 'Automatico', hint: 'Sceglie il modello migliore per ogni richiesta' },
           ...models.map((model) => ({ value: String(model.id), label: String(model.name || model.id), hint: model.recommended ? 'Consigliato' : undefined }))]} />
-      <Switch label="Modalità agente" hint="Usa strumenti in sequenza (calcolo, note, ricerca, azioni sul PC con consenso)." checked={settings.agentMode === true} onChange={(value) => void save({ agentMode: value })} />
+      <Switch label="Modalità agente" hint="Naviga in un browser separato, legge e crea file, usa le finestre aperte. Chiede conferma prima di ogni azione con effetti. Pagine e file letti passano dal servizio per ragionarci sopra." checked={settings.agentMode === true} onChange={(value) => void save({ agentMode: value })} />
       <label htmlFor="temperature">Creatività · {Number(settings.temperature ?? 0.3).toFixed(1)}</label>
       <input id="temperature" type="range" min="0" max="1" step="0.1" defaultValue={settings.temperature ?? 0.3}
         style={{ '--value': Number(settings.temperature ?? 0.3) } as CSSProperties}

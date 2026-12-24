@@ -34,7 +34,7 @@ function assertAIProvider(provider) {
 // #region 02 — Validazione richieste
 
 const TOOL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
-const MAX_TOOLS = 32;
+const MAX_TOOLS = 48;
 const MAX_TOOL_CALLS_PER_MESSAGE = 8;
 
 function invalid(message) { return new AIError(AI_ERROR_CODES.CONFIGURATION_INVALID, message); }

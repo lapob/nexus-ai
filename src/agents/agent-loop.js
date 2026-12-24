@@ -36,6 +36,8 @@ const AGENT_GUIDANCE = [
   // gemma4 (eval 9/11/2026) chiedeva conferma a parole invece di chiamare lo strumento.
   'Quando l’utente chiede esplicitamente un’azione (per esempio salvare una nota), chiama subito lo strumento: la conferma la chiede il sistema con un proprio dialogo, non chiederla tu a parole.',
   'Se uno strumento fallisce o viene negato il consenso, dichiaralo e prosegui con ciò che sai; non inventare esiti.',
+  'Per informazioni attuali o per usare un sito: browser-search, poi browser-open sulla pagina migliore, poi rispondi citando l’indirizzo. Apri almeno una pagina prima di dare numeri o date: i risultati di ricerca da soli non bastano. Nei banner dei cookie scegli sempre il rifiuto. Se una pagina chiede un accesso o un controllo anti-robot, fermati e dillo.',
+  'Per usare un programma aperto sul PC: window-list, window-read, poi window-act. Dopo ogni gesto rileggi la finestra per verificare l’effetto. Usa screen-look solo se serve vedere un’immagine o un contenuto che window-read non mostra.',
   'Non affermare di aver eseguito azioni che nessuno strumento ha confermato. Cita gli URL delle fonti web usate.'
 ].join('\n');
 
@@ -76,6 +78,18 @@ function trackWriteCheck(pending, call, payload) {
 const BUDGET_NOTE ='BUDGET STRUMENTI ESAURITO: rispondi ora all’utente usando soltanto i risultati già ottenuti e dichiara ciò che non hai potuto verificare.';
 
 function cancelled() { return new AIError(AI_ERROR_CODES.REQUEST_CANCELLED, 'Richiesta AI annullata.', { retryable: true }); }
+
+// Pagine e finestre lette molti passi fa servono poco e riempiono il contesto: restano per intero solo gli ultimi risultati.
+const FULL_TOOL_RESULTS = 3;
+const OLD_TOOL_RESULT_CHARS = 700;
+function shortenOldResults(transcript) {
+  let recent = 0;
+  return [...transcript].reverse().map((message) => {
+    if (message.role !== 'tool') return message;
+    recent += 1;
+    return recent <= FULL_TOOL_RESULTS || message.content.length <= OLD_TOOL_RESULT_CHARS ? message : { ...message, content: `${message.content.slice(0, OLD_TOOL_RESULT_CHARS)}… [accorciato: rileggi se serve]` };
+  }).reverse();
+}
 
 // Unisce la guida nel primo messaggio system: i template recenti richiedono un
 // solo system iniziale e rifiutano system aggiunti in coda.
@@ -184,7 +198,7 @@ class AgentLoop {
       if (signal?.aborted) throw cancelled();
       ({ messages: transcript, turnStart } = fitMessages(transcript, turnStart));
       emit({ type: 'step', step });
-      const result = await this.runtime.chat({ ...base, requestId: `${requestId}-s${step}`, messages: transcript, tools: definitions });
+      const result = await this.runtime.chat({ ...base, requestId: `${requestId}-s${step}`, messages: shortenOldResults(transcript), tools: definitions });
       addUsage(result);
       const calls = Array.isArray(result.message?.toolCalls) ? result.message.toolCalls : [];
       if (!calls.length) {
@@ -226,7 +240,7 @@ class AgentLoop {
     const [system, ...rest] = transcript;
     const closing = [{ ...system, content: `${system.content}\n${BUDGET_NOTE}`.slice(0, MAX_MESSAGE_CHARS) }, ...rest];
     emit({ type: 'budget-exhausted', steps: this.maxSteps });
-    const final = await this.runtime.chat({ ...base, requestId: `${requestId}-final`, messages: closing });
+    const final = await this.runtime.chat({ ...base, requestId: `${requestId}-final`, messages: shortenOldResults(closing) });
     addUsage(final);
     return finish(final, 'max-steps', this.maxSteps + 1);
   }
@@ -283,4 +297,4 @@ class AgentLoop {
 
 // #endregion
 
-module.exports = { AgentLoop, AGENT_GUIDANCE, fitMessages, stableStringify };
+module.exports = { AgentLoop, AGENT_GUIDANCE, fitMessages, shortenOldResults, stableStringify, todayNote };

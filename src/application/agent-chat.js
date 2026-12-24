@@ -9,16 +9,20 @@ const { inferModelCapabilities } = require('../ai/providers/ollama-provider');
 const { safePublicUrl } = require('../research/web-research-service');
 const { memoryQueryText } = require('../infrastructure/storage/personal-memory-store');
 const { registerActionTools } = require('../agents/action-tools');
+const { registerBrowserTools } = require('../agents/browser-tools');
+const { registerDesktopTools } = require('../agents/desktop-tools');
 
 // #region 01 — Idoneità del turno
 
 /**
  * Restituisce il modello da usare in modalità agente, oppure null se il turno
- * deve restare sul percorso ordinario. Il percorso pubblico, gli allegati e i
- * modelli senza function calling non entrano mai nel ciclo.
+ * deve restare sul percorso ordinario. Gli allegati e i modelli senza function
+ * calling non entrano mai nel ciclo. Nell'app pubblica il modello è del servizio,
+ * che dichiara da sé se sa scegliere gli strumenti; l'esecuzione resta sul PC.
  */
 function agentModelFor({ settings, selectedModel, distributionMode, attachmentCount = 0, providerTools = false }) {
-  if (settings?.agentMode !== true || distributionMode === 'public' || attachmentCount > 0 || providerTools !== true) return null;
+  if (settings?.agentMode !== true || distributionMode === 'server' || attachmentCount > 0 || providerTools !== true) return null;
+  if (distributionMode === 'public') return selectedModel || settings.chatModel || 'automatic';
   const candidates = [selectedModel, settings.chatModel].filter(Boolean);
   return candidates.find((model) => inferModelCapabilities(model).tools === true) || null;
 }
@@ -40,6 +44,13 @@ const TOOL_PHASES = Object.freeze({
 
 function toolPhaseLabel(name) {
   if (TOOL_PHASES[name]) return TOOL_PHASES[name];
+  if (name === 'browser-search') return 'Cerco nel browser';
+  if (name === 'browser-open') return 'Apro la pagina';
+  if (/^browser-(?:read|scroll|back)/.test(name)) return 'Leggo la pagina';
+  if (/^browser-/.test(name)) return 'Uso la pagina';
+  if (name === 'screen-look') return 'Guardo lo schermo';
+  if (name === 'window-act') return 'Uso la finestra';
+  if (/^window-/.test(name)) return 'Leggo le finestre aperte';
   if (/^pc-(?:read|list)/.test(name)) return 'Leggo i file dello spazio di lavoro';
   if (/^pc-/.test(name)) return 'Preparo un’azione sul PC';
   if (/^mcp-/.test(name)) return 'Preparo un’integrazione';
@@ -50,7 +61,7 @@ function toolPhaseLabel(name) {
  * Crea un registro per un singolo turno. Le fonti web restituite agli
  * strumenti vengono raccolte per consentire le citazioni nella risposta.
  */
-function createTurnTools({ getIndex, aiRuntime, embeddingModel = null, webResearchService = null, memoryStore = null, actionRuntime = null, getApprovalMode = () => 'always', requestActionApproval = null, onActionCheck = null, intentText = '', onMemory = null, onPlan = null, now } = {}) {
+function createTurnTools({ getIndex, aiRuntime, embeddingModel = null, webResearchService = null, memoryStore = null, actionRuntime = null, getApprovalMode = () => 'always', requestActionApproval = null, onActionCheck = null, intentText = '', onMemory = null, onPlan = null, browser = null, desktop = null, look = null, confirmGesture = null, now } = {}) {
   const sources = [];
   const seen = new Set();
   const webResearch = webResearchService && typeof webResearchService.search === 'function' ? {
@@ -74,6 +85,14 @@ function createTurnTools({ getIndex, aiRuntime, embeddingModel = null, webResear
   registerPlanTool(registry, { onPlan });
   // Azioni del PC e integrazioni: solo tramite ActionRuntime, con ticket e ricevute.
   const actions = actionRuntime ? registerActionTools(registry, { actionRuntime, getApprovalMode, requestApproval: requestActionApproval, onCheck: onActionCheck, intentText }) : { artifacts: [], receipts: [] };
+  // Browser isolato, schermo e finestre: presenti solo dove c'è un pilota (app desktop).
+  if (browser) registerBrowserTools(registry, { browser, confirm: confirmGesture, onPage: ({ url, title }) => {
+    const safe = safePublicUrl(url);
+    if (!safe || seen.has(safe) || sources.length >= 12 || /^https:\/\/(?:html\.)?duckduckgo\.com\//.test(safe)) return;
+    seen.add(safe);
+    sources.push({ title: String(title || '').slice(0, 200), url: safe, snippet: '', sourceKind: 'web', status: 'external', provider: 'browser' });
+  } });
+  if (desktop || look) registerDesktopTools(registry, { desktop, look, confirm: confirmGesture });
   return { registry, sources, artifacts: actions.artifacts, receipts: actions.receipts };
 }
 
@@ -169,7 +188,7 @@ function registerPlanTool(registry, { onPlan = null } = {}) {
  */
 async function runAgentTurn({ aiRuntime, logger, requestId, messages, model, mode, think, temperature, signal, requestOptions, tools, requestConsent, onPhase }) {
   // Compiti lunghi: più passi in modalità approfondita, sempre con budget, annullamento e consenso.
-  const agent = new AgentLoop({ runtime: aiRuntime, tools: tools.registry, logger, requestConsent, maxSteps: mode === 'deep' ? 12 : 6 });
+  const agent = new AgentLoop({ runtime: aiRuntime, tools: tools.registry, logger, requestConsent, maxSteps: mode === 'deep' ? 16 : 10, maxToolResultChars: 7_500 });
   const outcome = await agent.run({
     requestId, messages, model, mode, think, temperature, signal, requestOptions,
     onEvent: (event) => {
@@ -184,6 +203,19 @@ async function runAgentTurn({ aiRuntime, logger, requestId, messages, model, mod
     tools: outcome.toolRuns.map(({ name, ok, code, durationMs }) => ({ name, ok, code, durationMs }))
   });
   return { ...outcome, sources: [...tools.sources], artifacts: [...(tools.artifacts || [])], receipts: [...(tools.receipts || [])] };
+}
+
+/** Consenso per un gesto nel browser, sullo schermo o in una finestra: dice che cosa succede e dove. */
+function createGestureConsent({ dialog, getWindow }) {
+  return async ({ title, detail, signal }) => {
+    const window = getWindow();
+    if (!window || window.isDestroyed() || signal?.aborted) return false;
+    const decision = await dialog.showMessageBox(window, {
+      type: 'question', title, message: title, detail: String(detail || '').slice(0, 600),
+      buttons: ['Rifiuta', 'Consenti una volta'], defaultId: 0, cancelId: 0, noLink: true
+    });
+    return decision.response === 1 && !signal?.aborted && !window.isDestroyed();
+  };
 }
 
 /** Consenso nativo per strumenti sensibili: mai implicito, annullabile. */
@@ -203,4 +235,4 @@ function createNativeToolConsent({ dialog, getWindow }) {
 
 // #endregion
 
-module.exports = { agentModelFor, createTurnTools, runAgentTurn, createNativeToolConsent, normalizePlan };
+module.exports = { agentModelFor, createGestureConsent, registerMemoryTools, registerPlanTool, createTurnTools, runAgentTurn, createNativeToolConsent, normalizePlan };

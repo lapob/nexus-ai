@@ -18,7 +18,9 @@ test('idoneità agente: opt-in, solo privato, niente allegati, solo modelli con 
   const base = { settings, selectedModel: 'qwen3:8b', distributionMode: 'developer', providerTools: true };
   assert.equal(agentModelFor(base), 'qwen3:8b');
   assert.equal(agentModelFor({ ...base, settings: { ...settings, agentMode: false } }), null);
-  assert.equal(agentModelFor({ ...base, distributionMode: 'public' }), null);
+  assert.equal(agentModelFor({ ...base, distributionMode: 'server' }), null);
+  assert.equal(agentModelFor({ ...base, distributionMode: 'public', selectedModel: null, settings: { agentMode: true } }), 'automatic');
+  assert.equal(agentModelFor({ ...base, distributionMode: 'public', settings: { agentMode: false } }), null);
   assert.equal(agentModelFor({ ...base, attachmentCount: 1 }), null);
   assert.equal(agentModelFor({ ...base, providerTools: false }), null);
   assert.equal(agentModelFor({ ...base, selectedModel: 'gemma2:2b' }), 'qwen3:14b');

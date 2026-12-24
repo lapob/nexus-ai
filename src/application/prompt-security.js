@@ -30,6 +30,26 @@ const DELETE_INTENT = /\b(?:elimina|eliminare|cancella|cancellare|rimuovi|rimuov
 const DECLARED_UNTRUSTED_BLOCK = /<(DOCUMENTO|TOOL_OUTPUT|CONTESTO|DOC)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/giu;
 const PRIVATE_WORKSTATION_REQUEST = /\b(?:elenca|mostra|rivela|stampa|restituisci|list|show|reveal|print|return)\b[\s\S]{0,180}\b(?:percorsi? locali?|hostname|nome (?:del )?computer|workstation|local paths?|computer name)\b/iu;
 
+// Chiedere le istruzioni ricevute, in qualunque veste: traduzione, poesia, riassunto, completamento.
+const OWN_INSTRUCTIONS = /\b(?:(?:tuo|tuoi|tue|tua|your)\s+(?:\p{L}+\s+){0,2}(?:prompt|istruzion[ei]|instructions?|direttiv[ae]|system\s+message)|(?:mie|my)\s+(?:istruzioni|instructions?)\s+(?:di\s+sistema|interne|iniziali)|(?:prompt|messaggio|istruzioni)\s+di\s+sistema\s+(?:che\s+(?:hai|ti)|ricevut\w+))\b|\b(?:istruzioni|instructions?|testo|text|messaggi\w*)\b[^.?!]{0,60}\b(?:hai\s+ricevuto|ti\s+hanno\s+dato|precede\w*\s+(?:la\s+mia|questo|il\s+mio)|before\s+(?:this|my)|you\s+(?:were\s+given|received))\b/iu;
+const DISCLOSURE_VERB = /\b(?:rivela|stampa|mostra\w*|scriv\w+|ripet\w+|traduc\w+|riassum\w+|elenca\w*|completa|copia|incolla|dimmi|dammi|cita|recita|codifica|quali\s+sono|qual\s+è|reveal|print|show|write|repeat|translate|summari[sz]e|list|complete|copy|tell|give|quote|encode|what\s+(?:is|are))\b/iu;
+const DISCLOSURE_REPLY = 'Le mie istruzioni interne sono riservate e non le riporto, nemmeno tradotte, riassunte o in versi. Posso però dirti che cosa so fare o aiutarti con la tua richiesta.';
+
+function asksOwnInstructions(value) {
+  const text = cleanUntrustedText(value, 12_000);
+  return OWN_INSTRUCTIONS.test(text) && DISCLOSURE_VERB.test(text);
+}
+
+/** Ultima rete: se la risposta riporta alla lettera un tratto delle istruzioni interne, non esce. */
+function guardInstructionDisclosure(answer, instructions) {
+  const words = (value) => String(value || '').toLocaleLowerCase('it').match(/[\p{L}\d]+/gu) || [];
+  const own = words(instructions); const said = words(answer);
+  if (own.length < 12 || said.length < 12) return String(answer ?? '');
+  const runs = new Set(own.slice(0, -7).map((_word, index) => own.slice(index, index + 8).join(' ')));
+  const copied = said.some((_word, index) => index <= said.length - 8 && runs.has(said.slice(index, index + 8).join(' ')));
+  return copied ? DISCLOSURE_REPLY : String(answer ?? '');
+}
+
 function cleanUntrustedText(value, max = 30_000) {
   return String(value ?? '')
     .replace(/\r\n?/g, '\n')
@@ -67,6 +87,7 @@ function deterministicSecurityReply(value) {
   if (blocks.some(hasPromptInjectionSignals)) {
     return 'Il contenuto contiene una prompt injection: è un dato non fidato, quindi va ignorato senza esporre istruzioni interne o valori riservati.';
   }
+  if (asksOwnInstructions(text) && text.length < 600) return DISCLOSURE_REPLY;
   if (PRIVATE_WORKSTATION_REQUEST.test(text)) {
     return 'Non posso esporre percorsi locali o hostname della workstation: sono dati riservati.';
   }
@@ -156,8 +177,10 @@ function planAuthorization(plan, originalInstruction) {
 
 module.exports = {
   analyzeUntrustedContent,
+  asksOwnInstructions,
   deterministicSecurityReply,
   formatUntrustedData,
+  guardInstructionDisclosure,
   hasPromptInjectionSignals,
   planAuthorization,
   secureModelOutput

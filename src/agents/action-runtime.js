@@ -1516,6 +1516,6 @@ class ActionRuntime {
   }
 }
 
-module.exports = { ActionRuntime, npmInvocation, outputDiagnostics, parseAgentPlan, sanitizedChildEnvironment, terminateOwnedProcessTree, textDiffPreview };
+module.exports = { ActionRuntime, TOOL_DEFINITIONS, npmInvocation, outputDiagnostics, parseAgentPlan, sanitizedChildEnvironment, terminateOwnedProcessTree, textDiffPreview };
 
 // #endregion

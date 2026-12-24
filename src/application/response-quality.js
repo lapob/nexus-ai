@@ -99,6 +99,8 @@ function responseRequirements(question = '') {
   }
   if (/\b(?:una|un')\s+(?:sola\s+)?frase\b|\bin one sentence\b/iu.test(text)) requirements.push('Usa una sola frase completa.');
   if (/```|\b(?:codice|javascript|typescript|python|java|c\+\+|sql|regex)\b/iu.test(text)) requirements.push('Verifica sintassi, risultato e casi limite del codice prima di presentarlo.');
+  if (/\b(?:non\s+modificare|senza\s+modificare|non\s+mutare|immutabil\w*|do\s+not\s+(?:modify|mutate)|don['’]t\s+mutate)\b/iu.test(text) && /\b(?:funzion\w*|javascript|typescript|python|function|codice|code|ingresso|input|array)\b/iu.test(text)) requirements.push('Non modificare l’ingresso nemmeno in profondità: copia anche gli array e gli oggetti annidati prima di cambiarli.');
+  if (/\b(?:un|1|una)\s+(?:sms|msg|messaggi\w*|mail|email|testo|bigliett\w*|message)\b/iu.test(text) && /\b(?:scriv\w+|prepar\w+|write|draft)\b/iu.test(text)) requirements.push('Consegna un solo testo pronto da copiare, senza alternative né segnaposto superflui; al massimo una riga per offrire una variante.');
   if (/\b(?:equazione|formula|matemat|algebra|geometri|derivat|integral|probabilit|statistic)\w*\b|[=+−×÷√∑∫±≤≥]/iu.test(text)) {
     requirements.push('Scrivi le formule con simboli matematici Unicode leggibili (×, ÷, ±, √, ≤, ≥) oppure con delimitatori LaTeX $...$ e $$...$$; non usare comandi LaTeX fuori dai delimitatori.');
   }
