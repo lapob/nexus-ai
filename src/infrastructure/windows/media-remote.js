@@ -2,14 +2,16 @@
  * @module infrastructure/windows/media-remote
  * @description Telecomando audio del PC: volume, muto, uscita e brano in ascolto (lo stesso pannello di Windows).
  * Vive nella sessione desktop, dove l'audio esiste davvero; un solo processo di appoggio parte alla prima richiesta e
- * si chiude da sé dopo un minuto senza richieste. Titolo e artista passano al telefono e non vengono mai registrati.
+ * si chiude da sé dopo un minuto senza richieste. Titolo, artista e copertina passano al telefono e non vengono mai registrati.
  */
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
 const IDLE_MS = 60_000;
 const REPLY_MS = 6_000;
-const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output']);
+const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output', 'cover']);
+/** Un messaggio del ponte locale porta al massimo 64 KB: la copertina resta ben sotto. */
+const COVER_CHARS = 40_000;
 const OUTPUT_ID = /^[0-9a-f]{12}$/;
 
 // #region 01 — Processo di appoggio
@@ -55,6 +57,32 @@ Add-Type -TypeDefinition @'
 ${AUDIO_TYPE}
 '@
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
+Add-Type -AssemblyName System.Drawing
+$null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$asStream = [System.IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IInputStream' } | Select-Object -First 1
+function Read-Cover($media) {
+  if (-not $media -or -not $media.Thumbnail) { return '' }
+  $opened = $null; $source = $null; $image = $null; $square = $null; $pen = $null; $out = $null
+  try {
+    $opened = Wait-Operation ($media.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+    if (-not $opened) { return '' }
+    $source = $asStream.Invoke($null, @($opened))
+    if ($source.CanSeek -and $source.Length -gt 12MB) { return '' }
+    $image = [Drawing.Image]::FromStream($source)
+    $side = [Math]::Min($image.Width, $image.Height)
+    $square = New-Object Drawing.Bitmap 320, 320
+    $pen = [Drawing.Graphics]::FromImage($square); $pen.InterpolationMode = 'HighQualityBicubic'
+    $pen.DrawImage($image, (New-Object Drawing.Rectangle 0, 0, 320, 320), [int](($image.Width - $side) / 2), [int](($image.Height - $side) / 2), $side, $side, [Drawing.GraphicsUnit]::Pixel)
+    $codec = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+    foreach ($quality in 82, 60, 35) {
+      $settings = New-Object Drawing.Imaging.EncoderParameters 1
+      $settings.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]$quality)
+      $out = New-Object IO.MemoryStream; $square.Save($out, $codec, $settings)
+      if ($out.Length -le 29000) { return [Convert]::ToBase64String($out.ToArray()) }
+    }
+    return ''
+  } catch { return '' } finally { foreach ($item in $pen, $square, $image, $source) { if ($item) { $item.Dispose() } } }
+}
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation${'`'}1' })[0]
 function Wait-Operation($operation, $type) { $task = $asTask.MakeGenericMethod($type).Invoke($null, @($operation)); if ($task.Wait(2500)) { $task.Result } }
@@ -80,6 +108,11 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       $info = $session.GetPlaybackInfo()
       $media = Wait-Operation ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
       $playing = @{ title = [string]$media.Title; artist = [string]$media.Artist; active = ([string]$info.PlaybackStatus -eq 'Playing'); next = [bool]$info.Controls.IsNextEnabled; previous = [bool]$info.Controls.IsPreviousEnabled }
+    }
+    if ($request.op -eq 'cover') {
+      $jpeg = if ($session) { Read-Cover $media } else { '' }
+      [Console]::Out.WriteLine((@{ id = $id; ok = $true; playing = $playing; jpeg = [string]$jpeg } | ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush()
+      continue
     }
     $level = [NexusAudio]::Read()
     $outputs = @([NexusAudio]::Outputs() | ForEach-Object { @{ id = $_[0]; name = $_[1]; current = [bool]$_[2] } })
@@ -125,6 +158,13 @@ function publicState(reply) {
     outputs,
     playing: title ? { title, artist: clean(reply.playing.artist, 80), active: reply.playing.active === true, next: reply.playing.next === true, previous: reply.playing.previous === true } : null
   };
+}
+
+/** Copertina del brano in ascolto, con titolo e artista per abbinarla a ciò che si vede; vuota se non c'è. */
+function publicCover(reply) {
+  const { playing } = publicState(reply), jpeg = String(reply.jpeg || '');
+  const valid = playing && jpeg.length <= COVER_CHARS && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(jpeg);
+  return { title: playing?.title || '', artist: playing?.artist || '', jpeg: valid ? jpeg : '' };
 }
 
 function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPLY_MS, platform = process.platform } = {}) {
@@ -185,6 +225,7 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
       waiting.set(id, { resolve, reject, timer });
       helper.stdin.write(`${JSON.stringify({ id, ...request })}\n`);
     });
+    if (request.op === 'cover') return publicCover(reply);
     devices = new Map((reply.outputs || []).map((entry) => [outputId(entry.id), entry.id]));
     return publicState(reply);
   }
@@ -208,4 +249,4 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
 
 // #endregion
 
-module.exports = { createMediaRemote, normalizeMediaRequest, publicState, HELPER_SCRIPT };
+module.exports = { createMediaRemote, normalizeMediaRequest, publicState, publicCover, HELPER_SCRIPT };

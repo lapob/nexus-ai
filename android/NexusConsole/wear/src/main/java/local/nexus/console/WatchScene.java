@@ -11,7 +11,6 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.graphics.Color;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
@@ -146,7 +145,7 @@ final class WatchScene extends FrameLayout {
 
     void go(int target) {
         int next = Math.max(0, Math.min(WatchPages.COUNT - 1, target));
-        if (next != page) { page = next; performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); listener.onPage(next); }
+        if (next != page) { page = next; WatchTouch.feel(WatchTouch.STEP); listener.onPage(next); }
         if (pager != null) pager.cancel();
         pager = glide(position, next, NexusMotion.SPRING, value -> { position = value; layoutScene(); });
     }
@@ -363,14 +362,14 @@ final class WatchScene extends FrameLayout {
     }
 
     void showVolume(int percent) {
-        if (percent != pages.volume() && percent % 5 == 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        if (percent != pages.volume() && percent % 5 == 0) WatchTouch.feel(WatchTouch.FINE);
         pages.showLevel(percent);
         dial.setVolume(percent, pages.muted());
         glowVolume(percent, pages.muted());
     }
 
     /** Più è alto il volume, più luce c'è dietro ai comandi. */
-    void glowVolume(int percent, boolean muted) { sky.setGlow(WatchPages.AUDIO, muted ? WatchStage.WARM : NexusUi.ACCENT, .15f + Math.max(0, percent) / 100f * .6f); }
+    void glowVolume(int percent, boolean muted) { sky.setGlow(WatchPages.AUDIO, muted ? WatchStage.WARM : sky.coverTone(), .15f + Math.max(0, percent) / 100f * .6f); }
 
     private float turned;
     private long lastTurn;

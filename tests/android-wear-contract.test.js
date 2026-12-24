@@ -23,7 +23,7 @@ test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', (
   // Il quadrante legge e basta: né associazione, né comandi.
   assert.doesNotMatch(watchFile('FaceStatusService.java'), /bootstrapConsole|requestWithProof|"POST"|rotateSession/);
   assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.([A-Z_]+)"/g)].map((match) => match[1]).sort(),
-    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'INTERNET', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'USE_BIOMETRIC']);
+    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'INTERNET', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'USE_BIOMETRIC', 'VIBRATE']);
 });
 
 test('orologio: identità propria, stesse garanzie di rete e nessuna libreria proprietaria', () => {
@@ -104,10 +104,18 @@ test('orologio: tutte le app del PC, chiusura in due tocchi e nessuna riga che s
 
 test('orologio: ogni app che passa si sente, il dito vince sull\'aggancio e da fermo non si disegna', () => {
   const apps = watchFile('WatchApps.java');
-  assert.match(apps, /moved && !next\.equals\(focused\)[^;]*performHapticFeedback\(HapticFeedbackConstants\.CONTEXT_CLICK\)/);
+  assert.match(apps, /moved && !next\.equals\(focused\)[^;]*WatchTouch\.feel\(WatchTouch\.STEP\)/);
   assert.match(apps, /if \(settling\) \{ settling = false; smoothScrollBy\(0, 0\); \}/);
   assert.match(apps, /if \(sliding \|\| touching \|\| child == null/);
   assert.match(watchFile('WatchSky.java'), /if \(moving\) postInvalidateOnAnimation\(\); else lastFrame = 0L;/);
+});
+
+test('orologio: la vibrazione ha tre forze e rispetta quella di sistema; la copertina si chiede una volta per brano', () => {
+  const touch = watchFile('WatchTouch.java'), activity = watchFile('WatchActivity.java');
+  assert.match(touch, /NAMES = \{ "leggera", "media", "forte" \}/);
+  assert.match(touch, /VibrationAttributes\.USAGE_TOUCH/);
+  for (const file of ['WatchApps.java', 'WatchScene.java', 'WatchPages.java', 'WatchKey.java', 'WatchActivity.java']) assert.doesNotMatch(watchFile(file), /performHapticFeedback/, file);
+  assert.match(activity, /name\.isEmpty\(\) \|\| coverTries >= 4 \|\| coverInFlight\) return;/);
 });
 
 test('orologio: aggiornamento dal tunnel anche a mano, con il permesso chiesto una volta', () => {

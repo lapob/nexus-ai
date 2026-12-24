@@ -15,7 +15,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
@@ -71,6 +70,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         foreground = true;
         motion.configure(this, false);
         frames = new FrameBudgetMonitor(this, (constrained, slowRatio) -> motion.setFrameConstrained(constrained));
+        WatchTouch.open(this);
         ui = new NexusUi(this, motion);
         session = new ConsoleSession(this, getSharedPreferences(PREFERENCES, MODE_PRIVATE), this);
         live = new LiveTelemetry(session, this, this);
@@ -350,8 +350,41 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (!online || waitingLevel >= 0 || SystemClock.uptimeMillis() < quietUntil) return;
         JSONObject known = value.optBoolean("available") ? value : null;
         scene.pages.updateMedia(known);
+        followCover(known == null ? null : known.optJSONObject("playing"));
         scene.dial().setVolume(known == null ? -1 : known.optInt("volume"), scene.pages.muted());
         scene.glowVolume(known == null ? 0 : known.optInt("volume"), scene.pages.muted());
+    }
+
+    /** Brano di cui si ha, o si sta cercando, la copertina. */
+    private String coverSong = "";
+    private int coverTries;
+    private boolean coverInFlight;
+
+    /** La copertina si chiede una volta per brano; Windows a volte la dà un attimo dopo il titolo, quindi si riprova poco. */
+    private void followCover(JSONObject song) {
+        String name = song == null ? "" : song.optString("title") + "\n" + song.optString("artist");
+        if (!name.equals(coverSong)) {
+            coverSong = name;
+            coverTries = 0;
+            if (name.isEmpty()) showCover(null);
+        }
+        if (name.isEmpty() || coverTries >= 4 || coverInFlight) return;
+        coverTries++;
+        coverInFlight = true;
+        session.request("POST", "/api/media", json("op", "cover"), true, value -> {
+            coverInFlight = false;
+            if (!name.equals(coverSong) || !name.equals(value.optString("title") + "\n" + value.optString("artist"))) return;
+            byte[] bytes = android.util.Base64.decode(value.optString("jpeg"), android.util.Base64.DEFAULT);
+            android.graphics.Bitmap picture = bytes.length == 0 ? null : android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (picture != null) coverTries = Integer.MAX_VALUE;
+            if (picture != null || coverTries >= 4) showCover(picture == null ? null : new WatchSky.Cover(picture));
+        }, true, () -> coverInFlight = false);
+    }
+
+    private void showCover(WatchSky.Cover cover) {
+        scene.sky().setCover(cover);
+        scene.pages.onCover(cover != null);
+        scene.glowVolume(scene.pages.volume(), scene.pages.muted());
     }
 
     @Override public void media(String op, Object value) {
@@ -579,7 +612,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private void tick(WatchStage.Spec spec, boolean shutdown) {
         if (question != spec || !counting) return;
         String seconds = secondsLeft();
-        if (!seconds.equals(lastSecond)) scene.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        if (!seconds.equals(lastSecond)) WatchTouch.feel(WatchTouch.FINE);
         lastSecond = seconds;
         scene.setCounter(seconds);
         if (!"0".equals(seconds)) { main.postDelayed(() -> tick(spec, shutdown), 200L); return; }

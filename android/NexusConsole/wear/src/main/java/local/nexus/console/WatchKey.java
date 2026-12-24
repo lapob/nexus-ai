@@ -12,7 +12,6 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.view.HapticFeedbackConstants;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 /** Tasto tondo di vetro: stessa materia dei pulsanti di Control, con la forma dell'orologio. Rosso se spegne. */
@@ -66,7 +65,7 @@ final class WatchKey extends NexusCanvasView {
     }
 
     @Override public boolean performClick() {
-        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+        WatchTouch.feel(WatchTouch.PRESS);
         return super.performClick();
     }
 

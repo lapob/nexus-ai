@@ -42,6 +42,7 @@ final class WatchPages {
     private TextView clock, state, hint, engineState, allState, track, artist, level, name, uptime, version;
     private PowerToggleView engine, all;
     private MediaKeyView previous, play, next, mute;
+    private TextView touch;
     private boolean playing, muted;
     private int volume = -1;
 
@@ -140,6 +141,9 @@ final class WatchPages {
         all.setContentDescription("Tutto: motore AI, ricerca web e immagini");
         all.setOnClickListener(view -> commands.toggleAll());
         place(page, row("Tutto", allState, all), size, .5f, .645f, .77f);
+        touch = quiet(page);
+        touch.setOnClickListener(view -> { WatchTouch.change(ui.context()); showTouch(); });
+        showTouch();
     }
 
     /** Superficie di vetro con nome, stato misurato e interruttore; tutta la riga si può toccare. */
@@ -205,14 +209,25 @@ final class WatchPages {
         place(page, shutdown, size, .7f, .545f, 0f);
         label(page, "Riavvia", .3f, NexusUi.MUTED);
         label(page, "Spegni", .7f, NexusUi.DANGER_TEXT);
-        version = line(12, NexusUi.MUTED, false);
-        version.setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9));
-        version.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), NexusUi.lighten(NexusUi.SURFACE, 6), 17, false));
-        version.setFocusable(true);
-        version.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        version.setOnClickListener(view -> { view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); commands.updates(); });
+        version = quiet(page);
+        version.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.updates(); });
         setVersion("");
-        place(page, version, size, .5f, .875f, 0f);
+    }
+
+    /** Riga discreta in fondo a una pagina, da toccare. */
+    private TextView quiet(FrameLayout page) {
+        TextView view = line(12, NexusUi.MUTED, false);
+        view.setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9));
+        view.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), NexusUi.lighten(NexusUi.SURFACE, 6), 17, false));
+        view.setFocusable(true);
+        view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        place(page, view, size, .5f, .875f, 0f);
+        return view;
+    }
+
+    private void showTouch() {
+        set(touch, "Vibrazione " + WatchTouch.name());
+        touch.setContentDescription("Vibrazione " + WatchTouch.name() + ". Tocca per cambiarla");
     }
 
     private void label(FrameLayout page, String text, float x, int color) {
@@ -286,6 +301,13 @@ final class WatchPages {
         mute.setEnabled(known);
         mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
         showLevel(volume);
+    }
+
+    /** Sopra una copertina le righe secondarie si fanno più chiare. */
+    void onCover(boolean shown) {
+        artist.setTextColor(shown ? Color.rgb(214, 226, 227) : NexusUi.MUTED);
+        float shadow = shown ? ui.dp(4) : 0f;
+        for (TextView view : new TextView[] { track, artist, level }) view.setShadowLayer(shadow, 0, 0, Color.BLACK);
     }
 
     void showLevel(int percent) {

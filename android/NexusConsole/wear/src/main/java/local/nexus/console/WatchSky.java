@@ -49,6 +49,61 @@ final class WatchSky extends NexusCanvasView {
         star.setColor(Color.rgb(190, 236, 238));
     }
 
+    // #region Copertina
+
+    private static final long COVER_MS = 700L;
+    private Cover cover, previous;
+    private long coverAt;
+
+    /** Immagine già scurita quanto serve: anche una copertina bianca lascia leggere il testo sopra. */
+    static final class Cover {
+        final android.graphics.Bitmap bitmap;
+        final int tone, alpha;
+
+        Cover(android.graphics.Bitmap bitmap) {
+            this.bitmap = bitmap;
+            tone = new local.nexus.console.ui.AppPlateDrawable.Icon(bitmap).tint();
+            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bitmap, 8, 8, true);
+            float light = 0f;
+            for (int index = 0; index < 64; index++) light += Color.luminance(small.getPixel(index % 8, index / 8)) / 64f;
+            alpha = Math.round(255 * Math.max(.24f, Math.min(.58f, .58f - light * .5f)));
+        }
+    }
+
+    void setCover(Cover value) {
+        if (value == cover) return;
+        previous = cover;
+        cover = value;
+        coverAt = SystemClock.uptimeMillis();
+        invalidate();
+    }
+
+    int coverTone() { return cover == null ? NexusUi.ACCENT : cover.tone; }
+
+    /** La copertina nuova emerge dalla vecchia; tra le pagine arriva e se ne va con il dito, un poco più lenta. */
+    private boolean drawCover(Canvas canvas, long now, float size) {
+        float near = Math.max(0f, 1f - Math.abs(position - WatchPages.AUDIO)) * (1f - stage);
+        float shown = motion.enabled() ? Math.min(1f, (now - coverAt) / (float) COVER_MS) : 1f;
+        if (shown >= 1f) previous = null;
+        if (near <= .01f) return false;
+        paintCover(canvas, previous, near * (1f - shown), size, 1f);
+        paintCover(canvas, cover, near * shown, size, 1.06f - .06f * shown);
+        return previous != null || cover != null && shown < 1f;
+    }
+
+    private final Paint picture = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+    private final android.graphics.RectF frame = new android.graphics.RectF();
+
+    private void paintCover(Canvas canvas, Cover value, float amount, float size, float scale) {
+        if (value == null || amount <= .01f) return;
+        float half = size * .53f * scale, middle = size / 2f + (WatchPages.AUDIO - position) * size * .28f;
+        frame.set(size / 2f - half, middle - half, size / 2f + half, middle + half);
+        picture.setAlpha(Math.round(value.alpha * amount));
+        canvas.drawBitmap(value.bitmap, null, frame, picture);
+    }
+
+    // #endregion
+
     void setGlow(int page, int color, float amount) {
         if (tone[page] == color && power[page] == amount) return;
         tone[page] = color;
@@ -96,6 +151,7 @@ final class WatchSky extends NexusCanvasView {
             light.setShader(new RadialGradient(0, 0, 1f, new int[] { full | 0x70000000, full | 0x3a000000, full | 0x13000000, full },
                 new float[] { 0f, .34f, .7f, 1f }, Shader.TileMode.CLAMP));
         }
+        moving |= drawCover(canvas, now, size);
         float reach = size * (.46f + .1f * shownPower);
         light.setAlpha(Math.round(255 * Math.min(1f, shownPower)));
         canvas.save();

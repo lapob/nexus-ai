@@ -11,7 +11,6 @@ import android.os.Handler;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AbsListView;
@@ -194,8 +193,8 @@ final class WatchApps {
         String next = child == null ? "" : list.getPositionForView(child) + "";
         long now = SystemClock.uptimeMillis();
         boolean moved = sliding || now - rolledAt < 200L, edge = !list.canScrollVertically(-1) || !list.canScrollVertically(1);
-        if (moved && edge && !atEdge) { list.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); tickedAt = now; }
-        else if (moved && !next.equals(focused) && now - tickedAt >= TICK_GAP_MS) { list.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); tickedAt = now; }
+        if (moved && edge && !atEdge) { WatchTouch.feel(WatchTouch.EDGE); tickedAt = now; }
+        else if (moved && !next.equals(focused) && now - tickedAt >= TICK_GAP_MS) { WatchTouch.feel(WatchTouch.STEP); tickedAt = now; }
         atEdge = edge;
         focused = next;
     }
@@ -500,7 +499,7 @@ final class WatchApps {
             } else card.addView(words, new LinearLayout.LayoutParams(-1, -2));
             card.setFocusable(true);
             card.setStateListAnimator(press(card));
-            card.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); if (TOP.equals(id)) list.smoothScrollToPositionFromTop(0, 0, 420); else if (kind == EVERY) askClose(ALL); else choose(id); });
+            card.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); if (TOP.equals(id)) list.smoothScrollToPositionFromTop(0, 0, 420); else if (kind == EVERY) askClose(ALL); else choose(id); });
             FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(Math.round(size * .81f), ui.dp(kind == EVERY ? 44 : 52), Gravity.CENTER);
             place.setMargins(0, ui.dp(3), 0, ui.dp(3));
             root.addView(card, place);
@@ -650,7 +649,7 @@ final class WatchApps {
             main.removeCallbacks(quiet);
             main.postDelayed(quiet, NOTE_MS);
         } else troubles.put(id, trouble);
-        if (active) list.performHapticFeedback(trouble.isEmpty() ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.REJECT);
+        if (active) WatchTouch.feel(trouble.isEmpty() ? WatchTouch.DONE : WatchTouch.REFUSED);
         next();
         arrange();
         if (active) { main.removeCallbacks(refresh); main.postDelayed(refresh, 700L); }

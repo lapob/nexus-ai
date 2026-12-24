@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createMediaRemote, normalizeMediaRequest, publicState } = require('../src/infrastructure/windows/media-remote');
+const { createMediaRemote, normalizeMediaRequest, publicState, publicCover } = require('../src/infrastructure/windows/media-remote');
 
 // #region Prove
 
@@ -42,6 +42,14 @@ test('lo stato non rivela gli identificativi di Windows', () => {
   assert.match(state.outputs[0].id, /^[0-9a-f]{12}$/);
   assert.equal(state.playing.title, 'Brano');
   assert.equal(publicState({ volume: -1 }).available, false);
+});
+
+test('copertina: solo un JPEG vero, piccolo e del brano in ascolto', () => {
+  const playing = { title: 'Brano', artist: 'Artista', active: true };
+  assert.deepEqual(publicCover({ playing, jpeg: '/9j/AAAA' }), { title: 'Brano', artist: 'Artista', jpeg: '/9j/AAAA' });
+  for (const jpeg of ['', 'PHN2Zz4=', '/9j/<script>', `/9j/${'A'.repeat(40_000)}`]) assert.equal(publicCover({ playing, jpeg }).jpeg, '');
+  assert.equal(publicCover({ playing: null, jpeg: '/9j/AAAA' }).jpeg, '');
+  assert.deepEqual(normalizeMediaRequest({ op: 'cover', value: 'x' }), { op: 'cover' });
 });
 
 test('un processo solo, comandi in ordine, uscita tradotta sul PC, errore se non risponde', async () => {
