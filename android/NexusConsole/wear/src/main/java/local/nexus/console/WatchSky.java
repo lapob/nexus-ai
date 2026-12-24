@@ -1,0 +1,118 @@
+package local.nexus.console;
+
+import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.Motion;
+import local.nexus.console.ui.NexusCanvasView;
+import local.nexus.console.ui.NexusUi;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.os.SystemClock;
+
+import java.util.Arrays;
+
+/**
+ * Lo spazio dietro le pagine: stelle su tre profondità, che scorrono con dito e corona, e una luce che prende il colore
+ * di ciò che si guarda. Tra due pagine luce e colore stanno a metà strada come il dito. Da fermo non chiede fotogrammi:
+ * sul nero dello schermo costa solo mentre qualcosa si muove.
+ */
+@SuppressLint("ViewConstructor")
+final class WatchSky extends NexusCanvasView {
+    private static final int STARS = 54, LAYERS = 3;
+
+    private final Paint light = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG), star = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float[] x = new float[STARS], y = new float[STARS], glow = new float[STARS];
+    private final int[] tone = new int[WatchPages.COUNT];
+    private final float[] power = new float[WatchPages.COUNT];
+    /** Dove sta la luce in ogni pagina, in frazioni del diametro: dietro al protagonista. */
+    private static final float[] HEIGHT = { .42f, .5f, .5f, .52f, .54f, .5f };
+    private float position, scroll, stage, shownPower, shownHeight = .42f;
+    private int stageTone = NexusUi.ACCENT, shownTone = NexusUi.ACCENT, shaded;
+    private long lastFrame;
+
+    WatchSky(Context context, Motion motion) {
+        super(context, motion);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        Arrays.fill(tone, NexusUi.ACCENT);
+        Arrays.fill(power, .5f);
+        java.util.Random dice = new java.util.Random(11);
+        for (int index = 0; index < STARS; index++) {
+            x[index] = dice.nextFloat();
+            y[index] = dice.nextFloat();
+            glow[index] = .3f + .7f * dice.nextFloat();
+        }
+        star.setColor(Color.rgb(190, 236, 238));
+    }
+
+    void setGlow(int page, int color, float amount) {
+        if (tone[page] == color && power[page] == amount) return;
+        tone[page] = color;
+        power[page] = amount;
+        invalidate();
+    }
+
+    /** Pagina (anche a metà strada), apertura della domanda e suo colore. */
+    void setPlace(float page, float open, int color) {
+        position = Math.max(0f, Math.min(WatchPages.COUNT - 1, page));
+        stage = open;
+        stageTone = color;
+        invalidate();
+    }
+
+    /** Strada fatta nell'elenco, in pixel. */
+    void setScroll(float distance) {
+        if (distance == scroll) return;
+        scroll = distance;
+        invalidate();
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        long now = SystemClock.uptimeMillis();
+        float dt = lastFrame == 0L ? .016f : Math.min(.05f, (now - lastFrame) / 1000f), size = getWidth();
+        lastFrame = now;
+        float ease = motion.enabled() ? 1f - (float) Math.exp(-6f * dt) : 1f;
+        int from = (int) position, to = Math.min(WatchPages.COUNT - 1, from + 1);
+        float part = position - from;
+        int color = ControlCoreView.blend(ControlCoreView.blend(tone[from], tone[to], part), stageTone, stage);
+        float strength = (power[from] + (power[to] - power[from]) * part) * (1f - stage) + .75f * stage;
+        float height = (HEIGHT[from] + (HEIGHT[to] - HEIGHT[from]) * part) * (1f - stage) + .235f * stage;
+        int before = shownTone;
+        shownTone = ControlCoreView.blend(shownTone, color, ease);
+        // Gli ultimi passi di un colore si perdono negli arrotondamenti: arrivato lì vicino, è arrivato.
+        if (shownTone == before) shownTone = color;
+        shownPower += (strength - shownPower) * ease;
+        shownHeight += (height - shownHeight) * ease;
+        boolean moving = shownTone != color || Math.abs(strength - shownPower) > .004f || Math.abs(height - shownHeight) > .002f;
+
+        if (light.getShader() == null || shaded != shownTone) {
+            shaded = shownTone;
+            int full = shownTone & 0xffffff;
+            light.setShader(new RadialGradient(0, 0, 1f, new int[] { full | 0x70000000, full | 0x3a000000, full | 0x13000000, full },
+                new float[] { 0f, .34f, .7f, 1f }, Shader.TileMode.CLAMP));
+        }
+        float reach = size * (.46f + .1f * shownPower);
+        light.setAlpha(Math.round(255 * Math.min(1f, shownPower)));
+        canvas.save();
+        canvas.translate(size / 2f, size * shownHeight);
+        canvas.scale(reach, reach);
+        canvas.drawCircle(0, 0, 1f, light);
+        canvas.restore();
+
+        float travel = position * .42f + scroll / size * .5f;
+        for (int index = 0; index < STARS; index++) {
+            float depth = (index % LAYERS + 1f) / LAYERS, place = y[index] - travel * depth * depth;
+            place -= (float) Math.floor(place);
+            // Verso il bordo si spengono: entrando e uscendo dal giro non si vede il salto.
+            float edge = Math.min(1f, Math.min(place, 1f - place) * 7f);
+            star.setAlpha(Math.round(150 * glow[index] * depth * edge * (1f - .5f * stage)));
+            canvas.drawCircle(x[index] * size, place * size, size * (.0011f + .0022f * depth), star);
+        }
+        if (moving) postInvalidateOnAnimation(); else lastFrame = 0L;
+    }
+}

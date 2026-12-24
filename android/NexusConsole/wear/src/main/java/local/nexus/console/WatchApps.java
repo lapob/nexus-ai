@@ -39,7 +39,8 @@ import java.util.Set;
 /**
  * Tutte le app e i giochi del PC, in un elenco che segue la curva del quadrante: prima le aperte con la memoria che usano
  * e il tasto per chiuderle, poi le più usate da qui, i giochi e gli altri programmi. Un'app aperta da qui resta anche al
- * suo posto, così la riga appena toccata non scappa. Un tocco apre l'app o la porta davanti; chiudere ne chiede due.
+ * suo posto, così la riga appena toccata non scappa. La riga al centro è il fuoco: si ferma lì, ogni passaggio si sente
+ * al polso e il suo colore accende lo sfondo. Un tocco apre l'app o la porta davanti; chiudere ne chiede due.
  */
 final class WatchApps {
     private static final String USES = "watch-app-uses";
@@ -51,6 +52,10 @@ final class WatchApps {
     /** Il PC accetta dodici comandi al minuto da un dispositivo: gli altri aspettano, invece di essere rifiutati. */
     private static final int PARALLEL = 4, PER_MINUTE = 11, FAVOURITES = 4, VERIFY = 4;
 
+    /** Chi disegna attorno all'elenco: strada fatta in pixel, punto tra 0 e 1, colore dell'app al centro. */
+    interface Follower { void onMove(float distance, float place, int tone); }
+
+    private static final long TICK_GAP_MS = 45L, REST_MS = 260L;
     private static final int TITLE = 0, SECTION = 1, APP = 2, EVERY = 3, END = 4, KINDS = 5;
     private static final class Row {
         final int kind;
@@ -95,7 +100,29 @@ final class WatchApps {
         this.main = main;
         this.size = size;
         library = new AppLibrary(session, main, ui.context().getCacheDir(), id -> uses().contains(id));
-        list = new ListView(ui.context());
+        list = new ListView(ui.context()) {
+            @Override public void scrollListBy(int step) {
+                rolledAt = SystemClock.uptimeMillis();
+                main.removeCallbacks(rest);
+                main.postDelayed(rest, REST_MS);
+                super.scrollListBy(step);
+            }
+
+            /** Il dito ha sempre la precedenza sull'aggancio al centro: senza fermarlo prima, Android perderebbe il gesto. */
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    touching = true;
+                    main.removeCallbacks(rest);
+                    if (settling) { settling = false; smoothScrollBy(0, 0); }
+                } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                    touching = false;
+                    main.removeCallbacks(rest);
+                    main.postDelayed(rest, REST_MS);
+                }
+                return super.dispatchTouchEvent(event);
+            }
+        };
         list.setDivider(null);
         list.setSelector(android.R.color.transparent);
         list.setVerticalScrollBarEnabled(false);
@@ -105,7 +132,11 @@ final class WatchApps {
         list.setItemsCanFocus(true);
         list.setAdapter(adapter);
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
-            @Override public void onScrollStateChanged(AbsListView view, int state) { if (state != SCROLL_STATE_IDLE) touchedAt = SystemClock.uptimeMillis(); }
+            @Override public void onScrollStateChanged(AbsListView view, int state) {
+                sliding = state != SCROLL_STATE_IDLE;
+                main.removeCallbacks(rest);
+                if (sliding) touchedAt = SystemClock.uptimeMillis(); else { settling = false; main.post(rest); }
+            }
             @Override public void onScroll(AbsListView view, int first, int visible, int total) { curve(); }
         });
         page.addView(list, new FrameLayout.LayoutParams(size, size));
@@ -116,6 +147,71 @@ final class WatchApps {
     }
 
     AbsListView list() { return list; }
+
+    private Follower follower = (distance, place, tone) -> { };
+    void follow(Follower value) { follower = value; }
+
+    // #region Fuoco
+
+    private boolean sliding, touching, settling, atEdge;
+    private long rolledAt, tickedAt;
+    private String focused = "";
+    private int focusTone = NexusUi.ACCENT;
+    private float arrival = 1f;
+    /** Filo di luce del colore dell'app, uno solo: passa di scheda in scheda. */
+    private final android.graphics.drawable.GradientDrawable halo = new android.graphics.drawable.GradientDrawable();
+    private View lit;
+    private int haloTone;
+    private android.animation.ValueAnimator arriving;
+
+    /** Riga da fermare al centro; null in cima e in fondo, dove l'elenco è già al suo posto. */
+    private View middle() {
+        View best = null;
+        float nearest = Float.MAX_VALUE;
+        for (int index = 0; index < list.getChildCount(); index++) {
+            View child = list.getChildAt(index);
+            if (!(child.getTag() instanceof Holder) || ((Holder) child.getTag()).card == null) continue;
+            float away = Math.abs((child.getTop() + child.getBottom()) / 2f - size / 2f);
+            if (away < nearest) { nearest = away; best = child; }
+        }
+        return best;
+    }
+
+    /** Finito il movimento, la riga più vicina si posa al centro. */
+    private final Runnable rest = this::settleMiddle;
+
+    private void settleMiddle() {
+        View child = middle();
+        if (sliding || touching || child == null || !list.canScrollVertically(-1) || !list.canScrollVertically(1)) return;
+        int away = Math.round((child.getTop() + child.getBottom()) / 2f - size / 2f);
+        if (Math.abs(away) <= ui.dp(1)) return;
+        settling = true;
+        list.smoothScrollBy(away, ui.motion().enabled() ? 240 : 0);
+    }
+
+    /** Ogni app che passa dal centro è uno scatto; arrivare in cima o in fondo è un colpo più pieno. */
+    private void feel(View child) {
+        String next = child == null ? "" : list.getPositionForView(child) + "";
+        long now = SystemClock.uptimeMillis();
+        boolean moved = sliding || now - rolledAt < 200L, edge = !list.canScrollVertically(-1) || !list.canScrollVertically(1);
+        if (moved && edge && !atEdge) { list.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); tickedAt = now; }
+        else if (moved && !next.equals(focused) && now - tickedAt >= TICK_GAP_MS) { list.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); tickedAt = now; }
+        atEdge = edge;
+        focused = next;
+    }
+
+    /** Entrando le righe salgono una dopo l'altra. */
+    private void arrive() {
+        if (arriving != null) arriving.cancel();
+        if (!ui.motion().enabled()) { arrival = 1f; return; }
+        arriving = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        arriving.setDuration(ui.motion().duration(620));
+        arriving.setInterpolator(ui.motion().emphasized());
+        arriving.addUpdateListener(animation -> { arrival = (float) animation.getAnimatedValue(); curve(); });
+        arriving.start();
+    }
+
+    // #endregion
 
     private TextView text(int sp, int color) {
         TextView view = ui.text("", sp, color);
@@ -140,6 +236,7 @@ final class WatchApps {
         library.restore(this::arrange);
         arrange();
         list.setSelection(0);
+        arrive();
     }
 
     /** Lo stato si legge solo mentre la pagina è davanti. */
@@ -279,6 +376,8 @@ final class WatchApps {
             int at = list.getFirstVisiblePosition() + index;
             if (at < rows.size() && list.getChildAt(index).getTag() instanceof Holder) ((Holder) list.getChildAt(index).getTag()).show(rows.get(at));
         }
+        // Un'icona appena arrivata porta con sé anche il suo colore.
+        curve();
     }
 
     /** Verso l'alto e il basso le righe si stringono e sfumano: restano sempre dentro il tondo. */
@@ -286,10 +385,35 @@ final class WatchApps {
         for (int index = 0; index < list.getChildCount(); index++) {
             View child = list.getChildAt(index);
             float away = Math.min(1f, Math.abs((child.getTop() + child.getBottom()) / 2f - size / 2f) / (size / 2f)), bend = away * away;
-            child.setScaleX(1f - .24f * bend);
-            child.setScaleY(1f - .24f * bend);
-            child.setAlpha(1f - .5f * bend * away);
+            float near = Math.max(0f, 1f - away * 2.6f), scale = 1f - .24f * bend + .035f * near;
+            float risen = Math.max(0f, Math.min(1f, arrival * 1.7f - index * .14f));
+            child.setScaleX(scale);
+            child.setScaleY(scale);
+            child.setAlpha((.8f + .2f * near - .42f * bend * away) * risen);
+            child.setTranslationY((1f - risen) * ui.dp(44));
         }
+        View child = middle();
+        feel(child);
+        if (list.getChildCount() == 0) return;
+        if (child != null) {
+            AppPlateDrawable.Icon icon = library.icon(((Holder) child.getTag()).id);
+            if (icon != null) focusTone = icon.tint();
+            View card = ((Holder) child.getTag()).card;
+            if (card != lit) {
+                if (lit != null) lit.setForeground(null);
+                card.setForeground(halo);
+                lit = card;
+            }
+            if (haloTone != focusTone) {
+                haloTone = focusTone;
+                halo.setCornerRadius(ui.dp(22));
+                halo.setStroke(Math.max(2, ui.dp(1)), local.nexus.console.ui.ControlCoreView.blend(focusTone, android.graphics.Color.WHITE, .22f));
+            }
+            float off = Math.abs((child.getTop() + child.getBottom()) / 2f - size / 2f) / ui.dp(40);
+            halo.setAlpha(Math.round(190 * Math.max(0f, 1f - off)));
+        }
+        float row = ui.dp(58), distance = list.getFirstVisiblePosition() * row - list.getChildAt(0).getTop(), whole = Math.max(1f, rows.size() * row - size);
+        follower.onMove(distance, !list.canScrollVertically(1) && list.canScrollVertically(-1) ? 1f : Math.max(0f, Math.min(1f, distance / whole)), focusTone);
     }
 
     private final class Rows extends BaseAdapter {
@@ -306,6 +430,22 @@ final class WatchApps {
             holder.show(row);
             return holder.root;
         }
+    }
+
+    /** La scheda cede appena sotto il dito. */
+    private android.animation.StateListAnimator press(View view) {
+        android.animation.StateListAnimator result = new android.animation.StateListAnimator();
+        if (!ui.motion().enabled()) return result;
+        result.addState(new int[] { android.R.attr.state_pressed }, scale(view, .955f, local.nexus.motion.NexusMotion.PRESS));
+        result.addState(new int[0], scale(view, 1f, local.nexus.motion.NexusMotion.RELEASE));
+        return result;
+    }
+
+    private android.animation.Animator scale(View view, float to, int base) {
+        android.animation.ObjectAnimator result = android.animation.ObjectAnimator.ofPropertyValuesHolder(view,
+            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, to), android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, to));
+        result.setDuration(ui.motion().duration(base));
+        return result;
     }
 
     private final class Holder {
@@ -359,6 +499,7 @@ final class WatchApps {
                 words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             } else card.addView(words, new LinearLayout.LayoutParams(-1, -2));
             card.setFocusable(true);
+            card.setStateListAnimator(press(card));
             card.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); if (TOP.equals(id)) list.smoothScrollToPositionFromTop(0, 0, 420); else if (kind == EVERY) askClose(ALL); else choose(id); });
             FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(Math.round(size * .81f), ui.dp(kind == EVERY ? 44 : 52), Gravity.CENTER);
             place.setMargins(0, ui.dp(3), 0, ui.dp(3));
@@ -509,6 +650,7 @@ final class WatchApps {
             main.removeCallbacks(quiet);
             main.postDelayed(quiet, NOTE_MS);
         } else troubles.put(id, trouble);
+        if (active) list.performHapticFeedback(trouble.isEmpty() ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.REJECT);
         next();
         arrange();
         if (active) { main.removeCallbacks(refresh); main.postDelayed(refresh, 700L); }

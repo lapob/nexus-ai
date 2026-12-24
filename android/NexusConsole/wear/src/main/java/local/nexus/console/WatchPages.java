@@ -59,12 +59,32 @@ final class WatchPages {
 
     // #region Costruzione
 
+    /** Posto di un elemento e quanto se ne scosta mentre la pagina passa. */
+    private static final class Spot { float base, drift; }
+
+    /** Gli elementi non viaggiano in blocco: chi sta davanti nel verso del movimento parte prima, gli altri lo seguono. */
+    static void drift(FrameLayout page, float away, int size) {
+        int count = page.getChildCount();
+        for (int index = 0; index < count; index++) {
+            View child = page.getChildAt(index);
+            if (!(child.getTag() instanceof Spot)) continue;
+            Spot spot = (Spot) child.getTag();
+            float drift = away * size * .055f * Math.min(6, away > 0 ? index : count - 1 - index);
+            if (drift == spot.drift) continue;
+            spot.drift = drift;
+            child.setTranslationY(spot.base + drift);
+        }
+    }
+
     /** Centro dell'elemento in frazioni del diametro; larghezza 0 = quella che gli serve. */
     static void place(FrameLayout parent, View view, int size, float centerX, float centerY, float width) {
         parent.addView(view, new FrameLayout.LayoutParams(width == 0f ? -2 : Math.round(size * width), -2));
+        Spot spot = new Spot();
+        view.setTag(spot);
         view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             v.setTranslationX(size * centerX - (r - l) / 2f - l);
-            v.setTranslationY(size * centerY - (b - t) / 2f - t);
+            spot.base = size * centerY - (b - t) / 2f - t;
+            v.setTranslationY(spot.base + spot.drift);
         });
     }
 

@@ -1,3 +1,10 @@
+# Orologio: spazio vivo dietro le pagine e scatti al polso, orologio 1.5.0 (24 dicembre 2026)
+
+- **Sfondo** (`WatchSky`): stelle su tre profondità mosse da dito e corona, luce del colore di ciò che si guarda (carico, volume, domanda, icona dell'app al centro). Da fermo nessun fotogramma: nella pagina App 10 in 8 secondi.
+- **Elenco app**: la riga al centro è il fuoco e si aggancia lì; ogni passaggio è uno scatto (`CONTEXT_CLICK`: `CLOCK_TICK` è il più debole di Android), i due estremi uno più pieno, esito confermato o rifiutato con la sua vibrazione.
+- **Gesto perso**: `smoothScrollBy` di Android, se toccato mentre scorre, chiude il tocco a fine corsa. Il dito ora ferma prima l'aggancio (`dispatchTouchEvent`).
+- **Pagine**: gli elementi partono uno dopo l'altro (`WatchPages.drift`), livelli dell'anello sfumati con la punta accesa, arco di posizione nell'elenco.
+
 # Orologio: tutte le app del PC e aggiornamento a mano, orologio 1.4.0 (24 dicembre 2026)
 
 - **App** (`WatchApps`): elenco completo curvo (aperte, più usate, giochi, programmi), corona e dito con lo stesso elenco; ai suoi estremi si torna a cambiare pagina. App è l'ultima pagina. Chiudere chiede due tocchi, «Chiudi tutte» rispetta le stesse eccezioni del telefono. Un'app aperta da lì resta anche al suo posto; l'inizio elenco si ripristina solo entrando, non dopo un attimo senza rete.

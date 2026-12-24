@@ -15,8 +15,9 @@ import android.os.SystemClock;
 
 /**
  * L'anello sul bordo dell'orologio: è sempre lo stesso e cambia significato con la pagina. Nel nucleo e nel sistema
- * porta quattro quarti (CPU, GPU, RAM, VRAM) che si riempiono dal basso; nell'audio diventa il volume. A destra i punti
- * delle pagine, solo mentre si scorre. Nessuna allocazione in onDraw e nessun fotogramma quando è fermo.
+ * porta quattro quarti (CPU, GPU, RAM, VRAM) che si riempiono dal basso; nell'audio diventa il volume, nelle app dice a
+ * che punto è l'elenco. La luce cresce verso l'alto e ogni livello finisce con una punta accesa. A destra i punti delle
+ * pagine, solo mentre si scorre. Nessuna allocazione in onDraw e nessun fotogramma quando è fermo.
  */
 @SuppressLint("ViewConstructor")
 final class WatchDial extends NexusCanvasView {
@@ -34,6 +35,9 @@ final class WatchDial extends NexusCanvasView {
     private float position, stage, volume, volumeTarget, dots;
     private boolean volumeKnown, muted;
     private long lastFrame, dotsUntil;
+    private float scroll = -1f;
+    private int scrollTone = NexusUi.ACCENT;
+    private android.graphics.Shader rise;
 
     WatchDial(Context context, Motion motion, int pages) {
         super(context, motion);
@@ -59,6 +63,23 @@ final class WatchDial extends NexusCanvasView {
         invalidate();
     }
 
+    /** Punto dell'elenco tra 0 e 1 e colore dell'app al centro. */
+    void setScroll(float place, int color) {
+        if (place == scroll && color == scrollTone) return;
+        scroll = place;
+        scrollTone = color;
+        invalidate();
+    }
+
+    @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        int deep = ControlCoreView.blend(NexusUi.BG, NexusUi.ACCENT, .42f);
+        // L'angolo zero è a destra e gira in senso orario: in basso (90°) il fondo, in alto (270°) la luce piena.
+        rise = new android.graphics.SweepGradient(width / 2f, height / 2f,
+            new int[] { ControlCoreView.blend(deep, NexusUi.ACCENT, .7f), deep, ControlCoreView.blend(deep, NexusUi.ACCENT, .7f), NexusUi.ACCENT, ControlCoreView.blend(deep, NexusUi.ACCENT, .7f) },
+            new float[] { 0f, .25f, .5f, .75f, 1f });
+    }
+
     /** Pagina (anche a metà strada) e quanto è aperta la scena di conferma. */
     void setPlace(float page, float stageOpen) {
         if (page != position) dotsUntil = SystemClock.uptimeMillis() + DOTS_MS;
@@ -74,6 +95,8 @@ final class WatchDial extends NexusCanvasView {
         lastFrame = now;
         float ease = motion.enabled() ? 1f - (float) Math.exp(-7f * dt) : 1f;
         boolean moving = false;
+        // Dietro all'elenco delle app i quarti non si vedono: seguono i dati senza chiedere fotogrammi.
+        if (position > WatchPages.APPS - .01f) System.arraycopy(target, 0, shown, 0, shown.length);
         for (int index = 0; index < shown.length; index++) {
             shown[index] += (target[index] - shown[index]) * ease;
             moving |= Math.abs(target[index] - shown[index]) > .002f;
@@ -90,15 +113,21 @@ final class WatchDial extends NexusCanvasView {
         float audio = Math.max(0f, 1f - Math.abs(position - WatchPages.AUDIO)) * (volumeKnown ? 1f : 0f);
         // Pieno dove i numeri si leggono, tenue dove il protagonista è un altro.
         float focus = position <= 1f ? 1f : Math.max(.4f, 1f - (position - 1f) * .6f);
-        float quarters = (1f - audio) * focus * (1f - .85f * stage);
+        float apps = Math.max(0f, 1f - Math.abs(position - WatchPages.APPS));
+        float quarters = (1f - audio) * (1f - apps) * focus * (1f - .85f * stage);
         for (int index = 0; index < shown.length; index++) {
             stroke(canvas, START[index], TURN[index], TRACK, quarters);
-            if (shown[index] > .004f) stroke(canvas, START[index], TURN[index] * Math.min(1f, shown[index]),
+            if (shown[index] > .004f) level(canvas, START[index], TURN[index] * Math.min(1f, shown[index]),
                 index != VRAM && target[index] >= .9f ? NexusUi.DANGER : NexusUi.ACCENT, quarters);
         }
         float level = audio * (1f - .85f * stage);
         stroke(canvas, 130f, 280f, TRACK, level);
-        if (volume > .004f) stroke(canvas, 130f, 280f * volume, muted ? Color.rgb(246, 205, 160) : NexusUi.ACCENT, level);
+        if (scroll >= 0f) {
+            float seen = apps * (1f - stage);
+            stroke(canvas, -24f, 48f, TRACK, seen);
+            stroke(canvas, -24f + 36f * scroll, 12f, scrollTone, seen);
+        }
+        if (volume > .004f) level(canvas, 130f, 280f * volume, muted ? Color.rgb(246, 205, 160) : NexusUi.ACCENT, level);
         drawDots(canvas, size);
         if (moving || now < dotsUntil) postInvalidateOnAnimation(); else lastFrame = 0L;
     }
@@ -108,6 +137,24 @@ final class WatchDial extends NexusCanvasView {
         paint.setColor(color);
         paint.setAlpha(Math.round(255 * alpha));
         canvas.drawArc(ring, start, sweep, false, paint);
+    }
+
+    /** Livello acceso: tinta che sale di luce e, in fondo, una punta con il suo alone. */
+    private void level(Canvas canvas, float start, float sweep, int color, float alpha) {
+        if (alpha < .01f) return;
+        paint.setShader(color == NexusUi.ACCENT ? rise : null);
+        stroke(canvas, start, sweep, color, alpha);
+        paint.setShader(null);
+        double angle = Math.toRadians(start + sweep);
+        float x = ring.centerX() + (float) Math.cos(angle) * ring.width() / 2f, y = ring.centerY() + (float) Math.sin(angle) * ring.height() / 2f, width = paint.getStrokeWidth();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(color);
+        paint.setAlpha(Math.round(70 * alpha));
+        canvas.drawCircle(x, y, width * 1.15f, paint);
+        paint.setColor(ControlCoreView.blend(color, Color.WHITE, .55f));
+        paint.setAlpha(Math.round(255 * alpha));
+        canvas.drawCircle(x, y, width * .5f, paint);
+        paint.setStyle(Paint.Style.STROKE);
     }
 
     private void drawDots(Canvas canvas, float size) {

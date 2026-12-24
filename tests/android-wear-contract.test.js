@@ -102,6 +102,14 @@ test('orologio: tutte le app del PC, chiusura in due tocchi e nessuna riga che s
   assert.match(scene, /&& !listScrolls\(dy < 0 \? 1 : -1\)\) begin\(PAGING\)/, 'l’elenco scorre prima della pagina');
 });
 
+test('orologio: ogni app che passa si sente, il dito vince sull\'aggancio e da fermo non si disegna', () => {
+  const apps = watchFile('WatchApps.java');
+  assert.match(apps, /moved && !next\.equals\(focused\)[^;]*performHapticFeedback\(HapticFeedbackConstants\.CONTEXT_CLICK\)/);
+  assert.match(apps, /if \(settling\) \{ settling = false; smoothScrollBy\(0, 0\); \}/);
+  assert.match(apps, /if \(sliding \|\| touching \|\| child == null/);
+  assert.match(watchFile('WatchSky.java'), /if \(moving\) postInvalidateOnAnimation\(\); else lastFrame = 0L;/);
+});
+
 test('orologio: aggiornamento dal tunnel anche a mano, con il permesso chiesto una volta', () => {
   const updater = watchFile('WatchUpdater.java');
   assert.match(updater, /void look\(\) \{[^}]*remove\(LATER\)[^}]*check\(\);/);

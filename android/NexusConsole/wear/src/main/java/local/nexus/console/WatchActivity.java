@@ -82,6 +82,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene = new WatchScene(ui, size, this, this);
         apps = new WatchApps(ui, session, main, scene.pages.pages[WatchPages.APPS], size);
         scene.setList(apps.list());
+        apps.follow((distance, place, tone) -> {
+            scene.sky().setScroll(distance);
+            scene.sky().setGlow(WatchPages.APPS, tone, .8f);
+            scene.dial().setScroll(place, tone);
+        });
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NexusUi.BG);
         root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
@@ -346,6 +351,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         JSONObject known = value.optBoolean("available") ? value : null;
         scene.pages.updateMedia(known);
         scene.dial().setVolume(known == null ? -1 : known.optInt("volume"), scene.pages.muted());
+        scene.glowVolume(known == null ? 0 : known.optInt("volume"), scene.pages.muted());
     }
 
     @Override public void media(String op, Object value) {

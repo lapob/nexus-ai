@@ -44,6 +44,9 @@ public final class AppPlateDrawable extends Drawable {
         /** Distanza tra centro del riquadro e centro di massa, in quota del lato: un cono pesa in basso, una V in alto. */
         final float leanX, leanY;
 
+        /** Colore vivo dell'icona, per accordarle ciò che le sta attorno. */
+        public int tint() { return tint; }
+
         public Icon(Bitmap bitmap) {
             tint = dominant(bitmap);
             dark = isDarkMark(bitmap);

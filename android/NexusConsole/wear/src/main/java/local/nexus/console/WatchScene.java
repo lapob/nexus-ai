@@ -43,6 +43,7 @@ final class WatchScene extends FrameLayout {
     private final NexusUi ui;
     private final Listener listener;
     private final int size, slop;
+    private final WatchSky sky;
     private final WatchDial dial;
     private final WatchStage stage;
     private final FrameLayout coreHolder;
@@ -53,6 +54,7 @@ final class WatchScene extends FrameLayout {
     private float position, stageOpen, dismiss;
     private int page;
     private boolean asking;
+    private int stageTone = NexusUi.ACCENT;
     /** Elenco delle app: finché ha strada scorre lui, ai suoi estremi si torna a cambiare pagina. */
     private android.widget.AbsListView list;
     private ValueAnimator pager, stager, dismisser;
@@ -64,6 +66,8 @@ final class WatchScene extends FrameLayout {
         this.size = size;
         this.listener = listener;
         slop = ViewConfiguration.get(ui.context()).getScaledTouchSlop();
+        sky = new WatchSky(ui.context(), motion);
+        addView(sky, new LayoutParams(size, size));
         dial = new WatchDial(ui.context(), motion, WatchPages.COUNT);
         addView(dial, new LayoutParams(size, size));
         coreHolder = new FrameLayout(ui.context());
@@ -92,10 +96,14 @@ final class WatchScene extends FrameLayout {
     int page() { return page; }
     boolean asking() { return asking; }
     WatchDial dial() { return dial; }
+    WatchSky sky() { return sky; }
     void setList(android.widget.AbsListView value) { list = value; }
 
     void setCore(int tone, float energy, float life, String description) {
         core.setMood(tone, energy, life, motion.enabled());
+        sky.setGlow(WatchPages.CORE, tone, .25f + .45f * life);
+        sky.setGlow(WatchPages.SYSTEM, tone, .3f + .35f * life);
+        sky.setGlow(WatchPages.ENGINE, tone, .2f + .4f * life);
         coreHolder.setContentDescription(description);
     }
 
@@ -104,6 +112,7 @@ final class WatchScene extends FrameLayout {
     /** Apre una domanda o ne aggiorna il contenuto: il nucleo sale e cambia tinta, le pagine arretrano. */
     void ask(WatchStage.Spec spec) {
         boolean moving = motion.enabled();
+        stageTone = spec.tone;
         stage.show(spec, asking && stageOpen > .5f);
         core.setMood(spec.tone, spec.energy, spec.life, moving);
         core.setHollow(spec.badge != null || spec.counter != null, moving);
@@ -137,7 +146,7 @@ final class WatchScene extends FrameLayout {
 
     void go(int target) {
         int next = Math.max(0, Math.min(WatchPages.COUNT - 1, target));
-        if (next != page) { page = next; performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); listener.onPage(next); }
+        if (next != page) { page = next; performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); listener.onPage(next); }
         if (pager != null) pager.cancel();
         pager = glide(position, next, NexusMotion.SPRING, value -> { position = value; layoutScene(); });
     }
@@ -175,6 +184,7 @@ final class WatchScene extends FrameLayout {
             float scale = (.86f + .14f * near) * (1f - .08f * open);
             view.setAlpha(alpha);
             view.setTranslationY(away * size * .62f);
+            WatchPages.drift(pages.pages[index], away, size);
             view.setScaleX(scale);
             view.setScaleY(scale);
         }
@@ -197,6 +207,7 @@ final class WatchScene extends FrameLayout {
             stage.setTranslationY((1f - open) * size * .16f);
         }
         dial.setPlace(position, open);
+        sky.setPlace(position, open, stageTone);
         setTranslationX(dismiss * size * .9f);
         setScaleX(1f - .16f * dismiss);
         setScaleY(1f - .16f * dismiss);
@@ -352,10 +363,14 @@ final class WatchScene extends FrameLayout {
     }
 
     void showVolume(int percent) {
-        if (percent != pages.volume() && percent % 10 == 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        if (percent != pages.volume() && percent % 5 == 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         pages.showLevel(percent);
         dial.setVolume(percent, pages.muted());
+        glowVolume(percent, pages.muted());
     }
+
+    /** Più è alto il volume, più luce c'è dietro ai comandi. */
+    void glowVolume(int percent, boolean muted) { sky.setGlow(WatchPages.AUDIO, muted ? WatchStage.WARM : NexusUi.ACCENT, .15f + Math.max(0, percent) / 100f * .6f); }
 
     private float turned;
     private long lastTurn;
