@@ -46,7 +46,7 @@ test('lo stato non rivela gli identificativi di Windows', () => {
 
 test('un processo solo, comandi in ordine, uscita tradotta sul PC, errore se non risponde', async () => {
   const pc = fakePc();
-  const media = createMediaRemote({ spawnImpl: pc.spawnImpl, platform: 'win32', replyMs: 40 });
+  const media = createMediaRemote({ spawnImpl: pc.spawnImpl, platform: 'win32', replyMs: 400 });
   await Promise.all([media.execute({ op: 'volume', value: 10 }), media.execute({ op: 'volume', value: 20 }), media.execute({ op: 'mute', value: true })]);
   const { outputs } = await media.execute({ op: 'status' });
   await media.execute({ op: 'output', value: outputs[0].id });

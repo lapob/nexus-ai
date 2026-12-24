@@ -23,9 +23,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "PC spento: tieni premuto l'emblema per accenderlo, il pulsante non c'è più.",
-        "L'accensione riconosce la rete di casa anche con la VPN attiva.",
-        "L'orologio vede e accende il PC attraverso il telefono, anche senza Wi-Fi.",
+        "Dopo l'impronta Control risponde subito: non resta più bloccata.",
+        "Apri più app del PC insieme e passa dall'una all'altra.",
+        "Se il PC è sotto sforzo lo leggi, con il motivo. E l'orologio apre le sue app.",
     };
 
     private WhatsNewCard() {}

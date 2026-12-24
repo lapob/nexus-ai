@@ -56,7 +56,10 @@ function registerBrowserTools(registry, { browser = null, confirm = null, onPage
 
   tool('browser-search', 'Cerca sul web con un browser vero e restituisce i risultati. Usalo per notizie, prezzi, orari, versioni e tutto ciò che può essere cambiato; poi apri le pagine più affidabili con browser-open.',
     { type: 'object', required: ['query'], properties: { query: { type: 'string', minLength: 2, maxLength: 300 } } },
-    async ({ query }, { signal } = {}) => seen(await drive().open(`https://duckduckgo.com/html/?q=${encodeURIComponent(query)}`, { signal })));
+    async ({ query }, { signal } = {}) => ({
+      next: 'Sono solo anteprime: apri con browser-click o browser-open la pagina più affidabile prima di dare numeri, date o nomi.',
+      ...seen(await drive().open(`https://duckduckgo.com/html/?q=${encodeURIComponent(query)}`, { signal }))
+    }));
   tool('browser-open', 'Apre un indirizzo web pubblico (https) nel browser dell’agente e ne legge il contenuto.',
     { type: 'object', required: ['url'], properties: { url: { type: 'string', minLength: 4, maxLength: 2_048 } } },
     async ({ url }, { signal } = {}) => seen(await drive().open(/^[a-z]+:/i.test(url) ? url : `https://${url}`, { signal })));

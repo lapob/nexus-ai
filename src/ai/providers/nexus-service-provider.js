@@ -201,6 +201,7 @@ class NexusServiceProvider {
     return {
       text,
       ...(attachments.length ? { attachments } : {}),
+      ...(request.webSearch === true ? { web: true } : {}),
       history: messages.slice(0, -1).slice(-24),
       mode: request.mode === 'deep' ? 'deep' : 'fast',
       model: String(request.model || this.currentModel || 'automatic').slice(0, 128),
@@ -285,6 +286,7 @@ class NexusServiceProvider {
                 handlers.onThinking?.(activity);
               }
             }
+            if (event.type === 'sources' && Array.isArray(event.sources)) handlers.onSources?.(event.sources.slice(0, 12));
             if (event.type === 'token') {
               const token = String(event.token || '');
               if (token) { delivered = true; content += token; handlers.onToken?.(token); }

@@ -154,7 +154,7 @@ function parseChatRequest(payload = {}) {
   const attachmentIds = Array.isArray(payload.attachmentIds)
     ? payload.attachmentIds.slice(0, 8).map((value) => asText(value, { name: 'ID allegato', max: 128, required: true }))
     : [];
-  return { question, mode, history, attachmentIds };
+  return { question, mode, history, attachmentIds, webSearch: payload.web === true };
 }
 
 function parseRelativeNotePath(value) {

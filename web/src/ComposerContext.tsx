@@ -7,6 +7,7 @@
 import { AnimatePresence, m } from 'framer-motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
+import { desktopBridge } from './platform';
 import { CodeEnvironment } from './CodeEnvironment';
 import { useMenuPlacement } from './menu-placement';
 import { assignProject, createProject, getState, openProject, projectFor, setState, useStore } from './store';
@@ -113,14 +114,24 @@ function ProjectPicker({ notify, onEditProject }: { notify: (text: string) => vo
   );
 }
 
+/** Solo app desktop: l'agente usa browser, file e finestre di questo computer. Stato condiviso con le impostazioni. */
+function useAgentMode() {
+  const [agent, setAgent] = useState(false);
+  const bridge = desktopBridge as unknown as { bootstrap?: () => Promise<{ settings?: { agentMode?: boolean } }>; saveSettings?: (patch: { agentMode: boolean }) => Promise<{ agentMode?: boolean }> } | null;
+  useEffect(() => { if (__DESKTOP_UI__) void bridge?.bootstrap?.().then((state) => setAgent(state?.settings?.agentMode === true)).catch(() => {}); }, [bridge]);
+  const toggle = () => { const next = !agent; setAgent(next); void bridge?.saveSettings?.({ agentMode: next }).then((saved) => setAgent(saved?.agentMode === true)).catch(() => setAgent(!next)); };
+  return { agent, toggle };
+}
+
 /** Modalità di risposta, a destra come il selettore del modello in Claude; dentro anche la ricerca web dal vivo. */
 function ModePicker() {
   const mode = useStore((state) => state.mode);
   const web = useStore((state) => state.web);
+  const { agent, toggle } = useAgentMode();
   const set = (next: 'fast' | 'deep') => setState((state) => ({ ...state, mode: next }));
   return (
-    <MenuChip label={`NexusNXS ${mode === 'deep' ? 'Approfondito' : 'Rapido'}${web ? ', con ricerca web' : ''}: modalità di risposta`} title="Modalità di risposta" align="end"
-      chip={<span className="context-model">{web && <span className="context-web" title="Ricerca web attiva"><Icon name="globe" size={14} /></span>}<strong>NexusNXS</strong>{' '}<span>{mode === 'deep' ? 'Approfondito' : 'Rapido'}</span></span>}>
+    <MenuChip label={`NexusNXS ${mode === 'deep' ? 'Approfondito' : 'Rapido'}${agent ? ', agente attivo' : ''}${web ? ', con ricerca web' : ''}: modalità di risposta`} title="Modalità di risposta" align="end"
+      chip={<span className="context-model">{agent && <span className="context-web" title="Agente attivo"><Icon name="wand" size={14} /></span>}{web && <span className="context-web" title="Ricerca web attiva"><Icon name="globe" size={14} /></span>}<strong>NexusNXS</strong>{' '}<span>{mode === 'deep' ? 'Approfondito' : 'Rapido'}</span></span>}>
       {(close) => (
         <>
           <p className="code-env-title">Modalità di risposta</p>
@@ -132,6 +143,14 @@ function ModePicker() {
             <span className="code-env-text"><strong>Cerca sul web</strong><small>Ogni risposta parte da una ricerca dal vivo, con le fonti citate.</small></span>
             <span className={`context-switch${web ? ' on' : ''}`} aria-hidden="true"><i /></span>
           </button>
+          {__DESKTOP_UI__ && <>
+            <p className="code-env-title">Azioni</p>
+            <button type="button" role="menuitemcheckbox" aria-checked={agent} onClick={toggle}>
+              <span className="code-env-icon"><Icon name="wand" size={17} /></span>
+              <span className="code-env-text"><strong>Agente</strong><small>Usa browser, file e finestre del PC. Chiede conferma prima di ogni azione con effetti.</small></span>
+              <span className={`context-switch${agent ? ' on' : ''}`} aria-hidden="true"><i /></span>
+            </button>
+          </>}
         </>
       )}
     </MenuChip>

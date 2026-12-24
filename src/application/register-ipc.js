@@ -1825,7 +1825,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       const settings = await adaptiveSettings();
       throwIfRequestAborted(controller.signal);
       const attachmentContext = resolveAttachmentContext(attachmentIds, event.sender.id);
-      const prepared = await prepare({ question, mode, history, settings, signal: controller.signal, attachmentContext });
+      const prepared = await prepare({ question, mode, history, settings, signal: controller.signal, attachmentContext, webSearch: parsed.webSearch });
       if (prepared.research.unavailable && prepared.research.policy.level === 'required') {
         return { answer: publicResearchUnavailableAnswer(question, prepared.research.emptyResults, prepared.research.provider), sources: [], mode, requestId, usage: { promptTokens: 0, completionTokens: 0 } };
       }
@@ -1940,7 +1940,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         return result;
       }
       emit(event, { type: 'phase', requestId, phase: { step: 'plan', label: attachmentIds.length ? 'Leggo i file e organizzo il contesto' : 'Organizzo la conversazione e il contesto' } });
-      const prepared = await prepare({ question, mode, history, settings, signal: controller.signal, attachmentContext });
+      const prepared = await prepare({ question, mode, history, settings, signal: controller.signal, attachmentContext, webSearch: parsed.webSearch });
       preparedAt = performance.now();
       // Immagini (es. cattura dello schermo): vanno al modello visivo sull'ultimo messaggio dell'utente.
       const attachmentImages = resolveAttachmentImages(attachmentIds, event.sender.id);
@@ -2048,6 +2048,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         messages,
         mode: mode === 'deep' ? 'deep' : 'quick',
         ...(attachmentImages.length ? {} : residencyOptions(settings, mode)),
+        // Il servizio cerca sul web solo se lo chiede l’utente dal menu della chat.
+        ...(distributionMode === 'public' && parsed.webSearch ? { webSearch: true } : {}),
         think: deliberateThinking,
         temperature: settings.temperature,
         maxTokens: mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens,
@@ -2067,11 +2069,14 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         },
         // Il provider può produrre token di ragionamento privati. Il renderer
         // riceve soltanto uno stato operativo sintetico, mai il monologo interno.
-        onThinking: () => {
+        // Dal servizio pubblico arrivano invece frasi già scritte per l'utente («Cerco sul web…», «Sono sotto carico…»).
+        onThinking: (activity) => {
+          if (distributionMode === 'public' && typeof activity === 'string' && activity.trim()) emit(event, { type: 'phase', requestId, phase: { step: 'execute', label: activity.slice(0, 160) } });
           if (thinkingPhasePublished) return;
           thinkingPhasePublished = true;
           emit(event, { type: 'thinking', requestId });
         },
+        onSources: (sources) => emit(event, { type: 'sources', requestId, sources }),
         // Errori e cancellazioni vengono pubblicati dal confine esterno: in
         // questo modo un tentativo recuperabile non lampeggia come errore UI.
         onComplete: (result) => {

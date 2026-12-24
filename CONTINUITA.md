@@ -1,3 +1,14 @@
+# Agente nell'app pubblicata, Control senza blocchi e più app insieme: desktop 0.3.71, Control 1.80.0, orologio 1.3.0 (24 dicembre 2026)
+
+- **Agente nell'app pubblica**: prima era spento del tutto. Ora il server sceglie il passo (`POST /api/guest/agent/step`, `agents/agent-catalog.js`) e l'app esegue sul PC con i suoi consensi. Dal client arrivano nomi di strumenti e turni; schemi e istruzioni di sistema sono solo del server. L'ultimo passo, senza strumenti, trasforma i risultati in dati: con le chiamate in vista il modello restava muto.
+- **Browser** (`infrastructure/electron/agent-browser.js`): sessione in memoria, solo https pubblico anche per le richieste interne delle pagine, nomi risolti e controllati. `goBack()` salta le pagine aperte senza clic umano: si usa `goToIndex`.
+- **Finestre** (`infrastructure/windows/window-driver.js`): accessibilità di Windows, niente coordinate né tasti simulati. Senza `UIAutomationClientsideProviders` i programmi classici mostrano solo riquadri; la prima registrazione da script fallisce per un difetto di .NET, la seconda riesce.
+- **Ciclo**: dopo un gesto riuscito le letture si possono ripetere; due passi di sole ripetizioni chiudono il turno.
+- **App pubblica, difetti trovati**: immagini mai inviate, documenti oltre 12.000 caratteri rifiutati, «Cerca sul web» senza effetto, passaggi del servizio non mostrati.
+- **AI**: il banco generato (prompt con risposta verificabile, codice eseguito) è passato da 90/100 a 54/55 su un seme diverso, nelle sole categorie corrette. I modelli di domanda sono gli stessi, cambiano i dati: misura il miglioramento, non la bravura generale. Nessun addestramento dei pesi: zero esempi approvati e memoria video insufficiente per il modello principale.
+- **Difese**: le richieste delle istruzioni interne si riconoscono anche camuffate (lettere gemelle, caratteri invisibili, base64, al contrario); otto parole consecutive delle istruzioni non escono mai.
+- **Control**: blocco dopo l'impronta risolto, più app del PC insieme, ingresso cifrato dalla rete di casa (`remote/home-ingress.js`, certificato fissato nell'app: unica eccezione al divieto di TrustManager propri). La regola del firewall richiede la conferma del proprietario: `scripts/allow-home-ingress.ps1`.
+
 # Orologio attraverso il telefono, accensione dall'emblema, menu sempre interi: Control 1.79.0, orologio 1.2.0, desktop 0.3.70 (24 dicembre 2026)
 
 - **Accensione con la VPN attiva** (`WakeOnLan`): Android dà al tunnel i trasporti della rete che lo regge, quindi Control prendeva Tailscale per il Wi-Fi e diceva «altrove». Ora le reti VPN si saltano; se la VPN vieta di legarsi al Wi-Fi, il socket resta libero e si controlla che esca dall'indirizzo di casa. Il segnale si ripete per qualche secondo dopo l'esito.

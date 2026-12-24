@@ -210,10 +210,15 @@ function createGestureConsent({ dialog, getWindow }) {
   return async ({ title, detail, signal }) => {
     const window = getWindow();
     if (!window || window.isDestroyed() || signal?.aborted) return false;
+    // Il browser dell'agente può coprire l'app: la domanda deve essere sempre visibile.
+    if (window.isMinimized?.()) window.restore?.();
+    window.moveTop?.();
+    if (!window.isFocused?.()) window.flashFrame?.(true);
     const decision = await dialog.showMessageBox(window, {
-      type: 'question', title, message: title, detail: String(detail || '').slice(0, 600),
+      type: 'question', title, message: 'NexusNXS chiede il permesso per un solo gesto.', detail: String(detail || '').slice(0, 600),
       buttons: ['Rifiuta', 'Consenti una volta'], defaultId: 0, cancelId: 0, noLink: true
     });
+    if (!window.isDestroyed()) window.flashFrame?.(false);
     return decision.response === 1 && !signal?.aborted && !window.isDestroyed();
   };
 }

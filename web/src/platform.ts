@@ -192,7 +192,7 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
       Promise.resolve(bridge.streamChat({
         question: request.text, mode: request.mode, requestId,
         history: withProject(request.history, request.project, 46_000, 16),
-        attachmentIds: request.attachments.map((item) => item.id)
+        attachmentIds: request.attachments.map((item) => item.id), ...(request.web ? { web: true } : {})
       })).catch((error: Error) => finish(error));
     }),
     cancel: async (clientMessageId) => { const id = requests.get(clientMessageId); if (id) await bridge.cancel(id); },

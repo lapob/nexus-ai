@@ -15,7 +15,8 @@ access and private workstation operations.
 ## Product surfaces
 
 - **NexusNXS per PC** — the full Windows assistant, voice experience, local
-  knowledge, projects, conversation history, and approved computer actions.
+  knowledge, projects, conversation history, and an opt-in agent that uses an
+  isolated browser, files, the screen, and open windows, asking first.
 - **NexusNXS on the web** — the same assistant in any browser, phone included,
   installable as an app. Guest conversations are isolated from the operator's
   memory, private knowledge, files, and tools.

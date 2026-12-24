@@ -1,3 +1,14 @@
+### NexusNXS 0.3.71 (24 dicembre 2026)
+
+- **Agente**: dal menu accanto a «NexusNXS Rapido» accendi «Agente» e chiedi di fare, non solo di spiegare. Cerca e usa i siti in un browser separato, senza i tuoi accessi; crea, legge e modifica file nella cartella che scegli; usa le finestre aperte; guarda lo schermo quando serve.
+- **Decidi tu**: ogni gesto in una finestra, ogni sguardo allo schermo, ogni invio di un modulo mostra che cosa succede e aspetta il tuo sì. Password e dati di pagamento non li scrive mai; terminali, gestori di password e NexusNXS stesso sono esclusi. Ciò che legge passa dal servizio per ragionarci sopra.
+- **Immagini e documenti lunghi**: gli allegati ora arrivano davvero al servizio. Prima le immagini andavano perse e i testi oltre 12.000 caratteri venivano rifiutati.
+- **Cerca sul web** funziona anche nell'app per PC, con le fonti sotto la risposta.
+- **Più precisa**: conteggi di lettere e parole, ordinamenti e percentuali sono esatti; le parti di una domanda non si perdono per strada.
+- **Attese chiare**: vedi il passaggio in corso e, se il servizio è sotto carico, lo dice. Se qualcosa va storto c'è «Riprova».
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.70 (24 dicembre 2026)
 
 - **Menu sempre interi**: modalità di risposta, progetti, cartella di lavoro e comandi rapidi si aprono dal lato in cui c'è spazio e non escono più dalla finestra, neanche se è bassa.
