@@ -25,6 +25,7 @@ final class OverviewSection {
     private final AgentStatus agentStatus;
     private AiShield shield;
     private final InstrumentBoard board;
+    private ArrivalsCard arrivals;
 
     OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, ServiceControls controls, ControlUpdater updater, AgentStatus agentStatus) {
         this.updater = updater;
@@ -75,6 +76,9 @@ final class OverviewSection {
         if (agentStatus != null) agentStatus.attach(agentSlot);
         // Aggiornamento di Control dal server: la scheda compare solo quando c'è davvero una versione nuova.
         LinearLayout updateSlot = ui.slot(overview);
+        // Download e giochi che scendono sul PC: c'è solo quando arriva qualcosa.
+        arrivals = new ArrivalsCard(ui, ui.slot(overview));
+        arrivals.show(snapshot);
         // Stesso respiro delle altre schede: senza, i quadranti stavano più vicini a ciò che li precede.
         LinearLayout.LayoutParams instruments = new LinearLayout.LayoutParams(-1, -2);
         instruments.topMargin = ui.dp(6);
@@ -165,6 +169,7 @@ final class OverviewSection {
 
     void update(JSONObject snapshot) {
         board.update(snapshot);
+        if (arrivals != null) arrivals.show(snapshot);
         renderDiagnosis();
         updateAiToggle(AiPower.state(snapshot));
         if (shield != null) shield.render(snapshot);

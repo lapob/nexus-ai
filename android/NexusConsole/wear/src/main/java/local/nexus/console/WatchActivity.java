@@ -87,7 +87,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         apps = new WatchApps(ui, session, main, scene.pages.pages[WatchPages.APPS], size);
         scene.setList(apps.list());
         apps.setSheets(new WatchApps.Sheets() {
-            @Override public void open(WatchList sheet, float x, float y) { scene.openSheet(sheet, x, y); sheet.rewind(); }
+            @Override public void open(WatchSheet sheet, float x, float y) { scene.openSheet(sheet, x, y); if (sheet instanceof WatchList) ((WatchList) sheet).rewind(); }
             @Override public void close() { scene.closeSheet(); }
             @Override public void menu() { WatchActivity.this.menu(apps.list()); }
         });

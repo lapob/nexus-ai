@@ -28,6 +28,8 @@ const NOTIFICATION_KINDS = Object.freeze({
   'restore-test-failed': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
   // Un'unità del PC sta finendo lo spazio: nessuna lettera né percorso, i dettagli sono in Sistema.
   'disk-low': Object.freeze({ link: 'nexusnxs-control://open/system', ttlMs: 24 * 60 * 60 * 1000 }),
+  // Un download o un gioco di Steam è arrivato sul PC: nessun nome, l'elenco è in Panoramica.
+  'arrival-done': Object.freeze({ link: 'nexusnxs-control://open/section/home', ttlMs: 6 * 60 * 60 * 1000 }),
   // Un modello installato ha vinto l'esame: nessun nome, la proposta è in Servizi.
   'model-exam': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
   // Una regola del proprietario è scattata: né soglia né valori, solo il tipo.

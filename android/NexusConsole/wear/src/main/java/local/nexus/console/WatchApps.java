@@ -56,7 +56,7 @@ final class WatchApps {
     interface Follower { void onMove(float distance, float place, int tone); }
 
     /** Fogli aperti da qui sopra l'elenco. */
-    interface Sheets { void open(WatchList sheet, float x, float y); void close(); void menu(); }
+    interface Sheets { void open(WatchSheet sheet, float x, float y); void close(); void menu(); }
     private Sheets sheets;
     void setSheets(Sheets value) { sheets = value; }
 
@@ -682,6 +682,8 @@ final class WatchApps {
         touchedAt = SystemClock.uptimeMillis();
         List<WatchList.Row> actions = new ArrayList<>();
         actions.add(new WatchList.Row(app.open ? "Porta davanti" : "Apri").glyph("front").action("", () -> { sheets.close(); asking = ""; choose(id); }));
+        if (app.open) actions.add(new WatchList.Row("Guarda").glyph("look").action("", () ->
+            sheets.open(new WatchLook(ui, session, main, size, id, app.label, () -> active, () -> { sheets.close(); asking = ""; choose(id); }), size / 2f, size / 2f)));
         // Chi arriva fin qui ha già scelto l'app e poi il comando: è la seconda conferma.
         if (app.open && app.closable) actions.add(new WatchList.Row("Chiudi").glyph("close-app").action("", () -> { sheets.close(); asking = ""; command(id, false); }));
         actions.add(new WatchList.Row(pinned ? "Togli dall'alto" : "Fissa in alto").glyph("pin").chosen(pinned).action("", () -> {

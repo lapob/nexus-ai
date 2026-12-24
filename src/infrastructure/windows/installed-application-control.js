@@ -130,6 +130,15 @@ function createInstalledApplications({
     return { applications, foregroundApplicationId: seen.windows.has(seen.foreground) ? seen.foreground : '' };
   }
 
+  /** Finestre di una voce del catalogo, per la sua anteprima. */
+  function windowsOf(id, scan) {
+    if (!catalog.some((entry) => entry.id === id)) return [];
+    return scan.windows.filter(({ process: owner }) => {
+      const running = scan.processes.get(owner);
+      return running && ownerOf(running, catalog, launched)?.id === id;
+    }).map(({ window }) => window);
+  }
+
   async function open(id) {
     const entry = find(id);
     cancelled.delete(id);
@@ -178,7 +187,7 @@ function createInstalledApplications({
     return { id, closed: true, forced: true };
   }
 
-  return Object.freeze({ status, open, close, refresh, dispose: () => probe.dispose() });
+  return Object.freeze({ status, open, close, refresh, windowsOf, dispose: () => probe.dispose() });
 }
 
 // #endregion

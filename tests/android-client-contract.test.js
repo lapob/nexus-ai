@@ -200,7 +200,10 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   // Se tra barra e tastiera non c'è posto, è la barra a uscire: il campo in cui si scrive resta in vista.
   assert.match(controlFile('ConsoleShell.java'), /stepAside\(ime && root\.getHeight\(\) - bottomInset - navigation\.getHeight\(\) < dp\(WRITING_ROOM_DP\)\)/);
   assert.match(controlFile('ConsoleShell.java'), /ACTION_UP && along <= slop && across <= slop\) dismissKeyboard\(\)/);
-  assert.doesNotMatch(allSources, /ImagesSection|\/api\/images\/|requestImage|ACTION_SEND\b/);
+  assert.doesNotMatch(allSources, /ImagesSection|\/api\/images\/|requestImage/);
+  // L'unica cosa che Control passa ad altre app è il testo del collegamento ospite, scelto con un tocco.
+  assert.equal((allSources.match(/ACTION_SEND\b/g) || []).length, 1);
+  assert.match(allSources, /ACTION_SEND\)\.setType\("text\/plain"\)\.putExtra\(Intent\.EXTRA_TEXT, state\.optString\("link"\)\)/);
   assert.equal(fs.existsSync(path.join(controlDir, 'ImagesSection.java')), false);
 });
 

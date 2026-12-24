@@ -23,9 +23,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Le app si aprono senza ricaricare la pagina: l'icona vola tra quelle aperte.",
-        "Le app più usate sono in Panoramica; tienine premuta una per metterla sulla Home.",
-        "Nuovi riquadri rapidi «Motore AI» e «App del PC», e un radar per gli aggiornamenti."
+        "Tocca un'app aperta per vedere la sua finestra dal vivo, anche dall'orologio.",
+        "Un avviso quando un download o un gioco è pronto sul PC.",
+        "Accesso ospite: un codice QR a tempo per cambiare musica e volume, nient'altro."
     };
 
     private WhatsNewCard() {}

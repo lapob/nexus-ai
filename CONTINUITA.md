@@ -1,3 +1,9 @@
+# Finestra dal vivo, arrivi sul PC e accesso ospite: Control 1.83.0, orologio 1.11.0 (24 dicembre 2026)
+
+- **Finestra di un'app** (`window-preview.js`, comando `look` di `window-probe.js`): toccando un'app aperta la riga si apre e mostra la sua finestra, una ogni 5 secondi; un tocco avvicina, il dito sposta. Sull'orologio è «Guarda», tenendo premuta l'app. `PrintWindow` disegna una sola finestra, senza spostarla; chi vieta la cattura o è ridotto a icona lo dice a parole. L'immagine resta in memoria, passa solo con la firma del dispositivo (`POST /api/presence/preview`) e il registro non scrive quale app.
+- **Arrivi** (`arrival-watch.js`): un download finito è lo stesso file (stesso inode) con il nome definitivo; per Steam si leggono i manifesti. A riposo si aspettano gli avvisi di Windows. Oltre 20 secondi di attesa parte `arrival-done`, senza nomi; l'elenco è in Panoramica (`ArrivalsCard`). Gli altri programmi di installazione non si riconoscono.
+- **Accesso ospite** (`music-pass.js`, `music-page.html`): dalla scheda Audio, dopo lo sblocco, un collegamento con QR per 1, 4 o 12 ore. Pagina pubblica `/musica`, comandi solo di brano e volume, codice nel frammento dell'indirizzo e sul server solo l'impronta. Uno alla volta, in memoria: decade alla scadenza, a mano, con il dispositivo che l'ha creato o se il server riparte.
+
 # App senza ricaricamenti, radar degli aggiornamenti e scorciatoie: Control 1.82.0, orologio 1.10.0 (24 dicembre 2026)
 
 - **Sezione App** (`AppRow`, `TileGrid`, `PlateFlight`): righe e tessere sono viste permanenti. Aprendo un'app la sua icona vola dalla tessera alla riga, chiudendola la riga esce e le altre salgono; l'icona passa da chiusa ad attesa ad aperta con `AppPlateDrawable.become`. Se si sta guardando più in basso, la pagina resta ferma. L'ordine mostrato si conserva (`TileGrid.steady`) e si rifà alla visita dopo.

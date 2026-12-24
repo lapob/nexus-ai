@@ -722,3 +722,79 @@ test('una revoca dopo effetto presenza conserva la ricevuta finale locale', asyn
     assert.equal(lines[0].tool, 'desktop_presence');
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('la finestra di un\'app si guarda solo con la firma del dispositivo e il registro non dice quale', async () => {
+  const { root, gateway } = gatewayFixture();
+  const asked = [];
+  try {
+    gateway.previewExecutor = async (id, small) => { asked.push([id, small]); return { ok: true, width: 1, height: 1, jpeg: '/9j/AAAA' }; };
+    gateway.publicPort = await freePort();
+    await gateway.configure({ enabled: true, port: await freePort() });
+    const base = `http://127.0.0.1:${gateway.state.port}`;
+    const paired = await pairConsole(base, gateway, deviceKey());
+    const headers = { Authorization: `Bearer ${paired.token}`, 'Content-Type': 'application/json' };
+    const ask = async (origin, body) => fetch(`${origin}/api/presence/preview`, { method: 'POST', headers, body: JSON.stringify(body) });
+    assert.notEqual((await ask(base, { applicationId: 'chrome' })).status, 200);
+    const wrong = await proof(base, paired, 'clipboard');
+    assert.notEqual((await ask(base, { applicationId: 'chrome', deviceProof: wrong.deviceProof })).status, 200);
+    assert.deepEqual(asked, []);
+    for (const small of [false, true]) {
+      const { deviceProof } = await proof(base, paired, 'window-preview');
+      const response = await ask(base, { applicationId: 'chrome', small, deviceProof });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).ok, true);
+    }
+    assert.deepEqual(asked, [['chrome', false], ['chrome', true]]);
+    const logged = gateway.securityEvents.list ? gateway.securityEvents.list().filter((event) => event.type === 'window.preview') : [];
+    assert.ok(logged.length <= 1);
+    assert.doesNotMatch(JSON.stringify(logged), /chrome/);
+    assert.equal((await ask(`http://127.0.0.1:${gateway.publicPort}`, { applicationId: 'chrome' })).status, 404);
+  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('l\'accesso ospite nasce firmato, comanda solo la musica e finisce con il dispositivo che lo ha creato', async () => {
+  const { root, gateway } = gatewayFixture();
+  const before = process.env.NEXUS_PUBLIC_URL;
+  process.env.NEXUS_PUBLIC_URL = 'https://ai.example.com';
+  const played = [];
+  try {
+    gateway.mediaExecutor = async (command) => { played.push(command); return { available: true, volume: 30, muted: false, outputs: [{ id: '1', name: 'Cuffie private' }], playing: null }; };
+    gateway.publicPort = await freePort();
+    await gateway.configure({ enabled: true, port: await freePort() });
+    const base = `http://127.0.0.1:${gateway.state.port}`, open = `http://127.0.0.1:${gateway.publicPort}`;
+    const paired = await pairConsole(base, gateway, deviceKey());
+    const headers = { Authorization: `Bearer ${paired.token}`, 'Content-Type': 'application/json' };
+    const pass = async (body) => fetch(`${base}/api/system/music-pass`, { method: 'POST', headers, body: JSON.stringify(body) });
+    assert.notEqual((await pass({ op: 'create', minutes: 60 })).status, 201);
+    const created = await pass({ op: 'create', minutes: 60, deviceProof: (await proof(base, paired, 'music-pass')).deviceProof });
+    assert.equal(created.status, 201);
+    const { link, qr, until } = await created.json();
+    assert.match(link, /^https:\/\/ai\.example\.com\/musica#[\w-]{43}$/);
+    assert.ok(qr.length > 20 && until > Date.now());
+    const token = link.split('#')[1];
+    const guest = async (body, key = token, path = '/api/musica') => fetch(`${open}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+    const page = await fetch(`${open}/musica`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-security-policy'), /default-src 'none'; script-src 'nonce-/);
+    assert.equal((await fetch(`${open}/api/system/music-pass`, { headers })).status, 404);
+
+    const seen = await (await guest({ op: 'volume', value: 30 })).json();
+    assert.equal(seen.volume, 30);
+    assert.doesNotMatch(JSON.stringify(seen), /Cuffie/);
+    assert.equal((await guest({ op: 'output', value: '1' })).status, 400);
+    assert.equal((await guest({ op: 'status' }, 'x'.repeat(43))).status, 404);
+    // Il codice dell'ospite non vale per nessun'altra porta.
+    for (const path of ['/api/system/telemetry', '/api/media', '/api/presence/status', '/api/clipboard']) assert.ok((await fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${token}` } })).status >= 400, path);
+    assert.deepEqual(played, [{ op: 'volume', value: 30 }]);
+
+    const status = await (await fetch(`${base}/api/system/music-pass`, { headers })).json();
+    assert.equal(status.active, true);
+    assert.equal('link' in status, false);
+    await gateway.revokeDevice(paired.device.id);
+    assert.equal((await guest({ op: 'status' })).status, 404);
+  } finally {
+    if (before === undefined) delete process.env.NEXUS_PUBLIC_URL; else process.env.NEXUS_PUBLIC_URL = before;
+    await gateway.stop(); fs.rmSync(root, { recursive: true, force: true });
+  }
+});

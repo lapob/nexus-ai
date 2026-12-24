@@ -122,6 +122,7 @@ const { createPowerPrice } = require('../infrastructure/windows/power-price');
 const { readPowerOnHistory } = require('../infrastructure/windows/power-on-history');
 const { createLogMaintenance } = require('../services/log-maintenance');
 const { createDiskSpaceWatch } = require('../infrastructure/windows/disk-space-watch');
+const { createArrivalWatch } = require('../infrastructure/windows/arrival-watch');
 const { ImageGenerationService } = require('../ai/image-generation-service');
 recordModuleStage('complete');
 
@@ -982,6 +983,15 @@ function bootstrapElectron({ env = process.env } = {}) {
           remoteGateway.rules = rules;
           remoteGateway.mediaExecutor = (command) => presenceBridgeClient.media(command);
           remoteGateway.clipboardExecutor = (command) => presenceBridgeClient.clipboard(command);
+          remoteGateway.previewExecutor = (id, small) => presenceBridgeClient.preview(id, small);
+          // Download e giochi in arrivo: un avviso a Control quando finiscono, l'elenco in Panoramica.
+          const arrivalWatch = createArrivalWatch({
+            notify: () => remoteGateway.deviceNotifications.publish('arrival-done', { reference: `arrival-${Date.now()}` }),
+            logger
+          });
+          remoteGateway.arrivalProvider = arrivalWatch.current;
+          process.once('exit', () => arrivalWatch.stop());
+          void arrivalWatch.start();
           remoteGateway.fileExchange = createFileExchange();
           remoteGateway.fileExchange.clean();
           rules.start();

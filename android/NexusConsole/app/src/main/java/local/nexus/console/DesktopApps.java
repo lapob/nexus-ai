@@ -8,6 +8,7 @@ import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.PlateFlight;
 import local.nexus.console.ui.TileGrid;
+import local.nexus.console.ui.WindowView;
 import local.nexus.motion.NexusMotion;
 
 import android.content.Context;
@@ -154,6 +155,7 @@ final class DesktopApps {
         openCard = ui.group(browse, "Aperte sul PC");
         openHeading = browse.findViewWithTag("group:Aperte sul PC");
         openCard.setTag("apps:open");
+        endGlance();
         openViews.clear();
         tiles.clear();
         lastOpen = new ArrayList<>();
@@ -297,6 +299,7 @@ final class DesktopApps {
         String next = library.revision() + open + "|" + closed + "|" + games + "|" + programs + "|" + desktopUnavailable + "|" + (claudeAppOpen == null) + "|" + window.screenWidthDp + "|" + window.fontScale;
         if (next.equals(layoutSignature)) return;
         boolean animate = !layoutSignature.isEmpty() && seen && ui.motion().enabled() && !ui.motion().lowBudget();
+        if (!open.contains(glanced)) endGlance();
         List<View> gone = new ArrayList<>();
         for (String id : lastOpen) if (!open.contains(id)) { AppRow row = openViews.remove(id); if (row != null) gone.add(row); }
         List<String> arrived = new ArrayList<>(open);
@@ -427,8 +430,33 @@ final class DesktopApps {
         @Override public void open(String id) { openOrShow(id, name(id), true); }
         @Override public void show(String id) { openOrShow(id, name(id), false); }
         @Override public void close(String id) { DesktopApps.this.close(id, name(id)); }
+        @Override public void look(String id) { glance(id); }
         @Override public void prepare(View view) { prepareOnTouch(view); }
     };
+
+    /** La sola app di cui si sta guardando la finestra. */
+    private String glanced = "";
+    private WindowPeek peek;
+
+    private void glance(String id) {
+        boolean opens = !id.equals(glanced);
+        endGlance();
+        AppRow row = openViews.get(id);
+        if (!opens || row == null) return;
+        glanced = id;
+        WindowView view = row.glance();
+        peek = new WindowPeek(session, main, view, false, () -> host.onDashboard() && view.isShown());
+        peek.open(id, name(id));
+        refresh(applications());
+    }
+
+    private void endGlance() {
+        if (glanced.isEmpty()) return;
+        peek.close();
+        AppRow row = openViews.get(glanced);
+        if (row != null) row.hideGlance();
+        glanced = "";
+    }
 
     private String name(String id) { return applications().getOrDefault(id, id); }
 

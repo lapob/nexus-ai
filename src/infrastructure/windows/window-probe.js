@@ -8,14 +8,16 @@ const { spawn } = require('node:child_process');
 
 const IDLE_MS = 60_000;
 const ANSWER_MS = 6_000;
+/** Lato lungo dell'anteprima: nitida su un telefono, leggera da spedire. */
+const LOOK_SIDE = 1_440;
 
 // #region 01 — Programma di supporto
 
 const PROBE_SCRIPT = String.raw`
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
-Add-Type -TypeDefinition @'
-using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Text;
 public static class NexusWindows {
   delegate bool EnumProc(IntPtr window, IntPtr data);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr data);
@@ -34,6 +36,12 @@ public static class NexusWindows {
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetPackageFamilyName(IntPtr process, ref int length, StringBuilder name);
+  [StructLayout(LayoutKind.Sequential)] struct Box { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Box box);
+  [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmGetFrame(IntPtr window, int attribute, out Box box, int size);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr surface, uint flags);
+  [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr window);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   static string Title(IntPtr window) { var title = new StringBuilder(64); GetWindowText(window, title, title.Capacity); return title.ToString(); }
   static int Console(IntPtr window) { return Title(window) == "NexusNXS Server Console" ? 1 : 0; }
   static uint Owner(IntPtr window, Dictionary<uint, string> paths) {
@@ -75,6 +83,43 @@ public static class NexusWindows {
     text.Append("F\t").Append(front == IntPtr.Zero ? 0 : Owner(front, paths)).Append('\t').Append(front == IntPtr.Zero ? 0 : Console(front)).Append('\n');
     return text.ToString();
   }
+  // Un'immagine della finestra più grande tra quelle date, ridotta e in memoria: la finestra non si sposta e non passa davanti.
+  public static string Look(string[] handles, int side) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    IntPtr best = IntPtr.Zero; Box frame = new Box(); long area = 0; bool iconic = false;
+    foreach (var handle in handles) {
+      var window = new IntPtr(long.Parse(handle)); Box box;
+      if (IsIconic(window)) { iconic = true; continue; }
+      if (DwmGetFrame(window, 9, out box, 16) != 0 && !GetWindowRect(window, out box)) continue;
+      long size = (long)(box.Right - box.Left) * (box.Bottom - box.Top);
+      if (size > area) { area = size; best = window; frame = box; }
+    }
+    if (best == IntPtr.Zero) return iconic ? "N\tminimized\n" : "N\tclosed\n";
+    if (IsHungAppWindow(best)) return "N\tbusy\n";
+    Box outer; if (!GetWindowRect(best, out outer)) return "N\tclosed\n";
+    using (var full = new Bitmap(Math.Max(1, outer.Right - outer.Left), Math.Max(1, outer.Bottom - outer.Top), PixelFormat.Format32bppRgb)) {
+      bool drawn;
+      using (var canvas = Graphics.FromImage(full)) { IntPtr surface = canvas.GetHdc(); drawn = PrintWindow(best, surface, 2); canvas.ReleaseHdc(surface); }
+      if (!drawn) return "N\thidden\n";
+      int width = frame.Right - frame.Left, height = frame.Bottom - frame.Top;
+      double scale = Math.Min(1.0, (double)side / Math.Max(width, height));
+      using (var small = new Bitmap(Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)), PixelFormat.Format24bppRgb)) {
+        using (var canvas = Graphics.FromImage(small)) {
+          canvas.InterpolationMode = InterpolationMode.HighQualityBicubic; canvas.PixelOffsetMode = PixelOffsetMode.HighQuality;
+          canvas.DrawImage(full, new Rectangle(0, 0, small.Width, small.Height), new Rectangle(frame.Left - outer.Left, frame.Top - outer.Top, width, height), GraphicsUnit.Pixel);
+        }
+        // Tutta di un nero solo: il programma vieta la cattura o non ha disegnato nulla.
+        bool blank = true;
+        for (int y = 0; blank && y < small.Height; y += Math.Max(1, small.Height / 24)) for (int x = 0; blank && x < small.Width; x += Math.Max(1, small.Width / 24)) { var dot = small.GetPixel(x, y); blank = dot.R + dot.G + dot.B < 6; }
+        if (blank) return "N\thidden\n";
+        using (var stream = new System.IO.MemoryStream()) {
+          var quality = new EncoderParameters(1); quality.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 78L);
+          small.Save(stream, Array.Find(ImageCodecInfo.GetImageEncoders(), delegate(ImageCodecInfo codec) { return codec.MimeType == "image/jpeg"; }), quality);
+          return "J\t" + small.Width + "\t" + small.Height + "\t" + Convert.ToBase64String(stream.ToArray()) + "\n";
+        }
+      }
+    }
+  }
   public static void Close(long window) { PostMessage(new IntPtr(window), 0x0010, IntPtr.Zero, IntPtr.Zero); }
   public static void Front(long value) {
     IntPtr window = new IntPtr(value);
@@ -89,6 +134,7 @@ while ($null -ne ($line=[Console]::In.ReadLine())) {
   try {
     if ($parts[0] -eq 'scan') { [Console]::Out.Write([NexusWindows]::Scan()) }
     elseif ($parts[0] -eq 'close') { foreach ($window in $parts[1..($parts.Count-1)]) { [NexusWindows]::Close([long]$window) } }
+    elseif ($parts[0] -eq 'look') { [Console]::Out.Write([NexusWindows]::Look([string[]]$parts[2..($parts.Count-1)], [int]$parts[1])) }
     elseif ($parts[0] -eq 'front') { [NexusWindows]::Front([long]$parts[1]) }
   } catch { }
   [Console]::Out.Write(".` + '`n' + String.raw`"); [Console]::Out.Flush()
@@ -111,6 +157,13 @@ function parseScan(text) {
     else if (type === 'F') { foreground = Number(first); foregroundConsole = second === '1'; }
   }
   return { processes, windows, foreground, foregroundConsole };
+}
+
+/** Immagine della finestra, oppure il motivo per cui non c'è. */
+function parseLook(text) {
+  const [type, first, second, jpeg] = String(text).trim().split('\t');
+  if (type === 'J' && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(jpeg || '')) return { width: Number(first), height: Number(second), jpeg };
+  return { reason: type === 'N' ? first : 'hidden' };
 }
 
 function createWindowProbe({ env = process.env, spawnProcess = spawn, idleMs = IDLE_MS, answerMs = ANSWER_MS } = {}) {
@@ -169,6 +222,7 @@ function createWindowProbe({ env = process.env, spawnProcess = spawn, idleMs = I
 
   return Object.freeze({
     scan: async () => parseScan(await ask('scan')),
+    look: async (windows, side = LOOK_SIDE) => parseLook(await ask(`look ${side} ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
     close: (windows) => windows.length ? ask(`close ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`) : Promise.resolve(''),
     front: (window) => /^-?\d+$/.test(window) ? ask(`front ${window}`) : Promise.resolve(''),
     dispose: () => { stop(); }
@@ -177,4 +231,4 @@ function createWindowProbe({ env = process.env, spawnProcess = spawn, idleMs = I
 
 // #endregion
 
-module.exports = { createWindowProbe, parseScan };
+module.exports = { createWindowProbe, parseLook, parseScan };

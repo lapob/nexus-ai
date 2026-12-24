@@ -167,6 +167,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_BLACK_BOX: return "Arresto improvviso";
             case ConsoleNotifications.KIND_MODEL_EXAM: return "Trovato un modello migliore";
             case ConsoleNotifications.KIND_RULE: return "Una regola è scattata";
+            case ConsoleNotifications.KIND_ARRIVAL: return "Download pronto sul PC";
             case KIND_OFFLINE: return "Server non raggiungibile";
             case KIND_ONLINE: return "Server di nuovo online";
             default: return "";
@@ -198,6 +199,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RUNTIME_SECURITY: return "shield";
             case ConsoleNotifications.KIND_RULE:
             case ConsoleNotifications.KIND_HIGH_LOAD: return "load";
+            case ConsoleNotifications.KIND_ARRIVAL:
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return "update";
             case ConsoleNotifications.KIND_DISK_LOW: return "disk";
             case KIND_OFFLINE:
@@ -215,6 +217,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_DISK_LOW: return ConsoleNotifications.LINK_SYSTEM;
             case ConsoleNotifications.KIND_HIGH_LOAD: return ConsoleNotifications.LINK_LOAD;
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return ConsoleNotifications.LINK_UPDATE;
+            case ConsoleNotifications.KIND_ARRIVAL: return ConsoleNotifications.LINK_SECTION_PREFIX + "home";
             // La spiegazione è già in questa pagina, nella scheda Scatola nera.
             case ConsoleNotifications.KIND_BLACK_BOX: return "";
             case ConsoleNotifications.KIND_RULE:
@@ -257,6 +260,7 @@ final class ServerDay {
             case ConsoleNotifications.KIND_BACKUP_RESTORED: return plural ? "ripristini" : "ripristino";
             case ConsoleNotifications.KIND_RESTORE_TEST_OK:
             case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return plural ? "prove di ripristino" : "prova di ripristino";
+            case ConsoleNotifications.KIND_ARRIVAL: return plural ? "download pronti" : "download pronto";
             case ConsoleNotifications.KIND_RULE: return plural ? "regole scattate" : "regola scattata";
             case ConsoleNotifications.KIND_MODEL_EXAM: return plural ? "modelli migliori" : "modello migliore";
             case ConsoleNotifications.KIND_BLACK_BOX: return plural ? "arresti improvvisi" : "arresto improvviso";

@@ -1,10 +1,12 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.AppPlateDrawable;
+import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.ShareBarView;
 import local.nexus.console.ui.TileGrid;
+import local.nexus.console.ui.WindowView;
 
 import android.annotation.SuppressLint;
 import android.graphics.Color;
@@ -36,6 +38,8 @@ final class AppRow extends LinearLayout {
         void open(String id);
         void show(String id);
         void close(String id);
+        /** Mostra o nasconde, sotto la riga, che cosa c'è nella finestra. */
+        void look(String id);
         /** Il dito si è appoggiato su un comando: la sfida firmata può partire. */
         void prepare(View view);
     }
@@ -43,7 +47,9 @@ final class AppRow extends LinearLayout {
     private final NexusUi ui;
     private final boolean result;
     final ImageView icon;
-    private final LinearLayout words;
+    private final LinearLayout line, words;
+    private final FoldView.Chevron arrow;
+    private FoldView glance;
     private final TextView name, status, open;
     private final ShareBarView share;
     private final ImageView show, close;
@@ -55,19 +61,23 @@ final class AppRow extends LinearLayout {
         this.ui = ui;
         this.result = result;
         setTag((result ? "app-result:" : "app-open:") + id);
-        setGravity(Gravity.CENTER_VERTICAL);
-        setMinimumHeight(ui.dp(64));
+        setOrientation(VERTICAL);
+        setClipChildren(false);
         // Tra i risultati aperte e chiuse stanno nello stesso elenco: stesso margine, stessa altezza.
         setPadding(ui.dp(result ? 9 : 0), ui.dp(result ? 8 : 6), ui.dp(result ? 3 : 0), ui.dp(result ? 8 : 6));
+        line = new LinearLayout(ui.context());
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(ui.dp(result ? 48 : 52));
+        addView(line, new LayoutParams(-1, -2));
         icon = new ImageView(ui.context());
         icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         LayoutParams plate = new LayoutParams(ui.dp(AppPlateDrawable.SIZE_DP), ui.dp(AppPlateDrawable.SIZE_DP));
         plate.rightMargin = ui.dp(12);
-        addView(icon, plate);
+        line.addView(icon, plate);
         words = new LinearLayout(ui.context());
         words.setOrientation(VERTICAL);
         name = ui.bold(ui.text("", 15, NexusUi.TEXT));
-        words.addView(name);
+        words.addView(name, new LayoutParams(-2, -2));
         status = ui.text("", 12, NexusUi.MUTED);
         status.setTag("app-status:" + id);
         status.setPadding(0, ui.dp(2), ui.dp(6), 0);
@@ -76,13 +86,25 @@ final class AppRow extends LinearLayout {
         LayoutParams bar = new LayoutParams(-1, -2);
         bar.setMargins(0, ui.dp(7), ui.dp(10), 0);
         words.addView(share, bar);
-        addView(words, new LayoutParams(0, -2, 1));
+        line.addView(words, new LayoutParams(0, -2, 1));
         open = ui.text("Apri", 13, NexusUi.MUTED);
         open.setPadding(ui.dp(10), 0, ui.dp(9), 0);
         open.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        addView(open);
+        line.addView(open);
         show = command("front", "app-show:" + id, () -> actions.show(id), actions);
         close = command("close-app", "app-close:" + id, () -> actions.close(id), actions);
+        arrow = result ? null : new FoldView.Chevron(ui.dp(16), ui.dp(2) * .8f, NexusUi.MUTED);
+        if (!result) {
+            // La freccia segue il nome: la riga si apre e mostra la finestra. La luce del tocco esce appena dai bordi della riga.
+            name.setCompoundDrawables(null, null, arrow, null);
+            name.setCompoundDrawablePadding(ui.dp(4));
+            line.setPadding(ui.dp(8), 0, ui.dp(8), 0);
+            ((LayoutParams) line.getLayoutParams()).setMargins(-ui.dp(8), 0, -ui.dp(8), 0);
+            line.setBackground(ui.pressable(ui.rounded(Color.TRANSPARENT, 16, Color.TRANSPARENT), Color.rgb(9, 30, 32), 16, false));
+            line.setTag("app-look:" + id);
+            line.setFocusable(true);
+            line.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); actions.look(id); });
+        }
         if (result) {
             actions.prepare(this);
             setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); actions.open(id); });
@@ -101,7 +123,7 @@ final class AppRow extends LinearLayout {
         button.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); action.run(); });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48));
         params.leftMargin = ui.dp(6);
-        addView(button, params);
+        line.addView(button, params);
         return button;
     }
 
@@ -120,7 +142,11 @@ final class AppRow extends LinearLayout {
         close.setEnabled(!look.pending);
         describe(show, "Porta " + look.label + " in primo piano sul PC");
         describe(close, "Chiudi " + look.label + " sul PC");
-        if (!result) { if (android.os.Build.VERSION.SDK_INT >= 28) words.setScreenReaderFocusable(true); return; }
+        if (!result) {
+            words.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            line.setContentDescription(look.label + ", " + look.status.toLowerCase(Locale.ROOT) + (glancing() ? ". Tocca per nascondere la finestra" : ". Tocca per vedere la finestra"));
+            return;
+        }
         boolean opens = closed && !look.pending && !look.unavailable;
         String next = closed + "|" + (closed && (look.best || look.pending));
         if (!next.equals(surface)) {
@@ -132,6 +158,32 @@ final class AppRow extends LinearLayout {
         TileGrid.rest(this, closed && look.unavailable && !look.pending ? .5f : 1f);
         words.setImportantForAccessibility(closed ? IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         setContentDescription(closed ? look.label + ", " + look.status.toLowerCase(Locale.ROOT) + (opens ? ", tocca per aprire" : "") : null);
+    }
+
+    boolean glancing() { return glance != null && glance.isOpen(); }
+
+    /** Apre sotto la riga il posto per la finestra; l'immagine la porta chi l'ha chiesta. */
+    WindowView glance() {
+        if (glance == null) {
+            glance = new FoldView(ui, false);
+            glance.follow(arrow);
+            addView(glance, new LayoutParams(-1, -2));
+        }
+        LinearLayout body = glance.body();
+        body.removeAllViews();
+        WindowView picture = new WindowView(ui, 1.15f);
+        LayoutParams params = new LayoutParams(-1, -2);
+        params.setMargins(0, ui.dp(8), 0, ui.dp(8));
+        body.addView(picture, params);
+        glance.setOpen(true, true);
+        return picture;
+    }
+
+    /** Richiusa, l'immagine non resta in memoria. */
+    void hideGlance() {
+        if (!glancing()) return;
+        glance.setOpen(false);
+        glance.whenClosed(() -> { if (!glance.isOpen()) glance.body().removeAllViews(); });
     }
 
     private static void describe(ImageView button, String words) {

@@ -53,6 +53,7 @@ function fixture({ protectedToken = false, actionDelayMs = 0 } = {}) {
     },
     stateSynchronizer: async (snapshot) => snapshots.push(snapshot),
     mediaExecutor: async (command) => { if (command.op === 'shell') throw Object.assign(new Error('Comando audio non consentito.'), { code: 'MEDIA_COMMAND_INVALID' }); return { available: true, volume: command.value ?? 40 }; },
+    previewReader: async ({ id, small }) => ({ ok: true, width: 4, height: 3, jpeg: (small ? 's' : id[0]).repeat(300_000) }),
     ...(protectedToken ? { protectSecret: protection.protectSecret } : {})
   });
   const client = createLocalPresenceBridgeClient({
@@ -76,6 +77,17 @@ test('slow visible launches acknowledge once even with simultaneous authenticate
     assert.deepEqual(second, first);
     assert.equal(actions.length, 1);
     await assert.rejects(client.execute({ action: 'hide-nucleus', requestId }), { code: 'PRESENCE_BRIDGE_IDEMPOTENCY_CONFLICT' });
+  } finally {
+    client.close(); await server.stop(); fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('un\'anteprima passa intera anche se è più grande di una risposta normale', async () => {
+  const { root, server, client } = fixture();
+  try {
+    await server.start();
+    assert.equal((await client.preview('chrome')).jpeg, 'c'.repeat(300_000));
+    assert.equal((await client.preview('chrome', true)).jpeg[0], 's');
   } finally {
     client.close(); await server.stop(); fs.rmSync(root, { recursive: true, force: true });
   }

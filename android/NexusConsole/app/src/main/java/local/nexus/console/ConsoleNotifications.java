@@ -100,6 +100,10 @@ final class ConsoleNotifications {
     private static final int NOTIFICATION_RULE = 3118;
     /** Il PC o il server si sono fermati da soli: apre la scatola nera nel centro notifiche. */
     static final String KIND_BLACK_BOX = "black-box";
+    /** Un download o un gioco è arrivato sul PC: quale, si vede in Panoramica. */
+    static final String KIND_ARRIVAL = "arrival-done";
+    static final String CHANNEL_ARRIVALS = "nexus_arrivals";
+    private static final int NOTIFICATION_ARRIVAL = 3119;
     private static final int NOTIFICATION_BLACK_BOX = 3115;
     private static final int NOTIFICATION_DISK_LOW = 3114;
     private static final int NOTIFICATION_PC_ONLINE = 3113;
@@ -122,6 +126,7 @@ final class ConsoleNotifications {
         channel(manager, CHANNEL_BACKUP, "Backup", "Esito dei backup cifrati e delle prove di ripristino", NotificationManager.IMPORTANCE_LOW, true);
         channel(manager, CHANNEL_PC, "Stato del PC", "Il PC si è riacceso mentre Control era chiuso, oppure si è fermato da solo", NotificationManager.IMPORTANCE_DEFAULT, false);
         channel(manager, CHANNEL_DISK, "Spazio su disco", "Un'unità del PC sta finendo lo spazio libero", NotificationManager.IMPORTANCE_DEFAULT, true);
+        channel(manager, CHANNEL_ARRIVALS, "Download e installazioni", "Un download o un gioco è pronto sul PC", NotificationManager.IMPORTANCE_DEFAULT, true);
     }
 
     private static void channel(NotificationManager manager, String id, String name, String description, int importance, boolean badge) {
@@ -185,6 +190,11 @@ final class ConsoleNotifications {
     static boolean showRule(Context context) {
         return canPost(context) && post(context, NOTIFICATION_RULE, base(context, CHANNEL_PC, NOTIFICATION_RULE, LINK_SECTION_PREFIX + "services",
             "Una regola è scattata", "Il PC ha superato una soglia che hai scelto. Tocca per vedere quale.", "Avviso del server"), DAY_MS);
+    }
+
+    static boolean showArrival(Context context) {
+        return canPost(context) && post(context, NOTIFICATION_ARRIVAL, base(context, CHANNEL_ARRIVALS, NOTIFICATION_ARRIVAL, LINK_SECTION_PREFIX + "home",
+            "Pronto sul PC", "Un download o un'installazione è finito. Tocca per vedere quale.", "Avviso del server").setOnlyAlertOnce(false), 6 * 60 * 60_000L);
     }
 
     static boolean showBlackBox(Context context) {
@@ -306,7 +316,7 @@ final class ConsoleNotifications {
     /** Toglie dalla tendina le notifiche informative di Control; un consenso in attesa resta. */
     static void clearHistory(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        for (int id : new int[] { NOTIFICATION_RESPONSE, NOTIFICATION_DEVICE, NOTIFICATION_RUNTIME_SECURITY, NOTIFICATION_HIGH_LOAD, NOTIFICATION_CONTROL_UPDATE, NOTIFICATION_BACKUP, NOTIFICATION_DISK_LOW, NOTIFICATION_PC_ONLINE }) {
+        for (int id : new int[] { NOTIFICATION_RESPONSE, NOTIFICATION_DEVICE, NOTIFICATION_RUNTIME_SECURITY, NOTIFICATION_HIGH_LOAD, NOTIFICATION_CONTROL_UPDATE, NOTIFICATION_BACKUP, NOTIFICATION_DISK_LOW, NOTIFICATION_PC_ONLINE, NOTIFICATION_ARRIVAL }) {
             manager.cancel(id);
         }
     }
@@ -363,7 +373,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false, examShown = false, ruleShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false, examShown = false, ruleShown = false, arrivalShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -410,6 +420,9 @@ final class ConsoleNotifications {
                 } else if (KIND_RULE.equals(kind) && !ruleShown) {
                     ruleShown = showRule(context);
                     if (ruleShown) shown++;
+                } else if (KIND_ARRIVAL.equals(kind) && !arrivalShown) {
+                    arrivalShown = showArrival(context);
+                    if (arrivalShown) shown++;
                 } else if (KIND_BLACK_BOX.equals(kind) && !boxShown) {
                     boxShown = showBlackBox(context);
                     if (boxShown) shown++;

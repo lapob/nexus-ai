@@ -183,7 +183,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         apps = new DesktopApps(ui, session, history, main, this);
         updater = new ControlUpdater(this, ui, session, main);
         agentStatus = new AgentStatus(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
-        resourcePanel = new ResourcePanel(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
+        resourcePanel = new ResourcePanel(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD, authenticator::authenticateThen);
         resourcePanel.care().setRestore(power);
         dashboard = new DashboardScreen(shell, ui, preferences, apps, history, power, updater, agentStatus, resourcePanel, this);
         captureSectionLink(getIntent());

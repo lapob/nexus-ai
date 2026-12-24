@@ -34,6 +34,7 @@ final class MediaPanel {
     private MediaKeyView previous, play, next, mute;
     private LevelBarView volume;
     private FoldView outputs, song;
+    private final GuestMusic guest;
     private JSONObject last;
     private String outputsSignature = "";
     private boolean inFlight, virtualOpen;
@@ -51,7 +52,8 @@ final class MediaPanel {
 
     private final Runnable sendLevel = this::flushLevel;
 
-    MediaPanel(NexusUi ui, ConsoleSession session, Handler main, ResourcePanel.Foreground foreground) {
+    MediaPanel(NexusUi ui, ConsoleSession session, Handler main, ResourcePanel.Foreground foreground, java.util.function.Consumer<Runnable> unlock) {
+        guest = new GuestMusic(ui, session, unlock);
         this.ui = ui;
         this.session = session;
         this.main = main;
@@ -133,6 +135,7 @@ final class MediaPanel {
         mute.setOn(muted);
         mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
         renderOutputs(last.optJSONArray("outputs"));
+        guest.tick();
     }
 
     private void build() {
@@ -184,6 +187,7 @@ final class MediaPanel {
         toggleParams.topMargin = -ui.dp(8);
         card.addView(toggle, toggleParams);
         card.addView(outputs, new LinearLayout.LayoutParams(-1, -2));
+        guest.attach(card);
     }
 
     /** Prima l'uscita in uso, poi le altre: nomi puliti, senza il doppione tra parentesi. */

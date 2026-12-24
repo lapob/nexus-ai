@@ -18,6 +18,7 @@ const { catalogIconSources, readApplicationIcons } = require('../infrastructure/
 const { buildCatalog, pictureSources, readInventory } = require('../infrastructure/windows/installed-applications');
 const { createInstalledApplications } = require('../infrastructure/windows/installed-application-control');
 const { createWindowProbe } = require('../infrastructure/windows/window-probe');
+const { createWindowPreview } = require('../infrastructure/windows/window-preview');
 const { INSTALLED_APPLICATION_ID } = require('../remote/desktop-presence-contract');
 const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop-library');
 const { createLocalPresenceBridgeServer } = require('../remote/local-presence-bridge');
@@ -95,8 +96,10 @@ async function claudeDesktopProcessIds({ platform = process.platform, listProces
 }
 
 /** Claude Desktop nella fotografia dei processi: solo l'eseguibile del pacchetto, mai Claude Code. */
+const isClaude = ({ file }) => /\\windowsapps\\claude_[^\\]+\\app\\claude\.exe$/.test(file);
+
 function claudeInScan(scan) {
-  return [...scan.processes.values()].some(({ file }) => /\\windowsapps\\claude_[^\\]+\\app\\claude\.exe$/.test(file));
+  return [...scan.processes.values()].some(isClaude);
 }
 
 async function isClaudeDesktopRunning(options = {}) {
@@ -350,6 +353,11 @@ async function bootstrapPresence({ env = process.env } = {}) {
     mediaExecutor: (command) => mediaRemote.execute(command),
     clipboardExecutor: (command) => createClipboardShare({ clipboard }).execute(command),
     displayReader: () => readDisplays(),
+    previewReader: createWindowPreview({
+      probe,
+      special: { claude: isClaude, nexusnxs: ({ id }) => id === processLockState(uiLockPath).pid },
+      installed: installed.windowsOf
+    }),
     logger,
     statusProvider: () => {
       const { installedOpen: others, ...state } = desktopStatus.read();
