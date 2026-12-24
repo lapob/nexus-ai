@@ -37,6 +37,9 @@ public final class MetricHistory {
         return true;
     }
 
+    /** Dopo una pausa i valori vecchi non sono più «l'ultimo minuto». */
+    public static synchronized void forget() { SERIES.clear(); }
+
     /** Valore più alto dell'ultimo minuto; 0 se non c'è ancora storia. */
     public static synchronized float peak(String label) {
         Series series = SERIES.get(label);

@@ -32,6 +32,8 @@ final class WatchPages {
         void power(boolean shutdown);
         void media(String op, Object value);
         void updates();
+        void metric(int index, View from);
+        void outputs(View from);
     }
 
     final FrameLayout[] pages = new FrameLayout[COUNT];
@@ -41,7 +43,7 @@ final class WatchPages {
     private final TextView[] values = new TextView[4], notes = new TextView[4];
     private TextView clock, state, hint, engineState, allState, track, artist, level, name, uptime, version;
     private PowerToggleView engine, all;
-    private MediaKeyView previous, play, next, mute;
+    private MediaKeyView previous, play, next, mute, output;
     private TextView touch;
     private boolean playing, muted;
     private int volume = -1;
@@ -103,8 +105,8 @@ final class WatchPages {
         state = line(16, NexusUi.TEXT, true);
         hint = line(12, NexusUi.MUTED, false);
         place(page, clock, size, .5f, .115f, .4f);
-        place(page, state, size, .5f, .752f, .72f);
-        place(page, hint, size, .5f, .832f, .64f);
+        place(page, state, size, .5f, .74f, .72f);
+        place(page, hint, size, .5f, .824f, .64f);
     }
 
     /** Ogni valore sta accanto al suo quarto d'anello: non serve una legenda. */
@@ -121,8 +123,12 @@ final class WatchPages {
             cell.addView(label);
             cell.addView(values[index]);
             cell.addView(notes[index]);
-            cell.setScreenReaderFocusable(true);
-            place(page, cell, size, index % 2 == 0 ? .305f : .695f, index < 2 ? .315f : .685f, .36f);
+            cell.setFocusable(true);
+            cell.setPadding(0, ui.dp(5), 0, ui.dp(5));
+            cell.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), NexusUi.SURFACE, 22, false));
+            int metric = index;
+            cell.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.metric(metric, view); });
+            place(page, cell, size, index % 2 == 0 ? .32f : .68f, index < 2 ? .325f : .675f, .33f);
         }
     }
 
@@ -130,7 +136,7 @@ final class WatchPages {
         TextView heading = line(13, Color.rgb(196, 212, 213), true);
         heading.setText("Accendi e spegni");
         heading.setAccessibilityHeading(true);
-        place(page, heading, size, .5f, .165f, .64f);
+        place(page, heading, size, .5f, .17f, .64f);
         engineState = line(12, NexusUi.MUTED, false);
         engine = new PowerToggleView(ui.context(), ui.motion());
         engine.setContentDescription("Motore AI");
@@ -171,7 +177,7 @@ final class WatchPages {
         track = line(15, NexusUi.TEXT, true);
         artist = line(12, NexusUi.MUTED, false);
         place(page, track, size, .5f, .23f, .66f);
-        place(page, artist, size, .5f, .315f, .7f);
+        place(page, artist, size, .5f, .32f, .7f);
         previous = key(MediaKeyView.PREVIOUS, "Brano precedente", "previous");
         play = key(MediaKeyView.PLAY, "Riproduci", "toggle");
         next = key(MediaKeyView.NEXT, "Brano successivo", "next");
@@ -179,10 +185,14 @@ final class WatchPages {
         place(page, play, size, .5f, .52f, 0f);
         place(page, next, size, .77f, .52f, 0f);
         level = line(13, NexusUi.TEXT, false);
-        place(page, level, size, .5f, .695f, .5f);
+        place(page, level, size, .5f, .685f, .5f);
         mute = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE);
         mute.setOnClickListener(view -> commands.media("mute", !muted));
-        place(page, mute, size, .5f, .83f, 0f);
+        place(page, mute, size, .39f, .84f, 0f);
+        output = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.OUTPUT);
+        output.setContentDescription("Scegli dove si sente");
+        output.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.outputs(view); });
+        place(page, output, size, .61f, .84f, 0f);
     }
 
     private MediaKeyView key(int kind, String label, String op) {
@@ -221,7 +231,7 @@ final class WatchPages {
         view.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), NexusUi.lighten(NexusUi.SURFACE, 6), 17, false));
         view.setFocusable(true);
         view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        place(page, view, size, .5f, .875f, 0f);
+        place(page, view, size, .5f, .865f, 0f);
         return view;
     }
 
@@ -256,7 +266,7 @@ final class WatchPages {
         int ai = AiPower.state(s);
         set(state, title(ai));
         set(hint, ai == AiPower.PAUSED ? "Tocca per accenderla" : ai == AiPower.READY ? "Tocca per spegnerla" : AiPower.STARTING == ai ? "Pochi secondi" : "");
-        int[] percent = { number(s, "cpu", "percent"), number(s, "activity", "gpuPercent"), number(s, "memory", "percent"), Formats.vramPercent(s) };
+        int[] percent = WatchMetrics.percents(s);
         for (int index = 0; index < 4; index++) {
             ui.motion().countTo(values[index], percent[index], "%");
             values[index].setTextColor(percent[index] >= 90 && index != WatchDial.VRAM ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
@@ -299,6 +309,7 @@ final class WatchPages {
         next.setEnabled(song != null && song.optBoolean("next"));
         mute.setOn(muted);
         mute.setEnabled(known);
+        output.setEnabled(known && media.optJSONArray("outputs") != null && media.optJSONArray("outputs").length() > 1);
         mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
         showLevel(volume);
     }

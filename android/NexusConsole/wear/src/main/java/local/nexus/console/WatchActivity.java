@@ -87,6 +87,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             scene.sky().setGlow(WatchPages.APPS, tone, .8f);
             scene.dial().setScroll(place, tone);
         });
+        metrics = new WatchMetrics(ui, size, scene.dial()::setChosen);
+        outputs = new WatchOutputs(ui, size, id -> media("output", id));
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NexusUi.BG);
         root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
@@ -110,6 +112,10 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private static final long TICKET_MS = 60_000L;
     private long pausedAt;
     private WatchApps apps;
+    private WatchMetrics metrics;
+    private WatchOutputs outputs;
+    /** Oltre questa pausa il minuto dei grafici ricomincia. */
+    private static final long HISTORY_GAP_MS = 5_000L;
 
     @Override protected void onResume() {
         super.onResume();
@@ -117,6 +123,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene.settle();
         // Il biglietto di una domanda vale un minuto: al polso, dopo una pausa più lunga, si riparte dalle pagine.
         if (question != null && pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > TICKET_MS) { if (online) leaveStage(); else question = null; }
+        if (pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > HISTORY_GAP_MS) local.nexus.console.ui.MetricHistory.forget();
         pausedAt = 0L;
         if (online) apps.setActive(scene.page() == WatchPages.APPS);
         if (updater.justAllowed()) installUpdate();
@@ -219,8 +226,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             apps.setActive(scene.page() == WatchPages.APPS);
         }
         scene.pages.update(value);
-        scene.dial().setMetrics(Formats.number(value, "cpu", "percent"), Formats.number(value, "activity", "gpuPercent"),
-            Formats.number(value, "memory", "percent"), Formats.vramPercent(value));
+        metrics.update(value);
+        int[] now = WatchMetrics.percents(value);
+        scene.dial().setMetrics(now[0], now[1], now[2], now[3]);
         if (!scene.asking()) coreMood();
         updater.check();
         if (counting && PcPower.downAt(this) <= 0) outcome("Annullato", "Il PC resta acceso");
@@ -350,6 +358,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (!online || waitingLevel >= 0 || SystemClock.uptimeMillis() < quietUntil) return;
         JSONObject known = value.optBoolean("available") ? value : null;
         scene.pages.updateMedia(known);
+        outputs.set(known == null ? null : known.optJSONArray("outputs"));
         followCover(known == null ? null : known.optJSONObject("playing"));
         scene.dial().setVolume(known == null ? -1 : known.optInt("volume"), scene.pages.muted());
         scene.glowVolume(known == null ? 0 : known.optInt("volume"), scene.pages.muted());
@@ -438,6 +447,14 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene.ask(working);
         updater.install();
     }
+
+    @Override public void metric(int index, View from) {
+        if (!online || snapshot == null) return;
+        scene.openSheet(metrics, from);
+        if (scene.showing(metrics)) metrics.open(index);
+    }
+
+    @Override public void outputs(View from) { scene.openSheet(outputs, from); outputs.open(); }
 
     @Override public void updates() { updater.look(); }
 

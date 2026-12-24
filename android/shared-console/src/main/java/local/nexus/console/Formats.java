@@ -151,6 +151,17 @@ final class Formats {
 
     static String gigahertz(int mhz) { return mhz <= 0 ? null : String.format(Locale.ITALIAN, "%.2f GHz", mhz / 1000d); }
 
+    /** «Altoparlanti (Logitech G733)» → «Logitech G733»; «Voicemeeter Input (VB-Audio …)» → «Voicemeeter Input». */
+    static String audioOutput(String name) {
+        int open = name.indexOf('(');
+        if (open <= 0 || !name.endsWith(")")) return name;
+        String kind = name.substring(0, open).trim(), device = name.substring(open + 1, name.length() - 1).replaceFirst("^\\d+- ", "").trim();
+        return kind.matches("(?i)altoparlanti|speakers|cuffie|headphones|auricolare.*") ? device : kind.replaceFirst("^\\d+ ?- ", "");
+    }
+
+    /** Mixer e altoparlanti fittizi: a portata di mano, ma non davanti alle cuffie. */
+    static boolean virtualOutput(String name) { return name.matches("(?i).*(vb-audio|voicemeeter|virtual|steam streaming|cable (in|out)).*"); }
+
     /** La scheda grafica con più memoria: è quella che lavora per l'AI. */
     static JSONObject mainGpu(JSONObject snapshot) {
         JSONArray gpus = snapshot.optJSONArray("gpus");

@@ -118,6 +118,14 @@ test('orologio: la vibrazione ha tre forze e rispetta quella di sistema; la cope
   assert.match(activity, /name\.isEmpty\(\) \|\| coverTries >= 4 \|\| coverInFlight\) return;/);
 });
 
+test('orologio: i fogli a tutto schermo si chiudono con Indietro e una domanda li toglie di mezzo', () => {
+  const scene = watchFile('WatchScene.java');
+  assert.match(scene, /if \(sheet != null\) \{ closeSheet\(\); return; \}/);
+  assert.match(scene, /void ask\(WatchStage\.Spec spec\) \{\s+closeSheet\(\);/);
+  assert.match(watchFile('WatchActivity.java'), /HISTORY_GAP_MS\) local\.nexus\.console\.ui\.MetricHistory\.forget\(\);/);
+  assert.match(watchFile('WatchOutputs.java'), /if \(item\.optBoolean\("current"\)\) items\.add\(0, item\);/);
+});
+
 test('orologio: aggiornamento dal tunnel anche a mano, con il permesso chiesto una volta', () => {
   const updater = watchFile('WatchUpdater.java');
   assert.match(updater, /void look\(\) \{[^}]*remove\(LATER\)[^}]*check\(\);/);

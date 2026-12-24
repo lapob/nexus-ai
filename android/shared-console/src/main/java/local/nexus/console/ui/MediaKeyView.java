@@ -10,12 +10,12 @@ import android.graphics.Path;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 /**
- * Tasto del telecomando audio: brano precedente, riproduci o pausa, successivo, muto. Il triangolo si apre nelle due
+ * Tasto del telecomando audio: brano precedente, riproduci o pausa, successivo, muto, uscita. Il triangolo si apre nelle due
  * barre della pausa seguendo lo stato vero del PC.
  */
 @SuppressLint("ViewConstructor")
 public final class MediaKeyView extends NexusCanvasView {
-    public static final int PREVIOUS = 0, PLAY = 1, NEXT = 2, MUTE = 3;
+    public static final int PREVIOUS = 0, PLAY = 1, NEXT = 2, MUTE = 3, OUTPUT = 4;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -76,6 +76,7 @@ public final class MediaKeyView extends NexusCanvasView {
         path.rewind();
         if (kind == PLAY) play(x, y, unit);
         else if (kind == MUTE) mute(canvas, x, y, unit);
+        else if (kind == OUTPUT) headphones(canvas, x, y, unit);
         else skip(x, y, unit * (kind == NEXT ? 1 : -1), unit);
         paint.setStyle(Paint.Style.FILL);
         canvas.drawPath(path, paint);
@@ -131,6 +132,17 @@ public final class MediaKeyView extends NexusCanvasView {
             canvas.drawArc(x - 3.5f * unit, y - 4.5f * unit, x + 5.5f * unit, y + 4.5f * unit, -45, 90, false, paint);
             canvas.drawArc(x - 7 * unit, y - 8.5f * unit, x + 10 * unit, y + 8.5f * unit, -45, 90, false, paint);
         }
+    }
+
+    private void headphones(Canvas canvas, float x, float y, float unit) {
+        for (int side = -1; side <= 1; side += 2) {
+            float inner = x + side * 4.6f * unit, outer = x + side * 9.4f * unit;
+            path.addRect(Math.min(inner, outer), y + .6f * unit, Math.max(inner, outer), y + 8.2f * unit, Path.Direction.CW);
+        }
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(1.8f * unit);
+        canvas.drawArc(x - 8.4f * unit, y - 8 * unit, x + 8.4f * unit, y + 8.8f * unit, 180, 180, false, paint);
     }
 
     private static float mix(float from, float to, float at) { return from + (to - from) * at; }

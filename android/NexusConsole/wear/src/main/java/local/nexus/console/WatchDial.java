@@ -35,6 +35,8 @@ final class WatchDial extends NexusCanvasView {
     private float position, stage, volume, volumeTarget, dots;
     private boolean volumeKnown, muted;
     private long lastFrame, dotsUntil;
+    private int chosen = -1;
+    private float covered;
     private float scroll = -1f;
     private int scrollTone = NexusUi.ACCENT;
     private android.graphics.Shader rise;
@@ -80,11 +82,19 @@ final class WatchDial extends NexusCanvasView {
             new float[] { 0f, .25f, .5f, .75f, 1f });
     }
 
+    /** Il quarto del valore aperto a tutto schermo; -1 nessuno. Gli altri si fanno da parte. */
+    void setChosen(int index) {
+        if (index == chosen) return;
+        chosen = index;
+        invalidate();
+    }
+
     /** Pagina (anche a metà strada) e quanto è aperta la scena di conferma. */
-    void setPlace(float page, float stageOpen) {
+    void setPlace(float page, float stageOpen, float sheetOpen) {
         if (page != position) dotsUntil = SystemClock.uptimeMillis() + DOTS_MS;
         position = page;
         stage = stageOpen;
+        covered = sheetOpen;
         invalidate();
     }
 
@@ -116,11 +126,12 @@ final class WatchDial extends NexusCanvasView {
         float apps = Math.max(0f, 1f - Math.abs(position - WatchPages.APPS));
         float quarters = (1f - audio) * (1f - apps) * focus * (1f - .85f * stage);
         for (int index = 0; index < shown.length; index++) {
-            stroke(canvas, START[index], TURN[index], TRACK, quarters);
+            float part = chosen < 0 || chosen == index ? quarters : quarters * .22f;
+            stroke(canvas, START[index], TURN[index], TRACK, part);
             if (shown[index] > .004f) level(canvas, START[index], TURN[index] * Math.min(1f, shown[index]),
-                index != VRAM && target[index] >= .9f ? NexusUi.DANGER : NexusUi.ACCENT, quarters);
+                index != VRAM && target[index] >= .9f ? NexusUi.DANGER : NexusUi.ACCENT, part);
         }
-        float level = audio * (1f - .85f * stage);
+        float level = audio * (1f - .85f * stage) * (1f - covered);
         stroke(canvas, 130f, 280f, TRACK, level);
         if (scroll >= 0f) {
             float seen = apps * (1f - stage);

@@ -196,11 +196,11 @@ final class MediaPanel {
             JSONObject item = list.optJSONObject(index);
             if (item != null) sorted.add(item.optBoolean("current") ? 0 : sorted.size(), item);
         }
-        output.setText(sorted.isEmpty() ? "Nessuna uscita" : "Uscita: " + shortName(sorted.get(0).optString("name")));
+        output.setText(sorted.isEmpty() ? "Nessuna uscita" : "Uscita: " + Formats.audioOutput(sorted.get(0).optString("name")));
         LinearLayout body = outputs.body();
         body.removeAllViews();
         List<JSONObject> virtual = new ArrayList<>();
-        for (JSONObject item : sorted) if (!item.optBoolean("current") && isVirtual(item.optString("name"))) virtual.add(item);
+        for (JSONObject item : sorted) if (!item.optBoolean("current") && Formats.virtualOutput(item.optString("name"))) virtual.add(item);
         sorted.removeAll(virtual);
         addOutputs(body, sorted);
         if (virtual.isEmpty()) return;
@@ -213,12 +213,10 @@ final class MediaPanel {
         body.addView(more, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private static boolean isVirtual(String name) { return name.matches("(?i).*(vb-audio|voicemeeter|virtual|steam streaming|cable (in|out)).*"); }
-
     private void addOutputs(LinearLayout body, List<JSONObject> list) {
         for (JSONObject item : list) {
             boolean current = item.optBoolean("current");
-            Button choice = ui.button(shortName(item.optString("name")), current, false);
+            Button choice = ui.button(Formats.audioOutput(item.optString("name")), current, false);
             choice.setSelected(current);
             choice.setMaxLines(1);
             choice.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -227,14 +225,6 @@ final class MediaPanel {
             params.bottomMargin = ui.dp(8);
             body.addView(choice, params);
         }
-    }
-
-    /** «Altoparlanti (Logitech G733)» → «Logitech G733»; «Voicemeeter Input (VB-Audio …)» → «Voicemeeter Input». */
-    static String shortName(String name) {
-        int open = name.indexOf('(');
-        if (open <= 0 || !name.endsWith(")")) return name;
-        String kind = name.substring(0, open).trim(), device = name.substring(open + 1, name.length() - 1).replaceFirst("^\\d+- ", "").trim();
-        return kind.matches("(?i)altoparlanti|speakers|cuffie|headphones|auricolare.*") ? device : kind;
     }
 
     private MediaKeyView key(int kind, String label, String op) {

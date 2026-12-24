@@ -1,3 +1,10 @@
+# Orologio: valori a tutto schermo e scelta dell'uscita, orologio 1.7.0 (24 dicembre 2026)
+
+- **Fogli** (`WatchSheet`): crescono dal punto toccato, si chiudono con Indietro o scorrendo a destra; una domanda o il PC che cade li chiudono da soli.
+- **Valori** (`WatchMetrics`): un tocco su CPU, GPU, RAM o VRAM apre il valore con l'ultimo minuto; dito e corona passano al vicino. La storia si raccoglie anche a foglio chiuso e riparte dopo 5 secondi di pausa.
+- **Uscita audio** (`WatchOutputs`): dall'icona delle cuffie; prima quella in uso, poi le vere, in fondo le virtuali. Nomi e filtro stanno in `Formats`, comuni al telefono.
+- **Margini**: controllati sui rettangoli veri (`uiautomator dump`) con testo normale e al 124 %: nessuna sovrapposizione.
+
 # Orologio: copertina del brano e forza della vibrazione, orologio 1.6.0 (24 dicembre 2026)
 
 - **Copertina** (`media-remote.js`, comando `cover`): la dà Windows, ridotta a 320 px e sotto 40.000 caratteri (il ponte locale porta 64 KB); il server accetta solo un JPEG. Il polso la chiede una volta per brano, fino a 4 tentativi, e la scurisce secondo la sua luminosità.
