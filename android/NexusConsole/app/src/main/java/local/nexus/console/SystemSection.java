@@ -447,7 +447,9 @@ final class SystemSection {
             rerenderDevices();
             dashboard.revokeDevice(id, self, name, () -> { revokingDeviceId = ""; rerenderDevices(); });
         });
-        row.addView(action, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(-2, -2);
+        beside.leftMargin = ui.dp(14);
+        row.addView(action, beside);
         return row;
     }
 
@@ -563,6 +565,7 @@ final class SystemSection {
             case "knowledge.extraction.blocked": return "Lettura della conoscenza bloccata";
             case "device.identity.denied": return "Firma del dispositivo rifiutata";
             case "scope.ingress_denied": return "Ingresso non consentito";
+            case "home.denied": return "Rete di casa: accesso rifiutato";
             case "pairing.scope_denied": return "Permesso di abbinamento rifiutato";
             case "agent.denied": return "Azione dell'agente rifiutata";
             case "session.rotated": return "Chiave di sessione rinnovata";

@@ -20,11 +20,11 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Le cinque pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
+ * Le sei pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
  * così la stessa pagina entra uguale in un orologio piccolo e in uno grande.
  */
 final class WatchPages {
-    static final int CORE = 0, SYSTEM = 1, ENGINE = 2, AUDIO = 3, PC = 4, COUNT = 5;
+    static final int CORE = 0, SYSTEM = 1, ENGINE = 2, APPS = 3, AUDIO = 4, PC = 5, COUNT = 6;
 
     interface Commands {
         void toggleAi();

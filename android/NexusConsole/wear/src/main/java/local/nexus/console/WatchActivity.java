@@ -78,6 +78,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
         int size = Math.min(screen.widthPixels, screen.heightPixels);
         scene = new WatchScene(ui, size, this, this);
+        apps = new WatchApps(ui, session, main, scene.pages.pages[WatchPages.APPS], size);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NexusUi.BG);
         root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
@@ -98,10 +99,18 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         });
     }
 
+    private static final long TICKET_MS = 60_000L;
+    private long pausedAt;
+    private WatchApps apps;
+
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
         scene.settle();
+        // Il biglietto di una domanda vale un minuto: al polso, dopo una pausa più lunga, si riparte dalle pagine.
+        if (question != null && pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > TICKET_MS) { if (online) leaveStage(); else question = null; }
+        pausedAt = 0L;
+        if (online) apps.setActive(scene.page() == WatchPages.APPS);
         frames.start();
         main.post(clock);
         if (!session.rotateSessionIfDue(this::connect)) connect();
@@ -115,6 +124,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         main.removeCallbacks(clock);
         main.removeCallbacks(retry);
         main.removeCallbacks(media);
+        apps.setActive(false);
+        pausedAt = SystemClock.elapsedRealtime();
         super.onPause();
     }
 
@@ -195,6 +206,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             scene.closeStage();
             live.start();
             if (scene.page() == WatchPages.AUDIO) main.post(media);
+            apps.setActive(scene.page() == WatchPages.APPS);
         }
         scene.pages.update(value);
         scene.dial().setMetrics(Formats.number(value, "cpu", "percent"), Formats.number(value, "activity", "gpuPercent"),
@@ -225,6 +237,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         FaceStatusService.seen(this, false, null);
         live.stop();
         main.removeCallbacks(media);
+        apps.setActive(false);
         scene.dial().setMetrics(0, 0, 0, 0);
         scene.dial().setVolume(-1, false);
         lost = true;
@@ -260,7 +273,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.detail = starts ? wake.unanswered() ? "Nessuna risposta. Tieni premuto il nucleo per riprovare" : "Tieni premuto il nucleo per accenderlo"
             : wake.blocked() ? "La VPN chiude la rete di casa: mettila in pausa"
             : off ? WakeOnLan.known(this) ? "Per accenderlo serve il Wi-Fi di casa, qui o sul telefono" : "Si riaccende da Control sul telefono" : asked ? "Mi ricollego da solo"
-            : LinkRoute.throughPhone(this) != null ? "Attiva Tailscale sul telefono, oppure il PC è spento" : "Avvicina il telefono: il PC si raggiunge da lui";
+            : LinkRoute.throughPhone(this) != null ? "Attiva Tailscale sul telefono, oppure il PC è spento" : HomeLink.known(this) ? "Avvicina il telefono, o usa il Wi-Fi di casa" : "Avvicina il telefono: il PC si raggiunge da lui";
         if (starts) {
             spec.tone = WatchStage.CALM;
             spec.energy = ControlCoreView.ENERGY_LISTENING;
@@ -296,6 +309,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override public void onPage(int page) {
         main.removeCallbacks(media);
         if (page == WatchPages.AUDIO && online) main.post(media);
+        apps.setActive(page == WatchPages.APPS && online);
     }
 
     @Override public void onCore() { if (online && !scene.asking()) toggleAi(); }

@@ -42,11 +42,14 @@ final class AppLibrary {
     private final ConsoleSession session;
     private final Handler main;
     private final File file;
+    /** Icone da tenere: il telefono tutte, l'orologio solo quelle che può mostrare. */
+    private final java.util.function.Predicate<String> wanted;
     private Content content = new Content();
     private boolean restored, loading;
     private long retryAt;
 
-    AppLibrary(ConsoleSession session, Handler main, File cache) {
+    AppLibrary(ConsoleSession session, Handler main, File cache, java.util.function.Predicate<String> wanted) {
+        this.wanted = wanted;
         this.session = session;
         this.main = main;
         file = new File(cache, "app-library.json");
@@ -57,6 +60,21 @@ final class AppLibrary {
     AppPlateDrawable.Icon icon(String id) { return content.icons.get(id); }
 
     String revision() { return content.revision; }
+
+    /** Segno disegnato da Control, finché l'icona vera non è arrivata. */
+    String glyph(String id) {
+        switch (id) {
+            case "nexusnxs": return "nexus";
+            case "notepad": return "note";
+            case "vscode": return "code";
+            case "amd-software": return "gpu";
+            case "claude": case "brave": case "chrome": case "vlc": case "obs": case "terminal": case "supremo": return id;
+            case "server-console": return "system";
+            default:
+                Item item = content.items.get(id);
+                return item != null && item.game ? "game" : "apps";
+        }
+    }
 
     /** La raccolta dell'ultima volta, letta dalla cache fuori dal thread dell'interfaccia. */
     void restore(Runnable changed) {
@@ -90,7 +108,7 @@ final class AppLibrary {
         changed.run();
     }
 
-    private static Content read(JSONObject source) {
+    private Content read(JSONObject source) {
         Content next = new Content();
         next.revision = source.optString("revision");
         JSONArray applications = source.optJSONArray("applications"), icons = source.optJSONArray("icons");
@@ -101,7 +119,7 @@ final class AppLibrary {
         }
         if (icons != null) for (int index = 0; index < icons.length(); index++) {
             JSONObject entry = icons.optJSONObject(index);
-            Bitmap bitmap = entry == null ? null : decode(entry.optString("png"));
+            Bitmap bitmap = entry == null || !wanted.test(entry.optString("id")) ? null : decode(entry.optString("png"));
             if (bitmap != null) next.icons.put(entry.optString("id"), new AppPlateDrawable.Icon(bitmap));
         }
         return next;

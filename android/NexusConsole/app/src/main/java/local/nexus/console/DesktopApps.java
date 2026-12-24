@@ -123,7 +123,7 @@ final class DesktopApps {
         this.session = session;
         this.history = history;
         this.host = host;
-        library = new AppLibrary(session, main, ui.context().getCacheDir());
+        library = new AppLibrary(session, main, ui.context().getCacheDir(), id -> true);
     }
 
     private void toast(String message) {
@@ -509,7 +509,7 @@ final class DesktopApps {
         row.setPadding(ui.dp(9), ui.dp(8), ui.dp(12), ui.dp(8));
         row.setBackground(ui.pressable(ui.rounded(best || pending ? Color.rgb(8, 32, 33) : Color.TRANSPARENT, 16, Color.TRANSPARENT), Color.rgb(13, 38, 40), 16, false));
         android.widget.ImageView icon = new android.widget.ImageView(ui.context());
-        icon.setImageDrawable(new AppPlateDrawable(ui, applicationGlyph(id), library.icon(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED));
+        icon.setImageDrawable(new AppPlateDrawable(ui, library.glyph(id), library.icon(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED));
         LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(ui.dp(AppPlateDrawable.SIZE_DP), ui.dp(AppPlateDrawable.SIZE_DP));
         iconSize.rightMargin = ui.dp(12);
         row.addView(icon, iconSize);
@@ -570,7 +570,7 @@ final class DesktopApps {
             styled.setSpan(new ForegroundColorSpan(pending ? NexusUi.ACCENT : NexusUi.MUTED), label.length() + 1, styled.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         tile.setText(styled);
-        tile.setCompoundDrawables(new AppPlateDrawable(ui, applicationGlyph(id), library.icon(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED), null, null, null);
+        tile.setCompoundDrawables(new AppPlateDrawable(ui, library.glyph(id), library.icon(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED), null, null, null);
         // Si ferma solo la tessera toccata: le altre si aprono anche mentre questa parte.
         tile.setEnabled(!pending && !desktopUnavailable);
         tile.setAlpha(desktopUnavailable && !pending ? .5f : 1f);
@@ -602,7 +602,7 @@ final class DesktopApps {
         row.setPadding(0, ui.dp(6), 0, ui.dp(6));
         boolean waiting = pending(id);
         android.widget.ImageView icon = new android.widget.ImageView(ui.context());
-        AppPlateDrawable plate = new AppPlateDrawable(ui, applicationGlyph(id), library.icon(id), waiting ? AppPlateDrawable.WAITING : AppPlateDrawable.OPEN);
+        AppPlateDrawable plate = new AppPlateDrawable(ui, library.glyph(id), library.icon(id), waiting ? AppPlateDrawable.WAITING : AppPlateDrawable.OPEN);
         if (!waiting && landing.remove(id)) plate.land();
         icon.setImageDrawable(plate);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -699,20 +699,6 @@ final class DesktopApps {
 
     private Boolean knownAvailability(String id) {
         return "nexusnxs".equals(id) || "claude".equals(id) ? Boolean.TRUE : applicationAvailability.get(id);
-    }
-
-    private String applicationGlyph(String id) {
-        switch (id) {
-            case "nexusnxs": return "nexus";
-            case "notepad": return "note";
-            case "vscode": return "code";
-            case "amd-software": return "gpu";
-            case "claude": case "brave": case "chrome": case "vlc": case "obs": case "terminal": case "supremo": return id;
-            case SERVER_CONSOLE: return "system";
-            default:
-                AppLibrary.Item item = library.items().get(id);
-                return item != null && item.game ? "game" : "apps";
-        }
     }
 
     // #endregion

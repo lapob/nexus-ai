@@ -24,6 +24,7 @@ final class SecurityAlerts {
             case "pairing.scope_denied": return "Un abbinamento ha chiesto più permessi del consentito ed è stato rifiutato.";
             case "console.bootstrap.denied": return "Accesso a Control rifiutato: non arrivava dalla rete privata.";
             case "scope.ingress_denied": return "Un dispositivo ha usato un ingresso non consentito ed è stato bloccato.";
+            case "home.denied": return "Un dispositivo della rete di casa ha provato a entrare senza permesso ed è stato bloccato.";
             case "device.identity.denied": return "Prova d'identità di un dispositivo non valida: richiesta bloccata.";
             case "knowledge.extraction.blocked": return "Bloccato un tentativo di estrarre la conoscenza privata dalla chat pubblica.";
             case "wake.ingress_denied":

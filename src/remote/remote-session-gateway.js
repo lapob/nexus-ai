@@ -45,6 +45,7 @@ const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
 const { CSP_REPORT_PATH, MAX_REPORT_BYTES, parseCspReports, cspReportDetail } = require('./csp-report');
 const { sharedSensorSampler } = require('./windows-sensor-sampler');
+const { createLoadAdvisor } = require('./load-advisor');
 const { createWindowsSystemInfo } = require('./windows-system-info');
 const { RESOURCE_ACTIONS } = require('./resource-monitor');
 
@@ -821,6 +822,8 @@ class RemoteSessionGateway {
     this.processProvider = processProvider;
     this.loadAlertProvider = null;
     this.hostBusyProvider = null;
+    /** Spiega le attese quando il computer è davvero sotto carico. */
+    this.loadAdvisor = createLoadAdvisor({ readActivity: () => (process.platform === 'win32' ? sensorSampler.read() : null) });
     // Archivio delle APK di Control firmate e taggate: il canale privato di aggiornamento le legge da qui.
     this.controlReleaseDirectory = controlUpdateChannel.DEFAULT_DIRECTORY;
     this.controlVersionReporter = null;
@@ -1170,7 +1173,7 @@ class RemoteSessionGateway {
     };
     execution.promise = this.measureStage('guest.response', { component: 'gateway', operation: 'message', transport: 'ndjson', tier: descriptor.mode }, async () => {
       const startedAt = Date.now();
-      let release, firstToken = true, guestSources = [];
+      let release, load = null, firstToken = true, guestSources = [];
       try {
         release = await this.measureStage('guest.queue', { component: 'gateway', operation: 'queue', tier: descriptor.mode }, () => this.acquireGuestSlot(guest, (position) => {
           const activity = { text: `In attesa · posizione ${position}`, phase: 'queued', step: 'queued', updatedAt: Date.now() };
@@ -1183,6 +1186,7 @@ class RemoteSessionGateway {
           execution.emit({ type: 'phase', activity: guest.activity });
         };
         report('Comprendo la richiesta…', 'work', 'understand');
+        load = this.loadAdvisor.watch({ notify: report });
         const attachments = await this.measureStage('guest.attachments', { component: 'gateway', operation: 'attachments', tier: descriptor.mode },
           () => guestAttachments(body.attachments, { signal: controller.signal }));
         this.assertServing();
@@ -1209,6 +1213,7 @@ class RemoteSessionGateway {
             const text = String(token || '');
             if (text && firstToken) {
               firstToken = false;
+              load.settle();
               this.telemetry?.emit({ name: 'guest.first-token', startedAt, endedAt: Date.now(),
                 attributes: { component: 'gateway', operation: 'first-token', outcome: 'success', tier: descriptor.mode } });
             }
@@ -1238,9 +1243,12 @@ class RemoteSessionGateway {
           detail: String(error?.message || 'Errore senza dettaglio.').slice(0, 240),
           mode: descriptor.mode
         });
-        execution.emit({ type: 'error', error: error?.name === 'AbortError' || error?.code === 'ABORT_ERR' ? 'Richiesta annullata.' : 'La risposta non è stata completata.' });
+        const aborted = error?.name === 'AbortError' || error?.code === 'ABORT_ERR';
+        const explained = aborted ? 'Richiesta annullata.' : load?.failure('La risposta non è stata completata.') ?? 'La risposta non è stata completata.';
+        execution.emit({ type: 'error', error: explained });
         throw error;
       } finally {
+        load?.settle();
         execution.settled = true;
         clearTimeout(execution.disconnectTimer);
         execution.disconnectTimer = null;
@@ -4051,6 +4059,7 @@ class RemoteSessionGateway {
             frame({ type: 'phase', activity: { text: String(message || '').slice(0, 160), phase } });
           };
           report('Comprendo la richiesta e preparo il contesto…');
+          const load = this.loadAdvisor.watch({ audience: publicIngress ? 'public' : 'private', notify: report });
           const generationStartedAt = Date.now();
           try {
             const { signal } = this.deviceRequestContexts.get(request).controller;
@@ -4068,6 +4077,7 @@ class RemoteSessionGateway {
             const onToken = streaming ? (token) => {
               const value = String(token || '');
               if (!value || signal.aborted) return;
+              if (!streamCursor) load.settle();
               streamCursor += value.length;
               frame({ type: 'token', token: value, cursor: streamCursor });
             } : undefined;
@@ -4090,13 +4100,15 @@ class RemoteSessionGateway {
             if (!response.writableEnded) response.end();
             return;
           } catch (error) {
+            const aborted = error?.name === 'AbortError' || error?.code === 'ABORT_ERR';
+            const explained = aborted ? 'Richiesta annullata.' : load.failure('La risposta non è stata completata.');
             report('Non sono riuscito a completare la risposta', 'error');
             if (!streaming || !response.headersSent) throw error;
-            const aborted = error?.name === 'AbortError' || error?.code === 'ABORT_ERR';
-            frame({ type: 'error', error: aborted ? 'Richiesta annullata.' : 'La risposta non è stata completata.', cursor: streamCursor, resumable: false });
+            frame({ type: 'error', error: explained, cursor: streamCursor, resumable: false });
             if (!response.writableEnded) response.end();
             return;
           } finally {
+            load.settle();
             if (heartbeat) clearInterval(heartbeat);
           }
         }
