@@ -233,7 +233,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /Il programma in primo piano non si può chiudere da qui\./);
   assert.match(activity, /Apertura…/);
   assert.match(activity, /Chiusura…/);
-  assert.match(activity, /tile\.isEnabled\(\) \? ", tocca per aprire" : ""/);
+  assert.match(activity, /tile\.isEnabled\(\) \? ", tocca per aprire, tieni premuto[^"]*" : ""/);
   assert.doesNotMatch(activity, /Aperta · tocca per chiudere|Chiusa · tocca per aprire/);
   assert.match(activity, /class NexusGlyphDrawable extends Drawable/);
   assert.match(activity, /class ControlCoreView extends NexusCanvasView/);
