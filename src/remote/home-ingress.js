@@ -226,4 +226,4 @@ function createHomeIngress({
 
 // #endregion
 
-module.exports = { HOME_PORT, certificatePin, createHomeIngress, homeNetwork, inNetwork, loadIdentity, selfSignedCertificate };
+module.exports = { HOME_PORT, certificatePin, createHomeIngress, homeNetwork, inNetwork, loadIdentity };

@@ -86,4 +86,4 @@ function startHistoryPath(dataRoot) {
 
 // #endregion
 
-module.exports = { createStartHistory, readStartHistory, startHistoryPath, HISTORY_LIMIT };
+module.exports = { createStartHistory, startHistoryPath };

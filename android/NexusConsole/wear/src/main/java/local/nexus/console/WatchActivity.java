@@ -352,6 +352,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene.ask(spec);
     }
 
+    /** Dopo un nuovo tentativo respinto la schermata lo dice, altrimenti il tocco sembrerebbe perso. */
+    private boolean retried;
+
     @Override public void onUserDisconnected() {
         online = false;
         lost = false;
@@ -361,10 +364,10 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.tone = WatchStage.GREY;
         spec.life = .45f;
         spec.title = session.revoked() ? "Accesso revocato" : "Orologio scollegato";
-        spec.detail = session.revoked() ? "Tolto da un altro tuo dispositivo" : "Il PC non riconosce più questo orologio";
+        spec.detail = session.revoked() ? retried ? "Il PC lo rifiuta ancora" : "Tolto da un altro tuo dispositivo" : "Il PC non riconosce più questo orologio";
         spec.single = session.revoked() ? "Riprova" : "Collega";
         spec.singleGlyph = "restart";
-        spec.singleAction = session::reconnectByUser;
+        spec.singleAction = () -> { retried = true; session.reconnectByUser(); };
         scene.ask(spec);
     }
 

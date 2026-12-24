@@ -700,7 +700,6 @@ function keepAdmissionFresh({ prepare, busy = () => false, firstMs = 4_000, ever
 }
 
 module.exports = {
-  DIRECT_LOAD,
   ManagedOllamaRuntime,
   detectedGpuLibrary,
   keepAdmissionFresh,

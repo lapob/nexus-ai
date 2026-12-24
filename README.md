@@ -166,7 +166,7 @@ the operational scripts described in [`docs/SERVER_OPERATIONS.md`](docs/SERVER_O
 - `knowledge-packs/` — curated public knowledge manifests
 - `scripts/` — build, verification, provisioning, and operations
 - `tests/` — security, runtime, remote, storage, UI contract, and voice tests
-- `docs/` — architecture and operating documentation
+- [`docs/`](docs/README.md) — architecture and operating documentation, with an index
 
 ## Validation and releases
 

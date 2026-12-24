@@ -58,4 +58,4 @@ function createModelInventory({ library, modelsInUse = () => [], extras = [] } =
   };
 }
 
-module.exports = { createModelInventory, weightBytes };
+module.exports = { createModelInventory };

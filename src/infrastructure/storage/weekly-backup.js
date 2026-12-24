@@ -298,4 +298,4 @@ function createWeeklyBackup({ dataRoot, backupRoot, secrets, logger = null, noti
   return { list, run, due, summary, stageRestore, verifyRestorable, applyPendingRestore, pendingRestore, rehearseRestore, rehearsalDue, start, stop };
 }
 
-module.exports = { createWeeklyBackup, encryptWithKey, decryptWithKey, WEEK_MS, MONTH_MS };
+module.exports = { createWeeklyBackup, decryptWithKey };

@@ -114,4 +114,4 @@ function createEnergyMeter({ spawnImpl = spawn, platform = process.platform, now
 
 // #endregion
 
-module.exports = { createEnergyMeter, parseReading, METER_SCRIPT };
+module.exports = { createEnergyMeter };

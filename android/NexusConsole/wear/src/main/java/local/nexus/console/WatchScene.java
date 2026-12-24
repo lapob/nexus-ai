@@ -279,7 +279,7 @@ final class WatchScene extends FrameLayout {
             stage.setTranslationY((1f - open) * size * .16f);
         }
         // Sotto un elenco l'anello si spegne: le righe arrivano fino al bordo.
-        dial.setPlace(position, open, cover instanceof android.widget.AbsListView ? covered : 0f);
+        dial.setPlace(position, open, cover instanceof android.widget.AbsListView ? covered : 0f, covered);
         sky.setPlace(position, open, stageTone);
         setTranslationX(dismiss * size * .9f);
         setScaleX(1f - .16f * dismiss);

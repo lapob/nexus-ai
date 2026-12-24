@@ -192,4 +192,4 @@ function createInstalledApplications({
 
 // #endregion
 
-module.exports = { createInstalledApplications, ownerOf };
+module.exports = { createInstalledApplications };

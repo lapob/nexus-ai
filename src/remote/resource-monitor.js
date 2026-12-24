@@ -226,4 +226,4 @@ class ResourceMonitor {
   // #endregion
 }
 
-module.exports = { ResourceMonitor, RESOURCE_ACTIONS, IDLE_RELEASE_MINUTES };
+module.exports = { ResourceMonitor, RESOURCE_ACTIONS };

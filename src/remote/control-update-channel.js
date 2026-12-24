@@ -225,4 +225,4 @@ function readControlPackage(versionName, directory = DEFAULT_DIRECTORY, product 
 
 // #endregion
 
-module.exports = { latestControlRelease, archivedReleases, cumulativeNotes, controlUpdateStatus, wearUpdateStatus, releaseHistory, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };
+module.exports = { latestControlRelease, controlUpdateStatus, wearUpdateStatus, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };

@@ -402,7 +402,6 @@ module.exports = {
   blockingFindings,
   compareVersions,
   createScanMemo,
-  SCAN_MEMO_TTL_MS,
   isLoopbackHost,
   parseOllamaVersion,
   loadReviewedExceptions,

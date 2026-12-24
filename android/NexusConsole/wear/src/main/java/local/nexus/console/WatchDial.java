@@ -36,7 +36,7 @@ final class WatchDial extends NexusCanvasView {
     private boolean volumeKnown, muted;
     private long lastFrame, dotsUntil;
     private int chosen = -1;
-    private float covered;
+    private float covered, over;
     private float scroll = -1f;
     private int scrollTone = NexusUi.ACCENT;
     private android.graphics.Shader rise;
@@ -89,12 +89,13 @@ final class WatchDial extends NexusCanvasView {
         invalidate();
     }
 
-    /** Pagina (anche a metà strada), quanto è aperta la scena di conferma e quanto un elenco copre la pagina. */
-    void setPlace(float page, float stageOpen, float sheetOpen) {
+    /** Pagina (anche a metà strada), quanto è aperta la scena di conferma quanto un elenco copre la pagina e quanto la copre un foglio qualsiasi. */
+    void setPlace(float page, float stageOpen, float listOpen, float sheetOpen) {
         if (page != position) dotsUntil = SystemClock.uptimeMillis() + DOTS_MS;
         position = page;
         stage = stageOpen;
-        covered = sheetOpen;
+        covered = listOpen;
+        over = sheetOpen;
         invalidate();
     }
 
@@ -134,7 +135,7 @@ final class WatchDial extends NexusCanvasView {
         float level = audio * (1f - .85f * stage) * (1f - covered);
         stroke(canvas, 130f, 280f, TRACK, level);
         if (scroll >= 0f) {
-            float seen = apps * (1f - stage);
+            float seen = apps * (1f - stage) * (1f - over);
             stroke(canvas, -24f, 48f, TRACK, seen);
             stroke(canvas, -24f + 36f * scroll, 12f, scrollTone, seen);
         }

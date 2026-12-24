@@ -74,4 +74,4 @@ function qrRows(text) {
   return Array.from({ length: modules.size }, (_, row) => Array.from({ length: modules.size }, (_, column) => (modules.get(row, column) ? '1' : '0')).join(''));
 }
 
-module.exports = { createMusicPass, guestCommand, guestState, qrRows, PAGE, PAGE_PATH, API_PATH, DURATIONS };
+module.exports = { createMusicPass, guestCommand, guestState, qrRows, PAGE, PAGE_PATH, API_PATH };

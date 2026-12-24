@@ -125,4 +125,4 @@ function startBusyHost({
 
 // #endregion
 
-module.exports = { startBusyHost, evaluateBusy, busyPercent, cpuTimes, topCpuProcess, DEFAULTS, OWN_PROCESS };
+module.exports = { startBusyHost, evaluateBusy, busyPercent, cpuTimes, DEFAULTS, OWN_PROCESS };

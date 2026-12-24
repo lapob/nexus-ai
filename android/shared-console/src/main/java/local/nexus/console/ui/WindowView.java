@@ -152,7 +152,7 @@ public final class WindowView extends NexusCanvasView {
             case MotionEvent.ACTION_MOVE:
                 if (!panning && Math.hypot(event.getX() - downX, event.getY() - downY) > slop) { panning = true; lastX = event.getX(); lastY = event.getY(); }
                 if (panning && closeUp() && now != null) {
-                    float scale = fit() * zoom;
+                    float scale = fit(now) * zoom;
                     focusX = Math.max(0f, Math.min(1f, focusX - (event.getX() - lastX) / (now.getWidth() * scale)));
                     focusY = Math.max(0f, Math.min(1f, focusY - (event.getY() - lastY) / (now.getHeight() * scale)));
                     // Il punto a fuoco resta dove l'immagine può davvero arrivare: tornando indietro risponde subito.
@@ -176,21 +176,27 @@ public final class WindowView extends NexusCanvasView {
         super.performClick();
         if (now == null) return true;
         if (closeUp()) { zoomTo(1f, .5f, .5f); return true; }
-        float scale = fit();
+        float scale = fit(now);
         zoomTo(CLOSE_UP, Math.max(0f, Math.min(1f, .5f + (downX - getWidth() / 2f) / (now.getWidth() * scale))),
             Math.max(0f, Math.min(1f, .5f + (downY - getHeight() / 2f) / (now.getHeight() * scale))));
         return true;
     }
 
-    private float fit() { return Math.min((float) getWidth() / now.getWidth(), (float) getHeight() / now.getHeight()); }
+    /** Scala per vedere la finestra intera; se non riempie la lastra le resta un poco d'aria attorno. */
+    private float fit(Bitmap bitmap) {
+        float across = (float) getWidth() / bitmap.getWidth(), down = (float) getHeight() / bitmap.getHeight(), scale = Math.min(across, down);
+        if (Math.abs(across - down) < scale * .03f) return scale;
+        return scale * (1f - 2f * dp(8) / (across < down ? getWidth() : getHeight()));
+    }
 
     // #endregion
 
     // #region Disegno
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int width = MeasureSpec.getSize(widthSpec);
-        setMeasuredDimension(width, MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(heightSpec) : Math.round(width * ratio));
+        // Su un tablet la lastra larga sarebbe più alta dello schermo: al massimo ne prende metà.
+        int width = MeasureSpec.getSize(widthSpec), most = getResources().getDisplayMetrics().heightPixels / 2;
+        setMeasuredDimension(width, MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(heightSpec) : Math.min(most, Math.round(width * ratio)));
     }
 
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) { if (width != oldWidth) { sentence = null; light.setShader(null); } }
@@ -209,7 +215,7 @@ public final class WindowView extends NexusCanvasView {
     }
 
     private void paint(Canvas canvas, Bitmap bitmap, BitmapShader shader, float alpha, float radius) {
-        float scale = Math.min((float) getWidth() / bitmap.getWidth(), (float) getHeight() / bitmap.getHeight()) * zoom;
+        float scale = fit(bitmap) * zoom;
         float width = bitmap.getWidth() * scale, height = bitmap.getHeight() * scale;
         float left = getWidth() / 2f - width * reach(focusX, getWidth() / width), top = getHeight() / 2f - height * reach(focusY, getHeight() / height);
         matrix.setScale(scale, scale);
@@ -218,7 +224,10 @@ public final class WindowView extends NexusCanvasView {
         picture.setShader(shader);
         picture.setAlpha(Math.round(255 * alpha));
         area.set(Math.max(0f, left), Math.max(0f, top), Math.min(getWidth(), left + width), Math.min(getHeight(), top + height));
-        canvas.drawRoundRect(area, radius, radius, picture);
+        // Una finestra piccola ha angoli piccoli, per non tagliarne il contenuto; quando riempie la lastra li prende da lei.
+        float small = Math.min(radius, Math.min(width, height) * .04f), full = Math.min(1f, Math.min(width / getWidth(), height / getHeight()));
+        float corner = small + (radius - small) * Math.max(0f, (full - .8f) / .2f);
+        canvas.drawRoundRect(area, corner, corner, picture);
     }
 
     private void sweep(Canvas canvas, float radius) {

@@ -249,4 +249,4 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
 
 // #endregion
 
-module.exports = { createMediaRemote, normalizeMediaRequest, publicState, publicCover, HELPER_SCRIPT };
+module.exports = { createMediaRemote, normalizeMediaRequest, publicState, publicCover };

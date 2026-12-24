@@ -253,4 +253,4 @@ class ZonosSpeechService {
 
 // #endregion
 
-module.exports = { ZONOS_LANGUAGES, ZonosSpeechService, spokenText };
+module.exports = { ZonosSpeechService, spokenText };

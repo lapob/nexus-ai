@@ -87,6 +87,8 @@ final class ArrivalsCard {
         if (items.isEmpty()) return;
         LinearLayout card = ui.group(slot, "In arrivo sul PC");
         card.setTag("arrivals:card");
+        // I quadranti che seguono non fanno parte di questo gruppo: un respiro in più li separa.
+        ((LinearLayout.LayoutParams) card.getLayoutParams()).bottomMargin = ui.dp(18);
         for (int index = 0; index < items.size(); index++) {
             Item item = items.get(index);
             LinearLayout row = (LinearLayout) InboxSection.row(ui, item.done ? "ok" : "update", NexusUi.ACCENT, item.name, item.state, null, "");

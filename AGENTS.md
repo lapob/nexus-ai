@@ -1,6 +1,6 @@
 # NexusNXS source instructions
 
-Read `CONTINUITA.md`, `docs/STABILIZATION-STATUS.md` and `docs/ROADMAP.md` before making changes. On the owner's workstation, the parent `CONTINUITA.md` and `RIPRESA.md`, when present, contain the authoritative operational checkpoint. Never publish their private contents.
+Read `CONTINUITA.md`, `docs/STABILIZATION-STATUS.md` and `docs/ROADMAP.md` before making changes. `CONTINUITA.md` is the only operational checkpoint; `docs/README.md` lists every document. On the owner's workstation the parent `.storico` folder holds superseded notes: never publish their private contents.
 
 Reuse this checkout and existing components. Keep source, tests and documentation in their existing directories. Preserve uncommitted changes; never use destructive reset or blanket cleanup to resume interrupted work.
 

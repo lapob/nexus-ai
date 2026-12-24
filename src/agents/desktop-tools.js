@@ -82,4 +82,4 @@ function registerDesktopTools(registry, { desktop = null, look = null, confirm =
 }
 // #endregion
 
-module.exports = { EXCLUDED_PROCESS, registerDesktopTools, windowAllowed };
+module.exports = { registerDesktopTools, windowAllowed };

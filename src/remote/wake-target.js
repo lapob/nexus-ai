@@ -109,4 +109,4 @@ function watchWakeTarget({ detect = detectWakeTarget, completeMs = 6 * 3_600_000
 
 // #endregion
 
-module.exports = { detectWakeTarget, normalizeWakeTarget, routerFingerprint, subnetBroadcast, watchWakeTarget };
+module.exports = { detectWakeTarget, normalizeWakeTarget, subnetBroadcast, watchWakeTarget };

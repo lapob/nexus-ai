@@ -86,3 +86,11 @@ una cronologia vuota. Usa un browser isolato, senza inferenza o conversazioni re
   programma RIPRESA/ROADMAP; non sono sostituite dall'audit delle dipendenze.
 
 Le versioni e gli esiti aggiornati sono in CONTINUITA.md nella radice del progetto.
+
+## Strumenti da avviare a mano
+
+- `scripts/measure-desktop-motion.js`: fluidità dell'app desktop nel vero Electron.
+- `scripts/measure-site-figures.js`: numeri pubblicati dal sito, con il motore AI acceso.
+- `scripts/verify-android-profiles.ps1`: profilo e compilazione dell'APK installato.
+- `scripts/allow-home-ingress.ps1`: regola del firewall per l'orologio sulla rete di casa; chiede i permessi di amministratore.
+- `scripts/repair-docker-registration.ps1`: registrazione di Docker Desktop portatile.

@@ -147,6 +147,6 @@ function createPowerNotice({ sharedDataRoot, logger, platform = process.platform
   };
 }
 
-module.exports = { createPowerNotice, POWER_NOTICE_DOCUMENT: DOCUMENT };
+module.exports = { createPowerNotice };
 
 // #endregion
