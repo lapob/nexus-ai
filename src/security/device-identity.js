@@ -77,16 +77,6 @@ function assertVerifiedDeviceIdentity(value) {
   return value;
 }
 
-function publicDeviceIdentity(value) {
-  const identity = assertVerifiedDeviceIdentity(value);
-  return Object.freeze({
-    subjectId: identity.subjectId,
-    keyFingerprint: identity.keyFingerprint,
-    proofId: identity.proofId,
-    verifiedAt: identity.verifiedAt
-  });
-}
-
 // #endregion
 // #region 02 — Challenge monouso
 
@@ -159,6 +149,5 @@ module.exports = {
   DeviceIdentityChallengeStore,
   assertVerifiedDeviceIdentity,
   canonicalChallengePayload,
-  isVerifiedDeviceIdentity,
-  publicDeviceIdentity
+  isVerifiedDeviceIdentity
 };

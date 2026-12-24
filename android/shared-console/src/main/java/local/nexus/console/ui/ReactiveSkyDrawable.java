@@ -22,16 +22,34 @@ public final class ReactiveSkyDrawable extends Drawable {
     // Sotto carico l'alone deve vedersi davvero: sul telefono il vecchio passo (+11 livelli) era impercettibile.
     private static final int[] BUSY = { Color.rgb(36, 118, 124), Color.rgb(13, 50, 56) };
 
+    /** Passi della tinta: impercettibili uno per uno, e niente allocazioni a ogni fotogramma. */
+    private static final float STEPS = 64f;
+
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private final int ink;
     private final Motion motion;
     private float level;
     private float shaderLevel = -1f;
     private ValueAnimator transition;
+    private Runnable onShift;
 
     public ReactiveSkyDrawable(int ink, Motion motion) {
         this.ink = ink;
         this.motion = motion;
+    }
+
+    /** Chi ridisegna questo stesso cielo altrove (il vetro delle barre) lo segue passo per passo: due copie si staccavano a ogni cambio. */
+    public void onShift(Runnable listener) { onShift = listener; }
+
+    private static float step(float value) { return Math.round(value * STEPS) / STEPS; }
+
+    /** Si ridisegna solo quando la tinta cambia di un passo: gli altri fotogrammi sarebbero identici. */
+    private void shift(float value) {
+        boolean visible = step(value) != step(level);
+        level = value;
+        if (!visible) return;
+        invalidateSelf();
+        if (onShift != null) onShift.run();
     }
 
     /** load in [0, 1]: frazione di carico del server (già combinata tra GPU e CPU). */
@@ -40,14 +58,13 @@ public final class ReactiveSkyDrawable extends Drawable {
         if (Math.abs(target - level) < .02f && transition == null) return;
         if (transition != null) transition.cancel();
         if (motion == null || !motion.enabled() || !ValueAnimator.areAnimatorsEnabled()) {
-            level = target;
-            invalidateSelf();
+            shift(target);
             return;
         }
         ValueAnimator animator = ValueAnimator.ofFloat(level, target);
         animator.setDuration(motion.duration(local.nexus.motion.NexusMotion.AMBIENT_PULSE));
         animator.setInterpolator(motion.standard());
-        animator.addUpdateListener(animation -> { level = (float) animation.getAnimatedValue(); invalidateSelf(); });
+        animator.addUpdateListener(animation -> shift((float) animation.getAnimatedValue()));
         animator.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(android.animation.Animator animation) { if (transition == animation) transition = null; }
         });
@@ -62,8 +79,7 @@ public final class ReactiveSkyDrawable extends Drawable {
     @Override public void draw(Canvas canvas) {
         Rect bounds = getBounds();
         if (bounds.isEmpty()) return;
-        // Il gradiente si ricostruisce solo a passi di 1/64: impercettibile, e niente allocazioni a ogni frame.
-        float quantized = Math.round(level * 64f) / 64f;
+        float quantized = step(level);
         if (quantized != shaderLevel) {
             shaderLevel = quantized;
             float radius = Math.max(bounds.width(), bounds.height()) * (.85f + .45f * quantized);

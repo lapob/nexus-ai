@@ -15,7 +15,6 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const FROZEN_EPOCH = Date.UTC(2026, 0, 15, 9, 30, 0);
-export const QA_TIME_PARAM = 'nxs-qa-time';
 
 // #region 01 — Playwright e browser
 

@@ -76,16 +76,6 @@ function createCapabilityManifest({ audience = 'public', features = {}, signer =
   return Object.freeze(manifest);
 }
 
-function negotiateCapabilities(manifest, requested = []) {
-  const known = new Map((manifest?.capabilities || []).map((entry) => [entry.id, entry]));
-  const unique = [...new Set(requested.filter((id) => typeof id === 'string'))];
-  return Object.freeze({
-    accepted: unique.filter((id) => known.get(id)?.state === 'available'),
-    degraded: unique.filter((id) => known.get(id)?.state === 'degraded'),
-    rejected: unique.filter((id) => !known.has(id) || known.get(id)?.state === 'unavailable')
-  });
-}
-
-module.exports = { createCapabilityManifest, negotiateCapabilities };
+module.exports = { createCapabilityManifest };
 
 // #endregion

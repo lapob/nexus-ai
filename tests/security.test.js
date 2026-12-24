@@ -1,19 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { assertLocalUrl, assertOllamaUrl, resolveVaultNotePath } = require('../src/core/security');
+const { assertOllamaUrl, resolveVaultNotePath } = require('../src/core/security');
 
 test('accetta soltanto endpoint HTTP locali', () => {
-  assert.equal(assertLocalUrl('http://127.0.0.1:11434/'), 'http://127.0.0.1:11434');
-  assert.equal(assertLocalUrl('http://localhost:1234'), 'http://localhost:1234');
-  assert.equal(assertLocalUrl('http://127.0.0.1:11434/v1'), 'http://127.0.0.1:11434');
-  assert.throws(() => assertLocalUrl('https://example.com/v1'), /endpoint locali/);
-  assert.throws(() => assertLocalUrl('http://localhost.evil.test/v1'), /endpoint locali/);
-  assert.throws(() => assertLocalUrl('http://localhost@evil.test/v1'), /endpoint locali/);
-  assert.throws(() => assertLocalUrl('http://user:pass@localhost:11434'), /soltanto protocollo/);
-  assert.throws(() => assertLocalUrl('http://localhost:11434/api'), /soltanto protocollo/);
-  assert.throws(() => assertLocalUrl('file:///C:/segreto'), /endpoint locali/);
-  assert.throws(() => assertLocalUrl('not-a-url'), /non valido/);
+  assert.equal(assertOllamaUrl('http://127.0.0.1:11434/'), 'http://127.0.0.1:11434');
+  assert.equal(assertOllamaUrl('http://localhost:1234'), 'http://localhost:1234');
+  assert.equal(assertOllamaUrl('http://127.0.0.1:11434/v1'), 'http://127.0.0.1:11434');
+  assert.throws(() => assertOllamaUrl('https://example.com/v1'), /endpoint locali/);
+  assert.throws(() => assertOllamaUrl('http://localhost.evil.test/v1'), /endpoint locali/);
+  assert.throws(() => assertOllamaUrl('http://localhost@evil.test/v1'), /endpoint locali/);
+  assert.throws(() => assertOllamaUrl('http://user:pass@localhost:11434'), /soltanto protocollo/);
+  assert.throws(() => assertOllamaUrl('http://localhost:11434/api'), /soltanto protocollo/);
+  assert.throws(() => assertOllamaUrl('file:///C:/segreto'), /endpoint locali/);
+  assert.throws(() => assertOllamaUrl('not-a-url'), /non valido/);
 });
 
 test('consente Ollama LAN soltanto con opt-in e IP RFC1918', () => {

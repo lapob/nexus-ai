@@ -7,6 +7,8 @@
 - **Web e desktop**: tolta la telemetria attorno al nucleo (`CoreTelemetry`), che ripeteva stato e modalità già visibili. Nucleo fino a 440 px sugli schermi alti.
 - **Avvio web** (`inlineWebApp`): carattere e moduli importati subito sono nel documento, dopo l'ingresso, quindi partono in parallelo. Quelli su richiesta restano fuori.
 - Misure: il primo avvio di un browser appena creato perde circa un secondo per accendere la scheda grafica, non per il nostro codice (84 ms senza GPU).
+- **Sfondo che lampeggiava al cambio scheda**: la pagina in arrivo portava una lastra quasi nera che spariva a fine passaggio, e il vetro delle barre aveva una seconda copia del cielo che saltava subito alla nuova tinta. Ora il cielo è uno solo (`ReactiveSkyDrawable.onShift`), la lastra ha per fondo il cielo stesso e le barre cambiano tinta insieme al passaggio (`easeBars`). Misurato fotogramma per fotogramma: luminosità 24→12→23 prima, ferma dopo. Il cielo si ridisegna solo quando la tinta cambia di un passo: meno lavoro a ogni variazione di carico.
+- **Pulizia**: tolti `negotiateCapabilities`, `assertLocalUrl`, `publicDeviceIdentity`, `QA_TIME_PARAM`, `quickRow`: li usavano solo i loro test, o nessuno.
 - Non provato sui dispositivi fisici.
 
 # Essenziale, più leggero e con Indietro che resta in Control: Control 1.84.0, orologio 1.12.0 (24 dicembre 2026)

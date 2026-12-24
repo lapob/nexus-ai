@@ -11,7 +11,6 @@ import android.os.Build;
 import android.os.PersistableBundle;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import org.json.JSONObject;
 

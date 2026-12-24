@@ -371,6 +371,7 @@ final class DashboardScreen {
         if (changed && SYSTEM.equals(name) && lastDashboardSnapshot != null) system.update(lastDashboardSnapshot);
         if (changed) {
             dashboardPositions.put(name, 0);
+            shell.easeBars();
             // Una nuova sequenza touch interrompe lo scroller nativo; uno
             // smoothScrollBy(0, 0) puo invece ripristinare il vecchio offset.
             long now = android.os.SystemClock.uptimeMillis();

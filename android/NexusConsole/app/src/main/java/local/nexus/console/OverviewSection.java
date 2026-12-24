@@ -144,10 +144,6 @@ final class OverviewSection {
         Notice.show(context, shown ? "Apri la tendina e scrivi la domanda nella notifica." : "Attiva le notifiche di Control per chiedere dalla tendina.");
     }
 
-    private LinearLayout quickRow(android.widget.Button left, android.widget.Button right) {
-        return ui.buttons(left, right);
-    }
-
     private android.widget.Button quickAction(String label, String glyph, String description, Runnable action) {
         android.widget.Button button = ui.symbol(glyph, Color.rgb(151, 190, 191), false);
         button.setTooltipText(label);

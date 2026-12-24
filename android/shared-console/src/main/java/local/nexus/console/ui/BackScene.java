@@ -12,6 +12,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RecordingCanvas;
 import android.graphics.RenderNode;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 
 import androidx.annotation.RequiresApi;
@@ -24,7 +25,7 @@ import androidx.annotation.RequiresApi;
  */
 @RequiresApi(29)
 public final class BackScene implements PageScrollView.Scene {
-    private static final int PLATE = Color.rgb(5, 15, 17), EDGE = Color.rgb(101, 221, 218);
+    private static final int EDGE = Color.rgb(101, 221, 218);
     /** Quanto la pagina sotto si accende già durante il gesto, prima che il dito si alzi. */
     private static final float GLIMPSE = .8f;
 
@@ -33,7 +34,9 @@ public final class BackScene implements PageScrollView.Scene {
     private final Runnable onFrame;
     private final float density;
     private final RenderNode front = new RenderNode("pagina che esce"), below = new RenderNode("pagina di ritorno");
-    private final Paint plate = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** Il fondo della lastra è il cielo stesso, fermo al suo posto: con una tinta sua, a fine passaggio lo sfondo lampeggiava. */
+    private final Drawable sky;
+    private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
     private int width, height, top;
     private View page, destination;
@@ -44,14 +47,14 @@ public final class BackScene implements PageScrollView.Scene {
     private ValueAnimator animator;
     private boolean showing;
 
-    public BackScene(PageScrollView scroll, Motion motion, Runnable onFrame) {
+    public BackScene(PageScrollView scroll, Motion motion, Drawable sky, Runnable onFrame) {
         this.scroll = scroll;
         this.motion = motion;
+        this.sky = sky;
         this.onFrame = onFrame;
         density = scroll.getResources().getDisplayMetrics().density;
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeWidth(density);
-        plate.setColor(PLATE);
         edge.setColor(EDGE);
     }
 
@@ -201,17 +204,21 @@ public final class BackScene implements PageScrollView.Scene {
         if (leave >= 1f) return;
         saved = canvas.save();
         float size = 1f - .09f * lift - .06f * leave;
-        canvas.translate(side * (34 * density * lift + width * leave), sway * 14 * density * lift);
+        float across = side * (34 * density * lift + width * leave), down = sway * 14 * density * lift;
+        canvas.translate(across, down);
         canvas.scale(size, size, width / 2f, height * .5f);
-        // La lastra si forma nei primi millimetri: prima la pagina è ancora sul cielo, senza stacchi.
+        // Il bordo si forma nei primi millimetri, senza stacchi.
         float formed = Math.min(1f, lift * 6f);
         float radius = 28 * density * formed;
         shape.rewind();
         shape.addRoundRect(0f, top * formed, width, height, radius, radius, Path.Direction.CW);
         int clip = canvas.save();
         canvas.clipPath(shape);
-        plate.setAlpha(Math.round(255 * formed));
-        canvas.drawPaint(plate);
+        int moved = canvas.save();
+        canvas.scale(1f / size, 1f / size, width / 2f, height * .5f);
+        canvas.translate(-across, -down);
+        sky.draw(canvas);
+        canvas.restoreToCount(moved);
         canvas.drawRenderNode(front);
         canvas.restoreToCount(clip);
         edge.setAlpha(Math.round(80 * formed));

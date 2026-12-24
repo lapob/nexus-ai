@@ -45,7 +45,6 @@ final class ConsoleShell {
     final LinearLayout powerDock;
     final ControlBackdropView backdrop;
     private final local.nexus.console.ui.ReactiveSkyDrawable sky;
-    private final local.nexus.console.ui.ReactiveSkyDrawable backdropSky;
 
     private float telemetryLoad;
 
@@ -61,8 +60,6 @@ final class ConsoleShell {
     private void applySkyLoad() {
         float load = telemetryLoad;
         sky.setLoad(load);
-        backdropSky.setLoad(load);
-        backdrop.invalidate();
     }
     private final View statusFrostOverlay;
     private final Activity activity;
@@ -102,7 +99,6 @@ final class ConsoleShell {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, 0, 0, 0);
         sky = new local.nexus.console.ui.ReactiveSkyDrawable(NexusUi.BG, motion);
-        backdropSky = new local.nexus.console.ui.ReactiveSkyDrawable(NexusUi.BG, null);
         root.setBackground(sky);
         content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -115,7 +111,8 @@ final class ConsoleShell {
         // La barra non ha un fondo suo: sfocatura e dissolvenza sotto di lei sono di ControlBackdropView,
         // uguali su ogni bordo. Il padding dello scroller segue la misura reale del titolo.
         viewport.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        backdrop = new ControlBackdropView(activity, scroll, backdropSky, motion);
+        backdrop = new ControlBackdropView(activity, scroll, sky, motion);
+        sky.onShift(() -> { backdrop.invalidate(); if (backShowing()) scroll.invalidate(); });
         viewport.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
         viewport.addView(navigation, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         navigation.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -134,13 +131,8 @@ final class ConsoleShell {
         // mantengono l'effetto continuo anche su GPU meno recenti.
         scroll.setOnScrollChangeListener((view, scrollX, scrollY, oldScrollX, oldScrollY) -> {
             backdrop.postInvalidateOnAnimation();
-            float progress = Math.min(1f, Math.max(0f, scrollY) / (float) dp(56));
-            // Vetro dinamico: più contenuto scorre sotto la barra, più la sfocatura si fa profonda.
-            backdrop.setDepth(progress);
-            int step = Math.round(progress * 24f);
-            if (step == frostedStatusStep) return;
-            frostedStatusStep = step;
-            updateStatusFrost(step / 24f);
+            barsTarget = Math.min(1f, Math.max(0f, scrollY) / (float) dp(56));
+            if (barsEase == null) showBars(barsTarget);
         });
         updateStatusFrost(0f);
         // Scorrere chiude la tastiera, come nelle app di messaggi: prima restava aperta e copriva metà pagina.
@@ -193,6 +185,44 @@ final class ConsoleShell {
             if (bottom - top != oldBottom - oldTop) root.requestApplyInsets();
         });
         for (int i = 0; i < powerDock.getChildCount(); i++) powerDock.getChildAt(i).setEnabled(false);
+    }
+
+    private float barsShown, barsTarget;
+    private android.animation.ValueAnimator barsEase;
+
+    /** Vetro dinamico: più contenuto scorre sotto la barra, più la sfocatura si fa profonda. */
+    private void showBars(float progress) {
+        barsShown = progress;
+        backdrop.setDepth(progress);
+        int step = Math.round(progress * 24f);
+        if (step == frostedStatusStep) return;
+        frostedStatusStep = step;
+        updateStatusFrost(step / 24f);
+    }
+
+    /** Cambiando sezione la pagina salta alla sua altezza: le barre ci arrivano insieme al passaggio, non in un fotogramma. */
+    void easeBars() {
+        if (barsEase != null) barsEase.cancel();
+        if (!motion.enabled()) return;
+        float from = barsShown;
+        android.animation.ValueAnimator ease = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        barsEase = ease;
+        ease.setDuration(motion.duration(NexusMotion.BACK_COMMIT));
+        ease.setInterpolator(motion.standard());
+        ease.addUpdateListener(animation -> {
+            if (barsEase != ease) return;
+            showBars(from + (barsTarget - from) * (float) animation.getAnimatedValue());
+            backdrop.invalidate();
+        });
+        ease.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (barsEase != ease) return;
+                barsEase = null;
+                showBars(barsTarget);
+                backdrop.invalidate();
+            }
+        });
+        ease.start();
     }
 
     int dp(int value) { return ui.dp(value); }
@@ -437,7 +467,7 @@ final class ConsoleShell {
 
     private boolean stage(View page, View destination, boolean opening, View anchor) {
         if (Build.VERSION.SDK_INT < 29 || !motion.enabled() || motion.lowBudget() || page == null || destination == null || !page.isShown()) return false;
-        if (backScene == null) backScene = new local.nexus.console.ui.BackScene(scroll, motion, backdrop::invalidate);
+        if (backScene == null) backScene = new local.nexus.console.ui.BackScene(scroll, motion, sky, backdrop::invalidate);
         int left = content.getLeft() + page.getLeft(), top = content.getTop() + page.getTop();
         return opening ? backScene.open(page, destination, left, top, anchor) : backScene.begin(page, destination, left, top, anchor);
     }

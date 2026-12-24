@@ -324,6 +324,10 @@ test('Control respira come il nucleo web/desktop, a tempo e non a frame', () => 
   assert.match(activity, /animateSectionEntry\(panel, direction\)/);
   assert.doesNotMatch(controlFile('DesktopApps.java'), /transition\.Fade/, 'un comando su un\'app non fa lampeggiare tutto l\'elenco');
   const back = controlFile('ui/BackScene.java');
+  assert.match(back, /sky\.draw\(canvas\)/, 'la lastra ha per fondo il cielo vero: con una tinta sua lo sfondo lampeggiava a fine passaggio');
+  assert.doesNotMatch(back, /drawPaint|PLATE/, 'nessun fondo pieno sopra il cielo');
+  assert.match(activity, /sky\.onShift\(/, 'un solo cielo: il vetro delle barre lo segue passo per passo');
+  assert.match(activity, /shell\.easeBars\(\);/, 'cambiando sezione le barre non saltano di tinta');
   assert.match(back, /recordedAt != scroll\.getDrawingTime\(\)/, 'le pagine del gesto Indietro restano vive: una copia sola perdeva le schede aggiornate dal PC');
   assert.doesNotMatch(back, /Bitmap|saveLayer\(/, 'nessuna immagine per il passaggio tra sezioni');
   assert.match(activity, /if \(imeVisible && !fromEdge\) \{\s+float across/, 'il gesto Indietro non deve chiudere la tastiera al primo contatto');

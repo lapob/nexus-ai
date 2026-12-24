@@ -4,8 +4,7 @@ const { generateKeyPairSync, sign, verify } = require('node:crypto');
 const {
   DeviceIdentityChallengeStore,
   canonicalChallengePayload,
-  isVerifiedDeviceIdentity,
-  publicDeviceIdentity
+  isVerifiedDeviceIdentity
 } = require('../src/security/device-identity');
 
 function signedFixture() {
@@ -35,7 +34,7 @@ test('la challenge firmata produce un’identita opaca e verificata', async () =
   assert.match(identity.subjectId, /^[a-f0-9]{64}$/);
   assert.match(identity.keyFingerprint, /^[a-f0-9]{64}$/);
   assert.equal(JSON.stringify(identity).includes('phone-owner'), false);
-  assert.deepEqual(Object.keys(publicDeviceIdentity(identity)), ['subjectId', 'keyFingerprint', 'proofId', 'verifiedAt']);
+  assert.deepEqual(Object.keys(identity).filter((key) => /device|key(?!Fingerprint)/i.test(key)), []);
 });
 
 test('challenge e firma sono monouso, legate a dispositivo, chiave e scopo', async () => {

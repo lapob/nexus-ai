@@ -36,10 +36,6 @@ function assertOllamaUrl(value, { allowLan = false } = {}) {
   return url.origin;
 }
 
-function assertLocalUrl(value) {
-  return assertOllamaUrl(value);
-}
-
 // Impedisce a un renderer compromesso di usare "../" per aprire file esterni
 // alla vault. Accettiamo esclusivamente note Markdown già recuperate dal RAG.
 function resolveVaultNotePath(vaultPath, relativePath) {
@@ -57,4 +53,4 @@ function resolveVaultNotePath(vaultPath, relativePath) {
   return realTarget;
 }
 
-module.exports = { assertLocalUrl, assertOllamaUrl, resolveVaultNotePath };
+module.exports = { assertOllamaUrl, resolveVaultNotePath };
