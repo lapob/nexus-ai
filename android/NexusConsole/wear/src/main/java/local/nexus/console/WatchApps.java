@@ -395,7 +395,7 @@ final class WatchApps {
             }
             String state = moving != null ? moving ? app.open ? "La porto davanti…" : "Apro…" : "Chiudo…"
                 : sure ? "Chiudere?" : trouble ? troubles.get(id)
-                : app.starting ? "In avvio…" : app.open ? id.equals(front) ? "Davanti" + ram(app, ", ") : app.memory > 0 ? ram(app, "") : "Aperta"
+                : app.starting ? "In avvio…" : app.open ? id.equals(front) ? "Davanti" : app.memory > 0 ? ram(app) : "Aperta"
                 : app.background ? "In background" : "";
             set(name, app.label);
             set(detail, state);
@@ -411,8 +411,8 @@ final class WatchApps {
         }
     }
 
-    private static String ram(App app, String before) {
-        return app.memory <= 0 ? "" : before + (app.memory >= 1024 ? String.format(Locale.ITALIAN, "%.1f GB", app.memory / 1024f) : app.memory + " MB");
+    private static String ram(App app) {
+        return app.memory >= 1024 ? String.format(Locale.ITALIAN, "%.1f GB", app.memory / 1024f) : app.memory + " MB";
     }
 
     private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }

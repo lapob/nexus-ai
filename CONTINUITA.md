@@ -1,3 +1,11 @@
+# Orologio: tutte le app del PC e aggiornamento a mano, orologio 1.4.0 (24 dicembre 2026)
+
+- **App** (`WatchApps`): elenco completo curvo (aperte, più usate, giochi, programmi), corona e dito con lo stesso elenco; ai suoi estremi si torna a cambiare pagina. App è l'ultima pagina. Chiudere chiede due tocchi, «Chiudi tutte» rispetta le stesse eccezioni del telefono. Un'app aperta da lì resta anche al suo posto; l'inizio elenco si ripristina solo entrando, non dopo un attimo senza rete.
+- **Icone** (`AppLibrary.icon(id, ready)`): sull'orologio si preparano quando la riga compare, 30 MB in tutto.
+- **Aggiornamenti** (`WatchUpdater.look`): tocco sulla versione in fondo alla pagina PC. Concesso il permesso di Android, l'installazione riparte da sola.
+- **Finestre mai riconosciute**: un programma dietro una cartella-collegamento (EA) risultava sempre chiuso; il catalogo ora usa il percorso vero. Chiudere un programma ancora in avvio lo chiude appena compare la finestra.
+- **Web app**: tabelle dei simboli compatte, JavaScript totale 604,8 KiB su 605. La prossima funzione deve togliere peso o motivare un limite nuovo.
+
 # Agente nell'app pubblicata, Control senza blocchi e più app insieme: desktop 0.3.71, Control 1.80.0, orologio 1.3.0 (24 dicembre 2026)
 
 - **Agente nell'app pubblica**: prima era spento del tutto. Ora il server sceglie il passo (`POST /api/guest/agent/step`, `agents/agent-catalog.js`) e l'app esegue sul PC con i suoi consensi. Dal client arrivano nomi di strumenti e turni; schemi e istruzioni di sistema sono solo del server. L'ultimo passo, senza strumenti, trasforma i risultati in dati: con le chiamate in vista il modello restava muto.
