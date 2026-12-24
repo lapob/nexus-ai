@@ -1475,12 +1475,31 @@ test('lo stream pubblico invia heartbeat neutrali durante un ragionamento senza 
   }
 });
 
+test('un messaggio che non è testo viene rifiutato, non convertito', async () => {
+  const { root, gateway } = fixture();
+  let calls = 0;
+  gateway.onMessage = async () => { calls += 1; throw new Error('non deve arrivare qui'); };
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const guest = await bootstrapGuest(baseUrl, '019fa53a-63c1-79b1-bf97-08fdf3bb5f01');
+    for (const text of [{ a: 1 }, ['ciao'], 42, true, null]) {
+      const response = await fetch(`${baseUrl}/api/guest/messages/stream`, {
+        method: 'POST', headers: { Authorization: `Bearer ${guest.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ text })
+      });
+      assert.equal(response.status, 400);
+      await response.text();
+    }
+    assert.equal(calls, 0);
+  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('sotto carico l’ospite vede una fase onesta e, se fallisce, un errore senza dettagli della macchina', async () => {
   const { createLoadAdvisor } = require('../src/remote/load-advisor');
-  const { root, gateway } = fixture({
-    logger: { info() {}, warn() {} },
-    onMessage: async () => { await new Promise((resolve) => setTimeout(resolve, 120)); throw new Error('runtime 127.0.0.1:11434 esaurito'); }
-  });
+  const { root, gateway } = fixture();
+  gateway.logger = { info() {}, warn() {} };
+  gateway.onMessage = async () => { await new Promise((resolve) => setTimeout(resolve, 120)); throw new Error('runtime 127.0.0.1:11434 esaurito'); };
   gateway.loadAdvisor = createLoadAdvisor({ readActivity: () => ({ programs: { gpu: [{ name: 'Blender', value: 90 }] } }), limits: { noticeMs: 20 } });
   try {
     const port = await freePort();

@@ -206,6 +206,9 @@ function requestFailure(message, code, status = 400) {
   return Object.assign(new Error(message), { code, status });
 }
 
+/** Un campo di testo è testo: un oggetto o un elenco al suo posto vale come vuoto, mai «[object Object]». */
+const plainText = (value) => (typeof value === 'string' ? value : '');
+
 const GUEST_UNAVAILABLE = 'Il servizio non ha potuto completare la richiesta. Riprova tra poco.';
 /** Errore pensato per l'ospite: codice GUEST_* oppure richiesta rifiutata (4xx) con codice esplicito. */
 function guestSafeError(error) {
@@ -1114,7 +1117,7 @@ class RemoteSessionGateway {
     if (clientMessageId && !/^[a-f0-9-]{20,80}$/i.test(clientMessageId)) {
       throw requestFailure('Identificativo messaggio non valido.', 'GUEST_INVALID_ID');
     }
-    const text = String(body.text || '').trim();
+    const text = plainText(body.text).trim();
     if (!text || text.length > 12_000) throw requestFailure('Messaggio non valido.', 'GUEST_INVALID_MESSAGE');
     const history = Array.isArray(body.history)
       ? body.history.slice(-24).map((turn) => ({ role: turn?.role === 'assistant' ? 'assistant' : 'user', content: String(turn?.content || '').slice(0, 4_000) }))
@@ -2261,7 +2264,7 @@ class RemoteSessionGateway {
     const body = await this.body(request, 17 * 1024 * 1024);
     const mode = ['edit', 'upscale'].includes(body.mode) ? body.mode : 'generate';
     const base = String(body.base || '').trim().slice(0, 2_000);
-    const prompt = String(body.prompt || '').trim() || (mode === 'upscale' ? base : '');
+    const prompt = plainText(body.prompt).trim() || (mode === 'upscale' ? base : '');
     const size = String(body.size || '1024x1024');
     if (!prompt || prompt.length > 2_000) return this.json(response, 400, { error: 'Descrizione immagine non valida.', code: 'IMAGE_PROMPT_INVALID' });
     let source = null;
@@ -2661,7 +2664,7 @@ class RemoteSessionGateway {
         if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
         if (!this.voiceOutputAvailable()) return this.json(response, 503, { error: 'La voce NexusNXS non è disponibile.' });
         const body = await this.body(request);
-        const text = String(body.text || '').trim();
+        const text = plainText(body.text).trim();
         if (!text || text.length > MAX_SPEECH_TEXT) return this.json(response, 400, { error: 'Testo vocale mancante o troppo lungo.', code: 'VOICE_TEXT_INVALID' });
         const voiceCost = 2 * Math.ceil(text.length / 520);
         const address = requestAddress(request, { trustedCloudflare: publicIngress && this.trustPublicCloudflare });
@@ -2905,7 +2908,7 @@ class RemoteSessionGateway {
         if (!this.persistentQuotas.allow(`feedback:${guest.installationHash}`, { cost: 8, limit: 40 })) return this.json(response, 429, { error: 'Limite contributi raggiunto.' });
         const body = await this.body(request);
         if (body.consent !== true) return this.json(response, 400, { error: 'Consenso esplicito richiesto.' });
-        const prompt = String(body.prompt || '').trim().slice(0, 12_000);
+        const prompt = plainText(body.prompt).trim().slice(0, 12_000);
         const answer = String(body.response || '').trim().slice(0, 20_000);
         if (!prompt || !answer) return this.json(response, 400, { error: 'Contributo incompleto.' });
         try {
@@ -3504,7 +3507,7 @@ class RemoteSessionGateway {
         if (!await this.isReady()) return this.json(response, 503, { error: this.notReadyMessage('L’AI si sta preparando: riprova tra poco.'), status: this.runtimePhase(false) });
         const body = await this.body(request, 16 * 1024);
         this.assertServing();
-        const text = String(body.text || '').replace(/\u0000/g, '').trim();
+        const text = plainText(body.text).replace(/\u0000/g, '').trim();
         if (!text || text.length > MAX_CONSOLE_ASK_CHARS) return this.json(response, 400, { error: 'Domanda non valida.' });
         if (!this.guestAllowed(`console-ask:${device.id}`, 12, REQUEST_WINDOW_MS)) return this.json(response, 429, { error: 'Troppe domande ravvicinate: riprova tra poco.' });
         const now = Date.now();
@@ -4025,7 +4028,7 @@ class RemoteSessionGateway {
           // Dispositivo associato e autenticato: corpo ampio per gli allegati del proprietario.
           const body = await this.body(request, MAX_DEVICE_MESSAGE_BYTES);
           this.assertServing();
-          const text = String(body.text || '').trim();
+          const text = plainText(body.text).trim();
           if (!text || text.length > MAX_DEVICE_TEXT_CHARS) return this.json(response, 400, { error: 'Messaggio non valido.' });
           let attachments;
           try { attachments = await deviceAttachments(body.attachments, { signal: this.deviceRequestContexts.get(request)?.controller?.signal }); }

@@ -346,7 +346,20 @@ class WebResearchService {
     }).filter(Boolean).slice(0, limit);
   }
 
-  async searchWikipedia(query, { limit, language, signal }) {
+  /**
+   * L'enciclopedia vuole tutte le parole nella stessa pagina: una domanda intera finiva su voci estranee. Se nessun titolo
+   * parla dell'argomento si riprova con il solo soggetto (nomi propri e sigle), e ciò che resta estraneo si scarta.
+   */
+  async searchWikipedia(query, options) {
+    const found = await this.queryWikipedia(query, options);
+    const words = (value) => String(value).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.+#-]*/gu) || [];
+    const about = (results, terms) => results.filter((item) => { const title = item.title.toLowerCase(); return terms.some((term) => title.includes(term)); });
+    const subject = (String(query).match(/[\p{L}\p{N}][\p{L}\p{N}.+#-]*/gu) || []).slice(1).filter((word) => /^\p{Lu}/u.test(word)).join(' ');
+    if (!subject || about(found, words(subject)).length) return found;
+    return about(await this.queryWikipedia(subject, options), words(subject));
+  }
+
+  async queryWikipedia(query, { limit, language, signal }) {
     const locale = wikipediaLanguage(language);
     const url = new URL(`https://${locale}.wikipedia.org/w/api.php`);
     url.searchParams.set('action', 'query');
