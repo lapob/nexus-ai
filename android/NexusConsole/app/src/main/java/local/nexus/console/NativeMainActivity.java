@@ -700,6 +700,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         ControlWidget.recordSnapshot(this, snapshot);
         // Scheda cablata del PC: serve al varco per riaccenderlo dalla sua stessa rete quando è spento.
         WakeOnLan.remember(this, snapshot);
+        HomeLink.remember(this, snapshot);
     }
 
     private void startLiveTelemetry() { live.start(); }

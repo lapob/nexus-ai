@@ -21,7 +21,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -141,7 +140,7 @@ final class ControlAsk {
         for (String candidate : NotificationWatchJob.candidates(context)) {
             HttpURLConnection connection = null;
             try {
-                connection = (HttpURLConnection) new URL(candidate + "/api/console/ask").openConnection();
+                connection = LinkRoute.open(context, candidate + "/api/console/ask");
                 connection.setInstanceFollowRedirects(false);
                 connection.setRequestMethod("POST");
                 connection.setConnectTimeout(5_000);

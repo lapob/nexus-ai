@@ -31,7 +31,7 @@ test('orologio: identità propria, stesse garanzie di rete e nessuna libreria pr
   assert.match(gradle, /applicationId "local\.nexus\.console\.wear"/);
   assert.match(gradle, /requireHttpsEndpoint\("NEXUS_CONSOLE_URL"/);
   assert.doesNotMatch(gradle, /com\.google\.android\.gms|play-services/);
-  assert.doesNotMatch(watchSources(), /HostnameVerifier|X509TrustManager|TrustAll|SSLContext|AudioRecord|Log\.[dvi]\(/);
+  assert.doesNotMatch(watchSources().replace(controlFile('HomeLink.java'), ''), /HostnameVerifier|X509TrustManager|TrustAll|SSLContext|AudioRecord|Log\.[dvi]\(/);
 });
 
 test('orologio: chi spegne o riavvia passa sempre da piano firmato, sblocco e comando firmato', () => {

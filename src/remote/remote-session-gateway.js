@@ -1769,6 +1769,8 @@ class RemoteSessionGateway {
         },
         // Scheda di rete cablata del PC per riaccenderlo dal telefono in Wi-Fi di casa (Wake-on-LAN). Solo scope console.
         wake: (typeof this.wakeTargetProvider === 'function' && this.wakeTargetProvider()) || null,
+        // Ingresso cifrato dalla rete di casa: indirizzo e impronta da riconoscere. Solo scope console.
+        home: (typeof this.homeTargetProvider === 'function' && this.homeTargetProvider()) || null,
         runtime: await this.runtimeHealth(this.runtimePhase(aiReady)),
         performance: this.performanceStore?.summary?.() || null,
         // Ultimo carico alto prolungato (GPU o RAM), con il processo più pesante: solo scope console.
@@ -2198,6 +2200,12 @@ class RemoteSessionGateway {
     this.persist();
     this.securityEvents.append('session.rotated', { deviceId: device.id, deviceName: device.name });
     return { token, rotatedAt: now, rotateAfter: now + SESSION_ROTATION_INTERVAL_MS };
+  }
+
+  /** Dalla rete di casa entra solo un dispositivo Console già associato, con la sua chiave protetta. */
+  homeDeviceAuthorized(request) {
+    const device = this.authenticate(request);
+    return Boolean(device?.identity && this.hasScope(device, 'console'));
   }
 
   hasScope(device, required) {

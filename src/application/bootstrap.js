@@ -70,6 +70,7 @@ const { createFileExchange } = require('../remote/file-exchange');
 const { startLoadWatch } = require('../remote/load-watch');
 const { startBusyHost, OWN_PROCESS } = require('../remote/busy-host');
 const { watchWakeTarget } = require('../remote/wake-target');
+const { createHomeIngress } = require('../remote/home-ingress');
 const { createWindowsSensorSampler, sharedSensorSampler } = require('../remote/windows-sensor-sampler');
 const { startControlUpdateWatch } = require('../remote/control-update-channel');
 recordModuleStage('ai');
@@ -1080,7 +1081,18 @@ function bootstrapElectron({ env = process.env } = {}) {
         const wakeTarget = watchWakeTarget();
         remoteGateway.wakeTargetProvider = wakeTarget.get;
         const stopBeforeWakeTarget = stopNotificationRelay;
-        stopNotificationRelay = () => { wakeTarget.stop(); stopBeforeWakeTarget?.(); };
+        // Telefono e orologio in casa arrivano al PC anche senza la rete privata: stesso server, porta e certificato propri.
+        const homeIngress = createHomeIngress({
+          identityPath: path.join(localData.root, 'home-ingress.json'),
+          secrets: bridgeSecretProtection,
+          authorize: (request) => remoteGateway.homeDeviceAuthorized(request),
+          handle: (request, response) => remoteGateway.handle(request, response),
+          onDenied: (address, locked) => securityEventStore?.append?.('home.denied', { severity: locked ? 'critical' : 'warning', address, detail: locked ? 'Tentativi ripetuti: escluso per un minuto' : 'Accesso dalla rete di casa rifiutato' }),
+          logger
+        });
+        remoteGateway.homeTargetProvider = homeIngress.target;
+        void homeIngress.start().catch((error) => logger.warn?.('Ingresso di casa non avviato.', { code: error?.code || error?.message }));
+        stopNotificationRelay = () => { void homeIngress.stop(); wakeTarget.stop(); stopBeforeWakeTarget?.(); };
         // Nuova versione di Control archiviata: un avviso opaco, una volta per versione.
         const controlUpdateWatch = startControlUpdateWatch({
           hub: remoteGateway.deviceNotifications,

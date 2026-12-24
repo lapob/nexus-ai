@@ -1,0 +1,147 @@
+package local.nexus.console;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+
+/**
+ * Il PC dalla rete di casa, senza passare dalla rete privata: serve all'orologio lontano dal telefono e al telefono con la
+ * VPN spenta. Indirizzo e impronta del certificato arrivano dal PC stesso su un collegamento già autenticato; si parla
+ * solo con chi mostra proprio quella chiave, quindi la credenziale non esce mai verso un altro dispositivo della rete.
+ */
+final class HomeLink {
+    private static final String PREFS = "nexus-home";
+    private static final Pattern TARGET = Pattern.compile("^https://((?:10\\.\\d{1,3}|192\\.168|172\\.(?:1[6-9]|2\\d|3[01]))\\.\\d{1,3}\\.\\d{1,3}):\\d{4,5}$");
+    private static final Pattern PIN = Pattern.compile("^[0-9a-f]{64}$");
+
+    private static String factoryPin = "";
+    private static SSLSocketFactory factory;
+
+    private HomeLink() { }
+
+    /** Dalla telemetria: salva indirizzo e impronta, solo se validi. */
+    static void remember(Context context, JSONObject snapshot) {
+        JSONObject home = snapshot == null ? null : snapshot.optJSONObject("home");
+        if (home == null) return;
+        String url = home.optString("url"), pin = home.optString("pin");
+        if (!TARGET.matcher(url).matches() || !PIN.matcher(pin).matches()) return;
+        SharedPreferences prefs = prefs(context);
+        if (url.equals(prefs.getString("url", "")) && pin.equals(prefs.getString("pin", ""))) return;
+        prefs.edit().putString("url", url).putString("pin", pin).apply();
+    }
+
+    static boolean known(Context context) { return !prefs(context).getString("url", "").isEmpty(); }
+
+    /** Indirizzo da provare, vuoto se questo dispositivo non è nella rete del PC. */
+    static String url(Context context) {
+        String url = prefs(context).getString("url", "");
+        return url.isEmpty() || network(context, url) == null ? "" : url;
+    }
+
+    static boolean owns(Context context, URL target) {
+        String url = prefs(context).getString("url", "");
+        return !url.isEmpty() && (target.getProtocol() + "://" + target.getAuthority()).equals(url);
+    }
+
+    static HttpURLConnection open(Context context, URL target) throws IOException {
+        String pin = prefs(context).getString("pin", "");
+        Network network = network(context, prefs(context).getString("url", ""));
+        if (network == null || !PIN.matcher(pin).matches()) throw new IOException("Fuori dalla rete di casa");
+        // Con una VPN attiva Android può vietare di scegliere il Wi-Fi: la rotta locale resta comunque quella di casa.
+        HttpsURLConnection connection = (HttpsURLConnection) (WakeOnLan.vpnActive(context) ? target.openConnection() : network.openConnection(target));
+        connection.setSSLSocketFactory(factory(pin));
+        connection.setHostnameVerifier((host, session) -> {
+            try { return pin.equals(pinOf((X509Certificate) session.getPeerCertificates()[0])); }
+            catch (Exception unknown) { return false; }
+        });
+        return connection;
+    }
+
+    private static SharedPreferences prefs(Context context) { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+    /** Wi-Fi o cavo nella stessa sottorete del PC. */
+    private static Network network(Context context, String url) {
+        Matcher target = TARGET.matcher(url);
+        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+        if (manager == null || !target.matches()) return null;
+        byte[] host = new byte[4];
+        String[] parts = target.group(1).split("\\.");
+        for (int index = 0; index < 4; index++) host[index] = (byte) Integer.parseInt(parts[index]);
+        for (Network network : manager.getAllNetworks()) {
+            NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+            LinkProperties link = manager.getLinkProperties(network);
+            if (caps == null || link == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) continue;
+            for (LinkAddress entry : link.getLinkAddresses()) if (contains(entry.getAddress(), entry.getPrefixLength(), host)) return network;
+        }
+        return null;
+    }
+
+    private static boolean contains(InetAddress own, int prefix, byte[] host) {
+        if (!(own instanceof Inet4Address) || prefix < 16 || prefix > 30) return false;
+        int mask = -1 << (32 - prefix);
+        return (number(own.getAddress()) & mask) == (number(host) & mask);
+    }
+
+    private static int number(byte[] address) { return java.nio.ByteBuffer.wrap(address).getInt(); }
+
+    private static String pinOf(X509Certificate certificate) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(certificate.getPublicKey().getEncoded());
+        StringBuilder hex = new StringBuilder();
+        for (byte value : digest) hex.append(String.format(java.util.Locale.ROOT, "%02x", value));
+        return hex.toString();
+    }
+
+    private static synchronized SSLSocketFactory factory(String pin) throws IOException {
+        if (factory != null && pin.equals(factoryPin)) return factory;
+        try {
+            SSLContext context = SSLContext.getInstance("TLS");
+            context.init(null, new TrustManager[] { new PinnedKey(pin) }, null);
+            factory = context.getSocketFactory();
+            factoryPin = pin;
+            return factory;
+        } catch (java.security.GeneralSecurityException error) { throw new IOException(error); }
+    }
+
+    /** Vale solo la chiave del PC: nessuna autorità esterna, nessuna eccezione. */
+    private static final class PinnedKey implements X509TrustManager {
+        private final String pin;
+
+        PinnedKey(String pin) { this.pin = pin; }
+
+        @Override public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            try { if (chain != null && chain.length > 0 && pin.equals(pinOf(chain[0]))) return; }
+            catch (Exception error) { throw new CertificateException(error); }
+            throw new CertificateException("Non è il PC di casa");
+        }
+
+        @Override public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            throw new CertificateException("Non previsto");
+        }
+
+        @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+    }
+}

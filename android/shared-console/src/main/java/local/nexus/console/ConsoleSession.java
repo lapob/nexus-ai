@@ -11,7 +11,6 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -524,20 +523,7 @@ final class ConsoleSession {
 
     // #endregion
 
-    /** Primario, eventuale secondo ingresso privato e LAN; l'ultimo che ha risposto va per primo. */
-    List<String> connectionCandidates() {
-        String primary = BuildConfig.NEXUS_URL.replaceAll("/console$", "");
-        String fallback = BuildConfig.NEXUS_FALLBACK_URL.replaceAll("/$", "");
-        String lan = BuildConfig.NEXUS_LAN_URL.replaceAll("/$", "");
-        List<String> configured = new ArrayList<>();
-        if (!primary.isEmpty()) configured.add(primary);
-        if (!fallback.isEmpty() && !configured.contains(fallback)) configured.add(fallback);
-        if (!lan.isEmpty() && !configured.contains(lan)) configured.add(lan);
-        List<String> candidates = new ArrayList<>();
-        if (configured.contains(serverUrl)) candidates.add(serverUrl);
-        for (String candidate : configured) if (!candidates.contains(candidate)) candidates.add(candidate);
-        return candidates;
-    }
+    List<String> connectionCandidates() { return LinkRoute.candidates(context, serverUrl); }
 
     void rememberServer(String candidate) {
         serverUrl = candidate;

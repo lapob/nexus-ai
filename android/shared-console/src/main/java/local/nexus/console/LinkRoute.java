@@ -12,6 +12,8 @@ import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -30,11 +32,27 @@ final class LinkRoute {
 
     static HttpURLConnection open(Context context, String url) throws IOException {
         URL target = new URL(url);
+        if (HomeLink.owns(context, target)) {
+            HttpURLConnection home = HomeLink.open(context, target);
+            home.setConnectTimeout(DIRECT_MS);
+            return home;
+        }
         boolean direct = throughPhone(context) == null;
         HttpURLConnection connection = (HttpURLConnection) (direct ? target.openConnection()
             : target.openConnection(tunnel(context.getApplicationContext()).proxy(target.getHost())));
         connection.setConnectTimeout(direct ? DIRECT_MS : TUNNEL_MS);
         return connection;
+    }
+
+    /** Ingressi da provare in ordine: rete privata, eventuali altri configurati, rete di casa; l'ultimo che ha risposto va per primo. */
+    static List<String> candidates(Context context, String last) {
+        List<String> all = new ArrayList<>();
+        for (String entry : new String[] { BuildConfig.NEXUS_URL.replaceAll("/console$", ""), BuildConfig.NEXUS_FALLBACK_URL, BuildConfig.NEXUS_LAN_URL, HomeLink.url(context) }) {
+            String candidate = entry.replaceAll("/$", "");
+            if (!candidate.isEmpty() && !all.contains(candidate)) all.add(candidate);
+        }
+        if (all.remove(last)) all.add(0, last);
+        return all;
     }
 
     private static synchronized LinkTunnel tunnel(Context context) {

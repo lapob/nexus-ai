@@ -72,7 +72,15 @@ test('rete Android richiede TLS, endpoint validi e nessun trust manager permissi
   assert.match(config, /<base-config cleartextTrafficPermitted="false"\s*\/>/);
   assert.doesNotMatch(config, /cleartextTrafficPermitted="true"|certificates src="user"/);
   const sources = [consoleActivity()].join('\n');
-  assert.doesNotMatch(sources, /HostnameVerifier|X509TrustManager|TrustAll|SSLContext/);
+  // Unica eccezione: l'ingresso di casa, che non ha un'autorità esterna e accetta soltanto la chiave del PC.
+  const home = controlFile('HomeLink.java');
+  assert.ok(sources.includes(home));
+  assert.doesNotMatch(sources.replace(home, ''), /HostnameVerifier|X509TrustManager|TrustAll|SSLContext/);
+  assert.match(home, /checkServerTrusted\([^)]*\) throws CertificateException \{\s+try \{ if \(chain != null && chain\.length > 0 && pin\.equals\(pinOf\(chain\[0\]\)\)\) return; \}\s+catch \(Exception error\) \{ throw new CertificateException\(error\); \}\s+throw new CertificateException\(/);
+  assert.match(home, /setHostnameVerifier\(\(host, session\) -> \{\s+try \{ return pin\.equals\(pinOf\(/);
+  assert.doesNotMatch(home, /return true|ALLOW_ALL|http:\/\//);
+  assert.equal((home.match(/\breturn;/g) || []).length, 4, 'nessuna scorciatoia che accetti un altro certificato');
+  assert.match(home, /https:\/\/\(\(\?:10/, 'solo indirizzi privati');
   assert.match(consoleActivity(), /setInstanceFollowRedirects\(false\)/);
   assert.match(gradleFor('app'), /requireHttpsEndpoint/);
   assert.doesNotMatch(gradleFor('app'), /work-runtime/);

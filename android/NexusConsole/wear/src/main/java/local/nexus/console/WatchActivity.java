@@ -181,6 +181,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         snapshot = value;
         PcPower.sync(this, value);
         WakeOnLan.remember(this, value);
+        HomeLink.remember(this, value);
         FaceStatusService.seen(this, true, value);
         if (!online) {
             online = true;

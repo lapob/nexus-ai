@@ -44,7 +44,12 @@ test('la matrice visuale Android copre telefono font grande landscape e tablet',
 test('la conferma privata sopravvive al ritorno biometrico e ai cambi rete', () => {
   const activity = controlSources();
   assert.match(activity, /else if \(currentScreen != SCREEN_POWER\) reconnect\.run\(\)/);
-  assert.match(activity, /resumeForegroundRefreshes\(\)[\s\S]*if \(currentScreen == SCREEN_POWER\) return/);
+  // Al ritorno la conferma non si ricarica, ma decide lei: esito arrivato nel frattempo, piano scaduto o conto finito.
+  assert.match(activity, /if \(currentScreen == SCREEN_POWER\) power\.resumed\(away\);\s+else if \(!session\.signedIn\(\)\)/);
+  const power = controlFile('PowerConfirmations.java');
+  assert.match(power, /if \(outcome != null\) \{ outcome\.run\(\); return; \}/, 'una risposta giunta a telefono bloccato si mostra al ritorno');
+  assert.match(power, /if \(!sending && awayMs > TICKET_MS\) host\.cancelPowerConfirmation\(\)/, 'un piano scaduto non resta con i pulsanti morti');
+  assert.doesNotMatch(power, /if \(!host\.isForegroundActive\(\)\) return;/, 'nessun esito viene scartato in silenzio');
   assert.match(activity, /if \(requestCode == REQUEST_DEVICE_CREDENTIAL\)[\s\S]*resultCode == RESULT_OK && action != null/);
 });
 
@@ -158,7 +163,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /handleOnBackPressed\(\)/);
   assert.match(activity, /currentScreen == SCREEN_POWER/);
   assert.match(activity, /if \(host\.screen\(\) != SCREEN_POWER\) return;/, 'una risposta tardiva non deve riaprire la conferma dopo Indietro');
-  assert.match(activity, /if \(host\.screen\(\) != SCREEN_POWER \|\| !host\.isForegroundActive\(\)\) return;/, 'una conferma completata non deve riaprire la schermata dopo Indietro o in background');
+  assert.match(activity, /whenVisible\(\(\) -> \{\s+if \(host\.screen\(\) != SCREEN_POWER\) return;/, 'una conferma completata non deve riaprire la schermata dopo Indietro o in background');
   assert.doesNotMatch(activity, /SCREEN_SECURITY/);
   assert.match(activity, /contentSwapGeneration/);
   assert.match(activity, /content\.animate\(\)\.cancel\(\)/);
@@ -266,7 +271,14 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /\/api\/system\/telemetry\/stream/);
   assert.match(activity, /stopLiveTelemetry\(\)/);
   assert.match(activity, /if \(!live\.isActive\(\)\) main\.postDelayed\(refresh, LIVE_REFRESH_MS\)/);
-  assert.match(activity, /launchCommandInFlight/);
+  // Più app insieme: ogni comando blocca solo la sua app, con un tetto di comandi paralleli e al minuto.
+  const apps = controlFile('DesktopApps.java');
+  assert.doesNotMatch(apps, /launchCommandInFlight/);
+  assert.match(apps, /tile\.setEnabled\(!pending && !desktopUnavailable\)/);
+  assert.match(apps, /while \(running < PARALLEL && !waiting\.isEmpty\(\)\)/);
+  const perMinute = Number(apps.match(/PER_MINUTE = (\d+);/)[1]);
+  const planLimit = Number(read('src/remote/remote-session-gateway.js').match(/id: 'presence-plan'[^}]*limit: (\d+)/)[1]);
+  assert.ok(perMinute < planLimit, 'Control resta sotto il limite del server');
   // Nessuna verifica manuale: la telemetria live e il varco offline classificano da soli.
   assert.match(activity, /telemetryFailures >= 3 && currentScreen == SCREEN_DASHBOARD/);
   assert.match(activity, /\/api\/presence\/status/);

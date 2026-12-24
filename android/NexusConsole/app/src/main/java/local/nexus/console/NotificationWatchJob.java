@@ -14,7 +14,6 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -150,7 +149,7 @@ public final class NotificationWatchJob extends JobService {
         for (String candidate : candidates(context)) {
             HttpURLConnection connection = null;
             try {
-                connection = (HttpURLConnection) new URL(candidate + "/api/system/telemetry").openConnection();
+                connection = LinkRoute.open(context, candidate + "/api/system/telemetry");
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(4_000);
                 connection.setReadTimeout(10_000);
@@ -191,7 +190,7 @@ public final class NotificationWatchJob extends JobService {
             if (stopped) return POLL_FAILED;
             HttpURLConnection connection = null;
             try {
-                connection = (HttpURLConnection) new URL(candidate + query).openConnection();
+                connection = LinkRoute.open(context, candidate + query);
                 active = connection;
                 connection.setInstanceFollowRedirects(false);
                 connection.setRequestMethod("GET");
@@ -228,8 +227,8 @@ public final class NotificationWatchJob extends JobService {
     private void showUpdatePreview(Context context, String candidate, String token) {
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(candidate + "/api/console/control-update?current="
-                + android.net.Uri.encode(BuildConfig.VERSION_NAME)).openConnection();
+            connection = LinkRoute.open(context, candidate + "/api/console/control-update?current="
+                + android.net.Uri.encode(BuildConfig.VERSION_NAME));
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(4_000);
             connection.setReadTimeout(10_000);
@@ -258,17 +257,6 @@ public final class NotificationWatchJob extends JobService {
     }
 
     static List<String> candidates(Context context) {
-        String saved = context.getSharedPreferences("NativeMainActivity", Context.MODE_PRIVATE).getString("serverUrl", "");
-        String primary = BuildConfig.NEXUS_URL.replaceAll("/console$", "");
-        String fallback = BuildConfig.NEXUS_FALLBACK_URL.replaceAll("/$", "");
-        String lan = BuildConfig.NEXUS_LAN_URL.replaceAll("/$", "");
-        List<String> configured = new ArrayList<>();
-        if (!primary.isEmpty()) configured.add(primary);
-        if (!fallback.isEmpty() && !configured.contains(fallback)) configured.add(fallback);
-        if (!lan.isEmpty() && !configured.contains(lan)) configured.add(lan);
-        List<String> result = new ArrayList<>();
-        if (configured.contains(saved)) result.add(saved);
-        for (String candidate : configured) if (!result.contains(candidate)) result.add(candidate);
-        return result;
+        return LinkRoute.candidates(context, context.getSharedPreferences("NativeMainActivity", Context.MODE_PRIVATE).getString("serverUrl", ""));
     }
 }

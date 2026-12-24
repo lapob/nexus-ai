@@ -154,7 +154,8 @@ final class LiveTelemetry {
         liveTelemetryActive = false;
         HttpURLConnection connection = liveEventConnection;
         liveEventConnection = null;
-        if (connection != null) connection.disconnect();
+        // Chiudere un collegamento cifrato può attendere la rete: mai sul thread che disegna lo schermo.
+        if (connection != null) new Thread(connection::disconnect, "nexus-live-close").start();
     }
 
     void shutdown() {

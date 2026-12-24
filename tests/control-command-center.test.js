@@ -78,7 +78,8 @@ test('AI engine and PC link are two separate flows in Control', () => {
   assert.equal((planAi.match(/ask\.confirm = \(\) -> withTicket\(approved -> executeAi\(/g) || []).length, 2, 'stop, restart and timed pause all go through ticket and unlock');
   assert.match(power, /private void withTicket\([\s\S]{0,160}authenticator\.authenticateThen\(\(\) -> execute\.accept\(approved\)\)/);
   const executeAi = power.slice(power.indexOf('private void executeAi'), power.indexOf('public void planServerStop'));
-  assert.match(executeAi, /host\.cancelPowerConfirmation\(\)/);
+  assert.match(executeAi, /finish\(result\.optString/);
+  assert.match(power, /private void finish\(String message\) \{[\s\S]{0,220}host\.cancelPowerConfirmation\(\)/);
   assert.doesNotMatch(executeAi, /showOfflineAfter/, 'the AI flow never drops the PC link');
 });
 test('AI engine commands are enabled only when they make sense', () => {
