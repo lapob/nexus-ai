@@ -613,3 +613,10 @@ test('un dispositivo tolto dall’elenco esce dalla pagina prima del ridisegno: 
   assert.doesNotMatch(source, /Sweep\.out\(ui, gone, this::rerenderDevices\)/);
   assert.match(source, /Sweep\.out\(ui, gone, \(\) -> \{\s*for \(android\.view\.View row : gone\) container\.removeView\(row\);\s*rerenderDevices\(\);/);
 });
+
+test('il varco fissa sempre il controllo successivo, anche se il server attivo rifiuta il rientro', () => {
+  const gate = controlFile('OfflineGate.java');
+  const online = gate.slice(gate.indexOf('if ("online".equals(core)) {'), gate.indexOf('gateKind = "starting".equals(core)'));
+  assert.ok(online.indexOf('scheduleProbe(') >= 0 && online.indexOf('scheduleProbe(') < online.indexOf('return;'), 'prima di uscire si programma il nuovo tentativo');
+  assert.match(online, /Math\.min\(15_000L, 3_000L << Math\.min\(3, refusedEntries\+\+\)\)/, 'tentativi sempre più radi');
+});

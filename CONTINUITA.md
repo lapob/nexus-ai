@@ -1,5 +1,6 @@
 # Essenziale, più leggero e con Indietro che resta in Control: Control 1.84.0, orologio 1.12.0 (24 dicembre 2026)
 
+- Varco: se il server rispondeva «attivo» ma rifiutava il rientro (troppe richieste dopo molti avvii ravvicinati) Control restava fermo su «Verifica del collegamento». Ora il controllo successivo è sempre programmato, da 3 a 15 s. Provato con dieci avvii in trenta secondi: rientra da solo.
 - **Accesso ospite tolto** su richiesta del proprietario: via `music-pass.js`, la pagina `/musica`, il QR nella scheda Audio e le prove collegate. Non va riproposto.
 - **Orologio, Indietro**: risale di un gradino (domanda, foglio, foglio di prima, pagina, nucleo) e dal nucleo apre il menu; Control si lascia solo con la corona. Il gesto segue il dito e la pagina lascia il posto al nucleo senza attraversare quelle in mezzo. Sull'anello del volume conta il verso: lungo l'anello lo gira, di traverso è Indietro o un cambio di pagina (prima un Indietro dal bordo cambiava il volume del PC).
 - **Grafica essenziale**: tolte spiegazioni, righe ripetute e parole che l'interruttore dice già; i comandi rapidi sono simboli, tenendo premuta la chat si scrive dalla tendina. Lo scudo AI compare solo se c'è qualcosa da sapere. I nomi restano nelle descrizioni per l'accessibilità.
