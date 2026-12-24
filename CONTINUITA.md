@@ -1,8 +1,9 @@
 # Sito più essenziale, desktop 0.3.72 (24 dicembre 2026)
 
-- Tolte le etichette sopra i titoli della home, della pagina PC e di quella sulla sicurezza: ripetevano il titolo. Restano dove danno un'informazione (Stato, Download, prestazioni). Intermezzi da 72 a 60 svh.
+- Tolte le etichette sopra i titoli della home, della pagina PC e di quella sulla sicurezza: ripetevano il titolo. Restano dove danno un'informazione (Stato, Download, prestazioni). Intermezzi lasciati a 72 svh: a 60 la figura non faceva in tempo a formarsi e non si poteva afferrare.
 - Dietro i testi una sfumatura al posto della sfocatura dello sfondo: niente ricalcolo mentre le particelle si muovono.
 - `release:promote` accetta anche l'AI in pausa voluta (503 con `{"status":"paused"}` attraverso la versione giusta del bordo): prima serviva accendere il modello. Un 503 qualsiasi blocca ancora.
+- Intestazione, su PC e telefono: il velo copre davvero ciò che scorre sotto; prima «Scopri cosa può fare» si mescolava alle voci del menu.
 - Misurato su telefono simulato (CPU ×4): 60 fotogrammi al secondo scorrendo la home, come prima.
 
 # Controllo firme npm: secondo tentativo (24 dicembre 2026)

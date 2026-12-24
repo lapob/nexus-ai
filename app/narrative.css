@@ -162,8 +162,9 @@ html { scroll-padding-top: 96px; }
 .narrative-page .presence-grid article small { color: #92b0b4; font-size: 14px; line-height: 1.5; }
 .narrative-page .presence-grid article > i { display: none; }
 .narrative-forms { padding-block: 32px 80px; }
-.narrative-page .astral-interlude { max-width: none; min-height: 60svh; padding: 0; margin: 0; }
-.cosmic-stage { height: 60svh; }
+.narrative-page .astral-interlude { max-width: none; min-height: 72svh; padding: 0; margin: 0; }
+/* Sotto i 72svh la figura non fa in tempo a formarsi e resta il flusso della sezione vicina. */
+.cosmic-stage { height: 72svh; }
 .narrative-page .astral-interlude > p { position: relative; z-index: 1; max-width: 34ch; margin: -15svh auto 0; padding: 0 24px 10svh; }
 .narrative-page .one-nexus { padding-block: clamp(56px, 8vw, 120px); min-height: 0; }
 .product-narrative .product-facts, .product-narrative .feature-grid { border: 0; background: none; }

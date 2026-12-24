@@ -51,7 +51,7 @@ test("fast scroll reversals retain one field and recover the current chapter",as
   }
 });
 
-test("reading blur is feathered and transparent on desktop and mobile", async ({page}) => {
+test("reading shade is feathered and never blurs the moving field, on desktop and mobile", async ({page}) => {
   for(const width of [1440,390]) {
     await page.setViewportSize({width,height:844});
     await page.goto('/');
@@ -60,13 +60,13 @@ test("reading blur is feathered and transparent on desktop and mobile", async ({
     await page.waitForTimeout(2000);
     const treatment=await page.locator('#vision h2').evaluate(el=>{
       const style=getComputedStyle(el,'::before');
-      return {blur:style.backdropFilter,mask:style.maskImage,background:style.backgroundColor,html:el.outerHTML,parent:el.parentElement?.className};
+      return {blur:style.backdropFilter,shade:style.backgroundImage,background:style.backgroundColor,html:el.outerHTML,parent:el.parentElement?.className};
     });
-    expect(treatment.blur,JSON.stringify(treatment)).toMatch(/blur\(/);
-    expect(treatment.mask).toMatch(/radial-gradient/);
+    expect(treatment.blur,JSON.stringify(treatment)).toBe('none');
+    expect(treatment.shade).toMatch(/radial-gradient/);
     expect(treatment.background).toBe('rgba(0, 0, 0, 0)');
     await expect(page.locator('#site-content')).toHaveCSS('mix-blend-mode','normal');
-    await page.screenshot({path:`outputs/reading-blur-${width}.png`});
+    await page.screenshot({path:`outputs/reading-shade-${width}.png`});
     if(width===390) {
       const reserved=await page.locator('#vision').evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom));
       // Spazio per la forma di particelle, senza lasciare mezzo schermo vuoto sotto il testo.
@@ -567,8 +567,16 @@ test("the continuous field moves particles locally without scaling the interface
   // Sotto carico (motore AI in avvio sullo stesso PC) i fotogrammi rallentano: si attende la condizione, mai un tempo fisso.
   await expect.poll(async()=>Number(await core.getAttribute('data-max-drift')),{timeout:12000}).toBeGreaterThan(.5);
   expect(await core.boundingBox()).toEqual(before);
-  await page.mouse.move(before.x + before.width * .4, before.y + before.height * .5);
-  await page.mouse.down();
+  // Il gesto parte solo da un granello: si prova qualche punto della figura, come farebbe una persona.
+  const stage = await scene.boundingBox();
+  let grabbed = null;
+  for (const [x, y] of [.5, .6, .7, .8, .4, .3].flatMap((y) => [.4, .45, .5, .55, .6].map((x) => [x, y]))) {
+    await page.mouse.move(stage.x + stage.width * x, stage.y + stage.height * y);
+    await page.mouse.down();
+    if (await page.evaluate(() => document.documentElement.classList.contains('nxs-field-dragging'))) { grabbed = [x, y]; break; }
+    await page.mouse.up();
+  }
+  expect(grabbed, 'la figura si afferra').not.toBeNull();
   await page.evaluate(() => {
     window.nxsGesturePeak = 0;
     window.nxsGestureSampling = true;
