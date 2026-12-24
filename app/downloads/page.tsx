@@ -35,7 +35,7 @@ const releases = [
 export default function Downloads() {
   return <main className="inner-page" id="main-content">
     <section className="download-hero">
-      <div className="download-brand"><Image src="/nexus-icon.png" alt="Logo NexusNXS" width={92} height={92} priority unoptimized /><span>NexusNXS</span></div>
+      <div className="download-brand"><Image src="/nexus-mark.webp" alt="Logo NexusNXS" width={92} height={92} priority unoptimized /><span>NexusNXS</span></div>
       <p className="eyebrow"><Download size={14} /> Centro download</p>
       <h1>Software autentico.<br /><em>Origine verificabile.</em></h1>
       <p>Ogni file pubblico espone versione, dimensione, stato della firma e impronta crittografica. Queste build sono anteprime autorizzate e non vengono presentate come release firmate.</p>

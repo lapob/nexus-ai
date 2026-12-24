@@ -378,6 +378,7 @@ test("proves the exact Cloudflare Worker version across the site and AI edge", a
   assert.equal(ai.status, 200);
   assert.equal(ai.headers.get("x-nexusnxs-worker-version"), versionId);
   assert.equal(ai.headers.get("x-nexusnxs-edge-state"), "shell");
+  assert.equal(ai.headers.get("cross-origin-opener-policy"), "same-origin");
   assert.match(await ai.text(), /<div id="root"><\/div>/);
 });
 

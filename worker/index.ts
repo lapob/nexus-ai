@@ -211,6 +211,8 @@ function secureAiResponse(response: Response, versionId?: string, state = "onlin
   secured.headers.set("X-Frame-Options", "DENY");
   secured.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   secured.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
+  // Nessun'altra scheda può tenere un riferimento alla finestra della chat.
+  secured.headers.set("Cross-Origin-Opener-Policy", "same-origin");
   secured.headers.set("X-NexusNXS-Edge-State", state);
   if (versionId) secured.headers.set("X-NexusNXS-Worker-Version", versionId);
   return secured;

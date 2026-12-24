@@ -46,7 +46,7 @@ export function NexusPresence({
     >
       <canvas aria-hidden="true" />
       <span className="nexus-presence__core" aria-hidden="true">
-        <Image src="/nexus-icon.png" alt="" width={88} height={88} priority={state !== "online"} unoptimized />
+        <Image src="/nexus-mark.webp" alt="" width={88} height={88} priority={state !== "online"} unoptimized />
       </span>
       <span className="nexus-presence__phase" aria-hidden="true">
         <i data-status={phaseActive ? "active" : undefined} />

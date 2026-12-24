@@ -132,7 +132,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
   return <>
     <header className="nxs-desktop-header">
       <HardNavigationLink className="nxs-desktop-brand" href="/" aria-label="NexusNXS, homepage">
-        <Image src="/nexus-icon.png" alt="" width={28} height={28} priority unoptimized />NexusNXS
+        <Image src="/nexus-mark.webp" alt="" width={28} height={28} priority unoptimized />NexusNXS
       </HardNavigationLink>
       <nav aria-label="Navigazione desktop">
         {navigationItems.filter(({href}) => href !== "/").map(({href, label}) => <HardNavigationLink href={href} key={href} aria-current={pathname === href ? "page" : undefined}>{label}</HardNavigationLink>)}
@@ -145,7 +145,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     {/* Landmark for the phone brand link (fixed child: the wrapper takes no space). */}
     <nav aria-label="Homepage">
       <HardNavigationLink className="nxs-floating-brand" data-awake={open || chromeAwake} href="/" aria-label="NexusNXS, homepage" onClick={() => open && setNavigating(true)}>
-        <Image className="nxs-brand__icon" src="/nexus-icon.png" alt="" width={48} height={48} priority unoptimized />
+        <Image className="nxs-brand__icon" src="/nexus-mark.webp" alt="" width={48} height={48} priority unoptimized />
       </HardNavigationLink>
     </nav>
     <button

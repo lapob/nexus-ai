@@ -1,3 +1,9 @@
+# Desktop 0.3.71 sul sito: agente, icona leggera, finestra isolata (24 dicembre 2026)
+
+- Tre novità pubbliche (agente, risposte precise, attacchi simulati), foto rifatte sulla 0.3.71, app sul bordo allineata.
+- `nexus-mark.webp` (5 KB) al posto di `nexus-icon.png` (218 KB) nelle pagine; il PNG resta per scheda del browser, installazione e lettori esterni.
+- `Cross-Origin-Opener-Policy: same-origin` su ai.nexusnxs.com.
+
 # Desktop 0.3.70 sul sito: menu sempre interi (24 dicembre 2026)
 
 - Novità pubblica sui menu, foto rifatte sulla 0.3.70, app sul bordo allineata.
