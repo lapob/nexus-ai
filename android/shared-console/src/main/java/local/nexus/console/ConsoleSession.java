@@ -46,6 +46,8 @@ final class ConsoleSession {
     private final ExecutorService network = Executors.newFixedThreadPool(2);
     /** Corsia riservata ai comandi firmati: spegni, riavvia e conferme non aspettano gli aggiornamenti di stato. */
     private final ExecutorService commands = Executors.newFixedThreadPool(2);
+    /** Aprire un programma può durare secondi: più aperture insieme non devono occupare la corsia di spegni e riavvia. */
+    private final ExecutorService launches = Executors.newFixedThreadPool(4);
     /** I file hanno la loro corsia: un invio lungo non rallenta mai i comandi. */
     private final ExecutorService transfers = Executors.newSingleThreadExecutor();
     /** Sfide del server già pronte per uno scopo (preparate mentre l'utente legge la conferma): valgono 90 s, si usano entro 60. */
@@ -236,7 +238,8 @@ final class ConsoleSession {
         final String requestToken = authenticated ? token : "";
         try {
             boolean command = "POST".equals(method) && (path.startsWith("/api/device/challenge") || path.endsWith("/plan") || path.endsWith("/execute"));
-            (command ? commands : network).execute(() -> {
+            boolean launch = command && path.startsWith("/api/presence/");
+            (launch ? launches : command ? commands : network).execute(() -> {
                 for (String candidate : connectionCandidates()) {
                     HttpURLConnection connection = null;
                     try {
@@ -553,6 +556,7 @@ final class ConsoleSession {
         activeConnections.clear();
         network.shutdownNow();
         commands.shutdownNow();
+        launches.shutdownNow();
         transfers.shutdownNow();
     }
 }

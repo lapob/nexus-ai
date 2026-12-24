@@ -96,6 +96,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     /** La domanda compare al tocco; intanto il PC prepara il piano firmato. */
     private void ask(Ask ask, String proof, String path, JSONObject body) {
         asking = ask;
+        onReturn = null;
         ticket = "";
         sending = false;
         if (!shell.stage().onScreen()) shell.launchFromTouch();
@@ -132,10 +133,53 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         shell.stage().present(OWNER, spec, true);
     }
 
+    /** Esito arrivato a telefono bloccato o con Control in secondo piano: si mostra al ritorno, mai scartato. */
+    private Runnable onReturn;
+    /** Il piano firmato vale un minuto sul PC: dopo un'assenza più lunga la domanda va rifatta da capo. */
+    private static final long TICKET_MS = 60_000L;
+
+    private void whenVisible(Runnable outcome) {
+        if (host.isForegroundActive()) outcome.run();
+        else onReturn = outcome;
+    }
+
+    /**
+     * Control torna davanti con una conferma aperta. Prima restava com'era: una risposta giunta a telefono bloccato la
+     * lasciava su «Spengo…» con ogni pulsante spento, e un conto alla rovescia finito non ripartiva più.
+     */
+    void resumed(long awayMs) {
+        Runnable outcome = onReturn;
+        onReturn = null;
+        if (outcome != null) { outcome.run(); return; }
+        if (disconnectedShowing()) return;
+        if (asking != null) {
+            if (!sending && awayMs > TICKET_MS) host.cancelPowerConfirmation();
+            return;
+        }
+        long left = PcPower.downAt(ui.context()) - System.currentTimeMillis();
+        if (left <= 0L) { host.reconnectNow(); return; }
+        tickCountdown(PcPower.shutdown(ui.context()));
+        host.reconnectAfter(left + 3_000L);
+    }
+
     /** Comando confermato e in viaggio: stessa scena, il nucleo si accende e il pulsante dice cosa sta succedendo. */
     private void sending(boolean value) {
         sending = value;
         if (host.screen() == SCREEN_POWER && asking != null && shell.stage().ownedBy(OWNER)) presentQuestion();
+    }
+
+    /** Nessuna risposta dal PC. Lontani da Control il piano firmato è già speso: al ritorno si riparte dallo stato vero. */
+    private void failed() {
+        sending(false);
+        if (!host.isForegroundActive()) onReturn = () -> { if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation(); };
+    }
+
+    /** Comando concluso: lo si dice e si torna allo stato del PC. */
+    private void finish(String message) {
+        whenVisible(() -> {
+            Notice.show(ui.context(), message);
+            if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
+        });
     }
 
     private void withTicket(java.util.function.Consumer<String> execute) {
@@ -227,9 +271,8 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             json("ticketId", ticket, "approved", true), result -> {
                 if ("all-stop".equals(action)) AiPower.markPending();
                 history.record("all-stop".equals(action) ? "Tutto spento (AI, ricerca, immagini)" : "Tutto acceso (AI e ricerca)");
-                if (!host.isForegroundActive()) return;
-                if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
-            }, false, () -> { AllPower.cancel(); sending(false); });
+                whenVisible(() -> { if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation(); });
+            }, false, () -> { AllPower.cancel(); failed(); });
     }
 
     private void executeAi(String action, String ticket) {
@@ -239,11 +282,9 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
                 // I comandi del motore restano spenti finché la telemetria non riporta il nuovo stato.
                 if (!"ai-start".equals(action)) AiPower.markPending();
                 history.record("ai-stop".equals(action) ? "Motore AI spento" : "ai-start".equals(action) ? "Motore AI riacceso" : "Motore AI riavviato");
-                if (!host.isForegroundActive()) return;
-                Notice.show(ui.context(), result.optString("message", "Comando inviato al motore AI."));
                 // Il collegamento resta: si torna alla dashboard, che segue lo stato del motore dalla telemetria live.
-                if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
-            }, false, () -> sending(false));
+                finish(result.optString("message", "Comando inviato al motore AI."));
+            }, false, () -> failed());
     }
 
     /** Ripristina un backup cifrato: stessa conferma con l'emblema rosso e sblocco del telefono di Spegni. */
@@ -263,10 +304,8 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         sending(true);
         session.requestWithProof("backup-execute", "/api/system/backups/execute", json("ticketId", ticket, "approved", true), result -> {
             history.record("Backup ripristinato: " + when);
-            if (!host.isForegroundActive()) return;
-            Notice.show(ui.context(), result.optString("message", "Ripristino in corso: il server si riavvia."));
-            if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
-        }, false, () -> sending(false));
+            finish(result.optString("message", "Ripristino in corso: il server si riavvia."));
+        }, false, () -> failed());
     }
 
     @Override public void planServerStop() {
@@ -285,10 +324,12 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
                 String message = result.optString("message", "Server NexusNXS in arresto.");
                 history.record("Arresto server autorizzato");
                 alerts.notifyUser("server", message + " Le app torneranno online al prossimo avvio del servizio.");
-                if (!host.isForegroundActive() || host.screen() != SCREEN_POWER) return;
-                Notice.show(ui.context(), message);
-                host.showOfflineAfter(900);
-            }, false, () -> sending(false));
+                whenVisible(() -> {
+                    if (host.screen() != SCREEN_POWER) return;
+                    Notice.show(ui.context(), message);
+                    host.showOfflineAfter(900);
+                });
+            }, false, () -> failed());
     }
 
     private void executePower(String ticket, boolean shutdown, boolean whenIdle) {
@@ -303,10 +344,12 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             history.record(waiting ? (shutdown ? "Spegnimento PC dopo l'AI autorizzato" : "Riavvio PC dopo l'AI autorizzato")
                 : shutdown ? "Spegnimento PC autorizzato" : "Riavvio PC autorizzato");
             alerts.notifyUser("power", message);
-            if (host.screen() != SCREEN_POWER || !host.isForegroundActive()) return;
-            if (waiting) showWaitingForAi(shutdown);
-            else showScheduled(shutdown);
-        }, false, () -> sending(false));
+            whenVisible(() -> {
+                if (host.screen() != SCREEN_POWER) return;
+                if (waiting) showWaitingForAi(shutdown);
+                else showScheduled(shutdown);
+            });
+        }, false, () -> failed());
     }
 
     static final String DISCONNECTED = "disconnected";
@@ -432,9 +475,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (!PcPower.cancelledElsewhere(ui.context(), snapshot)) return;
             PcPower.clear(ui.context());
             history.record(shutdown ? "Spegnimento annullato dal PC" : "Riavvio annullato dal PC");
-            if (!host.isForegroundActive()) return;
-            Notice.show(ui.context(), "Annullato da chi è al PC: resta acceso.");
-            if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
+            finish("Annullato da chi è al PC: resta acceso.");
         }, true, () -> { });
     }
 
@@ -446,9 +487,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), result -> {
             PcPower.clear(ui.context());
             history.record(shutdown ? "Spegnimento PC annullato" : "Riavvio PC annullato");
-            if (!host.isForegroundActive()) return;
-            Notice.show(ui.context(), result.optString("message", "Annullato: il PC resta acceso."));
-            if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation();
+            finish(result.optString("message", "Annullato: il PC resta acceso."));
         }, false, () -> {
             // Non annullato (tempo scaduto o rete): il pulsante torna utilizzabile solo se c'è ancora tempo.
             countdown = PcPower.downAt(ui.context()) > System.currentTimeMillis() ? COUNTING : EXPIRED;

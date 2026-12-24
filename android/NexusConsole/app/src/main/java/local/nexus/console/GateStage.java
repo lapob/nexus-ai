@@ -174,14 +174,16 @@ final class GateStage {
         pending = spec;
         int shownAt = generation;
         columnView.animate().cancel();
-        columnView.animate().setStartDelay(0L).alpha(0f).setDuration(motion.duration(NexusMotion.QUICK)).setInterpolator(motion.standard()).withEndAction(() -> {
+        columnView.animate().setStartDelay(0L).alpha(0f).setDuration(motion.duration(NexusMotion.QUICK)).setInterpolator(motion.standard()).start();
+        // Un timer, non la fine dell'animazione: se il sistema la interrompe, la scena resterebbe allo stato di prima.
+        columnView.postDelayed(() -> {
             Spec next = pending;
             pending = null;
             if (next == null || shownAt != generation) return;
             apply(next);
             showFacts(next.factsShown);
             columnView.animate().alpha(1f).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
-        }).start();
+        }, motion.duration(NexusMotion.QUICK));
     }
 
     /** Aperta da un comando: l'emblema vola dal punto toccato e i testi salgono in sequenza sotto di lui. */

@@ -197,13 +197,16 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         resumeForegroundRefreshes();
     }
 
+    private long pausedAt;
+
     private void resumeForegroundRefreshes() {
         if (destroyed || !foreground || session.rotationInFlight()) return;
-        // Il dialog credenziali mette in pausa l'Activity. Al ritorno la
-        // conferma e il ticket devono restare validi finché l'esecuzione non
-        // termina o l'utente annulla esplicitamente.
-        if (currentScreen == SCREEN_POWER) return;
-        if (!session.signedIn()) main.post(reconnect);
+        // Il dialog credenziali mette in pausa l'Activity: al ritorno la conferma resta com'era. Dopo un'assenza vera è
+        // lei a mostrare l'esito arrivato nel frattempo o a rientrare: non resta mai ferma.
+        long away = pausedAt == 0L ? 0L : android.os.SystemClock.elapsedRealtime() - pausedAt;
+        pausedAt = 0L;
+        if (currentScreen == SCREEN_POWER) power.resumed(away);
+        else if (!session.signedIn()) main.post(reconnect);
         else if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) {
             relayoutDashboard();
             main.removeCallbacks(refresh);
@@ -248,6 +251,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override protected void onPause() {
         dashboard.persistNavigation();
         foreground = false;
+        pausedAt = android.os.SystemClock.elapsedRealtime();
         if (agentStatus != null) agentStatus.pause();
         if (resourcePanel != null) resourcePanel.pause();
         ConsoleNotifications.appInForeground = false;
@@ -257,6 +261,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         stopLiveTelemetry();
         main.removeCallbacks(refresh);
         main.removeCallbacks(securityRefresh);
+        // Un passaggio tra pagine a metà non deve restare disegnato sopra quella vera al ritorno.
+        shell.dropBack();
         shell.settleContent();
         super.onPause();
     }
@@ -590,6 +596,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         startLiveTelemetry();
         main.removeCallbacks(refresh);
         main.post(refresh);
+        // La conferma l'aveva fermato: senza, Sicurezza restava ai dati di prima fino al rientro successivo.
+        main.post(securityRefresh);
     }
 
     /** Annulla una conferma (pulsante Annulla o Indietro): stesso ritorno immediato. */

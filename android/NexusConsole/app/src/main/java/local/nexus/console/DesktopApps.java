@@ -38,7 +38,7 @@ import java.util.Map;
  * Controllo delle app sul PC dalla sezione App: programmi e giochi installati con ricerca,
  * app aperte con RAM, primo piano, apertura/chiusura firmate con la chiave hardware (presence-plan →
  * presence-execute), verifica dell'esito quando la risposta non arriva e
- * chiusura dell'app in primo piano. Un solo comando alla volta.
+ * chiusura dell'app in primo piano. Più comandi insieme: ogni app ha il suo stato, le altre restano toccabili.
  */
 final class DesktopApps {
     interface Host {
@@ -82,14 +82,13 @@ final class DesktopApps {
     private String collectionSignature = "";
     private boolean expanded;
     /** App appena aperta da qui: la sua icona si posa quando entra nell'elenco. */
-    private String landingId = "";
+    private final java.util.Set<String> landing = new java.util.HashSet<>();
     private LinearLayout openCard;
     private LinearLayout closedGrid;
     private TextView closedHeading;
     private TextView openHeading;
     private long totalMemoryMb;
     private List<String> byHabit = new ArrayList<>();
-    private final List<String> closeQueue = new ArrayList<>();
     private String layoutSignature = "";
     private final Map<String, String> labels = new LinkedHashMap<>();
     private final Map<String, Integer> memory = new HashMap<>();
@@ -100,10 +99,21 @@ final class DesktopApps {
     private final Map<String, Boolean> applicationStates = new HashMap<>();
     private final Map<String, Boolean> applicationAvailability = new HashMap<>();
     private final Map<String, Boolean> applicationAdminReady = new HashMap<>();
-    private boolean launchCommandInFlight;
+    /** Comandi in corso o in coda: id dell'app, vero se si apre. */
+    private final Map<String, Boolean> pending = new LinkedHashMap<>();
+    /** Comandi già dati che aspettano un posto: il PC ne avvia pochi insieme, così partono tutti in fretta. */
+    private final java.util.ArrayDeque<Runnable> waiting = new java.util.ArrayDeque<>();
+    private int running;
+    private static final int PARALLEL = 4;
+    /** Finché si tocca un'app dopo l'altra le tessere non cambiano posto: si aprirebbe quella sbagliata. */
+    private static final long STILL_MS = 2_200L;
+    private long lastTapAt;
+    private final Runnable settle = this::layoutApplications;
+    /** Esiti del gruppo di comandi in corso: si dicono insieme, una volta sola. */
+    private int openedCount, closedCount;
+    private String lastDone = "";
+    private final List<String> troubles = new ArrayList<>();
     private boolean foregroundCommandLookupInFlight;
-    private String pendingApplicationId = "";
-    private boolean pendingApplicationOpening;
     private boolean presenceStatusInFlight;
     private long lastPresenceStatusAt;
 
@@ -190,7 +200,7 @@ final class DesktopApps {
         }
         @Override public int habit(String id) { return DesktopApps.this.habit(id); }
         @Override public String state(String id) {
-            return library.revision() + knownState(id) + noteOf(id) + id.equals(foregroundId) + launchCommandInFlight + desktopUnavailable + statusOf(id);
+            return library.revision() + knownState(id) + noteOf(id) + id.equals(foregroundId) + pending(id) + desktopUnavailable + statusOf(id);
         }
         @Override public View resultRow(String id, String label, CharSequence shown, boolean best) {
             if (!Boolean.TRUE.equals(knownState(id))) return closedRow(id, label, shown, best);
@@ -218,7 +228,7 @@ final class DesktopApps {
      * Ridisegna solo quando un'app cambia posto o stato; RAM e altri dettagli si aggiornano sulla riga esistente,
      * così scorrimento, focus e TalkBack non ripartono a ogni lettura.
      */
-    private List<String> lastOpen = new ArrayList<>();
+    private List<String> lastOpen = new ArrayList<>(), lastClosed = new ArrayList<>();
     private boolean sweeping;
 
     private void layoutApplications() {
@@ -234,11 +244,18 @@ final class DesktopApps {
         }
         if (open.remove(foregroundId)) open.add(0, foregroundId);
         closed.sort((a, b) -> Integer.compare(habit(a), habit(b)));
+        long still = lastTapAt + STILL_MS - android.os.SystemClock.uptimeMillis();
+        main.removeCallbacks(settle);
+        if (still > 0L && !layoutSignature.isEmpty()) {
+            open = new ArrayList<>(lastOpen);
+            closed = new ArrayList<>(lastClosed);
+            main.postDelayed(settle, still);
+        }
         summarize(open);
         layoutCollection(open, closed);
         search.setTotal(library.items().isEmpty() ? 0 : library.items().size() + labels.size());
         if (search.active()) search.update();
-        String next = library.revision() + open + "|" + closed + "|" + foregroundId + "|" + pendingApplicationId + launchCommandInFlight + "|" + desktopUnavailable + "|" + (claudeAppOpen == null) + "|" + background;
+        String next = library.revision() + open + "|" + closed + "|" + foregroundId + "|" + desktopUnavailable + "|" + (claudeAppOpen == null) + "|" + ui.context().getResources().getConfiguration().screenWidthDp;
         if (next.equals(layoutSignature)) {
             for (String id : open) {
                 View status = openCard.findViewWithTag("app-status:" + id);
@@ -246,6 +263,7 @@ final class DesktopApps {
                 View share = openCard.findViewWithTag("app-share:" + id);
                 if (share instanceof ShareBarView) showShare((ShareBarView) share, id);
             }
+            redress(open, applications);
             return;
         }
         // Un'app chiusa esce dall'elenco prima che gli altri salgano a prenderne il posto.
@@ -253,6 +271,7 @@ final class DesktopApps {
         List<View> gone = new ArrayList<>();
         for (String id : lastOpen) if (!open.contains(id) && openCard.findViewWithTag("app-open:" + id) != null) gone.add(openCard.findViewWithTag("app-open:" + id));
         lastOpen = open;
+        lastClosed = closed;
         if (!gone.isEmpty() && openCard.isShown() && !ui.motion().lowBudget() && ui.motion().enabled()) {
             sweeping = true;
             local.nexus.console.ui.Sweep.out(ui, gone, () -> { sweeping = false; layoutApplications(); });
@@ -278,6 +297,7 @@ final class DesktopApps {
             if (animate && !shownOpen.contains(open.get(index))) local.nexus.console.ui.Sweep.settle(ui, row);
         }
         shownOpen = open;
+        shownPending = new java.util.HashSet<>(pending.keySet());
         if (open.isEmpty()) openCard.addView(InboxSection.row(ui, "apps", NexusUi.MUTED,
             desktopUnavailable ? "PC non accessibile" : claudeAppOpen == null ? "Verifica in corso" : "Nessuna app aperta",
             desktopUnavailable ? "Accedi a Windows sul PC per aprire e chiudere le app da qui." : claudeAppOpen == null ? "Leggo le finestre aperte sul PC." : "Tocca un'app qui sotto per aprirla sul PC.", null, ""));
@@ -291,6 +311,34 @@ final class DesktopApps {
     }
 
     private List<String> shownOpen = new ArrayList<>();
+
+    private java.util.Set<String> shownPending = new java.util.HashSet<>();
+    /** Nota mostrata da ogni tessera: quando cambia si rifà solo quella. */
+    private final Map<String, String> shownNotes = new java.util.HashMap<>();
+
+    /**
+     * Un comando parte o finisce: cambia soltanto l'app toccata. Ricostruendo tutte le tessere, un secondo tocco dato
+     * subito dopo cadeva su una vista già tolta e andava perso.
+     */
+    private void redress(List<String> open, Map<String, String> applications) {
+        for (Map.Entry<String, String> shown : new java.util.HashMap<>(shownNotes).entrySet()) {
+            if (shown.getValue().equals(noteOf(shown.getKey()))) continue;
+            Button tile = ((View) openCard.getParent()).findViewWithTag("app-tile:" + shown.getKey());
+            if (tile == null) shownNotes.remove(shown.getKey());
+            else dress(tile, shown.getKey(), applications.getOrDefault(shown.getKey(), shown.getKey()));
+        }
+        if (pending.keySet().equals(shownPending)) return;
+        for (String id : open) {
+            View row = openCard.findViewWithTag("app-open:" + id);
+            if (row == null || pending(id) == shownPending.contains(id)) continue;
+            int index = openCard.indexOfChild(row);
+            openCard.removeViewAt(index);
+            openCard.addView(openRow(id, applications.get(id)), index);
+        }
+        View closeAll = openCard.findViewWithTag("app-close-all");
+        if (closeAll != null) closeAll.setEnabled(pending.isEmpty());
+        shownPending = new java.util.HashSet<>(pending.keySet());
+    }
 
     /** Posto di ogni tessera nella griglia, per farla scivolare da lì al posto nuovo. */
     private Map<String, int[]> tilePlaces() {
@@ -339,8 +387,7 @@ final class DesktopApps {
             if (!open.contains(item.getKey()) && !closed.contains(item.getKey())) (item.getValue().game ? games : programs).add(item.getKey());
         }
         int width = ui.context().getResources().getConfiguration().screenWidthDp;
-        String next = library.revision() + games + programs + background + desktopUnavailable + width
-            + (installed(pendingApplicationId) ? pendingApplicationId + launchCommandInFlight : "");
+        String next = library.revision() + games + programs + desktopUnavailable + width;
         if (next.equals(collectionSignature)) return;
         collectionSignature = next;
         collection.removeAllViews();
@@ -406,11 +453,10 @@ final class DesktopApps {
         String rest = "Chiudi " + ids.size() + " app";
         Button button = ui.action(rest, "close-app", NexusUi.MUTED, false, false);
         button.setTag("app-close-all");
-        button.setEnabled(!launchCommandInFlight && closeQueue.isEmpty());
+        button.setEnabled(pending.isEmpty());
         button.setContentDescription(rest + " sul PC, lascia aperte NexusNXS, Claude, Supremo e la console");
         Runnable calm = () -> { button.setSelected(false); button.setText(rest); };
         button.setOnClickListener(view -> {
-            if (launchCommandInFlight) return;
             if (!button.isSelected()) {
                 button.setSelected(true);
                 button.setText("Tocca ancora per chiuderle");
@@ -418,20 +464,13 @@ final class DesktopApps {
                 return;
             }
             button.removeCallbacks(calm);
-            closeQueue.clear();
-            closeQueue.addAll(ids);
-            closeNext();
+            calm.run();
+            for (String id : ids) close(id, applications().getOrDefault(id, id));
         });
         LinearLayout.LayoutParams params = ui.wrapBlock();
         params.topMargin = ui.dp(10);
         button.setLayoutParams(params);
         return button;
-    }
-
-    private void closeNext() {
-        if (closeQueue.isEmpty() || launchCommandInFlight) return;
-        String id = closeQueue.remove(0);
-        close(id, applications().getOrDefault(id, id));
     }
 
     private void applicationGrid(LinearLayout host, List<String> ids, Map<String, String> applications) {
@@ -451,11 +490,11 @@ final class DesktopApps {
         }
     }
 
-    private boolean pending(String id) { return launchCommandInFlight && id.equals(pendingApplicationId); }
+    private boolean pending(String id) { return pending.containsKey(id); }
 
     /** Cosa dire di un'app chiusa, oltre al nome: di solito niente. */
     private String noteOf(String id) {
-        return pending(id) ? "Apertura…" : desktopUnavailable ? "" : knownState(id) == null ? "Stato in verifica…" : background.contains(id) ? "In background"
+        return pending(id) ? "Apertura…" : Boolean.TRUE.equals(knownState(id)) ? "Aperta" : desktopUnavailable ? "" : knownState(id) == null ? "Stato in verifica…" : background.contains(id) ? "In background"
             : "supremo".equals(id) && !Boolean.TRUE.equals(applicationAdminReady.get(id)) ? "Configura UAC sul PC" : "";
     }
 
@@ -489,7 +528,7 @@ final class DesktopApps {
             open.setPadding(ui.dp(10), 0, 0, 0);
             row.addView(open);
         }
-        row.setEnabled(!launchCommandInFlight && !desktopUnavailable);
+        row.setEnabled(!pending && !desktopUnavailable);
         row.setAlpha(desktopUnavailable && !pending ? .5f : 1f);
         row.setClickable(true);
         row.setFocusable(true);
@@ -502,8 +541,6 @@ final class DesktopApps {
 
     /** App chiusa: tutta la tessera la apre. */
     private Button applicationTile(String id, String label) {
-        boolean pending = pending(id);
-        String note = noteOf(id);
         Button tile = ui.button("", false, false);
         tile.setTag("app-tile:" + id);
         tile.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -512,6 +549,19 @@ final class DesktopApps {
         tile.setTextSize(14);
         tile.setMaxLines(4);
         tile.setCompoundDrawablePadding(ui.dp(12));
+        tile.setTextColor(Color.rgb(205, 224, 224));
+        dress(tile, id, label);
+        keepWordsWhole(tile, label);
+        prepareOnTouch(tile);
+        tile.setOnClickListener(view -> openOrShow(id, label, true));
+        return tile;
+    }
+
+    /** Nome, nota e icona di una tessera secondo lo stato di adesso. */
+    private void dress(Button tile, String id, String label) {
+        boolean pending = pending(id);
+        String note = noteOf(id);
+        shownNotes.put(id, note);
         // Il numero finale va a capo con la parola prima: «Counter-Strike 2» non lascia un «2» da solo.
         String name = label.replaceAll("-(\\S+) (\\d)$", "-\u200B$1\u00A0$2").replaceAll(" (\\d)$", "\u00A0$1");
         SpannableString styled = new SpannableString(note.isEmpty() ? name : name + "\n" + note);
@@ -520,17 +570,12 @@ final class DesktopApps {
             styled.setSpan(new ForegroundColorSpan(pending ? NexusUi.ACCENT : NexusUi.MUTED), label.length() + 1, styled.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         tile.setText(styled);
-        keepWordsWhole(tile, label);
-        tile.setTextColor(Color.rgb(205, 224, 224));
         tile.setCompoundDrawables(new AppPlateDrawable(ui, applicationGlyph(id), library.icon(id), pending ? AppPlateDrawable.WAITING : AppPlateDrawable.CLOSED), null, null, null);
-        prepareOnTouch(tile);
-        tile.setEnabled(!launchCommandInFlight && !desktopUnavailable);
-        // Durante un comando le altre restano com'erano: attenuarle tutte per mezzo secondo era un lampeggio.
+        // Si ferma solo la tessera toccata: le altre si aprono anche mentre questa parte.
+        tile.setEnabled(!pending && !desktopUnavailable);
         tile.setAlpha(desktopUnavailable && !pending ? .5f : 1f);
-        if (pending) ui.glow(tile, true);
+        ui.glow(tile, pending);
         tile.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "PC non accessibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (tile.isEnabled() ? ", tocca per aprire" : ""));
-        tile.setOnClickListener(view -> openOrShow(id, label, true));
-        return tile;
     }
 
     /** Con testo o zoom grandi il nome si stringe quanto basta: mai una parola spezzata a metà. */
@@ -555,10 +600,10 @@ final class DesktopApps {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(ui.dp(64));
         row.setPadding(0, ui.dp(6), 0, ui.dp(6));
-        boolean waiting = launchCommandInFlight && id.equals(pendingApplicationId);
+        boolean waiting = pending(id);
         android.widget.ImageView icon = new android.widget.ImageView(ui.context());
         AppPlateDrawable plate = new AppPlateDrawable(ui, applicationGlyph(id), library.icon(id), waiting ? AppPlateDrawable.WAITING : AppPlateDrawable.OPEN);
-        if (!waiting && id.equals(landingId)) { landingId = ""; plate.land(); }
+        if (!waiting && landing.remove(id)) plate.land();
         icon.setImageDrawable(plate);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(ui.dp(AppPlateDrawable.SIZE_DP), ui.dp(AppPlateDrawable.SIZE_DP));
@@ -602,7 +647,7 @@ final class DesktopApps {
         button.setTooltipText(description);
         button.setClickable(true);
         button.setFocusable(true);
-        button.setEnabled(!launchCommandInFlight);
+        button.setEnabled(!pending(tag.substring(tag.indexOf(':') + 1)));
         prepareOnTouch(button);
         button.setOnClickListener(view -> { view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); action.run(); });
         return button;
@@ -618,7 +663,8 @@ final class DesktopApps {
     }
 
     private String statusOf(String id) {
-        if (launchCommandInFlight && id.equals(pendingApplicationId)) return pendingApplicationOpening ? "La porto davanti…" : "Chiusura…";
+        if (pending(id)) return Boolean.TRUE.equals(pending.get(id)) ? "La porto davanti…" : "Chiusura…";
+        if (Boolean.FALSE.equals(knownState(id))) return "Chiusa";
         if (starting.contains(id)) return "In avvio…";
         // Che è aperta lo dice già il titolo del riquadro: qui restano la RAM e, se serve, il primo piano.
         int megabytes = memory.getOrDefault(id, 0);
@@ -629,7 +675,8 @@ final class DesktopApps {
     }
 
     private void openOrShow(String id, String label, boolean closed) {
-        if (launchCommandInFlight) return;
+        if (pending(id)) return;
+        lastTapAt = android.os.SystemClock.uptimeMillis();
         if (closed) uses().edit().putInt(id, uses().getInt(id, 0) + 1).apply();
         if ("nexusnxs".equals(id)) openNexusNxs();
         else if ("claude".equals(id)) openClaude();
@@ -638,7 +685,7 @@ final class DesktopApps {
     }
 
     private void close(String id, String label) {
-        if (launchCommandInFlight) return;
+        if (pending(id)) return;
         if ("nexusnxs".equals(id)) closeNexusNxs();
         else if ("claude".equals(id)) closeClaude();
         else if (installed(id)) controlDesktopApp("close-application", id, "Chiudo " + label + "…", label + ": già chiuso", label + ": chiuso sul PC");
@@ -704,7 +751,7 @@ final class DesktopApps {
     }
 
     private void closeForegroundApplication() {
-        if (launchCommandInFlight || foregroundCommandLookupInFlight) {
+        if (foregroundCommandLookupInFlight) {
             toast("Comando già in corso");
             return;
         }
@@ -748,41 +795,57 @@ final class DesktopApps {
     }
 
     private void controlDesktopApp(String action, String applicationId, String progress, String unchanged, String completed) {
-        if (launchCommandInFlight) {
+        String id = applicationId.isEmpty() ? applicationIdForAction(action) : applicationId;
+        if (pending(id)) {
             toast("Comando già in corso");
             return;
         }
-        launchCommandInFlight = true;
-        pendingApplicationId = applicationId.isEmpty() ? applicationIdForAction(action) : applicationId;
-        pendingApplicationOpening = action.startsWith("open-");
+        pending.put(id, action.startsWith("open-"));
         applyDesktopControlState();
+        waiting.add(() -> runDesktopCommand(action, applicationId, progress, unchanged, completed));
+        runWaiting();
+    }
+
+    /** Il PC accetta 12 comandi al minuto da un telefono: oltre, i successivi aspettano invece di essere rifiutati. */
+    private static final int PER_MINUTE = 11;
+    private final java.util.ArrayDeque<Long> started = new java.util.ArrayDeque<>();
+    private final Runnable resumeWaiting = this::runWaiting;
+
+    private void runWaiting() {
+        main.removeCallbacks(resumeWaiting);
+        long now = android.os.SystemClock.elapsedRealtime();
+        while (!started.isEmpty() && now - started.peek() > 61_000L) started.poll();
+        while (running < PARALLEL && !waiting.isEmpty()) {
+            if (started.size() >= PER_MINUTE) { main.postDelayed(resumeWaiting, 61_100L - (now - started.peek())); return; }
+            started.add(now);
+            running++;
+            waiting.poll().run();
+        }
+    }
+
+    private void runDesktopCommand(String action, String applicationId, String progress, String unchanged, String completed) {
         host.setState(progress);
         Runnable recover = () -> verifyDesktopCommandOutcome(action, applicationId, completed);
         JSONObject command = applicationId.isEmpty() ? json("action", action) : json("action", action, "applicationId", applicationId);
         session.requestCommandWithProof("presence-plan", "/api/presence/plan", command, plan -> {
             if (!plan.optBoolean("changed", true)) {
-                finishDesktopCommand();
-                host.setState("Online");
-                updateDesktopControlState(action);
                 if (!applicationId.isEmpty()) applicationStates.put(applicationId, "open-application".equals(action));
                 history.record(unchanged);
-                toast(unchanged);
+                finishDesktopCommand(action, applicationId, unchanged, "");
+                updateDesktopControlState(action);
                 return;
             }
             JSONObject proposal = plan.optJSONObject("proposal");
             if (proposal == null || proposal.optString("id").isEmpty()) {
-                finishDesktopCommand();
-                host.setState("Online");
+                finishDesktopCommand(action, applicationId, "", "");
                 return;
             }
             session.requestCommandWithProof("presence-execute", "/api/presence/execute",
                 json("ticketId", proposal.optString("id"), "approved", true), result -> {
-                    finishDesktopCommand();
-                    host.setState("Online");
-                    updateDesktopControlState(action);
                     if (!applicationId.isEmpty()) applicationStates.put(applicationId, "open-application".equals(action));
                     history.record(completed);
-                    toast(completed);
+                    finishDesktopCommand(action, applicationId, completed, "");
+                    updateDesktopControlState(action);
                     refreshDesktopControlStatus(true);
                 }, recover);
         }, recover);
@@ -795,7 +858,7 @@ final class DesktopApps {
 
     /** Il PC rilegge le finestre a intervalli: prima di dire «non confermato» si guarda più di una volta. */
     private void verifyDesktopCommandOutcome(String action, String applicationId, String completed, int attempts) {
-        if (!host.onDashboard()) { finishDesktopCommand(); return; }
+        if (!host.onDashboard()) { finishDesktopCommand(action, applicationId, "", ""); return; }
         host.setState("Verifico il comando…");
         main.postDelayed(() -> session.request("GET", "/api/presence/status", null, true, result -> {
             boolean confirmed = desktopCommandMatches(result, action, applicationId);
@@ -804,25 +867,18 @@ final class DesktopApps {
                 return;
             }
             applyPresenceStatus(result);
-            if (!confirmed) closeQueue.clear();
-            finishDesktopCommand();
-            host.setState("Online");
             if (confirmed) {
                 history.record(completed);
-                toast(completed);
+                finishDesktopCommand(action, applicationId, completed, "");
                 return;
             }
             // Il nome sta sempre davanti e la frase non dipende dal suo genere («Chrome», «Impostazioni»).
             String name = commandLabel(action, applicationId);
-            toast(action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
+            finishDesktopCommand(action, applicationId, "", action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
                 : name + ": la finestra è ancora sul PC, forse chiede di salvare.");
             if (action.startsWith("open-")) refreshDesktopControlStatus(true);
-        }, true, () -> {
-            closeQueue.clear();
-            finishDesktopCommand();
-            host.setState("Online");
-            toast(commandLabel(action, applicationId) + ": il PC non ha risposto. Controlla se il comando è riuscito.");
-        }), 650);
+        }, true, () -> finishDesktopCommand(action, applicationId, "",
+            commandLabel(action, applicationId) + ": il PC non ha risposto. Controlla se il comando è riuscito.")), 650);
     }
 
     private String commandLabel(String action, String applicationId) {
@@ -854,12 +910,32 @@ final class DesktopApps {
         return "";
     }
 
-    private void finishDesktopCommand() {
-        launchCommandInFlight = false;
-        landingId = pendingApplicationOpening ? pendingApplicationId : "";
-        pendingApplicationId = "";
+    /** Un comando è finito: parte il prossimo in coda; quando non ne restano, l'esito di tutti in una frase sola. */
+    private void finishDesktopCommand(String action, String applicationId, String done, String trouble) {
+        String id = applicationId.isEmpty() ? applicationIdForAction(action) : applicationId;
+        boolean opening = Boolean.TRUE.equals(pending.remove(id));
+        running = Math.max(0, running - 1);
+        if (opening && trouble.isEmpty()) landing.add(id);
+        if (!done.isEmpty()) {
+            lastDone = done;
+            if (opening) openedCount++; else closedCount++;
+        }
+        if (!trouble.isEmpty()) troubles.add(trouble);
+        runWaiting();
         applyDesktopControlState();
-        if (!closeQueue.isEmpty()) main.post(this::closeNext);
+        if (!pending.isEmpty()) return;
+        host.setState("Online");
+        String summary = openedCount + closedCount == 1 ? lastDone : summary();
+        if (!troubles.isEmpty()) summary = troubles.size() == 1 ? troubles.get(0) : troubles.size() + " app non confermate dal PC: controlla l'elenco tra qualche secondo.";
+        openedCount = closedCount = 0;
+        troubles.clear();
+        if (!summary.isEmpty()) toast(summary);
+    }
+
+    private String summary() {
+        String opened = openedCount == 0 ? "" : openedCount == 1 ? "1 app aperta" : openedCount + " app aperte";
+        String closed = closedCount == 0 ? "" : closedCount == 1 ? "1 app chiusa" : closedCount + " app chiuse";
+        return opened.isEmpty() && closed.isEmpty() ? "" : opened + (opened.isEmpty() || closed.isEmpty() ? "" : ", ") + closed + " sul PC";
     }
 
     // #endregion
