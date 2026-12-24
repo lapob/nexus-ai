@@ -10,7 +10,7 @@ La cartella NexusNXS contiene due repository distinti dello stesso prodotto: `.A
 | `.knowledge-private` | Documenti personali | Mai pubblicare |
 | `.ollama` | Modelli | Conservare un'unica libreria |
 | `.toolchains` | SDK, Java, Gradle, browser e Docker | Ricostruibile, conservare licenze |
-| `.services`, `.docker-data`, `.docker-config` | Servizi e persistenza | Non trattare come cache |
+| `.services`, `.docker-config` | Servizi e persistenza | Non trattare come cache |
 | `qa-artifacts` | Rapporti e prove locali | Non esporre sul sito |
 
 Gli alias `NexusNXS-Models` e `NexusNXS-Runtime` alla radice del volume sono junction verso questa cartella. Evitano incompatibilità del loader GPU con alcuni caratteri nei percorsi e non duplicano i file. `npm run storage:audit` mostra la collocazione effettiva e controlla i target degli alias presenti. Le dipendenze Windows installate come servizi restano nelle loro posizioni di sistema.

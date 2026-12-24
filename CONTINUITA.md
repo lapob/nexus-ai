@@ -1,3 +1,7 @@
+# Vecchio disco Docker rimosso (24 dicembre 2026)
+
+- `.docker-data` conteneva solo la versione precedente di SearXNG, ferma dal 24 ottobre: spostato nel Cestino con l'assenso del proprietario. Docker usa il disco in `%LOCALAPPDATA%\Docker\wsl\disk`; configurazione e cache della ricerca stanno in `.services\searxng`.
+
 # Orologio: valori a tutto schermo e scelta dell'uscita, orologio 1.7.0 (24 dicembre 2026)
 
 - **Fogli** (`WatchSheet`): crescono dal punto toccato, si chiudono con Indietro o scorrendo a destra; una domanda o il PC che cade li chiudono da soli.
