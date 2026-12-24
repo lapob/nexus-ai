@@ -67,7 +67,10 @@ function steamLibraries(root, files = fs) {
   let list = '';
   try { list = files.readFileSync(path.join(root, 'steamapps', 'libraryfolders.vdf'), 'utf8'); } catch { return []; }
   const roots = [root, ...[...list.matchAll(/"path"\s+"([^"]+)"/g)].map(([, folder]) => folder.replace(/\\\\/g, '\\'))];
-  return [...new Set(roots.map((folder) => path.normalize(path.join(folder, 'steamapps')).toLowerCase()))].filter((folder) => files.existsSync(folder));
+  // Windows non distingue le maiuscole: la stessa cartella può essere scritta in due modi.
+  const folders = new Map();
+  for (const folder of roots.map((entry) => path.normalize(path.join(entry, 'steamapps')))) if (!folders.has(folder.toLowerCase())) folders.set(folder.toLowerCase(), folder);
+  return [...folders.values()].filter((folder) => files.existsSync(folder));
 }
 
 // #endregion

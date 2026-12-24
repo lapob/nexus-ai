@@ -90,6 +90,7 @@ test('legge manifesti e librerie di Steam', async () => {
     fs.writeFileSync(path.join(root, 'steamapps', 'appmanifest_10.acf'), '"AppState" { "appid" "10" "name" "Prova" "StateFlags" "1026" "BytesToDownload" "200" "BytesDownloaded" "50" }');
     const [folder, ...others] = steamLibraries(root);
     assert.deepEqual(others, []);
+    assert.equal(folder, path.join(root, 'steamapps'));
     const [game] = await readSteam(folder);
     assert.deepEqual({ name: game.name, installed: game.installed, percent: game.percent }, { name: 'Prova', installed: false, percent: 25 });
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
