@@ -23,7 +23,7 @@ test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', (
   // Il quadrante legge e basta: né associazione, né comandi.
   assert.doesNotMatch(watchFile('FaceStatusService.java'), /bootstrapConsole|requestWithProof|"POST"|rotateSession/);
   assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.([A-Z_]+)"/g)].map((match) => match[1]).sort(),
-    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'INTERNET', 'USE_BIOMETRIC']);
+    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'INTERNET', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'USE_BIOMETRIC']);
 });
 
 test('orologio: identità propria, stesse garanzie di rete e nessuna libreria proprietaria', () => {
@@ -49,6 +49,18 @@ test('orologio: chi spegne o riavvia passa sempre da piano firmato, sblocco e co
   assert.match(controlFile('DeviceAuthenticator.java'), /FEATURE_WATCH\)\) \{\s*KeyguardManager keyguard[\s\S]{0,120}!keyguard\.isDeviceSecure\(\)/);
 });
 // #endregion
+
+test('orologio: si aggiorna dal proprio PC solo con impronta giusta e dopo un sì', () => {
+  const updater = watchFile('WatchUpdater.java');
+  assert.match(updater, /expected\.equals\(sha256\(data\)\)\) good = data/);
+  assert.match(updater, /RECEIVER_NOT_EXPORTED/);
+  assert.match(updater, /EXTRA_SESSION_ID, -1\) != installing/);
+  assert.match(updater, /setAppPackageName\(activity\.getPackageName\(\)\)/, 'può sostituire solo sé stessa');
+  assert.doesNotMatch(updater, /https?:\/\//, 'nessun altro indirizzo');
+  const activity = watchFile('WatchActivity.java');
+  assert.equal((activity.match(/updater\.install\(\)/g) || []).length, 1);
+  assert.match(activity, /spec\.yes = \(\) -> \{\s*if \(question != spec \|\| !updater\.allowed\(\)\) return;/);
+});
 
 test('orologio: raggiunge il PC attraverso il telefono, con la cifratura che resta fino al PC', () => {
   const route = controlFile('LinkRoute.java');

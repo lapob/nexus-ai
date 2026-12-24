@@ -25,7 +25,7 @@ final class WhatsNewCard {
     static final String[] NOTES = {
         "Dopo l'impronta Control risponde subito: non resta più bloccata.",
         "Apri più app del PC insieme e passa dall'una all'altra.",
-        "Se il PC è sotto sforzo lo leggi, con il motivo. E l'orologio apre le sue app.",
+        "L'orologio apre le app del PC e da ora si aggiorna da solo, attraverso il telefono.",
     };
 
     private WhatsNewCard() {}

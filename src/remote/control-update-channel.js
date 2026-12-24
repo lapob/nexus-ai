@@ -4,13 +4,17 @@
  * da `npm run android:tag` (release-android/archivio) solo ai dispositivi con scope console, sullo stesso
  * ingresso già usato da Control (Tailscale o tunnel). Ogni consegna verifica l'impronta SHA-256 scritta al
  * momento del tag; Android, a sua volta, accetta l'aggiornamento solo se la firma coincide con l'app installata.
+ * Lo stesso archivio e le stesse verifiche servono anche l'app dell'orologio (`product: 'wear'`).
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const DEFAULT_DIRECTORY = path.resolve(__dirname, '../../release-android/archivio');
-const PACKAGE_PATTERN = /^NexusNXS-Control-(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.apk$/;
+const PACKAGE_PATTERNS = Object.freeze({
+  control: /^NexusNXS-Control-(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.apk$/,
+  wear: /^NexusNXS-Wear-(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.apk$/
+});
 const MAX_PACKAGE_BYTES = 64 * 1024 * 1024;
 
 // #region 01 — Archivio delle versioni
@@ -26,10 +30,11 @@ function compareVersions(left, right) {
 }
 
 /** APK archiviate, dalla più nuova alla più vecchia: solo nomi validi, nessuna lettura del contenuto. */
-function archivedReleases(directory = DEFAULT_DIRECTORY) {
+function archivedReleases(directory = DEFAULT_DIRECTORY, product = 'control') {
+  const pattern = PACKAGE_PATTERNS[product] || PACKAGE_PATTERNS.control;
   let names;
   try { names = fs.readdirSync(directory); } catch { return []; }
-  return names.map((name) => ({ name, match: PACKAGE_PATTERN.exec(name) }))
+  return names.map((name) => ({ name, match: pattern.exec(name) }))
     .filter(({ match }) => match)
     .map(({ name, match }) => ({ name, version: match.slice(1, 4).map(Number), file: path.join(directory, name) }))
     .sort((left, right) => compareVersions(right.version, left.version));
@@ -48,8 +53,8 @@ function actualSha256(file, stat) {
 }
 
 /** Ultima APK archiviata con impronta dichiarata e verificata; null se l'archivio manca, è vuoto o alterato. */
-function latestControlRelease(directory = DEFAULT_DIRECTORY) {
-  const best = archivedReleases(directory)[0];
+function latestControlRelease(directory = DEFAULT_DIRECTORY, product = 'control') {
+  const best = archivedReleases(directory, product)[0];
   if (!best) return null;
   const { file } = best;
   let declared = '';
@@ -115,6 +120,14 @@ function controlUpdateStatus(currentVersion, directory = DEFAULT_DIRECTORY) {
   const skipped = archivedReleases(directory).filter((item) => compareVersions(item.version, current) > 0).length;
   if (skipped > 1) status.versionsBehind = skipped;
   return status;
+}
+
+/** L'orologio chiede solo se c'è una versione più nuova: niente cronologia né versione del server. */
+function wearUpdateStatus(currentVersion, directory = DEFAULT_DIRECTORY) {
+  const current = parseVersion(currentVersion);
+  const latest = latestControlRelease(directory, 'wear');
+  if (!current || !latest || compareVersions(latest.version, current) <= 0) return { available: false };
+  return { available: true, latestVersion: latest.versionName, sizeBytes: latest.sizeBytes, sha256: latest.sha256 };
 }
 
 /**
@@ -196,8 +209,8 @@ function startControlUpdateWatch({
 
 // #region 04 — Consegna del pacchetto
 /** Pacchetto da consegnare: rifiuta un file cambiato dopo il tag (impronta diversa). */
-function readControlPackage(versionName, directory = DEFAULT_DIRECTORY) {
-  const latest = archivedReleases(directory)[0];
+function readControlPackage(versionName, directory = DEFAULT_DIRECTORY, product = 'control') {
+  const latest = archivedReleases(directory, product)[0];
   if (!latest || latest.version.join('.') !== String(versionName || '')) return null;
   let declared = '';
   try { declared = fs.readFileSync(`${latest.file}.sha256`, 'utf8').trim().split(/\s+/)[0].toLowerCase(); } catch { declared = ''; }
@@ -212,4 +225,4 @@ function readControlPackage(versionName, directory = DEFAULT_DIRECTORY) {
 
 // #endregion
 
-module.exports = { latestControlRelease, archivedReleases, cumulativeNotes, controlUpdateStatus, releaseHistory, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };
+module.exports = { latestControlRelease, archivedReleases, cumulativeNotes, controlUpdateStatus, wearUpdateStatus, releaseHistory, readControlPackage, releaseNotes, startControlUpdateWatch, parseVersion, compareVersions, DEFAULT_DIRECTORY };

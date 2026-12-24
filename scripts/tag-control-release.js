@@ -6,6 +6,7 @@
  * committate (il tag non descriverebbe l'APK) o se il tag esiste già su un altro commit.
  * Archivia anche l'APK di quella versione in `release-android/archivio/` (con il suo SHA-256), così si
  * torna indietro in un minuto; la pulizia delle release ignora le sottocartelle e non lo tocca.
+ * L'APK dell'orologio dello stesso codice va nello stesso archivio: da lì l'orologio si aggiorna attraverso il tunnel.
  * Uso: npm run android:tag            crea il tag locale e archivia l'APK
  *      npm run android:tag -- --push  invia anche il tag a origin
  */
@@ -19,6 +20,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const gradle = path.join(root, 'android', 'NexusConsole', 'app', 'build.gradle');
+const wearGradle = path.join(root, 'android', 'NexusConsole', 'wear', 'build.gradle');
 const releaseRoot = path.join(root, 'release-android');
 const whatsNew = path.join(root, 'android', 'NexusConsole', 'app', 'src', 'main', 'java', 'local', 'nexus', 'console', 'WhatsNewCard.java');
 
@@ -38,14 +40,14 @@ function controlVersion(source) {
  * Copia l'APK della versione nell'archivio. Rifiuta un APK compilato prima del commit taggato (il codice
  * non coinciderebbe) e non sovrascrive mai un archivio esistente con un contenuto diverso.
  */
-function archiveApk({ version, commitTime, releaseDir = releaseRoot }) {
-  const source = path.join(releaseDir, `NexusNXS-Control-${version}-nexus-control.apk`);
+function archiveApk({ version, commitTime, releaseDir = releaseRoot, name = 'NexusNXS-Control', suffix = '-nexus-control' }) {
+  const source = path.join(releaseDir, `${name}-${version}${suffix}.apk`);
   if (!fs.existsSync(source)) return { archived: false, reason: `APK ${version} non trovato: compila con npm run android:console.` };
   if (fs.statSync(source).mtimeMs < commitTime * 1000) return { archived: false, reason: 'APK compilato prima del commit: ricompila, poi ripeti android:tag.' };
   const data = fs.readFileSync(source);
   const sha256 = createHash('sha256').update(data).digest('hex');
   const archiveDir = path.join(releaseDir, 'archivio');
-  const target = path.join(archiveDir, `NexusNXS-Control-${version}.apk`);
+  const target = path.join(archiveDir, `${name}-${version}.apk`);
   fs.mkdirSync(archiveDir, { recursive: true });
   if (fs.existsSync(target)) {
     const previous = createHash('sha256').update(fs.readFileSync(target)).digest('hex');
@@ -85,11 +87,17 @@ function main() {
   if (existing && existing !== head) throw new Error(`${tag} esiste già su un altro commit (${existing.slice(0, 7)}).`);
   if (!existing) git('tag', '-a', tag, '-m', `Control ${version}`);
   console.log(`${existing ? 'Tag già presente' : 'Tag creato'}: ${tag} → ${head.slice(0, 7)}`);
-  const archive = archiveApk({ version, commitTime: Number(git('log', '-1', '--format=%ct', head)) });
+  const commitTime = Number(git('log', '-1', '--format=%ct', head));
+  const archive = archiveApk({ version, commitTime });
   console.log(archive.archived ? `APK archiviato: ${path.relative(root, archive.target)} (SHA-256 ${archive.sha256.slice(0, 12)}…)` : archive.reason);
   if (archive.archived) {
     const notes = controlNotes(fs.readFileSync(whatsNew, 'utf8'));
     if (writeReleaseNotes({ version, notes })) console.log(`Note archiviate: ${notes.length} righe.`);
+  }
+  const wear = /versionName\s+"(\d+\.\d+\.\d+)"/.exec(fs.readFileSync(wearGradle, 'utf8'))?.[1];
+  if (wear) {
+    const watch = archiveApk({ version: wear, commitTime, name: 'NexusNXS-Wear', suffix: '' });
+    console.log(watch.archived ? `Orologio archiviato: ${path.relative(root, watch.target)} (SHA-256 ${watch.sha256.slice(0, 12)}…)` : watch.reason);
   }
   if (process.argv.includes('--push')) {
     git('push', 'origin', `refs/tags/${tag}`);

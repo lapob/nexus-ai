@@ -29,7 +29,7 @@ import org.json.JSONObject;
  * dispositivo a sé, con un accesso che si revoca da solo. Qui vivono solo il collegamento e le conferme; la grafica
  * sta in {@link WatchScene}.
  */
-public final class WatchActivity extends Activity implements ConsoleSession.Host, LiveTelemetry.Listener, WatchPages.Commands, WatchScene.Listener {
+public final class WatchActivity extends Activity implements ConsoleSession.Host, LiveTelemetry.Listener, WatchPages.Commands, WatchScene.Listener, WatchUpdater.Host {
     /** Il nome che Android dava alle preferenze di questa schermata: chi è già associato lo resta. */
     static final String PREFERENCES = "local.nexus.console.WatchActivity";
     private static final long FIRST_RETRY_MS = 6_000L, LAST_RETRY_MS = 30_000L, MEDIA_MS = 2_000L, VOLUME_MS = 120L, OUTCOME_MS = 1_300L;
@@ -46,6 +46,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private JSONObject snapshot;
     private long retryMs = FIRST_RETRY_MS;
     private WatchWake wake;
+    private WatchUpdater updater;
     /** La schermata del PC che non risponde è aperta: solo allora si ridisegna quando cambia la rete. */
     private boolean lost;
 
@@ -74,6 +75,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         session = new ConsoleSession(this, getSharedPreferences(PREFERENCES, MODE_PRIVATE), this);
         live = new LiveTelemetry(session, this, this);
         authenticator = new DeviceAuthenticator(this);
+        updater = new WatchUpdater(this, session, this);
         wake = new WatchWake(this, main, () -> { if (lost && isForeground()) showLost(); });
         android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
         int size = Math.min(screen.widthPixels, screen.heightPixels);
@@ -131,6 +133,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override protected void onDestroy() {
         destroyed = true;
+        updater.close();
         authenticator.cancelPending();
         main.removeCallbacksAndMessages(null);
         session.shutdown();
@@ -212,6 +215,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene.dial().setMetrics(Formats.number(value, "cpu", "percent"), Formats.number(value, "activity", "gpuPercent"),
             Formats.number(value, "memory", "percent"), Formats.vramPercent(value));
         if (!scene.asking()) coreMood();
+        updater.check();
         if (counting && PcPower.downAt(this) <= 0) outcome("Annullato", "Il PC resta acceso");
     }
 
@@ -360,6 +364,42 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         waitingLevel = percent;
         if (settled) { main.removeCallbacks(sendLevel); sendLevel.run(); }
         else if (idle) main.postDelayed(sendLevel, VOLUME_MS);
+    }
+
+    // #endregion
+
+    // #region Aggiornamento
+
+    /** Si propone solo a riposo sulla prima pagina: mai sopra una domanda o mentre si comanda altro. */
+    @Override public void onUpdateReady(String version) {
+        if (!foreground || !online || question != null || scene.asking() || scene.page() != WatchPages.CORE) return;
+        WatchStage.Spec spec = new WatchStage.Spec();
+        question = spec;
+        spec.badge = "restart";
+        spec.title = "Control " + version;
+        spec.detail = "Nuova versione, già verificata";
+        spec.yesGlyph = "restart";
+        spec.yesDescription = "Installa la versione " + version;
+        spec.ready = true;
+        spec.no = () -> { updater.later(); leaveStage(); };
+        spec.yes = () -> {
+            if (question != spec || !updater.allowed()) return;
+            WatchStage.Spec working = new WatchStage.Spec();
+            question = working;
+            working.energy = ControlCoreView.ENERGY_THINKING;
+            working.badge = "restart";
+            working.title = "Installo";
+            working.detail = "Control si chiude: riaprila tra un attimo";
+            scene.ask(working);
+            updater.install();
+        };
+        scene.ask(spec);
+    }
+
+    @Override public void onUpdateStopped(String reason) {
+        question = null;
+        if (reason.isEmpty()) { updater.later(); if (online) leaveStage(); }
+        else outcome("Non aggiornata", reason);
     }
 
     // #endregion

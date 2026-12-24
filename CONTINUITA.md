@@ -7,6 +7,7 @@
 - **App pubblica, difetti trovati**: immagini mai inviate, documenti oltre 12.000 caratteri rifiutati, «Cerca sul web» senza effetto, passaggi del servizio non mostrati.
 - **AI**: il banco generato (prompt con risposta verificabile, codice eseguito) è passato da 90/100 a 54/55 su un seme diverso, nelle sole categorie corrette. I modelli di domanda sono gli stessi, cambiano i dati: misura il miglioramento, non la bravura generale. Nessun addestramento dei pesi: zero esempi approvati e memoria video insufficiente per il modello principale.
 - **Difese**: le richieste delle istruzioni interne si riconoscono anche camuffate (lettere gemelle, caratteri invisibili, base64, al contrario); otto parole consecutive delle istruzioni non escono mai.
+- **Orologio** (`WatchUpdater`): dalla 1.3.0 si aggiorna dallo stesso canale di Control (`?app=wear`), attraverso telefono, tunnel o rete di casa. `npm run android:tag` archivia anche il suo APK: a ogni rilascio basta alzare `versionName` in `wear/build.gradle`. La 1.2.0 non ha l'aggiornatore: il passaggio alla 1.3.0 si fa una volta con `npm run android:wear:install`.
 - **Control**: blocco dopo l'impronta risolto, più app del PC insieme, ingresso cifrato dalla rete di casa (`remote/home-ingress.js`, certificato fissato nell'app: unica eccezione al divieto di TrustManager propri). La regola del firewall richiede la conferma del proprietario: `scripts/allow-home-ingress.ps1`.
 
 # Orologio attraverso il telefono, accensione dall'emblema, menu sempre interi: Control 1.79.0, orologio 1.2.0, desktop 0.3.70 (24 dicembre 2026)

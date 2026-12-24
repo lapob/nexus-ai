@@ -3224,13 +3224,14 @@ class RemoteSessionGateway {
       // Canale privato di aggiornamento di Control: stesso ingresso autenticato (Tailscale o tunnel), solo scope console.
       if (request.method === 'GET' && url.pathname === '/api/console/control-update') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (url.searchParams.get('app') === 'wear') return this.json(response, 200, controlUpdateChannel.wearUpdateStatus(url.searchParams.get('current'), this.controlReleaseDirectory));
         try { this.controlVersionReporter?.(url.searchParams.get('current')); } catch { /* l'avviso è facoltativo */ }
         return this.json(response, 200, controlUpdateChannel.controlUpdateStatus(url.searchParams.get('current'), this.controlReleaseDirectory));
       }
       if (request.method === 'GET' && url.pathname === '/api/console/control-update/package') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         let item = null;
-        try { item = controlUpdateChannel.readControlPackage(url.searchParams.get('version'), this.controlReleaseDirectory); }
+        try { item = controlUpdateChannel.readControlPackage(url.searchParams.get('version'), this.controlReleaseDirectory, url.searchParams.get('app') === 'wear' ? 'wear' : 'control'); }
         catch { return this.json(response, 409, { error: 'Pacchetto Control non valido: aggiornamento sospeso.' }); }
         if (!item) return this.json(response, 404, { error: 'Versione di Control non disponibile.' });
         return this.json(response, 200, item);

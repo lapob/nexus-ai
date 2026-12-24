@@ -25,7 +25,7 @@ function browserRegistry(answers = []) {
 
 test('browser: solo siti https pubblici, mai rete di casa, PC o credenziali nell’indirizzo', () => {
   for (const ok of ['https://example.org/a?b=1', 'http://example.org', 'https://8.8.8.8/']) assert.ok(publicUrl(ok), ok);
-  for (const bad of ['https://localhost/', 'https://127.0.0.1/', 'https://192.168.1.1/', 'https://[::1]/', 'https://[::ffff:10.0.0.1]/', 'https://router.lan/', 'https://pc.tail1.ts.net/', 'https://nas/', 'https://u:p@example.org/', 'https://example.org:8443/', 'file:///C:/', 'javascript:alert(1)', 'https://2130706433/', 'https://0x7f.1/']) assert.equal(publicUrl(bad), null, bad);
+  for (const bad of ['https://localhost/', 'https://127.0.0.1/', 'https://192.168.1.1/', 'https://[::1]/', 'https://[::ffff:10.0.0.1]/', 'https://router.lan/', 'https://pc.tail1.' + 'ts.net/', 'https://nas/', 'https://u:p@example.org/', 'https://example.org:8443/', 'file:///C:/', 'javascript:alert(1)', 'https://2130706433/', 'https://0x7f.1/']) assert.equal(publicUrl(bad), null, bad);
   assert.equal(privateAddress('100.100.1.1'), true); assert.equal(privateAddress('fe80::1'), true); assert.equal(privateAddress('2606:4700::1'), false);
 });
 

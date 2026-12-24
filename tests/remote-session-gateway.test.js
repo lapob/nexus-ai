@@ -275,6 +275,20 @@ test('il canale aggiornamenti di Control consegna l’APK solo allo scope consol
     assert.equal(status.latestVersion, '9.0.0');
     const item = await (await fetch(`${baseUrl}/api/console/control-update/package?version=9.0.0`, { headers })).json();
     assert.equal(Buffer.from(item.data, 'base64').toString(), 'fake-apk');
+    // L'orologio riceve solo la propria app, dallo stesso archivio, e non cambia la versione dichiarata dal telefono.
+    const watchBytes = Buffer.from('fake-watch');
+    fs.writeFileSync(path.join(archive, 'NexusNXS-Wear-2.0.0.apk'), watchBytes);
+    fs.writeFileSync(path.join(archive, 'NexusNXS-Wear-2.0.0.apk.sha256'), `${require('node:crypto').createHash('sha256').update(watchBytes).digest('hex')}  x\n`);
+    let reported = '';
+    gateway.controlVersionReporter = (value) => { reported = value; };
+    const watch = await (await fetch(`${baseUrl}/api/console/control-update?app=wear&current=1.3.0`, { headers })).json();
+    assert.deepEqual(Object.keys(watch).sort(), ['available', 'latestVersion', 'sha256', 'sizeBytes']);
+    assert.equal(watch.latestVersion, '2.0.0');
+    assert.equal(reported, '');
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/console/control-update?app=wear&current=2.0.0`, { headers })).json(), { available: false });
+    const watchItem = await (await fetch(`${baseUrl}/api/console/control-update/package?app=wear&version=2.0.0`, { headers })).json();
+    assert.equal(Buffer.from(watchItem.data, 'base64').toString(), 'fake-watch');
+    assert.equal((await fetch(`${baseUrl}/api/console/control-update/package?version=2.0.0`, { headers })).status, 404);
     const anonymous = await fetch(`${baseUrl}/api/console/control-update/package?version=9.0.0`);
     assert.notEqual(anonymous.status, 200);
     await anonymous.arrayBuffer();

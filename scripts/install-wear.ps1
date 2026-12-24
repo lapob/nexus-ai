@@ -28,6 +28,8 @@ if ($Address -notmatch $format) { throw 'Indirizzo non valido.' }
 if ((& $adb -s $Address shell getprop ro.build.characteristics) -notmatch 'watch') { throw 'Il dispositivo collegato non è un orologio: non installo nulla.' }
 & $adb -s $Address install -r $apk
 if ($LASTEXITCODE -ne 0) { throw 'Installazione non riuscita.' }
+# Da qui in poi l'orologio si aggiorna da solo attraverso il tunnel: il permesso vale solo per la nostra app.
+& $adb -s $Address shell appops set local.nexus.console.wear REQUEST_INSTALL_PACKAGES allow
 & $adb disconnect $Address | Out-Null
 Write-Host 'Fatto. Ora puoi spegnere il debug wireless sull''orologio.'
 # #endregion
