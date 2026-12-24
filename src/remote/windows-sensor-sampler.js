@@ -1,7 +1,7 @@
 /**
  * @module remote/windows-sensor-sampler
  * @description Sensori di attività di Windows per Control (GPU, disco, rete), letti da un solo processo
- * PowerShell persistente che campiona i contatori grezzi ogni secondo e calcola le differenze da sé.
+ * PowerShell persistente che campiona i contatori grezzi ogni secondo e mezzo e calcola le differenze da sé.
  *
  * Prima ogni lettura avviava un nuovo PowerShell (~1 s) e interrogava i contatori «formattati» (~3,6 s per la
  * GPU): con la dashboard aperta c'era sempre un processo pesante in corsa e i valori arrivavano ogni ~5 s.
@@ -273,7 +273,7 @@ while ($true) {
   }
   $primed = $true
   # Con un gioco o un lavoro pesante sulla scheda grafica si legge più di rado: le risorse servono a lui.
-  if ($gpu -ge 60) { Start-Sleep -Milliseconds 1200 }
+  if ($gpu -ge 60) { Start-Sleep -Milliseconds 1500 }
   Start-Sleep -Milliseconds 1000
 }
 `;
@@ -285,7 +285,7 @@ while ($true) {
 /** Windows accetta al massimo 32.767 caratteri di riga di comando: lo script vero arriva dallo standard input, in base64. */
 const LOADER = Buffer.from('& ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))))', 'utf16le').toString('base64');
 
-/** `intervalMs` più lungo di un secondo: la scatola nera, che legge ogni cinque. */
+/** `intervalMs`: ogni quanto si legge; la scatola nera ogni cinque secondi. */
 const scriptLine = (intervalMs = 1_000) => `${Buffer.from(SAMPLE_SCRIPT.replace('Start-Sleep -Milliseconds 1000', `Start-Sleep -Milliseconds ${intervalMs}`), 'utf8').toString('base64')}\n`;
 
 /** Testo di un programma o di un disco: corto, senza caratteri di controllo. */
@@ -383,7 +383,7 @@ function createWindowsSensorSampler({
   platform = process.platform,
   idleMs = 12_000,
   staleMs = 5_000,
-  intervalMs = 1_000,
+  intervalMs = 1_500,
   now = () => Date.now()
 } = {}) {
   let child = null;

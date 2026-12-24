@@ -65,6 +65,8 @@ final class OfflineGate {
         String describe() { return times < 2 ? text : text + "\n" + times + " volte dalle " + Formats.clock(since); }
     }
     private long lastGateFastReconnectAt;
+    /** Rientri rifiutati di fila da un server che risponde. */
+    private int refusedEntries;
     private long nextProbeAt, probeEndedAt;
     /** Avvio tipico di Windows e server: in questo tempo l'orbita si chiude. */
     private static final long WAKE_EXPECTED_MS = 90_000L;
@@ -100,7 +102,7 @@ final class OfflineGate {
      */
     void show() {
         boolean entering = !isRendered();
-        if (entering) factsShown = false;
+        if (entering) { factsShown = false; if (SystemClock.elapsedRealtime() - lastGateFastReconnectAt > 60_000L) refusedEntries = 0; }
         renderGate();
         if (entering || (!gateProbeInFlight && SystemClock.elapsedRealtime() >= nextProbeAt)) probeGate();
         else updatePulseLine();
@@ -277,10 +279,14 @@ final class OfflineGate {
                     // Il server è tornato: si rientra subito, senza attendere il backoff
                     // (al massimo una volta ogni pochi secondi se il Core è lento).
                     long now = SystemClock.elapsedRealtime();
+                    // Il prossimo controllo si fissa comunque: se il server rifiuta il rientro (riavvio, troppe richieste)
+                    // il varco riprova, sempre più rado, invece di restare fermo o di insistere a vuoto.
+                    scheduleProbe(Math.min(15_000L, 3_000L << Math.min(3, refusedEntries++)));
                     if (now - lastGateFastReconnectAt > 2_000L) {
                         lastGateFastReconnectAt = now;
                         host.reconnectNow();
                     }
+                    updatePulseLine();
                     return;
                 }
                 gateKind = "starting".equals(core) ? SERVER_STARTING : SERVER_OFFLINE;
@@ -300,13 +306,19 @@ final class OfflineGate {
             if (gateKind != PC_OFFLINE) { wakeStartedAt = 0L; wakeUnanswered = false; }
             else if (wakeStartedAt > 0L && !waking()) { wakeStartedAt = 0L; wakeUnanswered = true; }
             renderGate();
-            long next = nextProbeDelay();
-            probeEndedAt = SystemClock.elapsedRealtime();
-            nextProbeAt = SystemClock.elapsedRealtime() + next;
-            main.postDelayed(gateProbe, next);
+            refusedEntries = 0;
+            scheduleProbe(nextProbeDelay());
             updatePulseLine();
         });
         updatePulseLine();
+    }
+
+    /** Unico punto che fissa il controllo successivo: l'orbita mostra questo conto alla rovescia. */
+    private void scheduleProbe(long delayMs) {
+        main.removeCallbacks(gateProbe);
+        probeEndedAt = SystemClock.elapsedRealtime();
+        nextProbeAt = probeEndedAt + delayMs;
+        main.postDelayed(gateProbe, delayMs);
     }
 
     private void updatePulseLine() {
