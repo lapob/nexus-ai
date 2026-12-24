@@ -341,7 +341,7 @@
   .markdown .math-inline { font-family: 'Cambria Math', 'STIX Two Math', serif; }
   .markdown li.task { list-style: none; margin-left: -1.2em; display: flex; gap: 8px; align-items: baseline; }
   .markdown li.task input { accent-color: var(--cyan); }
-  .agent-trail { display: grid; gap: 8px; margin: 2px 0 6px; font-size: var(--text-s); }
+  .agent-trail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 2px 0 6px; font-size: var(--text-s); }
   .agent-trail:empty { display: none; }
   /* Avviso "Memoria aggiornata": pillola in vetro con testo del ricordo e azioni, entra con una molla leggera. */
   .memory-chip { display: flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; margin: 4px 0 2px; padding: 4px 4px 4px 12px; border-radius: 14px; font-size: var(--text-s); color: var(--mist);
@@ -360,6 +360,10 @@
     border: 1px solid color-mix(in oklab, var(--hairline) 35%, transparent); background: color-mix(in oklab, var(--surface) 55%, transparent); transition: color var(--dur-exit), background var(--dur-exit), border-color var(--dur-exit); }
   .trail-toggle:hover, .trail-toggle:focus-visible { color: var(--ice); border-color: color-mix(in oklab, var(--cyan) 30%, transparent); }
   .trail-toggle > span:not(.trail-chevron) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Al lavoro la frase si legge per intero, anche su due righe: sul telefono usciva dallo schermo. */
+  .agent-trail[data-live='true'] .trail-toggle { border-radius: 17px; text-align: start; }
+  .agent-trail[data-live='true'] .trail-toggle > span:not(.trail-chevron) { white-space: normal; text-wrap: balance; overflow-wrap: anywhere; line-height: 1.4; }
+  .trail-toggle > :is(.icon, .trail-chevron) { flex: none; }
   /* Al lavoro: niente anelli squadrati sull'icona. La stella respira con un bagliore morbido
      e una luce sottile percorre il bordo della pillola (gradiente conico su @property). */
   .agent-trail[data-live='true'] .trail-toggle { position: relative; border-color: transparent;
@@ -368,6 +372,9 @@
     animation: trail-sweep 2.6s linear infinite; }
   .agent-trail[data-live='true'] .trail-toggle > .icon { color: var(--cyan); transform-origin: 50% 50%;
     filter: drop-shadow(0 0 5px color-mix(in oklab, var(--cyan) 60%, transparent)); animation: sparkle-breathe 1.8s var(--ease-standard) infinite; }
+  /* Attesa per carico: tono caldo e calmo, non un errore. */
+  .agent-trail[data-load] .trail-toggle > .icon { color: var(--danger-text); filter: none; }
+  .agent-trail[data-load] .shimmer { --mist: color-mix(in oklab, var(--danger-text) 82%, var(--ink)); }
   @keyframes trail-sweep { to { --trail-angle: 360deg; } }
   @keyframes sparkle-breathe { 0%, 100% { scale: .88; rotate: 0deg; opacity: .78; } 50% { scale: 1.06; rotate: 14deg; opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .agent-trail[data-live='true'] .trail-toggle, .agent-trail[data-live='true'] .trail-toggle > .icon { animation: none; } }
@@ -381,9 +388,8 @@
   .trail-body[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
   .trail-body > ol { min-height: 0; overflow: hidden; }
   .agent-trail ol { list-style: none; margin: 0; padding: 8px 0 0 14px; display: grid; gap: 5px; color: var(--mist); border-left: 1px solid color-mix(in oklab, var(--hairline) 30%, transparent); margin-left: 17px; }
-  .agent-trail ol li { display: flex; gap: 8px; align-items: center; }
-  .agent-trail ol li::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: listen .8s var(--ease-standard) infinite alternate; }
-  .agent-trail ol li[data-done='true']::before { background: var(--success); box-shadow: none; animation: none; }
+  .agent-trail ol li { display: flex; gap: 8px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+  .agent-trail ol li::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--success); translate: 0 -1px; }
   /* Piano dell'agente: scheda in vetro con barra di avanzamento e passi animati. */
   .plan-card { display: grid; margin: 2px 0 8px; padding: 4px; border-radius: 16px; font-size: var(--text-m); background: color-mix(in oklab, var(--surface) 55%, transparent);
     border: 1px solid color-mix(in oklab, var(--hairline) 32%, transparent); animation: memory-in .42s var(--ease-emphasized) both; transition: border-color var(--dur-swap); }
@@ -951,6 +957,7 @@
   .answer-actions .stamp { order: 99; margin-left: 6px; font-size: var(--text-xs); color: color-mix(in oklab, var(--mist) 70%, transparent); opacity: 0; transition: opacity var(--dur-quick); }
   .message:hover .stamp, .answer-actions:focus-within .stamp { opacity: 1; }
   .inline-action { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; min-height: 32px; padding: 0 10px; border-radius: 9px; color: var(--cyan); font-size: var(--text-s); vertical-align: middle; }
+  .retry-answer { margin: 10px 0 0; padding: 0 14px 0 11px; border-radius: 99px; border: 1px solid color-mix(in oklab, var(--cyan) 28%, transparent); background: color-mix(in oklab, var(--cyan) 7%, transparent); }
   .inline-action:hover { background: color-mix(in oklab, var(--cyan) 10%, transparent); }
 
   .slash-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 9; list-style: none; margin: 0; padding: 6px; border-radius: 16px; max-height: min(46dvh, 380px); overflow-y: auto; box-shadow: 0 20px 60px -16px #000;

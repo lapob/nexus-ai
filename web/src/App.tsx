@@ -560,6 +560,16 @@ export function App() {
     return finalText ? { id: assistant.id, text: finalText } : null;
   }, [caps.imageEdit, caps.images, caps.voiceOutput, createImage, notify, pending, speak, stopSpeaking]);
 
+  /** Toglie la risposta e la sua domanda, poi la rifà: la conversazione resta senza doppioni. */
+  const retryAnswer = useCallback((messageId: string, deep = false) => {
+    const current = activeConversation();
+    const index = current?.messages.findIndex((item) => item.id === messageId) ?? -1;
+    const question = current?.messages[index - 1];
+    if (!current || question?.role !== 'user') return;
+    updateConversation(current.id, (item) => ({ ...item, messages: item.messages.slice(0, index - 1) }));
+    void send(question.content, { forceDeep: deep });
+  }, [send]);
+
   // Riferimenti sempre aggiornati: il ciclo live dura molti turni e non deve usare chiusure vecchie.
   const sendRef = useRef(send); sendRef.current = send;
   const speakRef = useRef(speak); speakRef.current = speak;
@@ -1094,9 +1104,11 @@ export function App() {
                           {message.interrupted && <p className="note">Risposta interrotta.
                             {!generating && message.id === conversation!.messages.at(-1)?.id && <button type="button" className="inline-action" onClick={() => void send('Continua esattamente da dove ti sei fermato, senza ripetere.')}><Icon name="forward" size={16} />Continua</button>}
                           </p>}
-                          {message.content && !generating && <Suspense fallback={null}><AnswerActions text={message.content} at={message.createdAt} onBranch={message.error ? undefined : () => branch(message.id)}
-                            onOpen={!message.error && message.content.length > 1_200 ? () => openPanel({ language: 'markdown', text: message.content }) : undefined}
-                            rating={message.rating} onRate={message.requestId && !message.error ? async (rating) => {
+                          {/* Un errore non si copia e non si valuta: serve solo riprovare. */}
+                          {message.error && !generating && <button type="button" className="inline-action retry-answer" onClick={() => retryAnswer(message.id)}><Icon name="retry" size={16} />Riprova</button>}
+                          {message.content && !message.error && !generating && <Suspense fallback={null}><AnswerActions text={message.content} at={message.createdAt} onBranch={() => branch(message.id)}
+                            onOpen={message.content.length > 1_200 ? () => openPanel({ language: 'markdown', text: message.content }) : undefined}
+                            rating={message.rating} onRate={message.requestId ? async (rating) => {
                               const previous = message.rating;
                               updateConversation(conversation!.id, (item) => ({ ...item, messages: item.messages.map((entry) => entry.id === message.id ? { ...entry, rating } : entry) }));
                               try { await platform.rate(message.requestId!, rating); }
@@ -1105,15 +1117,8 @@ export function App() {
                                 notify('Valutazione non registrata: la risposta non è più disponibile.');
                               }
                             } : undefined}
-                            speaking={speakingId === message.id} canSpeak={caps.voiceOutput && !message.error}
-                            onSpeak={() => speakingId === message.id ? stopSpeaking() : void speak(message.id, message.content)} onRetry={(deep) => {
-                            const index = conversation!.messages.findIndex((item) => item.id === message.id);
-                            const question = conversation!.messages[index - 1];
-                            if (question?.role === 'user') {
-                              updateConversation(conversation!.id, (item) => ({ ...item, messages: item.messages.slice(0, index - 1) }));
-                              void send(question.content, { forceDeep: deep });
-                            }
-                          }} canDeepen={mode !== 'deep' && !message.error} /></Suspense>}
+                            speaking={speakingId === message.id} canSpeak={caps.voiceOutput}
+                            onSpeak={() => speakingId === message.id ? stopSpeaking() : void speak(message.id, message.content)} onRetry={(deep) => retryAnswer(message.id, deep)} canDeepen={mode !== 'deep'} /></Suspense>}
                         </div>
                       )}
                     </m.li>
@@ -1287,15 +1292,18 @@ function AgentTrail({ steps = [], live, writing }: { steps?: string[]; live: boo
   if (steps.length < 2) return null;
   const expanded = open ?? (live && !writing);
   const current = steps.at(-1) ?? '';
+  // Mentre lavora la pillola dice già il passaggio in corso: sotto restano solo quelli conclusi.
+  const listed = live ? steps.slice(0, -1) : steps;
+  const loaded = live && /sotto carico/u.test(current);
   return (
-    <div className="agent-trail" data-live={live}>
+    <div className="agent-trail" data-live={live} data-load={loaded || undefined}>
       <button type="button" className="trail-toggle" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
-        <Icon name={live ? 'sparkles' : 'check'} size={15} />
-        <span className={live ? 'shimmer' : undefined}>{live ? current.replace(/…$/u, '') : `Ragionamento · ${steps.length} passaggi`}</span>
+        <Icon name={loaded ? 'clock' : live ? 'sparkles' : 'check'} size={15} />
+        <span className={live ? 'shimmer' : undefined} role={live ? 'status' : undefined}>{live ? current.replace(/…$/u, '') : `Ragionamento · ${steps.length} passaggi`}</span>
         <span className="trail-chevron"><Icon name="chevron" size={14} /></span>
       </button>
       <div className="trail-body" data-open={expanded}>
-        <ol>{steps.map((step, index) => <li key={`${index}-${step}`} data-done={!live || index < steps.length - 1}>{step}</li>)}</ol>
+        <ol>{listed.map((step, index) => <li key={`${index}-${step}`} data-done>{step.replace(/…$/u, '')}</li>)}</ol>
       </div>
     </div>
   );
