@@ -89,6 +89,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         });
         metrics = new WatchMetrics(ui, size, scene.dial()::setChosen);
         outputs = new WatchOutputs(ui, size, id -> media("output", id));
+        settings = new WatchSettings(ui, size, updater::look);
+        menu = new WatchMenu(ui, size, new WatchMenu.Choice() {
+            @Override public void page(int page) { scene.jump(page); }
+            @Override public void settings(View from) { scene.openSheet(settings, from); settings.open(session); }
+        });
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NexusUi.BG);
         root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
@@ -114,6 +119,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private WatchApps apps;
     private WatchMetrics metrics;
     private WatchOutputs outputs;
+    private WatchSettings settings;
+    private WatchMenu menu;
     /** Oltre questa pausa il minuto dei grafici ricomincia. */
     private static final long HISTORY_GAP_MS = 5_000L;
 
@@ -456,12 +463,14 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void outputs(View from) { scene.openSheet(outputs, from); outputs.open(); }
 
-    @Override public void updates() { updater.look(); }
+    @Override public void menu(View from) { scene.openSheet(menu, from); menu.open(scene.page()); }
 
-    private final Runnable quietVersion = () -> scene.pages.setVersion("");
+    @Override public void onHeld(float x, float y) { scene.openSheet(menu, x, y); menu.open(scene.page()); }
+
+    private final Runnable quietVersion = () -> settings.setNote("");
 
     @Override public void onUpdateNote(String note) {
-        scene.pages.setVersion(note);
+        settings.setNote(note);
         main.removeCallbacks(quietVersion);
         if (note.startsWith("È la") || note.startsWith("Il PC") || note.startsWith("Riprova")) main.postDelayed(quietVersion, OUTCOME_MS + 1_000L);
     }

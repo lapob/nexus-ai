@@ -32,9 +32,11 @@ final class WatchScene extends FrameLayout {
         void onBack(boolean fromStage);
         void onCore();
         void onVolume(int percent, boolean settled);
+        /** Dito tenuto fermo in una pagina, nel punto dato. */
+        void onHeld(float x, float y);
     }
 
-    private static final float CORE_BASE = .6f, HOME_Y = .425f, STAGE_Y = .235f, STAGE_SCALE = .62f;
+    private static final float CORE_BASE = .6f, HOME_Y = .4f, STAGE_Y = .235f, STAGE_SCALE = .62f;
     private static final float ROTARY_STEP = .85f;
 
     final WatchPages pages;
@@ -180,17 +182,35 @@ final class WatchScene extends FrameLayout {
 
     /** Il foglio cresce dal punto toccato; la pagina sotto si allontana. */
     void openSheet(WatchSheet value, View from) {
-        if (asking || sheet != null) return;
+        int[] spot = new int[2], home = new int[2];
+        from.getLocationInWindow(spot);
+        getLocationInWindow(home);
+        openSheet(value, spot[0] - home[0] + from.getWidth() / 2f, spot[1] - home[1] + from.getHeight() / 2f);
+    }
+
+    /** Da un foglio all'altro si passa sul posto, senza tornare alla pagina. */
+    void openSheet(WatchSheet value, float x, float y) {
+        if (asking || sheet == value) return;
+        if (sheeter != null) sheeter.cancel();
+        if (sheet != null) sheetOpen = .6f;
         clearSheet();
         sheet = value;
         View view = value.view();
         addView(view, indexOfChild(stage), new LayoutParams(size, size));
-        int[] spot = new int[2], home = new int[2];
-        from.getLocationInWindow(spot);
-        getLocationInWindow(home);
-        view.setPivotX(spot[0] - home[0] + from.getWidth() / 2f);
-        view.setPivotY(spot[1] - home[1] + from.getHeight() / 2f);
+        view.setPivotX(x);
+        view.setPivotY(y);
         animateSheet(1f);
+    }
+
+    /** Dal menu si arriva dritti alla pagina: quelle in mezzo non passano davanti. */
+    void jump(int target) {
+        if (target != page) {
+            if (pager != null) pager.cancel();
+            page = target;
+            position = target;
+            listener.onPage(target);
+        }
+        closeSheet();
     }
 
     void closeSheet() {
@@ -238,7 +258,7 @@ final class WatchScene extends FrameLayout {
             view.setScaleX(scale);
             view.setScaleY(scale);
         }
-        float home = Math.max(0f, 1f - Math.abs(position)), alpha = Math.max(home * home, open);
+        float home = Math.max(0f, 1f - Math.abs(position)), alpha = Math.max(home * home * (1f - covered) * (1f - covered), open);
         boolean coreShown = alpha > .004f;
         if (coreShown != (coreHolder.getVisibility() == VISIBLE)) coreHolder.setVisibility(coreShown ? VISIBLE : INVISIBLE);
         if (coreShown) {
@@ -256,7 +276,8 @@ final class WatchScene extends FrameLayout {
             stage.setAlpha(open * open);
             stage.setTranslationY((1f - open) * size * .16f);
         }
-        dial.setPlace(position, open, covered);
+        // Sotto un elenco l'anello si spegne: le righe arrivano fino al bordo.
+        dial.setPlace(position, open, cover instanceof android.widget.AbsListView ? covered : 0f);
         sky.setPlace(position, open, stageTone);
         setTranslationX(dismiss * size * .9f);
         setScaleX(1f - .16f * dismiss);
@@ -268,10 +289,31 @@ final class WatchScene extends FrameLayout {
 
     // #region Dito e ghiera
 
-    private static final int NONE = 0, PAGING = 1, BACK = 2, VOLUME = 3, STEP = 4;
+    private static final int NONE = 0, PAGING = 1, BACK = 2, VOLUME = 3, STEP = 4, HELD = 5;
     private int gesture = NONE;
     private float downX, downY, startPosition;
     private VelocityTracker velocity;
+
+    private float pressX, pressY;
+    private final Runnable held = this::hold;
+
+    private void hold() {
+        if (gesture != NONE || asking || sheet != null) return;
+        gesture = HELD;
+        WatchTouch.feel(WatchTouch.EDGE);
+        listener.onHeld(pressX, pressY);
+    }
+
+    /** La pressione lunga si conta qui: un elenco che scorre tiene i movimenti per sé. */
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            pressX = event.getX();
+            pressY = event.getY();
+            postDelayed(held, ViewConfiguration.getLongPressTimeout() + 100L);
+        } else if (action != MotionEvent.ACTION_MOVE || Math.hypot(event.getX() - pressX, event.getY() - pressY) > slop) removeCallbacks(held);
+        return super.dispatchTouchEvent(event);
+    }
 
     private boolean onVolumeRing(float x, float y) {
         return !asking && sheet == null && page == WatchPages.AUDIO && pages.volume() >= 0 && Math.hypot(x - size / 2f, y - size / 2f) > size * .405f;
@@ -290,7 +332,8 @@ final class WatchScene extends FrameLayout {
                 if (onVolumeRing(downX, downY)) { begin(VOLUME); return true; }
                 return false;
             case MotionEvent.ACTION_MOVE: track(event); return decide(event);
-            default: return false;
+            // Dopo una pressione lunga alzare il dito non preme anche ciò che c'era sotto.
+            default: return gesture == HELD;
         }
     }
 
@@ -386,7 +429,7 @@ final class WatchScene extends FrameLayout {
         } else if (gesture == STEP) {
             float dy = event.getY() - downY;
             if (!cancelled && sheet != null && Math.abs(dy) > slop) sheet.step(dy < 0 ? 1 : -1);
-        } else turnVolume(event.getX(), event.getY(), true);
+        } else if (gesture == VOLUME) turnVolume(event.getX(), event.getY(), true);
     }
 
     /** Indietro, dal gesto o dal tasto: chiude la domanda oppure fa uscire la scena. */

@@ -1,0 +1,182 @@
+package local.nexus.console;
+
+import local.nexus.console.ui.NexusGlyphDrawable;
+import local.nexus.console.ui.NexusUi;
+
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AbsListView;
+import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Foglio con un titolo e un elenco di voci che segue il cerchio: menu, impostazioni e uscite audio sono tutti questo. */
+class WatchList implements WatchSheet {
+    /** Una voce: senza icona il nome sta al centro, senza azione si legge soltanto. */
+    static final class Row {
+        final String title;
+        String glyph = "", detail = "", hint = "";
+        boolean chosen;
+        Runnable action;
+        Row(String title) { this.title = title; }
+        Row glyph(String value) { glyph = value; return this; }
+        Row detail(String value) { detail = value; return this; }
+        /** Cosa fa il tocco, per chi ascolta lo schermo. */
+        Row action(String spoken, Runnable value) { hint = spoken; action = value; return this; }
+        Row chosen(boolean value) { chosen = value; return this; }
+    }
+
+    private static final int SIDE_ICON = 20;
+    protected final NexusUi ui;
+    private final String heading;
+    private final ListView list;
+    private final Rows adapter = new Rows();
+    private List<Row> rows = new ArrayList<>();
+
+    WatchList(NexusUi ui, int size, String heading) {
+        this.ui = ui;
+        this.heading = heading;
+        list = new ListView(ui.context());
+        list.setDivider(null);
+        list.setSelector(android.R.color.transparent);
+        list.setVerticalScrollBarEnabled(false);
+        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        list.setClipToPadding(false);
+        list.setVerticalFadingEdgeEnabled(true);
+        list.setFadingEdgeLength(Math.round(size * .13f));
+        list.setItemsCanFocus(true);
+        list.setPadding(Math.round(size * .115f), Math.round(size * .13f), Math.round(size * .115f), Math.round(size * .3f));
+        list.setAdapter(adapter);
+        list.setOnScrollListener(new AbsListView.OnScrollListener() {
+            private int first = -1;
+            @Override public void onScrollStateChanged(AbsListView view, int state) { }
+            @Override public void onScroll(AbsListView view, int top, int visible, int total) {
+                curve(size);
+                int middle = list.pointToPosition(size / 2, size / 2);
+                if (middle < 0 || middle == first) return;
+                if (first >= 0 && list.isShown()) WatchTouch.feel(WatchTouch.STEP);
+                first = middle;
+            }
+        });
+    }
+
+    @Override public final View view() { return list; }
+    @Override public final AbsListView list() { return list; }
+    @Override public final void step(int direction) { }
+
+    final void show(List<Row> value) { rows = value; adapter.notifyDataSetChanged(); }
+
+    /** Si apre sempre dall'inizio, anche se prima era rimasto a metà. */
+    final void rewind() { list.post(() -> list.setSelectionFromTop(0, 0)); }
+
+    /** Si apre con questa voce al centro, per quanto l'elenco lo permette. */
+    final void center(int row) { list.post(() -> list.setSelectionFromTop(row + 1, list.getHeight() / 2 - ui.dp(27) - list.getPaddingTop())); }
+
+    /** Le righe seguono il cerchio, come nell'elenco delle app. */
+    private void curve(int size) {
+        for (int index = 0; index < list.getChildCount(); index++) {
+            View child = list.getChildAt(index);
+            float away = Math.min(1f, Math.abs((child.getTop() + child.getBottom()) / 2f - size / 2f) / (size / 2f)), bend = away * away;
+            child.setScaleX(1f - .2f * bend);
+            child.setScaleY(1f - .2f * bend);
+            child.setAlpha(1f - .45f * bend);
+        }
+    }
+
+    private TextView line(int sp, int color) {
+        TextView view = ui.text("", sp, color);
+        view.setMaxLines(1);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        return view;
+    }
+
+    private final class Rows extends BaseAdapter {
+        @Override public int getCount() { return rows.size() + 1; }
+        @Override public Object getItem(int at) { return at; }
+        @Override public long getItemId(int at) { return at; }
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int at) { return at == 0 ? 0 : 1; }
+        @Override public boolean areAllItemsEnabled() { return false; }
+        @Override public boolean isEnabled(int at) { return false; }
+
+        @Override public View getView(int at, View old, ViewGroup parent) {
+            if (at == 0) {
+                if (old != null) return old;
+                TextView title = ui.bold(line(13, NexusUi.TEXT));
+                title.setText(heading);
+                title.setGravity(Gravity.CENTER);
+                title.setPadding(0, ui.dp(4), 0, ui.dp(12));
+                title.setAccessibilityHeading(true);
+                return title;
+            }
+            Holder holder = old == null ? new Holder() : (Holder) old.getTag();
+            holder.show(rows.get(at - 1));
+            return holder.root;
+        }
+    }
+
+    private final class Holder {
+        final FrameLayout root = new FrameLayout(ui.context());
+        private final LinearLayout card = new LinearLayout(ui.context()), words = new LinearLayout(ui.context());
+        private final ImageView icon = new ImageView(ui.context());
+        private final TextView title = ui.bold(line(14, NexusUi.TEXT)), detail = line(12, NexusUi.MUTED);
+        private String look = "";
+
+        Holder() {
+            root.setTag(this);
+            root.setPadding(0, ui.dp(3), 0, ui.dp(3));
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(ui.dp(16), 0, ui.dp(16), 0);
+            LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(ui.dp(SIDE_ICON), ui.dp(SIDE_ICON));
+            side.setMarginEnd(ui.dp(12));
+            card.addView(icon, side);
+            words.setOrientation(LinearLayout.VERTICAL);
+            words.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            words.addView(detail, new LinearLayout.LayoutParams(-1, -2));
+            words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            card.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+            root.addView(card, new FrameLayout.LayoutParams(-1, ui.dp(48)));
+        }
+
+        void show(Row row) {
+            String next = row.glyph + row.chosen + (row.action != null);
+            if (!next.equals(look)) { look = next; dress(row); }
+            title.setText(row.title);
+            detail.setText(row.detail);
+            detail.setVisibility(row.detail.isEmpty() ? View.GONE : View.VISIBLE);
+            card.setContentDescription(row.title + (row.detail.isEmpty() ? "" : ", " + row.detail) + (row.hint.isEmpty() ? "" : ". " + row.hint));
+            card.setSelected(row.chosen);
+            card.setFocusable(row.action != null);
+            card.setOnClickListener(row.action == null ? null : view -> { WatchTouch.feel(WatchTouch.PRESS); row.action.run(); });
+            card.setClickable(row.action != null);
+        }
+
+        private void dress(Row row) {
+            boolean plain = row.glyph.isEmpty();
+            icon.setVisibility(plain ? View.GONE : View.VISIBLE);
+            if (!plain) icon.setImageDrawable(new NexusGlyphDrawable(ui.motion(), row.glyph, row.chosen ? NexusUi.ACCENT : Color.rgb(153, 188, 189), ui.dp(SIDE_ICON)));
+            title.setGravity(plain ? Gravity.CENTER : Gravity.START);
+            detail.setGravity(plain ? Gravity.CENTER : Gravity.START);
+            title.setTextColor(row.chosen ? Color.WHITE : Color.rgb(214, 226, 227));
+            int fill = row.chosen ? Color.rgb(9, 52, 54) : NexusUi.SURFACE;
+            GradientDrawable back = new GradientDrawable();
+            back.setCornerRadius(ui.dp(22));
+            back.setColor(fill);
+            if (row.chosen) back.setStroke(Math.max(2, ui.dp(1)), NexusUi.ACCENT);
+            Drawable face = row.action == null && !row.chosen ? new ColorDrawable(Color.TRANSPARENT) : ui.pressable(back, NexusUi.lighten(fill, 8), 22, false);
+            card.setBackground(face);
+        }
+    }
+}

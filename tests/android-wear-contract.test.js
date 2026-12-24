@@ -126,6 +126,19 @@ test('orologio: i fogli a tutto schermo si chiudono con Indietro e una domanda l
   assert.match(watchFile('WatchOutputs.java'), /if \(item\.optBoolean\("current"\)\) items\.add\(0, item\);/);
 });
 
+test('orologio: menu nello stesso ordine delle pagine, aperto anche con la pressione lunga', () => {
+  const pages = watchFile('WatchPages.java'), menu = watchFile('WatchMenu.java'), scene = watchFile('WatchScene.java');
+  assert.match(pages, /CORE = 0, SYSTEM = 1, AUDIO = 2, ENGINE = 3, PC = 4, APPS = 5, COUNT = 6;/);
+  const names = [...menu.slice(menu.indexOf('PAGES'), menu.indexOf('};')).matchAll(/\{ "([^"]+)", "/g)].map(match => match[1]);
+  assert.deepEqual(names, ['Nucleo', 'Valori', 'Audio', 'Accensione', 'Computer', 'App']);
+  // Tenere premuto su «Spegni» apre il menu e, alzando il dito, non spegne nulla.
+  assert.match(scene, /default: return gesture == HELD;/);
+  assert.match(scene, /ACTION_MOVE \|\| Math\.hypot\([^;]*> slop\) removeCallbacks\(held\);/);
+  // Vibrazione e aggiornamenti hanno un posto solo.
+  assert.match(watchFile('WatchSettings.java'), /"Vibrazione"[\s\S]*"Aggiornamenti"[\s\S]*"Collegamento"/);
+  assert.doesNotMatch(pages, /WatchTouch\.change|VERSION_NAME/);
+});
+
 test('orologio: aggiornamento dal tunnel anche a mano, con il permesso chiesto una volta', () => {
   const updater = watchFile('WatchUpdater.java');
   assert.match(updater, /void look\(\) \{[^}]*remove\(LATER\)[^}]*check\(\);/);

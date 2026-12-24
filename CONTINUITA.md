@@ -1,3 +1,10 @@
+# Orologio riordinato: menu rapido e Impostazioni, orologio 1.8.0 (24 dicembre 2026)
+
+- **Ordine delle pagine**: Nucleo, Valori, Audio, Accensione, Computer, App. Le app restano ultime perché il loro elenco scorre.
+- **Menu** (`WatchMenu`): dal tasto sotto il nucleo o tenendo premuto in qualsiasi pagina; porta dritti alla pagina. La pressione lunga si conta in `WatchScene.dispatchTouchEvent`: alzando il dito non si preme ciò che c'era sotto.
+- **Impostazioni** (`WatchSettings`): vibrazione, aggiornamenti e da dove passa il collegamento; le altre pagine non li mostrano più.
+- **`WatchList`** è l'unico elenco dei fogli: menu, impostazioni e uscite audio. Sotto un elenco nucleo e anello si spengono.
+
 # Vecchio disco Docker rimosso (24 dicembre 2026)
 
 - `.docker-data` conteneva solo la versione precedente di SearXNG, ferma dal 24 ottobre: spostato nel Cestino con l'assenso del proprietario. Docker usa il disco in `%LOCALAPPDATA%\Docker\wsl\disk`; configurazione e cache della ricerca stanno in `.services\searxng`.

@@ -89,7 +89,7 @@ final class WatchDial extends NexusCanvasView {
         invalidate();
     }
 
-    /** Pagina (anche a metà strada) e quanto è aperta la scena di conferma. */
+    /** Pagina (anche a metà strada), quanto è aperta la scena di conferma e quanto un elenco copre la pagina. */
     void setPlace(float page, float stageOpen, float sheetOpen) {
         if (page != position) dotsUntil = SystemClock.uptimeMillis() + DOTS_MS;
         position = page;
@@ -124,7 +124,7 @@ final class WatchDial extends NexusCanvasView {
         // Pieno dove i numeri si leggono, tenue dove il protagonista è un altro.
         float focus = position <= 1f ? 1f : Math.max(.4f, 1f - (position - 1f) * .6f);
         float apps = Math.max(0f, 1f - Math.abs(position - WatchPages.APPS));
-        float quarters = (1f - audio) * (1f - apps) * focus * (1f - .85f * stage);
+        float quarters = (1f - audio) * (1f - apps) * focus * (1f - .85f * stage) * (1f - covered);
         for (int index = 0; index < shown.length; index++) {
             float part = chosen < 0 || chosen == index ? quarters : quarters * .22f;
             stroke(canvas, START[index], TURN[index], TRACK, part);

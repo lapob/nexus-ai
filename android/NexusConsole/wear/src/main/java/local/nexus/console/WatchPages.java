@@ -21,17 +21,18 @@ import java.util.Locale;
 
 /**
  * Le sei pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
- * così la stessa pagina entra uguale in un orologio piccolo e in uno grande.
+ * così la stessa pagina entra uguale in un orologio piccolo e in uno grande. L'ordine va dal più usato; le app chiudono la
+ * fila perché il loro elenco scorre. Ciò che si regola di rado sta in {@link WatchSettings}.
  */
 final class WatchPages {
-    static final int CORE = 0, SYSTEM = 1, ENGINE = 2, AUDIO = 3, PC = 4, APPS = 5, COUNT = 6;
+    static final int CORE = 0, SYSTEM = 1, AUDIO = 2, ENGINE = 3, PC = 4, APPS = 5, COUNT = 6;
 
     interface Commands {
         void toggleAi();
         void toggleAll();
         void power(boolean shutdown);
         void media(String op, Object value);
-        void updates();
+        void menu(View from);
         void metric(int index, View from);
         void outputs(View from);
     }
@@ -41,10 +42,9 @@ final class WatchPages {
     private final int size;
     private final Commands commands;
     private final TextView[] values = new TextView[4], notes = new TextView[4];
-    private TextView clock, state, hint, engineState, allState, track, artist, level, name, uptime, version;
+    private TextView clock, state, hint, engineState, allState, track, artist, level, name, uptime;
     private PowerToggleView engine, all;
     private MediaKeyView previous, play, next, mute, output;
-    private TextView touch;
     private boolean playing, muted;
     private int volume = -1;
 
@@ -104,9 +104,12 @@ final class WatchPages {
         clock = line(15, NexusUi.TEXT, false);
         state = line(16, NexusUi.TEXT, true);
         hint = line(12, NexusUi.MUTED, false);
-        place(page, clock, size, .5f, .115f, .4f);
-        place(page, state, size, .5f, .74f, .72f);
-        place(page, hint, size, .5f, .824f, .64f);
+        place(page, clock, size, .5f, .105f, .4f);
+        place(page, state, size, .5f, .696f, .74f);
+        place(page, hint, size, .5f, .774f, .7f);
+        WatchKey menu = new WatchKey(ui, Math.round(size * .145f)).set("dashboard", "Apri il menu", false, false);
+        menu.setOnClickListener(commands::menu);
+        place(page, menu, size, .5f, .894f, 0f);
     }
 
     /** Ogni valore sta accanto al suo quarto d'anello: non serve una legenda. */
@@ -136,20 +139,17 @@ final class WatchPages {
         TextView heading = line(13, Color.rgb(196, 212, 213), true);
         heading.setText("Accendi e spegni");
         heading.setAccessibilityHeading(true);
-        place(page, heading, size, .5f, .17f, .64f);
+        place(page, heading, size, .5f, .195f, .64f);
         engineState = line(12, NexusUi.MUTED, false);
         engine = new PowerToggleView(ui.context(), ui.motion());
         engine.setContentDescription("Motore AI");
         engine.setOnClickListener(view -> commands.toggleAi());
-        place(page, row("Motore AI", engineState, engine), size, .5f, .385f, .77f);
+        place(page, row("Motore AI", engineState, engine), size, .5f, .42f, .79f);
         allState = line(12, NexusUi.MUTED, false);
         all = new PowerToggleView(ui.context(), ui.motion());
         all.setContentDescription("Tutto: motore AI, ricerca web e immagini");
         all.setOnClickListener(view -> commands.toggleAll());
-        place(page, row("Tutto", allState, all), size, .5f, .645f, .77f);
-        touch = quiet(page);
-        touch.setOnClickListener(view -> { WatchTouch.change(ui.context()); showTouch(); });
-        showTouch();
+        place(page, row("Tutto", allState, all), size, .5f, .685f, .79f);
     }
 
     /** Superficie di vetro con nome, stato misurato e interruttore; tutta la riga si può toccare. */
@@ -208,54 +208,29 @@ final class WatchPages {
     private void pc(FrameLayout page) {
         name = line(15, NexusUi.TEXT, true);
         uptime = line(12, NexusUi.MUTED, false);
-        place(page, name, size, .5f, .21f, .66f);
-        place(page, uptime, size, .5f, .3f, .8f);
-        int diameter = Math.round(size * .285f);
+        place(page, name, size, .5f, .225f, .68f);
+        place(page, uptime, size, .5f, .315f, .8f);
+        int diameter = Math.round(size * .3f);
         WatchKey restart = new WatchKey(ui, diameter).set("restart", "Riavvia il computer, dopo la conferma", false, true);
         WatchKey shutdown = new WatchKey(ui, diameter).set("power", "Spegni il computer, dopo la conferma", true, true);
         restart.setOnClickListener(view -> commands.power(false));
         shutdown.setOnClickListener(view -> commands.power(true));
-        place(page, restart, size, .3f, .545f, 0f);
-        place(page, shutdown, size, .7f, .545f, 0f);
+        place(page, restart, size, .3f, .57f, 0f);
+        place(page, shutdown, size, .7f, .57f, 0f);
         label(page, "Riavvia", .3f, NexusUi.MUTED);
         label(page, "Spegni", .7f, NexusUi.DANGER_TEXT);
-        version = quiet(page);
-        version.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.updates(); });
-        setVersion("");
-    }
-
-    /** Riga discreta in fondo a una pagina, da toccare. */
-    private TextView quiet(FrameLayout page) {
-        TextView view = line(12, NexusUi.MUTED, false);
-        view.setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9));
-        view.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), NexusUi.lighten(NexusUi.SURFACE, 6), 17, false));
-        view.setFocusable(true);
-        view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        place(page, view, size, .5f, .865f, 0f);
-        return view;
-    }
-
-    private void showTouch() {
-        set(touch, "Vibrazione " + WatchTouch.name());
-        touch.setContentDescription("Vibrazione " + WatchTouch.name() + ". Tocca per cambiarla");
     }
 
     private void label(FrameLayout page, String text, float x, int color) {
         TextView view = line(13, color, false);
         view.setText(text);
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        place(page, view, size, x, .745f, .32f);
+        place(page, view, size, x, .78f, .32f);
     }
 
     // #endregion
 
     // #region Dati
-
-    /** Vuoto: la versione installata, da toccare per cercarne una nuova. */
-    void setVersion(String note) {
-        set(version, note.isEmpty() ? "Control " + BuildConfig.VERSION_NAME : note);
-        version.setContentDescription(note.isEmpty() ? "Control " + BuildConfig.VERSION_NAME + ". Tocca per cercare aggiornamenti" : note);
-    }
 
     void setClock(String time) { set(clock, time); }
 
