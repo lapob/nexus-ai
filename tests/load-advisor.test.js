@@ -15,7 +15,8 @@ test('il carico si dichiara solo se misurato, e i programmi propri non contano',
   assert.equal(loadReason({ activity: { programs: { gpu: [{ name: 'ollama', value: 99 }, { name: 'Finestre di Windows', value: 60 }] } }, cpuPercent: 40, freeRatio: .5 }), null);
   assert.equal(loadReason({ activity: { programs: { gpu: [{ name: 'Blender', value: 80 }] } } }), 'gpu');
   assert.equal(loadReason({ freeRatio: .03 }), 'memory');
-  assert.equal(loadReason({ activity: { gpuMemorySharedBytes: 3 * 1024 ** 3 } }), 'video');
+  // Memoria video condivisa: qui è alta anche a riposo, quindi da sola non prova nulla.
+  assert.equal(loadReason({ activity: { gpuMemorySharedBytes: 5 * 1024 ** 3 }, cpuPercent: 20, freeRatio: .3 }), null);
   assert.equal(loadReason({ cpuPercent: 97 }), 'cpu');
   assert.equal(loadReason({}), null);
 });

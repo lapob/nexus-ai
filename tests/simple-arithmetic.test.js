@@ -5,7 +5,7 @@ const path = require('node:path');
 const {
   arithmeticAnswerValid,
   deterministicArithmeticReply,
-  percentageAggregateSolution,
+  percentageAggregateSolution, percentageOfSolution,
   percentageSequenceSolution,
   simpleArithmeticSolution
 } = require('../src/application/simple-arithmetic');
@@ -126,4 +126,20 @@ test('il percorso desktop e guest applica il fast path prima del modello', () =>
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'application', 'register-ipc.js'), 'utf8');
   assert.match(source, /deterministicArithmeticReply\(question, history\)/u);
   assert.match(source, /deterministicArithmeticReply\(parsed\.question, parsed\.history\)/u);
+});
+
+test('percentuale di un importo: esatta, con migliaia italiane o inglesi e centesimi', () => {
+  assert.equal(deterministicArithmeticReply('Quanto fa 17,5% di 2.348,60 €? Solo il risultato.'), '411,005 € (411,01 € arrotondato)');
+  assert.equal(deterministicArithmeticReply('Quanto è il 20% di 150 euro?'), 'Il risultato è 30 euro.');
+  assert.equal(deterministicArithmeticReply('What is 15% of 1,250.50?'), 'The result is 187.575.');
+  assert.equal(deterministicArithmeticReply('calcola il 22 per cento di 99,90 €'), 'Il risultato è 21,978 € (21,98 € arrotondato).');
+  for (const other of ['Quanto fa il 10% di 200 e poi aggiungi 5?', 'Perché il 20% di 150 fa 30?', 'Quanto fa il 10% di 200 persone in 3 anni?']) assert.equal(percentageOfSolution(other), null);
+});
+
+test('le migliaia non diventano decimali; se il dubbio resta risponde il modello', () => {
+  assert.equal(simpleArithmeticSolution('Quanto fa 2.348,60 + 1,40?')?.value, 2350);
+  assert.equal(simpleArithmeticSolution('Quanto fa 1.000.000 / 4?')?.value, 250000);
+  assert.equal(simpleArithmeticSolution('Quanto fa 1.250 + 300?'), null);
+  assert.equal(simpleArithmeticSolution('Quanto fa 0,125 + 1?')?.value, 1.125);
+  assert.equal(simpleArithmeticSolution('Quanto fa 1234.567 + 1?')?.value, 1235.567);
 });

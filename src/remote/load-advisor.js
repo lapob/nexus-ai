@@ -7,14 +7,13 @@
 const os = require('node:os');
 const { OWN_PROCESS, busyPercent, cpuTimes } = require('./busy-host');
 
-const LIMITS = Object.freeze({ noticeMs: 7_000, repeatMs: 25_000, gpuPercent: 40, cpuPercent: 92, memoryFreeRatio: .05, spilledBytes: 1.5 * 1024 ** 3 });
+const LIMITS = Object.freeze({ noticeMs: 7_000, repeatMs: 25_000, gpuPercent: 40, cpuPercent: 92, memoryFreeRatio: .05 });
 // Le voci di sistema disegnano le finestre: non sono un programma che occupa la scheda grafica.
 const SYSTEM_PROGRAM = /^(finestre di windows|servizi di windows|nucleo di windows|esplora file|python.*|node)$/i;
 
 const PRIVATE_REASON = Object.freeze({
   gpu: 'un altro programma sta usando la scheda grafica',
   memory: 'la memoria del PC è quasi piena',
-  video: 'la memoria video è piena',
   cpu: 'il processore è occupato'
 });
 
@@ -23,7 +22,6 @@ function loadReason({ activity = null, cpuPercent = null, freeRatio = null } = {
   const rival = (activity?.programs?.gpu || []).find((row) => row.value >= limits.gpuPercent && !OWN_PROCESS.test(row.name) && !SYSTEM_PROGRAM.test(row.name));
   if (rival) return 'gpu';
   if (freeRatio !== null && freeRatio < limits.memoryFreeRatio) return 'memory';
-  if (Number(activity?.gpuMemorySharedBytes) > limits.spilledBytes) return 'video';
   if (cpuPercent !== null && cpuPercent >= limits.cpuPercent) return 'cpu';
   return null;
 }

@@ -23,6 +23,18 @@ const PERCENT_DECREASE_CUE = /\b(?:riduc|ridott|dimin|cal|perd|fall|scart|scont|
 
 // #region 01 — Parsing ed esecuzione aritmetica sicura
 
+/**
+ * Toglie i separatori delle migliaia dove la scrittura non lascia dubbi (2.348,60 · 1,250.75 · 1.000.000). Con un solo
+ * gruppo («1.250») il valore dipende dal paese: null, e risponde il modello invece di un calcolo forse sbagliato.
+ */
+function plainNumbers(value) {
+  const text = String(value || '').normalize('NFKC').trim()
+    .replace(/(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+,\d+(?![\d.,]*\d)/gu, (number) => number.replace(/\./gu, '').replace(',', '.'))
+    .replace(/(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+\.\d+(?![\d.,]*\d)/gu, (number) => number.replace(/,/gu, ''))
+    .replace(/(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3}){2,}(?![\d.,]*\d)|(?<![\d.,])[1-9]\d{0,2}(?:,\d{3}){2,}(?![\d.,]*\d)/gu, (number) => number.replace(/[.,]/gu, ''));
+  return /(?<![\d.,])[1-9]\d{0,2}[.,]\d{3}(?![\d.,]*\d)/u.test(text) ? null : text;
+}
+
 function normalizeExpression(value) {
   return String(value || '')
     .normalize('NFKC')
@@ -148,7 +160,7 @@ function formatNumber(value, language = 'it') {
  * ristretto: con più quantità, percentuali o verbi ambigui delega al modello.
  */
 function percentageAggregateSolution(question = '') {
-  const text = String(question || '').normalize('NFKC').trim();
+  const text = plainNumbers(question);
   if (!text || text.length > 2_000 || CODE_CONTEXT.test(text)) return null;
   const countWords = {
     uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5,
@@ -173,8 +185,30 @@ function percentageAggregateSolution(question = '') {
   return { value, formatted: formatNumber(value, language), language, unit: match[3] };
 }
 
+/** «Quanto fa il 17,5% di 2.348,60 €?»: solo la domanda intera, con al più la richiesta del formato. */
+const PERCENT_OF = new RegExp(`^(?:(?:mi\\s+)?(?:quanto\\s+(?:fa|è|vale)|qual\\s+è|a\\s+quanto\\s+corrisponde|calcola(?:mi)?|dimmi|what(?:'s|’s|\\s+is)|how\\s+much\\s+is|calculate|compute)\\s+)?(?:il\\s+|l['’]\\s*|the\\s+)?(\\d+(?:[.,]\\d+)?)\\s*(?:%|per\\s*cento|percent)\\s+(?:di|of)\\s+([€$£]?)\\s*(\\d+(?:[.,]\\d+)?)\\s*([€$£]|euro|dollari|dollars|sterline|pounds)?\\s*[?.!]*\\s*(.*)$`, 'iu');
+
+function percentageOfSolution(question = '') {
+  const text = plainNumbers(question);
+  const match = text && text.length <= 400 && !CODE_CONTEXT.test(text) ? text.match(PERCENT_OF) : null;
+  if (!match) return null;
+  // Dopo la domanda è ammessa solo una richiesta di formato breve e senza altri numeri.
+  const tail = match[5].trim();
+  if (tail && (/\d/u.test(tail) || !/^(?:(?:rispondi|scrivi|dammi|reply|answer)\s+)?(?:solo|soltanto|only|just)\b[^.?!]{0,40}[.?!]*$/iu.test(tail))) return null;
+  const percent = Number(match[1].replace(',', '.')), base = Number(match[3].replace(',', '.'));
+  const value = Number((percent * base / 100).toPrecision(12));
+  if (!Number.isFinite(value) || Math.abs(value) > 1e15) return null;
+  const language = /(?:\bof\b|\bwhat|\bpercent\b)/iu.test(text) ? 'en' : 'it';
+  const unit = match[4] || match[2] || '';
+  const formatted = formatNumber(value, language);
+  const cents = Math.round(value * 100 + 1e-7) / 100;
+  // Il denaro si paga al centesimo: con più decimali si danno il valore esatto e quello arrotondato.
+  const rounded = unit && Math.abs(cents - value) > 1e-9 ? cents.toFixed(2).replace('.', language === 'it' ? ',' : '.') : '';
+  return { value, formatted, language, unit, rounded, only: Boolean(tail) };
+}
+
 function percentageSequenceSolution(question = '') {
-  const text = String(question || '').normalize('NFKC').trim();
+  const text = plainNumbers(question);
   if (!text || text.length > 2_000 || CODE_CONTEXT.test(text) || !PERCENT_CHANGE_CUE.test(text)) return null;
   const numbers = [...text.matchAll(/[+-]?\d+(?:[.,]\d+)?(?:\s*%)?/gu)];
   const base = numbers.find((match) => !match[0].includes('%'));
@@ -231,7 +265,7 @@ function percentageSequenceSolution(question = '') {
 // #region 02 — Risposta deterministica e verifica
 
 function simpleArithmeticSolution(question = '') {
-  const text = String(question || '').normalize('NFKC').trim();
+  const text = plainNumbers(question);
   if (!text || text.length > 2_000 || CODE_CONTEXT.test(text)) return null;
   ARITHMETIC_CHAIN.lastIndex = 0;
   const expressions = [...text.matchAll(ARITHMETIC_CHAIN)];
@@ -272,6 +306,12 @@ function deterministicArithmeticReply(question = '', history = []) {
       : `${checked.formatted}. I verified it with the internal arithmetic calculator.`;
   }
   if (DETAILED_EXPLANATION_CUE.test(prompt)) return null;
+  const share = percentageOfSolution(question);
+  if (share) {
+    const amount = `${share.formatted}${share.unit ? ` ${share.unit}` : ''}`;
+    const note = share.rounded ? share.language === 'it' ? ` (${share.rounded} ${share.unit} arrotondato)` : ` (${share.rounded} ${share.unit} rounded)` : '';
+    return share.only ? `${amount}${note}` : `${share.language === 'it' ? 'Il risultato è' : 'The result is'} ${amount}${note}.`;
+  }
   const percentage = percentageAggregateSolution(question) || percentageSequenceSolution(question);
   if (percentage) {
     // Le catene percentuali richiedono una spiegazione semantica del contesto:
@@ -328,6 +368,7 @@ module.exports = {
   arithmeticAnswerValid,
   deterministicArithmeticReply,
   percentageAggregateSolution,
+  percentageOfSolution,
   percentageSequenceSolution,
   simpleArithmeticSolution,
   tokenize
