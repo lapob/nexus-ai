@@ -1,3 +1,9 @@
+# Orologio: copertina del brano e forza della vibrazione, orologio 1.6.0 (24 dicembre 2026)
+
+- **Copertina** (`media-remote.js`, comando `cover`): la dà Windows, ridotta a 320 px e sotto 40.000 caratteri (il ponte locale porta 64 KB); il server accetta solo un JPEG. Il polso la chiede una volta per brano, fino a 4 tentativi, e la scurisce secondo la sua luminosità.
+- PowerShell 5.1 e i flussi WinRT: `AsStreamForRead` va chiamato per riflessione e gli oggetti COM non hanno `Dispose`.
+- **Vibrazione** (`WatchTouch`): leggera, media o forte, in fondo alla pagina Accendi e spegni; passa come vibrazione al tocco, quindi rispetta le impostazioni dell'orologio.
+- **Doppio pizzico**: non fatto. L'API ufficiale chiede Wear OS 7 e Compose, e oggi è indicata solo per Pixel Watch.
 # Orologio: spazio vivo dietro le pagine e scatti al polso, orologio 1.5.0 (24 dicembre 2026)
 
 - **Sfondo** (`WatchSky`): stelle su tre profondità mosse da dito e corona, luce del colore di ciò che si guarda (carico, volume, domanda, icona dell'app al centro). Da fermo nessun fotogramma: nella pagina App 10 in 8 secondi.
