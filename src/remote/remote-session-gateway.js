@@ -91,6 +91,9 @@ const POWER_ACTION_DELAY_SECONDS = 5;
 // «Spegni quando l'AI ha finito»: controllo ogni 5 s, al massimo 2 ore di attesa poi si rinuncia.
 const IDLE_POWER_POLL_MS = 5_000;
 const IDLE_POWER_MAX_WAIT_MS = 2 * 60 * 60 * 1000;
+/** Spegnimento a tempo: durata accettata e quanto prima della fine l'avviso con «Annulla» compare sul PC. */
+const TIMER_POWER_MINUTES = { min: 5, max: 12 * 60 };
+const TIMER_POWER_NOTICE_MS = 60_000;
 const MAX_ADMIN_TICKETS = 64;
 // Due flussi separati: il motore AI si spegne, si riaccende e si riavvia da solo, mentre il server (e con
 // lui il collegamento di Control al PC: alimentazione, app, file, risorse) resta acceso. «stop» arresta tutto.
@@ -389,14 +392,14 @@ async function windowsProcesses() {
   return (Array.isArray(parsed) ? parsed : [parsed]).map((item) => ({ id: item.Id, name: item.ProcessName, cpuSeconds: Math.round(Number(item.CPU || 0)), memoryBytes: Number(item.WorkingSet64 || 0) }));
 }
 
-async function executePowerAction(action) {
+async function executePowerAction(action, delaySeconds = POWER_ACTION_DELAY_SECONDS) {
   if (process.platform !== 'win32') throw new Error('Comando di alimentazione disponibile soltanto su Windows.');
-  const delay = String(POWER_ACTION_DELAY_SECONDS);
+  const delay = String(delaySeconds);
   const args = action === 'shutdown' ? ['/s', '/t', delay, '/c', 'Operazione autorizzata da NexusNXS Control'] : ['/r', '/t', delay, '/c', 'Operazione autorizzata da NexusNXS Control'];
   await execFileAsync('shutdown.exe', args, { windowsHide: true, timeout: 5000 });
   return {
     message: action === 'shutdown' ? `Spegnimento programmato tra ${delay} secondi.` : `Riavvio programmato tra ${delay} secondi.`,
-    delaySeconds: POWER_ACTION_DELAY_SECONDS
+    delaySeconds
   };
 }
 
@@ -839,12 +842,14 @@ class RemoteSessionGateway {
     this.powerAbortExecutor = powerAbortExecutor;
     /**
      * Spegnimento o riavvio confermato e ancora annullabile: { action, deviceId, mode, until }.
-     * mode 'countdown': shutdown.exe è già partito; mode 'idle': si aspetta che l'AI finisca (al massimo fino a until).
+     * mode 'countdown': shutdown.exe è già partito; mode 'idle': si aspetta che l'AI finisca (al massimo fino a until);
+     * mode 'timer': si ferma a until. Vive solo in memoria: se il server riparte il timer decade e il PC resta acceso.
      */
     this.pendingPower = null;
     this.idlePowerTimer = null;
     this.localAbortTimer = null;
     this.idlePowerPollMs = IDLE_POWER_POLL_MS;
+    this.timerPowerPollMs = 1_000;
     /** true finché il motore AI risponde o le immagini lavorano: «Spegni quando l'AI ha finito» aspetta. */
     this.aiBusyProvider = null;
     /** Registro accensioni e spegnimenti del PC (createPowerLedger), facoltativo. */
@@ -1681,10 +1686,10 @@ class RemoteSessionGateway {
   }
 
   /** Parte il conto alla rovescia di Windows e lo rende annullabile da chi l'ha confermato. */
-  async startPowerCountdown(action, deviceId) {
-    const result = await this.powerExecutor(action);
+  async startPowerCountdown(action, deviceId, { seconds = POWER_ACTION_DELAY_SECONDS, shared = false } = {}) {
+    const result = await this.powerExecutor(action, seconds);
     const delaySeconds = Number(result?.delaySeconds) || 0;
-    this.pendingPower = delaySeconds > 0 ? { action, deviceId, mode: 'countdown', until: Date.now() + delaySeconds * 1000 } : null;
+    this.pendingPower = delaySeconds > 0 ? { action, deviceId, mode: 'countdown', shared, until: Date.now() + delaySeconds * 1000 } : null;
     this.powerLedger?.noteRequested?.(action, this.pendingPower?.until || 0);
     if (this.pendingPower) this.watchLocalAbort();
     return result;
@@ -1736,6 +1741,32 @@ class RemoteSessionGateway {
         this.logger.warn?.('Spegnimento dopo l’AI non avviato.', { error: error?.message || String(error) });
       });
     }, this.idlePowerPollMs);
+    this.idlePowerTimer.unref?.();
+  }
+
+  /** Spegnimento a tempo: nell'ultimo minuto parte il conto alla rovescia di Windows, con l'avviso sul PC. */
+  watchTimerPower() {
+    this.clearIdlePower();
+    this.idlePowerTimer = setInterval(() => {
+      const pending = this.pendingPower;
+      if (!pending || pending.mode !== 'timer') return this.clearIdlePower();
+      const left = pending.until - Date.now();
+      if (left > TIMER_POWER_NOTICE_MS) return;
+      this.clearIdlePower();
+      const device = this.state.devices.find((entry) => entry.id === pending.deviceId);
+      // PC in sospensione oltre l'ora scelta, o dispositivo revocato nel frattempo: nulla si spegne a sorpresa.
+      if (left < -TIMER_POWER_NOTICE_MS || !device) {
+        this.pendingPower = null;
+        this.securityEvents.append('power.timer-expired', { severity: 'warning', deviceId: pending.deviceId, detail: pending.action });
+        return;
+      }
+      this.securityEvents.append('power.executed', { severity: 'critical', deviceId: device.id, deviceName: device.name, detail: `${pending.action}:timer` });
+      const seconds = Math.max(POWER_ACTION_DELAY_SECONDS, Math.round(left / 1000));
+      this.startPowerCountdown(pending.action, pending.deviceId, { seconds, shared: true }).catch((error) => {
+        this.pendingPower = null;
+        this.logger.warn?.('Spegnimento a tempo non avviato.', { error: error?.message || String(error) });
+      });
+    }, this.timerPowerPollMs);
     this.idlePowerTimer.unref?.();
   }
 
@@ -3750,15 +3781,19 @@ class RemoteSessionGateway {
         const binding = deviceActionBinding(device, identity);
         const action = String(body.action || '');
         if (!['shutdown', 'restart'].includes(action)) return this.json(response, 400, { error: 'Azione di alimentazione non consentita.' });
+        const afterMinutes = body.afterMinutes === undefined ? 0 : body.afterMinutes;
+        if (afterMinutes !== 0 && (!Number.isInteger(afterMinutes) || afterMinutes < TIMER_POWER_MINUTES.min || afterMinutes > TIMER_POWER_MINUTES.max)) {
+          return this.json(response, 400, { error: 'Durata del timer non valida.' });
+        }
         for (const [id, candidate] of this.adminTickets) if (candidate.expiresAt < Date.now()) this.adminTickets.delete(id);
         if (this.adminTickets.size >= MAX_ADMIN_TICKETS) return this.json(response, 429, { error: 'Troppe conferme amministrative in attesa.' });
         const ticket = {
-          id: crypto.randomUUID(), kind: 'power', action, deviceId: device.id,
+          id: crypto.randomUUID(), kind: 'power', action, afterMinutes, deviceId: device.id,
           subjectId: binding.subjectId, keyFingerprint: binding.keyFingerprint, identityBound: binding.verified,
           createdAt: Date.now(), expiresAt: Date.now() + ADMIN_TICKET_TTL_MS
         };
         this.adminTickets.set(ticket.id, ticket);
-        return this.json(response, 200, { proposal: { id: ticket.id, action, risk: 'critical', expiresAt: ticket.expiresAt, preview: `${action === 'shutdown' ? 'Spegni' : 'Riavvia'} il computer tra ${POWER_ACTION_DELAY_SECONDS} secondi` } });
+        return this.json(response, 200, { proposal: { id: ticket.id, action, risk: 'critical', expiresAt: ticket.expiresAt, preview: `${action === 'shutdown' ? 'Spegni' : 'Riavvia'} il computer tra ${afterMinutes ? `${afterMinutes} minuti` : `${POWER_ACTION_DELAY_SECONDS} secondi`}` } });
       }
       if (request.method === 'POST' && url.pathname === '/api/system/power/execute') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
@@ -3775,15 +3810,26 @@ class RemoteSessionGateway {
           || ticket.expiresAt < Date.now()) {
           return this.json(response, 400, { error: 'Conferma scaduta o non valida.' });
         }
-        if (this.pendingPower && this.pendingPower.until > Date.now()) return this.json(response, 409, { error: 'C’è già uno spegnimento in corso: annullalo prima.' });
+        // Un timer non è ancora uno spegnimento in corso: la scelta nuova prende il suo posto.
+        if (this.pendingPower && this.pendingPower.until > Date.now() && this.pendingPower.mode !== 'timer') return this.json(response, 409, { error: 'C’è già uno spegnimento in corso: annullalo prima.' });
         // «Quando l'AI ha finito»: se il motore sta rispondendo si aspetta, altrimenti si parte subito.
         const waitForIdle = body.whenIdle === true && this.aiBusy();
-        this.securityEvents.append('power.executed', {
-          severity: 'critical', address: requestAddress(request), deviceId: device.id, deviceName: device.name,
-          detail: waitForIdle ? `${ticket.action}:idle` : ticket.action
+        this.clearIdlePower();
+        this.pendingPower = null;
+        this.securityEvents.append(ticket.afterMinutes ? 'power.scheduled' : 'power.executed', {
+          severity: ticket.afterMinutes ? 'warning' : 'critical', address: requestAddress(request), deviceId: device.id, deviceName: device.name,
+          detail: ticket.afterMinutes ? `${ticket.action}:${ticket.afterMinutes}m` : waitForIdle ? `${ticket.action}:idle` : ticket.action
         });
         let result;
-        if (waitForIdle) {
+        if (ticket.afterMinutes) {
+          const until = Date.now() + ticket.afterMinutes * 60_000;
+          this.pendingPower = { action: ticket.action, deviceId: device.id, mode: 'timer', shared: true, until };
+          this.watchTimerPower();
+          result = {
+            message: ticket.action === 'shutdown' ? 'Timer attivo: il PC si spegne da solo.' : 'Timer attivo: il PC si riavvia da solo.',
+            waiting: true, delaySeconds: 0, waitUntil: until
+          };
+        } else if (waitForIdle) {
           const until = Date.now() + IDLE_POWER_MAX_WAIT_MS;
           this.pendingPower = { action: ticket.action, deviceId: device.id, mode: 'idle', until };
           this.watchIdlePower();
@@ -3811,18 +3857,18 @@ class RemoteSessionGateway {
         return this.json(response, 200, { ...result, ...receipt });
       }
       if (request.method === 'POST' && url.pathname === '/api/system/power/abort') {
-        // Ripensamento durante il conto alla rovescia: solo chi ha confermato, firmato, e solo prima dello scadere.
+        // Ripensamento: solo chi ha confermato, firmato, e solo prima dello scadere. Un timer lo ferma ogni dispositivo Console.
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         const body = await this.body(request);
         this.assertServing();
         await this.verifySensitiveDevice(device, 'power-abort', body.deviceProof, request);
         this.assertRequestAuthorized(request);
         const pending = this.pendingPower;
-        if (!pending || pending.deviceId !== device.id || pending.until < Date.now()) {
+        if (!pending || pending.deviceId !== device.id && !pending.shared || pending.until < Date.now()) {
           return this.json(response, 409, { error: 'Nessuno spegnimento da annullare: il tempo è scaduto.' });
         }
-        // In attesa dell'AI shutdown.exe non è ancora partito: basta fermare l'attesa.
-        if (pending.mode === 'idle') this.clearIdlePower();
+        // In attesa dell'AI o del timer shutdown.exe non è ancora partito: basta fermare l'attesa.
+        if (pending.mode !== 'countdown') this.clearIdlePower();
         else await this.powerAbortExecutor(pending.action);
         this.pendingPower = null;
         this.powerLedger?.noteAborted?.();

@@ -291,8 +291,11 @@ final class PowerPanel {
         boolean restart = pending != null && "restart".equals(pending.optString("action"));
         pcFold.setOpen(pending != null);
         if (pending == null) return;
-        pcAbort.setVisibility(waiting ? View.VISIBLE : View.GONE);
-        pc.setText((restart ? "Il PC si riavvia " : "Il PC si spegne ") + (waiting ? "appena l'AI ha finito di rispondere." : "tra pochi secondi."));
+        long left = PcPower.serverLeft(snapshot, pending);
+        boolean timer = pending != null && "timer".equals(pending.optString("mode"));
+        // Gli ultimi secondi non bastano per l'impronta: il tasto resta solo finché serve davvero.
+        pcAbort.setVisibility(waiting || left > 12_000L ? View.VISIBLE : View.GONE);
+        pc.setText((restart ? "Il PC si riavvia " : "Il PC si spegne ") + (waiting ? "appena l'AI ha finito di rispondere." : timer ? "alle " + Formats.clock(System.currentTimeMillis() + left) + "." : "tra pochi secondi."));
         pcAbort.setText(restart ? "Non riavviare il PC" : "Non spegnere il PC");
     }
 

@@ -450,6 +450,62 @@ test('spegni quando l’AI ha finito: aspetta, si annulla senza shutdown /a, poi
   }
 });
 
+test('spegnimento a tempo: durata firmata nel piano, annullabile da ogni dispositivo Console, mai a sorpresa', async () => {
+  const { root, gateway } = gatewayFixture();
+  const executed = [];
+  let aborts = 0;
+  gateway.powerExecutor = async (action, seconds) => { executed.push([action, seconds]); return { delaySeconds: seconds }; };
+  gateway.powerAbortExecutor = async () => { aborts += 1; return {}; };
+  gateway.timerPowerPollMs = 15;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 90));
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const watch = await pairConsole(baseUrl, gateway, deviceKey(), 'Orologio'), phone = await pairConsole(baseUrl, gateway, deviceKey(), 'Telefono'),
+      tablet = await pairConsole(baseUrl, gateway, deviceKey(), 'Tablet'), third = await pairConsole(baseUrl, gateway, deviceKey(), 'Terzo');
+    const send = async (who, step, body = {}) => fetch(`${baseUrl}/api/system/power/${step}`, {
+      method: 'POST', headers: { Authorization: `Bearer ${who.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, deviceProof: (await proof(baseUrl, who, `power-${step}`)).deviceProof })
+    });
+    const schedule = async (who, afterMinutes) => {
+      const { proposal } = await (await send(who, 'plan', { action: 'shutdown', afterMinutes })).json();
+      return send(who, 'execute', { ticketId: proposal.id, approved: true });
+    };
+    for (const wrong of [4, 721, 10.5, '30', -5]) assert.equal((await send(tablet, 'plan', { action: 'shutdown', afterMinutes: wrong })).status, 400, String(wrong));
+    const answer = await (await schedule(watch, 30)).json();
+    assert.equal(answer.waiting, true);
+    assert.ok(Math.abs(answer.waitUntil - Date.now() - 30 * 60_000) < 5_000);
+    assert.deepEqual([gateway.powerState().pending.mode, gateway.powerState().pending.until], ['timer', answer.waitUntil]);
+    await settle();
+    assert.deepEqual(executed, [], 'prima dell’ultimo minuto non parte nulla');
+    // Una scelta nuova prende il posto del timer; il telefono ferma quello dell'orologio.
+    assert.equal((await schedule(watch, 60)).status, 200);
+    assert.equal((await send(phone, 'abort')).status, 200);
+    assert.equal(aborts, 0);
+    assert.equal(gateway.powerState().pending, null);
+
+    await schedule(phone, 15);
+    gateway.pendingPower.until = Date.now() + 40_000;
+    await settle();
+    assert.equal(executed.length, 1);
+    assert.ok(executed[0][1] >= 38 && executed[0][1] <= 40, 'Windows conta i secondi che mancano');
+    assert.equal(gateway.powerState().pending.mode, 'countdown');
+    assert.equal((await send(watch, 'abort')).status, 200);
+    assert.equal(aborts, 1, 'nell’ultimo minuto si ferma Windows');
+
+    // PC rimasto in sospensione oltre l'ora scelta.
+    await schedule(third, 15);
+    gateway.pendingPower.until = Date.now() - 10 * 60_000;
+    await settle();
+    assert.equal(executed.length, 1, 'al risveglio non si spegne');
+    assert.equal(gateway.pendingPower, null);
+  } finally {
+    await gateway.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('la migrazione legacy conserva i controlli precedenti senza fingere una identita verificata', async () => {
   const fixture = gatewayFixture();
   const { root, gateway } = fixture;

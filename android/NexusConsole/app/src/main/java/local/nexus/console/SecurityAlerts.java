@@ -19,6 +19,8 @@ final class SecurityAlerts {
         switch (type) {
             case "power.executed": return "Comando di alimentazione eseguito" + by + ".";
             case "power.aborted": return "Spegnimento o riavvio annullato" + by + ": il PC resta acceso.";
+            case "power.scheduled": return "Spegnimento a tempo impostato" + by + ".";
+            case "power.timer-expired": return "Timer scaduto senza spegnere: il PC resta acceso.";
             case "power.idle-expired": return "L'AI non ha finito entro 2 ore: il PC resta acceso.";
             case "pairing.revoked": return "Troppi codici di abbinamento errati: il codice è stato annullato.";
             case "pairing.scope_denied": return "Un abbinamento ha chiesto più permessi del consentito ed è stato rifiutato.";

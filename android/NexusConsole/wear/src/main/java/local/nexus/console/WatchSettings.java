@@ -6,14 +6,15 @@ import android.content.Context;
 
 import java.util.List;
 
-/** Ciò che si regola di rado, in un posto solo: vibrazione, aggiornamenti e la strada che porta al PC. */
+/** Ciò che si regola di rado, in un posto solo: pagina iniziale, vibrazione, aggiornamenti e la strada che porta al PC. */
 final class WatchSettings extends WatchList {
-    private final Runnable updates;
+    private final Runnable updates, start;
     private String note = "", link = "";
 
-    WatchSettings(NexusUi ui, int size, Runnable updates) {
+    WatchSettings(NexusUi ui, int size, Runnable updates, Runnable start) {
         super(ui, size, "Impostazioni");
         this.updates = updates;
+        this.start = start;
     }
 
     void open(ConsoleSession session) {
@@ -31,6 +32,7 @@ final class WatchSettings extends WatchList {
 
     private void draw() {
         show(List.of(
+            new Row("Si apre su").glyph("front").detail(WatchMenu.PAGES[WatchStart.page(ui.context())][0]).action("Tocca per cambiarla", start),
             new Row("Vibrazione").glyph("pulse").detail(capital(WatchTouch.name())).action("Tocca per cambiarla", () -> { WatchTouch.change(ui.context()); draw(); }),
             new Row("Aggiornamenti").glyph("update").detail(note.isEmpty() ? "Versione " + BuildConfig.VERSION_NAME : note).action("Tocca per cercarli", updates),
             new Row("Collegamento").glyph("network").detail(link)));

@@ -1,3 +1,11 @@
+# Spegnimento a tempo, pagina iniziale e app fissate: orologio 1.9.0, Control 1.81.0 (24 dicembre 2026)
+
+- **Timer** (`remote-session-gateway.js`, modo `timer`): il piano accetta `afterMinutes` da 5 a 720, quindi la durata è dentro la conferma firmata. A un minuto dalla fine parte il conto alla rovescia di Windows con l'avviso sul PC. Lo ferma ogni dispositivo Console; una scelta nuova prende il suo posto. Vive in memoria: se il server riparte, il PC era in sospensione oltre l'ora o il dispositivo è stato revocato, decade e il PC resta acceso.
+- **Orologio**: `WatchTimer` dal tasto in basso nella pagina Computer; `WatchStart` sceglie la pagina iniziale, usata anche rientrando dal tasto fisico (`onNewIntent`), mai sopra una domanda aperta. Il menu mostra lo stato di ogni pagina.
+- **App**: «Vai a» salta per sezione o iniziale; tenendo premuta un'app si apre, si chiude o si fissa in alto; girando in fretta la corona accelera.
+- **Telefono**: Servizi mostra l'ora del timer e «Non spegnere il PC».
+- **Corretto**: spegnere l'AI mentre era in corso un controllo del motore lasciava l'avviso «Motore AI con errori».
+- Prove: il timer vero non è mai stato avviato sul PC; server con test automatici, aspetto con uno stato finto in una build non pubblicata.
 # Orologio riordinato: menu rapido e Impostazioni, orologio 1.8.0 (24 dicembre 2026)
 
 - **Ordine delle pagine**: Nucleo, Valori, Audio, Accensione, Computer, App. Le app restano ultime perché il loro elenco scorre.

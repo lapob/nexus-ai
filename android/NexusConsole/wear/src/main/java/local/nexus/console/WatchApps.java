@@ -39,20 +39,26 @@ import java.util.Set;
  * Tutte le app e i giochi del PC, in un elenco che segue la curva del quadrante: prima le aperte con la memoria che usano
  * e il tasto per chiuderle, poi le più usate da qui, i giochi e gli altri programmi. Un'app aperta da qui resta anche al
  * suo posto, così la riga appena toccata non scappa. La riga al centro è il fuoco: si ferma lì, ogni passaggio si sente
- * al polso e il suo colore accende lo sfondo. Un tocco apre l'app o la porta davanti; chiudere ne chiede due.
+ * al polso e il suo colore accende lo sfondo. Un tocco apre l'app o la porta davanti; chiudere ne chiede due. Tenendo
+ * premuta una riga si aprono le sue azioni, toccando un titolo si salta a un'altra sezione.
  */
 final class WatchApps {
-    private static final String USES = "watch-app-uses";
+    private static final String USES = "watch-app-uses", PINS = "watch-app-pins";
     /** «Chiudi tutte» non tocca ciò che serve a lavorare e a restare collegati al PC, come sul telefono. */
     private static final List<String> KEEP_OPEN = List.of("nexusnxs", "claude", "supremo");
     private static final String[][] CORE = { { "nexusnxs", "NexusNXS", "fullApp", "full-app" }, { "claude", "Claude", "claude", "claude" } };
-    private static final String ALL = "*", TOP = "^";
+    private static final String ALL = "*", TOP = "^", INDEX = "#";
     private static final long REFRESH_MS = 4_000L, NOTE_MS = 2_600L, STILL_MS = 2_200L, ASK_MS = 4_000L, VERIFY_MS = 650L;
     /** Il PC accetta dodici comandi al minuto da un dispositivo: gli altri aspettano, invece di essere rifiutati. */
     private static final int PARALLEL = 4, PER_MINUTE = 11, FAVOURITES = 4, VERIFY = 4;
 
     /** Chi disegna attorno all'elenco: strada fatta in pixel, punto tra 0 e 1, colore dell'app al centro. */
     interface Follower { void onMove(float distance, float place, int tone); }
+
+    /** Fogli aperti da qui sopra l'elenco. */
+    interface Sheets { void open(WatchList sheet, float x, float y); void close(); void menu(); }
+    private Sheets sheets;
+    void setSheets(Sheets value) { sheets = value; }
 
     private static final long TICK_GAP_MS = 45L, REST_MS = 260L;
     private static final int TITLE = 0, SECTION = 1, APP = 2, EVERY = 3, END = 4, KINDS = 5;
@@ -98,7 +104,7 @@ final class WatchApps {
         this.session = session;
         this.main = main;
         this.size = size;
-        library = new AppLibrary(session, main, ui.context().getCacheDir(), id -> uses().contains(id));
+        library = new AppLibrary(session, main, ui.context().getCacheDir(), id -> uses().contains(id) || pins().contains(id));
         list = new ListView(ui.context()) {
             @Override public void scrollListBy(int step) {
                 rolledAt = SystemClock.uptimeMillis();
@@ -220,6 +226,7 @@ final class WatchApps {
         return view;
     }
 
+    private SharedPreferences pins() { return ui.context().getSharedPreferences(PINS, Context.MODE_PRIVATE); }
     private SharedPreferences uses() { return ui.context().getSharedPreferences(USES, Context.MODE_PRIVATE); }
 
     // #region Stato dal PC
@@ -238,6 +245,23 @@ final class WatchApps {
         arrive();
     }
 
+    /** Una lettura sola appena il PC risponde: la pagina si apre già piena e il menu sa quante app sono aperte. */
+    void prepare() { if (!known && !reading) look(); }
+
+    private void look() {
+        reading = true;
+        session.request("GET", "/api/presence/status", null, true, value -> { reading = false; read(value); }, true, () -> reading = false);
+    }
+
+    /** Una riga per il menu. */
+    String summary() { return !known || !available ? "" : count(); }
+
+    private String count() {
+        int open = 0;
+        for (App app : apps.values()) if (app.open) open++;
+        return open == 0 ? "Nessuna aperta" : open == 1 ? "1 aperta" : open + " aperte";
+    }
+
     /** Lo stato si legge solo mentre la pagina è davanti. */
     void setActive(boolean value) {
         main.removeCallbacks(refresh);
@@ -250,9 +274,7 @@ final class WatchApps {
             main.removeCallbacks(this);
             if (!active) return;
             main.postDelayed(this, REFRESH_MS);
-            if (reading) return;
-            reading = true;
-            session.request("GET", "/api/presence/status", null, true, value -> { reading = false; read(value); }, true, () -> reading = false);
+            if (!reading) look();
         }
     };
 
@@ -332,14 +354,16 @@ final class WatchApps {
     private List<Row> build() {
         Set<String> ids = new HashSet<>(apps.keySet());
         ids.addAll(library.items().keySet());
-        List<String> open = new ArrayList<>(), rest = new ArrayList<>(ids), games = new ArrayList<>(), best = new ArrayList<>();
+        List<String> open = new ArrayList<>(), rest = new ArrayList<>(ids), games = new ArrayList<>(), best = new ArrayList<>(), pinned = new ArrayList<>();
         for (String id : ids) if (app(id).open) open.add(id);
         for (String id : open) if (!openedHere.contains(id)) rest.remove(id);
+        for (String id : pins().getAll().keySet()) if (rest.remove(id)) pinned.add(id);
         for (String id : often) if (best.size() < FAVOURITES && rest.remove(id)) best.add(id);
         Collator names = Collator.getInstance(Locale.ITALIAN);
         java.util.Comparator<String> alphabet = (a, b) -> names.compare(app(a).label, app(b).label);
         open.sort(alphabet);
         rest.sort(alphabet);
+        pinned.sort(alphabet);
         if (open.remove(front)) open.add(0, front);
         for (String id : new ArrayList<>(rest)) {
             AppLibrary.Item item = library.items().get(id);
@@ -349,6 +373,8 @@ final class WatchApps {
         result.add(new Row(TITLE, ""));
         for (String id : open) result.add(new Row(APP, id));
         if (closable(open).size() > 1) result.add(new Row(EVERY, ALL));
+        if (ids.size() > 12) result.add(new Row(EVERY, INDEX));
+        section(result, "Fissate", pinned);
         section(result, "Più usate", best);
         section(result, "Giochi", games);
         section(result, "Programmi", rest);
@@ -475,6 +501,7 @@ final class WatchApps {
                 if (detail != null) detail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 words.setPadding(0, kind == TITLE ? Math.round(size * .075f) : ui.dp(10), 0, ui.dp(5));
                 root.addView(words, new FrameLayout.LayoutParams(Math.round(size * .62f), -2, Gravity.CENTER));
+                words.setOnClickListener(view -> { if (rows.size() > 12) { WatchTouch.feel(WatchTouch.PRESS); openIndex(view); } });
                 return;
             }
             card = ui.card();
@@ -499,7 +526,7 @@ final class WatchApps {
             } else card.addView(words, new LinearLayout.LayoutParams(-1, -2));
             card.setFocusable(true);
             card.setStateListAnimator(press(card));
-            card.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); if (TOP.equals(id)) list.smoothScrollToPositionFromTop(0, 0, 420); else if (kind == EVERY) askClose(ALL); else choose(id); });
+            card.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); if (TOP.equals(id)) list.smoothScrollToPositionFromTop(0, 0, 420); else if (INDEX.equals(id)) openIndex(view); else if (kind == EVERY) askClose(ALL); else choose(id); });
             FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(Math.round(size * .81f), ui.dp(kind == EVERY ? 44 : 52), Gravity.CENTER);
             place.setMargins(0, ui.dp(3), 0, ui.dp(3));
             root.addView(card, place);
@@ -509,13 +536,11 @@ final class WatchApps {
             id = row.id;
             if (kind == TITLE) {
                 set(name, "App del PC");
-                int open = 0;
-                for (App app : apps.values()) if (app.open) open++;
-                set(detail, !outcome.isEmpty() ? outcome : !known ? "Leggo…" : open == 0 ? "Nessuna aperta" : open == 1 ? "1 aperta" : open + " aperte");
+                set(detail, !outcome.isEmpty() ? outcome : !known ? "Leggo…" : count());
             } else if (kind == SECTION) set(name, id);
             else if (kind == EVERY) {
                 boolean sure = ALL.equals(id) && ALL.equals(asking);
-                set(name, TOP.equals(id) ? "Torna in cima" : sure ? "Tocca per confermare" : "Chiudi tutte");
+                set(name, TOP.equals(id) ? "Torna in cima" : INDEX.equals(id) ? "Vai a…" : sure ? "Tocca per confermare" : "Chiudi tutte");
                 name.setTextColor(sure ? NexusUi.DANGER_TEXT : NexusUi.MUTED);
             } else if (kind == APP) showApp();
         }
@@ -556,6 +581,88 @@ final class WatchApps {
     }
 
     private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }
+
+    // #endregion
+
+    // #region Azioni e salti
+
+    /** Dito tenuto su un'app: ciò che si può fare con lei. Falso se lì non c'è un'app. */
+    boolean held(float x, float y) {
+        int at = list.pointToPosition(Math.round(x), Math.round(y));
+        if (at < 0 || at >= rows.size() || rows.get(at).kind != APP || list.getVisibility() != View.VISIBLE) return false;
+        String id = rows.get(at).id;
+        App app = app(id);
+        boolean pinned = pins().contains(id);
+        touchedAt = SystemClock.uptimeMillis();
+        List<WatchList.Row> actions = new ArrayList<>();
+        actions.add(new WatchList.Row(app.open ? "Porta davanti" : "Apri").glyph("front").action("", () -> { sheets.close(); asking = ""; choose(id); }));
+        // Chi arriva fin qui ha già scelto l'app e poi il comando: è la seconda conferma.
+        if (app.open && app.closable) actions.add(new WatchList.Row("Chiudi").glyph("close-app").action("", () -> { sheets.close(); asking = ""; command(id, false); }));
+        actions.add(new WatchList.Row(pinned ? "Togli dall'alto" : "Fissa in alto").glyph("pin").chosen(pinned).action("", () -> {
+            if (pinned) pins().edit().remove(id).apply(); else pins().edit().putBoolean(id, true).apply();
+            touchedAt = -STILL_MS;
+            sheets.close();
+            arrange();
+        }));
+        actions.add(new WatchList.Row("Menu").glyph("dashboard").action("", () -> sheets.menu()));
+        WatchList sheet = new WatchList(ui, size, app.label);
+        sheet.show(actions);
+        sheets.open(sheet, x, y);
+        return true;
+    }
+
+    private static final int GROUP = 9;
+
+    /** Sezioni dell'elenco; i programmi, che sono tanti, si dividono per iniziale. */
+    private void openIndex(View from) {
+        List<WatchList.Row> places = new ArrayList<>();
+        places.add(place("Aperte", "pulse", count(), 0));
+        for (int at = 0; at < rows.size(); at++) {
+            if (rows.get(at).kind != SECTION) continue;
+            String name = rows.get(at).id;
+            int end = at + 1;
+            while (end < rows.size() && rows.get(end).kind == APP) end++;
+            int first = at + 1;
+            if (!"Programmi".equals(name) || end - first <= GROUP) {
+                places.add(place(name, "Giochi".equals(name) ? "game" : "Fissate".equals(name) ? "pin" : "Più usate".equals(name) ? "load" : "apps", (end - first) + ("Giochi".equals(name) ? end - first == 1 ? " gioco" : " giochi" : " app"), at));
+                continue;
+            }
+            while (first < end) {
+                int last = Math.min(end, first + GROUP) - 1;
+                // Una lettera non si spezza tra due voci.
+                while (last + 1 < end && initial(last + 1).equals(initial(last))) last++;
+                String from1 = initial(first), to = initial(last);
+                places.add(place(from1.equals(to) ? from1 : from1 + " – " + to, "apps", app(rows.get(first).id).label, first == at + 1 ? at : first));
+                first = last + 1;
+            }
+        }
+        WatchList sheet = new WatchList(ui, size, "Vai a");
+        sheet.show(places);
+        int[] spot = new int[2], home = new int[2];
+        from.getLocationInWindow(spot);
+        list.getLocationInWindow(home);
+        sheets.open(sheet, size / 2f, spot[1] - home[1] + from.getHeight() / 2f);
+    }
+
+    private String initial(int at) {
+        String label = java.text.Normalizer.normalize(app(rows.get(at).id).label.trim(), java.text.Normalizer.Form.NFD);
+        char first = label.isEmpty() ? '0' : Character.toUpperCase(label.charAt(0));
+        return Character.isLetter(first) ? String.valueOf(first) : "0";
+    }
+
+    private WatchList.Row place(String name, String glyph, String detail, int at) {
+        String target = rows.get(at).toString();
+        return new WatchList.Row(name).glyph(glyph).detail(detail).action("", () -> {
+            sheets.close();
+            // Nel frattempo l'elenco può essere cambiato: conta la riga, non il numero.
+            for (int now = rows.size() - 1; now >= 0; now--) if (rows.get(now).toString().equals(target)) {
+                list.setSelectionFromTop(now, now == 0 ? 0 : Math.round(size * (rows.get(now).kind == SECTION ? .22f : .38f)));
+                break;
+            }
+            touchedAt = SystemClock.uptimeMillis();
+            arrive();
+        });
+    }
 
     // #endregion
 

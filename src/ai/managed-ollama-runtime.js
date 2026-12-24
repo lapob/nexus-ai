@@ -452,6 +452,8 @@ class ManagedOllamaRuntime {
       return { available: true, recovered: false };
     }
     if (this.disposed) return { available: false, recovered: false, reason: 'runtime-stopped' };
+    // Spento dal proprietario durante il controllo: è una scelta, non un guasto da recuperare.
+    if (this.paused) return { available: false, recovered: false, reason: 'runtime-paused' };
     if (!this.enabled) return { available: false, recovered: false, reason: 'external-runtime-offline' };
     // Processo ancora vivo che non ha risposto in 1,5 s: spesso è solo sotto carico (caricamento modello,
     // GPU o CPU occupate). Ucciderlo costerebbe minuti di ricarica: prima si conferma che sia davvero bloccato.

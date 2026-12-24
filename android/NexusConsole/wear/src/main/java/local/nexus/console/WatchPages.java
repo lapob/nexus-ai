@@ -33,6 +33,7 @@ final class WatchPages {
         void power(boolean shutdown);
         void media(String op, Object value);
         void menu(View from);
+        void timer(View from);
         void metric(int index, View from);
         void outputs(View from);
     }
@@ -45,6 +46,8 @@ final class WatchPages {
     private TextView clock, state, hint, engineState, allState, track, artist, level, name, uptime;
     private PowerToggleView engine, all;
     private MediaKeyView previous, play, next, mute, output;
+    private WatchKey timer;
+    private String planned = "";
     private boolean playing, muted;
     private int volume = -1;
 
@@ -208,24 +211,27 @@ final class WatchPages {
     private void pc(FrameLayout page) {
         name = line(15, NexusUi.TEXT, true);
         uptime = line(12, NexusUi.MUTED, false);
-        place(page, name, size, .5f, .225f, .68f);
-        place(page, uptime, size, .5f, .315f, .8f);
+        place(page, name, size, .5f, .155f, .6f);
+        place(page, uptime, size, .5f, .24f, .78f);
         int diameter = Math.round(size * .3f);
         WatchKey restart = new WatchKey(ui, diameter).set("restart", "Riavvia il computer, dopo la conferma", false, true);
         WatchKey shutdown = new WatchKey(ui, diameter).set("power", "Spegni il computer, dopo la conferma", true, true);
         restart.setOnClickListener(view -> commands.power(false));
         shutdown.setOnClickListener(view -> commands.power(true));
-        place(page, restart, size, .3f, .57f, 0f);
-        place(page, shutdown, size, .7f, .57f, 0f);
+        place(page, restart, size, .3f, .475f, 0f);
+        place(page, shutdown, size, .7f, .475f, 0f);
         label(page, "Riavvia", .3f, NexusUi.MUTED);
         label(page, "Spegni", .7f, NexusUi.DANGER_TEXT);
+        timer = new WatchKey(ui, Math.round(size * .19f)).set("timer", "Spegni il PC tra un po'", false, false);
+        timer.setOnClickListener(commands::timer);
+        place(page, timer, size, .5f, .845f, 0f);
     }
 
     private void label(FrameLayout page, String text, float x, int color) {
         TextView view = line(13, color, false);
         view.setText(text);
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        place(page, view, size, x, .78f, .32f);
+        place(page, view, size, x, .678f, .32f);
     }
 
     // #endregion
@@ -240,7 +246,7 @@ final class WatchPages {
     void update(JSONObject s) {
         int ai = AiPower.state(s);
         set(state, title(ai));
-        set(hint, ai == AiPower.PAUSED ? "Tocca per accenderla" : ai == AiPower.READY ? "Tocca per spegnerla" : AiPower.STARTING == ai ? "Pochi secondi" : "");
+        set(hint, !WatchTimer.planned(s).isEmpty() ? "PC: " + WatchTimer.planned(s).toLowerCase(Locale.ITALIAN) : ai == AiPower.PAUSED ? "Tocca per accenderla" : ai == AiPower.READY ? "Tocca per spegnerla" : AiPower.STARTING == ai ? "Pochi secondi" : "");
         int[] percent = WatchMetrics.percents(s);
         for (int index = 0; index < 4; index++) {
             ui.motion().countTo(values[index], percent[index], "%");
@@ -264,7 +270,10 @@ final class WatchPages {
         all.setEnabled(!busy && overall != AllPower.UNKNOWN);
 
         set(name, Formats.workstationDisplayName(s));
-        set(uptime, "Acceso da " + Formats.formatUptime(s.optLong("uptimeSeconds")));
+        planned = WatchTimer.planned(s);
+        set(uptime, planned.isEmpty() ? "Acceso da " + Formats.formatUptime(s.optLong("uptimeSeconds")) : planned);
+        uptime.setTextColor(planned.isEmpty() ? NexusUi.MUTED : WatchStage.WARM);
+        timer.set("timer", planned.isEmpty() ? "Spegni il PC tra un po'" : planned + ". Tocca per cambiare", false, !planned.isEmpty());
     }
 
     /** Null: il PC non ha un desktop aperto, quindi nessun audio da comandare. */
@@ -299,6 +308,18 @@ final class WatchPages {
     void showLevel(int percent) {
         volume = percent;
         set(level, percent < 0 ? "" : muted ? "Muto" : "Volume " + percent + "%");
+    }
+
+    /** Una riga per il menu: ciò che si vedrebbe entrando nella pagina. Le app contano da sé. */
+    String summary(int page) {
+        switch (page) {
+            case CORE: return state.getText().toString();
+            case SYSTEM: return "CPU " + values[0].getText() + ", GPU " + values[1].getText();
+            case AUDIO: return volume < 0 ? "" : playing ? track.getText().toString() : level.getText().toString();
+            case ENGINE: return allState.getText().length() == 0 ? "" : "Tutto: " + allState.getText().toString().toLowerCase(Locale.ITALIAN);
+            case PC: return planned.isEmpty() ? uptime.getText().toString().replace("Acceso da", "Da") : planned.replaceFirst("^Si \\S+", "Timer");
+            default: return "";
+        }
     }
 
     int volume() { return volume; }

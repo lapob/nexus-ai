@@ -554,6 +554,8 @@ final class SystemSection {
             case "console.bootstrap.revoked": return "Dispositivo revocato respinto";
             case "power.executed": return "Comando di alimentazione";
             case "power.aborted": return "Spegnimento annullato";
+            case "power.scheduled": return "Spegnimento a tempo";
+            case "power.timer-expired": return "Timer decaduto";
             case "power.idle-expired": return "Attesa dell'AI scaduta";
             case "guest.bootstrap.blocked": return "Sessione pubblica limitata";
             case "guest.voice.blocked":

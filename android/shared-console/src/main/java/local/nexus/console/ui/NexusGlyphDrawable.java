@@ -24,9 +24,11 @@ import java.util.Map;
  */
 public final class NexusGlyphDrawable extends Drawable {
     private static final Map<String, Path> symbolPaths = new HashMap<>();
-    /** Segni disegnati qui: la lente, i cursori e, finché non arriva l'icona vera, uno per programma. Griglia 24, solo tratto. */
+    /** Segni disegnati qui: la lente, i cursori, il timer, la puntina e, finché non arriva l'icona vera, uno per programma. Griglia 24, solo tratto. */
     private static final Map<String, String> PROGRAMS = Map.of(
         "tune", "M4 7.5h7M16 7.5h4M4 16.5h4M13 16.5h7M11 7.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M8 16.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0",
+        "timer", "M4.5 13.2a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0M12 9v4.2l2.6 1.8M9.6 2.8h4.8",
+        "pin", "M9 3.6h6l-.8 6l3.1 3.6H6.7l3.1 -3.6zM12 13.2v7.2",
         "search", "M4.6 10.6a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M15 15l4.6 4.6",
         "claude", "M12 3v5.4M12 15.6V21M3 12h5.4M15.6 12H21M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9",
         "chrome", "M3.4 12a8.6 8.6 0 1 0 17.2 0a8.6 8.6 0 1 0 -17.2 0M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0M12 8.6h7.9M14.95 13.7l-3.9 6.9M9.05 13.7L5 6.9",

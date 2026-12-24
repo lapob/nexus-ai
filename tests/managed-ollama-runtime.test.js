@@ -369,6 +369,27 @@ test('taskkill riuscito chiude l albero posseduto senza inviare un secondo segna
   assert.equal(audits,1);assert.equal(spawns,0);runtime.shutdown();
  });
 
+test('spegnere durante un controllo non è un guasto: nessun recupero e nessun avviso', async () => {
+  const runtime = new ManagedOllamaRuntime({ enabled: true, pauseStatePath: '' });
+  const events = [];
+  let starts = 0, answer;
+  runtime.recordHealthEvent = (kind) => events.push(kind);
+  runtime.start = async () => { starts += 1; return { available: false }; };
+  runtime.stop = () => { runtime.process = null; };
+  runtime.savePause = () => {};
+  runtime.hasAdmittedProcess = () => Boolean(runtime.process);
+  runtime.process = { pid: 1 };
+  runtime.health = () => new Promise((resolve) => { answer = resolve; });
+  const checking = runtime.ensureHealthy();
+  while (!answer) await new Promise((resolve) => setImmediate(resolve));
+  runtime.pause();
+  answer(false);
+  assert.equal((await checking).reason, 'runtime-paused');
+  assert.equal(starts, 0);
+  assert.deepEqual(events, []);
+  runtime.dispose?.();
+});
+
 test('spegnere il motore da Control lo tiene spento finché non viene riacceso, senza autoriparazioni', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-runtime-pause-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

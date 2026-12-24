@@ -139,6 +139,16 @@ test('orologio: menu nello stesso ordine delle pagine, aperto anche con la press
   assert.doesNotMatch(pages, /WatchTouch\.change|VERSION_NAME/);
 });
 
+test('orologio: il timer di spegnimento chiede la stessa conferma e la durata sta nel piano firmato', () => {
+  const activity = watchFile('WatchActivity.java');
+  assert.match(activity, /ask\(spec, "power-plan", "power-execute", "\/api\/system\/power\/plan", json\("action", "shutdown", "afterMinutes", minutes\)/);
+  assert.match(watchFile('WatchTimer.java'), /MINUTES = \{ 15, 30, 45, 60, 90, 120, 180 \}/);
+  // Rientrare dal tasto dell'orologio porta alla pagina scelta, mai sopra una domanda aperta.
+  assert.match(activity, /onNewIntent\(Intent intent\) \{\s*super\.onNewIntent\(intent\);\s*if \(online && question == null && !foreground\)/);
+  // Sulle app la pressione lunga apre le loro azioni, altrove il menu.
+  assert.match(activity, /scene\.page\(\) == WatchPages\.APPS && apps\.held\(x, y\)\) return;/);
+});
+
 test('orologio: aggiornamento dal tunnel anche a mano, con il permesso chiesto una volta', () => {
   const updater = watchFile('WatchUpdater.java');
   assert.match(updater, /void look\(\) \{[^}]*remove\(LATER\)[^}]*check\(\);/);

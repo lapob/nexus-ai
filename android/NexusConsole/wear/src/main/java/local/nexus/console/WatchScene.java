@@ -209,6 +209,8 @@ final class WatchScene extends FrameLayout {
             page = target;
             position = target;
             listener.onPage(target);
+            // Senza un foglio o una domanda da chiudere nessuna animazione ridisegnerebbe la pagina.
+            layoutScene();
         }
         closeSheet();
     }
@@ -364,6 +366,7 @@ final class WatchScene extends FrameLayout {
 
     private float owed;
     private long listMovedAt;
+    private float haste = 1f;
     /** La corona scorre l'elenco come una ruota: ogni scatto aggiunge strada, smaltita con dolcezza fotogramma dopo fotogramma. */
     private final Runnable roll = new Runnable() {
         @Override public void run() {
@@ -494,7 +497,10 @@ final class WatchScene extends FrameLayout {
         }
         if (listScrolls(forward > 0 ? 1 : -1)) {
             removeCallbacks(roll);
-            owed += forward * ViewConfiguration.get(getContext()).getScaledVerticalScrollFactor();
+            // Girando in fretta la corona fa più strada: un elenco lungo si attraversa in pochi giri.
+            long gap = now - listMovedAt;
+            haste = gap > 160L ? 1f : Math.min(2.6f, haste + (gap < 70L ? .16f : 0f));
+            owed += forward * haste * ViewConfiguration.get(getContext()).getScaledVerticalScrollFactor();
             listMovedAt = now;
             postOnAnimation(roll);
             return true;

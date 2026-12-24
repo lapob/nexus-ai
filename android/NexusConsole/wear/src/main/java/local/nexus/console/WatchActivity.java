@@ -48,6 +48,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private WatchUpdater updater;
     /** La schermata del PC che non risponde è aperta: solo allora si ridisegna quando cambia la rete. */
     private boolean lost;
+    /** Il PC ha già risposto una volta da quando l'app è aperta. */
+    private boolean met;
 
     // #region Ciclo di vita
 
@@ -82,6 +84,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene = new WatchScene(ui, size, this, this);
         apps = new WatchApps(ui, session, main, scene.pages.pages[WatchPages.APPS], size);
         scene.setList(apps.list());
+        apps.setSheets(new WatchApps.Sheets() {
+            @Override public void open(WatchList sheet, float x, float y) { scene.openSheet(sheet, x, y); sheet.rewind(); }
+            @Override public void close() { scene.closeSheet(); }
+            @Override public void menu() { WatchActivity.this.menu(apps.list()); }
+        });
         apps.follow((distance, place, tone) -> {
             scene.sky().setScroll(distance);
             scene.sky().setGlow(WatchPages.APPS, tone, .8f);
@@ -89,17 +96,30 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         });
         metrics = new WatchMetrics(ui, size, scene.dial()::setChosen);
         outputs = new WatchOutputs(ui, size, id -> media("output", id));
-        settings = new WatchSettings(ui, size, updater::look);
+        start = new WatchStart(ui, size, this::showSettings);
+        settings = new WatchSettings(ui, size, updater::look, () -> { scene.openSheet(start, settings.view()); start.open(); });
+        timer = new WatchTimer(ui, size, new WatchTimer.Choice() {
+            @Override public void after(int minutes) { shutDownIn(minutes); }
+            @Override public void cancel() { keepOn(); }
+        });
         menu = new WatchMenu(ui, size, new WatchMenu.Choice() {
             @Override public void page(int page) { scene.jump(page); }
-            @Override public void settings(View from) { scene.openSheet(settings, from); settings.open(session); }
-        });
+            @Override public void settings(View from) { showSettings(); }
+        }, page -> page == WatchPages.APPS ? apps.summary() : scene.pages.summary(page));
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NexusUi.BG);
         root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
         setContentView(root);
         handOffSplash();
         waiting("Collegamento", "Cerco il tuo PC");
+    }
+
+    private void showSettings() { scene.openSheet(settings, settings.view()); settings.open(session); }
+
+    /** Il tasto dell'orologio, o l'icona, riporta alla pagina scelta; una domanda aperta resta dov'è. */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (online && question == null && !foreground) scene.jump(WatchStart.page(this));
     }
 
     /** L'anello d'avvio si raccoglie mentre il nucleo si accende: un solo emblema alla volta. */
@@ -121,6 +141,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private WatchOutputs outputs;
     private WatchSettings settings;
     private WatchMenu menu;
+    private WatchTimer timer;
+    private WatchStart start;
     /** Oltre questa pausa il minuto dei grafici ricomincia. */
     private static final long HISTORY_GAP_MS = 5_000L;
 
@@ -228,9 +250,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             if (PcPower.downAt(this) > 0 && PcPower.downAt(this) < System.currentTimeMillis()) PcPower.clear(this);
             question = null;
             scene.closeStage();
+            if (!met) { met = true; scene.jump(WatchStart.page(this)); }
             live.start();
             if (scene.page() == WatchPages.AUDIO) main.post(media);
             apps.setActive(scene.page() == WatchPages.APPS);
+            apps.prepare();
         }
         scene.pages.update(value);
         metrics.update(value);
@@ -430,7 +454,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     /** Si propone solo a riposo sulla prima pagina: mai sopra una domanda o mentre si comanda altro. */
     @Override public void onUpdateReady(String version, boolean asked) {
-        if (!foreground || !online || question != null || scene.asking() || !asked && scene.page() != WatchPages.CORE) return;
+        if (!foreground || !online || question != null || scene.asking() || !asked && scene.page() != WatchPages.CORE && scene.page() != WatchStart.page(this)) return;
         WatchStage.Spec spec = new WatchStage.Spec();
         question = spec;
         spec.badge = "restart";
@@ -465,7 +489,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void menu(View from) { scene.openSheet(menu, from); menu.open(scene.page()); }
 
-    @Override public void onHeld(float x, float y) { scene.openSheet(menu, x, y); menu.open(scene.page()); }
+    /** Su un'app la pressione lunga apre ciò che si può fare con lei; ovunque altrove il menu. */
+    @Override public void onHeld(float x, float y) { if (scene.page() == WatchPages.APPS && apps.held(x, y)) return; scene.openSheet(menu, x, y); menu.open(scene.page()); }
 
     private final Runnable quietVersion = () -> settings.setNote("");
 
@@ -607,11 +632,34 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             spec.danger = false;
         }
         ask(spec, "power-plan", "power-execute", "/api/system/power/plan", json("action", shutdown ? "shutdown" : "restart"), ticket ->
-            session.requestWithProof("power-execute", "/api/system/power/execute", json("ticketId", ticket, "approved", true), result -> {
+            execute(ticket, spec, result -> {
                 PcPower.record(this, shutdown, Math.max(0, result.optInt("delaySeconds", 5)));
                 session.prefetchProof("power-abort");
                 if (question == spec) countdown(shutdown);
-            }, true, () -> failed(spec)));
+            }));
+    }
+
+    private void execute(String ticket, WatchStage.Spec spec, ConsoleSession.ObjectCallback done) {
+        session.requestWithProof("power-execute", "/api/system/power/execute", json("ticketId", ticket, "approved", true), done, true, () -> failed(spec));
+    }
+
+    @Override public void timer(View from) { if (online) { scene.openSheet(timer, from); timer.open(snapshot); } }
+
+    /** Stessa conferma dello spegnimento; la durata è dentro il piano firmato, non si cambia dopo il sì. */
+    private void shutDownIn(int minutes) {
+        String at = Formats.clock(System.currentTimeMillis() + minutes * 60_000L);
+        WatchStage.Spec spec = stop("Spegnere alle " + at + "?", "Un minuto prima avvisa sul PC", "Spegni il computer alle " + at);
+        spec.tone = WatchStage.WARM;
+        spec.badge = spec.yesGlyph = "timer";
+        spec.danger = false;
+        ask(spec, "power-plan", "power-execute", "/api/system/power/plan", json("action", "shutdown", "afterMinutes", minutes), ticket ->
+            execute(ticket, spec, result -> { if (question == spec) outcome("Timer attivo", "Il PC si spegne alle " + at); }));
+    }
+
+    private void keepOn() {
+        scene.closeSheet();
+        session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), result -> { PcPower.clear(this); outcome("Timer fermato", "Il PC resta acceso"); },
+            true, () -> outcome("Non riuscito", "Il timer è ancora attivo"));
     }
 
     private void countdown(boolean shutdown) {
