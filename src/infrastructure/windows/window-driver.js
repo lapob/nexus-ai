@@ -14,7 +14,11 @@ const MAX_CONTROLS = 260;
 
 const PRELUDE = `
 $ErrorActionPreference='Stop'
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,UIAutomationClientsideProviders
+# Senza questi fornitori i programmi classici (Win32, WinForms) mostrano solo riquadri anonimi.
+$providers=New-Object System.Reflection.AssemblyName ([System.Windows.Automation.AutomationElement].Assembly.FullName -replace '^UIAutomationClient,','UIAutomationClientsideProviders,')
+# La prima registrazione da uno script inciampa in un difetto noto di .NET Framework; la seconda riesce.
+foreach($try in 1,2){ try{ [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly($providers); break }catch{} }
 $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]
 $in=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())) | ConvertFrom-Json
 function Send($value){ [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $value -Depth 5 -Compress)))) }

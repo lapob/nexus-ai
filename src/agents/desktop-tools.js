@@ -11,6 +11,8 @@ const CONTROL = { type: 'string', pattern: '^c[0-9]{1,3}$', description: 'Riferi
 const EXCLUDED_PROCESS = /^(?:nexusnxs|cmd|powershell|pwsh|powershell_ise|windowsterminal|openconsole|conhost|wt|mintty|bash|wsl|putty|regedit|mmc|taskmgr|consent|credentialuibroker|logonui|lockapp|securityhealth\w*|keepass\w*|1password|bitwarden|lastpass|protonpass|dashlane|enpass)$/i;
 
 function windowAllowed(window, ownProcessIds = []) {
+  // Il desktop di Windows si presenta come una finestra, ma non è un programma da usare.
+  if (window?.process === 'explorer' && window.title === 'Program Manager') return false;
   return Boolean(window) && !ownProcessIds.includes(Number(window.pid)) && !EXCLUDED_PROCESS.test(String(window.process || ''));
 }
 
@@ -58,7 +60,8 @@ function registerDesktopTools(registry, { desktop = null, look = null, confirm =
         const line = `${ref} ${control.type}${control.password ? ' (riservato)' : ''} "${String(control.name || '').slice(0, 90)}"${control.value && !control.password ? ` = "${String(control.value).slice(0, 160)}"` : ''}${control.enabled === false ? ' disattivato' : ''}`;
         if (lines.length < 90 && (!needle || line.toLocaleLowerCase('it').includes(needle))) lines.push(line);
       });
-      return { title: target.title, controls: lines };
+      if (!list.length) return { title: target.title, controls: [], note: 'Questo programma non espone i propri comandi: non si può usare con window-act. Non rileggerlo; se basta vedere, usa screen-look, altrimenti dillo all’utente.' };
+      return { title: target.title, controls: lines, ...(needle && !lines.length ? { note: 'Nessun comando con queste parole: rileggi senza find.' } : {}) };
     }, 'medium');
 
   tool('window-act', 'Usa un comando di una finestra letta con window-read: press (premi), type (scrivi il testo) o select (seleziona). L’utente conferma ogni gesto.',

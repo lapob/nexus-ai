@@ -118,7 +118,7 @@ test('chiamate ripetute non rieseguono effetti e il budget forza una risposta fi
   const result = await new AgentLoop({ runtime, tools, maxSteps: 3 }).run({ requestId: 'budget', messages: [{ role: 'system', content: 'Sei Nexus.' }, { role: 'user', content: 'sonda' }] });
   assert.equal(calls, 1);
   assert.deepEqual(result.toolRuns.map(({ code }) => code), ['OK', 'TOOL_REPEATED', 'TOOL_REPEATED']);
-  assert.equal(result.stopReason, 'max-steps');
+  assert.equal(result.stopReason, 'stalled');
   assert.equal(result.content, 'conclusione');
   const final = requests.at(-1);
   assert.equal(final.tools, undefined);

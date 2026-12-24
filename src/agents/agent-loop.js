@@ -37,6 +37,7 @@ const AGENT_GUIDANCE = [
   'Quando l’utente chiede esplicitamente un’azione (per esempio salvare una nota), chiama subito lo strumento: la conferma la chiede il sistema con un proprio dialogo, non chiederla tu a parole.',
   'Se uno strumento fallisce o viene negato il consenso, dichiaralo e prosegui con ciò che sai; non inventare esiti.',
   'Per informazioni attuali o per usare un sito: browser-search, poi browser-open sulla pagina migliore, poi rispondi citando l’indirizzo. Apri almeno una pagina prima di dare numeri o date: i risultati di ricerca da soli non bastano. Nei banner dei cookie scegli sempre il rifiuto. Se una pagina chiede un accesso o un controllo anti-robot, fermati e dillo.',
+  'Prima di concludere rileggi la richiesta: se una parte è ancora senza risposta usa un altro strumento; se non la trovi, dillo per quella parte.',
   'Per usare un programma aperto sul PC: window-list, window-read, poi window-act. Dopo ogni gesto rileggi la finestra per verificare l’effetto. Usa screen-look solo se serve vedere un’immagine o un contenuto che window-read non mostra.',
   'Non affermare di aver eseguito azioni che nessuno strumento ha confermato. Cita gli URL delle fonti web usate.'
 ].join('\n');
@@ -78,6 +79,13 @@ function trackWriteCheck(pending, call, payload) {
 const BUDGET_NOTE ='BUDGET STRUMENTI ESAURITO: rispondi ora all’utente usando soltanto i risultati già ottenuti e dichiara ciò che non hai potuto verificare.';
 
 function cancelled() { return new AIError(AI_ERROR_CODES.REQUEST_CANCELLED, 'Richiesta AI annullata.', { retryable: true }); }
+
+// Letture che hanno senso ripetere quando qualcosa è cambiato: dopo un gesto si rilegge per verificarne l'effetto.
+const READING_TOOL = /^(?:browser-read|window-(?:read|list)|screen-look|pc-(?:read-file|list-directory))$/;
+const REPEATABLE_TOOL = /^browser-(?:scroll|back)$/;
+const MAX_REPEATABLE = 8;
+/** Passi consecutivi fatti solo di ripetizioni prima di chiedere la conclusione. */
+const MAX_STALLED_STEPS = 2;
 
 // Pagine e finestre lette molti passi fa servono poco e riempiono il contesto: restano per intero solo gli ultimi risultati.
 const FULL_TOOL_RESULTS = 3;
@@ -193,9 +201,12 @@ class AgentLoop {
     let suggestedTest = null;
     let testsRun = false;
     let testReminded = false;
+    let stalled = 0;
+    let steps = 0;
 
     for (let step = 1; step <= this.maxSteps; step += 1) {
       if (signal?.aborted) throw cancelled();
+      steps = step;
       ({ messages: transcript, turnStart } = fitMessages(transcript, turnStart));
       emit({ type: 'step', step });
       const result = await this.runtime.chat({ ...base, requestId: `${requestId}-s${step}`, messages: shortenOldResults(transcript), tools: definitions });
@@ -221,6 +232,7 @@ class AgentLoop {
 
       const accepted = calls.slice(0, this.maxToolCallsPerStep);
       transcript = [...transcript, { role: 'assistant', content: String(result.message.content || ''), toolCalls: accepted }];
+      const runsBefore = toolRuns.length;
       for (const call of accepted) {
         if (signal?.aborted) throw cancelled();
         const output = await this.executeCall(call, { requestId, signal, seen, emit });
@@ -232,6 +244,8 @@ class AgentLoop {
         transcript.push({ role: 'tool', toolName: call.name, content: serializeToolOutput(output.payload, this.maxToolResultChars) });
       }
       if (calls.length > accepted.length) emit({ type: 'tool-calls-truncated', requested: calls.length, accepted: accepted.length });
+      stalled = toolRuns.slice(runsBefore).every((item) => item.code === 'TOOL_REPEATED') ? stalled + 1 : 0;
+      if (stalled >= MAX_STALLED_STEPS) break;
     }
 
     // Budget esaurito: un'ultima risposta senza strumenti, con la nota nel
@@ -239,10 +253,11 @@ class AgentLoop {
     if (signal?.aborted) throw cancelled();
     const [system, ...rest] = transcript;
     const closing = [{ ...system, content: `${system.content}\n${BUDGET_NOTE}`.slice(0, MAX_MESSAGE_CHARS) }, ...rest];
-    emit({ type: 'budget-exhausted', steps: this.maxSteps });
+    const stuck = stalled >= MAX_STALLED_STEPS;
+    emit({ type: 'budget-exhausted', steps });
     const final = await this.runtime.chat({ ...base, requestId: `${requestId}-final`, messages: shortenOldResults(closing) });
     addUsage(final);
-    return finish(final, 'max-steps', this.maxSteps + 1);
+    return finish(final, stuck ? 'stalled' : 'max-steps', steps + 1);
   }
 
   async executeCall(call, { requestId, signal, seen, emit }) {
@@ -255,7 +270,7 @@ class AgentLoop {
 
     // Un modello che ripete la stessa chiamata è in un ciclo: non rieseguire
     // effetti, restituire un errore che lo spinge a concludere.
-    if (repeats > 1) {
+    if (repeats > (REPEATABLE_TOOL.test(call.name) ? MAX_REPEATABLE : 1)) {
       emit({ type: 'tool-result', name: call.name, ok: false, code: 'TOOL_REPEATED' });
       return { run: run(false, 'TOOL_REPEATED'), payload: { ok: false, error: 'Chiamata identica già eseguita in questo turno: usa il risultato precedente.' } };
     }
@@ -284,6 +299,8 @@ class AgentLoop {
         emit({ type: 'injection-neutralized', name: call.name, removed: guarded.removed });
       }
       emit({ type: 'tool-result', name: call.name, ok: true });
+      // Un gesto riuscito può aver cambiato pagine, finestre e file: le letture già fatte non valgono più.
+      if (!READING_TOOL.test(call.name) && /^(?:browser|window|pc)-/.test(call.name)) for (const key of seen.keys()) if (READING_TOOL.test(key.split(':', 1)[0])) seen.delete(key);
       return { run: { ...run(true, 'OK'), ...(guarded.removed ? { neutralized: guarded.removed } : {}) }, payload: { ok: true, result: guarded.value } };
     } catch (error) {
       if (signal?.aborted) throw cancelled();

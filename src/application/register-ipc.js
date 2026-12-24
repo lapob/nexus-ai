@@ -42,7 +42,7 @@ const { speculativeInferencePolicy } = require('./speculative-inference-policy')
 const { parseAgentPlan } = require('../agents/action-runtime');
 const { agentModelFor, createGestureConsent, createNativeToolConsent, createTurnTools, runAgentTurn } = require('./agent-chat');
 const { AGENT_GUIDANCE, todayNote } = require('../agents/agent-loop');
-const { agentToolDefinitions, agentTranscript } = require('../agents/agent-catalog');
+const { agentToolDefinitions, agentTranscript, conclusionMessages } = require('../agents/agent-catalog');
 const { createAgentBrowser } = require('../infrastructure/electron/agent-browser');
 const { createWindowDriver } = require('../infrastructure/windows/window-driver');
 const { captureDisplay } = require('../infrastructure/electron/screen-capture');
@@ -2540,7 +2540,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     ].join('\n\n');
     const result = await aiRuntime.chat({
       requestId: `agent-${randomUUID()}`, model: settings.chatModel, mode: mode === 'deep' ? 'deep' : 'quick', think: false, temperature: 0.2,
-      messages: [{ role: 'system', content: system }, ...transcript], ...(definitions.length ? { tools: definitions } : {}),
+      messages: [{ role: 'system', content: system }, ...(definitions.length ? transcript : conclusionMessages(transcript))], ...(definitions.length ? { tools: definitions } : {}),
       maxTokens: Math.min(Math.max(runtimeTuning.deepTokens, 2_048), 4_096), numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive,
       timeoutMs: requestTimeout('deep'), signal, ...residencyOptions(settings, mode === 'deep' ? 'deep' : 'fast')
     });

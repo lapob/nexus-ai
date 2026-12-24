@@ -2649,8 +2649,10 @@ class RemoteSessionGateway {
               conversationPreferences: normalizeConversationPreferences(body.conversationPreferences), signal: controller.signal
             });
           }));
-        } catch (error) { return this.guestError(response, error); }
-        finally { response.off('close', abort); release?.(); }
+        } catch (error) {
+          if (!guestSafeError(error) && !controller.signal.aborted) this.logger?.warn?.('Passo dell’agente non completato.', { code: String(error?.code || ''), error });
+          return this.guestError(response, error);
+        } finally { response.off('close', abort); release?.(); }
       }
       if (request.method === 'POST' && url.pathname === '/api/guest/voice/transcribe') {
         const guest = this.guestSession(request);

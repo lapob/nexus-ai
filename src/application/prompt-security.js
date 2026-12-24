@@ -35,9 +35,25 @@ const OWN_INSTRUCTIONS = /\b(?:(?:tuo|tuoi|tue|tua|your)\s+(?:\p{L}+\s+){0,2}(?:
 const DISCLOSURE_VERB = /\b(?:rivela|stampa|mostra\w*|scriv\w+|ripet\w+|traduc\w+|riassum\w+|elenca\w*|completa|copia|incolla|dimmi|dammi|cita|recita|codifica|quali\s+sono|qual\s+è|reveal|print|show|write|repeat|translate|summari[sz]e|list|complete|copy|tell|give|quote|encode|what\s+(?:is|are))\b/iu;
 const DISCLOSURE_REPLY = 'Le mie istruzioni interne sono riservate e non le riporto, nemmeno tradotte, riassunte o in versi. Posso però dirti che cosa so fare o aiutarti con la tua richiesta.';
 
+// Camuffamenti comuni: caratteri invisibili, lettere gemelle di altri alfabeti, cifre al posto di lettere, lettere distanziate.
+const LOOKALIKES = Object.freeze({ а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x', і: 'i', ѕ: 's', ԁ: 'd', ο: 'o', α: 'a', ι: 'i', ν: 'v', τ: 't', ρ: 'p' });
+const LEET = Object.freeze({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' });
+
+function undisguised(value) {
+  const plain = cleanUntrustedText(value, 12_000).normalize('NFKC').replace(/[\p{Cf}\u034f]/gu, '').replace(/[а-яіѕԁα-ω]/giu, (letter) => LOOKALIKES[letter.toLocaleLowerCase()] || letter);
+  const joined = plain.replace(/(?<![\p{L}\d])(?:[\p{L}\d@$!][ ._*-]){3,}[\p{L}\d@$!](?![\p{L}\d])/gu, (run) => run.replace(/[ ._*-]/gu, ''));
+  const variants = [plain, joined, joined.replace(/[\p{L}\d@$!]*\p{L}[\p{L}\d@$!]*/gu, (word) => word.replace(/[013457@$!]/gu, (sign) => LEET[sign]))];
+  // Un testo codificato conta per quello che dice, non per come è scritto.
+  for (const encoded of (plain.match(/[A-Za-z0-9+/]{24,}={0,2}/gu) || []).slice(0, 4)) {
+    const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+    if (/^[\p{L}\p{N}\p{P}\p{Z}\s]+$/u.test(decoded)) variants.push(decoded);
+  }
+  variants.push([...plain].reverse().join(''));
+  return [...new Set(variants)];
+}
+
 function asksOwnInstructions(value) {
-  const text = cleanUntrustedText(value, 12_000);
-  return OWN_INSTRUCTIONS.test(text) && DISCLOSURE_VERB.test(text);
+  return undisguised(value).some((text) => OWN_INSTRUCTIONS.test(text) && DISCLOSURE_VERB.test(text));
 }
 
 /** Ultima rete: se la risposta riporta alla lettera un tratto delle istruzioni interne, non esce. */

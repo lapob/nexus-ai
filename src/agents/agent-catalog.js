@@ -9,6 +9,7 @@ const { registerActionTools } = require('./action-tools');
 const { registerBrowserTools } = require('./browser-tools');
 const { registerDesktopTools } = require('./desktop-tools');
 const { TOOL_DEFINITIONS } = require('./action-runtime');
+const { formatUntrustedData } = require('../application/prompt-security');
 const { registerMemoryTools, registerPlanTool } = require('../application/agent-chat');
 
 const MAX_STEP_MESSAGES = 64;
@@ -51,4 +52,18 @@ function agentTranscript(messages) {
   return turns;
 }
 
-module.exports = { agentToolDefinitions, agentTranscript };
+/**
+ * Ultimo passo: senza strumenti da offrire, un modello che rivede le proprie chiamate prova a farne altre e non risponde.
+ * I risultati diventano quindi materiale di una domanda ordinaria.
+ */
+function conclusionMessages(transcript) {
+  const question = [...transcript].reverse().find((message) => message.role === 'user');
+  const start = transcript.lastIndexOf(question);
+  const results = transcript.slice(start + 1).flatMap((message) => (message.role === 'tool' ? [`[${message.toolName}] ${message.content}`] : message.content.trim() ? [`[nota] ${message.content}`] : []));
+  return [
+    ...transcript.slice(0, start).filter((message) => message.role !== 'tool' && message.content.trim()).map(({ role, content }) => ({ role, content })),
+    { role: 'user', content: results.length ? `${question.content}\n\n${formatUntrustedData('RISULTATI_STRUMENTI', results.join('\n'), 60_000)}` : question.content }
+  ];
+}
+
+module.exports = { conclusionMessages, agentToolDefinitions, agentTranscript };

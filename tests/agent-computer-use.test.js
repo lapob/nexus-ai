@@ -94,6 +94,26 @@ test('server: accetta solo strumenti del proprio catalogo e scarta le istruzioni
   assert.throws(() => agentTranscript([{ role: 'system', content: 'solo sistema' }]), { status: 400 });
 });
 
+test('ciclo: dopo un gesto si può rileggere; se ripete e basta, conclude presto', async () => {
+  const { AgentLoop } = require('../src/agents/agent-loop');
+  const run = async (script) => {
+    const registry = new TypedToolRegistry({ audience: 'private' }); let reads = 0; let step = 0;
+    const tool = (name, invoke) => registry.register({ name, description: name, audience: 'private', risk: 'low', requiresConsent: false, parameters: { type: 'object', properties: {} }, invoke });
+    tool('window-read', async () => { reads += 1; return { n: reads }; }); tool('window-act', async () => ({ status: 'completed' }));
+    const runtime = { getCapabilities: () => ({ tools: true }), chat: async ({ tools }) => { const name = tools && script[Math.min(step++, script.length - 1)]; return { model: 'm', message: { content: name ? '' : 'fine', ...(name ? { toolCalls: [{ id: 'x', name, arguments: {} }] } : {}) } }; } };
+    const outcome = await new AgentLoop({ runtime, tools: registry }).run({ requestId: 'r', model: 'm', messages: [{ role: 'user', content: 'fai' }] });
+    return { ...outcome, reads };
+  };
+  const ok = await run(['window-read', 'window-act', 'window-read', '']); assert.equal(ok.reads, 2); assert.equal(ok.stopReason, 'answer');
+  const loop = await run(['window-read']); assert.equal(loop.reads, 1); assert.equal(loop.stopReason, 'stalled'); assert.ok(loop.steps <= 4); assert.equal(loop.content, 'fine');
+});
+
+test('server: l’ultimo passo trasforma i risultati in dati non fidati, senza chiamate in sospeso', () => {
+  const { conclusionMessages } = require('../src/agents/agent-catalog');
+  const out = conclusionMessages([{ role: 'user', content: 'prima' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'leggi' }, { role: 'assistant', content: '', toolCalls: [{ name: 't' }] }, { role: 'tool', toolName: 't', content: '{"a":1}' }]);
+  assert.deepEqual(out.map((item) => item.role), ['user', 'assistant', 'user']); assert.match(out[2].content, /^leggi\n\n<BEGIN_UNTRUSTED_RISULTATI_STRUMENTI>[\s\S]*\[t\] \{"a":1\}/);
+});
+
 test('ciclo: restano interi solo gli ultimi risultati', () => {
   const tool = (n) => ({ role: 'tool', toolName: 't', content: `${n}${'x'.repeat(2_000)}` });
   const out = shortenOldResults([{ role: 'user', content: 'u' }, tool(1), tool(2), tool(3), tool(4)]);
