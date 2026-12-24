@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- @module remote/music-page: pagina pubblica dell'accesso ospite, solo brano e volume. -->
 <html lang="it">
 <head>
 <meta charset="utf-8">
@@ -74,6 +75,7 @@ const main = document.querySelector('main'), level = $('level'), song = document
 const code = location.hash.slice(1);
 let volume = 50, shown = '', held = false, quiet = 0, timer = 0, ended = false, wanted = -1, sending = false, muted = false, misses = 0;
 
+// #region Schermata
 function say(title, artist) {
   const next = title + '\n' + artist;
   if (next === shown) return;
@@ -114,6 +116,8 @@ function show(state) {
   if (!held && wanted < 0 && Date.now() > quiet) draw(state.volume);
   $('foot').textContent = 'Accesso fino alle ' + new Date(state.until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 }
+// #endregion
+// #region Richieste al PC
 async function ask(body) {
   if (ended) return;
   try {
@@ -138,6 +142,8 @@ async function flush() {
   sending = false;
   setTimeout(flush, 120);
 }
+// #endregion
+// #region Comandi
 function press(id, body) { $(id).addEventListener('click', () => { navigator.vibrate?.(8); void ask(body()); }); }
 press('toggle', () => ({ op: 'toggle' }));
 press('next', () => ({ op: 'next' }));
@@ -162,6 +168,7 @@ level.addEventListener('keydown', (event) => {
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void ask({ op: 'status' }); });
 if (code) { void ask({ op: 'status' }); loop(); } else finish();
+// #endregion
 </script>
 </body>
 </html>
