@@ -492,7 +492,7 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   assert.doesNotMatch(shownText, /raggiungibile|offline|errore/i, 'solo il varco dichiara il PC irraggiungibile');
   // Varco: conto alla rovescia reale del prossimo controllo, fermo fuori schermo.
   const gate = controlFile('OfflineGate.java');
-  assert.match(gate, /nextProbeAt = SystemClock\.elapsedRealtime\(\) \+ next;/);
+  assert.match(gate, /nextProbeAt = probeEndedAt \+ delayMs;\s*main\.postDelayed\(gateProbe, delayMs\);/);
   assert.match(gate, /if \(pulseLine == null \|\| !gateOnScreen\(\)\) return;/);
   assert.match(stage, /pulse\.setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_NONE\)/, 'la riga che cambia ogni secondo non viene riletta da TalkBack');
   assert.match(gate, /pulseLine = shell\.stage\(\)\.pulseLine\(\);/);
