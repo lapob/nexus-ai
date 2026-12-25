@@ -155,7 +155,7 @@ function endpointUrl(endpoint, relativePath) {
 // #region 02 - Adapter provider
 
 class ImageGenerationService {
-  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 30_000, ramIdleMs = 3 * 60_000, warmMinFreeBytes = 6 * 1024 ** 3, freeMemory = () => os.freemem(), fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
+  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 60_000, ramIdleMs = 3 * 60_000, warmMinFreeBytes = 6 * 1024 ** 3, freeMemory = () => os.freemem(), fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
     this.endpoint = cleanEndpoint(endpoint);
     this.apiKey = String(apiKey || '').trim();
     this.model = String(model || '').trim().slice(0, 160);
@@ -187,8 +187,6 @@ class ImageGenerationService {
     this.gpuGraceMs = Math.max(0, Math.min(300_000, Number(gpuGraceMs) || 0));
     this.graceTimer = null;
     this.chatReleased = false;
-    // La chat è tornata mentre ComfyUI occupava ancora un po' di memoria video: ha dovuto lasciare fuori una parte.
-    this.chatSqueezed = false;
     // Dopo la finestra immagini i pesi restano in RAM (cache dei nodi, fino a ~14 GiB): utili per
     // un'altra immagine a breve, ma sul PC tenevano la RAM sopra l'80% per sempre. Dopo questo tempo senza
     // immagini ComfyUI li libera del tutto; la prossima immagine li ricarica dal disco (qualche secondo in più).
@@ -302,21 +300,13 @@ class ImageGenerationService {
   async stopService() {
     if (!this.processControl || this.serviceDown || this.serviceStarting || this.active > 0 || this.warming || this.chatReleased) return false;
     this.serviceDown = true;
-    try { await this.processControl.stop(); } catch { this.serviceDown = false; return false; }
-    void this.refitChat();
-    return true;
-  }
-
-  /** Fermato ComfyUI la memoria video è tutta libera: a riposo la chat si ricarica intera e torna alla velocità piena. */
-  async refitChat() {
-    if (!this.chatSqueezed) return;
-    this.chatSqueezed = false;
-    // Con le immagini spente anche la chat lo è, o lo sarà subito: niente da ricaricare.
-    if (!this.switchedOn || typeof this.releaseChatMemory !== 'function') return;
-    try {
-      const result = await this.releaseChatMemory({});
-      if (Array.isArray(result?.released) && result.released.length && this.active === 0) await this.restoreChatMemory?.();
-    } catch { /* Resta com'è: funziona, solo un po' più lenta. */ }
+    this.cancelServiceStop();
+    this.cancelRamRelease();
+    this.serviceStopping = Promise.resolve().then(() => this.processControl.stop()).then(() => true, () => false);
+    const stopped = await this.serviceStopping;
+    this.serviceStopping = null;
+    if (!stopped) this.serviceDown = false;
+    return stopped;
   }
 
   async serviceReachable(signal) {
@@ -333,6 +323,8 @@ class ImageGenerationService {
    */
   async ensureService(signal) {
     if (!this.processControl) return false;
+    // Si sta ancora chiudendo: riaccenderlo adesso troverebbe il processo di prima, che sparisce un attimo dopo.
+    if (this.serviceStopping) await this.serviceStopping;
     if (this.serviceStarting) { await this.serviceStarting; return true; }
     if (!this.serviceDown && await this.serviceReachable(signal)) return false;
     // Un'altra richiesta può averlo avviato mentre si controllava.
@@ -391,7 +383,7 @@ class ImageGenerationService {
   }
 
   /**
-   * Restituisce la GPU alla chat: ComfyUI sposta i pesi in RAM, poi il modello linguistico torna in VRAM.
+   * Restituisce la GPU alla chat: ComfyUI si chiude, poi il modello linguistico torna in VRAM.
    * Chiamata alla fine della finestra immagini o appena arriva una richiesta di chat. Mai durante un disegno.
    */
   async yieldGpu({ restore = true } = {}) {
@@ -399,28 +391,18 @@ class ImageGenerationService {
     this.cancelGrace();
     const wasReleased = this.chatReleased;
     this.chatReleased = false;
-    if (wasReleased) this.chatSqueezed = true;
-    try {
+    // Anche senza modelli il processo trattiene circa 2,5 GB di memoria video, e la chat finirebbe in parte nella RAM
+    // (49 parole al secondo invece di 75): si chiude, e la memoria è libera subito. La prossima immagine lo riaccende.
+    if (!(wasReleased && await this.stopService())) try {
       const response = await this.fetchImpl(endpointUrl(this.endpoint, 'free'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true }), signal: AbortSignal.timeout(5_000)
       });
       await response?.body?.cancel?.();
-      await this.waitForFreedGpu();
+      this.scheduleRamRelease();
     } catch { /* ComfyUI irraggiungibile: la chat riparte comunque. */ }
-    this.scheduleRamRelease();
     // Il modello linguistico torna in VRAM in sottofondo: la chat resta pronta. Se a chiedere la GPU è
     // una risposta, sarà lei a caricarlo: un secondo caricamento in parallelo la rallenterebbe.
     if (restore && (wasReleased || !this.gpuGraceMs)) Promise.resolve().then(() => this.active === 0 && !this.warming ? this.restoreChatMemory?.() : null).catch(() => null);
-  }
-
-  /** ComfyUI risponde subito ma libera la memoria video in circa 4 s: chi ricarica prima trova poco spazio e resta lento. */
-  async waitForFreedGpu() {
-    for (let attempt = 0; attempt < 40 && this.active === 0; attempt += 1) {
-      const response = await this.fetchImpl(endpointUrl(this.endpoint, 'system_stats'), { signal: AbortSignal.timeout(2_000) });
-      const held = Number((await response.json())?.devices?.[0]?.torch_vram_total);
-      if (!Number.isFinite(held) || held < 512 * 1024 ** 2) return;
-      await this.sleep(150);
-    }
   }
 
   /** Modifica e ingrandimento richiedono un workflow a componenti separati (FLUX.2 klein) su ComfyUI locale. */

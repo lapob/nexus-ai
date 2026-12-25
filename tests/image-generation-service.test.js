@@ -471,7 +471,7 @@ test('ComfyUI su richiesta: si ferma dopo l’inattività e si riaccende alla pr
   assert.equal(await service.stopService(), true);
   assert.equal(service.capabilityState().state, 'available', 'spento per risparmio non è un guasto');
   await Promise.all([service.generate({ prompt: 'faro' }), service.generate({ prompt: 'volpe' })]);
-  assert.deepEqual(actions, ['stop', 'start'], 'una sola riaccensione anche con due richieste');
+  assert.deepEqual(actions, ['stop', 'start', 'stop'], 'una sola riaccensione anche con due richieste; finite, la memoria torna alla chat');
   service.active = 1;
   assert.equal(await service.stopService(), false, 'mai durante un disegno');
   service.active = 0;
@@ -608,31 +608,26 @@ test('immagini spente ma motore rimasto acceso da prima: il server lo ferma appe
   slow.cancelServiceStop();
 });
 
-test('fermato ComfyUI la chat si ricarica intera; il preriscaldamento non le toglie memoria', async () => {
-  const actions = [], posts = [];
-  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', gpuGraceMs: 0, freeMemory: () => Infinity, fetchImpl: async (url) => { posts.push(new URL(url).pathname); return { ok: true, body: null }; } });
-  service.releaseChatMemory = async () => { actions.push('libera'); return { released: ['chat'] }; };
-  service.restoreChatMemory = async () => { actions.push('ricarica'); };
-  service.attachProcessControl({ start: async () => {}, stop: async () => { actions.push('ferma'); } });
+test('la chat riprende: ComfyUI si chiude prima, e una nuova immagine aspetta che abbia finito', async () => {
+  const actions = [], posts = []; let up = true, closed;
+  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', gpuGraceMs: 0, freeMemory: () => Infinity, sleep: async () => {}, fetchImpl: async (url) => { posts.push(new URL(url).pathname); if (!up) throw new Error('chiuso'); return { ok: true, body: null }; } });
+  service.releaseChatMemory = async () => { actions.push('libera'); };
+  service.restoreChatMemory = async () => { actions.push('chat'); };
+  service.attachProcessControl({ start: async () => { actions.push('accendi'); up = true; }, stop: () => new Promise((resolve) => { closed = () => { up = false; actions.push('chiuso'); resolve(); }; }) });
   assert.equal(service.warm(), true);
   await service.warming;
   assert.ok(!posts.includes('/prompt'), 'la chat occupa la memoria video: si accende solo il processo');
   await service.prepareGpu();
-  await service.yieldGpu({ restore: false });
-  assert.equal(await service.stopService(), true);
+  const back = service.yieldGpu();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(actions, ['libera', 'ferma', 'libera', 'ricarica']);
+  const next = service.ensureService();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(actions, ['libera'], 'nessuno parte finché non è chiuso');
+  closed();
+  await Promise.all([back, next]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(actions.slice(0, 2), ['libera', 'chiuso']);
+  assert.deepEqual(actions.slice(2).sort(), ['accendi', 'chat']);
+  assert.ok(!posts.includes('/free'), 'chiuderlo basta');
   service.cancelServiceStop(); service.cancelRamRelease();
-});
-
-test('la chat torna solo quando ComfyUI ha davvero liberato la memoria video', async () => {
-  const held = [9_000, 4_000, 76].map((mib) => mib * 1024 ** 2), events = [];
-  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', gpuGraceMs: 0, sleep: async () => { events.push('attesa'); }, fetchImpl: async (url) => (url.endsWith('/system_stats') ? Response.json({ devices: [{ torch_vram_total: held.shift() }] }) : Response.json({})) });
-  service.releaseChatMemory = async () => ({ released: ['chat'] });
-  service.restoreChatMemory = async () => { events.push('chat'); };
-  await service.prepareGpu();
-  await service.yieldGpu();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(events, ['attesa', 'attesa', 'chat']);
-  service.cancelRamRelease();
 });

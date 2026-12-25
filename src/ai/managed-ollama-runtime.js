@@ -24,7 +24,7 @@ const DIRECT_LOAD = os.totalmem() >= 15 * 1024 ** 3;
  * Misurato su RX 9070 XT: modello pronto in 6,5 s invece di 8,9, stessa velocità di risposta. Se la memoria è
  * occupata da altro, la ricerca dell'incastro resta attiva come protezione.
  */
-const GPU_RESERVE_MIB = 1280;
+const GPU_RESERVE_MIB = 1536;
 
 /** Libreria della scheda video scritta da Ollama nel registro: 'rocm_v7_1', oppure '' se usa altro (CPU, Vulkan…). */
 function detectedGpuLibrary(log) {

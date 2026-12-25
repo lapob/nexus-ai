@@ -638,7 +638,7 @@ function bootstrapElectron({ env = process.env } = {}) {
       imageGenerationService.releaseChatMemory = (options) => aiRuntime.releaseMemory(options);
       imageGenerationService.restoreChatMemory = () => ipcServices?.warmupAI?.({ preserveLoadedModel: true })
         ?.catch?.((error) => logger.warn('Ripristino del modello dopo l’immagine rimandato.', { error }));
-      // Durante la finestra immagini una risposta in arrivo riprende subito la GPU (ComfyUI torna in RAM).
+      // Durante la finestra immagini una risposta in arrivo riprende subito la GPU (ComfyUI si chiude).
       aiRuntime.beforeRequest = () => (imageGenerationService.holdingGpu ? imageGenerationService.yieldGpu({ restore: false }) : null);
       // Sul server ComfyUI è un servizio su richiesta: non parte con il server, si accende al preriscaldamento o
       // alla prima immagine e si ferma dopo 3 minuti senza immagini (stdio ignorato, perché ComfyUI erediterebbe
