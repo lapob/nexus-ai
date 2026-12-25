@@ -242,6 +242,13 @@ class ZonosSpeechService {
     return true;
   }
 
+  /** AI spenta: la memoria torna subito libera; la prossima frase riapre il motore. */
+  release() {
+    this.stop();
+    clearTimeout(this.idleTimer);
+    return this.closeServer();
+  }
+
   shutdown() {
     if (this.disposed) return false;
     this.stop();

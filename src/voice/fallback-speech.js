@@ -79,6 +79,8 @@ class FallbackSpeechService {
     return primary || fallback;
   }
 
+  release() { return this.primary?.release?.() || false; }
+
   shutdown() {
     const primary = this.primary?.shutdown?.() || false;
     const fallback = this.fallback?.shutdown?.() || false;

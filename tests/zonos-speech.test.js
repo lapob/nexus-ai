@@ -106,6 +106,21 @@ test('dopo l’inattività il server si chiude e libera la memoria', async (t) =
   voice.shutdown();
 });
 
+test('AI spenta: la voce lascia subito la memoria e riparte alla frase dopo', async (t) => {
+  const { spawnProcess } = fakeServer(t);
+  const voice = new ZonosSpeechService({ runtimeDirectory: runtime(t), spawnProcess });
+  const pair = new FallbackSpeechService({ primary: voice, fallback: null });
+  await voice.synthesize({ text: 'Ciao.' });
+  assert.equal(pair.release(), true);
+  assert.equal(voice.server, null);
+  assert.equal(pair.release(), false, 'già spenta');
+  assert.equal((await voice.synthesize({ text: 'Eccomi.' })).backend, 'zonos3');
+  voice.shutdown();
+  const bootstrap = fs.readFileSync(path.join(__dirname, '..', 'src', 'application', 'bootstrap.js'), 'utf8');
+  assert.match(bootstrap, /const pauseAi = [^\n]+remoteNeuralSpeech\.release\(\)/);
+  assert.match(bootstrap, /if \(headlessMode && managedRuntimeEnabled && managedRuntime\.paused\) return;/, 'ad AI spenta la voce non si prepara');
+});
+
 test('nomi di file letti a parole, indirizzi e versioni intatti', () => {
   assert.equal(spokenText('Apri  package.json e dati_finali.xlsx'), 'Apri package punto json e dati finali punto xlsx');
   assert.equal(spokenText('Versione 1.64.0 alle 9:30'), 'Versione 1.64.0 alle 9:30');

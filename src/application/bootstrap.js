@@ -374,6 +374,8 @@ function bootstrapElectron({ env = process.env } = {}) {
     fallback: new NeuralSpeechService({ runtimeDirectory: kokoroSpeechService.runtimeDirectory, workerPath: kokoroSpeechService.workerPath, pythonRuntimeDirectory })
   });
   const remoteSpeechQueue = new RemoteSpeechQueue({ neural: remoteNeuralSpeech });
+  /** Spegnere l’AI libera anche la voce: da sola terrebbe più di un gigabyte di RAM per nulla. */
+  const pauseAi = (options) => { managedRuntime.pause(options); remoteNeuralSpeech.release(); };
   let vaultLocation;
   const registry = new AIProviderRegistry()
     .register('ollama', (config) => new OllamaProvider(config))
@@ -810,7 +812,7 @@ function bootstrapElectron({ env = process.env } = {}) {
           if (action === 'ai-stop' || action === 'ai-start' || action === 'ai-restart') {
             if (!managedRuntimeEnabled) return { status: 'unsupported', message: 'Il motore AI non è gestito da NexusNXS su questo PC.' };
             if (action === 'ai-stop') {
-              managedRuntime.pause({ minutes });
+              pauseAi({ minutes });
               return minutes
                 ? { status: 'ai-paused', until: managedRuntime.pausedUntil, message: `Motore AI spento per ${minutes / 60} ${minutes === 60 ? 'ora' : 'ore'}: poi si riaccende da solo.` }
                 : { status: 'ai-paused', message: 'Motore AI spento. Control resta collegato al PC.' };
@@ -821,7 +823,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             void aiStartHistory.measure({
               source: 'control',
               startRuntime: () => managedRuntime.resume(),
-              warmup: () => ipcServices?.warmupAI?.(),
+              warmup: () => { remoteNeuralSpeech.warmUp(); return ipcServices?.warmupAI?.(); },
               quick: () => managedRuntime.lastScanReused
             }).catch((error) => logger.warn('Riaccensione del motore AI non completata.', { error }));
             return action === 'ai-start'
@@ -832,7 +834,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             // Tutto tranne PC e server: ogni parte prosegue anche se un'altra non risponde, l'esito dice cosa non è partito.
             const failed = [];
             if (action === 'all-stop') {
-              if (managedRuntimeEnabled) managedRuntime.pause();
+              if (managedRuntimeEnabled) pauseAi();
               await imageGenerationService.stopService().catch(() => failed.push('immagini'));
               await runSearchControlTask('stop').catch(() => failed.push('ricerca'));
             } else {
@@ -841,7 +843,7 @@ function bootstrapElectron({ env = process.env } = {}) {
                 void aiStartHistory.measure({
                   source: 'control',
                   startRuntime: () => managedRuntime.resume(),
-                  warmup: () => ipcServices?.warmupAI?.(),
+                  warmup: () => { remoteNeuralSpeech.warmUp(); return ipcServices?.warmupAI?.(); },
                   quick: () => managedRuntime.lastScanReused
                 }).catch((error) => logger.warn('Accensione del motore AI non completata.', { error }));
               }
@@ -909,7 +911,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         managedRuntime.onPauseEnd = () => aiStartHistory.measure({
           source: 'timer',
           startRuntime: () => managedRuntime.resume(),
-          warmup: () => ipcServices?.warmupAI?.(),
+          warmup: () => { remoteNeuralSpeech.warmUp(); return ipcServices?.warmupAI?.(); },
           quick: () => managedRuntime.lastScanReused
         }).catch((error) => logger.warn('Riaccensione a fine pausa non completata.', { error }));
         remoteGateway.aiStartHistory = aiStartHistory;
@@ -984,7 +986,7 @@ function bootstrapElectron({ env = process.env } = {}) {
               const live = sharedSensorSampler().peek() || slowSensors.read();
               return { gpuC: live?.gpuTemperatureC, cpuC: live?.cpuTemperatureC, ram: Math.round((1 - os.freemem() / os.totalmem()) * 100) };
             },
-            stopAi: () => managedRuntime.pause(),
+            stopAi: () => pauseAi(),
             notify: (reference) => remoteGateway.deviceNotifications.publish('rule-fired', { reference })
           });
           remoteGateway.rules = rules;
@@ -1448,6 +1450,8 @@ function bootstrapElectron({ env = process.env } = {}) {
       speechWarmup = hardwareProfile.tier === 'lite' ? null : scheduleIdleTask(() => {
         // Il gateway ha un motore dedicato: preparare quello desktop lasciava
         // comunque al primo utente web l'intero caricamento della voce.
+        // AI spenta: nessun motore resta in memoria, la voce si prepara alla riaccensione.
+        if (headlessMode && managedRuntimeEnabled && managedRuntime.paused) return;
         (headlessMode ? remoteNeuralSpeech : neuralSpeechService).warmUp();
         if (headlessMode) {
           const modelReady = serverMode ? ipcServices.warmupAI().catch(() => null) : Promise.resolve();
