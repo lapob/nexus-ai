@@ -1,3 +1,9 @@
+### NexusNXS 0.3.76 (25 dicembre 2026)
+
+- **Aggiornamenti leggeri**: l'app scarica solo le parti cambiate, pochi MB invece dell'installer intero.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.75 (25 dicembre 2026)
 
 - **Documenti tradotti**: Word, PowerPoint, Excel, OpenDocument, testo e sottotitoli tornano nella lingua che scegli con la stessa impaginazione. Il file resta sul tuo dispositivo: al servizio arrivano solo i testi da tradurre. Scrivi `/documento`.

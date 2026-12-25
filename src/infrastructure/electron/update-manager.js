@@ -43,7 +43,8 @@ function publicUpdateInfo(info = {}) {
 // again, losing the Ed25519 binding established for latest.yml.
 class VerifiedReleaseProvider extends Provider {
   constructor(configuration, _updater, runtimeOptions) {
-    super(runtimeOptions);
+    // GitHub non accetta più intervalli in una richiesta sola: uno per volta, così si scaricano solo i blocchi cambiati.
+    super({ ...runtimeOptions, isUseMultipleRangeRequest: false });
     this.feed = configuration.verifiedFeed ? JSON.parse(JSON.stringify(configuration.verifiedFeed)) : null;
   }
 

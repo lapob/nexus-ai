@@ -247,3 +247,10 @@ test('un aggiornamento arrivato da solo si installa quando l app è a riposo, ma
     assert.deepEqual(restarts, [{ silent: true, runAfter: true }]);
   });
 });
+
+test('un intervallo per richiesta: GitHub rifiuta quelli multipli e si scaricherebbe tutto l\'installer', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/infrastructure/electron/update-manager.js'), 'utf8');
+  assert.match(source, /super\(\{ \.\.\.runtimeOptions, isUseMultipleRangeRequest: false \}\)/);
+  const { Provider } = require('electron-updater/out/providers/Provider');
+  assert.equal(new Provider({ isUseMultipleRangeRequest: false, platform: 'win32' }).isUseMultipleRangeRequest, false);
+});
