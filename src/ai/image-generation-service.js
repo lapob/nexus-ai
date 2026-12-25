@@ -250,7 +250,7 @@ class ImageGenerationService {
    * di RAM e 2-3 GiB di memoria GPU condivisa); il preriscaldamento o un'immagine lo riaccendono. La capability
    * resta "available": spento per risparmio non è un guasto. `control` = { start(), stop() } asincroni.
    */
-  attachProcessControl(control, { idleMs = 30 * 60_000, startTimeoutMs = 120_000 } = {}) {
+  attachProcessControl(control, { idleMs = 30 * 60_000, startTimeoutMs = 120_000, recheckMs = 15_000 } = {}) {
     if (!control || typeof control.start !== 'function' || typeof control.stop !== 'function' || this.protocol !== 'comfyui') return;
     this.processControl = control;
     this.serviceIdleMs = Math.max(60_000, Math.min(6 * 3_600_000, Number(idleMs) || 0));
@@ -262,7 +262,15 @@ class ImageGenerationService {
     void this.serviceReachable().then((up) => {
       if (!up && !this.serviceStarting && this.active === 0 && !this.warming) { this.serviceDown = true; this.cancelServiceStop(); }
       // Rimasto acceso da prima, ma le immagini sono spente: si ferma subito, senza aspettare l'inattività.
-      if (up) void this.settleSwitch();
+      if (up) { void this.settleSwitch(); return; }
+      // Mentre il server si avvia una risposta può arrivare tardi: si ricontrolla una volta, per non dimenticare un motore acceso.
+      this.recheckTimer = setTimeout(async () => {
+        if (!this.serviceDown || !(await this.serviceReachable()) || !this.serviceDown || this.serviceStarting) return;
+        this.serviceDown = false;
+        if (await this.settleSwitch() && this.serviceDown) return;
+        this.scheduleServiceStop();
+      }, recheckMs);
+      this.recheckTimer.unref?.();
     });
   }
 

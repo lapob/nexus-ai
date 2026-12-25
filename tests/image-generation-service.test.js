@@ -598,4 +598,12 @@ test('immagini spente ma motore rimasto acceso da prima: il server lo ferma appe
   for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([stops, service.serviceDown], [1, true]);
   service.cancelServiceStop();
+  // Prima risposta persa mentre il server si avvia: il secondo controllo lo trova lo stesso.
+  let late = true;
+  const slow = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', fetchImpl: async () => { if (late) { late = false; throw new Error('tempo scaduto'); } return { ok: true, body: null }; } });
+  slow.ownerSwitch.choose(false);
+  slow.attachProcessControl({ start: async () => {}, stop: async () => { stops += 1; } }, { recheckMs: 5 });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(stops, 2);
+  slow.cancelServiceStop();
 });
