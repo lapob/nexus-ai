@@ -6,10 +6,12 @@ import android.annotation.SuppressLint;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.SweepGradient;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
@@ -27,12 +29,12 @@ public class CommandKeyView extends NexusCanvasView {
     public static final int WARM = Color.rgb(246, 205, 160);
     private static final int TRACK = Color.rgb(16, 40, 42);
     private static final long LAP_MS = 1_500L;
-    private static final int TAIL = 22;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG), words = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final RectF ring = new RectF();
     private final NexusUi ui;
     private final int size;
-    private Shader glass, gleam, cool, warm;
+    private final Matrix turning = new Matrix();
+    private Shader glass, gleam, cool, warm, trail;
     private NexusGlyphDrawable glyph;
     private String name = "", caption = "";
     private boolean danger, strong, clear, held;
@@ -93,6 +95,7 @@ public class CommandKeyView extends NexusCanvasView {
             lit = new float[states.length];
             for (int index = 0; index < states.length; index++) lit[index] = states[index] == ON ? 1f : 0f;
             glow = level();
+            trail = null;
         }
         lamps = states.clone();
         invalidate();
@@ -244,22 +247,25 @@ public class CommandKeyView extends NexusCanvasView {
         return moves;
     }
 
-    /** Una scia che nasce a un capo e muore all'altro; su un anello intero gira senza fine. */
+    /** Una scia che nasce a un capo e muore all'altro; su un anello intero gira senza fine. Una sfumatura sola, che ruota con la testa. */
     private void comet(Canvas canvas, long now, float from, float full, float stroke, boolean many) {
-        float turn = motion.enabled() ? now % LAP_MS / (float) LAP_MS : .62f, tail = many ? full * .62f : 150f, step = tail / TAIL;
+        float turn = motion.enabled() ? now % LAP_MS / (float) LAP_MS : .62f, tail = many ? full * .62f : 150f;
         float head = many ? from + (full + tail) * turn : from + 360f * turn;
         arc(canvas, from, full, stroke, WARM, 44);
-        // Pezzi a taglio netto, uno contro l'altro: con le punte tonde si sovrapporrebbero in tanti nodi.
-        paint.setStrokeCap(Paint.Cap.BUTT);
-        for (int slice = TAIL - 1; slice >= 0; slice--) {
-            float end = head - slice * step, start = end - step - .25f;
-            if (many) { start = Math.max(from, start); end = Math.min(from + full, end); }
-            if (end <= start) continue;
-            float fade = 1f - slice / (float) TAIL;
-            arc(canvas, start, end - start, stroke, WARM, Math.round(255 * fade * fade));
+        if (trail == null) {
+            float end = tail / 360f;
+            // Oltre la testa il colore resta pieno quanto basta alla sua punta tonda; la giuntura della sfumatura sta fuori dal tratto.
+            trail = new SweepGradient(size / 2f, size / 2f, new int[] { WARM & 0x00FFFFFF, WARM & 0x00FFFFFF, 0x46F6CDA0, WARM, WARM, WARM & 0x00FFFFFF, WARM & 0x00FFFFFF },
+                new float[] { 0f, .1f, .1f + end * .5f, .1f + end, .16f + end, .2f + end, 1f });
         }
+        turning.setRotate(head - tail - 36f, size / 2f, size / 2f);
+        trail.setLocalMatrix(turning);
+        float start = many ? Math.max(from, head - tail) : head - tail, stop = many ? Math.min(from + full, head) : head;
+        if (stop <= start) return;
         paint.setStrokeCap(Paint.Cap.ROUND);
-        if (!many || head <= from + full) arc(canvas, head, .1f, stroke, WARM, 255);
+        paint.setShader(trail);
+        arc(canvas, start, stop - start, stroke, Color.BLACK, 255);
+        paint.setShader(null);
         if (!many) paint.setStrokeCap(Paint.Cap.BUTT);
     }
 
