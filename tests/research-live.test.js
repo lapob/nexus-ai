@@ -29,4 +29,13 @@ test('la ricerca racconta le fasi: prima le query, poi le fonti trovate', async 
 test('/fonti: la query pubblica contiene solo l’argomento, non le istruzioni del comando', () => {
   assert.equal(publicQuerySeed('Cerca sul web e confronta cosa dicono fonti diverse, indicando dove concordano e dove no, su il caffè fa bene alla salute'), 'il caffè fa bene alla salute');
   assert.equal(publicQuerySeed('Cerca sul web i prezzi dei voli per Tokyo'), 'i prezzi dei voli per Tokyo');
+  // Il comando in coda non è l'argomento: si cerca la domanda che lo precede.
+  for (const [question, seed] of [
+    ['Quali sono le notizie principali di oggi in Italia? Cerca sul web e rispondi in tre punti.', 'le notizie principali di oggi in Italia'],
+    ['Ho un dubbio. Chi ha vinto il Giro? Cerca online.', 'Chi ha vinto il Giro'],
+    ['Chi ha vinto il Giro, cerca sul web', 'Chi ha vinto il Giro'],
+    ['Who won the Tour? Search the web and answer in one line', 'Who won the Tour'],
+    ['Cerca le notizie di oggi e rispondi in tre punti', 'le notizie di oggi'],
+    ['Cerca sul web come scrivere una lettera', 'come scrivere una lettera']
+  ]) assert.equal(publicQuerySeed(question), seed);
 });

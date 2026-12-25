@@ -309,6 +309,8 @@ class ImageGenerationService {
     if (!this.processControl) return false;
     if (this.serviceStarting) { await this.serviceStarting; return true; }
     if (!this.serviceDown && await this.serviceReachable(signal)) return false;
+    // Un'altra richiesta può averlo avviato mentre si controllava.
+    if (this.serviceStarting) { await this.serviceStarting; return true; }
     this.serviceStarting = (async () => {
       await this.processControl.start();
       const deadline = this.now() + this.serviceStartTimeoutMs;
@@ -321,6 +323,12 @@ class ImageGenerationService {
     })().finally(() => { this.serviceStarting = null; });
     await this.serviceStarting;
     return true;
+  }
+
+  /** Accende ComfyUI in anticipo, mentre si prepara la descrizione. Se poi nessuno disegna, si rispegne da solo. */
+  wake() {
+    if (!this.available || !this.processControl) return;
+    void this.ensureService().catch(() => null).finally(() => { if (this.active === 0 && !this.warming) this.scheduleServiceStop(); });
   }
 
   /** Vero mentre il modello linguistico è fuori dalla VRAM per le immagini: niente riscrittura col LLM. */

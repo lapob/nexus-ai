@@ -66,6 +66,8 @@ $neutralStderrPath = Join-Path $neutralServiceRoot 'logs\service.stderr.log'
 #region 01 - Stato e processo
 
 function Test-ImageReady {
+  # Porta chiusa: Windows riprova per 2 secondi prima di dirlo. L'elenco locale delle porte risponde subito.
+  if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -notcontains 8188) { return $false }
   try {
     $response = Invoke-WebRequest -UseBasicParsing -Uri $healthUrl -TimeoutSec 3
     return $response.StatusCode -eq 200
@@ -87,7 +89,7 @@ function Wait-ImageReady([int]$TimeoutSeconds = 180) {
   $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
   do {
     if (Test-ImageReady) { return $true }
-    Start-Sleep -Milliseconds 750
+    Start-Sleep -Milliseconds 150
   } while ((Get-Date) -lt $deadline)
   return $false
 }
@@ -111,6 +113,9 @@ if ($Action -eq 'start') {
     '--listen', '127.0.0.1',
     '--port', '8188',
     '--disable-auto-launch',
+    # Solo i nodi di base: quelli per servizi esterni e aggiuntivi non servono e costano 2,8 s a ogni avvio.
+    '--disable-api-nodes',
+    '--disable-all-custom-nodes',
     '--disable-metadata',
     # Misurato su RX 9070 XT: il campionamento dura <1 s, il tempo andava in ricarica del checkpoint
     # (cache a pressione RAM) e nella decodifica VAE con split attention. SDPA + cache LRU dei nodi.
@@ -138,13 +143,6 @@ if ($Action -eq 'start') {
   if (-not (Wait-ImageReady)) {
     $tail = if (Test-Path -LiteralPath $stderrPath) { (Get-Content -LiteralPath $stderrPath -Tail 8 -ErrorAction SilentlyContinue) -join ' ' } else { '' }
     throw "ComfyUI non e diventato disponibile entro 180 secondi. $tail"
-  }
-  # Riscaldamento in background: una generazione 512² carica pesi ed encoder (a freddo fino a ~1 min),
-  # così la prima richiesta reale non attende il caricamento. Fallire qui non blocca il servizio.
-  $nodeExe = if ($env:NEXUS_NODE_EXECUTABLE -and (Test-Path -LiteralPath $env:NEXUS_NODE_EXECUTABLE -PathType Leaf)) { $env:NEXUS_NODE_EXECUTABLE } else { (Get-Command node.exe -ErrorAction SilentlyContinue).Source }
-  if ($nodeExe) {
-    $warmScript = Join-Path $neutralWorkspaceRoot ((Split-Path $projectRoot -Leaf) + '\scripts\verify-local-image-generation.js')
-    Start-Process -FilePath $nodeExe -ArgumentList "`"$warmScript`"" -WindowStyle Hidden -WorkingDirectory $neutralServiceRoot | Out-Null
   }
   Write-Output "NexusNXS Images disponibile su 127.0.0.1:8188 con $modelName."
   exit 0

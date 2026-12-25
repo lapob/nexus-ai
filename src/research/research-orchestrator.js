@@ -16,10 +16,17 @@ function conversationalTopic(text) {
   return text
     .replace(/^(?:e\s+)?(?:spiegami|dimmi|mostrami|indicami|raccontami|parlami(?:\s+(?:di|del|della|dello|dei|delle|degli))?|tell\s+me(?:\s+about)?|explain|show\s+me)(?=\s|$)\s*/iu, '')
     .replace(/^(?:in\s+una\s+sola\s+frase|in\s+breve|brevemente|in\s+poche\s+parole)(?=\s|$)\s*/iu, '')
-    .replace(/^(?:che\s+cosa\s+significa|cosa\s+significa|che\s+cos['’]?è|cos['’]?è|chi\s+è|qual\s+è|com['’]?è|what\s+is|what\s+does|who\s+is)(?=\s|$)\s*/iu, '')
+    .replace(/^(?:che\s+cosa\s+significa|cosa\s+significa|che\s+cos['’]?è|cos['’]?è|chi\s+è|qual\s+è|quali\s+sono|com['’]?è|what\s+is|what\s+does|who\s+is)(?=\s|$)\s*/iu, '')
     // «…? Cita la fonte» è un'istruzione per la risposta, non l'argomento da cercare.
     .replace(/[,;.?!]?\s*(?:e\s+)?cita(?:ndo)?\s+(?:la|le|una|delle)?\s*font[ei]\b[\s\S]*$/iu, '')
     .replace(/[?!.]+$/u, '');
+}
+
+// «Quali sono le notizie di oggi? Cerca sul web e rispondi in tre punti»: dopo il comando resta solo la forma della risposta.
+const ANSWER_FORM = /^[\s.,;:!?]*(?:(?:e|poi|and|then|per\s+favore|please)\s+)*(?:$|(?:rispondi(?:mi)?|riassumi(?:mi)?|elenca(?:mi)?|scrivi(?:mi)?|dammi|fammi|answer|reply|summari[sz]e|list|write|give\s+me)(?=\s|$)[\s\S]{0,20}(?:$|\b(?:in|con|un[ao]?|as|with|an?)\s))/iu;
+
+function lastSentence(text) {
+  return text.split(/(?<=[?!.])\s+/u).map((part) => part.trim()).filter((part) => /\p{L}{3}/u.test(part)).at(-1) || '';
 }
 
 function publicQuerySeed(question) {
@@ -28,14 +35,21 @@ function publicQuerySeed(question) {
   // Quando ricerca e lavoro locale convivono nello stesso turno, inviamo al
   // provider soltanto la clausola iniziata dal verbo di ricerca. Allegati,
   // cronologia, workspace e memoria non vengono mai concatenati qui.
-  const explicit = original.match(/\b(?:cerca(?:mi)?|ricerca|verifica|controlla|consulta|browse|search|look\s+up)\b[\s\S]*/iu)?.[0];
+  const command = original.match(/\b(?:cerca(?:mi)?|ricerca|verifica|controlla|consulta|browse|search|look\s+up)\b[\s\S]*/iu);
+  const explicit = command?.[0];
   if (!explicit) return normalizedQuery(conversationalTopic(original)) || original;
+  const object = explicit
+    .replace(/^(?:cerca(?:mi)?|ricerca|verifica|controlla|consulta|browse|search|look\s+up)\b\s*/iu, '')
+    .replace(/^(?:sul\s+web|su\s+internet|online|on\s+the\s+web|the\s+web)\b\s*/iu, '');
+  const before = ANSWER_FORM.test(object) ? normalizedQuery(conversationalTopic(lastSentence(original.slice(0, command.index).replace(/[\s,;:]+(?:e|and)?\s*$/iu, '')))) : '';
+  if (before) return before;
   return normalizedQuery(explicit
     .replace(/^(?:cerca(?:mi)?|ricerca|verifica|controlla|consulta|browse|search|look\s+up)\b\s*/iu, '')
     .replace(/^(?:sul\s+web|su\s+internet|online)\b\s*/iu, '')
     // Comando /fonti: «e confronta cosa dicono fonti diverse, indicando…, su X» cerca soltanto «X».
     .replace(/^(?:e\s+)?confronta\s+(?:cosa\s+dicono\s+)?(?:le\s+)?fonti\b[\s\S]*?\bsu\s+/iu, '')
     .replace(/^(?:e\s+)?(?:spiegami|dimmi|mostrami|indicami|tell\s+me|explain|show\s+me)\b\s*/iu, '')
+    .replace(/(?:[.,;?!]\s*(?:e\s+)?|\s+e\s+)(?:rispondi(?:mi)?|riassumi(?:mi)?)\s+(?:in|con)\s[\s\S]*$/iu, '')
     .replace(/^(?:in\s+una\s+sola\s+frase|in\s+breve|brevemente)\b\s*/iu, '')
     .replace(/^(?:che\s+cosa\s+significa|cosa\s+significa|che\s+cos['’]?è|cos['’]?è|qual\s+è|what\s+is|what\s+does)\b\s*/iu, '')
     .replace(/[,;]\s*(?:e\s+)?(?:spiega(?:mi|le)?|riassumi|descrivi|mostra|indica)\b[\s\S]*$/iu, '')

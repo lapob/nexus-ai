@@ -2455,6 +2455,7 @@ class RemoteSessionGateway {
     const disconnect = () => { if (!response.writableFinished) imageController.abort(); };
     response.once('close', disconnect);
     try {
+      this.imageGenerationService.wake?.();
       // Ingrandimento: stessa descrizione, nessuna riscrittura. Modifica: descrizione nuova completa.
       const refined = body.enhance === false || mode === 'upscale' ? prompt : await this.refineImagePrompt(prompt, imageController.signal, mode === 'edit' ? base : '');
       const result = await this.imageGenerationService.generate({ prompt: refined, size, signal: imageController.signal, mode, source, mask, strength: body.strength });

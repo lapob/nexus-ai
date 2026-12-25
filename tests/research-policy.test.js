@@ -38,3 +38,8 @@ test('le priorità personali di oggi non richiedono una ricerca pubblica', () =>
     'Pianifica il viaggio considerando gli scioperi di oggi'
   ]) assert.equal(webResearchPolicy({ question }).level, 'required', question);
 });
+
+test('unire due rami non chiede il web, nemmeno se le parti parlano di oggi o di citazioni', () => {
+  const question = 'Unisci in una risposta sola le parti qui sotto, scelte da due risposte alla stessa domanda.\n\nLascia identiche le citazioni come [1].\n\nDomanda: che prezzo ha oggi?';
+  assert.deepEqual([webResearchPolicy({ question, mode: 'deep' }).level, webResearchPolicy({ question }).reason], ['none', 'provided-text']);
+});

@@ -19,6 +19,9 @@ const PUBLIC_FACT_PATTERN = /\b(?:meteo|tempo\s+far[aà]|notizie|news|prezz\w*|q
 // «Qual è la capitale del Kazakistan oggi?»: il dato cambia di rado. Si cerca, ma senza fonti risponde il modello.
 const STABLE_FACT_PATTERN = /\b(?:capitale|capoluogo|confina\w*|lingu[ae]\s+ufficial[ei]|significat[oi]|significa|definizione|sinonim[oi]|fiume|montagna|monte|pianet[ai]|capital\s+(?:city\s+)?of|meaning|definition)\b/iu;
 
+// Unione di due rami: tutto il testo è già nella richiesta. «citazioni» e le date al suo interno non chiedono il web.
+const PROVIDED_TEXT_PATTERN = /^\s*Unisci in una risposta sola le parti qui sotto\b/iu;
+
 // Data, ora e conteggi di giorni vengono dall'orologio di sistema, non dal web.
 // Prima «che giorno è oggi?» richiedeva la ricerca e, con SearXNG spento,
 // produceva una risposta "non verificabile" senza consultare il modello.
@@ -50,6 +53,7 @@ function webResearchPolicy({ question, mode = 'fast', hasAttachment = false, wor
   if (!enabled) return { level: 'none', reason: 'disabled', maxQueries: 0, maxResults: 0, intent };
   if (!String(question || '').trim()) return { level: 'none', reason: 'empty', maxQueries: 0, maxResults: 0, intent };
   if (intent.containsPrivateLiteral) return { level: 'none', reason: 'privacy-boundary', maxQueries: 0, maxResults: 0, intent };
+  if (PROVIDED_TEXT_PATTERN.test(question)) return { level: 'none', reason: 'provided-text', maxQueries: 0, maxResults: 0, intent };
   // Senza fonti, una domanda di attualità resta senza risposta inventata; le altre ripiegano su ciò che il modello sa.
   if (force) return { level: intent.timeSensitive || intent.explicit ? 'required' : 'preferred', reason: 'user-web', maxQueries: mode === 'deep' ? 3 : 2, maxResults: mode === 'deep' ? 8 : 6, intent };
   if (intent.timeSensitive && !intent.explicit && STABLE_FACT_PATTERN.test(question) && !PUBLIC_FACT_PATTERN.test(question)) {

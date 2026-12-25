@@ -577,3 +577,15 @@ test('FLUX.2 klein: encoder flux2, latente FLUX.2, 4 passi euler, modifica e ing
   const masked = buildComfyWorkflow({ prompt: 'Luna', size: '1024x1024', model: 'k.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'v.safetensors', mode: 'edit', source: 'in.png', mask: 'm.png' });
   assert.deepEqual(masked[20].inputs.model, ['1', 0]);
 });
+
+test('accensione anticipata: un solo avvio anche se il disegno arriva subito dopo', async () => {
+  let up = false, starts = 0;
+  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', fetchImpl: async () => { if (!up) throw new Error('chiuso'); return { ok: true, body: null }; } });
+  service.attachProcessControl({ start: async () => { starts += 1; await new Promise((resolve) => setImmediate(resolve)); up = true; }, stop: async () => {} });
+  service.wake();
+  await Promise.all([service.ensureService(), service.ensureService()]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(starts, 1);
+  assert.ok(service.serviceStopAt > 0, 'nessun disegno: si rispegne da solo');
+  service.cancelServiceStop();
+});
