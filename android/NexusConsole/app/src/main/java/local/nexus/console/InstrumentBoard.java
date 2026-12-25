@@ -69,7 +69,7 @@ final class InstrumentBoard {
         views.add(tile("CPU", "system", "Processore", s -> number(s, "cpu", "percent"),
             s -> parts(Formats.gigahertz(number(s, "activity", "cpuMhz")), degrees(s, "cpuTemperatureC"), watts(s, "cpuPowerW"))));
         views.add(tile("GPU", "gpu", "Scheda grafica", s -> number(s, "activity", "gpuPercent"),
-            s -> parts(degrees(s, "gpuTemperatureC"), power(s), number(s, "activity", "gpuFanRpm") > 0 ? number(s, "activity", "gpuFanRpm") + " giri" : null)));
+            s -> parts(degrees(s, "gpuTemperatureC"), power(s))));
         views.add(tile("RAM", "ram", "Memoria", s -> number(s, "memory", "percent"),
             s -> usage(big(s, "memory", "usedBytes"), big(s, "memory", "totalBytes"))));
         views.add(tile("VRAM", "ram", "Scheda grafica", Formats::vramPercent, s -> {
