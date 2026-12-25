@@ -2507,7 +2507,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     await ensureRuntime(settings);
     const result = await aiRuntime.chat({
       requestId: `image-prompt-${randomUUID()}`, model, mode: 'quick', think: false, temperature: 0.5, maxTokens: 320,
-      numCtx: Math.min(2048, runtimeTuning.contextTokens), keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'),
+      // Stesso contesto della chat: uno diverso farebbe ricaricare tutto il modello (circa 7 s).
+      numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'),
       messages: imagePromptMessages(prompt, base, (label, text) => formatUntrustedData(label, text, 2_000))
     });
     return cleanImagePrompt(result.message.content, base ? `${base}. ${prompt}` : prompt);

@@ -7,8 +7,8 @@ La cartella NexusNXS contiene due repository distinti dello stesso prodotto: `.A
 | `.AI`, `.SITE` | Sorgenti, test, configurazione pubblicabile | Versionare nei rispettivi repository |
 | `.nexus-data` | Conversazioni, memoria, stato e segreti locali | Backup cifrato, mai Git |
 | `.ollama` | Modelli | Conservare un'unica libreria |
-| `.toolchains` | SDK, Java, Gradle, browser e Docker | Ricostruibile, conservare licenze |
-| `.services`, `.docker-config` | Servizi e persistenza | Non trattare come cache |
+| `.toolchains` | SDK, Java, Gradle e browser | Ricostruibile, conservare licenze |
+| `.services` | Servizi e persistenza | Non trattare come cache |
 | `qa-artifacts` | Rapporti e prove locali | Non esporre sul sito |
 
 Gli alias `NexusNXS-Models` e `NexusNXS-Runtime` alla radice del volume sono junction verso questa cartella. Evitano incompatibilità del loader GPU con alcuni caratteri nei percorsi e non duplicano i file. `npm run storage:audit` mostra la collocazione effettiva e controlla i target degli alias presenti. Le dipendenze Windows installate come servizi restano nelle loro posizioni di sistema.
@@ -31,7 +31,7 @@ La pulizia senza `-Apply` inventaria soltanto. La lista è chiusa: archivi scari
 
 La pulizia rifiuta junction e link negli antenati o nell'albero candidato, si ferma sugli errori e controlla Gradle/Kotlin prima di rimuovere output Android. Eseguirla a compilazioni terminate; non fare pulizie contemporanee a installazioni o modifiche delle stesse directory. I vecchi flag per cache di sistema, cestino e residui esterni sono rimossi intenzionalmente.
 
-Spostare il workspace non sposta automaticamente attività pianificate, registrazioni Windows o credenziali protette dall'account. Dopo un cambio di percorso verificare autostart, Docker, alias, ricerca, health/readiness pubbliche e compilazioni. Non distribuire una copia della cartella privata come installer.
+Spostare il workspace non sposta automaticamente attività pianificate, registrazioni Windows o credenziali protette dall'account. Dopo un cambio di percorso verificare autostart, alias, ricerca, health/readiness pubbliche e compilazioni. Non distribuire una copia della cartella privata come installer.
 
 ## Pulizia verificata dell'8 settembre 2026
 

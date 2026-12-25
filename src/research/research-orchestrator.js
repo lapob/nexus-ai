@@ -20,6 +20,7 @@ function conversationalTopic(text) {
     .replace(/^(?:che\s+cosa\s+significa|cosa\s+significa|che\s+cos['’]?è|cos['’]?è|chi\s+è|qual\s+è|quali\s+sono|com['’]?è|what\s+is|what\s+does|who\s+is)(?=\s|$)\s*/iu, '')
     // «…? Cita la fonte» è un'istruzione per la risposta, non l'argomento da cercare.
     .replace(/[,;.?!]?\s*(?:e\s+)?cita(?:ndo)?\s+(?:la|le|una|delle)?\s*font[ei]\b[\s\S]*$/iu, '')
+    .replace(/[,;]?\s+in\s+(?:\p{L}+|\d+)\s+(?:punti|righe|frasi|parole)[.!?]*$/iu, '')
     .replace(/[?!.]+$/u, '');
 }
 
@@ -51,6 +52,7 @@ function publicQuerySeed(question) {
     .replace(/^(?:e\s+)?confronta\s+(?:cosa\s+dicono\s+)?(?:le\s+)?fonti\b[\s\S]*?\bsu\s+/iu, '')
     .replace(/^(?:e\s+)?(?:spiegami|dimmi|mostrami|indicami|tell\s+me|explain|show\s+me)\b\s*/iu, '')
     .replace(/(?:[.,;?!]\s*(?:e\s+)?|\s+e\s+)(?:rispondi(?:mi)?|riassumi(?:mi)?)\s+(?:in|con)\s[\s\S]*$/iu, '')
+    .replace(/[,;]?\s+in\s+(?:\p{L}+|\d+)\s+(?:punti|righe|frasi|parole)[.!?]*$/iu, '')
     .replace(/^(?:in\s+una\s+sola\s+frase|in\s+breve|brevemente)\b\s*/iu, '')
     .replace(/^(?:che\s+cosa\s+significa|cosa\s+significa|che\s+cos['’]?è|cos['’]?è|qual\s+è|what\s+is|what\s+does)\b\s*/iu, '')
     .replace(/[,;]\s*(?:e\s+)?(?:spiega(?:mi|le)?|riassumi|descrivi|mostra|indica)\b[\s\S]*$/iu, '')

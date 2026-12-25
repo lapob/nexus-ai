@@ -261,6 +261,8 @@ class ImageGenerationService {
     // ComfyUI non parte più con il server: se non risponde è «spento», non un guasto, e nessun timer lo deve fermare.
     void this.serviceReachable().then((up) => {
       if (!up && !this.serviceStarting && this.active === 0 && !this.warming) { this.serviceDown = true; this.cancelServiceStop(); }
+      // Rimasto acceso da prima, ma le immagini sono spente: si ferma subito, senza aspettare l'inattività.
+      if (up) void this.settleSwitch();
     });
   }
 

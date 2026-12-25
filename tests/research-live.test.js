@@ -36,6 +36,7 @@ test('/fonti: la query pubblica contiene solo l’argomento, non le istruzioni d
     ['Chi ha vinto il Giro, cerca sul web', 'Chi ha vinto il Giro'],
     ['Who won the Tour? Search the web and answer in one line', 'Who won the Tour'],
     ['Cerca le notizie di oggi e rispondi in tre punti', 'le notizie di oggi'],
+    ['Ultime notizie sull’intelligenza artificiale in tre punti', 'Ultime notizie sull’intelligenza artificiale'],
     ['Cerca sul web come scrivere una lettera', 'come scrivere una lettera']
   ]) assert.equal(publicQuerySeed(question), seed);
 });

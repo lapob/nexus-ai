@@ -1,6 +1,6 @@
 <#
   @module scripts/manage-search-control-task
-  @description Installa le attività che accendono e spengono la ricerca locale (Docker Desktop + SearXNG) su richiesta di Control.
+  @description Installa le attività che accendono e spengono la ricerca locale (SearXNG) su richiesta di Control.
   Girano nella sessione interattiva dell'utente, nascoste, senza privilegi elevati e senza alcun avvio automatico.
 #>
 param(
@@ -18,8 +18,8 @@ if ($Action -eq 'install') {
   if (-not (Test-Path -LiteralPath $manager -PathType Leaf)) { throw 'Gestore della ricerca locale non trovato.' }
   if (-not (Test-Path -LiteralPath $engine -PathType Leaf)) { throw 'PowerShell 7 non trovato.' }
   $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-  # Accensione: Docker può impiegare un paio di minuti; nessuna istanza doppia, nessun trigger.
-  $settings = New-ScheduledTaskSettingsSet -Priority 4 -ExecutionTimeLimit (New-TimeSpan -Minutes 6) -MultipleInstances IgnoreNew -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  # Nessuna istanza doppia, nessun trigger.
+  $settings = New-ScheduledTaskSettingsSet -Priority 4 -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -MultipleInstances IgnoreNew -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
   foreach ($name in $tasks.Keys) {
     # conhost --headless: nessuna finestra di console compare sul desktop.
     $arguments = "--headless `"$engine`" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$manager`" -Action $($tasks[$name])"

@@ -65,9 +65,11 @@ $neutralStderrPath = Join-Path $neutralServiceRoot 'logs\service.stderr.log'
 
 #region 01 - Stato e processo
 
+# Porta chiusa: Windows riprova per 2 secondi prima di dirlo. L'elenco locale delle porte risponde subito.
+function Test-ImagePort { return [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 8188 }
+
 function Test-ImageReady {
-  # Porta chiusa: Windows riprova per 2 secondi prima di dirlo. L'elenco locale delle porte risponde subito.
-  if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -notcontains 8188) { return $false }
+  if (-not (Test-ImagePort)) { return $false }
   try {
     $response = Invoke-WebRequest -UseBasicParsing -Uri $healthUrl -TimeoutSec 3
     return $response.StatusCode -eq 200
@@ -150,7 +152,18 @@ if ($Action -eq 'start') {
 
 if ($Action -eq 'stop') {
   $process = Get-ManagedImageProcess
+  if (-not $process) {
+    # Segnaposto perso: vale chi ascolta davvero sulla porta, se è ComfyUI.
+    $listener = Get-NetTCPConnection -State Listen -LocalPort 8188 -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($listener) {
+      $process = Get-CimInstance Win32_Process -Filter "ProcessId = $($listener.OwningProcess)" -ErrorAction SilentlyContinue
+      # Avviato dal server con privilegi diversi: da qui non si legge e non si ferma. Mai dire «arrestato» se è acceso.
+      if ([string]$process.CommandLine -notlike '*main.py*') { throw 'NexusNXS Images è acceso ma non si può fermare da qui: usa Control o il server.' }
+    }
+  }
   if ($process) { Stop-Process -Id ([int]$process.ProcessId) -Force -ErrorAction Stop }
+  for ($attempt = 0; (Test-ImagePort) -and $attempt -lt 50; $attempt++) { Start-Sleep -Milliseconds 100 }
+  if (Test-ImagePort) { throw 'NexusNXS Images non si è fermato.' }
   if (Test-Path -LiteralPath $pidPath) { [IO.File]::Delete($pidPath) }
   Write-Output 'NexusNXS Images arrestato.'
   exit 0

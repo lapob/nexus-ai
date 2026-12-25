@@ -589,3 +589,13 @@ test('accensione anticipata: un solo avvio anche se il disegno arriva subito dop
   assert.ok(service.serviceStopAt > 0, 'nessun disegno: si rispegne da solo');
   service.cancelServiceStop();
 });
+
+test('immagini spente ma motore rimasto acceso da prima: il server lo ferma appena parte', async () => {
+  let up = true, stops = 0;
+  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', fetchImpl: async () => { if (!up) throw new Error('chiuso'); return { ok: true, body: null }; } });
+  service.ownerSwitch.choose(false);
+  service.attachProcessControl({ start: async () => {}, stop: async () => { stops += 1; up = false; } });
+  for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([stops, service.serviceDown], [1, true]);
+  service.cancelServiceStop();
+});
