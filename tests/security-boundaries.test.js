@@ -76,8 +76,6 @@ test('il pacchetto desktop usa una allowlist per la configurazione pubblica', ()
   assert.equal(files.includes('config/product-slo.json'), true);
   for (const forbidden of [
     'config/android-endpoints.local.properties',
-    'config/private-knowledge-benchmark.json',
-    'config/portable.local.json'
   ]) assert.equal(files.includes(forbidden), false, forbidden);
   const resources = packageJson.build.extraResources.map((entry) => String(entry.from || entry));
   assert.equal(resources.some((value) => /ollama|\.gguf|safetensors/i.test(value)), false);

@@ -15,7 +15,7 @@ function fixture(confirm = async () => false) {
   fs.writeFileSync(script, 'console.log("ok");');
   const opened = [];
   const runtime = new ActionRuntime({
-    vaultPath: root,
+    workspaceRoot: root,
     userPath: root,
     auditPath: path.join(root, 'data', 'audit.jsonl'),
     shell: {
@@ -95,7 +95,7 @@ test('estrae un piano operativo JSON e gestisce una risposta senza strumenti', (
   assert.equal(parseAgentPlan('{"summary":"Serve un chiarimento","tool":null,"arguments":{}}').tool, null);
 });
 
-test('valida strumenti, applicazioni e confini della vault prima del ticket', () => {
+test('valida strumenti, applicazioni e confini dello spazio di lavoro prima del ticket', () => {
   const item = fixture();
   try {
     const privateDirectory = path.join(item.root, '.AI');
@@ -104,7 +104,7 @@ test('valida strumenti, applicazioni e confini della vault prima del ticket', ()
     const proposal = item.runtime.propose({ summary: 'Apri', tool: 'open_application', arguments: { application: 'calculator' } });
     assert.equal(proposal.tool, 'open_application');
     assert.match(proposal.preview, /calculator/);
-    assert.throws(() => item.runtime.propose({ summary: 'Esci', tool: 'open_path', arguments: { path: '..' } }), /vault NexusNXS/);
+    assert.throws(() => item.runtime.propose({ summary: 'Esci', tool: 'open_path', arguments: { path: '..' } }), /spazio di lavoro/);
     assert.throws(() => item.runtime.propose({ summary: 'Interno', tool: 'open_path', arguments: { path: '.AI/internal.js' } }), /interne dell’app/);
     assert.throws(() => item.runtime.propose({ summary: 'Shell', tool: 'run_command', arguments: { command: 'cmd', args: ['/c', 'dir'] } }), /non consentito/);
     const personal = item.runtime.propose({ summary: 'Apri file personale', tool: 'open_user_path', arguments: { path: 'task.js' } });
@@ -121,7 +121,7 @@ test('il comando di sistema è critico: testo intero nel consenso, una riga, mai
     assert.match(proposal.preview, /PowerShell/);
     assert.match(proposal.preview, /node --version/);
     assert.throws(() => item.runtime.propose({ summary: 'Due righe', tool: 'run_shell', arguments: { command: 'dir\nwhoami' } }), /una sola riga/);
-    assert.throws(() => item.runtime.propose({ summary: 'Fuori', tool: 'run_shell', arguments: { command: 'dir', cwd: '..' } }), /vault NexusNXS/);
+    assert.throws(() => item.runtime.propose({ summary: 'Fuori', tool: 'run_shell', arguments: { command: 'dir', cwd: '..' } }), /spazio di lavoro/);
     assert.throws(() => item.runtime.propose({ summary: 'Vuoto', tool: 'run_shell', arguments: { command: '  ' } }), /obbligatorio/);
     // Anche in accesso completo il rischio critico richiede il consenso: senza, non parte nulla.
     const result = await item.runtime.execute(proposal.id, { approved: false, approvalMode: 'full-access' });

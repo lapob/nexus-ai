@@ -72,7 +72,7 @@ test('incarico reale ripreso dopo riavvio: nuova approvazione, nessuna scrittura
   const actions = [], workflows = [];
   t.after(async () => { for (const workflow of workflows) workflow.shutdown(); for (const action of actions) await action.shutdown(); fs.rmSync(root, { recursive: true, force: true }); });
   const create = () => {
-    const action = new ActionRuntime({ vaultPath: root, auditPath: path.join(root, 'audit.jsonl'),
+    const action = new ActionRuntime({ workspaceRoot: root, auditPath: path.join(root, 'audit.jsonl'),
       checkpointDirectory: path.join(root, 'checkpoints'), shell: { openPath: async () => '', trashItem: async () => {} },
       logger: { warn() {} }, platform: 'linux', applicationProbe: () => false });
     actions.push(action);
@@ -105,7 +105,7 @@ test('incarico reale ripreso dopo riavvio: nuova approvazione, nessuna scrittura
 test('una proposta scaduta si rigenera senza eseguire o fallire definitivamente l’incarico', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-workflow-refresh-'));
   let time = 100;
-  const action = new ActionRuntime({ vaultPath: root, auditPath: path.join(root, 'audit.jsonl'),
+  const action = new ActionRuntime({ workspaceRoot: root, auditPath: path.join(root, 'audit.jsonl'),
     checkpointDirectory: path.join(root, 'checkpoints'), shell: {}, logger: { warn() {} }, platform: 'linux', now: () => time });
   const workflow = new WorkflowRuntime({ actionRuntime: action, checkpointDirectory: path.join(root, 'workflows'), now: () => time });
   t.after(async () => { workflow.shutdown(); await action.shutdown(); fs.rmSync(root, { recursive: true, force: true }); });
@@ -159,7 +159,7 @@ test('undo non concorre con un passo ancora attivo, né cambia lo spazio di lavo
 test('document recipe uses the actual executor, preserves the source and requires approval for both steps', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-document-recipe-'));
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-document-other-'));
-  const action = new ActionRuntime({ vaultPath: root, auditPath: path.join(root, 'logs/actions.jsonl'),
+  const action = new ActionRuntime({ workspaceRoot: root, auditPath: path.join(root, 'logs/actions.jsonl'),
     shell: {}, logger: { warn() {} }, platform: 'linux', applicationProbe: () => false });
   const runtime = new WorkflowRuntime({ actionRuntime: action, checkpointDirectory: path.join(root, 'workflows') });
   try {
@@ -306,7 +306,7 @@ test('un workflow locale non diventa accessibile a una sessione remota che ne in
 test('integrazione reale: il workflow scrive soltanto tramite ActionRuntime e produce una ricevuta', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-workflow-integration-'));
   const actionRuntime = new ActionRuntime({
-    vaultPath: root,
+    workspaceRoot: root,
     auditPath: path.join(root, 'logs', 'actions.jsonl'),
     checkpointDirectory: path.join(root, 'checkpoints'),
     shell: { openPath: async () => '', trashItem: async () => {} },

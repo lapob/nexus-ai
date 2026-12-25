@@ -3,8 +3,8 @@
 ## Obiettivo
 
 NexusNXS migliora tramite dati approvati, valutazioni indipendenti e promozioni
-reversibili. Le conversazioni non modificano automaticamente i pesi. Knowledge,
-memoria personale, esempi di comportamento e casi eval restano insiemi distinti.
+reversibili. Le conversazioni non modificano automaticamente i pesi.
+Memoria personale, esempi di comportamento e casi eval restano insiemi distinti.
 
 ## Ciclo operativo
 
@@ -23,7 +23,7 @@ memoria personale, esempi di comportamento e casi eval restano insiemi distinti.
 8. Il training QLoRA avviene in un ambiente Python isolato e produce un adapter,
    mai la sostituzione diretta del modello attivo.
 9. Baseline e candidato attraversano eval generali, NexusNXS, sicurezza,
-   knowledge, latenza e prove umane cieche.
+   latenza e prove umane cieche.
 10. `npm run ai:promotion:gate -- baseline.json candidate.json
    --output=promotion-receipt.json` produce una ricevuta e richiede rollback in
    presenza di regressioni o fallimenti must-pass.
@@ -32,8 +32,6 @@ memoria personale, esempi di comportamento e casi eval restano insiemi distinti.
 
 | Insieme | Scopo | Può addestrare i pesi |
 | --- | --- | --- |
-| Knowledge pubblica | fatti distribuibili, versionati e citabili | no |
-| Knowledge privata | documentazione tecnica riservata | no |
 | Memoria personale | preferenze e continuità dell'utente | no |
 | Esempi SFT | comportamento approvato | sì, dopo revisione |
 | Preferenze DPO | risposta scelta contro scartata | sì, dopo revisione |
@@ -59,6 +57,6 @@ una sola volta e training, validazione e promozione applicano gli stessi limiti.
 ## Ritmo consigliato
 
 - ogni giorno: approvare soltanto risposte verificate e correggere gli errori;
-- ogni settimana: dataset, audit knowledge ed eval estese;
+- ogni settimana: dataset ed eval estese;
 - ogni mese o milestone: candidato QLoRA/DPO, confronto cieco e promozione;
 - in qualsiasi momento: un incidente diventa un caso eval prima della correzione.

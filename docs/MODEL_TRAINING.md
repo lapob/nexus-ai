@@ -66,7 +66,7 @@ al solo limite di ragionamento. Lo stato resta sperimentale; questa misura
 non descrive l'intera esperienza web o la latenza di una conversazione vocale.
 
 La Model Factory rileva 0 esempi e 0 preferenze approvati. Il consenso a migliorare
-il prodotto non converte automaticamente chat, voti o knowledge privata in
+il prodotto non converte automaticamente chat, voti o documenti privati in
 materiale di training. Il prossimo candidato richiede un corpus autorizzato
 e revisionato, una baseline ammessa e una stima di memoria, tempo e risorse
 per il runtime di training effettivamente compatibile. Il fine-tuning può

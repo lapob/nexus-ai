@@ -1,6 +1,6 @@
 /**
  * @module infrastructure/storage/personal-memory-store
- * @description Memoria personale esplicita, verificabile e indipendente dalla knowledge.
+ * @description Memoria personale esplicita e verificabile.
  */
 const fs = require('node:fs');
 const path = require('node:path');

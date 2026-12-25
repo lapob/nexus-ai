@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { CHANNELS, parseChatRequest, parseEmbeddingRequest, parseExternalUrl, parseModelName, parseRelativeNotePath, parseRequestId, parseAgentPlanningRequest, parseWorkflowCreate, parseWorkflowDecision, parseWorkflowId, parseTrainingExample, selectReasoningMode } = require('../src/application/ipc-contracts');
+const { CHANNELS, parseChatRequest, parseEmbeddingRequest, parseExternalUrl, parseModelName, parseRequestId, parseAgentPlanningRequest, parseWorkflowCreate, parseWorkflowDecision, parseWorkflowId, parseTrainingExample, selectReasoningMode } = require('../src/application/ipc-contracts');
 
 test('espone canali IPC univoci e immutabili', () => {
   assert.equal(new Set(Object.values(CHANNELS)).size, Object.keys(CHANNELS).length);
@@ -24,7 +24,6 @@ test('normalizza e limita il payload chat', () => {
   assert.deepEqual(parseChatRequest({ question: 'x', attachmentIds: ['a', 'b'] }).attachmentIds, ['a', 'b']);
   assert.equal(parseChatRequest({ question: 'x', attachmentIds: Array.from({ length: 12 }, (_, index) => `a-${index}`) }).attachmentIds.length, 8);
   assert.throws(() => parseChatRequest({}), /obbligatoria/);
-  assert.throws(() => parseRelativeNotePath(''), /obbligatorio/);
 });
 
 test('rispetta la modalità richiesta senza promozioni lente e imprevedibili', () => {

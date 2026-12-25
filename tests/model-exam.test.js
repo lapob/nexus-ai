@@ -76,10 +76,43 @@ test('una richiesta vera ferma l’esame e la volta dopo si riprende dalle prove
   assert.equal(count, 5 + cases.length - 4);
 });
 
-test('di notte parte solo se acconsentito, a motore acceso e PC a riposo', async () => {
-  const night = new Date(2026, 11, 22, 3).getTime();
-  const { create, calls, situation } = exam({ now: () => night });
+test('un voto superato sparisce subito e si rifà da solo, una volta, appena il PC è fermo', async () => {
+  const { create, calls, situation, statePath } = exam({ candidates: [] });
+  await create().run({ manual: true });
+  const saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  fs.writeFileSync(statePath, JSON.stringify({ ...saved, suite: 'h1:1' }));
   const subject = create();
+  const before = subject.summary();
+  assert.equal(before.outdated, true);
+  assert.deepEqual([before.models.length, before.weakest.length, before.waiting], [0, 0, 1]);
+  calls.length = 0;
+  situation.aiOn = false; subject.tick();
+  situation.aiOn = true; situation.busy = true; subject.tick();
+  situation.busy = false; situation.lastUseAt = Date.now() - 60_000; subject.tick();
+  assert.equal(calls.length, 0);
+  // Fermato a mano, aspetta la prossima accensione.
+  situation.lastUseAt = 0; subject.halt(); subject.tick();
+  assert.equal(calls.length, 0);
+  situation.aiOn = false; subject.tick();
+  situation.aiOn = true; subject.tick();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(calls.length, cases.length);
+  assert.equal(subject.summary().outdated, false);
+  assert.equal(subject.summary().models.length, 1);
+  subject.tick();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(calls.length, cases.length);
+});
+
+test('di notte parte solo se acconsentito, a motore acceso e PC a riposo', async () => {
+  let clock = new Date(2026, 11, 22, 3).getTime();
+  const { create, calls, situation } = exam({ now: () => clock, candidates: [] });
+  const subject = create();
+  await subject.run({ manual: true });
+  // Un mese dopo il voto è da rinfrescare: solo di notte, e solo se acconsentito.
+  clock += 31 * 24 * 60 * 60_000;
+  const night = clock;
+  calls.length = 0;
   subject.tick();
   subject.setNightly(true);
   situation.aiOn = false; subject.tick();

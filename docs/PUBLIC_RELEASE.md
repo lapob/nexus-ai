@@ -6,7 +6,7 @@ It contains no workstation address, device credential, model, or private data.
 ## What belongs on GitHub
 
 Publish the reproducible source tree: `.github`, `android`, `build` brand
-resources, `config` examples and design tokens, `docs`, `knowledge-packs`,
+resources, `config` examples and design tokens, `docs`,
 `scripts`, `src`, `tests`, plus the root metadata and lock files.
 
 Do not publish generated installers or APKs in Git history. Attach only the
@@ -14,7 +14,7 @@ signed Windows installer and the signed NexusNXS Android client to a public
 GitHub Release. `NexusNXS-Control.apk` is maintainer-only and must never be attached
 to a public release, copied to the public site, or listed in its manifest. Never publish
 `vendor`, models, local databases, logs, caches, `.env` files, private/public
-runtime vaults, pairing state, real endpoints, signing stores, or device data.
+pairing state, real endpoints, signing stores, or device data.
 
 ## Required gates
 
@@ -80,7 +80,7 @@ npm run release:public:stable
 ```
 
 The public application must call a hardened HTTPS edge. The model runtime,
-private NexusNXS per PC gateway, local knowledge, memory, and workstation tools must
+private NexusNXS per PC gateway, memory, and workstation tools must
 remain unreachable from the public origin.
 
 ## First GitHub release

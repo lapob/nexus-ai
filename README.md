@@ -14,12 +14,12 @@ access and private workstation operations.
 
 ## Product surfaces
 
-- **NexusNXS per PC** — the full Windows assistant, voice experience, local
-  knowledge, projects, conversation history, and an opt-in agent that uses an
+- **NexusNXS per PC** — the full Windows assistant, voice experience, personal
+  memory, projects, conversation history, and an opt-in agent that uses an
   isolated browser, files, the screen, and open windows, asking first.
 - **NexusNXS on the web** — the same assistant in any browser, phone included,
   installable as an app. Guest conversations are isolated from the operator's
-  memory, private knowledge, files, and tools.
+  memory, files, and tools.
 - **NexusNXS Server** — a windowless Windows process that starts only the local
   model runtime, local stores, security audit, and remote gateway. It does
   not launch the desktop interface, microphone, visualizer, or voice warm-up.
@@ -35,7 +35,7 @@ The public and private paths are intentionally different:
 | NexusNXS per PC | Private network | Telemetry and explicitly approved workstation actions |
 | Model runtime | Loopback only | Never exposed directly to LAN or Internet |
 
-Do not publish `.env` files, pairing state, device tokens, private knowledge,
+Do not publish `.env` files, pairing state, device tokens, private documents,
 models, runtime binaries, logs, databases, APKs, installers, or signing keys.
 The repository ignore rules enforce these boundaries for normal Git workflows.
 
@@ -76,7 +76,7 @@ tailnet hostnames, LAN addresses, pairing links, or signing credentials.
 
 Use the `main` branch for this application and `website` for the public site;
 the [documentation index](docs/README.md) lists every guide. Neither source setup nor tests
-require production credentials, private knowledge or a model download.
+require production credentials or a model download.
 
 ```sh
 npm ci
@@ -121,7 +121,7 @@ npm run server:stop       # Stop the background server
 npm run server:restart    # Restart it and wait for the health check
 npm run server:status     # Inspect the scheduled server task
 npm run server:remove     # Remove automatic startup
-npm run check             # Static, source, knowledge, and renderer checks
+npm run check             # Static, source, and renderer checks
 npm run check:publication # Reject secrets and maintainer-specific infrastructure
 npm test                  # Automated test suite
 npm run verify:experience # AI, voice, Electron, and soak verification
@@ -161,7 +161,6 @@ the operational scripts described in [`docs/SERVER_OPERATIONS.md`](docs/SERVER_O
 
 - `src/` — desktop, AI runtime, voice, remote gateway, storage, and security
 - `android/` — private companion client
-- `knowledge-packs/` — curated public knowledge manifests
 - `scripts/` — build, verification, provisioning, and operations
 - `tests/` — security, runtime, remote, storage, UI contract, and voice tests
 - [`docs/`](docs/README.md) — architecture and operating documentation, with an index
@@ -176,7 +175,7 @@ npm run verify:experience
 ```
 
 Use `npm run verify` for the complete baseline and `npm run verify:full` for
-extended model evaluation, visual QA, knowledge benchmarks, tooling audit, and
+extended model evaluation, visual QA, tooling audit, and
 SBOM generation.
 
 ## Contributing and security

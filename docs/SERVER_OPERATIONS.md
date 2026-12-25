@@ -312,7 +312,7 @@ publisher's sampling recipe; they do not change the live service's defaults.
 
 The private Console scope can read `/api/system/service` for aggregate uptime,
 queue occupancy, connected streams, anonymous-session count, and latency
-percentiles. It never exposes conversation text or private knowledge.
+percentiles. It never exposes conversation text or private data.
 It can also open or close the NexusNXS and ChatGPT desktop applications through
 an explicit allowlist. Server shutdown is a separate critical operation: it
 requires the enrolled device proof, an expiring approval ticket and local
@@ -377,7 +377,7 @@ as requiring outcome verification. It is not replayed or reported cancelled.
 Prepare a separate activity only after checking the effect of the old one.
 
 `ai:eval:continuous:plan` writes `planned`, not `pass`. `ai:eval:continuous`
-executes schema, knowledge and synthetic voice-runtime checks; `checks-passed`
+executes schema and synthetic voice-runtime checks; `checks-passed`
 means only those checks succeeded. The v2 report always marks the product gate
 unmeasured and lists model quality, human voice, public readiness and physical
 clients separately. Child stdout/stderr content is excluded. Use the actual

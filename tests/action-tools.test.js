@@ -15,7 +15,7 @@ function workspace(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, 'note.md'), '# Spesa\n- latte\n- pane\n');
   const runtime = new ActionRuntime({
-    vaultPath: root, userPath: root, auditPath: path.join(root, 'data', 'audit.jsonl'),
+    workspaceRoot: root, userPath: root, auditPath: path.join(root, 'data', 'audit.jsonl'),
     shell: { openPath: async () => '', openExternal: async () => {}, trashItem: async (value) => fs.rmSync(value, { recursive: true, force: true }) },
     logger: { warn: () => {}, info: () => {} }, platform: 'win32', applicationProbe: () => true
   });

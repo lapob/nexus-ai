@@ -14,7 +14,7 @@ By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).
 6. For visual changes, render and inspect the affected views with
    `node scripts/visual-qa.js --views=<views>`.
 7. Never commit generated packages, models, runtime binaries, logs, private
-   knowledge, device state, secrets, or personal data.
+   documents, device state, secrets, or personal data.
 8. When you add, remove or upgrade a dependency that ships with the app, run
    `node scripts/generate-third-party-notices.mjs` and commit the updated
    `THIRD_PARTY_NOTICES.md`. Dependencies must use a license compatible with

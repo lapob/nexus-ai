@@ -29,7 +29,7 @@ const candidates = execFileSync('git', [
   'ls-files', '--cached', '--others', '--exclude-standard', '-z'
 ], { cwd: root, encoding: 'utf8' })
   .split('\0').filter(Boolean).map((value) => value.replaceAll('\\', '/'));
-for (const forbidden of ['renderer-dist/', 'release/', 'vendor/', '.knowledge-private/', '.knowledge-public/', '.nexus-data/']) {
+for (const forbidden of ['renderer-dist/', 'release/', 'vendor/', '.nexus-data/']) {
   if (candidates.some((entry) => entry.startsWith(forbidden))) failures.push(`${forbidden} non deve essere pubblicato`);
 }
 const ollamaResources = (packageJson.build?.extraResources || [])

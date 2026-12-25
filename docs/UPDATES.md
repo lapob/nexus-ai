@@ -27,7 +27,7 @@ una release già pubblicata, senza disinstallare o degradare versioni esistenti.
 - Solo il processo principale potrà interrogare il provider configurato.
 - Manifest e pacchetti dovranno essere verificati prima dell'installazione.
 - Nessun URL o segreto di pubblicazione deve essere hardcoded nel renderer.
-- Gli aggiornamenti automatici non devono modificare vault o dati utente.
+- Gli aggiornamenti automatici non devono modificare cartelle di lavoro o dati utente.
 
 ## Flusso implementato
 

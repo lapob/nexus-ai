@@ -3508,7 +3508,7 @@ class RemoteSessionGateway {
         else if (body.run === true) {
           if (!this.modelExam.summary().aiOn) return this.json(response, 409, { error: 'Accendi prima il motore AI.' });
           void this.modelExam.run({ manual: true });
-        } else if (body.run === false) this.modelExam.yield();
+        } else if (body.run === false) this.modelExam.halt();
         else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
         this.securityEvents.append('model-exam', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: typeof body.nightly === 'boolean' ? `nightly-${body.nightly}` : body.run ? 'run' : 'stop' });
         return this.json(response, 200, this.modelExam.summary());

@@ -43,8 +43,8 @@ retain the same renderer and interaction contract.
 
 ## Quality and release
 
-`npm run ai:eval:continuous` runs the versioned AI suite validation, knowledge
-quality audit and voice evaluation, producing a metadata-only report. A release
+`npm run ai:eval:continuous` runs the versioned AI suite validation
+and voice evaluation, producing a metadata-only report. A release
 still requires the full experience, visual, Android device, security, signing
 and live endpoint gates. Generated or passing local output is not a production
 signature.

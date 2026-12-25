@@ -1,6 +1,6 @@
 /**
  * @module core/security
- * @description Applica i confini per endpoint locali, renderer trusted e percorsi della vault.
+ * @description Applica i confini per endpoint locali, renderer trusted.
  */
 const path = require('node:path');
 const fs = require('node:fs');
@@ -36,21 +36,4 @@ function assertOllamaUrl(value, { allowLan = false } = {}) {
   return url.origin;
 }
 
-// Impedisce a un renderer compromesso di usare "../" per aprire file esterni
-// alla vault. Accettiamo esclusivamente note Markdown già recuperate dal RAG.
-function resolveVaultNotePath(vaultPath, relativePath) {
-  const requested = String(relativePath);
-  const segments = requested.replaceAll('\\', '/').split('/');
-  const target = path.resolve(vaultPath, requested);
-  if (segments.some((segment) => segment.startsWith('.') || segment === 'NexusAI') || !target.startsWith(`${vaultPath}${path.sep}`) || path.extname(target).toLowerCase() !== '.md') {
-    throw new Error('Percorso nota non valido.');
-  }
-  // realpath risolve anche i symlink: una nota collegata fuori dalla vault non
-  // può aggirare il controllo lessicale precedente.
-  const realVault = fs.realpathSync(vaultPath);
-  const realTarget = fs.realpathSync(target);
-  if (!realTarget.startsWith(`${realVault}${path.sep}`)) throw new Error('Percorso nota non valido.');
-  return realTarget;
-}
-
-module.exports = { assertOllamaUrl, resolveVaultNotePath };
+module.exports = { assertOllamaUrl };

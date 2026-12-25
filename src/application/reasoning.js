@@ -1,54 +1,8 @@
 /**
  * @module application/reasoning
- * @description Orchestra le modalità Quick e Deep e fonde le fonti recuperate.
+ * @description Legge conferme, correzioni e seguiti per dare continuità alla conversazione.
  */
-// #region 01 — Planner e fallback deterministico
-
-// Il planner deve restituire JSON, ma alcuni modelli locali aggiungono comunque
-// fence Markdown. Ripuliamo l'output e falliamo in modo sicuro sul formato errato.
-function parsePlannerOutput(text) {
-  const raw = String(text || '').trim();
-  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1];
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  const candidate = fenced || (start >= 0 && end > start ? raw.slice(start, end + 1) : raw);
-  const parsed = JSON.parse(candidate.trim());
-  const queries = Array.isArray(parsed.search_queries) ? parsed.search_queries : [];
-  return [...new Set(queries
-    .map((query) => String(query).replace(/[\u0000-\u001f]+/g, ' ').replace(/<\/?[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240))
-    .filter((query) => query.length >= 3))]
-    .slice(0, 3);
-}
-
-function classifyTechnicalTask(question) {
-  const text = String(question || '').toLocaleLowerCase('it-IT');
-  if (/\b(?:errore|error|[a-z]+error|exception|[a-z]+exception|traceback|stack trace|bug|debug|test fallit|failing test)\b/u.test(text)) return 'debugging';
-  if (/\b(?:vulnerabil|sicurezza|security|malware|ransomware|incident|forensic|forense|threat|exploit)\b/u.test(text)) return 'security';
-  if (/\b(?:prestazioni|performance|latenza|latency|profil|benchmark|memoria|memory|cpu|gpu)\b/u.test(text)) return 'performance';
-  if (/\b(?:architettura|architecture|design|refactor|api|database|sistema distribuito)\b/u.test(text)) return 'architecture';
-  if (/\b(?:rete|network|tcp|udp|dns|dhcp|routing|firewall|vpn|tls)\b/u.test(text)) return 'networking';
-  return 'general-technical';
-}
-
-function deriveSearchQueries(question) {
-  const raw = String(question || '').replace(/```[\s\S]*?```/g, ' ').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!raw) return [];
-  const task = classifyTechnicalTask(raw);
-  const quoted = [...raw.matchAll(/["“]([^"”]{3,120})["”]/g)].map((match) => match[1]);
-  const error = raw.match(/(?:error|errore|exception|traceback)[:\s]+(.{3,140})/iu)?.[1]?.replace(/[.;].*$/, '').trim();
-  const suffix = {
-    debugging: 'causa radice diagnostica test regressione',
-    security: 'threat model mitigazione verifica difensiva autorizzata',
-    performance: 'profiling metriche colli di bottiglia benchmark',
-    architecture: 'tradeoff affidabilità sicurezza test',
-    networking: 'protocollo diagnostica pacchetti configurazione',
-    'general-technical': 'procedura verifica troubleshooting'
-  }[task];
-  return [...new Set([error, quoted[0], `${raw.slice(0, 220)} ${suffix}`]
-    .filter(Boolean)
-    .map((query) => query.replace(/<\/?[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240)))]
-    .slice(0, 3);
-}
+// #region 01 — Continuità della conversazione
 
 function conversationalGuidance(question, history = []) {
   const text = String(question || '').trim();
@@ -88,41 +42,4 @@ function conversationalGuidance(question, history = []) {
 
 // #endregion
 
-// #region 02 — Fusione, affidabilità e diversità delle fonti
-
-// Una stessa sezione può emergere da più sotto-query. La chiave composta evita
-// duplicati nel prompt e conserva il punteggio migliore trovato.
-function sourceReliability(source) {
-  const status = String(source?.status || '').toLowerCase();
-  const sourceKind = String(source?.sourceKind || source?.source_kind || '').toLowerCase();
-  let weight = status === 'evergreen' ? 1.12 : status === 'verified' ? 1.08 : status === 'draft' ? 0.88 : 1;
-  if (/official|standard/.test(sourceKind)) weight += 0.05;
-  return weight;
-}
-
-function mergeSources(groups, limit = 8, perFileLimit = 2) {
-  const unique = new Map();
-  for (const source of groups.flat()) {
-    const key = `${source.relativePath}#${source.heading}`;
-    if (!unique.has(key) || unique.get(key).score < source.score) unique.set(key, source);
-  }
-  const ranked = [...unique.values()].sort((a, b) => (b.score * sourceReliability(b)) - (a.score * sourceReliability(a)));
-  const selected = [];
-  const perFile = new Map();
-  for (const source of ranked) {
-    const count = perFile.get(source.relativePath) || 0;
-    if (count >= perFileLimit) continue;
-    selected.push(source);
-    perFile.set(source.relativePath, count + 1);
-    if (selected.length >= limit) return selected;
-  }
-  for (const source of ranked) {
-    if (!selected.includes(source)) selected.push(source);
-    if (selected.length >= limit) break;
-  }
-  return selected;
-}
-
-module.exports = { classifyTechnicalTask, conversationalGuidance, deriveSearchQueries, parsePlannerOutput, mergeSources, sourceReliability };
-
-// #endregion
+module.exports = { conversationalGuidance };

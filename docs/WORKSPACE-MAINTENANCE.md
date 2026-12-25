@@ -6,8 +6,6 @@ La cartella NexusNXS contiene due repository distinti dello stesso prodotto: `.A
 | --- | --- | --- |
 | `.AI`, `.SITE` | Sorgenti, test, configurazione pubblicabile | Versionare nei rispettivi repository |
 | `.nexus-data` | Conversazioni, memoria, stato e segreti locali | Backup cifrato, mai Git |
-| `.knowledge-public` | Knowledge distribuibile | Passare i gate di pubblicazione |
-| `.knowledge-private` | Documenti personali | Mai pubblicare |
 | `.ollama` | Modelli | Conservare un'unica libreria |
 | `.toolchains` | SDK, Java, Gradle, browser e Docker | Ricostruibile, conservare licenze |
 | `.services`, `.docker-config` | Servizi e persistenza | Non trattare come cache |

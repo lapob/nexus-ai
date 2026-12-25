@@ -220,7 +220,6 @@ test('il gate AI concede al modello profondo un cold start misurabile senza alte
 
 test('il preflight è incrementale e non apre shell Windows secondarie', () => {
   assert.match(preflight, /rendererNeedsBuild/);
-  assert.match(preflight, /knowledge:normalize/);
   assert.match(preflight, /ensureManagedRuntime/);
   assert.match(preflight, /spawnSync\(process\.execPath/);
   assert.doesNotMatch(preflight, /spawnSync\(['"](?:cmd|npm\.cmd)/i);

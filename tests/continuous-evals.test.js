@@ -21,7 +21,7 @@ test('i controlli leggeri superati non certificano inferenza, voce umana o clien
   assert.equal(report.status, 'checks-passed'); assert.equal(report.gatePassed, false);
   assert.ok(report.notMeasured.includes('model-quality'));
   assert.ok(report.notMeasured.includes('human-voice'));
-  assert.equal(commands.length, 3); assert.ok(commands.every(command => command.command === process.execPath));
+  assert.equal(commands.length, 2); assert.ok(commands.every(command => command.command === process.execPath));
   assert.ok(commands[0].args.includes('--validate-only'));
   assert.equal(JSON.stringify(report).includes('private'), false);
 });

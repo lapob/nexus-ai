@@ -1,19 +1,17 @@
-# Governance di knowledge e dataset NEXUSNXS
+# Governance di memoria e dataset NEXUSNXS
 
 Stato: obbligatoria per ogni release
 Responsabile: sviluppatore NEXUSNXS
 
-## Tre livelli separati
+## Due livelli separati
 
-1. **Knowledge pubblica** — documentazione generale distribuita con l'app,
-   verificabile e riutilizzabile secondo la licenza della fonte.
-2. **Memoria locale** — preferenze e fatti approvati dal singolo utente. Non
+1. **Memoria locale** — preferenze e fatti approvati dal singolo utente. Non
    entra mai automaticamente nei dataset di addestramento.
-3. **Dataset privato di sviluppo** — esempi selezionati, ripuliti e autorizzati
+2. **Dataset privato di sviluppo** — esempi selezionati, ripuliti e autorizzati
    dallo sviluppatore per valutazione, fine-tuning o distillazione.
 
-La retrieval knowledge non equivale all'addestramento: può essere aggiornata
-senza modificare i pesi del modello e deve conservare provenienza e data.
+L'app non distribuisce e non interroga archivi di documenti: risponde con il
+modello, con la memoria dell'utente e con fonti web citate.
 
 ## Contributi volontari al miglioramento
 
@@ -46,7 +44,7 @@ Una fonte con licenza assente, incompatibile o ambigua non entra nel corpus.
 ```text
 scoperta → verifica origine/licenza → acquisizione → deduplica
 → rimozione PII/segreti → segmentazione → controllo qualità
-→ knowledge pubblica oppure dataset privato → evaluation gate → release
+→ dataset privato → evaluation gate → release
 ```
 
 ## Esclusioni

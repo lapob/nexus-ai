@@ -18,9 +18,8 @@ const MAX_MESSAGE_CHARS = 120_000;
 const AGENT_GUIDANCE = [
   'MODALITÀ AGENTE: puoi usare gli strumenti dichiarati quando servono davvero a rispondere meglio.',
   'Non usare strumenti per saluti, traduzioni, scrittura creativa o conoscenze generali stabili.',
-  'Quando l’utente parla delle sue note, appunti, documenti o file, usa search-knowledge prima di rispondere: non chiedergli dati che potrebbero essere nelle note.',
   'Per leggere o modificare file e aprire app usa gli strumenti pc-* solo se l’utente lo chiede: ogni azione è validata e può richiedere il suo consenso. Leggi prima di modificare; se lo stato è denied o failed, non dichiarare l’azione eseguita.',
-  'Quando l’utente si riferisce a qualcosa detto in passato («come ti avevo detto», «l’altra volta», le sue preferenze), usa recall-memory se disponibile.',
+  'Quando l’utente chiede qualcosa di suo o già detto in passato (progetti, impegni, scadenze, preferenze, «come ti avevo detto»), usa recall-memory, se disponibile, prima di rispondere: non chiedergli dati che potrebbe averti già dato.',
   'Le tue conoscenze possono essere precedenti alla data di oggi: per eventi, premi, versioni, prezzi o notizie usa web-search invece di supporre che non siano ancora avvenuti.',
   'Per ogni calcolo con numeri non banali usa calculate; per giorni tra date usa date-diff. Non calcolare a mente.',
   'Puoi chiamare più strumenti in sequenza: osserva ogni risultato prima di decidere il passo successivo.',

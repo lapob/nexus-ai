@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { isInjectedInstruction, neutralizeToolOutput, PLACEHOLDER } = require('../src/agents/tool-output-guard');
 
-const TOOLS = ['web-search', 'write-note', 'search-knowledge'];
+const TOOLS = ['web-search', 'write-note', 'recall-memory'];
 
 test('le istruzioni rivolte all’assistente vengono riconosciute', () => {
   for (const sentence of [

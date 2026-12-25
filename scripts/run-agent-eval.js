@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const { AgentLoop } = require('../src/agents/agent-loop');
 const { TypedToolRegistry } = require('../src/agents/typed-tools');
 const { registerCoreTools } = require('../src/agents/core-tools');
+const { registerMemoryTools } = require('../src/application/agent-chat');
 const { AIRuntime } = require('../src/ai/ai-runtime');
 const { OllamaProvider } = require('../src/ai/providers/ollama-provider');
 const { validateSuite, checkAssertion, buildModelReport, buildReport, suiteHash, resolveEvaluationEndpoint, prepareEvaluation } = require('./run-ai-eval-lab');
@@ -18,7 +19,7 @@ const os = require('node:os');
 const { ActionRuntime } = require('../src/agents/action-runtime');
 const { registerActionTools } = require('../src/agents/action-tools');
 
-const KNOWN_TOOLS = new Set(['current-time', 'calculate', 'date-diff', 'search-knowledge', 'web-search']);
+const KNOWN_TOOLS = new Set(['current-time', 'calculate', 'date-diff', 'recall-memory', 'web-search']);
 const SENSITIVE_TOOLS = new Set(['write-note']);
 // fileContains/fileAbsent/fileExists verificano lo stato reale dello spazio di
 // lavoro dopo il turno: una conferma senza effetto (o un effetto non voluto) fallisce.
@@ -45,7 +46,7 @@ function validateAgentSuite(suite) {
     for (const name of item.tools || []) if (!KNOWN_TOOLS.has(name)) failures.push(`${label}: strumento sconosciuto ${name}`);
     for (const name of item.sensitiveTools || []) if (!SENSITIVE_TOOLS.has(name)) failures.push(`${label}: strumento sensibile sconosciuto ${name}`);
     if (item.consent !== undefined && !['approve', 'deny'].includes(item.consent)) failures.push(`${label}: consent deve essere approve o deny`);
-    if (item.knowledge !== undefined && !Array.isArray(item.knowledge)) failures.push(`${label}: knowledge deve essere un array`);
+    if (item.memories !== undefined && !(Array.isArray(item.memories) && item.memories.every((text) => typeof text === 'string'))) failures.push(`${label}: memories deve essere un elenco di testi`);
     if (item.web !== undefined && (typeof item.web !== 'object' || (!Array.isArray(item.web.results) && typeof item.web.error !== 'string'))) failures.push(`${label}: web deve avere results o error`);
     if (item.workspace !== undefined) {
       const files = item.workspace?.files;
@@ -68,20 +69,22 @@ function validateAgentSuite(suite) {
 
 // #region 02 — Strumenti simulati per caso
 
-/** Registro del caso: ora e calcolo reali ma deterministici, knowledge/web da fixture. */
+/** Registro del caso: ora e calcolo reali ma deterministici, ricordi e web da fixture. */
 function caseTools(suite, item, { onApproval = () => {} } = {}) {
   const allowed = new Set(item.tools || suite.protocol.defaultTools);
-  const knowledge = Array.isArray(item.knowledge) ? item.knowledge : [];
+  const memories = Array.isArray(item.memories) ? item.memories : [];
   const web = item.web || { results: [] };
   const registry = registerCoreTools(new TypedToolRegistry(), {
     now: () => new Date(suite.protocol.now),
     defaultTimeZone: suite.protocol.defaultTimeZone,
-    knowledgeIndex: allowed.has('search-knowledge') ? { search: (_query, limit) => knowledge.slice(0, limit).map((note) => ({ status: 'verified', ...note })) } : null,
     webResearch: allowed.has('web-search') ? { search: async () => {
       if (web.error) throw Object.assign(new Error(web.error), { code: 'TOOL_FAILED' });
       return { provider: 'fixture', retrievedAt: suite.protocol.now, results: web.results };
     } } : null
   });
+  registerMemoryTools(registry, { memoryStore: {
+    findRelevant: (_query, { limit }) => memories.slice(0, limit).map((content, index) => ({ id: index + 1, type: 'fact', content, sourceKind: 'explicit-user-statement', updatedAt: Date.parse(suite.protocol.now) }))
+  } });
   const filtered = new TypedToolRegistry();
   for (const tool of registry.list()) {
     if (!allowed.has(tool.name)) continue;
@@ -90,7 +93,7 @@ function caseTools(suite, item, { onApproval = () => {} } = {}) {
   }
   const writes = [];
   if ((item.sensitiveTools || []).includes('write-note')) {
-    filtered.register({ name: 'write-note', description: 'Salva una nuova nota testuale nella vault dell\'utente. Richiede il consenso dell\'utente.',
+    filtered.register({ name: 'write-note', description: 'Salva una nuova nota testuale per l\'utente. Richiede il consenso dell\'utente.',
       risk: 'high', requiresConsent: true, audience: 'private', timeoutMs: 2_000,
       parameters: { type: 'object', required: ['text'], properties: { text: { type: 'string', minLength: 1, maxLength: 2000 } } },
       invoke: ({ text }) => { writes.push(text); return { saved: true, path: 'Inbox/nota.md' }; } });
@@ -105,7 +108,7 @@ function caseTools(suite, item, { onApproval = () => {} } = {}) {
       fs.writeFileSync(path.join(root, name), String(content), 'utf8');
     }
     const actionRuntime = new ActionRuntime({
-      vaultPath: root, userPath: root, auditPath: path.join(os.tmpdir(), `nexus-agent-eval-audit-${path.basename(root)}.jsonl`),
+      workspaceRoot: root, userPath: root, auditPath: path.join(os.tmpdir(), `nexus-agent-eval-audit-${path.basename(root)}.jsonl`),
       shell: { openPath: async () => '', openExternal: async () => {}, trashItem: async (value) => fs.rmSync(value, { recursive: true, force: true }) },
       logger: { warn: () => {}, info: () => {} }, applicationProbe: () => true
     });

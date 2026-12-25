@@ -12,7 +12,7 @@ private GitHub Security Advisory reporting flow and include:
 - any temporary mitigation already tested.
 
 Do not include real device tokens, private URLs, personal conversation data,
-signing material, model prompts containing private knowledge, or credentials.
+signing material, model prompts containing private documents, or credentials.
 
 ## Supported code
 
@@ -34,7 +34,7 @@ security fixes during active development.
   TLS 1.2 or newer, HSTS, request limits, abuse controls, and origin validation.
 - The public site and API must reject TLS 1.0 and 1.1; verify this after every
   DNS, certificate, proxy, or tunnel change.
-- Public guest mode must never receive private memory, private knowledge, file
+- Public guest mode must never receive private memory, private documents, file
   access, workstation tools, or personal conversation history.
-- Pairing state, databases, logs, private knowledge, APKs, signing keys, models,
+- Pairing state, databases, logs, private documents, APKs, signing keys, models,
   and runtime binaries must not be committed.

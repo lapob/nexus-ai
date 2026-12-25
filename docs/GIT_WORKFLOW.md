@@ -2,9 +2,9 @@
 
 ## Repository scope
 
-Il repository Git dell'applicazione è esclusivamente la directory `.AI`. La
-vault Obsidian che la contiene non appartiene a questo repository e non deve
-essere aggiunta tramite percorsi esterni, symlink o copie accidentali.
+Il repository Git dell'applicazione è esclusivamente la directory `.AI`. Le
+cartelle accanto (dati, modelli, toolchain) non gli appartengono e non devono
+essere aggiunte tramite percorsi esterni, symlink o copie accidentali.
 
 ## Ciclo di lavoro sicuro
 
@@ -27,7 +27,7 @@ git push
 ```
 
 Preferire `git add` selettivo a `git add .`. Non aggiungere `.env`, credenziali,
-modelli, cache, database, log, dati personali o copie della vault.
+modelli, cache, database, log, dati personali o documenti.
 
 ## Primo collegamento a GitHub privato
 
@@ -49,15 +49,4 @@ Manager o autenticazione SSH; non salvare token nei file del progetto.
 3. Eseguire `git fetch` e ispezionare la divergenza.
 4. Risolvere ogni file mantenendo intenzionalmente il contenuto corretto.
 5. Eseguire test e `git diff --check` prima del commit di risoluzione.
-6. Chiedere una review se il conflitto riguarda sicurezza, configurazione o RAG.
-
-## Backup separato della vault
-
-La vault mantiene una strategia indipendente dal repository applicativo:
-
-- copia principale sulla chiavetta o supporto operativo scelto;
-- seconda copia periodica su un altro disco;
-- eventuale repository privato separato solo con decisione futura esplicita;
-- esclusione preventiva di dati sensibili e file Obsidian non necessari;
-- nessuna sincronizzazione automatica implementata in questa fase.
-
+6. Chiedere una review se il conflitto riguarda sicurezza o configurazione.

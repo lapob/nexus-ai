@@ -11,7 +11,7 @@ Renderer -> preload -> IPC applicativo -> AIRuntime -> AIProvider
 
 `AIRuntime` mantiene un solo provider attivo, normalizza gli errori e possiede
 la mappa limitata `requestId -> AbortController`. `AIProviderRegistry` associa
-un nome a una factory. La policy Quick/Deep e il contesto RAG restano nel layer
+un nome a una factory. La policy Quick/Deep e il contesto web restano nel layer
 applicativo, non nel provider.
 
 ## Contratto provider
@@ -22,7 +22,7 @@ Un provider implementa `initialize`, `health`, `listModels`, `getCurrentModel`,
 codici `AI_*` stabili e conserva la causa soltanto nei log del main process.
 
 Per aggiungere un provider: implementare il contratto, registrare una factory
-nel composition root e aggiungere test isolati. Nessun codice UI o RAG deve
+nel composition root e aggiungere test isolati. Nessun codice UI o di ricerca deve
 cambiare.
 
 ## Streaming e cancellazione

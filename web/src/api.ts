@@ -7,7 +7,7 @@ import { pause, retryDelay, type RetryCause } from './stream-retry';
 
 export type ChatMode = 'fast' | 'deep';
 export interface Turn { role: 'user' | 'assistant'; content: string }
-/** `url` vuoto: fonte locale (nota della knowledge sul PC), mostrata senza link. */
+/** `url` vuoto: fonte senza indirizzo sicuro, mostrata senza link. */
 export interface Source { title?: string; url: string; snippet?: string }
 /** Passo del piano visibile dell'agente. */
 export interface PlanStep { title: string; status: 'pending' | 'in_progress' | 'done' | 'skipped' }

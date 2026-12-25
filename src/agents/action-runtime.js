@@ -22,7 +22,7 @@ const SCRIPT_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.py', '.ps1', '.sh'])
 const SENSITIVE_FILE_NAME = /^(?:\.env(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)|credentials?(?:\.[^.]+)?|secrets?(?:\.[^.]+)?|.*\.(?:pem|pfx|p12|key|kdbx))$/i;
 // Il comando generico non deve trasformarsi in una seconda shell. Gli
 // interpreti sono disponibili esclusivamente tramite run_script, che verifica
-// realpath, estensione e appartenenza alla vault prima dell'esecuzione.
+// realpath, estensione e appartenenza allo spazio di lavoro prima dell'esecuzione.
 const COMMANDS = new Set(['npm']);
 // Unica eccezione voluta: run_shell, il comando di sistema scritto per intero e mostrato così com'è nel consenso.
 // Rischio critico (consenso a ogni esecuzione anche in accesso completo), solo dalla sessione locale, nella
@@ -100,7 +100,7 @@ const TOOL_DEFINITIONS = Object.freeze([
   Object.freeze({ name: 'open_application', label: 'Apri applicazione', risk: 'medium', description: 'Apre un’applicazione nota installata nel sistema.' }),
   Object.freeze({ name: 'open_path', label: 'Apri file o cartella', risk: 'medium', description: 'Apre un file o una cartella nel programma predefinito, sul desktop dell’utente, solo se lui chiede di aprirlo. Non restituisce il contenuto: per leggere un file usa Leggi file.' }),
   Object.freeze({ name: 'open_user_path', label: 'Apri file personale', risk: 'medium', description: 'Apre un file o una cartella esistente nella home dell’utente.' }),
-  Object.freeze({ name: 'run_script', label: 'Esegui script', risk: 'high', description: 'Esegue uno script supportato contenuto nella vault NexusNXS.' }),
+  Object.freeze({ name: 'run_script', label: 'Esegui script', risk: 'high', description: 'Esegue uno script supportato contenuto nello spazio di lavoro.' }),
   Object.freeze({ name: 'run_command', label: 'Esegui comando', risk: 'high', description: 'Esegue uno script npm del progetto (args ["run", "nome"]), senza shell implicita. Usalo per i test quando l’utente chiede di verificare che il codice funzioni.' }),
   Object.freeze({ name: 'run_shell', label: 'Esegui comando di sistema', risk: 'critical', description: 'Esegue un comando di sistema (PowerShell su Windows) nella cartella di lavoro, mostrato per intero: consenso a ogni esecuzione, mai da remoto.' }),
   Object.freeze({ name: 'list_directory', label: 'Esamina cartella', risk: 'low', description: 'Elenca file e cartelle nello spazio di lavoro attivo.' }),
@@ -351,12 +351,12 @@ function realPathForBoundary(target) {
 
 function resolveInsideRoot(root, value, { allowRoot = false, protectContent = false } = {}) {
   const target = path.resolve(root, asText(value, 'Il percorso'));
-  if ((!allowRoot && target === root) || (target !== root && !isInside(root, target))) throw new Error('Il percorso deve rimanere nella vault NexusNXS.');
+  if ((!allowRoot && target === root) || (target !== root && !isInside(root, target))) throw new Error('Il percorso deve rimanere nello spazio di lavoro.');
   if (target !== root && containsPrivateSegment(root, target)) throw new Error('Le cartelle interne dell’app non sono accessibili.');
   if (protectContent) assertContentPath(root, target);
   const realRoot = realPathForBoundary(root);
   const realTarget = realPathForBoundary(target);
-  if ((realTarget !== realRoot || !allowRoot) && !isInside(realRoot, realTarget)) throw new Error('Il percorso risolto esce dalla vault NexusNXS.');
+  if ((realTarget !== realRoot || !allowRoot) && !isInside(realRoot, realTarget)) throw new Error('Il percorso risolto esce dallo spazio di lavoro.');
   if (realTarget !== realRoot && containsPrivateSegment(realRoot, realTarget)) throw new Error('Le cartelle interne dell’app non sono accessibili.');
   if (protectContent) assertContentPath(realRoot, realTarget);
   // Preserve the existing spelling used by workspace fingerprints/checkpoints
@@ -594,8 +594,8 @@ function launchDetached(command, args = []) {
 }
 
 class ActionRuntime {
-  constructor({ vaultPath, userPath = os.homedir(), auditPath, checkpointDirectory, receiptPath, receiptSigner = null, securityEventStore = null, integrations = null, shell, logger, platform = process.platform, now = () => Date.now(), applicationProbe = applicationAvailable }) {
-    this.vaultPath = fs.realpathSync(vaultPath);
+  constructor({ workspaceRoot, userPath = os.homedir(), auditPath, checkpointDirectory, receiptPath, receiptSigner = null, securityEventStore = null, integrations = null, shell, logger, platform = process.platform, now = () => Date.now(), applicationProbe = applicationAvailable }) {
+    this.workspaceRoot = fs.realpathSync(workspaceRoot);
     this.userPath = fs.realpathSync(userPath);
     this.auditPath = auditPath;
     this.checkpointDirectory = checkpointDirectory || path.join(path.dirname(auditPath), 'action-checkpoints');
@@ -623,8 +623,8 @@ class ActionRuntime {
   }
 
   setWorkspaceRoot(workspacePath) {
-    this.vaultPath = fs.realpathSync(workspacePath);
-    return this.vaultPath;
+    this.workspaceRoot = fs.realpathSync(workspacePath);
+    return this.workspaceRoot;
   }
 
   capabilities() {
@@ -645,7 +645,7 @@ class ActionRuntime {
     };
   }
 
-  workspaceIdentity() { return workspaceFingerprint(this.vaultPath); }
+  workspaceIdentity() { return workspaceFingerprint(this.workspaceRoot); }
 
   hasPendingProposal(ticketId) {
     const ticket = this.tickets.get(String(ticketId || '').trim());
@@ -695,7 +695,7 @@ class ActionRuntime {
       return { application };
     }
     if (tool === 'open_path') {
-      const target = resolveInsideRoot(this.vaultPath, args.path, { allowRoot: true });
+      const target = resolveInsideRoot(this.workspaceRoot, args.path, { allowRoot: true });
       return { path: target };
     }
     if (tool === 'open_user_path') {
@@ -703,28 +703,28 @@ class ActionRuntime {
       return { path: target };
     }
     if (tool === 'run_script') {
-      const script = resolveInsideRoot(this.vaultPath, args.path);
+      const script = resolveInsideRoot(this.workspaceRoot, args.path);
       if (!fs.statSync(script).isFile()) throw new Error('Lo script deve essere un file.');
       interpreterFor(script);
-      const cwd = args.cwd ? resolveInsideRoot(this.vaultPath, args.cwd, { allowRoot: true }) : path.dirname(script);
+      const cwd = args.cwd ? resolveInsideRoot(this.workspaceRoot, args.cwd, { allowRoot: true }) : path.dirname(script);
       return { path: script, args: asArguments(args.args), cwd };
     }
     if (tool === 'run_command') {
-      const cwd = args.cwd ? resolveInsideRoot(this.vaultPath, args.cwd, { allowRoot: true }) : this.vaultPath;
+      const cwd = args.cwd ? resolveInsideRoot(this.workspaceRoot, args.cwd, { allowRoot: true }) : this.workspaceRoot;
       const command = normalizeCommand(args.command);
       return { command, args: validateCommandArguments(command, args.args), cwd };
     }
     if (tool === 'run_shell') {
       const command = asText(args.command, 'Il comando', SHELL_COMMAND_LIMIT);
       if (/[\r\n]/.test(command)) throw new Error('Il comando di sistema deve stare su una sola riga.');
-      const cwd = args.cwd ? resolveInsideRoot(this.vaultPath, args.cwd, { allowRoot: true }) : this.vaultPath;
+      const cwd = args.cwd ? resolveInsideRoot(this.workspaceRoot, args.cwd, { allowRoot: true }) : this.workspaceRoot;
       return { command, cwd };
     }
     if (tool === 'list_directory') {
-      return { path: resolveInsideRoot(this.vaultPath, args.path || '.', { allowRoot: true, protectContent: true }) };
+      return { path: resolveInsideRoot(this.workspaceRoot, args.path || '.', { allowRoot: true, protectContent: true }) };
     }
     if (tool === 'read_file') {
-      const target = resolveInsideRoot(this.vaultPath, args.path, { protectContent: true });
+      const target = resolveInsideRoot(this.workspaceRoot, args.path, { protectContent: true });
       if (!fs.statSync(target).isFile()) throw new Error('Il percorso deve indicare un file.');
       if (fs.statSync(target).size > 2 * 1024 * 1024) throw new Error('Il file è troppo grande per la lettura contestuale.');
       return { path: target };
@@ -732,14 +732,14 @@ class ActionRuntime {
     if (tool === 'write_file') {
       const content = String(args.content ?? '');
       if (content.length > 500_000 || content.includes('\0')) throw new Error('Il contenuto del file non è valido o supera 500.000 caratteri.');
-      return { path: resolveWritableInsideRoot(this.vaultPath, args.path, { protectContent: true }), content };
+      return { path: resolveWritableInsideRoot(this.workspaceRoot, args.path, { protectContent: true }), content };
     }
     if (tool === 'write_files') {
       if (!Array.isArray(args.files) || !args.files.length || args.files.length > 20) throw new Error('Il progetto deve contenere da 1 a 20 file.');
       let total = 0;
       const seen = new Set();
       const files = args.files.map((file) => {
-        const target = resolveWritableInsideRoot(this.vaultPath, file?.path, { protectContent: true });
+        const target = resolveWritableInsideRoot(this.workspaceRoot, file?.path, { protectContent: true });
         const content = String(file?.content ?? '');
         total += content.length;
         if (content.includes('\0') || content.length > 500_000 || seen.has(target)) throw new Error('Un file del progetto non è valido o è duplicato.');
@@ -749,12 +749,12 @@ class ActionRuntime {
       if (total > 1_000_000) throw new Error('Il progetto supera il limite di contenuto per una singola attività.');
       return { files };
     }
-    if (tool === 'create_directory') return { path: resolveWritableInsideRoot(this.vaultPath, args.path) };
+    if (tool === 'create_directory') return { path: resolveWritableInsideRoot(this.workspaceRoot, args.path) };
     if (tool === 'copy_path' || tool === 'move_path') {
-      const source = resolveInsideRoot(this.vaultPath, args.source, { protectContent: true });
-      const destination = resolveWritableInsideRoot(this.vaultPath, args.destination, { protectContent: true });
+      const source = resolveInsideRoot(this.workspaceRoot, args.source, { protectContent: true });
+      const destination = resolveWritableInsideRoot(this.workspaceRoot, args.destination, { protectContent: true });
       if (destination === source || isInside(source, destination)) throw new Error('La destinazione non può trovarsi dentro la sorgente.');
-      assertContentTree(this.vaultPath, source);
+      assertContentTree(this.workspaceRoot, source);
       if (args.documentOnly === true) {
         const stat = fs.statSync(source);
         if (tool !== 'copy_path' || !stat.isFile() || stat.size > 2 * 1024 * 1024
@@ -762,15 +762,15 @@ class ActionRuntime {
       }
       return { source, destination, ...(args.documentOnly === true ? { documentOnly: true } : {}) };
     }
-    if (tool === 'trash_path') return { path: resolveInsideRoot(this.vaultPath, args.path) };
+    if (tool === 'trash_path') return { path: resolveInsideRoot(this.workspaceRoot, args.path) };
     throw new Error(`Strumento sconosciuto: ${tool}.`);
   }
 
   preview(tool, args) {
     if (tool === 'run_integration') return `Integrazione locale: ${args.connection}\nStrumento: ${args.tool}\nDati inviati:\n${JSON.stringify(args.input, null, 2)}\nGli effetti esterni non hanno ripristino automatico.`;
     if (tool === 'open_application') return `Apri applicazione: ${args.application}`;
-    const relative = (value) => path.relative(this.vaultPath, value) || '.';
-    if (tool === 'open_path') return `Apri percorso nella vault: ${relative(args.path)}`;
+    const relative = (value) => path.relative(this.workspaceRoot, value) || '.';
+    if (tool === 'open_path') return `Apri percorso nello spazio di lavoro: ${relative(args.path)}`;
     if (tool === 'open_user_path') return `Apri percorso personale: ${path.relative(this.userPath, args.path) || '.'}`;
     if (tool === 'run_script') return `Esegui script: ${relative(args.path)}\nArgomenti: ${args.args.join(' ') || '(nessuno)'}\nCartella: ${relative(args.cwd)}`;
     if (tool === 'run_shell') return `Comando di sistema (${this.platform === 'win32' ? 'PowerShell' : 'sh'}), eseguito esattamente così:\n${args.command}\nCartella: ${relative(args.cwd)}\nGira con i tuoi permessi utente e può modificare il sistema: autorizza solo se lo riconosci.`;
@@ -786,7 +786,7 @@ class ActionRuntime {
     if (tool === 'copy_path') return `Copia: ${relative(args.source)} → ${relative(args.destination)}`;
     if (tool === 'move_path') return `Sposta o rinomina: ${relative(args.source)} → ${relative(args.destination)}`;
     if (tool === 'trash_path') return `Sposta nel cestino: ${relative(args.path)}`;
-    return `Esegui comando: ${args.command} ${args.args.join(' ')}\nCartella nella vault: ${relative(args.cwd)}`;
+    return `Esegui comando: ${args.command} ${args.args.join(' ')}\nCartella nello spazio di lavoro: ${relative(args.cwd)}`;
   }
 
   /**
@@ -796,7 +796,7 @@ class ActionRuntime {
   review(ticketId) {
     const ticket = this.tickets.get(ticketId);
     if (!ticket) throw new Error('Proposta non trovata o scaduta.');
-    const relative = (value) => path.relative(this.vaultPath, value).replaceAll('\\', '/') || '.';
+    const relative = (value) => path.relative(this.workspaceRoot, value).replaceAll('\\', '/') || '.';
     const current = (target) => {
       try { return fs.statSync(target).size <= 2 * 1024 * 1024 ? fs.readFileSync(target, 'utf8') : null; } catch { return ''; }
     };
@@ -827,11 +827,11 @@ class ActionRuntime {
    * vicino. Non fa mai fallire la scrittura già confermata: l'esito va all'agente, che corregge, e alla chat.
    */
   async verifyWrites(files) {
-    const relative = (value) => path.relative(this.vaultPath, value).replaceAll('\\', '/');
+    const relative = (value) => path.relative(this.workspaceRoot, value).replaceAll('\\', '/');
     let check = { status: 'skipped', checked: 0, errors: [] };
     try { check = await checkSyntax(files.map((file) => ({ path: relative(file.path), content: file.content }))); } catch { /* verifica non disponibile */ }
     let test = null;
-    try { test = check.status === 'failed' ? null : findTestScript(files.map((file) => file.path), this.vaultPath); } catch { test = null; }
+    try { test = check.status === 'failed' ? null : findTestScript(files.map((file) => file.path), this.workspaceRoot); } catch { test = null; }
     this.audit({ event: 'writes-checked', verification: `syntax ${check.status} ${check.checked}` });
     return { check, test };
   }
@@ -852,7 +852,7 @@ class ActionRuntime {
       if (typeof item?.path === 'string' && rejected.length) requested.set(item.path, rejected);
     }
     if (!requested.size) return { empty: false, applied: null };
-    const relative = (value) => path.relative(this.vaultPath, value).replaceAll('\\', '/') || '.';
+    const relative = (value) => path.relative(this.workspaceRoot, value).replaceAll('\\', '/') || '.';
     const files = ticket.tool === 'write_file' ? [ticket.args] : ticket.args.files;
     // Un'esclusione su un file che la proposta non contiene non va persa in silenzio: meglio fermarsi.
     const known = new Set(files.map((file) => relative(file.path)));
@@ -888,7 +888,7 @@ class ActionRuntime {
     if (!definition) throw new Error(`Strumento non disponibile: ${plan.tool}.`);
     const args = this.validate(plan.tool, plan.arguments);
     const effect = TOOL_EFFECTS[plan.tool] || { effect: 'unknown', rollback: 'not-guaranteed' };
-    const workspaceId = workspaceFingerprint(this.vaultPath);
+    const workspaceId = workspaceFingerprint(this.workspaceRoot);
     const subject = actionSubjectBinding({ subjectId, deviceIdentity });
     const ticket = {
       id: randomUUID(),
@@ -1005,7 +1005,7 @@ class ActionRuntime {
     fs.mkdirSync(this.checkpointDirectory, { recursive: true });
     const id = randomUUID();
     const existed = fs.existsSync(target);
-    const relativePath = path.relative(this.vaultPath, target);
+    const relativePath = path.relative(this.workspaceRoot, target);
     const backupPath = path.join(this.checkpointDirectory, `${id}.bak`);
     const beforeHash = existed ? fileFingerprint(target) : '';
     if (existed) {
@@ -1021,7 +1021,7 @@ class ActionRuntime {
       beforeHash,
       afterHash: contentFingerprint(String(expectedContent)),
       createdAt: this.now(),
-      workspaceId: workspaceFingerprint(this.vaultPath),
+      workspaceId: workspaceFingerprint(this.workspaceRoot),
       transactionId: checkpointTransactionKey(transactionId || id)
     };
     this.appendCheckpointRecord(metadata);
@@ -1029,7 +1029,7 @@ class ActionRuntime {
   }
 
   commitWriteCheckpoint(checkpoint, target) {
-    if (!checkpoint || checkpoint.workspaceId !== workspaceFingerprint(this.vaultPath)) {
+    if (!checkpoint || checkpoint.workspaceId !== workspaceFingerprint(this.workspaceRoot)) {
       throw Object.assign(new Error('Il checkpoint non appartiene allo spazio di lavoro attivo.'), { code: 'CHECKPOINT_WORKSPACE_MISMATCH' });
     }
     const persistedHash = fileFingerprint(target);
@@ -1077,11 +1077,11 @@ class ActionRuntime {
   }
 
   preflightCheckpoint(checkpoint, { allowPrepared = false } = {}) {
-    const currentWorkspace = workspaceFingerprint(this.vaultPath);
+    const currentWorkspace = workspaceFingerprint(this.workspaceRoot);
     if (!checkpoint || checkpoint.workspaceId !== currentWorkspace || checkpoint.restored || (!checkpoint.committed && !allowPrepared)) {
       throw Object.assign(new Error('Il checkpoint non e valido per questo spazio di lavoro.'), { code: 'CHECKPOINT_INVALID' });
     }
-    const target = resolveWritableInsideRoot(this.vaultPath, checkpoint.relativePath);
+    const target = resolveWritableInsideRoot(this.workspaceRoot, checkpoint.relativePath);
     const targetExists = fs.existsSync(target);
     const currentHash = targetExists ? fileFingerprint(target) : '';
     if (allowPrepared && !checkpoint.committed) {
@@ -1134,7 +1134,7 @@ class ActionRuntime {
     return this.recordReceipt({
       id: `rollback-${contentFingerprint(String(actionId || ''))}`,
       tool: 'rollback',
-      workspaceId: workspaceFingerprint(this.vaultPath),
+      workspaceId: workspaceFingerprint(this.workspaceRoot),
       subjectId: '',
       subjectKind: 'local',
       keyFingerprint: '',
@@ -1151,7 +1151,7 @@ class ActionRuntime {
 
   undoLastWrite() {
     const checkpoint = this.checkpointStates()
-      .filter((item) => item.workspaceId === workspaceFingerprint(this.vaultPath) && item.committed && !item.restored)
+      .filter((item) => item.workspaceId === workspaceFingerprint(this.workspaceRoot) && item.committed && !item.restored)
       .at(-1);
     if (!checkpoint) return { status: 'empty', message: 'Non ci sono modifiche recenti da annullare.' };
     try {
@@ -1171,7 +1171,7 @@ class ActionRuntime {
     const transactionKey = checkpointTransactionKey(safeId);
     const checkpoints = this.checkpointStates()
       .filter((item) => item.transactionId === transactionKey
-        && item.workspaceId === workspaceFingerprint(this.vaultPath)
+        && item.workspaceId === workspaceFingerprint(this.workspaceRoot)
         && !item.restored
         && (item.committed || allowPrepared))
       .reverse();
@@ -1212,7 +1212,7 @@ class ActionRuntime {
    * modifiche fatte dopo fuori da NexusNXS (stessa verifica a impronta del rollback, simulata in anticipo).
    */
   writeTimeline({ limit = 40 } = {}) {
-    const workspace = workspaceFingerprint(this.vaultPath);
+    const workspace = workspaceFingerprint(this.workspaceRoot);
     const groups = new Map();
     // L'ordine del registro dei checkpoint è la sequenza reale delle scritture (l'orologio può non distinguere).
     for (const [order, item] of this.checkpointStates().entries()) {
@@ -1241,7 +1241,7 @@ class ActionRuntime {
    */
   rewindPlan(transactionKey) {
     if (!/^[a-f0-9]{64}$/.test(String(transactionKey || ''))) throw Object.assign(new Error('Punto della cronologia non valido.'), { code: 'TIMELINE_INVALID' });
-    const workspace = workspaceFingerprint(this.vaultPath);
+    const workspace = workspaceFingerprint(this.workspaceRoot);
     const live = this.checkpointStates().map((item, order) => ({ ...item, order }))
       .filter((item) => item.workspaceId === workspace && item.committed && !item.restored);
     const anchor = live.filter((item) => item.transactionId === transactionKey);
@@ -1250,7 +1250,7 @@ class ActionRuntime {
     const steps = live.filter((item) => item.order >= since).sort((a, b) => b.order - a.order);
     const simulated = new Map();
     for (const checkpoint of steps) {
-      const target = resolveWritableInsideRoot(this.vaultPath, checkpoint.relativePath);
+      const target = resolveWritableInsideRoot(this.workspaceRoot, checkpoint.relativePath);
       const current = simulated.has(target) ? simulated.get(target) : fs.existsSync(target) ? fileFingerprint(target) : '';
       if (current !== checkpoint.afterHash) throw Object.assign(new Error(`Il file ${checkpoint.relativePath} è cambiato dopo l’agente: ripristino interrotto per non perdere quelle modifiche.`), { code: 'ROLLBACK_STATE_MISMATCH' });
       const backupPath = path.join(this.checkpointDirectory, `${checkpoint.id}.bak`);
@@ -1268,7 +1268,7 @@ class ActionRuntime {
     const paths = [];
     try {
       for (const checkpoint of steps) {
-        const target = resolveWritableInsideRoot(this.vaultPath, checkpoint.relativePath);
+        const target = resolveWritableInsideRoot(this.workspaceRoot, checkpoint.relativePath);
         const backupPath = path.join(this.checkpointDirectory, `${checkpoint.id}.bak`);
         const restored = this.restoreCheckpoint({ checkpoint, target, backupPath });
         if (restored && !paths.includes(restored)) paths.push(restored);
@@ -1311,7 +1311,7 @@ class ActionRuntime {
       this.audit({ event: 'capability-denied', tool: ticket.tool, preview: ticket.preview });
       throw Object.assign(new Error('La proposta appartiene a un altro dispositivo o contesto operativo.'), { code: 'CAPABILITY_SUBJECT_MISMATCH' });
     }
-    if (ticket.workspaceId !== workspaceFingerprint(this.vaultPath)) {
+    if (ticket.workspaceId !== workspaceFingerprint(this.workspaceRoot)) {
       this.audit({ event: 'capability-denied', tool: ticket.tool, preview: ticket.preview });
       throw Object.assign(new Error('Lo spazio di lavoro è cambiato: pianifica nuovamente l’azione.'), { code: 'CAPABILITY_WORKSPACE_MISMATCH' });
     }
@@ -1339,7 +1339,7 @@ class ActionRuntime {
         ? fs.readFileSync(ticket.args.path, 'utf8')
         : '';
       const result = await this.perform(ticket, { onOutput, transactionId: rollbackTransactionId, signal });
-      const artifact = compactArtifact(ticket, result, this.vaultPath, before);
+      const artifact = compactArtifact(ticket, result, this.workspaceRoot, before);
       const artifacts = Array.isArray(result.artifacts) ? result.artifacts : artifact ? [artifact] : [];
       this.audit({ event: 'completed', tool: ticket.tool, code: result.code ?? null, verification: result.verification || 'accepted' });
       const recorded = this.recordReceipt(ticket, {
@@ -1478,7 +1478,7 @@ class ActionRuntime {
         if (path.extname(file.path).toLowerCase() === '.json') JSON.parse(persisted);
         const preview = textDiffPreview(before, persisted);
         artifacts.push({
-          id: `${ticket.id}-${artifacts.length}`, kind: 'file-change', title: path.relative(this.vaultPath, file.path),
+          id: `${ticket.id}-${artifacts.length}`, kind: 'file-change', title: path.relative(this.workspaceRoot, file.path),
           subtitle: existed ? 'Modificato' : 'Creato', language: artifactLanguage(file.path), content: persisted.slice(0, ARTIFACT_CONTENT_LIMIT),
           previousContent: before.slice(0, ARTIFACT_CONTENT_LIMIT), diff: preview.excerpt.slice(0, ARTIFACT_CONTENT_LIMIT),
           added: preview.added, removed: preview.removed, events: [{ label: 'Contenuto preparato', status: 'complete' }, { label: 'Scrittura verificata', status: 'complete' }]

@@ -36,10 +36,7 @@ config/local.json
 config/wake-relay.local.json
 .trash/
 vendor/uv-cache/
-.knowledge-data/
 .nexus-data/
-.knowledge-private/
-.knowledge-public/
 
 # Local credentials and network-agent state are never source artifacts.
 *.pem
@@ -66,8 +63,6 @@ android/**/local.properties
 
 # Maintainer-only material and workstation metadata.
 README_FILE_INDEX.md
-config/private-knowledge-benchmark.json
-config/portable.local.json
 config/*.local.properties
 android/**/.idea/
 *.iml

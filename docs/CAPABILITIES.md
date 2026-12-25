@@ -16,12 +16,12 @@ budget o girare in CPU.
 | Area | Cosa | Componenti | Limiti |
 | --- | --- | --- | --- |
 | Conversazione | Chat in italiano, Rapido e Approfondito (più ragionamento e testo) | Gemma 4 26B A4B QAT via Ollama gestito; 87–99 token/s misurati il 20/12/2026 | Un utente alla volta usa la GPU al massimo; contesto 32K |
-| Ricerca | Ricerca web con fonti citate, conoscenza privata in Markdown (retrieval ibrido) | `web-search`, `search-knowledge`, `knowledge/rag.js` | Le fonti web pubbliche dipendono dalla rete; niente navigazione interattiva |
+| Ricerca | Ricerca web con fonti citate; ciò che riguarda te viene dalla memoria personale | `web-search`, `recall-memory` | Le fonti web pubbliche dipendono dalla rete; niente navigazione interattiva |
 | Memoria | Preferenze e fatti personali modificabili, con provenienza e scadenza | `personal-memory.sqlite3` | Solo proprietario; gli ospiti non hanno memoria |
 | Visione | Legge immagini allegate (schermate, foto, documenti) | Gemma 4 26B, lo stesso modello della chat | Nessuno scambio in VRAM; i PC senza Gemma usano qwen3-vl |
 | Immagini | Genera e modifica immagini (anche con maschera e variazioni di stile) | ComfyUI + FLUX.2 [klein] 4B fp8 (4 passi, encoder Qwen3-4B, VAE FLUX.2); 7–12 s a 1024², ~4 GB di VRAM | Non contemporanea alla chat in VRAM; Z-Image-Turbo resta come ripiego in `config/local-image-runtime.json` |
 | Voce | Risponde a voce, interrompibile; trascrizione locale | ZONOS3-Mini (predefinita, CPU), Kokoro di riserva, Whisper | Control non registra audio per contratto |
-| Azioni sul PC | Apre app e file, legge e scrive file, crea progetti multi-file, esegue script e `npm run` | `agents/action-tools.js`: `open_application`, `open_path`, `read_file`, `write_file(s)`, `run_script`, `run_command`, cestino | Solo nella cartella di lavoro (vault), con consenso, checkpoint e ripristino; niente shell libera |
+| Azioni sul PC | Apre app e file, legge e scrive file, crea progetti multi-file, esegue script e `npm run` | `agents/action-tools.js`: `open_application`, `open_path`, `read_file`, `write_file(s)`, `run_script`, `run_command`, cestino | Solo nella cartella di lavoro, con consenso, checkpoint e ripristino; niente shell libera |
 | Integrazioni | Server MCP locali e flussi n8n configurati dal proprietario | `plugins/local-integrations.js`, `run_integration` | Solo integrazioni dichiarate e validate |
 | Controllo remoto | Control (Android): accensione, pausa, servizi, risorse, modelli, backup, notifiche | `remote-session-gateway.js`, app Control | Azioni sensibili con prova del dispositivo e sblocco del telefono |
 | Cura del server | Elenco dei modelli in uso (sola lettura), storico accensioni, backup cifrato settimanale | `model-library`, `model-inventory`, `ai-start-history`, `weekly-backup` | Download solo dal catalogo, su runtime dedicato 11435 |

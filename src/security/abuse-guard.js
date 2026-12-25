@@ -1,6 +1,6 @@
 /**
  * @module security/abuse-guard
- * @description Quote persistenti e rilevamento conservativo dei tentativi di esfiltrazione della knowledge.
+ * @description Quote persistenti e rilevamento conservativo dei tentativi di esfiltrazione dei dati interni.
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');

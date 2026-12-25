@@ -11,7 +11,7 @@ test('remote policy rejects forbidden creation, legacy checkpoints and live tick
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-policy-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, 'task.js'), 'console.log("ok")');
-  const actions = new ActionRuntime({ vaultPath: root, userPath: root, auditPath: path.join(root, 'audit.jsonl'), shell: {}, logger: { warn() {} } });
+  const actions = new ActionRuntime({ workspaceRoot: root, userPath: root, auditPath: path.join(root, 'audit.jsonl'), shell: {}, logger: { warn() {} } });
   const workflow = new WorkflowRuntime({ actionRuntime: actions, checkpointDirectory: path.join(root, 'workflows') });
   const remote = { subjectId: 'phone', requireSubject: true };
   for (const tool of ['run_script', 'run_command', 'run_shell', 'open_path', 'open_user_path']) {

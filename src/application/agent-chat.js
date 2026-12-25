@@ -37,7 +37,6 @@ const TOOL_PHASES = Object.freeze({
   'date-diff': 'Calcolo le date',
   'recall-memory': 'Ripercorro i tuoi ricordi',
   'remember-fact': 'Salvo il ricordo',
-  'search-knowledge': 'Cerco nelle tue note',
   'update-plan': 'Aggiorno il piano di lavoro',
   'web-search': 'Cerco fonti aggiornate sul web'
 });
@@ -61,7 +60,7 @@ function toolPhaseLabel(name) {
  * Crea un registro per un singolo turno. Le fonti web restituite agli
  * strumenti vengono raccolte per consentire le citazioni nella risposta.
  */
-function createTurnTools({ getIndex, aiRuntime, embeddingModel = null, webResearchService = null, memoryStore = null, actionRuntime = null, getApprovalMode = () => 'always', requestActionApproval = null, onActionCheck = null, intentText = '', onMemory = null, onPlan = null, browser = null, desktop = null, look = null, confirmGesture = null, now } = {}) {
+function createTurnTools({ aiRuntime, embeddingModel = null, webResearchService = null, memoryStore = null, actionRuntime = null, getApprovalMode = () => 'always', requestActionApproval = null, onActionCheck = null, intentText = '', onMemory = null, onPlan = null, browser = null, desktop = null, look = null, confirmGesture = null, now } = {}) {
   const sources = [];
   const seen = new Set();
   const webResearch = webResearchService && typeof webResearchService.search === 'function' ? {
@@ -77,10 +76,8 @@ function createTurnTools({ getIndex, aiRuntime, embeddingModel = null, webResear
       return response;
     }
   } : null;
-  let knowledgeIndex = null;
-  try { knowledgeIndex = typeof getIndex === 'function' ? getIndex() : null; } catch { knowledgeIndex = null; }
   const embed = embeddingModel && aiRuntime ? (input, { signal } = {}) => aiRuntime.embed(input, { model: embeddingModel, signal }) : null;
-  const registry = registerCoreTools(new TypedToolRegistry({ audience: 'private' }), { knowledgeIndex, embed, webResearch, ...(now ? { now } : {}) });
+  const registry = registerCoreTools(new TypedToolRegistry({ audience: 'private' }), { webResearch, ...(now ? { now } : {}) });
   if (memoryStore) registerMemoryTools(registry, { memoryStore, embed, embeddingModel, onMemory });
   registerPlanTool(registry, { onPlan });
   // Azioni del PC e integrazioni: solo tramite ActionRuntime, con ticket e ricevute.

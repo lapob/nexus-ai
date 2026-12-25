@@ -6,6 +6,6 @@ Adapter verso Electron, filesystem e runtime esterni.
 - `electron/create-main-window.js` crea la finestra, applica hardening e
   supporta gli smoke screenshot.
 - `electron/window-state.js` valida e conserva posizione e dimensione;
-- `storage/portable-paths.js` separa vault, installazione e dati utente.
+- `storage/portable-paths.js` definisce la disposizione dei dati utente.
 
-Questo layer non decide policy RAG, contenuti della chat o autorizzazioni.
+Questo layer non decide contenuti della chat o autorizzazioni.

@@ -20,8 +20,8 @@ di un ticket. Un ticket viene rimosso prima dell'esecuzione e non è riutilizzab
 ## Strumenti iniziali
 
 - `open_application`: applicazioni note mappate per Windows, macOS e Linux;
-- `open_path`: file o cartelle esistenti all'interno della vault;
-- `run_script`: `.js`, `.mjs`, `.cjs`, `.py`, `.ps1` e `.sh` nella vault;
+- `open_path`: file o cartelle esistenti all'interno dello spazio di lavoro;
+- `run_script`: `.js`, `.mjs`, `.cjs`, `.py`, `.ps1` e `.sh` nello spazio di lavoro;
 - `run_command`: script npm dichiarati, con argomenti separati e `shell: false`;
 - `list_directory`, `read_file`, `write_file`: operazioni confinate alla cartella
   di lavoro attiva, con checkpoint prima di ogni scrittura.
@@ -30,7 +30,7 @@ di un ticket. Un ticket viene rimosso prima dell'esecuzione e non è riutilizzab
 - `create_directory`, `copy_path`, `move_path`, `trash_path`: gestione confinata
   della struttura; le eliminazioni usano il cestino del sistema.
 
-Percorsi lessicali e reali devono restare nella vault, così symlink e traversal
+Percorsi lessicali e reali devono restare nello spazio di lavoro, così symlink e traversal
 non possono uscire dal confine. Gli interpreti sono accessibili soltanto tramite
 `run_script`; `run_command` accetta esclusivamente `npm run <script>`.
 I processi figli ricevono un ambiente ridotto alle variabili operative:
@@ -118,7 +118,7 @@ Il client Android conserva gli artefatti come metadati cifrati nel database
 privato e li mostra con componenti Compose nativi; nessun contenuto viene
 trasformato in una pagina web o inserito nelle notifiche.
 
-Titoli, percorsi e provenienza della knowledge privata non vengono inviati alle
+Titoli, percorsi e provenienza dei documenti privati non vengono inviati alle
 superfici pubbliche. Il recupero resta un supporto interno al prompt; la UI
 mostra soltanto risposta e risultati operativi relativi alla cartella scelta.
 

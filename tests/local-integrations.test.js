@@ -82,7 +82,7 @@ test('integration actions use existing one-use approval, receipts and remote res
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-integration-actions-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true })); let calls = 0;
   const integrations = new LocalIntegrations({ load: () => configuration(), env, request: async () => { ++calls; return Response.json({ ok: true }); } });
-  const runtime = new ActionRuntime({ vaultPath: directory, userPath: directory, auditPath: path.join(directory, 'audit.jsonl'), shell: {}, integrations });
+  const runtime = new ActionRuntime({ workspaceRoot: directory, userPath: directory, auditPath: path.join(directory, 'audit.jsonl'), shell: {}, integrations });
   const plan = { tool: 'run_integration', summary: 'Local fixture', arguments: input() };
   assert.throws(() => runtime.propose(plan, { subjectId: 'remote-device' }), { code: 'REMOTE_TOOL_FORBIDDEN' });
   const denied = runtime.propose(plan); assert.equal((await runtime.execute(denied.id, { approvalMode: 'full-access' })).status, 'denied'); assert.equal(calls, 0);

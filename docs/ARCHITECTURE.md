@@ -5,11 +5,11 @@ La continuità da dispositivi associati è isolata nel gateway descritto in [[RE
 ## Runtime attuale
 
 1. `src/main.js` abilita il sandbox e avvia il bootstrap applicativo.
-2. `application/bootstrap.js` risolve vault, configurazione e servizi.
+2. `application/bootstrap.js` prepara dati, configurazione e servizi.
 3. `infrastructure/electron/app-lifecycle.js` gestisce readiness, sessione e lifecycle.
 4. `infrastructure/electron/renderer-protocol.js` serve gli asset consentiti tramite `nexus://app`.
 5. `infrastructure/electron/create-main-window.js` crea e protegge la finestra.
-6. `application/register-ipc.js` registra gli handler e coordina RAG, runtime AI
+6. `application/register-ipc.js` registra gli handler e coordina ricerca web, runtime AI
    e ticket del runtime azioni.
 7. Il renderer isolato usa solo le operazioni esposte dal preload.
 8. Settings e window state sono salvati in Electron `userData`.
@@ -21,7 +21,7 @@ La continuità da dispositivi associati è isolata nel gateway descritto in [[RE
 11. `research/` decide quando servono dati aggiornati, interroga soltanto
     provider pubblici consentiti dal server e restituisce fonti normalizzate.
 
-`main.js` non contiene più costruzione della finestra, handler IPC, retrieval o
+`main.js` non contiene più costruzione della finestra, handler IPC, ricerca o
 gestione del lifecycle. Rimane intenzionalmente il composition entry point che
 deve eseguire `app.enableSandbox()` prima di `app.whenReady()`.
 
@@ -33,7 +33,7 @@ Il client Windows separa tre processi con responsabilità non sovrapposte:
    workstation) mantiene continuità, gateway e servizi senza mostrare finestre.
 2. **Presence** (`--presence`) disegna un nucleo CSS-only leggero su ogni
    display, segue hot-plug, DPI e coordinate negative e non carica AI,
-   database, RAG o renderer WebGL.
+   database o renderer WebGL.
 3. **UI** (`--ui`) apre l'esperienza completa su richiesta. La sua chiusura non
    interrompe Core; Presence torna visibile appena la UI è realmente chiusa.
 
@@ -58,7 +58,6 @@ dell'utente.
 | `application` | casi d'uso e contratti di ingresso/uscita |
 | `infrastructure` | filesystem, persistence, Electron e provider esterni |
 | `services` | servizi condivisi e osservabilità |
-| `knowledge/rag.js` | ingestione, indice e retrieval della vault Markdown |
 | `agents` | catalogo strumenti, validazione, ticket, esecuzione e audit locale |
 | `research` | policy temporale, ricerca web server-side, budget e citazioni pubbliche |
 | `renderer` | shell React ambientale, controller voce e visualizer WebGL |
@@ -86,7 +85,7 @@ main.js
      -> NexusIndex + config + logger
 ```
 
-La policy RAG e Quick/Deep resta applicativa; HTTP, NDJSON, health, modelli ed
+La policy di ricerca e Quick/Deep resta applicativa; HTTP, NDJSON, health, modelli ed
 embedding sono confinati nel provider. La ricerca web è un servizio separato:
 non può eseguire azioni e le sue fonti sono sempre dati non fidati. Il renderer
 vede soltanto capability IPC, stati sintetici e citazioni pubbliche prive di
@@ -100,7 +99,7 @@ Ordine di risoluzione:
 2. variabili `NEXUS_LLM_*` come default runtime;
 3. default sicuri definiti in `src/core/config.js`.
 
-La vault usa `NEXUS_VAULT_PATH`, `config/portable.json` o la directory padre.
+Finché non si sceglie una cartella, le azioni sui file restano nello spazio vuoto `data/workspace`.
 Gli endpoint Internet vengono sempre rifiutati. La LAN privata è consentita
 solo con opt-in esplicito e IP RFC1918 validato prima di ogni inizializzazione.
 

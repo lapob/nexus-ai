@@ -67,7 +67,7 @@ pubblico.
 
 `deleteAppDataOnUninstall` è disattivato: la disinstallazione rimuove i file
 dell'applicazione ma conserva impostazioni, dataset approvati e dati locali.
-Le vault esterne e qualsiasi Ollama installato separatamente non vengono
+Le cartelle di lavoro e qualsiasi Ollama installato separatamente non vengono
 toccati. Una futura pulizia completa dovrà essere un'opzione distinta e
 confermata esplicitamente dall'utente.
 

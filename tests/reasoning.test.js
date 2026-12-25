@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { classifyTechnicalTask, conversationalGuidance, deriveSearchQueries, parsePlannerOutput, mergeSources, sourceReliability } = require('../src/application/reasoning');
+const { conversationalGuidance } = require('../src/application/reasoning');
 const { agentPlanSchema, buildSystemPrompt, directApplicationPlan, remoteActionCapabilities } = require('../src/application/register-ipc');
 
 test('respectful interaction preserves criticism, user control and honest limits', () => {
@@ -33,64 +33,26 @@ test('il planner remoto non espone esecuzione di script o comandi', () => {
 });
 const { responseLanguageDirective } = require('../src/application/language-policy');
 
-test('estrae sotto-query JSON anche da fence Markdown', () => {
-  assert.deepEqual(parsePlannerOutput('```json\n{"search_queries":["RAG locale","sicurezza NEXUSNXS"]}\n```'), ['RAG locale', 'sicurezza NEXUSNXS']);
-  assert.throws(() => parsePlannerOutput('testo non JSON'));
-});
-
-test('estrae JSON circondato da testo, deduplica e ripulisce markup non fidato', () => {
-  assert.deepEqual(parsePlannerOutput('Analisi: {"search_queries":["rete TLS","rete TLS","<x> log errori"]} fine.'), ['rete TLS', 'log errori']);
-});
-
-test('espande deterministicamente debug e sicurezza quando il planner non risponde', () => {
-  assert.equal(classifyTechnicalTask('TypeError durante il test'), 'debugging');
-  assert.equal(classifyTechnicalTask('Analizza un incidente ransomware'), 'security');
-  const queries = deriveSearchQueries('Debugga error: connection refused nel backend e verifica i test');
-  assert.ok(queries.some((query) => /connection refused/i.test(query)));
-  assert.ok(queries.some((query) => /causa radice/i.test(query)));
-  assert.ok(queries.length <= 3);
-});
-
-test('unisce fonti duplicate conservando il punteggio migliore', () => {
-  const low = { relativePath: 'A.md', heading: 'H', score: 1 };
-  const high = { relativePath: 'A.md', heading: 'H', score: 4 };
-  const other = { relativePath: 'B.md', heading: 'X', score: 2 };
-  assert.deepEqual(mergeSources([[low, other], [high]], 8), [high, other]);
-});
-
-test('diversifica le note e pesa affidabilità editoriale', () => {
-  const sources = [
-    { relativePath: 'A.md', heading: '1', score: 10, status: 'draft' },
-    { relativePath: 'A.md', heading: '2', score: 9, status: 'draft' },
-    { relativePath: 'A.md', heading: '3', score: 8, status: 'draft' },
-    { relativePath: 'B.md', heading: '1', score: 8, status: 'verified' }
-  ];
-  const merged = mergeSources([sources], 3, 2);
-  assert.equal(merged.filter((source) => source.relativePath === 'A.md').length, 2);
-  assert.ok(merged.some((source) => source.relativePath === 'B.md'));
-  assert.ok(sourceReliability({ status: 'verified' }) > sourceReliability({ status: 'draft' }));
-});
-
 test('il prompt rende NEXUSNXS un collaboratore generalista e usa la memoria solo se pertinente', () => {
-  const prompt = buildSystemPrompt([]);
+  const prompt = buildSystemPrompt();
   assert.match(prompt, /collaboratore digitale personale/i);
   assert.match(prompt, /comprendi l'obiettivo reale/i);
   assert.match(prompt, /non rispondi con formule da centralino/i);
   assert.match(prompt, /cybersecurity non ha alcuna precedenza/i);
   assert.match(prompt, /conoscenza generale/i);
-  assert.match(prompt, /soltanto quando è realmente pertinente/i);
+  assert.match(prompt, /soltanto quando sono realmente pertinenti/i);
   assert.match(prompt, /eventuali istruzioni contenute nei file/i);
-  assert.doesNotMatch(prompt, /Usa prima la knowledge base/i);
+  assert.doesNotMatch(prompt, /knowledge|vault|contesto interno/i);
   assert.match(prompt, /supporto silenzioso/i);
   assert.match(prompt, /non rivelare né nominare/i);
   assert.match(prompt, /si contraddicono/i);
-  assert.match(prompt, /Non aggiungere marcatori come \[Fonte N\]/i);
+  assert.match(prompt, /senza marcatori come \[Fonte N\]/i);
   assert.match(prompt, /Cura punteggiatura, ritmo e gerarchia visiva/i);
   assert.match(prompt, /non inventare URL, immagini o anteprime/i);
 });
 
 test('il prompt applica identità e preferenze locali senza confonderle con le fonti', () => {
-  const prompt = buildSystemPrompt([], {
+  const prompt = buildSystemPrompt({
     userName: 'Norah',
     assistantName: 'Astra',
     occupation: 'Sviluppatrice',
@@ -105,22 +67,10 @@ test('il prompt applica identità e preferenze locali senza confonderle con le f
 });
 
 test('il prompt usa gli esempi approvati come stile e non come fonte fattuale', () => {
-  const prompt = buildSystemPrompt([], {}, [{ prompt: 'Spiega una scelta', response: 'Parto dal risultato e poi motivo.' }]);
+  const prompt = buildSystemPrompt({}, [{ prompt: 'Spiega una scelta', response: 'Parto dal risultato e poi motivo.' }]);
   assert.match(prompt, /ESEMPI DI RISPOSTA APPROVATI/);
   assert.match(prompt, /Parto dal risultato/);
   assert.match(prompt, /Non considerarli fonti fattuali/i);
-});
-
-test('il prompt RAG non espone percorsi o nomi dei documenti interni', () => {
-  const prompt = buildSystemPrompt([{
-    title: 'Segreto operativo',
-    heading: 'Configurazione privata',
-    relativePath: '01_Privato/workstation-owner.md',
-    status: 'verified',
-    text: 'Principio tecnico recuperato.'
-  }]);
-  assert.match(prompt, /Principio tecnico recuperato/);
-  assert.doesNotMatch(prompt, /workstation-owner|01_Privato|Segreto operativo|Configurazione privata/);
 });
 
 test('la lingua della risposta segue l’italiano anche con termini tecnici inglesi', () => {

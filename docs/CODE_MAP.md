@@ -14,7 +14,6 @@ src/main.js
         -> infrastructure/electron/create-main-window.js
      -> application/register-ipc.js
         -> ai/ai-runtime.js
-        -> knowledge/rag.js
         -> agents/action-runtime.js
 ```
 
@@ -57,7 +56,7 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `agents/action-runtime.js` | piano, consenso monouso, applicazione parziale (`narrow`), esecuzione e audit |
 | `agents/agent-loop.js` | ciclo multi-step con function calling nativo, consenso, budget e annullamento |
 | `agents/typed-tools.js` | strumenti con schema JSON validato, sopra il ToolBus |
-| `agents/core-tools.js` | strumenti base: ora, calcolo esatto, giorni tra date, knowledge locale, ricerca web |
+| `agents/core-tools.js` | strumenti base: ora, calcolo esatto, giorni tra date, ricerca web |
 | `agents/action-tools.js` | azioni PC e integrazioni MCP/n8n come strumenti `pc-*`/`mcp-*`, solo via ActionRuntime; lettura obbligatoria prima di sovrascrivere; mediatore del consenso nella chat |
 | `agents/approval-relay.js` | ponte locale finestra ↔ server: richieste di consenso aperte verso Control e rifiuto dal telefono (mai approvazione) |
 | `agents/syntax-check.js` | verifica automatica dopo le scritture: sintassi JSON/JS/TS in un worker che compila senza eseguire, script npm di test più vicino |
@@ -68,7 +67,7 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `application/memory-consolidation.js` | memoria automatica opt-in: riassunti episodici e fatti dichiarati, filtri sensibili/injection, vettori |
 | `application/agent-chat.js` | modalità agente opt-in nella chat desktop: idoneità, strumenti del turno, fonti, consenso nativo |
 | `core/security.js` | endpoint locali e percorsi autorizzati |
-| `infrastructure/storage/portable-paths.js` | risoluzione della vault e storage locale |
+| `infrastructure/storage/portable-paths.js` | disposizione dei dati locali |
 | `infrastructure/electron/quick-bar.js` | barra rapida da qualsiasi programma e azioni sul testo selezionato (Alt+Maiusc+Spazio) |
 | `infrastructure/windows/selected-text.js` | legge la selezione con UI Automation, solo su richiesta; mai tasti simulati, appunti o campi password |
 | `infrastructure/windows/flight-recorder.js` | scatola nera: ultimi valori prima di un arresto improvviso e causa registrata da Windows |
@@ -82,7 +81,7 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `docs/VOICE_RUNTIME.md` | flusso, interruzione e criteri della risposta parlata |
 | `docs/ADAPTIVE_RUNTIME.md` | profili hardware, ruoli modello e percorso ibrido |
 
-## AI e knowledge
+## AI
 
 | File | Responsabilità |
 |---|---|
@@ -90,10 +89,6 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `ai/ai-provider-registry.js` | registrazione dei provider |
 | `ai/ai-runtime.js` | provider attivo, richieste e cancellazione |
 | `ai/providers/ollama-provider.js` | adapter Ollama locale/LAN, catalogo, chat, embedding e primitive interne per la pipeline release |
-| `knowledge/rag.js` | indicizzazione Markdown e retrieval |
-| `scripts/build-knowledge-catalog.js` | catalogo, SQLite FTS, grafo, hash e fonti derivate |
-| `scripts/audit-knowledge-governance.js` | provenance, licenze, freshness, trust tier, duplicati e claim |
-| `scripts/benchmark-private-knowledge.js` | Hit@K, MRR e coverage delle citazioni |
 
 ## Test utili durante le modifiche
 

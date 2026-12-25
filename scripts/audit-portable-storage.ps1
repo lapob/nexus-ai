@@ -35,8 +35,6 @@ if (-not $javaHome) { $javaHome = Join-Path $developmentLayout.ToolchainsRoot 'j
 $items = @(
   Get-PathState 'Application source' $projectRoot
   Get-PathState 'Application data' (Join-Path $workspaceRoot '.nexus-data')
-  Get-PathState 'Public knowledge' (Join-Path $workspaceRoot '.knowledge-public')
-  Get-PathState 'Private knowledge' (Join-Path $workspaceRoot '.knowledge-private')
   Get-PathState 'Vendored Ollama runtime' (Join-Path $projectRoot 'vendor\ollama\windows-x64')
   Get-PathState 'Ollama models' $ollamaModels
   Get-PathState 'Android SDK' $androidSdk

@@ -43,19 +43,8 @@ const forbiddenContent = [
 ];
 const failures = [];
 
-// Le knowledge base sono dati operativi del servizio, non artefatti client.
-// Questo controllo impedisce che una futura modifica le reinserisca
-// accidentalmente nell'installer o nel repository pubblico.
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const packageFiles = packageJson.build?.files || [];
-const packagedKnowledge = [
-  ...packageFiles,
-  ...(packageJson.build?.extraResources || []).flatMap((entry) => typeof entry === 'string'
-    ? [entry]
-    : [entry?.from, entry?.to].filter(Boolean))
-].some((entry) => /(?:^|[\\/])(?:\.knowledge-private|\.knowledge-public|knowledge-public)(?:[\\/]|$)/i.test(String(entry)));
-if (packagedKnowledge) failures.push('package.json: knowledge content must not be shipped in the public client');
-
 // I file locali ignorati da Git restano comunque visibili a electron-builder.
 // La configurazione della release deve quindi essere una allowlist, mai un glob
 // che possa inglobare endpoint privati, benchmark o proprietà del maintainer.
@@ -66,7 +55,6 @@ const allowedPackagedConfig = new Set([
   'config/access-profiles.json',
   // Public, pinned icon geometry and its Apache license; never user settings.
   'config/android-symbols.json',
-  'config/portable.json',
   'config/public-client.json',
   'config/public-client.release.json',
   'config/python-runtime.json',
@@ -78,12 +66,6 @@ const allowedPackagedConfig = new Set([
 for (const entry of packageFiles.map((value) => String(value).replaceAll('\\', '/'))) {
   if (entry.startsWith('config/') && !allowedPackagedConfig.has(entry)) {
     failures.push(`package.json: config file is not approved for the public client (${entry})`);
-  }
-}
-
-for (const relative of candidates) {
-  if (/(?:^|\/)(?:\.knowledge-private|\.knowledge-public)(?:\/|$)/i.test(relative.replaceAll('\\', '/'))) {
-    failures.push(`${relative}: knowledge vault must remain outside the public repository`);
   }
 }
 

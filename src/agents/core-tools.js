@@ -1,6 +1,6 @@
 /**
  * @module agents/core-tools
- * @description Strumenti di base dell'agente: ora, calcolo esatto, knowledge locale e ricerca web con dipendenze iniettate.
+ * @description Strumenti di base dell'agente: ora, calcolo esatto, date e ricerca web con dipendenze iniettate.
  */
 
 // #region 01 — Calcolatrice sicura
@@ -95,11 +95,11 @@ function localIsoDate(date, timeZone) {
 function isoFromDay(day) { return new Date(day * 86_400_000).toISOString().slice(0, 10); }
 
 /**
- * Registra gli strumenti di base nel registro tipizzato. Knowledge e ricerca
- * web vengono registrati solo se il servizio è iniettato: nessun comando
- * esposto al modello senza un backend reale.
+ * Registra gli strumenti di base nel registro tipizzato. La ricerca web viene
+ * registrata solo se il servizio è iniettato: nessun comando esposto al
+ * modello senza un backend reale.
  */
-function registerCoreTools(registry, { knowledgeIndex = null, embed = null, webResearch = null, now = () => new Date(), locale = 'it-IT', defaultTimeZone } = {}) {
+function registerCoreTools(registry, { webResearch = null, now = () => new Date(), locale = 'it-IT', defaultTimeZone } = {}) {
   registry.register({
     name: 'current-time',
     description: 'Restituisce data e ora correnti, giorno della settimana e fuso orario. Usalo per domande su oggi, ora, date relative o scadenze.',
@@ -146,29 +146,6 @@ function registerCoreTools(registry, { knowledgeIndex = null, embed = null, webR
       return { from: isoFromDay(start), to: isoFromDay(end), days: end - start };
     }
   });
-
-  if (knowledgeIndex && typeof knowledgeIndex.search === 'function') {
-    registry.register({
-      name: 'search-knowledge',
-      description: 'Cerca nelle note locali dell\'utente (vault Markdown) e restituisce estratti con titolo e percorso relativo. Usalo per progetti, appunti e documenti personali.',
-      audience: 'private', risk: 'low', timeoutMs: 15_000,
-      parameters: { type: 'object', required: ['query'], properties: {
-        query: { type: 'string', minLength: 2, maxLength: 300 },
-        limit: { type: 'integer', minimum: 1, maximum: 8 }
-      } },
-      invoke: async ({ query, limit = 5 }, { signal } = {}) => {
-        let vector = null;
-        if (typeof embed === 'function' && typeof knowledgeIndex.searchHybrid === 'function') {
-          try { vector = (await embed(query, { signal }))?.vectors?.[0] || null; } catch { vector = null; }
-        }
-        const hits = vector ? knowledgeIndex.searchHybrid(query, vector, limit) : knowledgeIndex.search(query, limit);
-        return hits.slice(0, limit).map((hit) => ({
-          title: hit.title, heading: hit.heading, path: hit.relativePath, status: hit.status,
-          excerpt: String(hit.text || '').slice(0, 700)
-        }));
-      }
-    });
-  }
 
   if (webResearch && typeof webResearch.search === 'function') {
     registry.register({

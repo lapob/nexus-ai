@@ -1,7 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const { assertOllamaUrl, resolveVaultNotePath } = require('../src/core/security');
+const { assertOllamaUrl } = require('../src/core/security');
 
 test('accetta soltanto endpoint HTTP locali', () => {
   assert.equal(assertOllamaUrl('http://127.0.0.1:11434/'), 'http://127.0.0.1:11434');
@@ -24,19 +23,4 @@ test('consente Ollama LAN soltanto con opt-in e IP RFC1918', () => {
   assert.throws(() => assertOllamaUrl('http://172.32.1.2:11434', { allowLan: true }), /IPv4 privati/);
   assert.throws(() => assertOllamaUrl('http://ollama.local:11434', { allowLan: true }), /IPv4 privati/);
   assert.throws(() => assertOllamaUrl('https://8.8.8.8:11434', { allowLan: true }), /IPv4 privati/);
-});
-
-test('impedisce path traversal fuori dalla vault', () => {
-  const fs = require('node:fs');
-  const os = require('node:os');
-  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-security-'));
-  fs.mkdirSync(path.join(vault, '01_Tech'));
-  fs.mkdirSync(path.join(vault, 'NexusAI'));
-  fs.writeFileSync(path.join(vault, '01_Tech', 'Nota.md'), '# Nota');
-  fs.writeFileSync(path.join(vault, 'NexusAI', 'README.md'), '# Codice');
-  try {
-    assert.equal(resolveVaultNotePath(vault, '01_Tech/Nota.md'), fs.realpathSync(path.join(vault, '01_Tech', 'Nota.md')));
-    assert.throws(() => resolveVaultNotePath(vault, '../segreto.md'), /non valido/);
-    assert.throws(() => resolveVaultNotePath(vault, 'NexusAI/README.md'), /non valido/);
-  } finally { fs.rmSync(vault, { recursive: true, force: true }); }
 });

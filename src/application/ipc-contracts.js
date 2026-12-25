@@ -9,12 +9,10 @@ const { NexusError } = require('../core/errors');
 const CHANNELS = Object.freeze({
   bootstrap: 'nexus:bootstrap',
   settings: 'nexus:settings',
-  reindex: 'nexus:reindex',
   listModels: 'nexus:list-models',
   cancel: 'nexus:cancel',
   copy: 'nexus:copy',
   openExternal: 'nexus:open-external',
-  openNote: 'nexus:open-note',
   chat: 'nexus:chat',
   health: 'nexus:ai-health',
   diagnostics: 'nexus:diagnostics',
@@ -46,8 +44,6 @@ const CHANNELS = Object.freeze({
   neuralVoiceSpeak: 'nexus:neural-voice-speak',
   neuralVoiceStop: 'nexus:neural-voice-stop',
   neuralVoiceChunk: 'nexus:neural-voice-chunk',
-  knowledgeList: 'nexus:knowledge-list',
-  knowledgeRead: 'nexus:knowledge-read',
   trainingExample: 'nexus:training-example',
   responseRating: 'nexus:response-rating',
   trainingStats: 'nexus:training-stats',
@@ -161,10 +157,6 @@ function parseChatRequest(payload = {}) {
   return { question, mode, history, attachmentIds, webSearch: payload.web === true };
 }
 
-function parseRelativeNotePath(value) {
-  return asText(value, { name: 'Il percorso della nota', max: 4096, required: true });
-}
-
 function parseClipboardText(value) {
   return String(value ?? '').slice(0, 100000);
 }
@@ -188,7 +180,7 @@ function parseTrainingExample(value = {}) {
 
 // #endregion
 
-// #region 03 — Payload knowledge e azioni
+// #region 03 — Payload delle azioni
 
 // Le azioni multi-pass reinseriscono una porzione verificata dei file letti nel
 // planner. Il limite resta rigido per evitare payload IPC e contesti illimitati.
@@ -246,6 +238,6 @@ function parseWorkflowDecision(value = {}) {
 }
 function parseProvisioningProfile(value) { const profile = asText(value, { name: 'Il profilo AI', max: 32, required: true }); if (!['lite', 'essential', 'complete', 'ultra'].includes(profile)) throw new NexusError('Profilo AI non valido.', { code: 'IPC_INPUT_INVALID' }); return profile; }
 
-module.exports = { CHANNELS, parseChatRequest, parseRelativeNotePath, parseClipboardText, parseExternalUrl, parseEmbeddingRequest, parseModelName, parseRequestId, parseAgentInstruction, parseAgentPlanningRequest, parseActionTicket, parseWorkflowId, parseWorkflowCreate, parseWorkflowDecision, parseTrainingExample, parseProvisioningProfile, selectReasoningMode };
+module.exports = { CHANNELS, parseChatRequest, parseClipboardText, parseExternalUrl, parseEmbeddingRequest, parseModelName, parseRequestId, parseAgentInstruction, parseAgentPlanningRequest, parseActionTicket, parseWorkflowId, parseWorkflowCreate, parseWorkflowDecision, parseTrainingExample, parseProvisioningProfile, selectReasoningMode };
 
 // #endregion

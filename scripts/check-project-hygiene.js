@@ -9,7 +9,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const appRoot = path.resolve(__dirname, '..');
-const roots = ['src', 'scripts', 'config', 'docs', 'knowledge-packs', 'knowledge-public', 'build', 'tests', 'android/NexusConsole/app/src', 'android/NexusConsole/wear/src', 'android/shared-console/src'];
+const roots = ['src', 'scripts', 'config', 'docs', 'build', 'tests', 'android/NexusConsole/app/src', 'android/NexusConsole/wear/src', 'android/shared-console/src'];
 const temporaryName = /(?:\.tmp|\.temp|\.bak|\.old|\.orig|~)$/i;
 const ignoredEmptyNames = new Set([]);
 const officialReleaseDirectories = new Set(['release', 'release-android', 'release-private']);

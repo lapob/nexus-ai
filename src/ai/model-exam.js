@@ -14,6 +14,8 @@ const SCHEMA = 1;
 const DAY = 24 * 60 * 60_000;
 const NIGHT = { from: 1, to: 7 };
 const IDLE_MS = 20 * 60_000;
+/** Un voto mancante o superato si rifà appena il PC è fermo da poco, a qualunque ora: dura pochi minuti e una volta sola. */
+const CATCH_UP_IDLE_MS = 3 * 60_000;
 const PROFILE_DAYS = 90;
 const MAX_REQUESTS = 2_000;
 /** Sotto questa soglia poche richieste direbbero una cosa falsa sulle abitudini: tutte le abilità contano uguale. */
@@ -136,6 +138,7 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
   let running = null;
   let starting = false;
   let timer = null;
+  let held = false;
 
   function load() {
     try {
@@ -152,7 +155,9 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
     fs.renameSync(temporary, statePath);
   }
 
-  const complete = (name) => Boolean(state.exams[name]?.completedAt);
+  /** I voti presi con un'altra correzione non valgono più: non si mostrano e si rifanno. */
+  const fresh = () => String(state.suite).endsWith(`:${GRADING}`);
+  const complete = (name) => fresh() && Boolean(state.exams[name]?.completedAt);
 
   /** Modelli ancora da esaminare: prima quello in uso, che fa da riferimento. */
   function queue(force) {
@@ -160,11 +165,11 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
     const all = [{ name: current, bytes: 0 }, ...candidates].filter((model) => model.name);
     return all.filter(({ name, bytes }) => {
       const exam = state.exams[name];
-      return !exam?.completedAt || (bytes && exam.bytes && exam.bytes !== bytes) || (force && name === current && candidates.length === 0) || now() - exam.completedAt > 30 * DAY;
+      return !complete(name) || (bytes && exam.bytes && exam.bytes !== bytes) || (force && name === current && candidates.length === 0) || now() - exam.completedAt > 30 * DAY;
     });
   }
 
-  async function run({ manual = false } = {}) {
+  async function run({ manual = false, nightly = false } = {}) {
     if (running || starting) return false;
     const before = situation();
     if (!before.aiOn || before.busy) return false;
@@ -172,13 +177,13 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
     const controller = new AbortController();
     let model = '';
     try {
-      const pending = queue(manual);
-      if (!pending.length) return false;
       const { suite, hash: suiteHash, evaluate } = loadLab();
       const hash = `${suiteHash}:${GRADING}`;
       if (state.suite !== hash) { state.exams = {}; state.suite = hash; }
+      const pending = queue(manual);
+      if (!pending.length) return false;
       state.usage = usageProfile(conversations(), { now: now() });
-      running = { controller, model: pending[0].name, done: 0, total: suite.cases.length, manual };
+      running = { controller, model: pending[0].name, done: 0, total: suite.cases.length, nightly };
       const current = models().current;
       for (const { name, bytes } of pending) {
         model = name;
@@ -230,23 +235,30 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
     return rows.filter((row) => !row.current && beats(row, reference)).sort((a, b) => b.score - a.score)[0] || null;
   }
 
-  /** Di notte, a PC libero e senza richieste da venti minuti. Mai accende il motore AI. */
+  /** A PC libero: subito se il voto del modello in uso manca o è superato, altrimenti di notte se acconsentito. Mai accende il motore AI. */
   function tick() {
-    if (!state.nightly || running) return;
-    const hour = new Date(now()).getHours();
+    if (running) return;
     const { aiOn, busy, lastUseAt } = situation();
-    if (hour < NIGHT.from || hour >= NIGHT.to || !aiOn || busy || now() - lastUseAt < IDLE_MS) return;
-    void run();
+    if (!aiOn) { held = false; return; }
+    if (busy) return;
+    const idle = now() - lastUseAt;
+    const current = models().current;
+    if (current && !complete(current) && !held && idle >= CATCH_UP_IDLE_MS) { void run(); return; }
+    const hour = new Date(now()).getHours();
+    if (!state.nightly || hour < NIGHT.from || hour >= NIGHT.to || idle < IDLE_MS) return;
+    void run({ nightly: true });
   }
 
   return {
-    start() { timer = setInterval(tick, 5 * 60_000); timer.unref?.(); return () => this.stop(); },
+    start() { timer = setInterval(tick, 60_000); timer.unref?.(); return () => this.stop(); },
     stop() { clearInterval(timer); running?.controller.abort(); },
     tick,
     run,
     /** Una richiesta vera ha sempre la precedenza: la prova in corso si interrompe e verrà rifatta. */
     yield() { running?.controller.abort(); },
-    setNightly(value) { state.nightly = value === true; save(); if (!state.nightly && running && !running.manual) running.controller.abort(); },
+    /** Fermato a mano: non riparte da solo fino alla prossima accensione del motore. */
+    halt() { held = true; running?.controller.abort(); },
+    setNightly(value) { state.nightly = value === true; save(); if (!state.nightly && running?.nightly) running.controller.abort(); },
     summary() {
       const rows = graded();
       const usage = state.usage?.total >= MIN_REQUESTS ? Object.entries(state.usage.counts).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1])
@@ -257,6 +269,7 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
         available: true,
         nightly: state.nightly,
         aiOn,
+        outdated: !rows.some((row) => row.current) && Object.keys(state.exams).length > 0,
         running: running ? { model: publicModelName(running.model), done: running.done, total: running.total } : null,
         requests: state.usage?.total || 0,
         usage: usage.slice(0, 4),

@@ -95,7 +95,7 @@ const webPlatform: Platform = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Bridge = Record<string, (...args: any[]) => any>;
 
-/** Fonti del desktop: link solo https; le note locali restano titoli senza percorso. */
+/** Fonti del desktop: link solo https; senza indirizzo sicuro resta il titolo. */
 function desktopSources(items: Array<{ title?: unknown; url?: unknown; heading?: unknown }>) {
   return items.slice(0, 12).flatMap((item) => {
     const title = String(item?.title || item?.heading || '').slice(0, 200);

@@ -339,7 +339,6 @@ function System({ notify }: { notify: (text: string) => void }) {
         <strong>Stato</strong>
         <small>AI {diagnostics?.ai?.ok ? 'pronta' : diagnostics?.ai?.status || '—'} · Voce {diagnostics?.voice?.available ? 'disponibile' : 'non disponibile'} · Motore {diagnostics?.runtime?.available ? 'attivo' : '—'}</small>
         <Row>
-          <button type="button" className="secondary" onClick={async () => { const result = await bridge().reindex(); notify(`Indicizzate ${result.notes} note.`); }}>Reindicizza le note</button>
           <button type="button" className="secondary" disabled={!cache?.entries} onClick={async () => { const result = await bridge().clearResponseCache(); setCache({ entries: 0, hits: 0 }); notify(`Cache svuotata (${result.removed}).`); }}>Svuota cache ({cache?.entries ?? 0})</button>
         </Row>
       </div>

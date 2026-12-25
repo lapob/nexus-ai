@@ -17,19 +17,12 @@ const recordModuleStage = (stage) => {
   try { fs.appendFileSync(target, `${Date.now()} module:${stage}\n`, 'utf8'); } catch {}
 };
 recordModuleStage('builtins');
-const { app, BrowserWindow, dialog, net, powerMonitor, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, net, powerMonitor, safeStorage, shell } = require('electron');
 recordModuleStage('electron-api');
 const pythonRuntimeManifest = require('../../config/python-runtime.json');
 const productSlo = require('../../config/product-slo.json');
 recordModuleStage('config');
-const { NexusIndex } = require('../knowledge/rag');
-recordModuleStage('knowledge');
-const {
-  resolveVaultPath,
-  saveUserVaultPath,
-  ensurePublicKnowledgeVault,
-  localDataLayout
-} = require('../infrastructure/storage/portable-paths');
+const { localDataLayout } = require('../infrastructure/storage/portable-paths');
 recordModuleStage('storage-paths');
 const { loadRuntimeConfig } = require('../core/config');
 const { createLogger } = require('../services/logger');
@@ -172,8 +165,8 @@ function bootstrapElectron({ env = process.env } = {}) {
   const logger = createLogger({
     level: runtimeConfig.logging.level,
     scope: 'main',
-    // I log ruotano nei dati utente e non entrano mai nella vault o nella
-    // directory di installazione dell'applicazione.
+    // I log ruotano nei dati utente e non entrano mai nella directory
+    // di installazione dell'applicazione.
     filePath: path.join(sharedDataRoot, 'logs', 'nexus.log')
   });
   const proactiveEvents = new ProactiveEventBus({
@@ -240,7 +233,6 @@ function bootstrapElectron({ env = process.env } = {}) {
     width: Number(env.NEXUS_SMOKE_WIDTH) || 0,
     height: Number(env.NEXUS_SMOKE_HEIGHT) || 0
   };
-  let index;
   let headlessLock = null;
   let desktopUiLock = null;
   let ambientVoiceActivated = false;
@@ -336,7 +328,6 @@ function bootstrapElectron({ env = process.env } = {}) {
   let aiWarmup = null;
   let aiKeepWarm = null;
   let speechWarmup = null;
-  let indexWarmup = null;
   let busyHost = null;
   let proactiveUnsubscribe = null;
   let proactiveSensorHub = null;
@@ -376,7 +367,6 @@ function bootstrapElectron({ env = process.env } = {}) {
   const remoteSpeechQueue = new RemoteSpeechQueue({ neural: remoteNeuralSpeech });
   /** Spegnere l’AI libera anche la voce: da sola terrebbe più di un gigabyte di RAM per nulla. */
   const pauseAi = (options) => { managedRuntime.pause(options); remoteNeuralSpeech.release(); };
-  let vaultLocation;
   const registry = new AIProviderRegistry()
     .register('ollama', (config) => new OllamaProvider(config))
     .register('nexus-service', (config) => new NexusServiceProvider(config));
@@ -415,7 +405,6 @@ function bootstrapElectron({ env = process.env } = {}) {
     aiWarmup?.cancel();
     if (aiKeepWarm) clearInterval(aiKeepWarm);
     speechWarmup?.cancel();
-    indexWarmup?.cancel();
     maintenanceWarmup?.cancel();
     busyHost?.stop();
     shutdownPromise = coordinateShutdown({
@@ -433,7 +422,6 @@ function bootstrapElectron({ env = process.env } = {}) {
           await activitySync;
           presenceBridgeClient.close();
         } },
-        { label: 'indice knowledge', run: () => index?.shutdown?.() },
         { label: 'runtime AI gestito', run: () => managedRuntime.shutdown() },
         { label: 'sensori proattivi', run: () => proactiveSensorHub?.stop() },
         { label: 'eventi proattivi', run: () => {
@@ -566,52 +554,6 @@ function bootstrapElectron({ env = process.env } = {}) {
       }
       const managedRuntimeState = await managedRuntime.start();
       recordSmokeStage('runtime-ready');
-      const userDataPath = sharedDataRoot;
-      if (serverMode) {
-        const publicKnowledgePath = String(env.NEXUS_PUBLIC_KNOWLEDGE_PATH || '').trim();
-        vaultLocation = ensurePublicKnowledgeVault(
-          userDataPath,
-          publicKnowledgePath || path.join(appRoot, '..', '.knowledge-public')
-        );
-      } else if (publicClientMode) {
-        // Il client distribuito non contiene né scopre documenti del server o
-        // del proprietario. Tutto il retrieval pubblico avviene dietro il
-        // gateway NexusNXS; questa vault vuota mantiene soltanto il contratto
-        // locale dell'indice e non viene esposta dal renderer.
-        vaultLocation = ensurePublicKnowledgeVault(userDataPath);
-      } else try {
-        vaultLocation = resolveVaultPath({ appRoot, env, userDataPath });
-      } catch (initialError) {
-        if (app.isPackaged) {
-          vaultLocation = ensurePublicKnowledgeVault(userDataPath);
-        } else {
-          if (smokeTest) throw initialError;
-          const selection = await dialog.showOpenDialog({
-          title: 'Seleziona la biblioteca locale di NexusNXS',
-          defaultPath: app.getPath('documents'),
-          buttonLabel: 'Usa questa vault',
-          properties: ['openDirectory']
-          });
-          if (selection.canceled || !selection.filePaths[0]) {
-            app.quit();
-            throw new Error('Nessuna vault selezionata. NEXUSNXS è stato chiuso senza modifiche.');
-          }
-          try {
-            saveUserVaultPath(userDataPath, selection.filePaths[0]);
-            vaultLocation = resolveVaultPath({ appRoot, env, userDataPath });
-          } catch (error) {
-            await dialog.showMessageBox({
-            type: 'error',
-            title: 'Vault non valida',
-            message: 'La cartella selezionata non è una biblioteca NexusNXS valida.',
-            detail: 'Seleziona la cartella della conoscenza locale configurata per NexusNXS.',
-            buttons: ['Chiudi']
-            });
-            app.quit();
-            throw error;
-          }
-        }
-      }
       // Backup settimanale cifrato su un disco diverso dai dati (quello dei modelli). Un ripristino scelto da Control si
       // applica qui, prima che chat, memoria e progetti vengano aperti, dopo aver salvato lo stato attuale.
       let weeklyBackup = null;
@@ -630,10 +572,9 @@ function bootstrapElectron({ env = process.env } = {}) {
       // Storico delle accensioni del motore AI: Control lo mostra come grafico.
       const aiStartHistory = createStartHistory({ file: startHistoryPath(sharedDataRoot), logger });
       const localData = localDataLayout(sharedDataRoot);
+      // Finché non si sceglie una cartella, le azioni sui file restano in uno spazio vuoto e separato dai dati.
+      fs.mkdirSync(localData.workspace, { recursive: true });
       recordSmokeStage('storage-ready');
-      index = new NexusIndex(vaultLocation.vaultPath, {
-        cachePath: path.join(localData.vectorIndex, 'knowledge-index.json')
-      });
       const trainingStore = new TrainingStore({
         filePath: path.join(localData.database, 'training-examples.jsonl')
       });
@@ -1157,7 +1098,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         logger
       });
       actionRuntime = new ActionRuntime({
-        vaultPath: vaultLocation.vaultPath,
+        workspaceRoot: localData.workspace,
         auditPath: path.join(localData.logs, 'action-audit.jsonl'),
         checkpointDirectory: path.join(localData.root, 'action-checkpoints'),
         securityEventStore,
@@ -1184,13 +1125,11 @@ function bootstrapElectron({ env = process.env } = {}) {
         approvalRelay: headlessMode ? null : approvalRelay,
         deviceNotificationPublisher,
         trustedRendererUrl: RENDERER_ENTRY_URL,
-        vaultPath: vaultLocation.vaultPath,
-        vaultLocation,
+        defaultWorkspacePath: localData.workspace,
         runtimeConfig,
         runtimeEndpointLocked: publicClientMode || managedRuntimeEnabled || Boolean(runtimeEnvironment.NEXUS_OLLAMA_BASE_URL),
         distributionMode: publicClientMode ? 'public' : serverMode ? 'server' : 'developer',
         logger,
-        getIndex: () => index,
         aiRuntime,
         actionRuntime,
         workflowRuntime,
@@ -1358,7 +1297,7 @@ function bootstrapElectron({ env = process.env } = {}) {
       }
       proactiveSensorHub.start();
       // Preload e IPC sono operativi: la shell può apparire senza attendere la
-      // scansione knowledge, il warm-up vocale o download di modelli.
+      // il warm-up vocale o download di modelli.
       if (!headlessMode) {
         showPrimaryWindow();
         recordSmokeStage('window-created');
@@ -1462,27 +1401,9 @@ function bootstrapElectron({ env = process.env } = {}) {
         }
       }, speechWarmupDelay, { idleSeconds: 1, retryMs: 1_000, maxWaitMs: 30_000 });
 
-      // Il confronto usa solo percorso, dimensione e mtime: una cache invariata
-      // non rilegge le note, mentre aggiunte, modifiche e rimozioni avviano una
-      // reindicizzazione incrementale in un worker dopo il primo paint.
-      const indexRequiresRefresh = index.needsRebuild();
-      indexWarmup = indexRequiresRefresh ? scheduleIdleTask(() => {
-        // Sul server il preload ha precedenza: l'indicizzazione pubblica non
-        // contende CPU, RAM e disco al primo caricamento del modello. La stessa
-        // promise singleflight viene condivisa se il warm-up è ancora attivo.
-        const modelReady = serverMode && !ipcServices.aiReadiness().ready
-          ? ipcServices.warmupAI().catch(() => null)
-          : Promise.resolve();
-        modelReady.then(() => index.rebuildAsync())
-          .then((stats) => logger.info('Knowledge sincronizzata in background.', stats))
-          .catch((error) => logger.warn('Sincronizzazione knowledge non riuscita; sarà possibile riprovare dall’interfaccia.', { error }));
-      }, hardwareProfile.performanceLevel >= 3 ? 15_000 : 18_000) : null;
       // Sui profili non-lite Kokoro viene preriscaldato dopo il primo paint:
       // la voce naturale può così partire senza cold start nel dialogo live.
       logger.info(serverMode ? 'NEXUSNXS Server avviato.' : deviceCoreMode ? 'NEXUSNXS Core avviato.' : 'NEXUSNXS avviato.', {
-        vaultSource: vaultLocation.source,
-        notes: index.stats().notes,
-        chunks: index.stats().chunks,
         hardwareTier: hardwareProfile.tier,
         managedRuntime: managedRuntimeState.managed
       });

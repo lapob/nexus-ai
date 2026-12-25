@@ -29,23 +29,20 @@ test('idoneità agente: opt-in, solo privato, niente allegati, solo modelli con 
 
 test('gli strumenti del turno raccolgono soltanto fonti web HTTPS deduplicate', async () => {
   const tools = createTurnTools({
-    getIndex: () => ({ search: () => [{ title: 'Nota', heading: 'H', relativePath: 'a.md', status: 'verified', text: 'testo' }] }),
     webResearchService: { search: async () => ({ provider: 'searxng', retrievedAt: '2026-11-06T00:00:00Z', results: [
       { title: 'Uno', url: 'https://example.org/a', snippet: 's' },
       { title: 'Doppio', url: 'https://example.org/a', snippet: 's' },
       { title: 'Insicuro', url: 'http://example.org/b', snippet: 's' }
     ] }) }
   });
-  assert.deepEqual(tools.registry.list().map((tool) => tool.name), ['current-time', 'calculate', 'date-diff', 'search-knowledge', 'web-search', 'update-plan']);
+  assert.deepEqual(tools.registry.list().map((tool) => tool.name), ['current-time', 'calculate', 'date-diff', 'web-search', 'update-plan']);
   await tools.registry.invoke('web-search', { query: 'novità' });
   assert.deepEqual(tools.sources.map((source) => source.url), ['https://example.org/a']);
   assert.equal(tools.sources[0].sourceKind, 'web');
-  const notes = await tools.registry.invoke('search-knowledge', { query: 'nota' });
-  assert.equal(notes[0].path, 'a.md');
 });
 
-test('un indice non disponibile non impedisce gli altri strumenti', () => {
-  const tools = createTurnTools({ getIndex: () => { throw new Error('non pronto'); } });
+test('senza ricerca web restano gli altri strumenti', () => {
+  const tools = createTurnTools();
   assert.deepEqual(tools.registry.list().map((tool) => tool.name), ['current-time', 'calculate', 'date-diff', 'update-plan']);
 });
 

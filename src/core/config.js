@@ -39,7 +39,6 @@ const DEFAULTS = Object.freeze({
     })
   }),
   logging: Object.freeze({ level: 'info' }),
-  retrieval: Object.freeze({ quickLimit: 6, deepInitialLimit: 5, deepQueryLimit: 5, deepMergedLimit: 8 }),
   research: Object.freeze({ enabled: true, provider: 'auto', searxngEndpoint: '', braveApiKey: '', openAiApiKey: '', openAiModel: '', openAiEndpoint: 'https://api.openai.com/v1/responses', timeoutMs: 6000, cacheTtlMs: 300000 }),
   conversation: Object.freeze({ historyLimit: 8, contentLimit: 12000 })
 });
@@ -151,7 +150,7 @@ function loadRuntimeConfig(env = process.env) {
     timeoutMs: finiteNumber(env.NEXUS_WEB_SEARCH_TIMEOUT_MS, DEFAULTS.research.timeoutMs, { min: 800, max: 15000, name: 'Il timeout della ricerca web' }),
     cacheTtlMs: DEFAULTS.research.cacheTtlMs
   });
-  return Object.freeze({ ai: Object.freeze(settings.ai), llm: Object.freeze(settings), logging: Object.freeze({ level }), retrieval: DEFAULTS.retrieval, research, conversation: DEFAULTS.conversation });
+  return Object.freeze({ ai: Object.freeze(settings.ai), llm: Object.freeze(settings), logging: Object.freeze({ level }), research, conversation: DEFAULTS.conversation });
 }
 
 // #endregion

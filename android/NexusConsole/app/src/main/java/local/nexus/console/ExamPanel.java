@@ -97,8 +97,8 @@ final class ExamPanel {
         JSONObject running = last.optJSONObject("running");
         JSONArray models = last.optJSONArray("models");
         boolean measured = models != null && models.length() > 0, aiOn = last.optBoolean("aiOn");
-        // A motore spento restano i voti già presi; senza voti non c'è nulla da mostrare né da far partire.
-        if (!aiOn && !measured && running == null) { night = null; return; }
+        // A motore spento restano i voti validi; senza voti la scheda compare solo se quelli vecchi vanno rifatti.
+        if (!aiOn && !measured && running == null && !last.optBoolean("outdated")) { night = null; return; }
         LinearLayout card = ui.group(slot, "Esame dei modelli");
         card.setTag("model-exam");
         TextView intro = note(intro(running, measured));
@@ -136,7 +136,7 @@ final class ExamPanel {
         if (running != null) return "In corso: " + running.optString("model") + ", prova " + Math.min(running.optInt("total"), running.optInt("done") + 1) + " di " + running.optInt("total") + ". Se scrivi all'AI, si ferma e riprende dopo.";
         String usage = usage(last.optJSONArray("usage"));
         if (measured) return usage.isEmpty() ? "" : "Pesato su " + usage;
-        return "Prova i modelli sulle richieste che fai davvero.";
+        return last.optBoolean("aiOn") ? "Il voto arriva da solo appena il PC è a riposo." : "Voto da rifare: riparte da solo quando accendi l'AI.";
     }
 
     private View row(JSONObject model) {

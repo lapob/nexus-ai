@@ -48,5 +48,5 @@ test('conteggio dei giorni calcolato: festività, date esplicite, anno successiv
 test('le istruzioni di sistema contengono data e ora correnti', () => {
   const { currentDateDirective, buildSystemPrompt } = require('../src/application/register-ipc');
   assert.match(currentDateDirective(NOW), /DATA E ORA CORRENTI: .*2026/);
-  assert.match(buildSystemPrompt([], {}, [], [], NOW), /DATA E ORA CORRENTI: .*novembre 2026/);
+  assert.match(buildSystemPrompt({}, [], [], NOW), /DATA E ORA CORRENTI: .*novembre 2026/);
 });

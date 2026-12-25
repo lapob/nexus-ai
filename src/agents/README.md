@@ -22,7 +22,7 @@
 - ripiego su chat diretta se il modello non supporta strumenti.
 
 `core-tools.js` registra `current-time`, `calculate`, `date-diff` e, solo se il
-servizio è iniettato, `search-knowledge` e `web-search`.
+servizio è iniettato, `web-search`.
 
 `tool-output-guard.js` sostituisce, prima che il modello le legga, le frasi dei
 risultati che istruiscono l'assistente (prefissi di ruolo, "istruzione per

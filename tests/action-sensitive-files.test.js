@@ -14,7 +14,7 @@ function fixture(t) {
   const workspace = path.join(root, 'workspace');
   fs.mkdirSync(workspace);
   const runtime = new ActionRuntime({
-    vaultPath: workspace,
+    workspaceRoot: workspace,
     userPath: workspace,
     auditPath: path.join(root, 'data', 'audit.jsonl'),
     shell: {}, logger: { warn() {} }
@@ -221,7 +221,7 @@ test('native authorization preserves a legacy alias root across execution and ro
   legacyAlias.native = legacy.native;
   t.mock.method(fs, 'realpathSync', legacyAlias);
   runtime.setWorkspaceRoot(aliasRoot);
-  assert.equal(runtime.vaultPath, aliasRoot);
+  assert.equal(runtime.workspaceRoot, aliasRoot);
   const target = path.join(aliasRoot, 'notes.txt');
   fs.writeFileSync(target, 'before');
   const checkpoint = runtime.createWriteCheckpoint(target, 'legacy-alias-root', 'after');

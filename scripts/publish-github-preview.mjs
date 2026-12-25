@@ -137,7 +137,7 @@ for (const asset of prepared) {
 const releaseBody = [
   '## NexusNXS Founder Preview',
   '',
-  'Build sperimentali per revisione tecnica. I client usano i servizi NexusNXS e non distribuiscono modelli o knowledge private. Non e una Beta approvata per inviti commerciali o una Stable.',
+  'Build sperimentali per revisione tecnica. I client usano i servizi NexusNXS e non distribuiscono modelli o documenti privati. Non e una Beta approvata per inviti commerciali o una Stable.',
   '',
   `- Windows 11 x64: NexusNXS ${packageJson.version} Preview (non firmata Authenticode)`,
   `- Revisione sorgente: \`${sourceCommit.slice(0, 12)}\``,

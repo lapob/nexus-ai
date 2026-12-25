@@ -2,7 +2,7 @@
 
 Adapter per percorsi portabili e dati locali del sistema operativo.
 
-`portable-paths.js` separa la vault scelta dall'utente, i dati applicativi e la
+`portable-paths.js` separa lo spazio di lavoro, i dati applicativi e la
 directory di installazione.
 
 Gli archivi SQLite condividono le regole di `sqlite-durability.js`: WAL,

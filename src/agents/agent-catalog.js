@@ -21,7 +21,7 @@ function catalogError(message, code = 'AGENT_REQUEST_INVALID') { return Object.a
 /** Definizioni dichiarate al modello, limitate agli strumenti che il client dice di possedere. */
 function agentToolDefinitions(names, { applications = [] } = {}) {
   const unavailable = () => { throw new Error('Il server non esegue strumenti dell’agente.'); };
-  const registry = registerCoreTools(new TypedToolRegistry({ audience: 'private' }), { knowledgeIndex: { search: unavailable }, webResearch: { search: unavailable } });
+  const registry = registerCoreTools(new TypedToolRegistry({ audience: 'private' }), { webResearch: { search: unavailable } });
   registerMemoryTools(registry, { memoryStore: { findRelevant: unavailable, remember: unavailable } });
   registerPlanTool(registry);
   registerActionTools(registry, { actionRuntime: { capabilities: () => ({

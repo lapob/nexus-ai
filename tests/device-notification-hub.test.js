@@ -230,7 +230,7 @@ test('ActionRuntime segnala proposte e decisioni senza strumento né argomenti',
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-proposal-observer-'));
   try {
     const runtime = new ActionRuntime({
-      vaultPath: root, userPath: root, auditPath: path.join(root, 'data', 'audit.jsonl'),
+      workspaceRoot: root, userPath: root, auditPath: path.join(root, 'data', 'audit.jsonl'),
       shell: { openPath: async () => '', openExternal: async () => {}, trashItem: async () => {} },
       logger: { warn: () => {} }, platform: 'win32', applicationProbe: () => true, now: () => 1000
     });

@@ -89,7 +89,6 @@ function main() {
   requireFile(path.join('node_modules', 'electron', 'cli.js'), 'Esegui npm install nella cartella del progetto.');
   requireFile(path.join('node_modules', 'vite', 'bin', 'vite.js'), 'Esegui npm install nella cartella del progetto.');
   validateConfiguration();
-  runNpm('knowledge:normalize');
   ensureManagedRuntime();
   // Lo stesso rilevamento usato dal setup viene eseguito anche dai due comandi
   // npm: segnala profilo, libreria e modelli richiesti senza riscaricare pesi

@@ -14,11 +14,9 @@ Ogni documento ha un solo posto in questo indice. Le novità di ogni versione so
 - [AI Runtime](AI_RUNTIME.md)
 - [Runtime AI adattivo](ADAPTIVE_RUNTIME.md)
 - [NexusNXS runtime architecture](NEXUS_RUNTIME_ARCHITECTURE.md)
-- [Flusso RAG attuale](RAG_FLOW.md)
-- [Knowledge enciclopedica scalabile](ENCYCLOPEDIC_KNOWLEDGE.md)
 - [Pipeline privata dei modelli NexusNXS](MODEL_TRAINING.md)
 - [NexusNXS data flywheel](DATA_FLYWHEEL.md)
-- [Governance di knowledge e dataset NEXUSNXS](DATA_GOVERNANCE.md)
+- [Governance di memoria e dataset NEXUSNXS](DATA_GOVERNANCE.md)
 
 ## Azioni, integrazioni e sicurezza
 

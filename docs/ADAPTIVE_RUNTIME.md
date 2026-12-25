@@ -19,7 +19,7 @@ propone quindi tre ruoli indipendenti:
 
 - `fastModel`: conversazione vocale e operazioni brevi;
 - `chatModel`: ragionamento e risposte approfondite;
-- `embeddingModel`: indicizzazione semantica della knowledge.
+- `embeddingModel`: ricerca semantica dei ricordi.
 
 Un computer pubblico non scarica modelli. Il profilo hardware regola soltanto la
 resa visiva, mentre routing e inferenza avvengono sulla workstation NexusNXS. Le workstation sviluppatore con almeno 32 GiB di RAM, 16 GiB di
@@ -31,7 +31,7 @@ conversazionali; le impostazioni avanzate permettono di separarli nuovamente.
 ## Identità e addestramento
 
 La personalità di NEXUSNXS deve vivere principalmente in configurazione, prompt,
-knowledge e dataset approvato, non dentro ogni copia dei pesi. In questo modo lo
+memoria e dataset approvato, non dentro ogni copia dei pesi. In questo modo lo
 stesso assistente può passare da un modello piccolo a uno più capace.
 
 La build pubblica non crea modelli. Configurazione, adapter e fine-tuning
@@ -53,7 +53,7 @@ Le build pubbliche seguono un confine semplice:
   viene mostrata come stato offline, senza fallback nascosti;
 - la workstation dello sviluppatore può usare modelli locali più grandi, TTS e
   strumenti di valutazione, ma questi componenti non entrano negli installer;
-- nessun provider esterno riceve automaticamente la knowledge privata.
+- nessun provider esterno riceve automaticamente dati privati.
 
 Il router sceglie già in base a complessità, allegati, rischio e capacità del
 computer. Le metriche locali bounded permettono di confrontare p50, p95 e p99

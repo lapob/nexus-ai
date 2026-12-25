@@ -13,7 +13,6 @@ const root = path.resolve(__dirname, '..');
 
 const CHECKS = Object.freeze([
   { id: 'eval-schema', script: 'scripts/run-ai-eval-lab.js', args: ['--validate-only'] },
-  { id: 'knowledge-quality', script: 'scripts/audit-knowledge-quality.js', args: [] },
   { id: 'voice-runtime', script: 'scripts/evaluate-local-voice.js', args: [] }
 ]);
 

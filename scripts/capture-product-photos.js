@@ -112,11 +112,9 @@ const engine = http.createServer((request, response) => {
 async function capture(photo) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-photos-')), port = await freePort();
   // Archivio vuoto: le foto non dipendono dalle note di questo PC e non possono mostrarle.
-  const vault = path.join(profile, 'vault');
-  fs.mkdirSync(path.join(vault, '.obsidian'), { recursive: true });
   const child = spawn(require('electron'), ['.', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`], {
     cwd: root, stdio: 'ignore',
-    env: { ...process.env, NEXUS_SMOKE_TEST: '1', NEXUS_SMOKE_ALLOW_GPU: '1', NEXUS_SMOKE_HOLD_MS: '15000', NEXUS_SMOKE_DEBUG_PORT: String(port), NEXUS_SHARED_DATA_ROOT: profile, NEXUS_VAULT_PATH: vault,
+    env: { ...process.env, NEXUS_SMOKE_TEST: '1', NEXUS_SMOKE_ALLOW_GPU: '1', NEXUS_SMOKE_HOLD_MS: '15000', NEXUS_SMOKE_DEBUG_PORT: String(port), NEXUS_SHARED_DATA_ROOT: profile,
       NEXUS_AI_PROVIDER: 'ollama', NEXUS_OLLAMA_BASE_URL: `http://127.0.0.1:${engine.address().port}`, NEXUS_AI_CHAT_MODEL: MODEL, NEXUS_AI_FAST_MODEL: MODEL }
   });
   const closed = new Promise((resolve) => child.once('exit', resolve)), limit = setTimeout(() => child.kill(), 40_000);

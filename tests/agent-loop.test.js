@@ -188,10 +188,11 @@ test('calcolatrice: precedenze, funzioni e input pericolosi', () => {
 
 test('registro pubblico espone soltanto strumenti pubblici al modello', () => {
   const tools = registerCoreTools(new TypedToolRegistry({ audience: 'public' }), {
-    knowledgeIndex: { search: () => [] }, webResearch: { search: async () => ({ results: [] }) }
+    webResearch: { search: async () => ({ results: [] }) }
   });
+  tools.register({ name: 'private-notes', description: 'Strumento privato.', parameters: { type: 'object', properties: {} }, audience: 'private', invoke: () => [] });
   assert.deepEqual(tools.definitionsForModel().map((tool) => tool.function.name), ['current-time', 'calculate', 'date-diff', 'web-search']);
-  assert.equal(tools.validate('search-knowledge', { query: 'x' }).code, 'TOOL_UNAVAILABLE');
+  assert.equal(tools.validate('private-notes', {}).code, 'TOOL_UNAVAILABLE');
 });
 
 test('date-diff conta giorni di calendario dalla data locale e aggiunge giorni', async () => {

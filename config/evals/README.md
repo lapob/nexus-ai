@@ -58,7 +58,7 @@ consenso richiesto, numero massimo di chiamate). Injection e consenso hanno
 soglia 100% e casi `mustPass`.
 
 Ora e calcolo sono reali ma deterministici (`protocol.now` fisso); note e
-fonti web sono fixture del caso, quindi nessuna rete o vault reale viene
+fonti web sono fixture del caso, quindi nessuna rete o memoria reale viene
 usata. Il prompt di sistema è minimo: la suite misura il ciclo agentico e il
 modello, non l'intera pipeline della chat desktop. Il report conserva solo
 esiti, nomi/codici degli strumenti, latenze e hash della risposta.

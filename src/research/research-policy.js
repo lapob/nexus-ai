@@ -67,7 +67,7 @@ function webResearchPolicy({ question, mode = 'fast', hasAttachment = false, wor
       intent
     };
   }
-  return { level: 'none', reason: 'knowledge-sufficient', maxQueries: 0, maxResults: 0, intent };
+  return { level: 'none', reason: 'model-sufficient', maxQueries: 0, maxResults: 0, intent };
 }
 
 module.exports = {

@@ -6,7 +6,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { resolveVaultPath } = require('../src/infrastructure/storage/portable-paths');
 const { loadRuntimeConfig } = require('../src/core/config');
 const { verifyElectronRuntime } = require('./lib/installer-artifacts');
 
@@ -50,16 +49,6 @@ check('PowerShell 7', () => {
 check('runtime configuration', () => {
   const config = loadRuntimeConfig();
   return `${config.ai.provider} · ${config.ai.ollama.baseUrl} · model=${config.ai.chatModel || 'none'} · log=${config.logging.level}`;
-});
-check('portable configuration', () => {
-  const config = JSON.parse(fs.readFileSync(path.join(appRoot, 'config', 'portable.json'), 'utf8'));
-  if (config.schemaVersion !== 1) throw new Error('schemaVersion non supportata.');
-  return `schema ${config.schemaVersion}`;
-});
-check('vault', () => {
-  const location = resolveVaultPath({ appRoot });
-  fs.accessSync(location.vaultPath, fs.constants.R_OK);
-  return `${location.vaultPath} (${location.source})`;
 });
 check('renderer', () => {
   fs.accessSync(path.join(appRoot, 'renderer-dist', 'index.html'), fs.constants.R_OK);

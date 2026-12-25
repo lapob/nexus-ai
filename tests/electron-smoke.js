@@ -111,7 +111,7 @@ async function inspectBridge(target) {
           for (let attempt = 0; attempt < 20 && typeof window.nexus !== 'object'; attempt += 1) {
             await new Promise((resolve) => setTimeout(resolve, 20));
           }
-          const required = ['bootstrap','chat','streamChat','onStreamEvent','health','reindex','listModels','setModel','cancel','copyText','saveSettings','openNote','embed','listAgentCapabilities','planAction','executeAction','undoLastAction','neuralVoiceCapabilities','synthesizeVoice','stopSpeaking','voiceCapabilities','voiceDevices','transcribeVoice','transcribeVoiceAudio','onVoiceActivity','onVoicePartial','stopVoice','finishVoice','listKnowledgeNotes','readKnowledgeNote','saveTrainingExample','provisioningStatus','startProvisioning','cancelProvisioning','onProvisioningEvent','openEngineInstaller','openVoiceSettings','selectAttachments'];
+          const required = ['bootstrap','chat','streamChat','onStreamEvent','health','listModels','setModel','cancel','copyText','saveSettings','embed','listAgentCapabilities','planAction','executeAction','undoLastAction','neuralVoiceCapabilities','synthesizeVoice','stopSpeaking','voiceCapabilities','voiceDevices','transcribeVoice','transcribeVoiceAudio','onVoiceActivity','onVoicePartial','stopVoice','finishVoice','saveTrainingExample','provisioningStatus','startProvisioning','cancelProvisioning','onProvisioningEvent','openEngineInstaller','openVoiceSettings','selectAttachments'];
           const bridgeComplete = typeof window.nexus === 'object' && required.every((name) => typeof window.nexus[name] === 'function');
           const data = bridgeComplete ? await window.nexus.bootstrap() : null;
           let permissionPersistence = false;
