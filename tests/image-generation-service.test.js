@@ -624,3 +624,15 @@ test('fermato ComfyUI la chat si ricarica intera; il preriscaldamento non le tog
   assert.deepEqual(actions, ['libera', 'ferma', 'libera', 'ricarica']);
   service.cancelServiceStop(); service.cancelRamRelease();
 });
+
+test('la chat torna solo quando ComfyUI ha davvero liberato la memoria video', async () => {
+  const held = [9_000, 4_000, 76].map((mib) => mib * 1024 ** 2), events = [];
+  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', gpuGraceMs: 0, sleep: async () => { events.push('attesa'); }, fetchImpl: async (url) => (url.endsWith('/system_stats') ? Response.json({ devices: [{ torch_vram_total: held.shift() }] }) : Response.json({})) });
+  service.releaseChatMemory = async () => ({ released: ['chat'] });
+  service.restoreChatMemory = async () => { events.push('chat'); };
+  await service.prepareGpu();
+  await service.yieldGpu();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ['attesa', 'attesa', 'chat']);
+  service.cancelRamRelease();
+});

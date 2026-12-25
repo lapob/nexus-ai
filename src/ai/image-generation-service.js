@@ -405,11 +405,22 @@ class ImageGenerationService {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true }), signal: AbortSignal.timeout(5_000)
       });
       await response?.body?.cancel?.();
+      await this.waitForFreedGpu();
     } catch { /* ComfyUI irraggiungibile: la chat riparte comunque. */ }
     this.scheduleRamRelease();
     // Il modello linguistico torna in VRAM in sottofondo: la chat resta pronta. Se a chiedere la GPU è
     // una risposta, sarà lei a caricarlo: un secondo caricamento in parallelo la rallenterebbe.
     if (restore && (wasReleased || !this.gpuGraceMs)) Promise.resolve().then(() => this.active === 0 && !this.warming ? this.restoreChatMemory?.() : null).catch(() => null);
+  }
+
+  /** ComfyUI risponde subito ma libera la memoria video in circa 4 s: chi ricarica prima trova poco spazio e resta lento. */
+  async waitForFreedGpu() {
+    for (let attempt = 0; attempt < 40 && this.active === 0; attempt += 1) {
+      const response = await this.fetchImpl(endpointUrl(this.endpoint, 'system_stats'), { signal: AbortSignal.timeout(2_000) });
+      const held = Number((await response.json())?.devices?.[0]?.torch_vram_total);
+      if (!Number.isFinite(held) || held < 512 * 1024 ** 2) return;
+      await this.sleep(150);
+    }
   }
 
   /** Modifica e ingrandimento richiedono un workflow a componenti separati (FLUX.2 klein) su ComfyUI locale. */
