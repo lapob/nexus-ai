@@ -23,6 +23,18 @@ interface Unit { segments: Segment[]; parts: string[] }
 /** Parole da tradurre: numeri, simboli, indirizzi ed email restano come sono. */
 export const needsTranslation = (text: string) => /\p{L}/u.test(untag(text)) && !/^(?:https?:\/\/|www\.)\S+$|^[\w.+-]+@[\w.-]+$/i.test(untag(text).trim());
 
+/** Ciò che nessuna lingua cambia: indirizzi, email, sigle con cifre e nomi come «NexusNXS». */
+const FIXED = /https?:\/\/[^\s<>"»)]+|[\w.+-]+@[\w-]+\.[\w.-]+\w|\b(?=[\p{L}\d_-]*\p{L})(?=[\p{L}\d_-]*\d)[\p{L}\d]+(?:[-_][\p{L}\d]+)*\b|\b\p{Lu}?\p{Ll}+\p{Lu}[\p{L}\d]*\b/gu;
+export const keepsNames = (text: string, answer: string) => { const kept = untag(answer); return (untag(text).match(FIXED) ?? []).every((name) => kept.includes(name)); };
+
+const TERM = 48;
+/** Termini già tradotti che tornano in questi testi, poi la fine di ciò che precede: così ogni parola resta la stessa in tutto il documento. */
+function contextFor(texts: string[], terms: Map<string, string>, tail: string): string {
+  const here = texts.join('\n').toLowerCase();
+  const found = [...terms].filter(([term]) => here.includes(term.toLowerCase())).sort((a, b) => b[0].length - a[0].length).slice(0, 10).map(([term, value]) => `${term} → ${value}`).join('\n').slice(0, 500);
+  return [found, tail].filter(Boolean).join('\n');
+}
+
 /** Un capoverso lunghissimo si divide fra una frase e l'altra. */
 export function splitLong(text: string, limit = LONGEST): string[] {
   if (text.length <= limit) return [text];
@@ -57,9 +69,11 @@ export async function translateSegments(segments: Segment[], target: string, cal
   const total = jobs.reduce((sum, job) => sum + job.text.length, 0) || 1;
   let done = 0;
   let left = 0;
-  let context = '';
+  let tail = '';
+  const terms = new Map<string, string>();
   const attempt = async (group: Job[]): Promise<void> => {
     let answers: string[] = [];
+    const context = contextFor(group.map((job) => job.text), terms, tail);
     for (let waits = 0; ; waits += 1) {
       signal.throwIfAborted();
       try { answers = await call({ texts: group.map((job) => job.text), target, ...(context ? { context } : {}) }, signal); break; }
@@ -74,12 +88,18 @@ export async function translateSegments(segments: Segment[], target: string, cal
     const missing = group.filter((job, index) => {
       const answer = answers[index]?.trim();
       if (!answer) return true;
+      // Un nome o un codice cambiato: quel brano si ritraduce da solo, una volta.
+      if (group.length > 1 && !keepsNames(job.text, answer)) return true;
+      const [term, value] = [untag(job.text).trim(), untag(answer).trim()];
+      if (term.length <= TERM && value.length <= TERM * 2 && term !== value) terms.set(term, value);
       job.owner.parts[job.at] = answer;
       return false;
     });
     done += group.filter((job) => !missing.includes(job)).reduce((sum, job) => sum + job.text.length, 0);
     onProgress(done / total);
     if (missing.length && group.length > 1) {
+      // Nessuna risposta: si divide a metà. Solo qualcuno: ognuno per conto suo.
+      if (missing.length < group.length) { for (const job of missing) await attempt([job]); return; }
       const half = Math.ceil(missing.length / 2);
       await attempt(missing.slice(0, half));
       if (missing.length > half) await attempt(missing.slice(half));
@@ -91,7 +111,7 @@ export async function translateSegments(segments: Segment[], target: string, cal
     while (to < jobs.length && to - from < GROUP_TEXTS && (to === from || size + jobs[to].text.length <= GROUP_CHARS)) { size += jobs[to].text.length; to += 1; }
     const group = jobs.slice(from, to);
     await attempt(group);
-    context = untag(group.map((job) => job.text).join('\n')).slice(-500);
+    tail = untag(group.map((job) => job.text).join('\n')).slice(-450);
     from = to;
   }
   for (const unit of units.values()) { const text = unit.parts.map((part, index) => (index && !/^\s/.test(part) ? ` ${part}` : part)).join(''); for (const segment of unit.segments) segment.put(text); }

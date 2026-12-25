@@ -57,3 +57,16 @@ test('due rami a confronto: parte comune, turni affiancati e parole diverse', as
   assert.deepEqual(wordChanges('una casa rossa al mare', 'una casa blu al mare')[1], [{ text: 'una casa ', changed: false }, { text: 'blu', changed: true }, { text: ' al mare', changed: false }]);
   assert.equal(wordChanges('una casa', 'tutto diverso qui'), null);
 });
+
+test('unire due rami: parti intere, ordine dei tocchi, fonti rinumerate in un elenco solo', async () => {
+  const { answerParts, mergePicks } = await import(require('node:url').pathToFileURL(require('node:path').join(__dirname, '..', 'web', 'src', 'branch-merge.ts')).href);
+  assert.deepEqual(answerParts('Intro\n\n## Titolo\n\n- a\n\n- b\n\n```js\nx\n\ny\n```\n\n---\n\n**Fine:**'), ['Intro', '## Titolo\n\n- a\n\n- b', '```js\nx\n\ny\n```', '**Fine:**']);
+  const link = (name) => ({ title: name, url: `https://${name}.it` });
+  const branch = (id, sources, answer) => ({ id, title: '', createdAt: 0, updatedAt: 0, messages: [{ id: 'q', role: 'user', content: 'Domanda?', createdAt: 0 }, { id: `r${id}`, role: 'assistant', content: answer, sources, createdAt: 0 }] });
+  const a = branch('a', [link('uno'), link('due')], 'x');
+  const b = branch('b', [link('due'), link('tre')], 'y');
+  const seam = mergePicks([{ branch: b, at: 1, text: 'Dal b [1][2], [2](https://x.it) [9]' }, { branch: a, at: 1, text: 'Dal a [2][1]' }]);
+  assert.equal(seam.text, 'Dal b [1][2], [2](https://x.it) [9]\n\nDal a [1][3]');
+  assert.deepEqual([seam.id, seam.keep, seam.sources.map((item) => item.title)], ['b', 1, ['due', 'tre', 'uno']]);
+  assert.match(seam.prompt, /Domanda: Domanda\?[\s\S]*<parte 1>\nDal b/);
+});

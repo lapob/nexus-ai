@@ -42,6 +42,8 @@ const viaDesktop: TranslateCall = async (request, signal) => {
 };
 
 const CHOICE_KEY = 'nxs.translate.language';
+const BOTH_KEY = 'nxs.translate.both';
+const rememberedBoth = () => { try { return localStorage.getItem(BOTH_KEY) === '1'; } catch { return false; } };
 const remembered = () => { try { const value = localStorage.getItem(CHOICE_KEY) ?? ''; return LANGUAGES.some((item) => item.value === value) ? value : 'en'; } catch { return 'en'; } };
 
 function download(url: string, name: string) {
@@ -56,6 +58,8 @@ function download(url: string, name: string) {
 export function TranslateSheet({ initial, onClose }: { initial: File | null; onClose: () => void }) {
   const [file, setFile] = useState<File | null>(initial);
   const [language, setLanguage] = useState(remembered);
+  /** Originale e traduzione nello stesso file. */
+  const [both, setBoth] = useState(rememberedBoth);
   const [progress, setProgress] = useState<number | null>(null);
   const [result, setResult] = useState<{ url: string; name: string; left: number } | null>(null);
   const [error, setError] = useState('');
@@ -79,12 +83,12 @@ export function TranslateSheet({ initial, onClose }: { initial: File | null; onC
     setError(''); setResult(null); setProgress(0);
     try {
       // Aperto ogni volta: una seconda lingua parte dal documento originale, non dalla traduzione.
-      const opened = await openDocument(file);
+      const opened = await openDocument(file, both);
       if (!opened.segments.length) throw new Error('Questo file non contiene testo da tradurre.');
       const { left } = await translateSegments(opened.segments, language, desktopBridge ? viaDesktop : viaWeb, { signal: controller.signal, onProgress: setProgress });
       const blob = await opened.save(language);
       controller.signal.throwIfAborted();
-      const name = file.name.replace(/(\.[^.]+)$/, ` (${LANGUAGES.find((item) => item.value === language)!.label.toLowerCase()})$1`);
+      const name = file.name.replace(/(\.[^.]+)$/, ` (${both ? 'originale e ' : ''}${LANGUAGES.find((item) => item.value === language)!.label.toLowerCase()})$1`);
       const url = URL.createObjectURL(blob);
       setResult({ url, name, left });
       download(url, name);
@@ -115,6 +119,8 @@ export function TranslateSheet({ initial, onClose }: { initial: File | null; onC
         {result && result.left > 0 && <p className="translate-note" role="status">{result.left === 1 ? 'Un passaggio è rimasto' : `${result.left} passaggi sono rimasti`} nella lingua originale.</p>}
         <footer>
           <Select value={language} options={LANGUAGES} ariaLabel="Lingua della traduzione" className="field" onChange={(value) => { if (running) return; setLanguage(value); setResult(null); try { localStorage.setItem(CHOICE_KEY, value); } catch { /* resta per questa volta */ } }} />
+          <button type="button" className="icon-button translate-both" aria-pressed={both} aria-label="Originale accanto alla traduzione" title="Originale accanto alla traduzione" disabled={running}
+            onClick={() => { setBoth(!both); setResult(null); try { localStorage.setItem(BOTH_KEY, both ? '0' : '1'); } catch { /* resta per questa volta */ } }}><Icon name="columns" size={19} /></button>
           {running
             ? <button type="button" className="ghost" onClick={() => work.current?.abort()}><Icon name="stop" size={15} />Ferma</button>
             : result

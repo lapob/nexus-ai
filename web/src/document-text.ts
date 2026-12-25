@@ -4,6 +4,7 @@
  * diapositive non si toccano. Il file si apre e si ricompone su questo dispositivo.
  */
 import { OFFICE } from './attachments.ts';
+import { joinText, pagesOf, pageStyle, pairPage, pairText, pairWord, twinSlides, widen, type Twin } from './bilingual.ts';
 import { readPart, readZip, writeZip } from './zip.ts';
 
 // #region Tipi
@@ -171,7 +172,7 @@ async function workbookNames(archive: ReturnType<typeof readZip>, sheets: Map<st
   return { tables, names: new Set(columns.map((column) => column.getAttribute('name') ?? '')), columns, fixed };
 }
 
-async function openOffice(bytes: Uint8Array<ArrayBuffer>, kind: string): Promise<OpenDocument> {
+async function openOffice(bytes: Uint8Array<ArrayBuffer>, kind: string, both: boolean): Promise<OpenDocument> {
   const archive = readZip(bytes);
   const { parts, rules } = RULES[kind] ?? { parts: /^(?:content|styles)\.xml$/, rules: ODF };
   const order = (name: string) => name.replace(/\d+/g, (digits) => digits.padStart(6, '0'));
@@ -183,12 +184,20 @@ async function openOffice(bytes: Uint8Array<ArrayBuffer>, kind: string): Promise
   const book = kind === 'xlsx' ? await workbookNames(archive, open) : null;
   const renamed = new Map<string, { now: string; restore: () => void }>();
   const segments: Segment[] = [];
+  const twins: Twin[] = [];
+  const paired = both && (kind === 'docx' || kind === 'odt');
+  let pages: (() => void) | null = null;
   for (const [name, part] of open) {
     // I fogli di calcolo contengono testo solo se scritto nella cella: gli altri restano intatti, anche nei byte.
     if (name.startsWith('xl/worksheets/') && !part.source.includes('inlineStr')) continue;
     part.xml = parse(part.source, name);
+    if (both && kind === 'odp' && name === 'content.xml') pages = pagesOf(part.xml);
     for (const element of [...part.xml.getElementsByTagName('*')].filter(rules.paragraph)) {
+      const copy = paired ? element.cloneNode(true) as Element : null;
       const found = segmentsOf(element, rules);
+      if (copy && found.length) twins.push({ element, copy, before: element.textContent! });
+      // Nei fogli di calcolo la cella resta una: «Voce / Item».
+      if (both && (kind === 'xlsx' || kind === 'ods')) for (const segment of found) { const { put, text } = segment; segment.put = (value) => put(joinText(text, value)); }
       const heading = book?.names.has(element.textContent ?? '');
       if (heading && book?.fixed) continue;
       if (heading) for (const segment of found) { const { put } = segment; const before = element.textContent!; segment.put = (value) => { put(value); renamed.set(before, { now: element.textContent!, restore: () => put(segment.text) }); }; }
@@ -200,6 +209,7 @@ async function openOffice(bytes: Uint8Array<ArrayBuffer>, kind: string): Promise
     save: async (language) => {
       const changed = new Map<string, string>();
       const locale = localeOf(language);
+      const touched = new Set<string>();
       if (book && renamed.size) {
         // Due colonne non possono avere lo stesso nome: la seconda resta com'era, qui e nella sua cella.
         for (const table of book.tables) {
@@ -215,14 +225,20 @@ async function openOffice(bytes: Uint8Array<ArrayBuffer>, kind: string): Promise
           changed.set(table.name, serialize(table.xml, table.source));
         }
       }
+      if (paired) { if (kind === 'docx') pairWord(twins, locale); else pairText(twins); }
+      pages?.();
+      if (both && (kind === 'xlsx' || kind === 'ods')) for (const [name, part] of open) if (/worksheets|content/.test(name)) { part.xml ??= parse(part.source, name); widen(part.xml); }
       for (const [name, part] of open) {
         if (!part.xml) continue;
         // Il correttore ortografico segue la lingua nuova, senza sottolineare tutto in rosso.
-        if (kind === 'docx') for (const mark of [...part.xml.getElementsByTagName('w:lang')]) mark.setAttribute(/^(?:zh|ja|ko)/.test(locale) ? 'w:eastAsia' : 'w:val', locale);
+        if (kind === 'docx' && !both) for (const mark of [...part.xml.getElementsByTagName('w:lang')]) mark.setAttribute(/^(?:zh|ja|ko)/.test(locale) ? 'w:eastAsia' : 'w:val', locale);
         if (kind === 'pptx') for (const tag of ['a:rPr', 'a:endParaRPr']) for (const mark of [...part.xml.getElementsByTagName(tag)]) if (mark.hasAttribute('lang')) mark.setAttribute('lang', locale);
-        changed.set(name, serialize(part.xml, part.source));
+        const text = serialize(part.xml, part.source);
+        changed.set(name, text);
+        if (both && kind === 'pptx' && parse(part.source, name).documentElement.textContent !== part.xml.documentElement.textContent) touched.add(name);
       }
-      if (kind === 'docx' && archive.some((entry) => entry.name === 'word/styles.xml')) {
+      if (both && kind === 'pptx') { const deck = await twinSlides(archive, changed, touched); return writeZip(deck.archive, deck.changed, MIME[kind]); }
+      if (kind === 'docx' && !both && archive.some((entry) => entry.name === 'word/styles.xml')) {
         changed.set('word/styles.xml', (await readPart(archive, 'word/styles.xml')).replace(/(<w:lang\b[^>]*?w:val=")[^"]*/g, `$1${locale}`));
       }
       return writeZip(archive, changed, MIME[kind]);
@@ -236,18 +252,33 @@ async function openOffice(bytes: Uint8Array<ArrayBuffer>, kind: string): Promise
 const BLOCK = new Set(['address', 'article', 'aside', 'blockquote', 'body', 'button', 'caption', 'dd', 'div', 'dt', 'figcaption', 'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'label', 'legend', 'li', 'main', 'nav', 'option', 'p', 'section', 'summary', 'td', 'th', 'title', 'ul', 'ol', 'table', 'tr', 'tbody', 'thead', 'form', 'figure', 'details']);
 const HTML: Rules = { paragraph: (element) => BLOCK.has(element.localName), breaks: new Set(['br', 'img', 'input', 'svg']), skip: new Set(['script', 'style', 'code', 'pre', 'textarea', 'noscript', 'template']), format: (holder) => holder };
 
-function openPage(source: string): OpenDocument {
+function openPage(source: string, both: boolean): OpenDocument {
   const page = new DOMParser().parseFromString(source, 'text/html');
+  const twins: Array<Twin & { style: 'side' | 'below' }> = [];
+  const segments = [...page.querySelectorAll('*')].filter(HTML.paragraph).flatMap((element) => {
+    const style = pageStyle(element, ![...element.querySelectorAll('*')].some(HTML.paragraph));
+    const copy = both && style !== 'inline' ? element.cloneNode(true) as Element : null;
+    const found = segmentsOf(element, HTML);
+    if (copy && style !== 'inline' && found.length) twins.push({ element, copy, before: element.textContent!, style });
+    else if (both) for (const segment of found) { const { put, text } = segment; segment.put = (value) => put(joinText(text, value)); }
+    return found;
+  });
   return {
-    segments: [...page.querySelectorAll('*')].filter(HTML.paragraph).flatMap((element) => segmentsOf(element, HTML)),
-    save: async (language) => { page.documentElement.lang = language; return new Blob([`${/^\s*<!doctype/i.test(source) ? '<!DOCTYPE html>\n' : ''}${page.documentElement.outerHTML}`], { type: 'text/html' }); }
+    segments,
+    save: async (language) => { if (both) pairPage(twins, language); else page.documentElement.lang = language; return new Blob([`${/^\s*<!doctype/i.test(source) ? '<!DOCTYPE html>\n' : ''}${page.documentElement.outerHTML}`], { type: 'text/html' }); }
   };
 }
 
 /** Inizio di riga che appartiene alla struttura, non al testo: titoli, elenchi, citazioni. */
 const PREFIX = /^(\s*(?:(?:#{1,6}|>|[-*+]|\d+[.)])\s+)*(?:\[[ xX]\]\s+)?)(.*)$/;
 
-export function openText(source: string, kind: string): OpenDocument {
+/** Riga di una tabella Markdown: ogni cella con la sua traduzione. */
+function joinRow(text: string, value: string): string {
+  const [cells, words] = [text, value].map((row) => row.split('|'));
+  return cells.length === words.length ? cells.map((cell, index) => (cell.trim() ? ` ${joinText(cell.trim(), words[index])} ` : cell)).join('|').trim() : value;
+}
+
+export function openText(source: string, kind: string, both = false): OpenDocument {
   const eol = source.includes('\r\n') ? '\r\n' : '\n';
   const lines = source.split(/\r?\n/);
   const segments: Segment[] = [];
@@ -259,7 +290,10 @@ export function openText(source: string, kind: string): OpenDocument {
     block = [];
     if (first === undefined) return;
     const original = [first, ...rest].map((index) => lines[index]).join('\n');
-    segments.push({ text: original.trim(), put: (value) => { lines[first] = within(original, printable(value)).replace(/\n/g, eol); for (const index of rest) lines[index] = '\0'; } });
+    const text = original.trim();
+    // Sottotitoli: due righe nella stessa battuta. Testo: la traduzione è il capoverso dopo.
+    const beside = (value: string) => (both && value.trim() !== text ? `${text}${subtitles ? '\n' : '\n\n'}${value.trim()}` : value);
+    segments.push({ text, put: (value) => { lines[first] = within(original, beside(printable(value))).replace(/\n/g, eol); for (const index of rest) lines[index] = '\0'; } });
   };
   let fenced = false;
   let skipping = kind === 'vtt';
@@ -276,7 +310,7 @@ export function openText(source: string, kind: string): OpenDocument {
       if (/^\s*(?:```|~~~)/.test(line)) { flush(); fenced = !fenced; return; }
       if (fenced || /^(?: {4}|\t)/.test(line) && !block.length || /^\s*(?:[-*_]\s*){3,}$/.test(line) || /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(line)) { flush(); return; }
       const [, prefix, text] = PREFIX.exec(line)!;
-      if (prefix.trim() || line.trimStart().startsWith('|')) { flush(); if (text.trim()) segments.push({ text: text.trim(), put: (value) => { lines[index] = prefix + within(text, printable(value).replace(/\s*\n\s*/g, ' ')); } }); return; }
+      if (prefix.trim() || line.trimStart().startsWith('|')) { flush(); if (text.trim()) segments.push({ text: text.trim(), put: (value) => { const words = printable(value).replace(/\s*\n\s*/g, ' '); lines[index] = prefix + within(text, !both ? words : line.trimStart().startsWith('|') ? joinRow(text.trim(), words) : joinText(text.trim(), words)); } }); return; }
     }
     block.push(index);
   });
@@ -286,16 +320,18 @@ export function openText(source: string, kind: string): OpenDocument {
 
 // #endregion
 
-export async function openDocument(file: File): Promise<OpenDocument> {
+/** `both`: il documento salvato contiene l'originale e la traduzione. */
+export async function openDocument(file: File, both = false): Promise<OpenDocument> {
   const kind = (/\.([a-z]+)$/i.exec(file.name)?.[1] ?? '').toLowerCase();
   if (!TRANSLATABLE.test(file.name)) throw new Error(kind === 'pdf' ? 'Un PDF non si può riscrivere: usa il file da cui è nato.' : 'Formato non supportato.');
   if (file.size > MAX_DOCUMENT) throw new Error('Il documento supera 60 MB.');
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (OFFICE.test(file.name)) return openOffice(bytes, kind);
+  if (OFFICE.test(file.name)) return openOffice(bytes, kind, both);
   let source: string;
   try { source = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { source = new TextDecoder('windows-1252').decode(bytes); }
-  return kind.startsWith('htm') ? openPage(source) : openText(source, kind);
+  return kind.startsWith('htm') ? openPage(source, both) : openText(source, kind, both);
 }
+
 // #region Solo il testo
 
 /** Le celle di ogni foglio, una riga per riga: così l'AI legge anche i numeri accanto alle parole. */

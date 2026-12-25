@@ -86,3 +86,22 @@ test('un archivio riscritto conserva le parti intatte byte per byte', async () =
   assert.equal(await readPart(second, 'perché.xml'), 'due'.repeat(500));
   assert.throws(() => readZip(new Uint8Array(40)), /danneggiato/);
 });
+
+test('originale e traduzione insieme in testo, Markdown e sottotitoli', async () => {
+  const { openText } = await web('document-text.ts');
+  const both = async (source, kind) => { const opened = openText(source, kind, true); for (const segment of opened.segments) segment.put(segment.text.toUpperCase()); return (await opened.save('en')).text(); };
+  assert.equal(await both('Una riga\n\nALTRA', 'txt'), 'Una riga\n\nUNA RIGA\n\nALTRA');
+  assert.equal(await both('# Titolo\n- voce\n\n| a | B |\n|---|---|', 'md'), '# Titolo / TITOLO\n- voce / VOCE\n\n| a / A | B |\n|---|---|');
+  assert.equal(await both('1\n00:00:01,000 --> 00:00:02,000\nCiao\n', 'srt'), '1\n00:00:01,000 --> 00:00:02,000\nCiao\nCIAO\n');
+});
+
+test('nomi e codici cambiati si ritraducono da soli e i termini già scelti accompagnano i testi dopo', async () => {
+  const { keepsNames, translateSegments } = await web('translate.ts');
+  assert.equal(keepsNames('Scrivi a info@nexusnxs.com per AB-12', 'Write to info@nexusnxs.com for AB-12'), true);
+  assert.equal(keepsNames('Apri NexusNXS', 'Open Nexus'), false);
+  const { out, list } = segments(['Canone', 'Il gruppo NexusNXS', 'x'.repeat(2_390), 'Il canone annuo']);
+  const seen = [];
+  const { left } = await translateSegments(list, 'en', async (request) => { seen.push(request); return request.texts.map((text) => (text.includes('NexusNXS') && request.texts.length > 1 ? 'The group' : text === 'Canone' ? 'Fee' : `EN ${text}`)); }, { signal: new AbortController().signal });
+  assert.deepEqual([left, out[1]], [0, 'EN Il gruppo NexusNXS']);
+  assert.match(seen.at(-1).context, /Canone → Fee/);
+});

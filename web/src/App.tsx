@@ -72,6 +72,7 @@ import { shownImageId } from './store';
 import { leave } from './leave';
 import { useBackLayer } from './back-stack';
 import { activeConversation, appendMessage, assignProject, branchConversation, createProject, deleteConversation, getState, groupConversations, isCodeConversation, isPinned, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
+import type { Seam } from './branch-merge';
 import { family, onePerFamily } from './branches';
 import { OrbitRail } from './Sidebar';
 // Fuori dal modulo d'ingresso ma precaricati appena il browser è libero: Markdown (risposte), progetti e sottotitoli vocali.
@@ -493,8 +494,8 @@ export function App() {
     .then((module) => module.intensify(messageId, strength, controller, notify))
     .catch(() => notify('Modifica non riuscita.')), [notify]);
 
-  const send = useCallback(async (raw: string, { voice = false, autoSpeak = true, forceDeep = false, attach }: { voice?: boolean; autoSpeak?: boolean; forceDeep?: boolean; attach?: Pending[] } = {}): Promise<{ id: string; text: string } | null> => {
-    const attachments = attach ?? pending;
+  const send = useCallback(async (raw: string, { voice = false, autoSpeak = true, forceDeep = false, attach, seam }: { voice?: boolean; autoSpeak?: boolean; forceDeep?: boolean; attach?: Pending[]; seam?: Seam } = {}): Promise<{ id: string; text: string } | null> => {
+    const attachments = attach ?? (seam ? [] : pending);
     const text = raw.trim() || (attachments.length ? 'Analizza gli allegati.' : '');
     if (!text || getState().generating) return null;
     // Invio: un'onda piena parte dal cuore del nucleo.
@@ -505,7 +506,7 @@ export function App() {
     const lastMessage = activeConversation()?.messages.at(-1);
     const lastImage = lastMessage?.role === 'assistant' && lastMessage.image?.status === 'done' ? lastMessage.image : null;
     const imagine = await loadImagine().catch(() => null);
-    const edit = attachments.length || !lastImage || !imagine ? null : imagine.parseImageEdit(text);
+    const edit = attachments.length || seam || !lastImage || !imagine ? null : imagine.parseImageEdit(text);
     if (edit && lastImage && platform.generateImage && caps.imageEdit) {
       const base = lastImage.refined || lastImage.base || lastImage.prompt;
       void createImage(text, { prompt: edit.kind === 'upscale' ? base : edit.instruction, size: lastImage.size as ImageSize }, { kind: edit.kind, source: shownImageId(lastImage), base });
@@ -516,20 +517,22 @@ export function App() {
       return null;
     }
     // Richiesta di immagine ("genera un'immagine di…", "disegnami…", /immagine): la crea il generatore del server.
-    const imageRequest = attachments.length || !imagine ? null : imagine.parseImageRequest(text);
+    const imageRequest = attachments.length || seam || !imagine ? null : imagine.parseImageRequest(text);
     if (imageRequest && platform.generateImage && caps.images) { void createImage(text, imageRequest); return null; }
     if (imageRequest && text.startsWith('/')) { notify('La creazione di immagini non è disponibile in questo momento.'); return null; }
     stopSpeaking();
     const conversationId = activeConversation()?.id ?? newConversation();
     const history = (activeConversation()?.messages ?? []).filter((message) => !message.error).map(({ role, content }) => ({ role, content }));
-    appendMessage(conversationId, { id: uid(), role: 'user', content: text, createdAt: Date.now(), voice,
+    // Unione di due rami: la domanda è già nella chat e nella richiesta.
+    if (seam) { if (history.at(-1)?.role === 'user') history.pop(); }
+    else appendMessage(conversationId, { id: uid(), role: 'user', content: text, createdAt: Date.now(), voice,
       ...(attachments.length ? { attachments: attachments.map(({ name, mime, size }) => ({ name, mime, size })) } : {}) });
     const requestId = uid();
-    const assistant: Message = { id: uid(), role: 'assistant', content: '', createdAt: Date.now(), requestId };
+    const assistant: Message = { id: uid(), role: 'assistant', content: '', createdAt: Date.now(), requestId, ...(seam?.sources.length ? { sources: seam.sources } : {}) };
     appendMessage(conversationId, assistant);
-    setDraft('');
+    if (!seam) setDraft('');
     for (const item of attachments) if (item.preview?.startsWith('blob:')) URL.revokeObjectURL(item.preview);
-    if (!attach) setPending([]);
+    if (!attach && !seam) setPending([]);
     let finalText = '';
     stickToBottom.current = true;
     const abort = new AbortController();
@@ -544,7 +547,7 @@ export function App() {
     const paint = () => { raf = 0; const snapshot = buffered; patch((message) => ({ ...message, content: snapshot })); };
     try {
       await platform.send({
-        text, history, mode: forceDeep ? 'deep' : getState().mode, web: getState().web, clientMessageId: pendingId.current, preferences: getState().preferences, signal: abort.signal, attachments, conversationId, project: projectRef(conversationId),
+        text, history, mode: forceDeep ? 'deep' : getState().mode, web: !seam && getState().web, clientMessageId: pendingId.current, preferences: getState().preferences, signal: abort.signal, attachments, conversationId, project: projectRef(conversationId),
         onEvent: (event) => {
           if (event.type === 'token' || event.type === 'replace') {
             buffered = event.type === 'token' ? buffered + event.token : event.text;
@@ -555,7 +558,7 @@ export function App() {
             setState((state) => ({ ...state, phase: event.label }), { durable: false });
             // Cronologia visibile dei passaggi (strumenti, ricerche, verifiche), senza duplicati consecutivi.
             patch((message) => ({ ...message, steps: mergeStep(message.steps, event.label) }));
-          } else if (event.type === 'sources') patch((message) => ({ ...message, sources: event.sources }));
+          } else if (event.type === 'sources') { if (!seam) patch((message) => ({ ...message, sources: event.sources })); }
           else if (event.type === 'memory') patch((message) => ({ ...message, memory: event.memory }), true);
           else if (event.type === 'plan') patch((message) => ({ ...message, plan: event.plan }), true);
           else if (event.type === 'approval') patch((message) => ({ ...message, approvals: [...(message.approvals ?? []).filter((item) => item.ticketId !== event.approval.ticketId), event.approval].slice(-12) }));
@@ -565,17 +568,18 @@ export function App() {
               ...(event.applied !== undefined && event.total !== undefined ? { applied: event.applied, total: event.total } : {}), ...(event.by ? { decidedBy: event.by } : {}) } : item) }), true);
           else if (event.type === 'approval-check') patch((message) => ({ ...message, approvals: message.approvals?.map((item) => item.ticketId === event.ticketId ? { ...item, check: event.check } : item) }), true);
           else if (event.type === 'complete') {
-            cancelAnimationFrame(raf); finalText = event.message || buffered;
-            patch((message) => ({ ...message, content: finalText, ...(event.sources.length ? { sources: event.sources } : {}) }), true);
+            cancelAnimationFrame(raf); finalText = event.message || buffered || seam?.text || '';
+            patch((message) => ({ ...message, content: finalText, ...(event.sources.length && !seam ? { sources: event.sources } : {}) }), true);
           }
-          else if (event.type === 'error') { cancelAnimationFrame(raf); patch((message) => ({ ...message, content: buffered || event.error, error: !buffered, interrupted: Boolean(buffered) }), true); }
+          else if (event.type === 'error') { cancelAnimationFrame(raf); patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || event.error, error: !buffered, interrupted: Boolean(buffered) }), true); }
         }
       });
     } catch (error) {
       cancelAnimationFrame(raf);
       const aborted = abort.signal.aborted;
-      patch((message) => ({ ...message, content: buffered || (aborted ? 'Risposta interrotta.' : String((error as Error)?.message || 'Richiesta non riuscita.')), error: !buffered && !aborted, interrupted: aborted || Boolean(buffered) }), true);
-      if (!aborted) notify(String((error as Error)?.message || 'Richiesta non riuscita.'));
+      // Senza fusione le parti scelte restano comunque una risposta, una dopo l'altra.
+      patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || (aborted ? 'Risposta interrotta.' : String((error as Error)?.message || 'Richiesta non riuscita.')), error: !buffered && !aborted, interrupted: aborted || Boolean(buffered) }), true);
+      if (!aborted && !seam) notify(String((error as Error)?.message || 'Richiesta non riuscita.'));
     } finally {
       controller.current = null;
       setState((state) => ({ ...state, generating: false, phase: '' }));
@@ -594,6 +598,15 @@ export function App() {
     if (!current || question?.role !== 'user') return;
     splitAt(current, index - 1);
     void send(question.content, { forceDeep: deep });
+  }, [send]);
+
+  /** Le parti scelte da due rami diventano una risposta sola, in un ramo nuovo: gli altri due restano. */
+  const mergeBranches = useCallback((seam: Seam) => {
+    const source = getState().conversations.find((item) => item.id === seam.id);
+    const fork = source && sprout(source, seam.keep);
+    if (!fork) return;
+    if (offlineRef.current || seam.prompt.length > (platform.kind === 'desktop' ? 48_000 : 12_000)) appendMessage(fork, { id: uid(), role: 'assistant', content: seam.text, createdAt: Date.now(), ...(seam.sources.length ? { sources: seam.sources } : {}) });
+    else void send(seam.prompt, { seam });
   }, [send]);
 
   // Riferimenti sempre aggiornati: il ciclo live dura molti turni e non deve usare chiusure vecchie.
@@ -1276,7 +1289,7 @@ export function App() {
               { id: 'system', label: 'Sistema e aggiornamenti', icon: 'classic' as const, run: () => setSettingsOpen('system') }
             ] : []),
           ]} /></Suspense>}
-          {branchMap && branches > 1 && <Suspense key="branches" fallback={null}><BranchMap onPick={(id) => switchBranch(id)} onClose={() => setBranchMap(false)}
+          {branchMap && branches > 1 && <Suspense key="branches" fallback={null}><BranchMap onPick={(id) => switchBranch(id)} onMerge={mergeBranches} onClose={() => setBranchMap(false)}
             onRemove={(id) => { if (id === activeId) switchBranch(family(id, getState()).find((item) => item.id !== id)!.id); platform.removeConversation(id); deleteConversation(id); }} /></Suspense>}
           {translating && <Suspense key="translate" fallback={null}><TranslateSheet initial={translating === true ? null : translating} onClose={() => setTranslating(null)} /></Suspense>}
           {projectSheet && <Suspense fallback={null}><ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} /></Suspense>}

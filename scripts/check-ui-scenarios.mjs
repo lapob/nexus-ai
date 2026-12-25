@@ -151,6 +151,17 @@ const compareTour = async (page) => {
   await page.keyboard.press('Escape'); await page.waitForSelector('.branch-tree');
   await page.locator('[aria-label^="Confronta con"]').first().click(); await page.waitForSelector('.compare-head');
 };
+// Due parti scelte, una per ramo: i numeri seguono i tocchi e il ramo nuovo tiene la domanda. `stay`: si ferma alla scelta.
+const mergeTour = async (page, stay = false) => {
+  await page.locator('.compare-part').last().click(); await page.locator('.compare-pick').first().click();
+  const order = await page.locator('.compare-pick').allInnerTexts();
+  if (order.at(-1) !== '1' || order[0] !== '2') throw new Error(`ordine delle parti: ${order}`);
+  await page.waitForTimeout(300); if (stay) return;
+  await page.screenshot({ path: path.join(out, 'branches-scelte.png') });
+  await page.click('.compare-merge button'); await page.waitForSelector('.branch-map', { state: 'detached' }); await page.waitForFunction(() => /Fatto\./.test(document.querySelector('.thread')?.innerText ?? ''));
+  const said = await page.innerText('.thread');
+  if (/Unisci in una risposta/.test(said) || !/Certo: il mercoledì/.test(said) || said.indexOf('Certo') > said.indexOf('Fatto.')) throw new Error(`unione sbagliata: ${said.slice(-400)}`);
+};
 // Foglio della traduzione con documenti veri: il file scaricato si rilegge parte per parte.
 const translateTour = async (page) => {
   const parts = async (label, name, build, checks) => {
@@ -179,6 +190,26 @@ const translateTour = async (page) => {
   await page.setInputFiles('.translate-sheet input[type="file"]', { name: 'scansione.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') });
   if (!/PDF/.test(await page.innerText('.translate-note'))) throw new Error('il PDF non viene spiegato');
   await page.setInputFiles('.translate-sheet input[type="file"]', { name: 'Relazione annuale con un nome abbastanza lungo.docx', mimeType: 'application/octet-stream', buffer: await office.docx() });
+};
+// Originale e traduzione nello stesso file: a fronte in Word e OpenDocument, gemelle in PowerPoint, nella stessa cella in Excel.
+const bothTour = async (page) => {
+  const make = async (name, build, wanted, file = name.replace('.', ' (originale e inglese).')) => {
+    await page.setInputFiles('.translate-sheet input[type="file"]', { name, mimeType: 'application/octet-stream', buffer: await build() });
+    const waiting = page.waitForEvent('download'); await page.locator('.translate-sheet .primary-small', { hasText: 'Traduci' }).click(); const done = await waiting;
+    if (done.suggestedFilename() !== file) throw new Error(`nome errato: ${done.suggestedFilename()}`);
+    const kept = path.join(out, `doppio-${name}`); await done.saveAs(kept);
+    const bytes = fs.readFileSync(kept);
+    const archive = /\.(docx|xlsx|pptx|odt)$/.test(name) ? office.readZip(new Uint8Array(bytes)) : null;
+    for (const [part, pieces] of wanted) { const text = archive ? await office.readPart(archive, part) : bytes.toString('utf8'); let from = 0; for (const piece of pieces) { const at = text.indexOf(piece, from); if (at < 0) throw new Error(`${name}, ${part}: manca in ordine «${piece}» in ${text.slice(-1500)}`); from = at; } }
+  };
+  await page.click('textarea[aria-label="Messaggio"]'); await page.keyboard.type('/documento'); await page.keyboard.press('Enter'); await page.waitForSelector('.translate-sheet');
+  await page.click('.translate-both'); if (await page.getAttribute('.translate-both', 'aria-pressed') !== 'true') throw new Error('il testo a fronte non si accende');
+  await make('Relazione.docx', office.docx, [['word/document.xml', ['<w:tbl>', 'Il viaggio', '</w:tc><w:tc>', 'IL VIAGGIO', 'casa ', 'ROSSA', 'Costo:', 'COSTO:', 'Nome', 'NOME', 'Primo punto', '<w:numId w:val="0"/>', 'PRIMO PUNTO', 'Indice uno', '"begin"', 'INDICE UNO', 'INDICE DUE', '"end"', 'Ultima riga', 'ULTIMA RIGA', '</w:tbl><w:p>', '<w:sectPr>']], ['word/styles.xml', ['w:val="it-IT"']], ['word/header1.xml', ['Relazione annuale', 'RELAZIONE ANNUALE']]]);
+  await make('Spese.xlsx', office.xlsx, [['xl/worksheets/sheet1.xml', ['<cols', 'customWidth="1"', '<sheetData', '<f>SUM(B2:B2)*2</f>']], ['xl/sharedStrings.xml', ['Voce / VOCE', 'Affitto &amp; luce / AFFITTO &amp; LUCE']], ['xl/tables/table1.xml', ['name="Voce / VOCE"']]]);
+  await make('Lezione.pptx', office.deck, [['ppt/presentation.xml', ['id="256"', 'id="258"', 'id="257"', 'p14:sldId id="256"', 'p14:sldId id="258"', 'p14:sldId id="257"']], ['ppt/slides/slide1.xml', ['Benvenuti']], ['ppt/slides/slide3.xml', ['BENVENUTI']], ['ppt/notesSlides/notesSlide2.xml', ['PARLARE PIANO']], ['ppt/notesSlides/_rels/notesSlide2.xml.rels', ['/ppt/slides/slide3.xml']], ['ppt/slides/_rels/slide3.xml.rels', ['/ppt/notesSlides/notesSlide2.xml']], ['[Content_Types].xml', ['/ppt/slides/slide3.xml']]]);
+  await make('Testo.odt', office.odt, [['content.xml', ['<table:table', 'Titolo', 'TITOLO', 'parola', 'PAROLA']]]);
+  await make('Pagina.html', async () => Buffer.from('<!doctype html><title>Casa</title><h1 id="a">Ciao</h1><ul><li>uno</li></ul>'), [['', ['Casa / CASA', 'grid', '>Ciao</h1>', 'CIAO</h1>', '<li>uno<div lang="en">UNO</div></li>']]]);
+  await make('Film.srt', async () => Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nCiao\n'), [['', ['Ciao\nCIAO']]]);
 };
 const projects = { ...thread, projectView: 'p1', projectOf: { c1: 'p1', c4: 'p1' }, projects: [
   { id: 'p1', name: 'Tesi di laurea', instructions: 'Rispondi come relatore.', files: [{ id: 'f1', name: 'indice.md', size: 2048, text: '# Indice' }], createdAt: now, updatedAt: now },
@@ -222,6 +253,17 @@ const scenarios = [
   { name: 'branches-compare-mobile', viewport: mobile, mobile: true, state: branched, run: compareTour, expect: ['.compare-turn'] },
   { name: 'translate', viewport: desktop, state: thread, run: translateTour, expect: ['.translate-file', '.translate-sheet .select-trigger'] },
   { name: 'translate-mobile', viewport: mobile, mobile: true, state: thread, run: translateTour, expect: ['.translate-sheet'] },
+  { name: 'translate-both', viewport: desktop, state: thread, run: bothTour, expect: ['.translate-both[aria-pressed="true"]'] },
+  { name: 'translate-both-mobile', viewport: { width: 320, height: 568 }, mobile: true, state: { ...thread }, run: bothTour, expect: ['.translate-both'] },
+  { name: 'branches-merge', viewport: desktop, offline: 'paused', state: branched, run: async (page) => { await compareTour(page); await mergeTour(page); }, expect: ['.thread .markdown', '.branch-switch'] },
+  { name: 'branches-merge-live', viewport: desktop, state: branched, run: async (page) => {
+    await compareTour(page); await mergeTour(page, true);
+    const asked = page.waitForRequest('**/api/guest/messages/stream'); await page.click('.compare-merge button'); const body = JSON.stringify((await asked).postDataJSON());
+    if (!/<parte 1>/.test(body) || !/Certo: il mercoledì/.test(body)) throw new Error(`richiesta di unione: ${body.slice(0, 600)}`);
+    await page.waitForFunction(() => /parola 119/.test(document.querySelector('.thread')?.innerText ?? ''));
+    if (/Unisci in una risposta/.test(await page.innerText('.thread'))) throw new Error('la richiesta di unione si vede nella chat');
+  }, expect: ['.thread .markdown', '.branch-switch'] },
+  { name: 'branches-merge-mobile', viewport: mobile, mobile: true, state: branched, run: async (page) => { await compareTour(page); await mergeTour(page, true); }, expect: ['.compare-merge button', '.compare-part[data-picked="true"]'] },
   { name: 'office-attach', viewport: desktop, state: thread, run: async (page) => {
     // Un documento d'ufficio allegato diventa testo e, con un tocco, si apre nel foglio della traduzione.
     await page.route('**/api/capabilities', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ capabilities: [{ id: 'attachments', state: 'available' }] }) }));
@@ -398,9 +440,8 @@ const scenarios = [
     if (!(await page.evaluate(() => document.activeElement?.matches('.search-dialog input[type="search"]')))) throw new Error('Cerca da Orbita non porta alla ricerca');
   }, expect: ['.search-dialog .search-field'] },
   { name: 'profile-menu', viewport: desktop, state: thread, run: async (page) => {
-    await page.click('.orbit .profile-button'); await page.waitForTimeout(300);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-    if (await page.locator('.profile-menu').count()) throw new Error('Esc non chiude il menu profilo');
+    await page.click('.orbit .profile-button'); await page.waitForSelector('.profile-menu'); await page.waitForTimeout(300);
+    await page.keyboard.press('Escape'); await page.waitForSelector('.profile-menu', { state: 'detached', timeout: 3_000 }).catch(() => { throw new Error('Esc non chiude il menu profilo'); });
     await page.click('.orbit .profile-button');
   }, expect: ['.profile-menu [role="menuitem"]'] },
   { name: 'profile-menu-closed-list', viewport: desktop, state: thread, run: async (page) => {

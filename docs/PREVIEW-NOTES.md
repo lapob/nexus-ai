@@ -1,3 +1,11 @@
+### NexusNXS 0.3.77 (25 dicembre 2026)
+
+- **Originale e traduzione insieme**: in «Traduci documento» accendi il pulsante a due colonne. Word e OpenDocument escono con il testo a fronte, PowerPoint con ogni diapositiva seguita dalla sua traduzione, Excel e sottotitoli con le due lingue nello stesso punto.
+- **Unisci due rami**: nel confronto tocca le parti che vuoi tenere, nell’ordine che preferisci. Diventano una risposta sola, in un ramo nuovo; gli altri due restano.
+- **Nomi e codici al sicuro**: se la traduzione cambia un indirizzo, un codice o un nome come NexusNXS, quel passaggio si ritraduce da solo. Le parole già scelte restano le stesse in tutto il documento.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.76 (25 dicembre 2026)
 
 - **Aggiornamenti leggeri**: l'app scarica solo le parti cambiate, pochi MB invece dell'installer intero.

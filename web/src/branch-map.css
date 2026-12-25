@@ -28,10 +28,10 @@
 
 /* Due rami a confronto: una griglia sola, così ogni turno resta all'altezza del suo corrispondente. */
 .branch-map { transition: width 320ms var(--ease-emphasized); }
-.branch-map[data-comparing='true'] { width: min(1080px, 100%); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.branch-map[data-comparing='true'] { width: min(1080px, 100%); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
 .branch-map > header { gap: 6px; }
 .branch-map > header h2 { flex: 1; }
-.compare { min-height: 0; max-height: calc(100dvh - var(--overlay-top, 16px) - 120px); overflow: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 14px; animation: compare-in 260ms var(--ease-emphasized) both; }
+.compare { min-height: 0; max-height: calc(100dvh - var(--overlay-top, 16px) - 120px); min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 14px; animation: compare-in 260ms var(--ease-emphasized) both; }
 .compare::-webkit-scrollbar { display: none; }
 @keyframes compare-in { from { opacity: 0; translate: 14px 0; } }
 .compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
@@ -45,6 +45,19 @@
 .compare-turn[data-role='user'] { justify-self: end; max-width: 92%; padding: 10px 14px; border-radius: 16px; background: color-mix(in oklab, var(--ice) 7%, transparent); }
 .compare-turn[data-role='user'] p { margin: 0; white-space: pre-wrap; }
 .compare-turn mark { border-radius: 4px; color: inherit; background: color-mix(in oklab, var(--cyan) 26%, transparent); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* Una parte si sceglie toccandola: il numero dice in che ordine entrerà nella risposta. */
+.compare-turn[data-role='assistant'] { display: grid; align-content: start; gap: 6px; padding: 0; grid-template-columns: minmax(0, 1fr); }
+.compare-turn[data-role='assistant'] > .markdown { padding: 4px 14px; }
+.compare-part { position: relative; display: grid; align-content: center; min-width: 0; min-height: 44px; padding: 8px 48px 8px 14px; border-radius: 14px; cursor: pointer; transition: background var(--dur-quick); }
+.compare-part[data-picked='true'] { background: color-mix(in oklab, var(--cyan) 11%, transparent); }
+.compare-pick { position: absolute; top: 6px; right: 8px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--mist); font-size: var(--text-s); font-variant-numeric: tabular-nums; transition: color var(--dur-quick), background var(--dur-quick); }
+.compare-pick[aria-pressed='true'] { color: var(--ink); background: var(--cyan); }
+.compare-pick b { font-weight: 600; animation: pick-in 220ms var(--ease-emphasized); }
+@keyframes pick-in { from { scale: .4; opacity: 0; } }
+@media (hover: hover) { .compare-part:hover { background: color-mix(in oklab, var(--ice) 5%, transparent); } .compare-part[data-picked='true']:hover { background: color-mix(in oklab, var(--cyan) 15%, transparent); } .compare-part:hover .compare-pick:not([aria-pressed='true']) { color: var(--cyan); } }
+.compare-merge { display: flex; justify-content: center; animation: compare-in 220ms var(--ease-emphasized) both; }
+.compare-merge .primary-small { min-width: 180px; min-height: 44px; border-radius: 12px; }
+.compare-merge .primary-small:disabled { opacity: .5; }
 @media (max-width: 719px) {
   .compare { scroll-snap-type: x mandatory; }
   .compare-grid { width: 176%; }
@@ -52,4 +65,4 @@
   .compare-head:nth-child(2) { scroll-snap-align: end; }
   .compare-shared { justify-self: start; }
 }
-@media (prefers-reduced-motion: reduce) { .compare { animation: none; } .branch-map { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .compare, .compare-merge, .compare-pick b { animation: none; } .branch-map { transition: none; } }

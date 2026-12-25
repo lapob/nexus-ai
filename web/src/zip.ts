@@ -6,7 +6,7 @@
 
 // #region Lettura
 
-interface Entry { name: string; method: number; flags: number; crc: number; size: number; raw: Uint8Array<ArrayBuffer>; time: number }
+export interface Entry { name: string; method: number; flags: number; crc: number; size: number; raw: Uint8Array<ArrayBuffer>; time: number }
 export type Archive = Entry[];
 
 /** Una parte di testo che si espande oltre questo limite è un archivio costruito male, non un documento. */

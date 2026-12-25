@@ -8,6 +8,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import './branch-map.css';
 import { useBackLayer } from './back-stack';
 import { BranchCompare } from './BranchCompare';
+import type { Seam } from './branch-merge';
 import { branchPoints, branchRows, family, type BranchPoint } from './branches';
 import { Icon } from './Icon';
 import { SHEET, VEIL } from './motion';
@@ -51,7 +52,7 @@ const x = (depth: number) => 18 + Math.min(depth, 6) * LANE;
 const y = (row: number) => row * ROW + ROW / 2;
 const when = (at: number) => new Date(at).toLocaleString('it-IT', new Date(at).toDateString() === new Date().toDateString() ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
 
-export function BranchMap({ onPick, onRemove, onClose }: { onPick: (id: string) => void; onRemove: (id: string) => void; onClose: () => void }) {
+export function BranchMap({ onPick, onMerge, onRemove, onClose }: { onPick: (id: string) => void; onMerge: (seam: Seam) => void; onRemove: (id: string) => void; onClose: () => void }) {
   const conversations = useStore((state) => state.conversations);
   const activeId = useStore((state) => state.activeId);
   const rows = useMemo(() => branchRows(family(activeId, getState())), [conversations, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,7 +85,7 @@ export function BranchMap({ onPick, onRemove, onClose }: { onPick: (id: string) 
           <h2 id="branch-title">{comparing ? 'A confronto' : 'Rami'}</h2>
           <button type="button" className="icon-button" aria-label="Chiudi" onClick={onClose}><Icon name="close" /></button>
         </header>
-        {active && other ? <BranchCompare active={active} other={other} onPick={(id) => { onPick(id); onClose(); }} /> : <div className="branch-tree">
+        {active && other ? <BranchCompare active={active} other={other} onPick={(id) => { onPick(id); onClose(); }} onMerge={(seam) => { onClose(); onMerge(seam); }} /> : <div className="branch-tree">
           <svg width={x(6) + 12} height={rows.length * ROW} aria-hidden="true">
             {rows.map((row, index) => {
               if (row.parent < 0) return null;
