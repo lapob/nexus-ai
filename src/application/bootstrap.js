@@ -887,10 +887,10 @@ function bootstrapElectron({ env = process.env } = {}) {
         remoteGateway.aiPauseReasonProvider = () => managedRuntime.pauseReason;
         // Accensione rapida: Control aperto a motore spento → il runtime si verifica in anticipo.
         remoteGateway.aiQuickStartProvider = () => managedRuntime.quickStartReady;
-        // Immagini: acceso, spento per risparmio o al lavoro (ComfyUI su richiesta).
+        // Immagini: accese, spente dal proprietario o al lavoro. Il riposo di ComfyUI non è uno spegnimento: niente orario.
         remoteGateway.imageStateProvider = () => {
           const state = imageGenerationService.resourceState?.();
-          return state?.configured ? { state: state.state, stopsAt: Number(state.stopsAt) || 0 } : null;
+          return state?.configured ? { state: state.state, stopsAt: 0 } : null;
         };
         // «Spegni PC quando l'AI ha finito»: occupata finché risponde o disegna un'immagine.
         remoteGateway.aiBusyProvider = () => aiRuntime.lastActivity !== 'idle' || Number(imageGenerationService.active) > 0;
