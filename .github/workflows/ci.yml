@@ -57,14 +57,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm audit signatures || { sleep 20; npm audit signatures; }
+      - run: npm audit signatures || { sleep 30; npm audit signatures; } || { sleep 90; npm audit signatures; }
         shell: bash
       - run: npm run cloud:check
       # I test del gateway servono la web app pubblica compilata (web-dist, gitignored).
       - run: npm run build:web
       - run: npm test
       # Il registro npm a volte non risponde: un secondo tentativo. Una vulnerabilità vera fallisce entrambe le volte.
-      - run: npm run audit:runtime || { sleep 20; npm run audit:runtime; }
+      - run: npm run audit:runtime || { sleep 30; npm run audit:runtime; } || { sleep 90; npm run audit:runtime; }
         shell: bash
-      - run: npm run audit:tooling || { sleep 20; npm run audit:tooling; }
+      - run: npm run audit:tooling || { sleep 30; npm run audit:tooling; } || { sleep 90; npm run audit:tooling; }
         shell: bash
