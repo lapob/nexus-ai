@@ -24,9 +24,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Icone vere delle app fin dal primo istante, anche sull'orologio.",
-        "Servizi e Sistema più corti: via i doppioni, i dettagli a un tocco.",
-        "Le scorciatoie dell'icona aprono la sezione giusta senza chiudere Control."
+        "Un dispositivo nuovo entra solo con il tuo sì, sul PC o da qui.",
+        "Percorsi: più app e azioni in fila con un tocco, anche dall'orologio.",
+        "Valori del PC subito tutti insieme. Se l'AI è spenta, lo dice."
     };
 
     /**

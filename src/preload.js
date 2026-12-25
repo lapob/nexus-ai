@@ -92,6 +92,10 @@ const CHANNELS = Object.freeze({
   projectsList: 'nexus:projects-list',
   projectsSave: 'nexus:projects-save',
   projectsRemove: 'nexus:projects-remove',
+  projectFolders: 'nexus:project-folders',
+  projectFolderLink: 'nexus:project-folder-link',
+  projectFolderUnlink: 'nexus:project-folder-unlink',
+  projectFolderEvent: 'nexus:project-folder-event',
   remoteStatus: 'nexus:remote-status',
   remoteConfigure: 'nexus:remote-configure',
   remotePair: 'nexus:remote-pair',
@@ -204,6 +208,10 @@ contextBridge.exposeInMainWorld('nexus', {
   listProjects: () => ipcRenderer.invoke(CHANNELS.projectsList),
   saveProject: (project) => ipcRenderer.invoke(CHANNELS.projectsSave, project),
   removeProject: (id) => ipcRenderer.invoke(CHANNELS.projectsRemove, id),
+  // Cartelle vive: la scelta avviene nella finestra di Windows, qui passano solo nome e testi.
+  projectFolders: () => ipcRenderer.invoke(CHANNELS.projectFolders),
+  linkProjectFolder: (id) => ipcRenderer.invoke(CHANNELS.projectFolderLink, id),
+  unlinkProjectFolder: (id) => ipcRenderer.invoke(CHANNELS.projectFolderUnlink, id),
   remoteStatus: () => ipcRenderer.invoke(CHANNELS.remoteStatus),
   configureRemote: (options) => ipcRenderer.invoke(CHANNELS.remoteConfigure, options),
   createRemotePairing: () => ipcRenderer.invoke(CHANNELS.remotePair),
@@ -215,6 +223,7 @@ contextBridge.exposeInMainWorld('nexus', {
   checkForUpdates: () => ipcRenderer.invoke(CHANNELS.updateCheck),
   installUpdate: () => ipcRenderer.invoke(CHANNELS.updateInstall),
   downloadUpdate: () => ipcRenderer.invoke(CHANNELS.updateDownload),
+  onProjectFolder: (listener) => { const handler = (_event, payload) => listener(payload); ipcRenderer.on(CHANNELS.projectFolderEvent, handler); return () => ipcRenderer.removeListener(CHANNELS.projectFolderEvent, handler); },
   onUpdateEvent: (listener) => { const handler = (_event, payload) => listener(payload); ipcRenderer.on(CHANNELS.updateEvent, handler); return () => ipcRenderer.removeListener(CHANNELS.updateEvent, handler); },
   // Conferme del processo principale (consensi, ripristino) mostrate con il dialogo integrato.
   // Solo testo, lunghezze limitate; la risposta torna con l'id monouso ricevuto.

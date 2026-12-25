@@ -24,10 +24,12 @@ function abortableSleep(ms, signal) {
 // La classificazione conservativa evita di selezionare come chat un modello
 // dedicato esclusivamente agli embedding.
 const EMBEDDING_MODEL_PATTERN = /embeddinggemma|(^|[-_.:/])(embed|embedding|bge|e5|gte)([-_.:/]|$)|nomic-embed|all-minilm/i;
-const VISION_MODEL_PATTERN = /(^|[-_.:/])(vl|vision)([-_.:/]|$)|llava|bakllava|moondream|minicpm-v/i;
+const VISION_MODEL_PATTERN = /(^|[-_.:/])(vl|vision)([-_.:/]|$)|^gemma4(?::|$)|llava|bakllava|moondream|minicpm-v/i;
 // Famiglie con template function-calling pubblicati da Ollama. Un modello non
 // elencato resta `tools:false`: l'agente ripiega sulla risposta diretta.
 const TOOL_MODEL_PATTERN = /^(?:qwen3|qwen2\.5|qwq|llama3\.[1-3]|llama4|mistral|mixtral|ministral|magistral|command-r|granite3|granite4|gemma4|gpt-oss|deepseek-v3|hermes3|firefunction|smollm2)(?:[-.:/]|$)/i;
+/** Famiglie che sanno ragionare prima di rispondere; alle altre Ollama rifiuta la richiesta. */
+const THINKING_MODEL_PATTERN = /^(?:qwen3(?:\.\d+)?|qwen4|qwq|gemma4|gpt-oss|deepseek-r1|magistral|nemotron)(?:[-:/]|$)/i;
 function inferModelCapabilities(modelName) {
   const normalizedName = String(modelName || '');
   const embeddingOnly = EMBEDDING_MODEL_PATTERN.test(normalizedName);
@@ -37,7 +39,7 @@ function inferModelCapabilities(modelName) {
     embeddings: embeddingOnly,
     tools: !embeddingOnly && TOOL_MODEL_PATTERN.test(normalizedName.replace(/^.*\//, '')),
     vision: !embeddingOnly && VISION_MODEL_PATTERN.test(normalizedName),
-    thinking: /^qwen3(?::|$)/i.test(normalizedName)
+    thinking: !embeddingOnly && THINKING_MODEL_PATTERN.test(normalizedName.replace(/^.*\//, ''))
   };
 }
 

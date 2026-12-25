@@ -16,11 +16,12 @@ const { createContinuationTokenPublisher, continuationDelta, continuationMessage
 const { fileURLToPath } = require('node:url');
 const { resolveVaultNotePath } = require('../core/security');
 const { conversationalGuidance, deriveSearchQueries, parsePlannerOutput, mergeSources } = require('./reasoning');
-const { intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply } = require('./intelligence-routing');
+const { THINKING_TOKENS, intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply } = require('./intelligence-routing');
 const {
   responseQualityDirective, validateResponse, shouldReviewResponse, hasStrictOutputConstraint,
   strictWordCountSchema, strictWordCountAnswer
 } = require('./response-quality');
+const { satisfyConstraints } = require('./writing-constraints');
 const { deterministicArithmeticReply } = require('./simple-arithmetic');
 const { deterministicUtilityReply } = require('./instant-utility');
 const { deterministicCodeOutputReply } = require('./simple-code-output');
@@ -28,6 +29,7 @@ const { strictToolRoutingReply } = require('./strict-tool-routing');
 const { responseLanguageDirective } = require('./language-policy');
 const { normalizeConversationPreferences, conversationPreferenceDirective } = require('../shared/conversation-preferences');
 const { projectContextDirective } = require('./project-context');
+const { ProjectFolders } = require('./project-folders');
 const { shouldUseSemanticRetrieval, shouldExpandWithPlanner } = require('./retrieval-policy');
 const { analyzeUntrustedContent, asksOwnInstructions, deterministicSecurityReply, formatUntrustedData, guardInstructionDisclosure, planAuthorization, secureModelOutput } = require('./prompt-security');
 const { mergeSettings, validateSettings } = require('../core/config');
@@ -712,6 +714,20 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     primaryModel: settings.chatModel
   });
   const requestModel = async (settings, messages, temperature, signal, requestId = randomUUID(), model = settings.fastModel || settings.chatModel, format) => { await ensureRuntime(settings); const result = await aiRuntime.chat({ requestId, model, messages, mode: 'quick', temperature, maxTokens: runtimeTuning.plannerTokens, numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'), ...(format ? { format } : {}) }); return result.message.content; };
+  /** Vincoli misurabili della scrittura (parole, lettere, iniziali, JSON): si riprova finché tornano, altrimenti resta il testo com'è. */
+  const repairWriting = async ({ settings, mode, model, question, answer, messages, requestId, signal }) => {
+    if (!answer || distributionMode === 'public') return answer;
+    try {
+      return await satisfyConstraints({ question, answer, messages, generate: async (attemptMessages, { temperature, attempt }) => (await aiRuntime.chat({
+        requestId: `${requestId}-vincoli-${attempt}`, model, messages: attemptMessages, mode: 'quick', ...residencyOptions(settings, mode), think: false,
+        temperature, maxTokens: runtimeTuning.quickTokens, numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, timeoutMs: requestTimeout(mode), signal
+      })).message.content }) || answer;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      logger.warn('Vincoli di scrittura non ricontrollati.', { requestId, error });
+      return answer;
+    }
+  };
   const reviewAnswer = async ({ settings, question, answer, signal }) => {
     const schema = { type: 'object', properties: { valid: { type: 'boolean' }, issues: { type: 'array', items: { type: 'string' } } }, required: ['valid', 'issues'] };
     const text = await requestModel(settings, [
@@ -1028,9 +1044,38 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   ipcMain.handle(CHANNELS.projectsRemove, (event, id) => {
     assertTrustedSender(event);
     const removed = projectStore ? projectStore.remove(id) : false;
+    projectFolders?.unlink(String(id));
     if (removed) remoteGateway?.broadcast?.({ type: 'projects', updatedAt: Date.now() }, 'chat');
     return removed;
   });
+  // Cartelle vive: si creano alla prima richiesta della finestra e smettono di ascoltare il disco quando si chiude.
+  let projectFolders = null;
+  let folderWindow = null;
+  const foldersFor = (sender) => {
+    if (folderWindow !== sender) {
+      folderWindow = sender;
+      projectFolders?.close();
+      sender.once('destroyed', () => { if (folderWindow === sender) { folderWindow = null; projectFolders?.close(); } });
+    }
+    return projectFolders ??= new ProjectFolders({
+      filePath: path.join(app.getPath('userData'), 'project-folders.json'), logger,
+      onFiles: (change) => { if (folderWindow && !folderWindow.isDestroyed()) folderWindow.send(CHANNELS.projectFolderEvent, change); }
+    });
+  };
+  ipcMain.handle(CHANNELS.projectFolders, (event) => {
+    assertTrustedSender(event);
+    const folders = foldersFor(event.sender);
+    folders.close();
+    return folders.list();
+  });
+  ipcMain.handle(CHANNELS.projectFolderLink, async (event, id) => {
+    assertTrustedSender(event);
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    const options = { title: 'Scegli la cartella del progetto', buttonLabel: 'Collega', properties: ['openDirectory'] };
+    const selected = parentWindow ? await dialog.showOpenDialog(parentWindow, options) : await dialog.showOpenDialog(options);
+    return selected.canceled || !selected.filePaths[0] ? '' : foldersFor(event.sender).link(id, selected.filePaths[0]);
+  });
+  ipcMain.handle(CHANNELS.projectFolderUnlink, (event, id) => { assertTrustedSender(event); return foldersFor(event.sender).unlink(String(id)); });
   ipcMain.handle(CHANNELS.remoteStatus, (event) => { assertTrustedSender(event); return remoteGateway.status(); });
   ipcMain.handle(CHANNELS.startupStatus, async (event) => {
     assertTrustedSender(event);
@@ -1833,14 +1878,16 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       const selectedModel = (shouldPreferFastExecutionModel({ question, attachmentCount: attachmentIds.length, historyCount: history.length }) && settings.fastModel
         ? settings.fastModel
         : inferencePolicy(settings, mode).candidateModel);
-      let result = await aiRuntime.chat({
-        requestId, model: selectedModel, messages: prepared.messages, mode: mode === 'deep' ? 'deep' : 'quick',
+      const answerWith = (think) => aiRuntime.chat({
+        requestId: think === deliberateThinking ? requestId : `${requestId}-direct`, model: selectedModel, messages: prepared.messages, mode: mode === 'deep' ? 'deep' : 'quick',
         ...residencyOptions(settings, mode),
-        think: deliberateThinking,
-        temperature: settings.temperature, maxTokens: mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens,
-        numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, timeoutMs: requestTimeout(mode), signal: controller.signal
+        think,
+        temperature: settings.temperature, maxTokens: (mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens) + (think ? THINKING_TOKENS : 0),
+        numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, timeoutMs: requestTimeout(think ? 'deep' : mode), signal: controller.signal
       });
-      let secured = secureModelOutput(result.message.content, prepared.security);
+      let result = await answerWith(deliberateThinking);
+      if (deliberateThinking && !String(result.message?.content || '').trim()) result = await answerWith(false);
+      let secured = secureModelOutput(await repairWriting({ settings, mode, model: selectedModel, question, answer: result.message.content, messages: prepared.messages, requestId, signal: controller.signal }), prepared.security);
       const grounded = enforcePublicCitationUrls(secured.text, prepared.publicSources);
       if (grounded.changed) logger.warn('Citazioni non restituite dal provider rimosse.', { requestId, rejected: grounded.rejected });
       secured = { ...secured, text: grounded.text };
@@ -2042,20 +2089,20 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       }
 
       let thinkingPhasePublished = false;
-      const streamWithModel = (model, messages = prepared.messages, publishCompletion = true, providerRequestId = requestId, continuationPublisher = null) => aiRuntime.streamChat({
+      const streamWithModel = (model, messages = prepared.messages, publishCompletion = true, providerRequestId = requestId, continuationPublisher = null, think = deliberateThinking) => aiRuntime.streamChat({
         requestId: providerRequestId,
         model,
         messages,
         mode: mode === 'deep' ? 'deep' : 'quick',
-        ...(attachmentImages.length ? {} : residencyOptions(settings, mode)),
+        ...(attachmentImages.length && model !== settings.chatModel ? {} : residencyOptions(settings, mode)),
         // Il servizio cerca sul web solo se lo chiede l’utente dal menu della chat.
         ...(distributionMode === 'public' && parsed.webSearch ? { webSearch: true } : {}),
-        think: deliberateThinking,
+        think,
         temperature: settings.temperature,
-        maxTokens: mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens,
+        maxTokens: (mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens) + (think ? THINKING_TOKENS : 0),
         numCtx: runtimeTuning.contextTokens,
         keepAlive: runtimeTuning.keepAlive,
-        timeoutMs: requestTimeout(mode),
+        timeoutMs: requestTimeout(think ? 'deep' : mode),
         signal: controller.signal
       }, {
         onStart: (metadata) => emit(event, { type: 'start', requestId, metadata: { ...metadata, requestId } }),
@@ -2090,6 +2137,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       const streamToNaturalStop = async (model) => {
         if (!inferenceStartedAt) inferenceStartedAt = performance.now();
         let result = await streamWithModel(model, prepared.messages, false);
+        // Ragionamento finito fuori misura senza una risposta: si risponde direttamente, mai una bolla vuota.
+        if (deliberateThinking && !String(result.message?.content || '').trim()) result = await streamWithModel(model, prepared.messages, false, `${requestId}-direct`, null, false);
         let combinedAnswer = String(result.message?.content || '');
         // Ollama usa `length` quando num_predict viene esaurito. Non è una
         // risposta completa: proseguiamo nello stesso stream visivo, senza
@@ -2097,9 +2146,10 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         for (let continuation = 0; result.finishReason === 'length' && continuation < 3; continuation += 1) {
           const nextMessages = continuationMessages(prepared.messages, combinedAnswer);
           const publisher = createContinuationTokenPublisher(combinedAnswer, (token) => emit(event, { type: 'token', requestId, token }));
-          result = await streamWithModel(model, nextMessages, false, `${requestId}-continuation-${continuation + 1}`, publisher.onToken);
+          result = await streamWithModel(model, nextMessages, false, `${requestId}-continuation-${continuation + 1}`, publisher.onToken, false);
           combinedAnswer += publisher.complete(result.message?.content);
         }
+        if (!attachmentImages.length) combinedAnswer = await repairWriting({ settings, mode, model, question, answer: combinedAnswer, messages: prepared.messages, requestId, signal: controller.signal });
         inferenceCompletedAt = performance.now();
         const secured = secureModelOutput(combinedAnswer, prepared.security);
         const grounded = enforcePublicCitationUrls(secured.text, prepared.publicSources);
@@ -2338,27 +2388,29 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       // abbastanza ampio da concludere quasi tutti i turni in una sola
       // inferenza, ma comunque limitato a 4K token per latenza e memoria.
       const remoteTokenLimit = Math.min(Math.max(runtimeTuning.deepTokens, 2_048), 4_096);
-      const streamRemoteSegment = (segmentRequestId, segmentMessages, onSegmentToken) => aiRuntime.streamChat({
+      const streamRemoteSegment = (segmentRequestId, segmentMessages, onSegmentToken, think = false) => aiRuntime.streamChat({
         requestId: segmentRequestId,
         model: selectedModel,
         messages: segmentMessages,
         mode: resolvedMode === 'deep' ? 'deep' : 'quick',
-        ...(!explicitModel && !attachments.images?.length ? residencyOptions(settings, resolvedMode) : {}),
-        think: deliberateThinking,
+        ...(!explicitModel && (!attachments.images?.length || selectedModel === settings.chatModel) ? residencyOptions(settings, resolvedMode) : {}),
+        think,
         temperature: settings.temperature,
         // Il primo segmento resta rapido; se raggiunge il limite, il server lo
         // prosegue senza trasformare una risposta parziale in un falso successo.
-        maxTokens: remoteTokenLimit,
+        maxTokens: remoteTokenLimit + (think ? THINKING_TOKENS : 0),
         numCtx: runtimeTuning.contextTokens,
         keepAlive: runtimeTuning.keepAlive,
-        timeoutMs: requestTimeout(resolvedMode),
+        timeoutMs: requestTimeout(think ? 'deep' : resolvedMode),
         signal: controller.signal
       }, {
         onToken: onSegmentToken,
         onThinking: () => report('Ragiono e collego i dettagli…', 'work', 'plan'),
         onStart: () => report('Genero la risposta…', 'work', 'respond')
       });
-      let result = await streamRemoteSegment(requestId, messages, bufferModelOutput ? () => {} : publishRemoteToken);
+      let result = await streamRemoteSegment(requestId, messages, bufferModelOutput ? () => {} : publishRemoteToken, deliberateThinking);
+      // Ragionamento finito fuori misura senza una risposta: si risponde direttamente, mai una bolla vuota.
+      if (deliberateThinking && !String(result.message?.content || '').trim()) result = await streamRemoteSegment(`${requestId}-direct`, messages, bufferModelOutput ? () => {} : publishRemoteToken);
       let combinedRemoteAnswer = String(result.message?.content || '');
       // Due sole riprese sono una rete di sicurezza per output eccezionali.
       // Evita cicli molto lunghi e rende un eventuale limite esplicito invece
@@ -2382,6 +2434,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
           code: 'REMOTE_RESPONSE_INCOMPLETE'
         });
       }
+      if (!attachments.images?.length) result.message.content = await repairWriting({ settings, mode: resolvedMode, model: selectedModel, question: parsed.question, answer: result.message.content, messages, requestId, signal: controller.signal });
       remoteInferenceCompletedAt = performance.now();
       let secured = secureModelOutput(result.message?.content, prepared.security);
       let grounded = enforcePublicCitationUrls(secured.text, prepared.publicSources);

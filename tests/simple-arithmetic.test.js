@@ -139,7 +139,12 @@ test('percentuale di un importo: esatta, con migliaia italiane o inglesi e cente
 test('le migliaia non diventano decimali; se il dubbio resta risponde il modello', () => {
   assert.equal(simpleArithmeticSolution('Quanto fa 2.348,60 + 1,40?')?.value, 2350);
   assert.equal(simpleArithmeticSolution('Quanto fa 1.000.000 / 4?')?.value, 250000);
-  assert.equal(simpleArithmeticSolution('Quanto fa 1.250 + 300?'), null);
+  assert.equal(simpleArithmeticSolution('Quanto fa 1.250 + 300?')?.value, 1550, 'in italiano il punto separa le migliaia');
+  assert.equal(simpleArithmeticSolution('What is 1.250 + 300?'), null, 'altrove dipende dal paese');
+  assert.equal(deterministicArithmeticReply('Quanto fa 958.327 diviso 47? Due decimali.'), 'Il risultato è 20389,94.');
+  assert.equal(deterministicArithmeticReply('Quanto fa 10 / 4 con due decimali?'), 'Il risultato è 2,50.');
+  assert.equal(arithmeticAnswerValid('Quanto fa 7384 × 296?', 'Il risultato è 2.185.664.'), true);
+  assert.equal(arithmeticAnswerValid('Quanto fa 7384 × 296?', 'Il risultato è 2.183.664.'), false);
   assert.equal(simpleArithmeticSolution('Quanto fa 0,125 + 1?')?.value, 1.125);
   assert.equal(simpleArithmeticSolution('Quanto fa 1234.567 + 1?')?.value, 1235.567);
 });

@@ -114,7 +114,7 @@ class DeviceIdentityChallengeStore {
     return { ...challenge };
   }
 
-  async verify({ challengeId, deviceId, keyId, purpose = 'authorize-action', signature } = {}) {
+  async verify({ challengeId, deviceId, keyId, purpose = 'authorize-action', signature, publicIdentity } = {}) {
     const id = boundedIdentifier(challengeId, 'La challenge');
     const challenge = this.pending.get(id);
     // Ogni tentativo consuma la challenge: una firma errata non puo essere usata
@@ -136,7 +136,8 @@ class DeviceIdentityChallengeStore {
       keyId: challenge.keyId,
       purpose: challenge.purpose,
       payload: canonicalChallengePayload(challenge),
-      signature
+      signature,
+      publicIdentity
     });
     if (valid !== true) throw identityError('La firma dispositivo non e stata verificata.', 'DEVICE_SIGNATURE_INVALID');
     return verifiedIdentity(challenge, this.now());

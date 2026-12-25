@@ -90,9 +90,12 @@ final class BlackBoxPanel {
         JSONArray incidents = incidents();
         StringBuilder next = new StringBuilder(incidents == null ? "" : "n");
         if (incidents != null) for (int index = 0; index < incidents.length(); index++) next.append('|').append(incidents.optJSONObject(index).optString("id"));
+        JSONObject update = last == null ? null : last.optJSONObject("update");
+        if (update != null) next.append('u').append(update.optLong("at"));
         if (next.toString().equals(signature)) return;
         signature = next.toString();
         slot.removeAllViews();
+        if (update != null) trouble(update);
         if (incidents == null) return;
         LinearLayout card = ui.group(slot, "Scatola nera");
         card.setTag("black-box");
@@ -113,6 +116,16 @@ final class BlackBoxPanel {
             card.addView(older, new LinearLayout.LayoutParams(-1, -2));
             card.addView(ui.moreRow(older, incidents.length(), value -> all = value), ui.foldRow());
         }
+    }
+
+    /** Solo quando dopo un aggiornamento qualcosa non risponde: il server riprova da sé a ogni avvio. */
+    private void trouble(JSONObject update) {
+        LinearLayout card = ui.group(slot, "Aggiornamento");
+        card.setTag("update-trouble");
+        JSONArray failed = update.optJSONArray("failed");
+        StringBuilder names = new StringBuilder();
+        for (int index = 0; failed != null && index < failed.length(); index++) names.append(index == 0 ? "" : ", ").append(failed.optString(index));
+        card.addView(InboxSection.row(ui, "warning", InboxSection.WARM, "Non risponde: " + names, when(update.optLong("at")) + ", dopo tre prove. Il server ci riprova al prossimo avvio.", null, null));
     }
 
     private void incident(LinearLayout card, JSONObject incident, int minutes, String known) {

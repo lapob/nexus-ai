@@ -52,6 +52,18 @@ final class ConnectingScreen {
         main.postDelayed(showSlowHint, SLOW_AFTER_MS);
     }
 
+    /** Primo collegamento: il numero al centro del nucleo è lo stesso che compare a chi deve dire sì. */
+    void approval(String code) {
+        main.removeCallbacks(showSlowHint);
+        GateStage.Spec spec = new GateStage.Spec();
+        spec.mood = GateStage.Mood.READY;
+        spec.emblemDescription = "Numero di conferma " + code;
+        spec.counter = code;
+        spec.title = "Approva questo dispositivo";
+        spec.detail = "Sul PC, o in un Control già collegato, consenti se vedi lo stesso numero.";
+        stage.present(OWNER, spec, false);
+    }
+
     /** Avanza alla tappa indicata (mai indietro) se il collegamento è ancora a schermo. */
     void advance(int next) {
         if (!onScreen() || next <= current) return;

@@ -125,6 +125,21 @@ test('il provider passa automaticamente a un endpoint HTTPS di riserva per i con
   assert.equal(Object.hasOwn(calls.at(-1).options, 'health'), false);
 });
 
+test('AI spenta sul server: il desktop lo dice e non sospende un servizio sano', async (t) => {
+  const originalFetch = global.fetch;
+  let status = 'paused';
+  global.fetch = async () => (status === 'ready' ? Response.json({ status }) : Response.json({ status }, { status: 503 }));
+  t.after(() => { global.fetch = originalFetch; });
+  const provider = new NexusServiceProvider({ service: { baseUrl: 'https://owner.example.com' } });
+  for (let turn = 0; turn < 12; turn += 1) assert.equal((await provider.health()).status, 'paused');
+  status = 'warming';
+  assert.equal((await provider.health()).status, 'warming');
+  status = 'ready';
+  assert.equal((await provider.health()).ok, true, 'appena accesa risponde subito');
+  status = 'not_ready';
+  assert.equal((await provider.health()).status, 'offline');
+});
+
 for (const legacyReadyStatus of [401, 404]) {
   test(`health usa liveness per gateway legacy con readiness HTTP ${legacyReadyStatus}`, async (t) => {
     const originalFetch = global.fetch;

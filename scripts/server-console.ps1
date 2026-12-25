@@ -495,11 +495,12 @@ function Get-ServerPhase {
   if ($snap.ownerStopSince -and $privateState -eq 'offline') {
     return @{ key = 'stopped'; label = 'ARRESTATO'; tone = 'muted'; detail = 'Fermato da te: il watchdog non lo riaccende. A per avviarlo' }
   }
-  if ($privateState -eq 'paused' -and $publicState -eq 'paused') {
-    return @{ key = 'paused'; label = 'AI IN PAUSA'; tone = 'muted'; detail = 'Server acceso e Control collegato; motore AI spento da Control' }
+  # Un ingresso può rispondere un attimo dopo l'altro: se uno dichiara l'AI spenta, è spenta.
+  if ('paused' -in @($privateState, $publicState) -and -not $jobs.start) {
+    return @{ key = 'paused'; label = 'AI SPENTA'; tone = 'muted'; detail = 'Server acceso e Control collegato; motore AI spento da Control' }
   }
   if ('warming' -in @($privateState, $publicState) -or ($jobs.start)) {
-    return @{ key = 'warming'; label = 'AVVIO'; tone = 'warn'; detail = 'Gateway attivo, preparazione del motore AI in corso' }
+    return @{ key = 'warming'; label = 'AVVIO'; tone = 'warn'; detail = 'Gateway attivo, accensione del motore AI in corso' }
   }
   if ($privateState -eq 'ready') {
     return @{ key = 'partial'; label = 'PARZIALE'; tone = 'warn'; detail = 'Accesso privato pronto, gateway pubblico non pronto' }
@@ -514,8 +515,8 @@ function Get-ServerPhase {
 function Format-Readiness($Probe, [int]$Port) {
   switch ($Probe.state) {
     'ready' { return (V '● pronto' 'ok') + (V (" · porta $Port · $($Probe.ms) ms") 'muted') }
-    'warming' { return (V '● in preparazione' 'warn') + (V " · porta $Port" 'muted') }
-    'paused' { return (V '● AI in pausa' 'muted') + (V " · porta $Port" 'muted') }
+    'warming' { return (V '● in accensione' 'warn') + (V " · porta $Port" 'muted') }
+    'paused' { return (V '● AI spenta' 'muted') + (V " · porta $Port" 'muted') }
     default { return (V '● non raggiungibile' 'err') + (V " · porta $Port" 'muted') }
   }
 }
@@ -592,7 +593,7 @@ function Get-Sections {
     # Salute del runtime: fase, rallentamenti tollerati e recuperi nelle ultime 24 ore, modelli in VRAM.
     $runtime = $observability.runtime
     if ($runtime) {
-      $phaseLabel = switch ([string]$runtime.phase) { 'ready' { V '● pronto' 'ok' } 'warming' { V '● in preparazione' 'warn' } default { V '● non pronto' 'err' } }
+      $phaseLabel = switch ([string]$runtime.phase) { 'ready' { V '● pronto' 'ok' } 'warming' { V '● in accensione' 'warn' } 'paused' { V '● spento' 'muted' } default { V '● non pronto' 'err' } }
       $day = $runtime.last24h
       $healthLine = $phaseLabel
       if ($day) {

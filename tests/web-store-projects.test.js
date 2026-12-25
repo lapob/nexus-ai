@@ -39,7 +39,7 @@ test('progetti: le chat nuove e i rami ereditano il progetto; eliminarlo non eli
   assert.equal(store.projectFor(chat)?.id, project);
   store.appendMessage(chat, { id: 'u1', role: 'user', content: 'Prima domanda', createdAt: 1 });
   store.appendMessage(chat, { id: 'a1', role: 'assistant', content: 'Risposta', createdAt: 2 });
-  const branch = store.forkConversation(chat, 'u1');
+  const branch = store.branchConversation(chat, 1);
   assert.equal(store.projectFor(branch)?.id, project, 'il ramo resta nel progetto');
   assert.equal(store.getState().conversations.find((item) => item.id === branch).messages.length, 1);
   store.openProject(null);

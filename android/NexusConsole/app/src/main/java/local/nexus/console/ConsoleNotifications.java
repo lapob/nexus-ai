@@ -34,6 +34,7 @@ final class ConsoleNotifications {
     /** Nuovo dispositivo collegato al server: avviso di sicurezza, senza nome né indirizzo. */
     static final String CHANNEL_SECURITY = "nexus_security";
     static final String KIND_DEVICE = "device-paired";
+    static final String KIND_DEVICE_REQUEST = "device-request";
     static final String LINK_DEVICES = "nexusnxs-control://open/devices";
     private static final int NOTIFICATION_DEVICE = 3108;
     /** Eccezione di sicurezza del runtime AI in scadenza o scaduta: apre Sistema › Runtime AI. */
@@ -100,6 +101,9 @@ final class ConsoleNotifications {
     private static final int NOTIFICATION_RULE = 3118;
     /** Il PC o il server si sono fermati da soli: apre la scatola nera nel centro notifiche. */
     static final String KIND_BLACK_BOX = "black-box";
+    /** Dopo un aggiornamento una parte del server non risponde: quale, si legge nel centro notifiche. */
+    static final String KIND_UPDATE_TROUBLE = "update-trouble";
+    private static final int NOTIFICATION_UPDATE_TROUBLE = 3120;
     /** Un download o un gioco è arrivato sul PC: quale, si vede in Panoramica. */
     static final String KIND_ARRIVAL = "arrival-done";
     static final String CHANNEL_ARRIVALS = "nexus_arrivals";
@@ -197,6 +201,11 @@ final class ConsoleNotifications {
             "Pronto sul PC", "Un download o un'installazione è finito. Tocca per vedere quale.", "Avviso del server").setOnlyAlertOnce(false), 6 * 60 * 60_000L);
     }
 
+    static boolean showUpdateTrouble(Context context) {
+        return canPost(context) && post(context, NOTIFICATION_UPDATE_TROUBLE, base(context, CHANNEL_PC, NOTIFICATION_UPDATE_TROUBLE, LINK_SECTION_PREFIX + "notifications",
+            "Aggiornamento da controllare", "Una parte del server non risponde dopo l'aggiornamento. Tocca per vedere quale.", "Avviso del server"), DAY_MS);
+    }
+
     static boolean showBlackBox(Context context) {
         return canPost(context) && post(context, NOTIFICATION_BLACK_BOX, base(context, CHANNEL_PC, NOTIFICATION_BLACK_BOX, LINK_SECTION_PREFIX + "notifications",
             "Arresto improvviso", "Il PC o il server si sono fermati da soli. Tocca per vedere la causa e i minuti prima.", "Avviso del server"), DAY_MS);
@@ -282,6 +291,12 @@ final class ConsoleNotifications {
     static boolean showDevicePaired(Context context) {
         return canPost(context) && post(context, NOTIFICATION_DEVICE, base(context, CHANNEL_SECURITY, NOTIFICATION_DEVICE, LINK_DEVICES,
             "Nuovo dispositivo collegato", "Se non sei stato tu, tocca e revoca l'accesso da Sistema.", "Avviso di sicurezza").setOnlyAlertOnce(false), 60 * 60_000L);
+    }
+
+    /** Un dispositivo aspetta il sì: tre minuti, poi la richiesta scade. */
+    static boolean showDeviceRequest(Context context) {
+        return canPost(context) && post(context, NOTIFICATION_DEVICE, base(context, CHANNEL_SECURITY, NOTIFICATION_DEVICE, LINK_DEVICES,
+            "Un dispositivo vuole entrare", "Tocca per confrontare il numero e decidere.", "Avviso di sicurezza").setOnlyAlertOnce(false), 3 * 60_000L);
     }
 
     /** Scadenza di sicurezza del runtime: testo generico, i dettagli restano in Sistema. */
@@ -373,7 +388,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false, examShown = false, ruleShown = false, arrivalShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false, examShown = false, ruleShown = false, arrivalShown = false, troubleShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -382,7 +397,10 @@ final class ConsoleNotifications {
                 String kind = event.optString("kind", "");
                 // Ogni evento nuovo entra nella giornata del server, anche quando non diventa una notifica.
                 ServerDay.record(context, kind, event.optLong("createdAt", 0L) - skew);
-                if (KIND_DEVICE.equals(kind) && !deviceShown) {
+                if (KIND_DEVICE_REQUEST.equals(kind) && !deviceShown) {
+                    deviceShown = showDeviceRequest(context);
+                    if (deviceShown) shown++;
+                } else if (KIND_DEVICE.equals(kind) && !deviceShown) {
                     // Anche in primo piano: è un avviso di sicurezza, non un promemoria.
                     deviceShown = showDevicePaired(context);
                     if (deviceShown) shown++;
@@ -423,6 +441,9 @@ final class ConsoleNotifications {
                 } else if (KIND_ARRIVAL.equals(kind) && !arrivalShown) {
                     arrivalShown = showArrival(context);
                     if (arrivalShown) shown++;
+                } else if (KIND_UPDATE_TROUBLE.equals(kind) && !troubleShown) {
+                    troubleShown = showUpdateTrouble(context);
+                    if (troubleShown) shown++;
                 } else if (KIND_BLACK_BOX.equals(kind) && !boxShown) {
                     boxShown = showBlackBox(context);
                     if (boxShown) shown++;

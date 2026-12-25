@@ -145,6 +145,7 @@ test('le immagini usano il modello visivo più capace installato, senza scaricar
   const { preferredVisionModel } = require('../src/ai/model-manifest');
   assert.equal(preferredVisionModel([{ id: 'qwen3:14b' }, { id: 'qwen3-vl:4b' }, { id: 'qwen3-vl:8b' }]), 'qwen3-vl:8b');
   assert.equal(preferredVisionModel([{ id: 'qwen3-vl:4b' }]), 'qwen3-vl:4b');
+  assert.equal(preferredVisionModel(['qwen3-vl:8b', 'gemma4:26b-a4b-it-qat']), 'gemma4:26b-a4b-it-qat', 'il principale legge già le immagini: nessuno scambio');
   assert.equal(preferredVisionModel(['QWEN3-VL:8B']), 'qwen3-vl:8b', 'nomi normalizzati');
   assert.equal(preferredVisionModel([]), 'qwen3-vl:4b', 'nessun visivo: il più leggero, come prima');
 });

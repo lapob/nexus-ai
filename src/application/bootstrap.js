@@ -59,6 +59,8 @@ const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-
 const { createModelStorageReporter } = require('../ai/model-storage');
 const { createModelInventory } = require('../ai/model-inventory');
 const { createRules } = require('./rules');
+const { createRoutines } = require('./routines');
+const { createUpdateCheck, codeFingerprint, pageWorks, windowsSessionOpen } = require('./update-check');
 const { createModelExam } = require('../ai/model-exam');
 const { createStartHistory, startHistoryPath } = require('../ai/ai-start-history');
 const { createWeeklyBackup } = require('../infrastructure/storage/weekly-backup');
@@ -71,7 +73,7 @@ const { startLoadWatch } = require('../remote/load-watch');
 const { startBusyHost, OWN_PROCESS } = require('../remote/busy-host');
 const { watchWakeTarget } = require('../remote/wake-target');
 const { createHomeIngress } = require('../remote/home-ingress');
-const { createWindowsSensorSampler, sharedSensorSampler } = require('../remote/windows-sensor-sampler');
+const { createWindowsSensorSampler, prepareSharedSensors, sharedSensorSampler } = require('../remote/windows-sensor-sampler');
 const { startControlUpdateWatch } = require('../remote/control-update-channel');
 recordModuleStage('ai');
 const { ActionRuntime } = require('../agents/action-runtime');
@@ -93,7 +95,7 @@ const { createAvailabilityMonitor } = require('../infrastructure/storage/availab
 const { SemanticResponseCache } = require('../infrastructure/storage/semantic-response-cache');
 recordModuleStage('stores');
 const { snapshotUserData } = require('../infrastructure/storage/version-snapshot');
-const { RemoteSessionGateway } = require('../remote/remote-session-gateway');
+const { RemoteSessionGateway, warmSystemReadings } = require('../remote/remote-session-gateway');
 const { createLocalPresenceBridgeClient } = require('../remote/local-presence-bridge');
 const { createRelayPublisher, startRelayReader } = require('../remote/device-notification-relay');
 const { SecurityEventStore } = require('../security/security-event-store');
@@ -725,13 +727,18 @@ function bootstrapElectron({ env = process.env } = {}) {
         // Temperature CPU/GPU nello storico delle 24 ore: stesso campionatore della telemetria live.
         readTemperatures: () => sharedSensorSampler().next()
       });
-      if (serverMode) resourceMonitor.startHistory();
+      if (serverMode) {
+        resourceMonitor.startHistory();
+        void prepareSharedSensors(path.join(sharedDataRoot, 'runtime')).then(warmSystemReadings);
+      }
       // Solo le richieste vere contano come uso: il mantenimento passa da preloadModel, non da qui.
       aiRuntime.subscribeActivity(() => resourceMonitor.noteAiUse());
       const remoteGateway = new RemoteSessionGateway({
         agentApprovals: approvalRelay,
         resourceMonitor,
         statePath: path.join(localData.root, 'remote-access.json'),
+        admissionDirectory: serverMode ? path.join(sharedDataRoot, 'runtime') : '',
+    requireDeviceKeys: true,
         conversationStore,
         performanceStore,
         telemetry: privacyTelemetry,
@@ -982,6 +989,12 @@ function bootstrapElectron({ env = process.env } = {}) {
           });
           remoteGateway.rules = rules;
           remoteGateway.mediaExecutor = (command) => presenceBridgeClient.media(command);
+          remoteGateway.routines = createRoutines({
+            statePath: path.join(sharedDataRoot, 'routines.json'),
+            status: () => remoteGateway.desktopPresenceStatus(null),
+            act: (command, context) => remoteGateway.presenceActionExecutor(command, context),
+            media: (command) => remoteGateway.mediaExecutor(command)
+          });
           remoteGateway.clipboardExecutor = (command) => presenceBridgeClient.clipboard(command);
           remoteGateway.previewExecutor = (id, small) => presenceBridgeClient.preview(id, small);
           // Download e giochi in arrivo: un avviso a Control quando finiscono, l'elenco in Panoramica.
@@ -995,6 +1008,23 @@ function bootstrapElectron({ env = process.env } = {}) {
           remoteGateway.fileExchange = createFileExchange();
           remoteGateway.fileExchange.clean();
           rules.start();
+          // Dopo un aggiornamento il server si prova da solo e avvisa solo se qualcosa manca. L'AI resta com'è.
+          const updateCheck = createUpdateCheck({
+            statePath: path.join(sharedDataRoot, 'update-check.json'),
+            fingerprint: () => codeFingerprint(appRoot),
+            checks: {
+              'Web app': () => pageWorks(`http://127.0.0.1:${remoteGateway.publicPort || remoteGateway.state.port}`),
+              'Indirizzo pubblico': () => (/^https:/.test(serviceUrl) ? pageWorks(serviceUrl) : true),
+              'App e audio del PC': async () => (await remoteGateway.desktopPresenceStatus(null)).available || !await windowsSessionOpen(),
+              Conversazioni: () => Array.isArray(conversationStore.list()),
+              'Sensori del PC': async () => Boolean(await sharedSensorSampler().next())
+            },
+            notify: () => remoteGateway.deviceNotifications.publish('update-trouble', { reference: 'update-trouble' }),
+            logger
+          });
+          remoteGateway.updateCheck = updateCheck;
+          updateCheck.start();
+          process.once('exit', () => updateCheck.stop());
           void flightRecorder.start();
         }
         const stopBeforePowerLedger = stopNotificationRelay;

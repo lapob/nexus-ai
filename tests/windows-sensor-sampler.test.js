@@ -1,8 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter, once } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { PassThrough } = require('node:stream');
-const { createWindowsSensorSampler, parseSample, scriptLine, LOADER, SAMPLE_SCRIPT } = require('../src/remote/windows-sensor-sampler');
+const { createWindowsSensorSampler, parseSample, prepareLibrary, scriptLine, LOADER, SAMPLE_SCRIPT } = require('../src/remote/windows-sensor-sampler');
 
 /** Campione senza sensori: velocità a zero, tutto ciò che Windows o HWiNFO non espongono è null. */
 const ABSENT = {
@@ -141,7 +144,7 @@ test('misure estese: sensori assenti null, zero vero conservato, classifiche cor
 
 test('lo script vero parte da standard input e misura il PC', { skip: process.platform !== 'win32', timeout: 90_000 }, async () => {
   assert.ok(LOADER.length < 1_000, 'riga di comando lontana dal limite di Windows');
-  assert.match(Buffer.from(scriptLine(5_000), 'base64').toString('utf8'), /Start-Sleep -Milliseconds 5000/);
+  assert.match(Buffer.from(scriptLine(5_000), 'base64').toString('utf8'), /\{ 5000 \} else \{ 250 \}/);
   const sampler = createWindowsSensorSampler();
   try {
     const sample = await sampler.next({ timeoutMs: 80_000 });
@@ -150,5 +153,21 @@ test('lo script vero parte da standard input e misura il PC', { skip: process.pl
     assert.ok(sample.programs.memory.length === 5 && sample.programs.memory[0].value >= sample.programs.memory[4].value);
     assert.ok(sample.memory.cachedBytes > 0 && sample.disks.length > 0);
     assert.ok(sample.connection.open !== null);
+  } finally { sampler.stop(); }
+});
+
+test('la libreria dei sensori si compila una volta, si ricarica e quella superata sparisce', { skip: process.platform !== 'win32', timeout: 90_000 }, async () => {
+  const directory = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nxs-sensori-')), "[AI] l'altro");
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, 'sensori-0123456789abcdef.dll'), 'vecchia');
+  const library = await prepareLibrary(directory);
+  assert.deepEqual(fs.readdirSync(directory), [path.basename(library)]);
+  const { mtimeMs } = fs.statSync(library);
+  assert.equal(await prepareLibrary(directory), library);
+  assert.equal(fs.statSync(library).mtimeMs, mtimeMs, 'non si ricompila');
+  const sampler = createWindowsSensorSampler({ library: () => library });
+  try {
+    const sample = await sampler.next({ timeoutMs: 60_000, pollMs: 20 });
+    assert.ok(sample.programs.memory.length === 5 && sample.connection.open !== null, 'tutte le letture dalla libreria');
   } finally { sampler.stop(); }
 });

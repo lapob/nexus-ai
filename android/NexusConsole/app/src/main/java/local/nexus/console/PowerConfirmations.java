@@ -344,6 +344,43 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         }, false, () -> failed());
     }
 
+    private static final String ADMISSION = "admission";
+    /** Richieste già viste: chi torna indietro senza rispondere non viene richiamato per la stessa. */
+    private final java.util.Set<String> seenAdmissions = new java.util.HashSet<>();
+
+    /** Un dispositivo nuovo chiede di entrare: stesso numero sui due schermi, poi impronta e firma di questo telefono. */
+    void offerAdmission(org.json.JSONArray waiting) {
+        JSONObject next = waiting == null ? null : waiting.optJSONObject(0);
+        if (next == null) {
+            if (host.screen() == SCREEN_POWER && shell.stage().ownedBy(ADMISSION) && !sending) host.cancelPowerConfirmation();
+            return;
+        }
+        String id = next.optString("id");
+        if (host.screen() != NativeMainActivity.SCREEN_DASHBOARD || !seenAdmissions.add(id)) return;
+        asking = null;
+        onReturn = null;
+        host.enterCommandScreen();
+        boolean foreign = next.optBoolean("foreign");
+        GateStage.Spec spec = new GateStage.Spec();
+        spec.mood = GateStage.Mood.ASK_RESTART;
+        spec.counter = next.optString("code");
+        spec.emblemDescription = "Numero di conferma " + spec.counter;
+        spec.title = "Far entrare «" + next.optString("name", "Dispositivo") + "»?";
+        spec.detail = foreign ? "Usa un altro account: si può approvare soltanto dal PC." : "Potrà controllare il PC. Consenti solo se mostra questo numero.";
+        if (!foreign) spec.actions.add(new GateStage.Action("admit", "Consenti", "shield", CALM, true, true, "Consenti l'accesso al dispositivo", () -> decideAdmission(id, true)));
+        spec.secondary.add(new GateStage.Action("refuse", "Rifiuta", "close-app", NexusUi.DANGER_TEXT, false, true, "Rifiuta il dispositivo", () -> decideAdmission(id, false)));
+        shell.stage().present(ADMISSION, spec, true);
+        session.prefetchProof("device-admit");
+        host.setState("Da confermare", false);
+    }
+
+    private void decideAdmission(String id, boolean allow) {
+        Runnable send = () -> session.requestWithProof("device-admit", "/api/security/devices/admit", json("id", id, "allow", allow),
+            result -> finish(allow ? "Dispositivo collegato." : "Dispositivo rifiutato."), true, () -> finish("La richiesta è scaduta."));
+        // Il no non ha bisogno dell'impronta: chiudere la porta è sempre immediato.
+        if (allow) authenticator.authenticateThen(send); else send.run();
+    }
+
     static final String DISCONNECTED = "disconnected";
 
     boolean disconnectedShowing() {
@@ -354,14 +391,15 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
      * Dopo «Scollegato»: il telefono non ha più accesso finché non si ricollega di proposito. È uno stato
      * della scena d'ingresso, così «Collega di nuovo» torna al collegamento sul posto.
      */
-    void showDisconnected(boolean revoked, Runnable reconnect) {
+    void showDisconnected(boolean revoked, boolean refused, Runnable reconnect) {
         GateStage.Spec spec = new GateStage.Spec();
         spec.mood = GateStage.Mood.OFFLINE;
-        spec.emblemDescription = revoked ? "Accesso revocato" : "Dispositivo scollegato";
+        spec.emblemDescription = revoked ? "Accesso revocato" : refused ? "Collegamento rifiutato" : "Dispositivo scollegato";
         spec.title = spec.emblemDescription;
         spec.detail = revoked ? "Un altro dispositivo autorizzato ha tolto l'accesso a questo telefono. Il PC non accetta più i suoi comandi."
+            : refused ? "Il PC non ha autorizzato questo dispositivo."
             : "Il server non riconosce più questo telefono. Collegandolo di nuovo nasce un nuovo accesso, visibile in Sistema › Sicurezza.";
-        spec.actions.add(new GateStage.Action("reconnect", revoked ? "Riprova" : "Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, true,
+        spec.actions.add(new GateStage.Action("reconnect", revoked || refused ? "Riprova" : "Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, true,
             "Associa di nuovo questo dispositivo al server", reconnect));
         shell.stage().present(DISCONNECTED, spec, true);
     }

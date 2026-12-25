@@ -86,6 +86,7 @@ final class DesktopApps {
     private Button more;
     private AppSearch search;
     private final AppShelf shelf;
+    private final RoutinesPanel routines;
     private boolean expanded;
     private TextView closedHeading, gamesHeading, programsHeading;
     private TextView openHeading;
@@ -127,6 +128,7 @@ final class DesktopApps {
         this.host = host;
         library = new AppLibrary(session, main, ui.context(), id -> true);
         shelf = new AppShelf(ui, shelfHost);
+        routines = new RoutinesPanel(ui, session, main, library, host::onDashboard);
     }
 
     private void toast(String message) {
@@ -143,6 +145,7 @@ final class DesktopApps {
         if (!panel.isShown() || byHabit.isEmpty()) readHabits();
         if (rendered == panel && panel.getChildCount() > 0) {
             // Pagina già pronta: si aggiorna sul posto, così la ricerca e la tastiera non si chiudono da sole.
+            if (!panel.isShown()) routines.resume();
             layoutApplications();
             return;
         }
@@ -153,6 +156,7 @@ final class DesktopApps {
         browse = new LinearLayout(ui.context());
         browse.setOrientation(LinearLayout.VERTICAL);
         search.addTo(panel, browse);
+        routines.addTo(browse);
         openCard = ui.group(browse, "Aperte sul PC");
         openHeading = browse.findViewWithTag("group:Aperte sul PC");
         openCard.setTag("apps:open");
@@ -203,7 +207,7 @@ final class DesktopApps {
     }
 
     /** Arrivano nomi e icone: la firma cambia da sola con la revisione, le viste restano quelle. */
-    private void onLibrary() { layoutApplications(); }
+    private void onLibrary() { routines.refreshIcons(); layoutApplications(); }
 
     private TextView heading(String text) {
         TextView heading = ui.eyebrow(text);

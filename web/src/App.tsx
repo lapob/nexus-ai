@@ -61,11 +61,16 @@ const SearchDialog = lazy(loadChunk(() => import('./SearchDialog').then((module)
 // Suggerimenti a comparsa: servono solo al primo passaggio del puntatore, non al primo disegno.
 // Azioni sotto la risposta: servono solo a conversazione avviata, arrivano a parte.
 const AnswerActions = lazy(loadChunk(() => import('./AnswerActions')));
+// Rami: solo per le chat che si dividono.
+const loadBranches = loadChunk(() => import('./BranchMap'));
+const BranchSwitch = lazy(() => loadBranches().then((module) => ({ default: module.BranchSwitch })));
+const BranchMap = lazy(() => loadBranches().then((module) => ({ default: module.BranchMap })));
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
 import { leave } from './leave';
 import { useBackLayer } from './back-stack';
-import { activeConversation, appendMessage, assignProject, createProject, deleteConversation, forkConversation, getState, groupConversations, isCodeConversation, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
+import { activeConversation, appendMessage, assignProject, branchConversation, createProject, deleteConversation, getState, groupConversations, isCodeConversation, isPinned, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
+import { family, onePerFamily } from './branches';
 import { OrbitRail } from './Sidebar';
 // Fuori dal modulo d'ingresso ma precaricati appena il browser è libero: Markdown (risposte), progetti e sottotitoli vocali.
 // Voce e microfono: modulo a parte, precaricato a browser libero; il primo uso lo attende se serve.
@@ -91,6 +96,7 @@ if (typeof window !== 'undefined') {
 const Panel = lazy(loadChunk(() => import('./Panel').then((module) => ({ default: module.Panel }))));
 const UpdateCard = lazy(loadChunk(() => import('./UpdateCard').then((module) => ({ default: module.UpdateCard }))));
 import { closePanel, openPanel, siteVersions, syncSite, usePanel } from './panelStore';
+import { BLOCKED_LABEL, STARTING_LIMIT_MS, STATUS_LABEL, type ServiceStatus } from './service-status';
 
 // Impostazioni (con selettore e informazioni legali): caricate alla prima apertura, fuori dal bundle di avvio.
 const loadSettings = loadChunk(() => import('./Settings'));
@@ -168,6 +174,19 @@ const exportPdf = async (conversation: { title: string; messages: Message[] }, n
  */
 function transition(update: () => void) { update(); }
 
+/** Nuovo ramo dai primi `keep` messaggi, anche dove la cronologia vive sul server. */
+function sprout(source: Conversation, keep: number): string | null {
+  const id = branchConversation(source.id, keep);
+  if (id) platform.branchConversation?.(source.id, id, source.messages.slice(0, keep).filter((message) => !message.error).length);
+  return id;
+}
+
+/** Riparte da `keep`: se dopo c'è una risposta vera nasce un ramo e non si perde nulla, altrimenti si accorcia. */
+function splitAt(source: Conversation, keep: number) {
+  if (source.messages.slice(keep).some((message) => message.role === 'assistant' && message.content && !message.error)) sprout(source, keep);
+  else updateConversation(source.id, (item) => ({ ...item, messages: item.messages.slice(0, keep) }));
+}
+
 function useMedia(query: string) {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
@@ -181,15 +200,19 @@ function useMedia(query: string) {
 }
 
 function useServiceStatus() {
-  const [status, setStatus] = useState<'ready' | 'preparing' | 'offline' | 'unknown'>('unknown');
+  const [status, setStatus] = useState<ServiceStatus>('unknown');
   useEffect(() => {
     let alive = true;
     let timer = 0;
+    let startingSince = 0;
     // Offline si riprova ogni 5 s per sbloccare l'invio appena il PC torna; online ogni 30 s.
     const check = async () => {
       window.clearTimeout(timer);
-      const next = navigator.onLine === false ? 'offline' : await platform.status().catch(() => 'offline' as const);
+      let next = navigator.onLine === false ? 'offline' : await platform.status().catch(() => 'offline' as const);
       if (!alive) return;
+      // Un'accensione che non finisce mai non è un'accensione.
+      startingSince = next === 'preparing' ? startingSince || Date.now() : 0;
+      if (startingSince && Date.now() - startingSince > STARTING_LIMIT_MS) next = 'offline';
       setStatus(next);
       timer = window.setTimeout(check, next === 'ready' ? 30_000 : 5_000);
     };
@@ -219,9 +242,13 @@ export function App() {
     else syncSite('', [], false);
   }, [conversation, generating]);
   const status = useServiceStatus();
-  const offline = status === 'offline';
+  /** L'AI è spenta o il server non si raggiunge: nessun invio, il testo resta nel campo. */
+  const blocked = BLOCKED_LABEL[status] ?? '';
+  const offline = blocked !== '';
   const offlineRef = useRef(offline);
   offlineRef.current = offline;
+  const blockedRef = useRef(blocked);
+  blockedRef.current = blocked;
   const [draft, setDraft] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Barra laterale nascondibile su schermi larghi: la scelta resta per le visite successive.
@@ -243,7 +270,7 @@ export function App() {
   // Animazioni scelte nelle impostazioni: «auto» segue il sistema, le altre lo sovrascrivono anche per framer-motion.
   const [motionPreference, setMotionPreference] = useState(() => getAppearance().motion);
   useEffect(() => onAppearance((value) => setMotionPreference(value.motion)), []);
-  const pinned = useStore((state) => state.pinned);
+  const fixed = useStore((state) => Boolean(state.activeId && isPinned(state.activeId, state)));
   const projects = useStore((state) => state.projects);
   const projectView = useStore((state) => state.projectView);
   const currentProject = useStore((state) => projectFor(state.activeId, state));
@@ -257,8 +284,10 @@ export function App() {
     if (!target) return;
     let stop: (() => void) | null = null;
     let cancelled = false;
+    let stopFolders: (() => void) | null = null;
     void import('./project-sync').then(({ startProjectSync }) => { if (!cancelled) stop = startProjectSync(target, notify); });
-    return () => { cancelled = true; stop?.(); };
+    if (desktopBridge) void import('./project-folders').then(({ startProjectFolders }) => { if (!cancelled) stopFolders = startProjectFolders(); });
+    return () => { cancelled = true; stop?.(); stopFolders?.(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Pagina Progetti (al posto della conversazione) e ricerca nella cronologia, aperta da «Cerca» nel pannello in fondo.
   /** Pagina aperta al posto della conversazione; chiudere i progetti chiude qualsiasi pagina. */
@@ -469,7 +498,7 @@ export function App() {
     // Invio: un'onda piena parte dal cuore del nucleo.
     pulseCore(1);
     // Offline nessun invio: il testo resta nel composer e si invia quando il PC torna raggiungibile.
-    if (offlineRef.current) { notify('Server non raggiungibile: il messaggio resta qui e lo invio appena torna disponibile.'); return null; }
+    if (offlineRef.current) { notify(`${blockedRef.current}: il messaggio resta qui, pronto per dopo.`); return null; }
     // Modifica dell'immagine appena creata ("rendila notturna", "ingrandiscila in 2K", /modifica, /2k).
     const lastMessage = activeConversation()?.messages.at(-1);
     const lastImage = lastMessage?.role === 'assistant' && lastMessage.image?.status === 'done' ? lastMessage.image : null;
@@ -555,13 +584,13 @@ export function App() {
     return finalText ? { id: assistant.id, text: finalText } : null;
   }, [caps.imageEdit, caps.images, caps.voiceOutput, createImage, notify, pending, speak, stopSpeaking]);
 
-  /** Toglie la risposta e la sua domanda, poi la rifà: la conversazione resta senza doppioni. */
+  /** Rifà la risposta dalla stessa domanda; quella di prima resta a una freccia di distanza. */
   const retryAnswer = useCallback((messageId: string, deep = false) => {
     const current = activeConversation();
     const index = current?.messages.findIndex((item) => item.id === messageId) ?? -1;
     const question = current?.messages[index - 1];
     if (!current || question?.role !== 'user') return;
-    updateConversation(current.id, (item) => ({ ...item, messages: item.messages.slice(0, index - 1) }));
+    splitAt(current, index - 1);
     void send(question.content, { forceDeep: deep });
   }, [send]);
 
@@ -753,8 +782,19 @@ export function App() {
   const branch = useCallback((messageId: string) => {
     const current = activeConversation();
     if (!current || getState().generating) return;
-    transition(() => { if (forkConversation(current.id, messageId)) notify('Nuovo ramo creato: puoi continuare da qui.'); });
+    transition(() => { if (sprout(current, current.messages.findIndex((message) => message.id === messageId) + 1)) notify('Nuovo ramo: continua da qui.'); });
+    inputRef.current?.focus();
   }, [notify]);
+  const [branchMap, setBranchMap] = useState(false);
+  const branches = useStore((state) => state.activeId && state.familyOf[state.activeId] ? family(state.activeId, state).length : 1);
+  /** Passa a un'altra versione tenendo fermo sullo schermo il messaggio che cambia. */
+  const switchBranch = useCallback((id: string, index?: number) => {
+    const place = () => (index === undefined ? null : scrollRef.current?.querySelectorAll('.thread > .message')[index]?.getBoundingClientRect().top ?? null);
+    const before = place();
+    stickToBottom.current = before === null;
+    setState((state) => ({ ...state, activeId: id }));
+    if (before !== null) requestAnimationFrame(() => { const after = place(); if (after !== null && scrollRef.current) scrollRef.current.scrollTop += after - before; });
+  }, []);
   const toggleMode = useCallback(() => setState((state) => ({ ...state, mode: state.mode === 'fast' ? 'deep' : 'fast' })), []);
 
   // Scorciatoie globali: ⌘K palette, ⌘⇧O nuova chat, Esc chiude i pannelli o ferma.
@@ -794,6 +834,7 @@ export function App() {
   useBackLayer(compact && sidebarOpen, () => setSidebarOpen(false));
   useBackLayer(Boolean(settingsOpen), () => setSettingsOpen(false));
   useBackLayer(Boolean(projectSheet), () => setProjectSheet(null));
+  useBackLayer(branchMap, () => setBranchMap(false));
   useBackLayer(shortcutsOpen, () => setShortcutsOpen(false));
   useBackLayer(paletteOpen, () => setPaletteOpen(false));
   useBackLayer(searchOpen, () => setSearchOpen(false));
@@ -973,12 +1014,13 @@ export function App() {
               : <h1 className="title">{viewedProject ? viewedProject.name : <><img className="title-mark" src={brandIcon} alt="" width="18" height="18" />NexusNXS AI</>}</h1>}
             {currentProject && !empty && !boardOpen && <button type="button" className="project-chip only-wide" title="Istruzioni e file del progetto" onClick={() => setProjectSheet(currentProject.id)}><Icon name="folder" size={15} /><span>{currentProject.name}</span></button>}
             {conversation && !empty && !boardOpen && <span className="title-actions only-wide">
-              <button type="button" className="icon-button small" aria-label={pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa conversazione'} title={pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa in cima'}
-                aria-pressed={pinned.includes(conversation.id)} data-active={pinned.includes(conversation.id)} onClick={() => togglePin(conversation.id)}><Icon name="pin" size={18} /></button>
+              <button type="button" className="icon-button small" aria-label={fixed ? 'Rimuovi dalle fissate' : 'Fissa conversazione'} title={fixed ? 'Rimuovi dalle fissate' : 'Fissa in cima'}
+                aria-pressed={fixed} data-active={fixed} onClick={() => togglePin(conversation.id)}><Icon name="pin" size={18} /></button>
               <button type="button" className="icon-button small" aria-label="Esporta in PDF" title="Esporta in PDF" disabled={generating} onClick={() => void exportPdf(conversation, notify)}><Icon name="download" size={18} /></button>
             </span>}
-            <span className="status" data-status={status} role="status" aria-live="polite" title={status === 'ready' ? 'Online' : status === 'preparing' ? 'In preparazione' : status === 'offline' ? 'Offline' : 'Connessione…'}>
-              <i aria-hidden="true" /><span className="status-text sr-only">{status === 'ready' ? 'Online' : status === 'preparing' ? 'In preparazione' : status === 'offline' ? 'Offline' : 'Connessione…'}</span>
+            {branches > 1 && !empty && !boardOpen && <button type="button" className="icon-button" aria-label={`Rami di questa conversazione: ${branches}`} title="Rami" disabled={generating} onClick={() => setBranchMap(true)}><Icon name="branch" size={19} /></button>}
+            <span className="status" data-status={status} role="status" aria-live="polite" title={STATUS_LABEL[status]}>
+              <i aria-hidden="true" /><span className="status-text sr-only">{STATUS_LABEL[status]}</span>
             </span>
             <button type="button" className="icon-button" aria-label="Comandi (Ctrl+K)" onClick={() => setPaletteOpen(true)}><Icon name="command" /></button>
             {focusMode && <button type="button" className="icon-button focus-exit" aria-label="Esci dalla modalità focus (Esc)" title="Esci dalla modalità focus" onClick={() => setFocusMode(false)}><Icon name="focus" /></button>}
@@ -1052,13 +1094,12 @@ export function App() {
                     spostamento); i messaggi non rientrano uno a uno, si animano solo quelli nuovi. Misurato: il
                     rientro sfocato di una risposta lunga costava fotogrammi GPU da 12–25 ms a ogni cambio. */}
                 <AnimatePresence initial={false}>
-                  {conversation!.messages.map((message) => (
+                  {conversation!.messages.map((message, position) => (
                     <m.li key={message.id} className={`message ${message.role}${message.error ? ' error' : ''}`} {...MESSAGE[message.role]}>
                       {message.role === 'user' ? (
                         <UserTurn message={message} disabled={generating} onResend={(text) => {
-                          // La conversazione si tronca solo quando il testo modificato parte davvero.
-                          const index = conversation!.messages.findIndex((item) => item.id === message.id);
-                          updateConversation(conversation!.id, (item) => ({ ...item, messages: item.messages.slice(0, index) }));
+                          // Le risposte già scritte restano nel ramo di prima.
+                          splitAt(conversation!, position);
                           void send(text);
                         }} />
                       ) : (
@@ -1116,6 +1157,7 @@ export function App() {
                             onSpeak={() => speakingId === message.id ? stopSpeaking() : void speak(message.id, message.content)} onRetry={(deep) => retryAnswer(message.id, deep)} canDeepen={mode !== 'deep'} /></Suspense>}
                         </div>
                       )}
+                      {branches > 1 && <Suspense fallback={null}><BranchSwitch index={position} disabled={generating} onSwitch={switchBranch} onMap={() => setBranchMap(true)} /></Suspense>}
                     </m.li>
                   ))}
                 </AnimatePresence>
@@ -1136,7 +1178,7 @@ export function App() {
               </span>
             </section>
           ) : (
-          <form ref={composerRef} className="composer glass" data-core-breath="" data-recording={Boolean(recording)} data-offline={offline} data-generating={generating} onSubmit={(event) => { event.preventDefault(); void send(draft); }}>
+          <form ref={composerRef} className="composer glass" data-core-breath="" data-recording={Boolean(recording)} data-offline={offline} data-service={status} data-generating={generating} onSubmit={(event) => { event.preventDefault(); void send(draft); }}>
             <AnimatePresence>
               {showJump && !empty && (
                 <m.button key="jump" type="button" className="jump glass" aria-label="Torna in fondo" onClick={jumpToBottom}
@@ -1163,7 +1205,7 @@ export function App() {
               </li>
             ))}</ul>}
             <textarea ref={inputRef} value={draft} rows={1} maxLength={platform.kind === 'desktop' ? 48_000 : 12_000}
-              placeholder={offline ? 'Server non raggiungibile · riprovo da solo…' : recording ? 'Ti ascolto… parla, mi fermo quando fai una pausa' : transcribing ? 'Trascrivo…' : workspace === 'code' ? 'Descrivi cosa costruire o incolla il codice…' : 'Scrivi a NexusNXS…   / per i comandi'} aria-label="Messaggio"
+              placeholder={offline ? status === 'paused' ? 'L’AI è spenta: puoi già scrivere' : 'Server non raggiungibile: riprovo da solo…' : recording ? 'Ti ascolto… parla, mi fermo quando fai una pausa' : transcribing ? 'Trascrivo…' : workspace === 'code' ? 'Descrivi cosa costruire o incolla il codice…' : 'Scrivi a NexusNXS…   / per i comandi'} aria-label="Messaggio"
               onChange={(event) => { setDraft(event.target.value); setSlashIndex(0); pulseCore(0.22); }} onKeyDown={onComposerKey} autoFocus readOnly={Boolean(recording) || transcribing}
               onPaste={(event) => { const files = [...event.clipboardData.files]; if (files.length && caps.attachments && platform.acceptsDroppedFiles) { event.preventDefault(); void addFiles(files); } }} />
             <div className="composer-bar">
@@ -1186,7 +1228,7 @@ export function App() {
               )}
               {generating
                 ? <button type="button" className="send stop" aria-label="Interrompi" onClick={stop}><Icon name="stop" /></button>
-                : <button type="submit" className="send" aria-label={offline ? 'Invio non disponibile: offline' : 'Invia'} title={offline ? 'Server non raggiungibile' : undefined} disabled={offline || (!draft.trim() && !pending.length) || Boolean(recording) || transcribing}><Icon name="arrow" /></button>}
+                : <button type="submit" className="send" aria-label={offline ? `Invio non disponibile: ${blocked}` : 'Invia'} title={blocked || undefined} disabled={offline || (!draft.trim() && !pending.length) || Boolean(recording) || transcribing}><Icon name="arrow" /></button>}
             </div>
             <Suspense fallback={<div className="composer-context" aria-hidden="true" />}><ComposerContext code={workspace === 'code'} notify={notify} onEditProject={setProjectSheet} /></Suspense>
           </form>
@@ -1209,7 +1251,8 @@ export function App() {
             ...projects.slice(0, 8).map((item) => ({ id: `open-${item.id}`, label: `Apri progetto «${item.name}»`, hint: 'Progetto', icon: 'folder' as const, run: () => transition(() => openProject(item.id)) })),
             { id: 'mode', label: mode === 'fast' ? 'Passa a modalità Approfondita' : 'Passa a modalità Rapida', icon: mode === 'fast' ? 'sparkles' : 'bolt', run: toggleMode },
             ...(conversation?.messages.length ? [
-              { id: 'pin', label: pinned.includes(conversation.id) ? 'Rimuovi dalle fissate' : 'Fissa conversazione', icon: 'pin' as const, run: () => togglePin(conversation.id) },
+              { id: 'pin', label: fixed ? 'Rimuovi dalle fissate' : 'Fissa conversazione', icon: 'pin' as const, run: () => togglePin(conversation.id) },
+              ...(branches > 1 ? [{ id: 'branches', label: 'Rami di questa conversazione', icon: 'branch' as const, run: () => setBranchMap(true) }] : []),
               { id: 'export-pdf', label: 'Esporta in PDF', icon: 'download' as const, run: () => void exportPdf(conversation, notify) },
               { id: 'export', label: 'Esporta conversazione (Markdown)', icon: 'download' as const, run: () => exportConversation(conversation) },
               { id: 'export-page', label: 'Esporta come pagina da condividere (HTML)', icon: 'globe' as const, run: () => { void import('./conversation-page').then(({ exportConversationPage }) => exportConversationPage(conversation)); notify('Pagina scaricata: si apre offline e si condivide come file.'); } }
@@ -1227,6 +1270,8 @@ export function App() {
               { id: 'system', label: 'Sistema e aggiornamenti', icon: 'classic' as const, run: () => setSettingsOpen('system') }
             ] : []),
           ]} /></Suspense>}
+          {branchMap && branches > 1 && <Suspense key="branches" fallback={null}><BranchMap onPick={(id) => switchBranch(id)} onClose={() => setBranchMap(false)}
+            onRemove={(id) => { if (id === activeId) switchBranch(family(id, getState()).find((item) => item.id !== id)!.id); platform.removeConversation(id); deleteConversation(id); }} /></Suspense>}
           {projectSheet && <Suspense fallback={null}><ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} /></Suspense>}
           {shortcutsOpen && <Suspense fallback={null}><Shortcuts onClose={() => setShortcutsOpen(false)} /></Suspense>}
           {settingsOpen && <Suspense key="settings" fallback={null}><Settings initialSection={settingsOpen} notify={notify} preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
@@ -1349,7 +1394,6 @@ function UserTurn({ message, disabled, onResend }: { message: Message; disabled:
               else if (event.key === 'Escape') { event.preventDefault(); setEditing(false); setText(message.content); }
             }} />
           <div className="edit-actions">
-            <span className="muted">Le risposte successive verranno sostituite.</span>
             <button type="button" className="ghost" onClick={() => { setEditing(false); setText(message.content); }}>Annulla</button>
             <button type="button" className="primary-small" disabled={!text.trim() || disabled} onClick={submit}>Invia</button>
           </div>
@@ -1397,7 +1441,11 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const closeMenu = useCallback((refocus: boolean) => setMenu((current) => { if (refocus) current?.anchor.focus(); return null; }), []);
-  const groups = useMemo(() => groupConversations(conversations, pinned), [conversations, pinned]);
+  const familyOf = useStore((state) => state.familyOf);
+  // Una riga per conversazione: i suoi rami si aprono dalla mappa.
+  const rows = useMemo(() => onePerFamily(conversations, (item) => item.id, familyOf, activeId), [activeId, conversations, familyOf]);
+  const fixed = useMemo(() => rows.filter((item) => isPinned(item.id, { pinned, familyOf })).map((item) => item.id), [familyOf, pinned, rows]);
+  const groups = useMemo(() => groupConversations(rows, fixed), [fixed, rows]);
   return (
     <>
       {project && (
@@ -1424,9 +1472,9 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
                 )}
                 {renaming !== item.id && (
                   <button type="button" className="icon-button small row-more" aria-label={`Opzioni per ${item.title}`} title="Opzioni"
-                    aria-haspopup="menu" aria-expanded={menu?.id === item.id} data-pinned={pinned.includes(item.id) || undefined}
+                    aria-haspopup="menu" aria-expanded={menu?.id === item.id} data-pinned={fixed.includes(item.id) || undefined}
                     onClick={(event) => { const anchor = event.currentTarget; setMenu((current) => current?.id === item.id ? null : { id: item.id, anchor }); }}>
-                    <Icon name={pinned.includes(item.id) ? 'pin' : 'more'} size={16} />
+                    <Icon name={fixed.includes(item.id) ? 'pin' : 'more'} size={16} />
                   </button>
                 )}
               </div>
@@ -1436,8 +1484,8 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
       </nav>
       {menu && (() => {
         const item = conversations.find((entry) => entry.id === menu.id);
-        return item ? <Suspense fallback={null}><RowMenu anchor={menu.anchor} title={item.title} pinned={pinned.includes(item.id)} disabled={disabled} onClose={closeMenu}
-          onPin={() => togglePin(item.id)} onRename={() => setRenaming(item.id)} onDelete={() => void leave([menu.anchor.closest('.conversation')], () => { platform.removeConversation(item.id); deleteConversation(item.id); })} /></Suspense> : null;
+        return item ? <Suspense fallback={null}><RowMenu anchor={menu.anchor} title={item.title} pinned={fixed.includes(item.id)} disabled={disabled} onClose={closeMenu}
+          onPin={() => togglePin(item.id)} onRename={() => setRenaming(item.id)} onDelete={() => void leave([menu.anchor.closest('.conversation')], () => { for (const branch of family(item.id, getState())) { platform.removeConversation(branch.id); deleteConversation(branch.id); } })} /></Suspense> : null;
       })()}
     </>
   );
@@ -1447,8 +1495,6 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
 
 
 
-type ServiceStatus = 'ready' | 'preparing' | 'offline' | 'unknown';
-const STATUS_LABEL: Record<ServiceStatus, string> = { ready: 'Online', preparing: 'In preparazione', offline: 'Offline', unknown: 'Connessione…' };
 
 /** Profilo in fondo a Orbita: da dove usi NexusNXS, stato del servizio e un menu con le impostazioni. */
 function ProfileMenu({ status, onSettings, onShortcuts }: { status: ServiceStatus; onSettings: () => void; onShortcuts: () => void }) {

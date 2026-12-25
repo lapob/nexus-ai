@@ -100,6 +100,6 @@ misurata anche su un corpus separato, senza usare chat personali come training.
 
 Priorita funzionali: progetti con file e ricerca contestuale, artefatti modificabili
 con versioni, ricerca con citazioni verificabili, automazioni con ricevute e revoca.
-Riutilizzare le basi descritte in PROGRAMMA-PRODOTTO.md; non presentare registri di
+Riutilizzare le basi esistenti; non presentare registri di
 plugin o prototipi come integrazioni operative. Nessun cloud attivato, modello
 scaricato, training avviato o sincronizzazione account introdotta da questo lavoro.

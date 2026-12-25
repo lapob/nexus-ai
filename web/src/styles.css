@@ -991,6 +991,7 @@
   .project-drop[data-dragging='true'] { border-color: var(--cyan); background: color-mix(in oklab, var(--cyan) 8%, transparent); }
   .project-drop .row-button { justify-content: center; color: var(--cyan); }
   .project-files { margin: 0; }
+  .project-folder .icon:first-child { color: var(--cyan); }
   .project-files .attachment { max-width: 100%; background: color-mix(in oklab, var(--ink) 50%, transparent); }
   .project-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
   .project-foot .ghost { display: inline-flex; align-items: center; gap: 6px; }
@@ -1096,6 +1097,7 @@
     background: linear-gradient(135deg, var(--cyan), oklch(85% .12 165)); box-shadow: 0 0 16px color-mix(in oklab, var(--cyan) 28%, transparent); }
   .avatar::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--surface); background: oklch(80% .15 160); transition: background var(--dur-swap); }
   .avatar[data-status='offline']::after { background: oklch(64% .2 25); }
+  .avatar[data-status='paused']::after { background: var(--mist); }
   .avatar[data-status='preparing']::after, .avatar[data-status='unknown']::after { background: oklch(82% .14 85); }
   /* Il menu si apre a destra della colonna, mai tagliato. */
   .profile-menu { position: absolute; z-index: 50; left: calc(100% + 12px); bottom: 0; width: 240px; max-width: calc(100vw - 100px); display: grid; gap: 2px; padding: 6px; border-radius: 14px; transform-origin: 0 100%;
@@ -1123,7 +1125,7 @@
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
     animation: aura 2.6s linear infinite; }
   .composer[data-generating='true'] { box-shadow: 0 0 40px -12px color-mix(in oklab, var(--cyan) 45%, transparent); transition: box-shadow .4s; }
-  .composer[data-offline='true'] { border-color: color-mix(in oklab, oklch(64% .2 25) 35%, transparent); }
+  .composer[data-service='offline'] { border-color: color-mix(in oklab, oklch(64% .2 25) 35%, transparent); }
 
   /* Cronologia: le voci entrano a cascata, l'indicatore della chat attiva scorre in posizione. */
   .conversation { transition: background var(--dur-quick) var(--ease-standard); }
@@ -1785,7 +1787,9 @@
     animation: avatar-orbit 3.6s linear infinite; }
   .avatar[data-status='preparing'] .avatar-ring, .avatar[data-status='unknown'] .avatar-ring { --ring: var(--attention); animation-duration: 1.2s; }
   .avatar[data-status='offline'] .avatar-ring { --ring: var(--danger); animation: none; background: color-mix(in oklab, var(--danger) 55%, transparent); }
-  .avatar[data-status='offline'] { filter: saturate(.5); }
+  /* Spenta: l'anello è fermo e quieto, non è un guasto. */
+  .avatar[data-status='paused'] .avatar-ring { --ring: var(--mist); animation: none; background: color-mix(in oklab, var(--mist) 40%, transparent); }
+  .avatar:is([data-status='offline'], [data-status='paused']) { filter: saturate(.5); }
   .profile-button:hover .avatar-ring { animation-duration: 1.6s; }
   .status-dot { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
   .status-dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: status-ping 2.4s cubic-bezier(0, 0, .2, 1) infinite; }

@@ -9,6 +9,8 @@ import { SHEET, VEIL } from './motion';
 import { useEffect, useRef, useState } from 'react';
 import { acceptedMime, formatSize } from './attachments';
 import { Icon } from './Icon';
+import { desktopBridge } from './platform';
+import { fromFolder, linkFolder, unlinkFolder, useFolder } from './project-folders';
 import { PROJECT_LIMITS, createProject, deleteProject, openProject, uid, updateProject, useStore, type Project, type ProjectFile } from './store';
 
 const TEXT_ACCEPT = 'text/*,.md,.csv,.tsv,.log,.json,.xml,.yaml,.yml,.js,.ts,.tsx,.jsx,.py,.java,.c,.cpp,.h,.cs,.go,.rs,.rb,.php,.html,.css,.sql,.sh,.ps1,.ini,.toml,.srt,.vtt,.tex';
@@ -95,6 +97,7 @@ export function ProjectsPage({ onEdit, onClose, disabled, storage }: { onEdit: (
 export function ProjectSheet({ projectId, onClose, notify }: { projectId: string; onClose: () => void; notify: (message: string) => void }) {
   const project = useStore((state) => state.projects.find((item) => item.id === projectId) ?? null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const folder = useFolder(projectId);
   const [confirming, setConfirming] = useState(false);
   const [dragging, setDragging] = useState(false);
   useEffect(() => { if (!project) onClose(); }, [project, onClose]);
@@ -107,6 +110,8 @@ export function ProjectSheet({ projectId, onClose, notify }: { projectId: string
     if (accepted.length) updateProject(project.id, (current) => ({ files: [...current.files, ...accepted] }));
     if (errors.length) notify(errors[0]);
   };
+  const own = project.files.filter((file) => !fromFolder(file));
+  const shared = project.files.length - own.length;
   const patch = (update: Partial<Project>) => updateProject(project.id, () => update);
   return (
     <m.div className="overlay" role="presentation" onMouseDown={onClose} {...VEIL}>
@@ -132,9 +137,15 @@ export function ProjectSheet({ projectId, onClose, notify }: { projectId: string
           onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true); } }}
           onDragLeave={() => setDragging(false)}
           onDrop={(event) => { event.preventDefault(); setDragging(false); void add([...event.dataTransfer.files]); }}>
-          {project.files.length > 0 && (
+          {(own.length > 0 || folder) && (
             <ul className="attachment-list project-files">
-              {project.files.map((file) => (
+              {folder && (
+                <li className="attachment project-folder" title="Si aggiorna da sola quando cambiano i file">
+                  <Icon name="folder" /><span>{folder}</span><small>{shared} file</small>
+                  <button type="button" className="icon-button small" aria-label={`Scollega ${folder}`} onClick={(event) => void leave([event.currentTarget.closest('.attachment')], () => void unlinkFolder(project.id))}><Icon name="close" /></button>
+                </li>
+              )}
+              {own.map((file) => (
                 <li key={file.id} className="attachment">
                   <Icon name="file" /><span title={file.name}>{file.name}</span><small>{formatSize(file.size)}</small>
                   <button type="button" className="icon-button small" aria-label={`Rimuovi ${file.name}`} onClick={(event) => void leave([event.currentTarget.closest('.attachment')], () => updateProject(project.id, (current) => ({ files: current.files.filter((item) => item.id !== file.id) })))}><Icon name="close" /></button>
@@ -144,8 +155,11 @@ export function ProjectSheet({ projectId, onClose, notify }: { projectId: string
           )}
           <input ref={fileRef} type="file" accept={TEXT_ACCEPT} multiple hidden onChange={(event) => { void add([...(event.target.files ?? [])]); event.target.value = ''; }} />
           <button type="button" className="row-button" onClick={() => fileRef.current?.click()} disabled={project.files.length >= PROJECT_LIMITS.files}>
-            <Icon name="upload" size={18} />{project.files.length ? 'Aggiungi file' : 'Aggiungi o trascina file di testo e codice'}
+            <Icon name="upload" size={18} />{project.files.length || folder ? 'Aggiungi file' : 'Aggiungi o trascina file di testo e codice'}
           </button>
+          {!folder && typeof desktopBridge?.linkProjectFolder === 'function' && (
+            <button type="button" className="row-button" onClick={() => void linkFolder(project.id).catch(() => notify('Cartella non collegata: riprova.'))}><Icon name="folderPlus" size={18} />Collega una cartella</button>
+          )}
         </div>
         <footer className="project-foot">
           <button type="button" className={`ghost${confirming ? ' danger' : ''}`} onClick={() => { if (!confirming) { setConfirming(true); return; } deleteProject(project.id); notify('Progetto eliminato: le sue chat restano nella cronologia.'); }}>

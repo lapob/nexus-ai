@@ -1,15 +1,12 @@
 # Documentazione
 
-Ogni documento ha un solo posto in questo indice. Lo storico delle modifiche è in [CONTINUITA.md](../CONTINUITA.md).
+Ogni documento ha un solo posto in questo indice. Le novità di ogni versione sono nelle release.
 
 ## Da leggere per primi
 
 - [Architettura](ARCHITECTURE.md)
 - [Mappa del codice NEXUSNXS](CODE_MAP.md)
 - [Capacità di NexusNXS AI](CAPABILITIES.md)
-- [Percorso e prossimi perfezionamenti](ROADMAP.md)
-- [Programma prodotto e criteri di completamento](PROGRAMMA-PRODOTTO.md)
-- [Stato della stabilizzazione](STABILIZATION-STATUS.md)
 - [Operating objectives](OPERATING_OBJECTIVES.md)
 
 ## Motore AI e conoscenza
@@ -68,4 +65,3 @@ Ogni documento ha un solo posto in questo indice. Lo storico delle modifiche è 
 - [Manutenzione verificabile](MAINTENANCE.md)
 - [Organizzazione e manutenzione del workspace](WORKSPACE-MAINTENANCE.md)
 - [Git workflow](GIT_WORKFLOW.md)
-- [Source work in Codex Cloud](CODEX-CLOUD.md)

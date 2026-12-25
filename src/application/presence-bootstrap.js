@@ -30,6 +30,7 @@ const { createWakeWordListener } = require('../infrastructure/windows/wake-word-
 const { createLogger } = require('../services/logger');
 const { createDesktopStatusSampler } = require('./desktop-status-sampler');
 const { createQuickBar } = require('../infrastructure/electron/quick-bar');
+const { createAdmissionNotice } = require('../infrastructure/electron/admission-notice');
 const { createPowerNotice } = require('../infrastructure/electron/power-notice');
 const { composeSelectionPrompt, writeQuickPrompt } = require('./quick-prompt');
 const { readSelectedText } = require('../infrastructure/windows/selected-text');
@@ -193,6 +194,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
   let shortcutRegistered = false;
   let quickBar = null;
   let powerNotice = null;
+  let admissionNotice = null;
   let stopping = false;
   let claudeOpen = null;
   let applications = [];
@@ -324,6 +326,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
     globalShortcut.unregisterAll();
     quickBar?.dispose();
     powerNotice?.dispose();
+    admissionNotice?.dispose();
     try {
       await wakeWordListener?.stop?.();
       mediaRemote?.stop();
@@ -519,6 +522,8 @@ async function bootstrapPresence({ env = process.env } = {}) {
   if (!globalShortcut.register('Alt+Shift+Space', () => { void quickBar.toggleSelection(); })) logger.warn('Barra rapida: Alt+Maiusc+Spazio già usato da un altro programma.');
   // Avviso sul PC prima di uno spegnimento chiesto da Control, con «Annulla» per chi è davanti allo schermo.
   powerNotice = createPowerNotice({ sharedDataRoot, logger });
+  // Un dispositivo nuovo entra in Control solo se chi è al PC (o un dispositivo già collegato) dice sì.
+  admissionNotice = createAdmissionNotice({ sharedDataRoot, logger });
 
 
   let uiWasRunning = false;

@@ -74,9 +74,8 @@ tailnet hostnames, LAN addresses, pairing links, or signing credentials.
 
 ## Development
 
-For isolated source work, including Codex Cloud, read [AGENTS.md](AGENTS.md)
-and [the cloud guide](docs/CODEX-CLOUD.md). Use the `main` branch for this
-application and `website` for the public site. Neither source setup nor tests
+Use the `main` branch for this application and `website` for the public site;
+the [documentation index](docs/README.md) lists every guide. Neither source setup nor tests
 require production credentials, private knowledge or a model download.
 
 ```sh
@@ -86,9 +85,8 @@ npm test
 ```
 
 These commands verify source with fixtures; native device, voice and signed
-release checks remain separate. The [public checkpoint](CONTINUITA.md)
-and [product program](docs/PROGRAMMA-PRODOTTO.md) record actual progress and
-prerequisites. Source collaboration does not enable cloud inference.
+release checks remain separate. Source collaboration does not enable cloud
+inference.
 
 The public desktop build is a thin HTTPS client. It never bundles or downloads
 Ollama models; local provisioning remains a maintainer/server capability.

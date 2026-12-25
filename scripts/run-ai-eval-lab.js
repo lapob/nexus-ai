@@ -11,6 +11,7 @@ const { selectManagedRuntimePort } = require('../src/ai/managed-ollama-runtime')
 const { deterministicSecurityReply } = require('../src/application/prompt-security');
 const { deterministicCodeOutputReply } = require('../src/application/simple-code-output');
 const { deterministicArithmeticReply } = require('../src/application/simple-arithmetic');
+const { THINKING_TOKENS, shouldUseDeliberateThinking } = require('../src/application/intelligence-routing');
 const { responseQualityDirective, strictWordCountSchema, strictWordCountAnswer } = require('../src/application/response-quality');
 const { strictToolRoutingReply } = require('../src/application/strict-tool-routing');
 
@@ -129,10 +130,12 @@ function composeSystemPrompt(suite, item) {
 
 function buildInferencePayload({ suite, item, model, deep, inferenceOptions = {} }) {
   const inference = suite?.inference || {};
+  // Stessa scelta della chat: l'esame misura l'assistente vero, non un modello a cui si vieta di pensare.
+  const deliberate = !item.outputSchema && shouldUseDeliberateThinking({ question: casePrompt(item) });
   const payload = {
     model,
     stream: false,
-    think: Boolean(deep),
+    think: Boolean(deep) || deliberate,
     keep_alive: inference.keepAlive || '5m',
     messages: [
       { role: 'system', content: composeSystemPrompt(suite, item) },
@@ -147,9 +150,9 @@ function buildInferencePayload({ suite, item, model, deep, inferenceOptions = {}
       top_k: Number.isFinite(inference.topK) ? inference.topK : 20,
       repeat_penalty: Number.isFinite(inference.repeatPenalty) ? inference.repeatPenalty : 1.05,
       num_ctx: Number.isFinite(inference.contextTokens) ? inference.contextTokens : 4096,
-      num_predict: deep
+      num_predict: (deliberate ? THINKING_TOKENS : 0) + (deep
         ? (Number.isFinite(inference.deepOutputTokens) ? inference.deepOutputTokens : 768)
-        : (Number.isFinite(inference.quickOutputTokens) ? inference.quickOutputTokens : 256),
+        : (Number.isFinite(inference.quickOutputTokens) ? inference.quickOutputTokens : 256)),
       ...inferenceOptions,
     },
   };

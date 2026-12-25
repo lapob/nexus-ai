@@ -74,7 +74,7 @@ function weightsFrom({ total, counts }, categories) {
 // #region 02 — Voto e verdetto
 
 /** Versione della correzione: se cambia, i voti vecchi non sono più confrontabili e si rifanno. */
-const GRADING = 2;
+const GRADING = 3;
 
 /** Il grassetto attorno a una risposta giusta è impaginazione che la chat mostra già resa: non è un errore del modello. */
 function withoutEmphasis(result) {

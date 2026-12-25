@@ -2,7 +2,7 @@
  * @module web/api
  * @description Client del contratto pubblico esistente (/api/guest/*): sessione anonima, streaming NDJSON con ripresa, annullamento e cancellazione.
  */
-import { readStatus } from './paired';
+import { readStatus, type ReachedStatus } from './service-status';
 import { pause, retryDelay, type RetryCause } from './stream-retry';
 
 export type ChatMode = 'fast' | 'deep';
@@ -319,7 +319,7 @@ export async function synthesize(text: string, { signal, onSegment, language = '
   }
 }
 
-export async function serviceStatus(): Promise<'ready' | 'preparing' | 'offline'> {
+export async function serviceStatus(): Promise<ReachedStatus> {
   try {
     return await readStatus(await fetch('/readyz', { cache: 'no-store', credentials: 'omit' }));
   } catch { return 'offline'; }

@@ -7,6 +7,7 @@ import type { ActionReview, ApprovalOutcome, HunkSelection, Capabilities, ChatMo
 import type { Pending } from './attachments';
 import type { Conversation } from './store';
 import { isPairedIngress, pairedPlatform } from './paired';
+import { reachedStatus, type ReachedStatus } from './service-status';
 
 /** Progetto salvato fuori dal browser (disco del desktop o tuo server): dati del progetto più le chat che ne fanno parte. */
 export interface StoredProject { id: string; name: string; instructions: string; files: Array<{ id: string; name: string; size: number; text: string }>; conversations: string[]; createdAt: number; updatedAt: number }
@@ -30,7 +31,7 @@ export interface SendRequest {
 export interface Platform {
   kind: 'web' | 'desktop' | 'paired';
   capabilities(): Promise<Capabilities>;
-  status(): Promise<'ready' | 'preparing' | 'offline'>;
+  status(): Promise<ReachedStatus>;
   send(request: SendRequest): Promise<void>;
   cancel(clientMessageId: string): Promise<void>;
   transcribe(wav: Blob): Promise<string>;
@@ -46,6 +47,8 @@ export interface Platform {
   loadConversations(): Promise<Conversation[] | null>;
   saveConversation(conversation: Conversation): void;
   removeConversation(id: string): void;
+  /** Un ramo nasce da `turns` turni di un'altra conversazione: serve dove la cronologia vive sul server. */
+  branchConversation?(sourceId: string, id: string, turns: number): void;
   forgetRemote(): Promise<void>;
   /** Voto della risposta identificata dall'id della richiesta. */
   rate(requestId: string, rating: 'up' | 'down'): Promise<void>;
@@ -147,7 +150,7 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
       return { voiceInput: input?.available === true, voiceOutput: output?.available === true, attachments: true };
     },
     status: async () => {
-      try { const health = await bridge.health(); return health?.ok ? 'ready' : health?.status === 'offline' ? 'offline' : 'preparing'; }
+      try { const health = await bridge.health(); return reachedStatus(health?.ok === true, health?.status); }
       catch { return 'offline'; }
     },
     send: (request) => new Promise<void>((resolve, reject) => {

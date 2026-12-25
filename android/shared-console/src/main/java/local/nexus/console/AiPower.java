@@ -15,6 +15,8 @@ final class AiPower {
     private static final long PENDING_MS = 45_000L;
     private static int pendingFrom = -1;
     private static long pendingUntil;
+    /** L'attesa è dedotta (fine di una pausa a tempo), non chiesta da qui: se l'AI risulta ancora spenta, si torna a dirlo. */
+    private static boolean pendingGuessed;
     private static int lastRaw = UNKNOWN;
 
     private AiPower() { }
@@ -38,18 +40,19 @@ final class AiPower {
     static synchronized void markPending() {
         if (lastRaw == UNKNOWN) return;
         pendingFrom = lastRaw;
+        pendingGuessed = false;
         pendingUntil = SystemClock.elapsedRealtime() + PENDING_MS;
     }
 
     private static synchronized int effective(int raw) {
         // Fine di una pausa a tempo: il motore riparte senza un comando da qui, ma il passaggio è lo stesso.
-        if (pendingFrom < 0 && lastRaw == PAUSED && raw == DOWN) markPending();
+        if (pendingFrom < 0 && lastRaw == PAUSED && raw == DOWN) { markPending(); pendingGuessed = true; }
         lastRaw = raw;
         if (pendingFrom < 0) return raw;
         if (SystemClock.elapsedRealtime() > pendingUntil) { pendingFrom = -1; return raw; }
-        // Tra «spento» e «in preparazione» il motore per qualche secondo non risponde: è attesa, non un guasto.
+        // Tra «spento» e «in accensione» il motore per qualche secondo non risponde: è attesa, non un guasto.
         if (raw == DOWN) return pendingFrom == PAUSED ? STARTING : BUSY;
-        if (raw == pendingFrom) return BUSY;
+        if (raw == pendingFrom && !pendingGuessed) return BUSY;
         pendingFrom = -1;
         return raw;
     }

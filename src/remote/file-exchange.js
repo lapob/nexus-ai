@@ -2,12 +2,14 @@
  * @module remote/file-exchange
  * @description Scambio di file tra il telefono del proprietario e il PC, in una sola cartella dei Download. Il telefono
  * vede soltanto la sottocartella «Per il telefono»; ciò che invia arriva accanto, senza mai sovrascrivere, e porta il
- * contrassegno di Windows dei file scaricati. Il server non apre e non esegue nulla.
+ * contrassegno di Windows dei file scaricati. La cartella nasce con il primo file e, se resta vuota, sparisce; i
+ * documenti creati dal server restano in memoria. Il server non apre e non esegue nulla.
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { Readable } = require('node:stream');
 
 const FOLDER = 'NexusNXS';
 const OUTBOX = 'Per il telefono';
@@ -54,11 +56,18 @@ function createFileExchange({ downloads = path.join(os.homedir(), 'Downloads'), 
   /** Ultimi invii conclusi: se si perde solo la risposta finale, il telefono la richiede e la ritrova. */
   const finished = new Map();
 
-  function prepare() { fs.mkdirSync(outbox, { recursive: true }); }
+  /** Documenti pronti da scaricare, solo in memoria: nome → contenuto. */
+  const published = new Map();
+
+  function prepare() { fs.mkdirSync(inbox, { recursive: true }); }
+
+  /** Una cartella vuota nei Download non serve a nessuno: rmdir toglie solo quelle senza contenuto. */
+  function tidy() { for (const folder of [outbox, inbox]) try { fs.rmdirSync(folder); } catch { /* assente o con file dentro */ } }
 
   function discard(upload) {
     uploads.delete(upload.id);
     fs.rmSync(upload.partial, { force: true });
+    tidy();
   }
 
   function prune() {
@@ -124,10 +133,10 @@ function createFileExchange({ downloads = path.join(os.homedir(), 'Downloads'), 
 
   function entries() {
     let names = [];
-    try { names = fs.readdirSync(outbox, { withFileTypes: true }); } catch { return []; }
-    return names.filter((entry) => entry.isFile() && !entry.name.startsWith('.') && entry.name.toLowerCase() !== 'desktop.ini').map((entry) => {
+    try { names = fs.readdirSync(outbox, { withFileTypes: true }); } catch { /* nessuna cartella: restano i documenti del server */ }
+    return [...published.values(), ...names.filter((entry) => entry.isFile() && !entry.name.startsWith('.') && entry.name.toLowerCase() !== 'desktop.ini').map((entry) => {
       try { const { size, mtimeMs } = fs.lstatSync(path.join(outbox, entry.name)); return { name: entry.name, size, mtimeMs }; } catch { return null; }
-    }).filter(Boolean).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MAX_LISTED).map((entry) => ({ id: fileId(entry), ...entry }));
+    }).filter(Boolean)].sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MAX_LISTED).map((entry) => ({ id: fileId(entry), ...entry }));
   }
 
   return {
@@ -135,28 +144,26 @@ function createFileExchange({ downloads = path.join(os.homedir(), 'Downloads'), 
     append,
     cancel({ deviceId, id }) { discard(owned(id, deviceId)); },
     list() {
-      prepare();
       return { available: true, folder: `Download\\${FOLDER}`, outbox: `Download\\${FOLDER}\\${OUTBOX}`, files: entries().map(({ id, name, size, mtimeMs }) => ({ id, name, size, at: Math.round(mtimeMs) })) };
     },
     /** Un documento creato dal server, pronto da scaricare; la versione dopo prende il posto della precedente. */
     publish(name, content) {
-      prepare();
-      const target = path.join(outbox, safeFileName(name));
-      fs.writeFileSync(target, content);
-      const { id, size } = entries().find((entry) => entry.name === path.basename(target));
-      return { id, name: path.basename(target), size };
+      const data = Buffer.from(content), document = { name: safeFileName(name), size: data.length, mtimeMs: now(), data };
+      published.set(document.name, document);
+      return { id: fileId(document), name: document.name, size: document.size };
     },
     /** Solo un file dell'elenco: l'identificativo non contiene e non accetta percorsi. */
     open(id) {
       const entry = entries().find((file) => file.id === String(id || ''));
       if (!entry) throw failure('Il file non c’è più.', 'FILE_MISSING', 404);
-      return { name: entry.name, size: entry.size, stream: fs.createReadStream(path.join(outbox, entry.name)) };
+      return { name: entry.name, size: entry.size, stream: entry.data ? Readable.from([entry.data]) : fs.createReadStream(path.join(outbox, entry.name)) };
     },
     /** All'avvio: i pezzi di invii interrotti non restano sul disco. */
     clean() {
       let names = [];
       try { names = fs.readdirSync(inbox); } catch { return; }
       for (const name of names) if (/^\.[0-9a-f-]{36}\.parte$/.test(name)) fs.rmSync(path.join(inbox, name), { force: true });
+      tidy();
     }
   };
 }

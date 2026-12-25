@@ -4,6 +4,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { ActionReview, ChatMode, PlanStep, Preferences, Source } from './api';
+import { family } from './branches.ts';
 // Archivio immagini caricato solo quando c'è qualcosa da cancellare: non pesa sull'avvio.
 const imageStore = () => import('./imagine.ts');
 
@@ -42,6 +43,8 @@ export interface State {
   workspace: Workspace;
   /** Conversazioni di codice (id → 'code'). Separato come projectOf: sopravvive al ricaricamento dal disco o dal PC. */
   workspaceOf: Record<string, 'code'>;
+  /** Conversazione → famiglia di rami (id del capostipite). Separato come projectOf: sopravvive al ricaricamento dal disco o dal PC. */
+  familyOf: Record<string, string>;
   activeId: string | null;
   mode: ChatMode;
   /** Ricerca web dal vivo per ogni messaggio (interruttore «Web» nel compositore). */
@@ -52,11 +55,11 @@ export interface State {
 }
 
 const STORAGE_KEY = 'nxs.next.state.v1';
-const MAX_CONVERSATIONS = 60;
+const MAX_CONVERSATIONS = 100;
 const MAX_MESSAGES = 120;
 
 const DEFAULT_STATE: State = {
-  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, workspace: 'chat', workspaceOf: {}, activeId: null, mode: 'fast', web: false,
+  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, workspace: 'chat', workspaceOf: {}, familyOf: {}, activeId: null, mode: 'fast', web: false,
   preferences: { responseStyle: 'natural', tone: 'neutral', responseLanguage: 'auto' },
   generating: false, phase: ''
 };
@@ -78,8 +81,10 @@ function load(): State {
       ? { ...item, messages: item.messages.map((message) => stale(message.image) ? { ...message, image: settle(message.image!) } : message) } : item);
     const workspaceOf = Object.fromEntries(Object.entries(parsed.workspaceOf && typeof parsed.workspaceOf === 'object' ? parsed.workspaceOf : {})
       .filter((entry): entry is [string, 'code'] => entry[1] === 'code'));
+    const familyOf = Object.fromEntries(Object.entries(parsed.familyOf && typeof parsed.familyOf === 'object' ? parsed.familyOf : {})
+      .filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
     const activeId = conversations.some((item) => item.id === parsed.activeId) ? parsed.activeId : null;
-    return { ...DEFAULT_STATE, ...parsed, web: parsed.web === true, conversations, activeId, workspaceOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
+    return { ...DEFAULT_STATE, ...parsed, web: parsed.web === true, conversations, activeId, workspaceOf, familyOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
       projects, projectOf, projectView: known.has(parsed.projectView) ? parsed.projectView : null, generating: false, phase: '' };
   } catch { return DEFAULT_STATE; }
 }
@@ -171,45 +176,57 @@ export function updateConversation(id: string, update: (conversation: Conversati
 export function appendMessage(conversationId: string, message: Message) {
   updateConversation(conversationId, (conversation) => ({
     ...conversation,
-    title: conversation.messages.length === 0 && message.role === 'user' ? message.content.replace(/\s+/g, ' ').slice(0, 64) : conversation.title,
+    title: conversation.messages.length === 0 && message.role === 'user' && conversation.title === 'Nuova conversazione' ? message.content.replace(/\s+/g, ' ').slice(0, 64) : conversation.title,
     messages: [...conversation.messages, message].slice(-MAX_MESSAGES)
   }));
 }
 
 export function deleteConversation(id: string) {
-  const images = state.conversations.find((item) => item.id === id)?.messages
+  const imagesOf = (conversation?: Conversation) => conversation?.messages
     .flatMap((message) => message.image ? [message.image.id, ...(message.image.alternatives ?? []).map((item) => item.id)] : []) ?? [];
+  // Un ramo mostra le stesse immagini dell'originale: si cancellano solo quelle che non servono più a nessuno.
+  const kept = new Set(state.conversations.filter((item) => item.id !== id).flatMap(imagesOf));
+  const images = imagesOf(state.conversations.find((item) => item.id === id)).filter((image) => !kept.has(image));
   if (images.length) void imageStore().then((module) => module.deleteImages(images)).catch(() => null);
   setState((current) => {
     const { [id]: _removed, ...projectOf } = current.projectOf;
     const { [id]: _kind, ...workspaceOf } = current.workspaceOf;
-    return { ...current, projectOf, workspaceOf, pinned: current.pinned.filter((item) => item !== id), conversations: current.conversations.filter((item) => item.id !== id), activeId: current.activeId === id ? null : current.activeId };
+    const { [id]: _family, ...familyOf } = current.familyOf;
+    return { ...current, projectOf, workspaceOf, familyOf, pinned: current.pinned.filter((item) => item !== id), conversations: current.conversations.filter((item) => item.id !== id), activeId: current.activeId === id ? null : current.activeId };
   });
 }
 
+/** Fissata se lo è uno qualsiasi dei suoi rami. */
+export const isPinned = (id: string, current: Pick<State, 'pinned' | 'familyOf'> = state) => current.pinned.includes(id)
+  || Boolean(current.familyOf[id] && current.pinned.some((item) => current.familyOf[item] === current.familyOf[id]));
+
 export function togglePin(id: string) {
-  setState((current) => ({ ...current, pinned: current.pinned.includes(id) ? current.pinned.filter((item) => item !== id) : [id, ...current.pinned] }));
+  setState((current) => {
+    const root = current.familyOf[id];
+    return { ...current, pinned: isPinned(id, current) ? current.pinned.filter((item) => item !== id && (!root || current.familyOf[item] !== root)) : [id, ...current.pinned] };
+  });
 }
 
 /** Rinomina senza spostare la conversazione in cima: il titolo non è un'attività nuova. */
 export function renameConversation(id: string, title: string) {
   const clean = title.replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!clean) return;
-  setState((current) => ({ ...current, conversations: current.conversations.map((item) => item.id === id ? { ...item, title: clean } : item) }));
+  const rows = new Set(family(id, state).map((item) => item.id));
+  setState((current) => ({ ...current, conversations: current.conversations.map((item) => rows.has(item.id) ? { ...item, title: clean } : item) }));
 }
 
-/** Dirama: copia la conversazione fino al messaggio indicato (incluso) in una nuova, che diventa attiva. */
-export function forkConversation(id: string, messageId: string): string | null {
+/** Nuovo ramo con i primi `keep` messaggi: diventa quello aperto, l'originale resta com'è nella stessa famiglia. */
+export function branchConversation(id: string, keep: number): string | null {
   const source = state.conversations.find((item) => item.id === id);
-  const index = source?.messages.findIndex((message) => message.id === messageId) ?? -1;
-  if (!source || index < 0) return null;
+  if (!source || keep < 0) return null;
   const fork = uid();
   const now = Date.now();
-  const messages = source.messages.slice(0, index + 1).map((message) => ({ ...message, id: uid(), rating: undefined }));
+  const messages = source.messages.slice(0, keep).map((message) => ({ ...message, id: uid(), rating: undefined }));
   setState((current) => ({ ...current, activeId: fork,
-    conversations: [{ id: fork, title: `${source.title.slice(0, 66)} · ramo`, createdAt: now, updatedAt: now, messages }, ...current.conversations].slice(0, MAX_CONVERSATIONS),
+    conversations: [{ id: fork, title: source.title, createdAt: now, updatedAt: now, messages }, ...current.conversations].slice(0, MAX_CONVERSATIONS),
     projectOf: current.projectOf[id] ? { ...current.projectOf, [fork]: current.projectOf[id] } : current.projectOf,
-    workspaceOf: current.workspaceOf[id] ? { ...current.workspaceOf, [fork]: current.workspaceOf[id] } : current.workspaceOf }));
+    workspaceOf: current.workspaceOf[id] ? { ...current.workspaceOf, [fork]: current.workspaceOf[id] } : current.workspaceOf,
+    familyOf: { ...current.familyOf, [id]: current.familyOf[id] ?? id, [fork]: current.familyOf[id] ?? id } }));
   return fork;
 }
 

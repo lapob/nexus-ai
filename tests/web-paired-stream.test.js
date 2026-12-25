@@ -9,12 +9,15 @@ const { pathToFileURL } = require('node:url');
 
 const load = () => import(pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'paired.ts')).href);
 
-test('stato del PC: 503 "offline" blocca l’invio, gli altri errori sono avvio', async () => {
-  const { readStatus } = await load();
+test('stato del PC: spenta e irraggiungibile si dicono come sono, gli altri errori sono avvio', async () => {
+  const { readStatus, reachedStatus, STATUS_LABEL } = await import(pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'service-status.ts')).href);
+  assert.equal(reachedStatus(false, 'paused'), 'paused');
+  assert.equal(STATUS_LABEL.paused, 'AI spenta');
   const reply = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status });
   assert.equal(await readStatus(reply(200, {})), 'ready');
   assert.equal(await readStatus(reply(503, { status: 'offline', retryAfter: 8 })), 'offline');
-  assert.equal(await readStatus(reply(503, { status: 'starting' })), 'preparing');
+  assert.equal(await readStatus(reply(503, { status: 'paused' })), 'paused', 'spenta è spenta, mai in accensione');
+  assert.equal(await readStatus(reply(503, { status: 'warming' })), 'preparing');
   assert.equal(await readStatus(reply(502)), 'offline');
   assert.equal(await readStatus(new Response('<html>', { status: 503 })), 'preparing', 'corpo non JSON');
 });

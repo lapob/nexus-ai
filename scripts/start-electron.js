@@ -9,7 +9,8 @@ const { spawn, spawnSync } = require('node:child_process');
 const { isProcessAlive, readLock } = require('../src/infrastructure/electron/process-lock');
 const { selectManagedRuntimePort } = require('../src/ai/managed-ollama-runtime');
 
-const electronCli = path.join(__dirname, '..', 'node_modules', 'electron', 'cli.js');
+// L'eseguibile di Electron, senza passare dal suo avviatore: un processo Node in meno per ogni catena sempre accesa.
+const electronExecutable = require('electron');
 const projectRoot = path.resolve(__dirname, '..');
 const serverMode = process.argv.slice(2).some((argument) => ['--server', '--background'].includes(argument));
 const presenceMode = process.argv.slice(2).includes('--presence');
@@ -72,7 +73,7 @@ fs.mkdirSync(portableTempRoot, { recursive: true });
 // #region 01 — Avvio del processo Electron
 
 const forwardedArguments = process.argv.slice(2);
-const child = spawn(process.execPath, [electronCli, '.', ...forwardedArguments], {
+const child = spawn(electronExecutable, ['.', ...forwardedArguments], {
   cwd: projectRoot,
   // Electron e i suoi processi Chromium non devono ereditare l'handle console
   // di PowerShell: alla chiusura Windows può invalidarlo mentre pwsh sta ancora

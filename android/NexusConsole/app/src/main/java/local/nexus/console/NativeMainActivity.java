@@ -15,7 +15,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
-import android.view.WindowManager;
 
 import androidx.activity.BackEventCompat;
 import androidx.activity.OnBackPressedCallback;
@@ -104,6 +103,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             lastSecuritySummary = summary;
             lastSecurityAt = System.currentTimeMillis();
             if (currentScreen == SCREEN_DASHBOARD) dashboard.updateSecurityOverview(summary);
+            power.offerAdmission(summary.optJSONArray("admissions"));
             scheduleSecurityRefresh();
         }, true, () -> {
             securityRefreshInFlight = false;
@@ -159,7 +159,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         // onCreate costruisce gia la prima superficie visibile; onPause resta il
         // confine che arresta clock e richieste ricorrenti in background.
         foreground = true;
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        // Nessuna finestra di altre app può coprire un comando, e l'elenco delle app recenti non mostra lo stato del PC.
+        if (android.os.Build.VERSION.SDK_INT >= 31) getWindow().setHideOverlayWindows(true);
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         NexusSystemBars.applyFrosted(getWindow());
         configureMotionProfile();
         frameBudgetMonitor = new FrameBudgetMonitor(this, (constrained, slowRatio) -> {
@@ -364,6 +366,9 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             intent.setData(null);
             ConsoleNotifications.cancelDevicePaired(this);
             pendingSection = DashboardScreen.SYSTEM;
+            // Una richiesta in attesa si mostra subito, non al prossimo giro.
+            main.removeCallbacks(securityRefresh);
+            main.postDelayed(securityRefresh, 600);
             return;
         }
         // Notifica "Server sotto carico": la sezione Sistema, con risorsa e processo più pesante in cima.
@@ -825,6 +830,14 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         main.postDelayed(securityRefresh, 1_000);
     }
 
+    @Override public void onApprovalNeeded(String code) {
+        if (destroyed || !foreground || power.disconnectedShowing()) return;
+        currentScreen = SCREEN_CONNECTING;
+        main.removeCallbacks(reconnect);
+        setState("Da approvare", false);
+        connecting.approval(code);
+    }
+
     /** Dopo «Scollega»: schermata ferma con «Collega di nuovo», nessun tentativo automatico in sottofondo. */
     @Override public void onUserDisconnected() {
         if (destroyed || !foreground || power.disconnectedShowing()) return;
@@ -834,7 +847,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         main.removeCallbacks(reconnect);
         enterCommandScreen();
         setState("Scollegato", true);
-        power.showDisconnected(session.revoked(), () -> {
+        power.showDisconnected(session.revoked(), session.refused(), () -> {
             setState("Connessione…", false);
             showConnecting();
             session.reconnectByUser();

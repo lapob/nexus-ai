@@ -367,6 +367,16 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     /** Dopo un nuovo tentativo respinto la schermata lo dice, altrimenti il tocco sembrerebbe perso. */
     private boolean retried;
 
+    @Override public void onApprovalNeeded(String code) {
+        main.removeCallbacks(retry);
+        WatchStage.Spec spec = new WatchStage.Spec();
+        spec.tone = WatchStage.CALM;
+        spec.counter = code;
+        spec.title = "Approva l'orologio";
+        spec.detail = "Consenti sul telefono o sul PC se vedi lo stesso numero";
+        scene.ask(spec);
+    }
+
     @Override public void onUserDisconnected() {
         online = false;
         lost = false;
@@ -375,9 +385,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.GREY;
         spec.life = .45f;
-        spec.title = session.revoked() ? "Accesso revocato" : "Orologio scollegato";
-        spec.detail = session.revoked() ? retried ? "Il PC lo rifiuta ancora" : "Tolto da un altro tuo dispositivo" : "Il PC non riconosce più questo orologio";
-        spec.single = session.revoked() ? "Riprova" : "Collega";
+        spec.title = session.revoked() ? "Accesso revocato" : session.refused() ? "Collegamento rifiutato" : "Orologio scollegato";
+        spec.detail = session.revoked() ? retried ? "Il PC lo rifiuta ancora" : "Tolto da un altro tuo dispositivo" : session.refused() ? "Non è stato autorizzato" : "Il PC non riconosce più questo orologio";
+        spec.single = session.revoked() || session.refused() ? "Riprova" : "Collega";
         spec.singleGlyph = "restart";
         spec.singleAction = () -> { retried = true; session.reconnectByUser(); };
         scene.ask(spec);

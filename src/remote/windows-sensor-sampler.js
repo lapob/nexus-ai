@@ -7,10 +7,13 @@
  * GPU): con la dashboard aperta c'era sempre un processo pesante in corsa e i valori arrivavano ogni ~5 s.
  * Inoltre la GPU sommava tutti i motori (3D, calcolo, copia…) e il disco leggeva un `_Total` che restava a 0.
  * Ora, come Gestione attività: GPU = motore più carico (somma dei processi per motore), disco = unità più
- * attiva (100 − tempo di inattività), rete = byte al secondo di tutte le interfacce. Il processo parte alla
- * prima richiesta e si chiude da solo dopo un periodo senza letture.
+ * attiva (100 − tempo di inattività), rete = byte al secondo di tutte le interfacce. Senza letture il processo si
+ * chiude e a riposo non resta nulla in memoria: riparte in fretta perché il codice C# si compila una volta sola.
  */
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { AMD_BOARD_TYPE, SENSOR } = require('../infrastructure/windows/amd-board-sensors');
 const { NETWORK_TYPE, PROCESS_TYPE } = require('../infrastructure/windows/process-table');
 
@@ -112,30 +115,25 @@ $prevGpu = @{}; $prevDisk = @{}; $prevNet = @{}; $prevCpu = @{}; $primed = $fals
 $prevMemory = $null; $prevSystem = $null; $round = 0; $router = -1
 $memory = $null; $system = $null; $programs = $null; $tcp = $null
 # Temperature: GPU come Gestione attività (D3DKMT), CPU da HWiNFO se è aperto con la memoria condivisa attiva.
-$thermal = $false
-try {
-  Add-Type -ReferencedAssemblies System.Core -TypeDefinition @'
-${THERMAL_TYPE}
-'@
-  $thermal = $true
-} catch { $thermal = $false }
+# Le letture in C# stanno in una libreria compilata la prima volta; se manca o non si carica, si compila in memoria.
 # Fonti facoltative: se una non si compila o il driver manca, le sue voci non compaiono e il resto continua.
-$boardSensors = [int[]]@(${BOARD_ORDER.map((name) => SENSOR[name]).join(', ')})
-$hasBoard = $false; $hasProcesses = $false; $hasNetwork = $false
-try { Add-Type -TypeDefinition @'
+$library = '@LIBRARY@'; $ready = $false
+if ($library -and [IO.File]::Exists($library)) { try { Add-Type -LiteralPath $library -ErrorAction Stop; $ready = $true } catch { } }
+if (-not $ready) {
+  $types = @(@'
+${THERMAL_TYPE}
+'@, @'
 ${AMD_BOARD_TYPE}
-'@
-  $hasBoard = $true } catch { }
-try { Add-Type -TypeDefinition @'
+'@, @'
 ${PROCESS_TYPE}
-'@
-  $hasProcesses = $true } catch { }
-try { Add-Type -TypeDefinition @'
+'@, @'
 ${NETWORK_TYPE}
-'@
-  $hasNetwork = $true } catch { }
-# Cede sempre il passo ai programmi in uso.
-try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
+'@)
+  foreach ($type in $types) { try { Add-Type -ReferencedAssemblies System.Core -TypeDefinition $type -ErrorAction Stop } catch { } }
+}
+$thermal = [bool]('NexusThermal' -as [type]); $hasBoard = [bool]('NexusBoard' -as [type])
+$hasProcesses = [bool]('NexusProcesses' -as [type]); $hasNetwork = [bool]('NexusNetwork' -as [type])
+$boardSensors = [int[]]@(${BOARD_ORDER.map((name) => SENSOR[name]).join(', ')})
 while ($true) {
   $gpuNow = @{}; $engines = @{}; $luids = @{}; $gpuByProcess = @{}
   foreach ($e in (Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine)) {
@@ -219,8 +217,8 @@ while ($true) {
     }
   }
   $prevNet = $netNow
-  # Una volta ogni tre giri: classifiche leggibili e metà del lavoro.
-  if ($round % 3 -eq 0) {
+  # Nei primi due giri, poi una volta ogni tre: classifiche leggibili e metà del lavoro.
+  if ($round -lt 2 -or $round % 3 -eq 0) {
     $m = Get-CimInstance Win32_PerfRawData_PerfOS_Memory
     if ($m) {
       $faultRate = $null
@@ -271,10 +269,13 @@ while ($true) {
       psuTemperatureC = if ($hw[2] -gt 0) { [int][math]::Round($hw[2]) } else { $null } } | ConvertTo-Json -Compress -Depth 5
     try { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } catch { exit }
   }
-  $primed = $true
+  # Il primo valore non aspetta nessuno; poi si cede sempre il passo ai programmi in uso.
+  try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = if ($primed) { 'BelowNormal' } else { 'Normal' } } catch {}
+  $pause = if ($primed) { 1000 } else { 250 }
   # Con un gioco o un lavoro pesante sulla scheda grafica si legge più di rado: le risorse servono a lui.
-  if ($gpu -ge 60) { Start-Sleep -Milliseconds 1500 }
-  Start-Sleep -Milliseconds 1000
+  if ($primed -and $gpu -ge 60) { $pause += 1500 }
+  $primed = $true
+  Start-Sleep -Milliseconds $pause
 }
 `;
 
@@ -286,7 +287,46 @@ while ($true) {
 const LOADER = Buffer.from('& ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))))', 'utf16le').toString('base64');
 
 /** `intervalMs`: ogni quanto si legge; la scatola nera ogni cinque secondi. */
-const scriptLine = (intervalMs = 1_000) => `${Buffer.from(SAMPLE_SCRIPT.replace('Start-Sleep -Milliseconds 1000', `Start-Sleep -Milliseconds ${intervalMs}`), 'utf8').toString('base64')}\n`;
+const scriptLine = (intervalMs = 1_000, library = '') => `${Buffer.from(SAMPLE_SCRIPT.replace('{ 1000 } else { 250 }', `{ ${intervalMs} } else { 250 }`).replace('@LIBRARY@', () => library.replace(/'/g, "''")), 'utf8').toString('base64')}\n`;
+
+/** Tutte le letture in un solo sorgente: le direttive «using» si raccolgono in testa. */
+function librarySource() {
+  const usings = new Set();
+  const body = [THERMAL_TYPE, AMD_BOARD_TYPE, PROCESS_TYPE, NETWORK_TYPE].map((type) => type.replace(/^[ \t]*(?:using [\w.]+;[ \t]*)+/gm, (line) => {
+    for (const item of line.match(/using [\w.]+;/g)) usings.add(item);
+    return '';
+  }));
+  return [...usings, ...body].join('\n');
+}
+
+/** Dove sta la libreria: il nome cambia con il sorgente, quindi una versione vecchia non si carica mai. */
+const libraryPath = (directory) => path.join(directory, `sensori-${crypto.createHash('sha256').update(librarySource()).digest('hex').slice(0, 16)}.dll`);
+
+/** Compila la libreria se manca e toglie quelle superate; un errore lascia la compilazione in memoria. */
+function prepareLibrary(directory, { spawnImpl = spawn } = {}) {
+  const target = libraryPath(directory);
+  if (fs.existsSync(target)) return Promise.resolve(target);
+  fs.mkdirSync(directory, { recursive: true });
+  for (const name of fs.readdirSync(directory)) {
+    if (/^sensori-[0-9a-f]{16}(?:\.\d+)?\.(?:dll|cs)$/.test(name)) try { fs.rmSync(path.join(directory, name)); } catch { /* in uso: alla prossima */ }
+  }
+  const partial = target.replace(/\.dll$/, `.${process.pid}.dll`), source = partial.replace(/dll$/, 'cs');
+  fs.writeFileSync(source, librarySource());
+  const quote = (value) => `'${value.replace(/'/g, "''")}'`;
+  // Il compilatore di Windows direttamente: Add-Type -OutputAssembly inciampa nelle parentesi quadre del percorso.
+  const command = `$options = New-Object CodeDom.Compiler.CompilerParameters; $options.OutputAssembly = ${quote(partial)}; [void]$options.ReferencedAssemblies.AddRange(@('System.dll', 'System.Core.dll')); exit (New-Object Microsoft.CSharp.CSharpCodeProvider).CompileAssemblyFromFile($options, ${quote(source)}).Errors.Count`;
+  return new Promise((resolve) => {
+    const child = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(command, 'utf16le').toString('base64')], { cwd: directory, windowsHide: true, stdio: 'ignore' });
+    child.once('error', () => resolve(''));
+    child.once('exit', (code) => {
+      try {
+        fs.rmSync(source, { force: true });
+        if (code === 0) { fs.renameSync(partial, target); return resolve(target); }
+      } catch { /* resta la compilazione in memoria */ }
+      return resolve('');
+    });
+  });
+}
 
 /** Testo di un programma o di un disco: corto, senza caratteri di controllo. */
 const label = (input) => String(input ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
@@ -384,6 +424,7 @@ function createWindowsSensorSampler({
   idleMs = 12_000,
   staleMs = 5_000,
   intervalMs = 1_500,
+  library = () => '',
   now = () => Date.now()
 } = {}) {
   let child = null;
@@ -400,14 +441,16 @@ function createWindowsSensorSampler({
   }
 
   function ensure() {
-    if (child || platform !== 'win32') return;
+    if (platform !== 'win32') return;
+    if (child) return;
     let started;
     try {
       started = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', LOADER], {
         windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']
       });
       started.stdin?.on?.('error', () => { /* processo già chiuso: lo segnala 'exit' */ });
-      started.stdin?.end?.(scriptLine(intervalMs));
+      started.stdin?.write?.(scriptLine(intervalMs, library()));
+      started.stdin?.unref?.();
     } catch { return; }
     child = started;
     // Il campionatore non tiene mai in vita il server: all'uscita viene chiuso (vedi process 'exit').
@@ -457,15 +500,22 @@ function createWindowsSensorSampler({
 }
 
 let shared = null;
+let sharedLibrary = '';
 /** Un solo campionatore per processo: telemetria live di Control e storico delle 24 ore lo condividono. */
 function sharedSensorSampler() {
   if (!shared) {
-    shared = createWindowsSensorSampler();
+    shared = createWindowsSensorSampler({ library: () => sharedLibrary });
     process.once('exit', () => shared?.stop());
   }
   return shared;
 }
 
+/** All'avvio del server: libreria pronta prima che qualcuno apra Control. */
+async function prepareSharedSensors(directory) {
+  if (process.platform === 'win32') sharedLibrary = await prepareLibrary(directory).catch(() => '');
+  return Boolean(sharedLibrary);
+}
+
 // #endregion
 
-module.exports = { createWindowsSensorSampler, sharedSensorSampler, parseSample, scriptLine, LOADER, SAMPLE_SCRIPT, THERMAL_TYPE };
+module.exports = { createWindowsSensorSampler, prepareLibrary, prepareSharedSensors, sharedSensorSampler, parseSample, scriptLine, LOADER, SAMPLE_SCRIPT, THERMAL_TYPE };

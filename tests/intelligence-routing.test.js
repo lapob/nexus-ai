@@ -129,6 +129,11 @@ test('riserva il ragionamento lungo ai problemi che ne traggono beneficio', () =
     question: 'Analizza il data breach in produzione, verifica le evidenze e prepara un rollback sicuro.'
   }), true);
   assert.equal(shouldUseDeliberateThinking({ question: 'Ciao', requestedMode: 'deep' }), false);
+  for (const question of ['Un abbonamento costa 34,90 euro al mese. Con lo sconto annuale del 18% quanto si paga in un anno?', 'Oggi è mercoledì. Che giorno sarà tra 100 giorni?',
+    'Risolvi: 3x − 7 = 2(x + 9) − 4x', 'Se tutti i brix sono trol e nessun trol è zin, un brix può essere zin?', 'Quante volte compare la lettera «a» nella parola «straccatella»?',
+    'Un treno parte alle 21:47 e arriva alle 06:12: quanto dura il viaggio?', 'Three pumps fill a tank in 4 hours. How long do 6 pumps take?']) assert.equal(shouldUseDeliberateThinking({ question }), true, question);
+  for (const question of ['Quanti abitanti ha Roma?', 'Quanto è alto l’Everest?', 'Scrivi una frase di esattamente 12 parole sul mare', 'Riassumi il capitolo 3 in 5 punti', 'Consigliami 3 film degli anni 90',
+    'Chi era il presidente nel 1998 e nel 2004?']) assert.equal(shouldUseDeliberateThinking({ question }), false, question);
 });
 
 test('usa il modello rapido per richieste ordinarie e riserva il principale ai casi complessi', () => {

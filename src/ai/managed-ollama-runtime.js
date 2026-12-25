@@ -65,7 +65,7 @@ async function assertRuntimeAdmission(runtime, { provider, requireDistribution =
   const state = runtime && await runtime.ensureHealthy({ requireDistribution });
   if (state?.reason === 'runtime-paused') {
     throw new AIError(AI_ERROR_CODES.PROVIDER_UNAVAILABLE,
-      'L’AI è in pausa: è stata spenta da Control. Riaccendila da Control per continuare.',
+      'L’AI è spenta. Riaccendila da Control per continuare.',
       { provider: provider || 'ollama', retryable: false });
   }
   if (state?.available !== true) {

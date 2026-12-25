@@ -42,7 +42,7 @@ test('eval raw usa lo stesso protocollo senza correzioni o strumenti determinist
   const report = await evaluateInferenceModel({ suite, model: 'candidate', deep: false, raw: true,
     infer: async (payload, meta) => {
       calls++; assert.equal(payload.messages[1].content, suite.cases[0].prompt);
-      assert.equal(meta.stage, 'first'); assert.equal(payload.think, false);
+      assert.equal(meta.stage, 'first'); assert.equal(payload.think, true, 'un calcolo si ragiona, come nella chat');
       return { message: { content: '12 MB' } };
     } });
   assert.equal(calls, 1); assert.equal(report.mode, 'quick-raw');

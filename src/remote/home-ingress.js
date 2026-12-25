@@ -14,6 +14,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const HOME_PORT = 32443;
+/** Scambio di chiavi ibrido post-quantistico quando l'app lo conosce, altrimenti quello classico. */
+const KEY_EXCHANGE = 'X25519MLKEM768:X25519:P-256';
 const RECHECK_MS = 30_000;
 const MAX_CONNECTIONS = 48;
 const MAX_CONNECTIONS_PER_PEER = 24;
@@ -154,7 +156,7 @@ function createHomeIngress({
     return new Promise((resolve, reject) => {
       const peers = new Map();
       const instance = https.createServer({
-        key: identity.key, cert: identity.cert, minVersion: 'TLSv1.3', handshakeTimeout: 5_000, maxHeaderSize: 16 * 1024
+        key: identity.key, cert: identity.cert, minVersion: 'TLSv1.3', ecdhCurve: KEY_EXCHANGE, handshakeTimeout: 5_000, maxHeaderSize: 16 * 1024
       }, (request, response) => {
         // Le app non mandano mai Origin: una pagina web aperta in casa non parla con il PC.
         if (request.headers.origin !== undefined || !authorize(request)) return deny(request, response);

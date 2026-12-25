@@ -44,7 +44,7 @@ test('un file arriva a blocchi, riprende dopo un’interruzione e non sovrascriv
     assert.deepEqual(await exchange.append({ deviceId: 'tel', id, offset: 5, stream: send('mondo') }), done, 'risposta finale persa: si ritrova');
     assert.equal(fs.readFileSync(path.join(inbox, expected), 'utf8'), 'ciao mondo');
   }
-  assert.deepEqual(fs.readdirSync(inbox).sort(), ['Per il telefono', 'nota (2).txt', 'nota.txt'].sort());
+  assert.deepEqual(fs.readdirSync(inbox).sort(), ['nota (2).txt', 'nota.txt']);
 });
 
 test('dimensioni false, dispositivi altrui e disco pieno vengono rifiutati', async () => {
@@ -61,7 +61,7 @@ test('dimensioni false, dispositivi altrui e disco pieno vengono rifiutati', asy
 
 test('il telefono vede solo «Per il telefono» e i resti di invii interrotti spariscono all’avvio', async () => {
   const { downloads, inbox, exchange } = lab();
-  exchange.list();
+  fs.mkdirSync(path.join(inbox, 'Per il telefono'), { recursive: true });
   fs.writeFileSync(path.join(downloads, 'privato.txt'), 'no');
   fs.writeFileSync(path.join(inbox, 'ricevuto.txt'), 'no');
   fs.writeFileSync(path.join(inbox, 'Per il telefono', 'biglietto.pdf'), 'si');
@@ -74,6 +74,24 @@ test('il telefono vede solo «Per il telefono» e i resti di invii interrotti sp
   await exchange.begin({ deviceId: 'tel', name: 'a', size: 5 });
   createFileExchange({ downloads }).clean();
   assert.equal(fs.readdirSync(inbox).some((name) => name.endsWith('.parte')), false);
+});
+
+test('nessuna cartella vuota nei Download: né guardando l’elenco, né annullando, né con i documenti del server', async () => {
+  const { downloads, inbox, exchange } = lab();
+  assert.deepEqual(exchange.list().files, []);
+  const { id } = await exchange.begin({ deviceId: 'tel', name: 'a', size: 5 });
+  exchange.cancel({ deviceId: 'tel', id });
+  const report = exchange.publish('Consumi.html', '<p>è</p>');
+  assert.deepEqual(exchange.list().files.map((file) => file.id), [report.id]);
+  const parts = [];
+  for await (const chunk of exchange.open(report.id).stream) parts.push(chunk);
+  assert.equal(Buffer.concat(parts).toString(), '<p>è</p>');
+  assert.equal(Buffer.concat(parts).length, report.size);
+  assert.deepEqual(fs.readdirSync(downloads), []);
+  // La cartella lasciata vuota dalle versioni precedenti sparisce all'avvio.
+  fs.mkdirSync(path.join(inbox, 'Per il telefono'), { recursive: true });
+  createFileExchange({ downloads }).clean();
+  assert.deepEqual(fs.readdirSync(downloads), []);
 });
 
 // #endregion

@@ -10,6 +10,7 @@ import { Icon } from './Icon';
 import { embedForSearch } from './api';
 import { desktopBridge } from './platform';
 import { highlight, lexicalSearch, semanticSearch, type SearchDoc, type SearchHit } from './search';
+import { onePerFamily } from './branches';
 import { useStore, type Workspace } from './store';
 import { SPRING, VEIL } from './motion';
 
@@ -31,6 +32,7 @@ function Marked({ text, query }: { text: string; query: string }) {
 export function SearchDialog({ onPick, onClose, initialFilter = 'all' }: { onPick: (id: string) => void; onClose: () => void; initialFilter?: Filter }) {
   const conversations = useStore((state) => state.conversations);
   const workspaceOf = useStore((state) => state.workspaceOf);
+  const familyOf = useStore((state) => state.familyOf);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [index, setIndex] = useState(0);
@@ -58,10 +60,10 @@ export function SearchDialog({ onPick, onClose, initialFilter = 'all' }: { onPic
     return () => { abort.abort(); window.clearTimeout(timer); };
   }, [needle, docs, lexical]);
   const rows = useMemo(() => {
-    if (!needle) return [...pool].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 10).map((item) => ({ item, hit: null as SearchHit | null }));
+    if (!needle) return onePerFamily([...pool].sort((a, b) => b.updatedAt - a.updatedAt), (item) => item.id, familyOf).slice(0, 10).map((item) => ({ item, hit: null as SearchHit | null }));
     const byId = new Map(pool.map((item) => [item.id, item]));
-    return hits.map((hit) => ({ item: byId.get(hit.id), hit })).filter((row): row is { item: NonNullable<typeof row.item>; hit: SearchHit } => Boolean(row.item)).slice(0, 30);
-  }, [needle, pool, hits]);
+    return onePerFamily(hits, (hit) => hit.id, familyOf).map((hit) => ({ item: byId.get(hit.id), hit })).filter((row): row is { item: NonNullable<typeof row.item>; hit: SearchHit } => Boolean(row.item)).slice(0, 30);
+  }, [familyOf, needle, pool, hits]);
   useEffect(() => { setIndex(0); }, [needle, filter]);
   useEffect(() => { list.current?.querySelector('[data-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [index]);
   const pick = (id?: string) => { if (!id) return; onClose(); onPick(id); };

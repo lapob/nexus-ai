@@ -82,6 +82,7 @@ function fakeDesktopBridge() {
     health: { ok: true, status: 'ready' },
     listModels: [{ name: 'qwen3:14b', size: 9.3e9, capabilities: { chat: true } }, { name: 'gemma3:12b', size: 8.1e9, capabilities: { chat: true } }],
     provisioningStatus: { profiles: [], recommended: null, installed: [] },
+    linkProjectFolder: 'Appunti',
     listConversationHistory: [], voiceCapabilities: { available: false }, neuralVoiceCapabilities: { available: false },
     updateStatus: { state: 'idle', currentVersion: '0.0.0-prova' }
   };
@@ -92,6 +93,7 @@ function fakeDesktopBridge() {
   const bridge = new Proxy({}, { get: (_target, name) => {
     if (name === 'then') return undefined;
     if (name === 'streamChat') return async () => ({ ok: true });
+    if (name === 'listProjects') return async () => (JSON.parse(localStorage.getItem('nxs.next.state.v1') || '{}').projects ?? []).map((project) => ({ ...project, conversations: [] }));
     if (typeof name === 'string' && name.startsWith('on')) return (listener) => { listeners[name] = listener; return () => { delete listeners[name]; }; };
     return async (...args) => { calls.push([name, ...args]); return name in answers ? structuredClone(answers[name]) : null; };
   } });
@@ -114,6 +116,20 @@ const thread = {
     { id: 'c3', title: 'Idee regalo', createdAt: now - 3 * day, updatedAt: now - 3 * day, messages: [msg('b', 'user', 'idee?', now - 3 * day)] },
     { id: 'c4', title: 'Script di backup', createdAt: now - 12 * day, updatedAt: now - 12 * day, messages: [msg('c', 'user', 'backup', now - 12 * day)] }
   ]
+};
+// Tre rami della stessa chat: una domanda riscritta e una risposta diversa.
+const branched = { ...thread, familyOf: { c1: 'c1', c5: 'c1', c6: 'c1' }, conversations: [...thread.conversations,
+  { id: 'c5', title: 'Piano della settimana', createdAt: now - 60_000, updatedAt: now - 25_000, messages: [...thread.conversations[0].messages.slice(0, 2), msg('m5', 'user', 'Sposta tutte le palestre al mattino presto e lascia libero il fine settimana per la famiglia', now - 28_000), msg('m6', 'assistant', 'Fatto.', now - 25_000)] },
+  { id: 'c6', title: 'Piano della settimana', createdAt: now - 60_000, updatedAt: now - 20_000, messages: [thread.conversations[0].messages[0], msg('m7', 'assistant', 'Versione più breve.', now - 20_000)] }
+] };
+const branchTour = async (page) => {
+  const said = () => page.locator('.message.user').last().innerText();
+  await page.locator('.branch-switch').last().waitFor();
+  if (await page.locator('.branch-switch').count() !== 2) throw new Error('attesi due punti di divisione');
+  await page.locator('.branch-switch').last().getByLabel('Versione successiva').click(); await page.waitForTimeout(700);
+  if (!/mattino presto/.test(await said())) throw new Error('la versione successiva non si apre');
+  await page.locator('.branch-count').last().click(); await page.waitForSelector('.branch-map'); await page.waitForTimeout(900);
+  if (await page.locator('.branch-row > button:first-of-type').count() !== 3) throw new Error('attesi tre rami nella mappa');
 };
 const projects = { ...thread, projectView: 'p1', projectOf: { c1: 'p1', c4: 'p1' }, projects: [
   { id: 'p1', name: 'Tesi di laurea', instructions: 'Rispondi come relatore.', files: [{ id: 'f1', name: 'indice.md', size: 2048, text: '# Indice' }], createdAt: now, updatedAt: now },
@@ -151,11 +167,25 @@ const scenarios = [
   { name: 'thread', viewport: desktop, state: thread, run: async (page) => { await page.hover('.message.user >> nth=0'); }, expect: ['.thread .message.assistant', '.inline-action'] },
   { name: 'thread-mobile', viewport: mobile, mobile: true, state: thread, expect: ['.thread'] },
   { name: 'edit-message', viewport: desktop, state: thread, run: async (page) => { await page.hover('.message.user >> nth=0'); await page.click('[aria-label="Modifica e reinvia"] >> nth=0'); }, expect: ['.edit-box textarea'] },
+  { name: 'branches', viewport: desktop, state: branched, run: branchTour, expect: ['.branch-row[data-current="true"]', '.branch-tree path[data-lit="true"]'] },
+  { name: 'branches-mobile', viewport: mobile, mobile: true, state: branched, run: branchTour, expect: ['.branch-map'] },
+  { name: 'branches-thread', viewport: mobile, mobile: true, state: branched, expect: ['.branch-switch'] },
   { name: 'palette', viewport: desktop, state: thread, run: async (page) => { await page.keyboard.press('Control+k'); }, expect: ['.palette li'] },
   { name: 'shortcuts', viewport: desktop, run: async (page) => { await page.keyboard.press('Control+/'); }, expect: ['.shortcuts dt'] },
   { name: 'project-thread', viewport: desktop, state: projects, expect: ['.project-banner', '.project-chip'] },
   { name: 'project-home', viewport: desktop, state: { ...projects, activeId: null }, expect: ['.project-eyebrow'] },
   { name: 'project-sheet', viewport: desktop, state: projects, run: async (page) => { await page.click('.project-chip'); }, expect: ['.project-sheet #project-instructions'] },
+  { name: 'project-folder', viewport: desktop, state: projects, init: fakeDesktopBridge, run: async (page) => {
+    // Cartella viva: collegata dalla scheda, i suoi file arrivano dal programma e cambiano da soli.
+    const push = (files) => page.evaluate((list) => window.__nxsBridge.listeners.onProjectFolder({ id: 'p1', name: 'Appunti', files: list, missing: false }), files);
+    const names = () => page.evaluate(() => JSON.parse(localStorage.getItem('nxs.next.state.v1')).projects.find((item) => item.id === 'p1').files.map((file) => file.name));
+    await page.waitForFunction(() => window.__nxsBridge.listeners.onProjectFolder);
+    await page.click('.orbit-node[data-id="projects"]'); await page.click('.project-card-edit >> nth=0'); await page.click('text=Collega una cartella'); await page.waitForSelector('.project-folder');
+    await push([{ id: 'd-1-a', name: 'capitolo.md', size: 12, text: 'Primo testo' }, { id: 'd-2-a', name: 'note/fonti.txt', size: 9, text: 'Le fonti' }]); await page.waitForTimeout(400);
+    if (await page.locator('.project-folder small').innerText() !== '2 file') throw new Error('i file della cartella non arrivano');
+    await push([{ id: 'd-1-b', name: 'capitolo.md', size: 14, text: 'Testo corretto' }]); await page.waitForTimeout(400);
+    if ((await names()).join() !== 'indice.md,capitolo.md') throw new Error(`file del progetto errati: ${await names()}`);
+  }, expect: ['.project-folder'] },
   { name: 'panel-code', viewport: { width: 1440, height: 860 }, state: artifacts, run: async (page) => { await page.click('.open-panel >> nth=0'); }, expect: ['.doc-panel .panel-code .line'] },
   { name: 'panel-svg', viewport: { width: 1440, height: 860 }, state: artifacts, run: async (page) => { await page.click('.open-panel >> nth=1'); }, expect: ['.panel-svg img'] },
   { name: 'panel-html', viewport: { width: 1440, height: 860 }, sandbox: true, state: { ...thread, activeId: 'h1', conversations: [{ id: 'h1', title: 'Pagina', createdAt: now, updatedAt: now, messages: [
@@ -593,6 +623,12 @@ const scenarios = [
     if (await page.$eval('.trail-body', (element) => element.dataset.open) !== 'false') throw new Error('il ragionamento resta aperto mentre la risposta viene scritta');
     await page.waitForFunction(() => !document.querySelector('.composer[data-generating="true"]'), null, { timeout: 15_000 });
   }, expect: ['.thread .message.user'] },
+  { name: 'ai-off', viewport: desktop, offline: 'paused', run: async (page) => {
+    if (!(await page.locator('button.send').isDisabled())) throw new Error('invio attivo ad AI spenta');
+    const shown = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll('[title],[aria-label],[placeholder]')].map((e) => `${e.title} ${e.getAttribute('aria-label')} ${e.getAttribute('placeholder')}`).join(' '));
+    if (/preparazione|accensione|irraggiungibile|non raggiungibile/i.test(shown)) throw new Error('AI spenta descritta come in avvio o guasta');
+    if (!/AI spenta/.test(shown)) throw new Error('manca «AI spenta»');
+  }, expect: ['.avatar[data-status="paused"]', '.composer[data-offline="true"]'] },
   { name: 'offline', viewport: desktop, offline: true, run: async (page) => {
     await page.fill('textarea[aria-label="Messaggio"]', 'Ciao');
     if (!(await page.locator('button.send').isDisabled())) throw new Error('invio attivo da offline');
@@ -639,7 +675,7 @@ for (const scenario of chosen) {
   page.on('console', (message) => { if (message.type() === 'error' && !(scenario.offline && /status of 503/.test(message.text())) && !String(message.location()?.url || '').startsWith('https://nexusnxs.com/sandbox/') && !(scenario.sandbox && /connect-src 'none'|Refused to connect because it violates/.test(message.text()))) errors.push(message.text()); });
   page.on('response', (response) => { if (response.status() >= 400 && !scenario.offline) errors.push(`HTTP ${response.status()} ${new URL(response.url()).pathname}`); });
   // PC irraggiungibile: readyz e API rispondono come il gateway quando il servizio è spento.
-  if (scenario.offline) await context.route(/\/(readyz|api\/)/, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"status":"offline","retryAfter":8}' }));
+  if (scenario.offline) await context.route(/\/(readyz|api\/)/, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ status: scenario.offline === true ? 'offline' : scenario.offline, retryAfter: 8 }) }));
   // Ospite della sandbox servito come in produzione (stessa pagina e CSP di src/shared/sandbox-host.js).
   await context.route('https://nexusnxs.com/sandbox/v1', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',
     headers: { 'Content-Security-Policy': sandboxHostPolicy('http://127.0.0.1:*') }, body: SANDBOX_HOST_HTML }));

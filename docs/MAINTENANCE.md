@@ -31,8 +31,8 @@ questo passaggio non significa che ogni icona, colore o spaziatura sia centraliz
 Aggiungere `--apply` applica la rimozione dei soli APK/AAB versionati riconosciuti.
 Si conservano gli alias e le due versioni piu recenti di ogni client/formato,
 ordinate per versione, non per data. File sconosciuti e collegamenti non vengono eliminati.
-I build automatici usano la stessa politica. Prima della pulizia registrare il piano
-in CONTINUITA.md. Conservare release correnti, rollback, dati, credenziali e prove utili.
+I build automatici usano la stessa politica. Prima della pulizia rivedere il piano
+mostrato. Conservare release correnti, rollback, dati, credenziali e prove utili.
 La rigenerazione dei build puo rioccupare spazio: distinguere byte rimossi e saldo netto.
 
 ## Valutazioni dei modelli
@@ -82,10 +82,10 @@ una cronologia vuota. Usa un browser isolato, senza inferenza o conversazioni re
 - Audit dipendenze npm di produzione: zero vulnerabilita segnalate nel controllo.
 - Igiene dei sorgenti: nessun duplicato accidentale identificato dal controllo esistente.
 - Firme Windows/Android, firma manifest e feed aggiornamenti: configurazione mancante.
-- Prove vocali umane, ripresa upload e verifica completa degli stati UI: restano nel
-  programma RIPRESA/ROADMAP; non sono sostituite dall'audit delle dipendenze.
+- Prove vocali umane, ripresa upload e verifica completa degli stati UI: restano
+  verifiche a parte; non sono sostituite dall'audit delle dipendenze.
 
-Le versioni e gli esiti aggiornati sono in CONTINUITA.md nella radice del progetto.
+Le versioni aggiornate sono nelle release pubbliche del progetto.
 
 ## Strumenti da avviare a mano
 

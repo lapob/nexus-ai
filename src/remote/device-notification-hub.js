@@ -12,6 +12,8 @@ const crypto = require('node:crypto');
 const NOTIFICATION_KINDS = Object.freeze({
   'response-ready': Object.freeze({ link: 'nexusnxs-control://open/response', ttlMs: 30 * 60 * 1000 }),
   'consent-required': Object.freeze({ link: 'nexusnxs-control://open/consent', ttlMs: 10 * 60 * 1000 }),
+  // Un dispositivo nuovo chiede di entrare: numero e nome si leggono solo dentro Control.
+  'device-request': Object.freeze({ link: 'nexusnxs-control://open/devices', ttlMs: 3 * 60 * 1000 }),
   // Nuovo dispositivo collegato: nessun nome né indirizzo, solo il tipo di evento.
   'device-paired': Object.freeze({ link: 'nexusnxs-control://open/devices', ttlMs: 60 * 60 * 1000 }),
   // Eccezione di sicurezza del runtime AI in scadenza o scaduta: solo il tipo, mai advisory o versioni.
@@ -34,6 +36,8 @@ const NOTIFICATION_KINDS = Object.freeze({
   'model-exam': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
   // Una regola del proprietario è scattata: né soglia né valori, solo il tipo.
   'rule-fired': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 12 * 60 * 60 * 1000 }),
+  // Dopo un aggiornamento una parte del server non risponde: quale, si legge nel centro notifiche.
+  'update-trouble': Object.freeze({ link: 'nexusnxs-control://open/section/notifications', ttlMs: 24 * 60 * 60 * 1000 }),
   // Il PC o il server si sono fermati da soli: solo il tipo, i minuti registrati sono nel centro notifiche.
   'black-box': Object.freeze({ link: 'nexusnxs-control://open/section/notifications', ttlMs: 24 * 60 * 60 * 1000 })
 });

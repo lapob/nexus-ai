@@ -411,7 +411,7 @@ test('spegnere il motore da Control lo tiene spento finché non viene riacceso, 
   assert.equal((await runtime.start()).reason, 'runtime-paused');
   assert.equal(spawns, 1);
   await assert.rejects(assertRuntimeAdmission(runtime, { provider: 'ollama' }),
-    (error) => error.code === 'AI_PROVIDER_UNAVAILABLE' && /in pausa/.test(error.message));
+    (error) => error.code === 'AI_PROVIDER_UNAVAILABLE' && /AI è spenta/.test(error.message));
   // Riaccensione: stesso gate di sicurezza, nuovo processo, di nuovo disponibile.
   assert.equal((await runtime.resume()).available, true);
   assert.equal(spawns, 2);

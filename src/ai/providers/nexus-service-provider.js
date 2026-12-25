@@ -90,6 +90,7 @@ class NexusServiceProvider {
     const excluded = options.excludeEndpoints instanceof Set ? options.excludeEndpoints : new Set(options.excludeEndpoints || []);
     const endpoints = mayFailOver ? this.endpointCandidates(excluded) : [this.activeBaseUrl || this.baseUrl].filter((endpoint) => !excluded.has(endpoint));
     let lastError;
+    let declared = null;
     for (const endpoint of endpoints) {
       const breaker = this.breaker(endpoint);
       if (!breaker.permit()) { lastError = Object.assign(new Error('Endpoint temporaneamente sospeso.'), { code: 'CIRCUIT_OPEN' }); continue; }
@@ -104,6 +105,16 @@ class NexusServiceProvider {
             AbortSignal.timeout(Math.min(this.timeoutMs, options.health ? 5_000 : this.timeoutMs))
           ])
         });
+        // Un server che risponde «AI spenta» o «in accensione» è sano: non è un guasto e non va sospeso.
+        if (options.health === true && response.status === 503) {
+          const status = await response.clone().json().then((body) => body?.status, () => '');
+          if (['paused', 'warming'].includes(status)) {
+            breaker.success();
+            declared ??= Object.assign(new Error('HTTP 503'), { declaredStatus: status });
+            lastError = declared;
+            continue;
+          }
+        }
         if (response.status >= 500) {
           breaker.failure();
           if (mayFailOver) { lastError = new Error(`HTTP ${response.status}`); continue; }
@@ -113,7 +124,7 @@ class NexusServiceProvider {
         return response;
       } catch (error) { breaker.failure(); lastError = error; if (!mayFailOver) throw error; }
     }
-    throw lastError || new Error('Servizio NexusNXS non raggiungibile.');
+    throw declared || lastError || new Error('Servizio NexusNXS non raggiungibile.');
   }
 
   // #endregion
@@ -134,7 +145,7 @@ class NexusServiceProvider {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return { ok: true, status: 'ready', provider: this.name, latencyMs: Math.round(performance.now() - started) };
     } catch (error) {
-      return { ok: false, status: 'offline', provider: this.name, latencyMs: Math.round(performance.now() - started), error: normalizeAIError(error, this.name).toPublic() };
+      return { ok: false, status: error?.declaredStatus || 'offline', provider: this.name, latencyMs: Math.round(performance.now() - started), error: normalizeAIError(error, this.name).toPublic() };
     }
   }
 

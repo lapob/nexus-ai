@@ -24,7 +24,7 @@ traccia audio; in caso contrario resta l'interruzione al tocco.
 
 Conservare solo risultati tecnici nel repository, non audio o conversazioni
 personali. Per confrontare il riconoscimento usare separatamente un corpus
-umano autorizzato e `voice:evaluate:stt`, come richiesto da AGENTS.md.
+umano autorizzato e `voice:evaluate:stt`.
 
 ## Verifiche automatiche
 

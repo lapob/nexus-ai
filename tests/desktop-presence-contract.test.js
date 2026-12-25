@@ -277,6 +277,52 @@ test('un device enrolled firma challenge presence e il ticket resta legato alla 
   }
 });
 
+test('un percorso si registra dai comandi veri e ogni passo resta firmato', async () => {
+  const { createRoutines } = require('../src/application/routines');
+  const publicPort = await freePort();
+  const { root, gateway, state } = fixture({ publicPort });
+  gateway.routines = createRoutines({
+    statePath: path.join(root, 'routines.json'), status: () => gateway.desktopPresenceStatus(null),
+    act: (command, context) => gateway.presenceActionExecutor(command, context), media: async () => ({})
+  });
+  gateway.mediaExecutor = async () => ({ available: true, outputs: [] });
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const paired = await pairConsole(baseUrl, gateway, deviceKey());
+    const headers = { Authorization: `Bearer ${paired.token}`, 'Content-Type': 'application/json' };
+    const post = async (route, body, purpose) => fetch(`${baseUrl}${route}`, { method: 'POST', headers, body: JSON.stringify({ ...body, ...(purpose ? { deviceProof: await signedProof(baseUrl, paired, purpose) } : {}) }) });
+    const act = async (action, extra = {}) => {
+      const plan = await (await post('/api/presence/plan', { action, ...extra }, 'presence-plan')).json();
+      if (plan.proposal) assert.equal((await post('/api/presence/execute', { ticketId: plan.proposal.id, approved: true }, 'presence-execute')).status, 200);
+    };
+    assert.equal((await post('/api/routines', { op: 'record' })).status, 401, 'senza firma non si registra');
+    assert.equal((await post('/api/routines', { op: 'record' }, 'routine')).status, 200);
+    await act('open-application', { applicationId: 'notepad' });
+    await act('open-claude');
+    await post('/api/media', { op: 'volume', value: 30 });
+    const saved = await (await post('/api/routines', { op: 'save' }, 'routine')).json();
+    assert.equal(saved.routines[0].name, 'Note, Claude, volume 30%');
+    assert.equal(saved.recording, null);
+    Object.assign(state, { claudeOpen: false });
+    state.applications[0].open = false;
+    assert.equal((await post('/api/routines', { op: 'run', id: saved.routines[0].id })).status, 401);
+    assert.equal((await post('/api/routines', { op: 'run', id: saved.routines[0].id }, 'routine')).status, 200);
+    let summary = {};
+    for (let turn = 0; turn < 50 && !summary.last; turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      summary = await (await fetch(`${baseUrl}/api/routines`, { headers })).json();
+    }
+    assert.deepEqual([summary.last.failed, state.claudeOpen, state.applications[0].open], [[], true, true]);
+    assert.equal((await post('/api/routines', { op: 'remove', id: 'altro' }, 'routine')).status, 404);
+    assert.equal((await fetch(`http://127.0.0.1:${publicPort}/api/routines`)).status, 404, 'da internet non esiste');
+  } finally {
+    await gateway.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('il public ingress restituisce 404 per stato, piano ed esecuzione presence', async () => {
   const publicPort = await freePort();
   const { root, gateway } = fixture({ publicPort });

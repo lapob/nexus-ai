@@ -61,6 +61,7 @@ const PRIVATE_VOICE_SAMPLE_RATE = 16_000;
 const PRIVATE_VOICE_MAX_SECONDS = 12;
 // Codice a 6 cifre: vita breve e tetto globale ai tentativi errati, così nemmeno molti indirizzi
 // diversi insieme possono provare più di una minima frazione del milione di combinazioni.
+const { DeviceAdmission } = require('./device-admission');
 const PAIRING_TTL_MS = 2 * 60 * 1000;
 const PAIRING_MAX_FAILURES = 10;
 const REQUEST_WINDOW_MS = 60 * 1000;
@@ -70,6 +71,9 @@ const CONSOLE_ASK_CONTEXT_TURNS = 12;
 const REQUEST_LIMIT = 180;
 const ADMIN_TICKET_TTL_MS = 60 * 1000;
 const GUEST_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const PUBLIC_API = /^\/api\/(?:guest|pair|session\/rotate|capabilities|status|models|events|conversations|projects|preferences|activity)(?:\/|$)/;
+/** Un collegamento mai usato per un mese si chiude: chi ha la chiave protetta rientra da solo firmando. */
+const DEVICE_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 const GUEST_REQUEST_LIMIT = 24;
 /** Un compito dell'agente è fatto di molti passi brevi: conteggio proprio, senza toccare quello dei messaggi. */
 const AGENT_STEP_LIMIT = 40;
@@ -126,10 +130,10 @@ const MAX_PRIVATE_ACTION_TICKETS = 256;
 const MAX_PRESENCE_TICKETS = 64;
 const DEVICE_IDENTITY_ALGORITHMS = Object.freeze(['ed25519', 'ecdsa-p256-sha256']);
 const SENSITIVE_DEVICE_PURPOSES = new Set([
-  'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'device-revoke', 'device-confirm', 'presence-plan', 'presence-execute',
+  'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'device-revoke', 'device-confirm', 'device-admit', 'presence-plan', 'presence-execute',
   'service-plan', 'service-execute', 'model-plan', 'model-execute', 'backup-plan', 'backup-execute',
   'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe',
-  'clipboard', 'window-preview'
+  'clipboard', 'window-preview', 'routine'
 ]);
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
@@ -144,6 +148,7 @@ const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
   Object.freeze({ id: 'workflow-write', method: 'POST', pattern: /^\/api\/workflows\/(?:create|[0-9a-f-]{36}\/(?:next|decide|cancel))$/i, limit: 24 }),
   Object.freeze({ id: 'presence-plan', method: 'POST', pattern: /^\/api\/presence\/plan$/, limit: 12 }),
   Object.freeze({ id: 'presence-execute', method: 'POST', pattern: /^\/api\/presence\/execute$/, limit: 24 }),
+  Object.freeze({ id: 'routines', method: 'POST', pattern: /^\/api\/routines$/, limit: 24 }),
   Object.freeze({ id: 'voice-transcribe', method: 'POST', pattern: /^\/api\/voice\/transcribe$/, limit: 8 }),
   Object.freeze({ id: 'conversation-write', method: 'POST', pattern: /^\/api\/conversations(?:\/[^/]+\/messages)?$/, limit: 30 }),
   Object.freeze({ id: 'project-write', method: 'PUT', pattern: /^\/api\/projects\/[^/]+$/, limit: 60 }),
@@ -357,6 +362,12 @@ function cpuUtilization() {
 const sensorSampler = sharedSensorSampler();
 const windowsSystemInfo = createWindowsSystemInfo();
 
+/** All'avvio del server: sensori compilati e inventario già letto, così la prima apertura di Control non li aspetta. */
+function warmSystemReadings() {
+  sensorSampler.read();
+  void windowsSystemInfo.read().catch(() => null);
+}
+
 async function systemSnapshot() {
   const { gpus, storage, physicalDisks, windows, commit, hardware } = await windowsSystemInfo.read();
   const total = os.totalmem();
@@ -538,7 +549,7 @@ function privateAddresses(port, networkInterfaces = os.networkInterfaces()) {
 }
 
 function defaultState() {
-  return { schemaVersion: 5, enabled: false, allowLan: false, port: DEFAULT_PORT, publicUrl: '', preferences: {}, devices: [], blockedKeys: [] };
+  return { schemaVersion: 5, enabled: false, allowLan: false, port: DEFAULT_PORT, publicUrl: '', preferences: {}, devices: [], blockedKeys: [], knownKeys: [], owners: [] };
 }
 
 function normalizeSyncedPreferences(value) {
@@ -613,6 +624,9 @@ function isTrustedConsoleBootstrap(request, publicIngress = false) {
     && !/[\u0000-\u001f\u007f]/.test(login);
 }
 
+/** Account della rete privata, solo come impronta. */
+const ownerHash = (request) => crypto.createHash('sha256').update('nexusnxs-tailnet-owner-v1\0').update(String(request.headers['tailscale-user-login'] || '').trim().toLowerCase()).digest('hex');
+
 function readState(filePath) {
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -643,7 +657,11 @@ function readState(filePath) {
       blockedKeys: Array.isArray(parsed.blockedKeys) ? parsed.blockedKeys
         .filter((entry) => /^[a-f0-9]{64}$/.test(entry?.keyId || ''))
         .map((entry) => ({ keyId: entry.keyId, name: cleanDeviceName(entry.name), at: Number(entry.at || 0) }))
-        .slice(-50) : []
+        .slice(-50) : [],
+      // Chiavi già approvate: rientrano firmando. Prima di questa versione valevano quelle dei dispositivi collegati.
+      knownKeys: (Array.isArray(parsed.knownKeys) ? parsed.knownKeys : (parsed.devices || []).filter((device) => device?.scope !== 'chat').map((device) => device?.identity?.keyId))
+        .filter((keyId) => /^[a-f0-9]{64}$/.test(keyId || '')).slice(-40),
+      owners: (Array.isArray(parsed.owners) ? parsed.owners : []).filter((owner) => /^[a-f0-9]{64}$/.test(owner || '')).slice(-4)
     };
   } catch { return defaultState(); }
 }
@@ -772,7 +790,7 @@ function sanitizeRuntimeHealth(phase, raw) {
 }
 
 class RemoteSessionGateway {
-  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, powerAbortExecutor = abortPowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceLibraryProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null } = {}) {
+  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, powerAbortExecutor = abortPowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceLibraryProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null, admissionDirectory = '', requireDeviceKeys = false } = {}) {
     this.statePath = statePath;
     /** Vettori per la ricerca per significato dal web: solo testi della richiesta, nulla viene salvato. */
     this.textEmbedder = textEmbedder;
@@ -873,6 +891,10 @@ class RemoteSessionGateway {
     this.fileExchange = null;
     /** Regole «se succede, allora» (createRules), facoltative. */
     this.rules = null;
+    /** Controllo dopo un aggiornamento (createUpdateCheck), facoltativo. */
+    this.updateCheck = null;
+    /** Percorsi registrati dal proprietario (createRoutines), facoltativi. */
+    this.routines = null;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
     // usare un bridge locale autenticato verso il processo --presence, ma non
@@ -919,6 +941,19 @@ class RemoteSessionGateway {
       : 0;
     this.qaSecret = String(qaSecret || '').length >= 32 ? String(qaSecret) : '';
     this.trustPublicCloudflare = process.env.NEXUS_TRUST_PUBLIC_CLOUDFLARE === '1';
+    // Sfide per chiavi non ancora ammesse: la chiave pubblica arriva con la richiesta e deve corrispondere al suo identificativo.
+    this.admissionChallenges = new DeviceIdentityChallengeStore({
+      verifySignature: ({ publicIdentity, keyId, payload, signature }) => publicIdentity?.keyId === keyId && verifyDevicePublicKeySignature(publicIdentity, payload, signature)
+    });
+    this.admission = new DeviceAdmission({
+      directory: admissionDirectory,
+      onChange: (entry, step) => {
+        this.securityEvents.append(`device.admission.${step}`, { severity: step === 'allowed' ? 'info' : 'warning', deviceName: entry.name, detail: entry.foreign ? 'Account diverso da quello del proprietario' : 'Dispositivo nuovo' });
+        if (step === 'requested') this.deviceNotifications?.publish?.('device-request', { reference: `admission:${entry.id}`, expiresAt: entry.expiresAt });
+        else this.deviceNotifications?.resolve?.(`admission:${entry.id}`);
+      }
+    });
+    this.requireDeviceKeys = requireDeviceKeys === true;
     this.pairing = null;
     this.failedPairings = new Map();
     this.blockedAttempts = new Map();
@@ -1492,6 +1527,66 @@ class RemoteSessionGateway {
     return { ticket, binding };
   }
 
+  /**
+   * Ammissione di un dispositivo Control. Primo passo: riceve una sfida. Secondo: la firma. Chiave già approvata → entra;
+   * chiave nuova → aspetta il sì del proprietario, sul PC o da un dispositivo già collegato.
+   */
+  async admitConsole(request, response) {
+    const address = requestAddress(request);
+    if (!this.guestAllowed('admission:all', 120, REQUEST_WINDOW_MS)) return this.json(response, 429, { error: 'Troppe richieste. Riprova tra poco.' });
+    const body = await this.body(request);
+    let identity;
+    try { identity = parseDeviceIdentityEnrollment(body.deviceIdentity); }
+    catch (error) { return this.json(response, error.status || 400, { error: error.message, code: error.code }); }
+    const { keyId } = identity;
+    const name = cleanDeviceName(body.deviceName || 'NexusNXS Control');
+    const blocked = this.state.blockedKeys.find((entry) => entry.keyId === keyId);
+    if (blocked) {
+      // Un'app rimasta aperta riprova ogni pochi secondi: nel registro basta una riga all'ora.
+      if (Date.now() - (this.blockedAttempts.get(keyId) || 0) > 3_600_000) {
+        this.blockedAttempts.set(keyId, Date.now());
+        this.securityEvents.append('console.bootstrap.revoked', { severity: 'warning', address, deviceName: blocked.name, detail: 'Chiave revocata' });
+      }
+      return this.json(response, 403, { error: 'L’accesso di questo dispositivo è stato revocato.', code: 'DEVICE_REVOKED' });
+    }
+    const challenge = () => {
+      const issued = this.admissionChallenges.issue({ deviceId: identity.publicKey.slice(-64), keyId, purpose: 'device-admission' });
+      return { challengeId: issued.challengeId, payload: canonicalChallengePayload(issued).toString('base64url') };
+    };
+    const proof = body.deviceProof;
+    if (!proof || typeof proof !== 'object') return this.json(response, 202, { status: 'proof-required', challenge: challenge() });
+    try {
+      await this.admissionChallenges.verify({ challengeId: proof.challengeId, deviceId: identity.publicKey.slice(-64), keyId, purpose: 'device-admission', signature: proof.signature, publicIdentity: identity });
+    } catch (error) {
+      this.securityEvents.append('device.identity.denied', { severity: 'critical', address, deviceName: name, detail: 'Ammissione' });
+      return this.json(response, 401, { error: 'La firma del dispositivo non è valida.', code: error?.code || 'DEVICE_SIGNATURE_INVALID' });
+    }
+    const owner = ownerHash(request);
+    const foreign = this.state.owners.length > 0 && !this.state.owners.includes(owner);
+    if (!this.state.knownKeys.includes(keyId) || foreign) {
+      const outcome = this.admission.outcome(keyId);
+      if (outcome === 'refused') return this.json(response, 403, { error: 'Collegamento rifiutato.', code: 'DEVICE_REFUSED' });
+      if (outcome !== 'allowed') {
+        const entry = this.admission.request({ keyId, name, foreign });
+        if (!entry) return this.json(response, 429, { error: 'Troppe richieste di collegamento. Riprova più tardi.', code: 'DEVICE_ADMISSION_LIMIT' });
+        return this.json(response, 202, { status: 'approval-required', code: entry.code, expiresAt: entry.expiresAt, serverTime: Date.now(), challenge: challenge() });
+      }
+    }
+    this.assertServing();
+    // La firma prova che è lo stesso dispositivo: la voce precedente si ritira, senza doppioni.
+    for (const previous of this.state.devices.filter((entry) => entry.identity?.keyId === keyId)) this.revokeDevice(previous.id);
+    this.state.knownKeys = [...this.state.knownKeys.filter((entry) => entry !== keyId), keyId].slice(-40);
+    this.state.owners = [...this.state.owners.filter((entry) => entry !== owner), owner].slice(-4);
+    const token = crypto.randomBytes(32).toString('base64url');
+    const at = Date.now();
+    const device = { id: crypto.randomUUID(), name, scope: 'console', tokenHash: tokenHash(token), createdAt: at, lastSeenAt: at, rotatedAt: at, identity };
+    this.state.devices = [...this.state.devices, device].slice(-20);
+    this.persist();
+    this.securityEvents.append('device.paired', { address, deviceId: device.id, deviceName: device.name, detail: 'Control approvato, chiave verificata' });
+    this.deviceNotifications?.publish?.('device-paired', { reference: `device:${device.id}` });
+    return this.json(response, 201, { token, device: { id: device.id, name: device.name }, identity: { enrolled: true, keyId, algorithm: identity.algorithm }, capabilities: this.deviceCapabilities(device) });
+  }
+
   async verifySensitiveDevice(device, purpose, proof, request) {
     this.assertDeviceAuthorized(device);
     if (request) this.assertRequestAuthorized(request);
@@ -1672,7 +1767,7 @@ class RemoteSessionGateway {
   }
 
   notReadyMessage(fallback) {
-    return this.aiPaused() ? 'L’AI è in pausa: il proprietario l’ha spenta per qualche momento. Riprova più tardi.' : fallback;
+    return this.aiPaused() ? 'L’AI è spenta in questo momento. Riprova più tardi.' : fallback;
   }
 
   async runtimeHealth(phase, { fresh = false } = {}) {
@@ -1794,6 +1889,15 @@ class RemoteSessionGateway {
     return { pending, history, availability, aiBusy: this.aiBusy() };
   }
 
+  /** L'istantanea completa: se i sensori si stanno svegliando li aspetta, per poco. */
+  async settledTelemetry() {
+    const snapshot = await this.telemetrySnapshot();
+    if (!snapshot.activity?.waiting) return snapshot;
+    await sensorSampler.next({ timeoutMs: 1_500, pollMs: 25 });
+    this.telemetryCache = { value: null, expiresAt: 0 };
+    return this.telemetrySnapshot();
+  }
+
   async telemetrySnapshot() {
     const now = Date.now();
     if (this.telemetryCache.value && this.telemetryCache.expiresAt > now) return this.telemetryCache.value;
@@ -1895,8 +1999,13 @@ class RemoteSessionGateway {
       if (stream.inFlight) { this.writeDeviceStream(stream, ': keepalive\n\n', 'console'); return; }
       stream.inFlight = true;
       try {
-        const snapshot = await this.telemetrySnapshot();
+        let snapshot = await this.telemetrySnapshot();
         this.writeDeviceStream(stream, `data: ${JSON.stringify({ type: 'telemetry', snapshot })}\n\n`, 'console');
+        // Sensori al risveglio: i loro valori partono appena pronti, non al passo dopo.
+        if (snapshot.activity?.waiting) {
+          snapshot = await this.settledTelemetry();
+          this.writeDeviceStream(stream, `data: ${JSON.stringify({ type: 'telemetry', snapshot })}\n\n`, 'console');
+        }
       } catch (error) {
         this.logger.warn?.('Telemetria live non disponibile.', { error: error?.message || String(error) });
         // Anche senza istantanea il flusso resta vivo: Control considera spento il PC dopo pochi secondi di silenzio.
@@ -1985,6 +2094,7 @@ class RemoteSessionGateway {
       // La stessa chiave ha ancora un accesso valido: era solo una voce vecchia dello stesso dispositivo.
       if (block && keyId && !this.state.devices.some((device) => device.identity?.keyId === keyId)) {
         this.state.blockedKeys = [...this.state.blockedKeys.filter((entry) => entry.keyId !== keyId), { keyId, name: revoked.name, at: Date.now() }].slice(-50);
+        this.state.knownKeys = this.state.knownKeys.filter((entry) => entry !== keyId);
       }
       for (const stream of [...this.eventStreams, ...this.telemetryStreams]) {
         if (stream.deviceId === String(id)) this.closeDeviceStream(stream);
@@ -2219,8 +2329,11 @@ class RemoteSessionGateway {
     const now = Date.now();
     const device = this.state.devices.find((entry) => sameHash(entry.tokenHash, hash)
       || (entry.previousTokenExpiresAt > now && sameHash(entry.previousTokenHash, hash)));
-    if (device) device.lastSeenAt = Date.now();
-    return device || null;
+    if (!device || now - (Number(device.lastSeenAt) || now) > DEVICE_IDLE_MS) return null;
+    // Comandare il PC richiede sempre una chiave protetta dall'hardware: un token da solo non vale.
+    if (this.requireDeviceKeys && device.scope !== 'chat' && !device.identity) return null;
+    device.lastSeenAt = now;
+    return device;
   }
 
   /** GET elenco o file; POST inizio; PUT blocco; DELETE annulla. Nel registro solo il verso, mai il nome. */
@@ -2452,7 +2565,8 @@ class RemoteSessionGateway {
       const isReadRequest = request.method === 'GET' || request.method === 'HEAD';
       const isHeadRequest = request.method === 'HEAD';
       if (!this.hasTrustedOrigin(request)) return this.json(response, 403, { error: 'Origine della richiesta non autorizzata.' });
-      if (publicIngress && (url.pathname === '/console' || url.pathname.startsWith('/api/system/') || url.pathname.startsWith('/api/actions/') || url.pathname.startsWith('/api/workflows/') || url.pathname.startsWith('/api/security/') || url.pathname.startsWith('/api/device/') || url.pathname.startsWith('/api/presence/') || url.pathname.startsWith('/api/voice/'))) {
+      // Dall'ingresso pubblico esiste solo ciò che serve alla chat: ogni altro percorso, anche futuro, risponde come inesistente.
+      if (publicIngress && (url.pathname === '/console' || (url.pathname.startsWith('/api/') && url.pathname !== CSP_REPORT_PATH && !PUBLIC_API.test(url.pathname)))) {
         return this.json(response, 404, { error: 'Risorsa non disponibile.' });
       }
       if (request.method === 'POST' && url.pathname === CSP_REPORT_PATH) {
@@ -3009,43 +3123,7 @@ class RemoteSessionGateway {
           this.securityEvents.append('console.bootstrap.denied', { severity: 'critical', address: requestAddress(request), detail: 'Ingresso non Tailscale' });
           return this.json(response, 404, { error: 'Risorsa non disponibile.' });
         }
-        const body = await this.body(request);
-        let identity;
-        if (body.deviceIdentity !== undefined) {
-          try { identity = parseDeviceIdentityEnrollment(body.deviceIdentity); }
-          catch (error) { return this.json(response, error.status || 400, { error: error.message, code: error.code }); }
-        }
-        const blocked = identity && this.state.blockedKeys.find((entry) => entry.keyId === identity.keyId);
-        if (blocked) {
-          // Un'app rimasta aperta riprova ogni pochi secondi: nel registro basta una riga all'ora.
-          if (Date.now() - (this.blockedAttempts.get(blocked.keyId) || 0) > 3_600_000) {
-            this.blockedAttempts.set(blocked.keyId, Date.now());
-            this.securityEvents.append('console.bootstrap.revoked', { severity: 'warning', address: requestAddress(request), deviceName: blocked.name, detail: 'Chiave revocata' });
-          }
-          return this.json(response, 403, { error: 'L’accesso di questo dispositivo è stato revocato.', code: 'DEVICE_REVOKED' });
-        }
-        const token = crypto.randomBytes(32).toString('base64url');
-        const device = {
-          id: crypto.randomUUID(),
-          name: cleanDeviceName(body.deviceName || 'NexusNXS per PC privato'),
-          scope: 'console',
-          tokenHash: tokenHash(token),
-          createdAt: Date.now(),
-          lastSeenAt: Date.now(),
-          rotatedAt: Date.now(),
-          identity
-        };
-        this.state.devices.push(device);
-        this.state.devices = this.state.devices.slice(-20);
-        this.persist();
-        this.securityEvents.append('device.paired', { address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: identity ? 'Console privata con identita dispositivo' : 'Console privata legacy' });
-        this.deviceNotifications?.publish?.('device-paired', { reference: `device:${device.id}` });
-        return this.json(response, 201, {
-          token,
-          device: { id: device.id, name: device.name },
-          identity: { enrolled: Boolean(identity), ...(identity ? { keyId: identity.keyId, algorithm: identity.algorithm } : {}) },
-          capabilities: this.deviceCapabilities(device)
-        });
+        return this.admitConsole(request, response);
       }
       if (request.method === 'POST' && url.pathname === '/api/pair') {
         const address = requestAddress(request);
@@ -3079,12 +3157,18 @@ class RemoteSessionGateway {
         if (scope === 'chat' && body.deviceIdentity !== undefined) {
           return this.json(response, 400, { error: 'Le chiavi dispositivo sono accettate soltanto nel pairing privato.', code: 'DEVICE_IDENTITY_SCOPE_INVALID' });
         }
+        if (this.requireDeviceKeys && scope !== 'chat' && !identity) {
+          return this.json(response, 400, { error: 'Aggiorna Control: serve la chiave protetta del dispositivo.', code: 'DEVICE_IDENTITY_REQUIRED' });
+        }
         const token = crypto.randomBytes(32).toString('base64url');
         const device = { id: crypto.randomUUID(), name: cleanDeviceName(body.deviceName), scope, tokenHash: tokenHash(token), createdAt: Date.now(), lastSeenAt: Date.now(), rotatedAt: Date.now(), identity };
         this.state.devices.push(device);
         this.state.devices = this.state.devices.slice(-20);
         // Il codice lo ha dato il proprietario: riammette anche una chiave revocata.
-        if (identity) this.state.blockedKeys = this.state.blockedKeys.filter((entry) => entry.keyId !== identity.keyId);
+        if (identity) {
+          this.state.blockedKeys = this.state.blockedKeys.filter((entry) => entry.keyId !== identity.keyId);
+          if (scope !== 'chat') this.state.knownKeys = [...this.state.knownKeys.filter((keyId) => keyId !== identity.keyId), identity.keyId].slice(-40);
+        }
         this.pairing = null;
         this.persist();
         this.securityEvents.append('device.paired', { address, deviceId: device.id, deviceName: device.name, detail: `${scope}:${identity ? 'verified-capable' : 'legacy'}` });
@@ -3106,6 +3190,11 @@ class RemoteSessionGateway {
         return this.json(response, 401, { error: 'Accesso non autorizzato.' });
       }
       this.trackDeviceRequest(request, response, device);
+      // L'account del proprietario si impara dai dispositivi già collegati: chi arriva con un altro si approva solo dal PC.
+      if (!this.state.owners.length && device.identity && device.scope === 'console' && isTrustedConsoleBootstrap(request, publicIngress)) {
+        this.state.owners = [ownerHash(request)];
+        this.persist();
+      }
       if (publicIngress && device.scope !== 'chat') {
         this.securityEvents.append('scope.ingress_denied', {
           severity: 'critical', address: requestAddress(request), deviceId: device.id,
@@ -3259,7 +3348,7 @@ class RemoteSessionGateway {
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         this.prepareQuickStart();
-        return this.json(response, 200, await this.telemetrySnapshot());
+        return this.json(response, 200, await this.settledTelemetry());
       }
       // Canale privato di aggiornamento di Control: stesso ingresso autenticato (Tailscale o tunnel), solo scope console.
       if (request.method === 'GET' && url.pathname === '/api/console/control-update') {
@@ -3431,7 +3520,11 @@ class RemoteSessionGateway {
         const command = request.method === 'GET' ? { op: 'status' } : await this.body(request, 1024);
         this.assertServing();
         this.assertRequestAuthorized(request);
-        try { return this.json(response, 200, await this.mediaExecutor({ op: command.op, value: command.value })); }
+        try {
+          const state = await this.mediaExecutor({ op: command.op, value: command.value });
+          this.routines?.noteMedia(device.id, command, state);
+          return this.json(response, 200, state);
+        }
         catch (error) {
           if (request.method === 'GET') return this.json(response, 200, { available: false });
           return this.json(response, error.status || 503, { error: error.message, code: error.code });
@@ -3507,6 +3600,32 @@ class RemoteSessionGateway {
         if (!this.fileExchange) return this.json(response, 200, { available: false });
         return this.exchangeFile({ request, response, device, url });
       }
+      // Percorsi: si registrano facendo e si ripetono con un tocco. Ogni comando porta la firma del dispositivo.
+      if (url.pathname === '/api/routines' && ['GET', 'POST'].includes(request.method)) {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.routines || !this.presenceActionExecutor) return this.json(response, request.method === 'GET' ? 200 : 503, { available: false, error: 'Percorsi non disponibili.' });
+        if (request.method === 'GET') return this.json(response, 200, this.routines.summary(device.id));
+        const body = await this.body(request, 4 * 1024);
+        this.assertServing();
+        await this.verifySensitiveDevice(device, 'routine', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        const op = String(body.op || '');
+        try {
+          if (op === 'record') this.routines.record(device.id);
+          else if (op === 'cancel') this.routines.cancel(device.id);
+          else if (op === 'save') this.routines.save(device.id);
+          else if (op === 'remove') this.routines.remove(body.id);
+          else if (op === 'run') {
+            const context = Object.freeze({ device: Object.freeze({ id: device.id, scope: device.scope }) });
+            void this.routines.run(body.id, context, { allowed: () => this.state.devices.some((entry) => entry.id === device.id) });
+          } else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
+        } catch (error) {
+          if (!String(error?.code || '').startsWith('ROUTINE_')) throw error;
+          return this.json(response, error.status, { error: error.message, code: error.code });
+        }
+        if (['save', 'remove', 'run'].includes(op)) this.securityEvents.append('routine', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: op });
+        return this.json(response, 200, this.routines.summary(device.id));
+      }
       // Regole «se succede, allora»: creazione, sospensione ed eliminazione dal proprietario.
       if (url.pathname === '/api/rules' && ['GET', 'POST'].includes(request.method)) {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
@@ -3526,7 +3645,7 @@ class RemoteSessionGateway {
       // Scatola nera: ultimi minuti prima di ogni arresto improvviso del PC o del server.
       if (request.method === 'GET' && url.pathname === '/api/system/black-box') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        return this.json(response, 200, this.flightRecorder?.summary() || { available: false, incidents: [] });
+        return this.json(response, 200, { ...(this.flightRecorder?.summary() || { available: false, incidents: [] }), update: this.updateCheck?.trouble() || null });
       }
       // Storico delle accensioni del motore AI: tempi di verifica, avvio e caricamento del modello.
       if (request.method === 'GET' && url.pathname === '/api/system/ai-starts') {
@@ -3626,17 +3745,19 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/api/security/summary') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        return this.json(response, 200, { ...this.securityEvents.summary({ devices: this.state.devices }), currentDeviceId: device.id });
+        return this.json(response, 200, { ...this.securityEvents.summary({ devices: this.state.devices }), currentDeviceId: device.id, admissions: device.identity ? this.admission.list() : [] });
       }
-      const revokeMatch = url.pathname.match(/^\/api\/security\/devices\/([^/]+)$/);
-      if (request.method === 'DELETE' && revokeMatch) {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        const targetId = decodeURIComponent(revokeMatch[1]);
-        if (targetId === device.id) return this.json(response, 400, { error: 'Non puoi revocare la sessione in uso.' });
-        const existed = this.state.devices.some((entry) => entry.id === targetId);
-        if (!existed) return this.json(response, 404, { error: 'Dispositivo non trovato.' });
-        this.revokeDevice(targetId, { block: true });
-        return this.json(response, 200, this.securityEvents.summary({ devices: this.state.devices }));
+      if (request.method === 'POST' && url.pathname === '/api/security/devices/admit') {
+        // Solo un dispositivo con chiave protetta può farne entrare un altro, e firma la decisione.
+        if (!this.hasScope(device, 'console') || !device.identity) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        const body = await this.body(request);
+        this.assertServing();
+        await this.verifySensitiveDevice(device, 'device-admit', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        const outcome = this.admission.decide(String(body.id || ''), body.allow === true);
+        if (outcome === 'missing') return this.json(response, 404, { error: 'La richiesta è scaduta.' });
+        if (outcome === 'pc-only') return this.json(response, 409, { error: 'Usa un altro account: approvalo dal PC.', code: 'ADMISSION_PC_ONLY' });
+        return this.json(response, 200, { outcome });
       }
       if (request.method === 'POST' && url.pathname === '/api/device/confirm') {
         // Subito dopo l'associazione Control firma una sfida: solo chi possiede la chiave hardware la supera.
@@ -3684,6 +3805,7 @@ class RemoteSessionGateway {
         const presenceRequest = normalizePresenceAction(body);
         const status = await this.desktopPresenceStatus(device, request);
         if (!presenceActionChangesState(status, presenceRequest)) {
+          this.routines?.noteApp(device.id, presenceRequest, status);
           return this.json(response, 200, {
             changed: false,
             message: 'Lo stato richiesto e gia attivo.',
@@ -3785,6 +3907,7 @@ class RemoteSessionGateway {
             ...receipt
           });
         }
+        this.routines?.noteApp(device.id, presenceRequest, after);
         this.securityEvents.append('presence.executed', {
           deviceId: device.id,
           deviceName: device.name,
@@ -4110,7 +4233,10 @@ class RemoteSessionGateway {
       }
       if (request.method === 'POST' && url.pathname === '/api/conversations') {
         const now = Date.now();
-        const record = this.conversationStore.save({ id: crypto.randomUUID(), title: 'Nuova conversazione', createdAt: now, updatedAt: now, incomplete: false, turns: [] });
+        // Un ramo parte dai primi turni di un'altra conversazione dello stesso archivio; senza origine nasce vuota.
+        const { from, turns } = await this.body(request).catch(() => ({}));
+        const origin = typeof from === 'string' && Number.isSafeInteger(turns) && turns >= 0 ? this.conversationStore.list({ limit: 200 }).find((entry) => entry.id === from) : null;
+        const record = this.conversationStore.save({ id: crypto.randomUUID(), title: origin?.title || 'Nuova conversazione', createdAt: now, updatedAt: now, incomplete: false, turns: origin ? origin.turns.slice(0, turns) : [] });
         return this.json(response, 201, record);
       }
       const turnMatch = url.pathname.match(/^\/api\/conversations\/([^/]+)\/turns\/(\d+)$/);
@@ -4240,4 +4366,4 @@ class RemoteSessionGateway {
 // #endregion
 
 // PUBLIC_AI_* servono anche al sito (.SITE/scripts/sync-ai-shell.mjs): non sono export inutilizzati.
-module.exports = { PUBLIC_AI_HTML, PUBLIC_AI_BUILT, PUBLIC_AI_MANIFEST, PUBLIC_AI_SERVICE_WORKER, RemoteSessionGateway, guestSafeError, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTailscalePeer, isTrustedConsoleBootstrap, guestAttachments, deviceAttachments, authenticatedRouteLimit, slidingWindowAllowed, parseDeviceIdentityEnrollment, verifyDevicePublicKeySignature };
+module.exports = { warmSystemReadings, PUBLIC_AI_HTML, PUBLIC_AI_BUILT, PUBLIC_AI_MANIFEST, PUBLIC_AI_SERVICE_WORKER, RemoteSessionGateway, guestSafeError, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTailscalePeer, isTrustedConsoleBootstrap, guestAttachments, deviceAttachments, authenticatedRouteLimit, slidingWindowAllowed, parseDeviceIdentityEnrollment, verifyDevicePublicKeySignature };

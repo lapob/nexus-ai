@@ -23,6 +23,13 @@ const CODE_OUTPUT_QUESTION = /\b(?:che\s+cosa|cosa|quale\s+(?:output|risultato)|
 /** «Più alto di», «prima di», «seduto accanto a»: due o più relazioni vanno messe in ordine prima di rispondere. */
 const COMPARISON_CHAIN = /\b(?:(?:più|meno)\s+\p{L}+\s+(?:di|del|della|dei)|(?:prima|dopo|a\s+destra|a\s+sinistra|accanto)\s+(?:di|a)|(?:taller|shorter|older|younger|faster|slower|heavier|lighter)\s+than)\s+\p{Lu}/gu;
 
+/** Domande che hanno un risultato da ricavare: misurato 25/12/2026 su Gemma 4 26B, ragionando prima i calcoli passano da 10 a 15 su 16 e la logica da 5 a 8 su 8. */
+const QUANTITY_QUESTION = /\b(?:quant[oiae]|calcol\p{L}*|risolv\p{L}*|percentual\p{L}*|probabilit[àa]|medi[ao]|totale|somma|differenza|resto|rapporto|interess[ei]|sconto|velocit[àa]|quale numero|che numero|che giorno|che ora|a che ora|how (?:many|much|long|far)|what (?:percentage|day|time|number)|calculate|solve|average|total|probability|cu[áa]nt[oa]s?|combien|wie ?viele?|berechne)(?![\p{L}])/iu;
+const LOGIC_QUESTION = /\b(?:se tutti (?:i|gli|le)\b[\s\S]{0,120}\bnessun\p{L}*|una sola [\s\S]{0,40}\b(?:vera|falsa)|dice (?:sempre )?(?:la verit[àa]|il falso)|quante volte compare|quante lettere|quanti modi|indovinello|rompicapo|if all\b[\s\S]{0,120}\b(?:no|some)|only one [\s\S]{0,40}\b(?:true|false)|how many (?:letters|ways))(?![\p{L}])/iu;
+const EQUATION = /\d\s*[a-z]\b[^\n]{0,40}=|\b[a-z]\s*[+−*/^-]\s*\d[^\n]{0,40}=/iu;
+/** Numeri da mettere insieme, anni esclusi: «quanti abitanti nel 2024» si ricorda, non si calcola. */
+const NUMBER = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)*(?!\d)/gu;
+
 // #endregion
 
 // #region Routing e risposte istantanee
@@ -76,6 +83,17 @@ function intelligenceSignals({ question, requestedMode = 'fast', attachmentCount
 
 function resolveIntelligenceMode(options) { return intelligenceSignals(options).mode; }
 
+/** Vero se la risposta si ottiene ricavandola dai dati della domanda. */
+function needsWorkingOut(text) {
+  if (text.length > 1_500) return false;
+  if (LOGIC_QUESTION.test(text) || EQUATION.test(text)) return true;
+  const values = (text.match(NUMBER) || []).filter((value) => !/^(?:19|20)\d{2}$/.test(value));
+  return QUANTITY_QUESTION.test(text) && values.length + countMatches(text, /\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|doppio|triplo|metà|terzo|quarto|oggi [èe]|twice|half|double|today is)(?![\p{L}])/giu) >= 2;
+}
+
+/** Risposta e ragionamento condividono lo stesso tetto di parole: chi ragiona ne riceve di più. */
+const THINKING_TOKENS = 5_000;
+
 function shouldUseDeliberateThinking({ question, requestedMode = 'fast' } = {}) {
   // Il modello principale è già più capace del fast model. Attivare una lunga
   // traccia di ragionamento per ogni codice, allegato o richiesta "Pro" può
@@ -91,6 +109,7 @@ function shouldUseDeliberateThinking({ question, requestedMode = 'fast' } = {}) 
   // Scrivere o correggere codice che «restituisce» qualcosa non è prevederne l'uscita.
   const text = String(question || '');
   if (reasons.has('code-execution') && !(countMatches(text.replace(/```[\s\S]*?```/gu, ' '), CODE_CREATION_INTENT) && !CODE_OUTPUT_QUESTION.test(text))) return true;
+  if (!countMatches(text, CODE_CREATION_INTENT) && needsWorkingOut(text)) return true;
   if (countMatches(text, COMPARISON_CHAIN) >= 2 && /\?/u.test(text) && text.length < 900) return true;
   if (reasons.has('formal-reasoning') && signals.score >= 5) return true;
   if (reasons.has('high-stakes') && reasons.has('verification')) return true;
@@ -158,4 +177,4 @@ function instantConversationalReply(question, language = 'it') {
 
 // #endregion
 
-module.exports = { intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply, requiresClarification };
+module.exports = { THINKING_TOKENS, intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply, requiresClarification };

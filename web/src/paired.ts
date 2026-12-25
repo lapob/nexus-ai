@@ -5,14 +5,7 @@
 import type { Capabilities, Source, StreamEvent } from './api';
 import type { Conversation } from './store';
 import type { Platform, SendRequest, StoredProject } from './platform';
-
-/** Interpreta readyz: 200 pronto; un errore che dice offline (PC spento, gateway irraggiungibile) è offline, il resto è avvio. */
-export async function readStatus(response: Response): Promise<'ready' | 'preparing' | 'offline'> {
-  if (response.ok) return 'ready';
-  if (response.status === 502 || response.status === 504) return 'offline';
-  const body = await response.json().catch(() => null) as { status?: unknown } | null;
-  return body?.status === 'offline' ? 'offline' : 'preparing';
-}
+import { readStatus } from './service-status.ts';
 
 // #region 01 — Sessione del dispositivo
 
@@ -73,6 +66,9 @@ const toConversation = (record: ServerConversation): Conversation => ({
   messages: record.turns.map((turn, index) => ({ id: `${record.id}-${index}`, role: turn.role, content: turn.content, createdAt: Number(turn.createdAt) || record.updatedAt }))
 });
 
+/** Rami appena nati: alla prima domanda il PC copia i turni in comune, così il modello ricorda il resto. */
+const sprouting = new Map<string, { from: string; turns: number }>();
+
 async function serverId(localId: string): Promise<string> {
   const known = mapping()[localId];
   if (known) return known;
@@ -81,7 +77,10 @@ async function serverId(localId: string): Promise<string> {
     const existing = await request<ServerConversation>(`/api/conversations/${encodeURIComponent(localId)}`).catch(() => null);
     if (existing) { remember(localId, existing.id); return existing.id; }
   }
-  const created = await request<ServerConversation>('/api/conversations', { method: 'POST', body: '{}' });
+  const branch = sprouting.get(localId);
+  const origin = branch ? { from: await serverId(branch.from), turns: branch.turns } : {};
+  const created = await request<ServerConversation>('/api/conversations', { method: 'POST', body: JSON.stringify(origin) });
+  sprouting.delete(localId);
   remember(localId, created.id);
   return created.id;
 }
@@ -203,6 +202,7 @@ export function pairedPlatform(): Platform {
     // Il PC conserva la cronologia: qui non si salva né si elimina nulla.
     saveConversation: () => {},
     removeConversation: () => {},
+    branchConversation: (from, id, turns) => { sprouting.set(id, { from, turns }); },
     forgetRemote: async () => { write(TOKEN_KEY, ''); write(MAP_KEY, ''); },
     rate: async () => {}
   };

@@ -1,0 +1,27 @@
+/* Rami di una conversazione: frecce sotto il messaggio e mappa. */
+.branch-switch { display: inline-flex; align-items: center; gap: 1px; margin-top: 4px; color: var(--mist); }
+.message.user .branch-switch { display: flex; justify-content: flex-end; }
+.branch-count { min-height: 32px; padding: 0 6px; border-radius: 9px; font-size: var(--text-s); font-variant-numeric: tabular-nums; color: var(--mist); }
+.branch-count:hover:not(:disabled) { color: var(--ice); background: color-mix(in oklab, var(--ice) 6%, transparent); }
+@media (pointer: coarse) { .branch-count { min-height: 44px; min-width: 44px; } }
+
+.branch-map { width: min(560px, 100%); grid-template-columns: minmax(0, 1fr); }
+.branch-tree { position: relative; }
+.branch-tree > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.branch-tree > svg path { fill: none; stroke: color-mix(in oklab, var(--ice) 16%, transparent); stroke-width: 1.5; stroke-dasharray: 1; animation: branch-grow 420ms var(--ease-emphasized) both; animation-delay: calc(var(--i) * 34ms); }
+.branch-tree > svg path[data-lit='true'] { stroke: var(--cyan); }
+@keyframes branch-grow { from { stroke-dashoffset: 1; } }
+.branch-tree ol { margin: 0; padding: 0; list-style: none; }
+.branch-row { position: relative; display: flex; align-items: center; gap: 4px; height: 52px; padding-left: calc(var(--x) + 14px); animation: branch-row-in 260ms var(--ease-emphasized) both; animation-delay: calc(var(--i) * 34ms); }
+@keyframes branch-row-in { from { opacity: 0; translate: -6px 0; } }
+.branch-row > i { position: absolute; left: calc(var(--x) - 5px); top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: color-mix(in oklab, var(--ice) 34%, var(--surface)); }
+.branch-row[data-lit='true'] > i { background: var(--cyan); }
+.branch-row[data-current='true'] > i { box-shadow: 0 0 0 5px color-mix(in oklab, var(--cyan) 20%, transparent); }
+.branch-row > p { flex: 1; min-width: 0; margin: 0; padding: 0 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-m); color: var(--mist); }
+.branch-row > button:first-of-type { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 12px; text-align: left; font-size: var(--text-m); color: var(--ice); }
+.branch-row > button:first-of-type:hover { background: color-mix(in oklab, var(--ice) 6%, transparent); }
+.branch-row[data-current='true'] > button:first-of-type { background: color-mix(in oklab, var(--cyan) 11%, transparent); }
+.branch-row > button span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.branch-row time { flex: none; font-size: var(--text-s); font-variant-numeric: tabular-nums; color: var(--mist); }
+.branch-row > .icon-button { color: var(--mist); }
+.branch-row > .icon-button[data-confirm='true'] { color: var(--danger); background: color-mix(in oklab, var(--danger) 14%, transparent); }

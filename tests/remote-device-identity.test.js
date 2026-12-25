@@ -329,15 +329,21 @@ test('un dispositivo revocato da un altro non si riassocia da solo; scollegare s
     const baseUrl = `http://127.0.0.1:${port}`;
     const ownerKey = deviceKey(), lostKey = deviceKey();
     const owner = await pairConsole(baseUrl, gateway, ownerKey, 'Telefono');
-    const bootstrap = (key) => fetch(`${baseUrl}/api/console/bootstrap`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'Tailscale-User-Login': 'owner@example.test' },
-      body: JSON.stringify({ deviceName: 'Orologio', deviceIdentity: key.enrollment })
-    });
+    const bootstrap = async (key) => {
+      const ask = (deviceProof) => fetch(`${baseUrl}/api/console/bootstrap`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Tailscale-User-Login': 'owner@example.test' },
+        body: JSON.stringify({ deviceName: 'Orologio', deviceIdentity: key.enrollment, ...(deviceProof ? { deviceProof } : {}) })
+      });
+      const first = await ask();
+      if (first.status !== 202) return first;
+      const { challenge } = await first.json();
+      return ask({ challengeId: challenge.challengeId, signature: crypto.sign(null, Buffer.from(challenge.payload, 'base64url'), key.keys.privateKey).toString('base64url') });
+    };
     const revoke = async (deviceId, by = owner) => fetch(`${baseUrl}/api/security/devices/revoke`, {
       method: 'POST', headers: { Authorization: `Bearer ${by.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ deviceId, deviceProof: (await proof(baseUrl, by, 'device-revoke')).deviceProof })
     });
-    const first = await (await bootstrap(lostKey)).json();
+    const first = await pairConsole(baseUrl, gateway, lostKey, 'Orologio');
     assert.equal((await revoke(first.device.id)).status, 200);
     const refused = await bootstrap(lostKey);
     assert.equal(refused.status, 403);

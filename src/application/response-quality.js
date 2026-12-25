@@ -3,6 +3,7 @@
  * @description Trasforma i vincoli osservabili della richiesta in una checklist breve e deterministica.
  */
 const { requiresClarification } = require('./intelligence-routing');
+const { writingConstraints, brokenConstraints } = require('./writing-constraints');
 const { arithmeticAnswerValid, simpleArithmeticSolution } = require('./simple-arithmetic');
 const NUMERIC_ONLY_REQUEST = /\b(?:rispondi|restituisci|scrivi|reply|return|answer)\s+(?:soltanto|solo|esclusivamente|only)\s+(?:(?:con|with)\s+)?(?:(?:il|un|the|a)\s+)?(?:totale|numero|valore numerico|total|number|numeric result)\b/iu;
 
@@ -67,7 +68,8 @@ function strictWordCountAnswer(question = '', payload = '') {
 function hasStrictOutputConstraint(question = '') {
   const text = String(question || '');
   return Boolean(
-    wordCountConstraint(text)
+    writingConstraints(text).length
+    || wordCountConstraint(text)
     || NUMERIC_ONLY_REQUEST.test(text)
     || /\b(?:rispondi|restituisci|scrivi|reply|return|answer)\s+(?:soltanto|solo|esclusivamente|only)\s+(?:(?:con\s+la\s+parola|with\s+the\s+word)\s+)?[\p{L}\p{N}_-]+[.!]?\s*$/iu.test(text)
     || /\b(?:solo|soltanto)\s+(?:json|un json)|json valido\b/iu.test(text)
@@ -173,6 +175,8 @@ function validateResponse(question = '', answer = '', security = {}) {
     const sentences = output.split(/(?<=[.!?])\s+(?=[\p{Lu}\d])/u).filter(Boolean).length;
     if (sentences > 1) issues.push('sentence-count');
   }
+  // I vincoli più comuni hanno già il loro nome qui sopra: questo copre gli altri (lettere, iniziali, parole vietate).
+  if (!issues.some((issue) => ['invalid-json', 'word-count', 'sentence-count'].includes(issue)) && brokenConstraints(writingConstraints(prompt), output).length) issues.push('writing-constraint');
   if (requiresClarification(prompt)) {
     const asksForClarification = /\b(?:intendi|volevi dire|puoi confermare|potresti confermare|confermi|quale app|quale programma|did you mean|could you confirm|which app|quieres decir|puedes confirmar|voulez-vous dire|pouvez-vous confirmer|meinst du|kannst du bestätigen)\b/iu.test(output);
     if (!asksForClarification) issues.push('missing-clarification');

@@ -88,7 +88,7 @@ test('AI engine commands are enabled only when they make sense', () => {
   assert.match(power, /static boolean canStop\(int state\) \{ return state == READY \|\| state == STARTING \|\| state == DOWN; \}/, 'Spegni never while off, unknown or busy');
   assert.match(power, /static boolean canRestart\(int state\) \{ return state == READY \|\| state == DOWN; \}/, 'Riavvia never while starting');
   assert.match(power, /"warming"\.equals\(runtime\.optString\("phase"\)\) \? STARTING : DOWN/);
-  assert.match(power, /if \(raw == pendingFrom\) return BUSY;/, 'a sent command keeps buttons off until the state changes, with a time limit');
+  assert.match(power, /if \(raw == pendingFrom && !pendingGuessed\) return BUSY;/, 'a sent command keeps buttons off until the state changes, with a time limit');
   const confirmations = read('PowerConfirmations.java');
   assert.match(confirmations, /public void startAi\(\) \{[\s\S]{0,160}AiPower\.markPending\(\);/);
   assert.match(confirmations, /if \(!"ai-start"\.equals\(action\)\) AiPower\.markPending\(\);/);
@@ -125,7 +125,8 @@ test('batteria: a riposo si fermano disegno e dati fitti, in sottofondo si ascol
 test('un motore che sta partendo non viene mai mostrato come guasto', () => {
   const power = read('AiPower.java');
   assert.match(power, /if \(raw == DOWN\) return pendingFrom == PAUSED \? STARTING : BUSY;/);
-  assert.match(power, /pendingFrom < 0 && lastRaw == PAUSED && raw == DOWN\) markPending\(\);/, 'anche quando riparte da solo');
+  assert.match(power, /pendingFrom < 0 && lastRaw == PAUSED && raw == DOWN\) \{ markPending\(\); pendingGuessed = true; \}/, 'anche quando riparte da solo');
+  assert.match(power, /raw == pendingFrom && !pendingGuessed/, 'se risulta ancora spenta lo dice subito, senza fingere un comando in corso');
   assert.match(power, /elapsedRealtime\(\) > pendingUntil\) \{ pendingFrom = -1; return raw; \}/, 'oltre il margine il guasto vero si vede');
 });
 

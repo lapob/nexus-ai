@@ -6,7 +6,7 @@
 const NUMBER_SOURCE = '[+-]?\\d+(?:[.,]\\d+)?';
 const OPERATOR_SOURCE = [
   'alla\\s+potenza\\s+di', 'elevat[oa]\\s+a', 'to\\s+the\\s+power\\s+of', 'raised\\s+to',
-  'moltiplicat[oa]\\s+per', 'multiplied\\s+by', 'divis[oa]\\s+per', 'divided\\s+by',
+  'moltiplicat[oa]\\s+per', 'multiplied\\s+by', 'divis[oa](?:\\s+per)?', 'divided\\s+by',
   'pi[uù]', 'plus', 'meno', 'minus', 'times', 'over', 'per', '\\*\\*', '[+*/^x×÷−-]'
 ].join('|');
 const ARITHMETIC_CHAIN = new RegExp(`(${NUMBER_SOURCE}(?:\\s*(?:${OPERATOR_SOURCE})\\s*${NUMBER_SOURCE}){1,7})`, 'giu');
@@ -25,10 +25,13 @@ const PERCENT_DECREASE_CUE = /\b(?:riduc|ridott|dimin|cal|perd|fall|scart|scont|
 
 /**
  * Toglie i separatori delle migliaia dove la scrittura non lascia dubbi (2.348,60 · 1,250.75 · 1.000.000). Con un solo
- * gruppo («1.250») il valore dipende dal paese: null, e risponde il modello invece di un calcolo forse sbagliato.
+ * gruppo («1.250») il valore dipende dal paese: in una domanda italiana il punto separa le migliaia, altrimenti null e
+ * risponde il modello invece di un calcolo forse sbagliato.
  */
+const ITALIAN_QUESTION = /\b(?:quanto|quanti|quante|calcola|calcolare|qual\s+[èe]|risultato|rispondi|divis[oa]|moltiplicat[oa])(?![\p{L}])/iu;
 function plainNumbers(value) {
-  const text = String(value || '').normalize('NFKC').trim()
+  const source = String(value || '').normalize('NFKC').trim();
+  const text = (ITALIAN_QUESTION.test(source) ? source.replace(/(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,]*\d)/gu, (number) => number.replace('.', '')) : source)
     .replace(/(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+,\d+(?![\d.,]*\d)/gu, (number) => number.replace(/\./gu, '').replace(',', '.'))
     .replace(/(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+\.\d+(?![\d.,]*\d)/gu, (number) => number.replace(/,/gu, ''))
     .replace(/(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3}){2,}(?![\d.,]*\d)|(?<![\d.,])[1-9]\d{0,2}(?:,\d{3}){2,}(?![\d.,]*\d)/gu, (number) => number.replace(/[.,]/gu, ''));
@@ -41,7 +44,7 @@ function normalizeExpression(value) {
     .toLocaleLowerCase('it-IT')
     .replace(/(\d),(\d)/gu, '$1.$2')
     .replace(/alla\s+potenza\s+di|elevat[oa]\s+a|to\s+the\s+power\s+of|raised\s+to/giu, '^')
-    .replace(/divis[oa]\s+per|divided\s+by|over/giu, '/')
+    .replace(/divis[oa](?:\s+per)?|divided\s+by|over/giu, '/')
     .replace(/moltiplicat[oa]\s+per|multiplied\s+by|times|per/giu, '*')
     .replace(/pi[uù]|plus/giu, '+')
     .replace(/meno|minus/giu, '-')
@@ -147,7 +150,11 @@ function detectLanguage(question) {
   return 'en';
 }
 
-function formatNumber(value, language = 'it') {
+const DECIMALS = /[,;.]?\s*\(?\b(?:(?:arrotonda\w*|rounded)\s+)?(?:(?:a|con|to|with)\s+)?(un|uno|due|tre|quattro|cinque|one|two|three|four|five|[1-6])\s+(?:cifre\s+)?(?:decimal[ei]s?|decimal\s+places?)(?![\p{L}])\)?[.!]?/iu;
+const DECIMAL_WORDS = { un: 1, uno: 1, due: 2, tre: 3, quattro: 4, cinque: 5, one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+function formatNumber(value, language = 'it', decimals = null) {
+  if (decimals !== null) { const fixed = (Math.round((value + Math.sign(value) * Number.EPSILON * Math.abs(value)) * 10 ** decimals) / 10 ** decimals).toFixed(decimals); return language === 'it' ? fixed.replace('.', ',') : fixed; }
   if (Number.isSafeInteger(value)) return String(value);
   const rounded = Number.parseFloat(Number(value).toPrecision(12));
   const plain = String(rounded);
@@ -265,7 +272,9 @@ function percentageSequenceSolution(question = '') {
 // #region 02 — Risposta deterministica e verifica
 
 function simpleArithmeticSolution(question = '') {
-  const text = plainNumbers(question);
+  const wanted = String(question || '').match(DECIMALS)?.[1]?.toLocaleLowerCase('it') ?? null;
+  const decimals = wanted === null ? null : DECIMAL_WORDS[wanted] ?? Number(wanted);
+  const text = plainNumbers(wanted === null ? question : String(question).replace(DECIMALS, '').trim());
   if (!text || text.length > 2_000 || CODE_CONTEXT.test(text)) return null;
   ARITHMETIC_CHAIN.lastIndex = 0;
   const expressions = [...text.matchAll(ARITHMETIC_CHAIN)];
@@ -289,7 +298,8 @@ function simpleArithmeticSolution(question = '') {
     expression: expression[0],
     normalizedExpression: normalizeExpression(expression[0]).replace(/\s+/gu, ''),
     value,
-    formatted: formatNumber(value, language),
+    formatted: formatNumber(value, language, decimals),
+    ...(decimals === null ? {} : { decimals }),
     language
   };
 }
@@ -347,7 +357,8 @@ function deterministicArithmeticReply(question = '', history = []) {
 function arithmeticAnswerValid(question = '', answer = '') {
   const solution = simpleArithmeticSolution(question);
   if (!solution) return null;
-  const output = String(answer || '').normalize('NFKC').trim();
+  // Le migliaia scritte nella risposta (2.185.664 o 2 185 664) non cambiano il valore.
+  const output = String(answer || '').normalize('NFKC').trim().replace(/(?<![\d.,])\d{1,3}(?:[.  ]\d{3})+(?![\d.]*\d)/gu, (number) => (solution.value >= 1000 || solution.value <= -1000 ? number.replace(/[.  ]/gu, '') : number));
   if (!output) return false;
   const numeric = '[+-]?\\d+(?:[.,]\\d+)?(?:e[+-]?\\d+)?';
   const marker = `(?:risultato(?:\\s+(?:è|e'))?|result(?:\\s+is)?|answer(?:\\s+is)?|equals?|(?<![\\p{L}\\p{N}])(?:è|e')(?=\\s))`;
@@ -357,7 +368,7 @@ function arithmeticAnswerValid(question = '', answer = '') {
     : (/^\s*[+-]?\d+(?:[.,]\d+)?(?:e[+-]?\d+)?[.!?]?\s*$/iu.test(output) ? [output.replace(/[.!?\s]+$/gu, '')] : []);
   return candidates.some((candidate) => {
     const actual = Number(String(candidate).replace(',', '.'));
-    const tolerance = Math.max(1e-12, Math.abs(solution.value) * 1e-10);
+    const tolerance = solution.decimals === undefined ? Math.max(1e-12, Math.abs(solution.value) * 1e-10) : 0.5 * 10 ** -solution.decimals + 1e-9;
     return Number.isFinite(actual) && Math.abs(actual - solution.value) <= tolerance;
   });
 }

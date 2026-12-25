@@ -61,12 +61,14 @@ const MODEL_PROFILES = Object.freeze({
   })
 });
 
-// Immagini: il modello visivo più capace già installato (mai scaricato in automatico).
+// Immagini: se il modello principale le legge già, niente scambio di modelli (misurato 25/12/2026 su quattro domande su una
+// fattura: Gemma 4 26B 4/4 in 6,5 s, qwen3-vl:8b 4/4 in 44 s di cui 24 di caricamento). Altrimenti il visivo già installato.
 const VISION_MODELS = Object.freeze(['qwen3-vl:8b', 'qwen3-vl:4b']);
 
 /** @param {Array<string|{id?:string,name?:string}>} installed @returns {string} */
 function preferredVisionModel(installed = []) {
   const ids = new Set(installed.map(canonicalModelId));
+  if (ids.has(MODEL_PROFILES.ultra.main)) return MODEL_PROFILES.ultra.main;
   return VISION_MODELS.find((id) => ids.has(id)) || VISION_MODELS[VISION_MODELS.length - 1];
 }
 

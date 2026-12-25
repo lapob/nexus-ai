@@ -82,3 +82,6 @@ android/**/.idea/
 *.sqlite3
 config/public-client.release.json
 .tmp-nexus-*.xml
+# Appunti di lavoro: restano in locale
+/CONTINUITA.md
+/AGENTS.md

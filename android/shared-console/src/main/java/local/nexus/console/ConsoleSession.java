@@ -39,6 +39,8 @@ final class ConsoleSession {
         void onSignedIn();
         /** Scollegato per scelta: niente associazione automatica finché non si tocca «Collega di nuovo». */
         void onUserDisconnected();
+        /** Primo collegamento: il proprietario deve dire sì sul PC o da un dispositivo già collegato, dove vede lo stesso numero. */
+        default void onApprovalNeeded(String code) { }
     }
 
     interface ObjectCallback { void accept(JSONObject value); }
@@ -91,14 +93,17 @@ final class ConsoleSession {
     /** Accesso tolto da un altro dispositivo: il server rifiuta questa chiave finché il proprietario non la riammette. */
     boolean revoked() { return preferences.getBoolean("accessRevoked", false); }
 
-    private void onRevoked() {
-        preferences.edit().putBoolean("userDisconnected", true).putBoolean("accessRevoked", true).apply();
+    /** La richiesta di collegamento ha ricevuto un no. */
+    boolean refused() { return preferences.getBoolean("accessRefused", false); }
+
+    private void onRevoked(boolean refused) {
+        preferences.edit().putBoolean("userDisconnected", true).putBoolean("accessRevoked", !refused).putBoolean("accessRefused", refused).apply();
         if (host.isForeground()) host.onUserDisconnected();
     }
 
     /** «Collega di nuovo» dopo «Scollega»: da qui torna l'associazione automatica via Tailscale. */
     void reconnectByUser() {
-        preferences.edit().remove("userDisconnected").remove("accessRevoked").apply();
+        preferences.edit().remove("userDisconnected").remove("accessRevoked").remove("accessRefused").apply();
         bootstrapConsole();
     }
 
@@ -113,7 +118,33 @@ final class ConsoleSession {
         JSONObject bootstrapBody = json("deviceName", android.os.Build.MODEL);
         try { bootstrapBody.put("deviceIdentity", enrollment); }
         catch (Exception ignored) { bootstrapInFlight = false; return; }
-        request("POST", "/api/console/bootstrap", bootstrapBody, false, result -> {
+        askAdmission(bootstrapBody);
+    }
+
+    private static final long APPROVAL_POLL_MS = 2_500L;
+    private final android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /**
+     * Ogni passo porta la firma della chiave hardware su una sfida nuova del server. Finché il proprietario non risponde
+     * si richiede ogni pochi secondi; con Control in secondo piano ci si ferma e si riprende al ritorno.
+     */
+    private void askAdmission(JSONObject body) {
+        request("POST", "/api/console/bootstrap", body, false, result -> {
+            JSONObject challenge = result.optJSONObject("challenge");
+            if (challenge != null) {
+                boolean waiting = "approval-required".equals(result.optString("status"));
+                if (waiting && !host.isForeground()) { bootstrapInFlight = false; return; }
+                if (waiting) host.onApprovalNeeded(result.optString("code"));
+                clock.postDelayed(() -> {
+                    if (host.isClosed() || !host.isForeground()) { bootstrapInFlight = false; return; }
+                    try {
+                        body.put("deviceProof", new JSONObject().put("challengeId", challenge.optString("challengeId"))
+                            .put("signature", deviceIdentityStore.signPayload(challenge.optString("payload"))));
+                        askAdmission(body);
+                    } catch (Exception error) { bootstrapInFlight = false; if (host.isForeground()) host.onConnectionLost(); }
+                }, waiting ? APPROVAL_POLL_MS : 0L);
+                return;
+            }
             bootstrapInFlight = false;
             token = result.optString("token");
             if (token.isEmpty()) { if (host.isForeground()) host.onConnectionLost(); return; }
@@ -122,10 +153,6 @@ final class ConsoleSession {
             preferences.edit().putBoolean("identityEnrolled", identity != null && identity.optBoolean("enrolled")).apply();
             preferences.edit().putLong("tokenRotatedAt", System.currentTimeMillis()).apply();
             if (host.isForeground()) host.onSignedIn();
-            // Prova di possesso della chiave: il server ritira le voci precedenti di questo stesso telefono.
-            if (identity != null && identity.optBoolean("enrolled")) {
-                requestWithProof("device-confirm", "/api/device/confirm", new JSONObject(), confirmed -> { }, true, () -> { });
-            }
         }, false, () -> bootstrapInFlight = false);
     }
 
@@ -259,8 +286,9 @@ final class ConsoleSession {
                             });
                             return;
                         }
-                        if (status == 403 && !authenticated && text.contains("DEVICE_REVOKED")) {
-                            host.runOnUi(() -> { onFailure.run(); onRevoked(); });
+                        boolean refused = text.contains("DEVICE_REFUSED") || text.contains("DEVICE_ADMISSION_LIMIT");
+                        if ((status == 403 || status == 429) && !authenticated && (refused || text.contains("DEVICE_REVOKED"))) {
+                            host.runOnUi(() -> { onFailure.run(); onRevoked(refused); });
                             return;
                         }
                         if (status < 200 || status >= 300) throw new Exception("unavailable");

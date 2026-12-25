@@ -237,6 +237,23 @@ test('il gateway limita i piani operativi senza bloccare la lettura dello stato'
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('un ramo nasce dai primi turni di una chat dello stesso archivio, il resto si ignora', async () => {
+  const { root, gateway } = fixture();
+  const turns = [{ role: 'user', content: 'Uno', createdAt: 1 }, { role: 'assistant', content: 'Due', createdAt: 2 }, { role: 'user', content: 'Tre', createdAt: 3 }];
+  gateway.conversationStore = { list: () => [{ id: 'chat-1', title: 'Viaggio', createdAt: 1, updatedAt: 2, turns }], save: (record) => record };
+  try {
+    const port = await freePort();
+    await gateway.configure({ enabled: true, allowLan: false, port });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const paired = await pair(baseUrl, gateway.createPairingCode().code);
+    const headers = { Authorization: `Bearer ${paired.token}`, 'Content-Type': 'application/json' };
+    const create = async (body) => (await fetch(`${baseUrl}/api/conversations`, { method: 'POST', headers, body: JSON.stringify(body) })).json();
+    const branch = await create({ from: 'chat-1', turns: 2 });
+    assert.deepEqual([branch.title, branch.turns.length, branch.id === 'chat-1'], ['Viaggio', 2, false]);
+    for (const body of [{ from: 'altra', turns: 2 }, { from: 'chat-1', turns: -1 }, { from: 'chat-1', turns: '2' }, {}]) assert.equal((await create(body)).turns.length, 0, JSON.stringify(body));
+  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('lo scope console non espone più endpoint immagini: Control è un centro di comando', async () => {
   const { root, gateway } = fixture();
   let used = 0;
@@ -1071,7 +1088,7 @@ test('readyz dichiara "warming" durante preload o autoriparazione, così il watc
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { status: 'paused' });
     assert.equal(gateway.aiPaused(), true);
-    assert.match(gateway.notReadyMessage('x'), /in pausa/);
+    assert.match(gateway.notReadyMessage('x'), /^L’AI è spenta/);
     phase = { ready: false, status: 'failed' };
     gateway.invalidateReadiness();
     response = await fetch(`${baseUrl}/readyz`);
@@ -1783,12 +1800,12 @@ test('pairing monouso, autenticazione e continuazione conversazione funzionano e
     const links = await (await fetch(`${baseUrl}/.well-known/assetlinks.json`)).json();
     assert.deepEqual(links.map((item) => item.target.package_name), ['local.nexus.remote', 'local.nexus.console']);
     assert.equal((await fetch(`${baseUrl}/api/console/bootstrap`, { method: 'POST' })).status, 404);
-    const directConsole = await (await fetch(`${baseUrl}/api/console/bootstrap`, {
+    assert.equal((await fetch(`${baseUrl}/api/console/bootstrap`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Host: 'nxs-core-01.example.ts.net', 'Tailscale-User-Login': 'owner@example.test' },
       body: JSON.stringify({ deviceName: 'Telefono privato' })
-    })).json();
-    assert.ok(directConsole.token);
+    })).status, 400, 'senza chiave protetta nessun accesso, nemmeno dalla rete privata');
+    const directConsole = await pair(baseUrl, gateway.createPairingCode({ scope: 'console' }).code, 'console');
     assert.equal((await fetch(`${baseUrl}/api/system/telemetry`, { headers: { Authorization: `Bearer ${directConsole.token}` } })).status, 200);
     const service = await (await fetch(`${baseUrl}/api/system/service`, { headers: { Authorization: `Bearer ${directConsole.token}` } })).json();
     assert.equal(service.status, 'online');
@@ -1981,7 +1998,7 @@ test('la revoca chiude SSE gia aperti preservando gli altri dispositivi', async 
     const bEvents = await open(b, '/api/events');
     await open(b, '/api/system/telemetry/stream');
     const revokedStreams = [...gateway.eventStreams, ...gateway.telemetryStreams].filter(s => s.deviceId === a.device.id);
-    const response = await fetch(`${base}/api/security/devices/${a.device.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${b.token}` } });
+    const response = await fetch(`${base}/api/security/devices/revoke`, { method: 'POST', headers: { Authorization: `Bearer ${b.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: a.device.id }) });
     assert.equal(response.status, 200);
     assert.equal(gateway.eventStreams.size, 1);
     assert.equal(gateway.telemetryStreams.size, 1);

@@ -16,7 +16,7 @@ final class Formats {
 
     static String aiAvailability(JSONObject nexusService) {
         if (nexusService == null || !(nexusService.opt("aiReady") instanceof Boolean)) return "Da verificare";
-        if (aiPaused(nexusService)) return "In pausa";
+        if (aiPaused(nexusService)) return "Spenta";
         return nexusService.optBoolean("aiReady") ? "Operativa" : "Non pronta";
     }
 
