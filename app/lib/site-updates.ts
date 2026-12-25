@@ -9,6 +9,8 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-25", label: "25 dicembre 2026", tag: "Migliorato", title: "Notizie di oggi, non di ieri", text: "Se chiedi le notizie, l’AI legge le testate del giorno e cita gli articoli. Per un tema preciso cerca solo tra quelli recenti." },
+  { date: "2026-12-25", label: "25 dicembre 2026", tag: "Migliorato", title: "Immagini e chat senza attese inutili", text: "La prima immagine e la chat subito dopo arrivano in circa metà tempo, nelle nostre prove. Una richiesta scritta appena si apre la pagina crea subito l’immagine." },
   { date: "2026-12-25", label: "25 dicembre 2026", tag: "Nuovo", title: "Originale e traduzione insieme", text: "Un pulsante e il documento tradotto tiene anche l’originale: testo a fronte in Word e OpenDocument, diapositive in coppia in PowerPoint, le due lingue nella stessa cella in Excel e nella stessa battuta nei sottotitoli." },
   { date: "2026-12-25", label: "25 dicembre 2026", tag: "Nuovo", title: "Due rami, una risposta", text: "Nel confronto tra due rami tocca le parti che vuoi tenere, nell’ordine che preferisci: diventano una risposta sola in un ramo nuovo, con le fonti di entrambe. I rami di partenza restano." },
   { date: "2026-12-25", label: "25 dicembre 2026", tag: "Migliorato", title: "Nomi e codici restano quelli", text: "La traduzione controlla indirizzi, codici e nomi di prodotto: se uno cambia, quel passaggio si ritraduce. Le parole già scelte accompagnano il resto del documento." },
