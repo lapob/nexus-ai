@@ -5,6 +5,8 @@
  */
 const { BrowserWindow, screen } = require('electron');
 
+// #region 01 — Misure e stile
+
 /**
  * Spazio trasparente attorno alla scheda: l'ombra deve finirci dentro per intero. Un'ombra più larga viene tagliata dal
  * bordo della finestra e lascia un alone rettangolare sopra i programmi aperti.
@@ -32,6 +34,10 @@ button:hover{transform:translateY(-1px);filter:brightness(1.05)}button:focus-vis
 button[disabled]{cursor:default;opacity:.55;transform:none}
 @media (prefers-reduced-motion:reduce){.card{animation:none}button{transition:none}}
 `;
+
+// #endregion
+
+// #region 02 — Finestra
 
 /** `width` e `height` sono quelli della scheda: lo spazio per l'ombra si aggiunge qui. */
 function createCornerCard({ width: cardWidth, height: cardHeight, preload, document }) {
@@ -82,5 +88,7 @@ function createCornerCard({ width: cardWidth, height: cardHeight, preload, docum
     dispose
   };
 }
+
+// #endregion
 
 module.exports = { CARD_PAD, CARD_SHADOW, CARD_STYLE, createCornerCard };
