@@ -65,7 +65,8 @@ test("selects a private client motion tier without rendering device telemetry", 
   assert.match(runtime, /root\.dataset\.motionTier = tier/);
   assert.match(runtime, /responsiveLane/, "the particle field moves beside readable content");
   assert.doesNotMatch(runtime, /readingZones/, "text must not punch rectangular masks into the field");
-  assert.match(runtime, /Math\.sin\(scroll \* Math\.PI\)/, "scrolling does not wrap particles across the viewport");
+  assert.match(runtime, /parallaxY\(/, "stars follow the page and wrap only outside the frame");
+  assert.match(runtime, /followScroll\(/, "particles ease after the page, they never jump with it");
   assert.match(runtime, /sectionAnchors/, "chapter transitions follow actual layout, not assumed equal section heights");
   assert.match(styles, /\.nxs-motion-lite/);
   assert.match(styles, /\.nxs-motion-balanced/);

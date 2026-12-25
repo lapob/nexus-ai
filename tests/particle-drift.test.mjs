@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceDrift, advanceSand, breatheCorePoint, chapterChoreo, CORE_BREATH_PERIOD, coreBreath, coreZoom, horizonPoint, streamPoint, strokeDistance, vortexFlight } from '../app/components/particle-drift.ts';
+import { advanceDrift, advanceSand, breatheCorePoint, chapterChoreo, CORE_BREATH_PERIOD, coreBreath, coreZoom, horizonPoint, followScroll, pageFlight, parallaxY, streamPoint, strokeDistance } from '../app/components/particle-drift.ts';
 
 test('inertial drift is independent of display refresh rate', () => {
   const simulate = (hz) => {
@@ -84,6 +84,8 @@ test('reading blocks enter and leave smoothly, reversibly, and rest fully readab
   assert.deepEqual(chapterChoreo(h, h + 300, h), { enter: 0, leave: 0 });
   assert.deepEqual(chapterChoreo(h * .4, h * .7, h), { enter: 1, leave: 0 });
   assert.deepEqual(chapterChoreo(-h * .5, -h * .05, h), { enter: 1, leave: 1 });
+  // A footer line that can only climb to 90% of the screen is complete there.
+  assert.equal(chapterChoreo(h * .9, h, h, h * .9).enter, 1);
   let lastEnter = 0, lastLeave = 0, worst = 0;
   for (let top = h * 1.2; top > -h; top -= 2) {
     const { enter, leave } = chapterChoreo(top, top + 260, h);
@@ -107,10 +109,32 @@ test('bridge current, closing galaxy and flight vortex stay bounded and continuo
   assert.ok(worst < 2, `stream never wraps: ${worst}`);
   const g = { x: 0, y: 0, z: 0, reach: 0 };
   for (let i = 0; i < 2400; i++) { horizonPoint(g, i, i * .37, (i % 13) / 13, 12); assert.ok(Math.hypot(g.x, g.y, g.z) < .58 && g.reach >= 0 && g.reach < 1); }
-  // Resting forms are untouched; mid-flight grains turn around the centre.
-  assert.deepEqual(vortexFlight(p, 300, 200, 100, 100, 0, .7, 1), { x: 300, y: 200 });
-  vortexFlight(p, 300, 100, 100, 100, 1, .7, 1);
-  assert.ok(p.y > 150 && Math.hypot(p.x - 100, p.y - 100) > 200);
+});
+
+test('while reading on, grains only ever rise with the page, and the swap between two forms is dark', () => {
+  const f = { arriving: false, rise: 0, spread: 0, light: 1 };
+  assert.deepEqual({ ...pageFlight(f, 0) }, { arriving: false, rise: 0, spread: 0, light: 1 });
+  assert.deepEqual({ ...pageFlight(f, 1) }, { arriving: true, rise: -0, spread: 0, light: 1 });
+  let last = 0, arriving = false, step = 0;
+  for (let p = 0; p <= 1; p += .002) {
+    pageFlight(f, p);
+    if (f.arriving !== arriving) { assert.ok(f.light < .01, 'the swap is invisible'); arriving = f.arriving; }
+    else { assert.ok(f.rise >= last - 1e-9, 'never moves against the page'); step = Math.max(step, f.rise - last); }
+    last = f.rise;
+  }
+  assert.ok(step < .01, `continuous: ${step}`);
+  // Stars climb too, near ones faster, and wrap only outside the frame.
+  assert.ok(parallaxY(.5, .9, 100, 900) < parallaxY(.5, .1, 100, 900) && parallaxY(.5, .1, 100, 900) < parallaxY(.5, .1, 0, 900));
+  let y = parallaxY(.3, .5, 0, 900);
+  for (let s = 1; s < 20000; s += 3) { const n = parallaxY(.3, .5, s, 900); if (n > y) assert.ok(y < -35 && n > 935); y = n; }
+});
+
+test('the field follows wheel steps as one glide, without overshoot and at any frame rate', () => {
+  const run = (dt) => { const s = { position: 0, velocity: 0 }; let peak = 0; for (let t = 0; t < 1.5; t += dt) { followScroll(s, 100, dt); peak = Math.max(peak, s.position); } return [s.position, peak]; };
+  for (const dt of [1 / 144, 1 / 60, 1 / 20]) assert.deepEqual(run(dt), [100, 100]);
+  const a = { position: 0, velocity: 0 }, b = { position: 0, velocity: 0 };
+  followScroll(a, 100, .032); followScroll(b, 100, .016); followScroll(b, 100, .016);
+  assert.ok(Math.abs(a.position - b.position) < 1e-9);
 });
 
 test('fast strokes affect grains between samples, not distant grains', () => {

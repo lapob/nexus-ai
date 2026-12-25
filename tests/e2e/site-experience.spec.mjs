@@ -359,30 +359,22 @@ test("homepage sections reveal on scroll through the shared motion runtime", asy
   const page = await context.newPage();
   await page.goto("/", { waitUntil: "load" });
 
-  const target = page.locator(".presence-system");
-  await expect(target).toHaveClass(/nxs-motion-candidate/);
-  const initialReveal = await target.evaluate((element) => ({
-    className: element.className,
-    opacity: Number.parseFloat(getComputedStyle(element).opacity),
-    transform: getComputedStyle(element).transform,
-    translateY: new DOMMatrix(getComputedStyle(element).transform).m42,
-    reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
-    matchesMotionRule: element.matches(".nxs-motion-ready .nxs-motion-candidate"),
-    rootClassName: document.documentElement.className,
-    top: element.getBoundingClientRect().top,
-  }));
-  expect(initialReveal.className).not.toContain("nxs-in-view");
-  expect(initialReveal.reducedMotion).toBe(false);
-  expect(initialReveal.matchesMotionRule, initialReveal.rootClassName).toBe(true);
-  expect(initialReveal.top).toBeGreaterThan(720);
-  expect(initialReveal.opacity).toBe(0);
-  expect(initialReveal.transform).not.toBe("none");
-  expect(initialReveal.translateY).toBeGreaterThan(0);
-
-  await target.scrollIntoViewIfNeeded();
-  await expect(target).toHaveClass(/nxs-in-view/);
-  await expect.poll(() => target.evaluate((element) => getComputedStyle(element).transform)).toBe("none");
-  await expect.poll(() => target.evaluate((element) => Number.parseFloat(getComputedStyle(element).opacity))).toBe(1);
+  // Each line enters with the scroll and plays back when scrolling up; nothing is ever blurred.
+  const line = page.locator(".presence-copy h2");
+  const read = () => line.evaluate((element) => { const style = getComputedStyle(element); return { opacity: Number.parseFloat(style.opacity), y: style.transform === "none" ? 0 : new DOMMatrix(style.transform).m42, filter: style.filter }; });
+  const place = (share) => line.evaluate((element, share) => scrollTo({ top: element.closest(".presence-copy").getBoundingClientRect().top + scrollY - innerHeight * share, behavior: "instant" }), share);
+  await place(1.05);
+  await expect.poll(async () => (await read()).opacity).toBeLessThan(.01);
+  expect((await read()).y).toBeGreaterThan(20);
+  await place(.8);
+  await expect.poll(async () => { const { opacity } = await read(); return opacity > .02 && opacity < .98; }).toBe(true);
+  expect((await read()).filter).toBe("none");
+  await place(.4);
+  await expect.poll(read).toEqual({ opacity: 1, y: 0, filter: "none" });
+  await place(1.05);
+  await expect.poll(async () => (await read()).opacity).toBeLessThan(.01);
+  await place(.4);
+  await expect.poll(async () => Number.parseFloat(await page.locator("html").evaluate((element) => getComputedStyle(element).getPropertyValue("--nxs-scroll")))).toBeGreaterThan(0);
 
   const progress = Number.parseFloat(await page.locator("html").evaluate((element) => getComputedStyle(element).getPropertyValue("--nxs-scroll")));
   expect(progress).toBeGreaterThan(0);

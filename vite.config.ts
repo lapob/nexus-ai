@@ -5,6 +5,5 @@ export default defineConfig({
   plugins: [react()],
   server: { watch: {
     ignored: ["**/qa-artifacts/**", "**/outputs/**", "**/.wrangler/**"],
-    ...(process.env.CODEX_SANDBOX === "seatbelt" ? { useFsEvents: false, usePolling: true } : {}),
   } },
 });

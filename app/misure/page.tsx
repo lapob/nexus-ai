@@ -43,7 +43,7 @@ export default function Measurements({ status }: { status: StatusSnapshot }) {
     <section className="measures-block" aria-labelledby="measure-uptime">
       <h2 id="measure-uptime">Quanto è raggiungibile</h2>
       <UptimeHistory timeline={status.uptime} />
-      <p>A volte l’AI viene messa in pausa di proposito: anche quelle ore contano come interruzione. <HardNavigationLink href="/status">Guarda lo stato adesso</HardNavigationLink></p>
+      <p>A volte l’AI viene spenta di proposito: anche quelle ore contano come interruzione. <HardNavigationLink href="/status">Guarda lo stato adesso</HardNavigationLink></p>
     </section>
     <SiteFooter />
   </main>;

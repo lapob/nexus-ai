@@ -15,7 +15,7 @@ test("AI paused from Control reads as paused, not as an outage", async () => {
     assert.equal(body.online, false);
     assert.equal(body.paused, true);
     const page = await (await worker.fetch(new Request("https://nexusnxs.com/status", { headers: { accept: "text/html" } }), env, context)).text();
-    assert.match(page, /In pausa/);
+    assert.match(page, /Spenta/);
     assert.match(page, /Raggiungibile/, "the public tunnel still answers while only the AI engine is off");
   } finally { globalThis.fetch = originalFetch; }
 });

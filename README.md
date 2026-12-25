@@ -2,7 +2,7 @@
 
 Sorgente autorevole del sito pubblico NexusNXS. Produzione e anteprime usano un
 solo Cloudflare Worker, `nexusnxs-site`, nell'account che possiede
-`nexusnxs.com`. Il progetto non dipende da OpenAI Sites o dall'account ChatGPT.
+`nexusnxs.com`.
 
 ## Contratto dei domini
 

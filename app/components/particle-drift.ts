@@ -71,9 +71,12 @@ const smoother = (t: number) => {
  * `leave` rises 0→1 while its bottom slips out past the top. Both are C²-smooth
  * and depend only on position, so scrolling back plays the story in reverse.
  */
-export function chapterChoreo(top: number, bottom: number, viewport: number) {
+export function chapterChoreo(top: number, bottom: number, viewport: number, lowestTop = 0) {
+  // The last blocks of a page never climb to the middle: they are complete where scrolling ends.
+  const settled = Math.max(viewport * .56, lowestTop);
+  const start = Math.max(viewport * .96, settled + viewport * .1);
   return {
-    enter: smoother((viewport * .96 - top) / (viewport * .4)),
+    enter: smoother((start - top) / (start - settled)),
     leave: smoother((viewport * .26 - bottom) / (viewport * .3)),
   };
 }
@@ -113,18 +116,36 @@ export function horizonPoint(out: { x: number; y: number; z: number; reach: numb
 }
 
 /**
- * In-flight vortex between two chapter forms: grains turn around the flight centre and
- * spread in depth (near grains swing wider, far grains tuck in). `flight` is 0 at both
- * ends of the transition, so the resting forms are untouched.
+ * Hand-over between two chapters, as the scroll itself would do it: grains leave their form
+ * rising with the page (near ones faster), fade, and the next form gathers rising from below.
+ * `rise` is always upwards while reading on (and mirrors when scrolling back), in units of the
+ * travel height; `spread` loosens the form sideways; `light` is 0 only where the forms swap.
  */
-export function vortexFlight(out: { x: number; y: number }, x: number, y: number, centerX: number, centerY: number, flight: number, depth: number, direction: number) {
-  if (flight <= 1e-4) { out.x = x; out.y = y; return out; }
-  const turn = flight * (.45 + depth * .45) * direction;
-  const zoom = 1 + flight * (depth - .55) * .5;
-  const c = Math.cos(turn), s = Math.sin(turn), dx = x - centerX, dy = y - centerY;
-  out.x = centerX + (dx * c - dy * s) * zoom;
-  out.y = centerY + (dx * s + dy * c) * zoom;
+export function pageFlight(out: { arriving: boolean; rise: number; spread: number; light: number }, progress: number) {
+  const p = Math.min(1, Math.max(0, progress));
+  out.arriving = p >= .5;
+  // Speed grows and falls linearly and matches on both sides of the swap.
+  const away = out.arriving ? (1 - p) * 2 : p * 2;
+  out.spread = away * away;
+  out.rise = out.arriving ? -out.spread : out.spread;
+  out.light = 1 - smoother((away - .35) / .65);
   return out;
+}
+
+/** A star seen through the page: it climbs with the scroll by its own depth and wraps outside the frame. */
+export function parallaxY(y: number, depth: number, travel: number, height: number) {
+  const span = height + 80;
+  return ((y * span - travel * (.045 + depth * .12)) % span + span) % span - 40;
+}
+
+/** Critically damped follow of the scroll: smooth velocity, no overshoot, exact for any frame time. */
+export function followScroll(state: { position: number; velocity: number }, target: number, seconds: number, omega = 13) {
+  const decay = Math.exp(-omega * seconds), error = state.position - target;
+  const acceleration = state.velocity + omega * error;
+  state.position = target + (error + acceleration * seconds) * decay;
+  state.velocity = (state.velocity - omega * acceleration * seconds) * decay;
+  if (Math.abs(state.position - target) < .05 && Math.abs(state.velocity) < .5) { state.position = target; state.velocity = 0; }
+  return state;
 }
 
 /** Distance to the whole hand stroke, including fast movements between frames. */

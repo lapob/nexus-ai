@@ -267,6 +267,37 @@ html { scroll-padding-top: 96px; }
   }
 }
 
+/* Words enter and leave with the scroll itself, on the compositor: reversible, no timers and no work
+   on the page's own thread. SiteMotionRuntime plays the same choreography where this is not supported. */
+@supports (animation-timeline: view()) and (animation-range: cover) {
+  @media (prefers-reduced-motion: no-preference) {
+    .home-continuum :is(.narrative-copy, .capabilities__head, .capabilities__tabs, .capabilities__panel, .narrative-app-copy, .app-card-visual, .presence-copy, .presence-grid, .one-nexus-copy, .nexus-stage, .footer-callout, .footer-links, .footer-bottom) { view-timeline: --chapter block; }
+    .home-continuum :is(.narrative-copy, .capabilities__head, .narrative-app-copy, .presence-copy, .one-nexus-copy, .footer-bottom) > *,
+    .home-continuum :is(.capabilities__tabs, .capabilities__panel, .app-card-visual, .presence-grid, .nexus-stage, .footer-callout, .footer-links) {
+      --line: 0;
+      will-change: opacity, transform;
+      animation: nxs-chapter-enter 1ms cubic-bezier(.3, 0, .2, 1) both, nxs-chapter-leave 1ms cubic-bezier(.5, 0, .7, 1) forwards;
+      animation-timeline: --chapter;
+      animation-range:
+        cover calc(4svh + var(--line) * 3svh) cover calc(36svh + var(--line) * 3svh),
+        cover calc(100% - 26svh + var(--line) * 2svh) cover calc(100% - 2svh + var(--line) * 2svh);
+    }
+    .home-continuum :is(.narrative-copy, .narrative-app-copy, .presence-copy, .one-nexus-copy) > :nth-child(2) { --line: 1; }
+    .home-continuum :is(.narrative-copy, .narrative-app-copy, .presence-copy, .one-nexus-copy) > :nth-child(3) { --line: 2; }
+    .home-continuum :is(.narrative-copy, .narrative-app-copy, .presence-copy, .one-nexus-copy) > :nth-child(n + 4) { --line: 3; }
+    /* The page ends here: these are complete as soon as they are fully in view. */
+    .home-continuum :is(.footer-callout, .footer-links), .home-continuum .footer-bottom > * {
+      animation-range: entry 0% entry 90%, cover calc(100% - 26svh) cover calc(100% - 2svh);
+    }
+    .astral-hero .hero-product-name { animation: nxs-title-dissolve 1ms linear both; animation-timeline: scroll(root block); animation-range: 8svh 50svh; }
+  }
+}
+/* Not quite zero: an invisible layer is only painted when it appears, which costs a stutter mid-scroll;
+   this way the browser prepares it while the page rests. */
+@keyframes nxs-chapter-enter { from { opacity: .002; transform: translate3d(0, 46px, 0) scale(.975); } to { opacity: 1; transform: none; } }
+@keyframes nxs-chapter-leave { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(0, -38px, 0) scale(.98); } }
+@keyframes nxs-title-dissolve { from { opacity: 1; } to { opacity: 0; } }
+
 /* Visual regression (?nxs-still): one fixed frame. CSS motion and carets are frozen
    at their resting state; the particle field is frozen by the runtime. */
 .nxs-still *, .nxs-still *::before, .nxs-still *::after {

@@ -48,3 +48,6 @@ yarn-error.log*
 /work/
 /security-*.json
 *.tsbuildinfo
+# Appunti di lavoro: restano in locale
+/CONTINUITA.md
+/AGENTS.md
