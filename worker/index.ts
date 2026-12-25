@@ -38,7 +38,7 @@ const UPDATE_METADATA = new Map([
   ["release-manifest.sig.json", "application/json; charset=utf-8"],
   ["latest.yml", "text/yaml; charset=utf-8"],
 ]);
-const UPDATE_BINARY = /^NexusNXS-\d+\.\d+\.\d+-Setup\.exe(?:\.blockmap)?$/;
+const UPDATE_BINARY = /^NexusNXS-(\d+\.\d+\.\d+)-Setup\.exe(?:\.blockmap)?$/;
 const MAX_UPDATE_METADATA_BYTES = 512 * 1024;
 
 // #region Blocco automatico del rollout per salute
@@ -116,7 +116,10 @@ async function updateFeed(request: Request, url: URL, env: Env, versionId?: stri
     headers.set("X-NexusNXS-Rollout", "halted");
     return new Response(null, { status: 503, headers });
   }
-  const source = `https://github.com/${UPDATE_REPOSITORY}/releases/download/${encodeURIComponent(tag)}/${name}`;
+  // La mappa della versione installata sta nella sua release: con quella si scaricano solo i blocchi cambiati.
+  const version = UPDATE_BINARY.exec(name)?.[1];
+  const home = version && version !== releaseVersion() ? `v${version}-preview.1` : tag;
+  const source = `https://github.com/${UPDATE_REPOSITORY}/releases/download/${encodeURIComponent(home)}/${name}`;
   if (UPDATE_BINARY.test(name)) {
     headers.set("Location", source);
     headers.set("Cache-Control", "public, max-age=300");

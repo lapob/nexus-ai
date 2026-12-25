@@ -103,7 +103,10 @@ test('the desktop update feed only exposes the signed preview files and redirect
   expect((await call('latest.yml', 'POST')).status).toBe(404);
   const binary = await call('NexusNXS-9.9.9-Setup.exe');
   expect(binary.status).toBe(302);
-  expect(binary.headers.get('location')).toMatch(/^https:\/\/github\.com\/lapob\/nexus-ai\/releases\/download\/v\d+\.\d+\.\d+-preview\.\d+\/NexusNXS-9\.9\.9-Setup\.exe$/);
+  expect(binary.headers.get('location')).toMatch(/^https:\/\/github\.com\/lapob\/nexus-ai\/releases\/download\/v9\.9\.9-preview\.1\/NexusNXS-9\.9\.9-Setup\.exe$/);
+  const { default: release } = await import('../../app/data/public-release.json', { with: { type: 'json' } });
+  const current = `NexusNXS-${release.tag.replace(/^v|-preview\.\d+$/g, '')}-Setup.exe.blockmap`;
+  expect((await call(current)).headers.get('location')).toBe(`https://github.com/lapob/nexus-ai/releases/download/${release.tag}/${current}`);
 });
 
 test('anonymous update health stops serving the manifest after too many crashes, one vote per source', async () => {
