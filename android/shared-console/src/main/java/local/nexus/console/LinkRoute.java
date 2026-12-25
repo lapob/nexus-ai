@@ -34,7 +34,7 @@ final class LinkRoute {
         URL target = new URL(url);
         if (HomeLink.owns(context, target)) {
             HttpURLConnection home = HomeLink.open(context, target);
-            home.setConnectTimeout(DIRECT_MS);
+            home.setConnectTimeout(HomeLink.direct(context) ? DIRECT_MS : THROUGH_PHONE_MS);
             return home;
         }
         boolean direct = throughPhone(context) == null;

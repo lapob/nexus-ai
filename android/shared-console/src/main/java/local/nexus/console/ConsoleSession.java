@@ -343,6 +343,56 @@ final class ConsoleSession {
         } catch (RejectedExecutionException ignored) { }
     }
 
+    /** Vantaggio dell'ultima strada buona, e tempo massimo per trovarne una. */
+    private static final long HEAD_START_MS = 350L, ROADS_MS = 12_000L;
+    /** All'ultima ricerca il PC ha risposto, ma non era pronto: è acceso e il server sta ripartendo. */
+    private volatile boolean stirring;
+    boolean stirring() { return stirring; }
+
+    /**
+     * Una lettura chiesta su tutte le strade insieme ({@link RoadRace}): la prima che risponde resta quella buona. Come
+     * {@link #rescueRequest} non tocca la sessione; stato -1 se nessuna ha risposto.
+     */
+    void race(String path, RescueCallback done) {
+        if (host.isClosed()) return;
+        final String requestToken = token;
+        final Set<HttpURLConnection> open = ConcurrentHashMap.newKeySet();
+        final java.util.concurrent.atomic.AtomicBoolean heard = new java.util.concurrent.atomic.AtomicBoolean();
+        RoadRace.<Object[]>run(connectionCandidates(), HEAD_START_MS, ROADS_MS, road -> {
+            HttpURLConnection connection = open(road + path, "GET", 10_000, requestToken, null);
+            open.add(connection);
+            try {
+                int status = connection.getResponseCode();
+                heard.set(true);
+                if (status != 200 && status != 401) throw new java.io.IOException("HTTP " + status);
+                return new Object[] { status, status == 200 ? new JSONObject(readBody(connection, status, Integer.MAX_VALUE)) : null };
+            } finally { open.remove(connection); release(connection); }
+        }, (road, answer) -> {
+            stirring = false;
+            rememberServer(road);
+            host.runOnUi(() -> done.accept((Integer) answer[0], (JSONObject) answer[1]));
+            // Le altre strade non servono più.
+            for (HttpURLConnection slow : open) slow.disconnect();
+        }, () -> {
+            stirring = heard.get();
+            host.runOnUi(() -> done.accept(-1, null));
+            for (HttpURLConnection slow : open) slow.disconnect();
+        });
+    }
+
+    /** {@link #race} per la schermata aperta: una credenziale rifiutata chiude la sessione, come in {@link #request}. */
+    void reach(String path, ObjectCallback done, Runnable onFailure) {
+        final String requestToken = token;
+        race(path, (status, value) -> {
+            if (value != null) { done.accept(value); return; }
+            onFailure.run();
+            if (status == 401 && !sessionRotationInFlight) rejectSession(requestToken);
+        });
+    }
+
+    /** Si sta passando dall'indirizzo di casa. */
+    boolean atHome() { return !serverUrl.isEmpty() && serverUrl.equals(HomeLink.url(context)); }
+
     private volatile String rescueFailure = "";
 
     /** Perché l'ultima richiesta al Bridge non ha avuto risposta, in parole semplici. */

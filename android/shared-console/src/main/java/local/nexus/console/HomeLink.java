@@ -28,8 +28,8 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 /**
- * Il PC dalla rete di casa, senza passare dalla rete privata: serve all'orologio lontano dal telefono e al telefono con la
- * VPN spenta. Indirizzo e impronta del certificato arrivano dal PC stesso su un collegamento già autenticato; si parla
+ * Il PC dalla rete di casa, senza passare dalla rete privata: serve al telefono con la VPN spenta e all'orologio, dal suo
+ * Wi-Fi o attraverso il telefono che è in casa. Indirizzo e impronta del certificato arrivano dal PC stesso su un collegamento già autenticato; si parla
  * solo con chi mostra proprio quella chiave, quindi la credenziale non esce mai verso un altro dispositivo della rete.
  */
 final class HomeLink {
@@ -55,11 +55,14 @@ final class HomeLink {
 
     static boolean known(Context context) { return !prefs(context).getString("url", "").isEmpty(); }
 
-    /** Indirizzo da provare, vuoto se questo dispositivo non è nella rete del PC. */
+    /** Indirizzo da provare, vuoto se da qui la rete del PC non si può raggiungere. */
     static String url(Context context) {
         String url = prefs(context).getString("url", "");
-        return url.isEmpty() || network(context, url) == null ? "" : url;
+        return url.isEmpty() || network(context, url) == null && LinkRoute.throughPhone(context) == null ? "" : url;
     }
+
+    /** Questo dispositivo è lui stesso nella rete del PC, senza passare dal telefono. */
+    static boolean direct(Context context) { return network(context, prefs(context).getString("url", "")) != null; }
 
     static boolean owns(Context context, URL target) {
         String url = prefs(context).getString("url", "");
@@ -69,9 +72,12 @@ final class HomeLink {
     static HttpURLConnection open(Context context, URL target) throws IOException {
         String pin = prefs(context).getString("pin", "");
         Network network = network(context, prefs(context).getString("url", ""));
-        if (network == null || !PIN.matcher(pin).matches()) throw new IOException("Fuori dalla rete di casa");
+        // L'orologio senza Wi-Fi chiede al telefono: se lui è in casa il PC risponde, altrove nessuno ha la sua chiave.
+        Network phone = network == null ? LinkRoute.throughPhone(context) : null;
+        if (network == null && phone == null || !PIN.matcher(pin).matches()) throw new IOException("Fuori dalla rete di casa");
         // Con una VPN attiva Android può vietare di scegliere il Wi-Fi: la rotta locale resta comunque quella di casa.
-        HttpsURLConnection connection = (HttpsURLConnection) (WakeOnLan.vpnActive(context) ? target.openConnection() : network.openConnection(target));
+        HttpsURLConnection connection = (HttpsURLConnection) (phone != null ? phone.openConnection(target, java.net.Proxy.NO_PROXY)
+            : WakeOnLan.vpnActive(context) ? target.openConnection() : network.openConnection(target));
         connection.setSSLSocketFactory(factory(pin));
         connection.setHostnameVerifier((host, session) -> {
             try { return pin.equals(pinOf((X509Certificate) session.getPeerCertificates()[0])); }

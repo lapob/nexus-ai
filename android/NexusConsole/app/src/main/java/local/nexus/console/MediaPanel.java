@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Audio del PC in Panoramica: brano in ascolto, volume, muto e uscita. Interroga il PC solo mentre la scheda è davvero
+ * Audio del PC in Panoramica: brano in ascolto e tasti, volume, muto e uscita. Interroga il PC solo mentre la scheda è davvero
  * sullo schermo; se il desktop non c'è (PC senza accesso) la scheda non compare.
  */
 final class MediaPanel {
@@ -29,11 +29,11 @@ final class MediaPanel {
     private final ConsoleSession session;
     private final Handler main;
     private final ResourcePanel.Foreground foreground;
-    private LinearLayout slot, playing;
+    private LinearLayout slot;
     private TextView title, artist, percent, output;
     private MediaKeyView previous, play, next, mute;
     private LevelBarView volume;
-    private FoldView outputs, song;
+    private FoldView outputs;
     private JSONObject last;
     private String outputsSignature = "";
     private boolean inFlight, virtualOpen, lessBefore;
@@ -120,17 +120,16 @@ final class MediaPanel {
         if (last == null) { slot.removeAllViews(); volume = null; outputsSignature = ""; return; }
         if (volume == null) build();
         JSONObject track = last.optJSONObject("playing");
-        song.setOpen(track != null);
-        if (track != null) {
-            boolean active = track.optBoolean("active");
-            title.setText(track.optString("title"));
-            String by = track.optString("artist");
-            artist.setText(by.isEmpty() ? active ? "In ascolto" : "In pausa" : active ? by : by + ", in pausa");
-            play.setOn(active);
-            play.setContentDescription(active ? "Metti in pausa" : "Riproduci");
-            previous.setEnabled(track.optBoolean("previous"));
-            next.setEnabled(track.optBoolean("next"));
-        }
+        // Alcuni programmi non dicono a Windows che cosa suonano, ma obbediscono ai tasti: quelli restano sempre.
+        boolean active = track != null && track.optBoolean("active");
+        String by = track == null ? "" : track.optString("artist");
+        title.setText(track == null ? "Niente in ascolto" : track.optString("title"));
+        artist.setText(track == null ? "" : by.isEmpty() ? active ? "In ascolto" : "In pausa" : active ? by : by + ", in pausa");
+        artist.setVisibility(track == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        play.setOn(active);
+        play.setContentDescription(active ? "Metti in pausa" : "Riproduci");
+        previous.setEnabled(track == null || track.optBoolean("previous"));
+        next.setEnabled(track == null || track.optBoolean("next"));
         int level = last.optInt("volume");
         boolean muted = last.optBoolean("muted");
         volume.setLevel(level, muted);
@@ -145,7 +144,7 @@ final class MediaPanel {
         LinearLayout card = ui.group(slot, "Audio del PC");
         card.setTag("media:card");
 
-        playing = row();
+        LinearLayout playing = row();
         LinearLayout words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
         title = line(ui.bold(ui.text("", 14, NexusUi.TEXT)));
@@ -160,10 +159,7 @@ final class MediaPanel {
         playing.addView(previous);
         playing.addView(play);
         playing.addView(next);
-        // Il brano entra ed esce a fisarmonica quando qualcosa parte o si ferma sul PC.
-        song = new FoldView(ui, false);
-        song.body().addView(playing, new LinearLayout.LayoutParams(-1, -2));
-        card.addView(song, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(playing, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout level = row();
         mute = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE);

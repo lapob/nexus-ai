@@ -47,6 +47,8 @@ public static class NexusAudio {
       var key = new Key("A45C254E-DF1C-4EFD-8020-67D146A850E0", 14); s.GetValue(ref key, out v);
       result.Add(new[] { id, v.Type == 31 ? Marshal.PtrToStringUni(v.Value) : "Uscita audio", id == current ? "1" : "" }); }
     return result.ToArray(); }
+  [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, int flags, UIntPtr extra);
+  public static void Press(int key) { keybd_event((byte)key, 0, 1, UIntPtr.Zero); keybd_event((byte)key, 0, 3, UIntPtr.Zero); }
   public static void Use(string id) { var p = (IPolicy)(object)new PolicyClient(); for (int role = 0; role < 3; role++) p.SetDefaultEndpoint(id, role); }
 }`;
 
@@ -85,29 +87,49 @@ function Read-Cover($media) {
 }
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation${'`'}1' })[0]
-function Wait-Operation($operation, $type) { $task = $asTask.MakeGenericMethod($type).Invoke($null, @($operation)); if ($task.Wait(2500)) { $task.Result } }
+# Un programma può dichiararsi a Windows senza avere un brano: la sua risposta è un errore, e non deve portarsi via volume e uscite.
+function Wait-Operation($operation, $type) { try { $task = $asTask.MakeGenericMethod($type).Invoke($null, @($operation)); if ($task.Wait(2500)) { $task.Result } } catch { } }
 $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]
 $manager = $null
-try { $manager = Wait-Operation ($managerType::RequestAsync()) $managerType } catch { }
+# Il programma che suona davvero; altrimenti quello scelto da Windows, poi il primo in elenco.
+function Get-Player {
+  if (-not $script:manager) { try { $script:manager = Wait-Operation ($managerType::RequestAsync()) $managerType } catch { } }
+  if (-not $script:manager) { return $null }
+  $all = @($script:manager.GetSessions())
+  foreach ($one in $all) { try { if ([string]$one.GetPlaybackInfo().PlaybackStatus -eq 'Playing') { return $one } } catch { } }
+  $current = $script:manager.GetCurrentSession()
+  if ($current) { $current } elseif ($all.Count) { $all[0] } else { $null }
+}
+# Chi non si dichiara a Windows, o rifiuta il comando, ascolta comunque i tasti multimediali della tastiera.
+function Send-Player($action, [int]$key, [int]$pause) {
+  $done = $false
+  if ($session) { try { $done = [bool](Wait-Operation (& $action $session) ([bool])) } catch { } }
+  if (-not $done) { [NexusAudio]::Press($key) }
+  Start-Sleep -Milliseconds $pause
+}
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   $id = ''
   try {
     $request = $line | ConvertFrom-Json; $id = $request.id
-    $session = if ($manager) { $manager.GetCurrentSession() } else { $null }
+    $session = Get-Player
     switch ($request.op) {
       'volume' { [NexusAudio]::Set([int]$request.value) }
       'mute' { [NexusAudio]::Mute([bool]$request.value) }
       'output' { [NexusAudio]::Use([string]$request.value) }
-      'toggle' { if ($session) { $null = Wait-Operation ($session.TryTogglePlayPauseAsync()) ([bool]); Start-Sleep -Milliseconds 250 } }
-      'next' { if ($session) { $null = Wait-Operation ($session.TrySkipNextAsync()) ([bool]); Start-Sleep -Milliseconds 700 } }
-      'previous' { if ($session) { $null = Wait-Operation ($session.TrySkipPreviousAsync()) ([bool]); Start-Sleep -Milliseconds 700 } }
+      'toggle' { Send-Player { param($one) $one.TryTogglePlayPauseAsync() } 0xB3 300 }
+      'next' { Send-Player { param($one) $one.TrySkipNextAsync() } 0xB0 700 }
+      'previous' { Send-Player { param($one) $one.TrySkipPreviousAsync() } 0xB1 700 }
     }
     $playing = $null
-    $session = if ($manager) { $manager.GetCurrentSession() } else { $null }
+    # Chi si è appena fermato resta quello in mano: «riproduci» deve far ripartire lui.
+    if (-not ($session -and $request.op -in 'toggle', 'next', 'previous')) { $session = Get-Player }
     if ($session) {
-      $info = $session.GetPlaybackInfo()
+      $info = $null; try { $info = $session.GetPlaybackInfo() } catch { }
+      $active = $info -and [string]$info.PlaybackStatus -eq 'Playing'
       $media = Wait-Operation ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
-      $playing = @{ title = [string]$media.Title; artist = [string]$media.Artist; active = ([string]$info.PlaybackStatus -eq 'Playing'); next = [bool]$info.Controls.IsNextEnabled; previous = [bool]$info.Controls.IsPreviousEnabled }
+      $title = if ($media) { [string]$media.Title } else { '' }
+      if (-not $title -and $active) { $title = 'In riproduzione' }
+      if ($title) { $playing = @{ title = $title; artist = [string]$media.Artist; active = [bool]$active; next = [bool]$info.Controls.IsNextEnabled; previous = [bool]$info.Controls.IsPreviousEnabled } }
     }
     if ($request.op -eq 'cover') {
       $jpeg = if ($session) { Read-Cover $media } else { '' }

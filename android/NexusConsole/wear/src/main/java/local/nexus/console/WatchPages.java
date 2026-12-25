@@ -322,9 +322,10 @@ final class WatchPages {
         set(artist, song == null ? known ? "" : "Serve l'accesso a Windows" : by);
         play.setOn(playing);
         play.setContentDescription(playing ? "Metti in pausa" : "Riproduci");
-        play.setEnabled(song != null);
-        previous.setEnabled(song != null && song.optBoolean("previous"));
-        next.setEnabled(song != null && song.optBoolean("next"));
+        // Chi non dice a Windows che cosa suona obbedisce comunque ai tasti: restano accesi.
+        play.setEnabled(known);
+        previous.setEnabled(known && (song == null || song.optBoolean("previous")));
+        next.setEnabled(known && (song == null || song.optBoolean("next")));
         mute.setOn(muted);
         mute.setEnabled(known);
         output.setEnabled(known && media.optJSONArray("outputs") != null && media.optJSONArray("outputs").length() > 1);

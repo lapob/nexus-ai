@@ -44,6 +44,13 @@ test('lo stato non rivela gli identificativi di Windows', () => {
   assert.equal(publicState({ volume: -1 }).available, false);
 });
 
+test('un lettore senza brano non toglie volume e uscite, e i tasti valgono anche per chi non si dichiara', () => {
+  const source = require('node:fs').readFileSync(require.resolve('../src/infrastructure/windows/media-remote'), 'utf8');
+  assert.match(source, /function Wait-Operation\([^)]*\) \{ try \{[^\n]*\} catch \{ \} \}/);
+  assert.match(source, /PlaybackStatus -eq 'Playing'\) \{ return \$one \}/, 'prima chi suona davvero');
+  assert.match(source, /if \(-not \$done\) \{ \[NexusAudio\]::Press\(\$key\) \}/);
+});
+
 test('copertina: solo un JPEG vero, piccolo e del brano in ascolto', () => {
   const playing = { title: 'Brano', artist: 'Artista', active: true };
   assert.deepEqual(publicCover({ playing, jpeg: '/9j/AAAA' }), { title: 'Brano', artist: 'Artista', jpeg: '/9j/AAAA' });

@@ -3523,9 +3523,13 @@ class RemoteSessionGateway {
         try {
           const state = await this.mediaExecutor({ op: command.op, value: command.value });
           this.routines?.noteMedia(device.id, command, state);
+          this.mediaTrouble = '';
           return this.json(response, 200, state);
         }
         catch (error) {
+          // Una riga quando il motivo cambia: l'orologio e il telefono chiedono ogni pochi secondi.
+          const trouble = String(error?.code || 'MEDIA_FAILED');
+          if (trouble !== this.mediaTrouble) { this.mediaTrouble = trouble; this.logger?.warn?.('Audio del PC non disponibile.', { code: trouble, op: command.op }); }
           if (request.method === 'GET') return this.json(response, 200, { available: false });
           return this.json(response, error.status || 503, { error: error.message, code: error.code });
         }

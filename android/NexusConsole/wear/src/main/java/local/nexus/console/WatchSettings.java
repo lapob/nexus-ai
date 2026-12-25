@@ -48,8 +48,8 @@ final class WatchSettings extends WatchList {
 
     /** L'ingresso che ha risposto per ultimo dice da dove si passa. */
     private static String road(Context context, String entry) {
-        if (entry.equals(HomeLink.url(context))) return "Wi-Fi di casa";
-        return LinkRoute.throughPhone(context) != null ? "Tramite il telefono" : "Rete privata";
+        if (entry.equals(HomeLink.url(context))) return HomeLink.direct(context) ? "Wi-Fi di casa" : "Casa, tramite il telefono";
+        return LinkRoute.throughPhone(context) != null ? "Tailscale del telefono" : "Rete privata";
     }
 
     private static String capital(String value) { return Character.toUpperCase(value.charAt(0)) + value.substring(1); }

@@ -12,7 +12,7 @@ import android.os.SystemClock;
 /**
  * Accensione del PC dal polso, con le stesse verifiche del telefono ({@link WakeOnLan}). Il segnale può partire dal Wi-Fi
  * del telefono, attraverso il Bluetooth, o da quello dell'orologio: quest'ultimo resta spento accanto al telefono, quindi
- * lo si chiede al sistema solo a PC irraggiungibile e si lascia subito dopo.
+ * lo si chiede al sistema solo a PC irraggiungibile e si lascia appena c'è un'altra strada.
  */
 final class WatchWake {
     static final long EXPECTED_MS = 90_000L;
@@ -20,19 +20,48 @@ final class WatchWake {
 
     private final Context context;
     private final Handler main;
-    private final Runnable changed;
-    private ConnectivityManager.NetworkCallback wifi;
+    private final Runnable changed, arrived;
+    private ConnectivityManager.NetworkCallback wifi, all;
+    /** Reti già annunciate con i loro indirizzi: la stessa notizia non fa ripartire la ricerca. */
+    private final java.util.Set<String> announced = new java.util.HashSet<>();
+    /** Appena ci si mette in ascolto Android elenca le reti che ci sono già: non è una novità. */
+    private static final long ROLL_CALL_MS = 700L;
+    private long followedAt;
     private long sentAt;
     private boolean sending, unanswered;
 
-    WatchWake(Context context, Handler main, Runnable changed) {
+    WatchWake(Context context, Handler main, Runnable changed, Runnable arrived) {
         this.context = context;
         this.main = main;
         this.changed = changed;
+        this.arrived = arrived;
+    }
+
+    /** Con l'app davanti: il telefono torna vicino, o si accende il Wi-Fi, e la ricerca riparte in quel momento. */
+    void follow() {
+        if (all != null) return;
+        followedAt = SystemClock.elapsedRealtime();
+        ConnectivityManager.NetworkCallback next = new ConnectivityManager.NetworkCallback() {
+            @Override public void onLinkPropertiesChanged(Network network, LinkProperties link) {
+                if (announced.add(network + "|" + link.getLinkAddresses()) && SystemClock.elapsedRealtime() - followedAt > ROLL_CALL_MS) arrived.run();
+            }
+            @Override public void onLost(Network network) { announced.removeIf(news -> news.startsWith(network + "|")); }
+        };
+        try {
+            context.getSystemService(ConnectivityManager.class).registerNetworkCallback(new NetworkRequest.Builder().build(), next, main);
+            all = next;
+        } catch (RuntimeException ignored) { /* restano i tentativi a tempo */ }
+    }
+
+    void pause() {
+        release();
+        if (all != null) context.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(all);
+        all = null;
+        announced.clear();
     }
 
     void look() {
-        if (wifi != null || !WakeOnLan.known(context)) return;
+        if (wifi != null || !WakeOnLan.known(context) && !HomeLink.known(context)) return;
         ConnectivityManager.NetworkCallback next = new ConnectivityManager.NetworkCallback() {
             @Override public void onLinkPropertiesChanged(Network network, LinkProperties link) { changed.run(); }
             @Override public void onLost(Network network) { changed.run(); }
@@ -43,14 +72,18 @@ final class WatchWake {
         } catch (RuntimeException ignored) { /* il sistema non concede la rete: il comando resta nascosto */ }
     }
 
-    /** Fuori dalla schermata il Wi-Fi torna al sistema: tenerlo consumerebbe la batteria. */
+    /** Il Wi-Fi torna al sistema: tenerlo consumerebbe la batteria. */
     void release() {
         if (wifi == null) return;
         context.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(wifi);
         wifi = null;
     }
 
-    void answered() { sentAt = 0L; unanswered = false; release(); }
+    /** {@code byWifi}: il PC risponde proprio da questo Wi-Fi, e lasciarlo ora farebbe cadere il collegamento. */
+    void answered(boolean byWifi) { sentAt = 0L; unanswered = false; if (!byWifi) release(); }
+
+    /** Rete del PC ({@link WakeOnLan#place}). */
+    int place() { return WakeOnLan.known(context) ? WakeOnLan.place(context, changed) : WakeOnLan.NO_LAN; }
 
     boolean ready() { return !sending && WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.SAME_LAN; }
 

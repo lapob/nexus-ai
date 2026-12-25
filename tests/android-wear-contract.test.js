@@ -86,9 +86,22 @@ test('orologio: accende il PC solo dalla sua stessa rete e lascia subito il Wi-F
   const wake = watchFile('WatchWake.java');
   assert.match(wake, /boolean ready\(\) \{[^}]*WakeOnLan\.place\(context, changed\) == WakeOnLan\.SAME_LAN/);
   assert.doesNotMatch(wake, /DatagramSocket|magicPacket/, 'il segnale parte solo dal codice condiviso con le verifiche');
-  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*foreground = false;\s*wake\.release\(\);/);
+  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*foreground = false;\s*wake\.pause\(\);/);
   assert.match(watchFile('WatchActivity.java'), /spec\.hold = \(\) -> \{ retryMs = FIRST_RETRY_MS; wake\.send\(\);/, 'stesso gesto del telefono');
-  assert.match(wake, /void answered\(\) \{[^}]*release\(\);/);
+  assert.match(wake, /void pause\(\) \{\s*release\(\);/);
+  // Se il PC risponde proprio da quel Wi-Fi, lasciarlo farebbe cadere il collegamento appena trovato.
+  assert.match(wake, /void answered\(boolean byWifi\) \{[^}]*if \(!byWifi\) release\(\);/);
+});
+
+test('orologio: cerca il PC su tutte le strade insieme, anche in casa attraverso il telefono', () => {
+  const home = controlFile('HomeLink.java'), session = controlFile('ConsoleSession.java'), activity = watchFile('WatchActivity.java');
+  // Telefono in casa con la VPN spenta: l'indirizzo di casa passa da lui, sempre con la chiave del PC controllata qui.
+  assert.match(home, /LinkRoute\.throughPhone\(context\) == null \? "" : url/);
+  assert.match(home, /phone\.openConnection\(target, java\.net\.Proxy\.NO_PROXY\)[\s\S]{0,260}setSSLSocketFactory\(factory\(pin\)\)/);
+  assert.match(session, /RoadRace\.<Object\[\]>run\(connectionCandidates\(\), HEAD_START_MS, ROADS_MS/);
+  assert.match(activity, /session\.reach\("\/api\/system\/telemetry"/);
+  assert.match(activity, /if \(mine != search\) return;/, 'una ricerca vecchia che cade non copre quella nuova');
+  assert.match(watchFile('FaceStatusService.java'), /session\.race\("\/api\/system\/service"/);
 });
 
 test('orologio: tutte le app del PC, chiusura in due tocchi e nessuna riga che scappa', () => {
