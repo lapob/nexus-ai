@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Indietro torna sempre alla schermata di prima, nel punto esatto in cui eri.",
-        "Motore AI si apre senza scatti; ad AI spenta porta dove si accende.",
-        "Un secondo tocco sulla scheda aperta riporta in cima."
+        "«Accendi tutto» mostra anche le immagini mentre si accendono.",
+        "Ricerca web pronta in 3 secondi, con 100 MB invece di 3 GB.",
+        "Dopo un'immagine la chat risponde in metà tempo."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.90.0";
+    static final String PICTURED = "1.91.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

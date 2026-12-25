@@ -1,3 +1,12 @@
+### NexusNXS 0.3.78 (25 dicembre 2026)
+
+- **Notizie di oggi**: se chiedi le notizie, l’AI legge le testate del giorno e lascia da parte gli articoli vecchi.
+- **Immagini al primo colpo**: una richiesta scritta appena apri l’app crea subito l’immagine, senza finire in chat.
+- **Chat più pronta dopo un’immagine**: nelle nostre prove la risposta arriva in circa metà tempo.
+- **Bordi puliti**: la barra rapida e gli avvisi non lasciano più un alone attorno.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.77 (25 dicembre 2026)
 
 - **Originale e traduzione insieme**: in «Traduci documento» accendi il pulsante a due colonne. Word e OpenDocument escono con il testo a fronte, PowerPoint con ogni diapositiva seguita dalla sua traduzione, Excel e sottotitoli con le due lingue nello stesso punto.

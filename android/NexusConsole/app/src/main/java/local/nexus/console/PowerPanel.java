@@ -78,7 +78,7 @@ final class PowerPanel {
 
         start = ui.action("Accendi tutto", "power", Color.rgb(211, 242, 241), true, false);
         start.setTag("all:start");
-        start.setContentDescription("Accende motore AI e ricerca web sul PC. Le immagini partono da sole quando servono");
+        start.setContentDescription("Accende motore AI, ricerca web e immagini sul PC");
         start.setOnClickListener(v -> { AllPower.begin(AllPower.ALL_ON); controls.planAll("all-start"); render(); });
         stop = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, false, true);
         stop.setTag("all:stop");
@@ -208,7 +208,7 @@ final class PowerPanel {
 
         renderAi(aiState, moving, allOn);
         renderResearch(searchState, moving, allOn);
-        renderImages(imageState, moving);
+        renderImages(imageState, moving, allOn);
         renderSummary(aiState, overall, moving);
         engineFold.setOpen(!moving && AiPower.canRestart(aiState));
         renderPc();
@@ -238,12 +238,14 @@ final class PowerPanel {
             waiting ? PowerToggleView.MOVING : on ? PowerToggleView.ON : PowerToggleView.OFF, !moving && !waiting && !"unknown".equals(state));
     }
 
-    private void renderImages(String state, boolean moving) {
+    private void renderImages(String state, boolean moving, boolean allOn) {
         images.row.setVisibility("none".equals(state) ? View.GONE : View.VISIBLE);
         boolean on = "on".equals(state) || "busy".equals(state);
-        boolean waiting = images.waiting(on) || "starting".equals(state);
+        // Con «Accendi tutto» e «Spegni tutto» cambia insieme al resto, non solo alla fine.
+        boolean together = moving && (on ? !allOn : allOn && "off".equals(state));
+        boolean waiting = images.waiting(on) || "starting".equals(state) || together;
         long until = AllPower.imagesStopAt(snapshot);
-        show(images, waiting ? (Boolean.FALSE.equals(images.wanted) ? "In spegnimento…" : "In accensione…")
+        show(images, waiting ? (Boolean.FALSE.equals(images.wanted) || together && on ? "In spegnimento…" : "In accensione…")
             : "busy".equals(state) ? "Sta disegnando" : on ? (until > 0 ? "Fino alle " + Formats.clock(until) : "")
             : "unknown".equals(state) ? "Verifico lo stato…" : "", waiting ? WARM : NexusUi.MUTED,
             waiting ? PowerToggleView.MOVING : on ? PowerToggleView.ON : PowerToggleView.OFF,

@@ -5,16 +5,22 @@
  */
 const { BrowserWindow, screen } = require('electron');
 
-const MARGIN = 18;
+/**
+ * Spazio trasparente attorno alla scheda: l'ombra deve finirci dentro per intero. Un'ombra più larga viene tagliata dal
+ * bordo della finestra e lascia un alone rettangolare sopra i programmi aperti.
+ */
+const CARD_PAD = 20;
+const CARD_SHADOW = '0 4px 14px -2px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.04) inset';
+/** Dal bordo della finestra; la scheda resta a 28 punti dall'angolo dello schermo. */
+const MARGIN = 28 - CARD_PAD;
 /** Dopo questo tempo senza schede la finestra si distrugge: a riposo non occupa memoria. */
 const RELEASE_MS = 30_000;
 
 const CARD_STYLE = `
 :root{color-scheme:dark;--warm:#f6c08a;--cyan:#4be6e8}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;user-select:none}
-.card{position:absolute;inset:10px;display:flex;align-items:center;gap:16px;padding:14px 14px 14px 16px;border-radius:22px;
- background:rgba(14,15,17,.9);border:1px solid rgba(246,192,138,.26);backdrop-filter:blur(24px) saturate(1.3);
- box-shadow:0 22px 56px -14px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.04) inset,0 0 40px rgba(246,170,100,.12);
+.card{position:absolute;inset:${CARD_PAD}px;display:flex;align-items:center;gap:16px;padding:14px 14px 14px 16px;border-radius:22px;
+ background:#101214;border:1px solid rgba(246,192,138,.3);box-shadow:${CARD_SHADOW};
  animation:in .32s cubic-bezier(.2,.9,.2,1) both}
 @keyframes in{from{opacity:0;transform:translateY(10px) scale(.98)}}
 .text{flex:1;min-width:0}
@@ -27,7 +33,9 @@ button[disabled]{cursor:default;opacity:.55;transform:none}
 @media (prefers-reduced-motion:reduce){.card{animation:none}button{transition:none}}
 `;
 
-function createCornerCard({ width, height, preload, document }) {
+/** `width` e `height` sono quelli della scheda: lo spazio per l'ombra si aggiunge qui. */
+function createCornerCard({ width: cardWidth, height: cardHeight, preload, document }) {
+  const width = cardWidth + 2 * CARD_PAD, height = cardHeight + 2 * CARD_PAD;
   let window = null;
   let release = null;
   const alive = () => Boolean(window && !window.isDestroyed());
@@ -75,4 +83,4 @@ function createCornerCard({ width, height, preload, document }) {
   };
 }
 
-module.exports = { CARD_STYLE, createCornerCard };
+module.exports = { CARD_PAD, CARD_SHADOW, CARD_STYLE, createCornerCard };

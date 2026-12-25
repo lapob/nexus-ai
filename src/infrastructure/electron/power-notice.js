@@ -19,7 +19,7 @@ const DOCUMENT = `<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>NexusNXS</title><style>
 ${CARD_STYLE}
 .ring{flex:none;position:relative;width:62px;height:62px}
-.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring svg{position:absolute;inset:0;overflow:visible;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:4}
 .track{stroke:rgba(246,192,138,.14)}.arc{stroke:var(--warm);stroke-linecap:round;filter:drop-shadow(0 0 6px rgba(246,170,100,.55));transition:stroke-dashoffset .25s linear}
 .num{position:absolute;inset:0;display:grid;place-items:center;color:#fff4e8;font:600 21px/1 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -51,7 +51,7 @@ cancel.addEventListener('click',()=>{if(cancelled)return;cancelled=true;clearInt
 function createPowerNotice({ sharedDataRoot, logger, platform = process.platform } = {}) {
   if (platform !== 'win32' || !sharedDataRoot) return { dispose() {} };
   const ledgerPath = path.join(sharedDataRoot, 'power-ledger.json');
-  const card = createCornerCard({ width: 440, height: 112, preload: path.join(__dirname, 'power-notice-preload.js'), document: DOCUMENT });
+  const card = createCornerCard({ width: 420, height: 92, preload: path.join(__dirname, 'power-notice-preload.js'), document: DOCUMENT });
   let shownUntil = 0;
   let hideTimer = null;
 

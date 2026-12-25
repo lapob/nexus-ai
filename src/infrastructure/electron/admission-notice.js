@@ -13,7 +13,7 @@ const { CARD_STYLE, createCornerCard } = require('./corner-card');
 const DOCUMENT = `<!doctype html><html lang="it"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>NexusNXS</title><style>${CARD_STYLE}
-.card{border-color:rgba(75,230,232,.26);box-shadow:0 22px 56px -14px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.04) inset,0 0 40px rgba(75,230,232,.1)}
+.card{border-color:rgba(75,230,232,.3)}
 .code{flex:none;display:grid;place-items:center;width:66px;height:66px;border-radius:50%;border:2px solid rgba(75,230,232,.5);color:#eafcfc;font:600 27px/1 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 h1{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 button{padding:0 14px;background:linear-gradient(100deg,#4be6e8,#b5f6f4);color:#04191a}button.no{background:rgba(255,255,255,.08);color:#e6ebeb}
@@ -33,7 +33,7 @@ function createAdmissionNotice({ sharedDataRoot, logger, platform = process.plat
   if (platform !== 'win32' || !sharedDataRoot) return { dispose() {} };
   const directory = path.join(sharedDataRoot, 'runtime');
   const file = path.join(directory, 'device-admission.json');
-  const card = createCornerCard({ width: 590, height: 116, preload: path.join(__dirname, 'admission-notice-preload.js'), document: DOCUMENT });
+  const card = createCornerCard({ width: 570, height: 96, preload: path.join(__dirname, 'admission-notice-preload.js'), document: DOCUMENT });
   let timer = null;
 
   const check = () => {

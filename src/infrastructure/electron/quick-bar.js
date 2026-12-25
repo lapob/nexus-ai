@@ -7,6 +7,7 @@
 const path = require('node:path');
 const { BrowserWindow, ipcMain, screen } = require('electron');
 const { captureDisplay } = require('./screen-capture');
+const { CARD_PAD, CARD_SHADOW } = require('./corner-card');
 
 // #region 01 — Documento (CSP chiusa, nessuna risorsa esterna)
 
@@ -15,9 +16,8 @@ const DOCUMENT = `<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>NexusNXS</title><style>
 :root{color-scheme:dark;--cyan:#4be6e8}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:15px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
-.bar{position:absolute;inset:10px;display:flex;flex-direction:column;border-radius:20px;
- background:rgba(12,17,18,.86);border:1px solid rgba(75,230,232,.28);backdrop-filter:blur(24px) saturate(1.4);
- box-shadow:0 18px 50px -12px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.04) inset,0 0 36px rgba(75,230,232,.14);
+.bar{position:absolute;inset:${CARD_PAD}px;display:flex;flex-direction:column;border-radius:20px;
+ background:#0e1314;border:1px solid rgba(75,230,232,.3);box-shadow:${CARD_SHADOW};
  animation:in .26s cubic-bezier(.2,.9,.2,1) both}
 .ask{flex:none;height:62px;display:flex;align-items:center;gap:12px;padding:0 10px 0 16px}
 .pick{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;margin:0 12px 12px;padding-top:11px;border-top:1px solid rgba(171,186,187,.14)}
@@ -74,11 +74,12 @@ input.focus();
 
 // #region 02 — Finestra
 
-const WIDTH = 780;
-const HEIGHT = 84;
+/** Misure della finestra: la barra più lo spazio per la sua ombra. */
+const WIDTH = 760 + 2 * CARD_PAD;
+const HEIGHT = 64 + 2 * CARD_PAD;
 /** Con il testo selezionato: citazione e azioni; senza, una sola riga che lo dice. */
-const HEIGHT_SELECTION = 176;
-const HEIGHT_MISSING = 122;
+const HEIGHT_SELECTION = 156 + 2 * CARD_PAD;
+const HEIGHT_MISSING = 102 + 2 * CARD_PAD;
 
 function createQuickBar({ onSubmit, logger, readSelection = null }) {
   let window = null;
@@ -90,7 +91,7 @@ function createQuickBar({ onSubmit, logger, readSelection = null }) {
     const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     shownOn = display.id;
     const area = display.workArea;
-    return { x: Math.round(area.x + (area.width - Math.min(WIDTH, area.width - 32)) / 2), y: Math.round(area.y + area.height * 0.24), width: Math.min(WIDTH, area.width - 32), height };
+    return { x: Math.round(area.x + (area.width - Math.min(WIDTH, area.width - 32)) / 2), y: Math.round(area.y + area.height * 0.24 + 10 - CARD_PAD), width: Math.min(WIDTH, area.width - 32), height };
   };
   const hide = () => { selection = null; if (window && !window.isDestroyed() && window.isVisible()) window.hide(); };
   const ensure = () => {
