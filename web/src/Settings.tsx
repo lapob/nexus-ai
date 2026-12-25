@@ -11,6 +11,7 @@ import type { Preferences } from './api';
 import { Icon, type IconName } from './Icon';
 import { confirmDialog } from './confirm';
 import { leave } from './leave';
+import { Thumb } from './Thumb';
 import { desktopBridge, isOwnerInstall, platform } from './platform';
 import { clearAll, getState, setState } from './store';
 import { loadChunk } from './chunks';
@@ -242,7 +243,7 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
             {sections.map((item) => (
               <button key={item.id} type="button" role="tab" data-id={item.id} id={`settings-tab-${item.id}`} aria-selected={section === item.id} aria-controls="settings-panel" tabIndex={section === item.id ? 0 : -1}
                 data-active={section === item.id} onClick={() => setSection(item.id)}>
-                {section === item.id && <m.span className="settings-nav-thumb" layoutId="settings-thumb" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+                {section === item.id && <Thumb group="settings" className="settings-nav-thumb" />}
                 <Icon name={item.icon} size={17} /><span>{item.label}</span>
               </button>
             ))}

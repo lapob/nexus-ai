@@ -9,7 +9,7 @@ const MAX_WAVE = 8; // oltre, gli elementi partono insieme: una lista lunga non 
 const busy = new WeakSet<Element>();
 
 /** L'impostazione dell'app vince su quella del sistema. */
-const still = () => document.documentElement.dataset.motion === 'reduced'
+export const still = () => document.documentElement.dataset.motion === 'reduced'
   || (document.documentElement.dataset.motion !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 export async function leave(targets: Iterable<Element | null | undefined>, done: () => void, how: 'slide' | 'shrink' = 'slide') {

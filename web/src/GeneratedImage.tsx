@@ -10,6 +10,7 @@ import { useBackLayer } from './back-stack';
 import { Icon } from './Icon';
 import { imageUrl } from './imagine';
 import { shownImageId, type ImageNotice } from './store';
+import { Thumb } from './Thumb';
 
 const SIZE_CLASS: Record<string, string> = { '1024x1536': 'tall', '1536x1024': 'wide' };
 /** Intensità di una modifica: la media è quella consegnata per prima (forza predefinita del server). */
@@ -26,7 +27,7 @@ function IntensityPicker({ notice, onIntensity }: { notice: ImageNotice; onInten
         return (
           <button key={label} type="button" role="radio" aria-checked={active} className={`gen-intensity-option${active ? ' active' : ''}${busy ? ' busy' : ''}`}
             disabled={busy || (!active && !onIntensity)} onClick={() => { if (!active) onIntensity?.(strength); }}>
-            {active && <m.span layoutId={`intensity-${notice.id}`} className="gen-intensity-thumb" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+            {active && <Thumb group={`intensity-${notice.id}`} className="gen-intensity-thumb" />}
             <span className="gen-intensity-label">{busy ? <span className="gen-intensity-spinner" aria-hidden="true" /> : null}{label}</span>
           </button>
         );

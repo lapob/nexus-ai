@@ -16,6 +16,8 @@ const ARERA_URL = 'https://www.arera.it/fileadmin/allegati/dati/ele/eep35new.xls
 const MARKET_MS = 6 * 3_600_000;
 const ARERA_MS = 7 * 86_400_000;
 const STEP_MS = 10 * 60_000;
+/** Con la fonte ferma si riprova sempre più di rado, fino a questo intervallo. */
+const RETRY_MAX_MS = 3 * 3_600_000;
 const MAX_BYTES = 4 * 1024 * 1024;
 
 /** Centesimi al kWh. Perdite di rete e vendita da ARERA; dispacciamento e capacità dalle offerte indicizzate del 2026. */
@@ -92,7 +94,7 @@ function marketAverages(body) {
 // #region 03 — Aggiornamento
 
 function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.fetch, now = Date.now, logger = null }) {
-  let state = { months: {}, quarters: {}, areraAt: 0 }, timer = null, first = null, running = null;
+  let state = { months: {}, quarters: {}, areraAt: 0 }, timer = null, first = null, running = null, failures = 0, retryAt = 0;
 
   const monthKey = (at = now()) => monthOf(at);
   const nextMonth = (month) => { const [year, number] = month.split('-').map(Number); return new Date(year, number, 1).getTime(); };
@@ -139,7 +141,7 @@ function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.
 
   async function refresh() {
     try {
-      const wanted = [...new Set([...months(), monthKey()])].filter((month) => /^\d{4}-\d{2}$/.test(month) && stale(month)).sort();
+      const wanted = now() < retryAt ? [] : [...new Set([...months(), monthKey()])].filter((month) => /^\d{4}-\d{2}$/.test(month) && stale(month)).sort();
       if (wanted.length) {
         // Una richiesta sola per tutti i mesi: la fonte limita quelle ravvicinate.
         const end = `${monthKey()}-${String(new Date(now()).getDate()).padStart(2, '0')}`;
@@ -148,8 +150,14 @@ function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.
         if (!found.length) throw new Error('Prezzi di borsa non validi.');
         for (const month of found) state.months[month] = { market: averages[month], at: now() };
         save();
+        failures = 0;
       }
-    } catch (error) { logger?.warn?.('Prezzo di borsa non aggiornato: resta l’ultimo.', { error: error?.message }); }
+    } catch (error) {
+      retryAt = now() + Math.min(RETRY_MAX_MS, STEP_MS * 2 ** failures) - STEP_MS / 2;
+      failures += 1;
+      // Un avviso solo per ogni interruzione: ripeterlo riempirebbe il registro senza aggiungere nulla.
+      if (failures === 1) logger?.warn?.('Prezzo di borsa non aggiornato: resta l’ultimo.', { error: error?.message });
+    }
     if (now() - state.areraAt < ARERA_MS) return;
     try {
       const table = parseArera(await download(ARERA_URL));

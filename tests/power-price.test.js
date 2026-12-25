@@ -72,6 +72,16 @@ test('un mese chiuso si legge una volta, quello in corso ogni sei ore; senza ret
     await price.refresh();
     assert.ok(asked.length === 3 && asked[2].endsWith('start=2026-12-01&end=2026-12-23'));
     assert.equal(price.at('2026-12').cents, 38.7);
+    // Fonte ferma per un giorno: le riprove si diradano invece di insistere ogni dieci minuti, poi si riparte.
+    for (let step = 0; step < 144; step += 1) { at += 10 * 60_000; await price.refresh(); }
+    assert.ok(asked.length > 8 && asked.length < 18, String(asked.length));
+    online = true;
+    at += 3 * 3_600_000;
+    const before = asked.length;
+    await price.refresh();
+    assert.equal(asked.length, before + 1);
+    await price.refresh();
+    assert.equal(asked.length, before + 1);
     const again = make();
     again.start(); again.stop();
     assert.equal(again.at('2026-11').cents, 33.8);

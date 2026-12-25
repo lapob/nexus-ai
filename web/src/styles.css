@@ -504,7 +504,7 @@
   .gen-image.pending figcaption, .gen-image.failed figcaption { display: block; overflow-wrap: anywhere; }
   .gen-meta { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
   .gen-actions { display: inline-flex; gap: 2px; }
-  /* Intensità della modifica: segmento unico, il cursore scorre (layoutId) sull'opzione scelta. */
+  /* Intensità della modifica: segmento unico, il cursore scorre (Thumb) sull'opzione scelta. */
   .gen-intensity { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: 999px;
     background: color-mix(in oklab, var(--ink) 70%, transparent); border: 1px solid var(--glass-border); }
   .gen-intensity-option { position: relative; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--mist);

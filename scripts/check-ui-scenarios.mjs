@@ -312,6 +312,24 @@ const scenarios = [
     if (!page.url().startsWith(base)) throw new Error(`lo scorrimento ha fatto navigare il browser (${page.url()})`);
     if (await page.locator('.app[data-sidebar="open"]').count()) throw new Error('scorrere nelle impostazioni apre la cronologia');
   }, expect: ['.settings-sheet .settings-nav'] },
+  { name: 'settings-thumb', viewport: desktop, state: thread, run: async (page) => {
+    await page.click('.orbit-profile, [aria-label^="Profilo"]'); await page.getByRole('menuitem', { name: /Impostazioni/ }).click(); await page.waitForTimeout(700);
+    // Passando all'ultima sezione il cursore parte da dov'era e scorre: nel mezzo sta tra le due voci, poi si ferma sulla scelta.
+    const seen = await page.evaluate(async () => {
+      const tabs = [...document.querySelectorAll('.settings-nav [role="tab"]')], top = (element) => element.getBoundingClientRect().top;
+      const thumb = () => document.querySelector('.settings-nav-thumb'), start = top(thumb());
+      tabs.at(-1).click();
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const run = thumb().getAnimations()[0];
+      if (!run) return { missing: true };
+      run.pause(); run.currentTime = 0; const from = top(thumb());
+      run.currentTime = 60; const middle = top(thumb());
+      run.finish();
+      return { start, from, middle, end: top(thumb()), target: top(tabs.at(-1)) };
+    });
+    if (seen.missing) throw new Error('il cursore delle impostazioni salta invece di scorrere');
+    if (Math.abs(seen.from - seen.start) > 2 || Math.abs(seen.end - seen.target) > 2 || !(seen.middle > seen.from && seen.middle < seen.end)) throw new Error(`cursore fuori posto: ${JSON.stringify(seen)}`);
+  }, expect: ['.settings-nav-thumb'] },
   { name: 'orbit-search', viewport: desktop, state: thread, run: async (page) => {
     await page.click('[aria-label="Nascondi elenco (Ctrl+B)"]'); await page.waitForTimeout(500);
     // «Cerca» apre il popup di ricerca con il campo già attivo, anche a elenco chiuso.

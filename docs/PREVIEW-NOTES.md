@@ -1,3 +1,9 @@
+### NexusNXS 0.3.74 (25 dicembre 2026)
+
+- **Cursori che scorrono**: nelle Impostazioni e nell'intensità di un'immagine l'evidenza passa da una voce all'altra senza saltare.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.73 (25 dicembre 2026)
 
 - **Chat a rami**: modifica una domanda e la versione di prima resta. Una mappa mostra tutti i rami e ti porta a quello che vuoi.
