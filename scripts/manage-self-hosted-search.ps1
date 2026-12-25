@@ -74,6 +74,10 @@ if ($Action -eq 'install') {
   [IO.Directory]::CreateDirectory($newApp) | Out-Null
   & (Join-Path $env:WINDIR 'System32\tar.exe') -xf $archive -C $newApp
   if ($LASTEXITCODE -ne 0) { throw 'Archivio di SearXNG non leggibile.' }
+  # Versione scritta qui: altrimenti SearXNG la chiede a Git a ogni avvio.
+  $short = $source.revision.Substring(0, 9)
+  $frozen = "VERSION_STRING = '$short'`nVERSION_TAG = '$short'`nDOCKER_TAG = '$short'`nGIT_URL = 'https://github.com/searxng/searxng'`nGIT_BRANCH = 'master'`n"
+  [IO.File]::WriteAllText((Join-Path $newApp 'searx\version_frozen.py'), $frozen)
   if (Test-Path -LiteralPath $venvRoot) { [IO.Directory]::Delete($venvRoot, $true) }
   & $basePython -m venv $venvRoot
   & (Join-Path $venvRoot 'Scripts\python.exe') -m pip install --quiet --disable-pip-version-check --only-binary=:all: --require-hashes -r (Join-Path $configRoot 'requirements.lock')
