@@ -28,6 +28,7 @@ const { strictToolRoutingReply } = require('./strict-tool-routing');
 const { responseLanguageDirective } = require('./language-policy');
 const { normalizeConversationPreferences, conversationPreferenceDirective } = require('../shared/conversation-preferences');
 const { projectContextDirective } = require('./project-context');
+const { readTranslations, translationMessages, translationRequest, translationSchema, translationTokens } = require('./text-translation');
 const { ProjectFolders } = require('./project-folders');
 const { analyzeUntrustedContent, asksOwnInstructions, deterministicSecurityReply, formatUntrustedData, guardInstructionDisclosure, planAuthorization, secureModelOutput } = require('./prompt-security');
 const { mergeSettings, validateSettings } = require('../core/config');
@@ -1358,6 +1359,24 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     assertTrustedSender(event);
     return embedSearchTexts(value);
   });
+  // Documenti tradotti: brani in ingresso, brani in uscita. L'app pubblica li manda al servizio, il server al suo modello.
+  const translateTexts = async (value, { signal } = {}) => {
+    const request = translationRequest(value);
+    const settings = await adaptiveSettings();
+    await ensureRuntime(settings);
+    const provider = aiRuntime.requireProvider();
+    if (typeof provider.translateTexts === 'function') return provider.translateTexts(request, { signal });
+    const result = await aiRuntime.chat({
+      requestId: `translate-${randomUUID()}`, model: settings.chatModel, mode: 'quick', think: false, temperature: 0.1,
+      messages: translationMessages(request), format: translationSchema(request.texts.length), maxTokens: translationTokens(request.texts),
+      numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, timeoutMs: requestTimeout('deep'), signal, ...residencyOptions(settings, 'fast')
+    });
+    return readTranslations(result.message?.content, request.texts.length);
+  };
+  ipcMain.handle(CHANNELS.translateTexts, async (event, value) => {
+    assertTrustedSender(event);
+    return { texts: await translateTexts(value) };
+  });
   // Riepilogo settimanale: cosa ho imparato negli ultimi 7 giorni e cosa va confermato.
   ipcMain.handle(CHANNELS.memoryDigest, (event) => { assertTrustedSender(event); return memoryStore?.weeklyDigest() || { since: Date.now() - 7 * 86_400_000, added: [], toConfirm: [], total: 0 }; });
   ipcMain.handle(CHANNELS.memoryConfirm, (event, value) => {
@@ -2479,6 +2498,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     const toolCalls = Array.isArray(result.message?.toolCalls) ? result.message.toolCalls.slice(0, 4) : [];
     return { message: { content: guardInstructionDisclosure(secureModelOutput(String(result.message?.content || ''), security).text, PUBLIC_IDENTITY + AGENT_BOUNDARY + AGENT_GUIDANCE), ...(toolCalls.length ? { toolCalls } : {}) }, usage: result.usage || {} };
   };
+  remoteGateway.onTranslate = ({ signal, ...request }) => translateTexts(request, { signal });
   // Prompt immagine migliorato dal modello rapido già residente: niente ragionamento, risposta breve.
   remoteGateway.onImagePrompt = async ({ prompt, base = '', signal }) => {
     const settings = await adaptiveSettings();

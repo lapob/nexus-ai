@@ -89,7 +89,7 @@ export async function session(force = false): Promise<Session> {
   return pending;
 }
 
-async function authorized(path: string, init: RequestInit, retried = false): Promise<Response> {
+export async function authorized(path: string, init: RequestInit, retried = false): Promise<Response> {
   const { token } = await session(retried);
   const response = await fetch(path, { ...init, credentials: 'omit', headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
   if (response.status === 401 && !retried) return authorized(path, init, true);

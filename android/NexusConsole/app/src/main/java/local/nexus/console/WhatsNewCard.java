@@ -24,18 +24,18 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "I tasti della musica ci sono sempre, con qualunque programma.",
-        "L'orologio trova il PC da solo: telefono in casa, Tailscale o Wi-Fi.",
-        "Il voto dei modelli si aggiorna da solo, a PC a riposo."
+        "Indietro torna sempre alla schermata di prima, nel punto esatto in cui eri.",
+        "Motore AI si apre senza scatti; ad AI spenta porta dove si accende.",
+        "Un secondo tocco sulla scheda aperta riporta in cima."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.89.0";
+    static final String PICTURED = "1.90.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
-    private static final float CHANGE_AT = .55f;
+    private static final float CHANGE_AT = .5f;
 
     private WhatsNewCard() {}
 

@@ -65,6 +65,8 @@ const AnswerActions = lazy(loadChunk(() => import('./AnswerActions')));
 const loadBranches = loadChunk(() => import('./BranchMap'));
 const BranchSwitch = lazy(() => loadBranches().then((module) => ({ default: module.BranchSwitch })));
 const BranchMap = lazy(() => loadBranches().then((module) => ({ default: module.BranchMap })));
+// Traduzione dei documenti: foglio, lettura dei formati e lavoro arrivano solo quando serve.
+const TranslateSheet = lazy(loadChunk(() => import('./TranslateSheet').then((module) => ({ default: module.TranslateSheet }))));
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
 import { leave } from './leave';
@@ -750,7 +752,9 @@ export function App() {
     setDraft(text);
     window.requestAnimationFrame(() => { const input = inputRef.current; if (input) { input.focus(); input.setSelectionRange(text.length, text.length); } });
   }, []);
-  const applySlash = useCallback((command: SlashCommand) => { prefill(command.template); setSlashIndex(0); }, [prefill]);
+  /** Foglio della traduzione: chiuso, vuoto o già con il documento allegato alla chat. */
+  const [translating, setTranslating] = useState<true | File | null>(null);
+  const applySlash = useCallback((command: SlashCommand) => { prefill(command.template); setSlashIndex(0); if (command.opens) setTranslating(true); }, [prefill]);
 
   // «Chiedi a NexusNXS» dal sito: la domanda arriva nel frammento #ask=… (mai inviato al server),
   // finisce nel composer senza partire da sola e il frammento viene tolto dalla barra degli indirizzi.
@@ -814,7 +818,7 @@ export function App() {
       else if (event.key === 'Escape') {
         if (event.defaultPrevented) return;
         if (liveRef.current && !paletteOpen && !settingsOpen) endLive();
-        else if (paletteOpen || settingsOpen || sidebarOpen || shortcutsOpen || projectSheet) { setPaletteOpen(false); setSettingsOpen(false); setSidebarOpen(false); setShortcutsOpen(false); setProjectSheet(null); }
+        else if (paletteOpen || settingsOpen || sidebarOpen || shortcutsOpen || projectSheet || translating || branchMap) { setTranslating(null); setBranchMap(false); setPaletteOpen(false); setSettingsOpen(false); setSidebarOpen(false); setShortcutsOpen(false); setProjectSheet(null); }
         else if (page) setPage(null);
         else if (panelDoc) closePanel();
         else if (recording) recording.cancel();
@@ -825,7 +829,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [endLive, focusMode, paletteOpen, page, panelDoc, projectSheet, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
+  }, [endLive, focusMode, paletteOpen, page, panelDoc, projectSheet, translating, branchMap, recording, setFocusMode, settingsOpen, shortcutsOpen, sidebarOpen, startLive, startNew, stop, stopSpeaking, toggleSidebar]);
 
   // Indietro del telefono: dal livello più basso al più alto, chiude sempre quello in cima.
   useBackLayer(Boolean(page), () => transition(() => setPage(null)));
@@ -835,6 +839,7 @@ export function App() {
   useBackLayer(Boolean(settingsOpen), () => setSettingsOpen(false));
   useBackLayer(Boolean(projectSheet), () => setProjectSheet(null));
   useBackLayer(branchMap, () => setBranchMap(false));
+  useBackLayer(Boolean(translating), () => setTranslating(null));
   useBackLayer(shortcutsOpen, () => setShortcutsOpen(false));
   useBackLayer(paletteOpen, () => setPaletteOpen(false));
   useBackLayer(searchOpen, () => setSearchOpen(false));
@@ -842,7 +847,7 @@ export function App() {
   // Gesti a scorrimento: solo su schermi touch, modulo caricato a parte (mouse e tastiera non lo scaricano).
   // Un foglio aperto (impostazioni, ricerca, comandi…) è in primo piano: niente gesti sotto di lui e,
   // sui telefoni, la barra laterale si chiude perché i due pannelli non stiano mai insieme.
-  const overlayOpen = Boolean(settingsOpen || searchOpen || paletteOpen || shortcutsOpen || projectSheet);
+  const overlayOpen = Boolean(settingsOpen || searchOpen || paletteOpen || shortcutsOpen || projectSheet || translating || branchMap);
   useEffect(() => { if (overlayOpen && window.matchMedia('(max-width: 839px)').matches) setSidebarOpen(false); }, [overlayOpen]);
   const swipe = useRef({ state: { sidebarOpen, panelOpen: Boolean(panelDoc), overlayOpen }, actions: { openSidebar: () => setSidebarOpen(true), closeSidebar: () => setSidebarOpen(false), closePanel } });
   // Sulla lavagna il dito sposta il piano: nessun gesto apre la barra laterale.
@@ -1200,7 +1205,8 @@ export function App() {
             {pending.length > 0 && <ul className="attachment-list">{pending.map((item) => (
               <li key={item.id} className="attachment">
                 {item.preview ? <img src={item.preview} alt="" width="28" height="28" /> : <Icon name="file" size={16} />}
-                <span>{item.name}</span><small>{formatSize(item.size)}</small>
+                <span>{item.original?.name ?? item.name}</span><small>{formatSize(item.original?.size ?? item.size)}</small>
+                {item.original && <button type="button" className="icon-button small" aria-label={`Traduci ${item.original.name}`} title="Traduci il documento" onClick={() => setTranslating(item.original!)}><Icon name="translate" size={15} /></button>}
                 <button type="button" className="icon-button small" aria-label={`Rimuovi ${item.name}`} onClick={(event) => void leave([event.currentTarget.closest('.attachment')], () => removePending(item.id), 'shrink')}><Icon name="close" /></button>
               </li>
             ))}</ul>}
@@ -1272,6 +1278,7 @@ export function App() {
           ]} /></Suspense>}
           {branchMap && branches > 1 && <Suspense key="branches" fallback={null}><BranchMap onPick={(id) => switchBranch(id)} onClose={() => setBranchMap(false)}
             onRemove={(id) => { if (id === activeId) switchBranch(family(id, getState()).find((item) => item.id !== id)!.id); platform.removeConversation(id); deleteConversation(id); }} /></Suspense>}
+          {translating && <Suspense key="translate" fallback={null}><TranslateSheet initial={translating === true ? null : translating} onClose={() => setTranslating(null)} /></Suspense>}
           {projectSheet && <Suspense fallback={null}><ProjectSheet key={projectSheet} projectId={projectSheet} onClose={closeProjectSheet} notify={notify} /></Suspense>}
           {shortcutsOpen && <Suspense fallback={null}><Shortcuts onClose={() => setShortcutsOpen(false)} /></Suspense>}
           {settingsOpen && <Suspense key="settings" fallback={null}><Settings initialSection={settingsOpen} notify={notify} preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}

@@ -18,7 +18,10 @@ const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const DOCUMENT_TYPES = new Set(['application/pdf', 'application/json', 'application/xml']);
 const TEXT_EXTENSIONS = /\.(?:txt|md|csv|tsv|log|json|xml|ya?ml|js|ts|tsx|jsx|py|java|c|cpp|h|cs|go|rs|rb|php|html|css|sql|sh|ps1|ini|toml|srt|vtt|tex)$/i;
 
-export const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf,text/*,.md,.csv,.tsv,.log,.json,.xml,.yaml,.yml,.js,.ts,.tsx,.py,.java,.c,.cpp,.cs,.go,.rs,.sql,.sh,.ps1,.toml,.srt,.vtt,.tex';
+/** Documenti d'ufficio: in chat ne arriva il testo, letto qui; tradotti conservano l'impaginazione. */
+export const OFFICE = /\.(?:docx|pptx|xlsx|odt|odp|ods)$/i;
+
+export const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf,text/*,.docx,.pptx,.xlsx,.odt,.odp,.ods,.md,.csv,.tsv,.log,.json,.xml,.yaml,.yml,.js,.ts,.tsx,.py,.java,.c,.cpp,.cs,.go,.rs,.sql,.sh,.ps1,.toml,.srt,.vtt,.tex';
 
 /** Tipo MIME accettato dal gateway, oppure null. Il codice sorgente viene inviato come testo. */
 export function acceptedMime(file: File): string | null {
@@ -59,7 +62,8 @@ export async function fitImage(file: File): Promise<File> {
   } finally { bitmap.close(); }
 }
 
-export interface Pending extends Attachment { id: string; preview?: string }
+/** `original`: il documento d'ufficio da cui viene il testo, per tradurlo com'è. */
+export interface Pending extends Attachment { id: string; preview?: string; original?: File }
 
 /** Prepara i file scelti; gli errori sono messaggi pronti per l'utente. */
 export async function prepareFiles(files: File[], current: Pending[], limits: AttachmentLimits = GUEST_LIMITS): Promise<{ accepted: Pending[]; errors: string[] }> {
@@ -67,16 +71,26 @@ export async function prepareFiles(files: File[], current: Pending[], limits: At
   const errors: string[] = [];
   for (const original of files) {
     if (current.length + accepted.length >= limits.maxCount) { errors.push(`Puoi allegare al massimo ${limits.maxCount} file per messaggio.`); break; }
-    const mime = acceptedMime(original);
+    const office = OFFICE.test(original.name);
+    let plain: File | null = null;
+    if (office) {
+      try {
+        const text = await (await import('./document-text.ts')).documentText(original);
+        if (!text.trim()) { errors.push(`${original.name}: non contiene testo.`); continue; }
+        plain = new File([text], `${original.name}.txt`, { type: 'text/plain' });
+      } catch (error) { errors.push(`${original.name}: ${String((error as Error)?.message || 'non leggibile.')}`); continue; }
+    }
+    const mime = office ? 'text/plain' : acceptedMime(original);
     if (!mime) { errors.push(`${original.name}: formato non supportato.`); continue; }
     if (!original.size) { errors.push(`${original.name}: file vuoto.`); continue; }
-    const file = IMAGE_TYPES.has(mime) ? await fitImage(original) : original;
+    const file = plain ?? (IMAGE_TYPES.has(mime) ? await fitImage(original) : original);
     const total = [...current, ...accepted].reduce((sum, item) => sum + item.size, 0) + file.size;
     if (file.size > limits.maxBytes || (Number.isFinite(limits.maxCount) ? false : total > limits.maxBytes)) {
       errors.push(`${original.name}: supera ${formatSize(limits.maxBytes)}${Number.isFinite(limits.maxCount) ? '' : ' in totale per messaggio'}.`);
       continue;
     }
     accepted.push({ id: crypto.randomUUID(), name: file.name.slice(0, 120), mime: file.type || mime, size: file.size, data: base64(await file.arrayBuffer()),
+      ...(plain ? { original } : {}),
       ...(IMAGE_TYPES.has(file.type || mime) ? { preview: URL.createObjectURL(file) } : {}) });
   }
   return { accepted, errors };

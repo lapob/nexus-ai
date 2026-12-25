@@ -46,3 +46,14 @@ test('in elenco una riga per famiglia: il ramo aperto, altrimenti il più recent
   assert.deepEqual(family('b', { conversations: [A, B, C], familyOf }).map((item) => item.id), ['a', 'b']);
   assert.deepEqual(family('c', { conversations: [A, B, C], familyOf }).map((item) => item.id), ['c']);
 });
+
+test('due rami a confronto: parte comune, turni affiancati e parole diverse', async () => {
+  const { compareBranches, wordChanges } = await load();
+  const message = (role, content) => ({ id: content, role, content, createdAt: 1 });
+  const start = [message('user', 'ciao'), message('assistant', 'salve')];
+  const { shared, rows } = compareBranches([...start, message('user', 'a'), message('assistant', 'A'), message('user', 'b')], [...start, message('user', 'c'), message('user', 'd')]);
+  assert.equal(shared, 2);
+  assert.deepEqual(rows.map((row) => row.map((item) => item?.content ?? null)), [['a', 'c'], ['A', null], ['b', 'd']]);
+  assert.deepEqual(wordChanges('una casa rossa al mare', 'una casa blu al mare')[1], [{ text: 'una casa ', changed: false }, { text: 'blu', changed: true }, { text: ' al mare', changed: false }]);
+  assert.equal(wordChanges('una casa', 'tutto diverso qui'), null);
+});

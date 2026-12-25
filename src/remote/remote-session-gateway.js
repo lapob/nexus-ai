@@ -37,6 +37,7 @@ const { PersistentRequestLedger } = require('./persistent-request-ledger');
 const { createCapabilityManifest } = require('../core/capability-registry');
 const { ToolBus } = require('../agents/tool-bus');
 const { normalizeArtifacts } = require('../application/artifact-stream');
+const { translationRequest } = require('../application/text-translation');
 const { normalizeConversationPreferences } = require('../shared/conversation-preferences');
 const { deviceGraph } = require('./device-graph');
 const { DeviceNotificationHub } = require('./device-notification-hub');
@@ -77,6 +78,7 @@ const DEVICE_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 const GUEST_REQUEST_LIMIT = 24;
 /** Un compito dell'agente è fatto di molti passi brevi: conteggio proprio, senza toccare quello dei messaggi. */
 const AGENT_STEP_LIMIT = 40;
+const TRANSLATION_LIMIT = 40;
 const MAX_AGENT_STEP_BYTES = 768 * 1024;
 const GUEST_BOOTSTRAP_WINDOW_MS = 60 * 60 * 1000;
 const MAX_QUEUED_GUEST_REQUESTS = 24;
@@ -804,6 +806,7 @@ class RemoteSessionGateway {
     this.onMessage = onMessage;
     /** Passo successivo per l'agente dell'app desktop: il server sceglie, l'app esegue sul computer dell'utente. */
     this.onAgentStep = null;
+    this.onTranslate = null;
     this.onActionPlan = onActionPlan;
     this.onActionExecute = onActionExecute;
     this.toolBus = new ToolBus({ audience: 'private' })
@@ -3095,6 +3098,34 @@ class RemoteSessionGateway {
           if (controller.signal.aborted || response.destroyed) return;
           return this.json(response, 200, { vectors: [] });
         } finally { response.off('close', disconnect); this.activeEmbeddings -= 1; }
+      }
+      if (request.method === 'POST' && url.pathname === '/api/guest/translate') {
+        // Documenti tradotti: il file resta sul dispositivo, qui passano solo i suoi brani. Nessuna copia, nessun registro.
+        const guest = this.guestSession(request);
+        if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
+        if (!this.onTranslate) return this.json(response, 503, { error: 'Traduzione non disponibile.' });
+        if (!await this.isReady()) return this.json(response, 503, { error: this.notReadyMessage('Il servizio AI si sta preparando.'), status: this.runtimePhase(false) });
+        let texts;
+        try { texts = translationRequest(await this.body(request, 96 * 1024)); }
+        catch (error) { return this.json(response, Number(error?.status) || 400, { error: error?.code === 'TRANSLATION_INVALID' ? error.message : 'Testi da tradurre non validi.' }); }
+        if (!this.guestAllowed(`translate:${guest.id}`, TRANSLATION_LIMIT)) return this.json(response, 429, { error: 'Troppe richieste. Attendi qualche secondo.', wait: true });
+        if (!this.guestDailyAllowed(guest, 'translate', 1, 400)) return this.json(response, 429, { error: 'Limite giornaliero raggiunto. Riprova domani.' });
+        const controller = new AbortController();
+        const abort = () => { if (!response.writableEnded) controller.abort(); };
+        response.once('close', abort);
+        let release;
+        try {
+          return this.json(response, 200, await this.measureStage('guest.translate', { component: 'gateway', operation: 'translate', tier: 'fast' }, async () => {
+            // Chi sta chattando passa prima: un documento lungo non rallenta le risposte.
+            release = await this.acquireGuestSlot(guest, () => {}, controller.signal, DEEP_QUEUE_PRIORITY);
+            this.assertServing();
+            return { texts: await this.onTranslate({ ...texts, signal: controller.signal }) };
+          }));
+        } catch (error) {
+          if (error?.code === 'TRANSLATION_INCOMPLETE') return this.json(response, 422, { error: error.message });
+          if (!guestSafeError(error) && !controller.signal.aborted) this.logger?.warn?.('Traduzione non completata.', { code: String(error?.code || ''), error });
+          return this.guestError(response, error);
+        } finally { response.off('close', abort); release?.(); }
       }
       if (request.method === 'POST' && url.pathname === '/api/guest/feedback') {
         const guest = this.guestSession(request);

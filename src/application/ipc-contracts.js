@@ -56,6 +56,7 @@ const CHANNELS = Object.freeze({
   conversationPdf: 'nexus:conversation-pdf',
   memoryDigest: 'nexus:memory-digest',
   embedTexts: 'nexus:embed-texts',
+  translateTexts: 'nexus:translate-texts',
   memoryConfirm: 'nexus:memory-confirm',
   responseCacheStats: 'nexus:response-cache-stats',
   responseCacheClear: 'nexus:response-cache-clear',

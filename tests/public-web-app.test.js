@@ -18,7 +18,8 @@ test('il sito trova gli artefatti pubblici canonici (contratto con .SITE/scripts
 
 function fakeResponse() {
   const state = { status: 0, headers: {}, body: null, headersSent: false };
-  return { state, writeHead(status, headers) { state.status = status; state.headers = headers; state.headersSent = true; }, get headersSent() { return state.headersSent; }, end(body) { state.body = body; } };
+  const { promise: ended, resolve } = Promise.withResolvers();
+  return { state, ended, writeHead(status, headers) { state.status = status; state.headers = headers; state.headersSent = true; }, get headersSent() { return state.headersSent; }, end(body) { state.body = body; resolve(); } };
 }
 
 const INDEX = '<!doctype html><html><head><title>NexusNXS AI</title><script type="module" crossorigin src="/assets/index-abc.js"></script><link rel="stylesheet" crossorigin href="/assets/style-abc.css"></head><body><div id="root"></div></body></html>';
@@ -37,7 +38,7 @@ function site(t) {
 async function serve(root, pathname, method = 'GET') {
   const response = fakeResponse();
   const handled = servePublicWebApp({ method }, response, new URL(`https://ai.example${pathname}`), { root });
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  if (handled) await response.ended;
   return { handled, ...response.state };
 }
 

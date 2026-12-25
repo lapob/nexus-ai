@@ -524,7 +524,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             return;
         }
         if (currentScreen == SCREEN_DASHBOARD && !dashboard.atHome()) {
-            dashboard.goBackHome();
+            dashboard.goBack();
             return;
         }
         // Dalla Panoramica il ritorno alla Home resta gestito da Android.
@@ -856,7 +856,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override public boolean dashboardShowing() { return currentScreen == SCREEN_DASHBOARD && dashboardVisible; }
 
-    @Override public boolean onDashboardScreen() { return currentScreen == SCREEN_DASHBOARD; }
 
     @Override public void onSectionChanged() {
         updateBackNavigation();

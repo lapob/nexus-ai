@@ -624,3 +624,13 @@ test('aprire una sezione da una scorciatoia non aggiorna la Panoramica prima che
   const update = controlFile('OverviewSection.java').split('void update(JSONObject snapshot) {')[1];
   assert.ok(update.indexOf('if (shield == null) return;') > -1 && update.indexOf('if (shield == null) return;') < update.indexOf('board.update(snapshot)'));
 });
+
+test('Control: Indietro ripercorre i passi veri e ogni arrivo è già al suo posto', () => {
+  const dashboard = controlFile('DashboardScreen.java');
+  assert.match(dashboard, /if \(!trail\.isEmpty\(\)\) trail\.pop\(\);/, 'un passo per volta');
+  assert.match(dashboard, /private String previous\(\) \{ return trail\.isEmpty\(\) \? HOME : trail\.peek\(\); \}/);
+  assert.match(dashboard, /putString\("navigation\.trail", String\.join\("\|", trail\)\)/, 'il percorso resta anche se Android chiude l\'app');
+  assert.match(dashboard, /landOn\(anchor, positionOf\(name\)\)/);
+  assert.match(dashboard, /shell\.beginBack\(dashboardPanels\.get\(dashboardSection\), dashboardPanels\.get\(previous\(\)\), positionOf\(previous\(\)\)/, 'l\'anteprima del gesto mostra la schermata vera, al suo punto');
+  assert.match(controlFile('InstrumentBoard.java'), /openAt\([^;]*"Motore AI", "Servizi"\)/, 'a motore spento si va dove si accende');
+});

@@ -116,3 +116,50 @@ export function branchRows(members: Conversation[]): BranchRow[] {
 }
 
 // #endregion
+
+// #region Confronto
+
+/** Due rami affiancati: quanti messaggi hanno in comune e poi, turno per turno, ciò che dice ognuno. */
+export function compareBranches(a: Message[], b: Message[]): { shared: number; rows: Array<[Message | null, Message | null]> } {
+  const shared = sharedLength(a, b);
+  const rows: Array<[Message | null, Message | null]> = [];
+  let left = shared;
+  let right = shared;
+  while (left < a.length || right < b.length) {
+    // Se da una parte manca una risposta, domanda resta accanto a domanda.
+    const first = a[left] ?? null;
+    const second = b[right] ?? null;
+    if (first && second && first.role !== second.role) {
+      if (first.role === 'assistant') { rows.push([first, null]); left += 1; } else { rows.push([null, second]); right += 1; }
+      continue;
+    }
+    rows.push([first, second]);
+    left += 1;
+    right += 1;
+  }
+  return { shared, rows };
+}
+
+export interface Piece { text: string; changed: boolean }
+
+/** Parole diverse fra due domande quasi uguali. Null se sono troppo lunghe o troppo lontane: evidenziare tutto non aiuta. */
+export function wordChanges(a: string, b: string): [Piece[], Piece[]] | null {
+  const [one, two] = [a, b].map((text) => text.match(/\s+|[^\s]+/g) ?? []);
+  if (one.length > 400 || two.length > 400) return null;
+  const table = Array.from({ length: one.length + 1 }, () => new Uint16Array(two.length + 1));
+  for (let i = one.length - 1; i >= 0; i -= 1) for (let j = two.length - 1; j >= 0; j -= 1) table[i][j] = one[i] === two[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+  const sides: [Piece[], Piece[]] = [[], []];
+  const add = (side: 0 | 1, text: string, changed: boolean) => { const last = sides[side].at(-1); if (last && last.changed === changed) last.text += text; else sides[side].push({ text, changed }); };
+  let i = 0;
+  let j = 0;
+  let same = 0;
+  while (i < one.length || j < two.length) {
+    if (i < one.length && j < two.length && one[i] === two[j]) { if (one[i].trim()) same += 1; add(0, one[i], false); add(1, two[j], false); i += 1; j += 1; }
+    else if (j >= two.length || (i < one.length && table[i + 1][j] >= table[i][j + 1])) { add(0, one[i], true); i += 1; }
+    else { add(1, two[j], true); j += 1; }
+  }
+  const words = Math.max(...[one, two].map((list) => list.filter((word) => word.trim()).length));
+  return same * 3 >= words ? sides : null;
+}
+
+// #endregion

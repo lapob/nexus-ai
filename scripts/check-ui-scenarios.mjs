@@ -29,6 +29,7 @@ const axePath = resolveModule('axe-core/axe.min.js');
 if (!playwrightPath) { console.error('Playwright non trovato (né qui né in ../.SITE): scenari non eseguiti.'); process.exit(2); }
 if (!fs.existsSync(path.join(dist, 'index.html'))) { console.error('web-dist assente: esegui prima npm run build:web.'); process.exit(2); }
 const { chromium } = await import(pathToFileURL(playwrightPath).href);
+const office = await import('./office-fixtures.mjs');
 const axeSource = axePath ? fs.readFileSync(axePath, 'utf8') : '';
 
 // #endregion
@@ -56,6 +57,16 @@ const server = http.createServer((request, response) => {
       response.write(`${JSON.stringify(events[index])}\n`); index += 1;
     }, 35);
     request.on('close', () => clearInterval(timer));
+    return;
+  }
+  // Traduttore finto: tutto maiuscolo, con le parole formattate in ordine inverso come farebbe un'altra lingua. Il primo giro è in fila.
+  if (pathname === '/api/guest/translate') {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; }).on('end', () => {
+      const { texts } = JSON.parse(body);
+      const turned = (text) => { const parts = text.match(/<(\d+)>[\s\S]*?<\/\1>/g); return (parts ? parts.reverse().join('') : text).toUpperCase(); };
+      setTimeout(() => response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ texts: texts.map(turned) })), 250);
+    });
     return;
   }
   if (pathname === '/readyz' || pathname.startsWith('/api/')) { response.writeHead(200, { 'Content-Type': 'application/json' }).end('{}'); return; }
@@ -131,6 +142,44 @@ const branchTour = async (page) => {
   await page.locator('.branch-count').last().click(); await page.waitForSelector('.branch-map'); await page.waitForTimeout(900);
   if (await page.locator('.branch-row > button:first-of-type').count() !== 3) throw new Error('attesi tre rami nella mappa');
 };
+// Dalla mappa al confronto: parole diverse in luce, turni alla stessa altezza, Esc torna alla mappa.
+const compareTour = async (page) => {
+  await branchTour(page);
+  await page.locator('[aria-label^="Confronta con"]').first().click(); await page.waitForSelector('.compare-head'); await page.waitForTimeout(500);
+  const read = await page.evaluate(() => ({ shared: document.querySelector('.compare-shared')?.textContent, turns: [...document.querySelectorAll('.compare-turn')].map((item) => Math.round(item.getBoundingClientRect().top)), wide: document.querySelector('.branch-map').scrollWidth - document.querySelector('.branch-map').clientWidth }));
+  if (read.shared !== '2 messaggi in comune' || read.turns.length !== 4 || read.turns[0] !== read.turns[1] || read.turns[2] !== read.turns[3] || read.wide > 0) throw new Error(`confronto fuori posto: ${JSON.stringify(read)}`);
+  await page.keyboard.press('Escape'); await page.waitForSelector('.branch-tree');
+  await page.locator('[aria-label^="Confronta con"]').first().click(); await page.waitForSelector('.compare-head');
+};
+// Foglio della traduzione con documenti veri: il file scaricato si rilegge parte per parte.
+const translateTour = async (page) => {
+  const parts = async (label, name, build, checks) => {
+    const source = await build();
+    await page.setInputFiles('.translate-sheet input[type="file"]', { name, mimeType: 'application/octet-stream', buffer: source });
+    const waiting = page.waitForEvent('download');
+    await page.locator('.translate-sheet .primary-small', { hasText: 'Traduci' }).click();
+    const file = await waiting;
+    if (file.suggestedFilename() !== name.replace('.', ' (inglese).')) throw new Error(`nome errato: ${file.suggestedFilename()}`);
+    const kept = path.join(out, `tradotto-${name}`);
+    await file.saveAs(kept);
+    const [before, after] = [source, fs.readFileSync(kept)].map((bytes) => office.readZip(new Uint8Array(bytes)));
+    if (before.map((item) => item.name).join() !== after.map((item) => item.name).join() || Buffer.compare(before.at(-1).raw, after.at(-1).raw)) throw new Error(`${label}: parti cambiate o immagine toccata`);
+    for (const [part, wanted] of checks) { const text = await office.readPart(after, part); for (const piece of [wanted].flat()) if (!text.includes(piece)) throw new Error(`${label}, ${part}: manca «${piece}» in ${text.slice(-900)}`); }
+  };
+  await page.click('textarea[aria-label="Messaggio"]'); await page.keyboard.type('/documento'); await page.keyboard.press('Enter'); await page.waitForSelector('.translate-sheet'); await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(out, 'translate-vuoto.png') });
+  // Le parole colorate cambiano posto con il loro colore; «ross» + «a» è un tratto solo; numeri e tabulazione restano.
+  await parts('Word', 'Relazione.docx', office.docx, [['word/document.xml', ['IL VIAGGIO', '<w:pStyle w:val="Heading1"/>', '<w:b/></w:rPr><w:t xml:space="preserve">ROSSA</w:t>', '<w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">CASA </w:t>', '<w:tab/>', '1.250,00', 'NOSTRO SITO', 'r:id="rId3"', 'CITTÀ', '<w:tblGrid>']],
+    ['word/header1.xml', 'RELAZIONE ANNUALE'], ['word/styles.xml', 'w:val="en-US"']]);
+  const text = await office.readPart(office.readZip(new Uint8Array(fs.readFileSync(path.join(out, 'tradotto-Relazione.docx')))), 'word/document.xml');
+  if (!(text.indexOf('ROSSA') < text.indexOf('CASA ') && text.indexOf('CASA ') < text.indexOf('LA '))) throw new Error('le parole formattate non seguono il nuovo ordine');
+  await parts('Excel', 'Spese.xlsx', office.xlsx, [['xl/sharedStrings.xml', ['VOCE', 'AFFITTO &amp; LUCE']], ['xl/tables/table1.xml', ['name="VOCE"', 'name="IMPORTO"']], ['xl/worksheets/sheet1.xml', '<f>SUM(B2:B2)*2</f>']]);
+  await parts('PowerPoint', 'Slide.pptx', office.pptx, [['ppt/slides/slide1.xml', ['<a:t>PRIMA</a:t>', '<a:br/>', '<a:t>SECONDA RIGA</a:t>', 'lang="en-US" b="1"']]]);
+  await parts('OpenDocument', 'Testo.odt', office.odt, [['content.xml', ['TITOLO', 'text:style-name="T1">PAROLA']]]);
+  await page.setInputFiles('.translate-sheet input[type="file"]', { name: 'scansione.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') });
+  if (!/PDF/.test(await page.innerText('.translate-note'))) throw new Error('il PDF non viene spiegato');
+  await page.setInputFiles('.translate-sheet input[type="file"]', { name: 'Relazione annuale con un nome abbastanza lungo.docx', mimeType: 'application/octet-stream', buffer: await office.docx() });
+};
 const projects = { ...thread, projectView: 'p1', projectOf: { c1: 'p1', c4: 'p1' }, projects: [
   { id: 'p1', name: 'Tesi di laurea', instructions: 'Rispondi come relatore.', files: [{ id: 'f1', name: 'indice.md', size: 2048, text: '# Indice' }], createdAt: now, updatedAt: now },
   { id: 'p2', name: 'Casa nuova', instructions: '', files: [], createdAt: now, updatedAt: now }
@@ -169,6 +218,18 @@ const scenarios = [
   { name: 'edit-message', viewport: desktop, state: thread, run: async (page) => { await page.hover('.message.user >> nth=0'); await page.click('[aria-label="Modifica e reinvia"] >> nth=0'); }, expect: ['.edit-box textarea'] },
   { name: 'branches', viewport: desktop, state: branched, run: branchTour, expect: ['.branch-row[data-current="true"]', '.branch-tree path[data-lit="true"]'] },
   { name: 'branches-mobile', viewport: mobile, mobile: true, state: branched, run: branchTour, expect: ['.branch-map'] },
+  { name: 'branches-compare', viewport: desktop, state: branched, run: compareTour, expect: ['.compare-turn[data-role="assistant"]', '.compare-head .ghost'] },
+  { name: 'branches-compare-mobile', viewport: mobile, mobile: true, state: branched, run: compareTour, expect: ['.compare-turn'] },
+  { name: 'translate', viewport: desktop, state: thread, run: translateTour, expect: ['.translate-file', '.translate-sheet .select-trigger'] },
+  { name: 'translate-mobile', viewport: mobile, mobile: true, state: thread, run: translateTour, expect: ['.translate-sheet'] },
+  { name: 'office-attach', viewport: desktop, state: thread, run: async (page) => {
+    // Un documento d'ufficio allegato diventa testo e, con un tocco, si apre nel foglio della traduzione.
+    await page.route('**/api/capabilities', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ capabilities: [{ id: 'attachments', state: 'available' }] }) }));
+    await page.reload(); await page.waitForSelector('.composer input[type="file"]', { state: 'attached' });
+    await page.setInputFiles('.composer input[type="file"]', { name: 'Spese.xlsx', mimeType: 'application/octet-stream', buffer: await office.xlsx() }); await page.waitForSelector('.attachment');
+    await page.click('[aria-label="Traduci Spese.xlsx"]'); await page.waitForSelector('.translate-sheet');
+    if (!/Spese\.xlsx/.test(await page.innerText('.translate-file'))) throw new Error('il documento allegato non arriva al foglio');
+  }, expect: ['.translate-file'] },
   { name: 'branches-thread', viewport: mobile, mobile: true, state: branched, expect: ['.branch-switch'] },
   { name: 'palette', viewport: desktop, state: thread, run: async (page) => { await page.keyboard.press('Control+k'); }, expect: ['.palette li'] },
   { name: 'shortcuts', viewport: desktop, run: async (page) => { await page.keyboard.press('Control+/'); }, expect: ['.shortcuts dt'] },

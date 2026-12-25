@@ -124,6 +124,30 @@ test('ricerca per significato dal web: ospite autenticato, limiti, nessun testo 
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('documenti tradotti: solo i brani, sessione anonima, limiti e motivo chiaro quando non riesce', async () => {
+  const received = [];
+  const { root, gateway } = fixture();
+  gateway.isReady = async () => true;
+  gateway.onTranslate = async (request) => { received.push(request); return request.texts.map((text) => `EN ${text}`); };
+  try {
+    const port = await freePort(); await gateway.configure({ enabled: true, allowLan: false, port });
+    const base = `http://127.0.0.1:${port}`;
+    const translate = (token, body) => fetch(`${base}/api/guest/translate`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    assert.equal((await translate('', { target: 'en', texts: ['Ciao'] })).status, 401);
+    const token = await guestToken(base);
+    assert.equal((await translate(token, { target: 'xx', texts: ['Ciao'] })).status, 400);
+    assert.deepEqual(await (await translate(token, { target: 'en', texts: ['Ciao', 'Mondo'], context: 'Prima' })).json(), { texts: ['EN Ciao', 'EN Mondo'] });
+    assert.deepEqual({ ...received[0], signal: null }, { target: 'en', texts: ['Ciao', 'Mondo'], context: 'Prima', signal: null });
+    gateway.onTranslate = async () => { throw Object.assign(new Error('Traduzione non completata.'), { code: 'TRANSLATION_INCOMPLETE', status: 422 }); };
+    assert.equal((await translate(token, { target: 'en', texts: ['Ciao'] })).status, 422);
+    let limited;
+    for (let index = 0; index < 45 && !limited; index++) { const response = await translate(token, { target: 'en', texts: ['Ciao'] }); if (response.status === 429) limited = await response.json(); }
+    assert.equal(limited.wait, true);
+    gateway.isReady = async () => false;
+    assert.equal((await translate(await guestToken(base), { target: 'en', texts: ['Ciao'] })).status, 503);
+  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('«Chiedi a NexusNXS» dal sito: #ask= precompila senza inviare e sparisce dalla barra', () => {
   const app = fs.readFileSync(path.join(__dirname, '../web/src/App.tsx'), 'utf8');
   const block = app.slice(app.indexOf("get('ask')") - 200, app.indexOf("get('ask')") + 400);

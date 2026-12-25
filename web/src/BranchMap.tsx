@@ -6,6 +6,8 @@
 import { m } from 'framer-motion';
 import { useMemo, useState, type CSSProperties } from 'react';
 import './branch-map.css';
+import { useBackLayer } from './back-stack';
+import { BranchCompare } from './BranchCompare';
 import { branchPoints, branchRows, family, type BranchPoint } from './branches';
 import { Icon } from './Icon';
 import { SHEET, VEIL } from './motion';
@@ -54,15 +56,23 @@ export function BranchMap({ onPick, onRemove, onClose }: { onPick: (id: string) 
   const activeId = useStore((state) => state.activeId);
   const rows = useMemo(() => branchRows(family(activeId, getState())), [conversations, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [doomed, setDoomed] = useState<string | null>(null);
+  /** Ramo messo accanto a quello aperto. */
+  const [beside, setBeside] = useState<string | null>(null);
+  const active = conversations.find((item) => item.id === activeId);
+  const other = beside === activeId ? undefined : conversations.find((item) => item.id === beside);
+  const comparing = Boolean(active && other);
+  // Indietro ed Esc risalgono di un gradino: dal confronto alla mappa, dalla mappa alla chat.
+  useBackLayer(comparing, () => setBeside(null));
   const several = rows.filter((row) => row.id).length > 1;
   // Percorso acceso: dal ramo aperto fino all'inizio.
   const lit = new Set<number>();
   for (let at = rows.findIndex((row) => row.id === activeId); at >= 0; at = rows[at].parent) lit.add(at);
   return (
     <m.div className="overlay" role="presentation" onMouseDown={onClose} {...VEIL}>
-      <m.section className="sheet glass branch-map" role="dialog" aria-modal="true" aria-labelledby="branch-title" onMouseDown={(event) => event.stopPropagation()}
+      <m.section className="sheet glass branch-map" role="dialog" aria-modal="true" aria-labelledby="branch-title" data-comparing={comparing} onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') { event.stopPropagation(); onClose(); return; }
+          if (event.key === 'Escape') { event.stopPropagation(); if (comparing) setBeside(null); else onClose(); return; }
+          if (comparing) return;
           if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
           event.preventDefault();
           const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('.branch-row > button:first-of-type')];
@@ -70,10 +80,11 @@ export function BranchMap({ onPick, onRemove, onClose }: { onPick: (id: string) 
           buttons[(at + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus();
         }} {...SHEET}>
         <header>
-          <h2 id="branch-title">Rami</h2>
+          {comparing && <button type="button" className="icon-button" aria-label="Torna alla mappa" autoFocus onClick={() => setBeside(null)}><Icon name="back" /></button>}
+          <h2 id="branch-title">{comparing ? 'A confronto' : 'Rami'}</h2>
           <button type="button" className="icon-button" aria-label="Chiudi" onClick={onClose}><Icon name="close" /></button>
         </header>
-        <div className="branch-tree">
+        {active && other ? <BranchCompare active={active} other={other} onPick={(id) => { onPick(id); onClose(); }} /> : <div className="branch-tree">
           <svg width={x(6) + 12} height={rows.length * ROW} aria-hidden="true">
             {rows.map((row, index) => {
               if (row.parent < 0) return null;
@@ -93,6 +104,7 @@ export function BranchMap({ onPick, onRemove, onClose }: { onPick: (id: string) 
                     <span>{row.label}</span><time dateTime={new Date(row.updatedAt).toISOString()}>{when(row.updatedAt)}</time>
                   </button>
                 ) : <p>{row.label}</p>}
+                {row.id && row.id !== activeId && <button type="button" className="icon-button small" aria-label={`Confronta con «${row.label}»`} title="Confronta" onClick={() => setBeside(row.id)}><Icon name="columns" size={16} /></button>}
                 {row.id && several && (
                   <button type="button" className="icon-button small" data-confirm={doomed === row.id} aria-label={doomed === row.id ? 'Conferma eliminazione del ramo' : 'Elimina ramo'}
                     onBlur={() => setDoomed(null)} onClick={() => { if (doomed !== row.id) { setDoomed(row.id); return; } setDoomed(null); onRemove(row.id!); }}><Icon name={doomed === row.id ? 'check' : 'trash'} size={16} /></button>
@@ -100,7 +112,7 @@ export function BranchMap({ onPick, onRemove, onClose }: { onPick: (id: string) 
               </li>
             ))}
           </ol>
-        </div>
+        </div>}
       </m.section>
     </m.div>
   );

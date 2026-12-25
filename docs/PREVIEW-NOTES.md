@@ -1,3 +1,12 @@
+### NexusNXS 0.3.75 (25 dicembre 2026)
+
+- **Documenti tradotti**: Word, PowerPoint, Excel, OpenDocument, testo e sottotitoli tornano nella lingua che scegli con la stessa impaginazione. Il file resta sul tuo dispositivo: al servizio arrivano solo i testi da tradurre. Scrivi `/documento`.
+- **Rami a confronto**: dalla mappa dei rami metti due versioni fianco a fianco, con le parole diverse in evidenza.
+- **Documenti d'ufficio in chat**: allega un file Word, PowerPoint, Excel o OpenDocument e chiedi quello che ti serve.
+- **Indietro ovunque**: anche i pannelli nuovi si chiudono con Indietro o Esc, un passo alla volta.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.74 (25 dicembre 2026)
 
 - **Cursori che scorrono**: nelle Impostazioni e nell'intensità di un'immagine l'evidenza passa da una voce all'altra senza saltare.

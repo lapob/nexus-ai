@@ -41,9 +41,7 @@ final class DashboardScreen {
         boolean isClosed();
         /** Dashboard visibile e schermata corrente. */
         boolean dashboardShowing();
-        /** Schermata corrente è la dashboard, anche se non ancora disegnata. */
-        boolean onDashboardScreen();
-        /** Sezione cambiata: Indietro torna alla Panoramica. */
+        /** Sezione cambiata: dalla Panoramica Indietro esce, dalle altre ripercorre il percorso. */
         void onSectionChanged();
         /** Revoca firmata di un dispositivo (o scollega questo); onFailure se annullata o rifiutata. */
         void revokeDevice(String deviceId, boolean self, String name, Runnable onFailure);
@@ -110,7 +108,6 @@ final class DashboardScreen {
     private LoadEmblemView emblem;
     private JSONObject security;
     private Diagnosis diagnosis = Diagnosis.of(null, null, 0L);
-    private String beforeInbox = HOME;
     private final Map<String, LinearLayout> dashboardPanels = new LinkedHashMap<>();
     private final Map<String, Button> dashboardTabs = new LinkedHashMap<>();
     private final Map<String, Integer> dashboardPositions = new HashMap<>();
@@ -142,18 +139,25 @@ final class DashboardScreen {
     /** Notifiche di sicurezza (nuovo dispositivo, runtime AI da aggiornare): aprono la sezione Sistema. */
     boolean openSection(String name) {
         if (dashboardPanels.isEmpty() || !dashboardPanels.containsKey(name)) return false;
-        selectDashboardSection(name);
+        go(name);
         return true;
     }
 
     void preselect(String name) { if (INBOX.equals(name) || Arrays.asList(SECTIONS).contains(name)) dashboardSection = name; }
 
     /** Apre una sezione e porta in vista il gruppo indicato: dal riquadro o dall'avviso alla scheda che lo spiega. */
-    void openAt(String section, String group) {
+    void openAt(String section, String group) { openAt(section, group, section); }
+
+    /** @param otherwise sezione da aprire se in questo momento il gruppo non c'è: con l'AI spenta la sua salute non si mostra. */
+    void openAt(String section, String group, String otherwise) {
         if (!dashboardPanels.isEmpty()) ready(section);
+        // Prima i valori, poi il posto: un gruppo che compare o sparisce con i dati nuovi sposterebbe l'arrivo.
+        if (SYSTEM.equals(section) && lastDashboardSnapshot != null && !dashboardPanels.isEmpty()) system.update(lastDashboardSnapshot);
         LinearLayout panel = dashboardPanels.get(section);
         View heading = panel == null ? null : panel.findViewWithTag("group:" + group);
-        if (heading != null && section.equals(dashboardSection)) { shell.scroll.smoothScrollTo(0, topOf(heading)); return; }
+        // Un gruppo nascosto non ha un posto: puntarlo faceva arrivare la pagina in un punto e poi saltare in un altro.
+        if (heading == null || heading.getVisibility() != View.VISIBLE) { openSection(otherwise); return; }
+        if (section.equals(dashboardSection)) { shell.scroll.smoothScrollTo(0, topOf(heading)); return; }
         anchor = heading;
         openSection(section);
         anchor = null;
@@ -168,20 +172,58 @@ final class DashboardScreen {
         return Math.max(0, area.top);
     }
 
-    /** Dopo la misura e prima del disegno: nessun fotogramma mostra la sezione dall'inizio. */
-    private void landOn(View heading) {
+    /** Quanto a lungo l'arrivo resta fermo mentre le schede sopra finiscono di caricarsi. */
+    private static final long HOLD_MS = 2_500L;
+
+    /**
+     * Dopo la misura e prima del disegno: nessun fotogramma mostra la sezione in un altro punto. Il posto è quello di
+     * {@code heading}, oppure quello dove la pagina era stata lasciata, e resta fermo finché non lo muove il dito.
+     */
+    private void landOn(View heading, int at) {
         restoringDashboardPosition = true;
         int generation = ++navigationGeneration;
+        long until = android.os.SystemClock.uptimeMillis() + HOLD_MS;
         shell.scroll.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            private boolean landed;
             @Override public boolean onPreDraw() {
-                shell.scroll.getViewTreeObserver().removeOnPreDrawListener(this);
-                if (generation != navigationGeneration) return true;
-                if (heading.isShown()) shell.scroll.scrollTo(0, topOf(heading));
-                restoringDashboardPosition = false;
+                boolean over = generation != navigationGeneration || landed && (shell.touched() || android.os.SystemClock.uptimeMillis() > until);
+                if (!over && (heading == null || heading.isShown())) shell.scroll.scrollTo(0, heading == null ? at : topOf(heading));
+                if (generation == navigationGeneration) restoringDashboardPosition = false;
+                landed = true;
+                if (over) shell.scroll.getViewTreeObserver().removeOnPreDrawListener(this);
                 return true;
             }
         });
     }
+
+    // #region Percorso
+
+    /** Le sezioni attraversate per arrivare qui: Indietro le ripercorre, ognuna nel punto in cui era stata lasciata. */
+    private final java.util.ArrayDeque<String> trail = new java.util.ArrayDeque<>();
+
+    private String previous() { return trail.isEmpty() ? HOME : trail.peek(); }
+
+    /** Apre una sezione da dentro la pagina (riquadro, avviso, campanella): Indietro riporta qui. */
+    private void go(String name) {
+        if (!name.equals(dashboardSection)) {
+            // Una sezione già attraversata non si ripete: il percorso torna a quel punto.
+            if (trail.contains(name)) while (!name.equals(trail.pop())) { /* si scartano i passi successivi */ }
+            else trail.push(dashboardSection);
+        }
+        show(name, false);
+    }
+
+    /** Le schede in alto cominciano un percorso nuovo; toccare quella aperta riporta in cima. */
+    private void tab(String name) {
+        if (name.equals(dashboardSection)) {
+            if (motion.enabled()) shell.scroll.smoothScrollTo(0, 0); else shell.scroll.scrollTo(0, 0);
+            return;
+        }
+        trail.clear();
+        show(name, false);
+    }
+
+    // #endregion
 
     Diagnosis diagnosis() { return diagnosis; }
 
@@ -215,20 +257,10 @@ final class DashboardScreen {
 
     void rememberDashboardPosition() {
         if (host.dashboardShowing() && !restoringDashboardPosition)
-            dashboardPositions.put(dashboardSection, Math.max(0, Math.round(shell.scroll.getScrollY() / ui.context().getResources().getDisplayMetrics().density)));
+            dashboardPositions.put(dashboardSection, Math.max(0, shell.scroll.getScrollY()));
     }
 
-    private void restoreDashboardPosition() {
-        restoringDashboardPosition = true;
-        int generation = ++navigationGeneration;
-        String key = dashboardSection;
-        shell.scroll.post(() -> {
-            if (generation != navigationGeneration) return;
-            if (host.onDashboardScreen() && key.equals(dashboardSection))
-                shell.scroll.scrollTo(0, ui.dp(dashboardPositions.getOrDefault(key, 0)));
-            restoringDashboardPosition = false;
-        });
-    }
+    private int positionOf(String section) { return dashboardPositions.getOrDefault(section, 0); }
 
     /**
      * Avvio nuovo (app chiusa, anche tolta dai recenti): sempre Panoramica dall'alto. Solo quando Android
@@ -238,20 +270,24 @@ final class DashboardScreen {
         if (!resumed) {
             dashboardSection = HOME;
             dashboardPositions.clear();
+            trail.clear();
             return;
         }
         String section = preferences.getString("navigation.section", HOME);
         if (Arrays.asList(SECTIONS).contains(section)) dashboardSection = section;
         for (String key : SECTIONS)
-            dashboardPositions.put(key, Math.max(0, Math.min(100000, preferences.getInt("navigation.scroll." + key, 0))));
+            dashboardPositions.put(key, ui.dp(Math.max(0, Math.min(100000, preferences.getInt("navigation.scroll." + key, 0)))));
+        trail.clear();
+        for (String step : preferences.getString("navigation.trail", "").split("\\|"))
+            if (Arrays.asList(SECTIONS).contains(step) && !step.equals(dashboardSection) && !trail.contains(step)) trail.add(step);
     }
 
     void persistNavigation() {
         rememberDashboardPosition();
         SharedPreferences.Editor editor = preferences.edit()
-            .putString("navigation.section", dashboardSection).remove("navigation.folder");
+            .putString("navigation.section", dashboardSection).putString("navigation.trail", String.join("|", trail));
         for (Map.Entry<String, Integer> entry : dashboardPositions.entrySet())
-            editor.putInt("navigation.scroll." + entry.getKey(), entry.getValue());
+            editor.putInt("navigation.scroll." + entry.getKey(), Math.round(entry.getValue() / ui.context().getResources().getDisplayMetrics().density));
         editor.apply();
     }
 
@@ -297,7 +333,7 @@ final class DashboardScreen {
         header.addView(title, new LinearLayout.LayoutParams(0, headerHeight, 1));
         bell = new BellView(ui.context(), ui);
         bell.setTag("bell");
-        bell.setOnClickListener(view -> selectDashboardSection(INBOX.equals(dashboardSection) ? beforeInbox : INBOX));
+        bell.setOnClickListener(view -> { if (INBOX.equals(dashboardSection)) goBack(); else go(INBOX); });
         LinearLayout.LayoutParams bellParams = new LinearLayout.LayoutParams(ui.dp(48), headerHeight);
         bellParams.leftMargin = ui.dp(12);
         bellParams.bottomMargin = compactHeader ? 0 : ui.dp(10);
@@ -326,7 +362,7 @@ final class DashboardScreen {
             float large = Math.min(1.3f, ui.context().getResources().getConfiguration().fontScale);
             tab.setAutoSizeTextTypeUniformWithConfiguration(9, Math.round((compactHeader ? 14 : 13) * large), 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
             if (!compactHeader) tab.setMinHeight(ui.dp(58));
-            tab.setOnClickListener(v -> selectDashboardSection(name));
+            tab.setOnClickListener(v -> tab(name));
             dashboardTabs.put(name, tab);
             LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(0, compactHeader ? ui.dp(48) : ui.dp(58), 1);
             if (tabRow.getChildCount() > 0) tabParams.leftMargin = ui.dp(6);
@@ -347,9 +383,9 @@ final class DashboardScreen {
         unbuilt.put("Servizi", () -> services.build(dashboardPanels.get("Servizi"), lastDashboardSnapshot));
         unbuilt.put(INBOX, () -> inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox));
 
-        selectDashboardSection(dashboardSection);
+        show(dashboardSection, true);
         apps.applyDesktopControlState();
-        restoreDashboardPosition();
+        landOn(null, positionOf(dashboardSection));
         shell.scroll.removeCallbacks(buildNext);
         shell.scroll.postDelayed(buildNext, 700);
     }
@@ -389,14 +425,14 @@ final class DashboardScreen {
 
     // #region Sezioni
 
-    void selectDashboardSection(String name) {
+    /** @param returning si torna dove si era già stati: la pagina riprende dal punto lasciato, non dall'inizio. */
+    private void show(String name, boolean returning) {
         ready(name);
         boolean changed = !dashboardSection.equals(name);
         if (!quietEntry) shell.dropBack();
         List<String> order = new ArrayList<>(dashboardPanels.keySet());
-        int direction = Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
+        int direction = returning ? -1 : Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
         if (changed) { rememberDashboardPosition(); apps.leaveSearch(); enteredAt = android.os.SystemClock.uptimeMillis(); }
-        if (changed && INBOX.equals(name)) beforeInbox = dashboardSection;
         String leaving = dashboardSection;
         dashboardSection = name;
         if (changed && INBOX.equals(leaving)) acknowledge();
@@ -404,7 +440,7 @@ final class DashboardScreen {
         boolean moved = quietEntry;
         if (changed && SYSTEM.equals(name) && lastDashboardSnapshot != null) system.update(lastDashboardSnapshot);
         if (changed) {
-            dashboardPositions.put(name, 0);
+            if (!returning) dashboardPositions.put(name, 0);
             shell.easeBars();
             // Una nuova sequenza touch interrompe lo scroller nativo; uno
             // smoothScrollBy(0, 0) puo invece ripristinare il vecchio offset.
@@ -416,8 +452,7 @@ final class DashboardScreen {
             stop.recycle();
             if (!moved) moved = shell.slide(dashboardPanels.get(leaving), dashboardPanels.get(name), direction > 0, anchor);
             if (!moved) shell.dissolve(dashboardPanels.get(leaving), direction);
-            if (anchor != null) landOn(anchor);
-            else { shell.scroll.scrollTo(0, 0); restoreDashboardPosition(); }
+            landOn(anchor, positionOf(name));
         }
         for (String key : dashboardPanels.keySet()) {
             boolean selected = key.equals(name);
@@ -466,14 +501,14 @@ final class DashboardScreen {
     }
 
     /**
-     * Indietro predittivo: mentre il dito scorre, la sezione corrente si ritira e la scheda Panoramica
-     * (dove porterà il gesto) si accende in proporzione. progress = 0 riporta tutto com'era.
+     * Indietro predittivo: mentre il dito scorre, la sezione corrente si ritira e la scheda dove porterà
+     * il gesto si accende in proporzione. progress = 0 riporta tutto com'era.
      */
     void previewBack(float progress) {
         if (atHome() || !motion.enabled()) return;
         boolean scene = shell.backShowing();
         LinearLayout panel = dashboardPanels.get(dashboardSection);
-        Button home = dashboardTabs.get(HOME);
+        Button home = dashboardTabs.get(previous());
         if (panel != null && !scene) panel.setAlpha(1f - .35f * progress);
         if (home != null) {
             home.setScaleX(1f + .08f * progress);
@@ -482,16 +517,20 @@ final class DashboardScreen {
         }
     }
 
-    /** Mostra sotto la sezione aperta la Panoramica vera; con la ricerca aperta si torna solo all'elenco. */
+    /** Mostra sotto la sezione aperta quella vera a cui si torna, nel punto lasciato; con la ricerca aperta si torna solo all'elenco. */
     void beginBack() {
-        if (!atHome() && !apps.searching()) shell.beginBack(dashboardPanels.get(dashboardSection), dashboardPanels.get(HOME));
+        if (atHome() || apps.searching()) return;
+        ready(previous());
+        shell.beginBack(dashboardPanels.get(dashboardSection), dashboardPanels.get(previous()), positionOf(previous()));
     }
 
-    /** Indietro, con il gesto o con il tasto: stessa uscita, la Panoramica è già al suo posto sotto la scena. */
-    void goBackHome() {
+    /** Indietro, con il gesto o con il tasto: stessa uscita, la sezione di prima è già al suo posto sotto la scena. */
+    void goBack() {
         if (!shell.backShowing()) beginBack();
         quietEntry = shell.backShowing();
-        selectDashboardSection(HOME);
+        String target = previous();
+        if (!trail.isEmpty()) trail.pop();
+        show(target, true);
         quietEntry = false;
         shell.commitBack();
     }
@@ -500,9 +539,8 @@ final class DashboardScreen {
 
     void resetBackPreview() {
         LinearLayout panel = dashboardPanels.get(dashboardSection);
-        Button home = dashboardTabs.get(HOME);
         if (panel != null) panel.animate().alpha(1f).setDuration(motion.duration(NexusMotion.EXIT)).start();
-        if (home != null) {
+        for (Button home : dashboardTabs.values()) if (home.getScaleX() != 1f) {
             home.animate().scaleX(1f).scaleY(1f).setDuration(motion.duration(NexusMotion.EXIT)).start();
             ui.glow(home, false);
         }

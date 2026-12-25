@@ -452,6 +452,9 @@ final class ConsoleShell {
         forwarded.recycle();
     }
 
+    /** Il dito è sullo schermo. */
+    boolean touched() { return fingerDown; }
+
     /** Dito sullo schermo o pagina ancora in corsa: in questo momento i contenuti non vanno ricostruiti. */
     boolean scrolling() { return fingerDown || backShowing() || android.os.SystemClock.uptimeMillis() - lastTouchAt < SCROLL_SETTLE_MS; }
 
@@ -465,20 +468,20 @@ final class ConsoleShell {
     private float gateAway;
 
     /** Prepara il ritorno a una sezione già pronta; false se il telefono non lo regge o non lo prevede. */
-    boolean beginBack(View page, View destination) { return stage(page, destination, false, null); }
+    boolean beginBack(View page, View destination, int at) { return stage(page, destination, false, null, at); }
 
     /** Passa da una sezione all'altra: verso destra la nuova arriva, verso sinistra quella aperta se ne va. */
     boolean slide(View page, View next, boolean forward, View anchor) {
-        if (!stage(page, next, forward, anchor)) return false;
+        if (!stage(page, next, forward, anchor, 0)) return false;
         if (!forward) commitBack();
         return true;
     }
 
-    private boolean stage(View page, View destination, boolean opening, View anchor) {
+    private boolean stage(View page, View destination, boolean opening, View anchor, int at) {
         if (Build.VERSION.SDK_INT < 29 || !motion.enabled() || motion.lowBudget() || page == null || destination == null || !page.isShown()) return false;
         if (backScene == null) backScene = new local.nexus.console.ui.BackScene(scroll, motion, sky, backdrop::invalidate);
         int left = content.getLeft() + page.getLeft(), top = content.getTop() + page.getTop();
-        return opening ? backScene.open(page, destination, left, top, anchor) : backScene.begin(page, destination, left, top, anchor);
+        return opening ? backScene.open(page, destination, left, top, anchor) : backScene.begin(page, destination, left, top, anchor, at);
     }
 
     boolean backShowing() { return Build.VERSION.SDK_INT >= 29 && backScene != null && backScene.showing(); }

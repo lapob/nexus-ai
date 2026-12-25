@@ -28,7 +28,7 @@ export const ICON_MAP = Object.freeze({
   wand: 'wand-sparkles', quiz: 'circle-help', clock: 'clock', chevron: 'chevron-down', chevrons: 'chevrons-up-down',
   folder: 'folder', folderPlus: 'folder-plus', back: 'arrow-left', panel: 'panel-right', memory: 'bookmark-check', undo: 'undo-2',
   eye: 'eye', upload: 'upload', wrap: 'wrap-text', shield: 'shield-check', alert: 'triangle-alert', chat: 'message-circle',
-  compose: 'square-pen', stack: 'layers', info: 'info', palette: 'palette', grip: 'grip-vertical', board: 'workflow', minus: 'minus', cloud: 'cloud'
+  compose: 'square-pen', columns: 'columns-2', stack: 'layers', info: 'info', palette: 'palette', grip: 'grip-vertical', board: 'workflow', minus: 'minus', cloud: 'cloud'
 });
 
 const n = (value) => {

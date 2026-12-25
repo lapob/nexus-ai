@@ -46,6 +46,9 @@ public final class BackScene implements PageScrollView.Scene {
     private float lift, leave, sway;
     private ValueAnimator animator;
     private boolean showing;
+    /** Punto della pagina in arrivo da tenere in cima: ciò che si carica sopra di lui durante il passaggio non lo sposta. */
+    private View anchor;
+    private int anchorTop;
 
     public BackScene(PageScrollView scroll, Motion motion, Drawable sky, Runnable onFrame) {
         this.scroll = scroll;
@@ -60,13 +63,10 @@ public final class BackScene implements PageScrollView.Scene {
 
     public boolean showing() { return showing; }
 
-    /** Torna: {@code page} è aperta e uscirà, {@code destination} aspetta sotto, dall'inizio. */
-    public boolean begin(View page, View destination, int left, int pageTop) { return begin(page, destination, left, pageTop, null); }
-
-    /** Come sopra, ma la pagina di ritorno si vede già all'altezza di {@code anchor}. */
-    public boolean begin(View page, View destination, int left, int pageTop, View anchor) {
+    /** Torna: {@code page} è aperta e uscirà, {@code destination} aspetta sotto, già scorsa di {@code at} o fino ad {@code anchor}. */
+    public boolean begin(View page, View destination, int left, int pageTop, View anchor, int at) {
         if (!prepare(page, destination, page, left, pageTop - scroll.getScrollY(), pageTop)) return false;
-        destinationY -= landing(destination, anchor, pageTop);
+        destinationY -= anchor == null ? Math.max(0, Math.min(end(destination, pageTop), at)) : landing(destination, anchor, pageTop);
         return true;
     }
 
@@ -74,21 +74,27 @@ public final class BackScene implements PageScrollView.Scene {
     public boolean open(View page, View next, int left, int pageTop, View anchor) {
         if (!prepare(next, page, page, left, pageTop, pageTop - scroll.getScrollY())) return false;
         pageY -= landing(next, anchor, pageTop);
+        this.anchor = anchor;
+        anchorTop = pageTop;
         lift = leave = 1f;
         run(0f, 0f, NexusMotion.BACK_COMMIT, motion.standard());
         return true;
+    }
+
+    /** Fin dove può scorrere la pagina. */
+    private int end(View page, int pageTop) {
+        return Math.max(0, pageTop - scroll.getPaddingTop() + page.getHeight() + scroll.getChildAt(0).getPaddingBottom() - (height - scroll.getPaddingTop() - scroll.getPaddingBottom()));
     }
 
     /** Quanto sarà scorsa la pagina con {@code anchor} in cima, entro la sua fine: la lastra arriva già lì, senza saltarci dopo. */
     private int landing(View page, View anchor, int pageTop) {
         if (anchor == null) return 0;
         int offset = pageTop - scroll.getPaddingTop();
-        int end = offset + page.getHeight() + scroll.getChildAt(0).getPaddingBottom() - (height - scroll.getPaddingTop() - scroll.getPaddingBottom());
         for (View step = anchor; step != page; step = (View) step.getParent()) {
             offset += step.getTop();
             if (!(step.getParent() instanceof View)) return 0;
         }
-        return Math.max(0, Math.min(end, offset));
+        return Math.max(0, Math.min(end(page, pageTop), offset));
     }
 
     /** {@code open} è la pagina ora a schermo: l'altra, nascosta, prende da lei larghezza e posto. */
@@ -171,7 +177,7 @@ public final class BackScene implements PageScrollView.Scene {
         animator = null;
         if (running != null) running.cancel();
         scroll.setScene(null);
-        page = destination = null;
+        page = destination = anchor = null;
         front.discardDisplayList();
         below.discardDisplayList();
         onFrame.run();
@@ -188,6 +194,7 @@ public final class BackScene implements PageScrollView.Scene {
         // Il vetro delle barre ridisegna la scena nello stesso fotogramma: le pagine si registrano una volta.
         if (recordedAt != scroll.getDrawingTime()) {
             recordedAt = scroll.getDrawingTime();
+            if (anchor != null && !page.isLayoutRequested()) pageY = anchorTop - landing(page, anchor, anchorTop);
             record(front, page, pageY);
             record(below, destination, destinationY);
         }

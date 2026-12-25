@@ -258,7 +258,7 @@ test('la pagina resta ferma sotto il dito mentre i dati arrivano', () => {
   assert.match(read('MediaPanel.java'), /if \(less && !lessBefore\) \{ lessBefore = true; return; \}/);
   assert.doesNotMatch(read('DesktopApps.java'), /scrollBy\(/, 'un solo posto tiene ferma la pagina');
   const dashboard = read('DashboardScreen.java');
-  assert.match(dashboard, /void selectDashboardSection\(String name\) \{\s+ready\(name\);/, 'una sezione aperta presto è già costruita');
+  assert.match(dashboard, /private void show\(String name, boolean returning\) \{\s+ready\(name\);/, 'una sezione aperta presto è già costruita');
 });
 
 test('due tocchi su una app aperta la portano sull\'altro monitor, uno solo mostra la finestra', () => {

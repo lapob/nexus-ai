@@ -190,6 +190,16 @@ class NexusServiceProvider {
     return { ...result, text: String(result.text || '').trim(), language: String(result.language || language || 'auto'), backend: 'nexus-service', available: true, local: false };
   }
 
+  /** Brani di un documento: tornano tradotti uno per uno. */
+  async translateTexts(request, { signal } = {}, retried = false) {
+    const token = await this.ensureToken(retried);
+    const response = await this.request('/api/guest/translate', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal, body: JSON.stringify(request) });
+    if (response.status === 401 && !retried) { this.token = ''; this.tokenExpiresAt = 0; return this.translateTexts(request, { signal }, true); }
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || !Array.isArray(body.texts)) throw new AIError(response.status === 429 ? AI_ERROR_CODES.RATE_LIMITED : AI_ERROR_CODES.PROVIDER_UNAVAILABLE, String(body.error || 'Traduzione non disponibile.').slice(0, 240), { provider: this.name, retryable: response.status >= 422 });
+    return body.texts.map(String);
+  }
+
   async ensureToken(force = false) {
     if (this.token && !force && this.tokenExpiresAt > Date.now() + 5 * 60_000) return this.token;
     if (this.tokenBootstrap) return this.tokenBootstrap;
