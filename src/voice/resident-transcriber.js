@@ -5,8 +5,8 @@ const net = require('node:net');
 const os = require('node:os');
 const { randomBytes } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
-const { hashFile } = require('../ai/native-runtime-inventory');
-const { spawnSupervisedLlamaProcess, terminateSupervisedLlamaProcess } = require('../ai/native-runtime-supervisor');
+const { hashFile } = require('../ai/file-hash');
+const { spawnSupervisedProcess, terminateSupervisedProcess } = require('../ai/native-runtime-supervisor');
 const { pcmWave } = require('./speech-segments');
 const { LANGUAGE_PATTERN, normalizeTranscript, whisperLanguage } = require('./native-speech');
 const { NexusError } = require('../core/errors');
@@ -79,8 +79,8 @@ function detectedLanguage(value, requested) {
 class ResidentTranscriber {
   #child = null; #closed = null; #url = ''; #port = 0; #generation = 0;
   #starting = null; #stopping = null; #startupController = null; #active = null; #disposed = false; #stopFailed = false;
-  constructor({ directory, verify = verifyResidentFiles, spawn = spawnSupervisedLlamaProcess,
-    terminate = terminateSupervisedLlamaProcess, request = fetch, allocatePort = freePort,
+  constructor({ directory, verify = verifyResidentFiles, spawn = spawnSupervisedProcess,
+    terminate = terminateSupervisedProcess, request = fetch, allocatePort = freePort,
     isPortFree = portFree, startupMs = 45000, stopMs = 5000 } = {}) {
     this.directory = directory; this.verify = verify; this.spawn = spawn; this.terminate = terminate;
     this.request = request; this.allocatePort = allocatePort; this.isPortFree = isPortFree;

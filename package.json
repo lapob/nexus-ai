@@ -191,8 +191,8 @@
     "qa:android:device:strict": "pwsh -NoProfile -File scripts/run-android-device-gate.ps1"
   },
   "devDependencies": {
-    "@fontsource-variable/geist": "^5.3.1",
-    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource-variable/geist-mono": "^6.0.0",
     "@types/qrcode": "^1.5.6",
     "@types/react": "~19.3.4",
     "@types/react-dom": "~19.3.0",

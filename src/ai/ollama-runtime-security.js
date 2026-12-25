@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync, execFile } = require('node:child_process');
-const { hashFile } = require('./native-runtime-inventory');
+const { hashFile } = require('./file-hash');
 
 // #region 01 — Regole, parsing e identità del runtime
 

@@ -68,7 +68,7 @@ function managedRuntimeSecurityUsage({ serverMode = false, isPackaged = true } =
 }
 
 async function assertRuntimeAdmission(runtime, { provider, requireDistribution = false } = {}) {
-  const localProvider = provider === 'ollama' || provider === 'llama-cpp';
+  const localProvider = provider === 'ollama';
   if (!runtime?.enabled && !(requireDistribution && localProvider)) return;
   const state = runtime && await runtime.ensureHealthy({ requireDistribution });
   if (state?.reason === 'runtime-paused') {

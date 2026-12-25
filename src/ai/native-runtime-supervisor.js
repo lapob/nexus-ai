@@ -10,7 +10,7 @@ const utilityChildren = new WeakSet();
 
 // #region 01 — Processo supervisore con canale privato
 
-function spawnSupervisedLlamaProcess(executable, args, options = {}) {
+function spawnSupervisedProcess(executable, args, options = {}) {
   const env = { ...sanitizedRuntimeEnvironment(options.env), LLAMA_API_KEY: options.env?.LLAMA_API_KEY,
     HF_HUB_OFFLINE: '1' };
   if (process.versions.electron) return spawnUtilitySupervisor(executable, args, options, env);
@@ -47,7 +47,7 @@ function spawnUtilitySupervisor(executable, args, options, env) {
   return child;
 }
 
-function terminateSupervisedLlamaProcess(child) {
+function terminateSupervisedProcess(child) {
   if (!child || child.exitCode != null || child.signalCode != null) return false;
   if (child.connected) {
     try { child.disconnect(); return true; } catch { /* Recupero forzato del solo gruppo posseduto. */ }
@@ -112,6 +112,6 @@ function superviseNative() {
 }
 
 if (require.main === module) superviseNative();
-module.exports = { spawnSupervisedLlamaProcess, terminateSupervisedLlamaProcess };
+module.exports = { spawnSupervisedProcess, terminateSupervisedProcess };
 
 // #endregion

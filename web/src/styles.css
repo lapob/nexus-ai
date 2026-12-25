@@ -1791,14 +1791,8 @@
   .avatar[data-status='paused'] .avatar-ring { --ring: var(--mist); animation: none; background: color-mix(in oklab, var(--mist) 40%, transparent); }
   .avatar:is([data-status='offline'], [data-status='paused']) { filter: saturate(.5); }
   .profile-button:hover .avatar-ring { animation-duration: 1.6s; }
-  .status-dot { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
-  .status-dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: status-ping 2.4s cubic-bezier(0, 0, .2, 1) infinite; }
-  .status-dot[data-status='preparing'], .status-dot[data-status='unknown'] { background: var(--attention); }
-  .status-dot[data-status='offline'] { background: var(--danger); }
-  .status-dot[data-status='offline']::after { animation: none; }
   @keyframes avatar-orbit { to { rotate: 360deg; } }
-  @keyframes status-ping { 70%, 100% { scale: 2.6; opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .avatar-ring, .status-dot::after { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .avatar-ring { animation: none; } }
 }
 
 /* Pannello ridotto: le icone entrano con una piccola onda; il profilo si stringe senza scatti. */
