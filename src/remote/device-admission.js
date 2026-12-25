@@ -10,6 +10,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+// #region 01 — Limiti e passaggio di consegne con il PC
+
 const REQUEST_MS = 3 * 60_000;
 const MAX_PENDING = 3;
 const HOUR = 3_600_000;
@@ -39,6 +41,10 @@ function readAdmissionRequest(root, now = Date.now()) {
 }
 
 const writeAdmissionDecision = (root, id, allow) => writeAtomic(decisionPath(root), { id, allow: allow === true });
+
+// #endregion
+
+// #region 02 — Richieste in attesa e decisioni
 
 class DeviceAdmission {
   constructor({ directory = '', now = Date.now, onChange = () => {} } = {}) {
@@ -119,5 +125,7 @@ class DeviceAdmission {
     } catch { /* cartella non scrivibile: resta l'approvazione da un dispositivo collegato */ }
   }
 }
+
+// #endregion
 
 module.exports = { DeviceAdmission, readAdmissionRequest, writeAdmissionDecision, REQUEST_MS };

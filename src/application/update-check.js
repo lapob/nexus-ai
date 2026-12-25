@@ -8,6 +8,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+// #region 01 — Prove sul codice in uso
+
 const SCHEMA = 1;
 const FIRST_MS = 45_000;
 const RETRY_MS = 60_000;
@@ -42,6 +44,10 @@ async function pageWorks(origin, fetchImpl = fetch) {
 function windowsSessionOpen(run = execFile) {
   return new Promise((resolve) => run('tasklist.exe', ['/FI', 'IMAGENAME eq explorer.exe', '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 10_000 }, (error, output) => resolve(!error && /explorer\.exe/i.test(output))));
 }
+
+// #endregion
+
+// #region 02 — Controllo, nuove prove e avviso
 
 /**
  * @param {object} options
@@ -107,5 +113,7 @@ function createUpdateCheck({ statePath, fingerprint, checks, notify = () => {}, 
     trouble() { return state.failed.length ? { at: state.at, failed: [...state.failed] } : null; }
   };
 }
+
+// #endregion
 
 module.exports = { createUpdateCheck, codeFingerprint, pageWorks, windowsSessionOpen };
