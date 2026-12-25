@@ -187,6 +187,8 @@ class ImageGenerationService {
     this.gpuGraceMs = Math.max(0, Math.min(300_000, Number(gpuGraceMs) || 0));
     this.graceTimer = null;
     this.chatReleased = false;
+    // La chat è tornata mentre ComfyUI occupava ancora un po' di memoria video: ha dovuto lasciare fuori una parte.
+    this.chatSqueezed = false;
     // Dopo la finestra immagini i pesi restano in RAM (cache dei nodi, fino a ~14 GiB): utili per
     // un'altra immagine a breve, ma sul PC tenevano la RAM sopra l'80% per sempre. Dopo questo tempo senza
     // immagini ComfyUI li libera del tutto; la prossima immagine li ricarica dal disco (qualche secondo in più).
@@ -300,7 +302,21 @@ class ImageGenerationService {
   async stopService() {
     if (!this.processControl || this.serviceDown || this.serviceStarting || this.active > 0 || this.warming || this.chatReleased) return false;
     this.serviceDown = true;
-    try { await this.processControl.stop(); return true; } catch { this.serviceDown = false; return false; }
+    try { await this.processControl.stop(); } catch { this.serviceDown = false; return false; }
+    void this.refitChat();
+    return true;
+  }
+
+  /** Fermato ComfyUI la memoria video è tutta libera: a riposo la chat si ricarica intera e torna alla velocità piena. */
+  async refitChat() {
+    if (!this.chatSqueezed) return;
+    this.chatSqueezed = false;
+    // Con le immagini spente anche la chat lo è, o lo sarà subito: niente da ricaricare.
+    if (!this.switchedOn || typeof this.releaseChatMemory !== 'function') return;
+    try {
+      const result = await this.releaseChatMemory({});
+      if (Array.isArray(result?.released) && result.released.length && this.active === 0) await this.restoreChatMemory?.();
+    } catch { /* Resta com'è: funziona, solo un po' più lenta. */ }
   }
 
   async serviceReachable(signal) {
@@ -383,6 +399,7 @@ class ImageGenerationService {
     this.cancelGrace();
     const wasReleased = this.chatReleased;
     this.chatReleased = false;
+    if (wasReleased) this.chatSqueezed = true;
     try {
       const response = await this.fetchImpl(endpointUrl(this.endpoint, 'free'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true }), signal: AbortSignal.timeout(5_000)
@@ -416,10 +433,12 @@ class ImageGenerationService {
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     timer.unref?.();
     // Il preriscaldamento è anche il segnale che l'utente sta per disegnare: riaccende ComfyUI se era spento.
+    // Con la chat in memoria video i pesi finirebbero nella RAM condivisa e la prima immagine rallenterebbe: basta il processo.
+    const chatHoldsGpu = typeof this.releaseChatMemory === 'function' && !this.chatReleased;
     this.warming = this.ensureService(controller.signal)
-      .then(() => this.generateWithComfyUi({ prompt: 'warm-up', size: '512x512', steps: 1, signal: controller.signal }))
+      .then(() => (chatHoldsGpu ? null : this.generateWithComfyUi({ prompt: 'warm-up', size: '512x512', steps: 1, signal: controller.signal })))
       .catch(() => null)
-      .finally(() => { clearTimeout(timer); this.warming = null; this.releaseGpu(); });
+      .finally(() => { clearTimeout(timer); this.warming = null; if (chatHoldsGpu) this.scheduleServiceStop(); else this.releaseGpu(); });
     return true;
   }
 

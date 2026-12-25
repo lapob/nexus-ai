@@ -507,7 +507,11 @@ export function App() {
     const lastImage = lastMessage?.role === 'assistant' && lastMessage.image?.status === 'done' ? lastMessage.image : null;
     const imagine = await loadImagine().catch(() => null);
     const edit = attachments.length || seam || !lastImage || !imagine ? null : imagine.parseImageEdit(text);
-    if (edit && lastImage && platform.generateImage && caps.imageEdit) {
+    const imageRequest = attachments.length || seam || !imagine ? null : imagine.parseImageRequest(text);
+    // Pagina appena aperta, o immagini riaccese dopo: si chiede adesso, altrimenti la richiesta finirebbe alla chat.
+    const able = (edit && !caps.imageEdit) || (imageRequest && !caps.images) ? await platform.capabilities() : caps;
+    if (able !== caps) setCaps(able);
+    if (edit && lastImage && platform.generateImage && able.imageEdit) {
       const base = lastImage.refined || lastImage.base || lastImage.prompt;
       void createImage(text, { prompt: edit.kind === 'upscale' ? base : edit.instruction, size: lastImage.size as ImageSize }, { kind: edit.kind, source: shownImageId(lastImage), base });
       return null;
@@ -517,8 +521,7 @@ export function App() {
       return null;
     }
     // Richiesta di immagine ("genera un'immagine di…", "disegnami…", /immagine): la crea il generatore del server.
-    const imageRequest = attachments.length || seam || !imagine ? null : imagine.parseImageRequest(text);
-    if (imageRequest && platform.generateImage && caps.images) { void createImage(text, imageRequest); return null; }
+    if (imageRequest && platform.generateImage && able.images) { void createImage(text, imageRequest); return null; }
     if (imageRequest && text.startsWith('/')) { notify('La creazione di immagini non è disponibile in questo momento.'); return null; }
     stopSpeaking();
     const conversationId = activeConversation()?.id ?? newConversation();

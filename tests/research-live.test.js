@@ -54,7 +54,7 @@ test('le notizie di oggi arrivano dalle testate; un tema preciso passa dalla sez
     const reply = (body, type) => new Response(body, { status: 200, headers: { 'content-type': type } });
     if (url.hostname === 'www.ansa.it') return reply(`<rss>${item('www.ansa.it', 'Vecchia', 'Wed, 23 Dec 2026 08:00:00 +0100')}${item('www.ansa.it', 'Fresca', 'Fri, 25 Dec 2026 19:00:00 +0100')}${item('altrove.example', 'Estranea', 'Fri, 25 Dec 2026 19:00:00 +0100')}</rss>`, 'text/xml');
     if (url.hostname === 'www.rainews.it') return reply(`<rss>${item('www.rainews.it', 'Altra', 'Fri, 25 Dec 2026 18:00:00 +0100')}</rss>`, 'application/xml');
-    if (url.hostname === '127.0.0.1') return reply(JSON.stringify({ results: ['a', 'b', 'c'].map((name) => ({ title: name, url: `https://example.com/${name}`, content: 'testo' })) }), 'application/json');
+    if (url.hostname === '127.0.0.1') return reply(JSON.stringify({ results: [{ title: 'vecchia', url: 'https://it.wikinews.org/x', content: 'testo', publishedDate: '2024-09-18T10:00:00' }, ...['a', 'b', 'c'].map((name) => ({ title: name, url: `https://example.com/${name}`, content: 'testo' }))] }), 'application/json');
     return new Response('', { status: 503 });
   };
   const service = new WebResearchService({ searxngEndpoint: 'http://127.0.0.1:8080', fetchImpl, now: () => at });
@@ -62,6 +62,7 @@ test('le notizie di oggi arrivano dalle testate; un tema preciso passa dalla sez
   assert.deepEqual(today.sources.map((source) => source.title), ['Altra', 'Fresca']);
   assert.match(today.sources[1].snippet, /^Testo 'vero' & breve \(pubblicato: 2026-12-25T18:00:00\.000Z\)$/);
   assert.ok(!asked.some((url) => url.hostname === '127.0.0.1'), 'nessun bisogno del motore di ricerca');
-  await service.search('ultime notizie sulla Ferrari', { limit: 4 });
+  const topic = await service.search('ultime notizie sulla Ferrari', { limit: 4 });
+  assert.deepEqual(topic.results.map((source) => source.title), ['a', 'b', 'c'], 'gli articoli vecchi non sono notizie');
   assert.deepEqual([asked.at(-1).searchParams.get('q'), asked.at(-1).searchParams.get('categories')], ['Ferrari', 'news']);
 });

@@ -21,6 +21,7 @@ const HEADLINE_FEEDS = Object.freeze({
   en: ['https://feeds.bbci.co.uk/news/world/rss.xml', 'https://www.theguardian.com/world/rss']
 });
 const HEADLINE_AGE_MS = 36 * 3_600_000;
+const NEWS_AGE_MS = 45 * 86_400_000;
 const NEWS_WORD = /^(?:notizi[ae]|news|headlines?|titoli|telegiornale|tg)$/u;
 /** Parole che da sole non indicano un argomento: tolte queste, ciò che resta è il tema da cercare. */
 const NEWS_FILLER = new Set(`notizia notizie news headline headlines titoli telegiornale tg principali principale importanti importante ultime ultima ultimi recenti nuove nuova più
@@ -73,6 +74,10 @@ function safePublicUrl(value) {
   } catch {
     return '';
   }
+}
+
+function hostOf(value) {
+  try { return new URL(value).hostname; } catch { return ''; }
 }
 
 function safeProviderEndpoint(value, fallback = '') {
@@ -333,7 +338,7 @@ class WebResearchService {
     // «Notizie su un tema»: prima la sezione notizie, con il solo tema; se trova poco si torna alla ricerca generica.
     const topic = newsTopic(query);
     if (topic) {
-      const news = await this.querySearxng(topic, { limit, language, signal, timeRange, category: 'news' }).catch((error) => { if (signal?.aborted) throw error; return []; });
+      const news = await this.querySearxng(topic, { limit, language, signal, timeRange: timeRange || 'month', category: 'news' }).catch((error) => { if (signal?.aborted) throw error; return []; });
       if (news.length >= Math.min(3, limit)) return news;
     }
     return this.querySearxng(query, { limit, language, signal, timeRange, category: 'general' });
@@ -349,7 +354,9 @@ class WebResearchService {
     url.searchParams.set('categories', category);
     if (timeRange) url.searchParams.set('time_range', timeRange);
     const payload = await this.requestJson(url, { signal });
-    return (payload?.results || []).slice(0, limit).map((item, index) => ({
+    // Alcuni motori ignorano il filtro e propongono come notizie articoli di anni prima: valgono solo quelle datate di recente.
+    const fresh = (item) => { const at = Date.parse(item.publishedDate); return category !== 'news' || (Number.isFinite(at) ? this.now() - at < NEWS_AGE_MS : !/(?:^|\.)wikinews\.org$/u.test(hostOf(item.url))); };
+    return (payload?.results || []).filter(fresh).slice(0, limit).map((item, index) => ({
       title: cleanText(item.title, 220),
       url: safePublicUrl(item.url),
       snippet: cleanText(item.content || item.snippet, 1200),

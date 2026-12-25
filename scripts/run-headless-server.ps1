@@ -47,7 +47,7 @@ $env:NEXUS_QA_SECRET_FILE = $qaSecretPath
 # La ricerca web usa i fornitori leggeri finché il proprietario non la avvia con `npm run search:start`.
 
 # Il generatore immagini (ComfyUI) non parte con il server: occupa ~4 GiB di RAM e diversi GiB di VRAM anche a
-# riposo. Il server lo accende alla prima immagine o al preriscaldamento e lo spegne dopo 10 minuti senza disegni.
+# riposo. Il server lo accende alla prima immagine o al preriscaldamento e lo spegne dopo 3 minuti senza disegni.
 
 #region Headless gateway
 

@@ -607,3 +607,20 @@ test('immagini spente ma motore rimasto acceso da prima: il server lo ferma appe
   assert.equal(stops, 2);
   slow.cancelServiceStop();
 });
+
+test('fermato ComfyUI la chat si ricarica intera; il preriscaldamento non le toglie memoria', async () => {
+  const actions = [], posts = [];
+  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', gpuGraceMs: 0, freeMemory: () => Infinity, fetchImpl: async (url) => { posts.push(new URL(url).pathname); return { ok: true, body: null }; } });
+  service.releaseChatMemory = async () => { actions.push('libera'); return { released: ['chat'] }; };
+  service.restoreChatMemory = async () => { actions.push('ricarica'); };
+  service.attachProcessControl({ start: async () => {}, stop: async () => { actions.push('ferma'); } });
+  assert.equal(service.warm(), true);
+  await service.warming;
+  assert.ok(!posts.includes('/prompt'), 'la chat occupa la memoria video: si accende solo il processo');
+  await service.prepareGpu();
+  await service.yieldGpu({ restore: false });
+  assert.equal(await service.stopService(), true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(actions, ['libera', 'ferma', 'libera', 'ricarica']);
+  service.cancelServiceStop(); service.cancelRamRelease();
+});

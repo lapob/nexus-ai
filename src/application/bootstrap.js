@@ -641,7 +641,7 @@ function bootstrapElectron({ env = process.env } = {}) {
       // Durante la finestra immagini una risposta in arrivo riprende subito la GPU (ComfyUI torna in RAM).
       aiRuntime.beforeRequest = () => (imageGenerationService.holdingGpu ? imageGenerationService.yieldGpu({ restore: false }) : null);
       // Sul server ComfyUI è un servizio su richiesta: non parte con il server, si accende al preriscaldamento o
-      // alla prima immagine e si ferma dopo 10 minuti senza immagini (stdio ignorato, perché ComfyUI erediterebbe
+      // alla prima immagine e si ferma dopo 3 minuti senza immagini (stdio ignorato, perché ComfyUI erediterebbe
       // una pipe e il comando non terminerebbe mai).
       imageGenerationService.ownerSwitch = new ImageSwitch({
         filePath: serverMode ? path.join(localData.root, 'image-switch.json') : '',
@@ -658,7 +658,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         imageGenerationService.attachProcessControl({
           start: () => { logger.info('Generatore immagini: riaccensione su richiesta.'); return runImageManager('start'); },
           stop: () => { logger.info('Generatore immagini: arresto dopo inattività, risorse liberate.'); return runImageManager('stop'); }
-        }, { idleMs: 10 * 60_000 });
+        }, { idleMs: 3 * 60_000 });
       }
       // Ponte locale finestra ↔ server per le richieste di consenso dell'agente (vedi agents/approval-relay).
       const approvalRelay = createApprovalRelay({ directory: path.join(localData.root, 'agent-relay') });
