@@ -75,6 +75,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         motion.configure(this, false);
         frames = new FrameBudgetMonitor(this, (constrained, slowRatio) -> motion.setFrameConstrained(constrained));
         WatchTouch.open(this);
+        PowerPace.open(this);
+        PowerChime.open(this);
         ui = new NexusUi(this, motion);
         session = new ConsoleSession(this, getSharedPreferences(PREFERENCES, MODE_PRIVATE), this);
         live = new LiveTelemetry(session, this, this);
@@ -691,7 +693,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void toggleAi() {
         int ai = AiPower.state(snapshot);
-        if (AiPower.canStart(ai)) { start("ai-start"); return; }
+        if (AiPower.canStart(ai)) { PowerPace.begin(PowerPace.AI); start("ai-start"); return; }
         if (!AiPower.canStop(ai)) return;
         WatchStage.Spec spec = stop("Spegnere l’AI?", "Il PC resta acceso", "Spegni l’AI");
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "ai-stop"), ticket -> service(ticket, spec, null));

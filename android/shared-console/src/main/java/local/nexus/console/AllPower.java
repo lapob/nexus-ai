@@ -61,10 +61,11 @@ final class AllPower {
         target = wanted;
         startedAt = SystemClock.elapsedRealtime();
         doneTarget = UNKNOWN;
+        if (wanted == ALL_ON) PowerPace.beginAll(); else PowerPace.clearAll();
     }
 
     /** Comando non partito (rete, conferma annullata): il cronometro si ferma senza risultato. */
-    static synchronized void cancel() { target = UNKNOWN; }
+    static synchronized void cancel() { target = UNKNOWN; PowerPace.clearAll(); }
 
     /** A ogni lettura: se lo stato voluto è raggiunto, il cronometro si ferma e resta il tempo impiegato. */
     static synchronized void observe(int overall) {

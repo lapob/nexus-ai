@@ -25,6 +25,7 @@ public final class LightLinksView extends NexusCanvasView {
     private final float[] a = new float[3], b = new float[3];
     private final long waitFrameMs;
     private long lastFrame;
+    private int aimed = -1;
 
     private static final class Link {
         View from, to;
@@ -63,6 +64,13 @@ public final class LightLinksView extends NexusCanvasView {
             link.state = values[index];
             invalidate();
         }
+    }
+
+    /** Il filo verso la parte che il dito sta scegliendo; -1 nessuno. */
+    public void aim(int index) {
+        if (index == aimed) return;
+        aimed = index;
+        invalidate();
     }
 
     /** Centro e raggio di un tasto nelle misure del riquadro comune. */
@@ -133,6 +141,10 @@ public final class LightLinksView extends NexusCanvasView {
                 link.measure.getSegment(0f, length * link.lit, piece, true);
                 draw(canvas, piece, 6f, NexusUi.ACCENT, 30);
                 draw(canvas, piece, 2f, NexusUi.ACCENT, 190);
+            }
+            if (aimed >= 0 && links.get(aimed) == link) {
+                draw(canvas, link.path, 7f, NexusUi.ACCENT, 60);
+                draw(canvas, link.path, 2.4f, NexusUi.ACCENT, 255);
             }
             if (link.state != CommandKeyView.MOVING) continue;
             waits = true;

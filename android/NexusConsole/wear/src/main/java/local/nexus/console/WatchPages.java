@@ -3,6 +3,7 @@ package local.nexus.console;
 import static local.nexus.console.Formats.big;
 import static local.nexus.console.Formats.number;
 
+import local.nexus.console.ui.CommandKeyView;
 import local.nexus.console.ui.LightLinksView;
 import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
@@ -48,7 +49,7 @@ final class WatchPages {
     private TextView clock, state, hint, engineState, track, artist, level, name, uptime;
     private WatchKey all, engine, search, images;
     private View imagesPart;
-    private final PartPower searchPower = new PartPower(), imagesPower = new PartPower();
+    private final PartPower searchPower = new PartPower(PowerPace.RESEARCH), imagesPower = new PartPower(PowerPace.IMAGES);
     private LightLinksView links;
     private JSONObject latest;
     /** Mentre qualcosa cambia la pagina si rilegge da sola, senza aspettare i dati successivi. */
@@ -169,6 +170,29 @@ final class WatchPages {
         place(page, named(search, "Web"), size, .5f, .795f, 0f);
         place(page, imagesPart = named(images, "Immagini"), size, .785f, .65f, 0f);
         for (WatchKey key : new WatchKey[] { engine, images, search }) links.link(all, key, false);
+        aim();
+    }
+
+    /** Tenendo premuto il tasto grande e scorrendo verso una parte spenta si accende solo quella. */
+    private void aim() {
+        WatchKey[] order = { engine, images, search };
+        String[] names = { "Solo AI", "Solo immagini", "Solo web" };
+        all.aim(new CommandKeyView.Aim() {
+            @Override public boolean can(int part) {
+                return !order[part].isSelected() && order[part].isEnabled() && order[part].isShown() && (order[part] != engine || AiPower.canStart(AiPower.state(latest)));
+            }
+
+            @Override public void point(int part) {
+                links.aim(part);
+                set(engineState, part < 0 ? "Scorri" : names[part]);
+            }
+
+            @Override public void end(int part) {
+                links.aim(-1);
+                if (part >= 0) order[part].callOnClick();
+                power(latest, AiPower.state(latest));
+            }
+        }, engine, images, search);
     }
 
     private WatchKey part(String glyph) { return new WatchKey(ui, Math.round(size * .195f)).set(glyph, "", false, true).lamps(WatchKey.OFF); }
@@ -296,19 +320,31 @@ final class WatchPages {
         imagesPart.setVisibility(present ? View.VISIBLE : View.INVISIBLE);
         if (present) all.lamps(engineLamp, imagesLamp, searchLamp); else all.lamps(engineLamp, searchLamp);
         links.states(engineLamp, imagesLamp, searchLamp);
+        PowerPace.follow(PowerPace.AI, ai == AiPower.READY, engineLamp);
+        WatchKey[] keys = { engine, images, search };
+        long[] started = new long[PowerPace.COUNT], expected = new long[PowerPace.COUNT];
+        for (int part = 0; part < PowerPace.COUNT; part++) {
+            started[part] = PowerPace.started(part);
+            expected[part] = PowerPace.expected(part);
+            keys[part].pace(new long[] { started[part] }, new long[] { expected[part] });
+        }
+        all.pace(present ? started : new long[] { started[0], started[2] }, present ? expected : new long[] { expected[0], expected[2] });
         all.hold(busy);
         latest = s;
         all.removeCallbacks(again);
         if (busy || searchPower.moving() || imagesPower.moving()) all.postDelayed(again, 1_000L);
         all.setContentDescription(overall == AllPower.ALL_ON ? "Spegni tutto" : "Accendi tutto");
         all.setEnabled(!busy && overall != AllPower.UNKNOWN);
+        if (all.aiming()) return;
+        boolean part = !busy && (searchPower.moving() || imagesPower.moving());
         int result = AllPower.recentResult();
         set(engineState, busy ? (allOn ? "Accendo, " : "Spengo, ") + PcPower.span(AllPower.elapsedMs())
+            : part ? searchPower.moving() && searchPower.rising() || imagesPower.moving() && imagesPower.rising() ? "Accendo…" : "Spengo…"
             : ai == AiPower.STARTING || ai == AiPower.DOWN || ai == AiPower.BUSY ? title(ai)
             : overall == AllPower.ALL_ON ? result == overall ? "Acceso in " + PcPower.span(AllPower.resultMs()) : "Tutto acceso"
             : overall == AllPower.ALL_OFF ? result == overall ? "Spento in " + PcPower.span(AllPower.resultMs()) : "Tutto spento"
             : overall == AllPower.MIXED ? "In parte acceso" : "Verifico…");
-        engineState.setTextColor(busy || ai == AiPower.STARTING || ai == AiPower.DOWN ? WatchStage.WARM : NexusUi.TEXT);
+        engineState.setTextColor(busy || part || ai == AiPower.STARTING || ai == AiPower.DOWN ? WatchStage.WARM : NexusUi.TEXT);
     }
 
     /** Null: il PC non ha un desktop aperto, quindi nessun audio da comandare. */
@@ -362,7 +398,6 @@ final class WatchPages {
 
     private static String degrees(int value) { return value > 0 ? value + " °C" : ""; }
     private static String gigabytes(long bytes) { return bytes <= 0 ? "" : String.format(Locale.ITALIAN, "%.1f GB", bytes / 1073741824d); }
-    private static void say(TextView view, String text) { set(view, text); view.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE); }
     private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }
 
     // #endregion

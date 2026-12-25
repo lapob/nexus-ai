@@ -15,6 +15,8 @@ import android.graphics.SweepGradient;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.Arrays;
@@ -40,6 +42,10 @@ public class CommandKeyView extends NexusCanvasView {
     private boolean danger, strong, clear, held;
     private int[] lamps = { };
     private float[] lit = { };
+    /** Per ogni luce: da quando si accende e quanto dovrebbe metterci; 0 = non si sa. */
+    private long[] since = { }, expected = { };
+    /** Luci arrivate da un anello che si riempiva: finiscono di crescere da lì, non dal centro. */
+    private boolean[] filled = { };
     /** Quanto è acceso l'insieme e quanto è in attesa: convergono piano, il vetro non scatta. */
     private float glow, heat;
     private long lastFrame;
@@ -96,10 +102,35 @@ public class CommandKeyView extends NexusCanvasView {
             for (int index = 0; index < states.length; index++) lit[index] = states[index] == ON ? 1f : 0f;
             glow = level();
             trail = null;
+            since = new long[states.length];
+            expected = new long[states.length];
+            filled = new boolean[states.length];
+        } else for (int index = 0; index < states.length; index++) {
+            if (states[index] == lamps[index]) continue;
+            filled[index] = states[index] == ON && lamps[index] == MOVING && paced(index);
+            if (filled[index]) lit[index] = progress(index);
         }
         lamps = states.clone();
         invalidate();
         return this;
+    }
+
+    /** Passo delle luci in attesa, da dopo {@link #lamps}: inizio (`elapsedRealtime`) e durata prevista. Con entrambi la luce si riempie, senza è una scia. */
+    public void pace(long[] started, long[] lasting) {
+        for (int index = 0; index < since.length; index++) {
+            if (lamps[index] != MOVING) continue;
+            since[index] = started[index];
+            expected[index] = lasting[index];
+            if (paced(index)) invalidate();
+        }
+    }
+
+    private boolean paced(int index) { return since[index] > 0L && expected[index] > 0L; }
+
+    /** Segue il tempo previsto e rallenta alla fine: se il PC tarda si avvicina al pieno senza mai dirlo prima. */
+    private float progress(int index) {
+        float part = (SystemClock.elapsedRealtime() - since[index]) / (float) expected[index];
+        return Math.max(.02f, Math.min(.985f, part < .85f ? part : 1f - .15f * (float) Math.exp((.85f - part) / .15f)));
     }
 
     /** In attesa del PC: non risponde al tocco ma resta viva, non sbiadita. */
@@ -145,6 +176,103 @@ public class CommandKeyView extends NexusCanvasView {
         float shown = isEnabled() || held ? 1f : .44f;
         if (motion.enabled() && isShown()) animate().alpha(shown).setDuration(motion.duration(NexusMotion.QUICK)).start(); else setAlpha(shown);
     }
+
+    // #region Tieni premuto e scorri verso una parte
+
+    /** Che cosa succede mentre si sceglie una parte sola. Gli indici seguono le viste date a {@link #aim}. */
+    public interface Aim {
+        boolean can(int part);
+        /** -1: il dito non indica nessuna parte. */
+        void point(int part);
+        /** Dito alzato; -1 se non ha scelto nulla. */
+        void end(int part);
+    }
+
+    private static boolean aimingNow;
+    private Aim aim;
+    private View[] parts = { };
+    private boolean touching, aiming;
+    private int target = -1;
+
+    /** Vero mentre un dito sceglie: lo scorrimento delle pagine aspetta. */
+    public static boolean aimingNow() { return aimingNow; }
+
+    public boolean aiming() { return aiming; }
+
+    public void aim(Aim value, View... toward) {
+        aim = value;
+        parts = toward;
+        setLongClickable(true);
+    }
+
+    @Override public boolean performLongClick() {
+        boolean any = false;
+        if (touching && aim != null) for (int part = 0; part < parts.length; part++) any |= aim.can(part);
+        if (!any) return super.performLongClick();
+        aiming = aimingNow = true;
+        target = -1;
+        getParent().requestDisallowInterceptTouchEvent(true);
+        feel();
+        aim.point(-1);
+        return true;
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        boolean ends = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        touching = !ends;
+        if (!aiming) return super.onTouchEvent(event);
+        if (action != MotionEvent.ACTION_CANCEL) seek(event.getRawX(), event.getRawY());
+        if (!ends) return true;
+        MotionEvent cancel = MotionEvent.obtain(event);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        super.onTouchEvent(cancel);
+        cancel.recycle();
+        finish(action == MotionEvent.ACTION_UP);
+        return true;
+    }
+
+    /** Conta la direzione, non la distanza: basta un piccolo scorrimento verso la parte. Sul centro o altrove non si sceglie nulla. */
+    private void seek(float x, float y) {
+        int[] at = new int[2];
+        getLocationOnScreen(at);
+        double dx = x - at[0] - size / 2f, dy = y - at[1] - size / 2f, closest = Math.toRadians(45);
+        int next = -1;
+        if (Math.hypot(dx, dy) > size * .24f) for (int part = 0; part < parts.length; part++) {
+            if (!aim.can(part)) continue;
+            int[] to = new int[2];
+            parts[part].getLocationOnScreen(to);
+            double away = Math.atan2(to[1] + parts[part].getHeight() / 2f - at[1] - size / 2f, to[0] + parts[part].getWidth() / 2f - at[0] - size / 2f) - Math.atan2(dy, dx);
+            away = Math.abs(Math.atan2(Math.sin(away), Math.cos(away)));
+            if (away < closest) { closest = away; next = part; }
+        }
+        if (next == target) return;
+        swell(target, 1f);
+        target = next;
+        swell(target, 1.05f);
+        if (next >= 0) feel();
+        aim.point(next);
+    }
+
+    private void swell(int part, float scale) {
+        if (part < 0) return;
+        if (motion.enabled()) parts[part].animate().scaleX(scale).scaleY(scale).setDuration(motion.duration(NexusMotion.QUICK)).start();
+        else { parts[part].setScaleX(scale); parts[part].setScaleY(scale); }
+    }
+
+    private void finish(boolean chosen) {
+        if (!aiming) return;
+        int part = chosen && target >= 0 && aim.can(target) ? target : -1;
+        swell(target, 1f);
+        aiming = aimingNow = false;
+        target = -1;
+        aim.end(part);
+    }
+
+    @Override protected void onDetachedFromWindow() { finish(false); super.onDetachedFromWindow(); }
+
+    // #endregion
 
     /** Il colpetto del telefono; l'orologio ha il suo. */
     protected void feel() { performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); }
@@ -237,14 +365,27 @@ public class CommandKeyView extends NexusCanvasView {
             if (Math.abs(goal - lit[index]) < .004f) lit[index] = goal; else moves = true;
             arc(canvas, middle - full / 2f, full, stroke, TRACK, 255);
             if (lit[index] > 0f) {
-                float sweep = full * lit[index], flash = (float) Math.sin(Math.PI * lit[index]);
-                arc(canvas, middle - sweep / 2f, sweep, stroke * 2.1f, NexusUi.ACCENT, Math.round(38 + 90 * flash));
-                arc(canvas, middle - sweep / 2f, sweep, stroke, NexusUi.ACCENT, 255);
+                float sweep = full * lit[index], start = !filled[index] ? middle - sweep / 2f : many ? middle - full / 2f : 270f, flash = (float) Math.sin(Math.PI * lit[index]);
+                arc(canvas, start, sweep, stroke * 2.1f, NexusUi.ACCENT, Math.round(38 + 90 * flash));
+                arc(canvas, start, sweep, stroke, NexusUi.ACCENT, 255);
             }
-            if (lamps[index] == MOVING) comet(canvas, now, middle - full / 2f, full, stroke, many);
+            if (lamps[index] != MOVING) continue;
+            if (paced(index)) fill(canvas, many ? middle - full / 2f : 270f, full, full * progress(index), stroke);
+            else comet(canvas, now, middle - full / 2f, full, stroke, many);
         }
         paint.setStrokeCap(Paint.Cap.BUTT);
         return moves;
+    }
+
+    /** L'anello si riempie: ciò che manca resta in penombra, la punta è la più chiara. */
+    private void fill(Canvas canvas, float from, float full, float sweep, float stroke) {
+        arc(canvas, from, full, stroke, WARM, 44);
+        Paint.Cap cap = paint.getStrokeCap();
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        arc(canvas, from, sweep, stroke * 1.9f, WARM, 40);
+        arc(canvas, from, sweep, stroke, WARM, 235);
+        arc(canvas, from + sweep, .1f, stroke * 1.15f, Color.rgb(255, 240, 220), 255);
+        paint.setStrokeCap(cap);
     }
 
     /** Una scia che nasce a un capo e muore all'altro; su un anello intero gira senza fine. Una sfumatura sola, che ruota con la testa. */

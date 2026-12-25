@@ -156,6 +156,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        PowerPace.open(this);
+        PowerChime.open(this);
         // onCreate costruisce gia la prima superficie visibile; onPause resta il
         // confine che arresta clock e richieste ricorrenti in background.
         foreground = true;

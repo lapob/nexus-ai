@@ -10,24 +10,29 @@ final class PartPower {
     static final int OFF = 0, MOVING = 1, ON = 2;
     /** Un comando senza risposta non si aspetta oltre. */
     private static final long PATIENCE_MS = 150_000L;
-    private static final long SEEN_MS = 2_400L;
+    static final long SEEN_MS = 2_400L;
     /** Dopo un'assenza si parte da ciò che c'è: un cambio avvenuto nel frattempo non si rimette in scena. */
     private static final long ABSENCE_MS = 12_000L;
 
+    private final int part;
     private Boolean goal;
     private boolean rising;
     private long askedAt, movedAt, readAt;
     private int shown = -1;
 
+    /** `part`: il suo posto in {@link PowerPace}, che ne impara i tempi. */
+    PartPower(int part) { this.part = part; }
+
     /** Chiesto da qui e non ancora misurato. */
     boolean ask(boolean on) {
+        if (on) PowerPace.begin(part); else PowerPace.clear(part);
         goal = on;
         askedAt = SystemClock.elapsedRealtime();
         return on;
     }
 
     /** Il comando non è partito: si torna a dire soltanto ciò che è misurato. */
-    void forget() { goal = null; }
+    void forget() { goal = null; PowerPace.clear(part); }
 
     /** `state` come in {@link AllPower}: on, busy, starting, off, fallback, none, unknown. */
     int read(String state) {
@@ -43,6 +48,7 @@ final class PartPower {
         boolean begins = shown >= 0 && shown != MOVING && next != shown;
         if (begins) { movedAt = now; if (next != MOVING) rising = on; }
         if (begins || shown == MOVING && now - movedAt < SEEN_MS) next = MOVING;
+        PowerPace.follow(part, on, next);
         return shown = next;
     }
 

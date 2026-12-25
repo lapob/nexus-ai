@@ -223,6 +223,13 @@ test('orologio: la pagina Accensione comanda tutto o una parte, e spegnere l’A
   assert.match(pages, /searchPower\.read\(research\), imagesLamp = imagesPower\.read\(drawing\)/, 'ricerca e immagini seguono la stessa regola');
   assert.match(activity, /toggleAll\(\)[\s\S]{0,700}ask\(spec, "service-plan", "service-execute"[^;]*"all-stop"/);
   assert.match(activity, /partFailed\(String part\) \{\s*scene\.pages\.forget\(\);/, 'un comando non riuscito non lascia luci in attesa');
+  // L'anello prevede solo da misure vere; il suono rispetta il silenzioso e si toglie.
+  const shared = (name) => read(`android/shared-console/src/main/java/local/nexus/console/${name}.java`);
+  assert.match(shared('PowerPace'), /if \(known\.length == 0\) return 0L;/);
+  assert.match(shared('PowerPace'), /startedAt\[part\] != 0L && watched\) learn\(/, 'si impara solo da un comando partito da qui e seguito fino in fondo');
+  assert.match(shared('PowerChime'), /if \(!on\(\) \|\| audio == null \|\| audio\.getRingerMode\(\) != AudioManager\.RINGER_MODE_NORMAL\) return;/);
+  assert.match(pages, /!order\[part\]\.isSelected\(\) && order\[part\]\.isEnabled\(\)/, 'il gesto accende soltanto');
+  assert.match(watchFile('WatchScene.java'), /CommandKeyView\.aimingNow\(\)\) return;/, 'la scelta di una parte non apre il menu');
   // Una luce in attesa chiede fotogrammi solo mentre si vede.
   assert.match(watchFile('WatchKey.java'), /class WatchKey extends CommandKeyView/, 'lo stesso tasto del telefono');
   for (const view of ['CommandKeyView', 'LightLinksView']) assert.match(read(`android/shared-console/src/main/java/local/nexus/console/ui/${view}.java`), /if \(!motion\.enabled\(\) \|\| !isShown\(\)\) return;/);

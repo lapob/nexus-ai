@@ -4,6 +4,7 @@ import local.nexus.console.ui.CommandKeyView;
 import local.nexus.console.ui.ControlCoreView;
 import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.LightLinksView;
+import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
@@ -35,7 +36,7 @@ final class PowerPanel {
     private final ServiceControls controls;
     private final ResourcePanel resources;
     private final Runnable ticker = this::render;
-    private final Module ai = new Module("Motore AI", "Accesa", "Spenta"), research = new Module("Ricerca web", "Acceso", "Spento"), images = new Module("Immagini", "Accese", "Spente");
+    private final Module ai = new Module(PowerPace.AI, "Motore AI", "Accesa", "Spenta"), research = new Module(PowerPace.RESEARCH, "Ricerca web", "Acceso", "Spento"), images = new Module(PowerPace.IMAGES, "Immagini", "Accese", "Spente");
     private JSONObject snapshot;
     private LinearLayout card;
     private TextView title, pc;
@@ -48,14 +49,15 @@ final class PowerPanel {
 
     /** Un modulo: segno con la sua luce, nome e stato in una parola. */
     private static final class Module {
+        final int part;
         final String label, on, off;
-        final PartPower power = new PartPower();
+        final PartPower power;
         LinearLayout box;
         CommandKeyView light;
         TextView status;
         int lamp = -1;
 
-        Module(String label, String on, String off) { this.label = label; this.on = on; this.off = off; }
+        Module(int part, String label, String on, String off) { this.part = part; this.label = label; this.on = on; this.off = off; power = new PartPower(part); }
     }
 
     PowerPanel(NexusUi ui, ServiceControls controls, ResourcePanel resources) {
@@ -128,7 +130,6 @@ final class PowerPanel {
         heart.setOrbit(false);
         heart.setHollow(true, false);
         nucleus.addView(heart, new FrameLayout.LayoutParams(grains, grains, Gravity.CENTER));
-        for (android.view.ViewGroup layer : new android.view.ViewGroup[] { nucleus, column, deck }) layer.setClipChildren(false);
         core = new CommandKeyView(ui, diameter).set("power", "Accendi tutto", false, true).clear();
         core.setTag("all:start");
         core.setOnClickListener(v -> toggleAll());
@@ -140,13 +141,54 @@ final class PowerPanel {
         module(row, ai, "AI", "nexus", "power:ai", stacked, this::toggleAi);
         module(row, research, "Web", "browser", "power:research", stacked, () -> toggleResearch(research.power.ask(research.lamp != ON)));
         module(row, images, "Immagini", "image", "power:images", stacked, () -> toggleImages(images.power.ask(images.lamp != ON)));
+        // Il nucleo e il modulo indicato dal dito escono un poco dal loro posto: nessuno li taglia.
+        for (android.view.ViewGroup layer : new android.view.ViewGroup[] { nucleus, row, column, deck, card }) layer.setClipChildren(false);
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
         rowParams.topMargin = ui.dp(stacked ? 16 : 26);
         column.addView(row, rowParams);
         deck.addView(column, new FrameLayout.LayoutParams(-1, -2));
         if (stacked) links.setVisibility(View.GONE);
         for (Module part : new Module[] { ai, images, research }) links.link(core, part.box, true);
+        aim();
+        // Il suono sta nell'angolo libero accanto al nucleo: un tocco lo toglie o lo rimette.
+        MediaKeyView sound = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE);
+        sound.setTag("power:sound");
+        sound.setAlpha(.6f);
+        hear(sound, PowerChime.on());
+        sound.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); hear(sound, PowerChime.toggle()); });
+        deck.addView(sound, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
         return deck;
+    }
+
+    private static void hear(MediaKeyView sound, boolean on) {
+        sound.setOn(!on);
+        sound.setContentDescription(on ? "Togli il suono di accensione" : "Rimetti il suono di accensione");
+    }
+
+    /** Tenendo premuto il nucleo e scorrendo verso un modulo spento si accende solo quello. */
+    private void aim() {
+        Module[] order = { ai, images, research };
+        core.aim(new CommandKeyView.Aim() {
+            @Override public boolean can(int index) {
+                Module part = order[index];
+                return part.lamp == OFF && part.box.isEnabled() && part.box.getVisibility() == View.VISIBLE && (part != ai || AiPower.canStart(AiPower.state(snapshot)));
+            }
+
+            @Override public void point(int index) {
+                links.aim(index);
+                core.setCaption(index < 0 ? "Scorri" : order[index] == ai ? "AI" : order[index] == research ? "Web" : "Immagini");
+            }
+
+            @Override public void end(int index) {
+                links.aim(-1);
+                if (index >= 0) {
+                    if (order[index] == ai) toggleAi();
+                    else if (order[index] == research) toggleResearch(research.power.ask(true));
+                    else toggleImages(images.power.ask(true));
+                }
+                render();
+            }
+        }, ai.box, images.box, research.box);
     }
 
     private void module(LinearLayout row, Module part, String name, String glyph, String tag, boolean stacked, Runnable action) {
@@ -287,6 +329,7 @@ final class PowerPanel {
         // Durante «Accendi tutto» il motore resta qualche secondo non pronto mentre carica il modello: è attesa, non un guasto.
         boolean changing = state == AiPower.STARTING || state == AiPower.BUSY || moving && (allOn ? state != AiPower.READY : state != AiPower.PAUSED);
         boolean stuck = !changing && state == AiPower.DOWN;
+        PowerPace.follow(PowerPace.AI, state == AiPower.READY, changing ? MOVING : state == AiPower.READY ? ON : OFF);
         show(ai, changing ? MOVING : state == AiPower.READY ? ON : OFF,
             changing ? moving ? changing(allOn) : state == AiPower.STARTING ? "Accendo…" : "Attendi…" : stuck ? "Non risponde" : state == AiPower.UNKNOWN ? "Verifico…"
             : state == AiPower.PAUSED && until > System.currentTimeMillis() ? "Fino " + Formats.clock(until) : null,
@@ -303,6 +346,7 @@ final class PowerPanel {
             int stroke = lamp == ON ? Color.argb(96, 101, 221, 218) : lamp == MOVING ? Color.argb(84, 246, 205, 160) : Color.argb(26, 132, 190, 192);
             part.box.setBackground(ui.pressable(ui.rounded(fill, 20, stroke), NexusUi.lighten(fill, 6), 20, false));
         }
+        part.light.pace(new long[] { PowerPace.started(part.part) }, new long[] { PowerPace.expected(part.part) });
         if (!words.contentEquals(part.status.getText())) part.status.setText(words);
         part.status.setTextColor(lamp == MOVING ? WARM : lamp == ON && text == null ? NexusUi.ACCENT : color);
         part.box.setContentDescription(part.label + ", " + words);
@@ -315,16 +359,20 @@ final class PowerPanel {
     private void renderCore(int aiState, boolean moving, boolean allOn, boolean withImages) {
         boolean on = overall == AllPower.ALL_ON, unknown = overall == AllPower.UNKNOWN;
         int result = AllPower.recentResult();
-        String heading = moving ? allOn ? "Accensione in corso" : "Spegnimento in corso"
+        boolean part = !moving && (ai.lamp == MOVING && aiState == AiPower.STARTING || research.lamp == MOVING || images.lamp == MOVING);
+        boolean rising = moving ? allOn : ai.lamp == MOVING || research.lamp == MOVING && research.power.rising() || images.lamp == MOVING && images.power.rising();
+        String heading = moving || part ? rising ? "Accensione in corso" : "Spegnimento in corso"
             : on ? result == overall ? "Acceso in " + PcPower.span(AllPower.resultMs()) : "Tutto acceso"
             : overall == AllPower.ALL_OFF ? result == overall ? "Spento in " + PcPower.span(AllPower.resultMs()) : "Tutto spento"
             : overall == AllPower.MIXED ? "In parte acceso" : "Verifico lo stato…";
         if (!heading.contentEquals(title.getText())) title.setText(heading);
-        title.setTextColor(moving ? WARM : NexusUi.TEXT);
+        title.setTextColor(moving || part ? WARM : NexusUi.TEXT);
 
         if (withImages) core.lamps(ai.lamp, images.lamp, research.lamp); else core.lamps(ai.lamp, research.lamp);
+        core.pace(withImages ? new long[] { PowerPace.started(PowerPace.AI), PowerPace.started(PowerPace.IMAGES), PowerPace.started(PowerPace.RESEARCH) } : new long[] { PowerPace.started(PowerPace.AI), PowerPace.started(PowerPace.RESEARCH) },
+            withImages ? new long[] { PowerPace.expected(PowerPace.AI), PowerPace.expected(PowerPace.IMAGES), PowerPace.expected(PowerPace.RESEARCH) } : new long[] { PowerPace.expected(PowerPace.AI), PowerPace.expected(PowerPace.RESEARCH) });
         links.states(ai.lamp, images.lamp, research.lamp);
-        core.setCaption(moving ? PcPower.span(AllPower.elapsedMs()) : unknown ? "" : on ? "Spegni" : "Accendi");
+        if (!core.aiming()) core.setCaption(moving ? PcPower.span(AllPower.elapsedMs()) : unknown ? "" : on ? "Spegni" : "Accendi");
         core.setContentDescription(on ? "Spegni tutto: motore AI, ricerca web e immagini, dopo la conferma. Il PC resta acceso" : "Accendi tutto: motore AI, ricerca web e immagini sul PC");
         core.setEnabled(!moving && !unknown && aiState != AiPower.BUSY);
         core.hold(moving || aiState == AiPower.BUSY);

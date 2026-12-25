@@ -236,6 +236,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
 
     @Override public void startAi() {
         // L'accensione parte subito: i comandi si spengono già al tocco, prima della risposta del PC.
+        PowerPace.begin(PowerPace.AI);
         AiPower.markPending();
         session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "ai-start"), result -> {
             JSONObject proposal = result.optJSONObject("proposal");

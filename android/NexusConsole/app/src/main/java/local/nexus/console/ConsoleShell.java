@@ -413,7 +413,7 @@ final class ConsoleShell {
             pageDragCandidate = dashboard && (touches(powerDock) || touches(navigation)
                 || !scroll.canScrollVertically(1) && !scroll.canScrollVertically(-1));
         }
-        if (pageDragCandidate && action == MotionEvent.ACTION_MOVE && !pageDragActive && event.getPointerCount() == 1) {
+        if (pageDragCandidate && action == MotionEvent.ACTION_MOVE && !pageDragActive && !local.nexus.console.ui.CommandKeyView.aimingNow() && event.getPointerCount() == 1) {
             float dx = Math.abs(event.getRawX() - dragTouchX);
             float dy = Math.abs(event.getRawY() - dragTouchY);
             int slop = ViewConfiguration.get(activity).getScaledTouchSlop();

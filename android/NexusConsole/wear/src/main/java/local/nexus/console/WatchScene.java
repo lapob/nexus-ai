@@ -316,7 +316,7 @@ final class WatchScene extends FrameLayout {
     private final Runnable held = this::hold;
 
     private void hold() {
-        if (gesture != NONE || asking || sheet != null) return;
+        if (gesture != NONE || asking || sheet != null || local.nexus.console.ui.CommandKeyView.aimingNow()) return;
         gesture = HELD;
         WatchTouch.feel(WatchTouch.EDGE);
         listener.onHeld(pressX, pressY);
