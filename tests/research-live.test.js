@@ -39,3 +39,28 @@ test('/fonti: la query pubblica contiene solo l’argomento, non le istruzioni d
     ['Cerca sul web come scrivere una lettera', 'come scrivere una lettera']
   ]) assert.equal(publicQuerySeed(question), seed);
 });
+
+test('le notizie di oggi arrivano dalle testate; un tema preciso passa dalla sezione notizie', async () => {
+  const { WebResearchService, newsTopic } = require('../src/research/web-research-service');
+  assert.equal(newsTopic('le notizie principali di oggi in Italia'), '');
+  assert.equal(newsTopic('ultime notizie sulla Ferrari'), 'Ferrari');
+  assert.equal(newsTopic('today’s top news'), '');
+  assert.equal(newsTopic('ricetta della carbonara'), null);
+  const at = Date.parse('2026-12-25T20:00:00Z'), asked = [];
+  const item = (host, title, date) => `<item><title><![CDATA[${title}]]></title><description>&lt;p&gt;Testo &#39;vero&#39; &amp; breve&lt;/p&gt;</description><link>https://${host}/a</link><pubDate>${date}</pubDate></item>`;
+  const fetchImpl = async (input) => {
+    const url = new URL(input); asked.push(url);
+    const reply = (body, type) => new Response(body, { status: 200, headers: { 'content-type': type } });
+    if (url.hostname === 'www.ansa.it') return reply(`<rss>${item('www.ansa.it', 'Vecchia', 'Wed, 23 Dec 2026 08:00:00 +0100')}${item('www.ansa.it', 'Fresca', 'Fri, 25 Dec 2026 19:00:00 +0100')}${item('altrove.example', 'Estranea', 'Fri, 25 Dec 2026 19:00:00 +0100')}</rss>`, 'text/xml');
+    if (url.hostname === 'www.rainews.it') return reply(`<rss>${item('www.rainews.it', 'Altra', 'Fri, 25 Dec 2026 18:00:00 +0100')}</rss>`, 'application/xml');
+    if (url.hostname === '127.0.0.1') return reply(JSON.stringify({ results: ['a', 'b', 'c'].map((name) => ({ title: name, url: `https://example.com/${name}`, content: 'testo' })) }), 'application/json');
+    return new Response('', { status: 503 });
+  };
+  const service = new WebResearchService({ searxngEndpoint: 'http://127.0.0.1:8080', fetchImpl, now: () => at });
+  const today = await researchQuestion({ question: 'Quali sono le notizie di oggi?', service });
+  assert.deepEqual(today.sources.map((source) => source.title), ['Altra', 'Fresca']);
+  assert.match(today.sources[1].snippet, /^Testo 'vero' & breve \(pubblicato: 2026-12-25T18:00:00\.000Z\)$/);
+  assert.ok(!asked.some((url) => url.hostname === '127.0.0.1'), 'nessun bisogno del motore di ricerca');
+  await service.search('ultime notizie sulla Ferrari', { limit: 4 });
+  assert.deepEqual([asked.at(-1).searchParams.get('q'), asked.at(-1).searchParams.get('categories')], ['Ferrari', 'news']);
+});

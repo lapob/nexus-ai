@@ -4,6 +4,7 @@
  */
 
 const { webResearchPolicy } = require('./research-policy');
+const { newsTopic } = require('./web-research-service');
 
 // #region 01 — Query pubblica minima
 
@@ -237,11 +238,13 @@ async function researchQuestion({ question, mode = 'fast', hasAttachment = false
   const policy = webResearchPolicy({ question, mode, hasAttachment, workspaceActive, enabled: enabled && Boolean(service), force });
   const progress = (event) => { try { onProgress?.(event); } catch { /* il resoconto non deve fermare la ricerca */ } };
   if (policy.level === 'none') return { policy, sources: [], citations: [], searched: false, unavailable: false, provider: 'off' };
-  const queries = deriveResearchQueries(question, policy.maxQueries);
+  let queries = deriveResearchQueries(question, policy.maxQueries), limit = policy.maxResults;
+  // Notizie del giorno: una sola lettura delle testate, con abbastanza titoli per un riassunto.
+  if (newsTopic(queries[0]) === '') { queries = queries.slice(0, 1); limit = 8; }
   progress({ stage: 'search', queries });
   try {
     const outcomes = await Promise.allSettled(queries.map((query) => Promise.resolve().then(() => service.search(query, {
-      limit: Math.max(2, Math.ceil(policy.maxResults / queries.length)),
+      limit: Math.max(2, Math.ceil(limit / queries.length)),
       language: softwareReleaseQuery(publicQuerySeed(question)) ? 'en' : language,
       signal,
       freshOnly: policy.reason === 'time-sensitive',
@@ -253,7 +256,7 @@ async function researchQuestion({ question, mode = 'fast', hasAttachment = false
     const batches = outcomes.filter((outcome) => outcome.status === 'fulfilled').map((outcome) => outcome.value);
     const failures = outcomes.filter((outcome) => outcome.status === 'rejected');
     if (!batches.length && failures.length) throw failures[0].reason;
-    const sources = deduplicateSources(batches.map((batch) => batch.results), policy.maxResults);
+    const sources = deduplicateSources(batches.map((batch) => batch.results), limit);
     progress({ stage: 'sources', sources: sources.map((source) => ({ title: String(source.title || ''), url: String(source.url || '') })) });
     return {
       policy,

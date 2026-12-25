@@ -15,6 +15,35 @@ const PROVIDERS = new Set(['auto', 'searxng', 'brave', 'openai', 'wikipedia']);
 const DEFAULT_OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
 const MAX_THUMBNAIL_BYTES = 256 * 1024;
 
+/** Flussi pubblici delle testate, per «le notizie di oggi»: la ricerca generica trova solo le loro pagine iniziali. */
+const HEADLINE_FEEDS = Object.freeze({
+  it: ['https://www.repubblica.it/rss/homepage/rss2.0.xml', 'https://www.rainews.it/rss/tutti', 'https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml'],
+  en: ['https://feeds.bbci.co.uk/news/world/rss.xml', 'https://www.theguardian.com/world/rss']
+});
+const HEADLINE_AGE_MS = 36 * 3_600_000;
+const NEWS_WORD = /^(?:notizi[ae]|news|headlines?|titoli|telegiornale|tg)$/u;
+/** Parole che da sole non indicano un argomento: tolte queste, ciò che resta è il tema da cercare. */
+const NEWS_FILLER = new Set(`notizia notizie news headline headlines titoli telegiornale tg principali principale importanti importante ultime ultima ultimi recenti nuove nuova più
+  oggi odierne giorno giornata stamattina stasera adesso ora ieri mattina sera prima pagina italia italiane mondo dal dalla dall del della dell di in nel nell e le la i il l lo gli un una su sul sulla sull
+  quali sono cosa che è successo succede ci mi dammi dimmi today todays latest top main current breaking world the of in from about on what are is s
+`.split(/\s+/u).filter(Boolean));
+
+/** Tema di una domanda di notizie: '' = le notizie del giorno, null = non è una domanda di notizie. */
+function newsTopic(query) {
+  const words = String(query || '').match(/[\p{L}\p{N}][\p{L}\p{N}.+#-]*/gu) || [];
+  if (!words.some((word) => NEWS_WORD.test(word.toLowerCase()))) return null;
+  return words.filter((word) => !NEWS_FILLER.has(word.toLowerCase())).join(' ');
+}
+
+const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+function xmlText(item, tag) {
+  const raw = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'u').exec(item)?.[1] || '';
+  return raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gu, '$1').replace(/&(?:#(\d{1,6})|#x([\da-f]{1,5})|(\w{2,6}));/giu, (mark, decimal, hex, name) => {
+    const code = decimal ? Number(decimal) : hex ? parseInt(hex, 16) : 0;
+    return code ? (code <= 0x10ffff ? String.fromCodePoint(code) : ' ') : XML_ENTITIES[String(name).toLowerCase()] ?? mark;
+  });
+}
+
 function commonsUrl(value, thumbnail = false) {
   try {
     const url = new URL(value);
@@ -178,7 +207,11 @@ class WebResearchService {
     this.cache.set(key, { expiresAt: this.now() + this.cacheTtlMs, provider, retrievedAt, results: results.map((item) => ({ ...item })) });
   }
 
-  async requestJson(url, { method = 'GET', headers = {}, body, signal } = {}) {
+  async requestJson(url, options = {}) {
+    return JSON.parse(await this.requestText(url, options));
+  }
+
+  async requestText(url, { method = 'GET', headers = {}, body, signal, accept = 'application/json', format = 'JSON' } = {}) {
     const controller = new AbortController();
     const unlink = linkAbortSignal(controller, signal);
     const timer = setTimeout(() => controller.abort(new Error('Timeout ricerca web.')), this.timeoutMs);
@@ -187,7 +220,7 @@ class WebResearchService {
       const response = await this.fetch(url, {
         method,
         headers: {
-          Accept: 'application/json',
+          Accept: accept,
           // Wikimedia e altri provider pubblici richiedono un client
           // identificabile; non include installazione, utente o workstation.
           'User-Agent': 'NexusNXS/0.3 (+https://nexusnxs.com)',
@@ -199,9 +232,8 @@ class WebResearchService {
       });
       if (!response.ok) throw new Error(`Ricerca web non disponibile (${response.status}).`);
       const contentType = String(response.headers?.get?.('content-type') || '');
-      if (contentType && !/json/i.test(contentType)) throw new Error('Il provider di ricerca non ha restituito JSON.');
-      const raw = await boundedResponseText(response, MAX_RESPONSE_BYTES, 'Risposta del provider di ricerca', controller.signal);
-      return JSON.parse(raw);
+      if (contentType && !contentType.toUpperCase().includes(format)) throw new Error(`Il provider di ricerca non ha restituito ${format}.`);
+      return await boundedResponseText(response, MAX_RESPONSE_BYTES, 'Risposta del provider di ricerca', controller.signal);
     } finally {
       clearTimeout(timer);
       unlink();
@@ -278,14 +310,43 @@ class WebResearchService {
     })).filter((item) => item.title && item.url && item.snippet);
   }
 
+  /** Titoli delle ultime 36 ore, uno per testata a turno. Una testata che non risponde non ferma le altre. */
+  async searchHeadlines({ limit, language, signal }) {
+    const feeds = await Promise.allSettled(HEADLINE_FEEDS[wikipediaLanguage(language)].map(async (feed) => {
+      const host = new URL(feed).hostname.split('.').slice(-2).join('.');
+      const xml = await this.requestText(feed, { signal, accept: 'application/rss+xml, application/xml, text/xml', format: 'XML' });
+      return (xml.match(/<item\b[\s\S]*?<\/item>/gu) || []).slice(0, 60).map((item) => {
+        const published = Date.parse(xmlText(item, 'pubDate')), title = cleanText(xmlText(item, 'title'), 220);
+        return { title, url: safePublicUrl(xmlText(item, 'link').trim().replace(/[?&]at_[\s\S]*$/u, '')), published, text: cleanText(xmlText(item, 'description'), 500) || title };
+      }).filter((item) => item.title && item.url && (host === 'bbci.co.uk' || new URL(item.url).hostname.endsWith(host)) && this.now() - item.published < HEADLINE_AGE_MS);
+    }));
+    signal?.throwIfAborted();
+    const lists = feeds.filter((feed) => feed.status === 'fulfilled').map((feed) => feed.value), picked = [];
+    for (let row = 0; picked.length < limit && lists.some((list) => row < list.length); row += 1) for (const list of lists) if (list[row]) picked.push(list[row]);
+    return picked.slice(0, limit).map((item, index) => ({
+      title: item.title, url: item.url, snippet: `${item.text} (pubblicato: ${new Date(item.published).toISOString()})`,
+      sourceKind: 'web', status: 'external', provider: 'rss', score: Math.max(0, limit - index)
+    }));
+  }
+
   async searchSearxng(query, { limit, language, signal, timeRange }) {
+    // «Notizie su un tema»: prima la sezione notizie, con il solo tema; se trova poco si torna alla ricerca generica.
+    const topic = newsTopic(query);
+    if (topic) {
+      const news = await this.querySearxng(topic, { limit, language, signal, timeRange, category: 'news' }).catch((error) => { if (signal?.aborted) throw error; return []; });
+      if (news.length >= Math.min(3, limit)) return news;
+    }
+    return this.querySearxng(query, { limit, language, signal, timeRange, category: 'general' });
+  }
+
+  async querySearxng(query, { limit, language, signal, timeRange, category }) {
     if (timeRange === 'week') throw new Error('SearXNG non supporta il filtro settimanale nativo.');
     const url = new URL('search', `${this.searxngEndpoint.replace(/\/+$/, '')}/`);
     url.searchParams.set('q', query);
     url.searchParams.set('format', 'json');
     url.searchParams.set('language', wikipediaLanguage(language));
     url.searchParams.set('safesearch', '1');
-    url.searchParams.set('categories', 'general');
+    url.searchParams.set('categories', category);
     if (timeRange) url.searchParams.set('time_range', timeRange);
     const payload = await this.requestJson(url, { signal });
     return (payload?.results || []).slice(0, limit).map((item, index) => ({
@@ -418,9 +479,27 @@ class WebResearchService {
     }
   }
 
+  /** Notizie del giorno, anche a motore di ricerca spento. `null` se nessuna testata risponde: si cerca come sempre. */
+  async headlines({ limit, language, signal }) {
+    const key = this.cacheKey('rss', '', wikipediaLanguage(language), limit);
+    const cached = this.readCache(key);
+    if (cached) return { provider: 'rss', cached: true, retrievedAt: cached.retrievedAt, results: cached.results };
+    const retrievedAt = new Date(this.now()).toISOString();
+    const results = (await this.searchHeadlines({ limit, language, signal })).map((source) => ({ ...source, retrievedAt }));
+    if (!results.length) return null;
+    this.writeCache(key, results, 'rss', retrievedAt);
+    this.logger?.info?.('Ricerca web completata.', { provider: 'rss', results: results.length });
+    return { provider: 'rss', cached: false, retrievedAt, results };
+  }
+
   async search(query, { limit = 4, language = 'it', signal, freshOnly = false, timeRange = '' } = {}) {
     const normalizedQuery = cleanText(query, 500);
     if (!this.enabled || normalizedQuery.length < 2) return { provider: 'off', results: [] };
+    const boundedLimit = Math.max(1, Math.min(8, Number(limit) || 4));
+    if (!timeRange && newsTopic(normalizedQuery) === '') {
+      const headlines = await this.headlines({ limit: boundedLimit, language, signal });
+      if (headlines) return headlines;
+    }
     const provider = this.activeProvider();
     if (!['', 'day', 'week', 'month', 'year'].includes(timeRange)) throw new Error('Filtro temporale di ricerca non valido.');
     // Solo questi provider applicano un filtro temporale documentato.
@@ -429,7 +508,6 @@ class WebResearchService {
     if (freshOnly && !['searxng', 'brave', 'openai'].includes(provider)) {
       throw new Error('La ricerca web in tempo reale richiede un provider live configurato sul server.');
     }
-    const boundedLimit = Math.max(1, Math.min(8, Number(limit) || 4));
     const key = this.cacheKey(provider, normalizedQuery, wikipediaLanguage(language), boundedLimit, timeRange);
     const cached = this.readCache(key);
     // Un fallback enciclopedico memorizzato non soddisfa una richiesta live:
@@ -469,4 +547,4 @@ class WebResearchService {
 
 // #endregion
 
-module.exports = { WebResearchService, cleanText, safeProviderEndpoint, safePublicUrl, safeSelfHostedEndpoint };
+module.exports = { WebResearchService, cleanText, newsTopic, safeProviderEndpoint, safePublicUrl, safeSelfHostedEndpoint };
