@@ -8,6 +8,7 @@ import { ConnectivityPresence } from "./components/ConnectivityPresence";
 import { HardNavigationLink } from "./components/HardNavigationLink";
 import { SiteHeader } from "./components/SiteChrome";
 import { PRIMARY_NAV_ITEMS } from "./lib/site-navigation";
+import { EARLY_TAP_SCRIPT } from "./lib/early-tap";
 
 export const viewport = { themeColor: "#020405", colorScheme: "dark" };
 
@@ -50,6 +51,7 @@ export default function RootLayout({ children, nonce, pathname, head, tail }: Re
         <noscript>
             <link rel="stylesheet" href="/noscript.css" />
         </noscript>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
         <script nonce={nonce} src="/register-sw.js" defer />
       </head>
       <body>

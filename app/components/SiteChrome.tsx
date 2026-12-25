@@ -1,10 +1,11 @@
 "use client";
 import { ProductPhoto, photographedVersion, type ProductView } from "./ProductPhoto";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, ArrowUpRight, BrainCircuit, House, Monitor, Search, ShieldCheck, Sparkles } from "lucide-react";
 import Image from "./SiteImage";
 import { CommandPalette } from "./CommandPalette";
+import { replayEarlyTap, stopEarlyTap } from "../lib/early-tap";
 import { liveStatus } from "../lib/live-status";
 
 import { PRIMARY_NAV_ITEMS } from "../lib/site-navigation";
@@ -18,6 +19,9 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
 
   const toggleRef = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(stopEarlyTap, []);
+  useEffect(replayEarlyTap, []);
 
   useEffect(() => {
     let active = true;

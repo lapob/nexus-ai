@@ -19,6 +19,22 @@ test("la ricerca resta compatta e si usa tutta da tastiera", async ({ page }) =>
   await expect(page).toHaveURL(/\/security$/);
 });
 
+test("un tocco prima che la pagina sia attiva non va perso", async ({ page }) => {
+  await page.route((url) => /\/assets\/.*\.js$/.test(url.pathname), async (route) => {
+    await new Promise((done) => setTimeout(done, 1000));
+    await route.continue().catch(() => {});
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/", { waitUntil: "commit" });
+  await page.locator(".nxs-palette-trigger").click();
+  await expect(page.getByRole("combobox", { name: "Cerca nel sito" })).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/security", { waitUntil: "commit" });
+  const toggle = page.locator("body > button[aria-expanded]");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+});
+
 test("dal menu del telefono la ricerca si apre, resta nello schermo e restituisce il fuoco", async ({ page }) => {
   for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
     await page.setViewportSize(viewport);
