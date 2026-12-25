@@ -12,6 +12,11 @@ const privateVault = path.resolve(process.argv.find((arg) => arg.startsWith('--p
 const publicVault = path.resolve(process.argv.find((arg) => arg.startsWith('--public='))?.slice(9)
   || path.join(root, '..', '.knowledge-public'));
 const strict = process.argv.includes('--strict');
+// Nessuna delle due su questo PC: non c'è nulla da verificare. Se ne manca una sola, è un errore e si ferma qui sotto.
+if (!fs.existsSync(privateVault) && !fs.existsSync(publicVault)) {
+  process.stdout.write('Knowledge locali non installate: verifica della governance ignorata.\n');
+  process.exit(0);
+}
 const privateAudit = auditVault(privateVault, 'private');
 const publicAudit = auditVault(publicVault, 'public');
 const separation = compareVaults(privateAudit, publicAudit);
