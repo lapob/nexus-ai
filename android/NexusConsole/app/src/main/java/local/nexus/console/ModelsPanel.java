@@ -14,7 +14,7 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Modelli in Servizi: quali usa NexusNXS su questo PC, per cosa e quanto pesano. Sola lettura: scelta e
+ * Modelli nel Nucleo: quali usa NexusNXS su questo PC, per cosa e quanto pesano. Sola lettura: scelta e
  * sostituzione dei modelli si fanno sul PC. Si rilegge ogni cinque minuti con la sezione visibile.
  */
 final class ModelsPanel {

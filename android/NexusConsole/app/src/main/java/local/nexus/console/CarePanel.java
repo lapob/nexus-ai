@@ -20,7 +20,7 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Cura del PC in Servizi: due schede che cambiano di rado.
+ * Cura del PC nel Nucleo: due schede che cambiano di rado.
  * «Accensioni dell'AI»: quanto ci mette il motore a essere pronto ogni volta (verifica e avvio in ghiaccio, modello
  * in memoria video in ciano, fallite in rosso), per accorgersi subito se qualcosa rallenta.
  * «Backup cifrato»: copia settimanale di chat, memoria, progetti e impostazioni su un altro disco; «Backup ora» e

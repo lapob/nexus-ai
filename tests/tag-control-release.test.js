@@ -42,7 +42,7 @@ test('Control è un centro di comando: niente condivisione o provider di immagin
   for (const retired of ['res/xml/image_paths.xml', 'res/drawable/shortcut_image.xml', 'res/drawable/widget_image_frame.xml'])
     assert.equal(fs.existsSync(path.join(androidMain, retired)), false, retired);
   const dashboard = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'DashboardScreen.java'), 'utf8');
-  assert.match(dashboard, /SECTIONS = \{ "Panoramica", "Sistema", "App", "Servizi" \}/);
+  assert.match(dashboard, /SECTIONS = \{ "Panoramica", "Nucleo", "Sistema", "App" \}/);
   assert.match(dashboard, /setOnLongClickListener\(view -> \{ showBuildIdentity/, 'tocco lungo sul nome del server');
   const notifications = fs.readFileSync(path.join(androidMain, 'java', 'local', 'nexus', 'console', 'ConsoleNotifications.java'), 'utf8');
   assert.match(notifications, /deleteNotificationChannel\(retired\)/, 'i canali immagini spariscono dalle impostazioni del telefono');

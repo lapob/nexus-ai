@@ -143,9 +143,9 @@ test('orologio: Indietro risale di un gradino e non esce mai da Control; una dom
 
 test('orologio: menu nello stesso ordine delle pagine, aperto anche con la pressione lunga', () => {
   const pages = watchFile('WatchPages.java'), menu = watchFile('WatchMenu.java'), scene = watchFile('WatchScene.java');
-  assert.match(pages, /CORE = 0, SYSTEM = 1, AUDIO = 2, ENGINE = 3, PC = 4, APPS = 5, COUNT = 6;/);
+  assert.match(pages, /CORE = 0, SYSTEM = 1, AUDIO = 2, PC = 3, APPS = 4, COUNT = 5;/);
   const names = [...menu.slice(menu.indexOf('PAGES'), menu.indexOf('};')).matchAll(/\{ "([^"]+)", "/g)].map(match => match[1]);
-  assert.deepEqual(names, ['Nucleo', 'Valori', 'Audio', 'Accensione', 'Computer', 'App']);
+  assert.deepEqual(names, ['Nucleo', 'Valori', 'Audio', 'Computer', 'App']);
   // Tenere premuto su «Spegni» apre il menu e, alzando il dito, non spegne nulla.
   assert.match(scene, /default: return gesture == HELD;/);
   assert.match(scene, /ACTION_MOVE \|\| Math\.hypot\([^;]*> slop\) removeCallbacks\(held\);/);
@@ -214,13 +214,15 @@ test('le icone delle app sono sempre quelle vere: pronte dall’avvio, mai un se
   assert.match(watchFile('WatchActivity.java'), /scene\.showing\(menu\)\) menu\.refresh\(\)/);
 });
 
-test('orologio: la pagina Accensione comanda tutto o una parte, e spegnere l’AI chiede sempre conferma', () => {
+test('orologio: il nucleo comanda tutto o una parte, e spegnere l’AI chiede sempre conferma', () => {
   const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java');
-  for (const label of ['"AI"', '"Web"', '"Immagini"']) assert.ok(pages.includes(`named(${label === '"AI"' ? 'engine' : label === '"Web"' ? 'search' : 'images'}, ${label})`), label);
+  for (const label of ['"AI"', '"Web"', '"Immagini"']) assert.ok(pages.includes(`= named(${label === '"AI"' ? 'engine' : label === '"Web"' ? 'search' : 'images'}, ${label})`), label);
   const part = read('android/shared-console/src/main/java/local/nexus/console/PartPower.java');
   assert.match(part, /int next = waiting \? MOVING : on \? ON : OFF;/, 'la luce si accende solo quando il PC lo conferma');
   assert.match(part, /if \(begins \|\| shown == MOVING && now - movedAt < SEEN_MS\) next = MOVING;/, 'anche un cambio immediato si vede partire');
   assert.match(pages, /searchPower\.read\(research\), imagesLamp = imagesPower\.read\(drawing\)/, 'ricerca e immagini seguono la stessa regola');
+  assert.doesNotMatch(watchFile('WatchScene.java'), /onCore/, 'un solo nucleo e un solo comando');
+  assert.match(watchFile('WatchStart.java'), /old == OLD_POWER \? WatchPages\.CORE : old > OLD_POWER \? old - 1 : old/, 'la pagina iniziale scelta resta quella');
   assert.match(activity, /toggleAll\(\)[\s\S]{0,700}ask\(spec, "service-plan", "service-execute"[^;]*"all-stop"/);
   assert.match(activity, /partFailed\(String part\) \{\s*scene\.pages\.forget\(\);/, 'un comando non riuscito non lascia luci in attesa');
   // L'anello prevede solo da misure vere; il suono rispetta il silenzioso e si toglie.

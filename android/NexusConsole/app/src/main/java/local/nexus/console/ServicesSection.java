@@ -12,7 +12,7 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * Servizi, in ordine d'uso: accensione (motore AI, ricerca web, immagini e tutto insieme, vedi {@link PowerPanel}),
+ * Nucleo, in ordine d'uso: accensione (motore AI, ricerca web, immagini e tutto insieme, vedi {@link PowerPanel}),
  * memoria e GPU, modelli ed esame, uso dell'AI, regole, accensioni e backup. In fondo l'arresto del server.
  * Ciò che dipende dal motore si vede solo a motore acceso.
  */

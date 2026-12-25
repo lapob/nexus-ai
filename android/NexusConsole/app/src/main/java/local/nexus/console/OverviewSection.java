@@ -20,8 +20,6 @@ final class OverviewSection {
     private final DashboardScreen dashboard;
     private final NexusUi ui;
     private final DesktopApps apps;
-    private final ServiceControls controls;
-    private int aiState = -1;
     private final ControlUpdater updater;
     private final AgentStatus agentStatus;
     private AiShield shield;
@@ -30,19 +28,17 @@ final class OverviewSection {
     private GlideSlot top;
     private String said = "";
 
-    OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, ServiceControls controls, ControlUpdater updater, AgentStatus agentStatus) {
+    OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, ControlUpdater updater, AgentStatus agentStatus) {
         this.updater = updater;
         this.agentStatus = agentStatus;
         this.dashboard = dashboard;
         this.ui = ui;
         this.apps = apps;
-        this.controls = controls;
         board = new InstrumentBoard(dashboard, ui);
     }
 
     void build(LinearLayout overview, JSONObject snapshot) {
         shield = new AiShield(ui);
-        aiState = AiPower.state(snapshot);
         // In cima la diagnosi: è la prima cosa da sapere, e un tocco apre il centro notifiche. Poi ciò che aspetta te
         // (consenso dell'agente, aggiornamento), gli strumenti, i comandi e le novità una volta sola.
         LinearLayout presence = ui.card();
@@ -102,13 +98,12 @@ final class OverviewSection {
         renderDiagnosis();
     }
 
-    /** I comandi più usati in una riga di soli simboli: tenendo premuto compare il nome. Quello dell'AI è acceso quando lei lo è. */
+    /** I comandi più usati in una riga di soli simboli: tenendo premuto compare il nome. L'AI si accende da un posto solo: il Nucleo. */
     private LinearLayout quickActions() {
         LinearLayout row = ui.buttons(
             quickAction("Apri chat", "chat", "Apri la chat NexusNXS sul PC", apps::quickOpenChat),
             quickAction("Terminale", "terminal", "Apri il Terminale sul PC", apps::quickOpenTerminal),
-            quickAction("Chiudi app", "close-app", "Chiudi sul PC l'app autorizzata in primo piano", apps::quickCloseForeground),
-            aiToggle());
+            quickAction("Chiudi app", "close-app", "Chiudi sul PC l'app autorizzata in primo piano", apps::quickCloseForeground));
         // Tenendo premuta la chat si scrive dalla tendina: la notifica resta lì e la risposta torna nella notifica stessa.
         View chat = row.getChildAt(0);
         chat.setContentDescription("Apri la chat NexusNXS sul PC. Tieni premuto per scrivere all'AI dalla tendina, senza aprire l'app");
@@ -116,33 +111,6 @@ final class OverviewSection {
         row.setTag("quick-actions");
         row.setPadding(0, ui.dp(10), 0, 0);
         return row;
-    }
-
-    /** L'ultimo comando segue lo stato del motore: Accendi se è spento, Spegni se è acceso, spento mentre cambia. */
-    private android.widget.Button aiToggle() {
-        android.widget.Button button = quickAction(aiToggleLabel(), "power", aiToggleDescription(), this::toggleAi);
-        dressAiToggle(button);
-        return button;
-    }
-
-    /** Il motore AI si spegne e si riaccende da qui senza toccare il collegamento al PC. */
-    private void toggleAi() {
-        if (AiPower.canStart(aiState)) { controls.startAi(); updateAiToggle(AiPower.BUSY); }
-        else if (AiPower.canStop(aiState)) controls.planAi("ai-stop");
-    }
-
-    private boolean aiToggleEnabled() {
-        return AiPower.canStart(aiState) || AiPower.canStop(aiState);
-    }
-
-    private String aiToggleLabel() {
-        return aiState == AiPower.PAUSED ? "Accendi AI" : "Spegni AI";
-    }
-
-    private String aiToggleDescription() {
-        if (aiState == AiPower.PAUSED) return "Riaccendi il motore AI sul PC";
-        if (aiToggleEnabled()) return "Spegni solo il motore AI dopo la conferma: Control resta collegato";
-        return "Comando non disponibile finché il motore AI non cambia stato";
     }
 
     private void openAskNotification() {
@@ -166,26 +134,9 @@ final class OverviewSection {
         board.update(snapshot);
         if (arrivals != null) arrivals.show(snapshot);
         renderDiagnosis();
-        updateAiToggle(AiPower.state(snapshot));
         shield.render(snapshot);
         View late = dashboard.findTagged("live-updated");
         if (late != null && late.getVisibility() != View.GONE) { late.setVisibility(View.GONE); top.follow(); }
-    }
-
-    private void updateAiToggle(int state) {
-        if (state == aiState) return;
-        aiState = state;
-        View target = dashboard.findTagged("quick:power");
-        if (!(target instanceof android.widget.Button)) return;
-        android.widget.Button button = (android.widget.Button) target;
-        button.setTooltipText(aiToggleLabel());
-        button.setContentDescription(aiToggleDescription());
-        dressAiToggle(button);
-    }
-
-    private void dressAiToggle(android.widget.Button button) {
-        button.setEnabled(aiToggleEnabled());
-        ui.dressSymbol(button, "power", aiState == AiPower.READY ? NexusUi.ACCENT : Color.rgb(151, 190, 191), aiState == AiPower.READY);
     }
 
     /** Frase e colore dalla diagnosi condivisa: mai solo colore, il testo dice sempre cosa succede. */

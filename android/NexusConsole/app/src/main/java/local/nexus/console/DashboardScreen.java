@@ -32,7 +32,7 @@ import java.util.WeakHashMap;
 
 /**
  * Cruscotto della workstation: titolo e tab a pillola nella barra sovrapposta,
- * quattro sezioni (Panoramica, Sistema, App, Servizi) costruite ciascuna dalla
+ * quattro sezioni (Panoramica, Nucleo, Sistema, App) costruite ciascuna dalla
  * propria classe. La telemetria aggiorna i valori sul posto per tag, senza
  * ricostruire le viste; la posizione di scorrimento è ricordata per sezione.
  */
@@ -54,7 +54,7 @@ final class DashboardScreen {
     static final String HOME = "Panoramica";
     /** Centro notifiche: una sezione senza scheda, aperta dalla campanella sempre in vista. */
     static final String INBOX = "Notifiche";
-    private static final String[] SECTIONS = { "Panoramica", "Sistema", "App", "Servizi" };
+    private static final String[] SECTIONS = { "Panoramica", "Nucleo", "Sistema", "App" };
 
     private final ConsoleShell shell;
     private final NexusUi ui;
@@ -126,7 +126,7 @@ final class DashboardScreen {
         this.preferences = preferences;
         this.apps = apps;
         this.host = host;
-        overview = new OverviewSection(this, ui, apps, serviceControls, updater, agentStatus);
+        overview = new OverviewSection(this, ui, apps, updater, agentStatus);
         system = new SystemSection(this, ui, resources);
         services = new ServicesSection(ui, serviceControls, resources);
         inbox = new InboxSection(this, ui);
@@ -380,7 +380,7 @@ final class DashboardScreen {
         unbuilt.put(HOME, () -> overview.build(dashboardPanels.get(HOME), lastDashboardSnapshot));
         unbuilt.put("App", () -> apps.renderApplicationsPanel(dashboardPanels.get("App"), lastDashboardSnapshot));
         unbuilt.put(SYSTEM, () -> system.build(dashboardPanels.get(SYSTEM), lastDashboardSnapshot, security));
-        unbuilt.put("Servizi", () -> services.build(dashboardPanels.get("Servizi"), lastDashboardSnapshot));
+        unbuilt.put("Nucleo", () -> services.build(dashboardPanels.get("Nucleo"), lastDashboardSnapshot));
         unbuilt.put(INBOX, () -> inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox));
 
         show(dashboardSection, true);
@@ -408,7 +408,7 @@ final class DashboardScreen {
         switch (section) {
             case "Panoramica": return "dashboard";
             case "Sistema": return "system";
-            case "Servizi": return "services";
+            case "Nucleo": return "nexus";
             default: return "apps";
         }
     }

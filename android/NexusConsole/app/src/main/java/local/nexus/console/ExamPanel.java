@@ -16,7 +16,7 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Esame dei modelli in Servizi: il voto di ogni modello di chat sui compiti chiesti davvero. I comandi compaiono
+ * Esame dei modelli nel Nucleo: il voto di ogni modello di chat sui compiti chiesti davvero. I comandi compaiono
  * solo a motore AI acceso; l'interruttore lo lascia girare di notte. Un modello nuovo viene solo proposto, mai messo in uso da qui.
  */
 final class ExamPanel {

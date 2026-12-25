@@ -31,7 +31,7 @@ import org.json.JSONObject;
  *   <li>{@link ConsoleSession}: token cifrato e ruotato, firme hardware, HTTPS;</li>
  *   <li>{@link LiveTelemetry}: flusso eventi autenticato in primo piano;</li>
  *   <li>{@link ConsoleShell}: finestra edge-to-edge, transizioni, dock;</li>
- *   <li>{@link DashboardScreen} con Panoramica, Sistema, App ({@link DesktopApps}) e Servizi;</li>
+ *   <li>{@link DashboardScreen} con Panoramica, Sistema, App ({@link DesktopApps}) e Nucleo;</li>
  *   <li>{@link PowerConfirmations} e {@link OfflineGate}: comandi sensibili e varco;</li>
  *   <li>pacchetto {@code ui}: kit visivo, viste disegnate e profilo di movimento.</li>
  * </ul>
@@ -338,16 +338,16 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             // Riquadro del telefono: spento si accende dopo lo sblocco, acceso passa dalla solita conferma.
             if (AiPower.canStart(AiPower.state(dashboard.snapshot()))) {
                 pendingSection = "";
-                dashboard.openSection("Servizi");
+                dashboard.openSection("Nucleo");
                 confirmThen(power::startAi);
                 return;
             }
             pendingSection = ConsoleNotifications.SHORTCUT_AI_STOP;
         }
         if (ConsoleNotifications.SHORTCUT_AI_STOP.equals(pendingSection)) {
-            // Motore acceso: la solita conferma con sblocco. Già spento: Servizi, dove lo si vede e si riaccende.
+            // Motore acceso: la solita conferma con sblocco. Già spento: il Nucleo, dove lo si vede e si riaccende.
             boolean canStop = AiPower.canStop(AiPower.state(dashboard.snapshot()));
-            pendingSection = canStop ? "" : "Servizi";
+            pendingSection = canStop ? "" : "Nucleo";
             if (canStop) { power.planAi("ai-stop"); return; }
         }
         if (dashboard.openSection(pendingSection)) pendingSection = "";
@@ -861,7 +861,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override public void onSectionChanged() {
         updateBackNavigation();
-        // Aprendo Servizi le risorse si leggono subito, senza aspettare il prossimo giro da 6 s.
+        // Aprendo il Nucleo le risorse si leggono subito, senza aspettare il prossimo giro da 6 s.
         if (resourcePanel != null) resourcePanel.resume();
     }
 

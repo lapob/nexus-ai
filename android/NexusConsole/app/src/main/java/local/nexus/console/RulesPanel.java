@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * «Se succede, allora» in Servizi: soglie su temperature e RAM che avvisano o spengono l'AI. La scheda si costruisce
+ * «Se succede, allora» nel Nucleo: soglie su temperature e RAM che avvisano o spengono l'AI. La scheda si costruisce
  * una volta sola; ogni regola entra, cambia ed esce sul posto, così nessun movimento viene interrotto da un dato nuovo.
  */
 final class RulesPanel {

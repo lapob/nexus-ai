@@ -10,7 +10,9 @@ import java.util.List;
 
 /** Da quale pagina parte Control: vale all'apertura e quando si rientra dal tasto dell'orologio. */
 final class WatchStart extends WatchList {
-    private static final String KEY = "startPage";
+    /** Prima della 1.19 l'accensione era una pagina a sé, la quarta: ora è nel nucleo e le successive scalano. */
+    private static final String KEY = "firstPage", OLD_KEY = "startPage";
+    private static final int OLD_POWER = 3;
     private final Runnable done;
 
     WatchStart(NexusUi ui, int size, Runnable done) {
@@ -30,7 +32,10 @@ final class WatchStart extends WatchList {
         if (now > 1) center(now); else rewind();
     }
 
-    static int page(Context context) { return Math.max(0, Math.min(WatchPages.COUNT - 1, prefs(context).getInt(KEY, WatchPages.CORE))); }
+    static int page(Context context) {
+        int old = prefs(context).getInt(OLD_KEY, WatchPages.CORE);
+        return Math.max(0, Math.min(WatchPages.COUNT - 1, prefs(context).getInt(KEY, old == OLD_POWER ? WatchPages.CORE : old > OLD_POWER ? old - 1 : old)));
+    }
 
     private static SharedPreferences prefs(Context context) { return context.getSharedPreferences(WatchActivity.PREFERENCES, Context.MODE_PRIVATE); }
 }

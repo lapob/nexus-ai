@@ -13,7 +13,7 @@ final class WatchMenu extends WatchList {
 
     /** Nello stesso ordine in cui si scorrono: vedi {@link WatchPages}. */
     static final String[][] PAGES = { { "Nucleo", "nexus" }, { "Valori", "load" }, { "Audio", "volume" },
-        { "Accensione", "power" }, { "Computer", "system" }, { "App", "apps" } };
+        { "Computer", "system" }, { "App", "apps" } };
 
     private final Choice choice;
 

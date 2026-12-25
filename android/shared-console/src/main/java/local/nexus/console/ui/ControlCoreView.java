@@ -83,7 +83,7 @@ public final class ControlCoreView extends NexusCanvasView {
         if (!value) wake();
     }
 
-    /** Senza orbita, quando attorno c'è già un anello che racconta lo stato. */
+    /** Senza orbita, quando attorno c'è già un anello che racconta lo stato: anche il respiro resta raccolto, i grani non ne escono. */
     public void setOrbit(boolean shown) { orbit = shown; }
 
     private void wake() {
@@ -160,7 +160,7 @@ public final class ControlCoreView extends NexusCanvasView {
         grain.setColor(blend(tone, Color.WHITE, .3f));
         // Il respiro entra piano (~3 s) dopo l'avvio, come sul web; fermo con movimento ridotto.
         float ramp = moving ? Math.min(1f, Math.max(0f, (seconds - 1.2f) / 3f)) : 0f;
-        float breath = ramp * ramp * (3f - 2f * ramp);
+        float breath = ramp * ramp * (3f - 2f * ramp) * (orbit ? 1f : .16f);
         float zoom = 1f + (NexusCoreBreath.zoom(seconds) - 1f) * breath;
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
         float half = Math.min(getWidth(), getHeight()) / 2f;

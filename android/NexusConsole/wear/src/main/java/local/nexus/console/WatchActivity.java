@@ -322,18 +322,18 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (counting && PcPower.downAt(this) <= 0) outcome("Annullato", "Il PC resta acceso");
     }
 
-    /** Il nucleo dice lo stato dell'AI con colore ed energia; accesa, la tinta segue il carico del PC come l'emblema di Control. */
+    /** Il nucleo dice con colore ed energia ciò che è acceso; a riposo la tinta segue il carico del PC come l'emblema di Control. */
     private void coreMood() {
-        int ai = AiPower.state(snapshot);
-        boolean off = ai == AiPower.PAUSED, down = ai == AiPower.DOWN, busy = ai == AiPower.STARTING || ai == AiPower.BUSY;
-        scene.setCore(off ? WatchStage.GREY : down ? NexusUi.DANGER : LoadTone.color(LoadTone.of(snapshot)),
-            off ? ControlCoreView.ENERGY_IDLE : busy || PcPower.aiBusy(snapshot) ? ControlCoreView.ENERGY_THINKING : ControlCoreView.ENERGY_LISTENING,
-            off ? .55f : 1f, off ? "AI spenta. Tocca per accenderla" : AiPower.canStop(ai) ? "AI accesa. Tocca per spegnerla" : "AI, un momento");
+        int ai = AiPower.state(snapshot), overall = AllPower.overall(ai, AllPower.research(snapshot), AllPower.images(snapshot));
+        boolean off = overall == AllPower.ALL_OFF || overall == AllPower.UNKNOWN, moving = AllPower.inProgress() || ai == AiPower.STARTING || ai == AiPower.BUSY;
+        scene.setCore(moving ? WatchStage.WARM : ai == AiPower.DOWN ? NexusUi.DANGER : off ? WatchStage.GREY : LoadTone.color(LoadTone.of(snapshot)),
+            moving ? ControlCoreView.ENERGY_RESPONDING : off ? ControlCoreView.ENERGY_IDLE : PcPower.aiBusy(snapshot) ? ControlCoreView.ENERGY_THINKING : ControlCoreView.ENERGY_LISTENING,
+            off && !moving ? .55f : 1f, true);
     }
 
     private void waiting(String title, String detail) {
         scene.pages.setWaiting(title, detail);
-        scene.setCore(NexusUi.ACCENT, ControlCoreView.ENERGY_THINKING, 1f, title);
+        scene.setCore(NexusUi.ACCENT, ControlCoreView.ENERGY_THINKING, 1f, false);
     }
 
     /** Letture mancate di fila mentre si era collegati. */
@@ -461,8 +461,6 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (page == WatchPages.APPS) apps.enter();
         apps.setActive(appsWanted());
     }
-
-    @Override public void onCore() { if (online && !scene.asking()) toggleAi(); }
 
     @Override public boolean onLeaveStage() { return online; }
 

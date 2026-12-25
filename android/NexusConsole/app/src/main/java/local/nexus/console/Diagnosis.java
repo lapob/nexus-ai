@@ -125,7 +125,7 @@ final class Diagnosis {
 
     private void engine(JSONObject s) {
         int state = AiPower.state(s);
-        if (state != AiPower.UNKNOWN) check(state == AiPower.DOWN, CRITICAL, "power", "Motore AI fermo", "Non risponde: riavvialo o spegnilo da Servizi", "Servizi", "");
+        if (state != AiPower.UNKNOWN) check(state == AiPower.DOWN, CRITICAL, "power", "Motore AI fermo", "Non risponde: riavvialo o spegnilo dal Nucleo", "Nucleo", "");
         JSONObject runtime = s.optJSONObject("runtime");
         if (runtime == null) return;
         boolean expiring = SystemSection.securityExceptionWarning(runtime);

@@ -35,13 +35,12 @@ final class WatchScene extends FrameLayout {
         void onMenu(float x, float y);
         /** Corona girata all'indietro sul nucleo, dove non ci sono altre pagine: le app aperte. */
         void onSwitch();
-        void onCore();
         void onVolume(int percent, boolean settled);
         /** Dito tenuto fermo in una pagina, nel punto dato. */
         void onHeld(float x, float y);
     }
 
-    private static final float CORE_BASE = .6f, HOME_Y = .455f, STAGE_Y = .235f, STAGE_SCALE = .62f;
+    private static final float CORE_BASE = .6f, STAGE_Y = .235f, STAGE_SCALE = .62f;
     private static final float ROTARY_STEP = .85f;
 
     final WatchPages pages;
@@ -89,7 +88,8 @@ final class WatchScene extends FrameLayout {
         int base = Math.round(size * CORE_BASE);
         addView(coreHolder, new LayoutParams(base, base));
         hold = new HoldGesture(coreHolder, core);
-        hold.set(listener::onCore, "comandare l’AI", null, null);
+        coreHolder.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        hold.set(null, null, null, null);
         core.setRestful(true);
         pages = new WatchPages(ui, size, commands);
         for (View view : pages.pages) addView(view, new LayoutParams(size, size));
@@ -107,12 +107,20 @@ final class WatchScene extends FrameLayout {
     WatchSky sky() { return sky; }
     void setList(android.widget.AbsListView value) { list = value; }
 
-    void setCore(int tone, float energy, float life, String description) {
+    /** `command`: attorno al nucleo c'è già il tasto con le sue luci, quindi l'orbita si toglie e il centro si apre per il segno. */
+    void setCore(int tone, float energy, float life, boolean command) {
+        commanding = command;
         core.setMood(tone, energy, life, motion.enabled());
+        if (!asking) dressCore();
         sky.setGlow(WatchPages.CORE, tone, .25f + .45f * life);
         sky.setGlow(WatchPages.SYSTEM, tone, .3f + .35f * life);
-        sky.setGlow(WatchPages.ENGINE, tone, .2f + .4f * life);
-        coreHolder.setContentDescription(description);
+    }
+
+    private boolean commanding;
+
+    private void dressCore() {
+        core.setOrbit(!commanding);
+        core.setHollow(commanding, motion.enabled());
     }
 
     void setRing(long from, long until) { core.setRing(from, until); }
@@ -124,6 +132,8 @@ final class WatchScene extends FrameLayout {
         stageTone = spec.tone;
         stage.show(spec, asking && stageOpen > .5f);
         core.setMood(spec.tone, spec.energy, spec.life, moving);
+        core.setOrbit(true);
+        coreHolder.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         core.setHollow(spec.badge != null || spec.counter != null, moving);
         if (spec.badge != null) badge.setImageDrawable(new NexusGlyphDrawable(motion, spec.badge, ControlCoreView.blend(spec.tone, Color.WHITE, .55f), ui.dp(38)));
         if (spec.counter != null) setCounter(spec.counter);
@@ -140,8 +150,9 @@ final class WatchScene extends FrameLayout {
     void closeStage() {
         if (!asking) return;
         asking = false;
-        hold.set(listener::onCore, "comandare l’AI", null, null);
-        core.setHollow(false, motion.enabled());
+        hold.set(null, null, null, null);
+        coreHolder.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        dressCore();
         core.setRing(0L, 0L);
         core.setRestful(true);
         fade(badge, false);
@@ -281,8 +292,9 @@ final class WatchScene extends FrameLayout {
         boolean coreShown = alpha > .004f;
         if (coreShown != (coreHolder.getVisibility() == VISIBLE)) coreHolder.setVisibility(coreShown ? VISIBLE : INVISIBLE);
         if (coreShown) {
-            float homeScale = .72f + .28f * home, scale = homeScale + (STAGE_SCALE - homeScale) * stageOpen;
-            float homeY = returning > 0f ? HOME_Y : HOME_Y - (1f - home) * .4f, y = homeY + (STAGE_Y - homeY) * stageOpen, half = size * CORE_BASE / 2f;
+            // Il nucleo e il tasto che ha davanti sono una cosa sola: stessa scala, stessa strada della pagina.
+            float away = returning > 0f ? 0f : -position, homeScale = (.86f + .14f * home) * (1f + .12f * covered), scale = homeScale + (STAGE_SCALE - homeScale) * stageOpen;
+            float homeY = .5f + (WatchPages.CORE_Y - .5f + pages.coreDrift() / size) * homeScale + away * .62f, y = homeY + (STAGE_Y - homeY) * stageOpen, half = size * CORE_BASE / 2f;
             coreHolder.setAlpha(alpha);
             coreHolder.setScaleX(scale);
             coreHolder.setScaleY(scale);

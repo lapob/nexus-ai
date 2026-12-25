@@ -7,6 +7,7 @@ import local.nexus.console.ui.CommandKeyView;
 import local.nexus.console.ui.LightLinksView;
 import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.motion.NexusMotion;
 
 import android.graphics.Color;
 import android.text.TextUtils;
@@ -21,12 +22,14 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Le sei pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
+ * Le cinque pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
  * così la stessa pagina entra uguale in un orologio piccolo e in uno grande. L'ordine va dal più usato; le app chiudono la
  * fila perché il loro elenco scorre. Ciò che si regola di rado sta in {@link WatchSettings}.
  */
 final class WatchPages {
-    static final int CORE = 0, SYSTEM = 1, AUDIO = 2, ENGINE = 3, PC = 4, APPS = 5, COUNT = 6;
+    static final int CORE = 0, SYSTEM = 1, AUDIO = 2, PC = 3, APPS = 4, COUNT = 5;
+    /** Altezza del nucleo, in frazioni del diametro: la scena vi porta i suoi grani. */
+    static final float CORE_Y = .415f;
 
     interface Commands {
         void toggleAi();
@@ -46,9 +49,10 @@ final class WatchPages {
     private final int size;
     private final Commands commands;
     private final TextView[] values = new TextView[4], notes = new TextView[4];
-    private TextView clock, state, hint, engineState, track, artist, level, name, uptime;
+    private TextView clock, state, hint, track, artist, level, name, uptime;
     private WatchKey all, engine, search, images;
-    private View imagesPart;
+    private View enginePart, searchPart, imagesPart;
+    private boolean known;
     private final PartPower searchPower = new PartPower(PowerPace.RESEARCH), imagesPower = new PartPower(PowerPace.IMAGES);
     private LightLinksView links;
     private JSONObject latest;
@@ -67,7 +71,6 @@ final class WatchPages {
         for (int index = 0; index < COUNT; index++) pages[index] = new FrameLayout(ui.context());
         core(pages[CORE]);
         system(pages[SYSTEM]);
-        engine(pages[ENGINE]);
         audio(pages[AUDIO]);
         pc(pages[PC]);
     }
@@ -118,15 +121,6 @@ final class WatchPages {
         return view;
     }
 
-    private void core(FrameLayout page) {
-        clock = line(15, NexusUi.TEXT, false);
-        state = line(16, NexusUi.TEXT, true);
-        hint = line(12, NexusUi.MUTED, false);
-        place(page, clock, size, .5f, .105f, .4f);
-        place(page, state, size, .5f, .822f, .66f);
-        place(page, hint, size, .5f, .895f, .5f);
-    }
-
     /** Ogni valore sta accanto al suo quarto d'anello: non serve una legenda. */
     private void system(FrameLayout page) {
         String[] labels = { "CPU", "GPU", "RAM", "VRAM" };
@@ -150,28 +144,50 @@ final class WatchPages {
         }
     }
 
-    /** Un tasto grande per tutto, con una luce per ogni parte, e sotto ciascuna parte da sola. */
-    private void engine(FrameLayout page) {
+    /** Nucleo e comando insieme: il tasto sta sui grani vivi della scena, con una luce per ogni parte e ciascuna parte sotto. */
+    private void core(FrameLayout page) {
         links = new LightLinksView(ui, WatchKey.WAIT_FRAME_MS);
         page.addView(links, new FrameLayout.LayoutParams(size, size));
-        engineState = line(15, NexusUi.TEXT, true);
-        engineState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        place(page, engineState, size, .5f, .135f, .56f);
+        clock = line(13, NexusUi.MUTED, false);
+        place(page, clock, size, .5f, .078f, .3f);
+        state = line(15, NexusUi.TEXT, true);
+        state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        place(page, state, size, .5f, .152f, .6f);
+        hint = line(12, NexusUi.MUTED, false);
+        place(page, hint, size, .5f, .8f, .6f);
         all = new WatchKey(ui, Math.round(size * .38f)).set("power", "Accendi tutto", false, true).lamps(WatchKey.OFF, WatchKey.OFF, WatchKey.OFF);
+        all.clear();
         all.setOnClickListener(view -> commands.toggleAll());
-        place(page, all, size, .5f, .4f, 0f);
+        place(page, all, size, .5f, CORE_Y, 0f);
         engine = part("nexus");
         engine.setOnClickListener(view -> commands.toggleAi());
         search = part("browser");
         search.setOnClickListener(view -> commands.toggleSearch(searchPower.ask(!search.isSelected())));
         images = part("image");
         images.setOnClickListener(view -> commands.toggleImages(imagesPower.ask(!images.isSelected())));
-        place(page, named(engine, "AI"), size, .215f, .65f, 0f);
-        place(page, named(search, "Web"), size, .5f, .795f, 0f);
+        place(page, enginePart = named(engine, "AI"), size, .215f, .65f, 0f);
+        place(page, searchPart = named(search, "Web"), size, .5f, .795f, 0f);
         place(page, imagesPart = named(images, "Immagini"), size, .785f, .65f, 0f);
         for (WatchKey key : new WatchKey[] { engine, images, search }) links.link(all, key, false);
         aim();
+        for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.INVISIBLE);
     }
+
+    /** Prima della prima lettura c'è solo il nucleo; poi il comando e le sue parti gli crescono attorno. */
+    private void unfold() {
+        if (known) return;
+        known = true;
+        for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) {
+            view.setVisibility(View.VISIBLE);
+            if (view == links || !ui.motion().enabled()) continue;
+            view.setScaleX(.7f);
+            view.setScaleY(.7f);
+            view.animate().scaleX(1f).scaleY(1f).setDuration(ui.motion().duration(NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
+        }
+    }
+
+    /** Di quanto il tasto si scosta mentre la pagina passa: il nucleo della scena lo segue. */
+    float coreDrift() { return ((Spot) all.getTag()).drift; }
 
     /** Tenendo premuto il tasto grande e scorrendo verso una parte spenta si accende solo quella. */
     private void aim() {
@@ -184,7 +200,7 @@ final class WatchPages {
 
             @Override public void point(int part) {
                 links.aim(part);
-                set(engineState, part < 0 ? "Scorri" : names[part]);
+                set(state, part < 0 ? "Scorri" : names[part]);
             }
 
             @Override public void end(int part) {
@@ -279,12 +295,12 @@ final class WatchPages {
     void setClock(String time) { set(clock, time); }
 
     /** Prima della prima lettura: il nucleo dice cosa sta succedendo, le altre pagine restano vuote, mai con zeri finti. */
-    void setWaiting(String title, String detail) { set(state, title); set(hint, detail); }
+    void setWaiting(String title, String detail) { if (known) return; set(state, title); set(hint, detail); }
 
     void update(JSONObject s) {
         int ai = AiPower.state(s);
-        set(state, title(ai));
-        set(hint, !WatchTimer.planned(s).isEmpty() ? "PC: " + WatchTimer.planned(s).toLowerCase(Locale.ITALIAN) : "");
+        unfold();
+        set(hint, "");
         int[] percent = WatchMetrics.percents(s);
         for (int index = 0; index < 4; index++) {
             ui.motion().countTo(values[index], percent[index], "%");
@@ -317,6 +333,7 @@ final class WatchPages {
         if (!busy && (AiPower.canStart(ai) || AiPower.canStop(ai))) engine.setEnabled(true);
         light(search, "Ricerca web", searchLamp, !busy && !"unknown".equals(research), busy);
         light(images, "Immagini", imagesLamp, !busy && ("on".equals(drawing) || "off".equals(drawing)), busy);
+        String soon = WatchTimer.planned(s);
         imagesPart.setVisibility(present ? View.VISIBLE : View.INVISIBLE);
         if (present) all.lamps(engineLamp, imagesLamp, searchLamp); else all.lamps(engineLamp, searchLamp);
         links.states(engineLamp, imagesLamp, searchLamp);
@@ -338,13 +355,14 @@ final class WatchPages {
         if (all.aiming()) return;
         boolean part = !busy && (searchPower.moving() || imagesPower.moving());
         int result = AllPower.recentResult();
-        set(engineState, busy ? (allOn ? "Accendo, " : "Spengo, ") + PcPower.span(AllPower.elapsedMs())
+        set(state, busy ? (allOn ? "Accendo, " : "Spengo, ") + PcPower.span(AllPower.elapsedMs())
             : part ? searchPower.moving() && searchPower.rising() || imagesPower.moving() && imagesPower.rising() ? "Accendo…" : "Spengo…"
             : ai == AiPower.STARTING || ai == AiPower.DOWN || ai == AiPower.BUSY ? title(ai)
+            : !soon.isEmpty() ? "PC: " + soon.toLowerCase(Locale.ITALIAN)
             : overall == AllPower.ALL_ON ? result == overall ? "Acceso in " + PcPower.span(AllPower.resultMs()) : "Tutto acceso"
             : overall == AllPower.ALL_OFF ? result == overall ? "Spento in " + PcPower.span(AllPower.resultMs()) : "Tutto spento"
             : overall == AllPower.MIXED ? "In parte acceso" : "Verifico…");
-        engineState.setTextColor(busy || part || ai == AiPower.STARTING || ai == AiPower.DOWN ? WatchStage.WARM : NexusUi.TEXT);
+        state.setTextColor(busy || part || !soon.isEmpty() || ai == AiPower.STARTING || ai == AiPower.DOWN ? WatchStage.WARM : NexusUi.TEXT);
     }
 
     /** Null: il PC non ha un desktop aperto, quindi nessun audio da comandare. */

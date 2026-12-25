@@ -538,7 +538,7 @@ test('Control: le scorciatoie dell\'icona aprono sezioni note; i comandi passano
   const links = [...shortcuts.matchAll(/android:data="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(links, ['wake', 'ai-stop', 'apps'].map((name) => `nexusnxs-control://open/section/${name}`));
   assert.equal((shortcuts.match(/android:targetClass="local.nexus.console.NativeMainActivity"/g) || []).length, 3);
-  for (const [key, section] of [['home', 'Panoramica'], ['system', 'Sistema'], ['apps', 'App'], ['services', 'Servizi']]) {
+  for (const [key, section] of [['home', 'Panoramica'], ['system', 'Sistema'], ['apps', 'App'], ['services', 'Nucleo']]) {
     assert.match(notifications, new RegExp(`case "${key}": return "${section}";`));
   }
   // Il link viene consumato e diventa una richiesta interna: accendere e spegnere restano dietro lo sblocco.
@@ -632,5 +632,5 @@ test('Control: Indietro ripercorre i passi veri e ogni arrivo è già al suo pos
   assert.match(dashboard, /putString\("navigation\.trail", String\.join\("\|", trail\)\)/, 'il percorso resta anche se Android chiude l\'app');
   assert.match(dashboard, /landOn\(anchor, positionOf\(name\)\)/);
   assert.match(dashboard, /shell\.beginBack\(dashboardPanels\.get\(dashboardSection\), dashboardPanels\.get\(previous\(\)\), positionOf\(previous\(\)\)/, 'l\'anteprima del gesto mostra la schermata vera, al suo punto');
-  assert.match(controlFile('InstrumentBoard.java'), /openAt\([^;]*"Motore AI", "Servizi"\)/, 'a motore spento si va dove si accende');
+  assert.match(controlFile('InstrumentBoard.java'), /openAt\([^;]*"Motore AI", "Nucleo"\)/, 'a motore spento si va dove si accende');
 });

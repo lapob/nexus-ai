@@ -13,7 +13,7 @@ import org.json.JSONObject;
 
 
 /**
- * Memoria e GPU in Servizi: andamento delle ultime ore, modalità gioco e risparmio VRAM (i valori di adesso stanno in Panoramica). Porta anche i
+ * Memoria e GPU nel Nucleo: andamento delle ultime ore, modalità gioco e risparmio VRAM (i valori di adesso stanno in Panoramica). Porta anche i
  * comandi del generatore di immagini per la scheda Accensione. Aggiorna ogni 6 s solo con la sezione visibile.
  */
 final class ResourcePanel {
@@ -35,7 +35,7 @@ final class ResourcePanel {
         @Override public void run() {
             main.removeCallbacks(this);
             if (slot == null || !foreground.active()) return;
-            // Prima lettura anche a sezione nascosta: aprendo Servizi i dati sono già pronti.
+            // Prima lettura anche a sezione nascosta: aprendo il Nucleo i dati sono già pronti.
             if (slot.isShown() || last == null) refresh();
             main.postDelayed(this, ui.motion().pace(POLL_MS));
         }
@@ -70,7 +70,7 @@ final class ResourcePanel {
 
     FilesPanel files() { return files; }
 
-    /** Regole «se succede, allora»: scheda sorella in Servizi. */
+    /** Regole «se succede, allora»: scheda sorella nel Nucleo. */
     void attachRules(LinearLayout target) { rules.attach(target); }
 
     void attachEnergy(LinearLayout target) { energy.attach(target); }
@@ -80,12 +80,12 @@ final class ResourcePanel {
     /** Scatola nera: vive nel centro notifiche, con lo stesso ritmo di lettura delle schede sorelle. */
     void attachBlackBox(LinearLayout target) { blackBox.attach(target); }
 
-    /** Accensioni dell'AI e backup cifrato: schede sorelle in Servizi, lette di rado. */
+    /** Accensioni dell'AI e backup cifrato: schede sorelle nel Nucleo, lette di rado. */
     CarePanel care() { return care; }
 
     void attachCare(LinearLayout target) { care.attach(target); }
 
-    /** Modelli in uso: scheda sorella in Servizi. */
+    /** Modelli in uso: scheda sorella nel Nucleo. */
     void attachModels(LinearLayout target) { models.attach(target); }
 
     void attach(LinearLayout target) {

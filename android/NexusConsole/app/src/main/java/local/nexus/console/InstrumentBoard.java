@@ -221,7 +221,7 @@ final class InstrumentBoard {
         LinearLayout card = surface("Motore AI", "Tocca per la salute del motore");
         card.setTag("tile:AI");
         // Spento non ha una salute da mostrare: si va dove si accende.
-        card.setOnClickListener(view -> dashboard.openAt(DashboardScreen.SYSTEM, "Motore AI", "Servizi"));
+        card.setOnClickListener(view -> dashboard.openAt(DashboardScreen.SYSTEM, "Motore AI", "Nucleo"));
         engineState = ui.bold(line(15, NexusUi.TEXT));
         card.addView(heading("nexus", "Motore AI", engineState));
         engineDetail = ui.text("", 12, NexusUi.MUTED);

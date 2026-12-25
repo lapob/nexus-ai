@@ -6,15 +6,12 @@ const path = require('node:path');
 const { controlFile, phoneDir: base } = require('./support/android-sources');
 const read = (name) => controlFile(name);
 
-test('Panoramica offers its quick commands as symbols, each gated by phone unlock or the AI confirmation', () => {
+test('Panoramica offers its quick commands as symbols, each gated by phone unlock', () => {
   const overview = read('OverviewSection.java');
   const apps = read('DesktopApps.java');
   const activity = read('NativeMainActivity.java');
   for (const glyph of ['chat', 'terminal', 'close-app']) assert.match(overview, new RegExp(`quickAction\\("[^"]+", "${glyph}"`));
-  assert.match(overview, /aiToggle\(\)\);/, 'the last command toggles only the AI engine');
-  assert.match(overview, /quickAction\(aiToggleLabel\(\), "power", aiToggleDescription\(\), this::toggleAi\)/);
-  assert.match(overview, /if \(AiPower\.canStart\(aiState\)\) \{ controls\.startAi\(\);[^}]*\}\s+else if \(AiPower\.canStop\(aiState\)\) controls\.planAi\("ai-stop"\);/, 'switching off reuses the Servizi confirmation');
-  assert.match(overview, /button\.setEnabled\(aiToggleEnabled\(\)\)/, 'the quick command is off while the engine changes state');
+  assert.doesNotMatch(overview, /startAi|"ai-stop"/, 'the AI is switched from one place only');
   for (const method of ['quickOpenChat', 'quickOpenTerminal', 'quickCloseForeground']) {
     assert.match(apps, new RegExp(`void ${method}\\(\\) \\{[^}]*host\\.confirmThen\\(`), `${method} asks for unlock first`);
   }

@@ -228,7 +228,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         if (minutes != 60 && minutes != 120 && minutes != 240) return;
         String span = minutes == 60 ? "1 ora" : (minutes / 60) + " ore";
         Ask ask = question("power", "Spegnere l’AI per " + span + "?",
-            "La chat si ferma e la memoria video si libera. Dopo " + span + " il motore si riaccende da solo; puoi riaccenderlo prima da Servizi.",
+            "La chat si ferma e la memoria video si libera. Dopo " + span + " il motore si riaccende da solo; puoi riaccenderlo prima dal Nucleo.",
             "Spegni per " + span, "Spengo l’AI…");
         ask.confirm = () -> withTicket(approved -> executeAi("ai-stop", approved));
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "ai-stop", "minutes", minutes));

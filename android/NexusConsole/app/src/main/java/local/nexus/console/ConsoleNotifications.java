@@ -75,13 +75,13 @@ final class ConsoleNotifications {
             case "home": return "Panoramica";
             case "system": return "Sistema";
             case "apps": return "App";
-            case "services": return "Servizi";
+            case "services": return "Nucleo";
             case "notifications": return "Notifiche";
             default: return "";
         }
     }
     private static final int NOTIFICATION_CONTROL_UPDATE = 3111;
-    /** Esiti del backup cifrato: i dettagli sono in Servizi. */
+    /** Esiti del backup cifrato: i dettagli sono nel Nucleo. */
     static final String CHANNEL_BACKUP = "nexus_backup";
     static final String KIND_BACKUP_FAILED = "backup-failed";
     static final String KIND_BACKUP_RESTORED = "backup-restored";
@@ -93,10 +93,10 @@ final class ConsoleNotifications {
     /** Un'unità del PC sta finendo lo spazio: apre Sistema, dove l'unità è segnata. */
     static final String KIND_DISK_LOW = "disk-low";
     static final String CHANNEL_DISK = "nexus_disk_space";
-    /** Un modello installato ha vinto l'esame: la proposta è in Servizi. */
+    /** Un modello installato ha vinto l'esame: la proposta è nel Nucleo. */
     static final String KIND_MODEL_EXAM = "model-exam";
     private static final int NOTIFICATION_MODEL_EXAM = 3116;
-    /** Una regola «se succede, allora» è scattata: quale, si vede in Servizi. */
+    /** Una regola «se succede, allora» è scattata: quale, si vede nel Nucleo. */
     static final String KIND_RULE = "rule-fired";
     private static final int NOTIFICATION_RULE = 3118;
     /** Il PC o il server si sono fermati da soli: apre la scatola nera nel centro notifiche. */
@@ -271,7 +271,7 @@ final class ConsoleNotifications {
         context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_CONTROL_UPDATE);
     }
 
-    /** Avvisi del backup: titolo e testo generici, i dettagli si vedono aprendo Servizi. */
+    /** Avvisi del backup: titolo e testo generici, i dettagli si vedono aprendo il Nucleo. */
     static boolean showBackup(Context context, String title, String text) {
         return canPost(context) && post(context, NOTIFICATION_BACKUP, base(context, CHANNEL_BACKUP, NOTIFICATION_BACKUP, LINK_SECTION_PREFIX + "services",
             title, text, "Avviso del server"), DAY_MS);
@@ -419,7 +419,7 @@ final class ConsoleNotifications {
                     if (updateShown) { shown++; updatePreviewWanted = !foreground; }
                 } else if ((KIND_BACKUP_FAILED.equals(kind) || KIND_BACKUP_RESTORED.equals(kind)
                     || KIND_RESTORE_TEST_OK.equals(kind) || KIND_RESTORE_TEST_FAILED.equals(kind)) && !backupShown) {
-                    // Anche in primo piano: la scheda è in Servizi, l'utente può essere altrove.
+                    // Anche in primo piano: la scheda è nel Nucleo, l'utente può essere altrove.
                     backupShown = KIND_RESTORE_TEST_OK.equals(kind)
                             ? showBackup(context, "Prova di ripristino riuscita", "L'ultimo backup si ripristina per intero: i dati sono al sicuro.")
                         : KIND_RESTORE_TEST_FAILED.equals(kind)

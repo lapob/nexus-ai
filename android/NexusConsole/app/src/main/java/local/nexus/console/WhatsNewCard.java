@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "L'anello si riempie nel tempo previsto, imparato dalle tue ultime accensioni.",
-        "Tieni premuto il nucleo e scorri verso AI, Web o Immagini: accendi solo quella.",
-        "Una nota breve per ogni parte accesa: si toglie accanto al nucleo."
+        "Nucleo: tutta l'accensione in un posto solo, accanto alla Panoramica.",
+        "Tienilo premuto e scorri verso AI, Web o Immagini: accendi solo quella.",
+        "L'anello segue il tempo previsto e una nota avvisa quando è pronto."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.93.0";
+    static final String PICTURED = "1.94.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 
