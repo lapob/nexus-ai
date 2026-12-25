@@ -11,7 +11,7 @@ search:
     - json
 
 server:
-  bind_address: 0.0.0.0
+  bind_address: 127.0.0.1
   port: 8080
   secret_key: __NEXUS_SEARXNG_SECRET__
   limiter: false

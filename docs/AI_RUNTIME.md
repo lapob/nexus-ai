@@ -70,7 +70,8 @@ NexusNXS lo dichiara invece di presentare come aggiornato un dato non verificato
 - `NEXUS_WEB_SEARCH_TIMEOUT_MS`: budget di rete tra 800 e 15000 ms.
 
 Per una ricerca live senza costo per richiesta, il server puo usare una propria
-istanza SearXNG con output JSON abilitato. Impostare
+istanza SearXNG con output JSON abilitato: `manage-self-hosted-search.ps1 -Action install`
+la prepara come processo leggero, senza Docker. Impostare
 `NEXUS_SEARXNG_URL=http://127.0.0.1:8080/`: la modalita `auto` la preferisce e
 mantiene Wikipedia come fallback dichiarato. La UI non riceve endpoint o segreti.
 

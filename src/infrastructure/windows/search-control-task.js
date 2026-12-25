@@ -1,8 +1,8 @@
 /**
  * @module infrastructure/windows/search-control-task
- * @description Accende e spegne la ricerca locale (Docker Desktop + SearXNG) su richiesta di Control.
- * Il server gira come attività S4U fuori dalla sessione utente, dove Docker Desktop non può aprirsi: le due
- * attività di Windows (installate da scripts/manage-search-control-task.ps1) girano nella sessione interattiva,
+ * @description Accende e spegne la ricerca locale (SearXNG) su richiesta di Control.
+ * Il server gira come attività S4U fuori dalla sessione utente e può riavviarsi: le due
+ * attività di Windows (installate da scripts/manage-search-control-task.ps1) tengono la ricerca separata,
  * nascoste e senza privilegi elevati. Nessun avvio automatico: partono solo con questo comando.
  */
 'use strict';

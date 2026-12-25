@@ -981,7 +981,7 @@ function Test-SearchLive {
 }
 
 function Invoke-Search([string]$SearchAction) {
-  # Ricerca locale (Docker Desktop + SearXNG): stesso gestore usato da Control, nascosto e senza finestre.
+  # Ricerca locale (SearXNG): stesso gestore usato da Control, nascosto e senza finestre.
   $searchManager = Join-Path $PSScriptRoot 'manage-self-hosted-search.ps1'
   $global:LASTEXITCODE = 0
   & $pwshPath -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $searchManager -Action $SearchAction 2>&1 | ForEach-Object {
@@ -993,12 +993,12 @@ function Invoke-Search([string]$SearchAction) {
 
 function Switch-Search {
   if (Test-SearchLive) {
-    Open-Screen 'Ricerca web locale' 'Spegnendola si chiude anche Docker Desktop: la RAM torna libera, le risposte usano Wikipedia.'
+    Open-Screen 'Ricerca web locale' 'Da spenta, le risposte usano Wikipedia.'
     if (-not (Confirm-Step 'Spegnere la ricerca locale?')) { Set-Toast 'Nessuna modifica.' 'muted'; return }
     Write-Out ''
-    if (Invoke-Search 'stop') { Set-Toast 'Ricerca locale spenta, Docker chiuso.' 'muted' } else { Set-Toast 'Spegnimento della ricerca non riuscito.' 'err' }
+    if (Invoke-Search 'stop') { Set-Toast 'Ricerca locale spenta.' 'muted' } else { Set-Toast 'Spegnimento della ricerca non riuscito.' 'err' }
   } else {
-    Open-Screen 'Ricerca web locale' 'Docker Desktop parte nascosto, poi SearXNG: di solito bastano pochi secondi.'
+    Open-Screen 'Ricerca web locale' 'Pronta in pochi secondi.'
     Write-Out ''
     if (Invoke-Search 'start') { Set-Toast 'Ricerca locale accesa: risposte con siti dal vivo.' } else { Set-Toast 'Accensione della ricerca non riuscita.' 'err' }
   }
@@ -1116,7 +1116,7 @@ function Show-Help {
     @('R  riavvia', 'Arresto pulito con salvataggio dei dati, poi nuovo avvio e verifica di prontezza.'),
     @('A  arresta/avvia', 'Lo spegnimento voluto blocca il watchdog fino a quando riavvii il server o il PC.'),
     @('M  manutenzione', 'Pausa del watchdog per 2 ore: per aggiornamenti e prove senza interventi automatici.'),
-    @('S  ricerca', 'Accende o spegne la ricerca web locale; spenta chiude anche Docker Desktop e libera la RAM.'),
+    @('S  ricerca', 'Accende o spegne la ricerca web locale.'),
     @('T  tutto', 'Accende o spegne server, AI, immagini e ricerca insieme. Il PC no: quello resta su P.'),
     @('P  spegni PC', 'Chiede di scrivere SPEGNI o RIAVVIA, ferma prima il server, poi 60 s per annullare.'),
     @('Dati', 'Tutto resta nella cartella dati sull''SSD; i backup cifrati sono in backups, i registri in logs.')

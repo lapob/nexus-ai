@@ -112,15 +112,14 @@ const SERVICE_ACTIONS = Object.freeze({
     preview: 'Riaccende il motore AI sul PC.' },
   'ai-restart': { risk: 'high', event: 'service.ai', verification: 'ai-restarting', rollback: 'not-needed',
     preview: 'Riavvia il motore AI: le risposte in corso si interrompono. Control resta collegato al PC.' },
-  // Ricerca locale (SearXNG su Docker Desktop): parte solo su richiesta del proprietario; spegnendola si chiude anche
-  // Docker Desktop con la sua macchina virtuale, così a riposo non occupa RAM né CPU.
+  // Ricerca locale (SearXNG, un processo da circa 100 MB): parte solo su richiesta del proprietario.
   'search-start': { risk: 'low', event: 'service.search', verification: 'search-starting', rollback: 'search-stop',
-    preview: 'Accende la ricerca web locale sul PC (Docker Desktop e SearXNG): pronta in uno o due minuti.' },
+    preview: 'Accende la ricerca web locale sul PC (SearXNG): pronta in pochi secondi.' },
   'search-stop': { risk: 'low', event: 'service.search', verification: 'search-stopping', rollback: 'search-start',
-    preview: 'Spegne la ricerca web locale e chiude Docker Desktop: la RAM torna libera, le risposte usano Wikipedia.' },
+    preview: 'Spegne la ricerca web locale: le risposte usano Wikipedia.' },
   // Tutto insieme, tranne il PC e il server (che tiene collegato Control): motore AI, ricerca locale e immagini.
   'all-start': { risk: 'low', event: 'service.all', verification: 'all-starting', rollback: 'all-stop',
-    preview: 'Accende motore AI e ricerca web locale. Le immagini partono alla prima richiesta.' },
+    preview: 'Accende motore AI, ricerca web locale e immagini.' },
   'all-stop': { risk: 'high', event: 'service.all', verification: 'all-stopping', rollback: 'all-start',
     preview: 'Spegne motore AI, ricerca web locale e generatore di immagini: memoria video e RAM tornano libere. Il PC e Control restano accesi.' }
 });

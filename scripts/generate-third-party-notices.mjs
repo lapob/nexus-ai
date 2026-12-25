@@ -78,7 +78,7 @@ export const NON_NPM_COMPONENTS = Object.freeze([
     source: 'https://github.com/Comfy-Org/ComfyUI'
   },
   {
-    name: 'SearXNG', license: 'AGPL-3.0', scope: 'Optional web search service run as a separate container from the upstream image; not bundled or modified',
+    name: 'SearXNG', license: 'AGPL-3.0', scope: 'Optional web search service fetched from upstream at a pinned revision and run as a separate process; not bundled or modified',
     source: 'https://github.com/searxng/searxng'
   }
 ]);

@@ -14,7 +14,7 @@ $node = if ($env:NEXUS_NODE_EXECUTABLE) {
 #region System presence
 
 # Nothing heavy starts at login: the bridge only hosts desktop controls and the
-# rescue endpoint. Local search (SearXNG on Docker Desktop) and images (ComfyUI)
+# rescue endpoint. Local search (SearXNG) and images (ComfyUI)
 # stay off; web research falls back to lightweight providers until the owner
 # starts search with `npm run search:start`.
 

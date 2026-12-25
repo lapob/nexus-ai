@@ -70,11 +70,11 @@ test('un mese chiuso si legge una volta, quello in corso ogni sei ore; senza ret
     online = false;
     at += 7 * 3_600_000;
     await price.refresh();
-    assert.ok(asked.length === 3 && asked[2].endsWith('start=2026-12-01&end=2026-12-23'));
+    assert.ok(asked.length === 4 && asked[2].endsWith('start=2026-12-01&end=2026-12-23') && asked[3].includes('smard.de'), 'fonte principale, poi la riserva');
     assert.equal(price.at('2026-12').cents, 38.7);
     // Fonte ferma per un giorno: le riprove si diradano invece di insistere ogni dieci minuti, poi si riparte.
     for (let step = 0; step < 144; step += 1) { at += 10 * 60_000; await price.refresh(); }
-    assert.ok(asked.length > 8 && asked.length < 18, String(asked.length));
+    assert.ok(asked.length > 14 && asked.length < 36, String(asked.length));
     online = true;
     at += 3 * 3_600_000;
     const before = asked.length;
@@ -85,5 +85,28 @@ test('un mese chiuso si legge una volta, quello in corso ogni sei ore; senza ret
     const again = make();
     again.start(); again.stop();
     assert.equal(again.at('2026-11').cents, 33.8);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('fonte principale ferma: gli stessi mesi arrivano da SMARD, senza chiedere settimane inutili', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-price-')), asked = [], hour = 3_600_000;
+  const week = (month, day) => new Date(2026, month - 1, day).getTime();
+  const weeks = [week(10, 5), week(11, 30), week(12, 7)];
+  const fetchImpl = async (url) => {
+    asked.push(url);
+    if (url.includes('energy-charts')) return { ok: false, status: 503 };
+    let body = table;
+    if (url.endsWith('index_hour.json')) body = Buffer.from(JSON.stringify({ timestamps: weeks }));
+    else if (url.includes('smard.de')) {
+      const start = Number(/_(\d+)\.json$/.exec(url)[1]);
+      body = Buffer.from(JSON.stringify({ series: Array.from({ length: 48 }, (_, index) => [start + index * hour, index === 47 ? null : 190]) }));
+    }
+    return { ok: true, status: 200, arrayBuffer: async () => body };
+  };
+  try {
+    const price = createPowerPrice({ filePath: path.join(root, 'price.json'), months: () => ['2026-12'], fetchImpl, now: () => new Date(2026, 11, 23, 12).getTime() });
+    await price.refresh();
+    assert.deepEqual([price.at('2026-12').cents, price.at('2026-12').source], [38.7, 'market']);
+    assert.ok(!asked.some((url) => url.includes(String(weeks[0]))), 'ottobre non serve');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

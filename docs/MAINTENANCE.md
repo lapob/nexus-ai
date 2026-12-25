@@ -93,4 +93,4 @@ Le versioni aggiornate sono nelle release pubbliche del progetto.
 - `scripts/measure-site-figures.js`: numeri pubblicati dal sito, con il motore AI acceso.
 - `scripts/verify-android-profiles.ps1`: profilo e compilazione dell'APK installato.
 - `scripts/allow-home-ingress.ps1`: regola del firewall per l'orologio sulla rete di casa; chiede i permessi di amministratore.
-- `scripts/repair-docker-registration.ps1`: registrazione di Docker Desktop portatile.
+- `scripts/manage-self-hosted-search.ps1 -Action install`: SearXNG alla revisione fissata in `config/searxng`.

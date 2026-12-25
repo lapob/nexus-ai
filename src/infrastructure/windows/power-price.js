@@ -3,6 +3,7 @@
  * @description Prezzo della corrente di casa, aggiornato da solo: borsa elettrica italiana più le voci della bolletta.
  *
  * - Borsa: media del mese dei prezzi del giorno prima, zona Nord (energy-charts.info, dati SMARD.de, CC BY 4.0).
+ *   Se non risponde si legge la stessa serie direttamente da SMARD.de, un file per settimana.
  * - Trasporto e oneri: tabella trimestrale ufficiale di ARERA (famiglia da 2.000 kWh l'anno, 3 kW).
  * Come in un contratto indicizzato, un mese chiuso conserva la sua media: il prezzo di oggi non riscrive i mesi passati.
  * Senza rete vale l'ultimo dato noto. Le richieste contengono solo zona e date: nessun dato del proprietario.
@@ -12,6 +13,10 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 
 const MARKET_URL = 'https://api.energy-charts.info/price';
+/** Prezzo del giorno prima, Italia Nord: stessa media di energy-charts (verificato su novembre 2026). */
+const SMARD_URL = 'https://www.smard.de/app/chart_data/255/DE';
+const WEEK_MS = 7 * 86_400_000;
+const MAX_WEEKS = 60;
 const ARERA_URL = 'https://www.arera.it/fileadmin/allegati/dati/ele/eep35new.xlsx';
 const MARKET_MS = 6 * 3_600_000;
 const ARERA_MS = 7 * 86_400_000;
@@ -125,6 +130,23 @@ function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.
     return body;
   }
 
+  /** I mesi richiesti dalla fonte di riserva, nella stessa forma di quella principale. */
+  async function smardPrices(wanted) {
+    const from = new Date(Number(wanted[0].slice(0, 4)), Number(wanted[0].slice(5)) - 1, 1).getTime();
+    const index = JSON.parse(await download(`${SMARD_URL}/index_hour.json`)).timestamps;
+    const weeks = (Array.isArray(index) ? index : []).filter((at) => Number.isSafeInteger(at) && at > from - WEEK_MS && at <= now()).slice(-MAX_WEEKS);
+    const body = { unit: 'EUR / MWh', unix_seconds: [], price: [] };
+    for (const week of weeks) {
+      const { series } = JSON.parse(await download(`${SMARD_URL}/255_DE_hour_${week}.json`));
+      for (const entry of Array.isArray(series) ? series : []) {
+        if (!Array.isArray(entry) || typeof entry[1] !== 'number' || entry[0] < from) continue;
+        body.unix_seconds.push(entry[0] / 1_000);
+        body.price.push(entry[1]);
+      }
+    }
+    return body;
+  }
+
   const quarters = () => ({ ...KNOWN_QUARTERS, ...state.quarters });
   /** Le voci del trimestre, o dell'ultimo pubblicato prima. */
   function quarterFor(month) {
@@ -145,10 +167,11 @@ function createPowerPrice({ filePath, months = () => [], fetchImpl = globalThis.
       if (wanted.length) {
         // Una richiesta sola per tutti i mesi: la fonte limita quelle ravvicinate.
         const end = `${monthKey()}-${String(new Date(now()).getDate()).padStart(2, '0')}`;
-        const averages = marketAverages(JSON.parse(await download(`${MARKET_URL}?bzn=IT-North&start=${wanted[0]}-01&end=${end}`)));
-        const found = wanted.filter((month) => month in averages);
+        const read = async (source) => { const averages = marketAverages(await source()); return wanted.filter((month) => month in averages).map((month) => [month, averages[month]]); };
+        let found = await read(async () => JSON.parse(await download(`${MARKET_URL}?bzn=IT-North&start=${wanted[0]}-01&end=${end}`))).catch(() => []);
+        if (!found.length) found = await read(() => smardPrices(wanted));
         if (!found.length) throw new Error('Prezzi di borsa non validi.');
-        for (const month of found) state.months[month] = { market: averages[month], at: now() };
+        for (const [month, market] of found) state.months[month] = { market, at: now() };
         save();
         failures = 0;
       }

@@ -138,7 +138,7 @@ on the external SSD.
 The default scheduled task starts at boot as the owner with Limited privileges
 and S4U, without storing a Windows password, and restarts after failures.
 Registering boot startup requires administrator setup. Services that depend on
-an interactive session, including Docker Desktop search, require separate
+an interactive session require separate
 pre-login verification; a running server task alone does not prove they are ready.
 It runs only `scripts/start-electron.js --server`, which suppresses every
 desktop UI surface and starts the model runtime and protected gateways. A

@@ -43,7 +43,7 @@ if (-not (Test-Path -LiteralPath $qaSecretPath -PathType Leaf)) {
 $env:NEXUS_QA_SECRET = [System.IO.File]::ReadAllText($qaSecretPath).Trim()
 $env:NEXUS_QA_SECRET_FILE = $qaSecretPath
 
-# Avvio leggero: il server non accende la ricerca locale (SearXNG su Docker Desktop, diversi GiB con la VM WSL).
+# Avvio leggero: il server non accende la ricerca locale (SearXNG).
 # La ricerca web usa i fornitori leggeri finché il proprietario non la avvia con `npm run search:start`.
 
 # Il generatore immagini (ComfyUI) non parte con il server: occupa ~4 GiB di RAM e diversi GiB di VRAM anche a

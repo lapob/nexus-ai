@@ -117,9 +117,8 @@ The manager allows up to 360 seconds for a cold start because Windows may scan
 the portable AI runtime after an update; readiness, rather than process age, is
 the success condition. A successful task registration alone is not proof of
 boot readiness: test owner secrets, private pairing and public readiness under
-the task's noninteractive identity. Docker Desktop requires an interactive
-Windows session, so self-hosted search is not guaranteed before sign-in with
-the current Docker Desktop deployment. S4U cannot access EFS files or network
+the task's noninteractive identity. Self-hosted search runs from its own task in
+the owner's session, so it is not guaranteed before sign-in. S4U cannot access EFS files or network
 credentials; encrypted owner data must remain readable without weakening its
 protection. If these dependencies fail, provision an appropriate Windows
 service or a password-logon task through Windows' secure UI; never send a

@@ -336,7 +336,7 @@ function Install-ServerTask {
   if ($StartupMode -eq 'Boot') {
     # S4U keeps the existing owner's profile without storing a Windows password
     # or granting SYSTEM privileges. Dependencies requiring interactive logon
-    # (Docker Desktop, DPAPI) must be verified separately on this workstation.
+    # (DPAPI) must be verified separately on this workstation.
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $principal = New-ScheduledTaskPrincipal -UserId $ownerSid -LogonType S4U -RunLevel Limited
   } else {

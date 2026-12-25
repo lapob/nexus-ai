@@ -806,13 +806,12 @@ function bootstrapElectron({ env = process.env } = {}) {
               : { status: 'all-stopping', message: `Spengo motore AI, ricerca e immagini: memoria libera tra pochi secondi.${note}` };
           }
           if (action === 'search-start' || action === 'search-stop') {
-            // Il server gira fuori dalla sessione utente: Docker Desktop parte da un'attività di Windows nella sessione
-            // interattiva, installata una volta con scripts/manage-search-control-task.ps1 -Action install.
+            // Attività di Windows separata dal server, così un suo riavvio non ferma la ricerca; installata una volta con scripts/manage-search-control-task.ps1 -Action install.
             await runSearchControlTask(action === 'search-start' ? 'start' : 'stop');
             webResearchService.expectChange();
             return action === 'search-start'
               ? { status: 'search-starting', message: 'Ricerca locale in accensione.' }
-              : { status: 'search-stopping', message: 'Ricerca locale in spegnimento: Docker Desktop si chiude e libera la RAM.' };
+              : { status: 'search-stopping', message: 'Ricerca locale in spegnimento.' };
           }
           if (action !== 'stop') throw Object.assign(new Error('Azione servizio non consentita.'), { code: 'SERVICE_ACTION_NOT_ALLOWED' });
           // Senza server ComfyUI non serve: si spegne insieme, la prossima immagine lo riaccende.

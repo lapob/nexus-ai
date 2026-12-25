@@ -23,15 +23,16 @@ test('gli entry point developer non dipendono dalla lettera o dal profilo della 
   }
 });
 
-test('la ricerca self-hosted recupera i socket Docker bloccati senza toccare dati persistenti', () => {
+test('la ricerca locale gira senza Docker, solo su questo PC, con versione e dipendenze bloccate e ambiente ripulito', () => {
   const source = read('scripts/manage-self-hosted-search.ps1');
-  assert.match(source, /function Remove-StaleDockerSockets/);
-  assert.match(source, /sailor-ingest\.sock/);
-  assert.match(source, /docker-secrets-engine/);
-  assert.match(source, /ProcessStartInfo/);
-  assert.match(source, /\.WorkingDirectory = \$dockerRoot/);
-  assert.match(source, /--autostart/);
-  assert.doesNotMatch(source, /docker-data|ext4\.vhdx|compose\s+down\s+-v/i);
+  assert.doesNotMatch(source, /docker(?! né)\S*\.exe|wsl\.exe/i);
+  assert.match(source, /EnvironmentVariables\.Clear\(\)/);
+  assert.match(source, /--require-hashes/);
+  assert.match(read('config/searxng/serve.py'), /host="127\.0\.0\.1"/);
+  assert.match(JSON.parse(read('config/searxng/source.json')).revision, /^[a-f0-9]{40}$/);
+  const pinned = read('config/searxng/requirements.lock').split(/\r?\n/).filter((line) => line && !line.startsWith('#'));
+  assert.ok(pinned.length > 10);
+  for (const line of pinned) assert.match(line, /^[\w.-]+==[\w.+!-]+ --hash=sha256:[a-f0-9]{64}$/);
 });
 
 test('le build Android rigenerano la configurazione locale dalla toolchain risolta', () => {
