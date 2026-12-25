@@ -87,7 +87,7 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [locate-path](https://github.com/sindresorhus/locate-path) | 5.0.0 | MIT |
 | [lodash.escaperegexp](https://github.com/lodash/lodash) | 4.1.2 | MIT |
 | [lodash.isequal](https://github.com/lodash/lodash) | 4.5.0 | MIT |
-| [lucide-react](https://github.com/lucide-icons/lucide) | 1.95.0 | ISC |
+| [lucide-react](https://github.com/lucide-icons/lucide) | 1.96.0 | ISC |
 | [motion-dom](https://github.com/motiondivision/motion) | 15.0.3 | MIT |
 | [motion-utils](https://github.com/motiondivision/motion) | 15.0.0 | MIT |
 | [ms](https://github.com/vercel/ms) | 2.1.3 | MIT |
@@ -1685,7 +1685,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 ```
 
-### lucide-react@1.95.0
+### lucide-react@1.96.0
 
 ```text
 ISC License
