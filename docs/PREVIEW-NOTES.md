@@ -1,3 +1,12 @@
+### NexusNXS 0.3.73 (25 dicembre 2026)
+
+- **Chat a rami**: modifica una domanda e la versione di prima resta. Una mappa mostra tutti i rami e ti porta a quello che vuoi.
+- **Cartelle nei progetti**: collega una cartella e l'AI ne segue i file. Quando li cambi, le risposte usano la versione nuova.
+- **Calcoli e testi più precisi**: per calcoli e logica l'AI ragiona prima di rispondere. Se chiedi un testo con regole precise, controlla di averle rispettate.
+- **Stato sincero**: se l'AI è spenta c'è scritto «AI spenta», non più «in preparazione». Quello che stai scrivendo resta al suo posto.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.72 (24 dicembre 2026)
 
 - **Pagina iniziale essenziale**: via le scritte tecniche attorno al nucleo. Resta lui, e sugli schermi alti è più grande.
