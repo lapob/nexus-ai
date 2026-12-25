@@ -38,6 +38,59 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: 'false'
 
+  # A parte: quando il registro npm risponde male, le altre prove girano comunque. Una firma falsa fallisce sempre.
+  signatures:
+    needs: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Firme dei pacchetti
+        run: |
+          for pausa in 0 30 60 90 120 180 240; do
+            sleep "$pausa"
+            if esito=$(npm audit signatures --cache "$(mktemp -d)" 2>&1); then echo "$esito"; exit 0; fi
+            echo "$esito"
+          done
+          echo "::error::$(echo "$esito" | grep -v '^    needs: secrets
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run cloud:check
+      # I test del gateway servono la web app pubblica compilata (web-dist, gitignored).
+      - run: npm run build:web
+      - run: npm test
+      # Il registro npm a volte non risponde: un secondo tentativo. Una vulnerabilità vera fallisce entrambe le volte.
+      - run: npm run audit:runtime || { sleep 30; npm run audit:runtime; } || { sleep 90; npm run audit:runtime; }
+        shell: bash
+      - run: npm run audit:tooling || { sleep 30; npm run audit:tooling; } || { sleep 90; npm run audit:tooling; }
+        shell: bash
+ | tail -n 6 | tr '\n' ' ')"
+          exit 1
+
   source:
     needs: secrets
     strategy:
@@ -57,18 +110,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Il registro npm a volte risponde male e npm conserva la risposta rovinata: ogni tentativo parte da una cache nuova.
-      # Una firma falsa fallisce sempre.
-      - name: Firme dei pacchetti
-        shell: bash
-        run: |
-          for pausa in 0 30 90 180; do
-            sleep "$pausa"
-            if esito=$(npm audit signatures --cache "$(mktemp -d)" 2>&1); then echo "$esito"; exit 0; fi
-            echo "$esito"
-          done
-          echo "::error::$(echo "$esito" | grep -v '^$' | tail -n 6 | tr '\n' ' ')"
-          exit 1
       - run: npm run cloud:check
       # I test del gateway servono la web app pubblica compilata (web-dist, gitignored).
       - run: npm run build:web
