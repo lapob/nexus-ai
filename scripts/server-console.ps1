@@ -1016,7 +1016,7 @@ function Invoke-Everything {
     $serverOk = if ($running) { Invoke-Manager 'stop' } else { $true }
     if ($searchOk -and $serverOk) { Set-Toast 'Tutto spento. Premi T per riaccendere.' 'muted' } else { Set-Toast 'Qualcosa non si è spento: apri la diagnostica (D).' 'err' }
   } else {
-    Open-Screen 'Accendi tutto' 'Server e motore AI, poi la ricerca locale. Le immagini partono alla prima richiesta.'
+    Open-Screen 'Accendi tutto' 'Server, motore AI e immagini, poi la ricerca locale.'
     Write-Out ''
     $serverOk = Invoke-Manager 'start'
     $searchOk = Invoke-Search 'start'

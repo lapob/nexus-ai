@@ -38,12 +38,12 @@ test('ResourceMonitor: sonde che falliscono non rompono la lettura', async () =>
 
 test('ResourceMonitor: solo azioni sulle immagini e mai senza generatore', async () => {
   const calls = [];
-  const imageService = { resourceState: () => ({ configured: true }), releaseRam: async () => { calls.push('free'); return true; }, stopService: async () => { calls.push('stop'); return false; } };
+  const imageService = { resourceState: () => ({ configured: true }), releaseRam: async () => { calls.push('free'); return true; }, setSwitch: async (on) => { calls.push(`switch ${on}`); return false; } };
   const monitor = new ResourceMonitor({ platform: 'linux', imageService });
   assert.deepEqual(await monitor.act('images-free'), { status: 'done' });
-  assert.deepEqual(await monitor.act('images-stop'), { status: 'busy' });
+  assert.deepEqual(await monitor.act('images-stop'), { status: 'done' }, 'si spegne appena finito il disegno');
   await assert.rejects(() => monitor.act('model-unload'), { code: 'INVALID_ACTION' });
-  assert.deepEqual(calls, ['free', 'stop']);
+  assert.deepEqual(calls, ['free', 'switch false']);
   assert.deepEqual(await new ResourceMonitor({ platform: 'linux' }).act('images-stop'), { status: 'unavailable' });
 });
 test('ResourceMonitor: modalità gioco libera GPU e immagini, sospende il mantenimento per 2 ore, poi si riattiva', async () => {
@@ -118,16 +118,15 @@ test('immagini accese da Control in background e modalità gioco automatica che 
   const calls = [];
   const images = {
     resourceState: () => ({ configured: true, onDemand: true, state: 'off' }),
-    ensureService: async () => { calls.push('ensure'); return true; },
-    scheduleServiceStop: () => calls.push('schedule'),
+    setSwitch: async (on) => { calls.push(on ? 'accese' : 'spente'); return true; },
     stopService: async () => { calls.push('stop'); return true; },
     releaseRam: async () => true
   };
   let now = 1_000;
   const monitor = new ResourceMonitor({ imageService: images, releaseChat: async () => { calls.push('release'); return true; }, now: () => now, platform: 'linux' });
   assert.deepEqual(await monitor.act('images-start'), { status: 'done' });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(calls.slice(0, 2), ['ensure', 'schedule']);
+  assert.deepEqual(await monitor.act('images-stop'), { status: 'done' });
+  assert.deepEqual(calls, ['accese', 'spente']);
   assert.equal(await monitor.autoGameMode('vodka'), true);
   let snapshot = await monitor.snapshot();
   assert.equal(snapshot.gameMode.active, true);

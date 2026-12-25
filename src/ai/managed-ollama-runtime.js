@@ -18,6 +18,14 @@ const { AIError, AI_ERROR_CODES } = require('./ai-errors');
  */
 const DIRECT_LOAD = os.totalmem() >= 15 * 1024 ** 3;
 
+/**
+ * MiB lasciati liberi nella scheda video per il lettore di immagini (circa 1.315) e un piccolo margine. Il valore di
+ * serie ne chiedeva 2.171: Gemma 4 26B mancava il traguardo di poco e a ogni avvio si cercavano incastri per 2,5 s.
+ * Misurato su RX 9070 XT: modello pronto in 6,5 s invece di 8,9, stessa velocità di risposta. Se la memoria è
+ * occupata da altro, la ricerca dell'incastro resta attiva come protezione.
+ */
+const GPU_RESERVE_MIB = 1536;
+
 /** Libreria della scheda video scritta da Ollama nel registro: 'rocm_v7_1', oppure '' se usa altro (CPU, Vulkan…). */
 function detectedGpuLibrary(log) {
   const line = String(log || '').split('\n').filter((entry) => entry.includes('msg="inference compute"')).at(-1) || '';
@@ -409,6 +417,7 @@ class ManagedOllamaRuntime {
         OLLAMA_NUM_PARALLEL: String(this.runtimeTuning?.parallelRequests || 1),
         OLLAMA_CONTEXT_LENGTH: String(this.runtimeTuning?.contextTokens || 4096),
         ...(DIRECT_LOAD ? { LLAMA_ARG_LOAD_MODE: 'dio' } : {}),
+        LLAMA_ARG_FIT_TARGET: String(GPU_RESERVE_MIB),
         ...(gpuLibrary ? { OLLAMA_LLM_LIBRARY: gpuLibrary } : {})
       }
     });

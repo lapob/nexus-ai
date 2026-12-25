@@ -204,7 +204,17 @@ if ($Action -eq 'stop') {
   Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
     Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dockerPrefix, [StringComparison]::OrdinalIgnoreCase) } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  & "$env:WINDIR\System32\wsl.exe" --terminate docker-desktop *> $null
+  $wsl = "$env:WINDIR\System32\wsl.exe"
+  & $wsl --terminate docker-desktop *> $null
+  # La macchina virtuale di WSL terrebbe ~1,6 GB per un altro minuto: si chiude subito, solo se nessun altro sistema la usa.
+  $previousEncoding = [Console]::OutputEncoding
+  try {
+    [Console]::OutputEncoding = [Text.Encoding]::Unicode
+    $running = @(& $wsl --list --running --quiet 2>$null | Where-Object { "$_".Trim() })
+    $listed = @(& $wsl --list --quiet 2>$null | Where-Object { "$_".Trim() })
+  } finally { [Console]::OutputEncoding = $previousEncoding }
+  # L'elenco completo deve contenere docker-desktop: così una risposta illeggibile non viene scambiata per «nessuno in uso».
+  if ($running.Count -eq 0 -and ($listed -contains 'docker-desktop')) { & $wsl --shutdown *> $null }
   Write-Output 'NexusNXS Search spento e Docker Desktop chiuso; configurazione e cache conservate.'
   exit 0
 }

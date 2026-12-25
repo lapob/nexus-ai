@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: sleepWithSignal } = require('node:timers/promises');
 const { boundedResponseBytes, boundedResponseText } = require('../security/bounded-response');
+const { ImageSwitch } = require('./image-switch');
 
 const ALLOWED_SIZES = new Set(['512x512', '768x768', '1024x1024', '1024x1536', '1536x1024']);
 // Un PNG 2048² fotografico arriva a ~10 MB: margine per gli ingrandimenti.
@@ -195,6 +196,28 @@ class ImageGenerationService {
     // libera del PC è già poca (caricare ~14 GiB di pesi la porterebbe vicino al 100%).
     this.warmMinFreeBytes = Math.max(0, Number(warmMinFreeBytes) || 0);
     this.freeMemory = freeMemory;
+    /** Interruttore del proprietario: acceso = disponibili, anche se ComfyUI dorme in attesa della prima richiesta. */
+    this.ownerSwitch = new ImageSwitch();
+    this.settleTimer = null;
+  }
+
+  get switchedOn() { return this.ownerSwitch.on; }
+
+  /** Scelta da Control: true o false; null = le immagini seguono il motore AI. */
+  setSwitch(choice) {
+    this.ownerSwitch.choose(choice);
+    return this.settleSwitch();
+  }
+
+  /** Spento vuol dire spento: ferma ComfyUI adesso oppure, se sta finendo un'immagine, appena ha finito. */
+  async settleSwitch() {
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = null;
+    if (this.switchedOn || !this.processControl || this.serviceDown) return true;
+    if (await this.stopService()) return true;
+    this.settleTimer = setTimeout(() => { this.settleTimer = null; void this.settleSwitch(); }, 3_000);
+    this.settleTimer.unref?.();
+    return false;
   }
 
   cancelRamRelease() {
@@ -247,12 +270,12 @@ class ImageGenerationService {
     this.serviceStopAt = 0;
   }
 
-  /** Stato per il pannello risorse di Control: acceso, spento per risparmio, in avvio o al lavoro. */
+  /** Stato per Control: `on` resta acceso anche mentre ComfyUI dorme (`asleep`); `off` solo se spento dal proprietario. */
   resourceState() {
-    const configured = this.available && this.protocol === 'comfyui';
-    if (!configured) return { configured: false, state: 'off', onDemand: false, stopsAt: 0 };
-    const state = this.active > 0 || this.warming ? 'busy' : this.serviceStarting ? 'starting' : this.serviceDown ? 'off' : 'on';
-    return { configured: true, state, onDemand: Boolean(this.processControl), stopsAt: state === 'on' ? (this.serviceStopAt || 0) : 0 };
+    if (!this.configured || this.protocol !== 'comfyui') return { configured: false, state: 'off', onDemand: false, stopsAt: 0 };
+    const state = this.active > 0 || this.warming ? 'busy' : this.serviceStarting ? 'starting' : this.switchedOn ? 'on' : 'off';
+    const asleep = Boolean(this.serviceDown) && (state === 'on' || state === 'off');
+    return { configured: true, state, asleep, onDemand: Boolean(this.processControl), stopsAt: state === 'on' && !asleep ? (this.serviceStopAt || 0) : 0 };
   }
 
   scheduleServiceStop() {
@@ -397,7 +420,10 @@ class ImageGenerationService {
     });
   }
 
-  get available() {
+  /** Utilizzabili adesso: configurate e non spente dal proprietario. */
+  get available() { return this.configured && this.switchedOn; }
+
+  get configured() {
     const localEndpoint = endpointIsLoopback(this.endpoint);
     return Boolean(this.endpoint && this.model && typeof this.fetchImpl === 'function'
       && (!SPLIT_FAMILIES.has(this.family) || (this.textEncoder && this.vae))
@@ -418,7 +444,8 @@ class ImageGenerationService {
   }
 
   async generate({ prompt, size = '1024x1024', signal, mode = 'generate', source = null, mask = null, strength = 0.75 } = {}) {
-    if (!this.available) throw Object.assign(new Error('Generazione immagini non configurata.'), { code: 'IMAGE_BACKEND_UNAVAILABLE' });
+    if (!this.configured) throw Object.assign(new Error('Generazione immagini non configurata.'), { code: 'IMAGE_BACKEND_UNAVAILABLE' });
+    if (!this.switchedOn) throw Object.assign(new Error('Le immagini sono spente in questo momento.'), { code: 'IMAGE_BACKEND_UNAVAILABLE' });
     const normalizedPrompt = String(prompt || '').trim() || (mode === 'upscale' ? 'high resolution, sharp details, clean textures' : '');
     if (!normalizedPrompt || normalizedPrompt.length > 2_000) throw Object.assign(new Error('Prompt immagine non valido.'), { code: 'IMAGE_PROMPT_INVALID' });
     if (!ALLOWED_SIZES.has(size)) throw Object.assign(new Error('Formato immagine non supportato.'), { code: 'IMAGE_SIZE_INVALID' });

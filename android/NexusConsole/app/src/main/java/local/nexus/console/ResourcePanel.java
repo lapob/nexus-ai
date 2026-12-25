@@ -229,8 +229,8 @@ final class ResourcePanel {
     /** Generatore di immagini, dall'interruttore in Accensione; `failed` rimette l'interruttore com'era. */
     void switchImages(boolean on, Runnable failed) {
         if (!acting.isEmpty()) { failed.run(); return; }
-        act(on ? "images-start" : "images-stop", on ? "Immagini in accensione: si spengono da sole dopo 10 minuti senza lavoro."
-            : "Immagini spente: ripartono da sole quando servono.", failed);
+        act(on ? "images-start" : "images-stop", on ? "Immagini accese: occupano memoria solo mentre disegnano."
+            : "Immagini spente finché non le riaccendi.", failed);
     }
 
     private void act(String action, String done) { act(action, done, () -> { }); }

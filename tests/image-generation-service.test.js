@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { ImageSwitch } = require('../src/ai/image-switch');
 const { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, stripPngMetadata } = require('../src/ai/image-generation-service');
 
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
@@ -504,22 +505,62 @@ test('ComfyUI non parte con il server: se all’avvio non risponde è spento, se
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(service.serviceDown, true);
   assert.equal(service.serviceTimer, null, 'nothing to stop');
-  assert.equal(service.resourceState().state, 'off');
+  assert.deepEqual([service.resourceState().state, service.resourceState().asleep], ['on', true], 'in attesa della prima richiesta, non spento');
   assert.equal(service.capabilityState().state, 'available');
   assert.deepEqual(actions, []);
 });
-test('resourceState: acceso, spento per risparmio e al lavoro', () => {
+test('resourceState: acceso, in attesa e al lavoro', () => {
   const service = new ImageGenerationService({ ...zBase });
   service.attachProcessControl({ start: async () => {}, stop: async () => {} }, { idleMs: 60_000 });
   assert.equal(service.resourceState().state, 'on');
   assert.ok(service.resourceState().stopsAt > 0);
   service.serviceDown = true;
-  assert.deepEqual(service.resourceState(), { configured: true, state: 'off', onDemand: true, stopsAt: 0 });
+  assert.deepEqual(service.resourceState(), { configured: true, state: 'on', asleep: true, onDemand: true, stopsAt: 0 });
   service.active = 1;
   assert.equal(service.resourceState().state, 'busy');
   service.active = 0;
   service.cancelServiceStop();
   assert.equal(new ImageGenerationService({}).resourceState().configured, false);
+});
+test('interruttore immagini: spento ferma ComfyUI a disegno finito e rifiuta le richieste, acceso resta acceso anche in attesa', async () => {
+  const actions = [];
+  const service = new ImageGenerationService({ ...zBase, fetchImpl: async () => Response.json({}) });
+  service.attachProcessControl({ start: async () => { actions.push('start'); }, stop: async () => { actions.push('stop'); } }, { idleMs: 60_000 });
+  service.active = 1;
+  assert.equal(await service.setSwitch(false), false, 'un disegno in corso finisce');
+  assert.ok(service.settleTimer, 'poi si riprova da solo');
+  service.active = 0;
+  assert.equal(await service.settleSwitch(), true);
+  assert.deepEqual(actions, ['stop']);
+  assert.equal(service.settleTimer, null);
+  assert.equal(service.resourceState().state, 'off');
+  assert.equal(service.resourceState().configured, true, 'Control continua a mostrare l’interruttore');
+  assert.deepEqual(service.capabilityState(), { state: 'unavailable', mode: 'off' });
+  assert.equal(service.warm(), false);
+  await assert.rejects(service.generate({ prompt: 'faro' }), /spente in questo momento/);
+  assert.equal(service.lastFailureAt, 0, 'spento non è un guasto');
+  await service.setSwitch(true);
+  assert.deepEqual([service.resourceState().state, service.resourceState().asleep], ['on', true]);
+  assert.deepEqual(actions, ['stop'], 'accendere non occupa memoria: ComfyUI parte con la prima richiesta');
+  service.cancelServiceStop();
+});
+test('interruttore immagini: segue il motore AI, ricorda la scelta fino al riavvio del PC', () => {
+  const filePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-image-switch-')), 'image-switch.json');
+  let ai = false;
+  const options = { filePath, follows: () => ai, bootTimeMs: 1_000, now: () => 2_000 };
+  const first = new ImageSwitch(options);
+  assert.equal(first.on, false);
+  ai = true;
+  assert.equal(first.on, true);
+  first.choose(false);
+  assert.equal(first.on, false);
+  assert.equal(new ImageSwitch(options).on, false, 'il riavvio del solo server conserva la scelta');
+  assert.equal(new ImageSwitch({ ...options, bootTimeMs: 3_000 }).on, true, 'dopo un avvio del PC segue di nuovo il motore');
+  first.choose(null);
+  assert.equal(fs.existsSync(filePath), false);
+  fs.writeFileSync(filePath, '{');
+  assert.equal(new ImageSwitch(options).on, true, 'un file rovinato non blocca nulla');
+  fs.rmSync(path.dirname(filePath), { recursive: true, force: true });
 });
 test('FLUX.2 klein: encoder flux2, latente FLUX.2, 4 passi euler, modifica e ingrandimento', () => {
   const generate = buildComfyWorkflow({ prompt: 'Lago', size: '1024x1024', model: 'flux-2-klein-4b-fp8.safetensors', family: 'flux2-klein', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors', seed: 7 });

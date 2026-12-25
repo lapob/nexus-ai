@@ -202,12 +202,14 @@ class ResourceMonitor {
     if (!images || images.resourceState?.().configured !== true) return { status: 'unavailable' };
     if (action === 'images-start') {
       if (images.resourceState().onDemand !== true) return { status: 'unavailable' };
-      // Accensione in background (fino a un paio di minuti): Control segue lo stato «In accensione».
-      void Promise.resolve().then(() => images.ensureService()).then(() => images.scheduleServiceStop?.()).catch(() => null);
+      // Accese = pronte: ComfyUI parte con la prima richiesta, senza tenere gigabyte occupati nell'attesa.
+      await images.setSwitch(true);
       this.cached = null;
       return { status: 'done' };
     }
-    const done = action === 'images-free' ? await images.releaseRam() : await images.stopService();
+    // Spegnere riesce sempre: se sta finendo un'immagine, ComfyUI si ferma subito dopo.
+    if (action === 'images-stop') { await images.setSwitch(false); this.cached = null; return { status: 'done' }; }
+    const done = await images.releaseRam();
     this.cached = null;
     return { status: done ? 'done' : 'busy' };
   }

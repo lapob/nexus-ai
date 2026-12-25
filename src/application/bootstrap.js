@@ -119,6 +119,7 @@ const { createLogMaintenance } = require('../services/log-maintenance');
 const { createDiskSpaceWatch } = require('../infrastructure/windows/disk-space-watch');
 const { createArrivalWatch } = require('../infrastructure/windows/arrival-watch');
 const { ImageGenerationService } = require('../ai/image-generation-service');
+const { ImageSwitch } = require('../ai/image-switch');
 recordModuleStage('complete');
 
 // #endregion
@@ -642,6 +643,10 @@ function bootstrapElectron({ env = process.env } = {}) {
       // Sul server ComfyUI è un servizio su richiesta: non parte con il server, si accende al preriscaldamento o
       // alla prima immagine e si ferma dopo 10 minuti senza immagini (stdio ignorato, perché ComfyUI erediterebbe
       // una pipe e il comando non terminerebbe mai).
+      imageGenerationService.ownerSwitch = new ImageSwitch({
+        filePath: serverMode ? path.join(localData.root, 'image-switch.json') : '',
+        follows: () => !managedRuntimeEnabled || !managedRuntime.paused
+      });
       const imageManager = path.join(appRoot, 'scripts', 'manage-local-image-service.ps1');
       if (serverMode && process.platform === 'win32' && fs.existsSync(imageManager)) {
         const shell = [path.join(env.ProgramFiles || 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe')].find((candidate) => fs.existsSync(candidate)) || 'pwsh.exe';
@@ -754,6 +759,8 @@ function bootstrapElectron({ env = process.env } = {}) {
             if (!managedRuntimeEnabled) return { status: 'unsupported', message: 'Il motore AI non è gestito da NexusNXS su questo PC.' };
             if (action === 'ai-stop') {
               pauseAi({ minutes });
+              // Le immagini seguono il motore, se il proprietario non le ha scelte a parte.
+              void imageGenerationService.settleSwitch();
               return minutes
                 ? { status: 'ai-paused', until: managedRuntime.pausedUntil, message: `Motore AI spento per ${minutes / 60} ${minutes === 60 ? 'ora' : 'ore'}: poi si riaccende da solo.` }
                 : { status: 'ai-paused', message: 'Motore AI spento. Control resta collegato al PC.' };
@@ -776,9 +783,11 @@ function bootstrapElectron({ env = process.env } = {}) {
             const failed = [];
             if (action === 'all-stop') {
               if (managedRuntimeEnabled) pauseAi();
-              await imageGenerationService.stopService().catch(() => failed.push('immagini'));
+              await imageGenerationService.setSwitch(managedRuntimeEnabled ? null : false).catch(() => failed.push('immagini'));
               await runSearchControlTask('stop').catch(() => failed.push('ricerca'));
             } else {
+              // Accese insieme al motore: ComfyUI si sveglia con la prima richiesta.
+              await imageGenerationService.setSwitch(true).catch(() => failed.push('immagini'));
               // Solo se il motore è in pausa: se è già acceso non si tocca (niente riavvio involontario).
               if (managedRuntimeEnabled && managedRuntime.paused) {
                 void aiStartHistory.measure({
@@ -793,7 +802,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             webResearchService.expectChange();
             const note = failed.length ? ` Non riuscito: ${failed.join(' e ')}.` : '';
             return action === 'all-start'
-              ? { status: 'all-starting', message: `Accendo motore AI e ricerca locale: pronti tra pochi secondi.${note}` }
+              ? { status: 'all-starting', message: `Accendo motore AI, ricerca e immagini: pronti tra pochi secondi.${note}` }
               : { status: 'all-stopping', message: `Spengo motore AI, ricerca e immagini: memoria libera tra pochi secondi.${note}` };
           }
           if (action === 'search-start' || action === 'search-stop') {
