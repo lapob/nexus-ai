@@ -1,0 +1,156 @@
+package local.nexus.console.ui;
+
+import android.annotation.SuppressLint;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PathMeasure;
+import android.os.SystemClock;
+import android.view.View;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Fili di luce dal tasto centrale alle parti che comanda: spento un filo scuro, mentre cambia un impulso che parte dal
+ * centro, acceso una linea piena. Sta dietro a tutto e ricava ogni punto da dove si trovano davvero i tasti.
+ */
+@SuppressLint("ViewConstructor")
+public final class LightLinksView extends NexusCanvasView {
+    private static final long LAP_MS = 1_500L;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path piece = new Path();
+    private final List<Link> links = new ArrayList<>();
+    private final float[] a = new float[3], b = new float[3];
+    private final long waitFrameMs;
+    private long lastFrame;
+
+    private static final class Link {
+        View from, to;
+        boolean module;
+        int state = -1;
+        float lit, x1, y1, x2, y2;
+        final Path path = new Path();
+        final PathMeasure measure = new PathMeasure();
+    }
+
+    /** `waitFrameMs`: pausa tra i fotogrammi mentre un impulso viaggia, 0 = segue lo schermo. */
+    public LightLinksView(NexusUi ui, long waitFrameMs) {
+        super(ui.context(), ui.motion());
+        this.waitFrameMs = waitFrameMs;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
+    /** `module`: la parte è un riquadro sotto il centro e il filo vi scende dall'alto; altrimenti è un tasto tondo e il filo è dritto. */
+    public void link(View from, View to, boolean module) {
+        Link link = new Link();
+        link.from = from;
+        link.to = to;
+        link.module = module;
+        links.add(link);
+        to.addOnLayoutChangeListener((v, l, t, r, bottom, ol, ot, or, ob) -> invalidate());
+    }
+
+    public void states(int... values) {
+        for (int index = 0; index < links.size(); index++) {
+            Link link = links.get(index);
+            if (link.state == values[index]) continue;
+            // La prima lettura si mostra com'è; solo un cambio si vede arrivare.
+            if (link.state < 0) link.lit = values[index] == CommandKeyView.ON ? 1f : 0f;
+            link.state = values[index];
+            invalidate();
+        }
+    }
+
+    /** Centro e raggio di un tasto nelle misure del riquadro comune. */
+    private void locate(View view, float[] out) {
+        float x = view.getWidth() / 2f, y = view.getHeight() / 2f;
+        for (View at = view; at != null && at != getParent(); at = at.getParent() instanceof View ? (View) at.getParent() : null) {
+            x += at.getLeft() + at.getTranslationX();
+            y += at.getTop() + at.getTranslationY();
+        }
+        out[0] = x - getLeft();
+        out[1] = y - getTop();
+        out[2] = view.getWidth() / 2f;
+    }
+
+    private void trace(Link link) {
+        locate(link.from, a);
+        locate(link.to, b);
+        float x1, y1, x2, y2, dx = b[0] - a[0], dy = b[1] - a[1];
+        if (link.module) {
+            x2 = b[0];
+            y2 = b[1] - link.to.getHeight() / 2f;
+            // Il modulo sta sotto il tasto: si scende dritti dal bordo; più in là, si esce di lato e si piega.
+            boolean below = Math.abs(dx) <= a[2] * .94f;
+            x1 = below ? x2 : a[0] + Math.signum(dx) * (a[2] + dp(2));
+            y1 = below ? a[1] + (float) Math.sqrt(a[2] * a[2] - dx * dx) + dp(2) : a[1];
+        } else {
+            float length = Math.max(1f, (float) Math.hypot(dx, dy)), gap = dp(2);
+            x1 = a[0] + dx / length * (a[2] + gap);
+            y1 = a[1] + dy / length * (a[2] + gap);
+            x2 = b[0] - dx / length * (b[2] + gap);
+            y2 = b[1] - dy / length * (b[2] + gap);
+        }
+        if (x1 == link.x1 && y1 == link.y1 && x2 == link.x2 && y2 == link.y2) return;
+        link.x1 = x1; link.y1 = y1; link.x2 = x2; link.y2 = y2;
+        link.path.rewind();
+        link.path.moveTo(x1, y1);
+        if (link.module && x1 != x2) {
+            float bend = Math.min(Math.abs(x2 - x1), Math.min(dp(22), Math.abs(y2 - y1)));
+            link.path.lineTo(x2 - Math.signum(x2 - x1) * bend, y1);
+            link.path.quadTo(x2, y1, x2, y1 + bend);
+        }
+        link.path.lineTo(x2, y2);
+        link.measure.setPath(link.path, false);
+    }
+
+    /** Si adatta a ciò che ha davanti: non chiede mai spazio suo. */
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        setMeasuredDimension(MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(widthSpec) : 0,
+            MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(heightSpec) : 0);
+    }
+
+    @Override public void onVisibilityAggregated(boolean visible) { super.onVisibilityAggregated(visible); if (visible) invalidate(); }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        long now = SystemClock.uptimeMillis();
+        float ease = motion.enabled() ? 1f - (float) Math.exp(-5f * (lastFrame == 0L ? .016f : Math.min(.05f, (now - lastFrame) / 1000f))) : 1f;
+        boolean moves = false, waits = false;
+        for (Link link : links) {
+            if (link.to.getWidth() == 0 || !link.to.isShown()) continue;
+            trace(link);
+            float goal = link.state == CommandKeyView.ON ? 1f : 0f, length = link.measure.getLength();
+            link.lit += (goal - link.lit) * ease;
+            if (Math.abs(goal - link.lit) < .004f) link.lit = goal; else moves = true;
+            draw(canvas, link.path, 2f, Color.rgb(16, 40, 42), 255);
+            if (link.lit > 0f) {
+                piece.rewind();
+                link.measure.getSegment(0f, length * link.lit, piece, true);
+                draw(canvas, piece, 6f, NexusUi.ACCENT, 30);
+                draw(canvas, piece, 2f, NexusUi.ACCENT, 190);
+            }
+            if (link.state != CommandKeyView.MOVING) continue;
+            waits = true;
+            float turn = motion.enabled() ? now % LAP_MS / (float) LAP_MS : .6f, tail = length * .55f, head = (length + tail) * turn;
+            piece.rewind();
+            if (!link.measure.getSegment(Math.max(0f, head - tail), Math.min(length, head), piece, true)) continue;
+            draw(canvas, piece, 6f, CommandKeyView.WARM, 44);
+            draw(canvas, piece, 2f, CommandKeyView.WARM, 255);
+        }
+        lastFrame = moves || waits ? now : 0L;
+        if (!motion.enabled() || !isShown()) return;
+        if (moves || waits && waitFrameMs == 0L) postInvalidateOnAnimation(); else if (waits) postInvalidateDelayed(waitFrameMs);
+    }
+
+    private void draw(Canvas canvas, Path path, float width, int color, int alpha) {
+        paint.setStrokeWidth(width * getResources().getDisplayMetrics().density);
+        paint.setColor(color);
+        paint.setAlpha(alpha);
+        canvas.drawPath(path, paint);
+    }
+}

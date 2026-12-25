@@ -34,7 +34,7 @@ public final class ControlCoreView extends NexusCanvasView {
     private final RectF outerBounds = new RectF();
     /** Tempo vissuto: rotazioni e respiro dipendono da lui, mai dal numero di frame. A riposo rallenta e si ferma. */
     private float lived, tempo = 1f;
-    private boolean restful, asleep;
+    private boolean restful, asleep, orbit = true;
 
     public ControlCoreView(Context context, Motion motion) {
         super(context, motion);
@@ -82,6 +82,9 @@ public final class ControlCoreView extends NexusCanvasView {
         restful = value;
         if (!value) wake();
     }
+
+    /** Senza orbita, quando attorno c'è già un anello che racconta lo stato. */
+    public void setOrbit(boolean shown) { orbit = shown; }
 
     private void wake() {
         asleep = false;
@@ -193,7 +196,7 @@ public final class ControlCoreView extends NexusCanvasView {
             grain.setAlpha(Math.max(0, Math.min(255, Math.round(light))));
             canvas.drawCircle(gx, gy, dp(1) * (.65f + .75f * depth + (b > 0 ? .45f * lift : 0f)) * (1f + energy * .3f) * (.35f + .65f * fade), grain);
         }
-        drawOrbit(canvas, cx, cy, half * .8f, seconds, dt, moving);
+        if (orbit) drawOrbit(canvas, cx, cy, half * .8f, seconds, dt, moving);
         heart.setAlpha(Math.round((120 + 110 * life) * (1f - hollow)));
         canvas.drawCircle(cx, cy, dp(4) * (.9f + inhale * .2f), heart);
         if (!moving) return;

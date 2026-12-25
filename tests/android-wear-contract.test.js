@@ -217,9 +217,13 @@ test('le icone delle app sono sempre quelle vere: pronte dall’avvio, mai un se
 test('orologio: la pagina Accensione comanda tutto o una parte, e spegnere l’AI chiede sempre conferma', () => {
   const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java');
   for (const label of ['"AI"', '"Web"', '"Immagini"']) assert.ok(pages.includes(`named(${label === '"AI"' ? 'engine' : label === '"Web"' ? 'search' : 'images'}, ${label})`), label);
-  assert.match(pages, /goal != null \|\| changing \? WatchKey\.MOVING/, 'la luce si accende solo quando il PC lo conferma');
+  const part = read('android/shared-console/src/main/java/local/nexus/console/PartPower.java');
+  assert.match(part, /int next = waiting \? MOVING : on \? ON : OFF;/, 'la luce si accende solo quando il PC lo conferma');
+  assert.match(part, /if \(begins \|\| shown == MOVING && now - movedAt < SEEN_MS\) next = MOVING;/, 'anche un cambio immediato si vede partire');
+  assert.match(pages, /searchPower\.read\(research\), imagesLamp = imagesPower\.read\(drawing\)/, 'ricerca e immagini seguono la stessa regola');
   assert.match(activity, /toggleAll\(\)[\s\S]{0,700}ask\(spec, "service-plan", "service-execute"[^;]*"all-stop"/);
   assert.match(activity, /partFailed\(String part\) \{\s*scene\.pages\.forget\(\);/, 'un comando non riuscito non lascia luci in attesa');
   // Una luce in attesa chiede fotogrammi solo mentre si vede.
-  assert.match(watchFile('WatchKey.java'), /motion\.enabled\(\) && isShown\(\)/);
+  assert.match(watchFile('WatchKey.java'), /class WatchKey extends CommandKeyView/, 'lo stesso tasto del telefono');
+  for (const view of ['CommandKeyView', 'LightLinksView']) assert.match(read(`android/shared-console/src/main/java/local/nexus/console/ui/${view}.java`), /if \(!motion\.enabled\(\) \|\| !isShown\(\)\) return;/);
 });

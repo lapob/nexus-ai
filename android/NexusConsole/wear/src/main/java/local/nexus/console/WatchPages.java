@@ -3,6 +3,7 @@ package local.nexus.console;
 import static local.nexus.console.Formats.big;
 import static local.nexus.console.Formats.number;
 
+import local.nexus.console.ui.LightLinksView;
 import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
 
@@ -47,7 +48,11 @@ final class WatchPages {
     private TextView clock, state, hint, engineState, track, artist, level, name, uptime;
     private WatchKey all, engine, search, images;
     private View imagesPart;
-    private final Wish searchWish = new Wish(), imagesWish = new Wish();
+    private final PartPower searchPower = new PartPower(), imagesPower = new PartPower();
+    private LightLinksView links;
+    private JSONObject latest;
+    /** Mentre qualcosa cambia la pagina si rilegge da sola, senza aspettare i dati successivi. */
+    private final Runnable again = () -> power(latest, AiPower.state(latest));
     private MediaKeyView previous, play, next, mute, output;
     private WatchKey timer;
     private String planned = "";
@@ -76,6 +81,12 @@ final class WatchPages {
         int count = page.getChildCount();
         for (int index = 0; index < count; index++) {
             View child = page.getChildAt(index);
+            // I fili uniscono tasti che ora si scostano: si spengono appena la pagina si muove.
+            if (child instanceof LightLinksView) {
+                float shown = Math.max(0f, 1f - 5f * Math.abs(away));
+                if (shown != child.getAlpha()) { child.setAlpha(shown); child.invalidate(); }
+                continue;
+            }
             if (!(child.getTag() instanceof Spot)) continue;
             Spot spot = (Spot) child.getTag();
             float drift = away * size * .055f * Math.min(6, away > 0 ? index : count - 1 - index);
@@ -140,6 +151,8 @@ final class WatchPages {
 
     /** Un tasto grande per tutto, con una luce per ogni parte, e sotto ciascuna parte da sola. */
     private void engine(FrameLayout page) {
+        links = new LightLinksView(ui, WatchKey.WAIT_FRAME_MS);
+        page.addView(links, new FrameLayout.LayoutParams(size, size));
         engineState = line(15, NexusUi.TEXT, true);
         engineState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         place(page, engineState, size, .5f, .135f, .56f);
@@ -149,15 +162,16 @@ final class WatchPages {
         engine = part("nexus");
         engine.setOnClickListener(view -> commands.toggleAi());
         search = part("browser");
-        search.setOnClickListener(view -> commands.toggleSearch(searchWish.ask(!search.isSelected())));
+        search.setOnClickListener(view -> commands.toggleSearch(searchPower.ask(!search.isSelected())));
         images = part("image");
-        images.setOnClickListener(view -> commands.toggleImages(imagesWish.ask(!images.isSelected())));
+        images.setOnClickListener(view -> commands.toggleImages(imagesPower.ask(!images.isSelected())));
         place(page, named(engine, "AI"), size, .215f, .65f, 0f);
         place(page, named(search, "Web"), size, .5f, .795f, 0f);
         place(page, imagesPart = named(images, "Immagini"), size, .785f, .65f, 0f);
+        for (WatchKey key : new WatchKey[] { engine, images, search }) links.link(all, key, false);
     }
 
-    private WatchKey part(String glyph) { return new WatchKey(ui, Math.round(size * .195f)).set(glyph, "", false, false).lamps(WatchKey.OFF); }
+    private WatchKey part(String glyph) { return new WatchKey(ui, Math.round(size * .195f)).set(glyph, "", false, true).lamps(WatchKey.OFF); }
 
     private View named(WatchKey key, String label) {
         LinearLayout column = new LinearLayout(ui.context());
@@ -174,29 +188,12 @@ final class WatchPages {
         return column;
     }
 
-    /** Ciò che è stato chiesto e il PC non ha ancora fatto: finché non arriva, o passa troppo tempo, la luce resta in attesa. */
-    private static final class Wish {
-        private static final long PATIENCE_MS = 150_000L;
-        private Boolean goal;
-        private long until;
-
-        boolean ask(boolean on) {
-            goal = on;
-            until = android.os.SystemClock.elapsedRealtime() + PATIENCE_MS;
-            return on;
-        }
-
-        int lamp(boolean on, boolean changing) {
-            if (goal != null && (goal == on || android.os.SystemClock.elapsedRealtime() > until)) goal = null;
-            return goal != null || changing ? WatchKey.MOVING : on ? WatchKey.ON : WatchKey.OFF;
-        }
-    }
-
     /** Il comando non è partito: le luci tornano a dire soltanto ciò che è misurato. */
-    void forget() { searchWish.goal = imagesWish.goal = null; }
+    void forget() { searchPower.forget(); imagesPower.forget(); }
 
-    private static void light(WatchKey key, String label, int lamp, boolean usable) {
+    private static void light(WatchKey key, String label, int lamp, boolean usable, boolean busy) {
         key.lamps(lamp);
+        key.hold(busy || lamp == WatchKey.MOVING);
         key.setSelected(lamp == WatchKey.ON);
         key.setEnabled(usable && lamp != WatchKey.MOVING);
         key.setContentDescription(label + (lamp == WatchKey.ON ? ": acceso. Tocca per spegnere" : lamp == WatchKey.OFF ? ": spento. Tocca per accendere" : ": sta cambiando"));
@@ -289,16 +286,20 @@ final class WatchPages {
         int overall = AllPower.overall(ai, research, drawing);
         AllPower.observe(overall);
         boolean busy = AllPower.inProgress(), allOn = busy && AllPower.target() == AllPower.ALL_ON, present = !"none".equals(drawing);
-        boolean searching = "on".equals(research), painting = "on".equals(drawing) || "busy".equals(drawing);
         int engineLamp = ai == AiPower.READY && (!busy || allOn) ? WatchKey.ON : ai == AiPower.PAUSED && !allOn ? WatchKey.OFF : WatchKey.MOVING;
-        int searchLamp = searchWish.lamp(searching, busy && searching != allOn), imagesLamp = imagesWish.lamp(painting, "starting".equals(drawing) || busy && !allOn && painting);
-        light(engine, "Motore AI", engineLamp, !busy);
+        int searchLamp = searchPower.read(research), imagesLamp = imagesPower.read(drawing);
+        light(engine, "Motore AI", engineLamp, !busy, busy);
         // Se non risponde si può comunque spegnere e riaccendere.
         if (!busy && (AiPower.canStart(ai) || AiPower.canStop(ai))) engine.setEnabled(true);
-        light(search, "Ricerca web", searchLamp, !busy && !"unknown".equals(research));
-        light(images, "Immagini", imagesLamp, !busy && ("on".equals(drawing) || "off".equals(drawing)));
+        light(search, "Ricerca web", searchLamp, !busy && !"unknown".equals(research), busy);
+        light(images, "Immagini", imagesLamp, !busy && ("on".equals(drawing) || "off".equals(drawing)), busy);
         imagesPart.setVisibility(present ? View.VISIBLE : View.INVISIBLE);
         if (present) all.lamps(engineLamp, imagesLamp, searchLamp); else all.lamps(engineLamp, searchLamp);
+        links.states(engineLamp, imagesLamp, searchLamp);
+        all.hold(busy);
+        latest = s;
+        all.removeCallbacks(again);
+        if (busy || searchPower.moving() || imagesPower.moving()) all.postDelayed(again, 1_000L);
         all.setContentDescription(overall == AllPower.ALL_ON ? "Spegni tutto" : "Accendi tutto");
         all.setEnabled(!busy && overall != AllPower.UNKNOWN);
         int result = AllPower.recentResult();

@@ -36,7 +36,7 @@ final class AllPower {
         JSONObject service = service(snapshot);
         if (service == null || !service.has("images")) return "unknown";
         JSONObject value = service.optJSONObject("images");
-        if (value == null) return "none";
+        if (value == null || !value.optBoolean("configured", true)) return "none";
         String state = value.optString("state", "off");
         return "on".equals(state) || "busy".equals(state) || "starting".equals(state) ? state : "off";
     }
@@ -47,12 +47,12 @@ final class AllPower {
         return value == null ? 0L : value.optLong("stopsAt");
     }
 
-    /** Tutto acceso = AI pronta e ricerca dal vivo (le immagini partono da sole alla prima richiesta). */
+    /** Tutto acceso = AI pronta, ricerca dal vivo e immagini non spente (il generatore si sveglia alla prima richiesta). */
     static int overall(int ai, String research, String images) {
         // Server senza stato della ricerca (versione precedente): conta come spenta, non blocca i comandi.
         if (ai == AiPower.UNKNOWN) return UNKNOWN;
         boolean imagesOff = "off".equals(images) || "none".equals(images) || "unknown".equals(images);
-        if (ai == AiPower.READY && "on".equals(research)) return ALL_ON;
+        if (ai == AiPower.READY && "on".equals(research)) return "off".equals(images) ? MIXED : ALL_ON;
         if (ai == AiPower.PAUSED && !"on".equals(research) && imagesOff) return ALL_OFF;
         return MIXED;
     }

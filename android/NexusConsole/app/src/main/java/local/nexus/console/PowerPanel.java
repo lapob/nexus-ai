@@ -1,55 +1,61 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.CommandKeyView;
+import local.nexus.console.ui.ControlCoreView;
 import local.nexus.console.ui.FoldView;
+import local.nexus.console.ui.LightLinksView;
 import local.nexus.console.ui.NexusUi;
-import local.nexus.console.ui.PowerToggleView;
 
 import android.graphics.Color;
-import android.os.SystemClock;
+import android.os.Build;
+import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.json.JSONObject;
 
 /**
- * Accensione: l'unico posto da cui si accende e si spegne l'AI. In cima lo stato d'insieme, poi motore AI, ricerca web
- * e immagini ognuno col suo interruttore, sotto Accendi tutto / Spegni tutto. Riavvio e pausa a tempo del motore
- * compaiono solo a motore acceso. Il PC resta fuori: ha il suo comando.
+ * Accensione: l'unico posto da cui si accende e si spegne l'AI. Al centro il nucleo di comando, che accende o spegne tutto
+ * e porta nell'anello una luce per parte; sotto, collegati da fili di luce, i tre moduli: motore AI, ricerca web e
+ * immagini. Riavvio e pausa a tempo del motore compaiono solo a motore acceso. Il PC resta fuori: ha il suo comando.
  */
 final class PowerPanel {
-    /** Attesa massima del cambio di stato di ricerca e immagini, poi l'interruttore torna disponibile. */
-    private static final long PENDING_MS = 90_000L;
-    private static final int WARM = Color.rgb(246, 205, 160);
+    private static final int WARM = CommandKeyView.WARM, OFF = CommandKeyView.OFF, MOVING = CommandKeyView.MOVING, ON = CommandKeyView.ON;
+    /** Il nucleo di grani è più largo del tasto: gli gira attorno al segno e alla parola, senza toccarli. */
+    private static final int CORE_DP = 184, LOW_CORE_DP = 146;
+    private static final float HEART = 1.58f;
 
     private final NexusUi ui;
     private final ServiceControls controls;
     private final ResourcePanel resources;
     private final Runnable ticker = this::render;
-    private final Part ai = new Part(), research = new Part(), images = new Part();
+    private final Module ai = new Module("Motore AI", "Accesa", "Spenta"), research = new Module("Ricerca web", "Acceso", "Spento"), images = new Module("Immagini", "Accese", "Spente");
     private JSONObject snapshot;
     private LinearLayout card;
-    private TextView title, detail, pc;
-    private Button start, stop, pcAbort;
-    private LinearLayout engine;
+    private TextView title, pc;
+    private CommandKeyView core;
+    private ControlCoreView heart;
+    private LightLinksView links;
+    private Button stop, pcAbort;
     private FoldView engineFold, pcFold;
+    private int overall;
 
-    /** Una riga: nome, stato in parole e interruttore; `wanted` è lo stato chiesto da qui e non ancora misurato. */
-    private static final class Part {
-        LinearLayout row;
+    /** Un modulo: segno con la sua luce, nome e stato in una parola. */
+    private static final class Module {
+        final String label, on, off;
+        final PartPower power = new PartPower();
+        LinearLayout box;
+        CommandKeyView light;
         TextView status;
-        PowerToggleView toggle;
-        Boolean wanted;
-        long askedAt;
+        int lamp = -1;
 
-        void ask(boolean on) { wanted = on; askedAt = SystemClock.elapsedRealtime(); }
-
-        boolean waiting(boolean on) {
-            if (wanted != null && (wanted == on || SystemClock.elapsedRealtime() - askedAt > PENDING_MS)) wanted = null;
-            return wanted != null;
-        }
+        Module(String label, String on, String off) { this.label = label; this.on = on; this.off = off; }
     }
 
     PowerPanel(NexusUi ui, ServiceControls controls, ResourcePanel resources) {
@@ -64,35 +70,24 @@ final class PowerPanel {
         card = ui.card();
         card.setTag("services:power");
         title = ui.bold(ui.text("", 20, NexusUi.TEXT));
-        title.setPadding(0, 0, 0, ui.dp(8));
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, ui.dp(4), 0, ui.dp(12));
         title.setTag("all:title");
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        detail = ui.text("", 12, NexusUi.MUTED);
-        detail.setPadding(0, 0, 0, ui.dp(8));
-        card.addView(title);
-        card.addView(detail);
+        card.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(deck(), new LinearLayout.LayoutParams(-1, -2));
 
-        addPart(ai, "Motore AI", "power:ai", this::toggleAi);
-        addPart(research, "Ricerca web", "power:research", () -> toggleResearch(!"on".equals(AllPower.research(snapshot))));
-        addPart(images, "Immagini", "power:images", () -> toggleImages("off".equals(AllPower.images(snapshot))));
-
-        start = ui.action("Accendi tutto", "power", Color.rgb(211, 242, 241), true, false);
-        start.setTag("all:start");
-        start.setContentDescription("Accende motore AI, ricerca web e immagini sul PC");
-        start.setOnClickListener(v -> { AllPower.begin(AllPower.ALL_ON); controls.planAll("all-start"); render(); });
+        // Solo quando è acceso a metà: il nucleo completa l'accensione, questo spegne ciò che resta.
         stop = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, false, true);
         stop.setTag("all:stop");
         stop.setContentDescription("Spegne motore AI, ricerca web e immagini, dopo la conferma. Il PC resta acceso");
         stop.setOnClickListener(v -> controls.planAll("all-stop"));
-        start.setMinHeight(ui.dp(54));
-        stop.setMinHeight(ui.dp(54));
-        LinearLayout pair = ui.buttons(start, stop);
-        pair.setPadding(0, ui.dp(10), 0, 0);
-        card.addView(pair, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(-1, -2);
+        stopParams.topMargin = ui.dp(10);
+        card.addView(stop, stopParams);
 
-        engine = engineTools();
         engineFold = new FoldView(ui, false);
-        engineFold.body().addView(engine, new LinearLayout.LayoutParams(-1, -2));
+        engineFold.body().addView(engineTools(), new LinearLayout.LayoutParams(-1, -2));
         card.addView(engineFold, new LinearLayout.LayoutParams(-1, -2));
 
         // Spegnimento del PC in attesa dell'AI: si ferma da qui, senza passare dal dock.
@@ -113,31 +108,90 @@ final class PowerPanel {
         return card;
     }
 
-    private void addPart(Part part, String label, String tag, Runnable action) {
-        LinearLayout block = new LinearLayout(ui.context());
-        block.setOrientation(LinearLayout.VERTICAL);
-        block.addView(ui.divider());
+    /** Nucleo e moduli sulla stessa griglia: i fili partono dalle luci dell'anello e arrivano al centro di ogni modulo. */
+    private FrameLayout deck() {
+        // Con caratteri molto grandi i moduli si mettono in colonna; i fili non avrebbero più dove passare.
+        boolean stacked = ui.context().getResources().getConfiguration().fontScale >= 1.5f;
+        // Sugli schermi bassi il nucleo si raccoglie, così i moduli restano in vista sopra il dock.
+        int diameter = ui.dp(ui.context().getResources().getConfiguration().screenHeightDp < 720 ? LOW_CORE_DP : CORE_DP), grains = Math.round(diameter * HEART);
+        FrameLayout deck = new FrameLayout(ui.context());
+        links = new LightLinksView(ui, ui.motion().lowBudget() ? 33L : 0L);
+        deck.addView(links, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout column = new LinearLayout(ui.context());
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        FrameLayout nucleus = new FrameLayout(ui.context());
+        heart = new ControlCoreView(ui.context(), ui.motion());
+        heart.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        heart.setRestful(true);
+        heart.setOrbit(false);
+        heart.setHollow(true, false);
+        nucleus.addView(heart, new FrameLayout.LayoutParams(grains, grains, Gravity.CENTER));
+        for (android.view.ViewGroup layer : new android.view.ViewGroup[] { nucleus, column, deck }) layer.setClipChildren(false);
+        core = new CommandKeyView(ui, diameter).set("power", "Accendi tutto", false, true).clear();
+        core.setTag("all:start");
+        core.setOnClickListener(v -> toggleAll());
+        nucleus.addView(core);
+        column.addView(nucleus, new LinearLayout.LayoutParams(diameter, diameter));
+
         LinearLayout row = new LinearLayout(ui.context());
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, ui.dp(6), 0, ui.dp(6));
-        // Con o senza la seconda riga l'altezza è la stessa: niente si sposta mentre lo stato cambia.
-        row.setMinimumHeight(ui.dp(58));
-        LinearLayout words = new LinearLayout(ui.context());
-        words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(ui.bold(ui.text(label, 15, NexusUi.TEXT)));
+        row.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        module(row, ai, "AI", "nexus", "power:ai", stacked, this::toggleAi);
+        module(row, research, "Web", "browser", "power:research", stacked, () -> toggleResearch(research.power.ask(research.lamp != ON)));
+        module(row, images, "Immagini", "image", "power:images", stacked, () -> toggleImages(images.power.ask(images.lamp != ON)));
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.topMargin = ui.dp(stacked ? 16 : 26);
+        column.addView(row, rowParams);
+        deck.addView(column, new FrameLayout.LayoutParams(-1, -2));
+        if (stacked) links.setVisibility(View.GONE);
+        for (Module part : new Module[] { ai, images, research }) links.link(core, part.box, true);
+        return deck;
+    }
+
+    private void module(LinearLayout row, Module part, String name, String glyph, String tag, boolean stacked, Runnable action) {
+        LinearLayout box = part.box = new LinearLayout(ui.context());
+        box.setOrientation(stacked ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        box.setGravity(stacked ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
+        box.setPadding(ui.dp(stacked ? 14 : 4), ui.dp(12), ui.dp(stacked ? 14 : 4), ui.dp(12));
+        box.setTag(tag);
+        box.setFocusable(true);
+        box.setDefaultFocusHighlightEnabled(false);
+        box.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); action.run(); render(); });
+        box.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName("android.widget.Switch");
+                info.setCheckable(true);
+                info.setChecked(part.lamp == ON);
+            }
+        });
+        part.light = new CommandKeyView(ui, ui.dp(58)).set(glyph, "", false, true).asLight();
+        box.addView(part.light, new LinearLayout.LayoutParams(-2, -2));
+        TextView words = ui.bold(ui.text(name, !stacked && ui.context().getResources().getConfiguration().fontScale > 1.15f ? 13 : 14, NexusUi.TEXT));
+        words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        words.setMaxLines(1);
         part.status = ui.text("", 12, NexusUi.MUTED);
-        part.status.setPadding(0, ui.dp(2), ui.dp(12), 0);
-        words.addView(part.status);
-        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        part.toggle = new PowerToggleView(ui.context(), ui.motion());
-        part.toggle.setTag(tag);
-        part.toggle.setContentDescription(label);
-        part.toggle.setOnClickListener(v -> { action.run(); render(); });
-        row.addView(part.toggle, new LinearLayout.LayoutParams(-2, -2));
-        block.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        part.row = block;
-        part.wanted = null;
-        card.addView(block, new LinearLayout.LayoutParams(-1, -2));
+        part.status.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Una riga sola, sempre presente: nulla si sposta mentre lo stato cambia.
+        part.status.setSingleLine(true);
+        part.status.setEllipsize(TextUtils.TruncateAt.END);
+        if (stacked) {
+            LinearLayout lines = new LinearLayout(ui.context());
+            lines.setOrientation(LinearLayout.VERTICAL);
+            lines.setPadding(ui.dp(14), 0, 0, 0);
+            lines.addView(words);
+            lines.addView(part.status);
+            box.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
+        } else {
+            words.setPadding(0, ui.dp(8), 0, ui.dp(1));
+            box.addView(words, new LinearLayout.LayoutParams(-2, -2));
+            box.addView(part.status, new LinearLayout.LayoutParams(-2, -2));
+        }
+        part.lamp = -1;
+        LinearLayout.LayoutParams params = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
+        if (row.getChildCount() > 0) params.setMargins(stacked ? 0 : ui.dp(8), stacked ? ui.dp(8) : 0, 0, 0);
+        row.addView(box, params);
     }
 
     /** Solo a motore acceso: riavvio, oppure una pausa a tempo che finisce da sola. */
@@ -168,7 +222,15 @@ final class PowerPanel {
 
     // #endregion
 
-    // #region Comandi delle singole parti
+    // #region Comandi
+
+    /** Spento o a metà: accende ciò che manca, subito. Tutto acceso: spegne, dopo la conferma. */
+    private void toggleAll() {
+        if (overall == AllPower.ALL_ON) { controls.planAll("all-stop"); return; }
+        AllPower.begin(AllPower.ALL_ON);
+        controls.planAll("all-start");
+        render();
+    }
 
     /** Accendere non toglie nulla e parte subito; spegnere passa dalla conferma con lo sblocco del telefono. */
     private void toggleAi() {
@@ -177,15 +239,9 @@ final class PowerPanel {
         else if (AiPower.canStop(state)) controls.planAi("ai-stop");
     }
 
-    private void toggleResearch(boolean on) {
-        research.ask(on);
-        resources.care().switchSearch(on, () -> { research.wanted = null; render(); });
-    }
+    private void toggleResearch(boolean on) { resources.care().switchSearch(on, () -> { research.power.forget(); render(); }); }
 
-    private void toggleImages(boolean on) {
-        images.ask(on);
-        resources.switchImages(on, () -> { images.wanted = null; render(); });
-    }
+    private void toggleImages(boolean on) { resources.switchImages(on, () -> { images.power.forget(); render(); }); }
 
     // #endregion
 
@@ -196,101 +252,87 @@ final class PowerPanel {
         render();
     }
 
-    /** Disegna lo stato misurato; durante un cambio d'insieme si ridisegna ogni secondo per il contatore. */
+    /** Disegna lo stato misurato; finché qualcosa cambia si ridisegna ogni secondo. */
     private void render() {
         if (card == null) return;
         int aiState = AiPower.state(snapshot);
         String searchState = AllPower.research(snapshot), imageState = AllPower.images(snapshot);
-        int overall = AllPower.overall(aiState, searchState, imageState);
+        overall = AllPower.overall(aiState, searchState, imageState);
         AllPower.observe(overall);
-        boolean moving = AllPower.inProgress();
-        boolean allOn = moving && AllPower.target() == AllPower.ALL_ON;
+        boolean moving = AllPower.inProgress(), allOn = moving && AllPower.target() == AllPower.ALL_ON;
 
         renderAi(aiState, moving, allOn);
-        renderResearch(searchState, moving, allOn);
-        renderImages(imageState, moving, allOn);
-        renderSummary(aiState, overall, moving);
+        int lamp = research.power.read(searchState);
+        show(research, lamp, lamp == MOVING ? changing(research.power.rising()) : "unknown".equals(searchState) ? "Verifico…"
+            : "fallback".equals(searchState) ? "Wikipedia" : null, NexusUi.MUTED, !moving && !"unknown".equals(searchState), moving);
+        lamp = images.power.read(imageState);
+        long until = AllPower.imagesStopAt(snapshot);
+        images.box.setVisibility("none".equals(imageState) ? View.GONE : View.VISIBLE);
+        show(images, lamp, lamp == MOVING ? changing(images.power.rising()) : "unknown".equals(imageState) ? "Verifico…"
+            : "busy".equals(imageState) ? "Disegna…" : lamp == ON && until > 0 ? "Fino " + Formats.clock(until) : null, NexusUi.MUTED,
+            !moving && ("on".equals(imageState) || "off".equals(imageState)), moving);
+        renderCore(aiState, moving, allOn, !"none".equals(imageState));
         engineFold.setOpen(!moving && AiPower.canRestart(aiState));
         renderPc();
 
         card.removeCallbacks(ticker);
-        if (moving || AllPower.recentResult() != AllPower.UNKNOWN || research.wanted != null || images.wanted != null) card.postDelayed(ticker, 1_000L);
+        if (moving || AllPower.recentResult() != AllPower.UNKNOWN || research.power.moving() || images.power.moving()) card.postDelayed(ticker, 1_000L);
     }
+
+    private static String changing(boolean rising) { return rising ? "Accendo…" : "Spengo…"; }
 
     private void renderAi(int state, boolean moving, boolean allOn) {
         JSONObject service = snapshot == null ? null : snapshot.optJSONObject("nexusService");
+        long until = service == null ? 0L : service.optLong("aiPausedUntil");
         // Durante «Accendi tutto» il motore resta qualche secondo non pronto mentre carica il modello: è attesa, non un guasto.
-        boolean queued = state == AiPower.DOWN && allOn;
-        boolean changing = queued || state == AiPower.STARTING || state == AiPower.BUSY;
-        String text = queued ? "In accensione…" : state == AiPower.READY || state == AiPower.PAUSED && pausedUntil(service) <= System.currentTimeMillis() ? "" : AiPower.hint(state, pausedUntil(service));
-        show(ai, text, changing ? WARM : state == AiPower.DOWN ? NexusUi.DANGER_TEXT : NexusUi.MUTED,
-            changing ? PowerToggleView.MOVING : state == AiPower.READY || state == AiPower.DOWN ? PowerToggleView.ON : PowerToggleView.OFF,
-            !moving && (AiPower.canStart(state) || AiPower.canStop(state)));
+        boolean changing = state == AiPower.STARTING || state == AiPower.BUSY || moving && (allOn ? state != AiPower.READY : state != AiPower.PAUSED);
+        boolean stuck = !changing && state == AiPower.DOWN;
+        show(ai, changing ? MOVING : state == AiPower.READY ? ON : OFF,
+            changing ? moving ? changing(allOn) : state == AiPower.STARTING ? "Accendo…" : "Attendi…" : stuck ? "Non risponde" : state == AiPower.UNKNOWN ? "Verifico…"
+            : state == AiPower.PAUSED && until > System.currentTimeMillis() ? "Fino " + Formats.clock(until) : null,
+            stuck ? NexusUi.DANGER_TEXT : NexusUi.MUTED, !moving && (AiPower.canStart(state) || AiPower.canStop(state)), moving || changing);
     }
 
-    private void renderResearch(String state, boolean moving, boolean allOn) {
-        boolean on = "on".equals(state);
-        boolean waiting = research.waiting(on) || (moving && on != allOn);
-        boolean turningOn = research.wanted != null ? research.wanted : allOn;
-        show(research, waiting ? (turningOn ? "In accensione…" : "In spegnimento…")
-            : on ? "" : "unknown".equals(state) ? "Verifico lo stato…"
-            : "fallback".equals(state) ? "Solo Wikipedia" : "", waiting ? WARM : NexusUi.MUTED,
-            waiting ? PowerToggleView.MOVING : on ? PowerToggleView.ON : PowerToggleView.OFF, !moving && !waiting && !"unknown".equals(state));
-    }
-
-    private void renderImages(String state, boolean moving, boolean allOn) {
-        images.row.setVisibility("none".equals(state) ? View.GONE : View.VISIBLE);
-        boolean on = "on".equals(state) || "busy".equals(state);
-        // Con «Accendi tutto» e «Spegni tutto» cambia insieme al resto, non solo alla fine.
-        boolean together = moving && (on ? !allOn : allOn && "off".equals(state));
-        boolean waiting = images.waiting(on) || "starting".equals(state) || together;
-        long until = AllPower.imagesStopAt(snapshot);
-        show(images, waiting ? (Boolean.FALSE.equals(images.wanted) || together && on ? "In spegnimento…" : "In accensione…")
-            : "busy".equals(state) ? "Sta disegnando" : on ? (until > 0 ? "Fino alle " + Formats.clock(until) : "")
-            : "unknown".equals(state) ? "Verifico lo stato…" : "", waiting ? WARM : NexusUi.MUTED,
-            waiting ? PowerToggleView.MOVING : on ? PowerToggleView.ON : PowerToggleView.OFF,
-            !moving && !waiting && ("on".equals(state) || "off".equals(state)));
-    }
-
-    private void show(Part part, String text, int color, int toggle, boolean enabled) {
-        if (!text.contentEquals(part.status.getText())) part.status.setText(text);
-        part.status.setTextColor(color);
-        // Acceso e spento li dice l'interruttore: resta scritto solo ciò che non mostra.
-        part.status.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
-        part.toggle.setState(toggle);
-        part.toggle.setEnabled(enabled);
-    }
-
-    private void renderSummary(int aiState, int overall, boolean moving) {
-        int result = AllPower.recentResult();
-        String heading, text;
-        if (moving) {
-            boolean stopping = AllPower.target() == AllPower.ALL_OFF;
-            heading = (stopping ? "Spegnimento in corso, " : "Accensione in corso, ") + PcPower.span(AllPower.elapsedMs());
-            text = "";
-        } else if (overall == AllPower.ALL_OFF) {
-            heading = "Tutto spento";
-            text = (result == AllPower.ALL_OFF ? "Spento in " + PcPower.span(AllPower.resultMs()) : "");
-        } else if (overall == AllPower.ALL_ON) {
-            heading = "Tutto acceso";
-            text = (result == AllPower.ALL_ON ? "Pronto in " + PcPower.span(AllPower.resultMs()) : "");
-        } else if (overall == AllPower.MIXED) {
-            heading = "In parte acceso";
-            text = "";
-        } else {
-            heading = "Verifico lo stato…";
-            text = "";
+    /** `text` nullo: basta dire acceso o spento. `busy`: aspetta il PC, quindi non risponde al tocco ma non sbiadisce. */
+    private void show(Module part, int lamp, String text, int color, boolean usable, boolean busy) {
+        String words = text != null ? text : lamp == ON ? part.on : part.off;
+        if (part.lamp != lamp) {
+            part.lamp = lamp;
+            part.light.lamps(lamp);
+            int fill = lamp == ON ? Color.rgb(7, 35, 36) : lamp == MOVING ? Color.rgb(24, 24, 20) : Color.rgb(5, 17, 18);
+            int stroke = lamp == ON ? Color.argb(96, 101, 221, 218) : lamp == MOVING ? Color.argb(84, 246, 205, 160) : Color.argb(26, 132, 190, 192);
+            part.box.setBackground(ui.pressable(ui.rounded(fill, 20, stroke), NexusUi.lighten(fill, 6), 20, false));
         }
+        if (!words.contentEquals(part.status.getText())) part.status.setText(words);
+        part.status.setTextColor(lamp == MOVING ? WARM : lamp == ON && text == null ? NexusUi.ACCENT : color);
+        part.box.setContentDescription(part.label + ", " + words);
+        boolean enabled = usable && lamp != MOVING;
+        part.box.setEnabled(enabled);
+        part.box.setAlpha(enabled || busy || lamp == MOVING ? 1f : .5f);
+        part.light.hold(true);
+    }
+
+    private void renderCore(int aiState, boolean moving, boolean allOn, boolean withImages) {
+        boolean on = overall == AllPower.ALL_ON, unknown = overall == AllPower.UNKNOWN;
+        int result = AllPower.recentResult();
+        String heading = moving ? allOn ? "Accensione in corso" : "Spegnimento in corso"
+            : on ? result == overall ? "Acceso in " + PcPower.span(AllPower.resultMs()) : "Tutto acceso"
+            : overall == AllPower.ALL_OFF ? result == overall ? "Spento in " + PcPower.span(AllPower.resultMs()) : "Tutto spento"
+            : overall == AllPower.MIXED ? "In parte acceso" : "Verifico lo stato…";
         if (!heading.contentEquals(title.getText())) title.setText(heading);
         title.setTextColor(moving ? WARM : NexusUi.TEXT);
-        detail.setText(text);
-        detail.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
-        // Un solo pulsante quando lo stato è netto; tutti e due quando è a metà. Mentre cambia, nessuno.
-        ui.reveal(start, !moving && overall != AllPower.ALL_ON);
-        ui.reveal(stop, moving || overall != AllPower.ALL_OFF);
-        stop.setEnabled(!moving && overall != AllPower.UNKNOWN);
-        stop.setText(moving ? "Attendi…" : "Spegni tutto");
-        start.setEnabled(overall != AllPower.UNKNOWN && aiState != AiPower.BUSY);
+
+        if (withImages) core.lamps(ai.lamp, images.lamp, research.lamp); else core.lamps(ai.lamp, research.lamp);
+        links.states(ai.lamp, images.lamp, research.lamp);
+        core.setCaption(moving ? PcPower.span(AllPower.elapsedMs()) : unknown ? "" : on ? "Spegni" : "Accendi");
+        core.setContentDescription(on ? "Spegni tutto: motore AI, ricerca web e immagini, dopo la conferma. Il PC resta acceso" : "Accendi tutto: motore AI, ricerca web e immagini sul PC");
+        core.setEnabled(!moving && !unknown && aiState != AiPower.BUSY);
+        core.hold(moving || aiState == AiPower.BUSY);
+        boolean waits = moving || ai.lamp == MOVING;
+        heart.setMood(waits ? WARM : overall == AllPower.ALL_OFF || unknown ? NexusUi.MUTED : NexusUi.ACCENT,
+            waits ? ControlCoreView.ENERGY_RESPONDING : on ? ControlCoreView.ENERGY_LISTENING : ControlCoreView.ENERGY_IDLE,
+            waits || on ? 1f : overall == AllPower.MIXED ? .6f : .1f, heart.isShown());
+        ui.reveal(stop, !moving && overall == AllPower.MIXED);
     }
 
     private void renderPc() {
@@ -305,11 +347,6 @@ final class PowerPanel {
         pcAbort.setVisibility(waiting || left > 12_000L ? View.VISIBLE : View.GONE);
         pc.setText((restart ? "Il PC si riavvia " : "Il PC si spegne ") + (waiting ? "appena l'AI ha finito di rispondere." : timer ? "alle " + Formats.clock(System.currentTimeMillis() + left) + "." : "tra pochi secondi."));
         pcAbort.setText(restart ? "Non riavviare il PC" : "Non spegnere il PC");
-    }
-
-    private static long pausedUntil(JSONObject service) {
-        if (service == null) return 0;
-        return Math.max(0, service.optLong("aiPausedUntil"));
     }
 
     // #endregion

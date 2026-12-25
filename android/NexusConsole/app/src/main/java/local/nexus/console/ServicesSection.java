@@ -86,7 +86,7 @@ final class ServicesSection {
         stop.setMinHeight(ui.dp(56));
         stop.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         column.addView(stop, new LinearLayout.LayoutParams(-1, -2));
-        TextView note = ui.text("Ferma anche il collegamento di Control. Per l'AI bastano gli interruttori in alto.", 12, NexusUi.MUTED);
+        TextView note = ui.text("Ferma anche il collegamento di Control. Per l'AI bastano i comandi in alto.", 12, NexusUi.MUTED);
         note.setGravity(Gravity.CENTER);
         note.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), 0);
         column.addView(note, new LinearLayout.LayoutParams(-1, -2));

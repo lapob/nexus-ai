@@ -79,6 +79,7 @@ public final class NexusUi {
 
     public Context context() { return context; }
     public Motion motion() { return motion; }
+    Typeface strong() { return strong; }
 
     public int dp(int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
 

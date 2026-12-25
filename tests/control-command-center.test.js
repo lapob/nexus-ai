@@ -66,8 +66,10 @@ test('AI engine and PC link are two separate flows in Control', () => {
   const power = read('PowerConfirmations.java');
   const controls = read('ServiceControls.java');
   for (const method of ['void planServerStop()', 'void planAi(String action)', 'void startAi()']) assert.ok(controls.includes(method), method);
-  // Una sola scheda: tre interruttori che seguono lo stato misurato, poi tutto insieme.
-  assert.match(panel, /"Motore AI"[\s\S]*"Ricerca web"[\s\S]*"Immagini"[\s\S]*"Accendi tutto"[\s\S]*"Spegni tutto"/);
+  // Una sola scheda: il nucleo per tutto insieme e tre moduli che seguono lo stato misurato.
+  assert.match(panel, /"Motore AI"[\s\S]*"Ricerca web"[\s\S]*"Immagini"/);
+  assert.match(panel, /if \(overall == AllPower\.ALL_ON\) \{ controls\.planAll\("all-stop"\); return; \}\s+AllPower\.begin\(AllPower\.ALL_ON\);\s+controls\.planAll\("all-start"\);/, 'one core switches everything, off only after the confirmation');
+  assert.match(panel, /research\.power\.read\(searchState\)[\s\S]*images\.power\.read\(imageState\)/, 'every part is seen starting');
   assert.match(panel, /if \(AiPower\.canStart\(state\)\) controls\.startAi\(\);\s+else if \(AiPower\.canStop\(state\)\) controls\.planAi\("ai-stop"\);/, 'switching off always asks for confirmation');
   assert.match(panel, /engineFold\.setOpen\(!moving && AiPower\.canRestart\(aiState\)/, 'restart and timed pause only while the engine is on');
   assert.match(panel, /controls\.planAi\("ai-restart"\)/);
