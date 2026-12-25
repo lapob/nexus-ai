@@ -181,7 +181,7 @@ async function inspectBridge(target) {
             windowControls,
             bridgeComplete,
             bridgeKeys: typeof window.nexus === 'object' ? Object.keys(window.nexus).sort() : [],
-            bootstrapComplete: Boolean(data?.settings && data?.stats),
+            bootstrapComplete: Boolean(data?.settings && data?.runtime),
             permissionPersistence,
             corePresent,
             palettePresent,
