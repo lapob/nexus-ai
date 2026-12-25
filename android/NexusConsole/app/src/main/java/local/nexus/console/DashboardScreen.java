@@ -32,7 +32,7 @@ import java.util.WeakHashMap;
 
 /**
  * Cruscotto della workstation: titolo e tab a pillola nella barra sovrapposta,
- * quattro sezioni (Panoramica, Nucleo, Sistema, App) costruite ciascuna dalla
+ * quattro sezioni (Panoramica, Nucleo, App, Sistema) costruite ciascuna dalla
  * propria classe. La telemetria aggiorna i valori sul posto per tag, senza
  * ricostruire le viste; la posizione di scorrimento è ricordata per sezione.
  */
@@ -54,7 +54,7 @@ final class DashboardScreen {
     static final String HOME = "Panoramica";
     /** Centro notifiche: una sezione senza scheda, aperta dalla campanella sempre in vista. */
     static final String INBOX = "Notifiche";
-    private static final String[] SECTIONS = { "Panoramica", "Nucleo", "Sistema", "App" };
+    private static final String[] SECTIONS = { "Panoramica", "Nucleo", "App", "Sistema" };
 
     private final ConsoleShell shell;
     private final NexusUi ui;

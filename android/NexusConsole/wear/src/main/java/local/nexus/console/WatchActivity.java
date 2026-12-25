@@ -77,6 +77,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         WatchTouch.open(this);
         PowerPace.open(this);
         PowerChime.open(this);
+        PowerTouch.open(this);
         ui = new NexusUi(this, motion);
         session = new ConsoleSession(this, getSharedPreferences(PREFERENCES, MODE_PRIVATE), this);
         live = new LiveTelemetry(session, this, this);

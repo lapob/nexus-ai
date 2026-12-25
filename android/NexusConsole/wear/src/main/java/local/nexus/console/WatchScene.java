@@ -552,7 +552,8 @@ final class WatchScene extends FrameLayout {
         if (now - lastTurn > 400L) turned = 0f;
         lastTurn = now;
         float forward = -axis;
-        if (sheet == null && page == WatchPages.AUDIO && pages.volume() >= 0) {
+        // Chi sta sfogliando le pagine passa oltre; il volume si muove solo con un giro nuovo, a pagina ferma.
+        if (sheet == null && page == WatchPages.AUDIO && pages.volume() >= 0 && now - pagedAt > 600L) {
             turned += forward * 4f;
             int steps = (int) turned;
             if (steps == 0) return true;

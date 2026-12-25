@@ -116,6 +116,7 @@ final class InstrumentBoard {
         if (power != null) {
             set(energyNow, power.optInt("watts") > 0 ? power.optInt("watts") + " W" : "Leggo…");
             set(energyDetail, energyNote(power));
+            show(energyDetail, energyDetail.length() > 0);
         }
         set(engineState, engineLabel(AiPower.state(snapshot)));
         set(engineDetail, engineNote(snapshot));
@@ -282,6 +283,8 @@ final class InstrumentBoard {
 
     private static String energyNote(JSONObject power) {
         double euro = power.optDouble("cents") / 100_000d;
+        // Prezzo non ancora noto: bastano i watt.
+        if (Double.isNaN(euro)) return "";
         String today = power.optBoolean("partial")
             ? String.format(Locale.ITALIAN, "oggi da %.2f a %.2f €", power.optDouble("lowWh") * euro, power.optDouble("highWh") * euro)
             : String.format(Locale.ITALIAN, "oggi %.2f €", power.optDouble("todayWh") * euro);

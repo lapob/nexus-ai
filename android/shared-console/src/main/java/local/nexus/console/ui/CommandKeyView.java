@@ -251,7 +251,7 @@ public class CommandKeyView extends NexusCanvasView {
         swell(target, 1f);
         target = next;
         swell(target, 1.05f);
-        if (next >= 0) feel();
+        // Chi ascolta fa sentire quale parte è: qui non serve un altro colpetto.
         aim.point(next);
     }
 

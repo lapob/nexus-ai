@@ -17,7 +17,7 @@ android {
         applicationId "local.nexus.console"
         minSdk 26
         targetSdk 36
-        versionCode 153
-        versionName "1.94.0-nexus-control"
+        versionCode 154
+        versionName "1.95.0-nexus-control"
     }
 }

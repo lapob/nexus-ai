@@ -16,7 +16,7 @@ final class PowerPace {
     private static final String PREFERENCES = "power-pace";
     private static final int REMEMBERED = 5;
     private static final long LONGEST_MS = 150_000L;
-    /** Se nessuno ha guardato per un po', l'istante dell'arrivo non è noto: niente misura e niente suono. */
+    /** Se nessuno ha guardato per un po', l'istante dell'arrivo non è noto: niente misura, suono o vibrazione. */
     private static final long BLIND_MS = 6_000L;
 
     private static SharedPreferences memory;
@@ -46,7 +46,10 @@ final class PowerPace {
         wasOn[part] = on;
         if (lamp != shown[part]) {
             if (lamp == PartPower.MOVING) fromOff[part] = shown[part] == PartPower.OFF;
-            else if (lamp == PartPower.ON && shown[part] == PartPower.MOVING && fromOff[part] && watched) PowerChime.play(part);
+            else if (lamp == PartPower.ON && shown[part] == PartPower.MOVING && fromOff[part] && watched) {
+                PowerChime.play(part);
+                PowerTouch.arrive(part);
+            }
             shown[part] = lamp;
         }
         if (lamp != PartPower.MOVING) startedAt[part] = 0L;

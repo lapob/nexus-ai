@@ -175,6 +175,7 @@ final class PowerPanel {
             }
 
             @Override public void point(int index) {
+                if (index >= 0) PowerTouch.point(order[index].part);
                 links.aim(index);
                 core.setCaption(index < 0 ? "Scorri" : order[index] == ai ? "AI" : order[index] == research ? "Web" : "Immagini");
             }

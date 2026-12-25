@@ -126,7 +126,7 @@ test('orologio: ogni app che passa si sente, il dito vince sull\'aggancio e da f
 test('orologio: la vibrazione ha tre forze e rispetta quella di sistema; la copertina si chiede una volta per brano', () => {
   const touch = watchFile('WatchTouch.java'), activity = watchFile('WatchActivity.java');
   assert.match(touch, /NAMES = \{ "leggera", "media", "forte" \}/);
-  assert.match(touch, /VibrationAttributes\.USAGE_TOUCH/);
+  assert.match(read('android/shared-console/src/main/java/local/nexus/console/PowerTouch.java'), /VibrationAttributes\.USAGE_TOUCH/);
   for (const file of ['WatchApps.java', 'WatchScene.java', 'WatchPages.java', 'WatchKey.java', 'WatchActivity.java']) assert.doesNotMatch(watchFile(file), /performHapticFeedback/, file);
   assert.match(activity, /name\.isEmpty\(\) \|\| coverTries >= 4 \|\| coverInFlight\) return;/);
 });
@@ -143,9 +143,9 @@ test('orologio: Indietro risale di un gradino e non esce mai da Control; una dom
 
 test('orologio: menu nello stesso ordine delle pagine, aperto anche con la pressione lunga', () => {
   const pages = watchFile('WatchPages.java'), menu = watchFile('WatchMenu.java'), scene = watchFile('WatchScene.java');
-  assert.match(pages, /CORE = 0, SYSTEM = 1, AUDIO = 2, PC = 3, APPS = 4, COUNT = 5;/);
+  assert.match(pages, /CORE = 0, AUDIO = 1, PC = 2, SYSTEM = 3, APPS = 4, COUNT = 5;/);
   const names = [...menu.slice(menu.indexOf('PAGES'), menu.indexOf('};')).matchAll(/\{ "([^"]+)", "/g)].map(match => match[1]);
-  assert.deepEqual(names, ['Nucleo', 'Valori', 'Audio', 'Computer', 'App']);
+  assert.deepEqual(names, ['Nucleo', 'Audio', 'Computer', 'Valori', 'App']);
   // Tenere premuto su «Spegni» apre il menu e, alzando il dito, non spegne nulla.
   assert.match(scene, /default: return gesture == HELD;/);
   assert.match(scene, /ACTION_MOVE \|\| Math\.hypot\([^;]*> slop\) removeCallbacks\(held\);/);
@@ -222,7 +222,8 @@ test('orologio: il nucleo comanda tutto o una parte, e spegnere l’AI chiede se
   assert.match(part, /if \(begins \|\| shown == MOVING && now - movedAt < SEEN_MS\) next = MOVING;/, 'anche un cambio immediato si vede partire');
   assert.match(pages, /searchPower\.read\(research\), imagesLamp = imagesPower\.read\(drawing\)/, 'ricerca e immagini seguono la stessa regola');
   assert.doesNotMatch(watchFile('WatchScene.java'), /onCore/, 'un solo nucleo e un solo comando');
-  assert.match(watchFile('WatchStart.java'), /old == OLD_POWER \? WatchPages\.CORE : old > OLD_POWER \? old - 1 : old/, 'la pagina iniziale scelta resta quella');
+  assert.match(watchFile('WatchStart.java'), /"Nucleo", "Valori", "Audio", "Nucleo", "Computer", "App"[\s\S]*PAGES\[page\]\[0\]\.equals\(name\)/, 'la pagina iniziale scelta resta quella');
+  assert.match(watchFile('WatchScene.java'), /page == WatchPages\.AUDIO && pages\.volume\(\) >= 0 && now - pagedAt > 600L/, 'sfogliando con la corona non si cambia il volume');
   assert.match(activity, /toggleAll\(\)[\s\S]{0,700}ask\(spec, "service-plan", "service-execute"[^;]*"all-stop"/);
   assert.match(activity, /partFailed\(String part\) \{\s*scene\.pages\.forget\(\);/, 'un comando non riuscito non lascia luci in attesa');
   // L'anello prevede solo da misure vere; il suono rispetta il silenzioso e si toglie.
@@ -230,6 +231,13 @@ test('orologio: il nucleo comanda tutto o una parte, e spegnere l’AI chiede se
   assert.match(shared('PowerPace'), /if \(known\.length == 0\) return 0L;/);
   assert.match(shared('PowerPace'), /startedAt\[part\] != 0L && watched\) learn\(/, 'si impara solo da un comando partito da qui e seguito fino in fondo');
   assert.match(shared('PowerChime'), /if \(!on\(\) \|\| audio == null \|\| audio\.getRingerMode\(\) != AudioManager\.RINGER_MODE_NORMAL\) return;/);
+  // Al tatto si contano: AI una spinta, Immagini tre colpi, Web due; insieme parlano a turno e seguono la vibrazione al tocco.
+  const touch = shared('PowerTouch');
+  const beats = [...touch.match(/FORCE = (.*);/)[1].matchAll(/\{ (0f[^}]*) \}/g)].map((match) => match[1].split(', 0f').length - (match[1].startsWith('0f') ? 0 : 1));
+  assert.deepEqual(beats, [1, 3, 2]);
+  assert.match(touch, /freeAt = at \+ TURN_MS;/);
+  assert.match(touch, /USAGE_TOUCH/);
+  assert.match(shared('PowerPace'), /PowerChime\.play\(part\);\s*PowerTouch\.arrive\(part\);/);
   assert.match(pages, /!order\[part\]\.isSelected\(\) && order\[part\]\.isEnabled\(\)/, 'il gesto accende soltanto');
   assert.match(watchFile('WatchScene.java'), /CommandKeyView\.aimingNow\(\)\) return;/, 'la scelta di una parte non apre il menu');
   // Una luce in attesa chiede fotogrammi solo mentre si vede.

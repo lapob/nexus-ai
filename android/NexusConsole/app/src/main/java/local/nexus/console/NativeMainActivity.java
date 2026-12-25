@@ -31,7 +31,7 @@ import org.json.JSONObject;
  *   <li>{@link ConsoleSession}: token cifrato e ruotato, firme hardware, HTTPS;</li>
  *   <li>{@link LiveTelemetry}: flusso eventi autenticato in primo piano;</li>
  *   <li>{@link ConsoleShell}: finestra edge-to-edge, transizioni, dock;</li>
- *   <li>{@link DashboardScreen} con Panoramica, Sistema, App ({@link DesktopApps}) e Nucleo;</li>
+ *   <li>{@link DashboardScreen} con Panoramica, Nucleo, App ({@link DesktopApps}) e Sistema;</li>
  *   <li>{@link PowerConfirmations} e {@link OfflineGate}: comandi sensibili e varco;</li>
  *   <li>pacchetto {@code ui}: kit visivo, viste disegnate e profilo di movimento.</li>
  * </ul>
@@ -158,6 +158,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         super.onCreate(saved);
         PowerPace.open(this);
         PowerChime.open(this);
+        PowerTouch.open(this);
         // onCreate costruisce gia la prima superficie visibile; onPause resta il
         // confine che arresta clock e richieste ricorrenti in background.
         foreground = true;

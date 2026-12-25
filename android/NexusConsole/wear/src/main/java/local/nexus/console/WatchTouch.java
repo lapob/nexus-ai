@@ -1,8 +1,6 @@
 package local.nexus.console;
 
 import android.content.Context;
-import android.os.Build;
-import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 
@@ -26,23 +24,25 @@ final class WatchTouch {
     static void open(Context context) {
         motor = context.getSystemService(Vibrator.class);
         rich = motor.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK, VibrationEffect.Composition.PRIMITIVE_TICK);
-        strength = Math.max(0, Math.min(NAMES.length - 1, context.getSharedPreferences(WatchActivity.PREFERENCES, Context.MODE_PRIVATE).getInt(KEY, 1)));
+        setStrength(Math.max(0, Math.min(NAMES.length - 1, context.getSharedPreferences(WatchActivity.PREFERENCES, Context.MODE_PRIVATE).getInt(KEY, 1))));
+    }
+
+    private static void setStrength(int value) {
+        strength = value;
+        PowerTouch.setStrength(POWER[value]);
     }
 
     static String name() { return NAMES[strength]; }
 
     /** Passa alla forza seguente e la fa sentire. */
     static void change(Context context) {
-        strength = (strength + 1) % NAMES.length;
+        setStrength((strength + 1) % NAMES.length);
         context.getSharedPreferences(WatchActivity.PREFERENCES, Context.MODE_PRIVATE).edit().putInt(KEY, strength).apply();
         feel(DONE);
     }
 
     static void feel(int kind) {
-        if (motor == null || !motor.hasVibrator()) return;
-        VibrationEffect effect = rich ? composed(kind, POWER[strength]) : simple(kind);
-        if (Build.VERSION.SDK_INT >= 33) motor.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
-        else motor.vibrate(effect, new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build());
+        PowerTouch.send(motor, rich ? composed(kind, POWER[strength]) : simple(kind));
     }
 
     private static VibrationEffect composed(int kind, float power) {

@@ -30,7 +30,7 @@ final class WatchSky extends NexusCanvasView {
     private final int[] tone = new int[WatchPages.COUNT];
     private final float[] power = new float[WatchPages.COUNT];
     /** Dove sta la luce in ogni pagina, in frazioni del diametro: dietro al protagonista. */
-    private static final float[] HEIGHT = { .42f, .5f, .5f, .52f, .54f, .5f };
+    private static final float[] HEIGHT = { .42f, .5f, .52f, .5f, .5f };
     private float position, scroll, stage, shownPower, shownHeight = .42f;
     private int stageTone = NexusUi.ACCENT, shownTone = NexusUi.ACCENT, shaded;
     private long lastFrame;

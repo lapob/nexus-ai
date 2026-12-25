@@ -27,7 +27,7 @@ import java.util.Locale;
  * fila perché il loro elenco scorre. Ciò che si regola di rado sta in {@link WatchSettings}.
  */
 final class WatchPages {
-    static final int CORE = 0, SYSTEM = 1, AUDIO = 2, PC = 3, APPS = 4, COUNT = 5;
+    static final int CORE = 0, AUDIO = 1, PC = 2, SYSTEM = 3, APPS = 4, COUNT = 5;
     /** Altezza del nucleo, in frazioni del diametro: la scena vi porta i suoi grani. */
     static final float CORE_Y = .415f;
 
@@ -199,6 +199,7 @@ final class WatchPages {
             }
 
             @Override public void point(int part) {
+                if (part >= 0) PowerTouch.point(part);
                 links.aim(part);
                 set(state, part < 0 ? "Scorri" : names[part]);
             }

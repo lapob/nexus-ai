@@ -10,9 +10,11 @@ import java.util.List;
 
 /** Da quale pagina parte Control: vale all'apertura e quando si rientra dal tasto dell'orologio. */
 final class WatchStart extends WatchList {
-    /** Prima della 1.19 l'accensione era una pagina a sé, la quarta: ora è nel nucleo e le successive scalano. */
-    private static final String KEY = "firstPage", OLD_KEY = "startPage";
-    private static final int OLD_POWER = 3;
+    /** Si ricorda il nome, così l'ordine delle pagine può cambiare. */
+    private static final String KEY = "opensOn";
+    /** Le versioni di prima ricordavano il posto: ecco che cosa c'era in ciascuno. */
+    private static final String[] PAST_KEYS = { "firstPage", "startPage" };
+    private static final String[][] PAST = { { "Nucleo", "Valori", "Audio", "Computer", "App" }, { "Nucleo", "Valori", "Audio", "Nucleo", "Computer", "App" } };
     private final Runnable done;
 
     WatchStart(NexusUi ui, int size, Runnable done) {
@@ -26,15 +28,20 @@ final class WatchStart extends WatchList {
         for (int index = 0; index < WatchMenu.PAGES.length; index++) {
             int page = index;
             rows.add(new Row(WatchMenu.PAGES[index][0]).glyph(WatchMenu.PAGES[index][1]).chosen(index == now)
-                .action(index == now ? "Scelta" : "", () -> { prefs(ui.context()).edit().putInt(KEY, page).apply(); done.run(); }));
+                .action(index == now ? "Scelta" : "", () -> { prefs(ui.context()).edit().putString(KEY, WatchMenu.PAGES[page][0]).apply(); done.run(); }));
         }
         show(rows);
         if (now > 1) center(now); else rewind();
     }
 
     static int page(Context context) {
-        int old = prefs(context).getInt(OLD_KEY, WatchPages.CORE);
-        return Math.max(0, Math.min(WatchPages.COUNT - 1, prefs(context).getInt(KEY, old == OLD_POWER ? WatchPages.CORE : old > OLD_POWER ? old - 1 : old)));
+        String name = prefs(context).getString(KEY, "");
+        for (int past = 0; past < PAST.length && name.isEmpty(); past++) {
+            int place = prefs(context).getInt(PAST_KEYS[past], -1);
+            if (place >= 0 && place < PAST[past].length) name = PAST[past][place];
+        }
+        for (int page = 0; page < WatchMenu.PAGES.length; page++) if (WatchMenu.PAGES[page][0].equals(name)) return page;
+        return WatchPages.CORE;
     }
 
     private static SharedPreferences prefs(Context context) { return context.getSharedPreferences(WatchActivity.PREFERENCES, Context.MODE_PRIVATE); }

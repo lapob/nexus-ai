@@ -80,7 +80,7 @@ final class ServicesSection {
     private LinearLayout serverActions() {
         LinearLayout column = new LinearLayout(ui.context());
         column.setOrientation(LinearLayout.VERTICAL);
-        Button stop = ui.action("Arresta server", "stop", NexusUi.DANGER_TEXT, false, true);
+        Button stop = ui.action("Arresta server", "stop", NexusUi.DANGER_TEXT, false, false);
         stop.setContentDescription("Arresta tutto il server NexusNXS, collegamento di Control compreso, dopo la conferma");
         stop.setOnClickListener(v -> controls.planServerStop());
         stop.setMinHeight(ui.dp(56));
