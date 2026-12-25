@@ -941,6 +941,7 @@ export function App() {
       slot.style.height = `${form.offsetHeight + (context ? context.offsetHeight + 8 : 0)}px`;
       const roomy = window.innerWidth >= 700 && window.innerHeight >= 540;
       const wide = window.innerWidth >= 600 && window.innerHeight > 500;
+      const arriving = !form.hasAttribute('data-home');
       slot.dataset.active = String(roomy);
       if (roomy) form.dataset.home = 'true'; else form.removeAttribute('data-home');
       if (!wide) delete welcome.dataset.fit;
@@ -955,7 +956,13 @@ export function App() {
       const target = slot.getBoundingClientRect().top;
       const shift = Math.round(target - resting);
       if (!roomy) { release(); return; }
+      if (!arriving) { form.style.setProperty('--home-y', `${shift}px`); return; }
+      // Arrivando in home compare già al suo posto: scivolando dal fondo passerebbe sopra i pulsanti.
+      form.style.transition = 'none';
       form.style.setProperty('--home-y', `${shift}px`);
+      void getComputedStyle(form).translate;
+      form.style.removeProperty('transition');
+      form.animate({ opacity: [0, 1] }, { duration: 260, easing: 'ease-out' });
     };
     // Mentre la finestra o l'elenco si muovono la home può solo raccogliersi; torna ad aprirsi a movimento finito.
     const follow = () => {

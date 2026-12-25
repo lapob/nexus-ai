@@ -57,8 +57,17 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm audit signatures || { sleep 30; npm audit signatures; } || { sleep 90; npm audit signatures; }
+      # Il registro npm a volte non risponde: si riprova, e il motivo resta leggibile. Una firma falsa fallisce sempre.
+      - name: Firme dei pacchetti
         shell: bash
+        run: |
+          for pausa in 0 30 90 180; do
+            sleep "$pausa"
+            if esito=$(npm audit signatures 2>&1); then echo "$esito"; exit 0; fi
+            echo "$esito"
+          done
+          echo "::error::$(echo "$esito" | grep -v '^$' | tail -n 6 | tr '\n' ' ')"
+          exit 1
       - run: npm run cloud:check
       # I test del gateway servono la web app pubblica compilata (web-dist, gitignored).
       - run: npm run build:web

@@ -238,7 +238,29 @@ const artifacts = { ...thread, activeId: 'c9', conversations: [{ id: 'c9', title
 
 const desktop = { width: 1366, height: 860 };
 const mobile = { width: 390, height: 844 };
+/** Conta i fotogrammi in cui la casella del messaggio copre i pulsanti della home. */
+const watchArrival = () => {
+  window.nxsOverlap = { frames: 0, covered: 0 };
+  const look = () => {
+    const form = document.querySelector('.composer')?.getBoundingClientRect();
+    const chips = [...document.querySelectorAll('.category, .suggestions .chip')].map((chip) => chip.getBoundingClientRect());
+    if (form && chips.length) { window.nxsOverlap.frames += 1; if (chips.some((chip) => chip.top < form.bottom - 1 && chip.bottom > form.top + 1)) window.nxsOverlap.covered += 1; }
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+};
+const expectClearArrival = async (page) => {
+  const seen = await page.evaluate(() => window.nxsOverlap);
+  if (!seen.frames || seen.covered) throw new Error(`la casella copre i pulsanti in ${seen.covered} fotogrammi su ${seen.frames}`);
+};
+
 const scenarios = [
+  { name: 'home-arrival', viewport: desktop, init: watchArrival, run: expectClearArrival, expect: ['.composer[data-home="true"]'] },
+  { name: 'home-arrival-new', viewport: desktop, state: thread, init: watchArrival, run: async (page) => {
+    await page.keyboard.press('Control+Shift+KeyO');
+    if (!(await page.locator('.welcome h2').count())) await page.locator('button', { hasText: /^Nuova$/ }).first().click();
+    await page.waitForSelector('.composer[data-home="true"]'); await page.waitForTimeout(900); await expectClearArrival(page);
+  }, expect: ['.welcome h2'] },
   { name: 'home-desktop', viewport: desktop, expect: ['.welcome h2', '.suggestions .chip'] },
   { name: 'home-short', viewport: { width: 1024, height: 640 }, expect: ['.welcome h2'] },
   { name: 'home-mobile', viewport: mobile, mobile: true, expect: ['.welcome h2'] },

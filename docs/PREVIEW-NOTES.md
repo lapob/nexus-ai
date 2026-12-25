@@ -1,3 +1,10 @@
+### NexusNXS 0.3.79 (25 dicembre 2026)
+
+- **Apertura pulita**: il campo del messaggio compare subito al suo posto, senza passare sopra i pulsanti.
+- **App più snella**: tolto codice che non serviva più e aggiornati i caratteri.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.78 (25 dicembre 2026)
 
 - **Notizie di oggi**: se chiedi le notizie, l’AI legge le testate del giorno e lascia da parte gli articoli vecchi.
