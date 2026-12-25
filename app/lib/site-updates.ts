@@ -9,6 +9,9 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-25", label: "25 dicembre 2026", tag: "Nuovo", title: "Documenti tradotti, impaginazione intatta", text: "Scegli un file Word, PowerPoint, Excel, OpenDocument, di testo o di sottotitoli: torna nella lingua che vuoi, con stili, tabelle e immagini al loro posto. Il file resta sul tuo dispositivo, al servizio arrivano solo i testi da tradurre." },
+  { date: "2026-12-25", label: "25 dicembre 2026", tag: "Nuovo", title: "Due rami a confronto", text: "Dalla mappa dei rami metti due versioni della stessa chat fianco a fianco: ogni risposta è accanto alla sua corrispondente e le parole diverse delle domande sono in evidenza." },
+  { date: "2026-12-25", label: "25 dicembre 2026", tag: "Migliorato", title: "Allega anche i documenti d’ufficio", text: "Word, PowerPoint, Excel e OpenDocument si leggono direttamente in chat: allegali e chiedi quello che ti serve." },
   { date: "2026-12-25", label: "25 dicembre 2026", tag: "Nuovo", title: "Chat a rami", text: "Modifica una domanda e la conversazione si divide: la versione di prima resta. Una mappa mostra tutti i rami e ti porta a quello che vuoi con un tocco." },
   { date: "2026-12-25", label: "25 dicembre 2026", tag: "Nuovo", title: "Cartelle nei progetti", text: "Nell’app per PC colleghi una cartella a un progetto e l’AI ne segue i file: quando li cambi, le risposte usano la versione nuova." },
   { date: "2026-12-25", label: "25 dicembre 2026", tag: "Migliorato", title: "Calcoli e testi più precisi", text: "Per calcoli e problemi di logica l’AI ragiona prima di rispondere. Quando chiedi un testo con regole precise, come un numero di righe o parole da evitare, controlla di averle rispettate." },
