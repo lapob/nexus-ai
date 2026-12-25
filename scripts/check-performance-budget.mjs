@@ -35,7 +35,8 @@ const checks = [
   // 605 KiB dal 22/12/2026 (sera): Lavagna infinita, 20 KiB scaricati solo aprendola. Il tetto d'ingresso scende da 350 a 340.
   // 615 KiB dal 25/12/2026: mappa dei rami e cartelle nei progetti, 6 KiB scaricati solo aprendole. Il tetto d'ingresso scende da 340 a 332.
   // 640 KiB dal 25/12/2026 (sera): traduzione dei documenti e confronto dei rami, 23 KiB scaricati solo aprendoli.
-  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js")), maximum: 640 * 1024 },
+  // 655 KiB dal 25/12/2026 (notte): documenti a due lingue e unione dei rami, 13 KiB scaricati solo usandoli. Il tetto d'ingresso resta 332.
+  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js")), maximum: 655 * 1024 },
   // nexus-operational.css appartiene alla pagina statica di fallback e non
   // viene caricato insieme al bundle applicativo: sommarli falserebbe il peso
   // di una singola navigazione reale.
