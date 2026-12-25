@@ -7,7 +7,7 @@ import android.content.Context;
 
 import java.util.List;
 
-/** Ciò che si regola di rado, in un posto solo: pagina iniziale, vibrazione, suono, aggiornamenti e la strada che porta al PC. */
+/** Ciò che si regola di rado, in un posto solo: pagina iniziale, vibrazione, aggiornamenti e la strada che porta al PC. */
 final class WatchSettings extends WatchList {
     private final Runnable updates, start;
     private String note = "", link = "";
@@ -35,7 +35,6 @@ final class WatchSettings extends WatchList {
         show(List.of(
             new Row("Si apre su").glyph("front").detail(WatchMenu.PAGES[WatchStart.page(ui.context())][0]).action("Tocca per cambiarla", start),
             new Row("Vibrazione").glyph("pulse").detail(capital(WatchTouch.name())).action("Tocca per cambiarla", () -> { WatchTouch.change(ui.context()); draw(); }),
-            new Row("Suono di accensione").glyph("volume").detail(PowerChime.on() ? "Acceso" : "Spento").action("Tocca per cambiarlo", () -> { WatchTouch.feel(WatchTouch.PRESS); PowerChime.toggle(); draw(); }),
             new Row("Aggiornamenti").glyph("update").radar(sweep()).detail(note.isEmpty() ? "Versione " + BuildConfig.VERSION_NAME : note).action("Tocca per cercarli", updates),
             new Row("Collegamento").glyph("network").detail(link)));
     }

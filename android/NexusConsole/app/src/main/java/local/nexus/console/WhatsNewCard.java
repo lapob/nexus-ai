@@ -26,14 +26,14 @@ final class WhatsNewCard {
     static final String[] NOTES = {
         "La vibrazione dice che cosa si è acceso: AI una lunga, Web due, Immagini tre.",
         "La senti anche tenendo premuto il nucleo e scorrendo verso una parte.",
-        "Le app vengono prima dei dettagli del sistema."
+        "Via il suono di accensione: ora avvisa soltanto la vibrazione."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.95.0";
+    static final String PICTURED = "1.96.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

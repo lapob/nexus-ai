@@ -4,7 +4,6 @@ import local.nexus.console.ui.CommandKeyView;
 import local.nexus.console.ui.ControlCoreView;
 import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.LightLinksView;
-import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
@@ -150,19 +149,7 @@ final class PowerPanel {
         if (stacked) links.setVisibility(View.GONE);
         for (Module part : new Module[] { ai, images, research }) links.link(core, part.box, true);
         aim();
-        // Il suono sta nell'angolo libero accanto al nucleo: un tocco lo toglie o lo rimette.
-        MediaKeyView sound = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE);
-        sound.setTag("power:sound");
-        sound.setAlpha(.6f);
-        hear(sound, PowerChime.on());
-        sound.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); hear(sound, PowerChime.toggle()); });
-        deck.addView(sound, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
         return deck;
-    }
-
-    private static void hear(MediaKeyView sound, boolean on) {
-        sound.setOn(!on);
-        sound.setContentDescription(on ? "Togli il suono di accensione" : "Rimetti il suono di accensione");
     }
 
     /** Tenendo premuto il nucleo e scorrendo verso un modulo spento si accende solo quello. */

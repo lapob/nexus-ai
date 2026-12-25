@@ -76,7 +76,6 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         frames = new FrameBudgetMonitor(this, (constrained, slowRatio) -> motion.setFrameConstrained(constrained));
         WatchTouch.open(this);
         PowerPace.open(this);
-        PowerChime.open(this);
         PowerTouch.open(this);
         ui = new NexusUi(this, motion);
         session = new ConsoleSession(this, getSharedPreferences(PREFERENCES, MODE_PRIVATE), this);

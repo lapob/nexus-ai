@@ -226,18 +226,17 @@ test('orologio: il nucleo comanda tutto o una parte, e spegnere l’AI chiede se
   assert.match(watchFile('WatchScene.java'), /page == WatchPages\.AUDIO && pages\.volume\(\) >= 0 && now - pagedAt > 600L/, 'sfogliando con la corona non si cambia il volume');
   assert.match(activity, /toggleAll\(\)[\s\S]{0,700}ask\(spec, "service-plan", "service-execute"[^;]*"all-stop"/);
   assert.match(activity, /partFailed\(String part\) \{\s*scene\.pages\.forget\(\);/, 'un comando non riuscito non lascia luci in attesa');
-  // L'anello prevede solo da misure vere; il suono rispetta il silenzioso e si toglie.
+  // L'anello prevede solo da misure vere.
   const shared = (name) => read(`android/shared-console/src/main/java/local/nexus/console/${name}.java`);
   assert.match(shared('PowerPace'), /if \(known\.length == 0\) return 0L;/);
   assert.match(shared('PowerPace'), /startedAt\[part\] != 0L && watched\) learn\(/, 'si impara solo da un comando partito da qui e seguito fino in fondo');
-  assert.match(shared('PowerChime'), /if \(!on\(\) \|\| audio == null \|\| audio\.getRingerMode\(\) != AudioManager\.RINGER_MODE_NORMAL\) return;/);
   // Al tatto si contano: AI una spinta, Immagini tre colpi, Web due; insieme parlano a turno e seguono la vibrazione al tocco.
   const touch = shared('PowerTouch');
   const beats = [...touch.match(/FORCE = (.*);/)[1].matchAll(/\{ (0f[^}]*) \}/g)].map((match) => match[1].split(', 0f').length - (match[1].startsWith('0f') ? 0 : 1));
   assert.deepEqual(beats, [1, 3, 2]);
   assert.match(touch, /freeAt = at \+ TURN_MS;/);
   assert.match(touch, /USAGE_TOUCH/);
-  assert.match(shared('PowerPace'), /PowerChime\.play\(part\);\s*PowerTouch\.arrive\(part\);/);
+  assert.match(shared('PowerPace'), /watched\) PowerTouch\.arrive\(part\);/);
   assert.match(pages, /!order\[part\]\.isSelected\(\) && order\[part\]\.isEnabled\(\)/, 'il gesto accende soltanto');
   assert.match(watchFile('WatchScene.java'), /CommandKeyView\.aimingNow\(\)\) return;/, 'la scelta di una parte non apre il menu');
   // Una luce in attesa chiede fotogrammi solo mentre si vede.
