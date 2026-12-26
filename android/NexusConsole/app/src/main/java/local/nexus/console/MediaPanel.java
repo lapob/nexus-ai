@@ -1,7 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.FoldView;
-import local.nexus.console.ui.LevelBarView;
+import local.nexus.console.ui.FaderView;
 import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
 
@@ -30,11 +30,11 @@ final class MediaPanel {
     private final Handler main;
     private final ResourcePanel.Foreground foreground;
     private LinearLayout slot;
-    private TextView title, artist, percent, output;
+    private TextView title, artist, output;
     /** Titolo e artista. */
     private LinearLayout words;
     private MediaKeyView previous, play, next, mute;
-    private LevelBarView volume;
+    private FaderView volume;
     private FoldView outputs;
     private final MixerPanel mixer;
     private JSONObject last;
@@ -51,6 +51,7 @@ final class MediaPanel {
         @Override public void run() {
             main.removeCallbacks(this);
             if (slot == null || !foreground.active()) return;
+            mixer.follow();
             if (last == null || onScreen()) refresh();
             main.postDelayed(this, last == null ? RETRY_MS : ui.motion().pace(POLL_MS));
         }
@@ -63,7 +64,7 @@ final class MediaPanel {
         this.session = session;
         this.main = main;
         this.foreground = foreground;
-        mixer = new MixerPanel(ui, main, change -> send("channel", change));
+        mixer = new MixerPanel(ui, session, main, foreground, change -> send("channel", change));
     }
 
     void attach(LinearLayout target) { slot = target; volume = null; outputsSignature = ""; render(); resume(); }
@@ -110,7 +111,7 @@ final class MediaPanel {
 
     /** Trascinando parte un comando ogni tanto con l'ultimo valore; al rilascio sempre quello finale. */
     private void levelChanged(int level, boolean settled) {
-        percent.setText(level + "%");
+        volume.setValue(level + "%");
         boolean idle = waitingLevel < 0;
         waitingLevel = level;
         if (settled) { main.removeCallbacks(sendLevel); flushLevel(); }
@@ -150,8 +151,7 @@ final class MediaPanel {
         int level = last.optInt("volume");
         boolean muted = last.optBoolean("muted");
         volume.setLevel(level, muted);
-        percent.setText(level + "%");
-        percent.setAlpha(muted ? .45f : 1f);
+        volume.setValue(level + "%");
         mute.setOn(muted);
         mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
         mixer.update(last.optJSONObject("mixer"));
@@ -160,8 +160,9 @@ final class MediaPanel {
 
     private void build() {
         slot.removeAllViews();
-        LinearLayout card = ui.group(slot, "Audio del PC");
+        LinearLayout card = ui.card();
         card.setTag("media:card");
+        slot.addView(card, ui.wrapBlock());
 
         LinearLayout playing = row();
         playing.setGravity(Gravity.CENTER);
@@ -187,13 +188,9 @@ final class MediaPanel {
         LinearLayout.LayoutParams muteParams = new LinearLayout.LayoutParams(-2, -2);
         muteParams.leftMargin = -ui.dp(12);
         level.addView(mute, muteParams);
-        volume = new LevelBarView(ui.context(), ui.motion(), this::levelChanged);
+        volume = new FaderView(ui, this::levelChanged);
         volume.setContentDescription("Volume del PC");
         level.addView(volume, new LinearLayout.LayoutParams(0, -2, 1));
-        percent = ui.medium(ui.text("", 13, NexusUi.TEXT));
-        percent.setGravity(Gravity.END);
-        percent.setMinWidth((int) Math.ceil(percent.getPaint().measureText("100%")) + ui.dp(14));
-        level.addView(percent);
         card.addView(level, new LinearLayout.LayoutParams(-1, -2));
 
         mixer.attach(card);

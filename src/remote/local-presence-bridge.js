@@ -379,8 +379,8 @@ function createLocalPresenceBridgeServer({
         message: String(error?.message || 'Operazione Presence rifiutata.').slice(0, 240)
       });
     }
-    // Testo copiato e immagini delle finestre non restano in memoria in attesa di una ripetizione.
-    if (['clipboard', 'preview'].includes(request.operation)) requests.delete(request.requestId);
+    // Testo copiato, immagini delle finestre e livelli dell'audio non restano in memoria in attesa di una ripetizione.
+    if (['clipboard', 'preview'].includes(request.operation) || (request.operation === 'media' && request.payload?.op === 'levels')) requests.delete(request.requestId);
     else requests.set(request.requestId, { fingerprint, response, expiresAt: currentTime + IDEMPOTENCY_TTL_MS });
     settlePending(response);
     return response;

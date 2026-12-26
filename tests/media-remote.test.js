@@ -31,6 +31,33 @@ function fakePc() {
   return { seen, scripts, spawnImpl, spawned: () => spawned };
 }
 
+test('livelli: un gruppo di istantanee, solo canali veri, e un comando passa in mezzo', async () => {
+  const { publicLevels } = require('../src/infrastructure/windows/voicemeeter');
+  assert.deepEqual(publicLevels({ s0: 12, b1: 100, s2: 0, s3: 101, x9: 5, s4: '7', s99: 3 }), Object.fromEntries(Object.entries({ s0: 12, b1: 100, s99: 3 }).filter(([id]) => /^[sb]\d$/.test(id))));
+  let open = true; const seen = [];
+  const spawnImpl = () => {
+    const child = new EventEmitter();
+    child.stdout = Object.assign(new EventEmitter(), { setEncoding() {} });
+    child.kill = () => {};
+    child.stdin = Object.assign(new EventEmitter(), { write(line) {
+      if (!line.startsWith('{')) return;
+      const request = JSON.parse(line); seen.push(request.op);
+      const reply = request.op === 'levels' ? { peaks: open ? { s7: 40, b0: 0 } : null } : { volume: 40, outputs: [], playing: null };
+      setImmediate(() => child.stdout.emit('data', `${JSON.stringify({ id: request.id, ok: true, ...reply })}\n`));
+    } });
+    return child;
+  };
+  const media = createMediaRemote({ spawnImpl, platform: 'win32', replyMs: 400 });
+  try {
+    const watching = media.execute({ op: 'levels' });
+    await media.execute({ op: 'mute', value: true });
+    assert.deepEqual(await watching, { every: 50, frames: [{ s7: 40 }, { s7: 40 }, { s7: 40 }, { s7: 40 }] });
+    assert.ok(seen.indexOf('mute') < seen.lastIndexOf('levels'), 'il comando non aspetta la fine del gruppo');
+    open = false;
+    await assert.rejects(media.execute({ op: 'levels' }), { code: 'MIXER_CLOSED' });
+  } finally { media.stop(); }
+});
+
 test('solo comandi previsti e valori sensati', () => {
   assert.deepEqual(normalizeMediaRequest({ op: 'volume', value: 30 }), { op: 'volume', value: 30 });
   assert.deepEqual(normalizeMediaRequest({ op: 'toggle', value: 'x' }), { op: 'toggle' });

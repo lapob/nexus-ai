@@ -84,8 +84,7 @@ final class InstrumentBoard {
         views.add(tile("Rete", "network", "Rete", s -> kilobytes(big(s, "activity", "networkBytesPerSecond")),
             s -> Formats.formatRates("↓", big(s, "activity", "networkReceiveBytesPerSecond"), "↑", big(s, "activity", "networkSendBytesPerSecond"))));
         grid(board, views);
-        board.addView(energy = energy(), row());
-        board.addView(engine(), row());
+        grid(board, List.of(energy = energy(), engine()));
         update(snapshot);
         return board;
     }
@@ -163,7 +162,7 @@ final class InstrumentBoard {
             LinearLayout line = new LinearLayout(ui.context());
             line.setBaselineAligned(false);
             for (int index = start; index < Math.min(views.size(), start + columns); index++)
-                line.addView(views.get(index), ui.spaced(0, -2, 1, index == start ? 0 : 8));
+                line.addView(views.get(index), ui.spaced(0, -1, 1, index == start ? 0 : 8));
             board.addView(line, row());
         }
     }
@@ -232,7 +231,7 @@ final class InstrumentBoard {
         // Spento non ha una salute da mostrare: si va dove si accende.
         card.setOnClickListener(view -> dashboard.openAt(DashboardScreen.SYSTEM, "Motore AI", "Nucleo"));
         engineState = ui.bold(line(15, NexusUi.TEXT));
-        card.addView(heading("nexus", "Motore AI", engineState));
+        card.addView(heading("nexus", "AI", engineState));
         engineDetail = ui.text("", 12, NexusUi.MUTED);
         engineDetail.setPadding(0, ui.dp(5), 0, 0);
         card.addView(engineDetail);

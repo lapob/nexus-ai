@@ -4,7 +4,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { awaitMedia, stamped } = require('../src/remote/media-watch');
+const { awaitMedia, followLevels, stamped } = require('../src/remote/media-watch');
 
 const state = (title) => ({ available: true, volume: 40, playing: title ? { title } : null });
 
@@ -31,4 +31,14 @@ test('se non cambia nulla finisce entro il tempo, e subito se chi chiedeva se nâ
   let reads = 0;
   await awaitMedia(async () => { reads += 1; return state('Uno'); }, { seen, waitMs: 8000, lookMs: 5, gone: () => true });
   assert.equal(reads, 1);
+});
+
+test('i livelli scorrono finchÃ© qualcuno guarda; il silenzio si dice una volta sola, poi resta un battito', async () => {
+  const loud = { every: 50, frames: [{ s7: 40 }, {}] }, quiet = { every: 50, frames: [{}, {}] };
+  const reads = [loud, loud, quiet, quiet, null, quiet], written = [];
+  await followLevels({ read: async () => reads.shift(), open: () => reads.length > 0, write: (batch) => written.push(batch), hushMs: 1, goneMs: 1, beatMs: 60_000 });
+  assert.deepEqual(written, [loud, loud, quiet], 'in silenzio non parte altro');
+  const beats = []; let looks = 0;
+  await followLevels({ read: () => { throw new Error('mixer chiuso'); }, open: () => (looks += 1) < 4, write: (batch) => beats.push(batch), hushMs: 1, goneMs: 1, beatMs: 0 });
+  assert.deepEqual(beats, [undefined, undefined, undefined], 'il collegamento resta vivo anche senza mixer');
 });

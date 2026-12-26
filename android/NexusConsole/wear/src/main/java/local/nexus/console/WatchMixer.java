@@ -2,18 +2,25 @@ package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** I canali di Voicemeeter: se ne sceglie uno e la corona, l'anello e il muto della pagina audio regolano quello. */
+/**
+ * I canali di Voicemeeter, ognuno nella sua capsula: fin dove arriva il cursore e, sopra, il suono che passa adesso. Se ne
+ * sceglie uno e la corona, l'anello e il muto della pagina audio regolano quello.
+ */
 final class WatchMixer extends WatchList {
+    /** La prima voce, il volume di tutto: non ha un canale suo. */
+    private static final String ALL = "";
+
     interface Choice { void pick(String id); }
 
     private final Choice choice;
     private JSONObject mixer;
-    private String chosen = "", signature = "";
+    private String chosen = ALL, signature = "";
     private int volume;
     private boolean muted;
 
@@ -34,15 +41,25 @@ final class WatchMixer extends WatchList {
         draw();
     }
 
+    /** Il suono di adesso, canale per canale; la voce «Tutto» segue l'uscita più forte. */
+    void live(JSONObject levels) {
+        int loudest = 0;
+        for (JSONObject bus : MixerChannels.list(mixer, "buses")) loudest = Math.max(loudest, levels.optInt(bus.optString("id")));
+        try { levels.put(ALL, loudest); } catch (JSONException ignored) { }
+        glow(levels);
+    }
+
     private void draw() {
         List<Row> rows = new ArrayList<>();
-        rows.add(row("", "Tutto", muted ? "Muto" : volume + "%"));
+        rows.add(row(ALL, "Tutto", volume, muted));
         for (String group : new String[] { "strips", "buses" }) for (JSONObject one : MixerChannels.list(mixer, group)) {
-            String level = one.optBoolean("muted") ? "Muto" : MixerChannels.percent(one.optDouble("gain")) + "%", tag = one.optString("tag");
-            rows.add(row(one.optString("id"), MixerChannels.name(one), one.optBoolean("live") ? "In ascolto, " + level : tag.isEmpty() ? level : tag + ", " + level));
+            String tag = "buses".equals(group) ? one.optString("tag") : "", name = MixerChannels.name(one);
+            rows.add(row(one.optString("id"), tag.isEmpty() ? name : tag + "  " + name, MixerChannels.percent(one.optDouble("gain")), one.optBoolean("muted")));
         }
         show(rows);
     }
 
-    private Row row(String id, String name, String detail) { return new Row(name).detail(detail).chosen(id.equals(chosen)).action("Regola " + name, () -> choice.pick(id)); }
+    private Row row(String id, String name, int level, boolean silent) {
+        return new Row(name).detail(level + "%").fader(id, level, silent).chosen(id.equals(chosen)).action((silent ? "Muto. " : "") + "Regola " + name, () -> choice.pick(id));
+    }
 }

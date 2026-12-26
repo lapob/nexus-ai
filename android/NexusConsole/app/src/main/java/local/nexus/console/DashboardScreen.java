@@ -252,7 +252,7 @@ final class DashboardScreen {
     }
 
     NexusUi ui() { return ui; }
-    void attachEveryday(LinearLayout audio, LinearLayout exchange) { if (resources != null) resources.attachEveryday(audio, exchange); }
+    void attachEveryday(LinearLayout audio, LinearLayout incoming, java.util.function.Consumer<local.nexus.console.ui.QuickKeyView> keys) { if (resources != null) resources.attachEveryday(audio, incoming, keys); }
     JSONObject snapshot() { return lastDashboardSnapshot; }
     String section() { return dashboardSection; }
     boolean atHome() { return HOME.equals(dashboardSection); }

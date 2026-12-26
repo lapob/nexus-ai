@@ -106,7 +106,7 @@ final class WatchMetrics extends FrameLayout implements WatchSheet {
         if (sensor(metric) && Formats.waiting(last)) set(value, "…"); else ui.motion().countTo(value, percent, "%");
         value.setTextColor(percent >= 90 && metric != WatchDial.VRAM ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
         set(note, note());
-        set(peak, "Massimo " + Math.max(percent, Math.round(MetricHistory.peak(SERIES[metric]))) + "%");
+        set(peak, "max " + Math.max(percent, Math.round(MetricHistory.peak(SERIES[metric]))) + "%");
         setContentDescription(NAMES[metric] + " " + percent + "%, " + note.getText());
     }
 

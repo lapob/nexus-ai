@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.AppPlateDrawable;
+import local.nexus.console.ui.FaderDrawable;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.UpdateRadarView;
@@ -21,6 +22,8 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,7 +37,9 @@ class WatchList implements WatchSheet {
         Runnable action;
         AppPlateDrawable.Icon picture;
         boolean plate, lit;
-        int radar = -1;
+        int radar = -1, level = -1;
+        String id = "";
+        boolean silent;
         Row(String title) { this.title = title; }
         Row glyph(String value) { glyph = value; return this; }
         Row detail(String value) { detail = value; return this; }
@@ -43,6 +48,8 @@ class WatchList implements WatchSheet {
         Row chosen(boolean value) { chosen = value; return this; }
         /** Un'app del PC, con la sua lastra al posto del segno; accesa se è già aperta. */
         Row picture(AppPlateDrawable.Icon value, boolean open) { picture = value; plate = true; lit = open; return this; }
+        /** Un livello: la voce è una capsula che si riempie, il nome a sinistra e il valore a destra. */
+        Row fader(String key, int percent, boolean mute) { id = key; level = percent; silent = mute; return this; }
         /** Il segno è il radar degli aggiornamenti: uno degli stati di {@link UpdateRadarView}. */
         Row radar(int state) { radar = state; return this; }
     }
@@ -86,6 +93,14 @@ class WatchList implements WatchSheet {
     @Override public final void step(int direction) { }
 
     final void show(List<Row> value) { rows = value; adapter.notifyDataSetChanged(); }
+
+    /** Il suono di adesso sulle capsule che si vedono: nessuna riga si ricostruisce. */
+    final void glow(JSONObject levels) {
+        for (int index = 0; index < list.getChildCount(); index++) {
+            Object tag = list.getChildAt(index).getTag();
+            if (tag instanceof Holder && ((Holder) tag).fader != null) ((Holder) tag).fader.setLive(levels.optInt(((Holder) tag).id));
+        }
+    }
 
     /** Si apre sempre dall'inizio, anche se prima era rimasto a metà. */
     final void rewind() { list.post(() -> list.setSelectionFromTop(0, 0)); }
@@ -144,6 +159,8 @@ class WatchList implements WatchSheet {
         private final TextView title = ui.bold(line(14, NexusUi.TEXT)), detail = line(12, NexusUi.MUTED);
         private final UpdateRadarView radar = new UpdateRadarView(ui, ui.dp(SIDE_PLATE));
         private String look = "", shown = "";
+        private FaderDrawable fader;
+        private String id = "";
 
         Holder() {
             root.setTag(this);
@@ -163,15 +180,20 @@ class WatchList implements WatchSheet {
             words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             card.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
             root.addView(card, new FrameLayout.LayoutParams(-1, ui.dp(48)));
+            // La tacca del cursore si abbassa dove c'è scritto il valore.
+            detail.addOnLayoutChangeListener((view, left, top, right, bottom, a, b, c, d) -> {
+                if (fader != null) fader.setClear(words.getLeft() + left - ui.dp(3), words.getLeft() + right + ui.dp(4));
+            });
         }
 
         void show(Row row) {
-            String next = row.glyph + row.chosen + (row.action != null) + (row.plate ? row.title + row.lit + (row.picture != null) : "") + (row.radar >= 0);
+            String next = row.glyph + row.chosen + (row.action != null) + (row.plate ? row.title + row.lit + (row.picture != null) : "") + (row.radar >= 0) + (row.level >= 0 ? "|" + row.id + row.silent : "");
             if (!next.equals(look)) { look = next; dress(row); }
             title.setText(row.title);
             if (row.title.equals(shown) && detail.getVisibility() == View.VISIBLE && !row.detail.isEmpty()) ui.motion().reword(detail, row.detail); else ui.motion().say(detail, row.detail);
             shown = row.title;
             if (row.radar >= 0) radar.show(row.radar);
+            if (fader != null) fader.setGain(row.level, row.silent);
             detail.setVisibility(row.detail.isEmpty() ? View.GONE : View.VISIBLE);
             card.setContentDescription(row.title + (row.detail.isEmpty() ? "" : ", " + row.detail) + (row.hint.isEmpty() ? "" : ". " + row.hint));
             card.setSelected(row.chosen);
@@ -192,13 +214,31 @@ class WatchList implements WatchSheet {
             icon.setLayoutParams(side);
             if (row.plate) icon.setImageDrawable(new AppPlateDrawable(ui, row.glyph, row.picture, row.lit ? AppPlateDrawable.OPEN : AppPlateDrawable.CLOSED));
             else if (!plain) icon.setImageDrawable(new NexusGlyphDrawable(ui.motion(), row.glyph, row.chosen ? NexusUi.ACCENT : Color.rgb(153, 188, 189), ui.dp(SIDE_ICON)));
+            boolean level = row.level >= 0;
+            words.setOrientation(level ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            words.setGravity(Gravity.CENTER_VERTICAL);
+            title.setLayoutParams(new LinearLayout.LayoutParams(level ? 0 : -1, -2, level ? 1 : 0));
+            LinearLayout.LayoutParams value = new LinearLayout.LayoutParams(level ? -2 : -1, -2);
+            value.setMarginStart(level ? ui.dp(8) : 0);
+            detail.setLayoutParams(value);
+            if (level) {
+                if (fader == null || !row.id.equals(id)) fader = new FaderDrawable(ui, 22);
+                id = row.id;
+                fader.setLit(row.chosen);
+                title.setGravity(Gravity.START);
+                title.setTextColor(row.silent ? NexusUi.MUTED : Color.WHITE);
+                detail.setTextColor(row.silent ? Color.rgb(246, 205, 160) : Color.rgb(214, 226, 227));
+                card.setBackground(fader);
+                return;
+            }
+            fader = null;
+            detail.setTextColor(NexusUi.MUTED);
             title.setGravity(plain ? Gravity.CENTER : Gravity.START);
             detail.setGravity(plain ? Gravity.CENTER : Gravity.START);
             title.setTextColor(row.chosen ? Color.WHITE : Color.rgb(214, 226, 227));
             int fill = row.chosen ? Color.rgb(9, 52, 54) : NexusUi.SURFACE;
-            GradientDrawable back = new GradientDrawable();
-            back.setCornerRadius(ui.dp(22));
-            back.setColor(fill);
+            // La stessa superficie delle schede del telefono: luce appena sopra e bordo sottile.
+            GradientDrawable back = ui.rounded(fill, 22, Color.argb(26, 132, 190, 192));
             if (row.chosen) back.setStroke(Math.max(2, ui.dp(1)), NexusUi.ACCENT);
             Drawable face = row.action == null && !row.chosen ? new ColorDrawable(Color.TRANSPARENT) : ui.pressable(back, NexusUi.lighten(fill, 8), 22, false);
             card.setBackground(face);

@@ -14,7 +14,7 @@ const { promisify } = require('node:util');
 const { extractPdfText } = require('./pdf-extraction');
 const { energyReport } = require('../infrastructure/windows/energy-report');
 const controlUpdateChannel = require('./control-update-channel');
-const { awaitMedia, stamped } = require('./media-watch');
+const { awaitMedia, followLevels, stamped } = require('./media-watch');
 const { SecurityEventStore } = require('../security/security-event-store');
 const { PersistentQuotaStore, extractionRisk } = require('../security/abuse-guard');
 const { profileSafetyLimit, resolveAccessProfile } = require('../security/access-profile-policy');
@@ -71,6 +71,17 @@ const REQUEST_WINDOW_MS = 60 * 1000;
 const MAX_CONSOLE_ASK_CHARS = 2_000;
 const CONSOLE_ASK_CONTEXT_TURNS = 12;
 const REQUEST_LIMIT = 180;
+const STREAM_HEADERS = Object.freeze({
+  'Content-Type': 'text/event-stream; charset=utf-8',
+  'Cache-Control': 'no-store, no-transform',
+  'Connection': 'keep-alive',
+  'Content-Security-Policy': "default-src 'none'",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'X-Accel-Buffering': 'no'
+});
 const ADMIN_TICKET_TTL_MS = 60 * 1000;
 const GUEST_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const PUBLIC_API = /^\/api\/(?:guest|pair|session\/rotate|capabilities|status|models|events|conversations|projects|preferences|activity)(?:\/|$)/;
@@ -1962,17 +1973,7 @@ class RemoteSessionGateway {
   }
 
   openEventStream(request, response, scope, deviceId = '') {
-    response.writeHead(200, {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-store, no-transform',
-      'Connection': 'keep-alive',
-      'Content-Security-Policy': "default-src 'none'",
-      'Cross-Origin-Resource-Policy': 'same-origin',
-      'Referrer-Policy': 'no-referrer',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-      'X-Accel-Buffering': 'no'
-    });
+    response.writeHead(200, STREAM_HEADERS);
     const scopes = new Set(scope === 'remote' ? ['chat', 'console'] : [scope]);
     const stream = { response, scopes, deviceId, heartbeat: null };
     this.eventStreams.add(stream);
@@ -1980,19 +1981,24 @@ class RemoteSessionGateway {
     this.writeDeviceStream(stream, `data: ${JSON.stringify({ type: 'ready', at: Date.now() })}\n\n`);
   }
 
+  /** Un flusso per dispositivo: quello nuovo chiude il precedente. In silenzio non parte nulla, solo un battito ogni tanto. */
+  openLevelStream(request, response, deviceId) {
+    for (const stream of [...this.telemetryStreams]) if (stream.levels && stream.deviceId === deviceId) this.closeDeviceStream(stream);
+    response.writeHead(200, STREAM_HEADERS);
+    const stream = { response, deviceId, scopes: new Set(['console']), heartbeat: null, telemetry: null, levels: true };
+    this.telemetryStreams.add(stream);
+    this.watchDeviceStream(request, stream);
+    this.writeDeviceStream(stream, ': pronto\n\n', 'console');
+    void followLevels({
+      read: () => this.mediaExecutor({ op: 'levels' }),
+      open: () => this.canWriteDeviceStream(stream, 'console'),
+      write: (batch) => this.writeDeviceStream(stream, batch ? `data: ${JSON.stringify({ type: 'levels', ...batch })}\n\n` : ': keepalive\n\n', 'console')
+    });
+  }
+
   /** `everyMs`: Control chiede dati più radi quando nessuno tocca lo schermo, per non tenere sveglia la radio. */
   openTelemetryStream(request, response, deviceId, everyMs = 1_000) {
-    response.writeHead(200, {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-store, no-transform',
-      'Connection': 'keep-alive',
-      'Content-Security-Policy': "default-src 'none'",
-      'Cross-Origin-Resource-Policy': 'same-origin',
-      'Referrer-Policy': 'no-referrer',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-      'X-Accel-Buffering': 'no'
-    });
+    response.writeHead(200, STREAM_HEADERS);
     const stream = { response, deviceId, scopes: new Set(['console']), heartbeat: null, telemetry: null, inFlight: false };
     this.telemetryStreams.add(stream);
     this.watchDeviceStream(request, stream);
@@ -3544,6 +3550,13 @@ class RemoteSessionGateway {
         else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
         this.securityEvents.append('model-exam', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: typeof body.nightly === 'boolean' ? `nightly-${body.nightly}` : body.run ? 'run' : 'stop' });
         return this.json(response, 200, this.modelExam.summary());
+      }
+      // Livelli dal vivo del mixer: un flusso che vive solo mentre qualcuno guarda i canali.
+      if (request.method === 'GET' && url.pathname === '/api/media/levels') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        if (!this.mediaExecutor) return this.json(response, 503, { error: 'Audio del PC non disponibile.' });
+        this.openLevelStream(request, response, device.id);
+        return;
       }
       // Audio del PC: volume, uscita e brano in ascolto. Il titolo non entra mai nel registro.
       if (url.pathname === '/api/media' && ['GET', 'POST'].includes(request.method)) {

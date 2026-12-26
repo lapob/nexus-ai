@@ -3,6 +3,7 @@ package local.nexus.console;
 import local.nexus.console.ui.GlideSlot;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
+import local.nexus.console.ui.QuickKeyView;
 
 import android.graphics.Color;
 import android.view.Gravity;
@@ -41,7 +42,7 @@ final class OverviewSection {
     void build(LinearLayout overview, JSONObject snapshot) {
         shield = new AiShield(ui);
         // In cima la diagnosi: è la prima cosa da sapere, e un tocco apre il centro notifiche. Poi ciò che aspetta te
-        // (consenso dell'agente, aggiornamento), gli strumenti, i comandi e le novità una volta sola.
+        // (consenso dell'agente, aggiornamento), i comandi rapidi, gli strumenti, l'audio e le novità una volta sola.
         LinearLayout presence = ui.card();
         presence.setBackground(ui.pressable(presence.getBackground(), NexusUi.lighten(NexusUi.SURFACE, 6), 22, false));
         presence.setClickable(true);
@@ -74,6 +75,10 @@ final class OverviewSection {
         // Download e giochi che scendono sul PC: c'è solo quando arriva qualcosa.
         arrivals = new ArrivalsCard(ui, ui.slot(overview));
         arrivals.show(snapshot);
+        // I comandi vengono prima dei numeri: sono ciò che si cerca in fretta.
+        LinearLayout keys = quickKeys(), incoming;
+        overview.addView(keys, ui.wrapBlock());
+        incoming = ui.slot(overview);
         // Stesso respiro delle altre schede: senza, i quadranti stavano più vicini a ciò che li precede.
         LinearLayout.LayoutParams instruments = new LinearLayout.LayoutParams(-1, -2);
         instruments.topMargin = ui.dp(6);
@@ -81,9 +86,7 @@ final class OverviewSection {
         stage.addView(board.build(snapshot, stage::follow), new LinearLayout.LayoutParams(-1, -2));
         overview.addView(stage, instruments);
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), new LinearLayout.LayoutParams(-1, -2));
-        ui.slot(overview).addView(apps.shelf());
-        overview.addView(quickActions(), ui.wrapBlock());
-        dashboard.attachEveryday(ui.slot(overview), ui.slot(overview));
+        dashboard.attachEveryday(ui.slot(overview), incoming, key -> keys.addView(key, new LinearLayout.LayoutParams(0, -2, 1)));
         // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.
         ui.slot(overview).addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
         shield.render(snapshot);
@@ -94,18 +97,25 @@ final class OverviewSection {
         renderDiagnosis();
     }
 
-    /** I comandi più usati in una riga di soli simboli: tenendo premuto compare il nome. L'AI si accende da un posto solo: il Nucleo. */
-    private LinearLayout quickActions() {
-        LinearLayout row = ui.buttons(
-            quickAction("Apri chat", "chat", "Apri la chat NexusNXS sul PC", apps::quickOpenChat),
-            quickAction("Terminale", "terminal", "Apri il Terminale sul PC", apps::quickOpenTerminal),
-            quickAction("Chiudi app", "close-app", "Chiudi sul PC l'app autorizzata in primo piano", apps::quickCloseForeground));
-        // Tenendo premuta la chat si scrive dalla tendina: la notifica resta lì e la risposta torna nella notifica stessa.
-        View chat = row.getChildAt(0);
-        chat.setContentDescription("Apri la chat NexusNXS sul PC. Tieni premuto per scrivere all'AI dalla tendina, senza aprire l'app");
-        chat.setOnLongClickListener(view -> { openAskNotification(); return true; });
+    /** Una riga di soli segni: a sinistra ciò che il PC fa, a destra ciò che si scambia con lui. Tenendo premuto compare il nome. */
+    private LinearLayout quickKeys() {
+        LinearLayout row = ui.card();
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
         row.setTag("quick-actions");
-        row.setPadding(0, ui.dp(10), 0, 0);
+        // Tenendo premuta la chat si scrive dalla tendina: la notifica resta lì e la risposta torna nella notifica stessa.
+        QuickKeyView chat = quickKey("Apri chat", "chat", "Apri la chat NexusNXS sul PC. Tieni premuto per scrivere all'AI dalla tendina, senza aprire l'app", apps::quickOpenChat);
+        chat.setTooltipText(null);
+        chat.setOnLongClickListener(view -> { openAskNotification(); return true; });
+        for (QuickKeyView key : new QuickKeyView[] { chat,
+            quickKey("Terminale", "terminal", "Apri il Terminale sul PC", apps::quickOpenTerminal),
+            quickKey("Chiudi app", "close-app", "Chiudi sul PC l'app autorizzata in primo piano", apps::quickCloseForeground) })
+            row.addView(key, new LinearLayout.LayoutParams(0, -2, 1));
+        View line = new View(ui.context());
+        line.setBackgroundColor(Color.argb(40, 120, 226, 223));
+        LinearLayout.LayoutParams thin = new LinearLayout.LayoutParams(Math.max(1, ui.dp(1)), ui.dp(22));
+        thin.setMargins(ui.dp(3), 0, ui.dp(3), 0);
+        row.addView(line, thin);
         return row;
     }
 
@@ -115,13 +125,12 @@ final class OverviewSection {
         Notice.show(context, shown ? "Apri la tendina e scrivi la domanda nella notifica." : "Attiva le notifiche di Control per chiedere dalla tendina.");
     }
 
-    private android.widget.Button quickAction(String label, String glyph, String description, Runnable action) {
-        android.widget.Button button = ui.symbol(glyph, Color.rgb(151, 190, 191), false);
-        button.setTooltipText(label);
-        button.setTag("quick:" + glyph);
-        button.setContentDescription(description);
-        button.setOnClickListener(view -> action.run());
-        return button;
+    private QuickKeyView quickKey(String label, String glyph, String description, Runnable action) {
+        QuickKeyView key = new QuickKeyView(ui, glyph, description);
+        key.setTag("quick:" + glyph);
+        key.setTooltipText(label);
+        key.setOnClickListener(view -> action.run());
+        return key;
     }
 
     void update(JSONObject snapshot) {

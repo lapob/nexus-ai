@@ -23,9 +23,9 @@ final class WatchTimer extends WatchList {
     void open(JSONObject snapshot) {
         List<Row> rows = new ArrayList<>();
         String planned = planned(snapshot);
-        if (!planned.isEmpty()) rows.add(new Row("Non spegnere").glyph("stop").detail(planned.replaceFirst("^.*alle", "Timer alle")).chosen(true).action("Tocca per fermare il timer", choice::cancel));
+        if (!planned.isEmpty()) rows.add(new Row("Non spegnere").detail(planned.replaceFirst("^.*alle", "Timer alle")).chosen(true).action("Tocca per fermare il timer", choice::cancel));
         for (int minutes : MINUTES)
-            rows.add(new Row(length(minutes)).glyph("timer").detail("Alle " + Formats.clock(System.currentTimeMillis() + minutes * 60_000L)).action("", () -> choice.after(minutes)));
+            rows.add(new Row(length(minutes)).detail("Alle " + Formats.clock(System.currentTimeMillis() + minutes * 60_000L)).action("", () -> choice.after(minutes)));
         show(rows);
         rewind();
     }

@@ -40,6 +40,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private NexusUi ui;
     private ConsoleSession session;
     private LiveTelemetry live;
+    private LiveLevels levels;
     private DeviceAuthenticator authenticator;
     private FrameBudgetMonitor frames;
     private WatchScene scene;
@@ -81,7 +82,18 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         live = new LiveTelemetry(session, this, this);
         // Al polso i dati arrivano ogni due secondi, e ogni cinque quando nessuno lo tocca: la radio costa più dello schermo.
         live.pace(2_000);
-        motion.onRest(resting -> live.pace(resting ? 5_000 : 2_000));
+        motion.onRest(resting -> { live.pace(resting ? 5_000 : 2_000); levels.follow(); });
+        // Il suono dal vivo costa radio: solo mentre si guardano i canali o se ne regola uno.
+        levels = new LiveLevels(session, main, new LiveLevels.Watcher() {
+            @Override public boolean wanted() {
+                return online && foreground && scene.page() == WatchPages.AUDIO && (scene.showing(mixer) || !tuned.isEmpty()) && motion.enabled() && !motion.resting();
+            }
+            @Override public void onLevels(JSONObject now) {
+                if (scene.showing(mixer)) mixer.live(now);
+                // L'anello arriva a 0 dB, i livelli fino a +12: stessa misura per tutti e due.
+                else scene.dial().setLive(Math.min(100, Math.round(now.optInt(tuned) * 1.2f)));
+            }
+        });
         authenticator = new DeviceAuthenticator(this);
         updater = new WatchUpdater(this, session, this);
         fresh = new FreshStart(this);
@@ -207,6 +219,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         main.removeCallbacks(widen);
         frames.stop();
         live.stop();
+        levels.stop();
         main.removeCallbacks(clock);
         main.removeCallbacks(retry);
         main.removeCallbacks(media);
@@ -477,6 +490,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         lost = false;
         wake.release();
         live.stop();
+        levels.stop();
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.GREY;
         spec.life = .45f;
@@ -500,6 +514,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         else if (page == WatchPages.PC && online) listen(false);
         if (page == WatchPages.APPS) apps.enter();
         apps.setActive(appsWanted());
+        levels.follow();
     }
 
     @Override public boolean onLeaveStage() { return online; }
@@ -568,6 +583,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         followCover(known == null ? null : known.optJSONObject("playing"));
         scene.dial().setVolume(known == null ? -1 : known.optInt("volume"), scene.pages.muted());
         scene.glowVolume(known == null ? 0 : known.optInt("volume"), scene.pages.muted());
+        levels.follow();
     }
 
     /** Canale di Voicemeeter che corona, anello e muto stanno regolando; vuoto per il volume generale. */
@@ -579,6 +595,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         sendLevel.run();
         tuned = id;
         quietUntil = 0L;
+        scene.dial().setLive(0);
         if (heardState != null) showMedia(heardState);
     }
 
@@ -684,7 +701,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     }
 
     @Override public void outputs(View from) {
-        if (MixerChannels.master(heardState) != null) { scene.openSheet(mixer, from); mixer.open(tuned); }
+        if (MixerChannels.master(heardState) != null) { scene.openSheet(mixer, from); mixer.open(tuned); levels.follow(); }
         else { scene.openSheet(outputs, from); outputs.open(); }
     }
 

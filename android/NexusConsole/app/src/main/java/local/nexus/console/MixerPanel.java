@@ -1,11 +1,12 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.FoldView;
-import local.nexus.console.ui.LevelBarView;
+import local.nexus.console.ui.FaderView;
 import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.view.Gravity;
@@ -20,8 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Il mixer Voicemeeter dentro la scheda dell'audio: ogni ingresso e ogni uscita con muto e livello; per gli ingressi, anche
- * dove si sentono. Compare solo se sul PC è aperto.
+ * Il mixer Voicemeeter dentro la scheda dell'audio: ogni canale è una riga con muto e cursore, e dentro il cursore si vede
+ * il suono che passa. Toccando un ingresso si apre dove si sente. Compare solo se sul PC è aperto.
  */
 final class MixerPanel {
     interface Sender { void send(JSONObject change); }
@@ -39,11 +40,17 @@ final class MixerPanel {
     private JSONObject waiting;
     private long quietUntil;
     private final Runnable flush = this::flush;
+    private final LiveLevels levels;
+    private FoldView fold;
 
-    MixerPanel(NexusUi ui, Handler main, Sender sender) {
+    MixerPanel(NexusUi ui, ConsoleSession session, Handler main, ResourcePanel.Foreground foreground, Sender sender) {
         this.ui = ui;
         this.main = main;
         this.sender = sender;
+        levels = new LiveLevels(session, main, new LiveLevels.Watcher() {
+            @Override public boolean wanted() { return foreground.active() && inView() && ui.motion().enabled() && !ui.motion().resting(); }
+            @Override public void onLevels(JSONObject now) { for (Channel channel : channels) channel.bar.setLive(now.optInt(channel.id)); }
+        });
         memory = ui.context().getSharedPreferences("nexus_panels", android.content.Context.MODE_PRIVATE);
     }
 
@@ -52,10 +59,23 @@ final class MixerPanel {
         slot.setOrientation(LinearLayout.VERTICAL);
         card.addView(slot, new LinearLayout.LayoutParams(-1, -2));
         built = "";
+        fold = null;
         channels.clear();
+        // Scorrendo fin qui le luci partono subito, senza aspettare la lettura dopo.
+        slot.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
+            private final android.view.ViewTreeObserver.OnScrollChangedListener scrolled = levels::follow;
+            @Override public void onViewAttachedToWindow(android.view.View view) { view.getViewTreeObserver().addOnScrollChangedListener(scrolled); }
+            @Override public void onViewDetachedFromWindow(android.view.View view) { view.getViewTreeObserver().removeOnScrollChangedListener(scrolled); levels.stop(); }
+        });
     }
 
-    void pause() { main.removeCallbacks(flush); waiting = null; }
+    void pause() { main.removeCallbacks(flush); waiting = null; levels.stop(); }
+
+    /** I livelli dal vivo costano rete: solo con il mixer aperto e almeno in parte sullo schermo. */
+    void follow() { levels.follow(); }
+
+    private final Rect seen = new Rect();
+    private boolean inView() { return fold != null && fold.isOpen() && fold.isShown() && fold.getLocalVisibleRect(seen); }
 
     /** Un cursore è sotto il dito, o il suo ultimo valore non è ancora tornato: una lettura di prima lo sposterebbe. */
     boolean busy() {
@@ -76,12 +96,12 @@ final class MixerPanel {
     private void build(List<JSONObject> strips, List<JSONObject> buses) {
         slot.removeAllViews();
         channels.clear();
+        fold = null;
         if (strips.isEmpty() && buses.isEmpty()) return;
-        FoldView fold = new FoldView(ui, memory.getBoolean(OPEN, true));
+        fold = new FoldView(ui, memory.getBoolean(OPEN, true));
         Button toggle = ui.fold("Voicemeeter", fold);
-        toggle.setOnClickListener(view -> { fold.setOpen(!fold.isOpen(), true); memory.edit().putBoolean(OPEN, fold.isOpen()).apply(); });
+        toggle.setOnClickListener(view -> { fold.setOpen(!fold.isOpen(), true); memory.edit().putBoolean(OPEN, fold.isOpen()).apply(); levels.follow(); });
         LinearLayout.LayoutParams params = ui.foldRow();
-        params.topMargin = -ui.dp(8);
         slot.addView(toggle, params);
         slot.addView(fold, new LinearLayout.LayoutParams(-1, -2));
         for (JSONObject one : strips) add(fold.body(), one, buses);
@@ -91,16 +111,14 @@ final class MixerPanel {
 
     private LinearLayout.LayoutParams gap() {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, ui.dp(1));
-        params.setMargins(0, ui.dp(6), 0, ui.dp(10));
+        params.setMargins(0, ui.dp(7), 0, ui.dp(7));
         return params;
     }
 
     private void add(LinearLayout body, JSONObject one, List<JSONObject> buses) {
         Channel channel = new Channel(one, buses);
         channels.add(channel);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = ui.dp(4);
-        body.addView(channel.root, params);
+        body.addView(channel.root, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void change(JSONObject value) { quietUntil = 0L; sender.send(value); }
@@ -113,13 +131,12 @@ final class MixerPanel {
         quietUntil = SystemClock.uptimeMillis() + QUIET_MS;
     }
 
-    /** Una riga: nome e uscite sopra, muto, livello e decibel sotto. */
+    /** Muto e cursore; sotto, a richiesta, le uscite dove il canale si sente. */
     private final class Channel {
         final String id, name;
         final LinearLayout root = new LinearLayout(ui.context());
-        final LevelBarView bar;
+        final FaderView bar;
         private final MediaKeyView mute;
-        private final TextView title, value;
         private final List<TextView> routes = new ArrayList<>();
         private boolean muted;
 
@@ -127,30 +144,25 @@ final class MixerPanel {
             id = one.optString("id");
             name = MixerChannels.name(one);
             root.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout top = row();
-            title = ui.medium(ui.text(one.optString("tag").isEmpty() ? name : one.optString("tag") + "  " + name, 13, NexusUi.TEXT));
-            title.setMaxLines(1);
-            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-            for (JSONObject bus : buses) top.addView(route(bus), new LinearLayout.LayoutParams(ui.dp(42), ui.dp(40)));
-            top.setMinimumHeight(ui.dp(buses.isEmpty() ? 26 : 40));
-            root.addView(top, new LinearLayout.LayoutParams(-1, -2));
-
             LinearLayout level = row();
             mute = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE);
             mute.setOnClickListener(view -> { mute.setOn(!muted); change(ConsoleSession.json("id", id, "muted", !muted)); });
             LinearLayout.LayoutParams muteParams = new LinearLayout.LayoutParams(-2, -2);
             muteParams.leftMargin = -ui.dp(12);
             level.addView(mute, muteParams);
-            bar = new LevelBarView(ui.context(), ui.motion(), this::moved);
-            bar.setContentDescription("Livello di " + name);
+            bar = new FaderView(ui, this::moved);
+            bar.setDetent(MixerChannels.bar(0d));
+            bar.setContentDescription("Livello di " + name + (buses.isEmpty() ? "" : ". Tocca per scegliere dove si sente"));
             level.addView(bar, new LinearLayout.LayoutParams(0, -2, 1));
-            value = ui.medium(ui.text("", 12, NexusUi.TEXT));
-            value.setGravity(Gravity.END);
-            value.setMinWidth((int) Math.ceil(value.getPaint().measureText("−88,8 dB")) + ui.dp(12));
-            value.setMaxLines(1);
-            level.addView(value);
             root.addView(level, new LinearLayout.LayoutParams(-1, -2));
+            if (buses.isEmpty()) { bar.setName(name, one.optString("tag")); return; }
+            FoldView where = new FoldView(ui, false);
+            LinearLayout keys = row();
+            keys.setPadding(ui.dp(34), 0, 0, ui.dp(4));
+            for (JSONObject bus : buses) keys.addView(route(bus), new LinearLayout.LayoutParams(0, ui.dp(44), 1));
+            where.body().addView(keys, new LinearLayout.LayoutParams(-1, -2));
+            root.addView(where, new LinearLayout.LayoutParams(-1, -2));
+            bar.setOnClickListener(view -> where.setOpen(!where.isOpen(), true));
         }
 
         private LinearLayout row() {
@@ -188,7 +200,7 @@ final class MixerPanel {
 
         private void moved(int level, boolean settled) {
             double gain = MixerChannels.fromBar(level);
-            value.setText(MixerChannels.decibels(gain));
+            bar.setValue(MixerChannels.decibels(gain));
             boolean idle = waiting == null;
             waiting = ConsoleSession.json("id", id, "gain", gain);
             if (settled) { main.removeCallbacks(flush); flush(); }
@@ -200,15 +212,18 @@ final class MixerPanel {
             muted = one.optBoolean("muted");
             double gain = one.optDouble("gain");
             bar.setLevel(MixerChannels.bar(gain), muted);
-            String level = MixerChannels.decibels(gain);
-            value.setAlpha(muted ? .45f : 1f);
-            if (!level.contentEquals(value.getText())) value.setText(level);
+            if (!bar.dragging()) bar.setValue(MixerChannels.decibels(gain));
             mute.setOn(muted);
             mute.setContentDescription((muted ? "Riattiva " : "Togli l'audio a ") + name);
-            // Il nome si accende sul canale che sta suonando.
-            title.setTextColor(one.optBoolean("live") ? NexusUi.ACCENT : NexusUi.TEXT);
+            if (routes.isEmpty()) return;
             String on = String.valueOf(one.optJSONArray("routes") == null ? new JSONArray() : one.optJSONArray("routes"));
-            for (TextView key : routes) light(key, on.contains("\"" + key.getTag() + "\""));
+            StringBuilder where = new StringBuilder();
+            for (TextView key : routes) {
+                boolean heard = on.contains("\"" + key.getTag() + "\"");
+                light(key, heard);
+                if (heard) where.append(where.length() == 0 ? "" : " ").append(key.getText());
+            }
+            bar.setName(name, where.toString());
         }
     }
 }

@@ -34,6 +34,11 @@ final class WatchDial extends NexusCanvasView {
     private final int pages;
     private float position, stage, volume, volumeTarget, dots;
     private boolean volumeKnown, muted;
+    /** Il suono che passa nel canale scelto: un filo di luce appena dentro il volume. */
+    private float live, liveGoal, peak;
+    private long liveAt, peakAt;
+    private static final long LIVE_STALE_MS = 700L, PEAK_MS = 700L;
+    private final RectF inner = new RectF();
     private long lastFrame, dotsUntil;
     private int chosen = -1;
     private float covered, over, returning;
@@ -65,6 +70,15 @@ final class WatchDial extends NexusCanvasView {
         invalidate();
     }
 
+    /** Suono di adesso tra 0 e 100, sulla stessa scala del volume. */
+    void setLive(int percent) {
+        liveAt = SystemClock.uptimeMillis();
+        float goal = Math.max(0f, Math.min(1f, percent / 100f));
+        if (goal == liveGoal && goal == live) return;
+        liveGoal = goal;
+        invalidate();
+    }
+
     /** Punto dell'elenco tra 0 e 1 e colore dell'app al centro. */
     void setScroll(float place, int color) {
         if (place == scroll && color == scrollTone) return;
@@ -76,10 +90,13 @@ final class WatchDial extends NexusCanvasView {
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
         int deep = ControlCoreView.blend(NexusUi.BG, NexusUi.ACCENT, .42f);
-        // L'angolo zero è a destra e gira in senso orario: in basso (90°) il fondo, in alto (270°) la luce piena.
+        // Dal fondo alla luce piena in alto e ritorno; la giuntura sta nel varco in basso, dove l'anello non passa.
         rise = new android.graphics.SweepGradient(width / 2f, height / 2f,
-            new int[] { ControlCoreView.blend(deep, NexusUi.ACCENT, .7f), deep, ControlCoreView.blend(deep, NexusUi.ACCENT, .7f), NexusUi.ACCENT, ControlCoreView.blend(deep, NexusUi.ACCENT, .7f) },
+            new int[] { deep, ControlCoreView.blend(deep, NexusUi.ACCENT, .7f), NexusUi.ACCENT, ControlCoreView.blend(deep, NexusUi.ACCENT, .7f), deep },
             new float[] { 0f, .25f, .5f, .75f, 1f });
+        android.graphics.Matrix down = new android.graphics.Matrix();
+        down.setRotate(90f, width / 2f, height / 2f);
+        rise.setLocalMatrix(down);
     }
 
     /** Il quarto del valore aperto a tutto schermo; -1 nessuno. Gli altri si fanno da parte. */
@@ -116,6 +133,12 @@ final class WatchDial extends NexusCanvasView {
         }
         volume += (volumeTarget - volume) * ease;
         moving |= Math.abs(volumeTarget - volume) > .002f;
+        if (liveGoal > 0f && now - liveAt > LIVE_STALE_MS) liveGoal = 0f;
+        live += (liveGoal - live) * (1f - (float) Math.exp((liveGoal > live ? -38f : -9f) * dt));
+        if (Math.abs(liveGoal - live) < .003f) live = liveGoal;
+        if (live >= peak) { peak = live; peakAt = now; }
+        else if (now - peakAt > PEAK_MS) peak = Math.max(live, peak - .55f * dt);
+        moving |= live > 0f || peak > .01f;
         float dotsGoal = now < dotsUntil && stage < .5f ? 1f : 0f;
         dots += (dotsGoal - dots) * ease;
         moving |= Math.abs(dotsGoal - dots) > .01f;
@@ -143,6 +166,17 @@ final class WatchDial extends NexusCanvasView {
             stroke(canvas, -24f + 36f * scroll, 12f, scrollTone, seen);
         }
         if (volume > .004f) level(canvas, 130f, 280f * volume, muted ? Color.rgb(246, 205, 160) : NexusUi.ACCENT, level);
+        if (peak > .01f && level > .01f) {
+            float thin = size * .009f, gap = inset + stroke * .5f + size * .016f;
+            inner.set(gap, gap, size - gap, size - gap);
+            paint.setStrokeWidth(thin);
+            paint.setColor(muted ? Color.rgb(246, 205, 160) : ControlCoreView.blend(NexusUi.ACCENT, Color.WHITE, .35f));
+            paint.setAlpha(Math.round(235 * level));
+            if (live > .004f) canvas.drawArc(inner, 130f, 280f * live, false, paint);
+            paint.setAlpha(Math.round(200 * level * Math.min(1f, peak * 8f)));
+            canvas.drawArc(inner, 130f + 280f * peak, .6f, false, paint);
+            paint.setStrokeWidth(stroke);
+        }
         // Un punto nel varco a sinistra: da lì il dito tira fuori il menu.
         float handle = Math.max(returning, 1f - Math.min(1f, position)) * (1f - stage) * (1f - over);
         if (handle > .01f) {

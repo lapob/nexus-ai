@@ -26,10 +26,18 @@ final class AppShortcuts {
     private static final int MOST = 2, CANVAS_DP = 108, PLATE_DP = 70;
     private static volatile String published = "";
 
+    /** Le app del PC viste da qui: quali si usano di più e che aspetto hanno. */
+    interface Source {
+        List<String> favourites(int most);
+        AppRow.Look look(String id, String label);
+        /** Revisione della raccolta: quando cambia possono essere arrivate le icone vere. */
+        String revision();
+    }
+
     private AppShortcuts() { }
 
     /** Le più usate dietro la pressione lunga sull'icona; si riscrivono solo quando cambiano nomi, ordine o icone. */
-    static void publish(NexusUi ui, AppShelf.Host host, Map<String, String> names) {
+    static void publish(NexusUi ui, Source host, Map<String, String> names) {
         List<String> ids = host.favourites(MOST);
         String next = host.revision() + ids;
         if (host.revision().isEmpty() || ids.isEmpty() || next.equals(published)) return;

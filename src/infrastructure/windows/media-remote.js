@@ -6,13 +6,16 @@
  */
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { MIXER_TYPE, OPEN_MIXER, normalizeChannel, publicMixer } = require('./voicemeeter');
+const { MIXER_TYPE, OPEN_MIXER, normalizeChannel, publicMixer, publicLevels } = require('./voicemeeter');
 
 const IDLE_MS = 60_000;
 const REPLY_MS = 6_000;
 /** Tra una frase e l'altra il suono manca per un attimo: prima di dire «silenzio» si aspetta. */
 const HUSH_MS = 3_000;
-const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output', 'channel', 'cover']);
+const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output', 'channel', 'cover', 'levels']);
+/** I livelli partono a piccoli gruppi: pochi messaggi, movimento continuo, e un comando dato intanto passa in mezzo. */
+const LEVEL_FRAMES = 4;
+const LEVEL_MS = 50;
 /** Un messaggio del ponte locale porta al massimo 64 KB: la copertina resta ben sotto. */
 const COVER_CHARS = 40_000;
 const OUTPUT_ID = /^[0-9a-f]{12}$/;
@@ -132,6 +135,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   $id = ''
   try {
     $request = $line | ConvertFrom-Json; $id = $request.id
+    if ($request.op -eq 'levels') { [Console]::Out.WriteLine('{"id":"' + [int]$id + '","ok":true,"peaks":' + [NexusMixer]::Levels() + '}'); [Console]::Out.Flush(); continue }
     $session = Get-Player
     switch ($request.op) {
       'volume' { if (Test-Mixer) { [NexusMixer]::Volume([int]$request.value); if ([int]$request.value -gt 0) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Set([int]$request.value) } }
@@ -292,6 +296,10 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
       helper.stdin.write(`${JSON.stringify({ id, ...request })}\n`);
     });
     if (request.op === 'cover') return publicCover(reply);
+    if (request.op === 'levels') {
+      if (!reply.peaks) throw failure('Il mixer è chiuso.', 'MIXER_CLOSED');
+      return publicLevels(reply.peaks);
+    }
     devices = new Map((reply.outputs || []).map((entry) => [outputId(entry.id), entry.id]));
     const now = Date.now();
     for (const strip of reply.mixer?.strips || []) if (strip.live === true) channelsHeard.set(strip.id, now);
@@ -303,6 +311,19 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
   /** Uno alla volta: trascinando il volume i comandi arrivano in ordine. */
   async function execute(value) {
     const request = normalizeMediaRequest(value);
+    return request.op === 'levels' ? levels() : enqueue(request);
+  }
+
+  async function levels() {
+    const frames = [], from = Date.now();
+    while (frames.length < LEVEL_FRAMES) {
+      frames.push(await enqueue({ op: 'levels' }));
+      await new Promise((resolve) => { setTimeout(resolve, Math.max(0, from + frames.length * LEVEL_MS - Date.now())); });
+    }
+    return { every: LEVEL_MS, frames };
+  }
+
+  function enqueue(request) {
     const run = queue.then(async () => {
       if (request.op !== 'output') return send(request);
       if (!devices.has(request.value)) await send({ op: 'status' });

@@ -23,4 +23,25 @@ async function awaitMedia(read, { seen = '', waitMs = 0, lookMs = LOOK_MS, gone 
   }
 }
 
-module.exports = { awaitMedia, stamped, MAX_WAIT_MS };
+/** In silenzio si guarda più di rado; se il mixer non c'è, ancora di più. */
+const HUSH_LOOK_MS = 300;
+const GONE_LOOK_MS = 2_000;
+const BEAT_MS = 5_000;
+
+/**
+ * Passa i livelli finché `open` lo consente. Il silenzio si dice una volta sola; poi parte solo un battito ogni tanto
+ * (`write()` senza nulla), così chi guarda sa che il collegamento è vivo.
+ */
+async function followLevels({ read, open, write, hushMs = HUSH_LOOK_MS, goneMs = GONE_LOOK_MS, beatMs = BEAT_MS }) {
+  let silent = false, wroteAt = Date.now();
+  while (open()) {
+    const batch = await Promise.resolve().then(read).catch(() => null);
+    const hush = !batch?.frames?.some((frame) => Object.keys(frame).length);
+    if (batch && !(hush && silent)) { write(batch); wroteAt = Date.now(); }
+    else if (Date.now() - wroteAt >= beatMs) { write(); wroteAt = Date.now(); }
+    silent = hush;
+    if (hush) await pause(batch ? hushMs : goneMs);
+  }
+}
+
+module.exports = { awaitMedia, followLevels, stamped, MAX_WAIT_MS };

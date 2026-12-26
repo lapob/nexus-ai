@@ -640,3 +640,15 @@ test('Control: Indietro ripercorre i passi veri e ogni arrivo è già al suo pos
   assert.match(dashboard, /shell\.beginBack\(dashboardPanels\.get\(dashboardSection\), dashboardPanels\.get\(previous\(\)\), positionOf\(previous\(\)\)/, 'l\'anteprima del gesto mostra la schermata vera, al suo punto');
   assert.match(controlFile('InstrumentBoard.java'), /openAt\([^;]*"Motore AI", "Nucleo"\)/, 'a motore spento si va dove si accende');
 });
+
+test('i livelli dal vivo si leggono solo mentre si guardano, su telefono e orologio', () => {
+  const read = (file) => fs.readFileSync(path.join(__dirname, '..', 'android', file), 'utf8');
+  const levels = read('shared-console/src/main/java/local/nexus/console/LiveLevels.java');
+  const mixer = read('NexusConsole/app/src/main/java/local/nexus/console/MixerPanel.java');
+  const watch = read('NexusConsole/wear/src/main/java/local/nexus/console/WatchActivity.java');
+  assert.match(levels, /if \(watcher\.wanted\(\)\) watcher\.onLevels\(levels\); else stop\(\);/);
+  assert.match(mixer, /foreground\.active\(\) && inView\(\) && ui\.motion\(\)\.enabled\(\) && !ui\.motion\(\)\.resting\(\)/);
+  assert.match(mixer, /void pause\(\) \{[^}]*levels\.stop\(\);/);
+  assert.match(watch, /scene\.page\(\) == WatchPages\.AUDIO && \(scene\.showing\(mixer\) \|\| !tuned\.isEmpty\(\)\)/);
+  assert.match(watch, /live\.stop\(\);\s+levels\.stop\(\);\s+main\.removeCallbacks\(clock\);/);
+});

@@ -436,6 +436,7 @@ final class WatchPages {
         mute.setEnabled(known);
         boolean mixing = MixerChannels.master(media) != null;
         output.setEnabled(known && (mixing || media.optJSONArray("outputs") != null && media.optJSONArray("outputs").length() > 1));
+        output.setOn(mixing);
         output.setContentDescription(mixing ? "Scegli il canale da regolare" : "Scegli dove si sente");
         mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
         showLevel(volume);

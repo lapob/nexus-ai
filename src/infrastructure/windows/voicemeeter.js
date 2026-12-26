@@ -70,6 +70,21 @@ public static class NexusMixer {
   static Dictionary<string, object> Channel(string id, string name, string device) {
     return new Dictionary<string, object> { { "id", id }, { "label", Text(name + ".Label") }, { "device", device }, { "gain", Math.Round(Number(name + ".Gain"), 1) }, { "muted", Number(name + ".Mute") > 0 } };
   }
+  /** Picco di adesso, dopo il cursore, sulla stessa scala della barra: da -60 a +12 dB in cento parti. Solo i canali che si sentono. */
+  static void Peak(System.Text.StringBuilder all, string id, int type, int first) {
+    float top = 0f;
+    for (int side = 0; side < 2; side++) { float peak; if (VBVMR_GetLevel(type, first + side, out peak) == 0 && peak > top) top = peak; }
+    int part = top < .001f ? 0 : (int)Math.Round((20 * Math.Log10(top) + 60) / .72);
+    if (part > 0) all.Append(all.Length > 1 ? "," : "").Append('"').Append(id).Append("\":").Append(Math.Min(100, part));
+  }
+  /** Una lettura leggerissima: nessun nome, nessun parametro. */
+  public static string Levels() {
+    if (!On()) return "null";
+    var all = new System.Text.StringBuilder("{");
+    for (int strip = 0; strip < shape[0] + shape[1]; strip++) Peak(all, "s" + strip, 1, strip < shape[0] ? strip * 2 : shape[0] * 2 + (strip - shape[0]) * 8);
+    for (int bus = 0; bus < shape[2] + shape[3]; bus++) Peak(all, "b" + bus, 3, bus * 8);
+    return all.Append('}').ToString();
+  }
   public static Dictionary<string, object> Read() {
     Wait(0);
     var strips = new List<object>(); var buses = new List<object>(); var used = new HashSet<int>(); var heard = Heard();
@@ -139,6 +154,11 @@ function publicMixer(mixer, live = () => false) {
   };
 }
 
+/** Livelli di un istante: solo canali veri e numeri da 1 a 100. */
+function publicLevels(peaks) {
+  return Object.fromEntries(Object.entries(peaks || {}).filter(([id, part]) => CHANNEL.test(id) && Number.isInteger(part) && part > 0 && part <= 100));
+}
+
 // #endregion
 
-module.exports = { MIXER_TYPE, OPEN_MIXER, normalizeChannel, publicMixer };
+module.exports = { MIXER_TYPE, OPEN_MIXER, normalizeChannel, publicMixer, publicLevels };

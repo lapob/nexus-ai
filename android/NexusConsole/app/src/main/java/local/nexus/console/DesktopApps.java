@@ -84,7 +84,6 @@ final class DesktopApps {
     private FoldView fold;
     private Button more;
     private AppSearch search;
-    private final AppShelf shelf;
     private final RoutinesPanel routines;
     private boolean expanded;
     private TextView closedHeading, gamesHeading, programsHeading;
@@ -126,7 +125,6 @@ final class DesktopApps {
         this.session = session;
         this.host = host;
         library = new AppLibrary(session, main, ui.context(), id -> true);
-        shelf = new AppShelf(ui, shelfHost);
         routines = new RoutinesPanel(ui, session, main, library, host::onDashboard);
     }
 
@@ -264,13 +262,7 @@ final class DesktopApps {
     private boolean sweeping, ordered;
 
     private void layoutApplications() {
-        if (openCard == null) {
-            // La sezione non è ancora costruita, ma la fila della Panoramica si vede già.
-            readHabits();
-            library.restore(this::onLibrary);
-            shelf.update(applications());
-            return;
-        }
+        if (openCard == null) return;
         Map<String, String> applications = applications();
         boolean seen = openCard.isShown();
         if (!seen) readHabits();
@@ -302,8 +294,7 @@ final class DesktopApps {
             programs = head;
             programs.addAll(TileGrid.steady(folded, rest));
         }
-        shelf.update(applications);
-        AppShortcuts.publish(ui, shelfHost, applications);
+        AppShortcuts.publish(ui, favourites, applications);
         if (search.active()) search.update();
         search.setTotal(library.items().isEmpty() ? 0 : library.items().size() + labels.size());
         refresh(applications);
@@ -777,10 +768,7 @@ final class DesktopApps {
         host.confirmThen(() -> openOrShow(id, name(id), !Boolean.TRUE.equals(knownState(id))));
     }
 
-    /** Le app più usate, nella Panoramica. */
-    View shelf() { return shelf.view(); }
-
-    private final AppShelf.Host shelfHost = new AppShelf.Host() {
+    private final AppShortcuts.Source favourites = new AppShortcuts.Source() {
         @Override public List<String> favourites(int most) {
             List<String> ids = new ArrayList<>();
             Map<String, String> all = applications();
@@ -792,9 +780,6 @@ final class DesktopApps {
             return !SERVER_CONSOLE.equals(id) && all.containsKey(id) && !Boolean.FALSE.equals(knownAvailability(id)) && (!installed(id) || library.items().containsKey(id));
         }
         @Override public AppRow.Look look(String id, String label) { return DesktopApps.this.look(id, label); }
-        @Override public void choose(String id) { openOrShow(id, name(id), !Boolean.TRUE.equals(knownState(id))); }
-        @Override public boolean pin(String id) { return pinToHome(id); }
-        @Override public void prepare(View view) { prepareOnTouch(view); }
         @Override public String revision() { return library.revision(); }
     };
 

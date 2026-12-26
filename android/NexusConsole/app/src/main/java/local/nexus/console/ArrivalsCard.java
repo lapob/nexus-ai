@@ -99,7 +99,7 @@ final class ArrivalsCard {
             states.add((TextView) words.getChildAt(1));
             LevelBarView bar = null;
             if (item.percent >= 0) {
-                bar = new LevelBarView(ui.context(), ui.motion(), null);
+                bar = new LevelBarView(ui.context(), ui.motion());
                 bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
                 params.topMargin = ui.dp(6);

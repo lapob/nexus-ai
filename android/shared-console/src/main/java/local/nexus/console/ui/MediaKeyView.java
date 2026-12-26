@@ -32,7 +32,7 @@ public final class MediaKeyView extends NexusCanvasView {
         paint.setPathEffect(new CornerPathEffect(dp(2)));
     }
 
-    /** In riproduzione (PLAY) o silenziato (MUTE). */
+    /** In riproduzione (PLAY), silenziato (MUTE) o con un mixer da regolare (OUTPUT). */
     public void setOn(boolean value) {
         if (shown < 0 || !motion.enabled()) shown = value ? 1f : 0f;
         if (value == on) return;
@@ -84,6 +84,7 @@ public final class MediaKeyView extends NexusCanvasView {
         path.rewind();
         if (kind == PLAY) play(x, y, unit);
         else if (kind == MUTE) mute(canvas, x, y, unit);
+        else if (kind == OUTPUT && on) faders(canvas, x, y, unit);
         else if (kind == OUTPUT) headphones(canvas, x, y, unit);
         else skip(x, y, unit * (kind == NEXT ? 1 : -1), unit);
         paint.setStyle(Paint.Style.FILL);
@@ -151,6 +152,18 @@ public final class MediaKeyView extends NexusCanvasView {
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeWidth(1.8f * unit);
         canvas.drawArc(x - 8.4f * unit, y - 8 * unit, x + 8.4f * unit, y + 8.8f * unit, 180, 180, false, paint);
+    }
+
+    /** Tre cursori: i canali del mixer. */
+    private void faders(Canvas canvas, float x, float y, float unit) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(1.8f * unit);
+        for (int index = -1; index <= 1; index++) {
+            float at = x + index * 6.6f * unit, knob = y + (index == 0 ? 3.4f : -2.8f - index * .8f) * unit;
+            canvas.drawLine(at, y - 8 * unit, at, y + 8 * unit, paint);
+            path.addCircle(at, knob, 2.9f * unit, Path.Direction.CW);
+        }
     }
 
     private static float mix(float from, float to, float at) { return from + (to - from) * at; }

@@ -10,7 +10,7 @@ test('Panoramica offers its quick commands as symbols, each gated by phone unloc
   const overview = read('OverviewSection.java');
   const apps = read('DesktopApps.java');
   const activity = read('NativeMainActivity.java');
-  for (const glyph of ['chat', 'terminal', 'close-app']) assert.match(overview, new RegExp(`quickAction\\("[^"]+", "${glyph}"`));
+  for (const glyph of ['chat', 'terminal', 'close-app']) assert.match(overview, new RegExp(`quickKey\\("[^"]+", "${glyph}"`));
   assert.doesNotMatch(overview, /startAi|"ai-stop"/, 'the AI is switched from one place only');
   for (const method of ['quickOpenChat', 'quickOpenTerminal', 'quickCloseForeground']) {
     assert.match(apps, new RegExp(`void ${method}\\(\\) \\{[^}]*host\\.confirmThen\\(`), `${method} asks for unlock first`);

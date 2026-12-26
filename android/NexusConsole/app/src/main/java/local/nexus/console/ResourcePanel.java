@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.QuickKeyView;
 import local.nexus.console.ui.Notice;
 
 import android.os.Handler;
@@ -65,8 +66,14 @@ final class ResourcePanel {
     private final FilesPanel files;
     private final EnergyPanel energy;
 
-    /** Audio e file del PC: schede di Panoramica. */
-    void attachEveryday(LinearLayout audio, LinearLayout exchange) { media.attach(audio); files.attach(exchange); }
+    /** Audio e scambi con il PC in Panoramica: i tasti di testo copiato e file finiscono in `keys`. */
+    void attachEveryday(LinearLayout audio, LinearLayout incoming, java.util.function.Consumer<QuickKeyView> keys) {
+        media.attach(audio);
+        ClipboardExchange clipboard = new ClipboardExchange(ui, session);
+        keys.accept(clipboard.take);
+        keys.accept(clipboard.give);
+        keys.accept(files.attach(incoming));
+    }
 
     FilesPanel files() { return files; }
 

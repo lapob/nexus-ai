@@ -2014,6 +2014,35 @@ test('la revoca chiude SSE gia aperti preservando gli altri dispositivi', async 
   } finally { controllers.forEach(c => c.abort()); await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('livelli del mixer: solo da Console, un flusso per dispositivo, chiuso con chi guarda', async () => {
+  const { root, gateway } = fixture();
+  const controllers = [];
+  try {
+    let reads = 0;
+    gateway.mediaExecutor = async (value) => { assert.deepEqual(value, { op: 'levels' }); reads += 1; await new Promise((done) => setTimeout(done, 5)); return { every: 50, frames: [{ s7: 40 }] }; };
+    await gateway.configure({ enabled: true, port: await freePort() });
+    const base = `http://127.0.0.1:${gateway.state.port}`;
+    const phone = await pair(base, gateway.createPairingCode({ scope: 'console' }).code, 'console');
+    const chat = await pair(base, gateway.createPairingCode({ scope: 'chat' }).code, 'chat');
+    const open = (device) => { const controller = new AbortController(); controllers.push(controller); return fetch(`${base}/api/media/levels`, { headers: { Authorization: `Bearer ${device.token}` }, signal: controller.signal }); };
+    assert.equal((await open(chat)).status, 403);
+    assert.equal(reads, 0);
+    const first = await open(phone), reader = first.body.getReader();
+    assert.match(first.headers.get('content-type'), /text\/event-stream/);
+    let text = ''; while (!text.includes('data:')) text += Buffer.from((await reader.read()).value).toString();
+    assert.match(text, /data: \{"type":"levels","every":50,"frames":\[\{"s7":40\}\]\}/);
+    const second = await open(phone);
+    assert.equal(second.status, 200);
+    while (!(await reader.read()).done);
+    assert.equal(gateway.telemetryStreams.size, 1, 'il nuovo flusso chiude il precedente');
+    controllers.forEach((controller) => controller.abort());
+    for (let turn = 0; turn < 100 && gateway.telemetryStreams.size; turn += 1) await new Promise((done) => setTimeout(done, 10));
+    assert.equal(gateway.telemetryStreams.size, 0);
+    const after = reads; await new Promise((done) => setTimeout(done, 60));
+    assert.ok(reads <= after + 1, 'nessuno guarda, nessuno legge');
+  } finally { controllers.forEach((controller) => controller.abort()); await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('la revoca e la rimozione identita bloccano snapshot tardivi e invii SSE', async () => {
   const { EventEmitter } = require('node:events');
   const { root, gateway } = fixture();
