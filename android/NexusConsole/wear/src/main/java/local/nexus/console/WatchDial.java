@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.LevelRingView;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusCanvasView;
 import local.nexus.console.ui.NexusUi;
@@ -15,7 +16,8 @@ import android.os.SystemClock;
 
 /**
  * L'anello sul bordo dell'orologio: è sempre lo stesso e cambia significato con la pagina. Nel nucleo e nel computer
- * porta quattro quarti (CPU, GPU, RAM, VRAM) che si riempiono dal basso; nell'audio diventa il volume, nelle app dice a
+ * porta quattro valori (CPU, GPU, RAM, VRAM): quarti attorno al nucleo, archi raccolti sopra i numeri nel computer, e
+ * quello che si apre cresce fino a fare tutto il giro. Una tacca chiara dice dov'era ieri a quest'ora. Nell'audio diventa il volume, nelle app dice a
  * che punto è l'elenco. La luce cresce verso l'alto e ogni livello finisce con una punta accesa. A destra i punti delle
  * pagine, solo mentre si scorre. Nessuna allocazione in onDraw e nessun fotogramma quando è fermo.
  */
@@ -25,12 +27,18 @@ final class WatchDial extends NexusCanvasView {
     /** Inizio e verso di ogni quarto: i due lati salgono specchiati. */
     private static final float[] START = { 186f, 354f, 96f, 84f };
     private static final float[] TURN = { 78f, -78f, 78f, -78f };
+    /** Nel computer ognuno sta sopra il suo numero, specchiato, e lascia libero il basso per i comandi. */
+    private static final float[] BOARD_START = { 227f, 313f, 181f, -1f };
+    private static final float[] BOARD_TURN = { 40f, -40f, 40f, -40f };
+    /** Aperto a tutto schermo: lo stesso giro del volume. */
+    private static final float[] FULL_START = { 130f, 130f, 130f, -230f };
+    private static final float FULL_TURN = 280f;
     private static final int TRACK = Color.rgb(12, 30, 32);
     private static final long DOTS_MS = 1_100L;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF ring = new RectF();
-    private final float[] target = new float[4], shown = new float[4];
+    private final float[] target = new float[4], shown = new float[4], grown = new float[4], yesterday = { -1f, -1f, -1f, -1f };
     private final int pages;
     private float position, stage, volume, volumeTarget, dots;
     private boolean volumeKnown, muted;
@@ -59,6 +67,12 @@ final class WatchDial extends NexusCanvasView {
         target[GPU] = gpu / 100f;
         target[RAM] = ram / 100f;
         target[VRAM] = vram / 100f;
+        invalidate();
+    }
+
+    /** Ieri a quest'ora, nello stesso ordine; -1 dove non si sa. */
+    void setYesterday(int[] percent) {
+        for (int index = 0; index < yesterday.length; index++) yesterday[index] = percent[index] < 0 ? -1f : percent[index] / 100f;
         invalidate();
     }
 
@@ -131,6 +145,13 @@ final class WatchDial extends NexusCanvasView {
             shown[index] += (target[index] - shown[index]) * ease;
             moving |= Math.abs(target[index] - shown[index]) > .002f;
         }
+        float most = 0f;
+        for (int index = 0; index < grown.length; index++) {
+            float goal = chosen == index ? 1f : 0f;
+            grown[index] += (goal - grown[index]) * ease;
+            if (Math.abs(goal - grown[index]) < .002f) grown[index] = goal; else moving = true;
+            most = Math.max(most, grown[index]);
+        }
         volume += (volumeTarget - volume) * ease;
         moving |= Math.abs(volumeTarget - volume) > .002f;
         if (liveGoal > 0f && now - liveAt > LIVE_STALE_MS) liveGoal = 0f;
@@ -143,20 +164,28 @@ final class WatchDial extends NexusCanvasView {
         dots += (dotsGoal - dots) * ease;
         moving |= Math.abs(dotsGoal - dots) > .01f;
 
-        float size = Math.min(getWidth(), getHeight()), stroke = size * .02f, inset = size * .024f;
+        float size = Math.min(getWidth(), getHeight()), inset = size * .024f;
         ring.set(inset, inset, size - inset, size - inset);
-        paint.setStrokeWidth(stroke);
         float audio = Math.max(0f, 1f - Math.abs(position - WatchPages.AUDIO)) * (volumeKnown ? 1f : 0f) * (1f - returning);
+        float board = Math.min(1f, position) * (1f - returning), stroke = size * (.02f + .011f * Math.max(board * (1f - apps(position)), audio));
+        paint.setStrokeWidth(stroke);
         // Pieno dove i numeri si leggono, tenue dove il protagonista è un altro.
         float focus = Math.max(.4f, 1f - Math.max(0f, position - WatchPages.PC) * .6f);
         focus += (1f - focus) * returning;
         float apps = Math.max(0f, 1f - Math.abs(position - WatchPages.APPS)) * (1f - returning);
         float quarters = (1f - audio) * (1f - apps) * focus * (1f - .85f * stage) * (1f - covered);
         for (int index = 0; index < shown.length; index++) {
-            float part = chosen < 0 || chosen == index ? quarters : quarters * .22f;
-            stroke(canvas, START[index], TURN[index], TRACK, part);
-            if (shown[index] > .004f) level(canvas, START[index], TURN[index] * Math.min(1f, shown[index]),
+            // Chi si apre prende tutto il giro, gli altri gli fanno posto.
+            float part = quarters * (1f - Math.min(1f, Math.max(0f, most - grown[index])));
+            float start = mix(mix(START[index], BOARD_START[index], board), FULL_START[index], grown[index]);
+            float turn = mix(mix(TURN[index], BOARD_TURN[index], board), FULL_TURN, grown[index]);
+            stroke(canvas, start, turn, TRACK, part);
+            if (shown[index] > .004f) level(canvas, start, turn * Math.min(1f, shown[index]),
                 index != VRAM && target[index] >= .9f ? NexusUi.DANGER : NexusUi.ACCENT, part);
+            if (yesterday[index] < 0f || part * board < .02f) continue;
+            paint.setAlpha(Math.round(255 * part * board));
+            LevelRingView.notch(canvas, paint, size / 2f, size / 2f, ring.width() / 2f - stroke * .5f, ring.width() / 2f + stroke * .5f, start + turn * yesterday[index], size * .009f);
+            paint.setStrokeWidth(stroke);
         }
         float level = audio * (1f - .85f * stage) * (1f - covered);
         stroke(canvas, 130f, 280f, TRACK, level);
@@ -189,6 +218,10 @@ final class WatchDial extends NexusCanvasView {
         drawDots(canvas, size);
         if (moving || now < dotsUntil) postInvalidateOnAnimation(); else lastFrame = 0L;
     }
+
+    private static float mix(float from, float to, float at) { return from + (to - from) * at; }
+
+    private static float apps(float position) { return Math.max(0f, Math.min(1f, position - WatchPages.AUDIO)); }
 
     private void stroke(Canvas canvas, float start, float sweep, int color, float alpha) {
         if (alpha < .01f) return;

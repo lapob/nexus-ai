@@ -668,6 +668,8 @@ function bootstrapElectron({ env = process.env } = {}) {
         aiOff: () => managedRuntime.paused === true,
         // Soglia del risparmio automatico di VRAM scelta in Control (sopravvive ai riavvii).
         settingsPath: path.join(localData.root, 'resource-settings.json'),
+        // Solo il server misura e conserva: le finestre aperte non scrivono lo stesso file.
+        historyPath: serverMode ? path.join(sharedDataRoot, 'metrics', 'resource-history.json') : '',
         // Temperature CPU/GPU nello storico delle 24 ore: stesso campionatore della telemetria live.
         readTemperatures: () => sharedSensorSampler().next()
       });

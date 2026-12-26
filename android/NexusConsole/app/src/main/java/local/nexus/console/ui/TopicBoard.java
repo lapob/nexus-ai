@@ -135,7 +135,7 @@ public final class TopicBoard extends ViewGroup {
         private final FoldView fold;
         private final LevelRingView ring;
         private final TextView value;
-        private String said = "", mood = "";
+        private String said = "", mood = "", before = "";
         private LinearLayout card;
         private Runnable opened = () -> { };
 
@@ -209,6 +209,15 @@ public final class TopicBoard extends ViewGroup {
         /** Riempie l'anello; oltre {@code high} prende il colore dell'avviso. */
         public void level(int percent, int high) { ring.setLevel(percent, percent >= high ? NexusUi.DANGER : NexusUi.ACCENT); }
 
+        /** Ieri a quest'ora, in percentuale: una tacca sull'anello e, per chi ascolta, il numero. */
+        public void yesterday(int percent) {
+            ring.setMark(percent);
+            String next = percent < 0 ? "" : ", ieri a quest'ora " + percent + "%";
+            if (next.equals(before)) return;
+            before = next;
+            describe();
+        }
+
         /** Un anello intero di un colore: dice com'è senza parole. {@code spoken} è per chi ascolta. */
         public void light(int color, String spoken) {
             ring.setLevel(100, color);
@@ -251,6 +260,6 @@ public final class TopicBoard extends ViewGroup {
             if (Build.VERSION.SDK_INT >= 30) setStateDescription(open ? "aperta" : "chiusa");
         }
 
-        private void describe() { setContentDescription(title + (mood.isEmpty() ? "" : ", " + mood) + (said.isEmpty() ? "" : ", " + said)); }
+        private void describe() { setContentDescription(title + (mood.isEmpty() ? "" : ", " + mood) + (said.isEmpty() ? "" : ", " + said) + before); }
     }
 }

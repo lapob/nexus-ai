@@ -49,14 +49,23 @@ final class HardwarePanel {
             programs.build(group.open("Che cosa lavora adesso", "Al lavoro", "pulse", (topic, s) -> topic.say(ProgramsPanel.heaviest(s), "")));
             rows.onRefresh(programs::update);
         }
-        processor(group.open("Processore", "Processore", "system", (topic, s) -> percent(topic, number(s, "cpu", "percent"), degrees(s, "cpuTemperatureC"))));
-        graphics(group.open("Scheda grafica", "Grafica", "gpu", (topic, s) -> percent(topic, number(s, "activity", "gpuPercent"), degrees(s, "gpuTemperatureC"))));
-        memory(group.open("Memoria", "Memoria", "ram", (topic, s) -> percent(topic, number(s, "memory", "percent"), formatBytes(big(s, "memory", "usedBytes")))));
+        processor(group.open("Processore", "Processore", "system", (topic, s) -> percent(topic, number(s, "cpu", "percent"), degrees(s, "cpuTemperatureC"), yesterday(s, "cpu"))));
+        graphics(group.open("Scheda grafica", "Grafica", "gpu", (topic, s) -> percent(topic, number(s, "activity", "gpuPercent"), degrees(s, "gpuTemperatureC"), yesterday(s, "gpu"))));
+        memory(group.open("Memoria", "Memoria", "ram", (topic, s) -> percent(topic, number(s, "memory", "percent"), formatBytes(big(s, "memory", "usedBytes")), yesterday(s, "ram"))));
         storage(group.open("Archiviazione", "Dischi", "disk", HardwarePanel::fullest), snapshot);
         network(group.open("Rete", "Rete", "network", (topic, s) -> topic.say(formatRate(big(s, "activity", "networkBytesPerSecond")), "")));
         computer(group.open("Computer", "Computer", "supremo", (topic, s) -> topic.say(Formats.formatUptime(s.optLong("uptimeSeconds")), "")));
     }
-    private static void percent(TopicBoard.Topic topic, int percent, String detail) { topic.level(percent, 90); topic.say(percent + "%", detail); }
+    private static void percent(TopicBoard.Topic topic, int percent, String detail, int yesterday) {
+        topic.level(percent, 90);
+        topic.yesterday(yesterday);
+        topic.say(percent + "%", detail);
+    }
+
+    /** Ieri a quest'ora; -1 se il PC era spento o quel valore non fu misurato. */
+    private static int yesterday(JSONObject s, String key) { JSONObject day = s.optJSONObject("yesterday"); return day == null ? -1 : day.optInt(key, -1); }
+
+    private static String ago(JSONObject s, String key) { int percent = yesterday(s, key); return percent < 0 ? null : percent + "%"; }
     private static String degrees(JSONObject s, String field) { int value = number(s, "activity", field); return value > 0 ? value + " °C" : ""; }
     /** L'unità più piena: è quella che finisce per prima. */
     private static void fullest(TopicBoard.Topic topic, JSONObject snapshot) {
@@ -95,6 +104,7 @@ final class HardwarePanel {
             threads.setVisibility(values.length == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
             threads.setValues(values);
         });
+        rows.add(card, "Ieri a quest'ora", s -> ago(s, "cpu"));
         rows.add(card, "Frequenza", s -> gigahertz(number(s, "activity", "cpuMhz")));
         rows.add(card, "Core più veloce", s -> gigahertz(number(s, "activity", "cpuPeakMhz")));
         rows.add(card, "Temperatura CPU", s -> unit(number(s, "activity", "cpuTemperatureC"), " °C"));
@@ -125,6 +135,7 @@ final class HardwarePanel {
     private void graphics(LinearLayout card) {
         head(card, "GPU", s -> { JSONObject gpu = mainGpu(s); return gpu == null ? "Non rilevata" : gpu.optString("name"); }, s -> number(s, "activity", "gpuPercent"));
         level(card, s -> number(s, "activity", "gpuPercent")).calm();
+        rows.add(card, "Ieri a quest'ora", s -> ago(s, "gpu"));
         rows.add(card, "Memoria video", s -> {
             JSONObject gpu = mainGpu(s);
             long total = gpu == null ? 0 : gpu.optLong("memoryBytes"), used = big(s, "activity", "gpuMemoryUsedBytes");
@@ -171,6 +182,7 @@ final class HardwarePanel {
     private void memory(LinearLayout card) {
         head(card, "RAM", s -> usage(big(s, "memory", "usedBytes"), big(s, "memory", "totalBytes")), s -> number(s, "memory", "percent"));
         level(card, s -> number(s, "memory", "percent"));
+        rows.add(card, "Ieri a quest'ora", s -> ago(s, "ram"));
         rows.add(card, "RAM disponibile", s -> formatBytes(big(s, "memory", "freeBytes")));
         // Dati tenuti pronti per riaprirli in fretta: Windows li libera da solo appena serve spazio.
         rows.add(card, "Tenuta pronta", s -> sized(measure(s, "memory", "cachedBytes")));

@@ -3,9 +3,11 @@ package local.nexus.console;
 import static local.nexus.console.Formats.big;
 import static local.nexus.console.Formats.number;
 
+import local.nexus.console.ui.LevelRingView;
 import local.nexus.console.ui.MetricHistory;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.SparklineView;
+import local.nexus.motion.NexusMotion;
 
 import android.annotation.SuppressLint;
 import android.text.TextUtils;
@@ -29,7 +31,7 @@ final class WatchMetrics extends FrameLayout implements WatchSheet {
 
     private final NexusUi ui;
     private final Chosen chosen;
-    private final TextView name, value, note, peak;
+    private final TextView name, value, note, peak, ago;
     private final SparklineView chart;
     private JSONObject last;
     private int metric;
@@ -45,13 +47,16 @@ final class WatchMetrics extends FrameLayout implements WatchSheet {
         chart = new SparklineView(ui.context());
         // Il massimo del minuto tocca l'alto, ed è scritto sotto: anche un carico basso si legge.
         chart.setAutoScale(true);
-        WatchPages.place(this, name, size, .5f, .14f, .5f);
-        WatchPages.place(this, value, size, .5f, .285f, .7f);
-        WatchPages.place(this, note, size, .5f, .43f, .78f);
+        WatchPages.place(this, name, size, .5f, .165f, .4f);
+        WatchPages.place(this, value, size, .5f, .305f, .7f);
+        WatchPages.place(this, note, size, .5f, .45f, .74f);
         FrameLayout frame = new FrameLayout(ui.context());
-        frame.addView(chart, new LayoutParams(-1, Math.round(size * .25f)));
-        WatchPages.place(this, frame, size, .5f, .635f, .8f);
-        WatchPages.place(this, peak, size, .5f, .83f, .56f);
+        frame.addView(chart, new LayoutParams(-1, Math.round(size * .2f)));
+        WatchPages.place(this, frame, size, .5f, .625f, .7f);
+        WatchPages.place(this, peak, size, .5f, .775f, .5f);
+        // Nel varco dell'anello, con il colore della sua tacca.
+        ago = line(13, LevelRingView.YESTERDAY);
+        WatchPages.place(this, ago, size, .5f, .88f, .34f);
     }
 
     private TextView line(int sp, int color) {
@@ -64,6 +69,12 @@ final class WatchMetrics extends FrameLayout implements WatchSheet {
 
     static int[] percents(JSONObject s) {
         return new int[] { number(s, "cpu", "percent"), number(s, "activity", "gpuPercent"), number(s, "memory", "percent"), Formats.vramPercent(s) };
+    }
+
+    /** Ieri a quest'ora, nello stesso ordine; -1 se il PC era spento o quel valore non fu misurato. */
+    static int[] yesterday(JSONObject s) {
+        JSONObject day = s.optJSONObject("yesterday");
+        return day == null ? new int[] { -1, -1, -1, -1 } : new int[] { day.optInt("cpu", -1), day.optInt("gpu", -1), day.optInt("ram", -1), day.optInt("vram", -1) };
     }
 
     private static boolean sensor(int metric) { return metric == WatchDial.GPU || metric == WatchDial.VRAM; }
@@ -95,7 +106,7 @@ final class WatchMetrics extends FrameLayout implements WatchSheet {
             View child = getChildAt(index);
             child.animate().cancel();
             child.setAlpha(0f);
-            child.animate().alpha(1f).setStartDelay(index * 28L).setDuration(ui.motion().duration(260)).start();
+            child.animate().alpha(1f).setStartDelay(index * 28L).setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP)).start();
         }
     }
 
@@ -107,7 +118,9 @@ final class WatchMetrics extends FrameLayout implements WatchSheet {
         value.setTextColor(percent >= 90 && metric != WatchDial.VRAM ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
         set(note, note());
         set(peak, "max " + Math.max(percent, Math.round(MetricHistory.peak(SERIES[metric]))) + "%");
-        setContentDescription(NAMES[metric] + " " + percent + "%, " + note.getText());
+        int before = yesterday(last)[metric];
+        set(ago, before < 0 ? "" : "ieri " + before + "%");
+        setContentDescription(NAMES[metric] + " " + percent + "%, " + note.getText() + (before < 0 ? "" : ", ieri a quest'ora " + before + "%"));
     }
 
     private String note() {

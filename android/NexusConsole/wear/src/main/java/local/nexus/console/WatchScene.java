@@ -232,6 +232,8 @@ final class WatchScene extends FrameLayout {
     /** Fogli attraversati per arrivare a quello aperto: Indietro li ripercorre. */
     private final java.util.ArrayDeque<WatchSheet> trail = new java.util.ArrayDeque<>();
     private float sheetOpen;
+    /** Il foglio aperto copre anche l'anello. */
+    private boolean veils;
     private ValueAnimator sheeter;
 
     boolean showing(WatchSheet value) { return sheet == value; }
@@ -252,6 +254,8 @@ final class WatchScene extends FrameLayout {
         if (sheet != null) { sheetOpen = .6f; if (trail.contains(value)) while (trail.pop() != value) { } else trail.push(sheet); }
         clearSheet();
         sheet = value;
+        // Solo la scheda di un valore vive dentro l'anello.
+        veils = !(value instanceof WatchMetrics);
         View view = value.view();
         addView(view, indexOfChild(stage), new LayoutParams(size, size));
         view.setPivotX(x);
@@ -296,7 +300,9 @@ final class WatchScene extends FrameLayout {
         View first = now == null || now.getChildCount() == 0 ? null : now.getChildAt(0);
         if (asking || first == null || first.getHeight() == 0) { toTop.follow(false, 0f); return; }
         float gone = now.getFirstVisiblePosition() + (now.getPaddingTop() - first.getTop()) / (float) first.getHeight(), road = now.getCount() - now.getChildCount() + 1f;
-        toTop.follow(still && gone > .9f && now.canScrollVertically(-1), now.canScrollVertically(1) ? gone / Math.max(1f, road) : 1f);
+        // Solo se fuori vista c'è almeno un altro schermo di voci: altrimenti in cima ci si torna con un dito.
+        boolean isLong = now.getCount() >= 2 * now.getChildCount();
+        toTop.follow(still && isLong && gone > .9f && now.canScrollVertically(-1), now.canScrollVertically(1) ? gone / Math.max(1f, road) : 1f);
     }
 
     private void toTop() {
@@ -364,8 +370,8 @@ final class WatchScene extends FrameLayout {
             stage.setAlpha(open * open);
             stage.setTranslationY((1f - open) * size * .16f);
         }
-        // Sotto un elenco l'anello si spegne: le righe arrivano fino al bordo.
-        dial.setPlace(position, open, cover instanceof android.widget.AbsListView ? covered : 0f, covered, returning);
+        // Sotto un elenco o il menu l'anello si spegne: arrivano fino al bordo.
+        dial.setPlace(position, open, veils ? covered : 0f, covered, returning);
         sky.setPlace(position * (1f - returning), open, stageTone);
         setTranslationX(resist * size * .1f);
         if (toTop != null) followTop();

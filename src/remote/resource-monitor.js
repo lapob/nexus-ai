@@ -17,7 +17,23 @@ const IDLE_RELEASE_MINUTES = Object.freeze([0, 30, 60, 180]);
 const RESOURCE_ACTIONS = Object.freeze(['images-free', 'images-stop', 'images-start', 'gpu-free', 'gpu-resume', ...IDLE_RELEASE_MINUTES.map((minutes) => `idle-${minutes}`)]);
 const ACTIONS = new Set(RESOURCE_ACTIONS);
 const HISTORY_POINTS = 288;
+const DAY_MS = 24 * 3_600_000;
+// «Ieri a quest'ora» è la media di quaranta minuti attorno all'istante: un picco isolato non fa testo.
+const YESTERDAY_SPAN_MS = 20 * 60_000;
+// Un giorno più la finestra intera, a un campione ogni cinque minuti.
+const KEPT_POINTS = HISTORY_POINTS + 8;
 const GAME_MODE_MS = 2 * 3_600_000;
+
+/** Tempi di tutti i core sommati: due letture danno il carico medio nel mezzo. */
+function cpuTimes() {
+  let idle = 0;
+  let total = 0;
+  for (const { times } of os.cpus()) {
+    idle += times.idle;
+    total += times.user + times.nice + times.sys + times.idle + times.irq;
+  }
+  return { idle, total };
+}
 
 class ResourceMonitor {
   /**
@@ -26,7 +42,7 @@ class ResourceMonitor {
    */
   constructor({ readGpu = () => readWindowsSnapshot({ ownPid: null }), modelReport = async () => null, imageService = null,
     totalmem = () => os.totalmem(), freemem = () => os.freemem(), now = () => Date.now(), cacheMs = 8_000, staleMs = 60_000,
-    platform = process.platform, releaseChat = null, warmChat = null, settingsPath = '', readTemperatures = async () => null,
+    platform = process.platform, releaseChat = null, warmChat = null, settingsPath = '', historyPath = '', readCpu = cpuTimes, readTemperatures = async () => null,
     aiOff = () => false } = {}) {
     this.staleMs = Math.max(cacheMs, staleMs);
     this.readTemperatures = readTemperatures;
@@ -42,7 +58,10 @@ class ResourceMonitor {
     this.idleMinutes = this.loadIdleMinutes();
     this.lastAiUseAt = now();
     this.idleReleasedAt = 0;
-    this.history = [];
+    this.historyPath = historyPath;
+    this.readCpu = readCpu;
+    this.previousCpu = null;
+    this.saving = null;
     this.historyTimer = null;
     this.readGpu = readGpu;
     this.modelReport = modelReport;
@@ -50,6 +69,7 @@ class ResourceMonitor {
     this.totalmem = totalmem;
     this.freemem = freemem;
     this.now = now;
+    this.history = this.loadHistory();
     this.cacheMs = cacheMs;
     this.platform = platform;
     this.cached = null;
@@ -93,7 +113,7 @@ class ResourceMonitor {
         minutes: this.idleMinutes, options: IDLE_RELEASE_MINUTES, lastUseAt: this.lastAiUseAt,
         released: this.idleReleasedAt > this.lastAiUseAt, available: typeof this.releaseChat === 'function'
       },
-      history: this.history.slice()
+      history: this.history.filter(({ at }) => at > this.now() - DAY_MS).slice(-HISTORY_POINTS)
     };
   }
 
@@ -138,7 +158,45 @@ class ResourceMonitor {
     fs.renameSync(temporary, this.settingsPath);
   }
 
-  /** Un campione ogni `intervalMs` (default 5 min): 24 ore di memoria, VRAM e temperature, senza nomi di processo. */
+  /** Lo storico sopravvive ai riavvii: senza, «ieri» ripartirebbe da capo a ogni aggiornamento. */
+  loadHistory() {
+    if (!this.historyPath) return [];
+    try {
+      const points = JSON.parse(fs.readFileSync(this.historyPath, 'utf8'));
+      const oldest = this.now() - DAY_MS - YESTERDAY_SPAN_MS;
+      return Array.isArray(points) ? points.filter((point) => Number(point?.at) > oldest && point.at <= this.now()).slice(-KEPT_POINTS) : [];
+    } catch { return []; }
+  }
+
+  async saveHistory() {
+    if (!this.historyPath) return;
+    const temporary = `${this.historyPath}.tmp`;
+    await fs.promises.writeFile(temporary, JSON.stringify(this.history), { mode: 0o600 });
+    await fs.promises.rename(temporary, this.historyPath);
+  }
+
+  /** Carico medio della CPU dall'ultimo campione: tutti i cinque minuti, non l'attimo della lettura. */
+  cpuLoad() {
+    const times = this.readCpu();
+    const span = this.previousCpu ? times.total - this.previousCpu.total : 0;
+    const load = span > 0 ? Math.round((1 - (times.idle - this.previousCpu.idle) / span) * 100) : null;
+    this.previousCpu = times;
+    return load;
+  }
+
+  /** Media di ieri a quest'ora per CPU, GPU, RAM e VRAM; null se il PC era spento, e manca la voce non misurata. */
+  yesterday() {
+    const center = this.now() - DAY_MS;
+    const near = this.history.filter(({ at }) => Math.abs(at - center) <= YESTERDAY_SPAN_MS);
+    const result = {};
+    for (const key of ['cpu', 'gpu', 'ram', 'vram']) {
+      const values = near.map((point) => point[key]).filter(Number.isFinite);
+      if (values.length >= 2) result[key] = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+    }
+    return Object.keys(result).length ? result : null;
+  }
+
+  /** Un campione ogni `intervalMs` (default 5 min): carico, memoria, VRAM e temperature, senza nomi di processo. */
   async sample() {
     const totalBytes = Number(this.totalmem()) || 0;
     const ram = totalBytes ? Math.round((1 - (Number(this.freemem()) || 0) / totalBytes) * 100) : 0;
@@ -147,8 +205,12 @@ class ResourceMonitor {
     // Temperature dai sensori (CPU solo con HWiNFO): null se non lette, mai uno zero finto.
     const heat = await Promise.resolve().then(() => this.readTemperatures()).catch(() => null);
     const celsius = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) < 150 ? Math.round(Number(value)) : null);
-    this.history.push({ at: this.now(), ram, vram, cpuC: celsius(heat?.cpuTemperatureC), gpuC: celsius(heat?.gpuTemperatureC) });
-    if (this.history.length > HISTORY_POINTS) this.history.splice(0, this.history.length - HISTORY_POINTS);
+    const share = (value) => (Number.isFinite(value) && value >= 0 ? Math.min(100, Math.round(value)) : null);
+    this.history.push({ at: this.now(), cpu: this.cpuLoad(), gpu: share(heat?.gpuPercent), ram, vram, cpuC: celsius(heat?.cpuTemperatureC), gpuC: celsius(heat?.gpuTemperatureC) });
+    if (this.history.length > KEPT_POINTS) this.history.splice(0, this.history.length - KEPT_POINTS);
+    // Una scrittura alla volta: se il disco è lento il campione dopo porta con sé anche questo.
+    this.saving ||= this.saveHistory().catch(() => {}).finally(() => { this.saving = null; });
+    await this.saving;
   }
 
   startHistory({ intervalMs = 5 * 60_000 } = {}) {

@@ -229,6 +229,25 @@ test('nessuna parola di stato sull’orologio: la dicono luce e segni, le parole
   assert.match(stage, /title\.setVisibility\(spec\.title\.isEmpty\(\) \? GONE : VISIBLE\)/);
 });
 
+test('«Torna in cima» compare solo dove c’è strada da rifare, su ogni schermo', () => {
+  assert.match(watchFile('WatchScene.java'), /boolean isLong = now\.getCount\(\) >= 2 \* now\.getChildCount\(\);/);
+  assert.match(read('android/shared-console/src/main/java/local/nexus/console/ui/PageScrollView.java'), /page\.getHeight\(\) - view > view \* \.5f/);
+  assert.match(read('android/NexusConsole/app/src/main/java/local/nexus/console/ConsoleShell.java'), /toTop\.follow\(scroll\.isLong\(\) && /);
+});
+
+test('ieri a quest’ora: stessa tacca su telefono e orologio, assente se non fu misurato', () => {
+  assert.match(watchFile('WatchMetrics.java'), /day == null \? new int\[\] \{ -1, -1, -1, -1 \}/);
+  assert.match(watchFile('WatchDial.java'), /if \(yesterday\[index\] < 0f \|\| [^)]*\) continue;/);
+  assert.match(watchFile('WatchDial.java'), /LevelRingView\.notch\(/);
+  assert.match(read('android/NexusConsole/app/src/main/java/local/nexus/console/HardwarePanel.java'), /day == null \? -1 : day\.optInt\(key, -1\)/);
+});
+
+test('orologio: il quadrante si fida di ciò che l’app sa da meno di un minuto, senza rileggere in continuazione', () => {
+  assert.match(watchFile('FaceStatusService.java'), /elapsedRealtime\(\) - toldAt < KNOWN_MS\) \{ reply\(/);
+  // Il centro della pagina del PC si dipinge a ogni lettura, non a ogni fotogramma.
+  assert.match(watchFile('WatchWave.java'), /onDraw\(Canvas canvas\) \{\s*super\.onDraw\(canvas\);\s*if \(picture != null\) canvas\.drawBitmap/);
+});
+
 test('orologio: con Voicemeeter la corona regola il canale scelto', () => {
   const activity = watchFile('WatchActivity.java'), mixer = watchFile('WatchMixer.java');
   assert.match(mixer, /MixerChannels\./);

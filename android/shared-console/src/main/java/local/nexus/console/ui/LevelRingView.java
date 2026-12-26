@@ -17,6 +17,8 @@ import local.nexus.motion.NexusMotion;
 public final class LevelRingView extends NexusCanvasView {
     /** Sotto questa differenza l'arco si sposta e basta: ogni secondo, su tante tessere, animarlo costerebbe batteria. */
     private static final float WORTH = .04f;
+    /** Il colore di ieri, dovunque se ne parli. */
+    public static final int YESTERDAY = Color.rgb(214, 226, 255);
     private static final int TRACK = Color.rgb(20, 48, 50), DISC = Color.rgb(8, 27, 28), LIT = Color.rgb(12, 50, 52);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF ring = new RectF();
@@ -24,7 +26,7 @@ public final class LevelRingView extends NexusCanvasView {
     private NexusGlyphDrawable glyph;
     private String icon = "";
     private ValueAnimator animator;
-    private float shown, goal = -1f;
+    private float shown, goal = -1f, mark = -1f;
     private int color = NexusUi.ACCENT;
     private boolean lit;
 
@@ -61,8 +63,32 @@ public final class LevelRingView extends NexusCanvasView {
         run.start();
     }
 
+    /** Dov'era ieri a quest'ora: una tacca chiara sull'anello; un numero negativo la toglie. */
+    public void setMark(int percent) {
+        float next = percent < 0 ? -1f : Math.min(100, percent) / 100f;
+        if (next != mark) { mark = next; invalidate(); }
+    }
+
     /** Tessera aperta: il disco si accende. */
     public void setLit(boolean value) { if (lit != value) { lit = value; invalidate(); } }
+
+    /** La tacca di ieri, uguale su telefono e orologio: chiara, staccata dalla luce da un filo scuro. */
+    public static void notch(Canvas canvas, Paint paint, float x, float y, float from, float to, float degrees, float width) {
+        double angle = Math.toRadians(degrees);
+        float dx = (float) Math.cos(angle), dy = (float) Math.sin(angle);
+        Paint.Cap cap = paint.getStrokeCap();
+        int alpha = paint.getAlpha();
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        paint.setStrokeWidth(width * 2.6f);
+        paint.setColor(NexusUi.BG);
+        paint.setAlpha(alpha);
+        canvas.drawLine(x + dx * from, y + dy * from, x + dx * to, y + dy * to, paint);
+        paint.setStrokeWidth(width);
+        paint.setColor(YESTERDAY);
+        paint.setAlpha(alpha);
+        canvas.drawLine(x + dx * from, y + dy * from, x + dx * to, y + dy * to, paint);
+        paint.setStrokeCap(cap);
+    }
 
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
@@ -75,7 +101,7 @@ public final class LevelRingView extends NexusCanvasView {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(lit ? LIT : DISC);
         canvas.drawCircle(x, y, radius, paint);
-        int half = dp(9);
+        int half = Math.round(radius * .52f);
         glyph.setBounds(Math.round(x) - half, Math.round(y) - half, Math.round(x) + half, Math.round(y) + half);
         glyph.draw(canvas);
         if (goal < 0f) return;
@@ -84,8 +110,10 @@ public final class LevelRingView extends NexusCanvasView {
         ring.set(x - radius, y - radius, x + radius, y + radius);
         paint.setColor(TRACK);
         canvas.drawOval(ring, paint);
-        if (shown <= 0f) return;
-        paint.setColor(color);
-        canvas.drawArc(ring, -90f, 360f * shown, false, paint);
+        if (shown > 0f) {
+            paint.setColor(color);
+            canvas.drawArc(ring, -90f, 360f * shown, false, paint);
+        }
+        if (mark >= 0f) notch(canvas, paint, x, y, radius - line * .5f, radius + line * .5f, -90f + 360f * mark, line * .62f);
     }
 }

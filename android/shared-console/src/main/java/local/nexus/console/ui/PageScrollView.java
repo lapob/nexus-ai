@@ -88,6 +88,13 @@ public final class PageScrollView extends ScrollView {
     }
 
     /** Quanta pagina è già passata, da 0 a 1. */
+    /** La pagina è lunga almeno mezzo schermo più di ciò che si vede: solo allora tornare in cima è un viaggio. */
+    public boolean isLong() {
+        View page = getChildAt(0);
+        int view = getHeight() - getPaddingTop() - getPaddingBottom();
+        return page != null && page.getHeight() - view > view * .5f;
+    }
+
     public float passed() {
         View page = getChildAt(0);
         int road = page == null ? 0 : page.getHeight() - getHeight() + getPaddingTop() + getPaddingBottom();

@@ -69,11 +69,11 @@ test('ResourceMonitor: modalità gioco libera GPU e immagini, sospende il manten
 test('ResourceMonitor: storico di 24 ore, al massimo 288 campioni', async () => {
   let clock = 0;
   const monitor = new ResourceMonitor({ platform: 'win32', now: () => clock, cacheMs: 0, totalmem: () => 100, freemem: () => 40,
-    readGpu: async () => ({ totalMb: 1000, usedMb: 250, sharedMb: 0 }) });
+    readCpu: () => ({ idle: clock * .7, total: clock }), readGpu: async () => ({ totalMb: 1000, usedMb: 250, sharedMb: 0 }) });
   for (let index = 0; index < 300; index++) { clock += 300_000; await monitor.sample(); }
   const history = (await monitor.snapshot()).history;
   assert.equal(history.length, 288);
-  assert.deepEqual(history.at(-1), { at: clock, ram: 60, vram: 25, cpuC: null, gpuC: null });
+  assert.deepEqual(history.at(-1), { at: clock, cpu: 30, gpu: null, ram: 60, vram: 25, cpuC: null, gpuC: null });
 });
 test('ResourceMonitor: risparmio automatico di VRAM dopo la soglia scelta, salvato e ripreso al riavvio', async (t) => {
   const os = require('node:os'); const fs = require('node:fs'); const path = require('node:path');
@@ -112,6 +112,27 @@ test('the 24-hour history also records CPU and GPU temperatures, null when unrea
   const history = (await monitor.snapshot()).history;
   assert.deepEqual(history.map(({ cpuC, gpuC }) => [cpuC, gpuC]), [[71, 63], [null, null]]);
   assert.deepEqual([failing.history[0].cpuC, failing.history[0].gpuC], [null, null]);
+});
+
+test('ieri a quest\'ora: media attorno all\'istante, conservata ai riavvii e assente a PC spento', async (t) => {
+  const os = require('node:os'); const fs = require('node:fs'); const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-ieri-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const start = 1_000 * 86_400_000; const step = 300_000;
+  let clock = start; let gpuPercent = 40;
+  const make = () => new ResourceMonitor({ platform: 'linux', now: () => clock, historyPath: path.join(dir, 'storico.json'),
+    totalmem: () => 100, freemem: () => 40, readCpu: () => ({ idle: clock * .8, total: clock }), readTemperatures: async () => ({ gpuPercent }) });
+  const monitor = make();
+  assert.equal(monitor.yesterday(), null, 'senza storia nessun confronto');
+  for (let index = 0; index < 4; index++) { await monitor.sample(); clock += step; gpuPercent += 10; }
+  assert.equal(monitor.yesterday(), null, 'oggi non vale come ieri');
+  clock = start + 86_400_000 + step;
+  const again = make();
+  assert.deepEqual(again.yesterday(), { cpu: 20, gpu: 55, ram: 60 }, 'la VRAM non misurata non compare');
+  clock += 6 * 3_600_000;
+  assert.equal(again.yesterday(), null, 'a quell\'ora il PC era spento');
+  fs.writeFileSync(path.join(dir, 'storico.json'), '{rotto');
+  assert.deepEqual(make().history, [], 'un file rovinato non ferma il server');
 });
 
 test('immagini accese da Control in background e modalità gioco automatica che non scavalca il proprietario', async () => {

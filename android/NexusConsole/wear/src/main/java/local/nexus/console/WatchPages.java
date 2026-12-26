@@ -48,7 +48,8 @@ final class WatchPages {
     private final Commands commands;
     private final TextView[] values = new TextView[4];
     private final Surge surge = new Surge(4);
-    private TextView clock, track, artist, level, name, uptime;
+    private TextView clock, track, artist, level, tuned, uptime;
+    private WatchWave wave;
     private WatchKey all, engine, search, images;
     private View enginePart, searchPart, imagesPart;
     private boolean known;
@@ -153,9 +154,9 @@ final class WatchPages {
         search.setOnClickListener(view -> commands.toggleSearch(searchPower.ask(!search.isSelected())));
         images = part("image");
         images.setOnClickListener(view -> commands.toggleImages(imagesPower.ask(!images.isSelected())));
-        place(page, enginePart = named(engine, "AI"), size, .215f, .65f, 0f);
+        place(page, enginePart = named(engine, "AI"), size, .235f, .655f, 0f);
         place(page, searchPart = named(search, "Web"), size, .5f, .795f, 0f);
-        place(page, imagesPart = named(images, "Immagini"), size, .785f, .65f, 0f);
+        place(page, imagesPart = named(images, "Immagini"), size, .765f, .655f, 0f);
         for (WatchKey key : new WatchKey[] { engine, images, search }) links.link(all, key, false);
         aim();
         for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.INVISIBLE);
@@ -245,8 +246,8 @@ final class WatchPages {
     private void audio(FrameLayout page) {
         track = line(15, NexusUi.TEXT, true);
         artist = line(12, NexusUi.MUTED, false);
-        place(page, track, size, .5f, .23f, .66f);
-        place(page, artist, size, .5f, .32f, .7f);
+        place(page, track, size, .5f, .2f, .6f);
+        place(page, artist, size, .5f, .285f, .66f);
         previous = key(MediaKeyView.PREVIOUS, "Brano precedente", "previous");
         play = key(MediaKeyView.PLAY, "Riproduci", "toggle");
         next = key(MediaKeyView.NEXT, "Brano successivo", "next");
@@ -254,11 +255,13 @@ final class WatchPages {
         place(page, play, size, .5f, .52f, 0f);
         place(page, next, size, .77f, .52f, 0f);
         level = line(13, NexusUi.TEXT, false);
-        place(page, level, size, .5f, .685f, .5f);
-        mute = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE);
+        place(page, level, size, .5f, .8f, .24f);
+        tuned = line(11, NexusUi.MUTED, false);
+        place(page, tuned, size, .5f, .69f, .3f);
+        mute = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE).glass();
         mute.setOnClickListener(view -> commands.media("mute", !muted));
         place(page, mute, size, .39f, .84f, 0f);
-        output = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.OUTPUT);
+        output = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.OUTPUT).glass();
         output.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.outputs(view); });
         place(page, output, size, .61f, .84f, 0f);
         hush(1f);
@@ -284,15 +287,15 @@ final class WatchPages {
 
     private void hush(float at) {
         hush = at;
-        move(track, .5f, mix(.23f, .565f, at), mix(1f, .86f, at));
-        move(level, .5f, mix(.685f, .4f, at), mix(1f, 3f, at));
-        move(play, .5f, mix(.52f, .825f, at), 1f);
-        move(mute, mix(.39f, .275f, at), mix(.84f, .755f, at), 1f);
-        move(output, mix(.61f, .725f, at), mix(.84f, .755f, at), 1f);
+        move(track, .5f, mix(.2f, .565f, at), mix(1f, .86f, at));
+        move(level, .5f, mix(.8f, .4f, at), mix(1.3f, 3f, at));
+        move(play, .5f, mix(.49f, .825f, at), mix(1.2f, 1f, at));
+        move(mute, mix(.26f, .275f, at), mix(.735f, .755f, at), 1f);
+        move(output, mix(.74f, .725f, at), mix(.735f, .755f, at), 1f);
         for (MediaKeyView side : new MediaKeyView[] { previous, next }) {
             side.setVisibility(at > .99f ? View.INVISIBLE : View.VISIBLE);
             side.setAlpha(Math.max(0f, 1f - 2f * at));
-            move(side, .5f + (side == next ? .27f : -.27f) * (1f - .4f * at), .52f, 1f - .3f * at);
+            move(side, .5f + (side == next ? .27f : -.27f) * (1f - .4f * at), .49f, 1f - .3f * at);
         }
     }
 
@@ -309,18 +312,19 @@ final class WatchPages {
     }
 
     private static final String[] METRICS = { "CPU", "GPU", "RAM", "VRAM" };
-    /** I quattro valori da sinistra a destra, ognuno accanto al suo quarto d'anello. */
+    /** I quattro valori da sinistra a destra, ognuno sotto il suo arco. */
     private static final int[] METRIC_ORDER = { WatchDial.RAM, WatchDial.CPU, WatchDial.GPU, WatchDial.VRAM };
-    private static final float[] METRIC_ANGLE = { 199f, 248f, 292f, 341f }, POWER_ANGLE = { 138f, 90f, 42f };
+    private static final float[] METRIC_ANGLE = { 201f, 247f, 293f, 339f }, POWER_ANGLE = { 138f, 90f, 42f };
     private static final float ORBIT = .33f;
 
-    /** Tutto il PC in una pagina che segue la cornice: i valori ad arco in alto, i comandi ad arco in basso, il nome al centro. */
+    /** Tutto il PC in una pagina che segue la cornice: i valori ad arco in alto, i comandi ad arco in basso, il lavoro dell'ultimo minuto al centro. */
     private void pc(FrameLayout page) {
         for (int place = 0; place < METRIC_ORDER.length; place++) orbit(page, value(METRIC_ORDER[place]), METRIC_ANGLE[place], .21f);
-        name = line(15, NexusUi.TEXT, true);
-        place(page, name, size, .5f, .525f, .62f);
+        wave = new WatchWave(ui);
+        wave.setLayoutParams(new FrameLayout.LayoutParams(Math.round(size * .5f), Math.round(size * .16f)));
+        place(page, wave, size, .5f, .54f, .5f);
         uptime = line(12, NexusUi.MUTED, false);
-        place(page, uptime, size, .5f, .603f, .34f);
+        place(page, uptime, size, .5f, .643f, .34f);
         int diameter = Math.round(size * .2f);
         WatchKey restart = new WatchKey(ui, diameter).set("restart", "Riavvia il computer, dopo la conferma", false, true);
         WatchKey shutdown = new WatchKey(ui, diameter).set("power", "Spegni il computer, dopo la conferma", true, true);
@@ -345,7 +349,9 @@ final class WatchPages {
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView label = line(11, NexusUi.MUTED, false);
         label.setText(METRICS[index]);
-        values[index] = line(19, NexusUi.TEXT, true);
+        // I due nomi dell'onda hanno il colore della loro linea.
+        if (index == WatchDial.CPU || index == WatchDial.GPU) label.setTextColor(index == WatchDial.CPU ? NexusUi.ACCENT : WatchWave.SECOND);
+        values[index] = line(21, NexusUi.TEXT, true);
         cell.addView(label);
         cell.addView(values[index]);
         cell.setFocusable(true);
@@ -371,7 +377,7 @@ final class WatchPages {
         }
         power(s, ai);
 
-        set(name, Formats.workstationDisplayName(s));
+        wave.show();
         planned = WatchTimer.planned(s);
         set(uptime, planned.isEmpty() ? Formats.formatUptime(s.optLong("uptimeSeconds")) : planned.replaceFirst("^.*alle", "Alle"));
         uptime.setTextColor(planned.isEmpty() ? NexusUi.MUTED : WatchStage.WARM);
@@ -452,7 +458,8 @@ final class WatchPages {
     void showLevel(int percent) {
         volume = percent;
         // In silenzio il numero è grande e il nome del canale prende il posto del brano.
-        set(level, percent < 0 ? "" : (channel.isEmpty() || silent ? "" : channel + "  ") + percent + "%");
+        set(level, percent < 0 ? "" : percent + "%");
+        set(tuned, silent ? "" : channel);
     }
 
     /** Canale del mixer che la corona sta regolando; vuoto per il volume generale. */

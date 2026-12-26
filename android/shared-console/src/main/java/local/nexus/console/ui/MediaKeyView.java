@@ -21,7 +21,7 @@ public final class MediaKeyView extends NexusCanvasView {
     private final Path path = new Path();
     private final int kind;
     private float shown = -1f;
-    private boolean on;
+    private boolean on, glass;
 
     public MediaKeyView(Context context, Motion motion, int kind) {
         super(context, motion);
@@ -31,6 +31,9 @@ public final class MediaKeyView extends NexusCanvasView {
         setDefaultFocusHighlightEnabled(false);
         paint.setPathEffect(new CornerPathEffect(dp(2)));
     }
+
+    /** Un disco di vetro dietro al segno, come gli altri comandi lungo la cornice dell'orologio. */
+    public MediaKeyView glass() { glass = true; return this; }
 
     /** In riproduzione (PLAY), silenziato (MUTE) o con un mixer da regolare (OUTPUT). */
     public void setOn(boolean value) {
@@ -64,6 +67,18 @@ public final class MediaKeyView extends NexusCanvasView {
         if (kind == PLAY || isPressed() || isFocused()) {
             paint.setColor(kind == PLAY ? Color.rgb(14, 62, 64) : Color.rgb(11, 40, 42));
             canvas.drawCircle(x, y, 22 * unit, paint);
+        }
+        if (glass && !isFocused()) {
+            boolean lit = kind == MUTE && on;
+            if (!isPressed()) {
+                paint.setColor(lit ? Color.rgb(50, 36, 22) : Color.rgb(10, 30, 32));
+                canvas.drawCircle(x, y, 22 * unit, paint);
+            }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.2f * unit);
+            paint.setColor(lit ? Color.argb(150, 246, 205, 160) : Color.argb(isEnabled() ? 70 : 30, 120, 226, 223));
+            canvas.drawCircle(x, y, 21.4f * unit, paint);
+            paint.setStyle(Paint.Style.FILL);
         }
         // Un filo di luce attorno al tasto: qualcosa sta suonando.
         if (kind == PLAY && shown > .01f && !isFocused()) {

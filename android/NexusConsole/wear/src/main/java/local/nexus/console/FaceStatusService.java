@@ -29,8 +29,12 @@ import org.json.JSONObject;
 public final class FaceStatusService extends ComplicationDataSourceService {
     private static final int OFF = 0, AWAY = 1, AI_OFF = 2, AI_ON = 3;
     private static int shown = -1;
+    /** Ciò che l'app sa da meno di un minuto vale anche qui: niente seconda lettura, né due risposte che si rincorrono. */
+    private static final long KNOWN_MS = 60_000L;
+    private static long toldAt;
 
     @Override public void onComplicationRequest(@NonNull ComplicationRequest request, @NonNull ComplicationRequestListener listener) {
+        if (toldAt > 0L && android.os.SystemClock.elapsedRealtime() - toldAt < KNOWN_MS) { reply(listener, request.getComplicationType(), shown); return; }
         Reader reader = new Reader();
         ConsoleSession session = new ConsoleSession(this, getSharedPreferences(WatchActivity.PREFERENCES, MODE_PRIVATE), reader);
         if (!session.signedIn()) { session.shutdown(); reply(listener, request.getComplicationType(), AWAY); return; }
@@ -89,6 +93,7 @@ public final class FaceStatusService extends ComplicationDataSourceService {
     static void gone(Context context, boolean off) { show(context, off ? OFF : AWAY); }
 
     private static void show(Context context, int state) {
+        toldAt = android.os.SystemClock.elapsedRealtime();
         if (state == shown) return;
         shown = state;
         ComplicationDataSourceUpdateRequester.create(context, new ComponentName(context, FaceStatusService.class)).requestUpdateAll();

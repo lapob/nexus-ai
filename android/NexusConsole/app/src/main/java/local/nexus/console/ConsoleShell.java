@@ -231,8 +231,8 @@ final class ConsoleShell {
         topVeil.setLayoutParams(dark);
     }
 
-    /** Compare appena si scende; mentre si scrive o si cerca lascia tutto lo spazio. */
-    private void followTop() { toTop.follow(scroll.getScrollY() > dp(TOP_AFTER_DP) && !imeVisible && !searching && host.dashboardShowing(), scroll.passed()); }
+    /** Compare appena si scende, se la pagina su questo schermo è lunga davvero; mentre si scrive o si cerca lascia tutto lo spazio. */
+    private void followTop() { toTop.follow(scroll.isLong() && scroll.getScrollY() > dp(TOP_AFTER_DP) && !imeVisible && !searching && host.dashboardShowing(), scroll.passed()); }
 
     // #endregion
 

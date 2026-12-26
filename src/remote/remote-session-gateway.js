@@ -1920,6 +1920,9 @@ class RemoteSessionGateway {
         system.activity.gpuPowerW ||= Math.round(energy.gpuW) || null;
       }
       if (this.energyLedger && system) system.energy = this.energyLedger.brief();
+      // Ieri a quest'ora, per il segno sugli anelli di Control; assente se il PC era spento.
+      const yesterday = system && this.resourceMonitor?.yesterday?.();
+      if (yesterday) system.yesterday = yesterday;
       const aiReady = await this.isReady();
       // Stato misurato della ricerca locale: se la prova tarda oltre 0,3 s la telemetria parte lo stesso.
       await Promise.race([Promise.resolve(this.researchProbe?.()).catch(() => null), new Promise((resolve) => { setTimeout(resolve, 300).unref?.(); })]);

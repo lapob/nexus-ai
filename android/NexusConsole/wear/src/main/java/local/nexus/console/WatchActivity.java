@@ -167,6 +167,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         metrics.update(value);
         int[] now = WatchMetrics.percents(value);
         scene.dial().setMetrics(now[0], now[1], now[2], now[3]);
+        scene.dial().setYesterday(WatchMetrics.yesterday(value));
+        if (menu != null && scene.showing(menu)) menu.refresh();
         if (!scene.asking()) coreMood();
     }
 
