@@ -380,7 +380,10 @@ function createLocalPresenceBridgeServer({
       });
     }
     // Testo copiato, immagini delle finestre e livelli dell'audio non restano in memoria in attesa di una ripetizione.
-    if (['clipboard', 'preview'].includes(request.operation) || (request.operation === 'media' && request.payload?.op === 'levels')) requests.delete(request.requestId);
+    const levels = request.operation === 'media' && request.payload?.op === 'levels';
+    if (levels || ['clipboard', 'preview'].includes(request.operation)) requests.delete(request.requestId);
+    // I livelli sono letture innocue ma fitte: non devono spingere fuori dalla memoria i comandi già visti.
+    if (levels) nonces.delete(request.nonce);
     else requests.set(request.requestId, { fingerprint, response, expiresAt: currentTime + IDEMPOTENCY_TTL_MS });
     settlePending(response);
     return response;

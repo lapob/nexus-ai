@@ -64,6 +64,18 @@ function fixture({ protectedToken = false, actionDelayMs = 0 } = {}) {
   return { root, state, actions, snapshots, server, client, getUnprotectCalls: () => unprotectCalls };
 }
 
+test('molti livelli dell’audio non fanno dimenticare un comando già eseguito', async () => {
+  const { root, server, client, actions } = fixture();
+  try {
+    await server.start();
+    const requestId = require('node:crypto').randomUUID();
+    await client.execute({ action: 'open-full-app', requestId });
+    for (let round = 0; round < 27; round += 1) await Promise.all(Array.from({ length: 20 }, () => client.media({ op: 'levels' })));
+    await client.execute({ action: 'open-full-app', requestId });
+    assert.equal(actions.length, 1);
+  } finally { await server.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('slow visible launches acknowledge once even with simultaneous authenticated retries', async () => {
   const { root, server, client, actions } = fixture({ actionDelayMs: 1700 });
   try {
