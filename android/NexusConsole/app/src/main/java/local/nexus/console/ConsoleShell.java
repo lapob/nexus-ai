@@ -295,7 +295,7 @@ final class ConsoleShell {
         navigation.animate().cancel();
         float away = -navigation.getHeight();
         if (!motion.enabled()) { navigation.setTranslationY(aside ? away : 0f); navigation.setAlpha(aside ? 0f : 1f); return; }
-        navigation.animate().translationY(aside ? away : 0f).alpha(aside ? 0f : 1f)
+        navigation.animate().setStartDelay(0L).translationY(aside ? away : 0f).alpha(aside ? 0f : 1f)
             .setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.standard()).start();
     }
 
@@ -663,6 +663,22 @@ final class ConsoleShell {
         core.postOnAnimation(() -> { if (core.isAttachedToWindow() && origin != null) fly(core, true); else core.setAlpha(1f); });
     }
 
+    /** Collegati: la scena si apre dal nucleo verso chi guarda e, attraversandola, si arriva alla pagina. */
+    private void openOut(View core) {
+        for (View child : children(content)) {
+            leave(child, 1.3f, 0f, 0, Integer.MAX_VALUE, NexusMotion.RELEASE);
+            if (core.getParent() != child) continue;
+            child.setPivotX(core.getLeft() + core.getWidth() / 2f);
+            child.setPivotY(core.getTop() + core.getHeight() / 2f);
+        }
+        // Titolo e schede arrivano quando il nucleo ha lasciato libero il loro posto.
+        navigation.setAlpha(0f);
+        navigation.animate().alpha(1f).setStartDelay(motion.duration(NexusMotion.RELEASE)).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
+    }
+
+    /** La pagina era già pronta sotto il segno d'avvio: i suoi blocchi entrano mentre si scopre. */
+    void arrive() { if (host.dashboardShowing()) cascadeChildren(content, contentSwapGeneration); }
+
     /** La superficie uscente lascia il posto con un solo gesto, verso il pulsante o dal pulsante. */
     private void clearStage(boolean landing) {
         View core = landing && gateStage != null ? gateStage.flyingEmblem() : null;
@@ -682,6 +698,7 @@ final class ConsoleShell {
         boolean landing = landNext;
         launched = launchNext;
         launchNext = landNext = false;
+        View connected = gateStage != null && enterNextContent && host.dashboardShowing() ? gateStage.flyingEmblem() : null;
         int generation = ++contentSwapGeneration;
         boolean reverse = reverseContentTransition;
         boolean enter = enterNextContent;
@@ -692,6 +709,7 @@ final class ConsoleShell {
         // trigger several swaps in quick succession on resume.
         settleContent();
         if (motion.enabled() && (launched || landing)) clearStage(landing);
+        else if (motion.enabled() && connected != null) openOut(connected);
         content.removeAllViews();
         render.run();
         if (!host.dashboardShowing()) hideNavigation();

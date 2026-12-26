@@ -170,13 +170,17 @@ final class PowerPanel {
             @Override public void end(int index) {
                 links.aim(-1);
                 if (index >= 0) {
+                    PowerTouch.choose();
+                    links.fire(index);
                     if (order[index] == ai) toggleAi();
                     else if (order[index] == research) toggleResearch(research.power.ask(true));
                     else toggleImages(images.power.ask(true));
                 }
                 render();
             }
-        }, ai.box, images.box, research.box);
+
+            @Override public void lean(float x, float y) { heart.lean(x, y); }
+        }, new String[] { "nexus", "image", "browser" }, ai.box, images.box, research.box);
     }
 
     private void module(LinearLayout row, Module part, String name, String glyph, String tag, boolean stacked, Runnable action) {

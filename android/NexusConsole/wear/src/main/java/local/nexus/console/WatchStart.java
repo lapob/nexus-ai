@@ -40,6 +40,8 @@ final class WatchStart extends WatchList {
             int place = prefs(context).getInt(PAST_KEYS[past], -1);
             if (place >= 0 && place < PAST[past].length) name = PAST[past][place];
         }
+        // I valori ora stanno con i comandi del PC.
+        if (name.equals("Valori")) name = "Computer";
         for (int page = 0; page < WatchMenu.PAGES.length; page++) if (WatchMenu.PAGES[page][0].equals(name)) return page;
         return WatchPages.CORE;
     }

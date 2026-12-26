@@ -467,8 +467,11 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   assert.match(splashTheme, /windowSplashScreenAnimatedIcon">@drawable\/splash_control_animated/);
   assert.match(splashTheme, /windowSplashScreenAnimationDuration">(?:[1-9]\d{0,2}|1000)</, 'durata entro il limite di sistema');
   const activity = controlFile('NativeMainActivity.java');
-  assert.match(activity, /if \(!motion\.enabled\(\)\) \{ splash\.remove\(\); return; \}/);
-  assert.match(activity, /withEndAction\(splash::remove\)/, 'lo splash va sempre rimosso a fine animazione');
+  const morph = read('android/shared-console/src/main/java/local/nexus/console/ui/SplashMorph.java');
+  assert.match(activity, /SplashMorph\.attach\(this, motion,/);
+  assert.match(morph, /if \(!motion\.enabled\(\)\) \{ splash\.remove\(\); return; \}/);
+  assert.match(morph, /withEndAction\(splash::remove\)/, 'lo splash va sempre rimosso a fine animazione');
+  assert.match(morph, /Math\.min\(lasting\.toMillis\(\)/, 'non aspetta mai oltre la durata del segno');
   // Le tappe seguono eventi reali e la schermata non dichiara mai un errore da sola.
   const connecting = controlFile('ConnectingScreen.java');
   assert.match(activity, /connecting\.advance\(ConnectingScreen\.STAGE_READ\)/);

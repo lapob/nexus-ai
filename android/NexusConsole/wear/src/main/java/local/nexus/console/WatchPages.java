@@ -1,8 +1,5 @@
 package local.nexus.console;
 
-import static local.nexus.console.Formats.big;
-import static local.nexus.console.Formats.number;
-
 import local.nexus.console.ui.CommandKeyView;
 import local.nexus.console.ui.LightLinksView;
 import local.nexus.console.ui.MediaKeyView;
@@ -19,15 +16,13 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
-import java.util.Locale;
-
 /**
- * Le cinque pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
+ * Le quattro pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
  * così la stessa pagina entra uguale in un orologio piccolo e in uno grande. L'ordine va dal più usato; le app chiudono la
  * fila perché il loro elenco scorre. Ciò che si regola di rado sta in {@link WatchSettings}.
  */
 final class WatchPages {
-    static final int CORE = 0, AUDIO = 1, PC = 2, SYSTEM = 3, APPS = 4, COUNT = 5;
+    static final int CORE = 0, PC = 1, AUDIO = 2, APPS = 3, COUNT = 4;
     /** Altezza del nucleo, in frazioni del diametro: la scena vi porta i suoi grani. */
     static final float CORE_Y = .415f;
 
@@ -42,13 +37,15 @@ final class WatchPages {
         void timer(View from);
         void metric(int index, View from);
         void outputs(View from);
+        /** Il dito tira il nucleo verso una parte. */
+        void lean(float x, float y);
     }
 
     final FrameLayout[] pages = new FrameLayout[COUNT];
     private final NexusUi ui;
     private final int size;
     private final Commands commands;
-    private final TextView[] values = new TextView[4], notes = new TextView[4];
+    private final TextView[] values = new TextView[4];
     private TextView clock, state, hint, track, artist, level, name, uptime;
     private WatchKey all, engine, search, images;
     private View enginePart, searchPart, imagesPart;
@@ -70,9 +67,8 @@ final class WatchPages {
         this.commands = commands;
         for (int index = 0; index < COUNT; index++) pages[index] = new FrameLayout(ui.context());
         core(pages[CORE]);
-        system(pages[SYSTEM]);
-        audio(pages[AUDIO]);
         pc(pages[PC]);
+        audio(pages[AUDIO]);
     }
 
     // #region Costruzione
@@ -121,29 +117,6 @@ final class WatchPages {
         return view;
     }
 
-    /** Ogni valore sta accanto al suo quarto d'anello: non serve una legenda. */
-    private void system(FrameLayout page) {
-        String[] labels = { "CPU", "GPU", "RAM", "VRAM" };
-        for (int index = 0; index < 4; index++) {
-            LinearLayout cell = new LinearLayout(ui.context());
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            TextView label = line(12, NexusUi.MUTED, false);
-            label.setText(labels[index]);
-            values[index] = line(24, NexusUi.TEXT, true);
-            notes[index] = line(12, NexusUi.MUTED, false);
-            cell.addView(label);
-            cell.addView(values[index]);
-            cell.addView(notes[index]);
-            cell.setFocusable(true);
-            cell.setPadding(0, ui.dp(5), 0, ui.dp(5));
-            cell.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), NexusUi.SURFACE, 22, false));
-            int metric = index;
-            cell.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.metric(metric, view); });
-            place(page, cell, size, index % 2 == 0 ? .32f : .68f, index < 2 ? .325f : .675f, .33f);
-        }
-    }
-
     /** Nucleo e comando insieme: il tasto sta sui grani vivi della scena, con una luce per ogni parte e ciascuna parte sotto. */
     private void core(FrameLayout page) {
         links = new LightLinksView(ui, WatchKey.WAIT_FRAME_MS);
@@ -177,12 +150,18 @@ final class WatchPages {
     private void unfold() {
         if (known) return;
         known = true;
-        for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) {
-            view.setVisibility(View.VISIBLE);
-            if (view == links || !ui.motion().enabled()) continue;
-            view.setScaleX(.7f);
-            view.setScaleY(.7f);
-            view.animate().scaleX(1f).scaleY(1f).setDuration(ui.motion().duration(NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
+        for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.VISIBLE);
+        grow();
+    }
+
+    /** Il tasto, poi le parti una dopo l'altra. */
+    void grow() {
+        if (!known || !ui.motion().enabled()) return;
+        View[] order = { all, enginePart, searchPart, imagesPart };
+        for (int index = 0; index < order.length; index++) {
+            order[index].setScaleX(.6f);
+            order[index].setScaleY(.6f);
+            order[index].animate().scaleX(1f).scaleY(1f).setStartDelay(index * 45L).setDuration(ui.motion().duration(NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
         }
     }
 
@@ -206,10 +185,16 @@ final class WatchPages {
 
             @Override public void end(int part) {
                 links.aim(-1);
-                if (part >= 0) order[part].callOnClick();
+                if (part >= 0) {
+                    PowerTouch.choose();
+                    links.fire(part);
+                    order[part].callOnClick();
+                }
                 power(latest, AiPower.state(latest));
             }
-        }, engine, images, search);
+
+            @Override public void lean(float x, float y) { commands.lean(x, y); }
+        }, new String[] { "nexus", "image", "browser" }, engine, images, search);
     }
 
     private WatchKey part(String glyph) { return new WatchKey(ui, Math.round(size * .195f)).set(glyph, "", false, true).lamps(WatchKey.OFF); }
@@ -272,21 +257,50 @@ final class WatchPages {
         return key;
     }
 
+    private static final String[] METRICS = { "CPU", "GPU", "RAM", "VRAM" };
+    /** I quattro valori da sinistra a destra, ognuno accanto al suo quarto d'anello. */
+    private static final int[] METRIC_ORDER = { WatchDial.RAM, WatchDial.CPU, WatchDial.GPU, WatchDial.VRAM };
+    private static final float[] METRIC_ANGLE = { 199f, 248f, 292f, 341f }, POWER_ANGLE = { 138f, 90f, 42f };
+    private static final float ORBIT = .33f;
+
+    /** Tutto il PC in una pagina che segue la cornice: i valori ad arco in alto, i comandi ad arco in basso, il nome al centro. */
     private void pc(FrameLayout page) {
+        for (int place = 0; place < METRIC_ORDER.length; place++) orbit(page, value(METRIC_ORDER[place]), METRIC_ANGLE[place], .21f);
         name = line(15, NexusUi.TEXT, true);
+        place(page, name, size, .5f, .525f, .62f);
         uptime = line(12, NexusUi.MUTED, false);
-        place(page, name, size, .5f, .155f, .6f);
-        place(page, uptime, size, .5f, .24f, .78f);
-        int diameter = Math.round(size * .3f);
+        place(page, uptime, size, .5f, .603f, .34f);
+        int diameter = Math.round(size * .2f);
         WatchKey restart = new WatchKey(ui, diameter).set("restart", "Riavvia il computer, dopo la conferma", false, true);
         WatchKey shutdown = new WatchKey(ui, diameter).set("power", "Spegni il computer, dopo la conferma", true, true);
+        timer = new WatchKey(ui, diameter).set("timer", "Spegni il PC tra un po'", false, false);
         restart.setOnClickListener(view -> commands.power(false));
         shutdown.setOnClickListener(view -> commands.power(true));
-        place(page, restart, size, .3f, .51f, 0f);
-        place(page, shutdown, size, .7f, .51f, 0f);
-        timer = new WatchKey(ui, Math.round(size * .19f)).set("timer", "Spegni il PC tra un po'", false, false);
         timer.setOnClickListener(commands::timer);
-        place(page, timer, size, .5f, .845f, 0f);
+        orbit(page, restart, POWER_ANGLE[0], 0f);
+        orbit(page, timer, POWER_ANGLE[1], 0f);
+        orbit(page, shutdown, POWER_ANGLE[2], 0f);
+    }
+
+    /** Un posto sull'orbita interna: gradi in senso orario, zero a destra. */
+    private void orbit(FrameLayout page, View view, float degrees, float width) {
+        double angle = Math.toRadians(degrees);
+        place(page, view, size, .5f + ORBIT * (float) Math.cos(angle), .5f + ORBIT * (float) Math.sin(angle), width);
+    }
+
+    private View value(int index) {
+        LinearLayout cell = new LinearLayout(ui.context());
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView label = line(11, NexusUi.MUTED, false);
+        label.setText(METRICS[index]);
+        values[index] = line(19, NexusUi.TEXT, true);
+        cell.addView(label);
+        cell.addView(values[index]);
+        cell.setFocusable(true);
+        cell.setBackground(ui.pressable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), NexusUi.SURFACE, 18, false));
+        cell.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.metric(index, view); });
+        return cell;
     }
 
     // #endregion
@@ -307,17 +321,11 @@ final class WatchPages {
             ui.motion().countTo(values[index], percent[index], "%");
             values[index].setTextColor(percent[index] >= 90 && index != WatchDial.VRAM ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
         }
-        String clockRate = Formats.gigahertz(number(s, "activity", "cpuMhz")), heat = degrees(number(s, "activity", "cpuTemperatureC"));
-        set(notes[0], heat.isEmpty() && clockRate != null ? clockRate : heat);
-        set(notes[1], degrees(number(s, "activity", "gpuTemperatureC")));
-        set(notes[2], gigabytes(big(s, "memory", "usedBytes")));
-        set(notes[3], gigabytes(big(s, "activity", "gpuMemoryUsedBytes")));
-
         power(s, ai);
 
         set(name, Formats.workstationDisplayName(s));
         planned = WatchTimer.planned(s);
-        set(uptime, planned.isEmpty() ? Formats.formatUptime(s.optLong("uptimeSeconds")) : planned);
+        set(uptime, planned.isEmpty() ? Formats.formatUptime(s.optLong("uptimeSeconds")) : planned.replaceFirst("^.*alle", "Alle"));
         uptime.setTextColor(planned.isEmpty() ? NexusUi.MUTED : WatchStage.WARM);
         timer.set("timer", planned.isEmpty() ? "Spegni il PC tra un po'" : planned + ". Tocca per cambiare", false, !planned.isEmpty());
     }
@@ -359,7 +367,7 @@ final class WatchPages {
         set(state, busy ? (allOn ? "Accendo, " : "Spengo, ") + PcPower.span(AllPower.elapsedMs())
             : part ? searchPower.moving() && searchPower.rising() || imagesPower.moving() && imagesPower.rising() ? "Accendo…" : "Spengo…"
             : ai == AiPower.STARTING || ai == AiPower.DOWN || ai == AiPower.BUSY ? title(ai)
-            : !soon.isEmpty() ? "PC: " + soon.toLowerCase(Locale.ITALIAN)
+            : !soon.isEmpty() ? soon.replaceFirst("^.*alle", "PC fino alle")
             : overall == AllPower.ALL_ON ? result == overall ? "Acceso in " + PcPower.span(AllPower.resultMs()) : "Tutto acceso"
             : overall == AllPower.ALL_OFF ? result == overall ? "Spento in " + PcPower.span(AllPower.resultMs()) : "Tutto spento"
             : overall == AllPower.MIXED ? "In parte acceso" : "Verifico…");
@@ -415,8 +423,6 @@ final class WatchPages {
         }
     }
 
-    private static String degrees(int value) { return value > 0 ? value + " °C" : ""; }
-    private static String gigabytes(long bytes) { return bytes <= 0 ? "" : String.format(Locale.ITALIAN, "%.1f GB", bytes / 1073741824d); }
     private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }
 
     // #endregion

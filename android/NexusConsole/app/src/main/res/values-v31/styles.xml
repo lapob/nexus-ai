@@ -12,6 +12,6 @@
         <item name="android:colorAccent">#4BE7E9</item>
         <item name="android:windowSplashScreenBackground">@color/nexus_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_control_animated</item>
-        <item name="android:windowSplashScreenAnimationDuration">900</item>
+        <item name="android:windowSplashScreenAnimationDuration">620</item>
     </style>
 </resources>

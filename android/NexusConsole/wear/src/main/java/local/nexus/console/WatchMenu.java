@@ -11,9 +11,8 @@ import java.util.List;
 final class WatchMenu extends WatchList {
     interface Choice { void page(int page); void settings(View from); void app(String id); boolean canSwitch(); void switcher(); List<Row> favourites(); }
 
-    /** Nello stesso ordine in cui si scorrono (vedi {@link WatchPages}): prima ciò che si comanda, poi ciò che si legge, in fondo l'elenco lungo. */
-    static final String[][] PAGES = { { "Nucleo", "nexus" }, { "Audio", "volume" }, { "Computer", "system" },
-        { "Valori", "load" }, { "App", "apps" } };
+    /** Nello stesso ordine in cui si scorrono (vedi {@link WatchPages}): dal più usato, in fondo l'elenco lungo. */
+    static final String[][] PAGES = { { "Nucleo", "nexus" }, { "Computer", "system" }, { "Audio", "volume" }, { "App", "apps" } };
 
     private final Choice choice;
 

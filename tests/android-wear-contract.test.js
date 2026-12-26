@@ -143,9 +143,9 @@ test('orologio: Indietro risale di un gradino e non esce mai da Control; una dom
 
 test('orologio: menu nello stesso ordine delle pagine, aperto anche con la pressione lunga', () => {
   const pages = watchFile('WatchPages.java'), menu = watchFile('WatchMenu.java'), scene = watchFile('WatchScene.java');
-  assert.match(pages, /CORE = 0, AUDIO = 1, PC = 2, SYSTEM = 3, APPS = 4, COUNT = 5;/);
+  assert.match(pages, /CORE = 0, PC = 1, AUDIO = 2, APPS = 3, COUNT = 4;/);
   const names = [...menu.slice(menu.indexOf('PAGES'), menu.indexOf('};')).matchAll(/\{ "([^"]+)", "/g)].map(match => match[1]);
-  assert.deepEqual(names, ['Nucleo', 'Audio', 'Computer', 'Valori', 'App']);
+  assert.deepEqual(names, ['Nucleo', 'Computer', 'Audio', 'App']);
   // Tenere premuto su «Spegni» apre il menu e, alzando il dito, non spegne nulla.
   assert.match(scene, /default: return gesture == HELD;/);
   assert.match(scene, /ACTION_MOVE \|\| Math\.hypot\([^;]*> slop\) removeCallbacks\(held\);/);
@@ -232,7 +232,7 @@ test('orologio: il nucleo comanda tutto o una parte, e spegnere l’AI chiede se
   assert.match(shared('PowerPace'), /startedAt\[part\] != 0L && watched\) learn\(/, 'si impara solo da un comando partito da qui e seguito fino in fondo');
   // Al tatto si contano: AI una spinta, Immagini tre colpi, Web due; insieme parlano a turno e seguono la vibrazione al tocco.
   const touch = shared('PowerTouch');
-  const beats = [...touch.match(/FORCE = (.*);/)[1].matchAll(/\{ (0f[^}]*) \}/g)].map((match) => match[1].split(', 0f').length - (match[1].startsWith('0f') ? 0 : 1));
+  const beats = touch.match(/BEATS = \{([\s\S]*?)\n    \};/)[1].trim().split('\n').map((line) => (line.match(/\{ \d/g) || []).length);
   assert.deepEqual(beats, [1, 3, 2]);
   assert.match(touch, /freeAt = at \+ TURN_MS;/);
   assert.match(touch, /USAGE_TOUCH/);

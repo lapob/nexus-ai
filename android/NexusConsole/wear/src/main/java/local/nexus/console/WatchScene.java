@@ -113,7 +113,7 @@ final class WatchScene extends FrameLayout {
         core.setMood(tone, energy, life, motion.enabled());
         if (!asking) dressCore();
         sky.setGlow(WatchPages.CORE, tone, .25f + .45f * life);
-        sky.setGlow(WatchPages.SYSTEM, tone, .3f + .35f * life);
+        sky.setGlow(WatchPages.PC, tone, .3f + .35f * life);
     }
 
     private boolean commanding;
@@ -122,6 +122,17 @@ final class WatchScene extends FrameLayout {
         core.setOrbit(!commanding);
         core.setHollow(commanding, motion.enabled());
     }
+
+    /** Il nucleo, se è lui a schermo. */
+    View emblem() { return coreHolder.getVisibility() == VISIBLE ? core : null; }
+
+    /** L'avvio è finito: il nucleo sboccia e, se i dati ci sono già, i comandi gli crescono attorno. */
+    void reveal(boolean born) {
+        if (born) core.bloom();
+        pages.grow();
+    }
+
+    void lean(float x, float y) { core.lean(x, y); }
 
     void setRing(long from, long until) { core.setRing(from, until); }
 

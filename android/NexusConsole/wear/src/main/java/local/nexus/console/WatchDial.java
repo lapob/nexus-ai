@@ -14,7 +14,7 @@ import android.graphics.RectF;
 import android.os.SystemClock;
 
 /**
- * L'anello sul bordo dell'orologio: è sempre lo stesso e cambia significato con la pagina. Nel nucleo e nel sistema
+ * L'anello sul bordo dell'orologio: è sempre lo stesso e cambia significato con la pagina. Nel nucleo e nel computer
  * porta quattro quarti (CPU, GPU, RAM, VRAM) che si riempiono dal basso; nell'audio diventa il volume, nelle app dice a
  * che punto è l'elenco. La luce cresce verso l'alto e ogni livello finisce con una punta accesa. A destra i punti delle
  * pagine, solo mentre si scorre. Nessuna allocazione in onDraw e nessun fotogramma quando è fermo.
@@ -125,7 +125,7 @@ final class WatchDial extends NexusCanvasView {
         paint.setStrokeWidth(stroke);
         float audio = Math.max(0f, 1f - Math.abs(position - WatchPages.AUDIO)) * (volumeKnown ? 1f : 0f) * (1f - returning);
         // Pieno dove i numeri si leggono, tenue dove il protagonista è un altro.
-        float focus = Math.max(.4f, 1f - Math.min(position, Math.abs(position - WatchPages.SYSTEM)) * .6f);
+        float focus = Math.max(.4f, 1f - Math.max(0f, position - WatchPages.PC) * .6f);
         focus += (1f - focus) * returning;
         float apps = Math.max(0f, 1f - Math.abs(position - WatchPages.APPS)) * (1f - returning);
         float quarters = (1f - audio) * (1f - apps) * focus * (1f - .85f * stage) * (1f - covered);

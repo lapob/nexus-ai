@@ -1,20 +1,19 @@
 package local.nexus.console;
 
-import local.nexus.console.ui.LinkPathView;
 import local.nexus.console.ui.NexusUi;
 
 import android.os.Handler;
 
 /**
- * Collegamento: primo stato della scena d'ingresso ({@link GateStage}). Il nucleo che respira e il percorso
- * telefono, PC, server che si accende con le tappe reali (rete privata, abbinamento, lettura del PC). Se la risposta
+ * Collegamento: primo stato della scena d'ingresso ({@link GateStage}). Attorno al nucleo
+ * l'orbita si chiude un tratto alla volta con le tappe reali (rete privata, abbinamento, lettura del PC). Se la risposta
  * tarda compare un avviso calmo, mai un errore finto: solo il varco offline dichiara il PC irraggiungibile.
  */
 final class ConnectingScreen {
     static final String OWNER = "connecting";
     static final int STAGE_LINK = 0, STAGE_PAIR = 1, STAGE_READ = 2;
-    private static final String[] STAGES = { "Collegamento privato al PC", "Abbinamento sicuro di questo telefono", "Lettura dello stato del PC" };
-    private static final long SLOW_AFTER_MS = 8_000L, QUIET_MS = 700L;
+    private static final String[] STAGES = { "Cerco il PC", "Abbino il telefono", "Leggo lo stato" };
+    private static final long SLOW_AFTER_MS = 8_000L, QUIET_MS = 1_500L;
 
     private final GateStage stage;
     private final NexusUi ui;
@@ -38,10 +37,8 @@ final class ConnectingScreen {
         if (onScreen()) return;
         GateStage.Spec spec = new GateStage.Spec();
         spec.emblemDescription = "Connessione privata in corso";
-        spec.title = "NexusNXS Control";
-        spec.detail = STAGES[STAGE_LINK];
-        spec.pc = LinkPathView.TRYING;
-        spec.server = LinkPathView.WAITING;
+        spec.title = STAGES[STAGE_LINK];
+        spec.steps = STAGES.length;
         // Anteprima: l'ultimo stato visto, con la sua età, finché non arrivano i dati veri.
         spec.note = ControlWidget.lastKnown(ui.context());
         // Con il PC che risponde subito si passa dal nucleo alla dashboard, senza una schermata che lampeggia in mezzo.
@@ -68,7 +65,7 @@ final class ConnectingScreen {
     void advance(int next) {
         if (!onScreen() || next <= current) return;
         current = Math.min(next, STAGES.length - 1);
-        stage.updateStep(STAGES[current], LinkPathView.OK, LinkPathView.TRYING);
+        stage.updateStep(STAGES[current], current, STAGES.length);
     }
 
     /** Ferma l'avviso di lentezza quando un altro stato prende la scena. */

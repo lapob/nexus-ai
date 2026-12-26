@@ -25,13 +25,15 @@ public final class LightLinksView extends NexusCanvasView {
     private final float[] a = new float[3], b = new float[3];
     private final long waitFrameMs;
     private long lastFrame;
-    private int aimed = -1;
+    private int aimed = -1, fired = -1;
+    private long firedAt;
+    private static final long FIRE_MS = 420L;
 
     private static final class Link {
         View from, to;
         boolean module;
         int state = -1;
-        float lit, x1, y1, x2, y2;
+        float lit, aim, x1, y1, x2, y2;
         final Path path = new Path();
         final PathMeasure measure = new PathMeasure();
     }
@@ -70,6 +72,14 @@ public final class LightLinksView extends NexusCanvasView {
     public void aim(int index) {
         if (index == aimed) return;
         aimed = index;
+        invalidate();
+    }
+
+    /** Scelta fatta: un impulso corre dal centro alla parte. */
+    public void fire(int index) {
+        if (!motion.enabled()) return;
+        fired = index;
+        firedAt = SystemClock.uptimeMillis();
         invalidate();
     }
 
@@ -142,9 +152,28 @@ public final class LightLinksView extends NexusCanvasView {
                 draw(canvas, piece, 6f, NexusUi.ACCENT, 30);
                 draw(canvas, piece, 2f, NexusUi.ACCENT, 190);
             }
-            if (aimed >= 0 && links.get(aimed) == link) {
-                draw(canvas, link.path, 7f, NexusUi.ACCENT, 60);
-                draw(canvas, link.path, 2.4f, NexusUi.ACCENT, 255);
+            // Il filo indicato si tende dal centro verso la parte e, cambiando idea, si ritira.
+            float wanted = aimed >= 0 && links.get(aimed) == link ? 1f : 0f;
+            link.aim += (wanted - link.aim) * Math.min(1f, ease * 2.6f);
+            if (Math.abs(wanted - link.aim) < .01f) link.aim = wanted; else moves = true;
+            if (link.aim > 0f) {
+                piece.rewind();
+                link.measure.getSegment(0f, length * link.aim, piece, true);
+                draw(canvas, piece, 8f, NexusUi.ACCENT, Math.round(56 * link.aim));
+                draw(canvas, piece, 2.6f, NexusUi.ACCENT, 255);
+            }
+            if (fired >= 0 && links.get(fired) == link) {
+                float run = (now - firedAt) / (float) FIRE_MS;
+                if (run >= 1f) fired = -1;
+                else {
+                    moves = true;
+                    float eased = 1f - (1f - run) * (1f - run) * (1f - run), tip = length * Math.min(1f, eased * 1.25f), back = length * Math.max(0f, eased * 1.5f - .5f);
+                    piece.rewind();
+                    if (tip > back && link.measure.getSegment(back, tip, piece, true)) {
+                        draw(canvas, piece, 9f, NexusUi.ACCENT, Math.round(110 * (1f - run)));
+                        draw(canvas, piece, 3.4f, Color.rgb(228, 254, 253), Math.round(255 * (1f - run * run)));
+                    }
+                }
             }
             if (link.state != CommandKeyView.MOVING) continue;
             waits = true;

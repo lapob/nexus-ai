@@ -135,15 +135,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (online && question == null && !foreground) scene.jump(WatchStart.page(this));
     }
 
-    /** L'anello d'avvio si raccoglie mentre il nucleo si accende: un solo emblema alla volta. */
+    /** Il segno d'avvio si condensa in una scintilla e da lì sboccia il nucleo. */
     private void handOffSplash() {
-        if (Build.VERSION.SDK_INT < 31) return;
-        getSplashScreen().setOnExitAnimationListener(splash -> {
-            if (!motion.enabled()) { splash.remove(); return; }
-            long time = motion.duration(NexusMotion.ENTER);
-            View icon = splash.getIconView();
-            if (icon != null) icon.animate().scaleX(.6f).scaleY(.6f).alpha(0f).setDuration(time).setInterpolator(motion.emphasized()).start();
-            splash.animate().alpha(0f).setDuration(time).withEndAction(splash::remove).start();
+        local.nexus.console.ui.SplashMorph.attach(this, motion, new local.nexus.console.ui.SplashMorph.Scene() {
+            @Override public View core() { return scene.emblem(); }
+            @Override public void reveal(boolean core) { scene.reveal(core); }
         });
     }
 
@@ -586,6 +582,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene.ask(working);
         updater.install();
     }
+
+    @Override public void lean(float x, float y) { scene.lean(x, y); }
 
     @Override public void metric(int index, View from) {
         if (!online || snapshot == null) return;

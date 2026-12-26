@@ -82,6 +82,8 @@ final class GateStage {
         String detail = "";
         /** Stato di PC e server nel percorso ({@link LinkPathView}); -1 lo nasconde. */
         int pc = -1, server = -1;
+        /** Tappe del collegamento attorno al nucleo: fatte e in tutto; 0 lascia l'orbita intera. */
+        int done, steps;
         /** Dettagli del caso (etichetta e valore), al posto della spiegazione quando `factsShown`; vuoto se non ne ha. */
         final List<String[]> facts = new ArrayList<>();
         boolean factsShown;
@@ -167,6 +169,7 @@ final class GateStage {
         boolean animate = inPlace && motion.enabled();
         emblem.setMood(spec.mood.tone, spec.mood.energy, spec.mood.life, animate);
         emblem.setRing(ringFrom, ringUntil);
+        emblem.setSteps(spec.done, spec.steps);
         setCenter(spec, animate);
         gesture.set(spec.emblemAction, spec.emblemActionLabel, spec.holdAction, spec.holdLabel);
         if (pending != null) { pending = spec; return; }
@@ -218,12 +221,15 @@ final class GateStage {
         else view.setAlpha(shown ? 1f : 0f);
     }
 
-    /** Solo la spiegazione e il percorso (le tappe del collegamento), sul posto. */
-    void updateStep(String text, int pc, int server) {
+    /** Una tappa del collegamento, sul posto: si chiude un tratto dell'orbita e cambia la parola. */
+    void updateStep(String text, int done, int steps) {
         if (!onScreen()) return;
-        path.set(pc, server);
-        detail.setText(text);
+        emblem.setSteps(done, steps);
+        motion.reword(title, text);
     }
+
+    /** Il nucleo nasce dalla scintilla in cui si è condensato il segno d'avvio. */
+    void bloom() { if (onScreen()) emblem.bloom(); }
 
     void setFootnote(String text) {
         if (onScreen()) setOptional(footnote, text);

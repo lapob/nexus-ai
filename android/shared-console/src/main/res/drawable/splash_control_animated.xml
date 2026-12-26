@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Avvio di Control (Android 12+): l'orbita gira e si chiude, poi il simbolo si
-  disegna come un'accensione. Stessa geometria dell'icona dell'app; contenuto
-  dentro il cerchio di 72 dp che lo splash di sistema non ritaglia.
+  Avvio di Control (Android 12+): una scintilla al centro si allunga nel tratto, l'arco si apre da sotto verso i due
+  lati e l'orbita si chiude attorno. Stessa geometria dell'icona dell'app, dentro il cerchio di 72 dp che lo splash di
+  sistema non ritaglia. L'app aspetta che il segno sia finito, poi lo condensa nel nucleo.
 -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt">
     <aapt:attr name="android:drawable">
         <vector android:width="108dp" android:height="108dp"
             android:viewportWidth="108" android:viewportHeight="108">
-            <group android:name="orbit" android:pivotX="54" android:pivotY="54" android:rotation="-90">
+            <group android:name="orbit" android:pivotX="54" android:pivotY="54" android:rotation="-140" android:scaleX="0.6" android:scaleY="0.6">
                 <path android:name="ring"
                     android:fillColor="#00000000" android:strokeColor="#4BE7E9"
                     android:strokeAlpha="0.32" android:strokeWidth="1.5" android:strokeLineCap="round"
@@ -18,36 +18,46 @@
             </group>
             <path android:name="arc"
                 android:fillColor="#00000000" android:strokeColor="#08C7E5"
-                android:strokeWidth="6" android:strokeLineCap="round" android:trimPathEnd="0"
+                android:strokeWidth="6" android:strokeLineCap="round" android:trimPathStart="0.5" android:trimPathEnd="0.5"
                 android:pathData="M40,42 C33,47 31,56 34,64 C37,72 45,77 54,77 C63,77 71,72 74,64 C77,56 75,47 68,42" />
             <path android:name="stem"
                 android:fillColor="#00000000" android:strokeColor="#08C7E5"
-                android:strokeWidth="6" android:strokeLineCap="round" android:trimPathEnd="0"
-                android:pathData="M54,31 L54,53" />
+                android:strokeWidth="6" android:strokeLineCap="round" android:trimPathEnd="0.02"
+                android:pathData="M54,53 L54,31" />
         </vector>
     </aapt:attr>
     <target android:name="orbit">
         <aapt:attr name="android:animation">
-            <objectAnimator android:propertyName="rotation" android:valueFrom="-90" android:valueTo="270"
-                android:duration="900" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            <set>
+                <objectAnimator android:propertyName="rotation" android:valueFrom="-140" android:valueTo="0"
+                    android:duration="620" android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.6" android:valueTo="1"
+                    android:duration="560" android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.6" android:valueTo="1"
+                    android:duration="560" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
         </aapt:attr>
     </target>
     <target android:name="ring">
         <aapt:attr name="android:animation">
             <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
-                android:duration="760" android:interpolator="@android:interpolator/fast_out_slow_in" />
+                android:startOffset="60" android:duration="540" android:interpolator="@android:interpolator/fast_out_slow_in" />
         </aapt:attr>
     </target>
     <target android:name="arc">
         <aapt:attr name="android:animation">
-            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
-                android:startOffset="140" android:duration="520" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            <set>
+                <objectAnimator android:propertyName="trimPathStart" android:valueFrom="0.5" android:valueTo="0"
+                    android:startOffset="110" android:duration="420" android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0.5" android:valueTo="1"
+                    android:startOffset="110" android:duration="420" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
         </aapt:attr>
     </target>
     <target android:name="stem">
         <aapt:attr name="android:animation">
-            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
-                android:startOffset="460" android:duration="340" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0.02" android:valueTo="1"
+                android:duration="300" android:interpolator="@android:interpolator/fast_out_slow_in" />
         </aapt:attr>
     </target>
 </animated-vector>

@@ -91,6 +91,8 @@ public class CommandKeyView extends NexusCanvasView {
     public void setCaption(String value) {
         if (value.equals(caption)) return;
         caption = value;
+        // Solo scegliendo la parola entra piano: i secondi che passano non lampeggiano.
+        if (open > .05f || aiming) spoken = 0f;
         invalidate();
     }
 
@@ -156,7 +158,7 @@ public class CommandKeyView extends NexusCanvasView {
 
     @Override public void onVisibilityAggregated(boolean visible) { super.onVisibilityAggregated(visible); if (visible) invalidate(); }
 
-    @Override protected boolean verifyDrawable(Drawable who) { return who == glyph || super.verifyDrawable(who); }
+    @Override protected boolean verifyDrawable(Drawable who) { return who == glyph || Arrays.asList(signs).contains(who) || super.verifyDrawable(who); }
 
     @Override protected void drawableStateChanged() {
         super.drawableStateChanged();
@@ -186,6 +188,8 @@ public class CommandKeyView extends NexusCanvasView {
         void point(int part);
         /** Dito alzato; -1 se non ha scelto nulla. */
         void end(int part);
+        /** Verso dove tira il dito e quanto, tra -1 e 1: chi ha un nucleo vivo dietro al tasto lo fa pendere. */
+        default void lean(float x, float y) { }
     }
 
     private static boolean aimingNow;
@@ -193,24 +197,47 @@ public class CommandKeyView extends NexusCanvasView {
     private View[] parts = { };
     private boolean touching, aiming;
     private int target = -1;
+    /** Sotto questo tempo un tocco fermo resta un tocco, anche se la scelta si era già aperta. */
+    private static final long TAP_MS = 450L, HOLD_MS = 230L;
+    private long touchedAt;
+    private boolean pointed;
+    /** Segni delle parti: al centro prendono il posto di quello del tasto mentre il dito le indica. */
+    private NexusGlyphDrawable[] signs = { };
+    private float[] shownSigns = { };
+    /** Lente di luce sull'anello: segue il dito con una molla e si aggancia alla parte. */
+    private Shader lens, spot;
+    private float open, angle, angleSpeed, pull, pullSpeed, wantedAngle, wantedPull, shade = 1f, spoken = 1f;
+    private final Runnable early = () -> { if (touching && !aiming) beginAim(); };
 
     /** Vero mentre un dito sceglie: lo scorrimento delle pagine aspetta. */
     public static boolean aimingNow() { return aimingNow; }
 
     public boolean aiming() { return aiming; }
 
-    public void aim(Aim value, View... toward) {
+    /** I segni e le viste delle parti stanno nello stesso ordine. */
+    public void aim(Aim value, String[] icons, View... toward) {
         aim = value;
         parts = toward;
+        signs = new NexusGlyphDrawable[icons.length];
+        shownSigns = new float[icons.length];
+        for (int index = 0; index < icons.length; index++) {
+            signs[index] = new NexusGlyphDrawable(motion, icons[index], Color.rgb(226, 252, 251), Math.round(size * .42f));
+            signs[index].setCallback(this);
+        }
         setLongClickable(true);
     }
 
-    @Override public boolean performLongClick() {
+    @Override public boolean performLongClick() { return aiming || beginAim() || super.performLongClick(); }
+
+    private boolean beginAim() {
         boolean any = false;
         if (touching && aim != null) for (int part = 0; part < parts.length; part++) any |= aim.can(part);
-        if (!any) return super.performLongClick();
+        if (!any) return false;
         aiming = aimingNow = true;
+        pointed = false;
         target = -1;
+        wantedPull = 0f;
+        invalidate();
         getParent().requestDisallowInterceptTouchEvent(true);
         feel();
         aim.point(-1);
@@ -222,6 +249,8 @@ public class CommandKeyView extends NexusCanvasView {
         int action = event.getActionMasked();
         boolean ends = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
         touching = !ends;
+        if (action == MotionEvent.ACTION_DOWN && aim != null) { touchedAt = event.getEventTime(); postDelayed(early, HOLD_MS); }
+        if (ends) removeCallbacks(early);
         if (!aiming) return super.onTouchEvent(event);
         if (action != MotionEvent.ACTION_CANCEL) seek(event.getRawX(), event.getRawY());
         if (!ends) return true;
@@ -229,7 +258,9 @@ public class CommandKeyView extends NexusCanvasView {
         cancel.setAction(MotionEvent.ACTION_CANCEL);
         super.onTouchEvent(cancel);
         cancel.recycle();
+        boolean tap = action == MotionEvent.ACTION_UP && !pointed && event.getEventTime() - touchedAt < TAP_MS;
         finish(action == MotionEvent.ACTION_UP);
+        if (tap && isEnabled()) performClick();
         return true;
     }
 
@@ -237,40 +268,114 @@ public class CommandKeyView extends NexusCanvasView {
     private void seek(float x, float y) {
         int[] at = new int[2];
         getLocationOnScreen(at);
-        double dx = x - at[0] - size / 2f, dy = y - at[1] - size / 2f, closest = Math.toRadians(45);
+        double dx = x - at[0] - size / 2f, dy = y - at[1] - size / 2f, closest = Math.toRadians(45), finger = Math.atan2(dy, dx), magnet = finger, reach = Math.hypot(dx, dy) / (size * .24f);
         int next = -1;
-        if (Math.hypot(dx, dy) > size * .24f) for (int part = 0; part < parts.length; part++) {
+        if (reach > 1) for (int part = 0; part < parts.length; part++) {
             if (!aim.can(part)) continue;
             int[] to = new int[2];
             parts[part].getLocationOnScreen(to);
-            double away = Math.atan2(to[1] + parts[part].getHeight() / 2f - at[1] - size / 2f, to[0] + parts[part].getWidth() / 2f - at[0] - size / 2f) - Math.atan2(dy, dx);
-            away = Math.abs(Math.atan2(Math.sin(away), Math.cos(away)));
-            if (away < closest) { closest = away; next = part; }
+            double side = Math.atan2(to[1] + parts[part].getHeight() / 2f - at[1] - size / 2f, to[0] + parts[part].getWidth() / 2f - at[0] - size / 2f) - finger;
+            side = Math.atan2(Math.sin(side), Math.cos(side));
+            // Chi è già scelto resiste un poco: sul confine tra due parti la scelta non balla.
+            double away = Math.abs(side) - (part == target ? Math.toRadians(8) : 0);
+            if (away < closest) { closest = away; next = part; magnet = finger + side * .7; }
         }
+        wantedAngle = (float) Math.toDegrees(magnet);
+        wantedPull = next >= 0 ? 1f : (float) Math.min(.4, reach * .4);
+        if (pull < .05f) { angle = wantedAngle; angleSpeed = 0f; }
+        aim.lean((float) Math.cos(magnet) * wantedPull, (float) Math.sin(magnet) * wantedPull);
+        invalidate();
         if (next == target) return;
-        swell(target, 1f);
         target = next;
-        swell(target, 1.05f);
+        pointed |= next >= 0;
+        pose(next);
         // Chi ascolta fa sentire quale parte è: qui non serve un altro colpetto.
         aim.point(next);
     }
 
-    private void swell(int part, float scale) {
-        if (part < 0) return;
-        if (motion.enabled()) parts[part].animate().scaleX(scale).scaleY(scale).setDuration(motion.duration(NexusMotion.QUICK)).start();
-        else { parts[part].setScaleX(scale); parts[part].setScaleY(scale); }
+    /** La parte indicata viene avanti, le altre le lasciano il posto; con -1 tornano tutte uguali. */
+    private void pose(int front) {
+        for (int part = 0; part < parts.length; part++) {
+            float scale = front < 0 ? 1f : part == front ? 1.07f : .95f;
+            if (motion.enabled()) parts[part].animate().setStartDelay(0L).scaleX(scale).scaleY(scale).setDuration(motion.duration(NexusMotion.SPRING)).setInterpolator(motion.spring()).start();
+            else { parts[part].setScaleX(scale); parts[part].setScaleY(scale); }
+        }
+    }
+
+    /** Un passo della molla di lente, segni e parola; vero finché qualcosa si muove. */
+    private boolean followAim(float dt) {
+        if (signs.length == 0) return false;
+        // Dopo un fotogramma perso la molla riprende da dov'era, senza strappi.
+        dt = Math.min(dt, .033f);
+        if (!motion.enabled()) {
+            open = aiming ? 1f : 0f;
+            pull = wantedPull;
+            angle = wantedAngle;
+            spoken = 1f;
+            for (int index = 0; index < signs.length; index++) shownSigns[index] = index == target ? 1f : 0f;
+            return false;
+        }
+        float goal = aiming ? 1f : 0f, turn = (wantedAngle - angle) % 360f;
+        if (turn > 180f) turn -= 360f; else if (turn < -180f) turn += 360f;
+        open += (goal - open) * (1f - (float) Math.exp(-10f * dt));
+        angleSpeed += (turn * 420f - angleSpeed * 30f) * dt;
+        angle += angleSpeed * dt;
+        pullSpeed += ((wantedPull - pull) * 420f - pullSpeed * 28f) * dt;
+        pull += pullSpeed * dt;
+        spoken += (1f - spoken) * (1f - (float) Math.exp(-13f * dt));
+        boolean moves = aiming || open > .004f || spoken < .99f;
+        for (int index = 0; index < signs.length; index++) {
+            float shown = index == target ? 1f : 0f;
+            shownSigns[index] += (shown - shownSigns[index]) * (1f - (float) Math.exp(-15f * dt));
+            if (Math.abs(shown - shownSigns[index]) < .01f) shownSigns[index] = shown; else moves = true;
+        }
+        if (!moves) { open = pull = pullSpeed = angleSpeed = 0f; spoken = 1f; }
+        return moves;
+    }
+
+    /** Luce dentro il vetro dal lato del dito e, sull'anello, un arco che sfuma ai capi. */
+    private void drawLens(Canvas canvas, float center, float radius) {
+        float amount = open * Math.max(0f, Math.min(1.15f, pull));
+        if (amount < .01f) return;
+        double way = Math.toRadians(angle);
+        // La luce resta dentro il vetro: sfuma a zero prima del bordo.
+        float reach = radius * .62f, away = radius * .36f;
+        if (spot == null) spot = new android.graphics.RadialGradient(0f, 0f, 1f, new int[] { 0xb04BE7E9, 0x5a4BE7E9, 0x1c4BE7E9, 0x004BE7E9 }, new float[] { 0f, .3f, .65f, 1f }, Shader.TileMode.CLAMP);
+        canvas.save();
+        canvas.translate(center + (float) Math.cos(way) * away, center + (float) Math.sin(way) * away);
+        canvas.scale(reach, reach);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(spot);
+        paint.setAlpha(Math.min(255, Math.round(255 * amount)));
+        canvas.drawCircle(0f, 0f, 1f, paint);
+        paint.setShader(null);
+        canvas.restore();
+        if (lens == null) lens = new SweepGradient(center, center, new int[] { 0x004BE7E9, 0x004BE7E9, NexusUi.ACCENT, Color.rgb(232, 255, 254), NexusUi.ACCENT, 0x004BE7E9, 0x004BE7E9 },
+            new float[] { 0f, .39f, .455f, .5f, .545f, .61f, 1f });
+        turning.setRotate(angle - 180f, center, center);
+        lens.setLocalMatrix(turning);
+        float stroke = size * .032f, half = 39f * Math.min(1f, .5f + .5f * amount);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        paint.setShader(lens);
+        arc(canvas, angle - half, half * 2f, stroke * 2.2f, Color.BLACK, Math.min(255, Math.round(80 * amount)));
+        arc(canvas, angle - half, half * 2f, stroke * 1.25f, Color.BLACK, Math.min(255, Math.round(255 * amount)));
+        paint.setShader(null);
     }
 
     private void finish(boolean chosen) {
         if (!aiming) return;
         int part = chosen && target >= 0 && aim.can(target) ? target : -1;
-        swell(target, 1f);
+        pose(-1);
         aiming = aimingNow = false;
         target = -1;
+        wantedPull = 0f;
+        aim.lean(0f, 0f);
         aim.end(part);
+        invalidate();
     }
 
-    @Override protected void onDetachedFromWindow() { finish(false); super.onDetachedFromWindow(); }
+    @Override protected void onDetachedFromWindow() { removeCallbacks(early); finish(false); super.onDetachedFromWindow(); }
 
     // #endregion
 
@@ -293,7 +398,7 @@ public class CommandKeyView extends NexusCanvasView {
         super.onDraw(canvas);
         if (glyph == null) return;
         long now = SystemClock.uptimeMillis();
-        float ease = motion.enabled() ? 1f - (float) Math.exp(-6f * (lastFrame == 0L ? .016f : Math.min(.05f, (now - lastFrame) / 1000f))) : 1f;
+        float dt = lastFrame == 0L ? .016f : Math.min(.05f, (now - lastFrame) / 1000f), ease = motion.enabled() ? 1f - (float) Math.exp(-6f * dt) : 1f;
         boolean many = lamps.length > 1, waits = waiting();
         float center = size / 2f, radius = center - ui.dp(1) - (lamps.length == 0 ? 0f : size * (many ? .1f : .115f));
         float goal = level(), hot = waits ? 1f : 0f;
@@ -301,9 +406,14 @@ public class CommandKeyView extends NexusCanvasView {
         heat += (hot - heat) * ease;
         boolean moves = Math.abs(goal - glow) > .004f || Math.abs(hot - heat) > .004f;
         if (!moves) { glow = goal; heat = hot; }
+        moves |= followAim(dt);
 
         drawGlass(canvas, center, radius);
+        // Mentre si sceglie le luci dello stato fanno un passo indietro.
+        shade = 1f - .55f * open;
         if (lamps.length > 0) moves |= drawLamps(canvas, now, ease, many);
+        shade = 1f;
+        drawLens(canvas, center, radius);
         drawSign(canvas, center);
 
         lastFrame = moves || waits ? now : 0L;
@@ -413,19 +523,29 @@ public class CommandKeyView extends NexusCanvasView {
     private void arc(Canvas canvas, float start, float sweep, float width, int color, int alpha) {
         paint.setStrokeWidth(width);
         paint.setColor(color);
-        paint.setAlpha(alpha);
+        paint.setAlpha(Math.round(alpha * shade));
         canvas.drawArc(ring, start, sweep, false, paint);
     }
 
     private void drawSign(Canvas canvas, float center) {
-        boolean spoken = !caption.isEmpty();
-        int half = Math.round(size * (spoken ? .155f : .21f)), x = Math.round(center), y = Math.round(center - (spoken ? size * .07f : 0f));
-        glyph.setAlpha(lamps.length == 0 ? 255 : Math.round(165 + 90 * Math.max(glow, heat)));
-        glyph.setBounds(x - half, y - half, x + half, y + half);
-        glyph.draw(canvas);
-        if (!spoken) return;
+        boolean written = !caption.isEmpty();
+        float half = size * (written ? .155f : .21f), y = center - (written ? size * .07f : 0f), other = 0f;
+        for (float shown : shownSigns) other = Math.max(other, shown);
+        sign(canvas, glyph, center, y, half, 1f - other, lamps.length == 0 ? 255 : Math.round(165 + 90 * Math.max(glow, heat)));
+        for (int index = 0; index < signs.length; index++) sign(canvas, signs[index], center, y, half, shownSigns[index], 255);
+        if (!written) return;
         words.setTextSize(Math.min(size * .1f, 15f * getResources().getDisplayMetrics().scaledDensity));
         words.setColor(ControlCoreView.blend(NexusUi.TEXT, WARM, heat));
-        canvas.drawText(caption, center, center + size * .205f, words);
+        words.setAlpha(Math.round(255 * spoken));
+        canvas.drawText(caption, center, center + size * (.205f + .035f * (1f - spoken)), words);
+    }
+
+    /** Un segno lascia il posto all'altro: chi esce si raccoglie, chi entra cresce. */
+    private static void sign(Canvas canvas, NexusGlyphDrawable sign, float x, float y, float half, float shown, int alpha) {
+        if (shown < .01f) return;
+        int reach = Math.round(half * (.6f + .4f * shown)), left = Math.round(x), top = Math.round(y);
+        sign.setAlpha(Math.round(alpha * shown));
+        sign.setBounds(left - reach, top - reach, left + reach, top + reach);
+        sign.draw(canvas);
     }
 }
