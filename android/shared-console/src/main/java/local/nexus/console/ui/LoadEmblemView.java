@@ -13,12 +13,12 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 
 /**
- * Emblema accanto al nome del PC: il nucleo in piccolo, con l'orbita che si riempie quanto lavora il PC e la tinta che
+ * Emblema accanto al nome del PC: il segno di Control, col corpo luminoso che avanza sull'orbita quanto lavora il PC e la tinta che
  * passa da ciano ad ambra a rosso. Si muove solo quando il carico cambia: a schermo fermo non costa un fotogramma.
  */
 @SuppressLint("ViewConstructor")
 public final class LoadEmblemView extends NexusCanvasView {
-    private static final int GRAINS = 30;
+    private static final int GRAINS = 24;
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), grain = new Paint(Paint.ANTI_ALIAS_FLAG), glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF orbit = new RectF();
     private float load, from, target = -1f;
@@ -83,20 +83,23 @@ public final class LoadEmblemView extends NexusCanvasView {
         canvas.drawCircle(cx, cy, radius, glow);
         grain.setColor(ControlCoreView.blend(tone, Color.WHITE, .35f));
         for (int index = 0; index < GRAINS; index++) {
-            float y = 1f - 2f * (index + .5f) / GRAINS, ring = (float) Math.sqrt(1f - y * y);
-            double turn = index * 2.399963229728653;
-            float depth = ((float) Math.sin(turn) * ring + 1f) / 2f;
-            grain.setAlpha(Math.round(70 + 150 * depth));
-            canvas.drawCircle(cx + (float) Math.cos(turn) * ring * radius * .58f, cy + y * radius * .58f, dp(1) * (.45f + .4f * depth), grain);
+            float ring = (float) Math.sqrt((index + .5f) / GRAINS);
+            double turn = index * 2.399963229728653 + .5;
+            float x = (float) Math.cos(turn) * ring, y = (float) Math.sin(turn) * ring, near = .5f + .354f * (x - y);
+            grain.setAlpha(Math.round(90 + 165 * near));
+            canvas.drawCircle(cx + x * radius * .58f, cy + y * radius * .58f, dp(1) * (.55f + .5f * near), grain);
         }
         line.setColor(tone);
         line.setStrokeWidth(dp(1));
         line.setAlpha(58);
         canvas.drawCircle(cx, cy, radius, line);
-        if (load < .01f) return;
+        float swept = 360f * Math.min(1f, load);
         orbit.set(cx - radius, cy - radius, cx + radius, cy + radius);
         line.setStrokeWidth(dp(2));
         line.setAlpha(235);
-        canvas.drawArc(orbit, -90f, 360f * Math.min(1f, load), false, line);
+        if (load >= .01f) canvas.drawArc(orbit, -90f, swept, false, line);
+        double head = Math.toRadians(swept - 90f);
+        grain.setColor(ControlCoreView.blend(tone, Color.WHITE, .9f));
+        canvas.drawCircle(cx + (float) Math.cos(head) * radius, cy + (float) Math.sin(head) * radius, dp(5) / 2f, grain);
     }
 }

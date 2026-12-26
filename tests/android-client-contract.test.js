@@ -660,3 +660,15 @@ test('i livelli dal vivo si leggono solo mentre si guardano, su telefono e orolo
   assert.match(watch, /scene\.page\(\) == WatchPages\.AUDIO && \(scene\.showing\(mixer\) \|\| !tuned\.isEmpty\(\)\)/);
   assert.match(watch, /live\.stop\(\);\s+levels\.stop\(\);\s+main\.removeCallbacks\(clock\);/);
 });
+
+test('il segno di Control è uno solo: icona, notifiche, quadrante e avvio', () => {
+  const shared = 'android/shared-console/src/main/';
+  const paths = (file) => [...read(file).matchAll(/pathData="([^"]+)"/g)].map(match => match[1]);
+  const mark = paths(shared + 'res/drawable/ic_control_monochrome.xml');
+  assert.deepEqual(paths('android/NexusConsole/wear/src/main/res/drawable/ic_face_off.xml'), mark, 'a luce bassa resta lo stesso segno');
+  for (const file of ['ic_control_monochrome.xml', 'ic_control_foreground.xml']) {
+    const orbit = read(shared + 'res/drawable/' + file).match(/strokeWidth[\s\S]*?pathData="([^"]+)"/)[1];
+    assert.equal(orbit.split('M').length - 1, 3, 'tre tratti: il quarto posto è del corpo luminoso');
+  }
+  assert.match(read(shared + 'java/local/nexus/console/ui/ControlCoreView.java'), /if \(index == steps - 1\) \{ drawBody\(/, 'l\'avvio finisce nel segno');
+});

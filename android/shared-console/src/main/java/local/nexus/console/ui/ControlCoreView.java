@@ -15,7 +15,8 @@ import android.os.SystemClock;
 /**
  * Nucleo della scena d'ingresso: sfera di grani che respira come il core web/desktop, dentro una sola orbita.
  * È sempre lo stesso nucleo: gli stati ne cambiano tinta, energia e vita ({@link #setMood}) con una convergenza
- * morbida. L'orbita si riempie fino al prossimo controllo, oppure porta un arco che gira mentre si aspetta.
+ * morbida. L'orbita si riempie fino al prossimo controllo, oppure porta un arco che gira mentre si aspetta. All'avvio
+ * si compone nel segno di Control: tre tratti e, quando il PC risponde, il corpo luminoso verso cui i grani si protendono.
  * Tutto dipende dal tempo reale, mai dal numero di frame; nessuna allocazione in onDraw.
  */
 @SuppressLint("ViewConstructor")
@@ -92,6 +93,7 @@ public final class ControlCoreView extends NexusCanvasView {
     /** Il nucleo si forma adesso: i grani arrivano da fuori e si raccolgono, poi l'orbita gli si chiude attorno. */
     public void awaken() {
         born = motion.enabled() ? 0f : 1f;
+        facing = 1f;
         java.util.Arrays.fill(stepLit, 0f);
         wake();
     }
@@ -99,6 +101,8 @@ public final class ControlCoreView extends NexusCanvasView {
     private int steps, stepsDone;
     private final float[] stepLit = new float[4];
     private float leanX, leanY, leanToX, leanToY;
+    /** Quanto la sfera guarda di fronte: 1 è il fiore di grani del segno, 0 il nucleo che gira. */
+    private float facing;
 
     /** L'orbita diventa un percorso a tratti: pieni quelli fatti, vivo quello in corso. Con {@code total} 0 torna intera. */
     public void setSteps(int done, int total) {
@@ -188,6 +192,10 @@ public final class ControlCoreView extends NexusCanvasView {
         // Il primo fotogramma di un avvio può durare: la nascita non lo salta.
         if (born < 1f) born = moving ? Math.min(1f, born + Math.min(dt, .034f) / BIRTH_S) : 1f;
         orbitShown += ((orbit ? 1f : 0f) - orbitShown) * follow;
+        float faceTo = steps > 0 ? 1f : 0f;
+        facing += (faceTo - facing) * (moving ? 1f - (float) Math.exp(-4.5f * dt) : 1f);
+        if (Math.abs(faceTo - facing) < .004f) facing = faceTo;
+        float tiltCos = (float) Math.cos(facing * Math.PI / 2), tiltSin = (float) Math.sin(facing * Math.PI / 2), reach = steps > 0 ? .3f * stepLit[steps - 1] * facing : 0f;
         boolean leaning = Math.abs(leanToX - leanX) + Math.abs(leanToY - leanY) > .01f;
         if (toneMix < 1f) {
             toneMix = moving ? Math.min(1f, toneMix + dt / .5f) : 1f;
@@ -209,28 +217,43 @@ public final class ControlCoreView extends NexusCanvasView {
         canvas.scale(.94f + inhale * .12f, .94f + inhale * .12f, cx, cy);
         canvas.drawCircle(cx, cy, half * .62f, glow);
         canvas.restore();
-        int grains = lowBudget ? 48 : GRAIN_CAPACITY;
+        // Il fiore del segno vuole tutti i suoi grani; tornando sfera, dove si risparmia metà si spegne.
+        int stride = lowBudget && facing == 0f ? 2 : 1;
         float spin = seconds * (.08f + .22f * energy);
         float spinCos = (float) Math.cos(spin), spinSin = (float) Math.sin(spin);
-        for (int index = 0; index < grains; index++) {
-            int at = grains == GRAIN_CAPACITY ? index : index * GRAIN_CAPACITY / grains;
+        for (int at = 0; at < GRAIN_CAPACITY; at += stride) {
             float b = breath * NexusCoreBreath.breath(seconds, grainStagger[at]);
             float wave = moving ? (float) Math.sin(seconds * (.6f + energy * 1.4f) + grainSeed[at] * 6.2831f + grainY[at] * 4f) : 0f;
             float shell = .62f + .05f * wave * (.4f + energy);
             NexusCoreBreath.breathePoint(breathed, grainX[at] * shell, grainY[at] * shell, grainZ[at] * shell, b, grainSeed[at], seconds);
             float x = breathed[0] * spinCos + breathed[2] * spinSin;
             float z = -breathed[0] * spinSin + breathed[2] * spinCos;
-            float depth = .62f + .38f * (z + 1f) * .5f;
             float lift = Math.abs(b);
             float y = breathed[1];
+            float front = 1f, near = 0f;
+            if (facing > 0f) {
+                float high = y, flat = 1f + (1f / (float) Math.sqrt(1f + Math.max(0f, grainY[at])) - 1f) * facing;
+                y = (high * tiltCos - z * tiltSin) * flat;
+                z = high * tiltSin + z * tiltCos;
+                x *= flat;
+                // Di fronte si vede solo la metà rivolta a chi guarda: i grani dietro confonderebbero la spirale.
+                front = 1f - facing * (1f - Math.min(1f, Math.max(0f, z * 12f + .5f)));
+                float along = (x - y) * QUARTER / shell;
+                float drawn = reach * Math.max(0f, along) * Math.max(0f, along) * shell;
+                x += QUARTER * drawn;
+                y -= QUARTER * drawn;
+                near = Math.min(1f, Math.max(0f, .5f + .5f * along));
+            }
+            float depth = .62f + .38f * (z + 1f) * .5f;
             // Chi sta dal lato indicato si allunga di più: la sfera diventa una goccia rivolta al dito.
             float toward = Math.max(0f, x * leanX + y * leanY);
             float gx = cx + (x + leanX * (.08f + .5f * toward)) * radius, gy = cy + (y + leanY * (.08f + .5f * toward)) * radius;
-            float gathered = 1f;
+            float gathered = lowBudget && (at & 1) == 1 ? front * facing : front;
             if (born < 1f) {
                 float part = Math.min(1f, Math.max(0f, (born - BIRTH_SPREAD * grainSeed[at]) / (1f - BIRTH_SPREAD))), rest = 1f - part;
-                gathered = 1f - rest * rest * rest;
-                float far = 1f + 1.5f * (1f - gathered), turn = 1.5f * (1f - gathered), cos = (float) Math.cos(turn) * far, sin = (float) Math.sin(turn) * far;
+                float come = 1f - rest * rest * rest;
+                gathered *= come;
+                float far = 1f + 1.5f * (1f - come), turn = 1.5f * (1f - come), cos = (float) Math.cos(turn) * far, sin = (float) Math.sin(turn) * far;
                 float ox = gx - cx, oy = gy - cy;
                 gx = cx + ox * cos - oy * sin;
                 gy = cy + ox * sin + oy * cos;
@@ -242,16 +265,22 @@ public final class ControlCoreView extends NexusCanvasView {
             }
             if (fade < .002f) continue;
             float light = (92 + 120 * depth) * (.55f + .45f * energy) / .82f * (.5f + .5f * life) * (1f - .26f * lift) * fade * (1f + .9f * toward);
+            float size = dp(1) * (.65f + .75f * depth + (b > 0 ? .45f * lift : 0f)) * (1f + energy * .3f);
+            if (facing > 0f) {
+                size += (half * .042f * (.62f + .62f * near) - size) * facing;
+                light += ((130f + 125f * near) * fade - light) * facing;
+                grain.setColor(blend(tone, Color.WHITE, .3f + (.9f * near * near - .3f) * facing));
+            }
             grain.setAlpha(Math.max(0, Math.min(255, Math.round(light))));
-            canvas.drawCircle(gx, gy, dp(1) * (.65f + .75f * depth + (b > 0 ? .45f * lift : 0f)) * (1f + energy * .3f) * (.35f + .65f * fade), grain);
+            canvas.drawCircle(gx, gy, size * (.35f + .65f * fade), grain);
         }
         orbitLight = orbitShown * Math.max(0f, born * 2f - 1f);
         if (orbitLight > .01f) drawOrbit(canvas, cx, cy, half * (.7f + .1f * orbitLight), seconds, dt, moving);
-        heart.setAlpha(Math.round((120 + 110 * life) * (1f - hollow) * born));
+        heart.setAlpha(Math.round((120 + 110 * life) * (1f - hollow) * born * (1f - facing)));
         canvas.drawCircle(cx, cy, dp(4) * (.9f + inhale * .2f), heart);
         if (!moving) return;
         // Mentre reagisce segue lo schermo; quando respira soltanto bastano 60 fotogrammi, e 30 se è un piccolo emblema.
-        boolean settled = born >= 1f && Math.abs((orbit ? 1f : 0f) - orbitShown) < .01f && !leaning && toneMix >= 1f && Math.abs(energyTarget - energy) < .02f && Math.abs(hollowTarget - hollow) < .01f && Math.abs(lifeTarget - life) < .02f;
+        boolean settled = born >= 1f && Math.abs((orbit ? 1f : 0f) - orbitShown) < .01f && facing == faceTo && !leaning && toneMix >= 1f && Math.abs(energyTarget - energy) < .02f && Math.abs(hollowTarget - hollow) < .01f && Math.abs(lifeTarget - life) < .02f;
         removeCallbacks(nextFrame);
         if (settled && calm && tempo < .015f) {
             if (!asleep) { asleep = true; motion.sleep(this::wake); }
@@ -303,15 +332,17 @@ public final class ControlCoreView extends NexusCanvasView {
         }
     }
 
-    private static final float STEP_GAP = 16f;
+    private static final float STEP_GAP = 24f, QUARTER = .70710678f;
 
     private void drawSteps(Canvas canvas, float cx, float cy, float radius, float seconds, float dt, boolean moving) {
         float part = 360f / steps, full = part - STEP_GAP, ease = moving ? 1f - (float) Math.exp(-7f * dt) : 1f;
         outerBounds.set(cx - radius, cy - radius, cx + radius, cy + radius);
         stroke.setColor(tone);
-        stroke.setStrokeWidth(dp(3));
+        stroke.setStrokeWidth(Math.max(dp(3), radius * .07f));
         for (int index = 0; index < steps; index++) {
-            float from = -90f + STEP_GAP / 2f + part * index;
+            if (index == steps - 1) { drawBody(canvas, cx + radius * QUARTER, cy - radius * QUARTER, radius, index, seconds, ease, moving); break; }
+            // Il primo quarto resta al corpo luminoso, che chiude il giro.
+            float from = STEP_GAP / 2f + part * index;
             stepLit[index] += ((index < stepsDone ? 1f : 0f) - stepLit[index]) * ease;
             stroke.setAlpha(Math.round(38 * orbitLight));
             canvas.drawArc(outerBounds, from, full, false, stroke);
@@ -325,5 +356,25 @@ public final class ControlCoreView extends NexusCanvasView {
             stroke.setAlpha(Math.round(210 * orbitLight * (float) Math.sin(Math.PI * turn)));
             if (stop > start) canvas.drawArc(outerBounds, from + start, stop - start, false, stroke);
         }
+    }
+
+    /** L'ultimo passo non è un tratto ma il PC: una luce tenue che pulsa mentre lo si aspetta e si accende quando c'è. */
+    private void drawBody(Canvas canvas, float x, float y, float radius, int index, float seconds, float ease, boolean moving) {
+        float lit = stepLit[index] += ((index < stepsDone ? 1f : 0f) - stepLit[index]) * ease;
+        float pulse = index == stepsDone && moving ? .5f + .5f * (float) Math.sin(seconds * 5f) : 0f;
+        canvas.save();
+        canvas.translate(x, y);
+        // Lo stesso alone del nucleo, in piccolo.
+        float halo = radius * .42f / (Math.min(getWidth(), getHeight()) / 2f * .62f);
+        canvas.scale(halo, halo);
+        canvas.translate(-getWidth() / 2f, -getHeight() / 2f);
+        glow.setAlpha(Math.round((150 * lit + 50 * pulse * (1f - lit)) * orbitLight));
+        canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, Math.min(getWidth(), getHeight()) / 2f * .62f, glow);
+        canvas.restore();
+        heart.setColor(blend(tone, Color.WHITE, .9f * lit));
+        heart.setAlpha(Math.round((46 + 90 * pulse * (1f - lit) + 209 * lit) * orbitLight));
+        // Accendendosi cresce un poco oltre misura e si assesta.
+        canvas.drawCircle(x, y, radius * (.07f + .085f * lit + .06f * lit * (1f - lit) * 4f), heart);
+        heart.setColor(tone);
     }
 }

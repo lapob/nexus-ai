@@ -5,11 +5,11 @@
     android:height="48dp"
     android:viewportWidth="48"
     android:viewportHeight="48">
-    <path android:fillColor="#FF0A1418" android:pathData="M0,24a24,24 0 1,0 48,0a24,24 0 1,0 -48,0z" />
+    <path android:fillColor="#FF071A1C" android:pathData="M0,24a24,24 0 1,0 48,0a24,24 0 1,0 -48,0z" />
     <group android:translateX="12" android:translateY="12">
         <path
             android:fillColor="#00000000"
-            android:strokeColor="#FF08C7E5"
+            android:strokeColor="#FF4BE7E9"
             android:strokeWidth="2"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
