@@ -22,6 +22,7 @@ public final class MediaKeyView extends NexusCanvasView {
     private final int kind;
     private float shown = -1f;
     private boolean on, glass;
+    private int tone = NexusUi.ACCENT;
 
     public MediaKeyView(Context context, Motion motion, int kind) {
         super(context, motion);
@@ -34,6 +35,17 @@ public final class MediaKeyView extends NexusCanvasView {
 
     /** Un disco di vetro dietro al segno, come gli altri comandi lungo la cornice dell'orologio. */
     public MediaKeyView glass() { glass = true; return this; }
+
+    /** Colore della luce attorno al tasto. */
+    public void setTone(int value) {
+        if (value == tone) return;
+        tone = value;
+        invalidate();
+    }
+
+    private int light(int alpha) { return tone & 0xffffff | alpha << 24; }
+
+    private int glassOf(float amount) { return ControlCoreView.blend(NexusUi.BG, tone, amount); }
 
     /** In riproduzione (PLAY), silenziato (MUTE) o con un mixer da regolare (OUTPUT). */
     public void setOn(boolean value) {
@@ -65,18 +77,18 @@ public final class MediaKeyView extends NexusCanvasView {
         float x = getWidth() / 2f, y = getHeight() / 2f, unit = getResources().getDisplayMetrics().density * (isPressed() ? .92f : 1f);
         paint.setStyle(Paint.Style.FILL);
         if (kind == PLAY || isPressed() || isFocused()) {
-            paint.setColor(kind == PLAY ? Color.rgb(14, 62, 64) : Color.rgb(11, 40, 42));
+            paint.setColor(glassOf(kind == PLAY ? .26f : .16f));
             canvas.drawCircle(x, y, 22 * unit, paint);
         }
         if (glass && !isFocused()) {
             boolean lit = kind == MUTE && on;
             if (!isPressed()) {
-                paint.setColor(lit ? Color.rgb(50, 36, 22) : Color.rgb(10, 30, 32));
+                paint.setColor(lit ? Color.rgb(50, 36, 22) : glassOf(.12f));
                 canvas.drawCircle(x, y, 22 * unit, paint);
             }
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.2f * unit);
-            paint.setColor(lit ? Color.argb(150, 246, 205, 160) : Color.argb(isEnabled() ? 70 : 30, 120, 226, 223));
+            paint.setColor(lit ? Color.argb(150, 246, 205, 160) : light(isEnabled() ? 84 : 34));
             canvas.drawCircle(x, y, 21.4f * unit, paint);
             paint.setStyle(Paint.Style.FILL);
         }
@@ -84,14 +96,14 @@ public final class MediaKeyView extends NexusCanvasView {
         if (kind == PLAY && shown > .01f && !isFocused()) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.4f * unit);
-            paint.setColor(Color.argb(Math.round(210 * shown), 88, 224, 222));
+            paint.setColor(light(Math.round(210 * shown)));
             canvas.drawCircle(x, y, (17 + 5 * shown) * unit, paint);
             paint.setStyle(Paint.Style.FILL);
         }
         if (isFocused()) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(2));
-            paint.setColor(Color.argb(200, 120, 236, 233));
+            paint.setColor(light(220));
             canvas.drawCircle(x, y, 21 * unit, paint);
             paint.setStyle(Paint.Style.FILL);
         }

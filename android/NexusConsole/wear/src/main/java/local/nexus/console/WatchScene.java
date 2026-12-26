@@ -41,7 +41,7 @@ final class WatchScene extends FrameLayout {
         void onHeld(float x, float y);
     }
 
-    private static final float CORE_BASE = .6f, STAGE_Y = .235f, STAGE_SCALE = .62f, ALONE_SCALE = .92f;
+    private static final float CORE_BASE = .6f, STAGE_Y = .235f, STAGE_SCALE = .62f, ALONE_SCALE = 1.16f;
     /** 0 il nucleo lascia posto a testi e tasti, 1 è solo e sta al centro dello schermo. */
     private float alone;
     private ValueAnimator loner;
@@ -142,19 +142,8 @@ final class WatchScene extends FrameLayout {
 
     void setRing(long from, long until) { core.setRing(from, until); }
 
-    /** L'orbita a tratti: quanti sono chiusi su quanti; con 0 torna intera. */
-    void setSteps(int done, int total) { core.setSteps(done, total); }
-
-    /** Quanto sono accese le pagine: meno finché mostrano solo l'ultimo stato visto, e allora i tasti aspettano. */
-    private float light = 1f;
-    private boolean remembered;
-
-    void setRemembered(boolean value) {
-        if (remembered == value) return;
-        remembered = value;
-        if (value) { light = .5f; layoutScene(); }
-        else glide(light, 1f, NexusMotion.ENTER, now -> { light = Math.min(1f, now); layoutScene(); });
-    }
+    /** Il nucleo si forma adesso, da solo e grande: è la prima cosa che si vede di Control. */
+    void awaken() { core.awaken(); }
 
     /** Apre una domanda o ne aggiorna il contenuto: il nucleo sale e cambia tinta, le pagine arretrano. */
     void ask(WatchStage.Spec spec) {
@@ -164,6 +153,7 @@ final class WatchScene extends FrameLayout {
         stage.show(spec, asking && stageOpen > .5f);
         core.setMood(spec.tone, spec.energy, spec.life, moving);
         core.setOrbit(true);
+        core.setSteps(spec.done, spec.steps);
         coreHolder.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         core.setHollow(spec.badge != null || spec.counter != null, moving);
         if (spec.badge != null) badge.setImageDrawable(new NexusGlyphDrawable(motion, spec.badge, ControlCoreView.blend(spec.tone, Color.WHITE, .55f), ui.dp(38)));
@@ -344,7 +334,7 @@ final class WatchScene extends FrameLayout {
             if (shown != (view.getVisibility() == VISIBLE)) view.setVisibility(shown ? VISIBLE : INVISIBLE);
             if (!shown) continue;
             float scale = (.86f + .14f * near) * (1f - .08f * open) * (1f + .12f * covered);
-            view.setAlpha(alpha * light);
+            view.setAlpha(alpha);
             view.setTranslationX(arrives ? (returning - 1f) * size * .3f : returning * size * .62f);
             view.setTranslationY(away * size * .62f);
             WatchPages.drift(pages.pages[index], away, size);
@@ -372,7 +362,7 @@ final class WatchScene extends FrameLayout {
         }
         // Sotto un elenco o il menu l'anello si spegne: arrivano fino al bordo.
         dial.setPlace(position, open, veils ? covered : 0f, covered, returning);
-        sky.setPlace(position * (1f - returning), open, stageTone);
+        sky.setPlace(position * (1f - returning), open, stageTone, alone);
         setTranslationX(resist * size * .1f);
         if (toTop != null) followTop();
     }
@@ -428,8 +418,7 @@ final class WatchScene extends FrameLayout {
                 return ring;
             case MotionEvent.ACTION_MOVE: track(event); return decide(event);
             // Dopo una pressione lunga alzare il dito non preme anche ciò che c'era sotto.
-            // Sullo stato ricordato i tasti non partono: si sfoglia soltanto.
-            default: return gesture == HELD || remembered && sheet == null && !asking;
+            default: return gesture == HELD;
         }
     }
 
@@ -496,7 +485,8 @@ final class WatchScene extends FrameLayout {
             return true;
         }
         float dy = event.getY() - downY, dx = event.getRawX() - downX;
-        if (action == MotionEvent.ACTION_MOVE) {
+        // Anche l'ultimo tratto, quello che arriva alzando il dito.
+        if (action != MotionEvent.ACTION_CANCEL) {
             if (gesture == PAGING) {
                 float wanted = startPosition - dy / (size * .62f);
                 // Oltre la prima e l'ultima pagina la scena resiste e torna.
@@ -506,17 +496,22 @@ final class WatchScene extends FrameLayout {
                 float amount = Math.max(0f, Math.min(1f, dx / size));
                 if (asking) { if (listener.onLeaveStage()) stageOpen = 1f - amount; else resist = amount; } else if (sheet != null) sheetOpen = 1f - amount; else returning = amount;
             } else if (gesture == MENU) sheetOpen = Math.max(0f, Math.min(1f, dx / (size * .6f)));
-            else if (gesture == VOLUME) turnVolume(event.getX(), event.getY(), false);
+            else if (gesture == VOLUME && action == MotionEvent.ACTION_MOVE) turnVolume(event.getX(), event.getY(), false);
             layoutScene();
-        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             velocity.computeCurrentVelocity(1000);
-            finish(action == MotionEvent.ACTION_CANCEL, velocity.getXVelocity(), velocity.getYVelocity(), dx, event);
+            float seconds = Math.max(.016f, (event.getEventTime() - event.getDownTime()) / 1000f);
+            finish(action == MotionEvent.ACTION_CANCEL, speed(velocity.getXVelocity(), dx / seconds), speed(velocity.getYVelocity(), dy / seconds), dx, event);
             velocity.recycle();
             velocity = null;
             gesture = NONE;
         }
         return true;
     }
+
+    /** Con lo schermo in affanno le ultime coordinate arrivano tardi e Android misura zero: allora vale la velocità di tutto il gesto. */
+    private static float speed(float last, float whole) { return Math.abs(last) < 1f ? whole : last; }
 
     private void finish(boolean cancelled, float speedX, float speedY, float dx, MotionEvent event) {
         float fling = size * 1.1f;
@@ -579,6 +574,7 @@ final class WatchScene extends FrameLayout {
 
     /** Al ritorno in primo piano la scena è al suo posto. */
     void settle() {
+        if (stager != null) stager.cancel();
         if (returner != null) returner.cancel();
         resist = 0f;
         stageOpen = asking ? 1f : 0f;
@@ -603,6 +599,9 @@ final class WatchScene extends FrameLayout {
         dial.setVolume(percent, pages.muted());
         glowVolume(percent, pages.muted());
     }
+
+    /** Il colore della copertina: anello del volume e tasti dell'audio. */
+    void setTone(int tone) { dial.setTone(tone); pages.setTone(tone); }
 
     /** Più è alto il volume, più luce c'è dietro ai comandi. */
     void glowVolume(int percent, boolean muted) { sky.setGlow(WatchPages.AUDIO, muted ? WatchStage.WARM : sky.coverTone(), .15f + Math.max(0, percent) / 100f * .6f); }

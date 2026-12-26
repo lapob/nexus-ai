@@ -123,7 +123,7 @@ final class OfflineGate {
         place = known ? WakeOnLan.place(ui.context(), this::renderIfShown) : WakeOnLan.NO_LAN;
         String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
             + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff()
-            + ":" + known + ":" + place + ":" + factsShown + ":" + (factsShown ? attemptsKey() : "");
+            + ":" + known + ":" + place + ":" + host.networked() + ":" + factsShown + ":" + (factsShown ? attemptsKey() : "");
         if (key.equals(renderedGateKey) && isRendered()) return;
         // Dal collegamento (o da un altro stato del varco) cambia sul posto; dalla dashboard entra con una dissolvenza.
         shell.stage().present(OWNER, spec(), true);
@@ -214,6 +214,8 @@ final class OfflineGate {
             spec.holdAction = this::wakePc;
             spec.holdLabel = "accendere il PC";
             if (wakeUnanswered) spec.note = "Controlla il cavo di rete e, nel BIOS, «Power On By PCI-E» attivo ed «ErP» disattivato.";
+        } else if (gateKind == PC_OFFLINE && !host.networked()) {
+            spec.note = "Il telefono è senza rete. Attiva Wi-Fi o dati mobili.";
         } else if (gateKind == PC_OFFLINE && !waking && place == WakeOnLan.VPN_BLOCKS) {
             spec.note = "La VPN del telefono chiude la rete di casa. Mettila in pausa un momento per accendere il PC da qui.";
         } else if (gateKind == PC_OFFLINE && !waking && WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING) {

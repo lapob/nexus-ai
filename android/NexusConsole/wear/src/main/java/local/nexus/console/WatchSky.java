@@ -32,6 +32,7 @@ final class WatchSky extends NexusCanvasView {
     /** Dove sta la luce in ogni pagina, in frazioni del diametro: dietro al protagonista. */
     private static final float[] HEIGHT = { .42f, .5f, .52f, .5f };
     private float position, scroll, stage, shownPower, shownHeight = .42f;
+    private float stageHeight = .5f;
     private int stageTone = NexusUi.ACCENT, shownTone = NexusUi.ACCENT, shaded;
     private long lastFrame;
 
@@ -62,11 +63,29 @@ final class WatchSky extends NexusCanvasView {
 
         Cover(android.graphics.Bitmap bitmap) {
             this.bitmap = bitmap;
-            tone = new local.nexus.console.ui.AppPlateDrawable.Icon(bitmap).tint();
+            tone = legible(new local.nexus.console.ui.AppPlateDrawable.Icon(bitmap).tint());
             android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bitmap, 8, 8, true);
             float light = 0f;
             for (int index = 0; index < 64; index++) light += Color.luminance(small.getPixel(index % 8, index / 8)) / 64f;
             alpha = Math.round(255 * Math.max(.24f, Math.min(.58f, .58f - light * .5f)));
+        }
+
+        /** Null se non c'è un'immagine leggibile. Da chiamare fuori dal filo dello schermo. */
+        static Cover read(String jpeg) {
+            byte[] bytes = android.util.Base64.decode(jpeg, android.util.Base64.DEFAULT);
+            android.graphics.Bitmap picture = bytes.length == 0 ? null : android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            return picture == null ? null : new Cover(picture);
+        }
+
+        /** Lo stesso colore, abbastanza chiaro da disegnarci un anello sul nero: anche un blu notte o un bordeaux. */
+        private static int legible(int color) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(color, hsv);
+            hsv[1] = Math.min(.8f, hsv[1]);
+            hsv[2] = Math.max(.88f, hsv[2]);
+            int clear = Color.HSVToColor(hsv);
+            for (int step = 0; step < 6 && Color.luminance(clear) < .27f; step++) clear = ControlCoreView.blend(clear, Color.WHITE, .1f);
+            return clear;
         }
     }
 
@@ -111,8 +130,9 @@ final class WatchSky extends NexusCanvasView {
         invalidate();
     }
 
-    /** Pagina (anche a metà strada), apertura della domanda e suo colore. */
-    void setPlace(float page, float open, int color) {
+    /** Pagina (anche a metà strada), apertura della domanda, suo colore e quanto il nucleo è da solo al centro. */
+    void setPlace(float page, float open, int color, float alone) {
+        stageHeight = .235f + .265f * alone;
         position = Math.max(0f, Math.min(WatchPages.COUNT - 1, page));
         stage = open;
         stageTone = color;
@@ -136,7 +156,7 @@ final class WatchSky extends NexusCanvasView {
         float part = position - from;
         int color = ControlCoreView.blend(ControlCoreView.blend(tone[from], tone[to], part), stageTone, stage);
         float strength = (power[from] + (power[to] - power[from]) * part) * (1f - stage) + .75f * stage;
-        float height = (HEIGHT[from] + (HEIGHT[to] - HEIGHT[from]) * part) * (1f - stage) + .235f * stage;
+        float height = (HEIGHT[from] + (HEIGHT[to] - HEIGHT[from]) * part) * (1f - stage) + stageHeight * stage;
         int before = shownTone;
         shownTone = ControlCoreView.blend(shownTone, color, ease);
         // Gli ultimi passi di un colore si perdono negli arrotondamenti: arrivato lì vicino, è arrivato.

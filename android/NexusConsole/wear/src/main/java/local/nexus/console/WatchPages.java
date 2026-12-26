@@ -455,6 +455,9 @@ final class WatchPages {
         for (TextView view : new TextView[] { track, artist, level }) view.setShadowLayer(shadow, 0, 0, Color.BLACK);
     }
 
+    /** I tasti prendono la luce del brano. */
+    void setTone(int tone) { for (MediaKeyView key : new MediaKeyView[] { previous, play, next, mute, output }) key.setTone(tone); }
+
     void showLevel(int percent) {
         volume = percent;
         // In silenzio il numero è grande e il nome del canale prende il posto del brano.

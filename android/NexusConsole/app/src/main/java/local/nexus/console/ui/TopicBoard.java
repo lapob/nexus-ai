@@ -24,7 +24,8 @@ import local.nexus.motion.NexusMotion;
 /**
  * Tavola di argomenti: un riquadro ciascuno, con segno, anello del livello e il valore che conta. Un tocco apre la
  * scheda sotto la sua riga e chiude quella di prima; il riquadro toccato resta fermo sotto il dito. Le schede chiuse non
- * si misurano e non si disegnano. I riquadri che arrivano o spariscono fanno scivolare gli altri.
+ * si misurano e non si disegnano. Chi cambia posto non passa mai sopra un altro: scivola solo se
+ * tutti salgono o scendono insieme, altrimenti compare al posto nuovo.
  */
 @SuppressLint("ViewConstructor")
 public final class TopicBoard extends ViewGroup {
@@ -108,21 +109,26 @@ public final class TopicBoard extends ViewGroup {
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         arrange(right - left, true);
         if (before.isEmpty()) return;
+        boolean glides = true;
+        for (Topic topic : topics) {
+            int[] from = before.get(topic);
+            if (topic.getVisibility() == VISIBLE && (from == null || from[0] != topic.getLeft())) glides = false;
+        }
         for (Topic topic : topics) {
             if (topic.getVisibility() != VISIBLE) continue;
             int[] from = before.get(topic);
-            if (from == null) {
+            if (from != null && from[0] == topic.getLeft() && from[1] == topic.getTop()) continue;
+            if (!glides) {
+                topic.animate().cancel();
+                topic.setTranslationY(0f);
                 topic.setAlpha(0f);
                 topic.animate().alpha(1f).setDuration(ui.motion().duration(NexusMotion.CONTENT_SWAP)).start();
                 continue;
             }
-            int x = from[0] - topic.getLeft(), y = from[1] - topic.getTop();
-            if (x == 0 && y == 0) continue;
             topic.animate().cancel();
-            topic.setTranslationX(x);
-            topic.setTranslationY(y);
+            topic.setTranslationY(from[1] - topic.getTop());
             // Anche la luce: se stava ancora comparendo, il movimento la porta a termine.
-            topic.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(ui.motion().duration(NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
+            topic.animate().alpha(1f).translationY(0f).setDuration(ui.motion().duration(NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
         }
         before.clear();
     }

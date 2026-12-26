@@ -93,7 +93,7 @@ test('orologio: accende il PC solo dalla sua stessa rete e lascia subito il Wi-F
   const wake = watchFile('WatchWake.java');
   assert.match(wake, /boolean ready\(\) \{[^}]*WakeOnLan\.place\(context, changed\) == WakeOnLan\.SAME_LAN/);
   assert.doesNotMatch(wake, /DatagramSocket|magicPacket/, 'il segnale parte solo dal codice condiviso con le verifiche');
-  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*if \(online\) LastState\.keep\(this, snapshot\);\s*foreground = false;\s*wake\.pause\(\);/);
+  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*foreground = false;\s*wake\.pause\(\);/);
   assert.match(watchFile('WatchActivity.java'), /spec\.hold = \(\) -> \{ retryMs = FIRST_RETRY_MS; wake\.send\(\);/, 'stesso gesto del telefono');
   assert.match(wake, /void pause\(\) \{\s*release\(\);/);
   // Se il PC risponde proprio da quel Wi-Fi, lasciarlo farebbe cadere il collegamento appena trovato.
@@ -154,7 +154,10 @@ test('orologio: menu nello stesso ordine delle pagine, aperto anche con la press
   const names = [...menu.slice(menu.indexOf('PAGES'), menu.indexOf('};')).matchAll(/\{ "([^"]+)", "/g)].map(match => match[1]);
   assert.deepEqual(names, ['Nucleo', 'Computer', 'Audio', 'App']);
   // Tenere premuto su «Spegni» apre il menu e, alzando il dito, non spegne nulla.
-  assert.match(scene, /default: return gesture == HELD \|\| remembered && sheet == null && !asking;/);
+  assert.match(scene, /default: return gesture == HELD;/);
+  assert.match(watchFile('WatchActivity.java'), /private void leaveLine\(\) \{[^}]*clearFlags\(WindowManager\.LayoutParams\.FLAG_KEEP_SCREEN_ON\);/, 'a PC spento lo schermo non resta acceso');
+  // Uno scorrimento veloce non si perde quando le ultime coordinate arrivano in ritardo.
+  assert.match(scene, /private static float speed\(float last, float whole\) \{ return Math\.abs\(last\) < 1f \? whole : last; \}/);
   assert.match(scene, /ACTION_MOVE \|\| Math\.hypot\([^;]*> slop\) removeCallbacks\(held\);/);
   // Vibrazione e aggiornamenti hanno un posto solo.
   assert.match(watchFile('WatchSettings.java'), /"Vibrazione"[\s\S]*"Aggiornamenti"[\s\S]*"Rete"/);

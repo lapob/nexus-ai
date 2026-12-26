@@ -54,7 +54,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private DesktopApps apps;
     private OfflineGate gate;
     private ConnectingScreen connecting;
-    private FreshStart fresh;
+    private Opening opening;
     private PowerConfirmations power;
     private DeviceAuthenticator authenticator;
     private ControlUpdater updater;
@@ -77,7 +77,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private final Runnable reconnect = () -> {
         if (destroyed || !foreground || session.rotationInFlight()) return;
         if (!session.signedIn()) {
-            connecting.advance(ConnectingScreen.STAGE_PAIR);
+            connecting.advance(Opening.LINKED);
             session.bootstrapConsole();
         } else restoreAuthenticatedScreen();
     };
@@ -123,7 +123,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!destroyed && foreground && !networked()) showOffline();
     };
 
-    private boolean networked() {
+    boolean networked() {
         ConnectivityManager manager = getSystemService(ConnectivityManager.class);
         Network active = manager.getActiveNetwork();
         NetworkCapabilities capabilities = active == null ? null : manager.getNetworkCapabilities(active);
@@ -183,7 +183,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         shell = new ConsoleShell(this, ui, power.powerActions(), this);
         power.attach(shell);
         connecting = new ConnectingScreen(shell);
-        fresh = new FreshStart(this);
+        opening = new Opening(this);
         apps = new DesktopApps(ui, session, main, this);
         updater = new ControlUpdater(this, ui, session, main);
         agentStatus = new AgentStatus(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
@@ -195,12 +195,12 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         preselectPending();
         gate = new OfflineGate(this, shell, ui, session, authenticator, main);
         setContentView(shell.root);
-        // Il primo fotogramma è già la pagina: la finestra d'avvio di Android sparisce sotto, senza un suo congedo.
+        // Il primo fotogramma è già la scena d'avvio: la finestra d'avvio di Android sparisce sotto, senza un suo congedo.
         if (android.os.Build.VERSION.SDK_INT >= 31) getSplashScreen().setOnExitAnimationListener(android.window.SplashScreenView::remove);
         registerSystemBackNavigation();
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networkCallback);
         motion.onRest(resting -> live.pace(resting ? 3_000 : 1_000));
-        if (!showRemembered()) showConnecting();
+        showConnecting();
         main.postDelayed(securityRefresh, 3_000);
     }
 
@@ -225,9 +225,11 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         // lei a mostrare l'esito arrivato nel frattempo o a rientrare: non resta mai ferma.
         long away = pausedAt == 0L ? 0L : android.os.SystemClock.elapsedRealtime() - pausedAt;
         pausedAt = 0L;
+        // Dopo un'assenza lunga la pagina di prima non dice più nulla di certo: si rientra dall'avvio, nello stesso punto.
+        if (currentScreen == SCREEN_DASHBOARD && dashboardVisible && session.signedIn() && Opening.stale(away)) showConnecting();
         if (currentScreen == SCREEN_POWER) power.resumed(away);
         else if (!session.signedIn()) main.post(reconnect);
-        else if (currentScreen == SCREEN_DASHBOARD && dashboardVisible && !remembered) {
+        else if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) {
             relayoutDashboard();
             main.removeCallbacks(refresh);
             startLiveTelemetry();
@@ -273,7 +275,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override protected void onPause() {
         dashboard.persistNavigation();
-        if (dashboardVisible && !remembered) LastState.keep(this, dashboard.snapshot());
         foreground = false;
         pausedAt = android.os.SystemClock.elapsedRealtime();
         if (agentStatus != null) agentStatus.pause();
@@ -327,8 +328,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     }
 
     private void openPendingSection() {
-        // Una scorciatoia agisce sullo stato vero, non su quello ricordato.
-        if (pendingSection.isEmpty() || destroyed || remembered || currentScreen != SCREEN_DASHBOARD) return;
+        // Una scorciatoia agisce sullo stato vero: aspetta che il PC abbia risposto.
+        if (pendingSection.isEmpty() || destroyed || !dashboardVisible || currentScreen != SCREEN_DASHBOARD) return;
         if (ConsoleNotifications.SHORTCUT_WAKE.equals(pendingSection)) {
             pendingSection = "";
             Notice.show(this, "Il PC è già acceso.");
@@ -434,6 +435,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @SuppressWarnings("deprecation")
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        // Era una finestra aperta da Control (sblocco, scelta di un file): non è un'assenza.
+        pausedAt = 0L;
         if (resourcePanel != null && resourcePanel.files().onPicked(requestCode, resultCode, data)) return;
         authenticator.handleResult(requestCode, resultCode);
     }
@@ -523,37 +526,13 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     // #region Schermate
 
-    /** A schermo c'è l'ultimo stato visto, in attesa di quello vero: si legge, ma i comandi del PC aspettano. */
-    private boolean remembered;
-    private static final float REMEMBERED_ALPHA = .55f;
+    private static final float LATE_ALPHA = .55f;
 
-    /** Control si apre dov'era: la pagina è già disegnata e si accende quando il PC risponde. Falso se non c'è nulla da ricordare. */
-    private boolean showRemembered() {
-        JSONObject last = session.signedIn() && networked() ? LastState.read(this) : null;
-        if (last == null) return false;
-        remembered = dashboardVisible = true;
-        currentScreen = SCREEN_DASHBOARD;
-        lastTelemetryAt = LastState.at(this);
-        refreshDock(false);
-        // Niente entrata: il primo fotogramma dell'app è già questo.
-        renderDashboard(last);
-        shell.content.setAlpha(REMEMBERED_ALPHA);
-        return true;
-    }
-
-    /** Il PC ha risposto: la stessa pagina prende luce, nessuna schermata nuova. */
-    private void lightUp() {
-        remembered = false;
-        glow(1f);
-        NotificationWatchJob.markReachable(this);
-        ConsoleNotifications.cancelPcOnline(this);
-        if (!pendingSection.isEmpty()) main.post(this::openPendingSection);
-    }
-
-    /** Dati in ritardo: la pagina si abbassa di luce e torna piena alla prima lettura. */
+    /** Dati in ritardo: la pagina si abbassa di luce, i comandi del PC aspettano e tutto torna alla prima lettura. */
     private void dim() {
         dimmed = true;
-        glow(REMEMBERED_ALPHA);
+        refreshDock(true);
+        glow(LATE_ALPHA);
     }
 
     private boolean dimmed;
@@ -566,7 +545,12 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboard.rememberDashboardPosition();
         currentScreen = SCREEN_CONNECTING;
         dashboardVisible = false;
-        connecting.show(coldStartShown);
+        main.removeCallbacks(refresh);
+        main.removeCallbacks(enter);
+        stopLiveTelemetry();
+        undim();
+        opening.begin(coldStartShown);
+        connecting.show(!networked() ? 0 : session.signedIn() ? Opening.PAIRED : Opening.LINKED, coldStartShown);
         coldStartShown = true;
         refreshDock(false);
     }
@@ -581,21 +565,36 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         currentScreen = SCREEN_DASHBOARD;
         if (dashboardLoadInFlight || telemetryInFlight) return;
         dashboardLoadInFlight = true;
-        connecting.advance(ConnectingScreen.STAGE_READ);
+        if (networked()) connecting.advance(Opening.PAIRED);
         refreshDock(false);
         // Tutte le strade insieme: entra la prima che risponde, non la prima dell'elenco.
         session.reach("/api/system/telemetry", snapshot -> {
             dashboardLoadInFlight = false;
             if (!foreground || currentScreen != SCREEN_DASHBOARD) return;
-            if (dashboardVisible || !fresh.holds(snapshot)) { showDashboard(snapshot); return; }
-            connecting.warming(fresh);
-            if (fresh.needsDesktop()) session.request("GET", "/api/presence/status", null, true, fresh::desktop, true, () -> { });
-            main.postDelayed(() -> { if (foreground && !dashboardVisible && currentScreen == SCREEN_DASHBOARD) loadDashboard(); }, fresh.nextMs());
+            arrive(snapshot);
         }, () -> {
             dashboardLoadInFlight = false;
             // Dopo: con la credenziale rifiutata la sessione è già chiusa e si sta riaprendo da sola.
-            main.post(() -> { if (foreground && session.signedIn() && currentScreen == SCREEN_DASHBOARD) showOffline(); });
+            main.postDelayed(() -> { if (foreground && session.signedIn() && currentScreen == SCREEN_DASHBOARD && !dashboardVisible) showOffline(); }, opening.left());
         });
+    }
+
+    /** Risposta che aspetta solo la chiusura dell'orbita. */
+    private JSONObject answer;
+    private final Runnable enter = () -> {
+        if (!foreground || dashboardVisible || currentScreen != SCREEN_DASHBOARD) return;
+        if (opening.ready()) arrive(answer); else loadDashboard();
+    };
+
+    /** L'unica porta della dashboard: il PC ha risposto, l'orbita dell'avvio si chiude e si entra. */
+    private void arrive(JSONObject snapshot) {
+        long wait = dashboardVisible ? 0L : opening.hold(snapshot);
+        if (wait == 0L) { showDashboard(snapshot); return; }
+        answer = snapshot;
+        connecting.advance(opening.done());
+        if (!opening.ready()) session.request("GET", "/api/presence/status", null, true, opening::desktop, true, () -> { });
+        main.removeCallbacks(enter);
+        main.postDelayed(enter, wait);
     }
 
     private void showDashboard(JSONObject snapshot) {
@@ -617,7 +616,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboardVisible = true;
         telemetryFailures = 0;
         lastTelemetryAt = System.currentTimeMillis();
-        LastState.keep(this, snapshot);
         // Connesso con Control aperto: il ritorno del PC si vede qui, l'avviso in background non serve più.
         NotificationWatchJob.markReachable(this);
         ConsoleNotifications.cancelPcOnline(this);
@@ -699,7 +697,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (destroyed || !foreground) return;
         stopLiveTelemetry();
         main.removeCallbacks(refresh);
-        forgetState();
+        undim();
+        main.removeCallbacks(enter);
         dashboardVisible = false;
         telemetryInFlight = false;
         currentScreen = SCREEN_OFFLINE;
@@ -730,7 +729,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         session.request("GET", "/api/system/telemetry", null, true, snapshot -> {
             telemetryInFlight = false;
             if (!foreground || currentScreen != SCREEN_DASHBOARD) return;
-            if (dashboardVisible) updateDashboard(snapshot); else showDashboard(snapshot);
+            if (dashboardVisible) updateDashboard(snapshot); else arrive(snapshot);
         }, true, this::handleTelemetryFailure);
     }
 
@@ -745,22 +744,21 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             return;
         }
         if (telemetryFailures >= 2 && currentScreen == SCREEN_DASHBOARD && foreground) {
-            refreshDock(true);
             dim();
         }
         if (currentScreen == SCREEN_DASHBOARD && foreground) main.postDelayed(refresh, 1500);
     }
 
-    /** Il PC non risponde, o l'accesso è finito: alla prossima apertura non si mostra una pagina che non vale più. */
-    private void forgetState() {
-        remembered = dimmed = false;
+    /** Luce piena, subito: sta per arrivare un'altra schermata. */
+    private void undim() {
+        if (!dimmed) return;
+        dimmed = false;
         shell.content.animate().cancel();
         shell.content.setAlpha(1f);
-        LastState.forget(this);
     }
 
     private void updateDashboard(JSONObject snapshot) {
-        if (remembered) lightUp(); else if (dimmed) glow(1f);
+        if (dimmed) glow(1f);
         dimmed = false;
         reflectServerLoad(snapshot);
         telemetryFailures = 0;
@@ -817,7 +815,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         updateBackNavigation();
         boolean showDock = currentScreen == SCREEN_DASHBOARD && dashboardVisible;
         if (!showDock) shell.hideNavigation();
-        shell.setDock(showDock, !offline && !remembered && session.signedIn());
+        shell.setDock(showDock, !offline && session.signedIn());
     }
 
     @Override public boolean isForeground() { return foreground; }
@@ -865,7 +863,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override public void onApprovalNeeded(String code) {
         if (destroyed || !foreground || power.disconnectedShowing()) return;
         currentScreen = SCREEN_CONNECTING;
-        forgetState();
+        undim();
+        main.removeCallbacks(enter);
         dashboardVisible = false;
         main.removeCallbacks(reconnect);
         refreshDock(false);
@@ -876,7 +875,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override public void onUserDisconnected() {
         if (destroyed || !foreground || power.disconnectedShowing()) return;
         stopLiveTelemetry();
-        forgetState();
+        undim();
+        main.removeCallbacks(enter);
         main.removeCallbacks(refresh);
         main.removeCallbacks(reconnect);
         enterCommandScreen();
@@ -921,11 +921,11 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             }, false, onFailure), onFailure);
     }
 
-    @Override public boolean wantsLive() { return foreground && currentScreen == SCREEN_DASHBOARD; }
+    @Override public boolean wantsLive() { return foreground && dashboardShowing(); }
 
     @Override public void onSnapshot(JSONObject snapshot) {
         main.removeCallbacks(refresh);
-        if (dashboardVisible) updateDashboard(snapshot); else showDashboard(snapshot);
+        if (dashboardVisible) updateDashboard(snapshot); else arrive(snapshot);
     }
 
     @Override public void onNotifications(JSONObject batch) { ConsoleNotifications.deliver(this, batch, true); }
@@ -946,7 +946,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!foreground || currentScreen != SCREEN_DASHBOARD) return;
         main.removeCallbacks(refresh);
         telemetryFailures = Math.max(telemetryFailures, 2);
-        refreshDock(true);
         dim();
         main.post(refresh);
         main.postDelayed(this::startLiveTelemetry, 2_500);

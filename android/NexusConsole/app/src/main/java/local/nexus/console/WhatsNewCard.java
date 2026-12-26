@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Gli anelli hanno una tacca: dov'era il PC ieri a quest'ora, su telefono e orologio.",
-        "Al polso il menu è un'orbita e ogni pagina segue la cornice, con numeri più grandi.",
-        "La freccia per tornare in cima compare solo nelle pagine lunghe davvero."
+        "Control si apre col suo nucleo ed entra solo quando il PC ha risposto davvero.",
+        "Dopo un minuto di assenza ricontrolla il collegamento e ti riporta dov'eri.",
+        "Al polso la pagina Audio prende i colori della copertina e nessun gesto si perde."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.104.0";
+    static final String PICTURED = "1.105.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

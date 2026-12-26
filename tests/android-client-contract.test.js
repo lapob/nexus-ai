@@ -91,7 +91,7 @@ test('NexusNXS Control non usa header navbar o footer persistenti', () => {
 test('Console integra i segnali di sicurezza nei dettagli senza una pagina duplicata', () => {
   const activity = controlSources();
   const manifest = read('android/NexusConsole/app/src/main/AndroidManifest.xml');
-  assert.match(activity, /if \(!session\.signedIn\(\)\) \{\s*connecting\.advance\(ConnectingScreen\.STAGE_PAIR\);\s*session\.bootstrapConsole\(\);\s*\} else restoreAuthenticatedScreen\(\);/);
+  assert.match(activity, /if \(!session\.signedIn\(\)\) \{\s*connecting\.advance\(Opening\.LINKED\);\s*session\.bootstrapConsole\(\);\s*\} else restoreAuthenticatedScreen\(\);/);
   assert.match(activity, /if \(host\.isForeground\(\)\) host\.onSignedIn\(\)/);
   assert.match(activity, /void onSignedIn\(\) \{\s*restoreAuthenticatedScreen\(\);[\s\S]{0,160}main\.postDelayed\(securityRefresh, 1_000\);\s*\}/);
   // «Scollega» resta tale: niente ri-associazione automatica finché l'utente non tocca «Collega di nuovo».
@@ -146,7 +146,8 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /sessionRotationInFlight && !"\/api\/session\/rotate"\.equals\(path\)/, 'le risposte della vecchia sessione devono attendere la rotazione in corso');
   assert.match(activity, /private void handleTelemetryFailure\(\)/);
   assert.doesNotMatch(activity, /if \(!silentFailure\) showOffline\(null\);[\s\S]{0,260}telemetryInFlight = false/);
-  assert.match(activity, /telemetryFailures >= 2[^\n]*\n\s*refreshDock\(true\);\s*dim\(\);/, 'dati in ritardo: la pagina si abbassa di luce, senza scritte');
+  assert.match(activity, /telemetryFailures >= 2[^\n]*\n\s*dim\(\);/, 'dati in ritardo: la pagina si abbassa di luce, senza scritte');
+  assert.match(activity, /private void dim\(\) \{\s*dimmed = true;\s*refreshDock\(true\);/, 'e i comandi del PC aspettano');
   assert.match(activity, /panel\.addView\(power\.build\(snapshot\), ui\.wrapBlock\(\)\)/, 'la scheda servizi deve adattarsi a sessioni e font grandi senza tagliare righe');
   assert.doesNotMatch(activity, /content\.addView\(services, block\(dp\(178\)\)\)/, 'la scheda servizi non deve avere un altezza rigida');
   assert.match(activity, /serviceMetric\(metrics, "Sessioni"/);
@@ -462,24 +463,29 @@ test('Control 1.43.1: risorse in Servizi pronte subito, senza attendere il giro 
 });
 
 test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', () => {
-  // Una finestra sola: quella d'avvio ha il colore dell'app, nessun segno e se ne va appena la pagina è pronta.
+  // Una finestra sola: quella d'avvio ha il colore dell'app, nessun segno e se ne va appena la scena è pronta.
   const splashTheme = read('android/NexusConsole/app/src/main/res/values-v31/styles.xml');
   assert.match(splashTheme, /windowSplashScreenBackground">@color\/nexus_background/);
   assert.match(splashTheme, /windowSplashScreenAnimatedIcon">@android:color\/transparent/);
-  assert.doesNotMatch(splashTheme, /AnimationDuration/, 'nessuna attesa prima della pagina');
+  assert.doesNotMatch(splashTheme, /AnimationDuration/, 'nessuna attesa prima della scena');
   const activity = controlFile('NativeMainActivity.java');
   assert.match(activity, /setOnExitAnimationListener\([^)]*SplashScreenView::remove\)/);
-  // La prima cosa che si vede è la pagina dell'ultima volta, senza luce piena e senza comandi finché il PC non risponde.
-  const last = read('android/shared-console/src/main/java/local/nexus/console/LastState.java');
-  assert.match(activity, /if \(!showRemembered\(\)\) showConnecting\(\);/);
-  assert.match(activity, /!offline && !remembered && session\.signedIn\(\)/);
-  assert.match(activity, /private void forgetState\(\) \{[\s\S]{0,200}LastState\.forget\(this\);/);
-  assert.match(last, /getNoBackupFilesDir\(\)/, 'mai nei backup del telefono');
+  // Si parte sempre dal nucleo che si forma e si entra solo quando il PC ha risposto: mai su una pagina ricordata.
+  const opening = read('android/shared-console/src/main/java/local/nexus/console/Opening.java'), watch = read('android/NexusConsole/wear/src/main/java/local/nexus/console/WatchActivity.java');
+  assert.match(activity, /motion\.onRest\([^\n]*\n\s*showConnecting\(\);/);
+  assert.doesNotMatch(activity + watch, /LastState|remembered/i, 'nessuna pagina prima di una risposta vera');
+  assert.match(activity, /private void arrive\(JSONObject snapshot\) \{\s*long wait = dashboardVisible \? 0L : opening\.hold\(snapshot\);\s*if \(wait == 0L\) \{ showDashboard\(snapshot\); return; \}/);
+  assert.equal((activity.match(/[^d] showDashboard\(/g) || []).length, 1, 'una porta sola');
+  assert.match(watch, /long wait = online \? 0L : opening\.hold\(value\);\s*if \(wait > 0L\) \{ arrive\(value, wait\); return; \}\s*snapshot = value;/);
+  // Dopo un'assenza lunga si verifica di nuovo; uno sblocco o la scelta di un file non sono un'assenza.
+  for (const app of [activity, watch]) assert.match(app, /Opening\.stale\(away\)/);
+  assert.match(activity, /onActivityResult\(requestCode, resultCode, data\);\s*\/\/[^\n]*\n\s*pausedAt = 0L;/);
+  assert.match(opening, /static boolean stale\(long awayMs\) \{ return awayMs > STALE_MS; \}/);
   // Le tappe seguono eventi reali e la schermata non dichiara mai un errore da sola.
   const connecting = controlFile('ConnectingScreen.java');
-  assert.match(activity, /connecting\.advance\(ConnectingScreen\.STAGE_READ\)/);
+  assert.match(activity, /connecting\.advance\(Opening\.PAIRED\)/);
   assert.doesNotMatch(connecting, /"(?:Cerco|Leggo|Abbino)/, 'le tappe le mostra l\'orbita, non una parola');
-  assert.match(connecting, /if \(!onScreen\(\) \|\| next <= current\) return;/, 'le tappe avanzano soltanto');
+  assert.match(connecting, /if \(done <= current\) return;/, 'le tappe avanzano soltanto');
   // Collegamento, varco e «Scollegato» sono stati di una sola scena: si cambiano sul posto, senza nuove schermate.
   const stage = controlFile('GateStage.java');
   assert.match(stage, /title\.setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_POLITE\)/);

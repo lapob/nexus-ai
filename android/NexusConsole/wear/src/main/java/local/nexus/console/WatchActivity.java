@@ -52,6 +52,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private boolean lost;
     /** Il PC ha già risposto una volta da quando l'app è aperta. */
     private boolean met;
+    private Opening opening;
+    private JSONObject arrived;
+    private final Runnable enter = () -> { if (isForeground() && !online) onSnapshot(arrived); };
 
     // #region Ciclo di vita
 
@@ -96,7 +99,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         });
         authenticator = new DeviceAuthenticator(this);
         updater = new WatchUpdater(this, session, this);
-        fresh = new FreshStart(this);
+        opening = new Opening(this);
         wake = new WatchWake(this, main, () -> { if (lost && isForeground()) showLost(); }, () -> { if (!online && isForeground() && session.signedIn()) seek(); });
         android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
         int size = Math.min(screen.widthPixels, screen.heightPixels);
@@ -145,21 +148,28 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         root.setBackgroundColor(NexusUi.BG);
         root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
         setContentView(root);
-        // Una finestra sola: il primo fotogramma è già la scena.
+        // Una finestra sola: il primo fotogramma è già il nucleo che si forma.
         if (android.os.Build.VERSION.SDK_INT >= 31) getSplashScreen().setOnExitAnimationListener(android.window.SplashScreenView::remove);
-        if (!showRemembered()) waiting();
+        scene.setCore(NexusUi.ACCENT, ControlCoreView.ENERGY_THINKING, 1f, false);
+        look(false);
+        scene.awaken();
     }
 
-    /** Le pagine si aprono sull'ultimo stato visto e si accendono quando il PC risponde; fino ad allora si guardano soltanto. */
-    private boolean showRemembered() {
-        JSONObject last = session.signedIn() ? LastState.read(this) : null;
-        if (last == null) return false;
-        snapshot = last;
-        met = true;
-        scene.setRemembered(true);
-        draw(last);
-        scene.jump(WatchStart.page(this));
-        return true;
+    /** L'avvio, a ogni ricerca del PC: solo il nucleo, con l'orbita che si chiude. Finché il PC non risponde non c'è altro da toccare. */
+    private void look(boolean again) {
+        main.removeCallbacks(enter);
+        opening.begin(again);
+        steps(getSystemService(ConnectivityManager.class).getActiveNetwork() == null ? 0 : session.signedIn() ? Opening.PAIRED : Opening.LINKED);
+    }
+
+    private void steps(int done) {
+        WatchStage.Spec spec = new WatchStage.Spec();
+        spec.energy = done < Opening.ANSWERED ? ControlCoreView.ENERGY_THINKING : ControlCoreView.ENERGY_SPEAKING;
+        spec.done = done;
+        spec.steps = Opening.STEPS;
+        spec.said = done < Opening.ANSWERED ? "Cerco il PC" : "Il PC risponde";
+        scene.setRing(0L, 0L);
+        scene.ask(spec);
     }
 
     private void draw(JSONObject value) {
@@ -198,11 +208,14 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         super.onResume();
         foreground = true;
         motion.stir();
-        scene.settle();
-        // Il biglietto di una domanda vale un minuto: al polso, dopo una pausa più lunga, si riparte dalle pagine.
-        if (question != null && pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > TICKET_MS) { if (online) leaveStage(); else question = null; }
-        if (pausedAt > 0L && SystemClock.elapsedRealtime() - pausedAt > HISTORY_GAP_MS) local.nexus.console.ui.MetricHistory.forget();
+        long away = pausedAt == 0L ? 0L : SystemClock.elapsedRealtime() - pausedAt;
         pausedAt = 0L;
+        // Il biglietto di una domanda vale un minuto: al polso, dopo una pausa più lunga, si riparte dalle pagine.
+        if (question != null && away > TICKET_MS) { if (online) leaveStage(); else question = null; }
+        if (away > HISTORY_GAP_MS) local.nexus.console.ui.MetricHistory.forget();
+        // Dopo un'assenza lunga la pagina di prima non dice più nulla di certo: si rientra dall'avvio, nello stesso punto.
+        if (online && question == null && Opening.stale(away)) { leaveLine(); look(true); scene.awaken(); }
+        scene.settle();
         apps.setActive(appsWanted());
         if (updater.justAllowed()) installUpdate();
         frames.start();
@@ -224,10 +237,10 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     }
 
     @Override protected void onPause() {
-        if (online) LastState.keep(this, snapshot);
         foreground = false;
         wake.pause();
         main.removeCallbacks(widen);
+        main.removeCallbacks(enter);
         frames.stop();
         live.stop();
         levels.stop();
@@ -310,7 +323,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         }, () -> {
             if (mine != search) return;
             loading = false;
-            if (foreground && session.signedIn()) onConnectionLost();
+            main.postDelayed(() -> { if (mine == search && !loading && foreground && session.signedIn()) onConnectionLost(); }, online ? 0L : opening.left());
         });
     }
 
@@ -318,23 +331,22 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private void seekByHand() {
         lost = false;
         retryMs = FIRST_RETRY_MS;
-        WatchStage.Spec spec = new WatchStage.Spec();
-        spec.energy = ControlCoreView.ENERGY_THINKING;
-        spec.said = "Cerco il PC";
-        scene.ask(spec);
+        look(true);
         if (session.signedIn()) seek(); else connect();
     }
 
     @Override public boolean isForeground() { return foreground && !destroyed; }
     @Override public boolean isClosed() { return destroyed; }
     @Override public void runOnUi(Runnable action) { main.post(() -> { if (!destroyed) action.run(); }); }
-    @Override public void onSignedIn() { connect(); }
+    @Override public void onSignedIn() { look(true); connect(); }
     @Override public boolean wantsLive() { return foreground && !destroyed && online; }
     @Override public void onNotifications(JSONObject batch) { }
     @Override public void onStreamEnded() { if (foreground) main.postDelayed(retry, 1_000L); }
     @Override public void onServerGone() { onConnectionLost(); }
 
     @Override public void onSnapshot(JSONObject value) {
+        long wait = online ? 0L : opening.hold(value);
+        if (wait > 0L) { arrive(value, wait); return; }
         snapshot = value;
         slips = 0;
         metAt = SystemClock.elapsedRealtime();
@@ -342,12 +354,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         WakeOnLan.remember(this, value);
         HomeLink.remember(this, value);
         FaceStatusService.seen(this, value);
-        if (!online && fresh.holds(value)) { warm(); return; }
         if (!online) {
             online = true;
-            scene.setRemembered(false);
-            LastState.keep(this, value);
-            scene.setSteps(0, 0);
             lost = false;
             wake.answered(session.atHome() && HomeLink.direct(this));
             scene.setRing(0L, 0L);
@@ -368,19 +376,14 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (counting && PcPower.downAt(this) <= 0) outcome("Annullato", "Il PC resta acceso");
     }
 
-    private FreshStart fresh;
-
-    /** PC appena acceso: si aspetta che risponda tutto, con l'orbita che si chiude un tratto alla volta. */
-    private void warm() {
-        WatchStage.Spec spec = new WatchStage.Spec();
-        spec.energy = ControlCoreView.ENERGY_SPEAKING;
-        spec.said = "PC acceso, si prepara";
-        scene.setRing(0L, 0L);
-        scene.setSteps(fresh.done(), FreshStart.STEPS);
-        scene.ask(spec);
-        if (fresh.needsDesktop()) session.request("GET", "/api/presence/status", null, true, fresh::desktop, true, () -> { });
+    /** Il PC ha risposto: l'orbita si chiude e si entra. Se è appena acceso si aspetta anche ciò che si sta ancora preparando. */
+    private void arrive(JSONObject value, long wait) {
+        arrived = value;
+        steps(opening.done());
         main.removeCallbacks(retry);
-        main.postDelayed(retry, fresh.nextMs());
+        main.removeCallbacks(enter);
+        if (!opening.ready()) session.request("GET", "/api/presence/status", null, true, opening::desktop, true, () -> { });
+        main.postDelayed(opening.ready() ? enter : retry, wait);
     }
 
     /** Il nucleo dice con colore ed energia ciò che è acceso; a riposo la tinta segue il carico del PC come l'emblema di Control. */
@@ -390,11 +393,6 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene.setCore(moving ? WatchStage.WARM : ai == AiPower.DOWN ? NexusUi.DANGER : off ? WatchStage.GREY : LoadTone.color(LoadTone.of(snapshot)),
             moving ? ControlCoreView.ENERGY_RESPONDING : off ? ControlCoreView.ENERGY_IDLE : PcPower.aiBusy(snapshot) ? ControlCoreView.ENERGY_THINKING : ControlCoreView.ENERGY_LISTENING,
             off && !moving ? .55f : 1f, true);
-    }
-
-    /** Prima della prima lettura c'è solo il nucleo che pensa. */
-    private void waiting() {
-        scene.setCore(NexusUi.ACCENT, ControlCoreView.ENERGY_THINKING, 1f, false);
     }
 
     /** Letture mancate di fila mentre si era collegati. */
@@ -410,13 +408,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             main.postDelayed(retry, SLIP_MS);
             return;
         }
-        online = false;
-        LastState.forget(this);
-        counting = false;
-        question = null;
-        live.stop();
-        main.removeCallbacks(media);
-        apps.setActive(false);
+        leaveLine();
         scene.dial().setMetrics(0, 0, 0, 0);
         scene.dial().setVolume(-1, false);
         lost = true;
@@ -425,6 +417,19 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         main.removeCallbacks(retry);
         main.postDelayed(retry, wake.waking() ? FIRST_RETRY_MS : retryMs);
         retryMs = Math.min(LAST_RETRY_MS, retryMs * 3 / 2);
+    }
+
+    /** Il PC non è più sicuro: niente comandi, letture o attese finché non risponde di nuovo. */
+    private void leaveLine() {
+        online = counting = false;
+        question = null;
+        // Finito il conto alla rovescia, a PC spento, lo schermo deve potersi spegnere.
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        live.stop();
+        levels.stop();
+        main.removeCallbacks(media);
+        main.removeCallbacks(enter);
+        apps.setActive(false);
     }
 
     /** Ultima volta che il PC ha risposto. */
@@ -496,12 +501,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     }
 
     @Override public void onUserDisconnected() {
-        online = false;
-        LastState.forget(this);
+        leaveLine();
         lost = false;
         wake.release();
-        live.stop();
-        levels.stop();
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.GREY;
         spec.life = .45f;
@@ -635,16 +637,22 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         session.request("POST", "/api/media", json("op", "cover"), true, value -> {
             coverInFlight = false;
             if (!name.equals(coverSong) || !name.equals(value.optString("title") + "\n" + value.optString("artist"))) return;
-            byte[] bytes = android.util.Base64.decode(value.optString("jpeg"), android.util.Base64.DEFAULT);
-            android.graphics.Bitmap picture = bytes.length == 0 ? null : android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-            if (picture != null) coverTries = Integer.MAX_VALUE;
-            if (picture != null || coverTries >= 4) showCover(picture == null ? null : new WatchSky.Cover(picture));
+            // Leggere l'immagine e i suoi colori costa più di un fotogramma: lo fa un altro filo.
+            new Thread(() -> {
+                WatchSky.Cover cover = WatchSky.Cover.read(value.optString("jpeg"));
+                runOnUi(() -> {
+                    if (!name.equals(coverSong)) return;
+                    if (cover != null) coverTries = Integer.MAX_VALUE;
+                    if (cover != null || coverTries >= 4) showCover(cover);
+                });
+            }, "nexus-cover").start();
         }, true, () -> coverInFlight = false);
     }
 
     private void showCover(WatchSky.Cover cover) {
         scene.sky().setCover(cover);
         scene.pages.onCover(cover != null);
+        scene.setTone(scene.sky().coverTone());
         scene.glowVolume(scene.pages.volume(), scene.pages.muted());
     }
 

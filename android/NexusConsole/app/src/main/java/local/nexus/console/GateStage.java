@@ -84,6 +84,8 @@ final class GateStage {
         int pc = -1, server = -1;
         /** Tappe del collegamento attorno al nucleo: fatte e in tutto; 0 lascia l'orbita intera. */
         int done, steps;
+        /** Prima scena dell'app: il nucleo si forma davanti agli occhi. */
+        boolean awakens;
         /** Dettagli del caso (etichetta e valore), al posto della spiegazione quando `factsShown`; vuoto se non ne ha. */
         final List<String[]> facts = new ArrayList<>();
         boolean factsShown;
@@ -100,6 +102,9 @@ final class GateStage {
         /** Emblema tenuto premuto ({@link HoldGesture}) e il suo nome per TalkBack; null se non serve. */
         Runnable holdAction;
         String holdLabel;
+
+        /** Niente da leggere né da toccare: c'è solo il nucleo. */
+        private boolean bare() { return title.isEmpty() && detail.isEmpty() && note == null && pc < 0 && !pulse && actions.isEmpty() && secondary.isEmpty(); }
 
         private String structure() {
             StringBuilder key = new StringBuilder(title).append('|').append(detail).append('|').append(note).append('|').append(pulse)
@@ -158,6 +163,7 @@ final class GateStage {
             pending = null;
             shell.swapContent(() -> build(wide));
             generation = shell.contentGeneration();
+            if (spec.awakens) emblem.awaken();
         }
         boolean animate = inPlace && motion.enabled();
         emblem.setMood(spec.mood.tone, spec.mood.energy, spec.mood.life, animate);
@@ -354,6 +360,8 @@ final class GateStage {
 
     /** Centro dell'emblema a questa quota della finestra, qualunque sia la schermata di provenienza. */
     private static final float ANCHOR = .33f;
+    /** Da solo, senza nulla da leggere sotto, il nucleo sta quasi al centro. */
+    private static final float ALONE = .45f;
     /** Spiegazione, scheda dei dettagli e pulsanti hanno gli stessi bordi. */
     private static final int SIDE_DP = 18;
     private static final int EMBLEM_DP = 232, EMBLEM_OPEN_DP = 136;
@@ -421,7 +429,7 @@ final class GateStage {
         int room = window - top - bottom - column;
         int size = Math.max(ui.dp(factsVisible ? 96 : 120), Math.min(ui.dp(factsVisible ? EMBLEM_OPEN_DP : EMBLEM_DP), room));
         // Coi dettagli aperti è l'intera scena a stare al centro dello spazio libero, non il solo emblema.
-        int wanted = factsVisible ? (room - size) / 2 : Math.max(ui.dp(24), Math.round(window * ANCHOR) - size / 2 - top);
+        int wanted = factsVisible ? (room - size) / 2 : Math.max(ui.dp(24), Math.round(window * (column < ui.dp(48) ? ALONE : ANCHOR)) - size / 2 - top);
         return new int[] { size, Math.max(0, Math.min(wanted, room - size)) };
     }
 
@@ -431,6 +439,7 @@ final class GateStage {
 
     private void apply(Spec spec) {
         structure = spec.structure();
+        if (builtWide) makeRoom(!spec.bare());
         setOptional(title, spec.title);
         if (!spec.detail.contentEquals(detail.getText())) detail.setText(spec.detail);
         setFacts(spec.facts);
@@ -441,6 +450,22 @@ final class GateStage {
         setActions(secondary, spec.secondary);
         pulse.setVisibility(spec.pulse && !(builtWide && spec.factsShown) ? View.VISIBLE : View.GONE);
         if (!spec.emblemDescription.contentEquals(emblemHolder.getContentDescription() == null ? "" : emblemHolder.getContentDescription())) emblemHolder.setContentDescription(spec.emblemDescription);
+    }
+
+    /** In orizzontale il nucleo da solo sta al centro e scivola di lato quando arriva la colonna. */
+    private void makeRoom(boolean column) {
+        int wanted = column ? View.VISIBLE : View.GONE;
+        if (columnView.getVisibility() == wanted) return;
+        float before = emblemHolder.getLeft() + emblemHolder.getWidth() / 2f;
+        boolean glides = emblemHolder.isLaidOut() && motion.enabled();
+        columnView.setVisibility(wanted);
+        if (glides) emblemHolder.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View view, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                view.removeOnLayoutChangeListener(this);
+                view.setTranslationX(before - (left + right) / 2f);
+                view.animate().translationX(0f).setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.emphasized()).start();
+            }
+        });
     }
 
     /** Stesso stato con altri dati: se cambia lo spazio (dettagli aperti o chiusi, una riga in più) la scena si risistema. */

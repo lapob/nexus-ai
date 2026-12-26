@@ -52,7 +52,9 @@ final class WatchDial extends NexusCanvasView {
     private float covered, over, returning;
     private float scroll = -1f;
     private int scrollTone = NexusUi.ACCENT;
-    private android.graphics.Shader rise;
+    private android.graphics.Shader rise, tuned;
+    /** Colore del brano: lo prende il volume, e ci arriva sfumando. */
+    private int tone = NexusUi.ACCENT, toneGoal = NexusUi.ACCENT, shaded;
 
     WatchDial(Context context, Motion motion, int pages) {
         super(context, motion);
@@ -84,6 +86,12 @@ final class WatchDial extends NexusCanvasView {
         invalidate();
     }
 
+    void setTone(int value) {
+        if (value == toneGoal) return;
+        toneGoal = value;
+        invalidate();
+    }
+
     /** Suono di adesso tra 0 e 100, sulla stessa scala del volume. */
     void setLive(int percent) {
         liveAt = SystemClock.uptimeMillis();
@@ -103,14 +111,18 @@ final class WatchDial extends NexusCanvasView {
 
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
-        int deep = ControlCoreView.blend(NexusUi.BG, NexusUi.ACCENT, .42f);
-        // Dal fondo alla luce piena in alto e ritorno; la giuntura sta nel varco in basso, dove l'anello non passa.
-        rise = new android.graphics.SweepGradient(width / 2f, height / 2f,
-            new int[] { deep, ControlCoreView.blend(deep, NexusUi.ACCENT, .7f), NexusUi.ACCENT, ControlCoreView.blend(deep, NexusUi.ACCENT, .7f), deep },
-            new float[] { 0f, .25f, .5f, .75f, 1f });
+        rise = rise(NexusUi.ACCENT, width, height);
+        shaded = 0;
+    }
+
+    /** Dal fondo alla luce piena in alto e ritorno; la giuntura sta nel varco in basso, dove l'anello non passa. */
+    private static android.graphics.Shader rise(int color, int width, int height) {
+        int deep = ControlCoreView.blend(NexusUi.BG, color, .42f), middle = ControlCoreView.blend(deep, color, .7f);
+        android.graphics.Shader shader = new android.graphics.SweepGradient(width / 2f, height / 2f, new int[] { deep, middle, color, middle, deep }, new float[] { 0f, .25f, .5f, .75f, 1f });
         android.graphics.Matrix down = new android.graphics.Matrix();
         down.setRotate(90f, width / 2f, height / 2f);
-        rise.setLocalMatrix(down);
+        shader.setLocalMatrix(down);
+        return shader;
     }
 
     /** Il quarto del valore aperto a tutto schermo; -1 nessuno. Gli altri si fanno da parte. */
@@ -154,6 +166,13 @@ final class WatchDial extends NexusCanvasView {
         }
         volume += (volumeTarget - volume) * ease;
         moving |= Math.abs(volumeTarget - volume) > .002f;
+        if (tone != toneGoal) {
+            int before = tone;
+            tone = ControlCoreView.blend(tone, toneGoal, ease);
+            // Gli ultimi passi si perdono negli arrotondamenti: arrivato lì vicino, è arrivato.
+            if (tone == before) tone = toneGoal;
+            moving |= tone != toneGoal;
+        }
         if (liveGoal > 0f && now - liveAt > LIVE_STALE_MS) liveGoal = 0f;
         live += (liveGoal - live) * (1f - (float) Math.exp((liveGoal > live ? -38f : -9f) * dt));
         if (Math.abs(liveGoal - live) < .003f) live = liveGoal;
@@ -181,25 +200,28 @@ final class WatchDial extends NexusCanvasView {
             float turn = mix(mix(TURN[index], BOARD_TURN[index], board), FULL_TURN, grown[index]);
             stroke(canvas, start, turn, TRACK, part);
             if (shown[index] > .004f) level(canvas, start, turn * Math.min(1f, shown[index]),
-                index != VRAM && target[index] >= .9f ? NexusUi.DANGER : NexusUi.ACCENT, part);
+                index != VRAM && target[index] >= .9f ? NexusUi.DANGER : NexusUi.ACCENT, rise, part);
             if (yesterday[index] < 0f || part * board < .02f) continue;
             paint.setAlpha(Math.round(255 * part * board));
             LevelRingView.notch(canvas, paint, size / 2f, size / 2f, ring.width() / 2f - stroke * .5f, ring.width() / 2f + stroke * .5f, start + turn * yesterday[index], size * .009f);
             paint.setStrokeWidth(stroke);
         }
         float level = audio * (1f - .85f * stage) * (1f - covered);
-        stroke(canvas, 130f, 280f, TRACK, level);
+        stroke(canvas, 130f, 280f, tone == NexusUi.ACCENT ? TRACK : ControlCoreView.blend(NexusUi.BG, tone, .17f), level);
         if (scroll >= 0f) {
             float seen = apps * (1f - stage) * (1f - over);
             stroke(canvas, -24f, 48f, TRACK, seen);
             stroke(canvas, -24f + 36f * scroll, 12f, scrollTone, seen);
         }
-        if (volume > .004f) level(canvas, 130f, 280f * volume, muted ? Color.rgb(246, 205, 160) : NexusUi.ACCENT, level);
+        if (volume > .004f && level > .01f) {
+            if (shaded != tone) { shaded = tone; tuned = rise(tone, getWidth(), getHeight()); }
+            level(canvas, 130f, 280f * volume, muted ? Color.rgb(246, 205, 160) : tone, muted ? null : tuned, level);
+        }
         if (peak > .01f && level > .01f) {
             float thin = size * .009f, gap = inset + stroke * .5f + size * .016f;
             inner.set(gap, gap, size - gap, size - gap);
             paint.setStrokeWidth(thin);
-            paint.setColor(muted ? Color.rgb(246, 205, 160) : ControlCoreView.blend(NexusUi.ACCENT, Color.WHITE, .35f));
+            paint.setColor(muted ? Color.rgb(246, 205, 160) : ControlCoreView.blend(tone, Color.WHITE, .35f));
             paint.setAlpha(Math.round(235 * level));
             if (live > .004f) canvas.drawArc(inner, 130f, 280f * live, false, paint);
             paint.setAlpha(Math.round(200 * level * Math.min(1f, peak * 8f)));
@@ -231,9 +253,9 @@ final class WatchDial extends NexusCanvasView {
     }
 
     /** Livello acceso: tinta che sale di luce e, in fondo, una punta con il suo alone. */
-    private void level(Canvas canvas, float start, float sweep, int color, float alpha) {
+    private void level(Canvas canvas, float start, float sweep, int color, android.graphics.Shader light, float alpha) {
         if (alpha < .01f) return;
-        paint.setShader(color == NexusUi.ACCENT ? rise : null);
+        paint.setShader(color == NexusUi.DANGER ? null : light);
         stroke(canvas, start, sweep, color, alpha);
         paint.setShader(null);
         double angle = Math.toRadians(start + sweep);
