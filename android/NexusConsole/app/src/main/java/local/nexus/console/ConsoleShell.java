@@ -460,6 +460,11 @@ final class ConsoleShell {
     boolean routePageDrag(MotionEvent event, boolean dashboard, Predicate<MotionEvent> dispatchToWindow) {
         int action = event.getActionMasked();
         boolean ends = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        if (routeSideDrag(event, dashboard, dispatchToWindow)) {
+            fingerDown = !ends;
+            lastTouchAt = android.os.SystemClock.uptimeMillis();
+            return true;
+        }
         fingerDown = !ends;
         lastTouchAt = android.os.SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
@@ -491,6 +496,81 @@ final class ConsoleShell {
         if (consumed) forwardToScroll(event, event.getAction(), event.getRawX(), event.getRawY());
         if (ends) pageDragCandidate = pageDragActive = false;
         return consumed;
+    }
+
+    /** Chi porta di lato la sezione aperta e la sua vicina. */
+    interface Neighbours {
+        void approach(int step);
+        void carry(float share);
+        void release(boolean go);
+    }
+
+    private Neighbours neighbours;
+    private android.view.VelocityTracker pace;
+    private boolean sideCandidate, sideActive;
+    private float sideFromX, sideFromY, sideOrigin;
+    private int sideStep;
+    /** Parte della pagina oltre la quale il passaggio si compie da solo, e velocità del dito (dp al secondo) che basta comunque. */
+    private static final float SIDE_SHARE = .34f, SIDE_SPEED_DP = 420f;
+
+    void setNeighbours(Neighbours value) { neighbours = value; }
+
+    /**
+     * Trascinando di lato si passa alla scheda vicina. Prima viene chi sta sotto il dito: se una barra, un grafico o
+     * una finestra lo prende per sé, la pagina resta ferma. I bordi dello schermo restano al gesto Indietro.
+     */
+    private boolean routeSideDrag(MotionEvent event, boolean dashboard, Predicate<MotionEvent> dispatchToWindow) {
+        int action = event.getActionMasked();
+        float x = event.getRawX(), y = event.getRawY();
+        if (action == MotionEvent.ACTION_DOWN) {
+            sideActive = false;
+            dragTouchX = sideFromX = x;
+            dragTouchY = sideFromY = y;
+            sideCandidate = dashboard && neighbours != null && !imeVisible && !searching && !touches(powerDock)
+                && x >= dp(32) && x <= root.getWidth() - dp(32);
+            if (pace != null) pace.recycle();
+            pace = sideCandidate ? android.view.VelocityTracker.obtain() : null;
+        }
+        if (!sideCandidate) return false;
+        MotionEvent fixed = MotionEvent.obtain(event);
+        fixed.setLocation(x, y);
+        pace.addMovement(fixed);
+        fixed.recycle();
+        float dx = x - sideFromX, dy = y - sideFromY;
+        if (!sideActive) {
+            if (action == MotionEvent.ACTION_DOWN) return false;
+            int slop = ViewConfiguration.get(activity).getScaledTouchSlop();
+            if (action != MotionEvent.ACTION_MOVE || event.getPointerCount() > 1 || !dashboard || Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)
+                || event.getEventTime() - event.getDownTime() > 2L * ViewConfiguration.getLongPressTimeout()
+                || local.nexus.console.ui.CommandKeyView.aimingNow()) { sideCandidate = false; return false; }
+            if (Math.abs(dx) <= slop || Math.abs(dx) < 1.4f * Math.abs(dy)) return false;
+            dispatchToWindow.test(event);
+            if (scroll.claimed()) { sideCandidate = false; return true; }
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            dispatchToWindow.test(cancel);
+            cancel.recycle();
+            sideActive = true;
+            pageDragCandidate = false;
+            sideStep = 0;
+            // La pagina parte da ferma, non dalla distanza servita a riconoscere il gesto.
+            sideOrigin = x;
+            return true;
+        }
+        float share = Math.max(-1f, Math.min(1f, (x - sideOrigin) / Math.max(1f, root.getWidth())));
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL || !dashboard) {
+            pace.computeCurrentVelocity(1000);
+            float speed = pace.getXVelocity(), enough = dp(1) * SIDE_SPEED_DP;
+            boolean thrown = Math.abs(speed) > enough;
+            boolean go = action == MotionEvent.ACTION_UP && sideStep != 0 && (thrown ? speed * share > 0f : Math.abs(share) > SIDE_SHARE);
+            sideCandidate = sideActive = false;
+            neighbours.release(go);
+            return true;
+        }
+        int step = share < 0f ? 1 : share > 0f ? -1 : sideStep;
+        if (step != sideStep) { sideStep = step; neighbours.approach(step); }
+        if (sideStep != 0) neighbours.carry(share);
+        return true;
     }
 
     private boolean touches(View bar) {
@@ -530,15 +610,33 @@ final class ConsoleShell {
     boolean beginBack(View page, View destination, int at) { return stage(page, destination, false, null, at); }
 
     /** Passa da una sezione all'altra: verso destra la nuova arriva, verso sinistra quella aperta se ne va. */
-    boolean slide(View page, View next, boolean forward, View anchor) {
+    boolean slide(View page, View next, boolean forward, View anchor, int at) {
+        if (motion.lowBudget() && anchor == null) {
+            // Telefono in affanno o in risparmio: le due pagine scorrono affiancate, senza lastra e senza passare dal vuoto.
+            if (next == null || !beside(page, next, forward ? 1 : -1, at)) return false;
+            commitBack();
+            return true;
+        }
         if (!stage(page, next, forward, anchor, 0)) return false;
         if (!forward) commitBack();
         return true;
     }
 
-    private boolean stage(View page, View destination, boolean opening, View anchor, int at) {
-        if (Build.VERSION.SDK_INT < 29 || !motion.enabled() || motion.lowBudget() || page == null || destination == null || !page.isShown()) return false;
+    /** Affianca alla pagina la sua vicina, pronta a seguire il dito anche col budget ridotto (costa come scorrere); {@code next} null in fondo alla fila. */
+    boolean beside(View page, View next, int step, int at) {
+        return Build.VERSION.SDK_INT >= 29 && sceneReady(page) && backScene.beside(page, next, step, content.getLeft() + page.getLeft(), content.getTop() + page.getTop(), at);
+    }
+
+    void carry(float share) { if (Build.VERSION.SDK_INT >= 29 && backShowing()) backScene.carry(share); }
+
+    private boolean sceneReady(View page) {
+        if (Build.VERSION.SDK_INT < 29 || !motion.enabled() || page == null || !page.isShown()) return false;
         if (backScene == null) backScene = new local.nexus.console.ui.BackScene(scroll, motion, sky, backdrop::invalidate);
+        return true;
+    }
+
+    private boolean stage(View page, View destination, boolean opening, View anchor, int at) {
+        if (Build.VERSION.SDK_INT < 29 || destination == null || motion.lowBudget() || !sceneReady(page)) return false;
         int left = content.getLeft() + page.getLeft(), top = content.getTop() + page.getTop();
         return opening ? backScene.open(page, destination, left, top, anchor) : backScene.begin(page, destination, left, top, anchor, at);
     }

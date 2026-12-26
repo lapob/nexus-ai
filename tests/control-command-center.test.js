@@ -272,6 +272,16 @@ test('due tocchi su una app aperta la portano sull\'altro monitor, uno solo most
   assert.match(apps, /if \(!moved && !done\.isEmpty\(\)\) \{\s+\/\/ Le righe/, 'spostare non cambia ciò che è aperto o chiuso');
 });
 
+test('le schede si cambiano col dito, senza rubare il gesto a chi lo usa', () => {
+  const shell = read('ConsoleShell.java'), dashboard = read('DashboardScreen.java'), strip = read('TabStrip.java');
+  assert.match(shell, /dispatchToWindow\.test\(event\);\s+if \(scroll\.claimed\(\)\)/, 'prima decide chi sta sotto il dito: barre, grafici e finestre');
+  assert.match(shell, /x >= dp\(32\) && x <= root\.getWidth\(\) - dp\(32\)/, 'i bordi restano al gesto Indietro');
+  assert.match(shell, /!imeVisible && !searching && !touches\(powerDock\)/, 'mai dai comandi di alimentazione o mentre si scrive');
+  assert.match(shell, /if \(motion\.lowBudget\(\) && anchor == null\)/, 'con il budget ridotto la pagina non passa dal vuoto');
+  assert.match(dashboard, /show\(beside, true\)/, 'ogni scheda riprende dal punto lasciato');
+  assert.match(strip, /clipOutPath\(shape\)/, 'i nomi cambiano colore sul bordo della luce');
+});
+
 test('torna in cima: compare appena si scende, su telefono e orologio, e il dito lo ferma', () => {
   const page = read('ui/PageScrollView.java'), key = read('ui/ToTopView.java'), shell = read('ConsoleShell.java');
   assert.equal(page.split('smoothScrollBy(0, 0);').length, 3, 'una chiamata sola terrebbe la pagina ferma per un quarto di secondo');

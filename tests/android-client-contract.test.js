@@ -376,7 +376,7 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   // Tessere e schede ridisegnate non perdono lo stato di focus.
   assert.match(controlFile('AppRow.java'), /button\.setBackground\(ui\.pressable\(/);
   assert.match(apps, /if \(next\.equals\(layoutSignature\)\)/, 'la sezione App si ridisegna solo quando cambia qualcosa');
-  assert.match(dashboard, /tab\.setBackground\(ui\.pressable\(/);
+  assert.match(controlFile('TabStrip.java'), /state_focused \}, ring\)[\s\S]*tab\.setBackground\(new RippleDrawable\(/, 'le schede mostrano tocco e focus');
   assert.doesNotMatch(ui, /public Drawable ripple\(/);
   const gate = controlFile('OfflineGate.java');
   // Nessun pulsante "Riaccendi" morto senza punto di ripristino; la guardia resta.

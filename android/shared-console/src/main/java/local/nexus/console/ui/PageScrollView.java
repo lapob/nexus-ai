@@ -25,6 +25,16 @@ public final class PageScrollView extends ScrollView {
     private long movedAt;
     private boolean touched;
 
+    private boolean claimed;
+
+    /** Un contenuto (una barra, un grafico, una finestra) ha preso per sé il dito appoggiato: la pagina non si muove. */
+    public boolean claimed() { return claimed; }
+
+    @Override public void requestDisallowInterceptTouchEvent(boolean disallow) {
+        claimed = disallow;
+        super.requestDisallowInterceptTouchEvent(disallow);
+    }
+
     /** Vero col dito sullo schermo o con la pagina in corsa: i numeri aspettano, lo scorrimento no. */
     public boolean isMoving() { return touched || android.os.SystemClock.uptimeMillis() - movedAt < 120; }
 
@@ -37,6 +47,7 @@ public final class PageScrollView extends ScrollView {
         int action = event.getActionMasked();
         touched = action != android.view.MotionEvent.ACTION_UP && action != android.view.MotionEvent.ACTION_CANCEL;
         touchY = event.getY();
+        if (action == android.view.MotionEvent.ACTION_DOWN) claimed = false;
         if (action == android.view.MotionEvent.ACTION_DOWN) { coast.forceFinished(true); stopRise(); }
         return super.dispatchTouchEvent(event);
     }

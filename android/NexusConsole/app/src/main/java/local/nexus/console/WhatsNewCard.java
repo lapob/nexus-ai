@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Appena scendi compare «Torna in cima»: un tocco e la pagina risale.",
-        "Scorrendo il nome del PC si ritira e resta più spazio alla pagina.",
-        "PC appena acceso: il nucleo si riempie con ciò che risponde davvero."
+        "Trascina di lato per cambiare scheda: la pagina segue il dito.",
+        "La luce delle schede scivola con te, anche nel gesto Indietro.",
+        "Anche in risparmio energetico cambiare scheda è fluido, senza vuoti."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.98.0";
+    static final String PICTURED = "1.99.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

@@ -8,8 +8,6 @@ import local.nexus.motion.NexusMotion;
 
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -110,6 +108,7 @@ final class DashboardScreen {
     private Diagnosis diagnosis = Diagnosis.of(null, null, 0L);
     private final Map<String, LinearLayout> dashboardPanels = new LinkedHashMap<>();
     private final Map<String, Button> dashboardTabs = new LinkedHashMap<>();
+    private TabStrip strip;
     private final Map<String, Integer> dashboardPositions = new HashMap<>();
     private final Map<View, Integer> sectionEntryGenerations = new WeakHashMap<>();
     private String dashboardSection = HOME;
@@ -132,6 +131,11 @@ final class DashboardScreen {
         inbox = new InboxSection(this, ui);
         this.resources = resources;
         ServerDay.onChange(dayChanged);
+        shell.setNeighbours(new ConsoleShell.Neighbours() {
+            @Override public void approach(int step) { DashboardScreen.this.approach(step); }
+            @Override public void carry(float share) { DashboardScreen.this.carry(share); }
+            @Override public void release(boolean go) { DashboardScreen.this.release(go); }
+        });
     }
 
     static final String SYSTEM = "Sistema";
@@ -350,7 +354,7 @@ final class DashboardScreen {
         dashboardPanels.clear();
         dashboardTabs.clear();
         // Quattro schede uguali, sempre tutte in vista: il simbolo sopra il nome, di lato quando lo schermo è basso.
-        LinearLayout tabRow = new LinearLayout(ui.context());
+        strip = new TabStrip(ui);
         for (String name : SECTIONS) {
             LinearLayout panel = new LinearLayout(ui.context());
             panel.setOrientation(LinearLayout.VERTICAL);
@@ -364,14 +368,12 @@ final class DashboardScreen {
             if (!compactHeader) tab.setMinHeight(ui.dp(58));
             tab.setOnClickListener(v -> tab(name));
             dashboardTabs.put(name, tab);
-            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(0, compactHeader ? ui.dp(48) : ui.dp(58), 1);
-            if (tabRow.getChildCount() > 0) tabParams.leftMargin = ui.dp(6);
-            tabRow.addView(tab, tabParams);
+            strip.add(tab, dashboardGlyph(name), ui.dp(compactHeader ? 48 : 58));
         }
         LinearLayout inboxPanel = new LinearLayout(ui.context());
         inboxPanel.setOrientation(LinearLayout.VERTICAL);
         dashboardPanels.put(INBOX, inboxPanel);
-        navigation.addView(tabRow, new LinearLayout.LayoutParams(-1, -2));
+        navigation.addView(strip, new LinearLayout.LayoutParams(-1, -2));
         for (LinearLayout panel : dashboardPanels.values()) content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
@@ -413,14 +415,6 @@ final class DashboardScreen {
         }
     }
 
-    /** Sezione attiva: pillola luminosa ghiaccio→ciano, come il nucleo acceso. */
-    private Drawable selectedTabSurface() {
-        GradientDrawable pill = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[] { Color.rgb(236, 252, 251), Color.rgb(176, 240, 238) });
-        pill.setCornerRadius(ui.dp(16));
-        return pill;
-    }
-
     // #endregion
 
     // #region Sezioni
@@ -431,7 +425,7 @@ final class DashboardScreen {
         boolean changed = !dashboardSection.equals(name);
         if (!quietEntry) shell.dropBack();
         List<String> order = new ArrayList<>(dashboardPanels.keySet());
-        int direction = returning ? -1 : Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
+        int direction = swiped != 0 ? swiped : returning ? -1 : Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
         if (changed) { rememberDashboardPosition(); apps.leaveSearch(); enteredAt = android.os.SystemClock.uptimeMillis(); }
         String leaving = dashboardSection;
         dashboardSection = name;
@@ -450,7 +444,7 @@ final class DashboardScreen {
             stop.setAction(MotionEvent.ACTION_CANCEL);
             shell.scroll.onTouchEvent(stop);
             stop.recycle();
-            if (!moved) moved = shell.slide(dashboardPanels.get(leaving), dashboardPanels.get(name), direction > 0, anchor);
+            if (!moved) moved = shell.slide(dashboardPanels.get(leaving), dashboardPanels.get(name), direction > 0, anchor, positionOf(name));
             if (!moved) shell.dissolve(dashboardPanels.get(leaving), direction);
             landOn(anchor, positionOf(name));
         }
@@ -468,22 +462,16 @@ final class DashboardScreen {
             if (selected && changed && !moved) animateSectionEntry(panel, direction);
             Button tab = dashboardTabs.get(key);
             if (tab == null) continue; // il centro notifiche ha la campanella, non una scheda
-            if (selected && changed && !quietEntry) settleTab(tab);
             tab.setSelected(selected);
             // TalkBack: "Sezione Sistema, 2 di 4, selezionata".
             tab.setContentDescription("Sezione " + key + ", " + (order.indexOf(key) + 1) + " di " + SECTIONS.length);
             if (android.os.Build.VERSION.SDK_INT >= 30) tab.setStateDescription(selected ? "selezionata" : null);
-            tab.setTextColor(selected ? NexusUi.BG : Color.rgb(176, 202, 203));
-            ui.decorateTab(tab, dashboardGlyph(key), selected ? NexusUi.BG : Color.rgb(140, 184, 186));
-            // Il focus resta visibile anche sulla scheda appena ridisegnata.
-            tab.setBackground(ui.pressable(selected ? selectedTabSurface()
-                : ui.withEdgeLight(ui.rounded(NexusUi.SURFACE, 16, Color.argb(26, 132, 190, 192)), 16, false),
-                selected ? Color.rgb(206, 246, 244) : NexusUi.lighten(NexusUi.SURFACE, 6), 16, false));
         }
+        strip.open(Arrays.asList(SECTIONS).indexOf(name), !changed);
         if (bell != null) {
             boolean open = INBOX.equals(name);
             bell.setOpen(open);
-            bell.setBackground(ui.pressable(open ? selectedTabSurface()
+            bell.setBackground(ui.pressable(open ? TabStrip.light(ui)
                 : ui.withEdgeLight(ui.rounded(NexusUi.SURFACE, 16, Color.argb(26, 132, 190, 192)), 16, false),
                 open ? Color.rgb(206, 246, 244) : NexusUi.lighten(NexusUi.SURFACE, 6), 16, false));
         }
@@ -491,30 +479,57 @@ final class DashboardScreen {
         host.onSectionChanged();
     }
 
-    /** La scheda scelta risponde al tocco: si comprime appena e torna con la stessa molla delle pagine. */
-    private void settleTab(View tab) {
-        if (!motion.enabled()) return;
-        tab.animate().cancel();
-        tab.setScaleX(.93f);
-        tab.setScaleY(.93f);
-        tab.animate().scaleX(1f).scaleY(1f).setDuration(motion.duration(NexusMotion.SPRING)).setInterpolator(motion.spring()).start();
+    // Di lato, col dito: la vicina entra mentre quella aperta esce, ognuna nel punto in cui era stata lasciata.
+
+    private String beside;
+    private int swiped;
+    private boolean carried;
+    /** In fondo alla fila la pagina cede appena sotto il dito. */
+    private static final float NO_NEIGHBOUR = .16f;
+
+    private void approach(int step) {
+        int index = Arrays.asList(SECTIONS).indexOf(dashboardSection), next = index + step;
+        beside = index < 0 || next < 0 || next >= SECTIONS.length ? null : SECTIONS[next];
+        swiped = step;
+        if (beside != null) {
+            ready(beside);
+            if (SYSTEM.equals(beside) && lastDashboardSnapshot != null) system.update(lastDashboardSnapshot);
+        }
+        carried = shell.beside(dashboardPanels.get(dashboardSection), beside == null ? null : dashboardPanels.get(beside), step, beside == null ? 0 : positionOf(beside));
+    }
+
+    private void carry(float share) {
+        shell.carry(beside == null ? share * NO_NEIGHBOUR : share);
+        if (beside != null) strip.lean(Arrays.asList(SECTIONS).indexOf(beside), Math.abs(share));
+    }
+
+    private void release(boolean go) {
+        if (go && beside != null) {
+            shell.root.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            // Come toccando una scheda: comincia un percorso nuovo.
+            trail.clear();
+            quietEntry = carried && shell.backShowing();
+            show(beside, true);
+            quietEntry = false;
+            shell.commitBack();
+        } else {
+            if (carried) shell.backCancelled();
+            if (strip != null) strip.settle();
+        }
+        swiped = 0;
+        beside = null;
     }
 
     /**
-     * Indietro predittivo: mentre il dito scorre, la sezione corrente si ritira e la scheda dove porterà
-     * il gesto si accende in proporzione. progress = 0 riporta tutto com'era.
+     * Indietro predittivo: mentre il dito scorre, la sezione corrente si ritira e la luce delle schede si allunga
+     * verso quella dove porterà il gesto. progress = 0 riporta tutto com'era.
      */
     void previewBack(float progress) {
         if (atHome() || !motion.enabled()) return;
         boolean scene = shell.backShowing();
         LinearLayout panel = dashboardPanels.get(dashboardSection);
-        Button home = dashboardTabs.get(previous());
         if (panel != null && !scene) panel.setAlpha(1f - .35f * progress);
-        if (home != null) {
-            home.setScaleX(1f + .08f * progress);
-            home.setScaleY(1f + .08f * progress);
-            ui.glow(home, progress > .15f);
-        }
+        strip.lean(Arrays.asList(SECTIONS).indexOf(previous()), .4f * progress);
     }
 
     /** Mostra sotto la sezione aperta quella vera a cui si torna, nel punto lasciato; con la ricerca aperta si torna solo all'elenco. */
@@ -540,10 +555,7 @@ final class DashboardScreen {
     void resetBackPreview() {
         LinearLayout panel = dashboardPanels.get(dashboardSection);
         if (panel != null) panel.animate().alpha(1f).setDuration(motion.duration(NexusMotion.EXIT)).start();
-        for (Button home : dashboardTabs.values()) if (home.getScaleX() != 1f) {
-            home.animate().scaleX(1f).scaleY(1f).setDuration(motion.duration(NexusMotion.EXIT)).start();
-            ui.glow(home, false);
-        }
+        if (strip != null) strip.settle();
     }
 
     /**
@@ -600,7 +612,7 @@ final class DashboardScreen {
     }
 
     /** Il dito o la pagina sono in movimento, o una sezione sta entrando. */
-    boolean moving() { return shell.scroll.isMoving() || android.os.SystemClock.uptimeMillis() - enteredAt < 450; }
+    boolean moving() { return shell.backShowing() || shell.scroll.isMoving() || android.os.SystemClock.uptimeMillis() - enteredAt < 450; }
 
     private JSONObject waiting;
     private long appliedAt, enteredAt;

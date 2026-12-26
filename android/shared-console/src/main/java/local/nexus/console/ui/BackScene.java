@@ -19,6 +19,7 @@ import androidx.annotation.RequiresApi;
 
 /**
  * Passaggio tra due sezioni, uguale nei due versi: aprendo, la nuova arriva da destra come una lastra; tornando, la pagina diventa una lastra che segue il dito e sotto si vede già quella vera a cui si torna.
+ * Trascinando di lato, invece, le due pagine scorrono affiancate e seguono il dito.
  * Durante il gesto lo scroller disegna questa scena al posto dei contenuti. Le due pagine restano vive: a ogni
  * fotogramma si rimandano i disegni già pronti delle loro schede, senza misure, disposizioni o immagini. Una copia
  * fatta una volta sola perdeva le schede che un aggiornamento del PC sostituiva durante il gesto.
@@ -44,6 +45,9 @@ public final class BackScene implements PageScrollView.Scene {
     private long recordedAt;
     private int side = 1;
     private float lift, leave, sway;
+    /** Pagine affiancate: da che parte aspetta l'altra (1 a destra, -1 a sinistra, 0 non è questo il caso) e quanto si è già spostata la fila. */
+    private int step;
+    private float across;
     private ValueAnimator animator;
     private boolean showing;
     /** Punto della pagina in arrivo da tenere in cima: ciò che si carica sopra di lui durante il passaggio non lo sposta. */
@@ -81,6 +85,21 @@ public final class BackScene implements PageScrollView.Scene {
         return true;
     }
 
+    /** Affianca a {@code page} la vicina, già scorsa di {@code at}; null in fondo alla fila, dove la pagina cede appena e torna. */
+    public boolean beside(View page, View next, int step, int left, int pageTop, int at) {
+        if (!prepare(page, next, page, left, pageTop - scroll.getScrollY(), pageTop)) return false;
+        if (next != null) destinationY -= Math.max(0, Math.min(end(next, pageTop), at));
+        this.step = step;
+        return true;
+    }
+
+    /** @param share spostamento del dito in larghezze di pagina, negativo verso sinistra. */
+    public void carry(float share) {
+        if (!showing || step == 0 || animator != null) return;
+        across = share;
+        frame();
+    }
+
     /** Fin dove può scorrere la pagina. */
     private int end(View page, int pageTop) {
         return Math.max(0, pageTop - scroll.getPaddingTop() + page.getHeight() + scroll.getChildAt(0).getPaddingBottom() - (height - scroll.getPaddingTop() - scroll.getPaddingBottom()));
@@ -104,7 +123,7 @@ public final class BackScene implements PageScrollView.Scene {
         height = scroll.getHeight();
         if (width == 0 || height == 0 || open.getWidth() == 0) return false;
         View hidden = open == page ? destination : page;
-        if (hidden.isLayoutRequested() || hidden.getWidth() != open.getWidth()) {
+        if (hidden != null && (hidden.isLayoutRequested() || hidden.getWidth() != open.getWidth())) {
             hidden.measure(View.MeasureSpec.makeMeasureSpec(open.getWidth(), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
             hidden.layout(open.getLeft(), open.getTop(), open.getLeft() + open.getWidth(), open.getTop() + hidden.getMeasuredHeight());
@@ -116,8 +135,9 @@ public final class BackScene implements PageScrollView.Scene {
         this.pageY = pageY;
         this.destinationY = destinationY;
         recordedAt = -1L;
-        lift = leave = sway = 0f;
+        lift = leave = sway = across = 0f;
         side = 1;
+        step = 0;
         showing = true;
         scroll.setScene(this);
         return true;
@@ -142,16 +162,26 @@ public final class BackScene implements PageScrollView.Scene {
     }
 
     /** Il dito si è alzato: la lastra prosegue da dove si trova e la pagina sotto viene avanti. */
-    public void commit() { run(1f, 1f, NexusMotion.BACK_COMMIT, motion.standard()); }
+    public void commit() {
+        // Di lato la fila era già in corsa: rallenta soltanto, senza ripartire da ferma.
+        if (step != 0) run(0f, 0f, NexusMotion.SECTION_SWAP, new android.view.animation.DecelerateInterpolator(2.2f));
+        else run(1f, 1f, NexusMotion.BACK_COMMIT, motion.standard());
+    }
 
     /** Gesto annullato: la pagina torna al suo posto con una molla. */
-    public void cancel() { run(0f, 0f, NexusMotion.SPRING, motion.spring()); }
+    public void cancel() {
+        dropped = true;
+        run(0f, 0f, NexusMotion.SPRING, motion.spring());
+        dropped = false;
+    }
+
+    private boolean dropped;
 
     private void run(float toLift, float toLeave, int baseMs, TimeInterpolator curve) {
         if (!showing) return;
         if (animator != null) animator.cancel();
         if (!motion.enabled()) { finish(); return; }
-        float fromLift = lift, fromLeave = leave, fromSway = sway;
+        float fromLift = lift, fromLeave = leave, fromSway = sway, fromAcross = across, toAcross = dropped ? 0f : -step;
         ValueAnimator next = ValueAnimator.ofFloat(0f, 1f);
         animator = next;
         next.setDuration(motion.duration(baseMs));
@@ -161,6 +191,7 @@ public final class BackScene implements PageScrollView.Scene {
             lift = Math.max(0f, fromLift + (toLift - fromLift) * t);
             leave = fromLeave + (toLeave - fromLeave) * t;
             sway = fromSway * (1f - t);
+            across = fromAcross + (toAcross - fromAcross) * t;
             frame();
         });
         next.addListener(new AnimatorListenerAdapter() {
@@ -188,6 +219,16 @@ public final class BackScene implements PageScrollView.Scene {
         onFrame.run();
     }
 
+    private void slab(RecordingCanvas canvas, RenderNode node, float x, float near) {
+        int saved = canvas.save();
+        float size = .92f + .08f * near;
+        canvas.translate(x, 0f);
+        canvas.scale(size, size, width / 2f, height * .45f);
+        node.setAlpha(.35f + .65f * near);
+        canvas.drawRenderNode(node);
+        canvas.restoreToCount(saved);
+    }
+
     @Override public void draw(Canvas target) {
         if (!target.isHardwareAccelerated()) return;
         RecordingCanvas canvas = (RecordingCanvas) target;
@@ -196,7 +237,14 @@ public final class BackScene implements PageScrollView.Scene {
             recordedAt = scroll.getDrawingTime();
             if (anchor != null && !page.isLayoutRequested()) pageY = anchorTop - landing(page, anchor, anchorTop);
             record(front, page, pageY);
-            record(below, destination, destinationY);
+            if (destination != null) record(below, destination, destinationY);
+        }
+        if (step != 0) {
+            // Chi esce si raccoglie e si spegne, chi entra si apre: al centro c'è sempre una pagina sola a piena luce.
+            float gone = Math.min(1f, Math.abs(across));
+            slab(canvas, front, across * width, 1f - gone);
+            if (destination != null) slab(canvas, below, (across + step) * width, gone);
+            return;
         }
         float glimpse = GLIMPSE * Math.min(1f, lift);
         int saved = canvas.save();
