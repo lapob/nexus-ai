@@ -49,7 +49,7 @@ public class ControlTile extends TileService {
         present("Server", R.drawable.ic_control_monochrome, online, at == 0L ? "Apri Control" : online ? "Online" : "Offline", at);
     }
 
-    /** {@code at}: ora dell'ultimo contatto, 0 per non dirla. */
+    /** Acceso o spento lo dice il riquadro stesso; {@code state} resta ai lettori di schermo. {@code at}: ora dell'ultimo contatto, 0 per non dirla. */
     protected final void present(String label, int icon, boolean lit, String state, long at) {
         Tile tile = getQsTile();
         if (tile == null) return;
@@ -57,7 +57,7 @@ public class ControlTile extends TileService {
         tile.setLabel(label);
         tile.setIcon(Icon.createWithResource(this, icon));
         tile.setState(lit ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
-        if (Build.VERSION.SDK_INT >= 29) tile.setSubtitle(time.isEmpty() ? state : state + " · " + time);
+        if (Build.VERSION.SDK_INT >= 29) tile.setSubtitle(time.isEmpty() ? state : time);
         if (Build.VERSION.SDK_INT >= 30) tile.setStateDescription(time.isEmpty() ? state : state + ", ultimo contatto alle " + time);
         tile.updateTile();
     }

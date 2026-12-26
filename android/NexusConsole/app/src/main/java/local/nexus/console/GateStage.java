@@ -94,9 +94,6 @@ final class GateStage {
         final List<Action> secondary = new ArrayList<>();
         /** Riga viva aggiornata da chi possiede la scena. */
         boolean pulse;
-        String footnote;
-        /** All'avvio si vede solo il nucleo: i testi arrivano dopo questi millisecondi, se il PC non ha già risposto. */
-        long quietMs;
         /** Tocco sull'emblema (per TalkBack: azione con questo nome); null se non serve. */
         Runnable emblemAction;
         String emblemActionLabel;
@@ -106,7 +103,7 @@ final class GateStage {
 
         private String structure() {
             StringBuilder key = new StringBuilder(title).append('|').append(detail).append('|').append(note).append('|').append(pulse)
-                .append('|').append(emblemAction == null ? footnote : "").append('|').append(pc < 0);
+                .append('|').append(pc < 0);
             for (Action action : actions) key.append('|').append(action.shape());
             for (Action action : secondary) key.append('/').append(action.shape());
             return key.toString();
@@ -126,7 +123,7 @@ final class GateStage {
     private TextView counter;
     private LinearLayout sceneView, columnView, facts, actions, secondary;
     private LinkPathView path;
-    private TextView title, detail, note, pulse, footnote;
+    private TextView title, detail, note, pulse;
     private boolean factsVisible, anchored, placed;
     private String structure = "";
     /** Stato in arrivo mentre il blocco sta sfumando: vale sempre l'ultimo. */
@@ -161,10 +158,6 @@ final class GateStage {
             pending = null;
             shell.swapContent(() -> build(wide));
             generation = shell.contentGeneration();
-            if (spec.quietMs > 0L && motion.enabled()) {
-                columnView.setAlpha(0f);
-                columnView.animate().alpha(1f).setStartDelay(spec.quietMs).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
-            }
         }
         boolean animate = inPlace && motion.enabled();
         emblem.setMood(spec.mood.tone, spec.mood.energy, spec.mood.life, animate);
@@ -221,18 +214,9 @@ final class GateStage {
         else view.setAlpha(shown ? 1f : 0f);
     }
 
-    /** Una tappa del collegamento, sul posto: si chiude un tratto dell'orbita e cambia la parola. */
-    void updateStep(String text, int done, int steps) {
-        if (!onScreen()) return;
-        emblem.setSteps(done, steps);
-        motion.reword(title, text);
-    }
-
-    /** Il nucleo nasce dalla scintilla in cui si è condensato il segno d'avvio. */
-    void bloom() { if (onScreen()) emblem.bloom(); }
-
-    void setFootnote(String text) {
-        if (onScreen()) setOptional(footnote, text);
+    /** Una tappa del collegamento, sul posto: si chiude un tratto dell'orbita. */
+    void setSteps(int done, int steps) {
+        if (onScreen()) emblem.setSteps(done, steps);
     }
 
     /** Anello sottile attorno al nucleo che si riempie fino all'istante dato (uptime); 0 lo toglie. */
@@ -265,6 +249,8 @@ final class GateStage {
         badge = new ImageView(ui.context());
         badge.setAlpha(0f);
         emblemHolder.addView(badge, new FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.CENTER));
+        // Gli stati li dicono nucleo e percorso: le stesse cose, a voce, stanno nella descrizione dell'emblema.
+        emblemHolder.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         counter = ui.bold(ui.text("", 34, NexusUi.TEXT));
         counter.setGravity(Gravity.CENTER);
         counter.setFontFeatureSettings("tnum");
@@ -344,10 +330,6 @@ final class GateStage {
         pulse.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
         pulse.setVisibility(View.GONE);
         column.addView(pulse, new LinearLayout.LayoutParams(-1, -2));
-        footnote = smallText(24, 0);
-        footnote.setTextColor(Color.rgb(134, 158, 160));
-        footnote.setPadding(ui.dp(24), ui.dp(wide ? 4 : 8), ui.dp(24), 0);
-        column.addView(footnote, new LinearLayout.LayoutParams(-1, -2));
     }
 
     /** L'emblema in volo esce dai bordi del suo contenitore: nessuno deve tagliarlo. */
@@ -449,7 +431,7 @@ final class GateStage {
 
     private void apply(Spec spec) {
         structure = spec.structure();
-        if (!spec.title.contentEquals(title.getText())) title.setText(spec.title);
+        setOptional(title, spec.title);
         if (!spec.detail.contentEquals(detail.getText())) detail.setText(spec.detail);
         setFacts(spec.facts);
         path.setVisibility(spec.pc < 0 ? View.GONE : View.VISIBLE);
@@ -458,9 +440,7 @@ final class GateStage {
         setOptional(note, builtWide && spec.factsShown ? null : spec.note);
         setActions(secondary, spec.secondary);
         pulse.setVisibility(spec.pulse && !(builtWide && spec.factsShown) ? View.VISIBLE : View.GONE);
-        // In orizzontale l'altezza serve ai pulsanti: il suggerimento resta nella versione verticale e in TalkBack.
-        setOptional(footnote, spec.emblemAction != null && (builtWide || spec.factsShown && tight()) ? null : spec.footnote);
-        emblemHolder.setContentDescription(spec.emblemDescription);
+        if (!spec.emblemDescription.contentEquals(emblemHolder.getContentDescription() == null ? "" : emblemHolder.getContentDescription())) emblemHolder.setContentDescription(spec.emblemDescription);
     }
 
     /** Stesso stato con altri dati: se cambia lo spazio (dettagli aperti o chiusi, una riga in più) la scena si risistema. */
@@ -475,7 +455,7 @@ final class GateStage {
     /** Spiegazione o dettagli: mai tutti e due, così la scena misura solo ciò che si vede. */
     private void showFacts(boolean show) {
         factsVisible = show;
-        detail.setVisibility(show ? View.GONE : View.VISIBLE);
+        detail.setVisibility(show || detail.length() == 0 ? View.GONE : View.VISIBLE);
         facts.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!builtWide) return;
         LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) emblemHolder.getLayoutParams();

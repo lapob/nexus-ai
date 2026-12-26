@@ -47,7 +47,6 @@ final class DesktopApps {
     interface Host {
         /** Activity in primo piano con la dashboard come schermata corrente. */
         boolean onDashboard();
-        void setState(String value);
         /** Conteggio delle app aperte cambiato: aggiornare il riepilogo del nucleo. */
         /** Sblocco del telefono (biometria o PIN di sistema) prima di un comando rapido. */
         void confirmThen(Runnable action);
@@ -708,16 +707,16 @@ final class DesktopApps {
         if (closed) uses().edit().putInt(id, uses().getInt(id, 0) + 1).apply();
         if ("nexusnxs".equals(id)) openNexusNxs();
         else if ("claude".equals(id)) openClaude();
-        else if (installed(id)) controlDesktopApp("open-application", id, (closed ? "Avvio " : "Porto davanti ") + label + "…", label + " è già in primo piano", label + (closed ? ": avvio riuscito" : " in primo piano sul PC"));
-        else controlDesktopApp("open-application", id, (closed ? "Apro " : "Porto davanti ") + label + "…", label + " è già in primo piano", label + (closed ? " aperta sul PC" : " in primo piano sul PC"));
+        else if (installed(id)) controlDesktopApp("open-application", id, label + " è già in primo piano", label + (closed ? ": avvio riuscito" : " in primo piano sul PC"));
+        else controlDesktopApp("open-application", id, label + " è già in primo piano", label + (closed ? " aperta sul PC" : " in primo piano sul PC"));
     }
 
     private void close(String id, String label) {
         if (pending(id)) return;
         if ("nexusnxs".equals(id)) closeNexusNxs();
         else if ("claude".equals(id)) closeClaude();
-        else if (installed(id)) controlDesktopApp("close-application", id, "Chiudo " + label + "…", label + ": già chiuso", label + ": chiuso sul PC");
-        else controlDesktopApp("close-application", id, "Chiudo " + label + "…", label + " è già chiusa", label + " chiusa sul PC");
+        else if (installed(id)) controlDesktopApp("close-application", id, label + ": già chiuso", label + ": chiuso sul PC");
+        else controlDesktopApp("close-application", id, label + " è già chiusa", label + " chiusa sul PC");
     }
 
     /** Monitor accesi sul PC e quello di ogni app aperta. */
@@ -741,7 +740,7 @@ final class DesktopApps {
         AppRow row = openViews.get(id);
         if (row != null) row.hop(nextTo(from) > from);
         String label = name(id);
-        controlDesktopApp(MOVE, id, "Sposto " + label + "…", "", label + " sull'altro monitor");
+        controlDesktopApp(MOVE, id, "", label + " sull'altro monitor");
     }
 
     private Boolean knownState(String id) {
@@ -801,7 +800,7 @@ final class DesktopApps {
 
     /** Apre (o riporta in primo piano) il Terminale autorizzato sul PC. */
     void quickOpenTerminal() {
-        host.confirmThen(() -> controlDesktopApp("open-application", "terminal", "Apro Terminale…", "Terminale è già aperto", "Terminale aperto sul PC"));
+        host.confirmThen(() -> controlDesktopApp("open-application", "terminal", "Terminale è già aperto", "Terminale aperto sul PC"));
     }
 
     /** Chiude l'app autorizzata in primo piano sul PC, ad esempio quella che blocca GPU o RAM. */
@@ -812,19 +811,19 @@ final class DesktopApps {
     // #region Comandi
 
     private void openNexusNxs() {
-        controlDesktopApp("open-full-app", "Apro NexusNXS…", "NexusNXS è già aperto", "NexusNXS aperto sul PC");
+        controlDesktopApp("open-full-app", "NexusNXS è già aperto", "NexusNXS aperto sul PC");
     }
 
     private void closeNexusNxs() {
-        controlDesktopApp("close-full-app", "Chiudo NexusNXS…", "NexusNXS è già chiuso", "NexusNXS chiuso sul PC");
+        controlDesktopApp("close-full-app", "NexusNXS è già chiuso", "NexusNXS chiuso sul PC");
     }
 
     private void openClaude() {
-        controlDesktopApp("open-claude", "Apro Claude sul PC…", "Claude è già aperto", "Claude aperto sul PC");
+        controlDesktopApp("open-claude", "Claude è già aperto", "Claude aperto sul PC");
     }
 
     private void closeClaude() {
-        controlDesktopApp("close-claude", "Chiudo Claude sul PC…", "Claude è già chiuso", "Claude chiuso sul PC");
+        controlDesktopApp("close-claude", "Claude è già chiuso", "Claude chiuso sul PC");
     }
 
     private void closeForegroundApplication() {
@@ -833,21 +832,17 @@ final class DesktopApps {
             return;
         }
         foregroundCommandLookupInFlight = true;
-        host.setState("Rilevo l’app in primo piano…");
         session.request("GET", "/api/presence/status", null, true, result -> {
             foregroundCommandLookupInFlight = false;
             String applicationId = result.optString("foregroundApplicationId");
             String label = foregroundApplicationLabel(result, applicationId);
             if (applicationId.isEmpty() || label.isEmpty()) {
-                host.setState("Online");
                 toast("Il programma in primo piano non si può chiudere da qui.");
                 return;
             }
-            controlDesktopApp("close-application", applicationId,
-                "Chiudo " + label + "…", label + " è già chiusa", label + " chiusa sul PC");
+            controlDesktopApp("close-application", applicationId, label + " è già chiusa", label + " chiusa sul PC");
         }, true, () -> {
             foregroundCommandLookupInFlight = false;
-            host.setState("Online");
             toast("Non riesco a leggere il programma in primo piano. Riprova.");
         });
     }
@@ -867,11 +862,11 @@ final class DesktopApps {
         return "";
     }
 
-    private void controlDesktopApp(String action, String progress, String unchanged, String completed) {
-        controlDesktopApp(action, "", progress, unchanged, completed);
+    private void controlDesktopApp(String action, String unchanged, String completed) {
+        controlDesktopApp(action, "", unchanged, completed);
     }
 
-    private void controlDesktopApp(String action, String applicationId, String progress, String unchanged, String completed) {
+    private void controlDesktopApp(String action, String applicationId, String unchanged, String completed) {
         String id = applicationId.isEmpty() ? applicationIdForAction(action) : applicationId;
         if (pending(id)) {
             toast("Comando già in corso");
@@ -879,7 +874,7 @@ final class DesktopApps {
         }
         pending.put(id, action.startsWith("open-"));
         applyDesktopControlState();
-        waiting.add(() -> runDesktopCommand(action, applicationId, progress, unchanged, completed));
+        waiting.add(() -> runDesktopCommand(action, applicationId, unchanged, completed));
         runWaiting();
     }
 
@@ -900,8 +895,7 @@ final class DesktopApps {
         }
     }
 
-    private void runDesktopCommand(String action, String applicationId, String progress, String unchanged, String completed) {
-        host.setState(progress);
+    private void runDesktopCommand(String action, String applicationId, String unchanged, String completed) {
         Runnable recover = () -> verifyDesktopCommandOutcome(action, applicationId, completed);
         JSONObject command = applicationId.isEmpty() ? json("action", action) : json("action", action, "applicationId", applicationId);
         session.requestCommandWithProof("presence-plan", "/api/presence/plan", command, plan -> {
@@ -930,7 +924,6 @@ final class DesktopApps {
     /** Il PC rilegge le finestre a intervalli: prima di dire «non confermato» si guarda più di una volta. */
     private void verifyDesktopCommandOutcome(String action, String applicationId, String completed, int attempts) {
         if (!host.onDashboard()) { finishDesktopCommand(action, applicationId, "", ""); return; }
-        host.setState("Verifico il comando…");
         main.postDelayed(() -> session.request("GET", "/api/presence/status", null, true, result -> {
             boolean confirmed = desktopCommandMatches(result, action, applicationId);
             if (!confirmed && attempts > 1) {
@@ -1008,7 +1001,6 @@ final class DesktopApps {
         runWaiting();
         applyDesktopControlState();
         if (!pending.isEmpty()) return;
-        host.setState("Online");
         String summary = openedCount + closedCount == 1 ? lastDone : summary();
         if (!troubles.isEmpty()) summary = troubles.size() == 1 ? troubles.get(0) : troubles.size() + " app non confermate dal PC: controlla l'elenco tra qualche secondo.";
         openedCount = closedCount = 0;

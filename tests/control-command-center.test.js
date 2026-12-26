@@ -138,7 +138,7 @@ test('Control shows the busy-PC profile and the 24-hour temperature chart', () =
   const system = read('SystemSection.java');
   const resources = read('ResourcePanel.java');
   assert.match(formats, /optJSONObject\("hostBusy"\)/);
-  assert.match(read('Diagnosis.java'), /if \(critical\(\)\)[^\n]+\n\s+if \(busy != null\)[^\n]+\n\s+if \(findings\.isEmpty\(\)\) return "Tutto regolare";/, 'a busy PC is said plainly, after real problems only');
+  assert.match(overview, /boolean calm = diagnosis\.findings\.isEmpty\(\);[\s\S]{0,200}if \(calm\) return;/, 'nothing to see, nothing on screen');
   assert.match(overview, /diagnosis\.headline\(\)/);
   assert.match(read('HardwarePanel.java'), /rows\.add\(card, "Profilo PC", Formats::hostProfile\)/);
   // Una riga viva è dichiarata una volta sola: costruzione e aggiornamento passano dallo stesso posto.

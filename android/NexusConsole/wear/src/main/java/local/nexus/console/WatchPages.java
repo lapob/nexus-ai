@@ -25,7 +25,7 @@ import org.json.JSONObject;
 final class WatchPages {
     static final int CORE = 0, PC = 1, AUDIO = 2, APPS = 3, COUNT = 4;
     /** Altezza del nucleo, in frazioni del diametro: la scena vi porta i suoi grani. */
-    static final float CORE_Y = .415f;
+    static final float CORE_Y = .39f;
 
     interface Commands {
         void toggleAi();
@@ -48,7 +48,7 @@ final class WatchPages {
     private final Commands commands;
     private final TextView[] values = new TextView[4];
     private final Surge surge = new Surge(4);
-    private TextView clock, state, hint, track, artist, level, name, uptime;
+    private TextView clock, track, artist, level, name, uptime;
     private WatchKey all, engine, search, images;
     private View enginePart, searchPart, imagesPart;
     private boolean known;
@@ -141,14 +141,10 @@ final class WatchPages {
         page.addView(links, new FrameLayout.LayoutParams(size, size));
         clock = line(13, NexusUi.MUTED, false);
         place(page, clock, size, .5f, .078f, .3f);
-        state = line(15, NexusUi.TEXT, true);
-        state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        // Finché ci si collega le parole stanno sotto il nucleo intero; con il tasto e le sue parti salgono in alto.
-        place(page, state, size, .5f, .735f, .7f);
-        hint = line(12, NexusUi.MUTED, false);
-        place(page, hint, size, .5f, .82f, .6f);
-        all = new WatchKey(ui, Math.round(size * .38f)).set("power", "Accendi tutto", false, true).lamps(WatchKey.OFF, WatchKey.OFF, WatchKey.OFF);
+        // Acceso, spento, in corso: lo dicono le luci del tasto e delle sue parti. Le stesse parole stanno solo nella descrizione.
+        all = new WatchKey(ui, Math.round(size * .42f)).set("power", "Accendi tutto", false, true).lamps(WatchKey.OFF, WatchKey.OFF, WatchKey.OFF);
         all.clear();
+        all.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         all.setOnClickListener(view -> commands.toggleAll());
         place(page, all, size, .5f, CORE_Y, 0f);
         engine = part("nexus");
@@ -169,7 +165,6 @@ final class WatchPages {
     private void unfold() {
         if (known) return;
         known = true;
-        move(state, .5f, .152f, 1f);
         for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.VISIBLE);
         grow();
     }
@@ -191,7 +186,6 @@ final class WatchPages {
     /** Tenendo premuto il tasto grande e scorrendo verso una parte spenta si accende solo quella. */
     private void aim() {
         WatchKey[] order = { engine, images, search };
-        String[] names = { "Solo AI", "Solo immagini", "Solo web" };
         all.aim(new CommandKeyView.Aim() {
             @Override public boolean can(int part) {
                 return !order[part].isSelected() && order[part].isEnabled() && order[part].isShown() && (order[part] != engine || AiPower.canStart(AiPower.state(latest)));
@@ -200,7 +194,6 @@ final class WatchPages {
             @Override public void point(int part) {
                 if (part >= 0) PowerTouch.point(part);
                 links.aim(part);
-                set(state, part < 0 ? "Scorri o gira" : names[part]);
             }
 
             @Override public void end(int part) {
@@ -266,7 +259,6 @@ final class WatchPages {
         mute.setOnClickListener(view -> commands.media("mute", !muted));
         place(page, mute, size, .39f, .84f, 0f);
         output = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.OUTPUT);
-        output.setContentDescription("Scegli dove si sente");
         output.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.outputs(view); });
         place(page, output, size, .61f, .84f, 0f);
         hush(1f);
@@ -368,13 +360,9 @@ final class WatchPages {
 
     void setClock(String time) { set(clock, time); }
 
-    /** Prima della prima lettura: il nucleo dice cosa sta succedendo, le altre pagine restano vuote, mai con zeri finti. */
-    void setWaiting(String title, String detail) { if (known) return; set(state, title); set(hint, detail); }
-
     void update(JSONObject s) {
         int ai = AiPower.state(s);
         unfold();
-        set(hint, "");
         int[] percent = WatchMetrics.percents(s);
         for (int index = 0; index < 4; index++) {
             ui.motion().countTo(values[index], percent[index], "%");
@@ -402,7 +390,6 @@ final class WatchPages {
         if (!busy && (AiPower.canStart(ai) || AiPower.canStop(ai))) engine.setEnabled(true);
         light(search, "Ricerca web", searchLamp, !busy && !"unknown".equals(research), busy);
         light(images, "Immagini", imagesLamp, !busy && ("on".equals(drawing) || "off".equals(drawing)), busy);
-        String soon = WatchTimer.planned(s);
         imagesPart.setVisibility(present ? View.VISIBLE : View.INVISIBLE);
         if (present) all.lamps(engineLamp, imagesLamp, searchLamp); else all.lamps(engineLamp, searchLamp);
         links.states(engineLamp, imagesLamp, searchLamp);
@@ -419,19 +406,10 @@ final class WatchPages {
         latest = s;
         all.removeCallbacks(again);
         if (busy || searchPower.moving() || imagesPower.moving()) all.postDelayed(again, 1_000L);
-        all.setContentDescription(overall == AllPower.ALL_ON ? "Spegni tutto" : "Accendi tutto");
         all.setEnabled(!busy && overall != AllPower.UNKNOWN);
-        if (all.aiming()) return;
-        boolean part = !busy && (searchPower.moving() || imagesPower.moving());
-        int result = AllPower.recentResult();
-        set(state, busy ? (allOn ? "Accendo, " : "Spengo, ") + PcPower.span(AllPower.elapsedMs())
-            : part ? searchPower.moving() && searchPower.rising() || imagesPower.moving() && imagesPower.rising() ? "Accendo…" : "Spengo…"
-            : ai == AiPower.STARTING || ai == AiPower.DOWN || ai == AiPower.BUSY ? title(ai)
-            : !soon.isEmpty() ? soon.replaceFirst("^.*alle", "PC fino alle")
-            : overall == AllPower.ALL_ON ? result == overall ? "Acceso in " + PcPower.span(AllPower.resultMs()) : "Tutto acceso"
-            : overall == AllPower.ALL_OFF ? result == overall ? "Spento in " + PcPower.span(AllPower.resultMs()) : "Tutto spento"
-            : overall == AllPower.MIXED ? "In parte acceso" : "Verifico…");
-        state.setTextColor(busy || part || !soon.isEmpty() || ai == AiPower.STARTING || ai == AiPower.DOWN ? WatchStage.WARM : NexusUi.TEXT);
+        all.setContentDescription((busy ? allOn ? "Accensione in corso. " : "Spegnimento in corso. " : ai == AiPower.DOWN ? "Il motore AI non risponde. "
+            : overall == AllPower.ALL_ON ? "Tutto acceso. " : overall == AllPower.ALL_OFF ? "Tutto spento. " : overall == AllPower.MIXED ? "In parte acceso. " : "")
+            + (overall == AllPower.ALL_ON ? "Spegni tutto" : "Accendi tutto"));
     }
 
     /** Null: il PC non ha un desktop aperto, quindi nessun audio da comandare. */
@@ -445,7 +423,7 @@ final class WatchPages {
         muted = known && media.optBoolean("muted");
         volume = known ? media.optInt("volume") : -1;
         String by = song == null ? "" : song.optString("artist");
-        set(track, song == null ? known ? sounding ? "Il PC sta suonando" : "Niente in ascolto" : "Audio non disponibile" : song.optString("title"));
+        set(track, song == null ? channel : song.optString("title"));
         track.setTextColor(song == null && !sounding ? NexusUi.MUTED : NexusUi.TEXT);
         set(artist, by);
         play.setOn(playing);
@@ -456,7 +434,9 @@ final class WatchPages {
         next.setEnabled(known && (song == null || song.optBoolean("next")));
         mute.setOn(muted);
         mute.setEnabled(known);
-        output.setEnabled(known && media.optJSONArray("outputs") != null && media.optJSONArray("outputs").length() > 1);
+        boolean mixing = MixerChannels.master(media) != null;
+        output.setEnabled(known && (mixing || media.optJSONArray("outputs") != null && media.optJSONArray("outputs").length() > 1));
+        output.setContentDescription(mixing ? "Scegli il canale da regolare" : "Scegli dove si sente");
         mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
         showLevel(volume);
     }
@@ -470,22 +450,16 @@ final class WatchPages {
 
     void showLevel(int percent) {
         volume = percent;
-        set(level, percent < 0 ? "" : percent + "%");
+        // In silenzio il numero è grande e il nome del canale prende il posto del brano.
+        set(level, percent < 0 ? "" : (channel.isEmpty() || silent ? "" : channel + "  ") + percent + "%");
     }
+
+    /** Canale del mixer che la corona sta regolando; vuoto per il volume generale. */
+    private String channel = "";
+    void setChannel(String name) { channel = name; }
 
     int volume() { return volume; }
     boolean muted() { return muted; }
-
-    private static String title(int ai) {
-        switch (ai) {
-            case AiPower.READY: return "AI pronta";
-            case AiPower.STARTING: return "AI in accensione";
-            case AiPower.PAUSED: return "AI spenta";
-            case AiPower.DOWN: return "AI non risponde";
-            case AiPower.BUSY: return "Un momento…";
-            default: return "Verifico…";
-        }
-    }
 
     private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }
 

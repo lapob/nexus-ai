@@ -37,7 +37,6 @@ final class Diagnosis {
 
     final List<Finding> findings = new ArrayList<>();
     int checks;
-    private String busy;
 
     private Diagnosis() { }
 
@@ -45,7 +44,6 @@ final class Diagnosis {
     static Diagnosis of(JSONObject snapshot, JSONObject security, long seenAt) {
         Diagnosis result = new Diagnosis();
         if (snapshot != null) {
-            result.busy = Formats.hostBusyProcess(snapshot);
             result.load(snapshot);
             result.disks(snapshot);
             result.windows(HardwarePanel.hardware(snapshot).optJSONObject("security"));
@@ -58,17 +56,13 @@ final class Diagnosis {
 
     boolean critical() { return !findings.isEmpty() && findings.get(0).level == CRITICAL; }
 
-    /** Una frase per tutto il PC. Un PC occupato da un tuo programma non è un allarme: lo si dice in chiaro. */
+    /** Una frase per ciò che c'è da vedere. */
     String headline() {
-        if (critical()) return findings.size() == 1 ? findings.get(0).title : findings.size() + " cose da vedere subito";
-        if (busy != null) return busy.isEmpty() ? "PC occupato" : "PC occupato · " + busy;
-        if (findings.isEmpty()) return "Tutto regolare";
-        return findings.size() == 1 ? findings.get(0).title : findings.size() + " cose da vedere";
+        return findings.size() == 1 ? findings.get(0).title : findings.size() + (critical() ? " cose da vedere subito" : " cose da vedere");
     }
 
-    /** Sotto la frase: i problemi per nome oppure quanti controlli sono passati. */
+    /** Sotto la frase: il perché, oppure i problemi per nome. */
     String detail() {
-        if (findings.isEmpty()) return checks + " controlli superati";
         if (findings.size() == 1) return findings.get(0).why;
         StringBuilder names = new StringBuilder();
         for (Finding finding : findings) names.append(names.length() > 0 ? " · " : "").append(finding.title);

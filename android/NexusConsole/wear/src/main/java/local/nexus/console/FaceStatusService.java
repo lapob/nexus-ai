@@ -69,11 +69,11 @@ public final class FaceStatusService extends ComplicationDataSourceService {
     }
 
     private ComplicationData data(ComplicationType type, int state, PendingIntent open) {
+        // Acceso o spento lo dice la luce del segno; la frase intera resta ai lettori di schermo.
         String about = state < AI_OFF ? "PC" : "AI";
-        String word = state == OFF ? "Spento" : state == AWAY ? "Offline" : state == AI_ON ? "Accesa" : "Spenta";
         String sentence = state == OFF ? "PC spento" : state == AWAY ? "PC non raggiungibile" : state == AI_ON ? "PC acceso, AI accesa" : "PC acceso, AI spenta";
-        MonochromaticImage icon = new MonochromaticImage.Builder(Icon.createWithResource(this, R.drawable.ic_control_monochrome)).build();
-        if (type == ComplicationType.SHORT_TEXT) return new ShortTextComplicationData.Builder(text(word), text(sentence)).setTitle(text(about)).setMonochromaticImage(icon).setTapAction(open).build();
+        MonochromaticImage icon = new MonochromaticImage.Builder(Icon.createWithResource(this, state == AI_ON ? R.drawable.ic_control_monochrome : R.drawable.ic_face_off)).build();
+        if (type == ComplicationType.SHORT_TEXT) return new ShortTextComplicationData.Builder(text(about), text(sentence)).setMonochromaticImage(icon).setTapAction(open).build();
         if (type == ComplicationType.LONG_TEXT) return new LongTextComplicationData.Builder(text(sentence), text(sentence)).setMonochromaticImage(icon).setTapAction(open).build();
         return null;
     }

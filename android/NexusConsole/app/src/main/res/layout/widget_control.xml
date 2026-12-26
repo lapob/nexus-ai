@@ -43,21 +43,16 @@
 
         <TextView
             android:id="@+id/widget_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_width="match_parent"
+            android:layout_height="26dp"
+            android:layout_marginTop="4dp"
+            android:autoSizeMaxTextSize="17sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeTextType="uniform"
+            android:gravity="center_vertical"
+            android:maxLines="1"
             android:text="@string/widget_open"
             android:textColor="#78ECE9"
-            android:textSize="18sp"
             android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_detail"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:maxLines="1"
-            android:textColor="#E6F4F4"
-            android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

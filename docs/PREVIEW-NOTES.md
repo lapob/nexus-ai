@@ -1,3 +1,10 @@
+### NexusNXS 0.3.80 (26 dicembre 2026)
+
+- **Meno scritte**: se il servizio è pronto, spento o irraggiungibile lo dice la luce accanto al nome. La casella del messaggio resta libera per te.
+- **Accessibile come prima**: i lettori di schermo leggono sempre lo stato per intero.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.79 (25 dicembre 2026)
 
 - **Apertura pulita**: il campo del messaggio compare subito al suo posto, senza passare sopra i pulsanti.

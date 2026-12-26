@@ -7,7 +7,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONObject;
@@ -51,15 +50,14 @@ public final class ControlWidget extends AppWidgetProvider {
         refreshAll(context);
     }
 
-    /** «Ultimo stato · 5 min fa» con i valori visti allora; vuoto se mai visto o più vecchio di due giorni. */
+    /** I valori dell'ultima lettura; vuoto se mai visti o più vecchi di due giorni. */
     static String lastKnown(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long seen = prefs.getLong("seenAt", 0L), age = System.currentTimeMillis() - seen;
         if (seen <= 0L || age < 0L || age > 48 * 3_600_000L) return "";
-        int ai = prefs.getInt("ai", AiPower.UNKNOWN);
-        return "Ultimo stato · " + Formats.ago(age) + "\n" + String.format(Locale.ITALIAN, "CPU %s · GPU %s · RAM %s",
-            value(prefs.getInt("cpu", -1)), value(prefs.getInt("gpu", -1)), value(prefs.getInt("ram", -1)))
-            + (ai == AiPower.READY ? " · AI accesa" : ai == AiPower.PAUSED ? " · AI spenta" : "");
+        // Nome e valore restano sulla stessa riga anche quando il testo va a capo.
+        return String.format(Locale.ITALIAN, "CPU\u00a0%s · GPU\u00a0%s · RAM\u00a0%s",
+            value(prefs.getInt("cpu", -1)), value(prefs.getInt("gpu", -1)), value(prefs.getInt("ram", -1)));
     }
 
     /** Server perso (varco offline): il widget lo dice invece di mostrare numeri vecchi come attuali. */
@@ -82,8 +80,8 @@ public final class ControlWidget extends AppWidgetProvider {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long at = prefs.getLong("at", 0L);
         boolean online = prefs.getBoolean("online", false);
-        String status = at == 0L ? "Apri Control" : online ? "Online" : "Offline";
-        String detail = at == 0L || !online ? "" : String.format(Locale.ITALIAN, "CPU %s · GPU %s · RAM %s",
+        // Il colore dice se il PC risponde: accesi i valori di adesso, spenti gli ultimi visti.
+        String values = at == 0L ? "Apri Control" : String.format(Locale.ITALIAN, "CPU %s · GPU %s · RAM %s",
             value(prefs.getInt("cpu", -1)), value(prefs.getInt("gpu", -1)), value(prefs.getInt("ram", -1)));
         String time = at == 0L ? "" : Formats.clock(at);
 
@@ -92,10 +90,9 @@ public final class ControlWidget extends AppWidgetProvider {
 
         for (int id : ids) {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_control);
-            views.setTextViewText(R.id.widget_status, status);
-            views.setTextColor(R.id.widget_status, online ? 0xFF78ECE9 : 0xFFAEBBBC);
-            views.setTextViewText(R.id.widget_detail, detail);
-            views.setViewVisibility(R.id.widget_detail, detail.isEmpty() ? View.GONE : View.VISIBLE);
+            views.setTextViewText(R.id.widget_status, values);
+            views.setTextColor(R.id.widget_status, online || at == 0L ? 0xFF78ECE9 : 0xFF718F90);
+            views.setContentDescription(R.id.widget_status, at == 0L ? values : (online ? "PC acceso. " : "PC non raggiungibile. Ultimi valori: ") + values);
             views.setTextViewText(R.id.widget_time, time);
             views.setOnClickPendingIntent(R.id.widget_root, open);
             manager.updateAppWidget(id, views);

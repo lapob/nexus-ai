@@ -14,13 +14,9 @@ final class AllPower {
     /** Oltre questo tempo il cambio non si aspetta più: si mostrano le singole parti. */
     private static final long TIMEOUT_MS = 150_000L;
     /** Per quanto resta visibile «Tutto spento in 9 s» dopo la fine. */
-    private static final long RESULT_MS = 90_000L;
 
     private static int target = UNKNOWN;
     private static long startedAt;
-    private static int doneTarget = UNKNOWN;
-    private static long doneAt;
-    private static long doneMs;
 
     private AllPower() { }
 
@@ -60,25 +56,16 @@ final class AllPower {
     static synchronized void begin(int wanted) {
         target = wanted;
         startedAt = SystemClock.elapsedRealtime();
-        doneTarget = UNKNOWN;
         if (wanted == ALL_ON) PowerPace.beginAll(); else PowerPace.clearAll();
     }
 
     /** Comando non partito (rete, conferma annullata): il cronometro si ferma senza risultato. */
     static synchronized void cancel() { target = UNKNOWN; PowerPace.clearAll(); }
 
-    /** A ogni lettura: se lo stato voluto è raggiunto, il cronometro si ferma e resta il tempo impiegato. */
+    /** A ogni lettura: se lo stato voluto è raggiunto, il cronometro si ferma. */
     static synchronized void observe(int overall) {
         if (target == UNKNOWN) return;
-        long now = SystemClock.elapsedRealtime();
-        if (overall == target) {
-            doneTarget = target;
-            doneMs = now - startedAt;
-            doneAt = now;
-            target = UNKNOWN;
-        } else if (now - startedAt > TIMEOUT_MS) {
-            target = UNKNOWN;
-        }
+        if (overall == target || SystemClock.elapsedRealtime() - startedAt > TIMEOUT_MS) target = UNKNOWN;
     }
 
     static synchronized boolean inProgress() { return target != UNKNOWN; }
@@ -86,13 +73,6 @@ final class AllPower {
     static synchronized int target() { return target; }
 
     static synchronized long elapsedMs() { return target == UNKNOWN ? 0L : SystemClock.elapsedRealtime() - startedAt; }
-
-    /** Risultato recente («spento in 9 s»): ALL_ON, ALL_OFF o UNKNOWN se non c'è o è vecchio. */
-    static synchronized int recentResult() {
-        return doneTarget != UNKNOWN && SystemClock.elapsedRealtime() - doneAt < RESULT_MS ? doneTarget : UNKNOWN;
-    }
-
-    static synchronized long resultMs() { return doneMs; }
 
     private static JSONObject service(JSONObject snapshot) {
         return snapshot == null ? null : snapshot.optJSONObject("nexusService");

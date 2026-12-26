@@ -84,7 +84,7 @@ test('NexusNXS Control non usa header navbar o footer persistenti', () => {
   assert.doesNotMatch(shell, /statePill|LinearLayout top|root\.addView\(top\)/);
   assert.doesNotMatch(activity, /Ogni azione richiede la tua conferma\./);
   assert.doesNotMatch(activity, /TextView state(?:Dot)?;/);
-  assert.match(activity, /visibleState = stateKey/);
+  assert.doesNotMatch(activity, /visibleState|setState\("/, 'nessuna parola di stato: solo il dock segue la schermata');
   assert.match(activity, /content\.setGravity\(wide \? Gravity\.CENTER : Gravity\.TOP\)/);
 });
 
@@ -146,7 +146,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(activity, /sessionRotationInFlight && !"\/api\/session\/rotate"\.equals\(path\)/, 'le risposte della vecchia sessione devono attendere la rotazione in corso');
   assert.match(activity, /private void handleTelemetryFailure\(\)/);
   assert.doesNotMatch(activity, /if \(!silentFailure\) showOffline\(null\);[\s\S]{0,260}telemetryInFlight = false/);
-  assert.match(activity, /late\.setVisibility\(View\.VISIBLE\)/, 'il ritardo dei dati si vede solo quando c\'è');
+  assert.match(activity, /telemetryFailures >= 2[^\n]*\n\s*refreshDock\(true\);\s*dim\(\);/, 'dati in ritardo: la pagina si abbassa di luce, senza scritte');
   assert.match(activity, /panel\.addView\(power\.build\(snapshot\), ui\.wrapBlock\(\)\)/, 'la scheda servizi deve adattarsi a sessioni e font grandi senza tagliare righe');
   assert.doesNotMatch(activity, /content\.addView\(services, block\(dp\(178\)\)\)/, 'la scheda servizi non deve avere un altezza rigida');
   assert.match(activity, /serviceMetric\(metrics, "Sessioni"/);
@@ -380,7 +380,7 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   assert.doesNotMatch(ui, /public Drawable ripple\(/);
   const gate = controlFile('OfflineGate.java');
   // Nessun pulsante "Riaccendi" morto senza punto di ripristino; la guardia resta.
-  assert.match(gate, /if \(server && \(gateRescueAvailable \|\| starting\)\)/);
+  assert.match(gate, /if \(server && gateRescueAvailable && !starting\) \{/);
   assert.match(gate, /if \(rescueStartInFlight \|\| !gateRescueAvailable \|\| gateKind != SERVER_OFFLINE\) return;/);
   assert.match(gate, /authenticator\.authenticateThen\(/);
 });
@@ -462,20 +462,23 @@ test('Control 1.43.1: risorse in Servizi pronte subito, senza attendere il giro 
 });
 
 test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', () => {
-  // Android 12+: icona animata di sistema con passaggio morbido; ridotto = uscita immediata.
+  // Una finestra sola: quella d'avvio ha il colore dell'app, nessun segno e se ne va appena la pagina è pronta.
   const splashTheme = read('android/NexusConsole/app/src/main/res/values-v31/styles.xml');
-  assert.match(splashTheme, /windowSplashScreenAnimatedIcon">@drawable\/splash_control_animated/);
-  assert.match(splashTheme, /windowSplashScreenAnimationDuration">(?:[1-9]\d{0,2}|1000)</, 'durata entro il limite di sistema');
+  assert.match(splashTheme, /windowSplashScreenBackground">@color\/nexus_background/);
+  assert.match(splashTheme, /windowSplashScreenAnimatedIcon">@android:color\/transparent/);
+  assert.doesNotMatch(splashTheme, /AnimationDuration/, 'nessuna attesa prima della pagina');
   const activity = controlFile('NativeMainActivity.java');
-  const morph = read('android/shared-console/src/main/java/local/nexus/console/ui/SplashMorph.java');
-  assert.match(activity, /SplashMorph\.attach\(this, motion,/);
-  assert.match(morph, /if \(!motion\.enabled\(\)\) \{ splash\.remove\(\); return; \}/);
-  assert.match(morph, /withEndAction\(splash::remove\)/, 'lo splash va sempre rimosso a fine animazione');
-  assert.match(morph, /Math\.min\(lasting\.toMillis\(\)/, 'non aspetta mai oltre la durata del segno');
+  assert.match(activity, /setOnExitAnimationListener\([^)]*SplashScreenView::remove\)/);
+  // La prima cosa che si vede è la pagina dell'ultima volta, senza luce piena e senza comandi finché il PC non risponde.
+  const last = read('android/shared-console/src/main/java/local/nexus/console/LastState.java');
+  assert.match(activity, /if \(!showRemembered\(\)\) showConnecting\(\);/);
+  assert.match(activity, /!offline && !remembered && session\.signedIn\(\)/);
+  assert.match(activity, /private void forgetState\(\) \{[\s\S]{0,200}LastState\.forget\(this\);/);
+  assert.match(last, /getNoBackupFilesDir\(\)/, 'mai nei backup del telefono');
   // Le tappe seguono eventi reali e la schermata non dichiara mai un errore da sola.
   const connecting = controlFile('ConnectingScreen.java');
   assert.match(activity, /connecting\.advance\(ConnectingScreen\.STAGE_READ\)/);
-  assert.match(activity, /connecting\.dispose\(\);[\s\S]*connecting\.dispose\(\);/, 'dashboard e varco fermano avviso e pulsazione');
+  assert.doesNotMatch(connecting, /"(?:Cerco|Leggo|Abbino)/, 'le tappe le mostra l\'orbita, non una parola');
   assert.match(connecting, /if \(!onScreen\(\) \|\| next <= current\) return;/, 'le tappe avanzano soltanto');
   // Collegamento, varco e «Scollegato» sono stati di una sola scena: si cambiano sul posto, senza nuove schermate.
   const stage = controlFile('GateStage.java');
@@ -488,7 +491,7 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   // Un solo nucleo per tutti gli stati; il tocco apre i dettagli e la scena si risistema con una sola misura.
   assert.equal((stage.match(/new ControlCoreView\(/g) || []).length, 1);
   assert.match(stage, /spec\.structure\(\)\.equals\(structure\)\) \{ update\(spec, animate\); enterFromCommand\(inPlace\); return; \}/);
-  assert.match(stage, /detail\.setVisibility\(show \? View\.GONE : View\.VISIBLE\);\s*facts\.setVisibility\(show \? View\.VISIBLE : View\.GONE\);/, 'si misura solo ciò che si vede');
+  assert.match(stage, /detail\.setVisibility\(show \|\| detail\.length\(\) == 0 \? View\.GONE : View\.VISIBLE\);\s*facts\.setVisibility\(show \? View\.VISIBLE : View\.GONE\);/, 'si misura solo ciò che si vede');
   assert.doesNotMatch(stage, /ValueAnimator/, 'nessuna misura a ogni fotogramma: si muove solo il compositor');
   const shownText = (connecting.match(/"[^"]*"/g) || []).join(' ');
   assert.doesNotMatch(shownText, /raggiungibile|offline|errore/i, 'solo il varco dichiara il PC irraggiungibile');

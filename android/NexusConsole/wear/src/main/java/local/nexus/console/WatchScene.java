@@ -41,7 +41,10 @@ final class WatchScene extends FrameLayout {
         void onHeld(float x, float y);
     }
 
-    private static final float CORE_BASE = .6f, STAGE_Y = .235f, STAGE_SCALE = .62f;
+    private static final float CORE_BASE = .6f, STAGE_Y = .235f, STAGE_SCALE = .62f, ALONE_SCALE = .92f;
+    /** 0 il nucleo lascia posto a testi e tasti, 1 è solo e sta al centro dello schermo. */
+    private float alone;
+    private ValueAnimator loner;
     private static final float ROTARY_STEP = .85f;
 
     final WatchPages pages;
@@ -89,6 +92,7 @@ final class WatchScene extends FrameLayout {
         coreHolder.addView(counter, new LayoutParams(-2, -2, Gravity.CENTER));
         int base = Math.round(size * CORE_BASE);
         addView(coreHolder, new LayoutParams(base, base));
+        coreHolder.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         hold = new HoldGesture(coreHolder, core);
         coreHolder.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         hold.set(null, null, null, null);
@@ -134,21 +138,23 @@ final class WatchScene extends FrameLayout {
         core.setHollow(commanding, motion.enabled());
     }
 
-    /** Il nucleo, se è lui a schermo. */
-    View emblem() { return coreHolder.getVisibility() == VISIBLE ? core : null; }
-
-    /** L'avvio è finito: il nucleo sboccia e, se i dati ci sono già, i comandi gli crescono attorno. */
-    void reveal(boolean born) {
-        if (born) core.bloom();
-        pages.grow();
-    }
-
     void lean(float x, float y) { core.lean(x, y); }
 
     void setRing(long from, long until) { core.setRing(from, until); }
 
     /** L'orbita a tratti: quanti sono chiusi su quanti; con 0 torna intera. */
     void setSteps(int done, int total) { core.setSteps(done, total); }
+
+    /** Quanto sono accese le pagine: meno finché mostrano solo l'ultimo stato visto, e allora i tasti aspettano. */
+    private float light = 1f;
+    private boolean remembered;
+
+    void setRemembered(boolean value) {
+        if (remembered == value) return;
+        remembered = value;
+        if (value) { light = .5f; layoutScene(); }
+        else glide(light, 1f, NexusMotion.ENTER, now -> { light = Math.min(1f, now); layoutScene(); });
+    }
 
     /** Apre una domanda o ne aggiorna il contenuto: il nucleo sale e cambia tinta, le pagine arretrano. */
     void ask(WatchStage.Spec spec) {
@@ -164,10 +170,13 @@ final class WatchScene extends FrameLayout {
         if (spec.counter != null) setCounter(spec.counter);
         fade(badge, spec.badge != null);
         fade(counter, spec.counter != null);
-        coreHolder.setContentDescription(spec.title);
+        coreHolder.setContentDescription(spec.title.isEmpty() ? spec.said : spec.title);
         hold.set(null, null, spec.hold, spec.holdLabel);
         core.setRestful(false);
-        if (!asking) { asking = true; animateStage(1f); }
+        float goal = spec.bare() ? 1f : 0f;
+        if (loner != null) loner.cancel();
+        if (!asking) { alone = goal; asking = true; animateStage(1f); }
+        else loner = glide(alone, goal, NexusMotion.SPRING, value -> { alone = value; layoutScene(); });
     }
 
     void setCounter(String text) { if (!text.contentEquals(counter.getText())) counter.setText(text); }
@@ -329,7 +338,7 @@ final class WatchScene extends FrameLayout {
             if (shown != (view.getVisibility() == VISIBLE)) view.setVisibility(shown ? VISIBLE : INVISIBLE);
             if (!shown) continue;
             float scale = (.86f + .14f * near) * (1f - .08f * open) * (1f + .12f * covered);
-            view.setAlpha(alpha);
+            view.setAlpha(alpha * light);
             view.setTranslationX(arrives ? (returning - 1f) * size * .3f : returning * size * .62f);
             view.setTranslationY(away * size * .62f);
             WatchPages.drift(pages.pages[index], away, size);
@@ -341,8 +350,8 @@ final class WatchScene extends FrameLayout {
         if (coreShown != (coreHolder.getVisibility() == VISIBLE)) coreHolder.setVisibility(coreShown ? VISIBLE : INVISIBLE);
         if (coreShown) {
             // Il nucleo e il tasto che ha davanti sono una cosa sola: stessa scala, stessa strada della pagina.
-            float away = returning > 0f ? 0f : -position, homeScale = (.86f + .14f * home) * (1f + .12f * covered), scale = homeScale + (STAGE_SCALE - homeScale) * stageOpen;
-            float homeY = .5f + (WatchPages.CORE_Y - .5f + pages.coreDrift() / size) * homeScale + away * .62f, y = homeY + (STAGE_Y - homeY) * stageOpen, half = size * CORE_BASE / 2f;
+            float away = returning > 0f ? 0f : -position, homeScale = (.86f + .14f * home) * (1f + .12f * covered), scale = homeScale + (STAGE_SCALE + (ALONE_SCALE - STAGE_SCALE) * alone - homeScale) * stageOpen;
+            float homeY = .5f + (WatchPages.CORE_Y - .5f + pages.coreDrift() / size) * homeScale + away * .62f, y = homeY + (STAGE_Y + (.5f - STAGE_Y) * alone - homeY) * stageOpen, half = size * CORE_BASE / 2f;
             coreHolder.setAlpha(alpha);
             coreHolder.setScaleX(scale);
             coreHolder.setScaleY(scale);
@@ -413,7 +422,8 @@ final class WatchScene extends FrameLayout {
                 return ring;
             case MotionEvent.ACTION_MOVE: track(event); return decide(event);
             // Dopo una pressione lunga alzare il dito non preme anche ciò che c'era sotto.
-            default: return gesture == HELD;
+            // Sullo stato ricordato i tasti non partono: si sfoglia soltanto.
+            default: return gesture == HELD || remembered && sheet == null && !asking;
         }
     }
 

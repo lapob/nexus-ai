@@ -26,6 +26,8 @@ final class WatchStage extends FrameLayout {
         int tone = NexusUi.ACCENT;
         float energy = ControlCoreView.ENERGY_LISTENING, life = 1f;
         String badge, counter, title = "", detail = "";
+        /** Ciò che il nucleo mostra da solo con segno, colore ed energia: lo sente chi usa la voce, non si scrive. */
+        String said = "";
         /** Domanda: tasto del sì (con il segno del comando) e del no. */
         String yesGlyph, yesDescription;
         boolean danger, ready;
@@ -36,6 +38,9 @@ final class WatchStage extends FrameLayout {
         /** Nucleo tenuto premuto, con il suo nome per i lettori di schermo. */
         Runnable hold;
         String holdLabel;
+
+        /** Niente da leggere né da toccare: c'è solo il nucleo. */
+        boolean bare() { return title.isEmpty() && detail.isEmpty() && single == null && yesGlyph == null; }
 
         private String shape() { return title + "|" + (yesGlyph != null) + "|" + single; }
     }
@@ -105,6 +110,7 @@ final class WatchStage extends FrameLayout {
 
     private void apply(Spec spec) {
         title.setText(spec.title);
+        title.setVisibility(spec.title.isEmpty() ? GONE : VISIBLE);
         detail.setText(spec.detail);
         boolean question = spec.yesGlyph != null;
         yes.setVisibility(question ? VISIBLE : GONE);

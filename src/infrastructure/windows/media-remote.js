@@ -2,16 +2,17 @@
  * @module infrastructure/windows/media-remote
  * @description Telecomando audio del PC: volume, muto, uscita e brano in ascolto (lo stesso pannello di Windows).
  * Vive nella sessione desktop, dove l'audio esiste davvero; un solo processo di appoggio parte alla prima richiesta e
- * si chiude da sé dopo un minuto senza richieste. Titolo, artista e copertina passano al telefono e non vengono mai registrati.
+ * si chiude da sé dopo un minuto senza richieste. Se l'audio passa da Voicemeeter comanda il suo mixer. Titolo, artista e copertina passano al telefono e non vengono mai registrati.
  */
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { MIXER_TYPE, OPEN_MIXER, normalizeChannel, publicMixer } = require('./voicemeeter');
 
 const IDLE_MS = 60_000;
 const REPLY_MS = 6_000;
 /** Tra una frase e l'altra il suono manca per un attimo: prima di dire «silenzio» si aspetta. */
 const HUSH_MS = 3_000;
-const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output', 'cover']);
+const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output', 'channel', 'cover']);
 /** Un messaggio del ponte locale porta al massimo 64 KB: la copertina resta ben sotto. */
 const COVER_CHARS = 40_000;
 const OUTPUT_ID = /^[0-9a-f]{12}$/;
@@ -61,7 +62,9 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -TypeDefinition @'
 ${AUDIO_TYPE}
+${MIXER_TYPE}
 '@
+${OPEN_MIXER}
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 Add-Type -AssemblyName System.Drawing
 $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
@@ -117,14 +120,23 @@ function Send-Player($action, [int]$key, [int]$pause, $look) {
 }
 $status = { param($one) try { [string]$one.GetPlaybackInfo().PlaybackStatus } catch { } }
 $song = { param($one) [string](Wait-Operation ($one.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])).Title }
+# Con Voicemeeter come uscita di Windows il volume che si sente è quello delle sue uscite.
+function Test-Mixer { [NexusMixer]::On() -and [bool](@([NexusAudio]::Outputs() | Where-Object { $_[2] -and $_[1] -like '*Voicemeeter*' }).Count) }
+function Set-Channel($change) {
+  if (-not [NexusMixer]::On()) { throw 'chiuso' }
+  if ($null -ne $change.gain) { [NexusMixer]::SetGain($change.id, [double]$change.gain) }
+  elseif ($null -ne $change.muted) { [NexusMixer]::SetMute($change.id, [bool]$change.muted) }
+  else { [NexusMixer]::SetRoute($change.id, $change.route, [bool]$change.on) }
+}
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   $id = ''
   try {
     $request = $line | ConvertFrom-Json; $id = $request.id
     $session = Get-Player
     switch ($request.op) {
-      'volume' { [NexusAudio]::Set([int]$request.value) }
-      'mute' { [NexusAudio]::Mute([bool]$request.value) }
+      'volume' { if (Test-Mixer) { [NexusMixer]::Volume([int]$request.value); if ([int]$request.value -gt 0) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Set([int]$request.value) } }
+      'mute' { if (Test-Mixer) { [NexusMixer]::Mute([bool]$request.value); if (-not $request.value) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Mute([bool]$request.value) } }
+      'channel' { Set-Channel $request.value }
       'output' { [NexusAudio]::Use([string]$request.value) }
       'toggle' { Send-Player { param($one) $one.TryTogglePlayPauseAsync() } 0xB3 600 $status }
       'next' { Send-Player { param($one) $one.TrySkipNextAsync() } 0xB0 900 $song }
@@ -149,10 +161,15 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     $level = [NexusAudio]::Read()
     $outputs = @([NexusAudio]::Outputs() | ForEach-Object { @{ id = $_[0]; name = $_[1]; current = [bool]$_[2] } })
     $reply = @{ id = $id; ok = $true; volume = [int]$level[0]; muted = ($level[1] -eq 1); outputs = $outputs; playing = $playing; sounding = [NexusAudio]::Sounding() }
+    if ([NexusMixer]::On()) { $mixer = [NexusMixer]::Read(); $mixer['master'] = [bool](@($outputs | Where-Object { $_.current -and $_.name -like '*Voicemeeter*' }).Count); $reply.mixer = $mixer }
   } catch { $reply = @{ id = $id; ok = $false } }
-  [Console]::Out.WriteLine(($reply | ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush()
+  [Console]::Out.WriteLine(($reply | ConvertTo-Json -Compress -Depth 6)); [Console]::Out.Flush()
 }
+[NexusMixer]::Close()
 `;
+
+/** Lo script non entra in una riga di comando: arriva come prima riga dell'ingresso, senza passare da un file. */
+const BOOT = "Invoke-Expression ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine())))";
 
 // #endregion
 
@@ -175,19 +192,27 @@ function normalizeMediaRequest(value) {
     if (!OUTPUT_ID.test(String(value.value || ''))) throw failure('Uscita audio non valida.', 'MEDIA_COMMAND_INVALID', 400);
     return Object.freeze({ op, value: value.value });
   }
+  if (op === 'channel') {
+    const change = normalizeChannel(value.value);
+    if (!change) throw failure('Canale del mixer non valido.', 'MEDIA_COMMAND_INVALID', 400);
+    return Object.freeze({ op, value: change });
+  }
   return Object.freeze({ op });
 }
 
 /** Stato essenziale: gli identificativi di Windows delle uscite restano sul PC. */
-function publicState(reply) {
+function publicState(reply, live) {
   const outputs = (Array.isArray(reply.outputs) ? reply.outputs : []).slice(0, 12)
     .map((entry) => ({ id: outputId(entry.id), name: clean(entry.name, 60) || 'Uscita audio', current: entry.current === true }));
-  const title = clean(reply.playing?.title, 120);
+  const title = clean(reply.playing?.title, 120), mixer = publicMixer(reply.mixer, live);
+  // Da -60 a 0 dB: la stessa scala su cui il volume generale scrive.
+  const volume = mixer?.master ? (Number(reply.mixer.top) + 60) / 0.6 : Number(reply.volume);
   return {
     available: Number(reply.volume) >= 0,
-    volume: Math.max(0, Math.min(100, Math.round(Number(reply.volume) || 0))),
-    muted: reply.muted === true,
+    volume: Math.max(0, Math.min(100, Math.round(volume || 0))),
+    muted: reply.muted === true || Boolean(mixer?.master && reply.mixer.muted),
     outputs,
+    ...(mixer && { mixer }),
     /** C'è suono, anche da un programma che non dice a Windows che cosa sta suonando. */
     sounding: reply.sounding === true || reply.playing?.active === true,
     playing: title ? { title, artist: clean(reply.playing.artist, 80), active: reply.playing.active === true, next: reply.playing.next === true, previous: reply.playing.previous === true } : null
@@ -205,6 +230,7 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
   let child = null, buffer = '', idle = null, sequence = 0, queue = Promise.resolve();
   const waiting = new Map();
   let devices = new Map(), heardAt = -Infinity;
+  const channelsHeard = new Map();
 
   function stop() {
     clearTimeout(idle);
@@ -212,7 +238,12 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
     child = null; buffer = '';
     for (const { reject, timer } of waiting.values()) { clearTimeout(timer); reject(failure('Audio del PC non disponibile.', 'MEDIA_OFFLINE')); }
     waiting.clear();
-    try { current?.kill?.(); } catch { /* già terminato */ }
+    if (!current) return;
+    // Chiuso l'ingresso il processo saluta il mixer ed esce da sé; se resta appeso lo si ferma.
+    try { current.stdin?.end?.(); } catch { /* già terminato */ }
+    const force = setTimeout(() => { try { current.kill?.(); } catch { /* già terminato */ } }, 1_500);
+    force.unref?.();
+    current.once?.('exit', () => clearTimeout(force));
   }
 
   function receive(line) {
@@ -228,7 +259,7 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
   function ensure() {
     if (child) return child;
     if (platform !== 'win32') throw failure('Audio del PC non disponibile.', 'MEDIA_UNSUPPORTED');
-    const started = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(HELPER_SCRIPT, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    const started = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', BOOT], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     child = started;
     started.stdout.setEncoding('utf8');
     started.stdout.on('data', (chunk) => {
@@ -245,6 +276,7 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
     const gone = () => { if (child === started) stop(); };
     started.once('error', gone);
     started.once('exit', gone);
+    started.stdin.write(`${Buffer.from(HELPER_SCRIPT, 'utf8').toString('base64')}\n`);
     return started;
   }
 
@@ -261,8 +293,11 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
     });
     if (request.op === 'cover') return publicCover(reply);
     devices = new Map((reply.outputs || []).map((entry) => [outputId(entry.id), entry.id]));
-    if (reply.sounding === true) heardAt = Date.now();
-    return publicState({ ...reply, sounding: Date.now() - heardAt < HUSH_MS });
+    const now = Date.now();
+    for (const strip of reply.mixer?.strips || []) if (strip.live === true) channelsHeard.set(strip.id, now);
+    const live = (channel) => now - (channelsHeard.get(channel) ?? -Infinity) < HUSH_MS;
+    if (reply.sounding === true || (reply.mixer?.strips || []).some((strip) => strip.live === true)) heardAt = now;
+    return publicState({ ...reply, sounding: now - heardAt < HUSH_MS }, live);
   }
 
   /** Uno alla volta: trascinando il volume i comandi arrivano in ordine. */

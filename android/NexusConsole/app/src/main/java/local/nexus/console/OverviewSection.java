@@ -13,7 +13,7 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * Panoramica: la diagnosi del PC in una frase, ciò che aspetta te, il quadro strumenti dal vivo e i comandi
+ * Panoramica: la diagnosi del PC solo se c'è qualcosa da vedere, ciò che aspetta te, il quadro strumenti dal vivo e i comandi
  * rapidi (un tocco, sblocco del telefono, comando firmato verso il PC). Gli avvisi stanno nella campanella.
  */
 final class OverviewSection {
@@ -26,6 +26,7 @@ final class OverviewSection {
     private final InstrumentBoard board;
     private ArrivalsCard arrivals;
     private GlideSlot top;
+    private View presence;
     private String said = "";
 
     OverviewSection(DashboardScreen dashboard, NexusUi ui, DesktopApps apps, ControlUpdater updater, AgentStatus agentStatus) {
@@ -58,14 +59,9 @@ final class OverviewSection {
         TextView detail = ui.text("", 13, NexusUi.TEXT);
         detail.setTag("health-detail");
         detail.setPadding(0, ui.dp(6), 0, 0);
-        // Si vede solo quando i dati sono in ritardo: finché arrivano, lo dicono già i numeri che si muovono.
-        TextView updated = ui.text("", 12, NexusUi.MUTED);
-        updated.setVisibility(View.GONE);
-        updated.setTag("live-updated");
-        updated.setPadding(0, ui.dp(6), 0, 0);
         presence.addView(presenceRow);
         presence.addView(detail);
-        presence.addView(updated);
+        this.presence = presence;
         // La frase può andare a capo o tornare su una riga: ciò che sta sotto la segue scorrendo.
         top = (GlideSlot) ui.slot(overview);
         top.addView(presence, ui.wrapBlock());
@@ -135,17 +131,18 @@ final class OverviewSection {
         if (arrivals != null) arrivals.show(snapshot);
         renderDiagnosis();
         shield.render(snapshot);
-        View late = dashboard.findTagged("live-updated");
-        if (late != null && late.getVisibility() != View.GONE) { late.setVisibility(View.GONE); top.follow(); }
     }
 
-    /** Frase e colore dalla diagnosi condivisa: mai solo colore, il testo dice sempre cosa succede. */
+    /** Se va tutto bene non c'è nulla da dire e il riquadro non c'è; un problema ha sempre le sue parole, mai solo un colore. */
     private void renderDiagnosis() {
         Diagnosis diagnosis = dashboard.diagnosis();
+        boolean calm = diagnosis.findings.isEmpty();
+        if (calm != (presence.getVisibility() == View.GONE)) { presence.setVisibility(calm ? View.GONE : View.VISIBLE); top.follow(); }
+        if (calm) return;
         dashboard.setTaggedText("health-summary", diagnosis.headline());
         dashboard.setTaggedText("health-detail", diagnosis.detail());
         if (!said.equals(diagnosis.headline() + diagnosis.detail())) { said = diagnosis.headline() + diagnosis.detail(); top.follow(); }
-        int color = diagnosis.critical() ? NexusUi.DANGER_TEXT : diagnosis.findings.isEmpty() ? NexusUi.ACCENT : InboxSection.WARM;
+        int color = diagnosis.critical() ? NexusUi.DANGER_TEXT : InboxSection.WARM;
         View dot = dashboard.findTagged("health-dot");
         if (dot != null) dot.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
         View headline = dashboard.findTagged("health-summary");

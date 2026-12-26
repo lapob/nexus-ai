@@ -36,7 +36,7 @@ final class WatchSettings extends WatchList {
             new Row("Si apre su").glyph("front").detail(WatchMenu.PAGES[WatchStart.page(ui.context())][0]).action("Tocca per cambiarla", start),
             new Row("Vibrazione").glyph("pulse").detail(capital(WatchTouch.name())).action("Tocca per cambiarla", () -> { WatchTouch.change(ui.context()); draw(); }),
             new Row("Aggiornamenti").glyph("update").radar(sweep()).detail(note.isEmpty() ? "Versione " + BuildConfig.VERSION_NAME : note).action("Tocca per cercarli", updates),
-            new Row("Collegamento").glyph("network").detail(link)));
+            new Row("Rete").glyph("network").detail(link)));
     }
 
     /** Il radar gira finché si cerca o si scarica, poi disegna l'esito. */

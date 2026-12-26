@@ -7,6 +7,7 @@ import static local.nexus.console.Formats.number;
 
 import local.nexus.console.ui.MetricHistory;
 import local.nexus.console.ui.NexusGlyphDrawable;
+import local.nexus.console.ui.CommandKeyView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.SparklineView;
 import local.nexus.console.ui.Surge;
@@ -117,11 +118,15 @@ final class InstrumentBoard {
         // Un server senza registro della corrente non lascia un riquadro vuoto.
         show(energy, power != null);
         if (power != null) {
-            set(energyNow, power.optInt("watts") > 0 ? power.optInt("watts") + " W" : "Leggo…");
+            set(energyNow, power.optInt("watts") > 0 ? power.optInt("watts") + " W" : "…");
             set(energyDetail, energyNote(power));
             show(energyDetail, energyDetail.length() > 0);
         }
-        set(engineState, engineLabel(AiPower.state(snapshot)));
+        int ai = AiPower.state(snapshot);
+        // Una luce accanto al nome; le parole solo se il motore non risponde.
+        set(engineState, ai == AiPower.DOWN ? "Non risponde" : "●");
+        engineState.setTextColor(ai == AiPower.DOWN ? NexusUi.DANGER_TEXT : ai == AiPower.READY ? NexusUi.ACCENT : ai == AiPower.PAUSED || ai == AiPower.UNKNOWN ? Color.rgb(62, 84, 86) : CommandKeyView.WARM);
+        engineState.setContentDescription(engineLabel(ai));
         set(engineDetail, engineNote(snapshot));
         show(engineDetail, engineDetail.length() > 0);
     }
@@ -132,14 +137,14 @@ final class InstrumentBoard {
         resized.run();
     }
 
-    /** Il picco non spinge mai via il nome: se lo spazio è poco resta il solo valore. */
+    /** Il picco non spinge mai via il nome: se lo spazio è poco resta il solo valore, poi più niente. */
     private void showPeak(Tile tile, String peak) {
         LinearLayout head = (LinearLayout) tile.peak.getParent();
         TextView label = (TextView) head.getChildAt(1);
         float name = label.getPaint().measureText(tile.key) + label.getPaddingLeft() + label.getPaddingRight() + label.getLeft() + head.getPaddingRight() + ui.dp(10);
         String full = "max " + peak;
-        boolean fits = head.getWidth() == 0 || name + tile.peak.getPaint().measureText(full) <= head.getWidth();
-        set(tile.peak, fits ? full : peak);
+        float room = head.getWidth() == 0 ? Float.MAX_VALUE : head.getWidth() - name;
+        set(tile.peak, tile.peak.getPaint().measureText(full) <= room ? full : tile.peak.getPaint().measureText(peak) <= room ? peak : "");
         tile.peak.setContentDescription("Picco " + peak);
     }
 

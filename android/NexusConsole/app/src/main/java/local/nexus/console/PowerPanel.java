@@ -7,7 +7,6 @@ import local.nexus.console.ui.LightLinksView;
 import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
-import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -38,7 +37,7 @@ final class PowerPanel {
     private final Module ai = new Module(PowerPace.AI, "Motore AI", "Accesa", "Spenta"), research = new Module(PowerPace.RESEARCH, "Ricerca web", "Acceso", "Spento"), images = new Module(PowerPace.IMAGES, "Immagini", "Accese", "Spente");
     private JSONObject snapshot;
     private LinearLayout card;
-    private TextView title, pc;
+    private TextView pc;
     private CommandKeyView core;
     private ControlCoreView heart;
     private LightLinksView links;
@@ -46,14 +45,15 @@ final class PowerPanel {
     private FoldView engineFold, pcFold;
     private int overall;
 
-    /** Un modulo: segno con la sua luce, nome e stato in una parola. */
+    /** Un modulo: segno con la sua luce e nome. Acceso, spento e in corso li dice la luce; le parole solo a chi ascolta. */
     private static final class Module {
         final int part;
         final String label, on, off;
+        String name;
         final PartPower power;
         LinearLayout box;
         CommandKeyView light;
-        TextView status;
+        TextView words;
         int lamp = -1;
 
         Module(int part, String label, String on, String off) { this.part = part; this.label = label; this.on = on; this.off = off; power = new PartPower(part); }
@@ -70,13 +70,9 @@ final class PowerPanel {
     LinearLayout build(JSONObject value) {
         card = ui.card();
         card.setTag("services:power");
-        title = ui.bold(ui.text("", 20, NexusUi.TEXT));
-        title.setGravity(Gravity.CENTER);
-        title.setPadding(0, ui.dp(4), 0, ui.dp(12));
-        title.setTag("all:title");
-        title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        card.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        card.addView(deck(), new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams deckParams = new LinearLayout.LayoutParams(-1, -2);
+        deckParams.topMargin = ui.dp(18);
+        card.addView(deck(), deckParams);
 
         // Solo quando è acceso a metà: il nucleo completa l'accensione, questo spegne ciò che resta.
         stop = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, false, true);
@@ -131,6 +127,7 @@ final class PowerPanel {
         nucleus.addView(heart, new FrameLayout.LayoutParams(grains, grains, Gravity.CENTER));
         core = new CommandKeyView(ui, diameter).set("power", "Accendi tutto", false, true).clear();
         core.setTag("all:start");
+        core.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         core.setOnClickListener(v -> toggleAll());
         nucleus.addView(core);
         column.addView(nucleus, new LinearLayout.LayoutParams(diameter, diameter));
@@ -204,24 +201,12 @@ final class PowerPanel {
         box.addView(part.light, new LinearLayout.LayoutParams(-2, -2));
         TextView words = ui.bold(ui.text(name, !stacked && ui.context().getResources().getConfiguration().fontScale > 1.15f ? 13 : 14, NexusUi.TEXT));
         words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        words.setMaxLines(1);
-        part.status = ui.text("", 12, NexusUi.MUTED);
-        part.status.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        // Una riga sola, sempre presente: nulla si sposta mentre lo stato cambia.
-        part.status.setSingleLine(true);
-        part.status.setEllipsize(TextUtils.TruncateAt.END);
-        if (stacked) {
-            LinearLayout lines = new LinearLayout(ui.context());
-            lines.setOrientation(LinearLayout.VERTICAL);
-            lines.setPadding(ui.dp(14), 0, 0, 0);
-            lines.addView(words);
-            lines.addView(part.status);
-            box.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
-        } else {
-            words.setPadding(0, ui.dp(8), 0, ui.dp(1));
-            box.addView(words, new LinearLayout.LayoutParams(-2, -2));
-            box.addView(part.status, new LinearLayout.LayoutParams(-2, -2));
-        }
+        words.setSingleLine(true);
+        words.setEllipsize(TextUtils.TruncateAt.END);
+        part.name = name;
+        part.words = words;
+        words.setPadding(stacked ? ui.dp(14) : 0, stacked ? 0 : ui.dp(8), 0, 0);
+        box.addView(words, stacked ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-2, -2));
         part.lamp = -1;
         LinearLayout.LayoutParams params = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
         if (row.getChildCount() > 0) params.setMargins(stacked ? 0 : ui.dp(8), stacked ? ui.dp(8) : 0, 0, 0);
@@ -297,23 +282,18 @@ final class PowerPanel {
 
         renderAi(aiState, moving, allOn);
         int lamp = research.power.read(searchState);
-        show(research, lamp, lamp == MOVING ? changing(research.power.rising()) : "unknown".equals(searchState) ? "Verifico…"
-            : "fallback".equals(searchState) ? "Wikipedia" : null, NexusUi.MUTED, !moving && !"unknown".equals(searchState), moving);
+        show(research, lamp, null, NexusUi.TEXT, !moving && !"unknown".equals(searchState), moving);
         lamp = images.power.read(imageState);
         long until = AllPower.imagesStopAt(snapshot);
         images.box.setVisibility("none".equals(imageState) ? View.GONE : View.VISIBLE);
-        show(images, lamp, lamp == MOVING ? changing(images.power.rising()) : "unknown".equals(imageState) ? "Verifico…"
-            : "busy".equals(imageState) ? "Disegna…" : lamp == ON && until > 0 ? "Fino " + Formats.clock(until) : null, NexusUi.MUTED,
-            !moving && ("on".equals(imageState) || "off".equals(imageState)), moving);
+        show(images, lamp, lamp == ON && until > 0 ? "Fino " + Formats.clock(until) : null, NexusUi.TEXT, !moving && ("on".equals(imageState) || "off".equals(imageState)), moving);
         renderCore(aiState, moving, allOn, !"none".equals(imageState));
         engineFold.setOpen(!moving && AiPower.canRestart(aiState));
         renderPc();
 
         card.removeCallbacks(ticker);
-        if (moving || AllPower.recentResult() != AllPower.UNKNOWN || research.power.moving() || images.power.moving()) card.postDelayed(ticker, 1_000L);
+        if (moving || research.power.moving() || images.power.moving()) card.postDelayed(ticker, 1_000L);
     }
-
-    private static String changing(boolean rising) { return rising ? "Accendo…" : "Spengo…"; }
 
     private void renderAi(int state, boolean moving, boolean allOn) {
         JSONObject service = snapshot == null ? null : snapshot.optJSONObject("nexusService");
@@ -323,14 +303,13 @@ final class PowerPanel {
         boolean stuck = !changing && state == AiPower.DOWN;
         PowerPace.follow(PowerPace.AI, state == AiPower.READY, changing ? MOVING : state == AiPower.READY ? ON : OFF);
         show(ai, changing ? MOVING : state == AiPower.READY ? ON : OFF,
-            changing ? moving ? changing(allOn) : state == AiPower.STARTING ? "Accendo…" : "Attendi…" : stuck ? "Non risponde" : state == AiPower.UNKNOWN ? "Verifico…"
-            : state == AiPower.PAUSED && until > System.currentTimeMillis() ? "Fino " + Formats.clock(until) : null,
-            stuck ? NexusUi.DANGER_TEXT : NexusUi.MUTED, !moving && (AiPower.canStart(state) || AiPower.canStop(state)), moving || changing);
+            changing ? null : stuck ? "Non risponde" : state == AiPower.PAUSED && until > System.currentTimeMillis() ? "Fino " + Formats.clock(until) : null,
+            stuck ? NexusUi.DANGER_TEXT : NexusUi.TEXT, !moving && (AiPower.canStart(state) || AiPower.canStop(state)), moving || changing);
     }
 
-    /** `text` nullo: basta dire acceso o spento. `busy`: aspetta il PC, quindi non risponde al tocco ma non sbiadisce. */
+    /** `text` prende il posto del nome solo quando c'è da sapere qualcosa che la luce non dice. `busy`: aspetta il PC, quindi non risponde al tocco ma non sbiadisce. */
     private void show(Module part, int lamp, String text, int color, boolean usable, boolean busy) {
-        String words = text != null ? text : lamp == ON ? part.on : part.off;
+        String shown = text != null ? text : part.name, spoken = text != null ? text : lamp == MOVING ? "sta cambiando" : lamp == ON ? part.on : part.off;
         if (part.lamp != lamp) {
             part.lamp = lamp;
             part.light.lamps(lamp);
@@ -339,9 +318,9 @@ final class PowerPanel {
             part.box.setBackground(ui.pressable(ui.rounded(fill, 20, stroke), NexusUi.lighten(fill, 6), 20, false));
         }
         part.light.pace(new long[] { PowerPace.started(part.part) }, new long[] { PowerPace.expected(part.part) });
-        if (!words.contentEquals(part.status.getText())) part.status.setText(words);
-        part.status.setTextColor(lamp == MOVING ? WARM : lamp == ON && text == null ? NexusUi.ACCENT : color);
-        part.box.setContentDescription(part.label + ", " + words);
+        if (!shown.contentEquals(part.words.getText())) part.words.setText(shown);
+        part.words.setTextColor(color);
+        part.box.setContentDescription(part.label + ", " + spoken);
         boolean enabled = usable && lamp != MOVING;
         part.box.setEnabled(enabled);
         part.box.setAlpha(enabled || busy || lamp == MOVING ? 1f : .5f);
@@ -350,22 +329,17 @@ final class PowerPanel {
 
     private void renderCore(int aiState, boolean moving, boolean allOn, boolean withImages) {
         boolean on = overall == AllPower.ALL_ON, unknown = overall == AllPower.UNKNOWN;
-        int result = AllPower.recentResult();
         boolean part = !moving && (ai.lamp == MOVING && aiState == AiPower.STARTING || research.lamp == MOVING || images.lamp == MOVING);
         boolean rising = moving ? allOn : ai.lamp == MOVING || research.lamp == MOVING && research.power.rising() || images.lamp == MOVING && images.power.rising();
-        String heading = moving || part ? rising ? "Accensione in corso" : "Spegnimento in corso"
-            : on ? result == overall ? "Acceso in " + PcPower.span(AllPower.resultMs()) : "Tutto acceso"
-            : overall == AllPower.ALL_OFF ? result == overall ? "Spento in " + PcPower.span(AllPower.resultMs()) : "Tutto spento"
-            : overall == AllPower.MIXED ? "In parte acceso" : "Verifico lo stato…";
-        if (!heading.contentEquals(title.getText())) title.setText(heading);
-        title.setTextColor(moving || part ? WARM : NexusUi.TEXT);
+        // Quanto è acceso lo mostrano le luci dell'anello, i fili e i moduli: a voce lo dice il tasto.
+        String spoken = moving || part ? rising ? "Accensione in corso. " : "Spegnimento in corso. " : on ? "Tutto acceso. " : overall == AllPower.ALL_OFF ? "Tutto spento. " : overall == AllPower.MIXED ? "In parte acceso. " : "";
 
         if (withImages) core.lamps(ai.lamp, images.lamp, research.lamp); else core.lamps(ai.lamp, research.lamp);
         core.pace(withImages ? new long[] { PowerPace.started(PowerPace.AI), PowerPace.started(PowerPace.IMAGES), PowerPace.started(PowerPace.RESEARCH) } : new long[] { PowerPace.started(PowerPace.AI), PowerPace.started(PowerPace.RESEARCH) },
             withImages ? new long[] { PowerPace.expected(PowerPace.AI), PowerPace.expected(PowerPace.IMAGES), PowerPace.expected(PowerPace.RESEARCH) } : new long[] { PowerPace.expected(PowerPace.AI), PowerPace.expected(PowerPace.RESEARCH) });
         links.states(ai.lamp, images.lamp, research.lamp);
         if (!core.aiming()) core.setCaption(moving ? PcPower.span(AllPower.elapsedMs()) : unknown ? "" : on ? "Spegni" : "Accendi");
-        core.setContentDescription(on ? "Spegni tutto: motore AI, ricerca web e immagini, dopo la conferma. Il PC resta acceso" : "Accendi tutto: motore AI, ricerca web e immagini sul PC");
+        core.setContentDescription(spoken + (on ? "Spegni tutto: motore AI, ricerca web e immagini, dopo la conferma. Il PC resta acceso" : "Accendi tutto: motore AI, ricerca web e immagini sul PC"));
         core.setEnabled(!moving && !unknown && aiState != AiPower.BUSY);
         core.hold(moving || aiState == AiPower.BUSY);
         boolean waits = moving || ai.lamp == MOVING;

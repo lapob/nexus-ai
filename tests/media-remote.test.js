@@ -12,7 +12,7 @@ const { createMediaRemote, normalizeMediaRequest, publicState, publicCover } = r
 const RAW = '{0.0.0.00000000}.{cuffie}';
 
 function fakePc() {
-  const seen = [];
+  const seen = [], scripts = [];
   let spawned = 0;
   const spawnImpl = () => {
     spawned += 1;
@@ -20,6 +20,7 @@ function fakePc() {
     child.stdout = Object.assign(new EventEmitter(), { setEncoding() {} });
     child.kill = () => {};
     child.stdin = Object.assign(new EventEmitter(), { write(line) {
+      if (!line.startsWith('{')) { scripts.push(Buffer.from(line, 'base64').toString('utf8')); return; }
       const request = JSON.parse(line);
       seen.push([request.op, request.value]);
       if (request.op === 'next') return;
@@ -27,7 +28,7 @@ function fakePc() {
     } });
     return child;
   };
-  return { seen, spawnImpl, spawned: () => spawned };
+  return { seen, scripts, spawnImpl, spawned: () => spawned };
 }
 
 test('solo comandi previsti e valori sensati', () => {
@@ -73,11 +74,39 @@ test('un processo solo, comandi in ordine, uscita tradotta sul PC, errore se non
   await media.execute({ op: 'output', value: outputs[0].id });
   assert.deepEqual(pc.seen, [['volume', 10], ['volume', 20], ['mute', true], ['status', undefined], ['output', RAW]]);
   assert.equal(pc.spawned(), 1);
+  assert.equal(pc.scripts.length, 1, 'lo script arriva una volta sola, prima dei comandi');
   await assert.rejects(media.execute({ op: 'output', value: '000000000000' }), { status: 409 });
   await assert.rejects(media.execute({ op: 'next' }), { code: 'MEDIA_TIMEOUT' });
   assert.equal((await media.execute({ op: 'status' })).volume, 40, 'riparte da solo');
   media.stop();
   await assert.rejects(createMediaRemote({ platform: 'linux' }).execute({ op: 'status' }), { code: 'MEDIA_UNSUPPORTED' });
+});
+
+const MIXER = {
+  top: -6, muted: false, master: true,
+  strips: [
+    { id: 's0', label: 'MIC 1', device: 'Microfono', gain: -60, muted: false, routes: ['b5'], live: false, place: -1 },
+    { id: 's5', label: '/', device: '', gain: -12.34, muted: true, routes: ['b0'], live: false, place: 0 }
+  ],
+  buses: [{ id: 'b0', tag: 'A1', label: 'BOOST', device: 'Cuffie', gain: -6, muted: false }, { id: 'b5', tag: 'B1', label: 'BOOST', device: '', gain: 0, muted: false }]
+};
+
+test('Voicemeeter: il volume generale è quello delle sue uscite, e i canali hanno nomi veri', () => {
+  const state = publicState({ volume: 100, muted: false, mixer: MIXER }, (id) => id === 's5');
+  assert.equal(state.volume, 90);
+  assert.deepEqual(state.mixer.strips.map(({ name, mic, live, gain }) => [name, mic, live, gain]), [['MIC 1', true, false, -60], ['Voicemeeter Input', false, true, -12.3]]);
+  assert.deepEqual(state.mixer.buses.map(({ tag, name }) => [tag, name]), [['A1', 'Cuffie'], ['B1', 'Microfono virtuale']]);
+  assert.equal(publicState({ volume: 100, mixer: { ...MIXER, master: false } }).volume, 100, 'se Windows non passa dal mixer vale il suo volume');
+  assert.equal(publicState({ volume: 100, muted: false, mixer: { ...MIXER, muted: true } }).muted, true);
+  assert.equal('mixer' in publicState({ volume: 40 }), false);
+});
+
+test('Voicemeeter: un canale, una cosa sola, e nulla che possa uscire dal comando', () => {
+  const change = (value) => normalizeMediaRequest({ op: 'channel', value });
+  assert.deepEqual(change({ id: 's5', gain: -17.54, muted: true }).value, { id: 's5', gain: -17.5 });
+  assert.deepEqual(change({ id: 'b1', muted: false }).value, { id: 'b1', muted: false });
+  assert.deepEqual(change({ id: 's7', route: 'b0', on: true }).value, { id: 's7', route: 'b0', on: true });
+  for (const value of [null, {}, { id: 's9', gain: 0 }, { id: 's1;Command.Shutdown=1', gain: 0 }, { id: 's1', gain: 13 }, { id: 's1', gain: '0' }, { id: 's1', gain: NaN }, { id: 'b1', route: 'b0', on: true }, { id: 's1', route: 'A1=1;', on: true }]) assert.throws(() => change(value), { status: 400 });
 });
 
 // #endregion

@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Audio del PC in Panoramica: brano in ascolto e tasti, volume, muto e uscita. Interroga il PC solo mentre la scheda è davvero
+ * Audio del PC in Panoramica: brano in ascolto e tasti, volume, muto, mixer Voicemeeter e uscita. Interroga il PC solo mentre la scheda è davvero
  * sullo schermo; se il desktop non c'è (PC senza accesso) la scheda non compare.
  */
 final class MediaPanel {
@@ -31,9 +31,12 @@ final class MediaPanel {
     private final ResourcePanel.Foreground foreground;
     private LinearLayout slot;
     private TextView title, artist, percent, output;
+    /** Titolo e artista. */
+    private LinearLayout words;
     private MediaKeyView previous, play, next, mute;
     private LevelBarView volume;
     private FoldView outputs;
+    private final MixerPanel mixer;
     private JSONObject last;
     private String outputsSignature = "";
     private boolean playing;
@@ -60,13 +63,14 @@ final class MediaPanel {
         this.session = session;
         this.main = main;
         this.foreground = foreground;
+        mixer = new MixerPanel(ui, main, change -> send("channel", change));
     }
 
     void attach(LinearLayout target) { slot = target; volume = null; outputsSignature = ""; render(); resume(); }
 
     void resume() { main.removeCallbacks(poll); main.post(poll); }
 
-    void pause() { main.removeCallbacks(poll); main.removeCallbacks(sendLevel); waitingLevel = -1; }
+    void pause() { main.removeCallbacks(poll); main.removeCallbacks(sendLevel); waitingLevel = -1; mixer.pause(); }
 
     private boolean onScreen() { return slot.isShown() && slot.getLocalVisibleRect(new Rect()); }
 
@@ -86,7 +90,7 @@ final class MediaPanel {
 
     private void received(JSONObject result) {
         // Una lettura partita prima dell'ultimo gesto riporterebbe indietro il volume per un istante.
-        if (volume != null && (volume.dragging() || waitingLevel >= 0 || android.os.SystemClock.uptimeMillis() < quietUntil)) return;
+        if (volume != null && (mixer.busy() || volume.dragging() || waitingLevel >= 0 || android.os.SystemClock.uptimeMillis() < quietUntil)) return;
         boolean available = result.optBoolean("available");
         // Tra un brano e l'altro il PC per un attimo non dice nulla: la scheda si richiude solo se resta così.
         boolean less = last != null && (!available || last.optJSONObject("playing") != null && result.optJSONObject("playing") == null);
@@ -133,9 +137,11 @@ final class MediaPanel {
         // Alcuni programmi non dicono a Windows che cosa suonano, ma obbediscono ai tasti: quelli restano sempre.
         boolean active = track == null ? last.optBoolean("sounding") : track.optBoolean("active");
         String by = track == null ? "" : track.optString("artist");
-        title.setText(track == null ? active ? "Il PC sta suonando" : "Niente in ascolto" : track.optString("title"));
-        artist.setText(track == null ? "" : by.isEmpty() ? active ? "In ascolto" : "In pausa" : active ? by : by + ", in pausa");
-        artist.setVisibility(track == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        // Senza un brano da nominare restano i tre tasti, al centro: se suona lo dice la luce attorno a quello grande.
+        title.setText(track == null ? "" : track.optString("title"));
+        artist.setText(by);
+        artist.setVisibility(by.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        words.setVisibility(track == null ? android.view.View.GONE : android.view.View.VISIBLE);
         playing = active;
         play.setOn(active);
         play.setContentDescription(active ? "Metti in pausa" : "Riproduci");
@@ -144,9 +150,11 @@ final class MediaPanel {
         int level = last.optInt("volume");
         boolean muted = last.optBoolean("muted");
         volume.setLevel(level, muted);
-        percent.setText(muted ? "Muto" : level + "%");
+        percent.setText(level + "%");
+        percent.setAlpha(muted ? .45f : 1f);
         mute.setOn(muted);
         mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
+        mixer.update(last.optJSONObject("mixer"));
         renderOutputs(last.optJSONArray("outputs"));
     }
 
@@ -156,7 +164,8 @@ final class MediaPanel {
         card.setTag("media:card");
 
         LinearLayout playing = row();
-        LinearLayout words = new LinearLayout(ui.context());
+        playing.setGravity(Gravity.CENTER);
+        words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
         title = line(ui.bold(ui.text("", 14, NexusUi.TEXT)));
         artist = line(ui.text("", 12, NexusUi.MUTED));
@@ -183,10 +192,11 @@ final class MediaPanel {
         level.addView(volume, new LinearLayout.LayoutParams(0, -2, 1));
         percent = ui.medium(ui.text("", 13, NexusUi.TEXT));
         percent.setGravity(Gravity.END);
-        percent.setMinWidth(ui.dp(52));
+        percent.setMinWidth((int) Math.ceil(percent.getPaint().measureText("100%")) + ui.dp(14));
         level.addView(percent);
         card.addView(level, new LinearLayout.LayoutParams(-1, -2));
 
+        mixer.attach(card);
         outputs = new FoldView(ui, outputs != null && outputs.isOpen());
         Button toggle = ui.fold("Uscita", outputs);
         output = toggle;

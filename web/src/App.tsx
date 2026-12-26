@@ -1047,7 +1047,7 @@ export function App() {
               <button type="button" className="icon-button small" aria-label="Esporta in PDF" title="Esporta in PDF" disabled={generating} onClick={() => void exportPdf(conversation, notify)}><Icon name="download" size={18} /></button>
             </span>}
             {branches > 1 && !empty && !boardOpen && <button type="button" className="icon-button" aria-label={`Rami di questa conversazione: ${branches}`} title="Rami" disabled={generating} onClick={() => setBranchMap(true)}><Icon name="branch" size={19} /></button>}
-            <span className="status" data-status={status} role="status" aria-live="polite" title={STATUS_LABEL[status]}>
+            <span className="status" data-status={status} role="status" aria-live="polite">
               <i aria-hidden="true" /><span className="status-text sr-only">{STATUS_LABEL[status]}</span>
             </span>
             <button type="button" className="icon-button" aria-label="Comandi (Ctrl+K)" onClick={() => setPaletteOpen(true)}><Icon name="command" /></button>
@@ -1234,7 +1234,7 @@ export function App() {
               </li>
             ))}</ul>}
             <textarea ref={inputRef} value={draft} rows={1} maxLength={platform.kind === 'desktop' ? 48_000 : 12_000}
-              placeholder={offline ? status === 'paused' ? 'L’AI è spenta: puoi già scrivere' : 'Server non raggiungibile: riprovo da solo…' : recording ? 'Ti ascolto… parla, mi fermo quando fai una pausa' : transcribing ? 'Trascrivo…' : workspace === 'code' ? 'Descrivi cosa costruire o incolla il codice…' : 'Scrivi a NexusNXS…   / per i comandi'} aria-label="Messaggio"
+              placeholder={recording ? 'Ti ascolto… parla, mi fermo quando fai una pausa' : transcribing ? 'Trascrivo…' : workspace === 'code' ? 'Descrivi cosa costruire o incolla il codice…' : 'Scrivi a NexusNXS…   / per i comandi'} aria-label="Messaggio"
               onChange={(event) => { setDraft(event.target.value); setSlashIndex(0); pulseCore(0.22); }} onKeyDown={onComposerKey} autoFocus readOnly={Boolean(recording) || transcribing}
               onPaste={(event) => { const files = [...event.clipboardData.files]; if (files.length && caps.attachments && platform.acceptsDroppedFiles) { event.preventDefault(); void addFiles(files); } }} />
             <div className="composer-bar">
@@ -1542,7 +1542,7 @@ function ProfileMenu({ status, onSettings, onShortcuts }: { status: ServiceStatu
   const run = (action: () => void) => { setOpen(false); action(); };
   return (
     <div className="profile" ref={root}>
-      <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={`Profilo: ${who}, ${STATUS_LABEL[status]}`} title={`${who} · ${STATUS_LABEL[status]}`} onClick={() => setOpen((value) => !value)}>
+      <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={`Profilo: ${who}, ${STATUS_LABEL[status]}`} title={who} onClick={() => setOpen((value) => !value)}>
         {/* Avatar-orbita: l'anello gira con lo stato del servizio, l'icona dice da dove stai usando NexusNXS. */}
         <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={16} /></span><span className="orbit-label">Profilo</span>
       </button>

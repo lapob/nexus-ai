@@ -5,7 +5,6 @@ import static local.nexus.console.ConsoleSession.json;
 import local.nexus.console.ui.ControlCoreView;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusUi;
-import local.nexus.motion.NexusMotion;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -106,6 +105,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         apps.watch(() -> { if (switcher.shown()) switcher.refresh(); if (menu != null && scene.showing(menu)) menu.refresh(); });
         metrics = new WatchMetrics(ui, size, scene.dial()::setChosen);
         outputs = new WatchOutputs(ui, size, id -> media("output", id));
+        mixer = new WatchMixer(ui, size, id -> { tune(id); scene.closeSheet(); });
         start = new WatchStart(ui, size, this::showSettings);
         settings = new WatchSettings(ui, size, updater::look, () -> { scene.openSheet(start, settings.view()); start.open(); });
         timer = new WatchTimer(ui, size, new WatchTimer.Choice() {
@@ -124,8 +124,29 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         root.setBackgroundColor(NexusUi.BG);
         root.addView(scene, new FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
         setContentView(root);
-        handOffSplash();
-        waiting("Collegamento", "Cerco il tuo PC");
+        // Una finestra sola: il primo fotogramma è già la scena.
+        if (android.os.Build.VERSION.SDK_INT >= 31) getSplashScreen().setOnExitAnimationListener(android.window.SplashScreenView::remove);
+        if (!showRemembered()) waiting();
+    }
+
+    /** Le pagine si aprono sull'ultimo stato visto e si accendono quando il PC risponde; fino ad allora si guardano soltanto. */
+    private boolean showRemembered() {
+        JSONObject last = session.signedIn() ? LastState.read(this) : null;
+        if (last == null) return false;
+        snapshot = last;
+        met = true;
+        scene.setRemembered(true);
+        draw(last);
+        scene.jump(WatchStart.page(this));
+        return true;
+    }
+
+    private void draw(JSONObject value) {
+        scene.pages.update(value);
+        metrics.update(value);
+        int[] now = WatchMetrics.percents(value);
+        scene.dial().setMetrics(now[0], now[1], now[2], now[3]);
+        if (!scene.asking()) coreMood();
     }
 
     private void showSettings() { scene.openSheet(settings, settings.view()); settings.open(session); }
@@ -136,19 +157,12 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (online && question == null && !foreground) scene.jump(WatchStart.page(this));
     }
 
-    /** Il segno d'avvio si condensa in una scintilla e da lì sboccia il nucleo. */
-    private void handOffSplash() {
-        local.nexus.console.ui.SplashMorph.attach(this, motion, new local.nexus.console.ui.SplashMorph.Scene() {
-            @Override public View core() { return scene.emblem(); }
-            @Override public void reveal(boolean core) { scene.reveal(core); }
-        });
-    }
-
     private static final long TICKET_MS = 60_000L;
     private long pausedAt;
     private WatchApps apps;
     private WatchMetrics metrics;
     private WatchOutputs outputs;
+    private WatchMixer mixer;
     private WatchSettings settings;
     private WatchMenu menu;
     private WatchSwitch switcher;
@@ -187,6 +201,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     }
 
     @Override protected void onPause() {
+        if (online) LastState.keep(this, snapshot);
         foreground = false;
         wake.pause();
         main.removeCallbacks(widen);
@@ -281,7 +296,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         retryMs = FIRST_RETRY_MS;
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.energy = ControlCoreView.ENERGY_THINKING;
-        spec.title = "Cerco il PC";
+        spec.said = "Cerco il PC";
         scene.ask(spec);
         if (session.signedIn()) seek(); else connect();
     }
@@ -306,6 +321,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (!online && fresh.holds(value)) { warm(); return; }
         if (!online) {
             online = true;
+            scene.setRemembered(false);
+            LastState.keep(this, value);
             scene.setSteps(0, 0);
             lost = false;
             wake.answered(session.atHome() && HomeLink.direct(this));
@@ -322,11 +339,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             apps.prepare();
             session.rotateSessionIfDue(this::connect);
         }
-        scene.pages.update(value);
-        metrics.update(value);
-        int[] now = WatchMetrics.percents(value);
-        scene.dial().setMetrics(now[0], now[1], now[2], now[3]);
-        if (!scene.asking()) coreMood();
+        draw(value);
         updater.check();
         if (counting && PcPower.downAt(this) <= 0) outcome("Annullato", "Il PC resta acceso");
     }
@@ -337,8 +350,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private void warm() {
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.energy = ControlCoreView.ENERGY_SPEAKING;
-        spec.title = "PC acceso";
-        spec.detail = fresh.words();
+        spec.said = "PC acceso, si prepara";
         scene.setRing(0L, 0L);
         scene.setSteps(fresh.done(), FreshStart.STEPS);
         scene.ask(spec);
@@ -356,8 +368,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             off && !moving ? .55f : 1f, true);
     }
 
-    private void waiting(String title, String detail) {
-        scene.pages.setWaiting(title, detail);
+    /** Prima della prima lettura c'è solo il nucleo che pensa. */
+    private void waiting() {
         scene.setCore(NexusUi.ACCENT, ControlCoreView.ENERGY_THINKING, 1f, false);
     }
 
@@ -375,6 +387,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             return;
         }
         online = false;
+        LastState.forget(this);
         counting = false;
         question = null;
         live.stop();
@@ -401,8 +414,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (wake.waking()) {
             spec.energy = ControlCoreView.ENERGY_THINKING;
             spec.badge = "power";
-            spec.title = "Il PC si accende";
-            spec.detail = "Di solito risponde entro un minuto e mezzo";
+            spec.said = "Il PC si accende";
             long start = SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - wake.sentAt());
             scene.setRing(start, start + WatchWake.EXPECTED_MS);
             scene.ask(spec);
@@ -417,8 +429,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         boolean down = off || starts && HomeLink.known(this);
         if (restarting) {
             spec.energy = ControlCoreView.ENERGY_THINKING;
-            spec.title = session.stirring() ? "PC acceso" : "Mi ricollego";
-            spec.detail = session.stirring() ? "Il servizio si sta riavviando" : "Il PC ha smesso di rispondere ora";
+            spec.said = session.stirring() ? "PC acceso, il servizio si riavvia" : "Il PC ha smesso di rispondere, riprovo";
             scene.ask(spec);
             return;
         }
@@ -428,13 +439,13 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.energy = ControlCoreView.ENERGY_IDLE;
         spec.life = asked && !off ? .8f : .45f;
         spec.badge = off || starts ? "power" : asked ? "restart" : null;
-        spec.title = down ? "PC spento" : asked ? "Il PC si riavvia" : network ? "PC non raggiungibile" : "Orologio senza rete";
-        spec.detail = starts ? wake.unanswered() ? "Nessuna risposta. Tieni premuto il nucleo per riprovare" : "Tieni premuto il nucleo per accenderlo"
-            : wake.blocked() ? "La VPN chiude la rete di casa: mettila in pausa"
-            : off ? WakeOnLan.known(this) ? "Per accenderlo serve il Wi-Fi di casa, qui o sul telefono" : "Si riaccende da Control sul telefono" : asked ? "Mi ricollego da solo"
-            : place == WakeOnLan.CHECKING ? "Controllo la rete di casa"
-            : LinkRoute.throughPhone(this) != null ? place == WakeOnLan.ELSEWHERE ? "Fuori casa serve Tailscale acceso sul telefono" : "Attiva Tailscale sul telefono, oppure il PC è spento"
-            : HomeLink.known(this) ? "Avvicina il telefono, o usa il Wi-Fi di casa" : "Avvicina il telefono: il PC si raggiunge da lui";
+        spec.said = down ? "PC spento" : asked ? "Il PC si riavvia" : network ? "PC non raggiungibile" : "Orologio senza rete";
+        spec.detail = starts ? wake.unanswered() ? "Nessuna risposta. Tieni premuto per riprovare" : "Tieni premuto per accendere"
+            : wake.blocked() ? "Metti in pausa la VPN"
+            : off ? WakeOnLan.known(this) ? "Per accenderlo serve il Wi-Fi di casa" : "Si riaccende dal telefono"
+            : asked || place == WakeOnLan.CHECKING ? ""
+            : LinkRoute.throughPhone(this) != null ? "Attiva Tailscale sul telefono"
+            : HomeLink.known(this) ? "Avvicina il telefono o usa il Wi-Fi di casa" : "Avvicina il telefono";
         if (starts) {
             spec.tone = WatchStage.CALM;
             spec.energy = ControlCoreView.ENERGY_LISTENING;
@@ -462,13 +473,14 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void onUserDisconnected() {
         online = false;
+        LastState.forget(this);
         lost = false;
         wake.release();
         live.stop();
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.GREY;
         spec.life = .45f;
-        spec.title = session.revoked() ? "Accesso revocato" : session.refused() ? "Collegamento rifiutato" : "Orologio scollegato";
+        spec.title = session.revoked() ? "Accesso revocato" : session.refused() ? "Accesso rifiutato" : "Orologio scollegato";
         spec.detail = session.revoked() ? retried ? "Il PC lo rifiuta ancora" : "Tolto da un altro tuo dispositivo" : session.refused() ? "Non è stato autorizzato" : "Il PC non riconosce più questo orologio";
         spec.single = session.revoked() || session.refused() ? "Riprova" : "Collega";
         spec.singleGlyph = "restart";
@@ -482,6 +494,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void onPage(int page) {
         main.removeCallbacks(media);
+        // Lasciata la pagina audio si torna al volume generale.
+        if (page != WatchPages.AUDIO) tune("");
         if (page == WatchPages.AUDIO) main.post(media);
         else if (page == WatchPages.PC && online) listen(false);
         if (page == WatchPages.APPS) apps.enter();
@@ -542,11 +556,36 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         lessBefore = false;
         songless = less;
         heard = value.optString("stamp");
+        heardState = known;
+        JSONObject mixing = MixerChannels.master(known);
+        mixer.set(mixing, value.optInt("volume"), value.optBoolean("muted"));
+        JSONObject channel = tuned.isEmpty() ? null : MixerChannels.find(mixing, tuned);
+        if (channel == null) tuned = "";
+        else known = focus(known, channel);
+        scene.pages.setChannel(channel == null ? "" : MixerChannels.name(channel));
         scene.pages.updateMedia(known);
         outputs.set(known == null ? null : known.optJSONArray("outputs"));
         followCover(known == null ? null : known.optJSONObject("playing"));
         scene.dial().setVolume(known == null ? -1 : known.optInt("volume"), scene.pages.muted());
         scene.glowVolume(known == null ? 0 : known.optInt("volume"), scene.pages.muted());
+    }
+
+    /** Canale di Voicemeeter che corona, anello e muto stanno regolando; vuoto per il volume generale. */
+    private String tuned = "";
+    private JSONObject heardState;
+
+    private void tune(String id) {
+        if (tuned.equals(id)) return;
+        sendLevel.run();
+        tuned = id;
+        quietUntil = 0L;
+        if (heardState != null) showMedia(heardState);
+    }
+
+    /** La pagina audio vista da un canale solo: il suo livello e il suo muto, tutto il resto uguale. */
+    private static JSONObject focus(JSONObject media, JSONObject channel) {
+        return json("available", true, "volume", MixerChannels.percent(channel.optDouble("gain")), "muted", channel.optBoolean("muted"),
+            "sounding", media.optBoolean("sounding"), "playing", media.optJSONObject("playing"), "outputs", media.optJSONArray("outputs"), "mixer", media.optJSONObject("mixer"));
     }
 
     /** Brano di cui si ha, o si sta cercando, la copertina. */
@@ -582,6 +621,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     }
 
     @Override public void media(String op, Object value) {
+        // Un canale scelto prende il posto del volume generale.
+        if (!tuned.isEmpty() && "volume".equals(op)) { media("channel", json("id", tuned, "gain", MixerChannels.fromPercent((int) value))); return; }
+        if (!tuned.isEmpty() && "mute".equals(op)) { media("channel", json("id", tuned, "muted", value)); return; }
         JSONObject body = value == null ? json("op", op) : json("op", op, "value", value);
         quietUntil = 0L;
         session.request("POST", "/api/media", body, true, this::showMedia, true, () -> outcome("Non riuscito", "L’audio del PC non ha risposto"));
@@ -641,7 +683,10 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (scene.showing(metrics)) metrics.open(index);
     }
 
-    @Override public void outputs(View from) { scene.openSheet(outputs, from); outputs.open(); }
+    @Override public void outputs(View from) {
+        if (MixerChannels.master(heardState) != null) { scene.openSheet(mixer, from); mixer.open(tuned); }
+        else { scene.openSheet(outputs, from); outputs.open(); }
+    }
 
     /** Su un'app la pressione lunga apre ciò che si può fare con lei; ovunque altrove il menu. */
     @Override public void onHeld(float x, float y) { if (scene.page() == WatchPages.APPS && apps.held(x, y)) return; onMenu(x, y); }

@@ -93,7 +93,7 @@ test('orologio: accende il PC solo dalla sua stessa rete e lascia subito il Wi-F
   const wake = watchFile('WatchWake.java');
   assert.match(wake, /boolean ready\(\) \{[^}]*WakeOnLan\.place\(context, changed\) == WakeOnLan\.SAME_LAN/);
   assert.doesNotMatch(wake, /DatagramSocket|magicPacket/, 'il segnale parte solo dal codice condiviso con le verifiche');
-  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*foreground = false;\s*wake\.pause\(\);/);
+  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*if \(online\) LastState\.keep\(this, snapshot\);\s*foreground = false;\s*wake\.pause\(\);/);
   assert.match(watchFile('WatchActivity.java'), /spec\.hold = \(\) -> \{ retryMs = FIRST_RETRY_MS; wake\.send\(\);/, 'stesso gesto del telefono');
   assert.match(wake, /void pause\(\) \{\s*release\(\);/);
   // Se il PC risponde proprio da quel Wi-Fi, lasciarlo farebbe cadere il collegamento appena trovato.
@@ -154,10 +154,10 @@ test('orologio: menu nello stesso ordine delle pagine, aperto anche con la press
   const names = [...menu.slice(menu.indexOf('PAGES'), menu.indexOf('};')).matchAll(/\{ "([^"]+)", "/g)].map(match => match[1]);
   assert.deepEqual(names, ['Nucleo', 'Computer', 'Audio', 'App']);
   // Tenere premuto su «Spegni» apre il menu e, alzando il dito, non spegne nulla.
-  assert.match(scene, /default: return gesture == HELD;/);
+  assert.match(scene, /default: return gesture == HELD \|\| remembered && sheet == null && !asking;/);
   assert.match(scene, /ACTION_MOVE \|\| Math\.hypot\([^;]*> slop\) removeCallbacks\(held\);/);
   // Vibrazione e aggiornamenti hanno un posto solo.
-  assert.match(watchFile('WatchSettings.java'), /"Vibrazione"[\s\S]*"Aggiornamenti"[\s\S]*"Collegamento"/);
+  assert.match(watchFile('WatchSettings.java'), /"Vibrazione"[\s\S]*"Aggiornamenti"[\s\S]*"Rete"/);
   assert.doesNotMatch(pages, /WatchTouch\.change|VERSION_NAME/);
 });
 
@@ -221,6 +221,20 @@ test('orologio: la pagina audio sa già che cosa suona e segue i cambiamenti sen
 });
 
 // #region Grafica
+test('nessuna parola di stato sull’orologio: la dicono luce e segni, le parole restano a chi ascolta', () => {
+  const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java'), stage = watchFile('WatchStage.java');
+  assert.doesNotMatch(pages, /set\([a-z]+, [^;]*(?:Tutto|Accendo|Spengo|Verifico|Niente in ascolto)/);
+  assert.match(pages, /all\.setContentDescription\([\s\S]{0,260}"Tutto acceso\. "/);
+  assert.doesNotMatch(activity, /spec\.title = "(?:Cerco|Il PC|PC )/);
+  assert.match(stage, /title\.setVisibility\(spec\.title\.isEmpty\(\) \? GONE : VISIBLE\)/);
+});
+
+test('orologio: con Voicemeeter la corona regola il canale scelto', () => {
+  const activity = watchFile('WatchActivity.java'), mixer = watchFile('WatchMixer.java');
+  assert.match(mixer, /MixerChannels\./);
+  assert.match(activity, /"channel"/);
+});
+
 test('orologio: stesso nucleo e stessi componenti di Control, in proporzione al diametro', () => {
   assert.match(watchFile('WatchScene.java'), /new ControlCoreView\(/);
   assert.match(watchFile('WatchPages.java'), /new WatchKey\([\s\S]*new MediaKeyView\(/);
@@ -229,7 +243,7 @@ test('orologio: stesso nucleo e stessi componenti di Control, in proporzione al 
   for (const file of ['WatchActivity.java', 'WatchScene.java', 'WatchPages.java', 'WatchStage.java']) assert.doesNotMatch(watchFile(file), /Notice\.|Toast/, file);
   // Fermo o in secondo piano non chiede fotogrammi né dati.
   assert.match(watchFile('WatchDial.java'), /if \(moving \|\| now < dotsUntil\) postInvalidateOnAnimation\(\);/);
-  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{[\s\S]{0,160}live\.stop\(\);/);
+  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{[\s\S]{0,240}live\.stop\(\);/);
 });
 // #endregion
 

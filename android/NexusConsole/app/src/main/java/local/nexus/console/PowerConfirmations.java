@@ -110,7 +110,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             // Mentre si legge e si usa l'impronta, la sfida dell'esecuzione è già pronta.
             session.prefetchProof(ask.executeProof);
             presentQuestion();
-            host.setState("Da confermare", false);
+            host.refreshDock(false);
         }, false, refused);
     }
 
@@ -192,7 +192,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         boolean shutdown = "shutdown".equals(action), aiBusy = PcPower.aiBusy(host.dashboardSnapshot());
         Ask ask = question(shutdown ? "power" : "restart", shutdown ? "Spegnere il PC?" : "Riavviare il PC?",
             (aiBusy ? "L'AI sta ancora rispondendo. " : "")
-                + (shutdown ? "Si spegne il computer: con lui server, motore AI e collegamento di Control. Per liberare solo la GPU usa Spegni AI. Salva prima il lavoro aperto."
+                + (shutdown ? "Si spegne il computer: con lui server, motore AI e Control. Per liberare solo la GPU usa Spegni AI. Salva prima il lavoro aperto."
                 : "Il computer si riavvia: server e Control tornano da soli, il motore AI resta spento finché non lo accendi. Salva prima il lavoro aperto."),
             shutdown ? "Spegni il computer" : "Riavvia il computer", shutdown ? "Spengo…" : "Riavvio…");
         ask.danger = shutdown;
@@ -297,7 +297,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     }
 
     private void executeBackupRestore(String ticket, String when) {
-        host.setState("Ripristino…", false);
+        host.refreshDock(false);
         sending(true);
         session.requestWithProof("backup-execute", "/api/system/backups/execute", json("ticketId", ticket, "approved", true), result -> {
             finish(result.optString("message", "Ripristino in corso: il server si riavvia."));
@@ -313,7 +313,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     }
 
     private void executeServerStop(String ticket) {
-        host.setState("Arresto server…", false);
+        host.refreshDock(false);
         sending(true);
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
@@ -328,7 +328,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     }
 
     private void executePower(String ticket, boolean shutdown, boolean whenIdle) {
-        host.setState(whenIdle ? "Programmo…" : shutdown ? "Spengo…" : "Riavvio…", false);
+        host.refreshDock(false);
         sending(true);
         JSONObject body = json("ticketId", ticket, "approved", true);
         try { if (whenIdle) body.put("whenIdle", true); } catch (org.json.JSONException ignored) { }
@@ -372,7 +372,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         spec.secondary.add(new GateStage.Action("refuse", "Rifiuta", "close-app", NexusUi.DANGER_TEXT, false, true, "Rifiuta il dispositivo", () -> decideAdmission(id, false)));
         shell.stage().present(ADMISSION, spec, true);
         session.prefetchProof("device-admit");
-        host.setState("Da confermare", false);
+        host.refreshDock(false);
     }
 
     private void decideAdmission(String id, boolean allow) {
@@ -395,7 +395,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     void showDisconnected(boolean revoked, boolean refused, Runnable reconnect) {
         GateStage.Spec spec = new GateStage.Spec();
         spec.mood = GateStage.Mood.OFFLINE;
-        spec.emblemDescription = revoked ? "Accesso revocato" : refused ? "Collegamento rifiutato" : "Dispositivo scollegato";
+        spec.emblemDescription = revoked ? "Accesso revocato" : refused ? "Accesso rifiutato" : "Dispositivo scollegato";
         spec.title = spec.emblemDescription;
         spec.detail = revoked ? "Un altro dispositivo autorizzato ha tolto l'accesso a questo telefono. Il PC non accetta più i suoi comandi."
             : refused ? "Il PC non ha autorizzato questo dispositivo."
@@ -417,7 +417,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         addAbort(spec, shutdown, shutdown ? "Non spegnere più" : "Non riavviare più", true);
         shell.stage().present(OWNER, spec, true);
         session.prefetchProof("power-abort");
-        host.setState("In attesa dell'AI", false);
+        host.refreshDock(false);
     }
 
     private void addAbort(GateStage.Spec spec, boolean shutdown, String label, boolean enabled) {
@@ -449,7 +449,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         tickCountdown(shutdown);
         // La sfida dell'annullamento è già pronta: il tocco su Annulla è un solo scambio col server.
         session.prefetchProof("power-abort");
-        host.setState(shutdown ? "PC in spegnimento" : "PC in riavvio", false);
+        host.refreshDock(false);
         host.reconnectAfter(Math.max(7000, PcPower.downAt(ui.context()) - System.currentTimeMillis() + 3000));
     }
 
@@ -459,9 +459,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         if (countdown == EXPIRED) spec.badge = shutdown ? "power" : "restart";
         else spec.counter = secondsLeft();
         spec.emblemDescription = shutdown ? "PC in spegnimento" : "PC in riavvio";
-        spec.title = shutdown ? "Il PC si spegne" : "Il PC si riavvia";
-        spec.detail = shutdown ? "Con il PC si fermano server, motore AI e collegamento. Lo riaccendi da qui dal Wi-Fi di casa."
-            : "Windows riparte e Control rientra da solo appena il server risponde.";
         addAbort(spec, shutdown, countdown == ABORTING ? "Annullo…" : countdown == EXPIRED ? "Tempo scaduto"
             : shutdown ? "Annulla lo spegnimento" : "Annulla il riavvio", countdown == COUNTING);
         shell.stage().present(OWNER, spec, true);

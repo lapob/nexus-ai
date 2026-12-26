@@ -1,0 +1,144 @@
+/**
+ * @module infrastructure/windows/voicemeeter
+ * @description Il mixer Voicemeeter, comandato con la sua libreria ufficiale già installata sul PC. Quando l'audio di
+ * Windows passa da lui, il volume che conta è quello delle sue uscite: il cursore di Windows non cambia ciò che si sente.
+ * Vale per le tre versioni; senza Voicemeeter, o se è chiuso, il telecomando resta quello di Windows.
+ */
+
+const FLOOR = -60;
+const CEILING = 12;
+const CHANNEL = /^[sb][0-7]$/;
+const BUS = /^b[0-7]$/;
+
+// #region 01 — Libreria del mixer
+
+const MIXER_TYPE = String.raw`
+public static class NexusMixer {
+  const string Lib = "VoicemeeterRemote64.dll";
+  [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibrary(string path);
+  [DllImport(Lib)] static extern int VBVMR_Login(); [DllImport(Lib)] static extern int VBVMR_Logout();
+  [DllImport(Lib)] static extern int VBVMR_GetVoicemeeterType(out int type); [DllImport(Lib)] static extern int VBVMR_IsParametersDirty();
+  [DllImport(Lib, CharSet = CharSet.Ansi)] static extern int VBVMR_GetParameterFloat(string name, out float value);
+  [DllImport(Lib, CharSet = CharSet.Unicode)] static extern int VBVMR_GetParameterStringW([MarshalAs(UnmanagedType.LPStr)] string name, [Out, MarshalAs(UnmanagedType.LPArray, SizeConst = 512)] char[] value);
+  [DllImport(Lib, CharSet = CharSet.Ansi)] static extern int VBVMR_SetParameters(string script);
+  [DllImport(Lib)] static extern int VBVMR_GetLevel(int type, int channel, out float value);
+  // Canali fisici, canali dei programmi, uscite A, uscite B: normale, Banana, Potato.
+  static readonly int[][] Shapes = { null, new[] { 2, 1, 1, 1 }, new[] { 3, 2, 3, 2 }, new[] { 5, 3, 5, 3 } };
+  static readonly double[] Offsets = new double[8];
+  static bool opened;
+  static int[] shape;
+  public static void Open(string folder) {
+    if (LoadLibrary(System.IO.Path.Combine(folder, Lib)) == IntPtr.Zero) return;
+    opened = VBVMR_Login() >= 0;
+    if (opened && On()) Wait(600);
+  }
+  public static void Close() { if (opened) VBVMR_Logout(); opened = false; }
+  /** Il mixer è aperto adesso. */
+  public static bool On() { int type = 0; shape = opened && VBVMR_GetVoicemeeterType(out type) == 0 && type > 0 && type < 4 ? Shapes[type] : null; return shape != null; }
+  /** Una scrittura si rilegge giusta solo dopo che il mixer ha detto di averla presa. */
+  static void Wait(int most) {
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    while (VBVMR_IsParametersDirty() != 1 && clock.ElapsedMilliseconds < most) System.Threading.Thread.Sleep(5);
+    while (VBVMR_IsParametersDirty() == 1 && clock.ElapsedMilliseconds < most) System.Threading.Thread.Sleep(5);
+  }
+  static float Number(string name) { float value; return VBVMR_GetParameterFloat(name, out value) == 0 ? value : 0f; }
+  static string Text(string name) { var value = new char[512]; if (VBVMR_GetParameterStringW(name, value) != 0) return ""; var text = new string(value); int end = text.IndexOf('\0'); return end < 0 ? text : text.Substring(0, end); }
+  static void Write(string script) { VBVMR_SetParameters(script); Wait(150); }
+  static string Gain(string target, double value) { return target + ".Gain=" + Math.Max(-60, Math.Min(12, value)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ";"; }
+  static string Name(string id) { return (id[0] == 's' ? "Strip[" : "Bus[") + id[1] + "]"; }
+  static string Tag(int bus) { return bus < shape[2] ? "A" + (bus + 1) : "B" + (bus - shape[2] + 1); }
+  /** Le uscite che si sentono davvero: quelle con una scheda collegata. */
+  static List<int> Heard() {
+    var heard = new List<int>();
+    for (int bus = 0; bus < shape[2]; bus++) if (Text("Bus[" + bus + "].device.name") != "") heard.Add(bus);
+    if (heard.Count == 0) heard.Add(0);
+    return heard;
+  }
+  /** Volume generale: le uscite si muovono insieme e tengono la differenza che avevano. */
+  public static void Volume(int percent) {
+    var heard = Heard(); double top = -60, low = 12; var gains = new double[8];
+    foreach (int bus in heard) { gains[bus] = Number("Bus[" + bus + "].Gain"); top = Math.Max(top, gains[bus]); low = Math.Min(low, gains[bus]); }
+    if (low > -59.9) foreach (int bus in heard) Offsets[bus] = gains[bus] - top;
+    var script = "";
+    foreach (int bus in heard) script += Gain("Bus[" + bus + "]", percent * .6 - 60 + Offsets[bus]) + (percent > 0 ? "Bus[" + bus + "].Mute=0;" : "");
+    Write(script);
+  }
+  public static void Mute(bool on) { var script = ""; foreach (int bus in Heard()) script += "Bus[" + bus + "].Mute=" + (on ? 1 : 0) + ";"; Write(script); }
+  public static void SetGain(string id, double value) { Write(Gain(Name(id), value)); }
+  public static void SetMute(string id, bool on) { Write(Name(id) + ".Mute=" + (on ? 1 : 0) + ";"); }
+  public static void SetRoute(string id, string bus, bool on) { int index = bus[1] - '0'; if (index < shape[2] + shape[3]) Write(Name(id) + "." + Tag(index) + "=" + (on ? 1 : 0) + ";"); }
+  static Dictionary<string, object> Channel(string id, string name, string device) {
+    return new Dictionary<string, object> { { "id", id }, { "label", Text(name + ".Label") }, { "device", device }, { "gain", Math.Round(Number(name + ".Gain"), 1) }, { "muted", Number(name + ".Mute") > 0 } };
+  }
+  public static Dictionary<string, object> Read() {
+    Wait(0);
+    var strips = new List<object>(); var buses = new List<object>(); var used = new HashSet<int>(); var heard = Heard();
+    for (int strip = 0; strip < shape[0] + shape[1]; strip++) {
+      var name = "Strip[" + strip + "]"; bool physical = strip < shape[0]; var device = physical ? Text(name + ".device.name") : "";
+      if (physical && device == "") continue;
+      var one = Channel("s" + strip, name, device); var routes = new List<string>(); bool live = false;
+      for (int bus = 0; bus < shape[2] + shape[3]; bus++) if (Number(name + "." + Tag(bus)) > 0) { routes.Add("b" + bus); used.Add(bus); }
+      // Prima dei cursori: un programma che suona si riconosce anche con il canale abbassato.
+      if (!physical) for (int side = 0; side < 2; side++) { float peak; if (VBVMR_GetLevel(0, shape[0] * 2 + (strip - shape[0]) * 8 + side, out peak) == 0 && peak > .0005f) live = true; }
+      one["routes"] = routes; one["live"] = live; one["place"] = physical ? -1 : strip - shape[0]; strips.Add(one);
+    }
+    double top = -60; bool muted = true;
+    for (int bus = 0; bus < shape[2] + shape[3]; bus++) {
+      bool real = bus < shape[2];
+      if (real ? !heard.Contains(bus) : !used.Contains(bus)) continue;
+      var name = "Bus[" + bus + "]"; var one = Channel("b" + bus, name, real ? Text(name + ".device.name") : ""); one["tag"] = Tag(bus); buses.Add(one);
+      if (real) { top = Math.Max(top, (double)one["gain"]); muted &= (bool)one["muted"]; }
+    }
+    return new Dictionary<string, object> { { "strips", strips }, { "buses", buses }, { "top", top }, { "muted", muted } };
+  }
+}`;
+
+/** Cartella del mixer: la scrive solo il suo programma di installazione, con i permessi di amministratore. */
+const OPEN_MIXER = String.raw`
+foreach ($place in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*') {
+  $found = Get-ItemProperty $place -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Voicemeeter*' -and $_.UninstallString } | Select-Object -First 1
+  if ($found) { try { [NexusMixer]::Open((Split-Path -Parent ([string]$found.UninstallString).Trim('"'))) } catch { }; break }
+}
+`;
+
+// #endregion
+
+// #region 02 — Comandi e stato
+
+const clean = (value, limit) => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit);
+const level = (value) => Math.round(Math.max(FLOOR, Math.min(CEILING, Number(value) || 0)) * 10) / 10;
+const PROGRAM_CHANNELS = Object.freeze(['Voicemeeter Input', 'Voicemeeter AUX', 'Voicemeeter VAIO3']);
+
+/** Un canale e una sola cosa da cambiare: livello, muto o dove si sente. Null se non è un comando valido. */
+function normalizeChannel(value) {
+  const id = String(value?.id || '');
+  if (!CHANNEL.test(id)) return null;
+  if (typeof value.gain === 'number' && value.gain >= FLOOR && value.gain <= CEILING) return Object.freeze({ id, gain: level(value.gain) });
+  if (typeof value.muted === 'boolean') return Object.freeze({ id, muted: value.muted });
+  if (id[0] === 's' && BUS.test(String(value.route || '')) && typeof value.on === 'boolean') return Object.freeze({ id, route: value.route, on: value.on });
+  return null;
+}
+
+/** Un'etichetta di sole barre o puntini non è un nome. */
+const named = (text) => (/[\p{L}\p{N}]/u.test(text) ? clean(text, 40) : '');
+
+/** Il mixer come lo vede Control; `master` dice se il volume generale è il suo. */
+function publicMixer(mixer, live = () => false) {
+  if (!mixer) return null;
+  const list = (value) => (Array.isArray(value) ? value : []).filter((entry) => CHANNEL.test(entry?.id)).slice(0, 8);
+  return {
+    master: mixer.master === true,
+    strips: list(mixer.strips).map((entry) => ({
+      id: entry.id, name: named(entry.label) || clean(entry.device, 40) || PROGRAM_CHANNELS[entry.place] || 'Canale', mic: !(entry.place >= 0),
+      gain: level(entry.gain), muted: entry.muted === true, live: live(entry.id), routes: (entry.routes || []).filter((bus) => BUS.test(bus))
+    })),
+    buses: list(mixer.buses).map((entry) => ({
+      id: entry.id, tag: clean(entry.tag, 2), name: clean(entry.device, 60) || (String(entry.tag)[0] === 'B' ? 'Microfono virtuale' : named(entry.label) || 'Uscita'),
+      gain: level(entry.gain), muted: entry.muted === true
+    }))
+  };
+}
+
+// #endregion
+
+module.exports = { MIXER_TYPE, OPEN_MIXER, normalizeChannel, publicMixer };

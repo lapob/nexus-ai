@@ -188,43 +188,28 @@ final class OfflineGate {
         spec.emblemDescription = waking ? "PC in accensione" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
             : gateKind == SERVER_STARTING ? "Server in riaccensione" : server ? "Server spento" : "Verifica del collegamento";
 
-        spec.title = waking ? "Accensione del PC" : ownOff ? (ownShutdown ? "PC spento" : "PC in riavvio") : gateKind == PC_OFFLINE ? "PC non raggiungibile"
-            : gateKind == SERVER_STARTING ? "Server in avvio"
-            : server ? "Server spento" : "Verifica del collegamento";
-
-        // Il gesto sta nella spiegazione, sotto l'emblema che lo riceve: nessun pulsante in più.
-        String hold = "Tieni premuto l'emblema per " + (wakeUnanswered ? "riprovare." : "accenderlo.");
+        // Che cosa succede lo mostrano nucleo e percorso Telefono, PC, Server; le parole restano per ciò che c'è da fare.
+        String hold = wakeUnanswered ? "Nessuna risposta. Tieni premuto per riprovare." : "Tieni premuto per accendere.";
         if (ready) spec.badge = "power";
-        if (wakeInFlight) spec.detail = "Invio del segnale di accensione…";
-        else if (waking) spec.detail = "Segnale inviato. Windows si avvia, il server parte da solo e Control entra appena risponde.";
-        else if (ready && wakeUnanswered) spec.detail = "Il segnale è partito, ma il PC non ha risposto. " + hold;
-        else if (ready && ownShutdown) spec.detail = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context())) + ". " + hold;
-        else if (ready && !ownOff) spec.detail = "Sei sulla sua stessa rete. " + hold;
-        else if (ownShutdown) spec.detail = "Spento da Control alle " + Formats.clock(PcPower.downAt(ui.context())) + ". Al ritorno riparte tutto da solo, tranne il motore AI.";
-        else if (ownOff) spec.detail = "Riavvio chiesto da Control alle " + Formats.clock(PcPower.downAt(ui.context())) + ". Control rientra appena il server risponde.";
-        else if (gateKind == PC_OFFLINE && wakeUnanswered) spec.detail = "Nessuna risposta al segnale. Controlla cavo di rete e alimentazione, poi riprova.";
-        else if (gateKind == PC_OFFLINE) spec.detail = "È spento, in sospensione o fuori rete. Control rientra da solo appena torna.";
-        else if (gateKind == SERVER_STARTING) spec.detail = "Può richiedere qualche minuto. Control entra da solo appena è pronto.";
-        else if (server && !gateRescueAvailable) spec.detail = "Il PC è acceso, ma il collegamento desktop non è attivo: riaccendi il server dal PC.";
-        else if (server && gateOwnerStopped) spec.detail = "È stato spento di proposito" + (gateAiPaused ? ", come il motore AI." : ".") + " Puoi riaccenderlo da qui.";
-        else if (server) spec.detail = "Il PC è acceso ma il server non risponde. Puoi riaccenderlo da qui.";
-        else spec.detail = "Controllo se PC e server rispondono.";
+        else if (ownOff && !ownShutdown) spec.badge = "restart";
+        if (ready && !wakeInFlight) spec.detail = hold;
+        else if (gateKind == PC_OFFLINE && wakeUnanswered) spec.detail = "Controlla cavo di rete e alimentazione, poi riprova.";
+        else if (server && !gateRescueAvailable) spec.detail = "Riaccendi il server dal PC.";
 
         int bright = Color.rgb(211, 242, 241), soft = Color.rgb(142, 211, 211);
         boolean starting = gateKind == SERVER_STARTING || rescueStartInFlight;
         // Senza punto di ripristino sul PC il pulsante non potrebbe mai funzionare:
         // resta solo il messaggio che indica di riaccendere il server dal PC.
-        if (server && (gateRescueAvailable || starting)) {
+        if (server && gateRescueAvailable && !starting) {
             // Con il motore AI spento dal proprietario: «Accendi tutto» (server e AI) oppure solo il server.
-            boolean offerAll = gateAiPaused && !starting;
-            spec.actions.add(new GateStage.Action("start", starting ? "Avvio in corso…" : offerAll ? "Accendi tutto" : "Riaccendi il server", "power", bright, true, !starting,
-                starting ? "Avvio del server in corso" : offerAll ? "Riaccendi il server e il motore AI sul PC" : "Riaccendi il server NexusNXS sul PC",
-                () -> startServerFromGate(offerAll)));
-            if (offerAll) spec.actions.add(new GateStage.Action("server-only", "Solo il server, AI spenta", "services", soft, false, true,
+            boolean offerAll = gateAiPaused;
+            spec.actions.add(new GateStage.Action("start", offerAll ? "Accendi tutto" : "Riaccendi il server", "power", bright, true, true,
+                offerAll ? "Riaccendi il server e il motore AI sul PC" : "Riaccendi il server NexusNXS sul PC", () -> startServerFromGate(offerAll)));
+            if (offerAll) spec.actions.add(new GateStage.Action("server-only", "Solo il server", "services", soft, false, true,
                 "Riaccendi il server lasciando spento il motore AI", () -> startServerFromGate(false)));
         }
         // PC spento: solo dalla sua stessa rete Control lo riaccende con il Wake-on-LAN (scheda memorizzata dal server).
-        // L'avanzamento lo mostrano l'orbita e la riga viva.
+        // L'avanzamento lo mostra l'orbita.
         if (ready) {
             spec.holdAction = this::wakePc;
             spec.holdLabel = "accendere il PC";
@@ -236,12 +221,9 @@ final class OfflineGate {
         }
         // Riprova anticipa il prossimo controllo; se uno è già in corso, non ne parte un secondo.
         spec.secondary.add(new GateStage.Action("retry", "Riprova", "restart", soft, false, true, "Controlla di nuovo adesso", this::probeGate));
-        spec.pulse = true;
+        spec.pulse = waking;
         spec.emblemAction = this::toggleFacts;
         spec.emblemActionLabel = factsShown ? "chiudere i dettagli" : "aprire i dettagli";
-        // Coi dettagli aperti la spiegazione non si vede: il gesto lo ricorda la riga in fondo.
-        spec.footnote = !factsShown ? "Tocca l'emblema per i dettagli." : ready ? "Tocca per chiudere i dettagli, tieni premuto per accendere."
-            : "Tocca l'emblema per chiudere i dettagli.";
         addFacts(spec);
         spec.factsShown = factsShown;
         return spec;
@@ -256,8 +238,10 @@ final class OfflineGate {
         if (WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING)
             spec.facts.add(new String[] { "Telefono", place == WakeOnLan.SAME_LAN ? "Sulla rete del PC"
                 : place == WakeOnLan.VPN_BLOCKS ? "Rete di casa chiusa dalla VPN" : "Fuori dalla rete del PC" });
-        String[] known = ControlWidget.lastKnown(ui.context()).split("\n", 2);
-        if (known.length == 2) spec.facts.add(new String[] { "Ultimi dati", known[1].replace(" · AI ", "\nAI ").replaceAll("(CPU|GPU|RAM) ", "$1\u00a0") });
+        long contact = host.lastContactAt();
+        if (contact > 0L) spec.facts.add(new String[] { "Ultimo contatto", Formats.ago(System.currentTimeMillis() - contact) });
+        String known = ControlWidget.lastKnown(ui.context());
+        if (!known.isEmpty()) spec.facts.add(new String[] { "Ultimi dati", known });
     }
 
     private void probeGate() {
@@ -334,21 +318,11 @@ final class OfflineGate {
         main.postDelayed(tick, 1_000L);
     }
 
+    /** Da quanto si sta accendendo. */
     private String pulseText() {
-        long now = System.currentTimeMillis();
-        if (waking()) {
-            long seconds = (SystemClock.elapsedRealtime() - wakeStartedAt) / 1000L;
-            return String.format(java.util.Locale.ITALY, "In accensione da %d:%02d", seconds / 60, seconds % 60);
-        }
-        if (ownPowerOff()) {
-            long downAt = PcPower.downAt(ui.context());
-            boolean shutdown = PcPower.shutdown(ui.context());
-            return now < downAt ? (shutdown ? "Si spegne tra " : "Si riavvia tra ") + PcPower.span(downAt - now)
-                : (shutdown ? "Spento da " : "In riavvio da ") + PcPower.span(now - downAt);
-        }
-        long contact = host.lastContactAt();
-        return contact <= 0 ? "Riprovo da solo"
-            : now - contact < 60_000L ? "Ultimo contatto meno di un minuto fa" : "Ultimo contatto " + PcPower.span(now - contact) + " fa";
+        if (!waking()) return "";
+        long seconds = (SystemClock.elapsedRealtime() - wakeStartedAt) / 1000L;
+        return String.format(java.util.Locale.ITALY, "%d:%02d", seconds / 60, seconds % 60);
     }
 
     /**

@@ -104,6 +104,8 @@ final class ConsoleShell {
         root.setBackground(sky);
         content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
+        // Una pagina è alta molte schermate: a mezza luce si attenua ogni pezzo, senza comporla prima tutta in memoria.
+        content.forceHasOverlappingRendering(false);
         content.setPadding(dp(18), dp(6), dp(18), dp(18));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         FrameLayout viewport = new FrameLayout(activity);
@@ -832,9 +834,6 @@ final class ConsoleShell {
         navigation.setAlpha(0f);
         navigation.animate().alpha(1f).setStartDelay(motion.duration(NexusMotion.RELEASE)).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
     }
-
-    /** La pagina era già pronta sotto il segno d'avvio: i suoi blocchi entrano mentre si scopre. */
-    void arrive() { if (host.dashboardShowing()) cascadeChildren(content, contentSwapGeneration); }
 
     /** La superficie uscente lascia il posto con un solo gesto, verso il pulsante o dal pulsante. */
     private void clearStage(boolean landing) {

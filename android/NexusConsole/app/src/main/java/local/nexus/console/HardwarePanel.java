@@ -126,7 +126,7 @@ final class HardwarePanel {
         rows.add(more, "Copie di memoria", s -> share(s, "copy"));
         rows.add(more, "In prestito dalla RAM", s -> { long shared = big(s, "activity", "gpuMemorySharedBytes"); return shared > 0 ? formatBytes(shared) : null; });
         rows.add(more, "Tensione", s -> { long millivolts = measure(s, "board", "coreMv"); return millivolts <= 0 ? null : String.format(Locale.ITALIAN, "%.2f V", millivolts / 1000d); });
-        rows.add(more, "Collegamento", s -> { long lanes = measure(s, "board", "busLanes"); return lanes <= 0 ? null : "PCI Express × " + lanes; });
+        rows.add(more, "Bus", s -> { long lanes = measure(s, "board", "busLanes"); return lanes <= 0 ? null : "PCI Express × " + lanes; });
         rows.add(more, "Driver", s -> { JSONObject gpu = mainGpu(s); return gpu == null ? null : dated(gpu.optString("driverVersion"), gpu.optLong("driverAt")); });
         rows.add(more, "Frequenza memoria", s -> unit(number(s, "activity", "gpuMemoryMhz"), " MHz"));
         rows.add(more, "Schermo", s -> {
@@ -213,7 +213,7 @@ final class HardwarePanel {
     private void network(LinearLayout card) {
         rows.add(card, "Ricezione", s -> speed(s, "networkReceiveBytesPerSecond"));
         rows.add(card, "Invio", s -> speed(s, "networkSendBytesPerSecond"));
-        rows.add(card, "Collegamento", s -> { JSONObject link = link(s); return link == null ? Formats.networkSummary(s.optJSONObject("network")) : link.optString("name") + " · " + linkSpeed(link.optLong("bitsPerSecond")); });
+        rows.add(card, "Linea", s -> { JSONObject link = link(s); return link == null ? Formats.networkSummary(s.optJSONObject("network")) : link.optString("name") + " · " + linkSpeed(link.optLong("bitsPerSecond")); });
         rows.add(card, "Accensione da rete", s -> SystemSection.wakeSummary(s.optJSONObject("wake")));
         rows.add(card, "Risposta del router", s -> {
             double millis = block(block(s, "activity"), "connection").optDouble("routerMs", -1);

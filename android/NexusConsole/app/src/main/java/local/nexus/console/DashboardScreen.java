@@ -660,14 +660,6 @@ final class DashboardScreen {
         refreshBell();
     }
 
-    /** Telemetria in ritardo: lo dice nel riquadro di presenza. */
-    void showStale(long lastTelemetryAt) {
-        setTaggedText("health-summary", "Dati non aggiornati");
-        setTaggedText("live-updated", "Fermi alle " + Formats.formatUpdated(lastTelemetryAt));
-        View late = findTagged("live-updated");
-        if (late != null) late.setVisibility(View.VISIBLE);
-    }
-
     void showSecurityUnavailable() { setTaggedText("value:Protezione", "Verifica non disponibile"); }
 
     /** C'è qualcosa in corso sul PC di cui vale la pena sapere subito la fine: una risposta dell'AI o un arrivo. */

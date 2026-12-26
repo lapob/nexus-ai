@@ -45,7 +45,5 @@ final class FreshStart {
     /** Tratti chiusi: collegamento e lettura ci sono già. */
     int done() { return 2 + (sensors ? 1 : 0) + (windows ? 1 : 0); }
 
-    String words() { return over ? "Tutto pronto" : !sensors ? "Accendo i sensori" : "Aspetto Windows"; }
-
     long nextMs() { return over ? DONE_MS : LOOK_MS; }
 }

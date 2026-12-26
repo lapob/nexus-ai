@@ -77,20 +77,13 @@ final class ServicesSection {
     }
 
     /** Arresto completo: ferma anche il collegamento di Control, per questo resta separato e sempre con conferma. */
-    private LinearLayout serverActions() {
-        LinearLayout column = new LinearLayout(ui.context());
-        column.setOrientation(LinearLayout.VERTICAL);
+    private Button serverActions() {
         Button stop = ui.action("Arresta server", "stop", NexusUi.DANGER_TEXT, false, false);
         stop.setContentDescription("Arresta tutto il server NexusNXS, collegamento di Control compreso, dopo la conferma");
         stop.setOnClickListener(v -> controls.planServerStop());
         stop.setMinHeight(ui.dp(56));
         stop.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
-        column.addView(stop, new LinearLayout.LayoutParams(-1, -2));
-        TextView note = ui.text("Ferma anche il collegamento di Control. Per l'AI bastano i comandi in alto.", 12, NexusUi.MUTED);
-        note.setGravity(Gravity.CENTER);
-        note.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), 0);
-        column.addView(note, new LinearLayout.LayoutParams(-1, -2));
-        return column;
+        return stop;
     }
 
     private TextView serviceMetric(LinearLayout row, String label, boolean stacked) {

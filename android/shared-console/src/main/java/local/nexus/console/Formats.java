@@ -14,12 +14,6 @@ final class Formats {
         return value.isEmpty() ? "NXS-CORE-01" : value.toUpperCase(Locale.ROOT);
     }
 
-    static String aiAvailability(JSONObject nexusService) {
-        if (nexusService == null || !(nexusService.opt("aiReady") instanceof Boolean)) return "Da verificare";
-        if (aiPaused(nexusService)) return "Spenta";
-        return nexusService.optBoolean("aiReady") ? "Operativa" : "Non pronta";
-    }
-
     /** Motore AI spento da Control: il server e il collegamento restano attivi. */
     static boolean aiPaused(JSONObject nexusService) {
         return nexusService != null && nexusService.optBoolean("aiPaused");
