@@ -85,6 +85,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         motion.onRest(resting -> live.pace(resting ? 5_000 : 2_000));
         authenticator = new DeviceAuthenticator(this);
         updater = new WatchUpdater(this, session, this);
+        fresh = new FreshStart(this);
         wake = new WatchWake(this, main, () -> { if (lost && isForeground()) showLost(); }, () -> { if (!online && isForeground() && session.signedIn()) seek(); });
         android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
         int size = Math.min(screen.widthPixels, screen.heightPixels);
@@ -256,7 +257,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             search++;
             loading = false;
             main.removeCallbacks(widen);
-            if (foreground) { onSnapshot(value); live.start(); }
+            if (foreground) { onSnapshot(value); if (online) live.start(); }
         }, () -> {
             if (mine != search) return;
             loading = false;
@@ -292,8 +293,10 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         WakeOnLan.remember(this, value);
         HomeLink.remember(this, value);
         FaceStatusService.seen(this, value);
+        if (!online && fresh.holds(value)) { warm(); return; }
         if (!online) {
             online = true;
+            scene.setSteps(0, 0);
             lost = false;
             wake.answered(session.atHome() && HomeLink.direct(this));
             scene.setRing(0L, 0L);
@@ -316,6 +319,22 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (!scene.asking()) coreMood();
         updater.check();
         if (counting && PcPower.downAt(this) <= 0) outcome("Annullato", "Il PC resta acceso");
+    }
+
+    private FreshStart fresh;
+
+    /** PC appena acceso: si aspetta che risponda tutto, con l'orbita che si chiude un tratto alla volta. */
+    private void warm() {
+        WatchStage.Spec spec = new WatchStage.Spec();
+        spec.energy = ControlCoreView.ENERGY_SPEAKING;
+        spec.title = "PC acceso";
+        spec.detail = fresh.words();
+        scene.setRing(0L, 0L);
+        scene.setSteps(fresh.done(), FreshStart.STEPS);
+        scene.ask(spec);
+        if (fresh.needsDesktop()) session.request("GET", "/api/presence/status", null, true, fresh::desktop, true, () -> { });
+        main.removeCallbacks(retry);
+        main.postDelayed(retry, fresh.nextMs());
     }
 
     /** Il nucleo dice con colore ed energia ciò che è acceso; a riposo la tinta segue il carico del PC come l'emblema di Control. */

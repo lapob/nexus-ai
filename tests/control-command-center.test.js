@@ -252,7 +252,7 @@ test('la scheda Novità esce insieme al suo spazio e resta rileggibile', () => {
 test('la pagina resta ferma sotto il dito mentre i dati arrivano', () => {
   const page = read('ui/PageScrollView.java');
   assert.match(page, /watch\(\);\s+super\.onLayout\(changed, left, top, right, bottom\);/, 'il posto si legge prima, si corregge nello stesso fotogramma');
-  assert.match(page, /scrollTo\(getScrollX\(\), before \+ shift\);\s+if \(coasting\) fling\(/, 'la corsa prosegue dopo la correzione');
+  assert.match(page, /scrollTo\(getScrollX\(\), before \+ shift\);\s+risenTo = getScrollY\(\);\s+if \(coasting\) fling\(/, 'la corsa prosegue dopo la correzione');
   const activity = read('NativeMainActivity.java');
   assert.match(activity, /dashboard\.moving\(\) && now - arrivedAt < PATIENCE_MS/, 'le letture aspettano la pagina ferma, ma mai per sempre');
   assert.match(read('ConsoleSession.java'), /if \(silentFailure && "GET"\.equals\(method\)\) host\.whenCalm/, 'solo le letture: un comando risponde subito');
@@ -270,4 +270,13 @@ test('due tocchi su una app aperta la portano sull\'altro monitor, uno solo most
   assert.match(row, /AccessibilityAction\(R\.id\.move_app, "Sposta sull'altro monitor"\)/);
   assert.match(apps, /if \(monitors < 2 \|\| from < 0 \|\| pending\(id\)\) return;/);
   assert.match(apps, /if \(!moved && !done\.isEmpty\(\)\) \{\s+\/\/ Le righe/, 'spostare non cambia ciò che è aperto o chiuso');
+});
+
+test('torna in cima: compare appena si scende, su telefono e orologio, e il dito lo ferma', () => {
+  const page = read('ui/PageScrollView.java'), key = read('ui/ToTopView.java'), shell = read('ConsoleShell.java');
+  assert.equal(page.split('smoothScrollBy(0, 0);').length, 3, 'una chiamata sola terrebbe la pagina ferma per un quarto di secondo');
+  assert.match(page, /ACTION_DOWN\) \{ coast\.forceFinished\(true\); stopRise\(\); \}/);
+  assert.match(key, /setContentDescription\("Torna in cima"\)/);
+  assert.match(key, /if \(!motion\.enabled\(\)\) \{ rest\(\); return; \}/, 'senza animazioni compare e basta');
+  assert.match(shell, /isTouchExplorationEnabled\(\)/, 'con la voce il nome del PC non si ritira');
 });

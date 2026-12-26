@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Tieni premuto il nucleo e scorri: la luce segue il dito e si aggancia alla parte.",
-        "Vibrazioni più morbide, come gli scatti di una ghiera.",
-        "All'apertura il segno si condensa e da lì nasce il nucleo."
+        "Appena scendi compare «Torna in cima»: un tocco e la pagina risale.",
+        "Scorrendo il nome del PC si ritira e resta più spazio alla pagina.",
+        "PC appena acceso: il nucleo si riempie con ciò che risponde davvero."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.97.0";
+    static final String PICTURED = "1.98.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

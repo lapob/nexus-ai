@@ -5,6 +5,7 @@ import local.nexus.console.ui.HoldGesture;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.ToTopView;
 import local.nexus.motion.NexusMotion;
 
 import android.animation.ValueAnimator;
@@ -51,6 +52,7 @@ final class WatchScene extends FrameLayout {
     private final WatchSky sky;
     private final WatchDial dial;
     private final WatchStage stage;
+    private final ToTopView toTop;
     private final FrameLayout coreHolder;
     private final ControlCoreView core;
     private final HoldGesture hold;
@@ -95,6 +97,15 @@ final class WatchScene extends FrameLayout {
         for (View view : pages.pages) addView(view, new LayoutParams(size, size));
         stage = new WatchStage(ui, size);
         addView(stage, new LayoutParams(size, size));
+        View veil = new View(ui.context());
+        veil.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0x00020607, 0xD9020607, 0xFF020607, 0xFF020607 }));
+        veil.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(veil, new LayoutParams(size, Math.round(size * .28f), Gravity.BOTTOM));
+        toTop = new ToTopView(ui, Math.round(size * .165f), this::scroller, this::toTop).veil(veil);
+        LayoutParams low = new LayoutParams(toTop.size(), toTop.size(), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        low.topMargin = Math.round(size * TOP_Y - toTop.size() / 2f);
+        addView(toTop, low);
+        getViewTreeObserver().addOnScrollChangedListener(this::followTop);
         // Il nucleo sta sopra le pagine solo per ricevere il tocco: le pagine vuote lo lasciano passare.
         layoutScene();
     }
@@ -135,6 +146,9 @@ final class WatchScene extends FrameLayout {
     void lean(float x, float y) { core.lean(x, y); }
 
     void setRing(long from, long until) { core.setRing(from, until); }
+
+    /** L'orbita a tratti: quanti sono chiusi su quanti; con 0 torna intera. */
+    void setSteps(int done, int total) { core.setSteps(done, total); }
 
     /** Apre una domanda o ne aggiorna il contenuto: il nucleo sale e cambia tinta, le pagine arretrano. */
     void ask(WatchStage.Spec spec) {
@@ -263,6 +277,28 @@ final class WatchScene extends FrameLayout {
         sheeter = glide(sheetOpen, goal, NexusMotion.SPRING, value -> { sheetOpen = value; layoutScene(); if (goal == 0f && value <= .001f) clearSheet(); });
     }
 
+    // Al centro in basso, dove le righe già sfumano verso il bordo.
+    private static final float TOP_Y = .888f;
+
+    /** «Torna in cima» segue l'elenco davanti, pagina o foglio che sia; mentre una scena passa si fa da parte. */
+    private void followTop() {
+        android.widget.AbsListView now = scroller();
+        boolean still = sheet != null ? sheetOpen > .97f : returning == 0f && Math.abs(position - page) < .03f && sheetOpen < .03f;
+        View first = now == null || now.getChildCount() == 0 ? null : now.getChildAt(0);
+        if (asking || first == null || first.getHeight() == 0) { toTop.follow(false, 0f); return; }
+        float gone = now.getFirstVisiblePosition() + (now.getPaddingTop() - first.getTop()) / (float) first.getHeight(), road = now.getCount() - now.getChildCount() + 1f;
+        toTop.follow(still && gone > .9f && now.canScrollVertically(-1), now.canScrollVertically(1) ? gone / Math.max(1f, road) : 1f);
+    }
+
+    private void toTop() {
+        android.widget.AbsListView now = scroller();
+        if (now == null) return;
+        removeCallbacks(roll);
+        owed = 0f;
+        WatchTouch.feel(WatchTouch.PRESS);
+        if (motion.enabled()) now.smoothScrollToPositionFromTop(0, 0, 420); else now.setSelection(0);
+    }
+
     private View sheetView() {
         View view = getChildAt(indexOfChild(stage) - 1);
         return view == pages.pages[WatchPages.COUNT - 1] ? null : view;
@@ -322,6 +358,7 @@ final class WatchScene extends FrameLayout {
         dial.setPlace(position, open, cover instanceof android.widget.AbsListView ? covered : 0f, covered, returning);
         sky.setPlace(position * (1f - returning), open, stageTone);
         setTranslationX(resist * size * .1f);
+        if (toTop != null) followTop();
     }
 
     // #endregion
@@ -563,6 +600,14 @@ final class WatchScene extends FrameLayout {
         if (now - lastTurn > 400L) turned = 0f;
         lastTurn = now;
         float forward = -axis;
+        if (sheet == null && page == WatchPages.CORE && pages.held()) {
+            turned += forward;
+            if (Math.abs(turned) < ROTARY_STEP) return true;
+            pages.turn(turned > 0 ? 1 : -1);
+            turned = 0f;
+            pagedAt = now;
+            return true;
+        }
         // Chi sta sfogliando le pagine passa oltre; il volume si muove solo con un giro nuovo, a pagina ferma.
         if (sheet == null && page == WatchPages.AUDIO && pages.volume() >= 0 && now - pagedAt > 600L) {
             turned += forward * 4f;

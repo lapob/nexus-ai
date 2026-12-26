@@ -1,5 +1,7 @@
 package local.nexus.console.ui;
 
+import local.nexus.motion.NexusMotion;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.os.SystemClock;
@@ -35,9 +37,53 @@ public final class PageScrollView extends ScrollView {
         int action = event.getActionMasked();
         touched = action != android.view.MotionEvent.ACTION_UP && action != android.view.MotionEvent.ACTION_CANCEL;
         touchY = event.getY();
-        if (action == android.view.MotionEvent.ACTION_DOWN) coast.forceFinished(true);
+        if (action == android.view.MotionEvent.ACTION_DOWN) { coast.forceFinished(true); stopRise(); }
         return super.dispatchTouchEvent(event);
     }
+
+    // #region Torna in cima
+
+    private android.animation.ValueAnimator rising;
+    private int risenTo;
+
+    /** Risale fino in cima con una corsa sola: breve da vicino, mai lenta da lontano. Il dito, o chi sposta la pagina altrove, la ferma. */
+    public void rise(Motion motion) {
+        stopRise();
+        int from = getScrollY();
+        if (from <= 0) return;
+        // Due volte: la prima apre uno scorrimento fermo, che terrebbe la pagina qui per un quarto di secondo; la seconda lo chiude.
+        smoothScrollBy(0, 0);
+        smoothScrollBy(0, 0);
+        coast.forceFinished(true);
+        if (!motion.enabled()) { scrollTo(getScrollX(), 0); return; }
+        android.animation.ValueAnimator run = android.animation.ValueAnimator.ofFloat(1f, 0f);
+        rising = run;
+        risenTo = from;
+        run.setDuration(motion.duration(Math.min(NexusMotion.RISE_MAX, NexusMotion.RISE + Math.round(from / getResources().getDisplayMetrics().density * .22f))));
+        run.setInterpolator(motion.standard());
+        run.addUpdateListener(animation -> {
+            if (rising != run) return;
+            if (getScrollY() != risenTo) { stopRise(); return; }
+            scrollTo(getScrollX(), Math.round(from * (float) animation.getAnimatedValue()));
+            risenTo = getScrollY();
+        });
+        run.start();
+    }
+
+    private void stopRise() {
+        android.animation.ValueAnimator run = rising;
+        rising = null;
+        if (run != null) run.cancel();
+    }
+
+    /** Quanta pagina è già passata, da 0 a 1. */
+    public float passed() {
+        View page = getChildAt(0);
+        int road = page == null ? 0 : page.getHeight() - getHeight() + getPaddingTop() + getPaddingBottom();
+        return road <= 0 ? 0f : Math.min(1f, Math.max(0f, getScrollY() / (float) road));
+    }
+
+    // #endregion
 
     // #region Pagina ferma
 
@@ -74,6 +120,7 @@ public final class PageScrollView extends ScrollView {
         float speed = coast.getCurrVelocity();
         boolean down = coast.getFinalY() >= coast.getCurrY();
         scrollTo(getScrollX(), before + shift);
+        risenTo = getScrollY();
         if (coasting) fling(Math.round(down ? speed : -speed));
     }
 

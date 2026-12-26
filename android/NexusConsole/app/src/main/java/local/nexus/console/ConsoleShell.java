@@ -62,6 +62,8 @@ final class ConsoleShell {
         sky.setLoad(load);
     }
     private final View statusFrostOverlay;
+    private final local.nexus.console.ui.ToTopView toTop;
+    private final View topVeil;
     private final Activity activity;
     private final NexusUi ui;
     private final Motion motion;
@@ -133,6 +135,7 @@ final class ConsoleShell {
             backdrop.postInvalidateOnAnimation();
             barsTarget = Math.min(1f, Math.max(0f, scrollY) / (float) dp(56));
             if (barsEase == null) showBars(barsTarget);
+            followTop();
         });
         updateStatusFrost(0f);
         // Scorrere chiude la tastiera, come nelle app di messaggi: prima restava aperta e copriva metà pagina.
@@ -151,24 +154,27 @@ final class ConsoleShell {
         });
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int horizontal = activity.getResources().getDisplayMetrics().widthPixels < dp(360) ? dp(12) : dp(18);
-            content.setPadding(horizontal, dp(6), horizontal, dp(18));
             @SuppressWarnings("deprecation") int topInset = insets.getSystemWindowInsetTop();
             @SuppressWarnings("deprecation") int bottomInset = insets.getSystemWindowInsetBottom();
             // Con la tastiera aperta il dock di alimentazione si ritira: non deve salire sopra i tasti né coprire il campo.
             boolean ime = Build.VERSION.SDK_INT >= 30 ? insets.isVisible(WindowInsets.Type.ime()) : bottomInset > dp(160);
             // Subito, nello stesso fotogramma: rimandato di uno, il dock saliva sopra la tastiera e lampeggiava.
-            if (ime != imeVisible) { imeVisible = ime; if (!ime) keyboardGoneAt = android.os.SystemClock.uptimeMillis(); applyDock(); }
+            if (ime != imeVisible) { imeVisible = ime; if (!ime) keyboardGoneAt = android.os.SystemClock.uptimeMillis(); applyDock(); followTop(); }
             @SuppressWarnings("deprecation") int barInset = Build.VERSION.SDK_INT >= 30 ? insets.getInsets(WindowInsets.Type.navigationBars()).bottom : ime ? 0 : bottomInset;
             // Orizzontale o telefono piccolo: tra barra e tastiera non resterebbe posto per il campo in cui si scrive.
             stepAside(ime && root.getHeight() - bottomInset - navigation.getHeight() < dp(WRITING_ROOM_DP));
             boolean navigationVisible = navigation.getVisibility() == View.VISIBLE && !navigationAside;
-            boolean dockVisible = dockShown;
+            boolean dockVisible = dockShown, floor = dockVisible && !landscape();
+            // Senza il dock sotto, l'ultima riga lascia comunque il posto a «Torna in cima».
+            content.setPadding(horizontal, dp(6), horizontal, dp(navigationVisible && !floor ? 18 + TOP_DISC : 18));
             navigation.setPadding(horizontal, topInset + dp(8), horizontal, dp(16));
             int navigationHeight = navigationVisible ? heightOf(navigation) : topInset;
-            scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (dockVisible && !landscape() ? heightOf(powerDock) : 0));
+            scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (floor ? heightOf(powerDock) : 0));
+            placeTop(floor ? heightOf(powerDock) - dp(32) : bottomInset);
             // Sfocatura in alto. In basso la dissolvenza è il dock stesso: la banda sfocata a un quarto di
             // risoluzione mostrava sopra i pulsanti chiari una fascia più luminosa con bordo netto.
-            backdrop.setBands(navigationVisible ? navigationHeight : 0, 0);
+            navigationBand = navigationVisible ? navigationHeight : 0;
+            foldHeader(barsShown);
             backdrop.setVeils(navigationVisible ? horizontal : 0, navigationVisible && landscape() ? dp(36) + bottomInset : 0);
             // Il dock conosce solo la barra di sistema: l'altezza della tastiera non lo sposta mai.
             arrangeDock(horizontal, topInset, barInset);
@@ -180,6 +186,17 @@ final class ConsoleShell {
         root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         powerDock.setVisibility(View.GONE);
         viewport.addView(powerDock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        toTop = new local.nexus.console.ui.ToTopView(ui, dp(TOP_DISC), () -> scroll, () -> {
+            root.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+            scroll.rise(motion);
+        });
+        View veil = new View(activity);
+        veil.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0x00020607, 0xE6020607, 0xFF020607, 0xFF020607 }));
+        veil.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        viewport.addView(veil, viewport.indexOfChild(powerDock), new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
+        topVeil = veil;
+        toTop.veil(veil);
+        viewport.addView(toTop, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         arrangeDock(dp(18), 0, 0);
         powerDock.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (bottom - top != oldBottom - oldTop) root.requestApplyInsets();
@@ -196,6 +213,45 @@ final class ConsoleShell {
         return bar.getMeasuredHeight();
     }
 
+    // #region Torna in cima
+
+    private static final int TOP_DISC = 44, TOP_AFTER_DP = 48;
+
+    /** Il disco sta a dieci punti da ciò che ha sotto: i comandi del PC o il bordo dello schermo. */
+    private void placeTop(int below) {
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) toTop.getLayoutParams();
+        int margin = below + dp(10) - (toTop.size() - dp(TOP_DISC)) / 2;
+        if (params.bottomMargin == margin) return;
+        params.bottomMargin = margin;
+        toTop.setLayoutParams(params);
+        ViewGroup.LayoutParams dark = topVeil.getLayoutParams();
+        dark.height = below + dp(TOP_DISC + 44);
+        topVeil.setLayoutParams(dark);
+    }
+
+    /** Compare appena si scende; mentre si scrive o si cerca lascia tutto lo spazio. */
+    private void followTop() { toTop.follow(scroll.getScrollY() > dp(TOP_AFTER_DP) && !imeVisible && !searching && host.dashboardShowing(), scroll.passed()); }
+
+    // #endregion
+
+    private int navigationBand;
+
+    /** Scorrendo, il nome del PC si ritira e restano le schede: la pagina guadagna una riga. Chi esplora con la voce trova sempre tutto. */
+    private void foldHeader(float progress) {
+        View header = navigation.getChildAt(0);
+        android.view.accessibility.AccessibilityManager reader = activity.getSystemService(android.view.accessibility.AccessibilityManager.class);
+        boolean folds = header != null && navigationBand > 0 && !landscape() && !(reader != null && reader.isTouchExplorationEnabled());
+        int up = folds ? Math.round(header.getHeight() * progress) : 0;
+        if (header != null) {
+            float shown = folds ? Math.max(0f, 1f - 1.5f * progress) : 1f;
+            header.setAlpha(shown);
+            header.setVisibility(shown > 0f ? View.VISIBLE : View.INVISIBLE);
+        }
+        if (!navigationAside) navigation.setTranslationY(-up);
+        // Sotto le schede la pagina finisce di dissolversi: negli spazi tra una e l'altra non restano mezze righe.
+        backdrop.setBands(navigationBand - (navigationBand > 0 ? up - (folds ? Math.round(dp(16) * progress) : 0) : 0), 0);
+    }
+
     private float barsShown, barsTarget;
     private android.animation.ValueAnimator barsEase;
 
@@ -203,6 +259,7 @@ final class ConsoleShell {
     private void showBars(float progress) {
         barsShown = progress;
         backdrop.setDepth(progress);
+        foldHeader(progress);
         int step = Math.round(progress * 24f);
         if (step == frostedStatusStep) return;
         frostedStatusStep = step;
@@ -293,9 +350,10 @@ final class ConsoleShell {
         if (navigationAside == aside) return;
         navigationAside = aside;
         navigation.animate().cancel();
-        float away = -navigation.getHeight();
-        if (!motion.enabled()) { navigation.setTranslationY(aside ? away : 0f); navigation.setAlpha(aside ? 0f : 1f); return; }
-        navigation.animate().setStartDelay(0L).translationY(aside ? away : 0f).alpha(aside ? 0f : 1f)
+        View header = navigation.getChildAt(0);
+        float away = aside ? -navigation.getHeight() : header == null || landscape() ? 0f : -header.getHeight() * barsShown;
+        if (!motion.enabled()) { navigation.setTranslationY(away); navigation.setAlpha(aside ? 0f : 1f); return; }
+        navigation.animate().setStartDelay(0L).translationY(away).alpha(aside ? 0f : 1f)
             .setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.standard()).start();
     }
 
@@ -346,6 +404,7 @@ final class ConsoleShell {
         if (searching == value) return;
         searching = value;
         applyDock();
+        followTop();
     }
 
     /**

@@ -2,6 +2,7 @@ package local.nexus.console;
 
 import local.nexus.console.ui.GlideSlot;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.PageScrollView;
 import local.nexus.console.ui.SearchField;
 import local.nexus.console.ui.TileGrid;
 import local.nexus.motion.NexusMotion;
@@ -14,7 +15,6 @@ import android.view.View;
 import android.view.ViewParent;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.text.Normalizer;
@@ -115,7 +115,7 @@ final class AppSearch implements SearchField.Listener {
 
     @Override public void onActive(boolean active) {
         if (active) for (ViewParent parent = field.getParent(); parent != null; parent = parent.getParent())
-            if (parent instanceof ScrollView) { if (ui.motion().enabled()) ((ScrollView) parent).smoothScrollTo(0, 0); else ((ScrollView) parent).scrollTo(0, 0); break; }
+            if (parent instanceof PageScrollView) { ((PageScrollView) parent).rise(ui.motion()); break; }
         host.onSearching(active);
         if (active) {
             signature = "";

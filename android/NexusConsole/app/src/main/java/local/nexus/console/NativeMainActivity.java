@@ -54,6 +54,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private DesktopApps apps;
     private OfflineGate gate;
     private ConnectingScreen connecting;
+    private FreshStart fresh;
     private PowerConfirmations power;
     private DeviceAuthenticator authenticator;
     private ControlUpdater updater;
@@ -183,6 +184,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         shell = new ConsoleShell(this, ui, power.powerActions(), this);
         power.attach(shell);
         connecting = new ConnectingScreen(shell, ui, main);
+        fresh = new FreshStart(this);
         apps = new DesktopApps(ui, session, main, this);
         updater = new ControlUpdater(this, ui, session, main);
         agentStatus = new AgentStatus(ui, session, main, () -> foreground && !destroyed && currentScreen == SCREEN_DASHBOARD);
@@ -549,7 +551,10 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         session.request("GET", "/api/system/telemetry", null, true, snapshot -> {
             dashboardLoadInFlight = false;
             if (!foreground || currentScreen != SCREEN_DASHBOARD) return;
-            showDashboard(snapshot);
+            if (dashboardVisible || !fresh.holds(snapshot)) { showDashboard(snapshot); return; }
+            connecting.warming(fresh);
+            if (fresh.needsDesktop()) session.request("GET", "/api/presence/status", null, true, fresh::desktop, true, () -> { });
+            main.postDelayed(() -> { if (foreground && !dashboardVisible && currentScreen == SCREEN_DASHBOARD) loadDashboard(); }, fresh.nextMs());
         }, false, () -> dashboardLoadInFlight = false);
     }
 

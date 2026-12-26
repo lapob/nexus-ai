@@ -4,6 +4,7 @@ import local.nexus.console.ui.CommandKeyView;
 import local.nexus.console.ui.LightLinksView;
 import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Surge;
 import local.nexus.motion.NexusMotion;
 
 import android.graphics.Color;
@@ -46,6 +47,7 @@ final class WatchPages {
     private final int size;
     private final Commands commands;
     private final TextView[] values = new TextView[4];
+    private final Surge surge = new Surge(4);
     private TextView clock, state, hint, track, artist, level, name, uptime;
     private WatchKey all, engine, search, images;
     private View enginePart, searchPart, imagesPart;
@@ -180,7 +182,7 @@ final class WatchPages {
             @Override public void point(int part) {
                 if (part >= 0) PowerTouch.point(part);
                 links.aim(part);
-                set(state, part < 0 ? "Scorri" : names[part]);
+                set(state, part < 0 ? "Scorri o gira" : names[part]);
             }
 
             @Override public void end(int part) {
@@ -196,6 +198,10 @@ final class WatchPages {
             @Override public void lean(float x, float y) { commands.lean(x, y); }
         }, new String[] { "nexus", "image", "browser" }, engine, images, search);
     }
+
+    /** Il dito è fermo sul nucleo: la corona sceglie al posto suo. */
+    boolean held() { return all.touched(); }
+    void turn(int step) { all.turn(step); }
 
     private WatchKey part(String glyph) { return new WatchKey(ui, Math.round(size * .195f)).set(glyph, "", false, true).lamps(WatchKey.OFF); }
 
@@ -319,6 +325,7 @@ final class WatchPages {
         int[] percent = WatchMetrics.percents(s);
         for (int index = 0; index < 4; index++) {
             ui.motion().countTo(values[index], percent[index], "%");
+            if (surge.rises(index, percent[index], android.os.SystemClock.uptimeMillis())) Surge.beat(ui.motion(), values[index]);
             values[index].setTextColor(percent[index] >= 90 && index != WatchDial.VRAM ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
         }
         power(s, ai);

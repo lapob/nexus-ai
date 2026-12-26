@@ -68,6 +68,13 @@ final class ConnectingScreen {
         stage.updateStep(STAGES[current], current, STAGES.length);
     }
 
+    /** PC appena acceso: l'orbita prosegue con ciò che risponde, una parola alla volta. */
+    void warming(FreshStart fresh) {
+        main.removeCallbacks(showSlowHint);
+        if (!onScreen()) return;
+        stage.updateStep(fresh.words(), fresh.done(), FreshStart.STEPS);
+    }
+
     /** Ferma l'avviso di lentezza quando un altro stato prende la scena. */
     void dispose() { main.removeCallbacks(showSlowHint); }
 

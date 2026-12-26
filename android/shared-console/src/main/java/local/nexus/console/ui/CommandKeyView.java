@@ -201,6 +201,9 @@ public class CommandKeyView extends NexusCanvasView {
     private static final long TAP_MS = 450L, HOLD_MS = 230L;
     private long touchedAt;
     private boolean pointed;
+    /** Scelta fatta con la corona: il dito fermo sul nucleo non la disfa, finché non si sposta davvero da qui. */
+    private boolean crowned;
+    private float crownX, crownY, fingerX, fingerY;
     /** Segni delle parti: al centro prendono il posto di quello del tasto mentre il dito le indica. */
     private NexusGlyphDrawable[] signs = { };
     private float[] shownSigns = { };
@@ -234,7 +237,7 @@ public class CommandKeyView extends NexusCanvasView {
         if (touching && aim != null) for (int part = 0; part < parts.length; part++) any |= aim.can(part);
         if (!any) return false;
         aiming = aimingNow = true;
-        pointed = false;
+        pointed = crowned = false;
         target = -1;
         wantedPull = 0f;
         invalidate();
@@ -251,8 +254,11 @@ public class CommandKeyView extends NexusCanvasView {
         touching = !ends;
         if (action == MotionEvent.ACTION_DOWN && aim != null) { touchedAt = event.getEventTime(); postDelayed(early, HOLD_MS); }
         if (ends) removeCallbacks(early);
+        fingerX = event.getRawX();
+        fingerY = event.getRawY();
         if (!aiming) return super.onTouchEvent(event);
-        if (action != MotionEvent.ACTION_CANCEL) seek(event.getRawX(), event.getRawY());
+        if (crowned && Math.hypot(fingerX - crownX, fingerY - crownY) > size * .2f) crowned = false;
+        if (!crowned && action != MotionEvent.ACTION_CANCEL) seek(event.getRawX(), event.getRawY());
         if (!ends) return true;
         MotionEvent cancel = MotionEvent.obtain(event);
         cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -285,12 +291,46 @@ public class CommandKeyView extends NexusCanvasView {
         if (pull < .05f) { angle = wantedAngle; angleSpeed = 0f; }
         aim.lean((float) Math.cos(magnet) * wantedPull, (float) Math.sin(magnet) * wantedPull);
         invalidate();
+        choose(next);
+    }
+
+    private void choose(int next) {
         if (next == target) return;
         target = next;
         pointed |= next >= 0;
         pose(next);
         // Chi ascolta fa sentire quale parte è: qui non serve un altro colpetto.
         aim.point(next);
+    }
+
+    public boolean touched() { return touching; }
+
+    /** Uno scatto di corona col dito fermo sul nucleo: la parte dopo, o prima, da sinistra a destra. Il dito non copre ciò che si sceglie. */
+    public void turn(int step) {
+        if (!aiming && !beginAim()) return;
+        java.util.List<Integer> open = new java.util.ArrayList<>();
+        int[] to = new int[2];
+        float[] across = new float[parts.length];
+        for (int part = 0; part < parts.length; part++) {
+            parts[part].getLocationOnScreen(to);
+            across[part] = to[0] + parts[part].getWidth() * parts[part].getScaleX() / 2f;
+            if (aim.can(part)) open.add(part);
+        }
+        if (open.isEmpty()) return;
+        open.sort((a, b) -> Float.compare(across[a], across[b]));
+        int at = open.indexOf(target), next = open.get(at < 0 ? step > 0 ? 0 : open.size() - 1 : Math.max(0, Math.min(open.size() - 1, at + step)));
+        crowned = true;
+        crownX = fingerX;
+        crownY = fingerY;
+        int[] here = new int[2];
+        getLocationOnScreen(here);
+        parts[next].getLocationOnScreen(to);
+        wantedAngle = (float) Math.toDegrees(Math.atan2(to[1] + parts[next].getHeight() / 2f - here[1] - size / 2f, across[next] - here[0] - size / 2f));
+        wantedPull = 1f;
+        if (pull < .05f) { angle = wantedAngle; angleSpeed = 0f; }
+        aim.lean((float) Math.cos(Math.toRadians(wantedAngle)), (float) Math.sin(Math.toRadians(wantedAngle)));
+        invalidate();
+        choose(next);
     }
 
     /** La parte indicata viene avanti, le altre le lasciano il posto; con -1 tornano tutte uguali. */

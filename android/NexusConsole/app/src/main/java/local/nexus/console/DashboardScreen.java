@@ -216,7 +216,7 @@ final class DashboardScreen {
     /** Le schede in alto cominciano un percorso nuovo; toccare quella aperta riporta in cima. */
     private void tab(String name) {
         if (name.equals(dashboardSection)) {
-            if (motion.enabled()) shell.scroll.smoothScrollTo(0, 0); else shell.scroll.scrollTo(0, 0);
+            shell.scroll.rise(motion);
             return;
         }
         trail.clear();

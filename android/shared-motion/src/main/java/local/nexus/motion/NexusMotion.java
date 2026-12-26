@@ -33,6 +33,10 @@ public final class NexusMotion {
     public static final int BACK_COMMIT = 420;
     /** Assestamento a molla: la gran parte del movimento avviene nel primo terzo. */
     public static final int SPRING = 560;
+    /** Due battiti di luce su un valore che sale in fretta. */
+    public static final int BEATS = 1700;
+    /** Ritorno in cima: durata da vicino, e quella che nessuna pagina supera. */
+    public static final int RISE = 340, RISE_MAX = 780;
 
     /**
      * Molla smorzata da 0 a 1: supera la meta di circa l'1% e si posa. Una formula, non una simulazione: stesso

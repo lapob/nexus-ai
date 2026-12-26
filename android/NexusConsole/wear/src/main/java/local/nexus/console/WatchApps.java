@@ -47,7 +47,7 @@ final class WatchApps {
     /** «Chiudi tutte» non tocca ciò che serve a lavorare e a restare collegati al PC, come sul telefono. */
     private static final List<String> KEEP_OPEN = List.of("nexusnxs", "claude", "supremo");
     private static final String[][] CORE = { { "nexusnxs", "NexusNXS", "fullApp", "full-app" }, { "claude", "Claude", "claude", "claude" } };
-    private static final String ALL = "*", TOP = "^", INDEX = "#";
+    private static final String ALL = "*", INDEX = "#";
     private static final long REFRESH_MS = 4_000L, NOTE_MS = 2_600L, STILL_MS = 2_200L, ASK_MS = 4_000L, VERIFY_MS = 650L;
     /** Il PC accetta dodici comandi al minuto da un dispositivo: gli altri aspettano, invece di essere rifiutati. */
     private static final int PARALLEL = 4, PER_MINUTE = 11, FAVOURITES = 4, VERIFY = 4;
@@ -480,7 +480,6 @@ final class WatchApps {
         section(result, "Più usate", best);
         section(result, "Giochi", games);
         section(result, "Programmi", rest);
-        if (result.size() > 8) result.add(new Row(EVERY, TOP));
         result.add(new Row(END, ""));
         return result;
     }
@@ -639,7 +638,7 @@ final class WatchApps {
             } else card.addView(words, new LinearLayout.LayoutParams(-1, -2));
             card.setFocusable(true);
             card.setStateListAnimator(press(card));
-            card.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); if (TOP.equals(id)) list.smoothScrollToPositionFromTop(0, 0, 420); else if (INDEX.equals(id)) openIndex(view); else if (kind == EVERY) askClose(ALL); else if (kind == ROUTINE) repeat(id); else choose(id); });
+            card.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); if (INDEX.equals(id)) openIndex(view); else if (kind == EVERY) askClose(ALL); else if (kind == ROUTINE) repeat(id); else choose(id); });
             FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(Math.round(size * .81f), ui.dp(kind == EVERY ? 44 : 52), Gravity.CENTER);
             place.setMargins(0, ui.dp(3), 0, ui.dp(3));
             root.addView(card, place);
@@ -653,7 +652,7 @@ final class WatchApps {
             } else if (kind == SECTION) set(name, id);
             else if (kind == EVERY) {
                 boolean sure = ALL.equals(id) && ALL.equals(asking);
-                ui.motion().reword(name, TOP.equals(id) ? "Torna in cima" : INDEX.equals(id) ? "Vai a…" : sure ? "Tocca per confermare" : "Chiudi tutte");
+                ui.motion().reword(name, INDEX.equals(id) ? "Vai a…" : sure ? "Tocca per confermare" : "Chiudi tutte");
                 name.setTextColor(sure ? NexusUi.DANGER_TEXT : NexusUi.MUTED);
             } else if (kind == APP) showApp();
             else if (kind == ROUTINE) showRoutine();

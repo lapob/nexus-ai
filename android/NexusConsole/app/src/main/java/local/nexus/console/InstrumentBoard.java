@@ -9,6 +9,7 @@ import local.nexus.console.ui.MetricHistory;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.SparklineView;
+import local.nexus.console.ui.Surge;
 
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -49,6 +50,7 @@ final class InstrumentBoard {
     private final DashboardScreen dashboard;
     private final NexusUi ui;
     private final List<Tile> tiles = new ArrayList<>();
+    private final Surge surge = new Surge(8);
     private TextView engineState, engineDetail, energyNow, energyDetail;
     private View energy;
     private Runnable resized = () -> { };
@@ -103,6 +105,7 @@ final class InstrumentBoard {
             if (tile.rate) { set(tile.value, formatRate(value * 1024L)); tile.value.setTextColor(NexusUi.TEXT); }
             else {
                 ui.motion().countTo(tile.value, value, "%");
+                if (surge.rises(tiles.indexOf(tile), value, android.os.SystemClock.uptimeMillis())) Surge.beat(ui.motion(), tile.value);
                 // La memoria video piena è normale con un modello caricato: colore d'allarme solo dove conta.
                 tile.value.setTextColor(value >= 90 && !"VRAM".equals(tile.key) ? NexusUi.DANGER : NexusUi.TEXT);
             }
@@ -133,7 +136,7 @@ final class InstrumentBoard {
     private void showPeak(Tile tile, String peak) {
         LinearLayout head = (LinearLayout) tile.peak.getParent();
         TextView label = (TextView) head.getChildAt(1);
-        float name = label.getPaint().measureText(tile.key) + label.getPaddingLeft() + label.getPaddingRight() + ui.dp(16);
+        float name = label.getPaint().measureText(tile.key) + label.getPaddingLeft() + label.getPaddingRight() + label.getLeft() + head.getPaddingRight() + ui.dp(10);
         String full = "max " + peak;
         boolean fits = head.getWidth() == 0 || name + tile.peak.getPaint().measureText(full) <= head.getWidth();
         set(tile.peak, fits ? full : peak);

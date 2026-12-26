@@ -5,6 +5,7 @@
     <item name="nexus_count_animator" type="id" />
     <item name="nexus_words" type="id" />
     <item name="nexus_words_color" type="id" />
+    <item name="nexus_surge" type="id" />
     <item name="nexus_rest_alpha" type="id" />
     <item name="nexus_tile_active" type="id" />
 </resources>

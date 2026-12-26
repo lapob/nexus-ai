@@ -10,6 +10,7 @@ import static local.nexus.console.Formats.formatRate;
 
 import local.nexus.console.ui.LoadBarsView;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Surge;
 
 import android.view.Gravity;
 import android.widget.LinearLayout;
@@ -266,11 +267,13 @@ final class HardwarePanel {
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(value, ui.spaced(width, -2, 0, 12));
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        Surge surge = new Surge(1);
         rows.onRefresh(s -> {
             String next = name.of(s);
             if (next != null && !next.contentEquals(title.getText())) title.setText(next);
             int load = percent.of(s);
             ui.motion().countTo(value, load, "%");
+            if (surge.rises(0, load, android.os.SystemClock.uptimeMillis())) Surge.beat(ui.motion(), value);
             value.setTextColor(load >= 90 ? NexusUi.DANGER : NexusUi.TEXT);
         });
     }
