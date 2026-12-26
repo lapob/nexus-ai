@@ -390,6 +390,9 @@ test('stessa chiave associata di nuovo: la voce vecchia sparisce solo dopo la fi
   }
 });
 
+/** Aspetta l'esito, non un tempo fisso: sotto carico i timer arrivano in ritardo. */
+const reached = async (condition) => { for (const end = Date.now() + 5_000; !condition() && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 10)); };
+
 test('spegni quando l’AI ha finito: aspetta, si annulla senza shutdown /a, poi parte solo con l’AI ferma', async () => {
   const fixture = gatewayFixture();
   const { root, gateway } = fixture;
@@ -438,7 +441,7 @@ test('spegni quando l’AI ha finito: aspetta, si annulla senza shutdown /a, poi
     await new Promise((resolve) => setTimeout(resolve, 60));
     assert.equal(executed, 0);
     busy = false;
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await reached(() => executed && gateway.powerState().pending?.mode === 'countdown');
     assert.equal(executed, 1, 'l’AI ha finito: parte il conto alla rovescia');
     assert.equal(gateway.powerState().pending.mode, 'countdown');
     assert.deepEqual(noted, ['aborted', 'shutdown']);
@@ -446,7 +449,7 @@ test('spegni quando l’AI ha finito: aspetta, si annulla senza shutdown /a, poi
 
     // «Annulla» premuto sull'avviso del PC: il server chiude il conto alla rovescia anche per Control.
     localAbort = true;
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await reached(() => !gateway.powerState().pending);
     assert.equal(gateway.powerState().pending, null, 'annullato dal PC');
     assert.deepEqual(noted, ['aborted', 'shutdown', 'aborted']);
     assert.equal(aborts, 0, 'shutdown /a lo esegue l’avviso sul PC, non il server');
