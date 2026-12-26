@@ -323,7 +323,8 @@ final class WatchScene extends FrameLayout {
             // Tornando, la pagina esce a destra e il nucleo arriva da sinistra, senza passare per quelle in mezzo.
             boolean arrives = returning > 0f && index == WatchPages.CORE;
             float away = arrives ? 0f : index - position, near = arrives ? returning : (1f - Math.min(1f, Math.abs(away))) * (1f - returning);
-            float alpha = near * near * (1f - open) * (1f - covered) * (1f - covered);
+            // Le parole della pagina se ne vanno prima che arrivino quelle della domanda: mai due scritte nello stesso punto.
+            float alpha = near * near * Math.max(0f, 1f - 2.4f * open) * (1f - covered) * (1f - covered);
             boolean shown = alpha > .004f;
             if (shown != (view.getVisibility() == VISIBLE)) view.setVisibility(shown ? VISIBLE : INVISIBLE);
             if (!shown) continue;

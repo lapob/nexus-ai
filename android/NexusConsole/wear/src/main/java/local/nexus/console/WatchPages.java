@@ -76,7 +76,23 @@ final class WatchPages {
     // #region Costruzione
 
     /** Posto di un elemento e quanto se ne scosta mentre la pagina passa. */
-    private static final class Spot { float base, drift; }
+    private static final class Spot { float base, drift, x, y; }
+
+    /** Sposta il centro di un elemento già al suo posto; la scala è quella con cui si vede lì. */
+    private void move(View view, float x, float y, float scale) {
+        Spot spot = (Spot) view.getTag();
+        spot.x = x;
+        spot.y = y;
+        view.setScaleX(scale);
+        view.setScaleY(scale);
+        settle(view, spot, size);
+    }
+
+    private static void settle(View view, Spot spot, int size) {
+        view.setTranslationX(size * spot.x - view.getWidth() / 2f - view.getLeft());
+        spot.base = size * spot.y - view.getHeight() / 2f - view.getTop();
+        view.setTranslationY(spot.base + spot.drift);
+    }
 
     /** Gli elementi non viaggiano in blocco: chi sta davanti nel verso del movimento parte prima, gli altri lo seguono. */
     static void drift(FrameLayout page, float away, int size) {
@@ -102,11 +118,11 @@ final class WatchPages {
     static void place(FrameLayout parent, View view, int size, float centerX, float centerY, float width) {
         parent.addView(view, new FrameLayout.LayoutParams(width == 0f ? -2 : Math.round(size * width), -2));
         Spot spot = new Spot();
+        spot.x = centerX;
+        spot.y = centerY;
         view.setTag(spot);
         view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            v.setTranslationX(size * centerX - (r - l) / 2f - l);
-            spot.base = size * centerY - (b - t) / 2f - t;
-            v.setTranslationY(spot.base + spot.drift);
+            settle(v, spot, size);
         });
     }
 
@@ -127,9 +143,10 @@ final class WatchPages {
         place(page, clock, size, .5f, .078f, .3f);
         state = line(15, NexusUi.TEXT, true);
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        place(page, state, size, .5f, .152f, .6f);
+        // Finché ci si collega le parole stanno sotto il nucleo intero; con il tasto e le sue parti salgono in alto.
+        place(page, state, size, .5f, .735f, .7f);
         hint = line(12, NexusUi.MUTED, false);
-        place(page, hint, size, .5f, .8f, .6f);
+        place(page, hint, size, .5f, .82f, .6f);
         all = new WatchKey(ui, Math.round(size * .38f)).set("power", "Accendi tutto", false, true).lamps(WatchKey.OFF, WatchKey.OFF, WatchKey.OFF);
         all.clear();
         all.setOnClickListener(view -> commands.toggleAll());
@@ -152,6 +169,7 @@ final class WatchPages {
     private void unfold() {
         if (known) return;
         known = true;
+        move(state, .5f, .152f, 1f);
         for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.VISIBLE);
         grow();
     }
@@ -251,7 +269,42 @@ final class WatchPages {
         output.setContentDescription("Scegli dove si sente");
         output.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.outputs(view); });
         place(page, output, size, .61f, .84f, 0f);
+        hush(1f);
     }
+
+    /** 0 in ascolto, 1 in silenzio. */
+    private float hush = 1f;
+    private android.animation.ValueAnimator hushing;
+    private boolean silent = true;
+
+    /** In silenzio il volume è il protagonista e restano tre tasti lungo la cornice; appena qualcosa suona torna il telecomando. */
+    private void hush(boolean value) {
+        if (value == silent) return;
+        silent = value;
+        if (hushing != null) hushing.cancel();
+        if (!ui.motion().enabled() || !level.isShown()) { hush(value ? 1f : 0f); return; }
+        hushing = android.animation.ValueAnimator.ofFloat(hush, value ? 1f : 0f);
+        hushing.setDuration(ui.motion().duration(NexusMotion.SPRING));
+        hushing.setInterpolator(ui.motion().emphasized());
+        hushing.addUpdateListener(animation -> hush((float) animation.getAnimatedValue()));
+        hushing.start();
+    }
+
+    private void hush(float at) {
+        hush = at;
+        move(track, .5f, mix(.23f, .565f, at), mix(1f, .86f, at));
+        move(level, .5f, mix(.685f, .4f, at), mix(1f, 3f, at));
+        move(play, .5f, mix(.52f, .825f, at), 1f);
+        move(mute, mix(.39f, .275f, at), mix(.84f, .755f, at), 1f);
+        move(output, mix(.61f, .725f, at), mix(.84f, .755f, at), 1f);
+        for (MediaKeyView side : new MediaKeyView[] { previous, next }) {
+            side.setVisibility(at > .99f ? View.INVISIBLE : View.VISIBLE);
+            side.setAlpha(Math.max(0f, 1f - 2f * at));
+            move(side, .5f + (side == next ? .27f : -.27f) * (1f - .4f * at), .52f, 1f - .3f * at);
+        }
+    }
+
+    private static float mix(float from, float to, float at) { return from + (to - from) * at; }
 
     private MediaKeyView key(int kind, String label, String op) {
         MediaKeyView key = new MediaKeyView(ui.context(), ui.motion(), kind);
@@ -385,12 +438,16 @@ final class WatchPages {
     void updateMedia(JSONObject media) {
         boolean known = media != null;
         JSONObject song = known ? media.optJSONObject("playing") : null;
-        playing = song != null && song.optBoolean("active");
+        // Un programma può suonare senza dire a Windows che cosa: il suono si sente comunque.
+        boolean sounding = known && media.optBoolean("sounding");
+        playing = song == null ? sounding : song.optBoolean("active");
+        hush(song == null && !sounding);
         muted = known && media.optBoolean("muted");
         volume = known ? media.optInt("volume") : -1;
         String by = song == null ? "" : song.optString("artist");
-        set(track, song == null ? known ? "Niente in ascolto" : "Audio non disponibile" : song.optString("title"));
-        set(artist, song == null ? known ? "" : "Serve l'accesso a Windows" : by);
+        set(track, song == null ? known ? sounding ? "Il PC sta suonando" : "Niente in ascolto" : "Audio non disponibile" : song.optString("title"));
+        track.setTextColor(song == null && !sounding ? NexusUi.MUTED : NexusUi.TEXT);
+        set(artist, by);
         play.setOn(playing);
         play.setContentDescription(playing ? "Metti in pausa" : "Riproduci");
         // Chi non dice a Windows che cosa suona obbedisce comunque ai tasti: restano accesi.

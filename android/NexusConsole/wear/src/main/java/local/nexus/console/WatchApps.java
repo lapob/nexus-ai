@@ -520,6 +520,12 @@ final class WatchApps {
             child.setScaleY(scale * (.9f + .1f * born));
             child.setAlpha((.8f + .2f * near - .42f * bend * away) * risen * born);
             child.setTranslationY((1f - risen) * ui.dp(44) + shift);
+            if (holder == null || holder.closer == null) continue;
+            float front = Math.min(1f, near * 2f);
+            holder.closer.setVisibility(front > .02f ? View.VISIBLE : View.INVISIBLE);
+            holder.closer.setAlpha(front);
+            holder.closer.setScaleX(.7f + .3f * front);
+            holder.closer.setScaleY(.7f + .3f * front);
         }
         View child = middle();
         feel(child);
@@ -587,6 +593,8 @@ final class WatchApps {
         ImageView icon;
         TextView name, detail;
         WatchKey close;
+        /** Il tasto per chiudere compare solo sulla riga al centro: le altre restano pulite. */
+        FrameLayout closer;
         String look = "", id = "", shownId = "";
         /** Strada che manca alla riga per arrivare al suo posto, e se è appena comparsa. */
         float slide;
@@ -632,7 +640,9 @@ final class WatchApps {
                 if (kind == APP) {
                     close = new WatchKey(ui, ui.dp(42));
                     close.setOnClickListener(view -> askClose(id));
-                    card.addView(close);
+                    closer = new FrameLayout(ui.context());
+                    closer.addView(close);
+                    card.addView(closer);
                 }
                 words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             } else card.addView(words, new LinearLayout.LayoutParams(-1, -2));

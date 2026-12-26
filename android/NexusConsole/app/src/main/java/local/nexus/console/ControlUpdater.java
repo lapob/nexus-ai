@@ -51,7 +51,7 @@ final class ControlUpdater {
     private static final String PREF_SESSION = "session";
     private static final String PREF_AUTO = "auto";
     private static final String PREF_AUTO_REFUSED = "auto_refused";
-    private static final long CHECK_INTERVAL_MS = 30 * 60_000L;
+    private static final long CHECK_INTERVAL_MS = 10 * 60_000L;
     private static final long QUIET_MS = 4_000L;
 
     private final Activity activity;
@@ -113,7 +113,7 @@ final class ControlUpdater {
         live = new WeakReference<>(this);
     }
 
-    /** Collega lo spazio della Panoramica e controlla il server al massimo ogni mezz'ora. */
+    /** Collega lo spazio della Panoramica e controlla il server al massimo ogni dieci minuti. */
     void attach(LinearLayout target, LinearLayout historyTarget) {
         slot = target;
         historySlot = historyTarget;
@@ -158,6 +158,7 @@ final class ControlUpdater {
                 String note = notes.optString(index, "").trim();
                 if (!note.isEmpty()) availableNotes.add(note.length() > 160 ? note.substring(0, 160) : note);
             }
+            if (availableVersion.isEmpty()) ConsoleNotifications.cancelControlUpdate(activity);
             checkOutcome = "";
             if (byHand && updateCard == null) foundHere = true;
             render();
@@ -166,7 +167,7 @@ final class ControlUpdater {
             if (installNow) {
                 if (availableVersion.isEmpty()) toast("Control è già aggiornato.");
                 else install();
-            } else if (!availableVersion.isEmpty() && automatic()) stage();
+            } else if (!availableVersion.isEmpty()) stage();
         }, true, () -> { checking = false; checkOutcome = UNREACHABLE; reflectSearch(); if (installWhenReady) { installWhenReady = false; toast("Server non raggiungibile: riprova più tardi."); } });
     }
 
@@ -383,16 +384,34 @@ final class ControlUpdater {
         }, "nexus-control-verify").start(), failed);
     }
 
-    /** Pronto prima che serva: scarica e verifica in silenzio, poi aspetta che Control esca dallo schermo. */
+    /** Pronto prima che serva: se non è già arrivato con Control chiusa si scarica in silenzio, poi aspetta che Control esca dallo schermo. */
     private void stage() {
         if (staged != null || staging || installing) return;
         final String expected = availableSha256;
         staging = true;
+        new Thread(() -> {
+            SelfUpdate.Kept kept = SelfUpdate.kept(activity);
+            main.post(() -> {
+                if (kept == null || !expected.equals(kept.sha)) { bring(expected); return; }
+                staging = false;
+                profile = kept.profile;
+                arrived(kept.bytes, expected);
+            });
+        }, "nexus-control-recall").start();
+    }
+
+    private void arrived(byte[] bytes, String expected) {
+        if (!expected.equals(availableSha256) || installing) return;
+        staged = bytes;
+        reflect();
+    }
+
+    private void bring(String expected) {
+        final String version = availableVersion;
         fetch(availableVersion, expected, percent -> { }, bytes -> {
             staging = false;
-            if (!expected.equals(availableSha256) || installing) return;
-            staged = bytes;
-            reflect();
+            new Thread(() -> SelfUpdate.keep(activity, new SelfUpdate.Kept(version, expected, bytes, profile)), "nexus-control-keep").start();
+            arrived(bytes, expected);
         }, reason -> staging = false);
     }
 
@@ -401,7 +420,8 @@ final class ControlUpdater {
         if (staged != null && idle && !installing && automatic()) main.postDelayed(installStaged, QUIET_MS);
     }
 
-    void backOnScreen() { main.removeCallbacks(installStaged); }
+    /** Di nuovo davanti: si guarda da soli se nel frattempo è uscita una versione nuova. */
+    void backOnScreen() { main.removeCallbacks(installStaged); if (session.signedIn()) check(false); }
 
     private void installStaged() {
         byte[] bytes = staged;

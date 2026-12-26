@@ -14,6 +14,7 @@ const { promisify } = require('node:util');
 const { extractPdfText } = require('./pdf-extraction');
 const { energyReport } = require('../infrastructure/windows/energy-report');
 const controlUpdateChannel = require('./control-update-channel');
+const { awaitMedia, stamped } = require('./media-watch');
 const { SecurityEventStore } = require('../security/security-event-store');
 const { PersistentQuotaStore, extractionRisk } = require('../security/abuse-guard');
 const { profileSafetyLimit, resolveAccessProfile } = require('../security/access-profile-policy');
@@ -3552,10 +3553,16 @@ class RemoteSessionGateway {
         this.assertServing();
         this.assertRequestAuthorized(request);
         try {
-          const state = await this.mediaExecutor({ op: command.op, value: command.value });
+          const reading = request.method === 'GET';
+          const state = reading
+            ? await awaitMedia(() => this.mediaExecutor({ op: 'status' }), { seen: url.searchParams.get('seen') || '', waitMs: url.searchParams.get('wait'), gone: () => response.destroyed })
+            : await this.mediaExecutor({ op: command.op, value: command.value });
+          if (response.destroyed || response.writableEnded) return;
+          // Il dispositivo può essere stato revocato durante l'attesa.
+          this.assertRequestAuthorized(request);
           this.routines?.noteMedia(device.id, command, state);
           this.mediaTrouble = '';
-          return this.json(response, 200, state);
+          return this.json(response, 200, reading || command.op === 'cover' ? state : stamped(state));
         }
         catch (error) {
           // Una riga quando il motivo cambia: l'orologio e il telefono chiedono ogni pochi secondi.

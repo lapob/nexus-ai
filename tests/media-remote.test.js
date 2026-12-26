@@ -51,6 +51,12 @@ test('un lettore senza brano non toglie volume e uscite, e i tasti valgono anche
   assert.match(source, /if \(-not \$done\) \{ \[NexusAudio\]::Press\(\$key\) \}/);
 });
 
+test('c’è suono anche quando nessun programma dice che cosa sta suonando', () => {
+  assert.equal(publicState({ volume: 40, sounding: true, playing: null }).sounding, true);
+  assert.equal(publicState({ volume: 40, playing: { title: 'Brano', active: true } }).sounding, true);
+  assert.equal(publicState({ volume: 40, playing: { title: 'Brano', active: false } }).sounding, false);
+});
+
 test('copertina: solo un JPEG vero, piccolo e del brano in ascolto', () => {
   const playing = { title: 'Brano', artist: 'Artista', active: true };
   assert.deepEqual(publicCover({ playing, jpeg: '/9j/AAAA' }), { title: 'Brano', artist: 'Artista', jpeg: '/9j/AAAA' });

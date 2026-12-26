@@ -16,14 +16,15 @@ test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', (
   const manifest = read('android/NexusConsole/wear/src/main/AndroidManifest.xml');
   for (const rule of [/android:allowBackup="false"/, /android:fullBackupContent="false"/, /android:usesCleartextTraffic="false"/,
     /android:networkSecurityConfig="@xml\/network_security_config"/, /android\.hardware\.type\.watch" android:required="true"/]) assert.match(manifest, rule);
-  assert.doesNotMatch(manifest, /<receiver\b|<provider\b|<data\b|<queries\b/);
-  // Un solo servizio, per il quadrante, e lo può chiamare soltanto il sistema dell'orologio.
-  assert.equal((manifest.match(/<service\b/g) || []).length, 1);
+  assert.doesNotMatch(manifest, /<provider\b|<data\b|<queries\b/);
+  // Due servizi, il quadrante e gli aggiornamenti: li può chiamare soltanto il sistema. L'unico ricevitore è chiuso agli altri.
+  assert.equal((manifest.match(/<service\b/g) || []).length, 2);
+  assert.deepEqual(manifest.match(/<receiver\s[^>]*>/g).map((entry) => /android:exported="false"/.test(entry)), [true]);
   assert.match(manifest, /<service\s[^>]*FaceStatusService[^>]*android:permission="com\.google\.android\.wearable\.permission\.BIND_COMPLICATION_PROVIDER"/);
   // Il quadrante legge e basta: né associazione, né comandi.
   assert.doesNotMatch(watchFile('FaceStatusService.java'), /bootstrapConsole|requestWithProof|"POST"|rotateSession/);
   assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.([A-Z_]+)"/g)].map((match) => match[1]).sort(),
-    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'INTERNET', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'USE_BIOMETRIC', 'VIBRATE']);
+    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'INTERNET', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'USE_BIOMETRIC', 'VIBRATE']);
 });
 
 test('orologio: identità propria, stesse garanzie di rete e nessuna libreria proprietaria', () => {
@@ -50,12 +51,18 @@ test('orologio: chi spegne o riavvia passa sempre da piano firmato, sblocco e co
 });
 // #endregion
 
-test('orologio: si aggiorna dal proprio PC solo con impronta giusta e dopo un sì', () => {
+test('orologio: si aggiorna dal proprio PC solo con impronta giusta, dopo un sì o da chiusa', () => {
   const updater = watchFile('WatchUpdater.java');
-  assert.match(updater, /expected\.equals\(sha256\(data\)\)\) \{ good = data;/);
+  const shared = controlFile('SelfUpdate.java');
+  assert.match(updater, /SelfUpdate\.Kept verified = SelfUpdate\.verified\(result, latest, expected\);/);
+  assert.match(shared, /version\.equals\(delivery\.optString\("versionName"\)\) && expected\.equals\(sha256\(bytes\)\)/);
+  // Quello che resta su disco si riverifica prima di usarlo, e nessuno se la vede sostituire mentre la usa.
+  assert.match(shared, /sha\.equals\(sha256\(bytes\)\)\)\s+return new Kept/);
+  assert.match(shared, /if \(update == null \|\| inUse\(\) \|\| !automatic\(context, update\.version\)\) return;/);
+  assert.doesNotMatch(shared, /https?:\/\//, 'nessun altro indirizzo');
   assert.match(updater, /RECEIVER_NOT_EXPORTED/);
-  assert.match(updater, /EXTRA_SESSION_ID, -1\) != installing/);
-  assert.match(updater, /setAppPackageName\(activity\.getPackageName\(\)\)/, 'può sostituire solo sé stessa');
+  assert.match(updater, /EXTRA_SESSION_ID, -1\) != prefs\(\)\.getInt\("session", -2\)/);
+  assert.match(shared, /setAppPackageName\(context\.getPackageName\(\)\)/, 'può sostituire solo sé stessa');
   assert.doesNotMatch(updater, /https?:\/\//, 'nessun altro indirizzo');
   const activity = watchFile('WatchActivity.java');
   assert.equal((activity.match(/updater\.install\(\)/g) || []).length, 1);
@@ -187,7 +194,30 @@ test('orologio: aggiornamento dal tunnel anche a mano, con il permesso chiesto u
   assert.match(updater, /void look\(\) \{[^}]*remove\(LATER\)[^}]*check\(\);/);
   assert.match(updater, /boolean justAllowed\(\)[^}]*canRequestPackageInstalls\(\)/);
   assert.match(watchFile('WatchActivity.java'), /if \(updater\.justAllowed\(\)\) installUpdate\(\);/);
-  assert.match(updater, /expected\.equals\(sha256\(data\)\)/);
+});
+
+test('aggiornamenti: si cercano e si scaricano da soli anche con Control chiusa, su telefono e orologio', () => {
+  const job = controlFile('UpdateJob.java');
+  assert.match(job, /setPeriodic\(EVERY_MS\)\.setPersisted\(lasts\)/);
+  assert.match(job, /setRequiresBatteryNotLow\(true\)/);
+  for (const app of ['app', 'wear']) {
+    const manifest = read(`android/NexusConsole/${app}/src/main/AndroidManifest.xml`);
+    // Il telefono non parte mai con il sistema: la ricerca riprende alla prima apertura.
+    assert.equal(/RECEIVE_BOOT_COMPLETED/.test(manifest), app === 'wear');
+    assert.match(manifest, /android:name="\.UpdateJob"\s+android:exported="false"\s+android:permission="android\.permission\.BIND_JOB_SERVICE"/);
+    assert.match(manifest, /android:name="\.SelfUpdateReceiver"\s+android:exported="false"/);
+  }
+  // Un «no» rimanda la domanda, non lo scaricamento.
+  const check = watchFile('WatchUpdater.java').split('void check()')[1].split('private void recall')[0];
+  assert.doesNotMatch(check, /LATER/);
+});
+
+test('orologio: la pagina audio sa già che cosa suona e segue i cambiamenti senza chiedere di continuo', () => {
+  const activity = watchFile('WatchActivity.java');
+  assert.match(activity, /"\?wait=8000&seen=" \+ heard/);
+  assert.match(activity, /else if \(page == WatchPages\.PC && online\) listen\(false\);/);
+  assert.match(activity, /mediaInFlight = false;\s+main\.post\(media\);\s+connect\(\);/, 'al ritorno sullo schermo si rilegge');
+  assert.match(controlFile('ConsoleSession.java'), /path\.contains\("\?wait="\)/, 'le attese non occupano le corsie delle letture');
 });
 
 // #region Grafica

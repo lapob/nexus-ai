@@ -266,7 +266,8 @@ final class ConsoleSession {
         final String requestToken = authenticated ? token : "";
         try {
             boolean command = "POST".equals(method) && (path.startsWith("/api/device/challenge") || path.endsWith("/plan") || path.endsWith("/execute"));
-            boolean launch = command && path.startsWith("/api/presence/");
+            // Le attese lunghe non devono occupare le corsie delle letture.
+            boolean launch = command && path.startsWith("/api/presence/") || path.contains("?wait=");
             (launch ? launches : command ? commands : network).execute(() -> {
                 for (String candidate : connectionCandidates()) {
                     HttpURLConnection connection = null;

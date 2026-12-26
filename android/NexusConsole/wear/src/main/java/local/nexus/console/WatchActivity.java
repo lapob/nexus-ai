@@ -172,8 +172,18 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         main.post(clock);
         // Una ricerca rimasta a metà nella pausa non deve far aspettare quella nuova.
         loading = false;
+        // Lo stesso vale per l'audio: ciò che suonava prima della pausa può essere cambiato.
+        mediaInFlight = false;
+        main.post(media);
         connect();
         wake.follow();
+    }
+
+    @Override protected void onStart() { super.onStart(); SelfUpdate.opened(); }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (session.signedIn()) SelfUpdate.left(this);
     }
 
     @Override protected void onPause() {
@@ -307,7 +317,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             scene.closeStage();
             if (!met) { met = true; scene.jump(WatchStart.page(this)); }
             live.start();
-            if (scene.page() == WatchPages.AUDIO) main.post(media);
+            listen(false);
             apps.setActive(appsWanted());
             apps.prepare();
             session.rotateSessionIfDue(this::connect);
@@ -472,7 +482,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void onPage(int page) {
         main.removeCallbacks(media);
-        if (page == WatchPages.AUDIO && online) main.post(media);
+        if (page == WatchPages.AUDIO) main.post(media);
+        else if (page == WatchPages.PC && online) listen(false);
         if (page == WatchPages.APPS) apps.enter();
         apps.setActive(appsWanted());
     }
@@ -497,20 +508,40 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private int waitingLevel = -1;
     private boolean mediaInFlight;
 
-    private final Runnable media = new Runnable() {
-        @Override public void run() {
-            if (!foreground || !online || scene.page() != WatchPages.AUDIO) return;
-            main.postDelayed(this, motion.pace(MEDIA_MS));
-            if (mediaInFlight) return;
-            mediaInFlight = true;
-            session.request("GET", "/api/media", null, true, value -> { mediaInFlight = false; showMedia(value); }, true, () -> mediaInFlight = false);
-        }
-    };
+    /** Impronta dell'ultimo stato mostrato: rimandandola, il PC risponde appena qualcosa cambia. */
+    private String heard = "";
+    private int listening;
+    private boolean lessBefore;
+    private static final long HEARD_MS = 200L, HUSH_MS = 600L;
+
+    private final Runnable media = () -> { if (foreground && online && scene.page() == WatchPages.AUDIO) listen(true); };
+
+    /** Una lettura sola prima di arrivare alla pagina (che si apre già giusta), poi un'attesa che dura quanto lo stato. */
+    private void listen(boolean wait) {
+        if (mediaInFlight) return;
+        mediaInFlight = true;
+        int mine = ++listening;
+        session.request("GET", "/api/media" + (wait && !heard.isEmpty() ? "?wait=8000&seen=" + heard : ""), null, true, value -> {
+            if (mine != listening) return;
+            mediaInFlight = false;
+            showMedia(value);
+            main.removeCallbacks(media);
+            main.postDelayed(media, value.optString("stamp").isEmpty() ? motion.pace(MEDIA_MS) : lessBefore ? HUSH_MS : HEARD_MS);
+        }, true, () -> { if (mine != listening) return; mediaInFlight = false; main.postDelayed(media, MEDIA_MS); });
+    }
+
+    private boolean songless = true;
 
     private void showMedia(JSONObject value) {
         // Una lettura partita prima dell'ultimo gesto riporterebbe indietro il volume per un istante.
         if (!online || waitingLevel >= 0 || SystemClock.uptimeMillis() < quietUntil) return;
         JSONObject known = value.optBoolean("available") ? value : null;
+        // Tra un brano e l'altro il PC per un attimo non dice nulla: si cambia aspetto solo se resta così.
+        boolean less = known == null || known.optJSONObject("playing") == null;
+        if (less && !songless && !lessBefore) { lessBefore = true; return; }
+        lessBefore = false;
+        songless = less;
+        heard = value.optString("stamp");
         scene.pages.updateMedia(known);
         outputs.set(known == null ? null : known.optJSONArray("outputs"));
         followCover(known == null ? null : known.optJSONObject("playing"));

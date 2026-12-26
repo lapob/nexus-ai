@@ -65,6 +65,14 @@ public final class MediaKeyView extends NexusCanvasView {
             paint.setColor(kind == PLAY ? Color.rgb(14, 62, 64) : Color.rgb(11, 40, 42));
             canvas.drawCircle(x, y, 22 * unit, paint);
         }
+        // Un filo di luce attorno al tasto: qualcosa sta suonando.
+        if (kind == PLAY && shown > .01f && !isFocused()) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.4f * unit);
+            paint.setColor(Color.argb(Math.round(210 * shown), 88, 224, 222));
+            canvas.drawCircle(x, y, (17 + 5 * shown) * unit, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
         if (isFocused()) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(2));

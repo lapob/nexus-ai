@@ -9,6 +9,8 @@ const { spawn } = require('node:child_process');
 
 const IDLE_MS = 60_000;
 const REPLY_MS = 6_000;
+/** Tra una frase e l'altra il suono manca per un attimo: prima di dire «silenzio» si aspetta. */
+const HUSH_MS = 3_000;
 const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output', 'cover']);
 /** Un messaggio del ponte locale porta al massimo 64 KB: la copertina resta ben sotto. */
 const COVER_CHARS = 40_000;
@@ -32,7 +34,9 @@ const AUDIO_TYPE = String.raw`using System; using System.Collections.Generic; us
   void c(int i, float l, ref Guid g); void d(int i, float l, ref Guid g); void e(int i, out float l); void f(int i, out float l); void SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g); void GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
 [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("F8679F50-850A-41CF-9C72-430F290290C8")] interface IPolicy {
   void a(); void b(); void c(); void d(); void e(); void f(); void g(); void h(); void i(); void j(); void SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role); }
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064")] interface IMeter { void GetPeakValue(out float peak); }
 public static class NexusAudio {
+  public static bool Sounding() { var d = Default(); if (d == null) return false; object o; var id = typeof(IMeter).GUID; d.Activate(ref id, 23, IntPtr.Zero, out o); float peak; ((IMeter)o).GetPeakValue(out peak); return peak > 0.0005f; }
   static IEnumerator All() { return (IEnumerator)(object)new DeviceEnumerator(); }
   static IDevice Default() { IDevice d; return All().GetDefaultAudioEndpoint(0, 1, out d) == 0 ? d : null; }
   static IVolume Volume() { var d = Default(); if (d == null) return null; object o; var id = typeof(IVolume).GUID; d.Activate(ref id, 23, IntPtr.Zero, out o); return (IVolume)o; }
@@ -101,12 +105,18 @@ function Get-Player {
   if ($current) { $current } elseif ($all.Count) { $all[0] } else { $null }
 }
 # Chi non si dichiara a Windows, o rifiuta il comando, ascolta comunque i tasti multimediali della tastiera.
-function Send-Player($action, [int]$key, [int]$pause) {
+# Lo stato si rilegge appena il programma ha davvero cambiato, senza aspettare a vuoto.
+function Send-Player($action, [int]$key, [int]$pause, $look) {
+  $before = if ($session) { & $look $session }
   $done = $false
   if ($session) { try { $done = [bool](Wait-Operation (& $action $session) ([bool])) } catch { } }
   if (-not $done) { [NexusAudio]::Press($key) }
-  Start-Sleep -Milliseconds $pause
+  if (-not $session) { Start-Sleep -Milliseconds 250; return }
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  do { Start-Sleep -Milliseconds 40 } while ($clock.ElapsedMilliseconds -lt $pause -and (& $look $session) -eq $before)
 }
+$status = { param($one) try { [string]$one.GetPlaybackInfo().PlaybackStatus } catch { } }
+$song = { param($one) [string](Wait-Operation ($one.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])).Title }
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   $id = ''
   try {
@@ -116,9 +126,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'volume' { [NexusAudio]::Set([int]$request.value) }
       'mute' { [NexusAudio]::Mute([bool]$request.value) }
       'output' { [NexusAudio]::Use([string]$request.value) }
-      'toggle' { Send-Player { param($one) $one.TryTogglePlayPauseAsync() } 0xB3 300 }
-      'next' { Send-Player { param($one) $one.TrySkipNextAsync() } 0xB0 700 }
-      'previous' { Send-Player { param($one) $one.TrySkipPreviousAsync() } 0xB1 700 }
+      'toggle' { Send-Player { param($one) $one.TryTogglePlayPauseAsync() } 0xB3 600 $status }
+      'next' { Send-Player { param($one) $one.TrySkipNextAsync() } 0xB0 900 $song }
+      'previous' { Send-Player { param($one) $one.TrySkipPreviousAsync() } 0xB1 900 $song }
     }
     $playing = $null
     # Chi si è appena fermato resta quello in mano: «riproduci» deve far ripartire lui.
@@ -138,7 +148,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
     $level = [NexusAudio]::Read()
     $outputs = @([NexusAudio]::Outputs() | ForEach-Object { @{ id = $_[0]; name = $_[1]; current = [bool]$_[2] } })
-    $reply = @{ id = $id; ok = $true; volume = [int]$level[0]; muted = ($level[1] -eq 1); outputs = $outputs; playing = $playing }
+    $reply = @{ id = $id; ok = $true; volume = [int]$level[0]; muted = ($level[1] -eq 1); outputs = $outputs; playing = $playing; sounding = [NexusAudio]::Sounding() }
   } catch { $reply = @{ id = $id; ok = $false } }
   [Console]::Out.WriteLine(($reply | ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush()
 }
@@ -178,6 +188,8 @@ function publicState(reply) {
     volume: Math.max(0, Math.min(100, Math.round(Number(reply.volume) || 0))),
     muted: reply.muted === true,
     outputs,
+    /** C'è suono, anche da un programma che non dice a Windows che cosa sta suonando. */
+    sounding: reply.sounding === true || reply.playing?.active === true,
     playing: title ? { title, artist: clean(reply.playing.artist, 80), active: reply.playing.active === true, next: reply.playing.next === true, previous: reply.playing.previous === true } : null
   };
 }
@@ -192,7 +204,7 @@ function publicCover(reply) {
 function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPLY_MS, platform = process.platform } = {}) {
   let child = null, buffer = '', idle = null, sequence = 0, queue = Promise.resolve();
   const waiting = new Map();
-  let devices = new Map();
+  let devices = new Map(), heardAt = -Infinity;
 
   function stop() {
     clearTimeout(idle);
@@ -249,7 +261,8 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
     });
     if (request.op === 'cover') return publicCover(reply);
     devices = new Map((reply.outputs || []).map((entry) => [outputId(entry.id), entry.id]));
-    return publicState(reply);
+    if (reply.sounding === true) heardAt = Date.now();
+    return publicState({ ...reply, sounding: Date.now() - heardAt < HUSH_MS });
   }
 
   /** Uno alla volta: trascinando il volume i comandi arrivano in ordine. */

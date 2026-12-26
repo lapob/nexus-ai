@@ -36,7 +36,11 @@ final class MediaPanel {
     private FoldView outputs;
     private JSONObject last;
     private String outputsSignature = "";
+    private boolean playing;
     private boolean inFlight, virtualOpen, lessBefore;
+    /** Impronta dell'ultimo stato mostrato: rimandandola, il PC risponde appena qualcosa cambia. */
+    private String heard = "";
+    private static final long HEARD_MS = 200L, HUSH_MS = 600L;
     private int waitingLevel = -1;
     private long quietUntil;
 
@@ -71,11 +75,16 @@ final class MediaPanel {
     private void refresh() {
         if (inFlight || !session.signedIn()) return;
         inFlight = true;
-        session.request("GET", "/api/media", null, true, this::received, true, () -> inFlight = false);
+        session.request("GET", "/api/media" + (heard.isEmpty() ? "" : "?wait=8000&seen=" + heard), null, true, result -> {
+            inFlight = false;
+            received(result);
+            if (last == null || result.optString("stamp").isEmpty()) return;
+            main.removeCallbacks(poll);
+            main.postDelayed(poll, lessBefore ? HUSH_MS : HEARD_MS);
+        }, true, () -> inFlight = false);
     }
 
     private void received(JSONObject result) {
-        inFlight = false;
         // Una lettura partita prima dell'ultimo gesto riporterebbe indietro il volume per un istante.
         if (volume != null && (volume.dragging() || waitingLevel >= 0 || android.os.SystemClock.uptimeMillis() < quietUntil)) return;
         boolean available = result.optBoolean("available");
@@ -84,6 +93,7 @@ final class MediaPanel {
         if (less && !lessBefore) { lessBefore = true; return; }
         lessBefore = false;
         last = available ? result : null;
+        heard = available ? result.optString("stamp") : "";
         render();
     }
 
@@ -121,11 +131,12 @@ final class MediaPanel {
         if (volume == null) build();
         JSONObject track = last.optJSONObject("playing");
         // Alcuni programmi non dicono a Windows che cosa suonano, ma obbediscono ai tasti: quelli restano sempre.
-        boolean active = track != null && track.optBoolean("active");
+        boolean active = track == null ? last.optBoolean("sounding") : track.optBoolean("active");
         String by = track == null ? "" : track.optString("artist");
-        title.setText(track == null ? "Niente in ascolto" : track.optString("title"));
+        title.setText(track == null ? active ? "Il PC sta suonando" : "Niente in ascolto" : track.optString("title"));
         artist.setText(track == null ? "" : by.isEmpty() ? active ? "In ascolto" : "In pausa" : active ? by : by + ", in pausa");
         artist.setVisibility(track == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        playing = active;
         play.setOn(active);
         play.setContentDescription(active ? "Metti in pausa" : "Riproduci");
         previous.setEnabled(track == null || track.optBoolean("previous"));
@@ -232,7 +243,7 @@ final class MediaPanel {
         MediaKeyView key = new MediaKeyView(ui.context(), ui.motion(), kind);
         key.setContentDescription(label);
         key.setOnClickListener(view -> {
-            if (kind == MediaKeyView.PLAY && last.optJSONObject("playing") != null) play.setOn(!last.optJSONObject("playing").optBoolean("active"));
+            if (kind == MediaKeyView.PLAY) play.setOn(!playing);
             send(op, null);
         });
         return key;

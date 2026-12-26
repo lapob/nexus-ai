@@ -263,8 +263,11 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         Notice.show(this, "Risposta pronta: la trovi nella conversazione NexusNXS.");
     }
 
+    @Override protected void onStart() { super.onStart(); SelfUpdate.opened(); }
+
     @Override protected void onStop() {
         super.onStop();
+        if (session.signedIn()) SelfUpdate.left(this);
         if (updater != null && !isChangingConfigurations()) updater.leftScreen(screen() == SCREEN_DASHBOARD);
     }
 
