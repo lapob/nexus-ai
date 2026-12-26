@@ -171,8 +171,10 @@ public final class Motion {
         for (int index = 0; index < count; index++) animated[index] = parent.getChildAt(index);
         parent.postDelayed(() -> {
             for (View child : animated) {
-                if (!current.getAsBoolean() && child.getAlpha() < 1f) child.animate().cancel();
-                if (!current.getAsBoolean() || child.getAlpha() < 1f) settle(child);
+                if (current.getAsBoolean() && child.getAlpha() >= 1f) continue;
+                // Fermata davvero: altrimenti un'entrata in ritardo lo farebbe sparire e ricomparire.
+                child.animate().cancel();
+                settle(child);
             }
         }, 1_600L);
     }

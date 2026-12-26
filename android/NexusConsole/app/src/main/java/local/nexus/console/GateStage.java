@@ -2,7 +2,6 @@ package local.nexus.console;
 
 import local.nexus.console.ui.ControlCoreView;
 import local.nexus.console.ui.HoldGesture;
-import local.nexus.console.ui.LinkPathView;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
@@ -80,9 +79,9 @@ final class GateStage {
         String badge, counter;
         String title = "";
         String detail = "";
-        /** Stato di PC e server nel percorso ({@link LinkPathView}); -1 lo nasconde. */
-        int pc = -1, server = -1;
-        /** Tappe del collegamento attorno al nucleo: fatte e in tutto; 0 lascia l'orbita intera. */
+        /** Il corpo luminoso del segno: PC presente, spento o cercato. */
+        int pc = ControlCoreView.PC_LIT;
+        /** Tappe del collegamento attorno al nucleo: fatte e in tutto; 0 lascia libera l'orbita. */
         int done, steps;
         /** Prima scena dell'app: il nucleo si forma davanti agli occhi. */
         boolean awakens;
@@ -104,11 +103,10 @@ final class GateStage {
         String holdLabel;
 
         /** Niente da leggere né da toccare: c'è solo il nucleo. */
-        private boolean bare() { return title.isEmpty() && detail.isEmpty() && note == null && pc < 0 && !pulse && actions.isEmpty() && secondary.isEmpty(); }
+        private boolean bare() { return title.isEmpty() && detail.isEmpty() && note == null && !pulse && actions.isEmpty() && secondary.isEmpty(); }
 
         private String structure() {
-            StringBuilder key = new StringBuilder(title).append('|').append(detail).append('|').append(note).append('|').append(pulse)
-                .append('|').append(pc < 0);
+            StringBuilder key = new StringBuilder(title).append('|').append(detail).append('|').append(note).append('|').append(pulse);
             for (Action action : actions) key.append('|').append(action.shape());
             for (Action action : secondary) key.append('/').append(action.shape());
             return key.toString();
@@ -127,7 +125,6 @@ final class GateStage {
     private ImageView badge;
     private TextView counter;
     private LinearLayout sceneView, columnView, facts, actions, secondary;
-    private LinkPathView path;
     private TextView title, detail, note, pulse;
     private boolean factsVisible, anchored, placed;
     private String structure = "";
@@ -163,12 +160,13 @@ final class GateStage {
             pending = null;
             shell.swapContent(() -> build(wide));
             generation = shell.contentGeneration();
-            if (spec.awakens) emblem.awaken();
+            if (spec.awakens && !shell.launched()) emblem.awaken();
         }
         boolean animate = inPlace && motion.enabled();
         emblem.setMood(spec.mood.tone, spec.mood.energy, spec.mood.life, animate);
         emblem.setRing(ringFrom, ringUntil);
         emblem.setSteps(spec.done, spec.steps);
+        emblem.setPc(spec.pc);
         setCenter(spec, animate);
         gesture.set(spec.emblemAction, spec.emblemActionLabel, spec.holdAction, spec.holdLabel);
         if (pending != null) { pending = spec; return; }
@@ -188,7 +186,7 @@ final class GateStage {
         }, motion.duration(NexusMotion.QUICK));
     }
 
-    /** Aperta da un comando: l'emblema vola dal punto toccato e i testi salgono in sequenza sotto di lui. */
+    /** Aperta da un comando o dalla pagina: il segno arriva dal punto toccato, o dall'intestazione, e i testi salgono sotto di lui. */
     private void enterFromCommand(boolean inPlace) {
         if (inPlace || !shell.launched()) return;
         shell.flyIn(emblemHolder);
@@ -255,7 +253,7 @@ final class GateStage {
         badge = new ImageView(ui.context());
         badge.setAlpha(0f);
         emblemHolder.addView(badge, new FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.CENTER));
-        // Gli stati li dicono nucleo e percorso: le stesse cose, a voce, stanno nella descrizione dell'emblema.
+        // Gli stati li dice il segno: le stesse cose, a voce, stanno nella sua descrizione.
         emblemHolder.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         counter = ui.bold(ui.text("", 34, NexusUi.TEXT));
         counter.setGravity(Gravity.CENTER);
@@ -301,13 +299,6 @@ final class GateStage {
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         title.setPadding(ui.dp(8), ui.dp(wide ? 0 : 6), ui.dp(8), ui.dp(wide ? 8 : 16));
         column.addView(title, new LinearLayout.LayoutParams(-1, -2));
-
-        path = new LinkPathView(ui.context(), motion, title.getTypeface());
-        LinearLayout.LayoutParams pathParams = new LinearLayout.LayoutParams(-1, -2);
-        pathParams.gravity = Gravity.CENTER_HORIZONTAL;
-        pathParams.bottomMargin = ui.dp(wide ? 8 : 16);
-        path.setLayoutParams(pathParams);
-        column.addView(path);
 
         detail = ui.text("", 14, NexusUi.MUTED);
         detail.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
@@ -443,8 +434,6 @@ final class GateStage {
         setOptional(title, spec.title);
         if (!spec.detail.contentEquals(detail.getText())) detail.setText(spec.detail);
         setFacts(spec.facts);
-        path.setVisibility(spec.pc < 0 ? View.GONE : View.VISIBLE);
-        if (spec.pc >= 0) path.set(spec.pc, spec.server);
         setActions(actions, spec.actions);
         setOptional(note, builtWide && spec.factsShown ? null : spec.note);
         setActions(secondary, spec.secondary);

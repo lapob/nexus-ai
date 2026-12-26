@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Nuovo logo: il nucleo che comanda, la sua orbita e il PC che si accende.",
-        "L’avvio si compone proprio in quel segno, sul telefono e al polso.",
-        "Stesso segno in notifiche, riquadri rapidi, quadrante e accanto al nome del PC."
+        "Avvio, attese e pagine sono una cosa sola: il segno vola accanto al nome del PC.",
+        "Se il PC non risponde torna al centro: la sua luce si spegne, l’orbita lo cerca.",
+        "Tieni premuto per accendere: si riempie la stessa orbita. Uguale al polso."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.106.0";
+    static final String PICTURED = "1.107.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

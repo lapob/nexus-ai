@@ -33,6 +33,7 @@ final class ConnectingScreen {
         spec.mood = GateStage.Mood.READY;
         spec.emblemDescription = "Numero di conferma " + code;
         spec.counter = code;
+        spec.pc = local.nexus.console.ui.ControlCoreView.PC_SOUGHT;
         spec.title = "Approva questo dispositivo";
         spec.detail = "Sul PC, o in un Control già collegato, consenti se vedi lo stesso numero.";
         stage.present(OWNER, spec, false);

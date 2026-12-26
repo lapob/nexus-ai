@@ -395,6 +395,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     void showDisconnected(boolean revoked, boolean refused, Runnable reconnect) {
         GateStage.Spec spec = new GateStage.Spec();
         spec.mood = GateStage.Mood.OFFLINE;
+        spec.pc = local.nexus.console.ui.ControlCoreView.PC_DARK;
         spec.emblemDescription = revoked ? "Accesso revocato" : refused ? "Accesso rifiutato" : "Dispositivo scollegato";
         spec.title = spec.emblemDescription;
         spec.detail = revoked ? "Un altro dispositivo autorizzato ha tolto l'accesso a questo telefono. Il PC non accetta più i suoi comandi."
@@ -456,8 +457,10 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     private void presentCountdown(boolean shutdown) {
         GateStage.Spec spec = new GateStage.Spec();
         spec.mood = shutdown ? GateStage.Mood.STOPPING : GateStage.Mood.STARTING;
-        if (countdown == EXPIRED) spec.badge = shutdown ? "power" : "restart";
-        else spec.counter = secondsLeft();
+        if (countdown == EXPIRED) {
+            spec.badge = shutdown ? "power" : "restart";
+            spec.pc = shutdown ? local.nexus.console.ui.ControlCoreView.PC_DARK : local.nexus.console.ui.ControlCoreView.PC_SOUGHT;
+        } else spec.counter = secondsLeft();
         spec.emblemDescription = shutdown ? "PC in spegnimento" : "PC in riavvio";
         addAbort(spec, shutdown, countdown == ABORTING ? "Annullo…" : countdown == EXPIRED ? "Tempo scaduto"
             : shutdown ? "Annulla lo spegnimento" : "Annulla il riavvio", countdown == COUNTING);

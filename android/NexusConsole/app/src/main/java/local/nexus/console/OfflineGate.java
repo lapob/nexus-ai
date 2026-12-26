@@ -2,7 +2,7 @@ package local.nexus.console;
 
 import static local.nexus.console.ConsoleSession.json;
 
-import local.nexus.console.ui.LinkPathView;
+import local.nexus.console.ui.ControlCoreView;
 import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.NexusUi;
 
@@ -183,12 +183,11 @@ final class OfflineGate {
         boolean ready = canWake() && !waking;
         spec.mood = waking ? GateStage.Mood.WAKING : ready ? GateStage.Mood.READY : gateKind == PC_OFFLINE ? GateStage.Mood.OFFLINE : gateKind == SERVER_STARTING ? GateStage.Mood.STARTING
             : server ? GateStage.Mood.SERVER_OFF : GateStage.Mood.CONNECTING;
-        spec.pc = server ? LinkPathView.OK : waking || gateKind == PROBING ? LinkPathView.TRYING : LinkPathView.BROKEN;
-        spec.server = gateKind == SERVER_STARTING ? LinkPathView.TRYING : server ? LinkPathView.BROKEN : LinkPathView.WAITING;
+        spec.pc = server ? ControlCoreView.PC_LIT : waking || gateKind == PROBING ? ControlCoreView.PC_SOUGHT : ControlCoreView.PC_DARK;
         spec.emblemDescription = waking ? "PC in accensione" : gateKind == PC_OFFLINE ? "PC non raggiungibile"
             : gateKind == SERVER_STARTING ? "Server in riaccensione" : server ? "Server spento" : "Verifica del collegamento";
 
-        // Che cosa succede lo mostrano nucleo e percorso Telefono, PC, Server; le parole restano per ciò che c'è da fare.
+        // Che cosa succede lo mostra il segno; le parole restano per ciò che c'è da fare.
         String hold = wakeUnanswered ? "Nessuna risposta. Tieni premuto per riprovare." : "Tieni premuto per accendere.";
         if (ready) spec.badge = "power";
         else if (ownOff && !ownShutdown) spec.badge = "restart";
@@ -221,8 +220,8 @@ final class OfflineGate {
         } else if (gateKind == PC_OFFLINE && !waking && WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING) {
             spec.note = "Per accenderlo, collegati alla sua stessa rete.";
         }
-        // Riprova anticipa il prossimo controllo; se uno è già in corso, non ne parte un secondo.
-        spec.secondary.add(new GateStage.Action("retry", "Riprova", "restart", soft, false, true, "Controlla di nuovo adesso", this::probeGate));
+        // Riprova anticipa il prossimo controllo; al primo, ancora in corso, non c'è niente da anticipare.
+        if (gateKind != PROBING) spec.secondary.add(new GateStage.Action("retry", "Riprova", "restart", soft, false, true, "Controlla di nuovo adesso", this::probeGate));
         spec.pulse = waking;
         spec.emblemAction = this::toggleFacts;
         spec.emblemActionLabel = factsShown ? "chiudere i dettagli" : "aprire i dettagli";

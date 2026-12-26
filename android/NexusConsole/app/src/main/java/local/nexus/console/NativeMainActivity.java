@@ -543,6 +543,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void showConnecting() {
         dashboard.rememberDashboardPosition();
+        if (dashboardVisible) shell.launchFromEmblem();
         currentScreen = SCREEN_CONNECTING;
         dashboardVisible = false;
         main.removeCallbacks(refresh);
@@ -699,6 +700,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         main.removeCallbacks(refresh);
         undim();
         main.removeCallbacks(enter);
+        if (dashboardVisible) shell.launchFromEmblem();
         dashboardVisible = false;
         telemetryInFlight = false;
         currentScreen = SCREEN_OFFLINE;

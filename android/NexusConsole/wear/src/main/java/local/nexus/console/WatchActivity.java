@@ -444,12 +444,14 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             spec.energy = ControlCoreView.ENERGY_THINKING;
             spec.badge = "power";
             spec.said = "Il PC si accende";
+            spec.pc = ControlCoreView.PC_SOUGHT;
             long start = SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - wake.sentAt());
             scene.setRing(start, start + WatchWake.EXPECTED_MS);
             scene.ask(spec);
             return;
         }
         scene.setRing(0L, 0L);
+        spec.pc = ControlCoreView.PC_DARK;
         boolean asked = PcPower.recent(this), off = asked && PcPower.shutdown(this);
         boolean network = getSystemService(ConnectivityManager.class).getActiveNetwork() != null;
         boolean restarting = !asked && (session.stirring() || metAt > 0L && SystemClock.elapsedRealtime() - metAt < PATIENCE_MS);
@@ -457,6 +459,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         // In casa il PC acceso risponde sempre: se il router c'è e lui tace, è spento.
         boolean down = off || starts && HomeLink.known(this);
         if (restarting) {
+            spec.pc = ControlCoreView.PC_SOUGHT;
             spec.energy = ControlCoreView.ENERGY_THINKING;
             spec.said = session.stirring() ? "PC acceso, il servizio si riavvia" : "Il PC ha smesso di rispondere, riprovo";
             scene.ask(spec);
@@ -495,6 +498,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.CALM;
         spec.counter = code;
+        spec.pc = ControlCoreView.PC_SOUGHT;
         spec.title = "Approva l'orologio";
         spec.detail = "Consenti sul telefono o sul PC se vedi lo stesso numero";
         scene.ask(spec);
@@ -507,6 +511,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.GREY;
         spec.life = .45f;
+        spec.pc = ControlCoreView.PC_DARK;
         spec.title = session.revoked() ? "Accesso revocato" : session.refused() ? "Accesso rifiutato" : "Orologio scollegato";
         spec.detail = session.revoked() ? retried ? "Il PC lo rifiuta ancora" : "Tolto da un altro tuo dispositivo" : session.refused() ? "Non è stato autorizzato" : "Il PC non riconosce più questo orologio";
         spec.single = session.revoked() || session.refused() ? "Riprova" : "Collega";
@@ -949,6 +954,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.counter = null;
         spec.badge = shutdown ? "power" : "restart";
         spec.detail = "Tempo scaduto";
+        spec.pc = ControlCoreView.PC_DARK;
         spec.singleAction = null;
         scene.ask(spec);
     }

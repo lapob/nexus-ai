@@ -259,7 +259,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.doesNotMatch(activity, /"settings", "Impostazioni", "settings"/);
   assert.match(activity, /import local\.nexus\.motion\.NexusMotion/);
   assert.match(activity, /new PathInterpolator\(NexusMotion\.EMPHASIZED_X1/);
-  assert.match(activity, /content\.setAlpha\(landing \? \.06f : enter \? \.2f : NexusMotion\.CONTENT_START_ALPHA\)/);
+  assert.match(activity, /content\.setAlpha\(settling \? 0f : landing \? \.06f : enter \? \.2f : NexusMotion\.CONTENT_START_ALPHA\)/);
   assert.match(consoleBuild, /shared-motion\/src\/main\/java/);
   assert.match(sharedMotion, /public static final int ENTER = 220/);
   assert.match(sharedMotion, /public static final int CONTENT_SWAP = 260/);
@@ -670,5 +670,15 @@ test('il segno di Control è uno solo: icona, notifiche, quadrante e avvio', () 
     const orbit = read(shared + 'res/drawable/' + file).match(/strokeWidth[\s\S]*?pathData="([^"]+)"/)[1];
     assert.equal(orbit.split('M').length - 1, 3, 'tre tratti: il quarto posto è del corpo luminoso');
   }
-  assert.match(read(shared + 'java/local/nexus/console/ui/ControlCoreView.java'), /if \(index == steps - 1\) \{ drawBody\(/, 'l\'avvio finisce nel segno');
+  assert.match(read(shared + 'java/local/nexus/console/ui/ControlCoreView.java'), /ARCS = 3;[\s\S]*drawBody\(canvas, cx \+ radius \* QUARTER, cy - radius \* QUARTER/, 'avvio, attese e domande hanno la figura del segno');
+});
+
+test('Control è una cosa sola: il segno vola tra centro e intestazione e non lascia il posto a un\'altra figura', () => {
+  const app = 'android/NexusConsole/app/src/main/java/local/nexus/console/', wear = 'android/NexusConsole/wear/src/main/java/local/nexus/console/';
+  const shell = read(app + 'ConsoleShell.java'), activity = read(app + 'NativeMainActivity.java');
+  assert.match(shell, /connected != null\) settleInHeader\(connected\)/, 'dall\'avvio il segno raggiunge il nome del PC');
+  assert.match(shell, /onAnimationEnd\([^)]*\) \{ mark\.setAlpha\(1f\); area\.getOverlay\(\)\.remove\(core\)/, 'anche interrotto, il volo lascia l\'intestazione completa');
+  assert.equal(activity.match(/if \(dashboardVisible\) shell\.launchFromEmblem\(\);/g).length, 2, 'attesa e PC spento nascono dall\'intestazione');
+  assert.match(read(app + 'OfflineGate.java'), /spec\.pc = server \? ControlCoreView\.PC_LIT : waking \|\| gateKind == PROBING \? ControlCoreView\.PC_SOUGHT : ControlCoreView\.PC_DARK/);
+  assert.match(read(wear + 'WatchScene.java'), /core\.setPc\(spec\.pc\)/, 'stessa figura al polso');
 });

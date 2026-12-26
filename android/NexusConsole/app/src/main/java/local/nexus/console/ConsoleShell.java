@@ -697,17 +697,34 @@ final class ConsoleShell {
 
     /** Punto toccato (nel riquadro della finestra) da cui è partito il comando a schermo; null se non c'è. */
     private float[] origin;
-    private boolean launchNext, landNext, launched;
+    private boolean launchNext, landNext, launched, fromHeader;
+    private android.animation.ValueAnimator flight;
     private static final long TOUCH_FRESH_MS = 2_000L;
 
     /** La prossima superficie nasce dal pulsante appena toccato: la pagina arretra e l'emblema gli vola via. */
     void launchFromTouch() {
         origin = null;
+        fromHeader = false;
         launchNext = motion.enabled() && android.os.SystemClock.uptimeMillis() - lastTouchAt < TOUCH_FRESH_MS;
         if (!launchNext) return;
         int[] window = new int[2];
         root.getLocationOnScreen(window);
         origin = new float[] { dragTouchX - window[0], dragTouchY - window[1] };
+    }
+
+    /** La prossima scena nasce dal segno accanto al nome del PC: è lui che torna al centro, non un'altra schermata. */
+    void launchFromEmblem() {
+        View mark = navigation.findViewWithTag("emblem");
+        launchNext = fromHeader = motion.enabled() && mark != null && mark.isShown() && mark.isLaidOut();
+        origin = launchNext ? centre(mark) : null;
+    }
+
+    /** Il centro di una vista nella finestra. */
+    private float[] centre(View view) {
+        int[] at = new int[2], window = new int[2];
+        view.getLocationOnScreen(at);
+        root.getLocationOnScreen(window);
+        return new float[] { at[0] - window[0] + view.getWidth() / 2f, at[1] - window[1] + view.getHeight() / 2f };
     }
 
     /** Il ritorno alla dashboard riporta l'emblema nel pulsante da cui era partito. */
@@ -739,7 +756,9 @@ final class ConsoleShell {
     }
 
     /** Quanto l'emblema è lontano dal suo posto: 1 nel pulsante toccato, 0 al centro della scena. */
-    private void place(View core, float away, float gathered) {
+    private void place(View core, float away, float gathered) { place(core, origin, away, gathered); }
+
+    private void place(View core, float[] point, float away, float gathered) {
         float x = core.getWidth() / 2f, y = core.getHeight() / 2f;
         for (View view = core; view != null && view != root; view = view.getParent() instanceof View ? (View) view.getParent() : null) {
             x += view.getLeft() - view.getScrollX();
@@ -747,19 +766,26 @@ final class ConsoleShell {
         }
         x += core.getScrollX();
         y += core.getScrollY();
-        core.setTranslationX((origin[0] - x) * away);
-        core.setTranslationY((origin[1] - y) * away);
-        core.setScaleX(1f - .84f * gathered);
-        core.setScaleY(1f - .84f * gathered);
+        core.setTranslationX((point[0] - x) * away);
+        core.setTranslationY((point[1] - y) * away);
+        // Raccolto è grande quanto il segno nell'intestazione.
+        float small = 1f - (1f - dp(30) / (.8f * Math.max(1f, Math.min(core.getWidth(), core.getHeight())))) * gathered;
+        core.setScaleX(small);
+        core.setScaleY(small);
     }
 
     private void fly(View core, boolean arriving) {
         // Se il gesto l'aveva già avvicinato al pulsante, il volo prosegue da lì.
         float ahead = arriving ? 0f : gateAway;
         gateAway = 0f;
-        android.animation.ValueAnimator flight = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        if (flight != null) flight.cancel();
+        flight = android.animation.ValueAnimator.ofFloat(0f, 1f);
         flight.setDuration(motion.duration(FLIGHT_MS));
         flight.setInterpolator(motion.emphasized());
+        // Dall'intestazione non c'è un pulsante a cui tornare con Indietro.
+        if (fromHeader) flight.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) { if (fromHeader) { origin = null; fromHeader = false; } }
+        });
         flight.addUpdateListener(animation -> {
             float t = (float) animation.getAnimatedValue();
             // La posizione si rilegge a ogni fotogramma: la scena può assestarsi mentre l'emblema è in volo.
@@ -815,24 +841,43 @@ final class ConsoleShell {
         fade.start();
     }
 
-    private static final int FLIGHT_MS = 380;
+    private static final int FLIGHT_MS = 380, SETTLE_MS = 460;
 
     void flyIn(View core) {
         core.setAlpha(0f);
         core.postOnAnimation(() -> { if (core.isAttachedToWindow() && origin != null) fly(core, true); else core.setAlpha(1f); });
     }
 
-    /** Collegati: la scena si apre dal nucleo verso chi guarda e, attraversandola, si arriva alla pagina. */
-    private void openOut(View core) {
-        for (View child : children(content)) {
-            leave(child, 1.3f, 0f, 0, Integer.MAX_VALUE, NexusMotion.RELEASE);
-            if (core.getParent() != child) continue;
-            child.setPivotX(core.getLeft() + core.getWidth() / 2f);
-            child.setPivotY(core.getTop() + core.getHeight() / 2f);
-        }
-        // Titolo e schede arrivano quando il nucleo ha lasciato libero il loro posto.
+    /** Collegati: il segno al centro va a prendere il suo posto accanto al nome del PC, e sotto di lui compare la pagina. */
+    private void settleInHeader(View core) {
+        ViewGroup area = stageArea();
+        if (flight != null) flight.cancel();
+        origin = null;
+        fromHeader = false;
+        core.animate().cancel();
+        for (View child : children(content)) leave(child, 1f, 0f, 0, Integer.MAX_VALUE, NexusMotion.PRESS);
+        // Tolto dalla scena e ridisegnato sopra: le pagine cambiano sotto, lui no.
+        area.getOverlay().add(core);
         navigation.setAlpha(0f);
-        navigation.animate().alpha(1f).setStartDelay(motion.duration(NexusMotion.RELEASE)).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
+        navigation.animate().alpha(1f).setStartDelay(motion.duration(NexusMotion.PRESS)).setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.standard()).start();
+        core.postOnAnimation(() -> {
+            View mark = navigation.findViewWithTag("emblem");
+            if (mark == null) { area.getOverlay().remove(core); return; }
+            mark.setAlpha(0f);
+            flight = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            flight.setDuration(motion.duration(SETTLE_MS));
+            flight.setInterpolator(motion.emphasized());
+            flight.addUpdateListener(animation -> {
+                float t = (float) animation.getAnimatedValue(), last = Math.max(0f, (t - .9f) / .1f);
+                place(core, centre(mark), t, t);
+                core.setAlpha(1f - last);
+                mark.setAlpha(last);
+            });
+            flight.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) { mark.setAlpha(1f); area.getOverlay().remove(core); }
+            });
+            flight.start();
+        });
     }
 
     /** La superficie uscente lascia il posto con un solo gesto, verso il pulsante o dal pulsante. */
@@ -865,7 +910,7 @@ final class ConsoleShell {
         // trigger several swaps in quick succession on resume.
         settleContent();
         if (motion.enabled() && (launched || landing)) clearStage(landing);
-        else if (motion.enabled() && connected != null) openOut(connected);
+        else if (motion.enabled() && connected != null) settleInHeader(connected);
         content.removeAllViews();
         render.run();
         if (!host.dashboardShowing()) hideNavigation();
@@ -876,7 +921,9 @@ final class ConsoleShell {
         // scatti anche su telefoni a 60 Hz, mentre opacita e scala ricreano
         // la morbidezza dei pannelli originali. Android disattiva tutto in
         // risparmio energetico o quando le animazioni di sistema sono spente.
-        content.setAlpha(landing ? .06f : enter ? .2f : NexusMotion.CONTENT_START_ALPHA);
+        // Mentre il segno sale la pagina aspetta: nulla gli passa sotto.
+        boolean settling = connected != null && !landing;
+        content.setAlpha(settling ? 0f : landing ? .06f : enter ? .2f : NexusMotion.CONTENT_START_ALPHA);
         content.setScaleX(enter ? 1f : NexusMotion.CONTENT_START_SCALE);
         content.setScaleY(enter ? 1f : NexusMotion.CONTENT_START_SCALE);
         // Tornando da un comando la pagina riemerge da dove era arretrata, senza scorrere di lato.
@@ -884,14 +931,14 @@ final class ConsoleShell {
         content.setTranslationY(still ? 0f : dp(4));
         content.setTranslationX(still ? 0f : reverse ? -dp(NexusMotion.CONTENT_TRAVEL_DP) : dp(NexusMotion.CONTENT_TRAVEL_DP));
         // Annullando un comando la pagina riemerge intera: con l'onda restava vuota per qualche istante.
-        if (enter && !landing && host.dashboardShowing()) cascadeChildren(content, generation);
+        if (enter && !landing && host.dashboardShowing()) cascadeChildren(content, generation, settling ? NexusMotion.EXIT : NexusMotion.PRESS / 2);
         content.postOnAnimation(() -> {
             if (host.isClosed() || generation != contentSwapGeneration) {
                 settleContent();
                 return;
             }
             content.animate()
-                .setStartDelay(landing ? motion.duration(NexusMotion.PRESS) * 2 / 3 : 0L)
+                .setStartDelay(settling ? motion.duration(NexusMotion.EXIT) : landing ? motion.duration(NexusMotion.PRESS) * 2 / 3 : 0L)
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
@@ -909,7 +956,7 @@ final class ConsoleShell {
      * refresh della telemetria) e mai con animazioni ridotte; un nuovo swap
      * riporta subito tutto allo stato finale.
      */
-    private void cascadeChildren(LinearLayout parent, int generation) {
+    private void cascadeChildren(LinearLayout parent, int generation, int leadMs) {
         // Sul cruscotto l'unico figlio visibile e la sezione attiva: l'onda deve
         // attraversare le sue schede, non il contenitore che le raccoglie.
         ViewGroup target = parent;
@@ -920,7 +967,7 @@ final class ConsoleShell {
             if (child.getVisibility() == View.VISIBLE) { visible++; only = child; }
         }
         if (visible == 1 && only instanceof LinearLayout && ((LinearLayout) only).getChildCount() > 1) target = (LinearLayout) only;
-        motion.waveChildren(target, NexusMotion.PRESS / 2, () -> generation == contentSwapGeneration);
+        motion.waveChildren(target, leadMs, () -> generation == contentSwapGeneration);
     }
 
     // #endregion

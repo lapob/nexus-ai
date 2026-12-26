@@ -87,7 +87,7 @@ final class WatchScene extends FrameLayout {
         badge = new ImageView(ui.context());
         badge.setAlpha(0f);
         coreHolder.addView(badge, new LayoutParams(ui.dp(38), ui.dp(38), Gravity.CENTER));
-        counter = ui.bold(ui.text("", 40, NexusUi.TEXT));
+        counter = ui.bold(ui.text("", 34, NexusUi.TEXT));
         counter.setAlpha(0f);
         coreHolder.addView(counter, new LayoutParams(-2, -2, Gravity.CENTER));
         int base = Math.round(size * CORE_BASE);
@@ -154,6 +154,7 @@ final class WatchScene extends FrameLayout {
         core.setMood(spec.tone, spec.energy, spec.life, moving);
         core.setOrbit(true);
         core.setSteps(spec.done, spec.steps);
+        core.setPc(spec.pc);
         coreHolder.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         core.setHollow(spec.badge != null || spec.counter != null, moving);
         if (spec.badge != null) badge.setImageDrawable(new NexusGlyphDrawable(motion, spec.badge, ControlCoreView.blend(spec.tone, Color.WHITE, .55f), ui.dp(38)));

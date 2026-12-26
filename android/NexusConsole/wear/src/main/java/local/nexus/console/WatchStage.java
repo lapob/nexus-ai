@@ -26,8 +26,10 @@ final class WatchStage extends FrameLayout {
         int tone = NexusUi.ACCENT;
         float energy = ControlCoreView.ENERGY_LISTENING, life = 1f;
         String badge, counter, title = "", detail = "";
-        /** Tappe dell'avvio attorno al nucleo: fatte e in tutto; 0 lascia l'orbita intera. */
+        /** Tappe dell'avvio attorno al nucleo: fatte e in tutto; 0 lascia libera l'orbita. */
         int done, steps;
+        /** Il corpo luminoso del segno: PC presente, spento o cercato. */
+        int pc = ControlCoreView.PC_LIT;
         /** Ciò che il nucleo mostra da solo con segno, colore ed energia: lo sente chi usa la voce, non si scrive. */
         String said = "";
         /** Domanda: tasto del sì (con il segno del comando) e del no. */
