@@ -1,15 +1,10 @@
-import { NexusOperationalState } from "./components/NexusOperationalState";
+import { NexusPresence } from "./components/NexusOperationalState";
 
+/** Attesa senza parole: parla il segno, i lettori di schermo leggono la sua descrizione. */
 export default function Loading() {
   return (
-    <main className="nexus-operational-page" id="main-content">
-      <NexusOperationalState
-        state="loading"
-        eyebrow="Avvio di NexusNXS"
-        title="Mi sto"
-        emphasis="preparando."
-        description="La presenza NexusNXS sta caricando il contesto richiesto."
-      />
+    <main className="nexus-operational-page" id="main-content" role="status" aria-busy="true">
+      <NexusPresence state="loading" />
     </main>
   );
 }

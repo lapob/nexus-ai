@@ -131,7 +131,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
   } as const;
   // Prima si chiude il menu, che tiene inerte la pagina; poi si apre la ricerca, che alla chiusura torna al pulsante.
   const searchFromMenu = () => { toggleRef.current?.focus(); setOpen(false); requestAnimationFrame(() => window.dispatchEvent(new Event("nexus:palette"))); };
-  const networkLabel = online === null ? "Verifica rete" : online ? "NexusNXS online" : "Stato rete";
+  const networkLabel = online === null ? "" : online ? "NexusNXS risponde" : "NexusNXS non risponde";
 
   return <>
     <header className="nxs-desktop-header">
@@ -196,7 +196,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     </div>
     <span className="nxs-nav__progress" aria-hidden="true"><i /></span>
     <div className="nxs-nav__footer">
-      <span className={online === false ? "nxs-nav__status is-offline" : "nxs-nav__status"} aria-live="polite"><i aria-hidden="true" />{navigating ? "Apertura pagina" : networkLabel}</span>
+      <span className={online === false ? "nxs-nav__status is-offline" : "nxs-nav__status"} role="img" aria-label={navigating ? "Apertura pagina" : networkLabel}><i aria-hidden="true" /></span>
       <span>AI privata, protetta e connessa</span>
     </div>
     </nav>
