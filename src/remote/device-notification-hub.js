@@ -34,8 +34,6 @@ const NOTIFICATION_KINDS = Object.freeze({
   'arrival-done': Object.freeze({ link: 'nexusnxs-control://open/section/home', ttlMs: 6 * 60 * 60 * 1000 }),
   // Un modello installato ha vinto l'esame: nessun nome, la proposta è in Servizi.
   'model-exam': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 7 * 24 * 60 * 60 * 1000 }),
-  // Una regola del proprietario è scattata: né soglia né valori, solo il tipo.
-  'rule-fired': Object.freeze({ link: 'nexusnxs-control://open/section/services', ttlMs: 12 * 60 * 60 * 1000 }),
   // Dopo un aggiornamento una parte del server non risponde: quale, si legge nel centro notifiche.
   'update-trouble': Object.freeze({ link: 'nexusnxs-control://open/section/notifications', ttlMs: 24 * 60 * 60 * 1000 }),
   // Il PC o il server si sono fermati da soli: solo il tipo, i minuti registrati sono nel centro notifiche.

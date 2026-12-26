@@ -130,6 +130,15 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
             @Override public boolean canSwitch() { return online && !apps.opened().isEmpty(); }
             @Override public void switcher() { onSwitch(); }
+            @Override public int level(int page) {
+                if (!online) return -1;
+                if (page == WatchPages.CORE) return scene.pages.lit();
+                return page == WatchPages.PC ? WatchMetrics.percents(snapshot)[0] : page == WatchPages.AUDIO ? scene.pages.volume() : -1;
+            }
+            @Override public String now(int page) {
+                int level = page == WatchPages.CORE ? -1 : level(page);
+                return level >= 0 ? level + "%" : online && page == WatchPages.APPS ? apps.count() : "";
+            }
             @Override public List<WatchList.Row> favourites() { return online ? apps.shortcuts(3, this::app) : List.of(); }
         });
         FrameLayout root = new FrameLayout(this);

@@ -171,7 +171,6 @@ final class ServerDay {
             case ConsoleNotifications.KIND_DISK_LOW: return "Disco del PC quasi pieno";
             case ConsoleNotifications.KIND_BLACK_BOX: return "Arresto improvviso";
             case ConsoleNotifications.KIND_MODEL_EXAM: return "Trovato un modello migliore";
-            case ConsoleNotifications.KIND_RULE: return "Una regola è scattata";
             case ConsoleNotifications.KIND_ARRIVAL: return "Download pronto sul PC";
             case KIND_OFFLINE: return "Server non raggiungibile";
             case KIND_ONLINE: return "Server di nuovo online";
@@ -186,7 +185,6 @@ final class ServerDay {
             case ConsoleNotifications.KIND_CONSENT:
             case ConsoleNotifications.KIND_HIGH_LOAD:
             case ConsoleNotifications.KIND_BLACK_BOX:
-            case ConsoleNotifications.KIND_RULE:
             case ConsoleNotifications.KIND_DISK_LOW: return Color.rgb(246, 205, 160);
             case KIND_OFFLINE:
             case ConsoleNotifications.KIND_BACKUP_FAILED:
@@ -202,7 +200,6 @@ final class ServerDay {
             case ConsoleNotifications.KIND_CONSENT: return "warning";
             case ConsoleNotifications.KIND_DEVICE: return "phone";
             case ConsoleNotifications.KIND_RUNTIME_SECURITY: return "shield";
-            case ConsoleNotifications.KIND_RULE:
             case ConsoleNotifications.KIND_HIGH_LOAD: return "load";
             case ConsoleNotifications.KIND_ARRIVAL:
             case ConsoleNotifications.KIND_CONTROL_UPDATE: return "update";
@@ -225,7 +222,6 @@ final class ServerDay {
             case ConsoleNotifications.KIND_ARRIVAL: return ConsoleNotifications.LINK_SECTION_PREFIX + "home";
             // La spiegazione è già in questa pagina, nella scheda Scatola nera.
             case ConsoleNotifications.KIND_BLACK_BOX: return "";
-            case ConsoleNotifications.KIND_RULE:
             case ConsoleNotifications.KIND_MODEL_EXAM: return ConsoleNotifications.LINK_SECTION_PREFIX + "services";
             case ConsoleNotifications.KIND_BACKUP_FAILED:
             case ConsoleNotifications.KIND_BACKUP_RESTORED:
@@ -266,7 +262,6 @@ final class ServerDay {
             case ConsoleNotifications.KIND_RESTORE_TEST_OK:
             case ConsoleNotifications.KIND_RESTORE_TEST_FAILED: return plural ? "prove di ripristino" : "prova di ripristino";
             case ConsoleNotifications.KIND_ARRIVAL: return plural ? "download pronti" : "download pronto";
-            case ConsoleNotifications.KIND_RULE: return plural ? "regole scattate" : "regola scattata";
             case ConsoleNotifications.KIND_MODEL_EXAM: return plural ? "modelli migliori" : "modello migliore";
             case ConsoleNotifications.KIND_BLACK_BOX: return plural ? "arresti improvvisi" : "arresto improvviso";
             case ConsoleNotifications.KIND_DISK_LOW: return plural ? "avvisi di disco pieno" : "avviso di disco pieno";
@@ -297,18 +292,22 @@ final class ServerDay {
         Context context = ui.context();
         List<Entry> entries = today(context);
         slot.removeAllViews();
+        entries = paired(entries);
+        // Un riavvio o un aggiornamento sotto il minuto non è una notizia.
+        entries.removeIf(ServerDay::brief);
+        if (justCleared) { justCleared = false; slot.announceForAccessibility("Notifiche azzerate."); }
+        if (entries.isEmpty()) return;
         LinearLayout card = ui.group(slot, "Oggi sul server");
         card.setTag("server-day");
-        entries = paired(entries);
-        int quick = entries.size();
-        entries.removeIf(ServerDay::brief);
-        quick -= entries.size();
         String sentence = summary(entries);
-        TextView title = ui.bold(ui.text(sentence, 15, NexusUi.TEXT));
-        title.setPadding(0, ui.dp(2), 0, entries.isEmpty() ? 0 : ui.dp(6));
-        card.addView(title);
-        if (justCleared) { justCleared = false; Sweep.settle(ui, title); title.announceForAccessibility("Notifiche azzerate."); }
-
+        // L'elenco racconta già che cosa è successo: qui basta quanto. La frase intera è per chi ascolta.
+        TextView title = ui.bold(ui.text(entries.size() == 1 ? "1 evento" : entries.size() + " eventi", 15, NexusUi.TEXT));
+        title.setContentDescription(sentence);
+        LinearLayout head = new LinearLayout(context);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, 0, 0, ui.dp(6));
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(head);
         int shown = Math.min(VISIBLE, entries.size());
         for (int index = entries.size() - 1; index >= entries.size() - shown; index--) card.addView(row(ui, entries.get(index)));
         FoldView older = entries.size() > VISIBLE ? new FoldView(ui, expanded) : null;
@@ -316,40 +315,31 @@ final class ServerDay {
             for (int index = entries.size() - shown - 1; index >= 0; index--) older.body().addView(row(ui, entries.get(index)));
             card.addView(older, new LinearLayout.LayoutParams(-1, -2));
         }
-        if (quick > 0) {
-            TextView note = ui.text(quick == 1 ? "Una pausa sotto il minuto: riavvio o aggiornamento." : quick + " pause sotto il minuto: riavvii o aggiornamenti.", 13, NexusUi.MUTED);
-            note.setPadding(0, ui.dp(8), 0, ui.dp(2));
-            card.addView(note);
-        }
         if (older != null) card.addView(ui.moreRow(older, entries.size(), open -> expanded = open), ui.foldRow());
-        if (!entries.isEmpty()) {
-            Entry last = entries.get(entries.size() - 1);
-            String spoken = sentence + " L'ultimo: " + last.label().toLowerCase(Locale.ITALIAN)
-                + " alle " + Formats.clock(last.at) + ".";
-            boolean speaking = voice != null;
-            Button listen = ui.action(speaking ? "Ferma" : "Ascolta", "volume", NexusUi.ACCENT, false, false);
-            listen.setContentDescription(speaking ? "Ferma la lettura del riepilogo" : "Ascolta il riepilogo della giornata");
-            listen.setOnClickListener(view -> toggleVoice(context, spoken));
-            Button reset = ui.action("Azzera", "close-app", NexusUi.ACCENT, false, false);
-            reset.setTag("server-day:clear");
-            reset.setContentDescription("Azzera gli eventi di oggi e le notifiche di Control nella tendina");
-            reset.setOnClickListener(view -> {
-                stopVoice();
-                reset.setEnabled(false);
-                listen.setEnabled(false);
-                // Le righe se ne vanno una dopo l'altra, dalla più recente; i pulsanti per ultimi, poi la scheda si richiude.
-                List<View> leaving = new ArrayList<>();
-                for (int index = 1; index < card.getChildCount(); index++) if (card.getChildAt(index).getHeight() > 0) leaving.add(card.getChildAt(index));
-                Sweep.out(ui, leaving, () -> {
-                    justCleared = true;
-                    clear(context);
-                });
+        Entry last = entries.get(entries.size() - 1);
+        String spoken = sentence + " L'ultimo: " + last.label().toLowerCase(Locale.ITALIAN)
+            + " alle " + Formats.clock(last.at) + ".";
+        boolean speaking = voice != null;
+        Button listen = ui.symbol(speaking ? "stop" : "volume", NexusUi.ACCENT, speaking);
+        listen.setContentDescription(speaking ? "Ferma la lettura del riepilogo" : "Ascolta il riepilogo della giornata");
+        listen.setOnClickListener(view -> toggleVoice(context, spoken));
+        Button reset = ui.symbol("close-app", NexusUi.ACCENT, false);
+        reset.setTag("server-day:clear");
+        reset.setContentDescription("Azzera gli eventi di oggi e le notifiche di Control nella tendina");
+        reset.setOnClickListener(view -> {
+            stopVoice();
+            reset.setEnabled(false);
+            listen.setEnabled(false);
+            // Le righe se ne vanno una dopo l'altra, dalla più recente, poi la scheda si richiude.
+            List<View> leaving = new ArrayList<>();
+            for (int index = 1; index < card.getChildCount(); index++) if (card.getChildAt(index).getHeight() > 0) leaving.add(card.getChildAt(index));
+            Sweep.out(ui, leaving, () -> {
+                justCleared = true;
+                clear(context);
             });
-            LinearLayout actions = ui.buttons(listen, reset);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.topMargin = ui.dp(12);
-            card.addView(actions, params);
-        }
+        });
+        head.addView(listen, ui.spaced(ui.dp(48), -2, 0, 10));
+        head.addView(reset, ui.spaced(ui.dp(48), -2, 0, 6));
     }
 
     private static View row(NexusUi ui, Entry entry) {

@@ -51,8 +51,6 @@ const {
 const { loaderSafeOllamaLibrary, resolveOllamaLibrary } = require('../ai/ollama-library');
 const { createModelStorageReporter } = require('../ai/model-storage');
 const { createModelInventory } = require('../ai/model-inventory');
-const { createRules } = require('./rules');
-const { createRoutines } = require('./routines');
 const { createUpdateCheck, codeFingerprint, pageWorks, windowsSessionOpen } = require('./update-check');
 const { createModelExam } = require('../ai/model-exam');
 const { createStartHistory, startHistoryPath } = require('../ai/ai-start-history');
@@ -335,7 +333,6 @@ function bootstrapElectron({ env = process.env } = {}) {
   let availabilityMonitor = null;
   let flightRecorder = null;
   let energyLedger = null;
-  let rules = null;
   const proactivePowerListeners = [];
   const whisperDirectory = app.isPackaged
     ? path.join(process.resourcesPath, 'whisper', 'windows-x64')
@@ -433,8 +430,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         { label: 'aggiornamenti', run: () => updateManager.stop?.() },
         { label: 'monitor disponibilita', run: () => availabilityMonitor?.stop() },
         { label: 'scatola nera', run: () => flightRecorder?.stop() },
-        { label: 'registro della corrente', run: () => energyLedger?.stop() },
-        { label: 'regole', run: () => rules?.stop() }
+        { label: 'registro della corrente', run: () => energyLedger?.stop() }
       ],
       stores: storeCloseables.splice(0),
       // Il lock viene rilasciato per ultimo: un secondo avvio non può entrare
@@ -927,25 +923,7 @@ function bootstrapElectron({ env = process.env } = {}) {
           remoteGateway.energyLedger = energyLedger;
           energyLedger.start();
           powerPrice.start();
-          // Regole «se succede, allora» create dal proprietario: avvisano o spengono il solo motore AI.
-          rules = createRules({
-            statePath: path.join(sharedDataRoot, 'rules.json'),
-            aiOn: () => Boolean(ipcServices) && !managedRuntime.paused && managedRuntime.hasAdmittedProcess(),
-            sample: () => {
-              const live = sharedSensorSampler().peek() || slowSensors.read();
-              return { gpuC: live?.gpuTemperatureC, cpuC: live?.cpuTemperatureC, ram: Math.round((1 - os.freemem() / os.totalmem()) * 100) };
-            },
-            stopAi: () => pauseAi(),
-            notify: (reference) => remoteGateway.deviceNotifications.publish('rule-fired', { reference })
-          });
-          remoteGateway.rules = rules;
           remoteGateway.mediaExecutor = (command) => presenceBridgeClient.media(command);
-          remoteGateway.routines = createRoutines({
-            statePath: path.join(sharedDataRoot, 'routines.json'),
-            status: () => remoteGateway.desktopPresenceStatus(null),
-            act: (command, context) => remoteGateway.presenceActionExecutor(command, context),
-            media: (command) => remoteGateway.mediaExecutor(command)
-          });
           remoteGateway.clipboardExecutor = (command) => presenceBridgeClient.clipboard(command);
           remoteGateway.previewExecutor = (id, small) => presenceBridgeClient.preview(id, small);
           // Download e giochi in arrivo: un avviso a Control quando finiscono, l'elenco in Panoramica.
@@ -958,7 +936,6 @@ function bootstrapElectron({ env = process.env } = {}) {
           void arrivalWatch.start();
           remoteGateway.fileExchange = createFileExchange();
           remoteGateway.fileExchange.clean();
-          rules.start();
           // Dopo un aggiornamento il server si prova da solo e avvisa solo se qualcosa manca. L'AI resta com'è.
           const updateCheck = createUpdateCheck({
             statePath: path.join(sharedDataRoot, 'update-check.json'),

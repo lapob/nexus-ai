@@ -84,7 +84,6 @@ final class DesktopApps {
     private FoldView fold;
     private Button more;
     private AppSearch search;
-    private final RoutinesPanel routines;
     private boolean expanded;
     private TextView closedHeading, gamesHeading, programsHeading;
     private TextView openHeading;
@@ -125,7 +124,6 @@ final class DesktopApps {
         this.session = session;
         this.host = host;
         library = new AppLibrary(session, main, ui.context(), id -> true);
-        routines = new RoutinesPanel(ui, session, main, library, host::onDashboard);
     }
 
     private void toast(String message) {
@@ -142,7 +140,6 @@ final class DesktopApps {
         if (!panel.isShown() || byHabit.isEmpty()) readHabits();
         if (rendered == panel && panel.getChildCount() > 0) {
             // Pagina già pronta: si aggiorna sul posto, così la ricerca e la tastiera non si chiudono da sole.
-            if (!panel.isShown()) routines.resume();
             layoutApplications();
             return;
         }
@@ -153,9 +150,9 @@ final class DesktopApps {
         browse = new LinearLayout(ui.context());
         browse.setOrientation(LinearLayout.VERTICAL);
         search.addTo(panel, browse);
-        routines.addTo(browse);
         openCard = ui.group(browse, "Aperte sul PC");
         openHeading = browse.findViewWithTag("group:Aperte sul PC");
+        openHeading.setPadding(0, ui.dp(4), 0, ui.dp(9));
         openCard.setTag("apps:open");
         endGlance();
         openViews.clear();
@@ -204,7 +201,7 @@ final class DesktopApps {
     }
 
     /** Arrivano nomi e icone: la firma cambia da sola con la revisione, le viste restano quelle. */
-    private void onLibrary() { routines.refreshIcons(); layoutApplications(); }
+    private void onLibrary() { layoutApplications(); }
 
     private TextView heading(String text) {
         TextView heading = ui.eyebrow(text);
@@ -462,9 +459,10 @@ final class DesktopApps {
         look.share = totalMemoryMb > 0 ? memory.getOrDefault(id, 0) / (float) totalMemoryMb : 0f;
         String note = noteOf(id);
         AppLibrary.Item item = library.items().get(id);
-        // Con caratteri grandi o schermo stretto la misura basta: a dire che è RAM c'è il filo sotto.
-        android.content.res.Configuration window = ui.context().getResources().getConfiguration();
-        look.status = look.open ? window.screenWidthDp < 360 || window.fontScale >= 1.2f ? statusOf(id).replace(" di RAM", "") : statusOf(id) : note.isEmpty() ? item != null && item.game ? "Gioco" : "Programma" : note;
+        // A dire che è RAM c'è il filo sotto; quella davanti si riconosce dalla luce.
+        look.spoken = look.open ? statusOf(id) : note.isEmpty() ? item != null && item.game ? "Gioco" : "Programma" : note;
+        int megabytes = memory.getOrDefault(id, 0);
+        look.status = look.pending || moving.containsKey(id) ? note : look.open && starting.contains(id) ? look.spoken : !look.open ? look.spoken : megabytes > 0 ? ram(megabytes).replace(" di RAM", "") : "";
         return look;
     }
 
@@ -597,7 +595,7 @@ final class DesktopApps {
 
     /** Cosa dire di un'app chiusa, oltre al nome: di solito niente. */
     private String noteOf(String id) {
-        return moving.containsKey(id) ? "La sposto…" : pending(id) ? Boolean.TRUE.equals(pending.get(id)) ? "Apertura…" : "Chiusura…" : Boolean.TRUE.equals(knownState(id)) ? "Aperta" : desktopUnavailable ? "" : knownState(id) == null ? "Stato in verifica…" : background.contains(id) ? "In background"
+        return moving.containsKey(id) ? "La sposto…" : pending(id) ? Boolean.TRUE.equals(pending.get(id)) ? "Apertura…" : "Chiusura…" : Boolean.TRUE.equals(knownState(id)) ? "Aperta" : desktopUnavailable ? "" : knownState(id) == null ? "" : background.contains(id) ? "In background"
             : "supremo".equals(id) && !Boolean.TRUE.equals(applicationAdminReady.get(id)) ? "Configura UAC sul PC" : "";
     }
 

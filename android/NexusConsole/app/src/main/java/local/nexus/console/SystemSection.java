@@ -3,6 +3,7 @@ package local.nexus.console;
 import static local.nexus.console.Formats.formatBytes;
 import static local.nexus.console.Formats.formatUpdated;
 
+import local.nexus.console.ui.TopicBoard;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 
@@ -15,7 +16,8 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Sistema: prima il PC pezzo per pezzo ({@link HardwarePanel}), poi corrente, accensioni, motore AI e sicurezza.
+ * Sistema: una tavola di riquadri, uno per argomento, che si aprono sul posto. Prima il PC pezzo per pezzo
+ * ({@link HardwarePanel}), poi corrente, accensioni, motore AI e sicurezza.
  * Ogni riga viva è dichiarata una volta sola in {@link LiveRows}: stesso testo alla costruzione e a ogni secondo.
  */
 final class SystemSection {
@@ -35,8 +37,6 @@ final class SystemSection {
 
     void build(LinearLayout system, JSONObject snapshot, JSONObject lastSecuritySummary) {
         rows.clear();
-        // Una scheda per argomento: gerarchia leggibile a colpo d'occhio e nodi di disegno più piccoli
-        // (la scheda unica costava 13-14 ms di GPU a ogni frame di scorrimento).
         JSONObject loadAlert = snapshot.optJSONObject("loadAlert");
         if (loadAlert != null) {
             LinearLayout load = ui.group(system, "Carico alto");
@@ -47,15 +47,25 @@ final class SystemSection {
             load.addView(ui.infoRow("Cosa fare", "Chiudi l'app da App o attendi la fine del lavoro"));
         }
 
-        hardware.build(title -> ui.group(system, title), snapshot);
-        resources.attachEnergy(ui.slot(system));
-
+        TopicBoard board = new TopicBoard(ui, "system");
+        system.addView(board, new LinearLayout.LayoutParams(-1, -2));
+        hardware.build((title, label, glyph, feed) -> topic(board, title, label, glyph, feed).card(), snapshot);
+        resources.attachEnergy(topic(board, "Corrente", "Corrente", "power", (topic, s) -> {
+            JSONObject energy = s.optJSONObject("energy");
+            // Un server senza registro della corrente non lascia un riquadro vuoto.
+            topic.present(energy != null);
+            if (energy != null) topic.say(energy.optInt("watts") > 0 ? energy.optInt("watts") + " W" : "", "");
+        }));
         // Ultimi spegnimenti del PC, dal registro del server: quando, quanto è rimasto spento e se l'ha chiesto Control.
         JSONObject power = snapshot.optJSONObject("power");
         JSONArray powerHistory = power == null ? null : power.optJSONArray("history");
         JSONObject availability = power == null ? null : power.optJSONObject("availability");
         if ((powerHistory != null && powerHistory.length() > 0) || availability != null) {
-            LinearLayout boots = ui.group(system, "Accensioni del PC");
+            LinearLayout boots = topic(board, "Accensioni del PC", "Accensioni", "timer", (topic, s) -> {
+                if (availability == null) return;
+                topic.level((int) Math.round(availability.optDouble("percent")), 101);
+                topic.say(String.format(Locale.ITALIAN, "%.0f%%", availability.optDouble("percent")), "");
+            }).card();
             boots.setTag("power-history");
             // Disponibilità del mese: quota di tempo acceso, solo sul periodo davvero coperto dal registro.
             if (availability != null) boots.addView(ui.infoRow(availabilityLabel(availability), availabilitySummary(availability)));
@@ -68,7 +78,14 @@ final class SystemSection {
 
         JSONObject runtime = snapshot.optJSONObject("runtime");
         if (runtime != null) {
-            LinearLayout health = ui.group(system, "Motore AI");
+            LinearLayout health = topic(board, "Motore AI", "Motore AI", "nexus", (topic, s) -> {
+                JSONObject engine = runtime(s);
+                boolean warning = runtimeWarning(engine);
+                // Motore spento da chi usa Control: niente da dire, finché non c'è un avviso.
+                topic.present(!"paused".equals(engine.optString("phase")) || warning);
+                topic.light(warning ? NexusUi.DANGER : NexusUi.ACCENT, warning ? "da controllare" : "a posto");
+                topic.say(engine.optLong("vramBytes") > 0 ? formatBytes(engine.optLong("vramBytes")) : "", "");
+            }).card();
             health.setTag("runtime-health");
             rows.add(health, "Salute", s -> runtimeHealth(runtime(s)));
             rows.add(health, "VRAM", s -> runtimeVram(runtime(s)));
@@ -83,30 +100,45 @@ final class SystemSection {
             rows.add(more, "Risposta completa", s -> measured(s, "inferenceP95Ms", true));
             rows.add(more, "Verifica", s -> measured(s, "verifyP95Ms", true));
             rows.onRefresh(s -> styleRuntimeWarning(health, runtime(s)));
-            // Motore spento da chi usa Control: niente da dire, finché non c'è un avviso.
-            android.view.View heading = system.findViewWithTag("group:Motore AI");
-            rows.onRefresh(s -> {
-                int shown = "paused".equals(runtime(s).optString("phase")) && !runtimeWarning(runtime(s)) ? android.view.View.GONE : android.view.View.VISIBLE;
-                if (health.getVisibility() == shown) return;
-                health.setVisibility(shown);
-                heading.setVisibility(shown);
-            });
         }
 
-        LinearLayout security = ui.group(system, "Sicurezza");
-        appendSecurityOverview(security, lastSecuritySummary);
-
-        LinearLayout openSource = ui.group(system, "Open source");
+        guard = topic(board, "Sicurezza", "Sicurezza", "shield", (topic, s) -> { });
+        appendSecurityOverview(guard.card(), lastSecuritySummary);
+        lightGuard(lastSecuritySummary);
+        LinearLayout openSource = topic(board, "Open source", "Open source", "code", (topic, s) -> topic.say("AGPL-3.0", "")).card();
         openSource.setTag("open-source");
         openSource.addView(ui.infoRow("Licenza", PROJECT_LICENSE));
         openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));
         LinearLayout links = ui.buttons(openLink("Codice", "browser", SOURCE_URL), openLink("Licenze", "note", NOTICES_URL));
         links.setPadding(0, ui.dp(8), 0, ui.dp(3));
         openSource.addView(links, new LinearLayout.LayoutParams(-1, -2));
+        if (loadAlert != null) ((LinearLayout.LayoutParams) board.getLayoutParams()).topMargin = ui.dp(12);
         ui.settleTop(system);
+        rows.within(null);
         rows.refresh(snapshot);
     }
 
+    private TopicBoard.Topic guard;
+
+    /** Un riquadro con la sua scheda: il valore resta vivo sempre, le righe solo a scheda aperta. */
+    private TopicBoard.Topic topic(TopicBoard board, String title, String label, String glyph, HardwarePanel.Feed feed) {
+        TopicBoard.Topic topic = board.add(title, label, glyph);
+        rows.within(null);
+        rows.onRefresh(s -> feed.with(topic, s));
+        rows.within(topic::isOpen);
+        topic.whenOpened(rows::again);
+        return topic;
+    }
+
+    /** Scudo acceso quando è tutto a posto, caldo quando c'è da guardare; accanto, quanti dispositivi possono entrare. */
+    private void lightGuard(JSONObject summary) {
+        if (guard == null || summary == null) return;
+        boolean calm = summary.optBoolean("integrity", false) && alarm(summary, ServerDay.securitySeenAt(ui.context())) == null;
+        guard.light(calm ? NexusUi.ACCENT : InboxSection.WARM, calm ? "protetta" : "richiede attenzione");
+        JSONArray devices = summary.optJSONArray("devices");
+        int count = devices == null ? 0 : devices.length();
+        guard.say(count == 0 ? "" : String.valueOf(count), count == 0 ? "" : count == 1 ? "dispositivo" : "dispositivi");
+    }
     /** Protezioni di Windows, lette ogni mezz'ora: antivirus, firewall, avvio protetto e ultimo aggiornamento. */
     private void windowsProtection(LinearLayout card, LinearLayout more) {
         rows.add(card, "Antivirus", s -> {
@@ -358,6 +390,7 @@ final class SystemSection {
     }
 
     void updateSecurityOverview(JSONObject summary) {
+        lightGuard(summary);
         dashboard.setTaggedText("value:Protezione", securityProtection(summary));
         dashboard.setTaggedText("value:Avvisi 24 ore", securityWarningCount(summary));
         dashboard.setTaggedText("value:Ultimo evento", latestSecurityEvent(summary));

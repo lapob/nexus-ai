@@ -72,6 +72,13 @@ final class ProgramsPanel {
         return row;
     }
 
+    /** Il programma che impegna di più il processore; vuoto a PC tranquillo. */
+    static String heaviest(JSONObject snapshot) {
+        JSONObject activity = snapshot.optJSONObject("activity"), programs = activity == null ? null : activity.optJSONObject("programs");
+        JSONArray list = programs == null ? null : programs.optJSONArray("cpu");
+        JSONObject first = list == null ? null : list.optJSONObject(0);
+        return first == null ? "" : first.optString("name");
+    }
     void update(JSONObject snapshot) { last = snapshot; draw(); }
 
     private void draw() {

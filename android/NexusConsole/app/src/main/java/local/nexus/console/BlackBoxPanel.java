@@ -96,14 +96,10 @@ final class BlackBoxPanel {
         signature = next.toString();
         slot.removeAllViews();
         if (update != null) trouble(update);
-        if (incidents == null) return;
+        if (incidents == null || incidents.length() == 0) return;
         LinearLayout card = ui.group(slot, "Scatola nera");
         card.setTag("black-box");
         int minutes = Math.max(1, last.optInt("minutes", 5));
-        if (incidents.length() == 0) {
-            card.addView(InboxSection.row(ui, "ok", NexusUi.ACCENT, "Nessun blocco", "Se il PC o il server si fermano da soli, qui trovi i " + minutes + " minuti prima.", null, null));
-            return;
-        }
         JSONObject pattern = last.optJSONObject("pattern");
         if (pattern != null) card.addView(InboxSection.row(ui, "warning", InboxSection.WARM, pattern.optString("title"), pattern.optString("detail"), null, null));
         // Con un quadro d'insieme in testa, la stessa spiegazione non si ripete a ogni arresto.

@@ -8,6 +8,7 @@ import static local.nexus.console.Formats.number;
 import static local.nexus.console.Formats.formatBytes;
 import static local.nexus.console.Formats.formatRate;
 
+import local.nexus.console.ui.TopicBoard;
 import local.nexus.console.ui.LoadBarsView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Surge;
@@ -28,7 +29,9 @@ import java.util.Locale;
  * che cambiano, dietro «Dettagli» la scheda tecnica. Ogni dato arriva dalla telemetria; se manca, la riga non c'è.
  */
 final class HardwarePanel {
-    interface Group { LinearLayout open(String title); }
+    interface Feed { void with(TopicBoard.Topic topic, JSONObject snapshot); }
+    /** Apre un riquadro e restituisce la scheda da riempire; `feed` ne tiene vivi valore e anello. */
+    interface Group { LinearLayout open(String title, String label, String glyph, Feed feed); }
 
     private final NexusUi ui;
     private final LiveRows rows;
@@ -43,15 +46,39 @@ final class HardwarePanel {
     void build(Group group, JSONObject snapshot) {
         // Un server più vecchio non manda la classifica: la scheda non compare. I primi secondi dice che sta leggendo.
         if (block(snapshot, "cpu").has("kernelPercent")) {
-            programs.build(group.open("Che cosa lavora adesso"));
+            programs.build(group.open("Che cosa lavora adesso", "Al lavoro", "pulse", (topic, s) -> topic.say(ProgramsPanel.heaviest(s), "")));
             rows.onRefresh(programs::update);
         }
-        processor(group.open("Processore"));
-        graphics(group.open("Scheda grafica"));
-        memory(group.open("Memoria"));
-        storage(group.open("Archiviazione"), snapshot);
-        network(group.open("Rete"));
-        computer(group.open("Computer"));
+        processor(group.open("Processore", "Processore", "system", (topic, s) -> percent(topic, number(s, "cpu", "percent"), degrees(s, "cpuTemperatureC"))));
+        graphics(group.open("Scheda grafica", "Grafica", "gpu", (topic, s) -> percent(topic, number(s, "activity", "gpuPercent"), degrees(s, "gpuTemperatureC"))));
+        memory(group.open("Memoria", "Memoria", "ram", (topic, s) -> percent(topic, number(s, "memory", "percent"), formatBytes(big(s, "memory", "usedBytes")))));
+        storage(group.open("Archiviazione", "Dischi", "disk", HardwarePanel::fullest), snapshot);
+        network(group.open("Rete", "Rete", "network", (topic, s) -> topic.say(formatRate(big(s, "activity", "networkBytesPerSecond")), "")));
+        computer(group.open("Computer", "Computer", "supremo", (topic, s) -> topic.say(Formats.formatUptime(s.optLong("uptimeSeconds")), "")));
+    }
+    private static void percent(TopicBoard.Topic topic, int percent, String detail) { topic.level(percent, 90); topic.say(percent + "%", detail); }
+    private static String degrees(JSONObject s, String field) { int value = number(s, "activity", field); return value > 0 ? value + " °C" : ""; }
+    /** L'unità più piena: è quella che finisce per prima. */
+    private static void fullest(TopicBoard.Topic topic, JSONObject snapshot) {
+        JSONArray volumes = snapshot.optJSONArray("storage");
+        int most = -1;
+        String name = "";
+        boolean low = false;
+        for (int index = 0; volumes != null && index < volumes.length(); index++) {
+            JSONObject volume = volumes.optJSONObject(index);
+            if (volume == null || volume.optLong("totalBytes") <= 0) continue;
+            long free = volume.optLong("freeBytes"), total = volume.optLong("totalBytes");
+            boolean ending = SystemSection.diskLow(free, total);
+            int used = share(total - free, total);
+            // Un disco che sta finendo passa davanti a uno solo più pieno.
+            if (ending == low ? used <= most : low) continue;
+            most = used;
+            low = ending;
+            name = volume.optString("name");
+        }
+        if (most < 0) { topic.say(number(snapshot, "activity", "diskPercent") + "%", ""); return; }
+        topic.level(most, low ? 0 : 101);
+        topic.say(most + "%", name);
     }
 
     // #region Schede

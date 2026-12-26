@@ -124,7 +124,7 @@ final class WatchSwitch extends FrameLayout implements WatchSheet {
         int look = apps.waiting(id) ? AppPlateDrawable.WAITING : AppPlateDrawable.OPEN;
         if (old != null && old.shows(apps.glyph(id), picture)) old.become(look);
         else plate.setImageDrawable(new AppPlateDrawable(ui, apps.glyph(id), picture, look));
-        plate.setContentDescription(apps.label(id) + ", " + apps.state(id) + ". Tocca per portarla davanti");
+        plate.setContentDescription(apps.label(id) + ", " + apps.spoken(id) + ". Tocca per portarla davanti");
     }
 
     /** Al centro la porta davanti sul PC; sopra o sotto la chiama al centro. */

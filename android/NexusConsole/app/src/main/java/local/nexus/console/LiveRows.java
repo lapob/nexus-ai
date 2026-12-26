@@ -34,18 +34,28 @@ final class LiveRows {
 
     LiveRows(NexusUi ui) { this.ui = ui; }
 
-    void clear() { refreshes.clear(); }
-
-    void refresh(JSONObject snapshot) { for (Refresh refresh : refreshes) refresh.with(snapshot); }
+    void clear() { refreshes.clear(); open = null; }
+    private java.util.function.BooleanSupplier open;
+    private JSONObject last;
+    /** Da qui in poi le righe appartengono a una scheda che si apre: chiusa, non si riscrivono. Null: sempre vive. */
+    void within(java.util.function.BooleanSupplier value) { open = value; }
+    /** La scheda si è appena aperta: i valori di adesso, senza aspettare la prossima lettura. */
+    void again() { if (last != null) refresh(last); }
+    private void keep(Refresh refresh) {
+        java.util.function.BooleanSupplier shown = open;
+        boolean[] written = { shown == null };
+        refreshes.add(snapshot -> { if (written[0] && shown != null && !shown.getAsBoolean()) return; written[0] = true; refresh.with(snapshot); });
+    }
+    void refresh(JSONObject snapshot) { last = snapshot; for (Refresh refresh : refreshes) refresh.with(snapshot); }
 
     /** Aggiunge un aggiornamento libero (barre, colori) e lo esegue a ogni telemetria. */
-    void onRefresh(Refresh refresh) { refreshes.add(refresh); }
+    void onRefresh(Refresh refresh) { keep(refresh); }
 
     LinearLayout add(LinearLayout card, String label, Value value) {
         LinearLayout row = ui.infoRow(label, "");
         TextView text = row.findViewWithTag("value:" + label);
         int[] missing = { ABSENT_AFTER };
-        refreshes.add(snapshot -> {
+        keep(snapshot -> {
             String next = value.of(snapshot);
             boolean present = next != null && !next.isEmpty();
             // Un sensore che salta una lettura non fa sparire e tornare la riga: la pagina andrebbe su e giù.

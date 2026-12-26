@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.TopicBoard;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.QuickKeyView;
 import local.nexus.console.ui.Notice;
@@ -26,6 +27,7 @@ final class ResourcePanel {
     private final ConsoleSession session;
     private final Handler main;
     private final Foreground foreground;
+    private TopicBoard.Topic topic;
     private LinearLayout slot;
     private JSONObject last;
     private String signature = "";
@@ -51,7 +53,6 @@ final class ResourcePanel {
         this.care = new CarePanel(ui, session, main, foreground);
         this.blackBox = new BlackBoxPanel(ui, session, main, foreground);
         this.exam = new ExamPanel(ui, session, main, foreground);
-        this.rules = new RulesPanel(ui, session, main, foreground);
         this.media = new MediaPanel(ui, session, main, foreground);
         this.files = new FilesPanel(ui, session);
         this.energy = new EnergyPanel(ui, session, main, foreground, files::download);
@@ -61,7 +62,6 @@ final class ResourcePanel {
     private final CarePanel care;
     private final BlackBoxPanel blackBox;
     private final ExamPanel exam;
-    private final RulesPanel rules;
     private final MediaPanel media;
     private final FilesPanel files;
     private final EnergyPanel energy;
@@ -77,12 +77,10 @@ final class ResourcePanel {
 
     FilesPanel files() { return files; }
 
-    /** Regole «se succede, allora»: scheda sorella nel Nucleo. */
-    void attachRules(LinearLayout target) { rules.attach(target); }
 
-    void attachEnergy(LinearLayout target) { energy.attach(target); }
+    void attachEnergy(TopicBoard.Topic target) { energy.attach(target); }
 
-    void attachExam(LinearLayout target) { exam.attach(target); }
+    void attachExam(TopicBoard.Topic target) { exam.attach(target); }
 
     /** Scatola nera: vive nel centro notifiche, con lo stesso ritmo di lettura delle schede sorelle. */
     void attachBlackBox(LinearLayout target) { blackBox.attach(target); }
@@ -90,21 +88,25 @@ final class ResourcePanel {
     /** Accensioni dell'AI e backup cifrato: schede sorelle nel Nucleo, lette di rado. */
     CarePanel care() { return care; }
 
-    void attachCare(LinearLayout target) { care.attach(target); }
+    void attachCare(TopicBoard.Topic starts, TopicBoard.Topic backup) { care.attach(starts, backup); }
 
     /** Modelli in uso: scheda sorella nel Nucleo. */
-    void attachModels(LinearLayout target) { models.attach(target); }
+    void attachModels(TopicBoard.Topic target) { models.attach(target); }
 
-    void attach(LinearLayout target) {
-        slot = target;
+    /** Il motore si è acceso o spento: ciò che ne dipende si rilegge subito, senza un giro fitto di letture. */
+    void engineChanged() { main.removeCallbacks(poll); refresh(); main.postDelayed(poll, POLL_MS); exam.look(); care.refreshNow(); }
+    void attach(TopicBoard.Topic target) {
+        topic = target;
+        slot = ui.slot(target.card());
+        target.whenOpened(() -> { main.removeCallbacks(poll); main.post(poll); });
         signature = "";
         render();
         resume();
     }
 
-    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); rules.resume(); media.resume(); energy.resume(); files.refresh(); }
+    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); media.resume(); energy.resume(); files.refresh(); }
 
-    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); rules.pause(); media.pause(); energy.pause(); }
+    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); media.pause(); energy.pause(); }
 
     private void refresh() {
         if (inFlight || !session.signedIn()) return;
@@ -125,6 +127,7 @@ final class ResourcePanel {
         signature = next;
         slot.removeAllViews();
         if (last != null) card(last);
+        topic.present(slot.getChildCount() > 0);
     }
 
     /** Che cosa contiene la scheda: si ridisegna solo se cambia. */
@@ -151,9 +154,12 @@ final class ResourcePanel {
         JSONArray history = value.optJSONArray("history");
         boolean charted = history != null && history.length() >= 2;
         if (!charted && aiOff) return;
-        LinearLayout card = ui.group(slot, "Memoria e GPU");
+        LinearLayout card = slot;
         card.setTag("resources");
         if (charted) {
+            JSONObject latest = history.optJSONObject(history.length() - 1);
+            topic.level(latest.optInt("ram"), 90);
+            topic.say(latest.optInt("ram") + "%", "");
             int hours = Math.max(1, Math.round(history.length() * 5 / 60f));
             TextView caption = ui.text((hours == 1 ? "Ultima ora" : "Ultime " + hours + " ore") + " · memoria e VRAM", 12, NexusUi.MUTED);
             legend(caption, "memoria", "VRAM");
@@ -174,10 +180,10 @@ final class ResourcePanel {
                 ? "Modalità gioco attivata da sola fino alle " + until + (reason.isEmpty() ? "" : ": " + reason + " usa la GPU") + ". Il modello si ricarica a un nuovo messaggio."
                 : active
                 ? "Modalità gioco fino alle " + until + ": GPU libera, il modello si ricarica solo a un nuovo messaggio."
-                : "Modalità gioco: libera la GPU per 2 ore (modello e immagini fuori dalla memoria).", 12, NexusUi.MUTED);
+                : "", 12, NexusUi.MUTED);
             note.setPadding(0, ui.dp(10), 0, ui.dp(6));
-            card.addView(note);
-            Button gameButton = actionButton(active ? "Riattiva l'AI" : "Modalità gioco", active ? "restart" : "game",
+            if (active) card.addView(note); else card.addView(new android.widget.Space(ui.context()), new LinearLayout.LayoutParams(1, ui.dp(12)));
+            Button gameButton = actionButton(active ? "Riattiva l'AI" : "Libera la GPU per 2 ore", active ? "restart" : "game",
                 active ? "gpu-resume" : "gpu-free", active ? "AI riattivata: il modello torna in memoria." : "GPU liberata per 2 ore.");
             card.addView(gameButton, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -191,12 +197,7 @@ final class ResourcePanel {
     private void idleRelease(LinearLayout card, JSONObject idle) {
         if (idle == null || !idle.optBoolean("available")) return;
         int minutes = idle.optInt("minutes");
-        boolean released = idle.optBoolean("released");
-        TextView note = ui.text(minutes == 0
-            ? "Risparmio VRAM: spento, il modello resta sempre pronto."
-            : released
-                ? "Risparmio VRAM: modello fuori dalla memoria dopo " + durationLabel(minutes) + " senza richieste. Si ricarica al prossimo messaggio."
-                : "Risparmio VRAM: libera la memoria dopo " + durationLabel(minutes) + " senza richieste.", 12, NexusUi.MUTED);
+        TextView note = ui.text("Libera la memoria video senza richieste da", 12, NexusUi.MUTED);
         note.setPadding(0, ui.dp(14), 0, ui.dp(6));
         card.addView(note);
         LinearLayout row = ui.buttons();
@@ -207,12 +208,12 @@ final class ResourcePanel {
             boolean selected = option == minutes;
             Button choice = ui.button(action.equals(acting) ? "…" : option == 0 ? "Mai" : durationLabel(option), selected, false);
             choice.setTag("resources:" + action);
-            choice.setEnabled(acting.isEmpty() && !selected);
+            choice.setEnabled(acting.isEmpty());
             choice.setContentDescription(option == 0 ? "Tieni il modello sempre pronto" : "Libera la VRAM dopo " + durationLabel(option) + " senza richieste");
             if (android.os.Build.VERSION.SDK_INT >= 30) choice.setStateDescription(selected ? "Selezionato" : "");
-            choice.setOnClickListener(view -> act(action, option == 0
+            choice.setOnClickListener(view -> { if (!selected) act(action, option == 0
                 ? "Risparmio VRAM spento: modello sempre pronto."
-                : "La VRAM si libera dopo " + durationLabel(option) + " senza richieste."));
+                : "La VRAM si libera dopo " + durationLabel(option) + " senza richieste."); });
             row.addView(choice);
         }
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));

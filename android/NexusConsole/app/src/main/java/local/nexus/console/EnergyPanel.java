@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.TopicBoard;
 import local.nexus.console.ui.ChoiceRow;
 import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.HistoryBarsView;
@@ -48,6 +49,7 @@ final class EnergyPanel {
     private final ConsoleSession session;
     private final Handler main;
     private final ResourcePanel.Foreground foreground;
+    private TopicBoard.Topic topic;
     private LinearLayout slot, card;
     private TextView watts, hourly, source;
     private PartsBarView share;
@@ -104,7 +106,15 @@ final class EnergyPanel {
         main.postDelayed(sendSettings, 600L);
     }
 
-    void attach(LinearLayout target) { slot = target; card = null; render(); resume(); }
+    void attach(TopicBoard.Topic target) {
+        topic = target;
+        slot = target.body();
+        card = null;
+        Runnable opened = target.opened();
+        target.whenOpened(() -> { opened.run(); resume(); });
+        render();
+        resume();
+    }
 
     void resume() { main.removeCallbacks(poll); main.post(poll); }
 
@@ -128,8 +138,8 @@ final class EnergyPanel {
 
     private void render() {
         if (slot == null) return;
-        if (absent) { slot.removeAllViews(); card = null; return; }
-        // La scheda c'è anche prima dei dati: chi arriva dalla Panoramica la trova già al suo posto.
+        if (absent) { topic.present(false); return; }
+       
         if (card == null) build();
         if (last == null) return;
         // Un tocco non ancora inviato vale più dell'ultima lettura.
@@ -185,8 +195,7 @@ final class EnergyPanel {
     }
 
     private void build() {
-        slot.removeAllViews();
-        card = ui.group(slot, "Corrente");
+        card = topic.card();
         card.setTag("energy:card");
         LinearLayout head = new LinearLayout(ui.context());
         head.setGravity(Gravity.BOTTOM);

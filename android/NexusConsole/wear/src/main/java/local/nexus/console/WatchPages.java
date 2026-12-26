@@ -459,6 +459,11 @@ final class WatchPages {
     private String channel = "";
     void setChannel(String name) { channel = name; }
 
+    /** Quante parti del nucleo sono accese, in percentuale. */
+    int lit() {
+        int on = (engine.isSelected() ? 1 : 0) + (search.isSelected() ? 1 : 0) + (images.isSelected() ? 1 : 0);
+        return on * 100 / (imagesPart.getVisibility() == View.VISIBLE ? 3 : 2);
+    }
     int volume() { return volume; }
     boolean muted() { return muted; }
 

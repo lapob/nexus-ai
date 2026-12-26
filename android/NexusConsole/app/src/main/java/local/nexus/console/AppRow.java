@@ -27,7 +27,8 @@ import java.util.Locale;
 final class AppRow extends LinearLayout {
     /** Che cosa mostrare adesso. */
     static final class Look {
-        String label = "", status = "", glyph = "apps";
+        /** {@code spoken} dice a voce anche ciò che sulla riga si vede dalla luce. */
+        String label = "", status = "", spoken = "", glyph = "apps";
         CharSequence shown = "";
         AppPlateDrawable.Icon icon;
         boolean open, pending, arriving, front, unavailable, best;
@@ -52,7 +53,6 @@ final class AppRow extends LinearLayout {
     private final boolean result;
     final ImageView icon;
     private final LinearLayout line, words;
-    private final FoldView.Chevron arrow;
     private FoldView glance;
     private final TextView name, status, open;
     private final ShareBarView share;
@@ -102,11 +102,8 @@ final class AppRow extends LinearLayout {
         line.addView(open);
         show = command("front", "app-show:" + id, () -> actions.show(id), actions);
         close = command("close-app", "app-close:" + id, () -> actions.close(id), actions);
-        arrow = result ? null : new FoldView.Chevron(ui.dp(16), ui.dp(2) * .8f, NexusUi.MUTED);
         if (!result) {
-            // La freccia segue il nome: la riga si apre e mostra la finestra. La luce del tocco esce appena dai bordi della riga.
-            name.setCompoundDrawables(null, null, arrow, null);
-            name.setCompoundDrawablePadding(ui.dp(4));
+            // Tutta la riga si apre e mostra la finestra. La luce del tocco esce appena dai bordi della riga.
             line.setPadding(ui.dp(8), 0, ui.dp(8), 0);
             ((LayoutParams) line.getLayoutParams()).setMargins(-ui.dp(8), 0, -ui.dp(8), 0);
             line.setBackground(ui.pressable(ui.rounded(Color.TRANSPARENT, 16, Color.TRANSPARENT), Color.rgb(9, 30, 32), 16, false));
@@ -168,14 +165,14 @@ final class AppRow extends LinearLayout {
         ImageView button = new ImageView(ui.context());
         button.setImageDrawable(new NexusGlyphDrawable(ui.motion(), glyph, Color.rgb(176, 214, 214), ui.dp(20)));
         button.setScaleType(ImageView.ScaleType.CENTER);
-        button.setBackground(ui.pressable(ui.withEdgeLight(ui.rounded(Color.rgb(7, 24, 25), 16, Color.argb(26, 132, 190, 192)), 16, false), Color.rgb(13, 38, 40), 16, false));
+        button.setBackground(ui.pressable(ui.rounded(Color.TRANSPARENT, 16, Color.TRANSPARENT), Color.rgb(13, 38, 40), 16, false));
         button.setTag(tag);
         button.setClickable(true);
         button.setFocusable(true);
         actions.prepare(button);
         button.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); action.run(); });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48));
-        params.leftMargin = ui.dp(6);
+        params.leftMargin = 0;
         line.addView(button, params);
         return button;
     }
@@ -183,6 +180,7 @@ final class AppRow extends LinearLayout {
     void dress(Look look) {
         plate(icon, ui, look.glyph, look.icon, look.pending ? AppPlateDrawable.WAITING : look.open ? AppPlateDrawable.OPEN : AppPlateDrawable.CLOSED);
         if (!android.text.TextUtils.equals(name.getText(), look.shown) || look.shown instanceof android.text.Spanned || name.getText() instanceof android.text.Spanned) name.setText(look.shown);
+        status.setVisibility(look.status.isEmpty() ? GONE : VISIBLE);
         ui.motion().reword(status, look.status, look.pending || look.front ? NexusUi.ACCENT : NexusUi.MUTED);
         if (!result) {
             boolean placed = look.monitors > 1 && look.place >= 0;
@@ -207,7 +205,7 @@ final class AppRow extends LinearLayout {
         describe(close, "Chiudi " + look.label + " sul PC");
         if (!result) {
             words.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            line.setContentDescription(look.label + ", " + look.status.toLowerCase(Locale.ROOT) + (glancing() ? ". Tocca per nascondere la finestra" : ". Tocca per vedere la finestra") + (look.monitors > 1 && look.place >= 0 ? ". Monitor " + (look.place + 1) + " di " + look.monitors : ""));
+            line.setContentDescription(look.label + ", " + look.spoken.toLowerCase(Locale.ROOT) + (glancing() ? ". Tocca per nascondere la finestra" : ". Tocca per vedere la finestra") + (look.monitors > 1 && look.place >= 0 ? ". Monitor " + (look.place + 1) + " di " + look.monitors : ""));
             return;
         }
         boolean opens = closed && !look.pending && !look.unavailable;
@@ -220,7 +218,7 @@ final class AppRow extends LinearLayout {
         setFocusable(opens);
         TileGrid.rest(this, closed && look.unavailable && !look.pending ? .5f : 1f);
         words.setImportantForAccessibility(closed ? IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        setContentDescription(closed ? look.label + ", " + look.status.toLowerCase(Locale.ROOT) + (opens ? ", tocca per aprire" : "") : null);
+        setContentDescription(closed ? look.label + ", " + look.spoken.toLowerCase(Locale.ROOT) + (opens ? ", tocca per aprire" : "") : null);
     }
 
     boolean glancing() { return glance != null && glance.isOpen(); }
@@ -229,7 +227,6 @@ final class AppRow extends LinearLayout {
     WindowView glance() {
         if (glance == null) {
             glance = new FoldView(ui, false);
-            glance.follow(arrow);
             addView(glance, new LayoutParams(-1, -2));
         }
         LinearLayout body = glance.body();

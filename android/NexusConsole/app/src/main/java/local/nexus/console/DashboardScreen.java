@@ -161,6 +161,7 @@ final class DashboardScreen {
         View heading = panel == null ? null : panel.findViewWithTag("group:" + group);
         // Un gruppo nascosto non ha un posto: puntarlo faceva arrivare la pagina in un punto e poi saltare in un altro.
         if (heading == null || heading.getVisibility() != View.VISIBLE) { openSection(otherwise); return; }
+        if (heading instanceof local.nexus.console.ui.TopicBoard.Topic) ((local.nexus.console.ui.TopicBoard.Topic) heading).open();
         if (section.equals(dashboardSection)) { shell.scroll.smoothScrollTo(0, topOf(heading)); return; }
         anchor = heading;
         openSection(section);

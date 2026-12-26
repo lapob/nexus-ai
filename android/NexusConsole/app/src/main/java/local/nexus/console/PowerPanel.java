@@ -22,7 +22,7 @@ import org.json.JSONObject;
 /**
  * Accensione: l'unico posto da cui si accende e si spegne l'AI. Al centro il nucleo di comando, che accende o spegne tutto
  * e porta nell'anello una luce per parte; sotto, collegati da fili di luce, i tre moduli: motore AI, ricerca web e
- * immagini. Riavvio e pausa a tempo del motore compaiono solo a motore acceso. Il PC resta fuori: ha il suo comando.
+ * immagini. Riavvio e pausa a tempo del motore stanno tra i comandi, solo a motore acceso. Il PC resta fuori: ha il suo comando.
  */
 final class PowerPanel {
     private static final int WARM = CommandKeyView.WARM, OFF = CommandKeyView.OFF, MOVING = CommandKeyView.MOVING, ON = CommandKeyView.ON;
@@ -67,11 +67,16 @@ final class PowerPanel {
 
     // #region Costruzione
 
+    /** Pausa e riavvio del motore, da mettere tra i comandi: si aprono solo a motore acceso. */
+    FoldView engineCommands() { return engineFold; }
     LinearLayout build(JSONObject value) {
         card = ui.card();
         card.setTag("services:power");
+        // Il nucleo sta sul cielo, senza una scatola attorno.
+        card.setBackground(null);
+        card.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams deckParams = new LinearLayout.LayoutParams(-1, -2);
-        deckParams.topMargin = ui.dp(18);
+        deckParams.topMargin = ui.dp(14);
         card.addView(deck(), deckParams);
 
         // Solo quando è acceso a metà: il nucleo completa l'accensione, questo spegne ciò che resta.
@@ -85,8 +90,6 @@ final class PowerPanel {
 
         engineFold = new FoldView(ui, false);
         engineFold.body().addView(engineTools(), new LinearLayout.LayoutParams(-1, -2));
-        card.addView(engineFold, new LinearLayout.LayoutParams(-1, -2));
-
         // Spegnimento del PC in attesa dell'AI: si ferma da qui, senza passare dal dock.
         pc = ui.text("", 12, WARM);
         pc.setTag("all:pc");
@@ -140,7 +143,7 @@ final class PowerPanel {
         // Il nucleo e il modulo indicato dal dito escono un poco dal loro posto: nessuno li taglia.
         for (android.view.ViewGroup layer : new android.view.ViewGroup[] { nucleus, row, column, deck, card }) layer.setClipChildren(false);
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-        rowParams.topMargin = ui.dp(stacked ? 16 : 26);
+        rowParams.topMargin = ui.dp(stacked ? 16 : 22);
         column.addView(row, rowParams);
         deck.addView(column, new FrameLayout.LayoutParams(-1, -2));
         if (stacked) links.setVisibility(View.GONE);
@@ -217,8 +220,8 @@ final class PowerPanel {
     private LinearLayout engineTools() {
         LinearLayout tools = new LinearLayout(ui.context());
         tools.setOrientation(LinearLayout.VERTICAL);
-        TextView label = ui.text("Pausa", 12, NexusUi.MUTED);
-        label.setPadding(0, ui.dp(14), 0, ui.dp(6));
+        TextView label = ui.text("Metti in pausa l'AI per", 12, NexusUi.MUTED);
+        label.setPadding(0, 0, 0, ui.dp(8));
         tools.addView(label);
         LinearLayout row = ui.buttons();
         for (int minutes : new int[] { 60, 120, 240 }) {
@@ -236,6 +239,7 @@ final class PowerPanel {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(8);
         tools.addView(restart, params);
+        tools.setPadding(0, 0, 0, ui.dp(8));
         return tools;
     }
 

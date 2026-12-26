@@ -146,7 +146,7 @@ const SENSITIVE_DEVICE_PURPOSES = new Set([
   'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'device-revoke', 'device-confirm', 'device-admit', 'presence-plan', 'presence-execute',
   'service-plan', 'service-execute', 'model-plan', 'model-execute', 'backup-plan', 'backup-execute',
   'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe',
-  'clipboard', 'window-preview', 'routine'
+  'clipboard', 'window-preview'
 ]);
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
@@ -161,7 +161,6 @@ const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
   Object.freeze({ id: 'workflow-write', method: 'POST', pattern: /^\/api\/workflows\/(?:create|[0-9a-f-]{36}\/(?:next|decide|cancel))$/i, limit: 24 }),
   Object.freeze({ id: 'presence-plan', method: 'POST', pattern: /^\/api\/presence\/plan$/, limit: 12 }),
   Object.freeze({ id: 'presence-execute', method: 'POST', pattern: /^\/api\/presence\/execute$/, limit: 24 }),
-  Object.freeze({ id: 'routines', method: 'POST', pattern: /^\/api\/routines$/, limit: 24 }),
   Object.freeze({ id: 'voice-transcribe', method: 'POST', pattern: /^\/api\/voice\/transcribe$/, limit: 8 }),
   Object.freeze({ id: 'conversation-write', method: 'POST', pattern: /^\/api\/conversations(?:\/[^/]+\/messages)?$/, limit: 30 }),
   Object.freeze({ id: 'project-write', method: 'PUT', pattern: /^\/api\/projects\/[^/]+$/, limit: 60 }),
@@ -903,12 +902,8 @@ class RemoteSessionGateway {
     /** Watt misurati di processore e scheda grafica (createEnergyMeter), facoltativi. */
     this.energyMeter = null;
     this.fileExchange = null;
-    /** Regole «se succede, allora» (createRules), facoltative. */
-    this.rules = null;
     /** Controllo dopo un aggiornamento (createUpdateCheck), facoltativo. */
     this.updateCheck = null;
-    /** Percorsi registrati dal proprietario (createRoutines), facoltativi. */
-    this.routines = null;
     this.serviceControlExecutor = typeof serviceControlExecutor === 'function' ? serviceControlExecutor : null;
     // Il Core conosce solo questo contratto. L'implementazione concreta puo
     // usare un bridge locale autenticato verso il processo --presence, ma non
@@ -3573,7 +3568,6 @@ class RemoteSessionGateway {
           if (response.destroyed || response.writableEnded) return;
           // Il dispositivo può essere stato revocato durante l'attesa.
           this.assertRequestAuthorized(request);
-          this.routines?.noteMedia(device.id, command, state);
           this.mediaTrouble = '';
           return this.json(response, 200, reading || command.op === 'cover' ? state : stamped(state));
         }
@@ -3654,48 +3648,6 @@ class RemoteSessionGateway {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         if (!this.fileExchange) return this.json(response, 200, { available: false });
         return this.exchangeFile({ request, response, device, url });
-      }
-      // Percorsi: si registrano facendo e si ripetono con un tocco. Ogni comando porta la firma del dispositivo.
-      if (url.pathname === '/api/routines' && ['GET', 'POST'].includes(request.method)) {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.routines || !this.presenceActionExecutor) return this.json(response, request.method === 'GET' ? 200 : 503, { available: false, error: 'Percorsi non disponibili.' });
-        if (request.method === 'GET') return this.json(response, 200, this.routines.summary(device.id));
-        const body = await this.body(request, 4 * 1024);
-        this.assertServing();
-        await this.verifySensitiveDevice(device, 'routine', body.deviceProof, request);
-        this.assertRequestAuthorized(request);
-        const op = String(body.op || '');
-        try {
-          if (op === 'record') this.routines.record(device.id);
-          else if (op === 'cancel') this.routines.cancel(device.id);
-          else if (op === 'save') this.routines.save(device.id);
-          else if (op === 'remove') this.routines.remove(body.id);
-          else if (op === 'run') {
-            const context = Object.freeze({ device: Object.freeze({ id: device.id, scope: device.scope }) });
-            void this.routines.run(body.id, context, { allowed: () => this.state.devices.some((entry) => entry.id === device.id) });
-          } else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
-        } catch (error) {
-          if (!String(error?.code || '').startsWith('ROUTINE_')) throw error;
-          return this.json(response, error.status, { error: error.message, code: error.code });
-        }
-        if (['save', 'remove', 'run'].includes(op)) this.securityEvents.append('routine', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: op });
-        return this.json(response, 200, this.routines.summary(device.id));
-      }
-      // Regole «se succede, allora»: creazione, sospensione ed eliminazione dal proprietario.
-      if (url.pathname === '/api/rules' && ['GET', 'POST'].includes(request.method)) {
-        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        if (!this.rules) return this.json(response, request.method === 'GET' ? 200 : 503, { available: false, error: 'Regole non disponibili.' });
-        if (request.method === 'GET') return this.json(response, 200, this.rules.summary());
-        const body = await this.body(request, 8 * 1024);
-        this.assertServing();
-        this.assertRequestAuthorized(request);
-        const op = String(body.op || '');
-        if (op === 'rule') this.rules.set({ sensor: body.sensor, above: body.above, action: body.action });
-        else if (op === 'enable') this.rules.setEnabled(body.id, body.on === true);
-        else if (op === 'remove') this.rules.remove(body.id);
-        else return this.json(response, 400, { error: 'Comando non riconosciuto.' });
-        this.securityEvents.append('rules', { severity: 'info', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: op });
-        return this.json(response, 200, this.rules.summary());
       }
       // Scatola nera: ultimi minuti prima di ogni arresto improvviso del PC o del server.
       if (request.method === 'GET' && url.pathname === '/api/system/black-box') {
@@ -3860,7 +3812,6 @@ class RemoteSessionGateway {
         const presenceRequest = normalizePresenceAction(body);
         const status = await this.desktopPresenceStatus(device, request);
         if (!presenceActionChangesState(status, presenceRequest)) {
-          this.routines?.noteApp(device.id, presenceRequest, status);
           return this.json(response, 200, {
             changed: false,
             message: 'Lo stato richiesto e gia attivo.',
@@ -3962,7 +3913,6 @@ class RemoteSessionGateway {
             ...receipt
           });
         }
-        this.routines?.noteApp(device.id, presenceRequest, after);
         this.securityEvents.append('presence.executed', {
           deviceId: device.id,
           deviceName: device.name,

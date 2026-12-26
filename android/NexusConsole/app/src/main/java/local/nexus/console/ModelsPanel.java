@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.TopicBoard;
 import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
 
@@ -24,6 +25,7 @@ final class ModelsPanel {
     private final ConsoleSession session;
     private final Handler main;
     private final ResourcePanel.Foreground foreground;
+    private TopicBoard.Topic topic;
     private LinearLayout slot;
     private JSONObject last;
     private String signature = "";
@@ -33,7 +35,7 @@ final class ModelsPanel {
         @Override public void run() {
             main.removeCallbacks(this);
             if (slot == null || !foreground.active()) return;
-            if (slot.isShown() || last == null) refresh();
+            if (topic.isShown() || last == null) refresh();
             main.postDelayed(this, POLL_MS);
         }
     };
@@ -45,8 +47,9 @@ final class ModelsPanel {
         this.foreground = foreground;
     }
 
-    void attach(LinearLayout target) {
-        slot = target;
+    void attach(TopicBoard.Topic target) {
+        topic = target;
+        slot = ui.slot(target.card());
         signature = "";
         render();
         resume();
@@ -73,11 +76,11 @@ final class ModelsPanel {
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
+        topic.present(models != null);
         if (models == null) return;
-        LinearLayout card = ui.group(slot, "Modelli");
+        LinearLayout card = slot;
         card.setTag("models");
-        TextView heading = slot.findViewWithTag("group:Modelli");
-        heading.setText(ui.counted("Modelli", gb(last.optDouble("totalBytes"))));
+        topic.say(gb(last.optDouble("totalBytes")), "");
         // In vista il modello che risponde; gli altri si aprono sul posto.
         FoldView others = new FoldView(ui, all);
         int shown = 0;

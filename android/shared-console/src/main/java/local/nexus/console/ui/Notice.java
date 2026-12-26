@@ -69,6 +69,14 @@ public final class Notice {
         FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         boolean landscape = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         place.bottomMargin = bottomInset(window) + px(landscape ? 20 : DOCK_DP, density);
+        // Se c'è «Torna in cima», la pillola gli sta sopra senza coprirlo.
+        View up = window.findViewById(R.id.nexus_to_top);
+        if (up != null && up.isShown()) {
+            int[] arrow = new int[2], frame = new int[2];
+            up.getLocationInWindow(arrow);
+            window.getLocationInWindow(frame);
+            place.bottomMargin = Math.max(place.bottomMargin, frame[1] + window.getHeight() - arrow[1]);
+        }
         window.addView(pill, place);
 
         boolean moving = android.animation.ValueAnimator.areAnimatorsEnabled();

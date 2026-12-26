@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.TopicBoard;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.PowerToggleView;
 
@@ -26,6 +27,7 @@ final class ExamPanel {
     private final ConsoleSession session;
     private final Handler main;
     private final ResourcePanel.Foreground foreground;
+    private TopicBoard.Topic topic;
     private LinearLayout slot;
     private JSONObject last;
     private String signature = "";
@@ -36,7 +38,7 @@ final class ExamPanel {
             main.removeCallbacks(this);
             if (slot == null || !foreground.active()) return;
             if (slot.isShown() || last == null) refresh();
-            // A scheda visibile segue anche l'accensione e lo spegnimento dell'AI, da cui dipende «Esamina ora».
+    
             main.postDelayed(this, !slot.isShown() ? POLL_MS : last != null && !last.isNull("running") ? RUNNING_MS : SHOWN_MS);
         }
     };
@@ -50,14 +52,17 @@ final class ExamPanel {
 
     private PowerToggleView night;
 
-    void attach(LinearLayout target) {
-        slot = target;
+    void attach(TopicBoard.Topic target) {
+        topic = target;
+        slot = ui.slot(target.card());
+        target.whenOpened(this::resume);
         night = null;
         signature = "";
         render();
         resume();
     }
 
+    void look() { refresh(); }
     void resume() { main.removeCallbacks(poll); main.post(poll); }
 
     void pause() { main.removeCallbacks(poll); }
@@ -93,13 +98,15 @@ final class ExamPanel {
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
-        if (last == null) { night = null; return; }
+        if (last == null) { night = null; topic.present(false); return; }
         JSONObject running = last.optJSONObject("running");
         JSONArray models = last.optJSONArray("models");
         boolean measured = models != null && models.length() > 0, aiOn = last.optBoolean("aiOn");
         // A motore spento restano i voti validi; senza voti la scheda compare solo se quelli vecchi vanno rifatti.
-        if (!aiOn && !measured && running == null && !last.optBoolean("outdated")) { night = null; return; }
-        LinearLayout card = ui.group(slot, "Esame dei modelli");
+        if (!aiOn && !measured && running == null && !last.optBoolean("outdated")) { night = null; topic.present(false); return; }
+        topic.present(true);
+        summarize(models, running);
+        LinearLayout card = slot;
         card.setTag("model-exam");
         TextView intro = note(intro(running, measured));
         intro.setPadding(0, 0, 0, ui.dp(8));
@@ -132,6 +139,23 @@ final class ExamPanel {
         card.addView(actions, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    /** Sul riquadro il voto del modello in uso; durante l'esame, quanta strada è fatta. */
+    private void summarize(JSONArray models, JSONObject running) {
+        if (running != null) {
+            int total = Math.max(1, running.optInt("total")), done = running.optInt("done");
+            topic.level(Math.round(done * 100f / total), 101);
+            topic.say(done + " di " + total, "");
+            return;
+        }
+        JSONObject best = null;
+        for (int index = 0; models != null && index < models.length(); index++) {
+            JSONObject model = models.optJSONObject(index);
+            if (model != null && (best == null || model.optBoolean("current"))) best = model;
+        }
+        int score = best == null ? -1 : (int) Math.round(best.optDouble("score"));
+        topic.level(score, 101);
+        topic.say(score < 0 ? "" : String.valueOf(score), score < 0 ? "" : "su 100");
+    }
     private String intro(JSONObject running, boolean measured) {
         if (running != null) return "In corso: " + running.optString("model") + ", prova " + Math.min(running.optInt("total"), running.optInt("done") + 1) + " di " + running.optInt("total") + ". Se scrivi all'AI, si ferma e riprende dopo.";
         String usage = usage(last.optJSONArray("usage"));

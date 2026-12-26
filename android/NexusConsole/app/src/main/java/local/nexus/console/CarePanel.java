@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.TopicBoard;
 import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
@@ -37,7 +38,8 @@ final class CarePanel {
     private final Handler main;
     private final ResourcePanel.Foreground foreground;
     private Restore restore;
-    private LinearLayout slot;
+    private TopicBoard.Topic startsTopic, backupTopic;
+    private LinearLayout slot, startsSlot;
     private JSONObject starts;
     private JSONObject backups;
     private String signature = "";
@@ -49,7 +51,7 @@ final class CarePanel {
         @Override public void run() {
             main.removeCallbacks(this);
             if (slot == null || !foreground.active()) return;
-            if (slot.isShown() || starts == null) refresh();
+            if (backupTopic.isShown() || starts == null) refresh();
             main.postDelayed(this, POLL_MS);
         }
     };
@@ -63,8 +65,11 @@ final class CarePanel {
 
     void setRestore(Restore restore) { this.restore = restore; }
 
-    void attach(LinearLayout target) {
-        slot = target;
+    void attach(TopicBoard.Topic starting, TopicBoard.Topic backup) {
+        startsTopic = starting;
+        backupTopic = backup;
+        slot = ui.slot(backup.card());
+        startsSlot = ui.slot(starting.card());
         signature = "";
         render();
         resume();
@@ -104,16 +109,20 @@ final class CarePanel {
         if (next.equals(signature)) return;
         signature = next;
         slot.removeAllViews();
+        startsSlot.removeAllViews();
         if (starts != null) startsCard(starts);
         if (backups != null) backupCard(backups);
+        startsTopic.present(startsSlot.getChildCount() > 0);
+        backupTopic.present(backups != null);
     }
 
     private void startsCard(JSONObject value) {
         JSONArray list = value.optJSONArray("starts");
         if (list == null || list.length() == 0) return;
-        LinearLayout card = ui.group(slot, "Accensioni dell'AI");
+        LinearLayout card = startsSlot;
         card.setTag("ai-starts");
         JSONObject latest = list.optJSONObject(0);
+        startsTopic.say(seconds(latest.optLong("totalMs")), "");
         String summary = "Ultima: " + seconds(latest.optLong("totalMs")) + (latest.optBoolean("ok") ? "" : ", non riuscita")
             + (latest.optBoolean("quick") ? " · accensione rapida" : "")
             + (value.optLong("medianMs") > 0 ? " · di solito " + seconds(value.optLong("medianMs")) : "");
@@ -133,9 +142,10 @@ final class CarePanel {
     }
 
     private void backupCard(JSONObject value) {
-        LinearLayout card = ui.group(slot, "Backup cifrato");
+        LinearLayout card = slot;
         card.setTag("backups");
         long last = value.optLong("lastBackupAt");
+        backupTopic.say(last > 0 ? Formats.day(last) : "", "");
         String pending = value.optString("pendingRestore");
         String intro = !pending.isEmpty()
             ? "Ripristino pronto: si applica al riavvio del server."

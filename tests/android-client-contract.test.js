@@ -99,7 +99,7 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
   assert.match(activity, /void reconnectByUser\(\)/);
   assert.match(activity, /lastSecuritySummary/);
   assert.doesNotMatch(activity, /Centro sicurezza|loadSecurityCenter|SCREEN_SECURITY/);
-  assert.match(activity, /appendSecurityOverview\(security, lastSecuritySummary\)/);
+  assert.match(activity, /appendSecurityOverview\(guard\.card\(\), lastSecuritySummary\)/);
   assert.match(activity, /infoRow\("Protezione"/);
   assert.match(activity, /infoRow\("Avvisi 24 ore"/);
   assert.match(activity, /infoRow\("Ultimo evento"/);
@@ -151,7 +151,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.doesNotMatch(activity, /content\.addView\(services, block\(dp\(178\)\)\)/, 'la scheda servizi non deve avere un altezza rigida');
   assert.match(activity, /serviceMetric\(metrics, "Sessioni"/);
   assert.match(activity, /serviceMetric\(metrics, "Connessi"/);
-  assert.match(activity, /AiPower\.state\(snapshot\) == AiPower\.PAUSED \? View\.GONE/, 'a motore spento niente zeri');
+  assert.match(activity, /AiPower\.state\(snapshot\) != AiPower\.PAUSED;\s*usage\.present\(on\)/, 'a motore spento niente zeri');
   assert.match(activity, /"Preparazione", s -> measured\(s, "prepareP95Ms", true\)/);
   assert.match(activity, /"Prima parola", s -> measured\(s, "firstTokenP95Ms", true\)/);
   assert.match(activity, /"Risposta completa", s -> measured\(s, "inferenceP95Ms", true\)/);
@@ -365,7 +365,7 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   // nodo gia sfocato, senza saveLayer per banda (4-6% di frame persi su Panoramica).
   assert.match(backdrop, /base\.draw\(recording\);\s*\n\s*\}\s*\n\s*source\.drawPage\(recording\);\s*\n\s*recording\.drawRect\(0, start, width, end, mask\);/);
   assert.doesNotMatch(backdrop, /saveLayer\(/);
-  assert.match(controlFile('SystemSection.java'), /group\(system, \"Sicurezza\"\)/);
+  assert.match(controlFile('SystemSection.java'), /topic\(board, "Sicurezza"/);
   const motion = controlFile('ui', 'Motion.java');
   assert.match(motion, /setRequestedFrameRate\(BREATH_FRAME_RATE\)/);
   assert.match(motion, /if \(now - lastApplied\[0\] < BREATH_FRAME_MS\) return;/);
@@ -506,7 +506,9 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
 test('Control 1.28: salute del runtime, accessibilità e nucleo allineato al core web', () => {
   const system = controlFile('SystemSection.java');
   // Salute e VRAM arrivano dalla telemetria privata e si aggiornano dal vivo.
-  assert.match(system, /group\(system, "Motore AI"\)/);
+  assert.match(system, /topic\(board, "Motore AI"/);
+  // Una tessera chiusa non aggiorna la sua scheda: lavora solo ciò che si guarda.
+  assert.match(system, /rows\.within\(topic::isOpen\)/);
   assert.match(system, /rows\.add\(health, "Salute", s -> runtimeHealth\(runtime\(s\)\)\)/);
   assert.match(system, /rows\.add\(health, "VRAM", s -> runtimeVram\(runtime\(s\)\)\)/);
   // L'avviso è testuale oltre che cromatico.

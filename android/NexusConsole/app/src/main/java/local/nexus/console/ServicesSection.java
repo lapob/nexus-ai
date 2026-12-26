@@ -1,5 +1,6 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.TopicBoard;
 import local.nexus.console.ui.NexusUi;
 
 import android.graphics.Color;
@@ -13,7 +14,7 @@ import org.json.JSONObject;
 
 /**
  * Nucleo, in ordine d'uso: accensione (motore AI, ricerca web, immagini e tutto insieme, vedi {@link PowerPanel}),
- * memoria e GPU, modelli ed esame, uso dell'AI, regole, accensioni e backup. In fondo l'arresto del server.
+ * memoria e GPU, modelli ed esame, uso dell'AI, accensioni e backup. In fondo pausa, riavvio e arresto.
  * Ciò che dipende dal motore si vede solo a motore acceso.
  */
 final class ServicesSection {
@@ -21,7 +22,8 @@ final class ServicesSection {
     private final ServiceControls controls;
     private final ResourcePanel resources;
     private final PowerPanel power;
-    private LinearLayout usage;
+    private TopicBoard.Topic usage;
+    private int engine = AiPower.UNKNOWN;
     private TextView requests, sessions, streams;
 
     ServicesSection(NexusUi ui, ServiceControls controls, ResourcePanel resources) {
@@ -34,22 +36,27 @@ final class ServicesSection {
     void build(LinearLayout panel, JSONObject snapshot) {
         panel.addView(power.build(snapshot), ui.wrapBlock());
         // Prima ciò che gira adesso, poi ciò che si controlla ogni tanto: ogni scheda si aggiorna da sola.
-        resources.attach(ui.slot(panel));
-        resources.attachModels(ui.slot(panel));
-        resources.attachExam(ui.slot(panel));
-        usage(panel, snapshot);
-        resources.attachRules(ui.slot(panel));
-        resources.attachCare(ui.slot(panel));
-
-        LinearLayout.LayoutParams last = ui.wrapBlock();
-        last.topMargin = ui.dp(20);
-        panel.addView(serverActions(), last);
+        TopicBoard board = new TopicBoard(ui, "nucleus");
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, -2);
+        under.topMargin = ui.dp(8);
+        panel.addView(board, under);
+        // Un riquadro compare quando il suo pannello ha qualcosa da mostrare.
+        resources.attach(quiet(board.add("Memoria e GPU", "Memoria", "load")));
+        resources.attachModels(quiet(board.add("Modelli", "Modelli", "services")));
+        resources.attachExam(quiet(board.add("Esame dei modelli", "Esame", "ok")));
+        usage(board, snapshot);
+        resources.attachCare(quiet(board.add("Accensioni dell'AI", "Avvio", "timer")), quiet(board.add("Backup cifrato", "Backup", "backup")));
+        // Ciò che si tocca di rado sta insieme, a un tocco di distanza.
+        LinearLayout commands = board.add("Altri comandi", "Comandi", "tune").card();
+        commands.addView(power.engineCommands(), new LinearLayout.LayoutParams(-1, -2));
+        commands.addView(serverActions(), new LinearLayout.LayoutParams(-1, -2));
     }
 
+    private static TopicBoard.Topic quiet(TopicBoard.Topic topic) { topic.present(false); return topic; }
     /** Uso dell'AI dal vivo: richieste, sessioni e flussi aperti. A motore spento sarebbero solo zeri. */
-    private void usage(LinearLayout panel, JSONObject snapshot) {
-        usage = ui.slot(panel);
-        LinearLayout card = ui.group(usage, "Uso dell'AI");
+    private void usage(TopicBoard board, JSONObject snapshot) {
+        usage = board.add("Uso dell'AI", "Uso", "chat");
+        LinearLayout card = usage.card();
         LinearLayout metrics = new LinearLayout(ui.context());
         boolean stacked = ui.context().getResources().getConfiguration().fontScale >= 1.3f;
         metrics.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
@@ -63,9 +70,10 @@ final class ServicesSection {
 
     private void count(JSONObject snapshot) {
         JSONObject service = snapshot.optJSONObject("nexusService");
-        int shown = service == null || AiPower.state(snapshot) == AiPower.PAUSED ? View.GONE : View.VISIBLE;
-        if (usage.getVisibility() != shown) usage.setVisibility(shown);
-        if (shown == View.GONE) return;
+        boolean on = service != null && AiPower.state(snapshot) != AiPower.PAUSED;
+        usage.present(on);
+        if (!on) return;
+        usage.say(String.valueOf(Math.max(0, Formats.requestCount(service.optJSONObject("requests")))), "");
         set(requests, Formats.requestCount(service.optJSONObject("requests")));
         set(sessions, service.optInt("anonymousSessions"));
         set(streams, service.optInt("connectedStreams"));
@@ -117,5 +125,8 @@ final class ServicesSection {
         if (usage == null) return;
         power.update(snapshot);
         count(snapshot);
+        int state = AiPower.state(snapshot);
+        if (engine != AiPower.UNKNOWN && state != engine && (state == AiPower.READY || state == AiPower.PAUSED)) resources.engineChanged();
+        engine = state;
     }
 }

@@ -22,7 +22,7 @@ final class InboxSection {
     static final int WARM = Color.rgb(246, 205, 160);
     private final DashboardScreen dashboard;
     private final NexusUi ui;
-    private LinearLayout now, security;
+    private LinearLayout now, security, securityPlace;
     private String nowSignature = "", securitySignature = "";
 
     InboxSection(DashboardScreen dashboard, NexusUi ui) {
@@ -41,7 +41,10 @@ final class InboxSection {
         box.setOrientation(LinearLayout.VERTICAL);
         panel.addView(box, new LinearLayout.LayoutParams(-1, -2));
         blackBox.accept(box);
-        security = ui.group(panel, "Sicurezza, ultime 24 ore");
+        // Una scheda che non ha niente da dire non c'è: quando va tutto bene resta una riga sola.
+        securityPlace = ui.slot(panel);
+        securityPlace.setVisibility(View.GONE);
+        security = ui.group(securityPlace, "Sicurezza, ultime 24 ore");
         security.setTag("inbox-security");
         update(diagnosis);
         updateSecurity(summary);
@@ -70,11 +73,12 @@ final class InboxSection {
         if (signature.equals(securitySignature)) return;
         securitySignature = signature;
         security.removeAllViews();
-        if (summary == null) { security.addView(row("shield", NexusUi.MUTED, "Verifica in corso", "Leggo il registro del server", null)); return; }
+        // Un server più vecchio manda solo quanti sono.
+        JSONObject counts = summary == null || review != null ? null : summary.optJSONObject("counts");
+        int warnings = counts == null ? 0 : counts.optInt("warnings");
+        securityPlace.setVisibility(warnings > 0 || review != null && review.length() > 0 ? View.VISIBLE : View.GONE);
         if (review == null || review.length() == 0) {
-            JSONObject counts = summary.optJSONObject("counts");
-            int warnings = counts == null || review != null ? 0 : counts.optInt("warnings");
-            security.addView(row("shield", warnings > 0 ? WARM : NexusUi.ACCENT, warnings > 0 ? warnings + " avvisi" : "Nessun avviso", "Registro del server integro e controllato", null));
+            if (warnings > 0) security.addView(row("shield", WARM, warnings == 1 ? "Un avviso" : warnings + " avvisi", "Nel registro del server", null));
             return;
         }
         for (int index = 0; index < review.length(); index++) {

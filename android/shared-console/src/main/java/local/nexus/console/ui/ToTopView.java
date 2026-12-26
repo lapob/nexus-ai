@@ -19,6 +19,7 @@ import android.view.ViewConfiguration;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.function.Supplier;
+import local.nexus.console.R;
 
 /**
  * «Torna in cima», lo stesso su telefono e orologio: compare appena si scende, porta attorno quanta pagina è già passata e
@@ -62,6 +63,7 @@ public final class ToTopView extends NexusCanvasView {
         arrow.lineTo(center + half * .82f, center - half * .18f);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStrokeCap(Paint.Cap.ROUND);
+        setId(R.id.nexus_to_top);
         setContentDescription("Torna in cima");
         setClickable(true);
         setFocusable(true);

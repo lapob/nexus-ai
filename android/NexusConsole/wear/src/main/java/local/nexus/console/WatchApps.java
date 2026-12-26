@@ -61,7 +61,7 @@ final class WatchApps {
     void setSheets(Sheets value) { sheets = value; }
 
     private static final long TICK_GAP_MS = 45L, REST_MS = 260L;
-    private static final int TITLE = 0, SECTION = 1, APP = 2, EVERY = 3, END = 4, ROUTINE = 5, KINDS = 6;
+    private static final int TITLE = 0, SECTION = 1, APP = 2, EVERY = 3, END = 4, KINDS = 5;
     private static final class Row {
         final int kind;
         final String id;
@@ -79,7 +79,6 @@ final class WatchApps {
     private final ConsoleSession session;
     private final Handler main;
     private final AppLibrary library;
-    private final Routines routines;
     private final int size;
     private final ListView list;
     private final TextView empty;
@@ -105,12 +104,6 @@ final class WatchApps {
         this.main = main;
         this.size = size;
         library = new AppLibrary(session, main, ui.context(), id -> uses().contains(id) || pins().contains(id));
-        routines = new Routines(session, main, new Routines.Host() {
-            @Override public boolean watching() { return active; }
-            @Override public void changed() { arrange(); }
-            @Override public void finished(Routines.Routine routine, String trouble) { say(trouble.isEmpty() ? "Percorso fatto" : "Manca " + trouble, trouble.isEmpty()); }
-            @Override public void refused(String message) { say("Il PC non risponde", false); }
-        });
         list = new ListView(ui.context()) {
             @Override public void scrollListBy(int step) {
                 rolledAt = SystemClock.uptimeMillis();
@@ -193,8 +186,14 @@ final class WatchApps {
         Boolean moving = pending.get(id);
         return moving != null ? moving ? app.open ? "La porto davanti…" : "Apro…" : "Chiudo…"
             : id.equals(asking) ? "Chiudere?" : troubles.containsKey(id) ? troubles.get(id)
-            : app.starting ? "In avvio…" : app.open ? id.equals(front) ? "Davanti" : app.memory > 0 ? ram(app) : "Aperta"
-            : app.background ? "In background" : "";
+            : app.starting ? "In avvio…" : app.open ? app.memory > 0 ? ram(app) : "" : "";
+    }
+
+    /** Ciò che sullo schermo si capisce dalla luce, a voce. */
+    String spoken(String id) {
+        App app = app(id);
+        String state = state(id), place = !app.open ? app.background ? "In background" : "" : id.equals(front) ? "Davanti" : "Aperta";
+        return state.isEmpty() ? place : place.isEmpty() ? state : place + ", " + state;
     }
 
     int tone(String id) {
@@ -299,17 +298,17 @@ final class WatchApps {
         session.request("GET", "/api/presence/status", null, true, value -> { reading = false; read(value); }, true, () -> reading = false);
     }
 
-    private String count() {
+    String count() {
         int open = 0;
         for (App app : apps.values()) if (app.open) open++;
-        return open == 0 ? "Nessuna aperta" : open == 1 ? "1 aperta" : open + " aperte";
+        return open == 0 ? "" : open == 1 ? "1 aperta" : open + " aperte";
     }
 
     /** Lo stato si legge solo mentre la pagina è davanti. */
     void setActive(boolean value) {
         main.removeCallbacks(refresh);
         active = value;
-        if (value) { refresh.run(); routines.resume(); } else routines.pause();
+        if (value) refresh.run();
     }
 
     private final Runnable refresh = new Runnable() {
@@ -471,10 +470,6 @@ final class WatchApps {
         result.add(new Row(TITLE, ""));
         for (String id : open) result.add(new Row(APP, id));
         if (closable(open).size() > 1) result.add(new Row(EVERY, ALL));
-        if (!routines.list().isEmpty()) {
-            result.add(new Row(SECTION, "Percorsi"));
-            for (Routines.Routine routine : routines.list()) result.add(new Row(ROUTINE, routine.id));
-        }
         if (ids.size() > 12) result.add(new Row(EVERY, INDEX));
         section(result, "Fissate", pinned);
         section(result, "Più usate", best);
@@ -531,8 +526,7 @@ final class WatchApps {
         feel(child);
         if (list.getChildCount() == 0) return;
         if (child != null) {
-            Routines.Routine routine = routine(((Holder) child.getTag()).id);
-            AppPlateDrawable.Icon icon = library.icon(routine == null ? ((Holder) child.getTag()).id : routine.apps.isEmpty() ? "" : routine.apps.get(0));
+            AppPlateDrawable.Icon icon = library.icon(((Holder) child.getTag()).id);
             if (icon != null) focusTone = icon.tint();
             View card = ((Holder) child.getTag()).card;
             if (card != lit) {
@@ -610,7 +604,7 @@ final class WatchApps {
             name = text(kind == SECTION ? 12 : 14, kind == SECTION ? NexusUi.MUTED : NexusUi.TEXT);
             if (kind != SECTION) ui.bold(name);
             words.addView(name, new LinearLayout.LayoutParams(-1, -2));
-            if (kind == TITLE || kind == APP || kind == ROUTINE) {
+            if (kind == TITLE || kind == APP) {
                 detail = text(12, NexusUi.MUTED);
                 words.addView(detail, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -627,7 +621,7 @@ final class WatchApps {
             card.setGravity(Gravity.CENTER_VERTICAL);
             card.setPadding(ui.dp(6), 0, ui.dp(5), 0);
             card.setBackground(ui.pressable(card.getBackground(), NexusUi.lighten(NexusUi.SURFACE, 6), 22, false));
-            if (kind == APP || kind == ROUTINE) {
+            if (kind == APP) {
                 name.setGravity(Gravity.START);
                 detail.setGravity(Gravity.START);
                 icon = new ImageView(ui.context());
@@ -637,18 +631,16 @@ final class WatchApps {
                 LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(0, -2, 1);
                 middle.setMargins(ui.dp(9), 0, ui.dp(4), 0);
                 card.addView(words, middle);
-                if (kind == APP) {
-                    close = new WatchKey(ui, ui.dp(42));
-                    close.setOnClickListener(view -> askClose(id));
-                    closer = new FrameLayout(ui.context());
-                    closer.addView(close);
-                    card.addView(closer);
-                }
+                close = new WatchKey(ui, ui.dp(42));
+                close.setOnClickListener(view -> askClose(id));
+                closer = new FrameLayout(ui.context());
+                closer.addView(close);
+                card.addView(closer);
                 words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             } else card.addView(words, new LinearLayout.LayoutParams(-1, -2));
             card.setFocusable(true);
             card.setStateListAnimator(press(card));
-            card.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); if (INDEX.equals(id)) openIndex(view); else if (kind == EVERY) askClose(ALL); else if (kind == ROUTINE) repeat(id); else choose(id); });
+            card.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); if (INDEX.equals(id)) openIndex(view); else if (kind == EVERY) askClose(ALL); else choose(id); });
             FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(Math.round(size * .81f), ui.dp(kind == EVERY ? 44 : 52), Gravity.CENTER);
             place.setMargins(0, ui.dp(3), 0, ui.dp(3));
             root.addView(card, place);
@@ -665,23 +657,6 @@ final class WatchApps {
                 ui.motion().reword(name, INDEX.equals(id) ? "Vai a…" : sure ? "Tocca per confermare" : "Chiudi tutte");
                 name.setTextColor(sure ? NexusUi.DANGER_TEXT : NexusUi.MUTED);
             } else if (kind == APP) showApp();
-            else if (kind == ROUTINE) showRoutine();
-        }
-
-        private void showRoutine() {
-            Routines.Routine routine = routine(id);
-            if (routine == null) return;
-            boolean moving = routines.running(id), same = id.equals(shownId);
-            StringBuilder ready = new StringBuilder();
-            for (String app : routine.apps) ready.append(library.icon(app) != null);
-            String next = id + routine.apps + ready + moving + library.revision();
-            if (!next.equals(look)) { look = next; icon.setImageDrawable(Routines.plate(ui, routine, library, WatchApps.this::redraw, moving)); }
-            set(name, routine.name);
-            fit(routine.name, false);
-            shownId = id;
-            if (moving) { detail.setTextColor(NexusUi.ACCENT); set(detail, routines.progress()); }
-            line(moving, same);
-            card.setContentDescription("Percorso " + routine.name + (moving ? ", " + routines.progress() : ". Tocca per ripeterlo"));
         }
 
         /** Con il tasto per chiudere accanto, un nome lungo si stringe un poco prima di essere tagliato. */
@@ -723,6 +698,8 @@ final class WatchApps {
             String state = state(id);
             set(name, app.label);
             int tone = tone(id);
+            // Senza una seconda riga, quella davanti si riconosce dal nome.
+            name.setTextColor(state.isEmpty() && tone == NexusUi.ACCENT ? tone : NexusUi.TEXT);
             boolean same = id.equals(shownId), closes = app.open && app.closable;
             fit(app.label, closes);
             if (same && detail.getVisibility() == View.VISIBLE && !state.isEmpty()) ui.motion().reword(detail, state, tone); else { ui.motion().say(detail, state); detail.setTextColor(tone); }
@@ -733,7 +710,7 @@ final class WatchApps {
                 close.set("close-app", sure ? "Conferma: chiudi " + app.label : "Chiudi " + app.label, sure, false);
                 close.setEnabled(moving == null);
             }
-            card.setContentDescription(app.label + (state.isEmpty() ? "" : ", " + state) + (app.open ? ". Tocca per portarla davanti" : ". Tocca per aprirla"));
+            card.setContentDescription(app.label + (spoken(id).isEmpty() ? "" : ", " + spoken(id)) + (app.open ? ". Tocca per portarla davanti" : ". Tocca per aprirla"));
         }
     }
 
@@ -784,10 +761,10 @@ final class WatchApps {
             if (rows.get(at).kind != SECTION) continue;
             String name = rows.get(at).id;
             int end = at + 1;
-            while (end < rows.size() && (rows.get(end).kind == APP || rows.get(end).kind == ROUTINE)) end++;
+            while (end < rows.size() && rows.get(end).kind == APP) end++;
             int first = at + 1;
             if (!"Programmi".equals(name) || end - first <= GROUP) {
-                places.add(place(name, "Giochi".equals(name) ? "game" : "Fissate".equals(name) ? "pin" : "Più usate".equals(name) ? "load" : "Percorsi".equals(name) ? "pulse" : "apps", (end - first) + ("Percorsi".equals(name) ? end - first == 1 ? " percorso" : " percorsi" : "Giochi".equals(name) ? end - first == 1 ? " gioco" : " giochi" : " app"), at));
+                places.add(place(name, "Giochi".equals(name) ? "game" : "Fissate".equals(name) ? "pin" : "Più usate".equals(name) ? "load" : "apps", (end - first) + ("Giochi".equals(name) ? end - first == 1 ? " gioco" : " giochi" : " app"), at));
                 continue;
             }
             while (first < end) {
@@ -805,18 +782,6 @@ final class WatchApps {
         from.getLocationInWindow(spot);
         list.getLocationInWindow(home);
         sheets.open(sheet, size / 2f, spot[1] - home[1] + from.getHeight() / 2f);
-    }
-
-    private Routines.Routine routine(String id) {
-        for (Routines.Routine routine : routines.list()) if (routine.id.equals(id)) return routine;
-        return null;
-    }
-
-    private void repeat(String id) {
-        touchedAt = SystemClock.uptimeMillis();
-        if (!asking.isEmpty()) { asking = ""; redraw(); return; }
-        routines.run(id);
-        redraw();
     }
 
     private void say(String words, boolean good) {
@@ -868,7 +833,7 @@ final class WatchApps {
         for (String id : ids.subList(0, Math.min(most, ids.size()))) {
             App app = app(id);
             result.add(new WatchList.Row(app.label).glyph(library.glyph(id)).picture(picture(id), app.open)
-                .detail(app.open ? "Aperta" : "").action("", () -> chosen.accept(id)));
+                .action(app.open ? "Aperta" : "", () -> chosen.accept(id)));
         }
         return result;
     }

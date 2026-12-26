@@ -96,9 +96,6 @@ final class ConsoleNotifications {
     /** Un modello installato ha vinto l'esame: la proposta è nel Nucleo. */
     static final String KIND_MODEL_EXAM = "model-exam";
     private static final int NOTIFICATION_MODEL_EXAM = 3116;
-    /** Una regola «se succede, allora» è scattata: quale, si vede nel Nucleo. */
-    static final String KIND_RULE = "rule-fired";
-    private static final int NOTIFICATION_RULE = 3118;
     /** Il PC o il server si sono fermati da soli: apre la scatola nera nel centro notifiche. */
     static final String KIND_BLACK_BOX = "black-box";
     /** Dopo un aggiornamento una parte del server non risponde: quale, si legge nel centro notifiche. */
@@ -189,11 +186,6 @@ final class ConsoleNotifications {
     static boolean showModelExam(Context context) {
         return canPost(context) && post(context, NOTIFICATION_MODEL_EXAM, base(context, CHANNEL_PC, NOTIFICATION_MODEL_EXAM, LINK_SECTION_PREFIX + "services",
             "Trovato un modello migliore", "Ha vinto l'esame sulle tue richieste. Tocca per vedere i voti.", "Avviso del server"), DAY_MS);
-    }
-
-    static boolean showRule(Context context) {
-        return canPost(context) && post(context, NOTIFICATION_RULE, base(context, CHANNEL_PC, NOTIFICATION_RULE, LINK_SECTION_PREFIX + "services",
-            "Una regola è scattata", "Il PC ha superato una soglia che hai scelto. Tocca per vedere quale.", "Avviso del server"), DAY_MS);
     }
 
     static boolean showArrival(Context context) {
@@ -388,7 +380,7 @@ final class ConsoleNotifications {
         boolean sameInstance = instance.equals(instance(context));
         long known = sameInstance ? cursor(context) : -1L;
         int shown = 0;
-        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false, examShown = false, ruleShown = false, arrivalShown = false, troubleShown = false;
+        boolean responseShown = false, consentShown = false, deviceShown = false, runtimeShown = false, loadShown = false, updateShown = false, backupShown = false, diskShown = false, boxShown = false, examShown = false, arrivalShown = false, troubleShown = false;
         if (events != null) {
             for (int index = 0; index < events.length(); index++) {
                 JSONObject event = events.optJSONObject(index);
@@ -435,9 +427,6 @@ final class ConsoleNotifications {
                 } else if (KIND_MODEL_EXAM.equals(kind) && !examShown) {
                     examShown = showModelExam(context);
                     if (examShown) shown++;
-                } else if (KIND_RULE.equals(kind) && !ruleShown) {
-                    ruleShown = showRule(context);
-                    if (ruleShown) shown++;
                 } else if (KIND_ARRIVAL.equals(kind) && !arrivalShown) {
                     arrivalShown = showArrival(context);
                     if (arrivalShown) shown++;
