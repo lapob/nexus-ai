@@ -783,3 +783,26 @@ test("every route passes WCAG 2.2 AA and best-practice checks on a phone, with m
   }
   await context.close();
 });
+
+test("back to top appears on the way down, clears the footer and returns to the start", async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const button = page.locator(".nxs-to-top");
+    await expect(button).toBeHidden();
+    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    await expect(button).toBeVisible();
+    await page.waitForTimeout(700);
+    const covered = await page.evaluate(() => {
+      const disc = document.querySelector(".nxs-to-top").getBoundingClientRect();
+      return [...document.querySelectorAll(".footer-bottom span, .footer-links a")].some((item) => {
+        const box = item.getBoundingClientRect();
+        return box.left < disc.right && box.right > disc.left && box.top < disc.bottom && box.bottom > disc.top;
+      });
+    });
+    expect(covered).toBe(false);
+    await button.click();
+    await expect.poll(() => page.evaluate(() => scrollY), { timeout: 8_000 }).toBe(0);
+    await expect(button).toBeHidden();
+  }
+});

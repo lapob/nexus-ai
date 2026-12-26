@@ -5,6 +5,7 @@ import "./narrative.css";
 import "./features.css";
 import { CspNonceProvider } from "./components/CspNonceContext";
 import { ConnectivityPresence } from "./components/ConnectivityPresence";
+import { ToTop } from "./components/ToTop";
 import { HardNavigationLink } from "./components/HardNavigationLink";
 import { SiteHeader } from "./components/SiteChrome";
 import { PRIMARY_NAV_ITEMS } from "./lib/site-navigation";
@@ -68,6 +69,7 @@ export default function RootLayout({ children, nonce, pathname, head, tail }: Re
             </nav>
           </noscript>
           <div id="site-content" tabIndex={-1}>{children}</div>
+          <ToTop />
           <ConnectivityPresence />
         </CspNonceProvider>
         {tail}
