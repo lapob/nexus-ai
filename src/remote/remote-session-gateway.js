@@ -43,6 +43,7 @@ const { normalizeConversationPreferences } = require('../shared/conversation-pre
 const { deviceGraph } = require('./device-graph');
 const { DeviceNotificationHub } = require('./device-notification-hub');
 const { MAX_SPEECH_TEXT, MAX_SPEECH_AUDIO } = require('../voice/speech-segments');
+const { createJarvisDesk } = require('./jarvis-desk');
 const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
 const { CSP_REPORT_PATH, MAX_REPORT_BYTES, parseCspReports, cspReportDetail } = require('./csp-report');
@@ -148,7 +149,7 @@ const SENSITIVE_DEVICE_PURPOSES = new Set([
   'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'device-revoke', 'device-confirm', 'device-admit', 'presence-plan', 'presence-execute',
   'service-plan', 'service-execute', 'model-plan', 'model-execute', 'backup-plan', 'backup-execute',
   'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe',
-  'clipboard', 'window-preview'
+  'clipboard', 'window-preview', 'jarvis'
 ]);
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
@@ -244,8 +245,8 @@ function guestSafeError(error) {
   return Boolean(code) && Number.isInteger(error.status) && error.status >= 400 && error.status <= 499;
 }
 
-function privateVoiceWaveInfo(buffer) {
-  if (!Buffer.isBuffer(buffer) || buffer.length < 44 || buffer.length > MAX_PRIVATE_VOICE_BYTES
+function privateVoiceWaveInfo(buffer, { maximumBytes = MAX_PRIVATE_VOICE_BYTES, maximumSeconds = PRIVATE_VOICE_MAX_SECONDS } = {}) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 44 || buffer.length > maximumBytes
     || buffer.subarray(0, 4).toString('ascii') !== 'RIFF'
     || buffer.subarray(8, 12).toString('ascii') !== 'WAVE') {
     throw requestFailure('Registrazione WAV non valida.', 'VOICE_INVALID_AUDIO', 400);
@@ -269,7 +270,7 @@ function privateVoiceWaveInfo(buffer) {
     throw requestFailure('La registrazione deve essere PCM mono a 16 kHz e 16 bit.', 'VOICE_FORMAT_UNSUPPORTED', 415);
   }
   const durationSeconds = dataBytes / (format.sampleRate * format.channels * (format.bitsPerSample / 8));
-  if (durationSeconds > PRIVATE_VOICE_MAX_SECONDS + 0.1) {
+  if (durationSeconds > maximumSeconds + 0.1) {
     throw requestFailure('La registrazione supera la durata consentita.', 'VOICE_AUDIO_TOO_LONG', 413);
   }
   return { durationSeconds, dataBytes };
@@ -894,6 +895,9 @@ class RemoteSessionGateway {
     this.modelExam = null;
     /** Audio del PC (ponte desktop) e scambio di file con il telefono (createFileExchange), facoltativi. */
     this.mediaExecutor = null;
+    /** Interpreta con il modello gli ordini a voce che le regole non riconoscono. */
+    this.onOrder = null;
+    this.jarvis = createJarvisDesk({ gateway: this, checkVoice: privateVoiceWaveInfo, plainText });
     this.mediaOnce = createOnce();
     /** Testo copiato tra PC e telefono (ponte desktop), facoltativo. */
     this.clipboardExecutor = null;
@@ -2103,6 +2107,7 @@ class RemoteSessionGateway {
     if (before !== this.state.devices.length) {
       const keyId = revoked?.identity?.keyId;
       this.previewLogged.delete(String(id));
+      this.jarvis.forget(id);
       // La stessa chiave ha ancora un accesso valido: era solo una voce vecchia dello stesso dispositivo.
       if (block && keyId && !this.state.devices.some((device) => device.identity?.keyId === keyId)) {
         this.state.blockedKeys = [...this.state.blockedKeys.filter((entry) => entry.keyId !== keyId), { keyId, name: revoked.name, at: Date.now() }].slice(-50);
@@ -3245,7 +3250,9 @@ class RemoteSessionGateway {
       }
       const requestKey = `${device.id}:${requestAddress(request)}`;
       const audio = url.pathname === '/api/media' && device.scope === 'console';
-      if (!(audio ? this.requestAllowed(`${requestKey}:media`, MEDIA_REQUEST_LIMIT) : this.requestAllowed(requestKey))) {
+      // Jarvis parla e ascolta frase per frase: ha i suoi limiti, voce per voce.
+      const spoken = url.pathname.startsWith('/api/console/jarvis/');
+      if (!spoken && !(audio ? this.requestAllowed(`${requestKey}:media`, MEDIA_REQUEST_LIMIT) : this.requestAllowed(requestKey))) {
         this.securityEvents.append('request.rate_limited', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name });
         return this.json(response, 429, { error: 'Troppe richieste. Attendi qualche secondo.' });
       }
@@ -3732,6 +3739,7 @@ class RemoteSessionGateway {
         this.securityEvents.append('backups.restore', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: ticket.backup });
         return this.json(response, 202, { status: 'restarting', message: 'Ripristino pronto: il server si riavvia e lo applica. Control si ricollega da solo.' });
       }
+      if (spoken && await this.jarvis.handle(request, response, { device, url, address: requestAddress(request) })) return;
       if (request.method === 'POST' && url.pathname === '/api/console/ask') {
         // «Chiedi a NexusNXS» dalla notifica di Control: solo testo, risposta rapida, una conversazione
         // per dispositivo visibile nella cronologia del proprietario. Nessun allegato, nessuna azione.

@@ -103,10 +103,8 @@ final class OverviewSection {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
         row.setTag("quick-actions");
-        // Tenendo premuta la chat si scrive dalla tendina: la notifica resta lì e la risposta torna nella notifica stessa.
-        QuickKeyView chat = quickKey("Apri chat", "chat", "Apri la chat NexusNXS sul PC", apps::quickOpenChat);
-        chat.setOnLongClickListener(view -> { openAskNotification(); return true; });
-        for (QuickKeyView key : new QuickKeyView[] { chat,
+        for (QuickKeyView key : new QuickKeyView[] {
+            quickKey("Apri chat", "chat", "Apri la chat NexusNXS sul PC", apps::quickOpenChat),
             quickKey("Terminale", "terminal", "Apri il Terminale sul PC", apps::quickOpenTerminal),
             quickKey("Chiudi app", "close-app", "Chiudi sul PC l'app autorizzata in primo piano", apps::quickCloseForeground) })
             row.addView(key, new LinearLayout.LayoutParams(0, -2, 1));
@@ -116,11 +114,6 @@ final class OverviewSection {
         thin.setMargins(ui.dp(3), 0, ui.dp(3), 0);
         row.addView(line, thin);
         return row;
-    }
-
-    private void openAskNotification() {
-        android.content.Context context = ui.context();
-        if (!ControlAsk.showPrompt(context)) Notice.show(context, "Notifiche di Control spente");
     }
 
     private QuickKeyView quickKey(String label, String glyph, String description, Runnable action) {

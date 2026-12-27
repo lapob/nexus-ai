@@ -434,7 +434,7 @@ class NativeSpeechService extends EventEmitter {
     this.audioWarmup = pending; return pending;
   }
 
-  transcribeAudio({ audio, language = 'auto', timeoutSeconds = 30, signal, backgroundWarmup = false } = {}) {
+  transcribeAudio({ audio, language = 'auto', timeoutSeconds = 30, signal, backgroundWarmup = false, hint = '' } = {}) {
     if (!backgroundWarmup) this.audioWarmupController?.abort();
     if (this.disposed || signal?.aborted) {
       return Promise.reject(speechError('VOICE_CANCELLED', 'Il servizio vocale è stato arrestato.'));
@@ -479,6 +479,8 @@ class NativeSpeechService extends EventEmitter {
         '-nt',
         '-otxt',
         '-of', outputBase,
+        // Nomi propri attesi, scelti dal server e mai dal client: così «Spotify» e «PC» si scrivono giusti anche nel rumore.
+        ...(hint ? ['--prompt', String(hint).replace(/[^\p{L}\p{N} ,.?'-]/gu, ' ').slice(0, 600)] : []),
         ...audioContext(buffer)
       ];
       let child;

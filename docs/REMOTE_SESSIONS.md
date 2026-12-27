@@ -53,7 +53,7 @@ Il codice a sei cifre è monouso e scade dopo cinque minuti. Il dispositivo rice
 - esecuzione del modello sulla workstation;
 - pairing, elenco e revoca dei dispositivi.
 
-Il client remoto non pubblica direttamente Ollama, SQLite, filesystem o IPC Electron. Il controllo remoto del desktop, il microfono remoto e la voce sintetizzata nel browser non fanno parte di questa sessione chat.
+Il client remoto non pubblica direttamente Ollama, SQLite, filesystem o IPC Electron. Il controllo remoto del desktop, il microfono remoto e la voce sintetizzata nel browser non fanno parte di questa sessione chat. Jarvis, dentro Control, ha un accesso proprio: vedi `JARVIS_REMOTE.md`.
 
 ## Client supportati
 

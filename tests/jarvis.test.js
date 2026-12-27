@@ -1,0 +1,179 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { RemoteSessionGateway } = require('../src/remote/remote-session-gateway');
+const { describe, interpretOrder, questionAbout } = require('../src/remote/jarvis-orders');
+const { checkedOrders, speakable } = require('../src/remote/jarvis-desk');
+const { createJarvisDays } = require('../src/remote/jarvis-days');
+const { companionDirective, companionMemories } = require('../src/application/companion');
+const { MemoryConsolidator } = require('../src/application/memory-consolidation');
+const { orderMessages, orderSchema } = require('../src/application/spoken-orders');
+
+const applications = [['nexusnxs', 'NexusNXS'], ['claude', 'Claude'], ['brave', 'Brave'], ['spotify', 'Spotify'], ['vscode', 'Visual Studio Code'], ['notepad', 'Blocco note'], ['app:steam', 'Steam']].map(([id, label]) => ({ id, label }));
+const world = { applications, sound: { available: true, volume: 40, muted: false, playing: { title: 'Aria', artist: 'Bach', active: true } } };
+const does = (text, extra = {}) => interpretOrder(text, { ...world, ...extra })?.commands ?? null;
+
+test('Jarvis: gli ordini detti in italiano diventano i comandi giusti', () => {
+  const open = (id, label) => ({ do: 'open', id, label });
+  assert.deepEqual(does('Jarvis, apri Brave.'), [open('brave', 'Brave')]);
+  assert.deepEqual(does('Mi puoi aprire Breiv per favore?'), [open('brave', 'Brave')]);
+  assert.deepEqual(does('apri spotifai'), [open('spotify', 'Spotify')]);
+  assert.deepEqual(does('Apri Brave e Spotify, poi metti il volume al 30%'), [open('brave', 'Brave'), open('spotify', 'Spotify'), { do: 'media', op: 'volume', value: 30 }]);
+  assert.deepEqual(does('Chiudi Steam e apri VS Code'), [{ do: 'close', id: 'app:steam', label: 'Steam' }, open('vscode', 'Visual Studio Code')]);
+  assert.deepEqual(does('Avvia il blocco note'), [open('notepad', 'Blocco note')]);
+  for (const [text, value] of [['alza il volume', 50], ['abbassa un po’ il volume', 35], ['alza il volume di 20', 60], ['volume a metà', 50], ['volume al massimo', 100], ['metti il volume al cinquanta', 50]]) assert.deepEqual(does(text), [{ do: 'media', op: 'volume', value }], text);
+  assert.deepEqual(does('Muto'), [{ do: 'media', op: 'mute', value: true }]);
+  assert.deepEqual(does('Metti in pausa la musica'), [{ do: 'media', op: 'toggle' }]);
+  assert.deepEqual(does('metti in pausa', { sound: { volume: 40, playing: { active: false } } }), []);
+  assert.deepEqual(does('Prossima canzone'), [{ do: 'media', op: 'next' }]);
+  assert.deepEqual(does('Spegni il PC'), [{ do: 'power', action: 'shutdown' }]);
+  assert.deepEqual(does('Spegni il picci'), [{ do: 'power', action: 'shutdown' }]);
+  assert.deepEqual(does('Riavvia il computer'), [{ do: 'power', action: 'restart' }]);
+  assert.deepEqual(does('Accendi l’AI'), [{ do: 'service', action: 'ai-start' }]);
+  assert.equal(interpretOrder('Apri Brave e chiudi Steam', world).say, 'Apro Brave. Chiudo Steam.');
+});
+
+test('Jarvis: domande, discorsi e ordini a metà non toccano il PC', () => {
+  for (const text of ['Come si apre un file zip?', 'Raccontami una storia', 'apri il cancello', 'apri Brave e balla', 'spegni il pc e apri Brave', 'spegni la luce', 'Scrivi una poesia sul volume del mare', 'alza il volume di Spotify', 'Perché il mio pc si spegne?', '', 'apri'])
+    assert.equal(does(text), null, text);
+  assert.equal(interpretOrder(`apri brave ${'molto '.repeat(40)}`, world), null);
+});
+
+test('Jarvis: lo stato del PC si dice con i valori veri', () => {
+  const telemetry = { cpu: { percent: 12 }, memory: { percent: 48 }, uptimeSeconds: 7_500, energy: { watts: 211.6 }, activity: { gpuPercent: 3, cpuTemperatureC: 51, gpuTemperatureC: 44 } };
+  assert.equal(describe(questionAbout('Come sta il PC?'), { telemetry }), 'Processore al 12 per cento, scheda grafica al 3 per cento, memoria al 48 per cento.');
+  assert.equal(describe(questionAbout('Che temperatura ha la GPU?'), { telemetry }), 'Processore 51 gradi, scheda grafica 44 gradi.');
+  assert.equal(describe(questionAbout('Quanto consuma il pc?'), { telemetry }), 'Il PC consuma 212 watt.');
+  assert.equal(describe(questionAbout('Da quanto è acceso il pc?'), { telemetry }), 'Il PC è acceso da 2 ore e 5 minuti.');
+  assert.equal(describe(questionAbout('Cosa sta suonando?'), { sound: world.sound }), 'Aria, di Bach.');
+  assert.equal(describe(questionAbout('Quali programmi sono aperti?'), { presence: { available: true, fullApp: 'open', applications: [{ label: 'Brave', state: 'open' }, { label: 'Steam', state: 'open', background: true }] } }), 'Sono aperti NexusNXS e Brave.');
+  for (const text of ['Che temperatura fa a Roma?', 'Come sta tua nonna?', 'Quanta corrente consuma un frigorifero?', 'Come funziona una GPU?']) assert.equal(questionAbout(text), '', text);
+});
+
+test('Jarvis: al modello resta solo l’elenco chiuso, e la voce non legge i segni', () => {
+  assert.deepEqual(orderSchema(applications).properties.orders.items.properties.app.enum.includes('Steam'), true);
+  assert.match(orderMessages('fammi sentire qualcosa', world)[0].content, /Volume 40; musica in riproduzione/);
+  assert.deepEqual(checkedOrders({ orders: [{ do: 'open', app: 'Steam' }, { do: 'volume', value: 20 }] }, applications), [{ do: 'open', id: 'app:steam', label: 'Steam' }, { do: 'media', op: 'volume', value: 20 }]);
+  assert.deepEqual(checkedOrders({ orders: [{ do: 'timer', minutes: 30, note: 'Uscire' }, { do: 'alarm', time: '07:05' }] }, applications), [{ do: 'timer', seconds: 1_800, label: 'Uscire' }, { do: 'alarm', hour: 7, minute: 5, label: '' }]);
+  for (const bad of [{ do: 'shutdown' }, { do: 'alarm', time: '29:00' }, { do: 'timer', minutes: 9_000 }, { do: 'open', app: 'cmd.exe' }, { do: 'volume', value: 900 }]) assert.deepEqual(checkedOrders({ orders: [{ do: 'next' }, bad] }, applications), []);
+  assert.equal(speakable('## Ciao\n- **uno** e [due](https://a.it)\n```js\nx()\n```\nfine https://b.it'), 'Ciao uno e due fine');
+});
+
+function wave(seconds) {
+  const data = Buffer.alloc(Math.round(seconds * 32_000)), head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(16_000, 24); head.writeUInt32LE(32_000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+}
+
+test('Jarvis: si apre solo con la firma, e un ordine e una risposta stanno nello stesso filo', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-jarvis-')), records = new Map();
+  const state = { ready: true, seen: null, spoken: '' };
+  const probe = http.createServer(); await new Promise((resolve) => { probe.listen(0, '127.0.0.1', resolve); }); const port = probe.address().port; await new Promise((resolve) => { probe.close(resolve); });
+  const gateway = new RemoteSessionGateway({
+    statePath: path.join(root, 'remote-access.json'), logger: { info() {}, warn() {} },
+    conversationStore: { list: () => [...records.values()], get: (id) => records.get(id) || null, save: (record) => { records.set(record.id, record); return record; } },
+    readinessProvider: () => (state.ready ? true : { ready: false, status: 'paused' }), voiceCapabilityProvider: () => true, voiceInputCapabilityProvider: () => true,
+    voiceTranscriber: async ({ audio, hint }) => (state.hint = hint, audio.length > 100_000 ? { text: 'apri Brave' } : { text: '' }), voiceSynthesizer: async ({ text }) => { state.spoken = text; return { audio: wave(1), mimeType: 'audio/wav' }; },
+    onMessage: async (input) => { state.seen = input; input.onToken('Ci'); input.onToken('ao'); const next = { ...input.conversation, turns: [...input.conversation.turns, { role: 'user', content: input.text }, { role: 'assistant', content: 'Ciao' }] }; return next; },
+    presenceStatusProvider: async () => ({ available: true, applications: [{ id: 'brave', label: 'Brave', state: 'closed', available: true }] })
+  });
+  t.after(async () => { await gateway.stop?.(); fs.rmSync(root, { recursive: true, force: true }); });
+  await gateway.configure({ enabled: true, port });
+  const base = `http://127.0.0.1:${port}`, keys = crypto.generateKeyPairSync('ed25519');
+  const pair = async (extra) => (await fetch(`${base}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json', Referer: `${base}/console` }, body: JSON.stringify({ code: gateway.createPairingCode({ scope: 'console' }).code, scope: 'console', deviceName: 'Telefono', ...extra }) })).json();
+  const phone = await pair({ deviceIdentity: { algorithm: 'ed25519', publicKey: keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url') } }), bare = await pair({});
+  const call = (route, body, { pass = '', token = phone.token, method = 'POST', type = 'application/json' } = {}) => fetch(`${base}/api/console/jarvis/${route}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': type, ...(pass ? { 'X-Nexus-Jarvis': pass } : {}) }, ...(method === 'GET' ? {} : { body: Buffer.isBuffer(body) ? body : JSON.stringify(body) }) });
+  const signed = async (purpose) => {
+    const challenge = await (await fetch(`${base}/api/device/challenge`, { method: 'POST', headers: { Authorization: `Bearer ${phone.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ purpose }) })).json();
+    return { deviceProof: { challengeId: challenge.challengeId, signature: crypto.sign(null, Buffer.from(challenge.payload, 'base64url'), keys.privateKey).toString('base64url') } };
+  };
+
+  assert.equal((await call('understand', { text: 'apri Brave' })).status, 403);
+  assert.equal((await call('open', {})).status >= 400, true, 'senza firma non si apre');
+  assert.equal((await call('open', await signed('clipboard'))).status >= 400, true, 'una firma data per altro non vale');
+  assert.equal((await call('open', {}, { token: bare.token })).status, 403, 'senza chiave protetta niente');
+  const opened = await call('open', await signed('jarvis'));
+  assert.equal(opened.status, 201);
+  const { pass, hears, speaks } = await opened.json();
+  assert.deepEqual([hears, speaks], [true, true]);
+  assert.equal((await call('understand', { text: 'apri Brave' }, { pass: 'inventato' })).status, 403);
+  assert.equal((await call('conversations', {}, { pass })).status, 404, 'le conversazioni non si leggono da qui');
+
+  assert.deepEqual(await (await call('hear', wave(20), { pass, type: 'audio/wav' })).json(), { text: 'apri Brave' });
+  assert.match(state.hint, /^Jarvis, apri Brave, NexusNXS\./);
+  assert.equal((await call('hear', wave(1), { pass, type: 'audio/wav' })).status, 422);
+  assert.equal((await call('hear', wave(31), { pass, type: 'audio/wav' })).status, 413);
+  assert.deepEqual((await (await call('understand', { text: 'apri Brave' }, { pass })).json()).commands, [{ do: 'open', id: 'brave', label: 'Brave' }]);
+  assert.deepEqual((await (await call('understand', { text: 'Jarvis, chiudilo' }, { pass })).json()).commands, [{ do: 'close', id: 'brave', label: 'Brave' }]);
+  assert.deepEqual((await (await call('understand', { text: 'Spegni il PC' }, { pass })).json()).commands, [{ do: 'power', action: 'shutdown' }]);
+  assert.deepEqual(await (await call('understand', { text: 'Raccontami una storia' }, { pass })).json(), { commands: [], say: '' });
+
+  const frames = (await (await call('ask', { text: 'Jarvis, ricordati che amo il mare' }, { pass })).text()).trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(frames.filter((entry) => entry.type === 'token').map((entry) => entry.token), ['Ci', 'ao']);
+  assert.equal(frames.at(-1).message, 'Ciao');
+  assert.equal(state.seen.conversationPreferences.responseStyle, 'concise');
+  assert.equal(state.seen.text, 'ricordati che amo il mare', 'il nome non copre la richiesta');
+  assert.deepEqual(state.seen.conversation.turns.map((turn) => turn.content), ['apri Brave', 'Apro Brave.', 'Jarvis, chiudilo'.slice(8), 'Chiudo Brave.'], 'gli ordini fanno parte del discorso, uno spegnimento non confermato no');
+  assert.ok(state.seen.companion.lastAt > 0);
+  assert.equal(records.size, 1);
+  assert.equal([...records.values()][0].turns.length, 6);
+  assert.equal((await call('afresh', {}, { pass })).status, 200);
+  await (await call('ask', { text: 'E poi?' }, { pass })).text();
+  assert.deepEqual(state.seen.conversation.turns, [], 'da capo: ciò che c’era prima non si trascina');
+  assert.equal([...records.values()][0].turns.length, 8, 'ma la giornata resta intera');
+  const voice = await call('say', { text: '**Ciao**' }, { pass });
+  assert.deepEqual([voice.status, voice.headers.get('content-type'), state.spoken], [200, 'audio/wav', 'Ciao']);
+
+  state.ready = false;
+  gateway.readinessCache = { expiresAt: 0, ready: false };
+  assert.equal((await call('ask', { text: 'Ciao' }, { pass })).status, 503, 'AI spenta: lo dice, non la accende');
+  assert.equal((await call('understand', { text: 'apri Brave' }, { pass })).status, 200, 'gli ordini valgono anche ad AI spenta');
+  const second = (await (await call('open', await signed('jarvis'))).json()).pass;
+  assert.equal((await call('understand', { text: 'muto' }, { pass })).status, 403, 'il permesso di prima non vale più');
+  assert.equal((await call('understand', { text: 'muto' }, { pass: second })).status, 200);
+});
+
+test('Jarvis: sveglie, timer e promemoria finiscono all’ora giusta', () => {
+  const now = new Date(2026, 11, 27, 15, 0).getTime();
+  const asked = (text) => interpretOrder(text, { ...world, now })?.commands[0] ?? null;
+  assert.deepEqual(asked('Jarvis, metti un timer di dieci minuti'), { do: 'timer', seconds: 600, label: '' });
+  assert.deepEqual(asked('ricordami tra un’ora e mezza di uscire'), { do: 'timer', seconds: 5_400, label: 'Uscire' });
+  assert.deepEqual(asked('Avvisami tra mezz’ora'), { do: 'timer', seconds: 1_800, label: '' });
+  assert.deepEqual(asked('Ricordami di chiamare Niccolò alle 18:30'), { do: 'alarm', hour: 18, minute: 30, label: 'Chiamare Niccolò' });
+  assert.deepEqual(asked('svegliami domani alle sette e mezza'), { do: 'alarm', hour: 7, minute: 30, label: '' });
+  assert.deepEqual(asked('ricordami alle sei di uscire'), { do: 'alarm', hour: 18, minute: 0, label: 'Uscire' });
+  assert.deepEqual(asked('svegliami alle sei'), { do: 'alarm', hour: 6, minute: 0, label: '' });
+  for (const text of ['svegliami alle 25', 'ricordami domani alle 20 di pagare', 'timer di 90 ore', 'tra 30 minuti spegni il PC', 'che ore sono a Tokyo?']) assert.equal(asked(text), null, text);
+});
+
+test('Jarvis: il discorso di ieri continua oggi e le giornate lontane lasciano il posto', () => {
+  const records = new Map(), store = { list: () => [...records.values()], get: (id) => records.get(id) || null, save: (record) => { records.set(record.id, record); return record; }, remove: (id) => records.delete(id) };
+  let at = new Date(2026, 11, 1, 23, 50).getTime();
+  const days = createJarvisDays({ store, now: () => at });
+  records.set('altra', { id: 'altra', turns: [] });
+  days.said('Come mi chiamo?', 'Non me l’hai ancora detto.');
+  at += 20 * 60_000;
+  days.said('E adesso?', 'Nemmeno.');
+  assert.deepEqual(days.recent().map((turn) => turn.content), ['Come mi chiamo?', 'Non me l’hai ancora detto.', 'E adesso?', 'Nemmeno.']);
+  assert.deepEqual([...records.keys()], ['altra', 'jarvis-2026-12-01', 'jarvis-2026-12-02']);
+  at = new Date(2026, 11, 20, 9).getTime();
+  days.said('Ciao', 'Ciao.');
+  assert.deepEqual([...records.keys()], ['altra', 'jarvis-2026-12-20'], 'le altre conversazioni non si toccano');
+});
+
+test('Jarvis: parla da persona e porta con sé ciò che sa di lui', async () => {
+  const now = new Date(2026, 11, 27, 9).getTime(), told = companionDirective({ lastAt: now - 14 * 3_600_000, memory: { action: 'remember', count: 1 }, now });
+  assert.match(told, /assistente personale/); assert.match(told, /sabato 26 dicembre/); assert.match(told, /già stato salvato/);
+  assert.doesNotMatch(companionDirective({ lastAt: now - 60_000, now }), /L'ultima volta/);
+  const all = [{ id: 'a', type: 'semantic' }, { id: 'b', type: 'episodic' }, { id: 'c', type: 'semantic' }];
+  assert.deepEqual(companionMemories([all[2]], { list: () => all }).map((entry) => entry.id), ['c', 'a', 'b']);
+  const consolidator = new MemoryConsolidator({ aiRuntime: {}, memoryStore: {}, conversationStore: { get: () => null }, getSettings: () => ({ memoryMode: 'explicit' }) });
+  assert.equal(consolidator.schedule('chat'), false, 'per le altre conversazioni vale la scelta fatta');
+  assert.equal(consolidator.schedule('jarvis-2026-12-27', { always: true }), true);
+  await consolidator.shutdown();
+});

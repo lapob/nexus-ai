@@ -1,0 +1,124 @@
+package local.nexus.console;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.UUID;
+
+/**
+ * Jarvis esegue: ogni ordine capito dal PC parte da qui con la firma del dispositivo, sulle stesse strade e con le stesse
+ * regole dei pulsanti di Control. App, audio e accensioni partono subito; un lavoro sui file si approva e si sblocca;
+ * spegnere e riavviare tornano sempre alla domanda di Control.
+ */
+final class JarvisHands {
+    interface Body {
+        void confirmThen(Runnable action, Runnable refused);
+        /** Domande che restano di Control: spegnere o riavviare il PC, spegnere l'AI. */
+        void handOver(String action);
+        /** Un lavoro sui file da approvare: che cosa farà. */
+        void approve(String title, Runnable yes);
+        /** Una delle cose da fare è fatta. */
+        void onStep(int index);
+        /** Finito: `trouble` vuoto se è andato tutto bene. */
+        void onDone(String result, String trouble);
+        void onWaking();
+        /** Sveglie e timer li tiene l'orologio di questo dispositivo; false se non ne ha uno. */
+        boolean toClock(android.content.Intent request);
+    }
+
+    private final ConsoleSession session;
+    private final Body body;
+    private int turn;
+
+    JarvisHands(ConsoleSession session, Body body) {
+        this.session = session;
+        this.body = body;
+    }
+
+    void stop() { turn++; }
+
+    void run(JSONArray commands) {
+        int mine = ++turn;
+        for (int index = 0; index < commands.length(); index++) {
+            JSONObject command = commands.optJSONObject(index);
+            String kind = command == null ? "" : command.optString("do"), action = command == null ? "" : command.optString("action");
+            // Queste domande le fa Control, con la sua conferma: qui non si esegue nulla.
+            if ("power".equals(kind) || "service".equals(kind) && !action.endsWith("-start")) { body.handOver(action); return; }
+        }
+        next(mine, commands, 0);
+    }
+
+    private void next(int mine, JSONArray commands, int at) {
+        if (mine != turn) return;
+        if (at >= commands.length()) { body.onDone("", ""); return; }
+        JSONObject command = commands.optJSONObject(at);
+        Runnable then = () -> { if (mine == turn) { body.onStep(at); next(mine, commands, at + 1); } };
+        switch (command.optString("do")) {
+            case "open": case "close": window(mine, command, then); break;
+            case "media": sound(mine, command, then); break;
+            case "service": wake(mine, command.optString("action"), then); break;
+            case "timer": case "alarm": if (body.toClock(clock(command))) then.run(); else trouble(mine, "Qui non trovo un orologio"); break;
+            case "task": work(mine, command.optString("instruction")); break;
+            default: then.run();
+        }
+    }
+
+    private void trouble(int mine, String message) { if (mine == turn) body.onDone("", message); }
+
+    private static android.content.Intent clock(JSONObject command) {
+        boolean timer = "timer".equals(command.optString("do"));
+        android.content.Intent request = new android.content.Intent(timer ? android.provider.AlarmClock.ACTION_SET_TIMER : android.provider.AlarmClock.ACTION_SET_ALARM)
+            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, command.optString("label", "Jarvis"));
+        return timer ? request.putExtra(android.provider.AlarmClock.EXTRA_LENGTH, command.optInt("seconds"))
+            : request.putExtra(android.provider.AlarmClock.EXTRA_HOUR, command.optInt("hour")).putExtra(android.provider.AlarmClock.EXTRA_MINUTES, command.optInt("minute"));
+    }
+
+    private void window(int mine, JSONObject command, Runnable then) {
+        boolean opens = "open".equals(command.optString("do"));
+        String id = command.optString("id"), label = command.optString("label"), verb = opens ? "open-" : "close-";
+        boolean nexus = "nexusnxs".equals(id), claude = "claude".equals(id);
+        JSONObject request = nexus ? ConsoleSession.json("action", verb + "full-app") : claude ? ConsoleSession.json("action", verb + "claude")
+            : ConsoleSession.json("action", verb + "application", "applicationId", id);
+        Runnable failed = () -> trouble(mine, label + (opens ? ": non si è aperta" : ": è ancora aperta, forse chiede di salvare"));
+        session.requestCommandWithProof("presence-plan", "/api/presence/plan", request, plan -> {
+            // Era già così: non c'è nulla da fare.
+            if (!plan.optBoolean("changed", true)) { then.run(); return; }
+            JSONObject proposal = plan.optJSONObject("proposal");
+            if (proposal == null) { failed.run(); return; }
+            session.requestCommandWithProof("presence-execute", "/api/presence/execute",
+                ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true), done -> then.run(), failed);
+        }, failed);
+    }
+
+    private void sound(int mine, JSONObject command, Runnable then) {
+        JSONObject request = ConsoleSession.json("op", command.optString("op"), "ticket", UUID.randomUUID().toString());
+        try { if (command.has("value")) request.put("value", command.opt("value")); } catch (org.json.JSONException impossible) { return; }
+        session.deliver("/api/media", request, (status, state) -> {
+            if (status >= 200 && status < 300) then.run(); else trouble(mine, "L'audio del PC non risponde");
+        });
+    }
+
+    private void wake(int mine, String action, Runnable then) {
+        Runnable failed = () -> trouble(mine, "L'AI non si è accesa");
+        AiPower.markPending();
+        session.requestWithProof("service-plan", "/api/system/service/plan", ConsoleSession.json("action", action), plan -> {
+            JSONObject proposal = plan.optJSONObject("proposal");
+            if (proposal == null) { failed.run(); return; }
+            session.requestWithProof("service-execute", "/api/system/service/execute",
+                ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true), done -> { if (mine == turn) body.onWaking(); then.run(); }, true, failed);
+        }, true, failed);
+    }
+
+    /** Un lavoro sui file: il PC propone, si vede che cosa farà e parte solo dopo il sì. */
+    private void work(int mine, String instruction) {
+        Runnable failed = () -> trouble(mine, "Non è riuscito");
+        session.requestWithProof("action-plan", "/api/actions/plan", ConsoleSession.json("instruction", instruction), plan -> {
+            if (mine != turn) return;
+            JSONObject proposal = plan.optJSONObject("proposal");
+            if (proposal == null) { body.onDone(plan.optString("message"), ""); return; }
+            body.approve(proposal.optString("summary", plan.optString("message")), () -> body.confirmThen(() ->
+                session.requestWithProof("action-execute", "/api/actions/execute", ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true),
+                    done -> { if (mine == turn) body.onDone(done.optString("message", "Fatto."), ""); }, true, failed), () -> trouble(mine, "Non confermato")));
+        }, true, failed);
+    }
+}

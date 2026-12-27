@@ -43,6 +43,8 @@ const { speculativeInferencePolicy } = require('./speculative-inference-policy')
 const { parseAgentPlan } = require('../agents/action-runtime');
 const { agentModelFor, createGestureConsent, createNativeToolConsent, createTurnTools, runAgentTurn } = require('./agent-chat');
 const { AGENT_GUIDANCE, todayNote } = require('../agents/agent-loop');
+const { companionDirective, companionMemories } = require('./companion');
+const { orderMessages, orderSchema } = require('./spoken-orders');
 const { agentToolDefinitions, agentTranscript, conclusionMessages, requestPartsDirective } = require('../agents/agent-catalog');
 const { createAgentBrowser } = require('../infrastructure/electron/agent-browser');
 const { createWindowDriver } = require('../infrastructure/windows/window-driver');
@@ -760,7 +762,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   const resolveAttachmentImages = (attachmentIds, senderId) => attachmentIds
     .flatMap((id) => { const attachment = attachmentStore.get(id); return attachment?.senderId === senderId && Array.isArray(attachment.images) ? attachment.images : []; })
     .slice(0, 2);
-  const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null, webSearch = false, onResearch = null }) => {
+  const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null, webSearch = false, onResearch = null, companion = null }) => {
     const assertActive = () => { throwIfRequestAborted(signal); assertAuthorized?.(); };
     assertActive();
     const workspace = publicGuest ? { active: false } : readWorkspace();
@@ -834,7 +836,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         logger.warn('Ricerca semantica dei ricordi non disponibile; uso ranking lessicale.', { error });
       }
     }
-    const memories = memoryStore?.findRelevant(question, { limit: mode === 'deep' ? 6 : 4, queryVector: memoryQueryVector, embeddingModel: settings.embeddingModel }) || [];
+    const relevant = memoryStore?.findRelevant(question, { limit: mode === 'deep' ? 6 : 4, queryVector: memoryQueryVector, embeddingModel: settings.embeddingModel }) || [];
+    const memories = companion ? companionMemories(relevant, memoryStore) : relevant;
     const security = analyzeUntrustedContent([
       attachmentContext,
       ...research.sources.map((source) => source.text),
@@ -849,7 +852,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       research,
       security,
       memoryUpdate,
-      messages: [{ role: 'system', content: `${buildSystemPrompt(settings.personalization, approvedExamples, memories)}${researchDirective ? `\n\n${researchDirective}` : ''}\n\n${workspaceDirective}${projectDirective ? `\n${projectDirective}` : ''}\n\n${qualityDirective}\n\n${dialogueDirective}` }, ...conversationHistory, { role: 'system', content: responseLanguageDirective(question, settings.personalization?.responseLanguage) }, { role: 'user', content: userContent }]
+      messages: [{ role: 'system', content: `${buildSystemPrompt(settings.personalization, approvedExamples, memories)}${researchDirective ? `\n\n${researchDirective}` : ''}\n\n${workspaceDirective}${projectDirective ? `\n${projectDirective}` : ''}\n\n${qualityDirective}\n\n${dialogueDirective}` }, ...conversationHistory, { role: 'system', content: responseLanguageDirective(question, settings.personalization?.responseLanguage) }, ...(companion ? [{ role: 'system', content: companionDirective({ ...companion, memory: memoryUpdate }) }] : []), { role: 'user', content: userContent }]
     };
   };
 
@@ -2148,7 +2151,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       if (senderRequests.get(event.sender.id) === requestId) senderRequests.delete(event.sender.id);
     }
   });
-  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, webSearch = false, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null }) => {
+  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, webSearch = false, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
     const assertRemoteActive = () => { throwIfRequestAborted(remoteSignal); assertAuthorized?.(); };
     assertRemoteActive();
     if (ephemeral || publicIngress || distributionMode === 'server') {
@@ -2175,7 +2178,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         { role: 'assistant', content: answer, createdAt: now }
       ] };
       assertRemoteActive();
-      return ephemeral ? completed : conversationStore.save(completed);
+      return ephemeral || companion ? completed : conversationStore.save(completed);
     }
     const remoteAttachmentCount = (attachments.images?.length || 0) + (attachments.context ? 1 : 0);
     const remoteSignals = intelligenceSignals({
@@ -2225,7 +2228,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
       report('Raccolgo le informazioni utili…', 'work', 'retrieve');
-      const prepared = await prepare({ question: parsed.question, mode: resolvedMode, history: parsed.history, settings, signal: controller.signal, attachmentContext: attachments.context || '', publicGuest: ephemeral, assertAuthorized, webSearch,
+      const prepared = await prepare({ question: parsed.question, mode: resolvedMode, history: parsed.history, settings, signal: controller.signal, attachmentContext: attachments.context || '', publicGuest: ephemeral, assertAuthorized, webSearch, companion,
         // Ricerca dal vivo: la fase mostra la query appena parte e i siti appena arrivano.
         onResearch: (event) => report(researchPhase(event), 'work', 'retrieve') });
       throwIfRequestAborted(controller.signal);
@@ -2253,7 +2256,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         };
         throwIfRequestAborted(controller.signal);
         assertRemoteActive();
-        const updated = ephemeral ? completed : conversationStore.save(completed);
+        const updated = ephemeral || companion ? completed : conversationStore.save(completed);
         recordRemotePerformance(true);
         return updated;
       }
@@ -2359,7 +2362,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         result = { ...result, message: { ...result.message, content: secured.text } };
         quality = validateGroundedResponse(parsed.question, secured.text, prepared.security, prepared.publicSources);
       }
-      const finalGrounding = ensurePublicCitation(secured.text, prepared.publicSources);
+      // A voce le fonti si nominano: un elenco di collegamenti in coda non si ascolta.
+      const finalGrounding = companion ? { text: secured.text } : ensurePublicCitation(secured.text, prepared.publicSources);
       secured = { ...secured, text: ephemeral ? guardInstructionDisclosure(finalGrounding.text, PUBLIC_IDENTITY + PUBLIC_CHAT_BOUNDARY) : finalGrounding.text };
       result = { ...result, message: { ...result.message, content: secured.text } };
       if (secured.changed) logger.warn('Output remoto oscurato dal confine di sicurezza.', { requestId, issues: secured.issues });
@@ -2384,7 +2388,9 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       };
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
-      const updated = ephemeral ? completed : conversationStore.save(completed);
+      // Con Jarvis il filo del giorno lo tiene chi lo ha chiamato: qui ci sono solo le ultime battute.
+      const updated = ephemeral || companion ? completed : conversationStore.save(completed);
+      if (companion) memoryConsolidator?.schedule(conversation.id, { always: true });
       logger.info('Messaggio sessione remota completato.', { requestId, mode: resolvedMode, conversationId: conversation.id });
       recordRemotePerformance(true);
       return updated;
@@ -2513,6 +2519,17 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     });
     return cleanImagePrompt(result.message.content, base ? `${base}. ${prompt}` : prompt);
   };
+  // Ordini a voce fuori dalle regole («fammi sentire qualcosa»): il modello sceglie solo da questo elenco, il telefono esegue.
+  remoteGateway.onOrder = async ({ text, applications, sound, recent, signal }) => {
+    const settings = await adaptiveSettings();
+    await ensureRuntime(settings);
+    const result = await aiRuntime.chat({
+      requestId: `order-${randomUUID()}`, model: settings.fastModel || settings.chatModel, mode: 'quick', think: false, temperature: 0, maxTokens: 220,
+      numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'), format: orderSchema(applications),
+      messages: orderMessages(text, { applications, sound, recent })
+    });
+    return JSON.parse(result.message.content);
+  };
   remoteGateway.onActionPlan = remoteActionPlan;
   remoteGateway.onActionExecute = remoteActionExecute;
   remoteGateway.onWorkflowCreate = remoteWorkflowCreate;
@@ -2540,6 +2557,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     attachmentStore.clear();
     remoteGateway.onMessage = null;
     remoteGateway.onImagePrompt = null;
+    remoteGateway.onOrder = null;
     remoteGateway.onActionPlan = null;
     remoteGateway.onActionExecute = null;
     remoteGateway.onWorkflowCreate = null;

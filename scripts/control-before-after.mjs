@@ -13,7 +13,9 @@ import { launch, loadPlaywright } from './visual/lib/browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const target = path.join(root, 'android', 'NexusConsole', 'app', 'src', 'main', 'res', 'drawable-nodpi');
-const QUALITY = 0.88;
+/** Dalla migliore in giù, finché l'immagine non pesa troppo per un aggiornamento. */
+const QUALITIES = [0.88, 0.8, 0.72, 0.64];
+const HEAVIEST = 88_000;
 
 const [before, after, area = ''] = process.argv.slice(2);
 const [x, y, width, height] = area.split(',').map(Number);
@@ -27,7 +29,7 @@ try {
   const page = await browser.newPage();
   for (const [name, file] of [['prima', before], ['dopo', after]]) {
     const source = `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
-    const picture = await page.evaluate(async (cut) => {
+    const pictures = await page.evaluate(async (cut) => {
       const image = new Image();
       image.src = cut.source;
       await image.decode();
@@ -35,9 +37,9 @@ try {
       canvas.width = cut.width;
       canvas.height = cut.height;
       canvas.getContext('2d', { alpha: false }).drawImage(image, -cut.x, -cut.y);
-      return canvas.toDataURL('image/webp', cut.quality);
-    }, { source, x, y, width, height, quality: QUALITY });
-    const bytes = Buffer.from(picture.split(',')[1], 'base64');
+      return cut.qualities.map((quality) => canvas.toDataURL('image/webp', quality).split(',')[1]);
+    }, { source, x, y, width, height, qualities: QUALITIES });
+    const tries = pictures.map((picture) => Buffer.from(picture, 'base64')), bytes = tries.find((entry) => entry.length <= HEAVIEST) || tries.at(-1);
     fs.mkdirSync(target, { recursive: true });
     fs.writeFileSync(path.join(target, `novita_${name}.webp`), bytes);
     console.log(`novita_${name}.webp ${bytes.length} byte`);

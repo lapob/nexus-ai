@@ -13,6 +13,16 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- La ricerca di aggiornamenti resta programmata anche dopo un riavvio. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Microfono: solo per Jarvis, aperto mentre ascolta e mai con lo schermo su altro. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Sveglie e timer chiesti a Jarvis. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -30,6 +40,22 @@
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|navigation|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
+            android:enableOnBackInvokedCallback="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Jarvis ha la sua icona: così si può assegnare a un tasto dell'orologio. Da fuori si può solo aprirlo. -->
+        <activity
+            android:name=".JarvisActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|navigation|uiMode"
+            android:exported="true"
+            android:icon="@drawable/ic_shortcut_jarvis"
+            android:roundIcon="@drawable/ic_shortcut_jarvis"
+            android:label="Jarvis"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.NexusWatch.Jarvis"
             android:enableOnBackInvokedCallback="false">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

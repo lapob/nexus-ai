@@ -25,7 +25,7 @@ import java.util.List;
  */
 @SuppressLint("ViewConstructor")
 final class WatchMenu extends FrameLayout implements WatchSheet {
-    interface Choice { void page(int page); void settings(View from); void app(String id); boolean canSwitch(); void switcher(); List<WatchList.Row> favourites(); /** Quanto è pieno e che cosa dice la pagina, adesso. */ int level(int page); String now(int page); }
+    interface Choice { void page(int page); void settings(View from); void app(String id); boolean canSwitch(); void switcher(); void jarvis(View from); List<WatchList.Row> favourites(); /** Quanto è pieno e che cosa dice la pagina, adesso. */ int level(int page); String now(int page); }
 
     /** Nello stesso ordine in cui si scorrono (vedi {@link WatchPages}): dal più usato, in fondo l'elenco lungo. */
     static final String[][] PAGES = { { "Nucleo", "nexus" }, { "Computer", "system" }, { "Audio", "volume" }, { "App", "apps" } };
@@ -93,6 +93,7 @@ final class WatchMenu extends FrameLayout implements WatchSheet {
             rows.add(new WatchList.Row(PAGES[index][0]).glyph(PAGES[index][1]).ring(choice.level(page)).detail(choice.now(page)).chosen(index == current)
                 .action(index == current ? "Pagina aperta" : "", () -> choice.page(page)));
         }
+        rows.add(new WatchList.Row("Jarvis").glyph("voice").action("", () -> choice.jarvis(nodes.get(focused("Jarvis")))));
         if (choice.canSwitch()) rows.add(new WatchList.Row("Passa a…").glyph("front").action("", choice::switcher));
         // Le app più usate si aprono da qualunque pagina, senza cercarle nell'elenco.
         rows.addAll(choice.favourites());
@@ -164,6 +165,11 @@ final class WatchMenu extends FrameLayout implements WatchSheet {
         float wide = title.getPaint().measureText(row.title), room = size * WORDS - 2f;
         if (wide > room) title.setTextSize(Math.max(NAME_LEAST_SP, NAME_SP * room / wide));
         detail.setVisibility(row.detail.isEmpty() ? GONE : VISIBLE);
+    }
+
+    private int focused(String name) {
+        for (int index = 0; index < rows.size(); index++) if (rows.get(index).title.equals(name)) return index;
+        return 0;
     }
 
     private void run(int index) {

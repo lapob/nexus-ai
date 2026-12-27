@@ -232,6 +232,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         else if (!session.signedIn()) main.post(reconnect);
         else if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) {
             relayoutDashboard();
+            main.post(this::openPendingSection);
             main.removeCallbacks(refresh);
             startLiveTelemetry();
             main.post(refresh);
@@ -333,7 +334,16 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void openPendingSection() {
         // Una scorciatoia agisce sullo stato vero: aspetta che il PC abbia risposto.
-        if (pendingSection.isEmpty() || destroyed || !dashboardVisible || currentScreen != SCREEN_DASHBOARD) return;
+        if (destroyed || !dashboardVisible || currentScreen != SCREEN_DASHBOARD) return;
+        // Jarvis aperto senza passare da qui ha lasciato una domanda da fare.
+        String owed = JarvisStage.takeOwed();
+        if (!owed.isEmpty()) { power.ask(owed); return; }
+        if (pendingSection.isEmpty()) return;
+        if (ConsoleNotifications.SHORTCUT_JARVIS.equals(pendingSection)) {
+            pendingSection = "";
+            openJarvis(null);
+            return;
+        }
         if (ConsoleNotifications.SHORTCUT_WAKE.equals(pendingSection)) {
             pendingSection = "";
             Notice.show(this, "Il PC è già acceso.");
@@ -433,6 +443,11 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         super.onActivityResult(requestCode, resultCode, data);
         // Era una finestra aperta da Control (sblocco, scelta di un file): non è un'assenza.
         pausedAt = 0L;
+        if (requestCode == JARVIS) {
+            String then = JarvisStage.takeOwed();
+            if (!then.isEmpty()) main.postDelayed(() -> { if (foreground && dashboardShowing()) power.ask(then); }, 160L);
+            return;
+        }
         if (resourcePanel != null && resourcePanel.files().onPicked(requestCode, resultCode, data)) return;
         authenticator.handleResult(requestCode, resultCode);
     }
@@ -829,6 +844,22 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     }
 
     // #endregion
+
+    private static final int JARVIS = 73;
+
+    /** Jarvis nasce dal punto toccato; senza un tocco (scorciatoia) dal basso. */
+    @SuppressWarnings("deprecation")
+    void openJarvis(android.view.View from) {
+        if (!foreground || !session.signedIn()) return;
+        Intent open = new Intent(this, JarvisActivity.class);
+        if (from != null) {
+            int[] at = new int[2];
+            from.getLocationInWindow(at);
+            open.putExtra(JarvisActivity.FROM_X, at[0] + from.getWidth() / 2f).putExtra(JarvisActivity.FROM_Y, at[1] + from.getHeight() / 2f);
+        }
+        startActivityForResult(open, JARVIS);
+        overridePendingTransition(0, 0);
+    }
 
     // #region Stato condiviso con le schermate
 

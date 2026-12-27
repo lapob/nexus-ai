@@ -1,0 +1,220 @@
+package local.nexus.console;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+
+/**
+ * Il collegamento di Jarvis: si apre con la firma della chiave del dispositivo e riceve un permesso a tempo, tenuto solo in
+ * memoria. Passa dalle stesse strade di Control ({@link LinkRoute}): rete privata o casa.
+ */
+final class JarvisLink {
+    /** @param status codice HTTP, -1 se il PC non ha risposto. */
+    interface Answer { void accept(int status, JSONObject value); }
+
+    interface Listening {
+        void onStart();
+        void onToken(String token);
+        void onEnd(String message);
+        void onFailed(int status, JSONObject value);
+    }
+
+    private static final String ROOT = "/api/console/jarvis/";
+    private static final int PATIENCE_MS = 60_000;
+
+    private final ConsoleSession session;
+    private final ConsoleSession.Host host;
+    private final ExecutorService lanes = Executors.newFixedThreadPool(3);
+    private volatile String pass = "";
+    private volatile HttpURLConnection talking;
+    private volatile int talk;
+
+    JarvisLink(ConsoleSession session, ConsoleSession.Host host) {
+        this.session = session;
+        this.host = host;
+    }
+
+    void open(Answer done) {
+        session.requestWithProof("jarvis", ROOT + "open", new JSONObject(), result -> {
+            pass = result.optString("pass");
+            done.accept(201, result);
+        }, true, () -> done.accept(-1, null));
+    }
+
+    /** Si cambia discorso: da qui in poi il PC non trascina ciò che si diceva prima. */
+    void afresh() { json("afresh", new JSONObject(), (status, value) -> { }); }
+
+    void understand(String text, Answer done) { json("understand", ConsoleSession.json("text", text), done); }
+
+    void hear(byte[] wave, Answer done) { run(() -> {
+        Reply reply = post("hear", wave, "audio/wav");
+        deliver(reply, done);
+    }, done); }
+
+    /** Una frase detta con la voce del PC; null se ora non può parlare. Da chiamare fuori dal thread dello schermo. */
+    byte[] voice(String text) {
+        Reply reply = post("say", ConsoleSession.json("text", text).toString().getBytes(StandardCharsets.UTF_8), "application/json");
+        return reply.status == 200 ? reply.body : null;
+    }
+
+    private void json(String route, JSONObject body, Answer done) {
+        run(() -> deliver(post(route, body.toString().getBytes(StandardCharsets.UTF_8), "application/json"), done), done);
+    }
+
+    private void run(Runnable work, Answer done) {
+        try { lanes.execute(work); } catch (RejectedExecutionException closing) { done.accept(-1, null); }
+    }
+
+    private void deliver(Reply reply, Answer done) {
+        JSONObject value = reply.json();
+        host.runOnUi(() -> done.accept(reply.status, value));
+    }
+
+    // #region Una domanda, la risposta parola per parola
+
+    void ask(JSONObject body, Listening listening) {
+        int mine = ++talk;
+        byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+        try { lanes.execute(() -> follow(mine, bytes, listening, true)); }
+        catch (RejectedExecutionException closing) { /* Jarvis si sta chiudendo */ }
+    }
+
+    /** Smette di ascoltare la risposta: chiudendo il collegamento il PC smette di scriverla. */
+    void hush() {
+        talk++;
+        HttpURLConnection open = talking;
+        talking = null;
+        if (open != null) new Thread(open::disconnect, "nexus-jarvis-hush").start();
+    }
+
+    private void follow(int mine, byte[] body, Listening listening, boolean again) {
+        Reply failed = new Reply(-1, null);
+        for (String road : session.connectionCandidates()) {
+            if (mine != talk) return;
+            HttpURLConnection connection = null;
+            boolean sent = false;
+            try {
+                connection = dress(road + ROOT + "ask", body, "application/json");
+                talking = connection;
+                sent = true;
+                int status = connection.getResponseCode();
+                if (status != 200) { failed = new Reply(status, read(connection.getErrorStream())); break; }
+                try (BufferedReader input = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while (mine == talk && (line = input.readLine()) != null) if (!line.isEmpty() && said(mine, new JSONObject(line), listening)) return;
+                }
+                failed = new Reply(-1, null);
+                break;
+            } catch (Exception lost) {
+                if (mine != talk) return;
+                // La domanda è partita: ripeterla da un'altra strada la farebbe due volte.
+                if (sent) break;
+            } finally {
+                session.release(connection);
+                if (talking == connection) talking = null;
+            }
+        }
+        if (mine != talk) return;
+        if (again && failed.closed()) { reopen(); follow(mine, body, listening, false); return; }
+        Reply reply = failed;
+        host.runOnUi(() -> { if (mine == talk) listening.onFailed(reply.status, reply.json()); });
+    }
+
+    /** true se la risposta è finita. */
+    private boolean said(int mine, JSONObject event, Listening listening) {
+        String type = event.optString("type");
+        boolean ends = "complete".equals(type) || "error".equals(type);
+        host.runOnUi(() -> {
+            if (mine != talk) return;
+            if ("start".equals(type)) listening.onStart();
+            else if ("token".equals(type)) listening.onToken(event.optString("token"));
+            else if ("complete".equals(type)) listening.onEnd(event.optString("message"));
+            else if ("error".equals(type)) listening.onFailed(200, event);
+        });
+        return ends;
+    }
+
+    // #endregion
+
+    // #region Richieste
+
+    private static final class Reply {
+        final int status;
+        final byte[] body;
+
+        Reply(int status, byte[] body) { this.status = status; this.body = body; }
+
+        JSONObject json() {
+            try { return new JSONObject(new String(body, StandardCharsets.UTF_8)); } catch (Exception other) { return new JSONObject(); }
+        }
+
+        /** Il permesso è scaduto o il server è ripartito. */
+        boolean closed() { return status == 403 && "JARVIS_CLOSED".equals(json().optString("code")); }
+    }
+
+    private Reply post(String route, byte[] body, String type) {
+        Reply reply = attempt(route, body, type);
+        if (!reply.closed()) return reply;
+        reopen();
+        return attempt(route, body, type);
+    }
+
+    private Reply attempt(String route, byte[] body, String type) {
+        for (String road : session.connectionCandidates()) {
+            HttpURLConnection connection = null;
+            try {
+                connection = dress(road + ROOT + route, body, type);
+                int status = connection.getResponseCode();
+                return new Reply(status, read(status < 300 ? connection.getInputStream() : connection.getErrorStream()));
+            } catch (Exception silent) { /* si prova la strada dopo */ }
+            finally { session.release(connection); }
+        }
+        return new Reply(-1, null);
+    }
+
+    private void reopen() {
+        java.util.concurrent.CountDownLatch opened = new java.util.concurrent.CountDownLatch(1);
+        host.runOnUi(() -> open((status, value) -> opened.countDown()));
+        try { opened.await(12, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException closing) { Thread.currentThread().interrupt(); }
+    }
+
+    private HttpURLConnection dress(String url, byte[] body, String type) throws IOException {
+        HttpURLConnection connection = session.connect(url);
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestMethod("POST");
+        connection.setReadTimeout(PATIENCE_MS);
+        connection.setRequestProperty("Authorization", "Bearer " + session.token());
+        connection.setRequestProperty("X-Nexus-Jarvis", pass);
+        connection.setDoOutput(true);
+        connection.setRequestProperty("Content-Type", type);
+        connection.setFixedLengthStreamingMode(body.length);
+        try (OutputStream output = connection.getOutputStream()) { output.write(body); }
+        return connection;
+    }
+
+    private static byte[] read(InputStream stream) throws IOException {
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        if (stream != null) try (InputStream input = stream) {
+            byte[] block = new byte[16_384];
+            for (int count; (count = input.read(block)) > 0 && all.size() < 17_000_000; ) all.write(block, 0, count);
+        }
+        return all.toByteArray();
+    }
+
+    // #endregion
+
+    void shutdown() {
+        hush();
+        lanes.shutdownNow();
+    }
+}

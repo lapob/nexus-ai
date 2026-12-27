@@ -5,6 +5,18 @@
 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
+        android:shortcutId="jarvis"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_jarvis"
+        android:shortcutShortLabel="@string/shortcut_jarvis"
+        android:shortcutLongLabel="@string/shortcut_jarvis">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="nexusnxs-control://open/section/jarvis"
+            android:targetPackage="local.nexus.console"
+            android:targetClass="local.nexus.console.NativeMainActivity" />
+    </shortcut>
+    <shortcut
         android:shortcutId="wake"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_wake"

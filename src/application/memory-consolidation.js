@@ -112,6 +112,8 @@ class MemoryConsolidator {
     Object.assign(this, { aiRuntime, memoryStore, conversationStore, getSettings, ensureRuntime, logger, delayMs, idleRetryMs, now });
     this.resolveSettings = resolveSettings || (async () => this.getSettings());
     this.timers = new Map();
+    /** Conversazioni di cui il proprietario vuole sempre memoria, qualunque sia la scelta per le altre. */
+    this.kept = new Set();
     this.queue = [];
     this.running = null;
     this.controller = new AbortController();
@@ -122,9 +124,13 @@ class MemoryConsolidator {
     return settings?.memoryMode === 'automatic' && !this.disposed && Boolean(this.memoryStore);
   }
 
+  wanted(conversationId) { return this.enabled() || this.kept.has(conversationId) && !this.disposed && Boolean(this.memoryStore); }
+
   /** Programma il consolidamento con debounce: ogni nuovo salvataggio lo rinvia. */
-  schedule(conversationId) {
-    if (!this.enabled() || typeof conversationId !== 'string' || !conversationId) return false;
+  schedule(conversationId, { always = false } = {}) {
+    if (typeof conversationId !== 'string' || !conversationId) return false;
+    if (always) this.kept.add(conversationId);
+    if (!this.wanted(conversationId)) return false;
     clearTimeout(this.timers.get(conversationId));
     const timer = setTimeout(() => { this.timers.delete(conversationId); this.enqueue(conversationId); }, this.delayMs);
     timer.unref?.();
@@ -156,7 +162,7 @@ class MemoryConsolidator {
 
   /** Consolida una conversazione. Restituisce l'esito metadata-only. */
   async consolidate(conversationId) {
-    if (!this.enabled()) return { status: 'disabled' };
+    if (!this.wanted(conversationId)) return { status: 'disabled' };
     const settings = await this.resolveSettings();
     if (this.disposed) return { status: 'disabled' };
     const record = this.conversationStore.get(conversationId);
@@ -186,7 +192,7 @@ class MemoryConsolidator {
     }
     this.memoryStore.markConsolidated(record.id, record.updatedAt, facts, now);
     this.logger?.info?.('Memoria consolidata.', { facts, topics: consolidation.topics.length });
-    await this.backfillEmbeddings(settings);
+    if (this.enabled()) await this.backfillEmbeddings(settings);
     return { status: 'consolidated', facts };
   }
 

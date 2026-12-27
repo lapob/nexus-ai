@@ -1,0 +1,223 @@
+/**
+ * @module remote/jarvis-orders
+ * @description Dalla frase detta a Jarvis ai comandi da eseguire. Qui si capisce soltanto: a eseguire è il telefono, con la
+ * sua firma e le stesse regole dei pulsanti di Control. Funziona anche ad AI spenta; una frase non capita per intero non
+ * produce comandi e passa alla conversazione.
+ */
+
+const { clockOrder, clockSaying } = require('./jarvis-clock');
+
+// #region Parole
+
+const NUMBERS = Object.freeze({ zero: 0, cinque: 5, dieci: 10, quindici: 15, venti: 20, venticinque: 25, trenta: 30, quaranta: 40, cinquanta: 50, sessanta: 60, settanta: 70, ottanta: 80, novanta: 90, cento: 100, minimo: 5, meta: 50, massimo: 100 });
+const OPEN = '(?:ri)?apri(?:mi)?|aprire|avvia(?:mi)?|avviare|lancia(?:mi)?|lanciare|fai partire|far partire';
+const CLOSE = 'chiudi(?:mi)?|chiudere|termina|terminare|esci da|uscire da';
+const ON = 'accendi(?:mi)?|accendere|attiva|attivare|riaccendi|riaccendere';
+const OFF = 'spegni(?:mi)?|spegnere|disattiva|disattivare';
+const UP = 'alza|alzare|aumenta|aumentare|piu alto|piu forte';
+const DOWN = 'abbassa|abbassare|diminuisci|diminuire|riduci|ridurre|piu basso|piu piano';
+const SET = 'metti|mettere|imposta|impostare|porta|portare';
+const VERB = new RegExp(`^(?:${[OPEN, CLOSE, ON, OFF, UP, DOWN, SET, 'togli', 'togliere', 'riavvia', 'riavviare', 'riproduci', 'riprendi', 'ferma', 'fermare', 'pausa', 'salta', 'passa', 'silenzia', 'muta'].join('|')})\\b`);
+const AI = /^(?:l |la |il )?(?:ai|a i|intelligenza(?: artificiale)?|motore(?: ai)?|nucleo|modello)$/;
+const PC = /^(?:il |questo )?(?:pc|computer|p c)$/;
+const SOUND = /\b(?:volume|audio|suono)\b/;
+const TRACK = /\b(?:brano|canzone|traccia|pezzo)\b/;
+/** Nomi comuni dei programmi del catalogo, compresi gli errori del riconoscimento vocale. */
+const ALIASES = Object.freeze({
+  calculator: ['calcolatrice'], brave: ['breiv', 'breiva', 'breva', 'brav'], browser: ['internet'], files: ['esplora file', 'gestione file', 'cartelle'],
+  notepad: ['blocco note'], taskmanager: ['gestione attivita', 'task manager'], terminal: ['terminale', 'powershell'], vscode: ['vs code', 'visual studio code'],
+  settings: ['impostazioni', 'impostazioni di windows'], nexusnxs: ['nexus', 'nexus nxs', 'la chat', 'chat'], claude: ['cloud', 'clod', 'claud']
+});
+
+const plain = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[’'`]/g, ' ').replace(/[^\p{L}\p{N}%+ ,;.-]/gu, ' ').replace(/(?<!\d)[.-]|[.-](?!\d)/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Toglie ciò che si dice per cortesia: resta l'ordine. */
+function bare(value) {
+  let text = plain(value).replace(/[ ,;]+$/, '').replace(/\b(?:il |in |i )?(?:pi ?ci|picci|pi cci)\b/g, 'il pc'), before;
+  do {
+    before = text;
+    text = text.replace(/^(?:ehi|hey|ei|ok|allora|senti|ascolta|jarvis|nexus nxs|per favore|per piacere|adesso|ora|puoi|potresti|riesci a|vorrei che|dovresti|mi)[ ,]+(?=.)/, '')
+      .replace(/(?<!\b(?:mezz|d|l|un))[ ,]+(?:per favore|per piacere|grazie|jarvis|adesso|ora|subito|sul pc|sul computer)$/, '');
+  } while (text !== before);
+  return text;
+}
+
+function number(text) {
+  const digits = text.match(/\b(\d{1,3})\b/);
+  if (digits) return Number(digits[1]) <= 100 ? Number(digits[1]) : null;
+  const word = text.split(' ').find((entry) => Object.hasOwn(NUMBERS, entry));
+  return word === undefined ? null : NUMBERS[word];
+}
+
+// #endregion
+// #region Programmi
+
+function distance(left, right) {
+  let row = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let at = 1; at <= left.length; at += 1) {
+    const next = [at];
+    for (let to = 1; to <= right.length; to += 1) next[to] = Math.min(next[to - 1] + 1, row[to] + 1, row[to - 1] + (left[at - 1] === right[to - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[right.length];
+}
+
+/** Il programma nominato: nome uguale, poi nome che lo contiene, poi un errore di pronuncia. Due candidati alla pari: nessuno. */
+function findApplication(spoken, applications) {
+  const wanted = plain(spoken).replace(/^(?:l |il |lo |la |i |gli |le |un |una |app |applicazione |programma )+/, '').trim();
+  if (wanted.length < 2) return null;
+  const names = applications.map((entry) => ({ entry, all: [plain(entry.label), ...(ALIASES[entry.id] || [])] }));
+  const only = (found) => (new Set(found.map(({ entry }) => entry.id)).size === 1 ? found[0].entry : null);
+  const same = names.filter(({ all }) => all.includes(wanted));
+  if (same.length) return only(same) || same[0].entry;
+  const part = names.filter(({ all }) => all.some((name) => ` ${name} `.includes(` ${wanted} `)));
+  if (part.length) return only(part);
+  if (wanted.length < 4) return null;
+  return only(names.filter(({ all }) => all.some((name) => distance(name, wanted) <= Math.floor(Math.max(name.length, wanted.length) / 4))));
+}
+
+// #endregion
+// #region Un ordine
+
+const media = (op, value) => ({ do: 'media', op, ...(value === undefined ? {} : { value }) });
+
+/** Un solo ordine, già senza cortesie. null se non è tutto chiaro. */
+function order(text, { applications = [], sound = null }) {
+  const has = (verbs) => text.match(new RegExp(`^(?:${verbs})\\b ?(.*)$`));
+  let match;
+  if (/^(?:muto|silenzia(?:re)?|muta|togli (?:l )?audio|togli il (?:volume|suono)|zitto)(?: (?:tutto|il pc|il computer|l audio|il volume))?$/.test(text)) return media('mute', true);
+  if (/^(?:togli il muto|riattiva (?:l )?audio|ridammi (?:l )?audio|smuta)$/.test(text)) return media('mute', false);
+  if (/^(?:pausa|metti (?:in )?pausa|ferma|fermare)(?: (?:la |il |tutto|musica|brano|video|canzone)+)?$/.test(text)) return sound?.playing?.active === false ? { do: 'none', say: 'È già in pausa.' } : media('toggle');
+  if (/^(?:play|riproduci|riprendi|fai partire|metti|avvia)(?: (?:la |il |di |musica|brano|video|canzone|riproduzione)+)?$/.test(text) && text !== 'metti' && text !== 'avvia') return sound?.playing?.active === true ? { do: 'none', say: 'Sta già suonando.' } : media('toggle');
+  if (/^(?:salta|avanti|prossim[oa]|successiv[oa]|cambia|passa a(?:l|lla)?)(?: |$)/.test(text) && (TRACK.test(text) || /^(?:salta|prossim[oa]|avanti)$/.test(text))) return media('next');
+  if (/\b(?:precedente|indietro)\b/.test(text) && TRACK.test(text)) return media('previous');
+  const louder = new RegExp(`^(?:${UP})\\b`).test(text) || /^volume (?:piu alto|su)$/.test(text), softer = new RegExp(`^(?:${DOWN})\\b`).test(text) || /^volume (?:piu basso|giu)$/.test(text);
+  if (SOUND.test(text) || ((louder || softer) && /^\S+(?: un (?:po|poco))?$/.test(text))) {
+    // Il volume di un solo programma si regola dalla sezione Audio: qui sarebbe un'altra cosa.
+    if (/\b(?:di|del|dello|della) (?!pc|computer|volume|\d)\w+/.test(text)) return null;
+    const value = number(text), exact = value !== null && !/\bdi \d/.test(text);
+    if (exact) return media('volume', value);
+    if (!louder && !softer) return null;
+    if (!Number.isFinite(sound?.volume)) return null;
+    const step = value ?? (/\bun po(?:co)?\b/.test(text) ? 5 : 10);
+    return media('volume', Math.max(0, Math.min(100, sound.volume + (louder ? step : -step))));
+  }
+  if ((match = text.match(/^(?:riavvia|riavviare) (.+)$/))) return PC.test(match[1]) ? { do: 'power', action: 'restart' } : AI.test(match[1]) ? { do: 'service', action: 'ai-restart' } : null;
+  if ((match = has(OFF))) {
+    if (PC.test(match[1])) return { do: 'power', action: 'shutdown' };
+    if (AI.test(match[1])) return { do: 'service', action: 'ai-stop' };
+    if (/^(?:tutto|tutta l ai)$/.test(match[1])) return { do: 'service', action: 'all-stop' };
+  }
+  if ((match = has(ON))) {
+    if (AI.test(match[1])) return { do: 'service', action: 'ai-start' };
+    if (match[1] === 'tutto') return { do: 'service', action: 'all-start' };
+  }
+  const opens = has(OPEN), closes = opens ? null : has(CLOSE);
+  if (!opens && !closes) return null;
+  const found = findApplication((opens || closes)[1], applications);
+  return found ? { do: opens ? 'open' : 'close', id: found.id, label: found.label } : null;
+}
+
+const SAID = Object.freeze({
+  toggle: 'Fatto.', next: 'Brano successivo.', previous: 'Brano precedente.',
+  shutdown: 'Spengo il PC?', restart: 'Riavvio il PC?', 'ai-start': 'Accendo l’AI.', 'ai-stop': 'Spengo l’AI?', 'ai-restart': 'Riavvio l’AI?', 'all-start': 'Accendo tutto.', 'all-stop': 'Spengo tutto?'
+});
+
+function sentence(commands) {
+  const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`);
+  const labels = (kind) => commands.filter((entry) => entry.do === kind).map((entry) => entry.label);
+  const parts = [];
+  if (labels('open').length) parts.push(`Apro ${list(labels('open'))}.`);
+  if (labels('close').length) parts.push(`Chiudo ${list(labels('close'))}.`);
+  for (const entry of commands) {
+    if (entry.do === 'none') parts.push(entry.say);
+    else if (entry.do === 'timer' || entry.do === 'alarm') parts.push(clockSaying(entry));
+    else if (entry.op === 'volume') parts.push(`Volume al ${entry.value} per cento.`);
+    else if (entry.op === 'mute') parts.push(entry.value ? 'Audio spento.' : 'Audio riacceso.');
+    else if (entry.op || entry.action) parts.push(SAID[entry.op || entry.action]);
+  }
+  return parts.join(' ');
+}
+
+/** «Apri Brave e Spotify, poi volume al 30»: tre ordini. Il verbo vale anche per i nomi che lo seguono. */
+function pieces(text) {
+  let verb = '';
+  return text.split(/\s*[,;]\s*(?:e |poi )*|\s+e poi\s+|\s+poi\s+|\s+e\s+/).filter(Boolean).map((piece) => {
+    const clean = bare(piece), own = clean.match(VERB)?.[0];
+    if (own) { verb = own; return clean; }
+    return verb && !SOUND.test(clean) && !/^(?:muto|play|avanti|prossim)/.test(clean) ? `${verb} ${clean}` : clean;
+  });
+}
+
+/**
+ * @param {string} spoken frase detta o scritta
+ * @param {{applications?: Array<{id: string, label: string}>, sound?: object|null}} world programmi del PC e stato dell'audio
+ * @returns {{commands: object[], say: string}|null}
+ */
+function interpretOrder(spoken, world = {}) {
+  const text = bare(spoken);
+  // Una domanda o un discorso lungo non è un ordine, anche se contiene un verbo.
+  if (!text || text.length > 160 || /\?\s*$/.test(String(spoken).trim()) && !/^\s*(?:jarvis[ ,]+)?(?:mi )?(?:puoi|potresti|riesci)/i.test(String(spoken))) return null;
+  const clock = clockOrder(text, { ...world, spoken });
+  if (clock) return clock;
+  const parts = pieces(text).map((piece) => order(piece, world)), whole = parts.length > 1 && parts.includes(null) ? order(text, world) : null;
+  // Un nome che contiene una «e» resta intero; tutto il resto vale solo se ogni pezzo è chiaro.
+  const commands = whole && (whole.do === 'open' || whole.do === 'close') ? [whole] : parts;
+  if (!commands.length || commands.length > 6 || commands.some((entry) => !entry)) return null;
+  // Spegnere si chiede da solo: insieme ad altro non si capirebbe che cosa si conferma.
+  if (commands.length > 1 && commands.some((entry) => entry.do === 'power' || /stop|restart/.test(entry.action || ''))) return null;
+  return { commands: commands.filter((entry) => entry.do !== 'none'), say: sentence(commands) };
+}
+
+// #endregion
+// #region Domande sul PC
+
+const degrees = (value) => (Number(value) > 0 ? `${Math.round(value)} gradi` : '');
+const percent = (value) => `${Math.round(Number(value) || 0)} per cento`;
+
+function span(seconds) {
+  const minutes = Math.round(seconds / 60), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+  if (days) return `${days === 1 ? 'un giorno' : `${days} giorni`}${hours % 24 ? ` e ${hours % 24 === 1 ? 'un’ora' : `${hours % 24} ore`}` : ''}`;
+  if (hours) return `${hours === 1 ? 'un’ora' : `${hours} ore`}${minutes % 60 ? ` e ${minutes % 60} minuti` : ''}`;
+  return minutes === 1 ? 'un minuto' : `${minutes} minuti`;
+}
+
+/** Che cosa si chiede del PC: serve a leggere solo ciò che occorre. '' se la domanda è un'altra. */
+function questionAbout(spoken) {
+  const text = bare(spoken);
+  if (text.length > 90) return '';
+  if (/^(?:che|quali) (?:app|applicazioni|programmi) (?:sono|ci sono|ho) apert[ei]|^cosa (?:e|c e) aperto/.test(text)) return 'open';
+  if (/^(?:che|quale) (?:canzone|brano|musica)|^cosa sta suonando|^cosa (?:sto ascoltando|suona)/.test(text)) return 'song';
+  if (/^(?:da )?quanto (?:tempo )?(?:e )?(?:e acceso|il pc e acceso|e acceso il pc)/.test(text)) return 'uptime';
+  const pc = /\b(?:pc|computer|gpu|cpu|processore|scheda (?:video|grafica)|ram)\b/.test(text);
+  if (/\btemperatur[ae]\b|\bquanto scalda|\bgradi\b/.test(text) && (pc || /^(?:che |le |la )?temperatur[ae]$/.test(text))) return 'heat';
+  if (/\bconsum[ao]\b|\bcorrente\b/.test(text) && pc) return 'energy';
+  if (pc && /^(?:come (?:sta|va|e messo)|stato|com e|tutto (?:bene|ok)|quanta|quanto)\b/.test(text)) return 'state';
+  return '';
+}
+
+function describe(about, { telemetry = {}, presence = null, sound = null } = {}) {
+  const activity = telemetry.activity || {}, cpu = telemetry.cpu || {}, memory = telemetry.memory || {};
+  if (about === 'open') {
+    const names = [presence?.fullApp === 'open' ? 'NexusNXS' : '', presence?.claude === 'open' ? 'Claude' : '',
+      ...(presence?.applications || []).filter((entry) => entry.state === 'open' && !entry.background).map((entry) => entry.label)].filter(Boolean);
+    if (!presence?.available) return 'Non riesco a vedere le finestre del PC.';
+    return names.length ? `${names.length === 1 ? 'È aperto' : 'Sono aperti'} ${names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`}.` : 'Non c’è nessun programma aperto.';
+  }
+  if (about === 'song') return sound?.playing ? `${sound.playing.title}${sound.playing.artist ? `, di ${sound.playing.artist}` : ''}${sound.playing.active ? '' : ', in pausa'}.` : 'Non sta suonando nulla.';
+  if (about === 'uptime') return telemetry.uptimeSeconds > 0 ? `Il PC è acceso da ${span(telemetry.uptimeSeconds)}.` : '';
+  if (about === 'heat') {
+    const parts = [['processore', activity.cpuTemperatureC], ['scheda grafica', activity.gpuTemperatureC]].filter(([, value]) => degrees(value)).map(([name, value]) => `${name} ${degrees(value)}`);
+    return parts.length ? `${parts.join(', ').replace(/^./, (first) => first.toUpperCase())}.` : '';
+  }
+  if (about === 'energy') return telemetry.energy?.watts > 0 ? `Il PC consuma ${Math.round(telemetry.energy.watts)} watt.` : '';
+  const used = Number(memory.usedPercent ?? memory.percent), parts = [`processore al ${percent(cpu.percent)}`, `scheda grafica al ${percent(activity.gpuPercent)}`];
+  if (Number.isFinite(used)) parts.push(`memoria al ${percent(used)}`);
+  const hot = Math.max(Number(activity.cpuTemperatureC) || 0, Number(activity.gpuTemperatureC) || 0);
+  return `${hot >= 90 ? `Scalda: ${degrees(hot)}. ` : ''}${parts.join(', ').replace(/^./, (first) => first.toUpperCase())}.`;
+}
+
+// #endregion
+
+module.exports = { describe, findApplication, interpretOrder, questionAbout, sentence };

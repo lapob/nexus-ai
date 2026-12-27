@@ -704,12 +704,16 @@ function bootstrapElectron({ env = process.env } = {}) {
         webImageSearch: webResearchService.enabled ? (query, options) => webResearchService.searchImages(query, options) : null,
         // Ricerca per significato dal web: stesso modello di embedding locale del desktop.
         textEmbedder: (texts, options) => ipcServices?.embedSearchTexts ? ipcServices.embedSearchTexts(texts, options) : { vectors: [], model: null },
-        voiceTranscriber: ({ audio, language = 'auto', timeoutSeconds = 55, signal }) => privacyTelemetry.measure('voice.stt',
-          { component: 'voice', operation: 'transcribe', transport: 'http' }, () => { remoteNeuralSpeech.warmUp(); return remoteTranscriptionService.transcribeAudio({
+        voiceTranscriber: ({ audio, language = 'auto', timeoutSeconds = 55, signal, hint = '' }) => privacyTelemetry.measure('voice.stt',
+          { component: 'voice', operation: 'transcribe', transport: 'http' }, () => {
+          // Ad AI spenta si capisce comunque un ordine a voce, ma la voce del PC non si carica.
+          if (!managedRuntime.paused) remoteNeuralSpeech.warmUp();
+          return remoteTranscriptionService.transcribeAudio({
           audio,
           language,
           timeoutSeconds,
-          signal
+          signal,
+          hint
         }); }),
         voiceSynthesizer: (request) => privacyTelemetry.measure('voice.tts', { component: 'voice', operation: 'synthesize', transport: 'http' },
           () => remoteSpeechQueue.synthesize({ ...request, delivery: request.delivery || 'warm' })),

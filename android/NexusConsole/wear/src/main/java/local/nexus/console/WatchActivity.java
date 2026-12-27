@@ -65,11 +65,15 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(base);
+        applyOverrideConfiguration(fitted(base));
+    }
+
+    static android.content.res.Configuration fitted(android.content.Context base) {
         android.util.DisplayMetrics screen = base.getResources().getDisplayMetrics();
         android.content.res.Configuration fitted = new android.content.res.Configuration();
         fitted.densityDpi = Math.round(Math.min(screen.widthPixels, screen.heightPixels) / DESIGN_DP * 160f);
         fitted.fontScale = Math.min(MAX_FONT, base.getResources().getConfiguration().fontScale);
-        applyOverrideConfiguration(fitted);
+        return fitted;
     }
 
     @Override protected void onCreate(Bundle saved) {
@@ -138,6 +142,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
             @Override public boolean canSwitch() { return online && !apps.opened().isEmpty(); }
             @Override public void switcher() { onSwitch(); }
+            @Override public void jarvis(View from) { scene.closeSheet(); openJarvis(from); }
             @Override public int level(int page) {
                 if (!online) return -1;
                 if (page == WatchPages.CORE) return scene.pages.lit();
@@ -147,7 +152,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
                 int level = page == WatchPages.CORE ? -1 : level(page);
                 return level >= 0 ? level + "%" : online && page == WatchPages.APPS ? apps.count() : "";
             }
-            @Override public List<WatchList.Row> favourites() { return online ? apps.shortcuts(3, this::app) : List.of(); }
+            @Override public List<WatchList.Row> favourites() { return online ? apps.shortcuts(2, this::app) : List.of(); }
         });
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NexusUi.BG);
@@ -232,6 +237,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         main.post(media);
         connect();
         wake.follow();
+        main.post(this::settleOwed);
     }
 
     @Override protected void onStart() { super.onStart(); SelfUpdate.opened(); }
@@ -271,6 +277,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @SuppressWarnings("deprecation")
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == JARVIS) { settleOwed(); return; }
         authenticator.handleResult(request, result);
     }
 
@@ -376,6 +383,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             apps.setActive(appsWanted());
             apps.prepare();
             session.rotateSessionIfDue(this::connect);
+            main.post(this::settleOwed);
         }
         draw(value);
         updater.check();
@@ -536,6 +544,30 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (page == WatchPages.APPS) apps.enter();
         apps.setActive(appsWanted());
         levels.follow();
+    }
+
+    private static final int JARVIS = 73;
+
+    /** Jarvis nasce dal punto toccato, sopra la pagina. */
+    @SuppressWarnings("deprecation")
+    @Override public void openJarvis(View from) {
+        if (!foreground || !session.signedIn()) return;
+        int[] at = new int[2];
+        from.getLocationInWindow(at);
+        startActivityForResult(new Intent(this, JarvisActivity.class).putExtra(JarvisStage.FROM_X, at[0] + from.getWidth() / 2f).putExtra(JarvisStage.FROM_Y, at[1] + from.getHeight() / 2f), JARVIS);
+        overridePendingTransition(0, 0);
+    }
+
+    /** Spegnere si chiede qui, con la solita conferma: Jarvis lascia solo la domanda. */
+    private void settleOwed() {
+        if (!online || destroyed) return;
+        String action = JarvisStage.takeOwed();
+        if (action.isEmpty()) return;
+        main.postDelayed(() -> {
+            if (!isForeground() || !online || question != null) return;
+            if ("shutdown".equals(action) || "restart".equals(action)) power("shutdown".equals(action));
+            else if (AiPower.canStop(AiPower.state(snapshot))) toggleAi();
+        }, 160L);
     }
 
     @Override public boolean onLeaveStage() { return online; }

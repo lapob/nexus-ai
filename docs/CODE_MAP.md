@@ -75,6 +75,8 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `infrastructure/electron/window-state.js` | stato e posizione sicura della finestra |
 | `infrastructure/windows/desktop-application-catalog.js` | catalogo statico, stato metadata-only e avvio sicuro delle app Windows |
 | `voice/native-speech.js` | adapter del backend vocale Windows/Whisper |
+| `remote/jarvis-desk.js` | Jarvis: accesso firmato, ascolto, ordini, risposte e voce; giornate in `jarvis-days.js`, ordini in `jarvis-orders.js`, sveglie in `jarvis-clock.js` |
+| `application/companion.js` | come parla Jarvis e quali ricordi porta con sé; ordini detti a modo proprio in `spoken-orders.js` |
 | `voice/zonos-speech.js` | voce principale ZONOS3-Mini: server locale, streaming, interruzione |
 | `voice/neural-speech.js` | worker Kokoro, timeout e cancellazione last-one-wins |
 | `remote/windows-system-info.js` | inventario del PC per Control: stato ogni minuto, scheda tecnica ogni 30 minuti, in secondo piano |

@@ -119,7 +119,7 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
 });
 
 
-test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell remota', () => {
+test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il microfono è solo di Jarvis', () => {
   const activity = controlSources();
   const secureStore = controlFile('SecureTokenStore.java');
   assert.match(activity, /authenticateThen\(\(\) -> executePower/);
@@ -131,8 +131,10 @@ test('NexusNXS Control espone diagnostica e alimentazione senza voce o shell rem
   assert.match(confirmations, /if \(asking != ask\) return;/, 'il piano di una domanda precedente non abilita quella a schermo');
   assert.match(activity, /\/api\/system\/power\/plan/);
   assert.match(activity, /\/api\/system\/power\/execute/);
-  assert.doesNotMatch(activity, /executeRemoteAction|AudioRecord|\/api\/voice\/transcribe|RecognizerIntent|ACTION_RECOGNIZE_SPEECH/);
-  assert.doesNotMatch(read('android/NexusConsole/app/src/main/AndroidManifest.xml'), /android\.permission\.RECORD_AUDIO/);
+  const ears = controlFile('JarvisEars.java');
+  assert.doesNotMatch(activity.replace(ears, ''), /executeRemoteAction|new AudioRecord|\/api\/voice\/transcribe|RecognizerIntent|ACTION_RECOGNIZE_SPEECH/);
+  assert.match(ears, /finally \{\s*if \(microphone != null\)[\s\S]*microphone\.release\(\)/, 'il microfono si chiude sempre');
+  assert.doesNotMatch(ears, /FileOutputStream|File\(|SharedPreferences|emulat|new byte\[4000\]/, 'la voce non si salva');
   assert.match(activity, /Sistema|CPU|Core logici|GPU|Memoria video|RAM|Rete|Tempo di attività|Ultimo controllo/);
   assert.match(activity, /LIVE_REFRESH_MS = 750L/);
   assert.match(activity, /telemetryInFlight/);
@@ -437,7 +439,23 @@ test('Control 1.43: giornata del server da vedere e ascoltare, senza contenuti n
   assert.match(controlFile('NativeMainActivity.java'), /ServerDay\.stopVoice\(\);/);
   const manifest = read('android/NexusConsole/app/src/main/AndroidManifest.xml');
   assert.match(manifest, /android\.intent\.action\.TTS_SERVICE/);
-  assert.doesNotMatch(manifest, /RECORD_AUDIO/);
+});
+
+test('Jarvis: un solo nucleo per telefono e orologio, solo voce, aperto solo in primo piano', () => {
+  const stage = controlFile('JarvisStage.java'), scene = controlFile('JarvisScene.java');
+  for (const side of ['app', 'wear']) {
+    const activity = read(`android/NexusConsole/${side}/src/main/java/local/nexus/console/JarvisActivity.java`);
+    assert.match(activity, /extends JarvisStage/);
+    assert.ok(activity.split('\n').length < 50, 'le due app non hanno una copia propria');
+    // Da fuori lo si può solo aprire: niente dati, niente servizi che ascoltano di nascosto.
+    const entry = read(`android/NexusConsole/${side}/src/main/AndroidManifest.xml`).match(/<activity\s+android:name="\.JarvisActivity"[\s\S]*?<\/activity>/)[0];
+    assert.doesNotMatch(entry, /<data\b|VOICE_COMMAND|foregroundServiceType/);
+  }
+  assert.match(stage, /void onPause\(\)[\s\S]{0,400}talk\.rest\(\)/);
+  assert.match(stage, /private static String owed/, 'una domanda di spegnimento nasce solo dentro l’app');
+  assert.doesNotMatch(stage, /get(?:String|Boolean)Extra\(/);
+  assert.doesNotMatch(scene, /EditText/);
+  assert.match(controlFile('JarvisHands.java'), /approve\(/);
 });
 
 test('Control 1.44: chiedi dalla notifica solo con testo e sblocco, scudo AI senza dettagli sensibili', () => {
@@ -559,8 +577,8 @@ test('Control: le scorciatoie dell\'icona aprono sezioni note; i comandi passano
   const activity = read('android/NexusConsole/app/src/main/java/local/nexus/console/NativeMainActivity.java');
   assert.match(manifest, /<meta-data android:name="android.app.shortcuts" android:resource="@xml\/shortcuts" \/>/);
   const links = [...shortcuts.matchAll(/android:data="([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(links, ['wake', 'ai-stop', 'apps'].map((name) => `nexusnxs-control://open/section/${name}`));
-  assert.equal((shortcuts.match(/android:targetClass="local.nexus.console.NativeMainActivity"/g) || []).length, 3);
+  assert.deepEqual(links, ['jarvis', 'wake', 'ai-stop', 'apps'].map((name) => `nexusnxs-control://open/section/${name}`));
+  assert.equal((shortcuts.match(/android:targetClass="local.nexus.console.NativeMainActivity"/g) || []).length, 4);
   for (const [key, section] of [['home', 'Panoramica'], ['system', 'Sistema'], ['apps', 'App'], ['services', 'Nucleo']]) {
     assert.match(notifications, new RegExp(`case "${key}": return "${section}";`));
   }

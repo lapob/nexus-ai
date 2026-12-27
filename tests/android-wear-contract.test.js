@@ -16,7 +16,9 @@ test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', (
   const manifest = read('android/NexusConsole/wear/src/main/AndroidManifest.xml');
   for (const rule of [/android:allowBackup="false"/, /android:fullBackupContent="false"/, /android:usesCleartextTraffic="false"/,
     /android:networkSecurityConfig="@xml\/network_security_config"/, /android\.hardware\.type\.watch" android:required="true"/]) assert.match(manifest, rule);
-  assert.doesNotMatch(manifest, /<provider\b|<data\b|<queries\b/);
+  assert.doesNotMatch(manifest, /<provider\b|<data\b/);
+  // Si guarda solo se esiste una voce di sistema, di riserva a quella del PC.
+  assert.deepEqual(manifest.match(/<queries>[\s\S]*?<\/queries>/)[0].match(/android:name="[^"]+"/g), ['android:name="android.intent.action.TTS_SERVICE"']);
   // Due servizi, il quadrante e gli aggiornamenti: li può chiamare soltanto il sistema. L'unico ricevitore è chiuso agli altri.
   assert.equal((manifest.match(/<service\b/g) || []).length, 2);
   assert.deepEqual(manifest.match(/<receiver\s[^>]*>/g).map((entry) => /android:exported="false"/.test(entry)), [true]);
@@ -24,7 +26,7 @@ test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', (
   // Il quadrante legge e basta: né associazione, né comandi.
   assert.doesNotMatch(watchFile('FaceStatusService.java'), /bootstrapConsole|requestWithProof|"POST"|rotateSession/);
   assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.([A-Z_]+)"/g)].map((match) => match[1]).sort(),
-    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'CHANGE_WIFI_MULTICAST_STATE', 'INTERNET', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'USE_BIOMETRIC', 'VIBRATE']);
+    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'CHANGE_WIFI_MULTICAST_STATE', 'INTERNET', 'RECEIVE_BOOT_COMPLETED', 'RECORD_AUDIO', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'USE_BIOMETRIC', 'VIBRATE']);
 });
 
 test('orologio: identità propria, stesse garanzie di rete e nessuna libreria proprietaria', () => {
@@ -32,7 +34,7 @@ test('orologio: identità propria, stesse garanzie di rete e nessuna libreria pr
   assert.match(gradle, /applicationId "local\.nexus\.console\.wear"/);
   assert.match(gradle, /requireHttpsEndpoint\("NEXUS_CONSOLE_URL"/);
   assert.doesNotMatch(gradle, /com\.google\.android\.gms|play-services/);
-  assert.doesNotMatch(watchSources().replace(controlFile('HomeLink.java'), ''), /HostnameVerifier|X509TrustManager|TrustAll|SSLContext|AudioRecord|Log\.[dvi]\(/);
+  assert.doesNotMatch(watchSources().replace(controlFile('HomeLink.java'), '').replace(controlFile('JarvisEars.java'), ''), /HostnameVerifier|X509TrustManager|TrustAll|SSLContext|AudioRecord|Log\.[dvi]\(/);
 });
 
 test('orologio: chi spegne o riavvia passa sempre da piano firmato, sblocco e comando firmato', () => {

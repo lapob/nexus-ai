@@ -17,9 +17,16 @@ Quando la workstation è accesa, NexusNXS per PC usa il gateway privato esistent
 - telemetria in background senza ricostruire la schermata;
 - riconnessione automatica tra Wi-Fi e rete mobile;
 - spegnimento e riavvio con piano, conferma biometrica e audit;
-- comando vocale push-to-talk: il testo riconosciuto viene inviato a `/api/actions/plan`, mostrato come anteprima e può raggiungere `/api/actions/execute` soltanto dopo autorizzazione biometrica.
+- **Jarvis**, l'assistente a voce del proprietario, sul telefono e sull'orologio.
 
-Il riconoscimento vocale del telefono segue la lingua del dispositivo. NexusNXS non mantiene il microfono sempre aperto e non invia un comando direttamente all'esecutore. Il servizio di riconoscimento scelto da Android può essere locale oppure online in base al telefono e alle sue impostazioni; NexusNXS inoltra al gateway privato soltanto il testo restituito dal sistema.
+## Jarvis
+
+Tutto passa da `/api/console/jarvis/*`. Il token non basta: ogni apertura chiede una firma della chiave protetta del dispositivo e vale 12 ore, solo in memoria (`src/remote/jarvis-desk.js`).
+
+- **Ascolto**: il microfono è aperto solo con Jarvis a schermo e si chiude a fine frase. L'audio va al PC, lo trascrive Whisper in locale e non viene salvato.
+- **Ordini**: programmi, audio, AI, stato del PC, timer e promemoria si riconoscono con regole fisse, anche ad AI spenta (`jarvis-orders.js`, `jarvis-clock.js`). Se non bastano, il modello può scegliere solo da un elenco chiuso (`spoken-orders.js`).
+- **Spegnere e riavviare**: Jarvis prepara soltanto la domanda; confermano Control e lo sblocco. I lavori sui file chiedono approvazione e sblocco.
+- **Memoria**: una conversazione al giorno, la stessa da telefono e orologio (`jarvis-days.js`). Il discorso prosegue nei giorni dopo; oltre 14 giornate restano i ricordi, che si vedono e si cancellano dalle impostazioni.
 
 ## Perché il PC non può riaccendersi da solo
 

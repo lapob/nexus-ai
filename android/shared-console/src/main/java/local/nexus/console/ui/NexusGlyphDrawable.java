@@ -26,6 +26,8 @@ public final class NexusGlyphDrawable extends Drawable {
     private static final Map<String, Path> symbolPaths = new HashMap<>();
     /** Segni disegnati qui: l'occhio, la lente, i cursori, il timer, la puntina e, finché non arriva l'icona vera, uno per programma. Griglia 24, solo tratto. */
     private static final Map<String, String> PROGRAMS = drawn(
+        "voice", "M4 10.4v3.2M8 7.4v9.2M12 4.2v15.6M16 7.4v9.2M20 10.4v3.2",
+        "mic", "M12 3.4a2.8 2.8 0 0 1 2.8 2.8v5.2a2.8 2.8 0 0 1 -5.6 0V6.2a2.8 2.8 0 0 1 2.8 -2.8M5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4v3.2",
         "tune", "M4 7.5h7M16 7.5h4M4 16.5h4M13 16.5h7M11 7.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M8 16.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0",
         "timer", "M4.5 13.2a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0M12 9v4.2l2.6 1.8M9.6 2.8h4.8",
         "take", "M9 4.8H6.8a1.8 1.8 0 0 0 -1.8 1.8v12a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8 -1.8v-12a1.8 1.8 0 0 0 -1.8 -1.8H15M9.6 3.2h4.8v3.2H9.6zM12 10v6.4M9.3 13.9l2.7 2.6l2.7 -2.6",

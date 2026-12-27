@@ -11,4 +11,11 @@
         <item name="android:colorAccent">#4BE7E9</item>
         <item name="android:defaultFocusHighlightEnabled">false</item>
     </style>
+    <!-- Nasce sopra la pagina di Control, senza un'animazione di Android davanti alla sua. -->
+    <style name="Theme.NexusRemote.Jarvis">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowActivityTransitions">false</item>
+    </style>
 </resources>

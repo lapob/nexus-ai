@@ -9,4 +9,10 @@
         <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/nexus_background</item>
         <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@android:color/transparent</item>
     </style>
+    <!-- Nasce sopra la pagina di Control, senza un'animazione di Android davanti alla sua. -->
+    <style name="Theme.NexusWatch.Jarvis">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>
