@@ -27,3 +27,17 @@ test('il contenuto che si accorcia senza gesti non stacca il fondo', async () =>
   const { nextFollowState } = await load();
   assert.equal(nextFollowState({ stuck: true, previousTop: 2000, top: 1800, distance: 0, sinceUpGestureMs: 60_000 }), true);
 });
+
+test('la pagina accompagna il fondo a passi continui, senza salti e senza superarlo', async () => {
+  const { nextGlide } = await load();
+  let at = 0; let step = Infinity;
+  for (let frame = 0; frame < 60; frame += 1) {
+    const next = nextGlide(at, 48, 16, 700);
+    assert.ok(next >= at && next <= 48, 'mai indietro, mai oltre');
+    assert.ok(next - at <= step + 1, 'il passo si accorcia');
+    step = next - at; at = next;
+  }
+  assert.equal(at, 48, 'arriva esattamente in fondo');
+  assert.ok(nextGlide(0, 48, 16, 700) < 12, 'una riga nuova non arriva di colpo');
+  assert.ok(nextGlide(0, 90_000, 16, 700) >= 89_300, 'da lontanissimo la strada si accorcia');
+});

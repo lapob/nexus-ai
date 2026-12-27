@@ -2,7 +2,6 @@ package local.nexus.console.ui;
 
 import local.nexus.motion.NexusMotion;
 
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -14,10 +13,11 @@ import android.graphics.Paint;
 public final class ShareBarView extends NexusCanvasView {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float share = -1f, shown;
-    private ValueAnimator animator;
+    private final Glide fill;
 
     public ShareBarView(Context context, Motion motion) {
         super(context, motion);
+        fill = new Glide(motion, true, .002f, value -> { shown = value; invalidate(); });
         paint.setStrokeCap(Paint.Cap.ROUND);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
@@ -27,19 +27,14 @@ public final class ShareBarView extends NexusCanvasView {
         if (Math.abs(next - share) < .002f) return;
         boolean first = share < 0f;
         share = next;
-        if (animator != null) animator.cancel();
-        if (first || !motion.enabled()) { shown = next; invalidate(); return; }
-        animator = ValueAnimator.ofFloat(shown, next);
-        animator.setDuration(motion.duration(NexusMotion.CONTENT_SWAP) * 2);
-        animator.setInterpolator(motion.emphasized());
-        animator.addUpdateListener(animation -> { shown = (float) animation.getAnimatedValue(); invalidate(); });
-        animator.start();
+        if (first) { fill.place(shown = next); invalidate(); return; }
+        fill.to(next, NexusMotion.LEVEL);
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) { setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.round(dp(3))); }
 
     @Override protected void onDetachedFromWindow() {
-        if (animator != null) animator.cancel();
+        fill.place(shown = Math.max(0f, share));
         super.onDetachedFromWindow();
     }
 

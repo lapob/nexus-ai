@@ -2,6 +2,7 @@ package local.nexus.console;
 
 import local.nexus.console.ui.AppPlateDrawable;
 import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.Glide;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusCanvasView;
 import local.nexus.console.ui.NexusUi;
@@ -83,7 +84,7 @@ final class LiftedMark extends FrameLayout {
     private final TextView moment;
     private final Node[] nodes = new Node[SLOTS];
     private float share, nowX, nowY, goalX, goalY, goalScale, spreadX, spreadY;
-    private ValueAnimator run;
+    private final Glide run;
     private boolean out, carrying;
 
     LiftedMark(NexusUi ui, Home home) {
@@ -91,6 +92,7 @@ final class LiftedMark extends FrameLayout {
         this.ui = ui;
         this.motion = ui.motion();
         this.home = home;
+        run = new Glide(motion, false, .001f, this::draw);
         setVisibility(INVISIBLE);
         setBackgroundColor(Color.rgb(2, 6, 7));
         getBackground().setAlpha(0);
@@ -131,7 +133,7 @@ final class LiftedMark extends FrameLayout {
     // #region Uscita e rientro
 
     private void leaveHeader() {
-        if (run != null) run.cancel();
+        run.stop();
         if (out) return;
         out = true;
         setVisibility(VISIBLE);
@@ -143,6 +145,11 @@ final class LiftedMark extends FrameLayout {
 
     /** Il dito o l'animazione portano il segno tra l'intestazione (0) e il suo posto (1). */
     void follow(float value) {
+        run.follow(value);
+        draw(value);
+    }
+
+    private void draw(float value) {
         share = value;
         View emblem = home.emblem();
         float headX = getWidth() / 2f, headY = -ui.dp(HEADER_ORBIT_DP), headScale = ui.dp(HEADER_ORBIT_DP) / (ORBIT * ui.dp(CORE_DP));
@@ -183,23 +190,12 @@ final class LiftedMark extends FrameLayout {
     void settle(boolean open) {
         if (!out) return;
         float goal = open ? 1f : 0f;
-        if (run != null) run.cancel();
-        if (!motion.enabled()) { follow(goal); if (!open) drop(); return; }
-        ValueAnimator next = run = ValueAnimator.ofFloat(share, goal);
-        next.setDuration(motion.duration(open ? NexusMotion.SPRING : NexusMotion.BACK_COMMIT));
-        next.setInterpolator(open ? motion.spring() : motion.emphasized());
-        next.addUpdateListener(animation -> { if (run == next) follow((float) animation.getAnimatedValue()); });
-        next.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator animation) { if (run == next && !open) drop(); }
-        });
-        next.start();
+        run.to(goal, NexusMotion.SPRING, open ? null : this::drop);
     }
 
     /** Tutto com'era, subito: pausa, cambio di pagina, collegamento perso. */
     void drop() {
-        ValueAnimator last = run;
-        run = null;
-        if (last != null) last.cancel();
+        run.stop();
         if (!out) return;
         endScrub(false);
         out = carrying = false;
@@ -207,7 +203,7 @@ final class LiftedMark extends FrameLayout {
         beside.setImageDrawable(null);
         depth.show(0f, false);
         core.setHollow(false, false);
-        share = 0f;
+        run.place(share = 0f);
         plate.animate().cancel();
         plate.setVisibility(INVISIBLE);
         plate.setImageDrawable(null);

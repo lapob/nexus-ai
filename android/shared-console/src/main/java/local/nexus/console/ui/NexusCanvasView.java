@@ -16,6 +16,8 @@ public abstract class NexusCanvasView extends View {
     protected NexusCanvasView(Context context, Motion motion) {
         super(context);
         this.motion = motion;
+        // Il rettangolo grigio di Android non segue la forma di ciò che si disegna: ogni vista ha già la sua luce.
+        setDefaultFocusHighlightEnabled(false);
     }
 
     protected final int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }

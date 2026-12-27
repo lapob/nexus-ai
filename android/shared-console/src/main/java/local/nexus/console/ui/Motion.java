@@ -77,19 +77,17 @@ public final class Motion {
 
     // #endregion
 
-    /** Legge RAM, risparmio energetico e frequenza dello schermo. */
-    @SuppressWarnings("deprecation")
+    /** Legge RAM e risparmio energetico. */
     public void configure(Activity activity, boolean constrained) {
         ActivityManager activityManager = activity.getSystemService(ActivityManager.class);
         boolean lowRam = activityManager != null && activityManager.isLowRamDevice();
         PowerManager powerManager = activity.getSystemService(PowerManager.class);
         boolean powerSave = powerManager != null && powerManager.isPowerSaveMode();
-        float refreshRate = activity.getWindowManager().getDefaultDisplay().getRefreshRate();
         baselineLowBudget = lowRam || powerSave;
         // Memoria ridotta dichiarata dal sistema: la sfocatura non si prova nemmeno.
         blurWorthIt = !lowRam;
         frameConstrained = constrained;
-        scale = NexusMotion.profileScale(lowRam, powerSave, refreshRate);
+        scale = NexusMotion.profileScale(lowRam, powerSave);
     }
 
     /** Aggiorna il budget dai frame reali; restituisce true se è cambiato. */

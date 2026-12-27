@@ -228,6 +228,7 @@ class WatchList implements WatchSheet {
                 if (fader == null || !row.id.equals(id)) fader = new FaderDrawable(ui, 22);
                 id = row.id;
                 fader.setLit(row.chosen);
+                fader.setWords(detail);
                 title.setGravity(Gravity.START);
                 title.setTextColor(row.silent ? NexusUi.MUTED : Color.WHITE);
                 detail.setTextColor(row.silent ? Color.rgb(246, 205, 160) : Color.rgb(214, 226, 227));
@@ -235,6 +236,7 @@ class WatchList implements WatchSheet {
                 return;
             }
             fader = null;
+            detail.setTranslationX(0f);
             detail.setTextColor(NexusUi.MUTED);
             title.setGravity(plain ? Gravity.CENTER : Gravity.START);
             detail.setGravity(plain ? Gravity.CENTER : Gravity.START);

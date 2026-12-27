@@ -10,6 +10,7 @@
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowBackground">@color/nexus_background</item>
         <item name="android:colorAccent">#4BE7E9</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
         <item name="android:windowSplashScreenBackground">@color/nexus_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>

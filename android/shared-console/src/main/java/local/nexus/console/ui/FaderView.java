@@ -49,7 +49,6 @@ public final class FaderView extends NexusCanvasView {
         digits.setTextSize(12.5f * scale);
         digits.setFontFeatureSettings("tnum");
         setFocusable(true);
-        setDefaultFocusHighlightEnabled(false);
     }
 
     /** Nome del canale e, accanto e più tenue, un'aggiunta breve. */
@@ -170,13 +169,13 @@ public final class FaderView extends NexusCanvasView {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float middle = getHeight() / 2f, start = dp(15), end = getWidth() - dp(14), tail = digits.measureText(value);
-        fader.setClear(end - tail - dp(3), end + dp(5));
+        fader.setClear(end - tail, end);
         fader.draw(canvas);
         int alpha = !isEnabled() || dimmed ? 130 : 255;
         digits.setColor(Color.rgb(222, 240, 240));
         digits.setAlpha(alpha);
-        canvas.drawText(value, end - tail, base(digits, middle), digits);
-        float extra = note.isEmpty() ? 0f : small.measureText(note) + dp(8), room = end - tail - dp(12) - start - extra;
+        canvas.drawText(value, end - tail + fader.aside(), base(digits, middle), digits);
+        float extra = note.isEmpty() ? 0f : small.measureText(note) + dp(8), room = end - tail + fader.aside() - dp(12) - start - extra;
         if (room != fittedFor) { fittedFor = room; fitted = TextUtils.ellipsize(name, words, Math.max(0f, room), TextUtils.TruncateAt.END); }
         words.setColor(NexusUi.TEXT);
         words.setAlpha(alpha);

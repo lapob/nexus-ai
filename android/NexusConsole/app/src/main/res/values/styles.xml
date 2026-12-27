@@ -9,5 +9,6 @@
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowBackground">@color/nexus_background</item>
         <item name="android:colorAccent">#4BE7E9</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
     </style>
 </resources>

@@ -51,6 +51,14 @@ export const MESSAGE = {
   }
 };
 
+/** Menu agganciati a un pulsante: nascono da lui e ci rientrano. */
+export const MENU = {
+  initial: { opacity: 0, y: 6, scale: 0.96 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: 4, scale: 0.98, transition: { duration: DURATION.quick, ease: ACCELERATE } },
+  transition: { ...SPRING, stiffness: 520 }
+};
+
 /** Pannello documento: scivola dal bordo destro. */
 export const SIDE_PANEL = {
   initial: { opacity: 0, x: 36 },

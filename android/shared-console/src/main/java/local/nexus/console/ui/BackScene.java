@@ -2,10 +2,6 @@ package local.nexus.console.ui;
 
 import local.nexus.motion.NexusMotion;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.TimeInterpolator;
-import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -48,7 +44,8 @@ public final class BackScene implements PageScrollView.Scene {
     /** Pagine affiancate: da che parte aspetta l'altra (1 a destra, -1 a sinistra, 0 non è questo il caso) e quanto si è già spostata la fila. */
     private int step;
     private float across;
-    private ValueAnimator animator;
+    private final Glide lifting, leaving, swaying, row;
+    private boolean released;
     private boolean showing;
     /** Punto della pagina in arrivo da tenere in cima: ciò che si carica sopra di lui durante il passaggio non lo sposta. */
     private View anchor;
@@ -59,6 +56,10 @@ public final class BackScene implements PageScrollView.Scene {
         this.motion = motion;
         this.sky = sky;
         this.onFrame = onFrame;
+        lifting = new Glide(motion, true, .002f, value -> { lift = Math.max(0f, value); frame(); });
+        leaving = new Glide(motion, true, .0006f, value -> { leave = value; frame(); });
+        swaying = new Glide(motion, true, .01f, value -> sway = value);
+        row = new Glide(motion, true, .0006f, value -> { across = value; frame(); });
         density = scroll.getResources().getDisplayMetrics().density;
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeWidth(density);
@@ -80,8 +81,9 @@ public final class BackScene implements PageScrollView.Scene {
         pageY -= landing(next, anchor, pageTop);
         this.anchor = anchor;
         anchorTop = pageTop;
-        lift = leave = 1f;
-        run(0f, 0f, NexusMotion.BACK_COMMIT, motion.standard());
+        lifting.place(lift = 1f);
+        leaving.place(leave = 1f);
+        run(0f, 0f, 0f);
         return true;
     }
 
@@ -95,8 +97,8 @@ public final class BackScene implements PageScrollView.Scene {
 
     /** @param share spostamento del dito in larghezze di pagina, negativo verso sinistra. */
     public void carry(float share) {
-        if (!showing || step == 0 || animator != null) return;
-        across = share;
+        if (!showing || step == 0 || released) return;
+        row.follow(across = share);
         frame();
     }
 
@@ -136,6 +138,8 @@ public final class BackScene implements PageScrollView.Scene {
         this.destinationY = destinationY;
         recordedAt = -1L;
         lift = leave = sway = across = 0f;
+        for (Glide part : new Glide[] { lifting, leaving, swaying, row }) part.place(0f);
+        released = false;
         side = 1;
         step = 0;
         showing = true;
@@ -153,60 +157,39 @@ public final class BackScene implements PageScrollView.Scene {
 
     /** @param drift spostamento verticale del dito dall'inizio, in frazione dell'altezza. */
     public void drag(float progress, boolean fromLeft, float drift) {
-        if (!showing || animator != null) return;
+        if (!showing || released) return;
         side = fromLeft ? 1 : -1;
         // Risponde subito al dito e poi oppone resistenza, come una pagina vera.
         lift = 1f - (1f - progress) * (1f - progress);
         sway = Math.max(-1f, Math.min(1f, drift * 2f));
+        lifting.follow(lift);
+        swaying.follow(sway);
         frame();
     }
 
-    /** Il dito si è alzato: la lastra prosegue da dove si trova e la pagina sotto viene avanti. */
-    public void commit() {
-        // Di lato la fila era già in corsa: rallenta soltanto, senza ripartire da ferma.
-        if (step != 0) run(0f, 0f, NexusMotion.SECTION_SWAP, new android.view.animation.DecelerateInterpolator(2.2f));
-        else run(1f, 1f, NexusMotion.BACK_COMMIT, motion.standard());
-    }
+    /** Il dito si è alzato: tutto prosegue da dove si trova e alla velocità che aveva, e la pagina sotto viene avanti. */
+    public void commit() { run(1f, 1f, -step); }
 
     /** Gesto annullato: la pagina torna al suo posto con una molla. */
-    public void cancel() {
-        dropped = true;
-        run(0f, 0f, NexusMotion.SPRING, motion.spring());
-        dropped = false;
-    }
+    public void cancel() { run(0f, 0f, 0f); }
 
-    private boolean dropped;
-
-    private void run(float toLift, float toLeave, int baseMs, TimeInterpolator curve) {
+    private void run(float toLift, float toLeave, float toAcross) {
         if (!showing) return;
-        if (animator != null) animator.cancel();
         if (!motion.enabled()) { finish(); return; }
-        float fromLift = lift, fromLeave = leave, fromSway = sway, fromAcross = across, toAcross = dropped ? 0f : -step;
-        ValueAnimator next = ValueAnimator.ofFloat(0f, 1f);
-        animator = next;
-        next.setDuration(motion.duration(baseMs));
-        next.setInterpolator(curve);
-        next.addUpdateListener(animation -> {
-            float t = (float) animation.getAnimatedValue();
-            lift = Math.max(0f, fromLift + (toLift - fromLift) * t);
-            leave = fromLeave + (toLeave - fromLeave) * t;
-            sway = fromSway * (1f - t);
-            across = fromAcross + (toAcross - fromAcross) * t;
-            frame();
-        });
-        next.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator animation) { if (animator == next) finish(); }
-        });
-        next.start();
+        released = true;
+        // Chi fa più strada decide quando la scena è finita; gli altri sono già al loro posto.
+        if (step != 0) { row.to(toAcross, NexusMotion.SPRING, this::finish); return; }
+        swaying.to(0f, NexusMotion.SPRING);
+        if (leave == toLeave) { lifting.to(toLift, NexusMotion.SPRING, this::finish); return; }
+        lifting.to(toLift, NexusMotion.SPRING);
+        leaving.to(toLeave, NexusMotion.SPRING, this::finish);
     }
 
     /** Torna a disegnare i contenuti veri; chiamabile sempre. */
     public void finish() {
         if (!showing) return;
         showing = false;
-        ValueAnimator running = animator;
-        animator = null;
-        if (running != null) running.cancel();
+        for (Glide part : new Glide[] { lifting, leaving, swaying, row }) part.stop();
         scroll.setScene(null);
         page = destination = anchor = null;
         front.discardDisplayList();

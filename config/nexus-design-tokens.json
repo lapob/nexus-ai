@@ -35,10 +35,13 @@
     "modeScaleOut": 1,
     "quickMs": 140,
     "contentSwapMs": 260,
+    "springMs": 560,
+    "springDamping": 0.82,
+    "springSpeed": 9.5,
     "contentTravelDp": 16,
     "emphasizedCurve": [0.2, 0, 0, 1],
     "standardCurve": [0.2, 0, 0.2, 1],
-    "adaptivePolicy": "system-animator-scale + reduced-motion + power-save + low-ram + refresh-rate"
+    "adaptivePolicy": "system-animator-scale + reduced-motion + power-save + low-ram"
   },
   "layout": {
     "contentMaxDp": 680,

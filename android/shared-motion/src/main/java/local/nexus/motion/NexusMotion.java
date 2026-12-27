@@ -33,10 +33,15 @@ public final class NexusMotion {
     public static final int BACK_COMMIT = 420;
     /** Assestamento a molla: la gran parte del movimento avviene nel primo terzo. */
     public static final int SPRING = 560;
+    /** Un livello che si riempie fino al valore nuovo. */
+    public static final int LEVEL = 760;
     /** Due battiti di luce su un valore che sale in fretta. */
     public static final int BEATS = 1700;
     /** Ritorno in cima: durata da vicino, e quella che nessuna pagina supera. */
     public static final int RISE = 340, RISE_MAX = 780;
+
+    /** La molla di tutta l'app: quanto frena (1 = nessun rimbalzo) e quanto tira, per durata intera. */
+    static final double SPRING_DAMPING = .82, SPRING_SPEED = 9.5;
 
     /**
      * Molla smorzata da 0 a 1: supera la meta di circa l'1% e si posa. Una formula, non una simulazione: stesso
@@ -45,7 +50,7 @@ public final class NexusMotion {
     public static float spring(float t) {
         if (t <= 0f) return 0f;
         if (t >= 1f) return 1f;
-        double damping = .82, speed = 9.5, wave = speed * Math.sqrt(1 - damping * damping);
+        double damping = SPRING_DAMPING, speed = SPRING_SPEED, wave = speed * Math.sqrt(1 - damping * damping);
         return (float) (1 - Math.exp(-damping * speed * t) * (Math.cos(wave * t) + damping * speed / wave * Math.sin(wave * t)));
     }
 
@@ -70,12 +75,8 @@ public final class NexusMotion {
     public static final float CONTENT_START_SCALE = .987f;
     public static final int CONTENT_TRAVEL_DP = 16;
 
-    public static float profileScale(boolean lowRam, boolean powerSave, float refreshRate) {
-        if (lowRam || powerSave) return .68f;
-        if (refreshRate >= 120f) return .72f;
-        if (refreshRate >= 90f) return .82f;
-        return 1f;
-    }
+    /** Uno schermo più veloce mostra più fotogrammi dello stesso movimento, non un movimento più corto: contano solo memoria e risparmio. */
+    public static float profileScale(boolean lowRam, boolean powerSave) { return lowRam || powerSave ? .72f : 1f; }
 
     public static long duration(int baseMs, float profileScale, boolean enabled) {
         return enabled ? Math.max(60L, Math.round(baseMs * profileScale)) : 0L;

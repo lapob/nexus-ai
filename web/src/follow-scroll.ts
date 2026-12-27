@@ -27,3 +27,43 @@ export function nextFollowState({ stuck, previousTop, top, distance, sinceUpGest
   if (distance < BOTTOM_EPSILON_PX && (movedDown || !recentUp)) return true;
   return stuck;
 }
+
+/** Tempo in cui la pagina recupera circa due terzi della distanza dal fondo. */
+const GLIDE_MS = 90;
+
+/** Un passo verso il fondo: da lontano la strada si accorcia, così anche una chat lunghissima arriva subito. */
+export function nextGlide(at: number, end: number, elapsedMs: number, longest: number): number {
+  const from = Math.max(at, end - longest);
+  const next = from + (end - from) * (1 - Math.exp(-elapsedMs / GLIDE_MS));
+  return end - next < .6 ? end : next;
+}
+
+export interface Follower { readonly element: HTMLElement; follow(smooth: boolean): void; stop(): void }
+
+/** Accompagna la pagina al fondo riga dopo riga invece di farla saltare; si ferma da sola appena arriva o se `stuck` cade. */
+export function createFollower(element: HTMLElement, stuck: () => boolean): Follower {
+  let frame = 0; let last = 0; let at = 0;
+  const end = () => element.scrollHeight - element.clientHeight;
+  const tick = (now: number) => {
+    frame = 0;
+    if (!stuck()) return;
+    // Spostata da altri: si riparte da dove si trova davvero.
+    if (Math.abs(element.scrollTop - at) > 2) at = element.scrollTop;
+    at = nextGlide(at, end(), Math.min(50, Math.max(1, now - last)), element.clientHeight);
+    last = now;
+    element.scrollTop = at;
+    if (at < end() - .5) frame = requestAnimationFrame(tick);
+  };
+  const stop = () => { cancelAnimationFrame(frame); frame = 0; };
+  return {
+    element,
+    follow(smooth) {
+      if (!smooth || document.visibilityState === 'hidden') { stop(); element.scrollTop = element.scrollHeight; return; }
+      if (frame) return;
+      at = element.scrollTop;
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    },
+    stop
+  };
+}

@@ -1,3 +1,12 @@
+### NexusNXS 0.3.81 (27 dicembre 2026)
+
+- **Risposte che scorrono**: il testo compare con continuità e la pagina lo accompagna, senza saltare riga per riga.
+- **Movimento più naturale**: menu, elenco e pannelli usano un’unica molla e si possono interrompere a metà.
+- **Uscite curate**: i menu si richiudono con un movimento, invece di sparire di colpo.
+- **Voce più precisa**: il riconoscimento usa un modello migliore.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.80 (26 dicembre 2026)
 
 - **Meno scritte**: se il servizio è pronto, spento o irraggiungibile lo dice la luce accanto al nome. La casella del messaggio resta libera per te.

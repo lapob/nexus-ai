@@ -58,7 +58,6 @@ public class CommandKeyView extends NexusCanvasView {
         words.setTypeface(ui.strong());
         setClickable(true);
         setFocusable(true);
-        setDefaultFocusHighlightEnabled(false);
     }
 
     public CommandKeyView set(String icon, String description, boolean red, boolean primary) {

@@ -220,7 +220,7 @@ const reviewLines = (start, kinds) => kinds.map((kind, index) => ({ kind, text: 
 const reviews = { ...thread, activeId: 'c8', conversations: [{ id: 'c8', title: 'Revisione agente', createdAt: now, updatedAt: now, messages: [
   msg('v1', 'user', 'Aggiungi la somma al modulo e crea il test', now - 9000),
   msg('v2', 'assistant', 'Ecco le modifiche da approvare.', now - 8000, { approvals: [
-    { ticketId: '22222222-2222-4222-8222-222222222222', tool: 'write_files', label: 'Crea progetto', risk: 'high', rollback: 'automatic', expiresAt: now + 240_000, text: '', status: 'pending', files: [
+    { ticketId: '22222222-2222-4222-8222-222222222222', tool: 'write_files', label: 'Crea progetto', risk: 'high', rollback: 'automatic', expiresAt: now + 3_600_000, text: '', status: 'pending', files: [
       { path: 'src/calcolo.js', status: 'modified', added: 2, removed: 1, truncated: false, hunks: [{ oldStart: 10, newStart: 10, lines: reviewLines(10, [' ', ' ', '-', '+', '+', ' ', ' ']) }] },
       { path: 'test/calcolo.test.js', status: 'created', added: 3, removed: 0, truncated: false, hunks: [{ oldStart: 0, newStart: 1, lines: reviewLines(1, ['+', '+', '+']) }] }
     ] },

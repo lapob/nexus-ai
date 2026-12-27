@@ -20,6 +20,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { getAppearance, onAppearance } from './appearance';
+import { springEase } from './press';
 import { createCompanionMotion, type CompanionMotion } from './companion-springs';
 import { pickCompanionMood, type CompanionMood, type CompanionVoice } from './companion-mood';
 export type { CompanionMood } from './companion-mood';
@@ -358,7 +359,7 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   }, []);
   useEffect(() => {
     if (!settling) return undefined;
-    // Più lungo della transizione (560 ms): toglierla prima la farebbe arrivare di colpo.
+    // Quanto dura l'assestamento, con un margine.
     const timer = window.setTimeout(() => setSettling(false), 620);
     return () => window.clearTimeout(timer);
   }, [settling]);
@@ -403,8 +404,13 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   /** Posa Nexo in `next`: l'ultimo tratto (ritardo della molla o uscita dalla casella) scivola con l'assestamento. */
   const settleAt = (next: Point) => {
     const node = root.current;
-    // L'attributo prima della posizione: la transizione vale già per questo spostamento, senza aspettare React.
-    if (node) { node.setAttribute('data-settling', 'true'); node.style.left = `${next.x}px`; node.style.top = `${next.y}px`; }
+    // Prende subito il posto nuovo e ci scivola con una trasformazione: niente impaginazione a ogni fotogramma.
+    if (node) {
+      const from = node.getBoundingClientRect();
+      node.style.left = `${next.x}px`; node.style.top = `${next.y}px`;
+      const to = node.getBoundingClientRect();
+      if (calmMotion()) node.animate([{ translate: `${from.left - to.left}px ${from.top - to.top}px` }, { translate: '0px 0px' }], { duration: 560, easing: springEase() });
+    }
     setSettling(true);
     setPosition(next);
     try { localStorage.setItem(POSITION_KEY, JSON.stringify(next)); } catch { /* solo sessione */ }

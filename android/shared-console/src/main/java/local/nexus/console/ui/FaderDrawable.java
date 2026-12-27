@@ -11,6 +11,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
+import android.view.View;
 
 /**
  * Un cursore di livello dentro una capsula, lo stesso su telefono e orologio: il riempimento dice dove sta il cursore, la
@@ -28,7 +29,8 @@ public final class FaderDrawable extends Drawable {
     private final float unit, corner;
     private final Runnable next = this::invalidateSelf;
     private Shader calm, bright, edge;
-    private float clearFrom = Float.MAX_VALUE, clearTo;
+    private float clearFrom = Float.MAX_VALUE, clearTo, aside = Float.NaN;
+    private View words;
     private float gain = -1f, gainGoal, live, liveGoal, peak;
     private long lastFrame, liveAt, peakAt;
     private boolean dim, lit, pressed;
@@ -62,8 +64,28 @@ public final class FaderDrawable extends Drawable {
         invalidateSelf();
     }
 
-    /** Tratto occupato da una scritta. */
+    /** Tratto occupato dal valore scritto: quando il cursore ci arriva il valore gli lascia il posto, vedi {@link #aside()}. */
     public void setClear(float from, float to) { clearFrom = from; clearTo = to; }
+
+    /** Come sopra per una vista figlia, che si sposta da sola. */
+    public void setWords(View view) { words = view; }
+
+    /** Di quanto il valore si scosta per non stare a cavallo del cursore. */
+    public float aside() { return Float.isNaN(aside) ? 0f : aside; }
+
+    private boolean yield(float end, float dt) {
+        if (words != null) {
+            float left = 0f;
+            for (View part = words; part != getCallback() && part.getParent() instanceof View; part = (View) part.getParent()) left += part.getLeft();
+            setClear(left, left + words.getWidth());
+        }
+        float gap = 7f * unit, goal = end > clearFrom - gap && end < clearTo + gap ? end - gap - clearTo : 0f;
+        aside = Float.isNaN(aside) || !motion.enabled() ? goal : aside + (goal - aside) * (1f - (float) Math.exp(-20f * dt));
+        boolean moves = Math.abs(goal - aside) > .3f;
+        if (!moves) aside = goal;
+        if (words != null) words.setTranslationX(aside);
+        return moves;
+    }
 
     /** Bordo acceso: scelto, o sotto il dito. */
     public void setLit(boolean value) { if (value == lit) return; lit = value; invalidateSelf(); }
@@ -93,13 +115,14 @@ public final class FaderDrawable extends Drawable {
         Rect box = getBounds();
         shape.set(box);
         float width = box.width(), end = box.left + width * Math.max(0f, gain);
+        moves |= yield(end, dt);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(TRACK);
         canvas.drawRoundRect(shape, corner, corner, paint);
         if (gain > .002f) {
             part(canvas, box.left, box.top, end, box.bottom, calm, dim ? 96 : 255);
-            // Il filo del cursore: dove si afferra. Sotto il valore scritto si abbassa, così il numero resta leggibile.
-            if (gain < .995f) part(canvas, end - 2f * unit, box.top, end, box.bottom, edge, end > clearFrom && end < clearTo ? 60 : dim ? 90 : 230);
+            // Il filo del cursore: dove si afferra.
+            if (gain < .995f) part(canvas, end - 2f * unit, box.top, end, box.bottom, edge, dim ? 90 : 230);
         }
         if (live > .004f) {
             float reach = box.left + width * live;

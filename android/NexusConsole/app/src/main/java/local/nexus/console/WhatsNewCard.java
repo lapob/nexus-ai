@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "I comandi arrivano anche se la rete salta un attimo",
-        "Un equalizzatore per ogni uscita, sotto il volume",
-        "Cuffie e casse cambiano restando dentro Voicemeeter"
+        "Ogni movimento riparte da dove si trova, senza scatti",
+        "Pagine e pannelli proseguono con la velocità del dito",
+        "La percentuale del volume resta sempre libera"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.112.0";
+    static final String PICTURED = "1.113.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

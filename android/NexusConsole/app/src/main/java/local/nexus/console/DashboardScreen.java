@@ -86,11 +86,11 @@ final class DashboardScreen {
         navigation.addView(chip, navigation.indexOfChild(title) + 1, params);
         buildIdentityChip = chip;
         boolean animate = ui.motion().enabled();
-        if (animate) { chip.setAlpha(0f); chip.setTranslationY(-ui.dp(6)); chip.animate().alpha(1f).translationY(0f).setDuration(200).start(); }
+        if (animate) { chip.setAlpha(0f); chip.setTranslationY(-ui.dp(6)); chip.animate().alpha(1f).translationY(0f).setDuration(motion.duration(NexusMotion.SPRING)).setInterpolator(motion.spring()).start(); }
         chip.postDelayed(() -> {
             if (chip.getParent() == null) return;
             if (!animate) { navigation.removeView(chip); return; }
-            chip.animate().alpha(0f).setDuration(220).withEndAction(() -> navigation.removeView(chip)).start();
+            chip.animate().alpha(0f).setDuration(motion.duration(NexusMotion.EXIT)).setInterpolator(motion.standard()).withEndAction(() -> navigation.removeView(chip)).start();
         }, 5000);
     }
     private final DesktopApps apps;

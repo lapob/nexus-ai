@@ -2,9 +2,6 @@ package local.nexus.console.ui;
 
 import local.nexus.motion.NexusMotion;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
@@ -26,9 +23,11 @@ import android.widget.ScrollView;
 public final class FoldView extends ViewGroup {
     private final Motion motion;
     private final LinearLayout body;
-    private ValueAnimator animator;
+    private final Glide glide;
     private boolean open;
     private float shown;
+    private int tall = -1;
+    private ViewTreeObserver.OnPreDrawListener following;
     private Chevron chevron;
     private Runnable closed;
 
@@ -40,6 +39,8 @@ public final class FoldView extends ViewGroup {
         addView(body);
         this.open = open;
         shown = open ? 1f : 0f;
+        glide = new Glide(motion, true, .0008f, value -> { shown = Math.max(0f, Math.min(1f, value)); apply(); });
+        glide.place(shown);
         apply();
     }
 
@@ -60,27 +61,20 @@ public final class FoldView extends ViewGroup {
     public void setOpen(boolean value, boolean reveal) {
         if (value == open) return;
         open = value;
-        if (animator != null) animator.cancel();
+        unfollow();
         float goal = value ? 1f : 0f;
         if (!motion.enabled() || !isAttachedToWindow() || getParent() instanceof View && !((View) getParent()).isShown()) {
-            shown = goal;
+            glide.place(shown = goal);
             apply();
             return;
         }
-        ViewTreeObserver.OnPreDrawListener follow = reveal && value ? this::keepInView : null;
-        ValueAnimator run = ValueAnimator.ofFloat(shown, goal);
-        animator = run;
-        run.setDuration(motion.duration(value ? NexusMotion.SECTION_SWAP : NexusMotion.CONTENT_SWAP));
-        run.setInterpolator(motion.standard());
-        run.addUpdateListener(animation -> { shown = (float) animation.getAnimatedValue(); apply(); });
-        run.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator animation) {
-                if (follow != null) getViewTreeObserver().removeOnPreDrawListener(follow);
-                if (animator == run) animator = null;
-            }
-        });
-        if (follow != null) getViewTreeObserver().addOnPreDrawListener(follow);
-        run.start();
+        if (reveal && value) getViewTreeObserver().addOnPreDrawListener(following = this::keepInView);
+        glide.to(goal, value ? NexusMotion.SPRING : NexusMotion.BACK_COMMIT, this::unfollow);
+    }
+
+    private void unfollow() {
+        if (following != null) getViewTreeObserver().removeOnPreDrawListener(following);
+        following = null;
     }
 
     private void apply() {
@@ -90,7 +84,9 @@ public final class FoldView extends ViewGroup {
         // Le righe si accendono mentre vengono scoperte; senza strati fuori schermo, che pesano sui telefoni lenti.
         body.setAlpha(Math.min(1f, shown * 1.25f));
         if (chevron != null) chevron.setTurn(shown);
-        requestLayout();
+        // Nell'ultimo tratto, quando non cambia più un pixel, la pagina non si rimisura.
+        int next = Math.round(body.getMeasuredHeight() * shown);
+        if (next != tall || !glide.running()) { tall = next; requestLayout(); }
         if (shown > 0f || closed == null) return;
         Runnable done = closed;
         closed = null;
@@ -126,7 +122,8 @@ public final class FoldView extends ViewGroup {
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         // Pagina ricostruita a metà corsa: si torna subito allo stato finale.
-        if (animator != null) { animator.cancel(); shown = open ? 1f : 0f; apply(); }
+        unfollow();
+        if (glide.running()) { glide.place(shown = open ? 1f : 0f); apply(); }
     }
 
     @Override public boolean hasOverlappingRendering() { return false; }

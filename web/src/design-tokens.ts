@@ -7,6 +7,7 @@ export const DURATION = {
   exit: 0.15,
   enter: 0.22,
   swap: 0.26,
+  spring: 0.56,
 } as const;
 export const TRAVEL_PX = 16;
 export const SCALE_IN = 0.987;

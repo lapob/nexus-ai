@@ -32,7 +32,6 @@ public final class PowerToggleView extends NexusCanvasView {
         super(context, motion);
         setClickable(true);
         setFocusable(true);
-        setDefaultFocusHighlightEnabled(false);
     }
 
     public void setState(int next) {

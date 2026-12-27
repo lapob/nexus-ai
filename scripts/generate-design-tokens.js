@@ -31,9 +31,18 @@ const curve = (name) => {
   if (!Array.isArray(value) || value.length !== 4 || !value.every(Number.isFinite)) throw new Error(`Curva non valida: ${name}`);
   return value;
 };
+/** La molla di Control (NexusMotion.spring) campionata fitta: la stessa curva, senza spigoli. Con smorzamento 1 non supera la meta. */
+const springCurve = (damping) => {
+  const speed = Number(motion.springSpeed);
+  if (!(damping > 0 && damping <= 1) || !(speed > 0)) throw new Error('Molla non valida');
+  const wave = speed * Math.sqrt(1 - damping * damping);
+  const at = (t) => 1 - Math.exp(-damping * speed * t) * (wave ? Math.cos(wave * t) + damping * speed / wave * Math.sin(wave * t) : 1 + speed * t);
+  const steps = 28;
+  return `linear(${Array.from({ length: steps + 1 }, (_, index) => index === steps ? 1 : Number(at(index / steps).toFixed(3))).join(', ')})`;
+};
 const cssColorName = { surfaceRaised: 'raised' };
 const webMotion = [
-  ['quick', ms('quickMs')], ['exit', ms('modeExitMs')], ['enter', ms('modeEnterMs')], ['swap', ms('contentSwapMs')]
+  ['quick', ms('quickMs')], ['exit', ms('modeExitMs')], ['enter', ms('modeEnterMs')], ['swap', ms('contentSwapMs')], ['spring', ms('springMs')]
 ];
 outputs.set(path.join(root, 'web', 'src', 'design-tokens.css'), `/* Generated from config/nexus-design-tokens.json. Do not edit: npm run tokens:generate. */
 @layer tokens {
@@ -41,9 +50,18 @@ outputs.set(path.join(root, 'web', 'src', 'design-tokens.css'), `/* Generated fr
 ${colors.map(([name, value]) => `    --${cssColorName[name] || cssName(name)}: ${value.toLowerCase()};`).join('\n')}
     --ease-emphasized: cubic-bezier(${curve('emphasizedCurve').join(', ')});
     --ease-standard: cubic-bezier(${curve('standardCurve').join(', ')});
+    --spring: var(--ease-emphasized);
+    --glide: var(--ease-emphasized);
 ${webMotion.map(([name, value]) => `    --dur-${name}: ${value}ms;`).join('\n')}
     --travel: ${Number(motion.contentTravelDp)}px;
     --scale-in: ${Number(motion.modeScaleIn)};
+  }
+  /* --spring supera la meta di un soffio e si posa; --glide ci arriva e basta. */
+  @supports (transition-timing-function: linear(0, 1)) {
+    :root {
+      --spring: ${springCurve(Number(motion.springDamping))};
+      --glide: ${springCurve(1)};
+    }
   }
 }
 `);

@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.Glide;
 import local.nexus.console.ui.HoldGesture;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusGlyphDrawable;
@@ -8,7 +9,6 @@ import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.ToTopView;
 import local.nexus.motion.NexusMotion;
 
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.graphics.Color;
 import android.view.Gravity;
@@ -46,7 +46,6 @@ final class WatchScene extends FrameLayout {
     private float alone;
     /** Con un suggerimento sotto, il nucleo sale appena. */
     private static final float HINTED = .8f;
-    private ValueAnimator loner;
     private static final float ROTARY_STEP = .85f;
 
     final WatchPages pages;
@@ -70,7 +69,8 @@ final class WatchScene extends FrameLayout {
     private int stageTone = NexusUi.ACCENT;
     /** Elenco delle app: finché ha strada scorre lui, ai suoi estremi si torna a cambiare pagina. */
     private android.widget.AbsListView list;
-    private ValueAnimator pager, stager, returner;
+    /** Ogni cosa che si muove nella scena, dito compreso: cambiando idea a metà strada curva, non riparte. */
+    private final Glide pager, stager, returner, sheeter, loner, yielder;
 
     WatchScene(NexusUi ui, int size, WatchPages.Commands commands, Listener listener) {
         super(ui.context());
@@ -79,6 +79,12 @@ final class WatchScene extends FrameLayout {
         this.size = size;
         this.listener = listener;
         slop = ViewConfiguration.get(ui.context()).getScaledTouchSlop();
+        pager = new Glide(motion, false, .001f, value -> { position = value; layoutScene(); });
+        stager = new Glide(motion, false, .001f, value -> { stageOpen = value; layoutScene(); });
+        returner = new Glide(motion, true, .001f, value -> { returning = Math.max(0f, Math.min(1f, value)); layoutScene(); });
+        sheeter = new Glide(motion, false, .001f, value -> { sheetOpen = value; layoutScene(); if (sheet == null && value <= .001f) clearSheet(); });
+        loner = new Glide(motion, false, .001f, value -> { alone = value; layoutScene(); });
+        yielder = new Glide(motion, false, .001f, value -> { resist = value; layoutScene(); });
         sky = new WatchSky(ui.context(), motion);
         addView(sky, new LayoutParams(size, size));
         dial = new WatchDial(ui.context(), motion, WatchPages.COUNT);
@@ -167,9 +173,8 @@ final class WatchScene extends FrameLayout {
         hold.set(null, null, spec.hold, spec.holdLabel);
         core.setRestful(false);
         float goal = spec.bare() ? 1f : spec.hint() ? HINTED : 0f;
-        if (loner != null) loner.cancel();
-        if (!asking) { alone = goal; asking = true; animateStage(1f); }
-        else loner = glide(alone, goal, NexusMotion.SPRING, value -> { alone = value; layoutScene(); });
+        if (!asking) { loner.place(alone = goal); asking = true; animateStage(1f); }
+        else loner.to(goal, NexusMotion.SPRING);
     }
 
     void setCounter(String text) { if (!text.contentEquals(counter.getText())) counter.setText(text); }
@@ -196,26 +201,10 @@ final class WatchScene extends FrameLayout {
     void go(int target) {
         int next = Math.max(0, Math.min(WatchPages.COUNT - 1, target));
         if (next != page) { page = next; WatchTouch.feel(WatchTouch.STEP); listener.onPage(next); }
-        if (pager != null) pager.cancel();
-        pager = glide(position, next, NexusMotion.SPRING, value -> { position = value; layoutScene(); });
+        pager.to(next, NexusMotion.SPRING);
     }
 
-    private void animateStage(float goal) {
-        if (stager != null) stager.cancel();
-        stager = glide(stageOpen, goal, NexusMotion.SPRING, value -> { stageOpen = value; layoutScene(); });
-    }
-
-    private interface Step { void to(float value); }
-
-    private ValueAnimator glide(float from, float to, int base, Step step) {
-        if (!motion.enabled() || Math.abs(from - to) < .001f) { step.to(to); return null; }
-        ValueAnimator animator = ValueAnimator.ofFloat(from, to);
-        animator.setDuration(motion.duration(base));
-        animator.setInterpolator(motion.spring());
-        animator.addUpdateListener(animation -> step.to((float) animation.getAnimatedValue()));
-        animator.start();
-        return animator;
-    }
+    private void animateStage(float goal) { stager.to(goal, NexusMotion.SPRING); }
 
     // #endregion
 
@@ -227,7 +216,6 @@ final class WatchScene extends FrameLayout {
     private float sheetOpen;
     /** Il foglio aperto copre anche l'anello. */
     private boolean veils;
-    private ValueAnimator sheeter;
 
     boolean showing(WatchSheet value) { return sheet == value; }
 
@@ -242,9 +230,8 @@ final class WatchScene extends FrameLayout {
     /** Da un foglio all'altro si passa sul posto, senza tornare alla pagina. */
     void openSheet(WatchSheet value, float x, float y) {
         if (asking || sheet == value) return;
-        if (sheeter != null) sheeter.cancel();
         // Tornando a un foglio già attraversato la strada si accorcia, altrimenti si allunga.
-        if (sheet != null) { sheetOpen = .6f; if (trail.contains(value)) while (trail.pop() != value) { } else trail.push(sheet); }
+        if (sheet != null) { sheeter.place(sheetOpen = .6f); if (trail.contains(value)) while (trail.pop() != value) { } else trail.push(sheet); }
         clearSheet();
         sheet = value;
         // Solo la scheda di un valore vive dentro l'anello.
@@ -259,10 +246,9 @@ final class WatchScene extends FrameLayout {
     /** Dal menu si arriva dritti alla pagina: quelle in mezzo non passano davanti. */
     void jump(int target) {
         if (target != page) {
-            if (pager != null) pager.cancel();
-            if (returner != null) returner.cancel();
+            returner.place(returning = 0f);
             page = target;
-            position = target;
+            pager.place(position = target);
             listener.onPage(target);
             // Senza un foglio o una domanda da chiudere nessuna animazione ridisegnerebbe la pagina.
             layoutScene();
@@ -278,10 +264,7 @@ final class WatchScene extends FrameLayout {
         animateSheet(0f);
     }
 
-    private void animateSheet(float goal) {
-        if (sheeter != null) sheeter.cancel();
-        sheeter = glide(sheetOpen, goal, NexusMotion.SPRING, value -> { sheetOpen = value; layoutScene(); if (goal == 0f && value <= .001f) clearSheet(); });
-    }
+    private void animateSheet(float goal) { sheeter.to(goal, NexusMotion.SPRING); }
 
     // Al centro in basso, dove le righe già sfumano verso il bordo.
     private static final float TOP_Y = .888f;
@@ -415,8 +398,8 @@ final class WatchScene extends FrameLayout {
                 if (velocity != null) velocity.recycle();
                 velocity = VelocityTracker.obtain();
                 track(event);
-                if (returner != null && returner.isRunning()) returner.cancel();
-                if (pager != null && pager.isRunning()) { pager.cancel(); begin(PAGING); return true; }
+                if (returner.running() && returner.goal() == 1f) arrived();
+                if (pager.running()) { pager.place(position); begin(PAGING); return true; }
                 ring = onVolumeRing(downX, downY);
                 return ring;
             case MotionEvent.ACTION_MOVE: track(event); return decide(event);
@@ -472,9 +455,9 @@ final class WatchScene extends FrameLayout {
     private void begin(int kind) {
         gesture = kind;
         startPosition = position;
-        if (kind == BACK) { if (stager != null) stager.cancel(); if (returner != null) returner.cancel(); if (sheeter != null) sheeter.cancel(); }
+        if (kind == BACK) { stager.place(stageOpen); returner.place(returning); sheeter.place(sheetOpen); }
         // Il menu esce dal bordo insieme al dito.
-        else if (kind == MENU) { listener.onMenu(0f, size / 2f); if (sheeter != null) sheeter.cancel(); sheetOpen = 0f; }
+        else if (kind == MENU) { listener.onMenu(0f, size / 2f); sheeter.place(sheetOpen = 0f); }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -495,10 +478,13 @@ final class WatchScene extends FrameLayout {
                 // Oltre la prima e l'ultima pagina la scena resiste e torna.
                 float last = WatchPages.COUNT - 1;
                 position = wanted < 0 ? wanted * .3f : wanted > last ? last + (wanted - last) * .3f : wanted;
+                pager.follow(position);
             } else if (gesture == BACK) {
                 float amount = Math.max(0f, Math.min(1f, dx / size));
-                if (asking) { if (listener.onLeaveStage()) stageOpen = 1f - amount; else resist = amount; } else if (sheet != null) sheetOpen = 1f - amount; else returning = amount;
-            } else if (gesture == MENU) sheetOpen = Math.max(0f, Math.min(1f, dx / (size * .6f)));
+                if (asking) { if (listener.onLeaveStage()) stager.follow(stageOpen = 1f - amount); else yielder.follow(resist = amount); }
+                else if (sheet != null) sheeter.follow(sheetOpen = 1f - amount);
+                else returner.follow(returning = amount);
+            } else if (gesture == MENU) sheeter.follow(sheetOpen = Math.max(0f, Math.min(1f, dx / (size * .6f))));
             else if (gesture == VOLUME && action == MotionEvent.ACTION_MOVE) turnVolume(event.getX(), event.getY(), false);
             layoutScene();
         }
@@ -531,7 +517,7 @@ final class WatchScene extends FrameLayout {
             if (leave) back();
             else if (asking) { animateStage(1f); relax(); }
             else if (sheet != null) animateSheet(1f);
-            else returner = glide(returning, 0f, NexusMotion.SPRING, value -> { returning = Math.max(0f, value); layoutScene(); });
+            else returner.to(0f, NexusMotion.SPRING);
         } else if (gesture == MENU) {
             if (!cancelled && (dx > size * .22f && speedX > -fling || speedX > fling)) { WatchTouch.feel(WatchTouch.STEP); animateSheet(1f); } else closeSheet();
         } else if (gesture == STEP) {
@@ -552,35 +538,27 @@ final class WatchScene extends FrameLayout {
             return;
         }
         if (page == WatchPages.CORE) { listener.onMenu(0f, size / 2f); return; }
-        if (pager != null) pager.cancel();
-        position = page;
+        pager.place(position = page);
         page = WatchPages.CORE;
         WatchTouch.feel(WatchTouch.STEP);
         listener.onPage(WatchPages.CORE);
-        returner = glide(returning, 1f, NexusMotion.SPRING, value -> {
-            returning = Math.max(0f, Math.min(1f, value));
-            layoutScene();
-        });
-        if (returner == null) arrived();
-        else returner.addListener(new android.animation.AnimatorListenerAdapter() { @Override public void onAnimationEnd(android.animation.Animator animation) { arrived(); } });
+        returner.to(1f, NexusMotion.SPRING, this::arrived);
     }
 
     /** Il nucleo è già al suo posto: la posizione lo raggiunge senza che si veda. */
     private void arrived() {
-        returning = 0f;
-        position = page;
+        returner.place(returning = 0f);
+        pager.place(position = page);
         layoutScene();
     }
 
     /** La schermata che non si può lasciare cede un poco e torna. */
-    private void relax() { if (resist != 0f) glide(resist, 0f, NexusMotion.SPRING, value -> { resist = value; layoutScene(); }); }
+    private void relax() { if (resist != 0f) yielder.to(0f, NexusMotion.SPRING); }
 
     /** Al ritorno in primo piano la scena è al suo posto. */
     void settle() {
-        if (stager != null) stager.cancel();
-        if (returner != null) returner.cancel();
-        resist = 0f;
-        stageOpen = asking ? 1f : 0f;
+        yielder.place(resist = 0f);
+        stager.place(stageOpen = asking ? 1f : 0f);
         arrived();
     }
 

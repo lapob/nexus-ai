@@ -6,6 +6,8 @@
  */
 const PRESSABLE = 'button:not(:disabled), a[href], [role="button"], [role="menuitem"], [role="tab"], [role="radio"], [role="option"]';
 const active = new WeakMap<Element, Animation>();
+/** La molla di tutta l'interfaccia, letta dai token. */
+export const springEase = () => getComputedStyle(document.documentElement).getPropertyValue('--spring').trim() || 'cubic-bezier(.2, 0, 0, 1)';
 
 function depthFor(element: Element) {
   // I controlli grandi si comprimono meno: la stessa sensazione fisica a ogni dimensione.
@@ -23,7 +25,7 @@ export function installPressFeedback(root: Document = document) {
     active.delete(element);
     const from = getComputedStyle(element).scale;
     animation.cancel();
-    element.animate([{ scale: from === 'none' ? '1' : from }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.2, 0, 0, 1)' });
+    element.animate([{ scale: from === 'none' ? '1' : from }, { scale: '1' }], { duration: 560, easing: springEase() });
   };
   const down = (event: PointerEvent) => {
     if (event.pointerType === 'mouse' || reduced.matches || !(event.target instanceof Element)) return;

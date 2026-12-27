@@ -77,7 +77,7 @@ export function ProjectsPage({ onEdit, onClose, disabled, storage }: { onEdit: (
       ) : (
         <ul className="project-grid">
           {visible.map((project, index) => (
-            <m.li key={project.id} className="project-card" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 8) * 0.03, duration: 0.22, ease: [0.2, 0, 0, 1] }}>
+            <m.li key={project.id} className="project-card" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 8) * 0.03, type: 'spring', stiffness: 420, damping: 36, mass: 0.8 }}>
               <button type="button" className="project-card-open" disabled={disabled} onClick={() => { openProject(project.id); onClose(); }}>
                 <strong>{project.name}</strong>
                 <span className="project-card-text">{project.instructions.trim() || 'Nessuna istruzione: aggiungile per guidare le risposte.'}</span>

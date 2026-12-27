@@ -29,7 +29,6 @@ public final class MediaKeyView extends NexusCanvasView {
         this.kind = kind;
         setClickable(true);
         setFocusable(true);
-        setDefaultFocusHighlightEnabled(false);
         paint.setPathEffect(new CornerPathEffect(dp(2)));
     }
 

@@ -6,8 +6,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { m } from 'framer-motion';
 import { useBackLayer } from './back-stack';
 import { Icon } from './Icon';
+import { MENU } from './motion';
 
 const WIDTH = 200;
 const HEIGHT = 150;
@@ -61,7 +63,7 @@ export default function RowMenu({ anchor, title, pinned, disabled, onPin, onRena
   }, [anchor, onClose]);
 
   return createPortal(
-    <div ref={root} className="row-menu" role="menu" aria-label={`Opzioni per ${title}`} data-up={up} style={{ left, top, width: WIDTH }}>
+    <m.div ref={root} {...MENU} className="row-menu" role="menu" aria-label={`Opzioni per ${title}`} data-up={up} style={{ left, top, width: WIDTH }}>
       <button type="button" role="menuitem" onClick={() => { onPin(); onClose(true); }}>
         <Icon name="pin" size={16} />{pinned ? 'Rimuovi dalle fissate' : 'Fissa in cima'}
       </button>
@@ -73,7 +75,7 @@ export default function RowMenu({ anchor, title, pinned, disabled, onPin, onRena
         onClick={() => { if (!confirm) { setConfirm(true); return; } onClose(false); onDelete(); }}>
         <Icon name={confirm ? 'check' : 'trash'} size={16} />{confirm ? 'Conferma eliminazione' : 'Elimina'}
       </button>
-    </div>,
+    </m.div>,
     document.body
   );
 }

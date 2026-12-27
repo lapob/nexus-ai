@@ -1,6 +1,5 @@
 package local.nexus.console.ui;
 
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -25,7 +24,7 @@ public final class LevelRingView extends NexusCanvasView {
     private final int sign;
     private NexusGlyphDrawable glyph;
     private String icon = "";
-    private ValueAnimator animator;
+    private final Glide fill;
     private float shown, goal = -1f, mark = -1f;
     private int color = NexusUi.ACCENT;
     private boolean lit;
@@ -33,6 +32,7 @@ public final class LevelRingView extends NexusCanvasView {
     public LevelRingView(NexusUi ui, String icon) {
         super(ui.context(), ui.motion());
         sign = ui.dp(18);
+        fill = new Glide(motion, true, .002f, value -> { shown = value; invalidate(); });
         setGlyph(icon);
         paint.setStrokeCap(Paint.Cap.ROUND);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -52,15 +52,9 @@ public final class LevelRingView extends NexusCanvasView {
         boolean first = goal < 0f;
         color = tint;
         goal = next;
-        if (animator != null) animator.cancel();
-        animator = null;
-        if (next < 0f || !motion.enabled() || !isShown() || Math.abs(next - (first ? 0f : shown)) < WORTH) { shown = Math.max(0f, next); invalidate(); return; }
-        ValueAnimator run = ValueAnimator.ofFloat(first ? 0f : shown, next);
-        animator = run;
-        run.setDuration(motion.duration(NexusMotion.CURSOR_PULSE));
-        run.setInterpolator(motion.emphasized());
-        run.addUpdateListener(animation -> { shown = (float) animation.getAnimatedValue(); invalidate(); });
-        run.start();
+        if (next < 0f || !motion.enabled() || !isShown() || Math.abs(next - (first ? 0f : shown)) < WORTH) { fill.place(shown = Math.max(0f, next)); invalidate(); return; }
+        if (first) fill.place(0f);
+        fill.to(next, NexusMotion.LEVEL);
     }
 
     /** Dov'era ieri a quest'ora: una tacca chiara sull'anello; un numero negativo la toglie. */
@@ -92,7 +86,7 @@ public final class LevelRingView extends NexusCanvasView {
 
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        if (animator != null) { animator.cancel(); animator = null; shown = Math.max(0f, goal); }
+        fill.place(shown = Math.max(0f, goal));
     }
 
     @Override protected void onDraw(Canvas canvas) {

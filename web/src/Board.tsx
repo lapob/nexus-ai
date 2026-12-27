@@ -6,7 +6,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { BOARD_KEY, BOARD_LIMITS, NODE_SIZE, boardDocument, connect, fitView, freeSpot, linkPath, linkedNodes, removeNode, sanitizeBoard, zoomAt, type BoardKind, type BoardNode, type BoardState, type BoardView } from './board-model';
 import { Icon, type IconName } from './Icon';
+import { AnimatePresence, m } from 'framer-motion';
 import { leave } from './leave';
+import { MENU } from './motion';
 import { deleteImages, imageUrl, saveImage } from './imagine';
 import { shownImageId, uid, useStore, type Conversation } from './store';
 import './board.css';
@@ -361,8 +363,8 @@ export function Board({ onClose, onOpenChat, onAsk, notify }: {
       )}
       {linking && <p className="board-tip glass" role="status">Tocca il + del nodo da collegare. Esc per annullare.</p>}
 
-      {menu && (
-        <div className="board-menu glass" role="menu" aria-label={menu === 'add' ? 'Aggiungi alla lavagna' : menu === 'chat' ? 'Scegli una chat' : 'Scegli un’immagine'}>
+      <AnimatePresence>{menu && (
+        <m.div key="menu" {...MENU} className="board-menu glass" role="menu" aria-label={menu === 'add' ? 'Aggiungi alla lavagna' : menu === 'chat' ? 'Scegli una chat' : 'Scegli un’immagine'}>
           {menu === 'add' && <>
             <button type="button" role="menuitem" autoFocus onClick={() => add('note', { text: '' })}><Icon name="pen" />Nota</button>
             <button type="button" role="menuitem" onClick={() => setMenu('chat')}><Icon name="chat" />Chat</button>
@@ -373,8 +375,8 @@ export function Board({ onClose, onOpenChat, onAsk, notify }: {
             : <p className="muted">Nessun’altra chat da aggiungere.</p>)}
           {menu === 'image' && (pictures.length ? <div className="board-pictures">{pictures.map((image) => <button key={image.id} type="button" role="menuitem" aria-label={image.prompt} onClick={() => add('image', { ref: shownImageId(image), title: (image.refined || image.prompt).slice(0, BOARD_LIMITS.title) })}><BoardImage id={shownImageId(image)} alt="" /></button>)}</div>
             : <p className="muted">Nessuna immagine creata su questo dispositivo.</p>)}
-        </div>
-      )}
+        </m.div>
+      )}</AnimatePresence>
 
       <div className="board-bar glass" role="toolbar" aria-label="Strumenti della lavagna">
         <button type="button" className="board-add" aria-label="Aggiungi" aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={() => setMenu(menu ? null : 'add')}><Icon name="plus" /><span>Aggiungi</span></button>

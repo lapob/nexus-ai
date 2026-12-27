@@ -42,7 +42,6 @@ public final class QuickKeyView extends NexusCanvasView {
         setContentDescription(description);
         setClickable(true);
         setFocusable(true);
-        setDefaultFocusHighlightEnabled(false);
     }
 
     /** In attesa del PC: il tocco non riparte finché non ha risposto. */

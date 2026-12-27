@@ -1,12 +1,10 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.Glide;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.motion.NexusMotion;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -43,7 +41,7 @@ final class TabStrip extends LinearLayout {
     /** Quanto la luce è accesa: nessuna scheda è aperta quando si guarda il centro notifiche. */
     private float lit;
     private int open = -1;
-    private ValueAnimator glide;
+    private final Glide left, right, light0;
 
     TabStrip(NexusUi ui) {
         super(ui.context());
@@ -51,6 +49,9 @@ final class TabStrip extends LinearLayout {
         motion = ui.motion();
         rest = ui.withEdgeLight(ui.rounded(NexusUi.SURFACE, RADIUS, Color.argb(26, 132, 190, 192)), RADIUS, false);
         light = light(ui);
+        left = new Glide(motion, false, .002f, value -> { from = value; invalidate(); });
+        right = new Glide(motion, false, .002f, value -> { to = value; invalidate(); });
+        light0 = new Glide(motion, true, .01f, value -> { lit = value; invalidate(); });
         dark.setColorFilter(new PorterDuffColorFilter(NexusUi.BG, PorterDuff.Mode.SRC_IN));
         setWillNotDraw(false);
     }
@@ -94,47 +95,38 @@ final class TabStrip extends LinearLayout {
     void open(int index, boolean instant) {
         boolean off = lit == 0f;
         open = index;
-        if (glide != null) glide.cancel();
-        glide = null;
         float goal = index < 0 ? 0f : 1f;
         if (instant || !motion.enabled()) {
-            if (index >= 0) { from = index; to = index + 1f; }
-            lit = goal;
+            if (index >= 0) put(index, index + 1f);
+            light0.place(lit = goal);
             invalidate();
             return;
         }
-        if (off && index >= 0) { from = index; to = index + 1f; }
-        float startFrom = from, startTo = to, startLit = lit;
-        float endFrom = index < 0 ? from : index, endTo = index < 0 ? to : index + 1f;
-        if (startFrom == endFrom && startTo == endTo && startLit == goal) return;
-        boolean onward = endFrom > startFrom;
-        ValueAnimator next = ValueAnimator.ofFloat(0f, 1f);
-        glide = next;
-        next.setDuration(motion.duration(NexusMotion.SPRING));
-        next.setInterpolator(null);
-        next.addUpdateListener(animation -> {
-            float t = (float) animation.getAnimatedValue();
-            float ahead = NexusMotion.spring(t), behind = NexusMotion.spring(Math.max(0f, (t - .1f) / .9f));
-            from = startFrom + (endFrom - startFrom) * (onward ? behind : ahead);
-            to = startTo + (endTo - startTo) * (onward ? ahead : behind);
-            lit = startLit + (goal - startLit) * Math.min(1f, t * 3f);
-            invalidate();
-        });
-        next.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator animation) { if (glide == next) glide = null; }
-        });
-        next.start();
+        if (off && index >= 0) put(index, index + 1f);
+        light0.to(goal, NexusMotion.ENTER);
+        if (index < 0) return;
+        // Il bordo davanti tira, quello dietro lo raggiunge: la luce si allunga e si raccoglie.
+        boolean onward = index > from;
+        left.to(index, onward ? TRAIL : LEAD);
+        right.to(index + 1f, onward ? LEAD : TRAIL);
+    }
+
+    private static final int LEAD = 480, TRAIL = 640;
+
+    private void put(float start, float end) {
+        left.place(from = start);
+        right.place(to = end);
     }
 
     /** La pagina è a metà strada: la luce si allunga verso {@code index} e a gesto fatto lo raggiunge. */
     void lean(int index, float share) {
         if (open < 0 || index < 0 || index >= getChildCount()) return;
-        if (glide != null) glide.cancel();
-        glide = null;
         float step = index - open, amount = Math.max(0f, Math.min(1f, share));
         float stretch = .16f * (float) Math.sin(Math.PI * amount) * step;
         from = open + step * amount - Math.max(0f, stretch) / 2f + Math.min(0f, stretch) / 2f;
         to = open + 1f + step * amount + Math.abs(stretch) / 2f;
+        left.follow(from);
+        right.follow(to);
         invalidate();
     }
 

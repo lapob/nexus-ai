@@ -67,7 +67,7 @@
     border-radius: 12px; font-weight: 600; font-size: var(--text-m); color: var(--ink);
     background: linear-gradient(100deg, var(--cyan), oklch(85% .12 165));
     box-shadow: 0 0 24px color-mix(in oklab, var(--cyan) 30%, transparent);
-    transition: translate var(--dur-exit) var(--ease-standard), box-shadow var(--dur-exit), scale .12s var(--ease-standard);
+    transition: translate var(--dur-spring) var(--spring), box-shadow var(--dur-exit), scale .12s var(--ease-standard);
   }
   .update-primary::after {
     content: ''; position: absolute; inset: 0; translate: -120% 0; pointer-events: none;

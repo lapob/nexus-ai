@@ -67,7 +67,6 @@ public final class ToTopView extends NexusCanvasView {
         setContentDescription("Torna in cima");
         setClickable(true);
         setFocusable(true);
-        setDefaultFocusHighlightEnabled(false);
         setVisibility(INVISIBLE);
         setOnClickListener(view -> { launch(); action.run(); });
     }

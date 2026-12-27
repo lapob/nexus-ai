@@ -2,9 +2,6 @@ package local.nexus.console.ui;
 
 import local.nexus.motion.NexusMotion;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -19,14 +16,14 @@ public final class GlideSlot extends LinearLayout {
     private final Motion motion;
     private final int[] place = new int[2];
     private final android.graphics.Rect window = new android.graphics.Rect();
-    private ValueAnimator animator;
-    private boolean rebuilt;
-    private int from, shown;
-    private float progress = 1f;
+    private final Glide height;
+    private boolean rebuilt, appearing;
+    private int shown;
 
     public GlideSlot(NexusUi ui) {
         super(ui.context());
         motion = ui.motion();
+        height = new Glide(motion, true, .5f, value -> { if (appearing) light(); requestLayout(); });
         setOrientation(VERTICAL);
         setClipChildren(false);
     }
@@ -43,9 +40,16 @@ public final class GlideSlot extends LinearLayout {
         int goal = getMeasuredHeight();
         if (rebuilt) {
             rebuilt = false;
-            if (goal != shown && visibleNow()) glide();
+            if (goal != shown && visibleNow() && !height.running()) {
+                height.place(shown);
+                appearing = shown == 0;
+                height.to(goal, NexusMotion.SPRING);
+                if (appearing) light();
+            }
         }
-        shown = progress < 1f ? Math.round(from + (goal - from) * progress) : goal;
+        // Un dato arrivato a metà corsa sposta la meta: l'altezza curva verso quella nuova senza fermarsi.
+        if (height.running()) height.to(goal, NexusMotion.SPRING);
+        shown = height.running() ? Math.round(height.value()) : goal;
         if (shown == goal) return;
         // Restringendosi, l'ultima scheda accompagna lo spazio: non si accorcia prima lasciando un vuoto sotto di sé.
         View last = getChildAt(getChildCount() - 1);
@@ -57,7 +61,7 @@ public final class GlideSlot extends LinearLayout {
     /** Mentre l'altezza scorre si nasconde solo ciò che sta sotto: ai lati le luci dei comandi restano intere. */
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        if (progress >= 1f) { if (getClipBounds() != null) setClipBounds(null); return; }
+        if (!height.running()) { if (getClipBounds() != null) setClipBounds(null); return; }
         int side = getWidth();
         window.set(-side, -side, side * 2, bottom - top);
         setClipBounds(window);
@@ -69,41 +73,17 @@ public final class GlideSlot extends LinearLayout {
         return place[1] + getHeight() >= 0 && place[1] < getRootView().getHeight();
     }
 
-    private void glide() {
-        if (animator != null) animator.cancel();
-        from = shown;
-        progress = 0f;
-        boolean appearing = from == 0;
-        ValueAnimator run = ValueAnimator.ofFloat(0f, 1f);
-        animator = run;
-        run.setDuration(motion.duration(NexusMotion.CONTENT_SWAP));
-        run.setInterpolator(motion.emphasized());
-        run.addUpdateListener(animation -> {
-            progress = (float) animation.getAnimatedValue();
-            if (appearing) fade(progress);
-            requestLayout();
-        });
-        run.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator animation) {
-                if (appearing) fade(1f);
-                if (animator != run) return;
-                animator = null;
-                progress = 1f;
-                requestLayout();
-            }
-        });
-        if (appearing) fade(0f);
-        // Si parte dal fotogramma dopo: qui la pagina si sta ancora misurando.
-        postOnAnimation(() -> { if (animator == run) run.start(); });
+    /** Una scheda che arriva dal nulla si accende quanto si apre. */
+    private void light() {
+        float alpha = height.running() ? Math.max(0f, Math.min(1f, height.value() / Math.max(1f, height.goal()))) : 1f;
+        for (int index = 0; index < getChildCount(); index++) getChildAt(index).setAlpha(alpha);
+        if (alpha >= 1f) appearing = false;
     }
-
-    private void fade(float alpha) { for (int index = 0; index < getChildCount(); index++) getChildAt(index).setAlpha(alpha); }
 
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        ValueAnimator run = animator;
-        animator = null;
-        if (run != null) run.cancel();
-        if (progress < 1f) { progress = 1f; fade(1f); }
+        if (!height.running()) return;
+        height.stop();
+        if (appearing) light();
     }
 }

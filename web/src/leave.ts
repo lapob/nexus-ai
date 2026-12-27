@@ -28,9 +28,9 @@ export async function leave(targets: Iterable<Element | null | undefined>, done:
     item.style.overflow = 'clip';
     const full = { height: `${item.offsetHeight}px`, minHeight: '0', paddingBlock: style.paddingBlock, marginBlock: style.marginBlock };
     return [away, item.animate([full, { height: '0', minHeight: '0', paddingBlock: '0', marginBlock: '0' }],
-      { duration: 200, delay: delay + 110, easing: 'cubic-bezier(.2, 0, 0, 1)', fill: 'forwards' })];
+      { duration: 280, delay: delay + 90, easing: 'cubic-bezier(.2, 0, 0, 1)', fill: 'forwards' })];
   });
-  const longest = 340 + Math.min(elements.length, MAX_WAVE) * STEP;
+  const longest = 400 + Math.min(elements.length, MAX_WAVE) * STEP;
   await Promise.race([Promise.allSettled(runs.map((run) => run.finished)), new Promise((resolve) => setTimeout(resolve, longest + 120))]);
   done();
   // Se il dato non è sparito (azione rifiutata), l'elemento torna com'era.

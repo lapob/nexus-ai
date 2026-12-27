@@ -3,7 +3,7 @@
  * @description Shell della nuova web app NexusNXS AI: conversazioni locali, streaming con fasi, nucleo WebGPU, palette comandi e preferenze.
  */
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
-import { MESSAGE, loadMotionFeatures } from './motion';
+import { MENU, MESSAGE, SPRING, loadMotionFeatures } from './motion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Capabilities, ImageOperation } from './api';
 import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
@@ -33,7 +33,8 @@ const PlanCard = lazy(() => loadAgentExtras().then((module) => ({ default: modul
 const MemoryChip = lazy(() => loadAgentExtras().then((module) => ({ default: module.MemoryChip })));
 const WindowControls = lazy(loadChunk(() => import('./WindowControls').then((module) => ({ default: module.WindowControls }))));
 import { confirmDialog, currentConfirm, subscribeConfirm } from './confirm';
-import { nextFollowState } from './follow-scroll';
+import { createFollower, nextFollowState, type Follower } from './follow-scroll';
+import { createPace } from './stream-pace';
 import { mergeStep } from './steps';
 import type { ImageEdit, ImageRequest, ImageSize } from './imagine';
 // Le immagini compaiono solo dopo una richiesta: il componente resta fuori dal modulo d'ingresso.
@@ -69,7 +70,7 @@ const BranchMap = lazy(() => loadBranches().then((module) => ({ default: module.
 const TranslateSheet = lazy(loadChunk(() => import('./TranslateSheet').then((module) => ({ default: module.TranslateSheet }))));
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
 import { shownImageId } from './store';
-import { leave } from './leave';
+import { leave, still } from './leave';
 import { useBackLayer } from './back-stack';
 import { activeConversation, appendMessage, assignProject, branchConversation, createProject, deleteConversation, getState, groupConversations, isCodeConversation, isPinned, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
 import type { Seam } from './branch-merge';
@@ -546,16 +547,14 @@ export function App() {
       ...item, messages: item.messages.map((message) => message.id === assistant.id ? update(message) : message)
     }), { durable });
     let buffered = '';
-    let raf = 0;
-    const paint = () => { raf = 0; const snapshot = buffered; patch((message) => ({ ...message, content: snapshot })); };
+    const pace = createPace((content) => patch((message) => ({ ...message, content })), still);
     try {
       await platform.send({
         text, history, mode: forceDeep ? 'deep' : getState().mode, web: !seam && getState().web, clientMessageId: pendingId.current, preferences: getState().preferences, signal: abort.signal, attachments, conversationId, project: projectRef(conversationId),
         onEvent: (event) => {
           if (event.type === 'token' || event.type === 'replace') {
             buffered = event.type === 'token' ? buffered + event.token : event.text;
-            // Un repaint per frame anche con centinaia di token al secondo.
-            if (!raf) raf = requestAnimationFrame(paint);
+            pace.show(buffered);
             if (getState().phase) setState((state) => ({ ...state, phase: '' }), { durable: false });
           } else if (event.type === 'phase') {
             setState((state) => ({ ...state, phase: event.label }), { durable: false });
@@ -571,20 +570,21 @@ export function App() {
               ...(event.applied !== undefined && event.total !== undefined ? { applied: event.applied, total: event.total } : {}), ...(event.by ? { decidedBy: event.by } : {}) } : item) }), true);
           else if (event.type === 'approval-check') patch((message) => ({ ...message, approvals: message.approvals?.map((item) => item.ticketId === event.ticketId ? { ...item, check: event.check } : item) }), true);
           else if (event.type === 'complete') {
-            cancelAnimationFrame(raf); finalText = event.message || buffered || seam?.text || '';
+            pace.stop(); finalText = event.message || buffered || seam?.text || '';
             patch((message) => ({ ...message, content: finalText, ...(event.sources.length && !seam ? { sources: event.sources } : {}) }), true);
           }
-          else if (event.type === 'error') { cancelAnimationFrame(raf); patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || event.error, error: !buffered, interrupted: Boolean(buffered) }), true); }
+          else if (event.type === 'error') { pace.stop(); patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || event.error, error: !buffered, interrupted: Boolean(buffered) }), true); }
         }
       });
     } catch (error) {
-      cancelAnimationFrame(raf);
+      pace.stop();
       const aborted = abort.signal.aborted;
       // Senza fusione le parti scelte restano comunque una risposta, una dopo l'altra.
       patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || (aborted ? 'Risposta interrotta.' : String((error as Error)?.message || 'Richiesta non riuscita.')), error: !buffered && !aborted, interrupted: aborted || Boolean(buffered) }), true);
       if (!aborted && !seam) notify(String((error as Error)?.message || 'Richiesta non riuscita.'));
     } finally {
       controller.current = null;
+      answeredAt.current = performance.now();
       setState((state) => ({ ...state, generating: false, phase: '' }));
       inputRef.current?.focus();
     }
@@ -880,8 +880,13 @@ export function App() {
     const element = scrollRef.current;
     if (!element) return;
     stickToBottom.current = true;
-    element.scrollTo({ top: element.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    follower.current?.follow(!still());
   }, []);
+  const follower = useRef<Follower | null>(null);
+  const followedId = useRef<string | null>(null);
+  /** La risposta scorre ancora, o è appena finita e sotto compaiono fonti e pulsanti. */
+  const answeredAt = useRef(0);
+  const answering = () => !still() && (getState().generating || performance.now() - answeredAt.current < 1_200);
 
   // Segue la risposta solo se l'utente è già in fondo: leggere sopra non viene interrotto.
   useEffect(() => {
@@ -889,15 +894,22 @@ export function App() {
     if (!element) return;
     // Home senza messaggi: si legge dall'alto (titolo e idee), su schermi bassi non deve sparire sopra.
     if (!conversation?.messages.length) { element.scrollTop = 0; return; }
-    if (stickToBottom.current) element.scrollTop = element.scrollHeight;
+    // Aprendo una chat si è già in fondo; mentre la risposta cresce la pagina la accompagna.
+    const same = followedId.current === conversation.id;
+    followedId.current = conversation.id;
+    if (stickToBottom.current) {
+      if (follower.current?.element !== element) { follower.current?.stop(); follower.current = createFollower(element, () => stickToBottom.current); }
+      follower.current.follow(same && answering());
+    }
   }, [conversation?.messages]);
+  useEffect(() => () => follower.current?.stop(), []);
   // L'altezza può crescere anche dopo il cambio dei messaggi (font, tabelle, azioni, parti caricate su richiesta):
   // se l'utente è agganciato al fondo ci resta, invece di fermarsi qualche pixel sopra.
   useEffect(() => {
     const element = scrollRef.current;
     const thread = element?.querySelector('.thread');
     if (!element || !thread || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => { if (stickToBottom.current) element.scrollTop = element.scrollHeight; });
+    const observer = new ResizeObserver(() => { if (stickToBottom.current) follower.current?.follow(answering()); });
     observer.observe(thread);
     return () => observer.disconnect();
   }, [conversation?.id, Boolean(conversation?.messages.length)]);
@@ -962,7 +974,7 @@ export function App() {
       form.style.setProperty('--home-y', `${shift}px`);
       void getComputedStyle(form).translate;
       form.style.removeProperty('transition');
-      form.animate({ opacity: [0, 1] }, { duration: 260, easing: 'ease-out' });
+      form.animate({ opacity: [0, 1] }, { duration: 260, easing: 'cubic-bezier(.2, 0, .2, 1)' });
     };
     // Mentre la finestra o l'elenco si muovono la home può solo raccogliersi; torna ad aprirsi a movimento finito.
     const follow = () => {
@@ -1086,7 +1098,7 @@ export function App() {
               // Si riaggancia solo scendendo davvero fino in fondo, o a gesto verso l'alto ormai concluso.
               stickToBottom.current = nextFollowState({ stuck: stickToBottom.current, previousTop: lastScrollTop.current, top, distance, sinceUpGestureMs: Date.now() - upGestureAt.current });
               lastScrollTop.current = top;
-              const far = distance > 240;
+              const far = distance > 240 && !stickToBottom.current;
               if (far !== showJump) setShowJump(far);
             }}>
             {projectsOpen ? (
@@ -1110,7 +1122,7 @@ export function App() {
                 <div className="suggestions" key={`${category ?? 'mix'}-${roll}`}>
                   {suggestions.map((suggestion, index) => (
                     <m.button key={suggestion.text} type="button" className="chip glass" onClick={() => offline || needsInput(suggestion.text) ? prefill(suggestion.text) : void send(suggestion.text)}
-                      initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 * index + 0.1, duration: 0.36 }}>
+                      initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.05 * index + 0.08 }}>
                       <Icon name={suggestion.icon} size={17} /><span>{suggestion.text.replace(/:\s$/, '…')}</span>
                     </m.button>
                   ))}
@@ -1210,21 +1222,21 @@ export function App() {
             <AnimatePresence>
               {showJump && !empty && (
                 <m.button key="jump" type="button" className="jump glass" aria-label="Torna in fondo" onClick={jumpToBottom}
-                  initial={{ opacity: 0, y: 8, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.9 }} transition={{ duration: 0.18 }}>
+                  initial={{ opacity: 0, y: 8, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.9 }} transition={SPRING}>
                   <Icon name="down" size={18} />
                 </m.button>
               )}
             </AnimatePresence>
-            {slash && slash.length > 0 && (
-              <ul className="slash-menu glass" role="listbox" aria-label="Comandi rapidi">
+            <AnimatePresence>{slash && slash.length > 0 && (
+              <m.ul key="slash" {...MENU} className="slash-menu glass" role="listbox" aria-label="Comandi rapidi">
                 {slash.map((item, position) => (
                   <li key={item.command} role="option" aria-selected={position === Math.min(slashIndex, slash.length - 1)} data-selected={position === Math.min(slashIndex, slash.length - 1)}
                     onMouseEnter={() => setSlashIndex(position)} onMouseDown={(event) => { event.preventDefault(); applySlash(item); }}>
                     <Icon name={item.icon} size={18} /><span>/{item.command}</span><small>{item.label}</small>
                   </li>
                 ))}
-              </ul>
-            )}
+              </m.ul>
+            )}</AnimatePresence>
             {pending.length > 0 && <ul className="attachment-list">{pending.map((item) => (
               <li key={item.id} className="attachment">
                 {item.preview ? <img src={item.preview} alt="" width="28" height="28" /> : <Icon name="file" size={16} />}
@@ -1512,11 +1524,11 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
           </section>
         ))}
       </nav>
-      {menu && (() => {
+      <AnimatePresence>{menu && (() => {
         const item = conversations.find((entry) => entry.id === menu.id);
-        return item ? <Suspense fallback={null}><RowMenu anchor={menu.anchor} title={item.title} pinned={fixed.includes(item.id)} disabled={disabled} onClose={closeMenu}
+        return item ? <Suspense key={item.id} fallback={null}><RowMenu anchor={menu.anchor} title={item.title} pinned={fixed.includes(item.id)} disabled={disabled} onClose={closeMenu}
           onPin={() => togglePin(item.id)} onRename={() => setRenaming(item.id)} onDelete={() => void leave([menu.anchor.closest('.conversation')], () => { for (const branch of family(item.id, getState())) { platform.removeConversation(branch.id); deleteConversation(branch.id); } })} /></Suspense> : null;
-      })()}
+      })()}</AnimatePresence>
     </>
   );
 }
@@ -1548,7 +1560,7 @@ function ProfileMenu({ status, onSettings, onShortcuts }: { status: ServiceStatu
       </button>
       <AnimatePresence>
         {open && (
-          <m.div className="profile-menu glass" role="menu" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}>
+          <m.div className="profile-menu glass" role="menu" {...MENU}>
             <button type="button" role="menuitem" autoFocus onClick={() => run(onSettings)}><Icon name="sliders" size={18} />Impostazioni<kbd>Ctrl+,</kbd></button>
             <button type="button" role="menuitem" onClick={() => run(onShortcuts)}><Icon name="keyboard" size={18} />Scorciatoie<kbd>Ctrl+.</kbd></button>
           </m.div>

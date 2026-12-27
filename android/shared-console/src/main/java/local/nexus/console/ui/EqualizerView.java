@@ -58,7 +58,6 @@ public final class EqualizerView extends NexusCanvasView {
         height = dp(168);
         side = dp(24);
         setFocusable(true);
-        setDefaultFocusHighlightEnabled(false);
     }
 
     /** Al polso il riquadro è tutto dell'equalizzatore: si afferra la banda più vicina, e una è sempre scelta per la corona. */

@@ -1,10 +1,10 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.AppPlateDrawable;
+import local.nexus.console.ui.Glide;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.motion.NexusMotion;
 
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -40,7 +40,7 @@ final class WatchSwitch extends FrameLayout implements WatchSheet {
     private final List<String> order = new ArrayList<>();
     private int target, tone;
     private float position;
-    private ValueAnimator mover;
+    private final Glide mover;
     private boolean shown;
 
     WatchSwitch(NexusUi ui, WatchApps apps, int size, Runnable changed) {
@@ -48,6 +48,7 @@ final class WatchSwitch extends FrameLayout implements WatchSheet {
         this.ui = ui;
         this.apps = apps;
         this.size = size;
+        mover = new Glide(ui.motion(), false, .001f, value -> { position = value; layoutPlates(); });
         light.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         light.setGradientRadius(size * .34f);
         glow = new View(ui.context());
@@ -79,10 +80,9 @@ final class WatchSwitch extends FrameLayout implements WatchSheet {
 
     /** Si parte da ciò che è davanti adesso sul PC. */
     void open() {
-        if (mover != null) mover.cancel();
         order.clear();
         target = 0;
-        position = 0f;
+        mover.place(position = 0f);
         refresh();
     }
 
@@ -94,9 +94,8 @@ final class WatchSwitch extends FrameLayout implements WatchSheet {
         boolean changed = order.retainAll(now);
         for (String id : now) if (!order.contains(id)) { order.add(id); changed = true; }
         if (changed) {
-            if (mover != null) mover.cancel();
             target = Math.max(0, Math.min(order.size() - 1, order.contains(kept) ? order.indexOf(kept) : Math.floorMod(before, Math.max(1, order.size()))));
-            position = target;
+            mover.place(position = target);
             plates.entrySet().removeIf(entry -> {
                 if (order.contains(entry.getKey())) return false;
                 removeView(entry.getValue());
@@ -140,13 +139,8 @@ final class WatchSwitch extends FrameLayout implements WatchSheet {
         // Con due sole app ogni scatto porta all'altra, da qualunque parte si giri.
         target = order.size() == 2 ? 1 - target : target + direction;
         WatchTouch.feel(WatchTouch.STEP);
-        if (mover != null) mover.cancel();
-        if (!ui.motion().enabled()) { position = target; layoutPlates(); return; }
-        mover = ValueAnimator.ofFloat(position, target);
-        mover.setDuration(ui.motion().duration(NexusMotion.SPRING));
-        mover.setInterpolator(ui.motion().spring());
-        mover.addUpdateListener(animation -> { position = (float) animation.getAnimatedValue(); layoutPlates(); });
-        mover.start();
+        // Girando in fretta la fila prende velocità e si ferma una volta sola, alla fine.
+        mover.to(target, NexusMotion.SPRING);
     }
 
     /** Distanza dal centro, in posti; da tre app in su il giro è chiuso. */

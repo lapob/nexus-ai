@@ -12,7 +12,7 @@
 .branch-tree > svg path[data-lit='true'] { stroke: var(--cyan); }
 @keyframes branch-grow { from { stroke-dashoffset: 1; } }
 .branch-tree ol { margin: 0; padding: 0; list-style: none; }
-.branch-row { position: relative; display: flex; align-items: center; gap: 4px; height: 52px; padding-left: calc(var(--x) + 14px); animation: branch-row-in 260ms var(--ease-emphasized) both; animation-delay: calc(var(--i) * 34ms); }
+.branch-row { position: relative; display: flex; align-items: center; gap: 4px; height: 52px; padding-left: calc(var(--x) + 14px); animation: branch-row-in var(--dur-spring) var(--spring) both; animation-delay: calc(var(--i) * 34ms); }
 @keyframes branch-row-in { from { opacity: 0; translate: -6px 0; } }
 .branch-row > i { position: absolute; left: calc(var(--x) - 5px); top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: color-mix(in oklab, var(--ice) 34%, var(--surface)); }
 .branch-row[data-lit='true'] > i { background: var(--cyan); }
@@ -27,11 +27,11 @@
 .branch-row > .icon-button[data-confirm='true'] { color: var(--danger); background: color-mix(in oklab, var(--danger) 14%, transparent); }
 
 /* Due rami a confronto: una griglia sola, così ogni turno resta all'altezza del suo corrispondente. */
-.branch-map { transition: width 320ms var(--ease-emphasized); }
+.branch-map { transition: width calc(var(--dur-spring) * .75) var(--glide); }
 .branch-map[data-comparing='true'] { width: min(1080px, 100%); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
 .branch-map > header { gap: 6px; }
 .branch-map > header h2 { flex: 1; }
-.compare { min-height: 0; max-height: calc(100dvh - var(--overlay-top, 16px) - 120px); min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 14px; animation: compare-in 260ms var(--ease-emphasized) both; }
+.compare { min-height: 0; max-height: calc(100dvh - var(--overlay-top, 16px) - 120px); min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 14px; animation: compare-in var(--dur-spring) var(--spring) both; }
 .compare::-webkit-scrollbar { display: none; }
 @keyframes compare-in { from { opacity: 0; translate: 14px 0; } }
 .compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
@@ -52,10 +52,10 @@
 .compare-part[data-picked='true'] { background: color-mix(in oklab, var(--cyan) 11%, transparent); }
 .compare-pick { position: absolute; top: 6px; right: 8px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--mist); font-size: var(--text-s); font-variant-numeric: tabular-nums; transition: color var(--dur-quick), background var(--dur-quick); }
 .compare-pick[aria-pressed='true'] { color: var(--ink); background: var(--cyan); }
-.compare-pick b { font-weight: 600; animation: pick-in 220ms var(--ease-emphasized); }
+.compare-pick b { font-weight: 600; animation: pick-in var(--dur-spring) var(--spring); }
 @keyframes pick-in { from { scale: .4; opacity: 0; } }
 @media (hover: hover) { .compare-part:hover { background: color-mix(in oklab, var(--ice) 5%, transparent); } .compare-part[data-picked='true']:hover { background: color-mix(in oklab, var(--cyan) 15%, transparent); } .compare-part:hover .compare-pick:not([aria-pressed='true']) { color: var(--cyan); } }
-.compare-merge { display: flex; justify-content: center; animation: compare-in 220ms var(--ease-emphasized) both; }
+.compare-merge { display: flex; justify-content: center; animation: compare-in var(--dur-spring) var(--spring) both; }
 .compare-merge .primary-small { min-width: 180px; min-height: 44px; border-radius: 12px; }
 .compare-merge .primary-small:disabled { opacity: .5; }
 @media (max-width: 719px) {

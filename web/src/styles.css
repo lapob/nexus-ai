@@ -69,13 +69,13 @@
 }
 
 @layer layout {
-  .app { display: grid; --rail: 76px; --list: 248px; grid-template-columns: calc(var(--rail) + var(--list)) minmax(0, 1fr); height: 100dvh; transition: grid-template-columns var(--dur-swap) var(--ease-emphasized); }
+  .app { display: grid; --rail: 76px; --list: 248px; grid-template-columns: calc(var(--rail) + var(--list)) minmax(0, 1fr); height: 100dvh; transition: grid-template-columns calc(var(--dur-spring) * .75) var(--glide); }
   /* Orbita (sempre uguale) + elenco delle chat, l'unica parte che si apre e si chiude. */
   .sidebar { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); border-width: 0; border-radius: 0; z-index: 30; min-height: 0; min-width: 0; }
   .sidebar-panel { min-width: 0; min-height: 0; overflow: hidden; }
-  .sidebar-full { display: flex; flex-direction: column; width: var(--list); height: 100%; min-height: 0; padding: 10px 8px 8px 20px; transition: opacity var(--dur-enter) var(--ease-standard), translate var(--dur-swap) var(--ease-emphasized); }
+  .sidebar-full { display: flex; flex-direction: column; width: var(--list); height: 100%; min-height: 0; padding: 10px 8px 8px 20px; transition: opacity var(--dur-enter) var(--ease-standard), translate calc(var(--dur-spring) * .75) var(--glide); }
   .app[data-collapsed='true'] { grid-template-columns: var(--rail) minmax(0, 1fr); }
-  @media (min-width: 840px) { .app[data-collapsed='true'] .sidebar-full { opacity: 0; translate: -24px 0; visibility: hidden; transition: opacity var(--dur-exit), translate var(--dur-swap) var(--ease-emphasized), visibility 0s var(--dur-swap); } }
+  @media (min-width: 840px) { .app[data-collapsed='true'] .sidebar-full { opacity: 0; translate: -24px 0; visibility: hidden; transition: opacity var(--dur-exit), translate var(--dur-spring) var(--spring), visibility 0s var(--dur-swap); } }
   /* Scorrimento libero ma senza barre visibili: la freccia "Torna in fondo" sostituisce la scrollbar. */
   .scroll, .conversation-list, .palette ul, .markdown pre, .sheet { scrollbar-width: none; }
   .scroll::-webkit-scrollbar, .conversation-list::-webkit-scrollbar, .palette ul::-webkit-scrollbar, .markdown pre::-webkit-scrollbar, .sheet::-webkit-scrollbar { display: none; }
@@ -107,10 +107,12 @@
   @media (max-width: 839px) {
     .app, .app[data-collapsed='true'] { grid-template-columns: minmax(0, 1fr); }
     .only-wide, .icon-button.only-wide { display: none; }
-    .sidebar { position: fixed; inset: 0 auto 0 0; width: min(344px, 90vw); translate: -102% 0; transition: translate var(--dur-enter) var(--ease-emphasized); }
+    .sidebar { position: fixed; inset: 0 auto 0 0; width: min(344px, 90vw); translate: -102% 0; transition: translate var(--dur-spring) var(--glide); }
     .app[data-sidebar='open'] .sidebar { translate: 0 0; }
-    .app[data-sidebar='open'] .scrim { display: block; position: fixed; inset: 0; background: color-mix(in oklab, var(--ink) 55%, transparent); z-index: 20; animation: scrim-in var(--dur-enter) var(--ease-standard); }
-@keyframes scrim-in { from { opacity: 0; } }
+    /* Il velo se ne va insieme alla barra, invece di sparire di colpo. */
+    .scrim { position: fixed; inset: 0; background: color-mix(in oklab, var(--ink) 55%, transparent); z-index: 20; opacity: 0; transition: opacity var(--dur-swap) var(--ease-standard), display var(--dur-swap) allow-discrete; }
+    .app[data-sidebar='open'] .scrim { display: block; opacity: 1; }
+    @starting-style { .app[data-sidebar='open'] .scrim { opacity: 0; } }
     .only-compact { display: grid; }
   }
 
@@ -120,7 +122,7 @@
   @media (min-width: 840px) { .app[data-focus='true'][data-collapsed][data-panel='true'] { grid-template-columns: minmax(0, 1fr) minmax(380px, 42%); } }
   .app[data-focus='true'] :is(.sidebar, .scrim) { display: none; }
   .app[data-focus='true'] .topbar > :not(.focus-exit, .window-controls) { visibility: hidden; }
-  .app[data-focus='true'] .topbar > .focus-exit { margin-left: auto; animation: focus-exit-in .4s var(--ease-emphasized) both; }
+  .app[data-focus='true'] .topbar > .focus-exit { margin-left: auto; animation: focus-exit-in var(--dur-spring) var(--spring) both; }
   .app[data-focus='true'] .welcome > :not(.core-slot) { visibility: hidden; }
   .app[data-focus='true'] .scroll { mask-image: linear-gradient(to bottom, transparent 0, #000 18%); }
   @keyframes focus-exit-in { from { opacity: 0; scale: .8; } }
@@ -136,10 +138,10 @@
     background: linear-gradient(transparent, color-mix(in oklab, var(--hairline) 70%, transparent), transparent); }
   .window-control { position: relative; display: grid; place-items: center; width: 40px; height: 34px; border-radius: 10px;
     color: color-mix(in oklab, var(--mist) 92%, var(--ice)); isolation: isolate;
-    transition: color var(--dur-exit) var(--ease-standard), scale var(--dur-enter) var(--ease-emphasized); }
+    transition: color var(--dur-exit) var(--ease-standard), scale var(--dur-spring) var(--spring); }
   .window-control::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: 0; scale: .86;
     background: color-mix(in oklab, var(--ice) 9%, transparent);
-    transition: opacity var(--dur-exit) var(--ease-standard), scale var(--dur-enter) var(--ease-emphasized), background var(--dur-exit) var(--ease-standard); }
+    transition: opacity var(--dur-exit) var(--ease-standard), scale var(--dur-spring) var(--spring), background var(--dur-exit) var(--ease-standard); }
   .window-control:hover, .window-control:focus-visible { color: var(--ice); }
   .window-control:hover::before, .window-control:focus-visible::before { opacity: 1; scale: 1; }
   .window-control:active { scale: .94; }
@@ -149,11 +151,11 @@
   .window-control[data-action='close']:hover, .window-control[data-action='close']:focus-visible { color: #fff; }
   .window-control[data-action='close']:hover::before, .window-control[data-action='close']:focus-visible::before { background: oklch(58% .2 25); }
   .window-control[data-action='close']:hover svg { transform: rotate(90deg); }
-  .window-control[data-action='close'] svg { transition: transform var(--dur-swap) var(--ease-emphasized); }
+  .window-control[data-action='close'] svg { transition: transform var(--dur-spring) var(--spring); }
   .window-control[data-action='minimize']:hover svg { transform: translateY(1.5px); }
-  .window-control[data-action='minimize'] svg { transition: transform var(--dur-enter) var(--ease-emphasized); }
+  .window-control[data-action='minimize'] svg { transition: transform var(--dur-spring) var(--spring); }
   .window-glyph-front, .window-glyph-back { transform-box: view-box; transform-origin: 8px 8px;
-    transition: transform var(--dur-swap) var(--ease-emphasized), opacity var(--dur-enter) var(--ease-standard); }
+    transition: transform var(--dur-spring) var(--spring), opacity var(--dur-enter) var(--ease-standard); }
   .window-glyph-back { opacity: 0; transform: translate(-2px, 2px); }
   .window-controls[data-expanded='true'] .window-glyph-front { transform: translate(-1px, 1.5px) scale(.78); }
   .window-controls[data-expanded='true'] .window-glyph-back { opacity: 1; transform: none; }
@@ -161,11 +163,11 @@
   @media (prefers-reduced-motion: reduce) { .window-control, .window-control::before, .window-control svg, .window-glyph-front, .window-glyph-back { transition: none; } }
   .sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
   .icon-button { display: grid; place-items: center; width: var(--touch); height: var(--touch); border-radius: 12px; color: color-mix(in oklab, var(--mist) 88%, var(--ice));
-    transition: background var(--dur-quick) var(--ease-standard), color var(--dur-quick), scale var(--dur-enter) var(--spring, var(--ease-emphasized)); }
+    transition: background var(--dur-quick) var(--ease-standard), color var(--dur-quick), scale var(--dur-spring) var(--spring); }
   .icon-button:hover { background: color-mix(in oklab, var(--ice) 8%, transparent); color: var(--ice); }
   /* Pressione tattile: l'icona si comprime e rimbalza, sempre dentro il proprio riquadro. */
   .icon-button:active:not(:disabled) { scale: .9; transition-duration: .08s; }
-  .icon-button > svg { transition: translate var(--dur-enter) var(--ease-emphasized); }
+  .icon-button > svg { transition: translate var(--dur-spring) var(--spring); }
   .icon-button:hover:not(:disabled) > svg { translate: 0 -1px; }
   @media (prefers-reduced-motion: reduce) { .icon-button, .icon-button > svg { transition: background var(--dur-quick), color var(--dur-quick); } .icon-button:active, .icon-button:hover > svg { scale: none; translate: none; } }
   .icon-button.small { width: 32px; height: 32px; border-radius: 9px; }
@@ -256,7 +258,7 @@
   .welcome h2 .accent { background-image: linear-gradient(100deg, var(--cyan), oklch(85% .12 165)); background-clip: text; -webkit-background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
   .welcome p { margin: 0; color: var(--mist); max-width: 52ch; text-wrap: pretty; }
   .suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; width: min(var(--content), 100%); margin-top: 18px; }
-  .chip { text-align: left; padding: 14px 16px; border-radius: 16px; font-size: var(--text-m); line-height: 1.35; color: var(--mist); transition: color var(--dur-quick), border-color var(--dur-quick), translate var(--dur-quick) var(--ease-standard); }
+  .chip { text-align: left; padding: 14px 16px; border-radius: 16px; font-size: var(--text-m); line-height: 1.35; color: var(--mist); transition: color var(--dur-quick), border-color var(--dur-quick), translate var(--dur-spring) var(--spring); }
   .chip:hover { color: var(--ice); border-color: color-mix(in oklab, var(--cyan) 30%, transparent); translate: 0 -2px; }
   /* Telefono: i suggerimenti scorrono in orizzontale invece di spingere il titolo fuori schermo. */
   @media (max-width: 599px) {
@@ -309,7 +311,7 @@
   .agent-trail:empty { display: none; }
   /* Avviso "Memoria aggiornata": pillola in vetro con testo del ricordo e azioni, entra con una molla leggera. */
   .memory-chip { display: flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; margin: 4px 0 2px; padding: 4px 4px 4px 12px; border-radius: 14px; font-size: var(--text-s); color: var(--mist);
-    background: color-mix(in oklab, var(--cyan) 7%, var(--surface)); border: 1px solid color-mix(in oklab, var(--cyan) 22%, transparent); animation: memory-in .42s var(--ease-emphasized) both; }
+    background: color-mix(in oklab, var(--cyan) 7%, var(--surface)); border: 1px solid color-mix(in oklab, var(--cyan) 22%, transparent); animation: memory-in var(--dur-spring) var(--spring) both; }
   .memory-chip > .icon { flex: none; color: var(--cyan); }
   .memory-chip[data-undone='true'] { background: color-mix(in oklab, var(--surface) 70%, transparent); border-color: color-mix(in oklab, var(--hairline) 35%, transparent); }
   .memory-chip[data-undone='true'] > .icon { color: var(--mist); }
@@ -342,13 +344,13 @@
   @keyframes trail-sweep { to { --trail-angle: 360deg; } }
   @keyframes sparkle-breathe { 0%, 100% { scale: .88; rotate: 0deg; opacity: .78; } 50% { scale: 1.06; rotate: 14deg; opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .agent-trail[data-live='true'] .trail-toggle, .agent-trail[data-live='true'] .trail-toggle > .icon { animation: none; } }
-  .trail-chevron { display: grid; transition: rotate var(--dur-enter) var(--ease-emphasized); }
+  .trail-chevron { display: grid; transition: rotate var(--dur-spring) var(--spring); }
   .trail-toggle[aria-expanded='true'] .trail-chevron { rotate: 180deg; }
   /* Luce che scorre sul testo della fase corrente (come "Thinking" negli assistenti migliori). */
   .shimmer { background: linear-gradient(100deg, var(--mist) 35%, var(--ice) 50%, var(--mist) 65%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.8s linear infinite; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
   /* Apertura morbida: righe di griglia 0fr → 1fr, nessun salto di altezza. */
-  .trail-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-swap) var(--ease-emphasized), opacity var(--dur-enter); }
+  .trail-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows calc(var(--dur-spring) * .75) var(--glide), opacity var(--dur-enter); }
   .trail-body[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
   .trail-body > ol { min-height: 0; overflow: hidden; }
   .agent-trail ol { list-style: none; margin: 0; padding: 8px 0 0 14px; display: grid; gap: 5px; color: var(--mist); border-left: 1px solid color-mix(in oklab, var(--hairline) 30%, transparent); margin-left: 17px; }
@@ -356,7 +358,7 @@
   .agent-trail ol li::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--success); translate: 0 -1px; }
   /* Piano dell'agente: scheda in vetro con barra di avanzamento e passi animati. */
   .plan-card { display: grid; margin: 2px 0 8px; padding: 4px; border-radius: 16px; font-size: var(--text-m); background: color-mix(in oklab, var(--surface) 55%, transparent);
-    border: 1px solid color-mix(in oklab, var(--hairline) 32%, transparent); animation: memory-in .42s var(--ease-emphasized) both; transition: border-color var(--dur-swap); }
+    border: 1px solid color-mix(in oklab, var(--hairline) 32%, transparent); animation: memory-in var(--dur-spring) var(--spring) both; transition: border-color var(--dur-swap); }
   .plan-card[data-live='true'] { border-color: color-mix(in oklab, var(--cyan) 30%, transparent); box-shadow: 0 0 24px -12px color-mix(in oklab, var(--cyan) 60%, transparent); }
   .plan-head { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 4px 10px; border-radius: 12px; color: var(--ice); font-weight: 600; text-align: left; transition: background var(--dur-exit); }
   .plan-head:hover, .plan-head:focus-visible { background: color-mix(in oklab, var(--cyan) 7%, transparent); }
@@ -367,8 +369,8 @@
   .plan-progress > i { display: block; height: 100%; width: 100%; border-radius: inherit; clip-path: inset(0 calc(100% - var(--plan-progress)) 0 0 round 99px); background: linear-gradient(90deg, var(--cyan), color-mix(in oklab, var(--cyan) 40%, var(--success)));
     transition: clip-path .6s var(--ease-emphasized); }
   .plan-steps { list-style: none; margin: 0; padding: 4px 12px 8px 14px; display: grid; gap: 7px; min-height: 0; overflow: hidden; color: var(--mist); }
-  .plan-steps li { display: flex; align-items: center; gap: 10px; animation: memory-in var(--dur-swap) var(--ease-emphasized) both; animation-delay: calc(var(--i, 0) * 45ms); }
-  .plan-mark { flex: none; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid color-mix(in oklab, var(--hairline) 70%, transparent); transition: background var(--dur-swap), border-color var(--dur-swap), scale var(--dur-swap) var(--ease-emphasized); }
+  .plan-steps li { display: flex; align-items: center; gap: 10px; animation: memory-in var(--dur-spring) var(--spring) both; animation-delay: calc(var(--i, 0) * 45ms); }
+  .plan-mark { flex: none; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid color-mix(in oklab, var(--hairline) 70%, transparent); transition: background var(--dur-swap), border-color var(--dur-swap), scale var(--dur-spring) var(--spring); }
   .plan-steps li[data-status='in_progress'] { color: var(--ice); }
   .plan-steps li[data-status='in_progress'] .plan-mark { border-color: var(--cyan); border-top-color: transparent; animation: plan-spin .9s linear infinite; }
   .plan-steps li[data-status='done'] .plan-mark { background: var(--success); border-color: var(--success); color: var(--ink); animation: plan-pop var(--dur-swap) var(--ease-emphasized); }
@@ -382,7 +384,7 @@
   /* minmax(0, 1fr): le righe lunghe del diff scorrono dentro il riquadro, mai allargano la scheda (telefono). */
   .review-card { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; border-radius: 16px; overflow: hidden; font-size: var(--text-m);
     background: color-mix(in oklab, var(--surface) 60%, transparent); border: 1px solid color-mix(in oklab, var(--ice) 9%, transparent);
-    animation: memory-in var(--dur-swap) var(--ease-emphasized) both; }
+    animation: memory-in var(--dur-spring) var(--spring) both; }
   .review-card[data-status='pending'] { border-color: color-mix(in oklab, var(--cyan) 30%, transparent); box-shadow: 0 0 28px -14px color-mix(in oklab, var(--cyan) 70%, transparent); }
   .review-card[data-status='pending'][data-risk='critical'] { border-color: color-mix(in oklab, var(--danger) 38%, transparent); box-shadow: 0 0 28px -14px color-mix(in oklab, var(--danger) 60%, transparent); }
   .review-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
@@ -405,7 +407,7 @@
   .review-file-head[data-static='true'] { padding-left: 34px; }
   .review-file-head[data-static='true']:hover { background: none; }
   .review-file-head:focus-visible { outline-offset: -2px; }
-  .review-file-head > .icon:first-child { flex: none; color: var(--mist); rotate: -90deg; transition: rotate var(--dur-enter) var(--ease-emphasized); }
+  .review-file-head > .icon:first-child { flex: none; color: var(--mist); rotate: -90deg; transition: rotate var(--dur-spring) var(--spring); }
   .review-file[data-open='true'] .review-file-head > .icon:first-child { rotate: 0deg; }
   .review-file-head > .icon:nth-child(2) { flex: none; color: var(--mist); }
   .review-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: .82rem 'Geist Mono Variable', ui-monospace, monospace; }
@@ -554,7 +556,7 @@
   @media (prefers-reduced-motion: reduce) { .gen-image, .gen-open img, .gen-aurora, .gen-grain, .gen-compare { animation: none; } .gen-compare-knob { transition: none; } }
   .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 /* Le fonti arrivano mentre la risposta si scrive: ognuna entra con un breve scorrimento. */
-.sources li { animation: source-in var(--dur-swap) var(--ease-standard) both; }
+.sources li { animation: source-in var(--dur-spring) var(--spring) both; }
 .sources li:nth-child(2) { animation-delay: 50ms; } .sources li:nth-child(3) { animation-delay: 100ms; } .sources li:nth-child(n + 4) { animation-delay: 150ms; }
 @keyframes source-in { from { opacity: 0; translate: 0 6px; } }
 @media (prefers-reduced-motion: reduce) { .sources li { animation: none; } }
@@ -594,7 +596,7 @@
   .hint { flex: 1; min-width: 0; font-size: var(--text-xs); color: color-mix(in oklab, var(--mist) 70%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @container (max-width: 520px) { .hint { visibility: hidden; } }
   @media (max-width: 599px) { .status { padding: 5px; font-size: 0; gap: 0; } .status i { width: 8px; height: 8px; } .scroll { padding-inline: 12px; } }
-  .send { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: var(--ice); color: var(--ink); transition: scale var(--dur-quick) var(--ease-standard), background var(--dur-quick); }
+  .send { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: var(--ice); color: var(--ink); transition: scale var(--dur-spring) var(--spring), background var(--dur-quick); }
   .send:not(:disabled):hover { scale: 1.05; }
   .send.stop { background: color-mix(in oklab, var(--ice) 14%, transparent); color: var(--ice); }
 
@@ -637,7 +639,7 @@
     background: color-mix(in oklab, var(--ink) 45%, transparent); scrollbar-width: thin; }
   .confirm-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .confirm-actions button { min-height: 42px; padding: 0 18px; border-radius: 12px; font-size: var(--text-m); font-weight: 500;
-    transition: background var(--dur-exit) var(--ease-standard), border-color var(--dur-exit), scale var(--dur-quick) var(--ease-emphasized), box-shadow var(--dur-quick); }
+    transition: background var(--dur-exit) var(--ease-standard), border-color var(--dur-exit), scale var(--dur-spring) var(--spring), box-shadow var(--dur-quick); }
   .confirm-actions button:active { scale: .97; }
   .confirm-cancel { color: var(--ice); border: 1px solid color-mix(in oklab, var(--hairline) 45%, transparent); }
   .confirm-cancel:hover { background: color-mix(in oklab, var(--ice) 6%, transparent); border-color: color-mix(in oklab, var(--ice) 30%, transparent); }
@@ -672,7 +674,7 @@
   .panel input[type='range']::-moz-range-track { height: 6px; border-radius: 99px; background: color-mix(in oklab, var(--hairline) 45%, transparent); }
   .panel input[type='range']::-moz-range-progress { height: 6px; border-radius: 99px; background: linear-gradient(90deg, color-mix(in oklab, var(--cyan) 70%, oklch(80% .12 260)), var(--cyan)); }
   .panel input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--ice);
-    border: 0; box-shadow: 0 0 0 4px color-mix(in oklab, var(--cyan) 22%, transparent), 0 4px 14px -4px #000; transition: box-shadow var(--dur-quick) var(--ease-standard), scale var(--dur-quick) var(--ease-emphasized); }
+    border: 0; box-shadow: 0 0 0 4px color-mix(in oklab, var(--cyan) 22%, transparent), 0 4px 14px -4px #000; transition: box-shadow var(--dur-quick) var(--ease-standard), scale var(--dur-spring) var(--spring); }
   .panel input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--ice); border: 0;
     box-shadow: 0 0 0 4px color-mix(in oklab, var(--cyan) 22%, transparent), 0 4px 14px -4px #000; }
   .panel input[type='range']:hover::-webkit-slider-thumb { box-shadow: 0 0 0 7px color-mix(in oklab, var(--cyan) 20%, transparent), 0 4px 14px -4px #000; }
@@ -685,23 +687,23 @@
   .select-trigger:hover { border-color: color-mix(in oklab, var(--cyan) 38%, transparent); }
   .select-trigger[data-open='true'] { border-color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan), 0 0 18px -6px color-mix(in oklab, var(--cyan) 55%, transparent); }
   .select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .select-chevron { display: grid; flex: none; color: var(--mist); transition: rotate var(--dur-enter) var(--ease-emphasized), color var(--dur-exit); }
+  .select-chevron { display: grid; flex: none; color: var(--mist); transition: rotate var(--dur-spring) var(--spring), color var(--dur-exit); }
   .select-trigger[data-open='true'] .select-chevron { rotate: 180deg; color: var(--cyan); }
   /* inset/color annullano i valori UA di [popover] (inset: 0, CanvasText): restano left/top in linea dal posizionatore. */
   .select-panel { position: fixed; inset: auto; color: inherit; z-index: 1000; list-style: none; margin: 0; padding: 6px; border-radius: 16px; overflow-y: auto; overscroll-behavior: contain;
     scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--hairline) 60%, transparent) transparent;
     background: color-mix(in oklab, var(--surface) 97%, var(--cyan) 3%); box-shadow: 0 24px 64px -18px #000, 0 2px 8px -2px #0008, 0 0 0 1px color-mix(in oklab, var(--cyan) 9%, transparent) inset;
-    transform-origin: top center; animation: select-in var(--dur-quick) var(--ease-emphasized) both; }
+    transform-origin: top center; animation: select-in var(--dur-spring) var(--spring) both; }
   .select-panel[data-side='top'] { transform-origin: bottom center; }
   .select-panel[data-closing='true'] { animation: select-out .14s var(--ease-standard) both; pointer-events: none; }
   .select-panel li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 7px 10px 7px 12px; border-radius: 10px;
-    color: var(--mist); cursor: pointer; transition: background .14s var(--ease-standard), color .14s; animation: select-item var(--dur-enter) var(--ease-emphasized) both; animation-delay: calc(var(--i, 0) * 14ms); }
+    color: var(--mist); cursor: pointer; transition: background .14s var(--ease-standard), color .14s; animation: select-item var(--dur-spring) var(--spring) both; animation-delay: calc(var(--i, 0) * 14ms); }
   .select-panel li[data-active='true'] { background: color-mix(in oklab, var(--cyan) 11%, transparent); color: var(--ice); }
   .select-panel li[aria-selected='true'] { color: var(--ice); }
   .select-label { display: grid; gap: 1px; min-width: 0; }
   .select-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-m); }
   .select-label small { font-size: var(--text-xs); color: var(--mist); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .select-check { display: grid; flex: none; color: var(--cyan); opacity: 0; scale: .5; transition: opacity var(--dur-exit), scale var(--dur-enter) var(--ease-emphasized); }
+  .select-check { display: grid; flex: none; color: var(--cyan); opacity: 0; scale: .5; transition: opacity var(--dur-exit), scale var(--dur-spring) var(--spring); }
   .select-panel li[aria-selected='true'] .select-check { opacity: 1; scale: 1; }
   @keyframes select-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
   .select-panel[data-side='top'] { animation-name: select-in-top; }
@@ -717,7 +719,7 @@
   .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; color: var(--ice); }
   .switch-row strong { font-weight: 500; font-size: var(--text-l); }
   .switch-row input { appearance: none; flex: none; width: 44px; height: 26px; border-radius: 99px; background: color-mix(in oklab, var(--hairline) 55%, transparent); position: relative; cursor: pointer; transition: background var(--dur-quick); }
-  .switch-row input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ice); transition: translate var(--dur-quick) var(--ease-emphasized); }
+  .switch-row input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ice); transition: translate var(--dur-spring) var(--spring); }
   .switch-row input:checked { background: var(--cyan); }
   .switch-row input:checked::after { translate: 18px 0; background: var(--ink); }
   .panel .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -725,7 +727,7 @@
   .panel .list li > span:first-child { min-width: 0; }
   /* Revisione settimanale della memoria: scheda evidenziata sopra l'elenco completo. */
   .panel .digest { display: grid; gap: 10px; padding: 12px; border-radius: 16px; background: color-mix(in oklab, var(--cyan) 6%, var(--surface));
-    border: 1px solid color-mix(in oklab, var(--cyan) 22%, transparent); animation: memory-in .42s var(--ease-emphasized) both; }
+    border: 1px solid color-mix(in oklab, var(--cyan) 22%, transparent); animation: memory-in var(--dur-spring) var(--spring) both; }
   .panel .digest header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .panel .digest header > .icon { color: var(--cyan); }
   .panel .digest header small { color: var(--mist); }
@@ -804,7 +806,7 @@
   .row-menu { position: fixed; z-index: 70; display: grid; gap: 1px; padding: 5px; border-radius: 13px; font-size: var(--text-m);
     background: color-mix(in oklab, var(--ink) 94%, var(--ice)); border: 1px solid color-mix(in oklab, var(--ice) 10%, transparent);
     box-shadow: 0 18px 44px -14px rgb(0 0 0 / .7), 0 0 0 1px color-mix(in oklab, var(--cyan) 6%, transparent);
-    transform-origin: 100% 0; animation: row-menu-in 180ms var(--ease-emphasized) both; }
+    transform-origin: 100% 0; }
   .row-menu[data-up='true'] { transform-origin: 100% 100%; }
   .row-menu button { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: 9px; color: var(--ice); text-align: left;
     transition: background-color var(--dur-quick) var(--ease-standard), color var(--dur-quick) var(--ease-standard); }
@@ -815,9 +817,6 @@
   .row-menu .row-menu-danger, .row-menu .row-menu-danger .icon { color: var(--danger); }
   .row-menu .row-menu-danger[data-confirm='true'] { background: color-mix(in oklab, var(--danger) 14%, transparent); }
   .row-menu-rule { height: 1px; margin: 3px 6px; background: color-mix(in oklab, var(--ice) 8%, transparent); }
-  @keyframes row-menu-in { from { opacity: 0; scale: .96; } }
-  @media (prefers-reduced-motion: reduce) { .row-menu { animation: none; } }
-  :root[data-motion='reduced'] .row-menu { animation: none; }
   .conversation .rename { flex: 1; min-width: 0; margin: 2px; padding: 7px 8px; border-radius: 8px; font-size: var(--text-m); color: var(--ice); background: color-mix(in oklab, var(--ink) 60%, transparent); border: 1px solid color-mix(in oklab, var(--cyan) 40%, transparent); outline: none; }
   @media (hover: none) { .conversation .row-more { opacity: .7; } }
   .empty-list { padding: 10px; }
@@ -834,7 +833,7 @@
   .category:hover { color: var(--ice); border-color: color-mix(in oklab, var(--cyan) 35%, transparent); }
   .category[data-active='true'] { color: var(--ink); background: var(--cyan); border-color: transparent; box-shadow: 0 0 18px color-mix(in oklab, var(--cyan) 30%, transparent); }
   .category.shuffle { width: 36px; padding: 0; justify-content: center; }
-  .category.shuffle:active .icon { rotate: 180deg; transition: rotate var(--dur-swap) var(--ease-emphasized); }
+  .category.shuffle:active .icon { rotate: 180deg; transition: rotate var(--dur-spring) var(--spring); }
   .suggestions { margin-top: 6px; }
   .chip { display: flex; align-items: flex-start; gap: 10px; }
   .chip span { text-wrap: pretty; }
@@ -946,16 +945,15 @@
   /* ── Movimento premium: molla breve sui tocchi, ingressi morbidi, luce che segue l'azione ── */
   /* Una scala sola per tutta l'interfaccia: 12, 13, 14, 15 e 16 px interi, e una curva lunga per ciò che plana. */
 :root { --text-xs: .75rem; --text-s: .8125rem; --text-m: .875rem; --text-l: .9375rem; --text-xl: 1rem; --ease-glide: cubic-bezier(.16, 1, .3, 1); }
-:root { --spring: linear(0, .25 7%, .66 18%, .93 30%, 1.04 42%, 1.02 58%, 1); }
   .icon-button, .category, .chip, .send, .mic, .context-chip, .ghost, .primary-small, .inline-action, .live-cta {
-    transition: transform var(--dur-swap) var(--spring), background var(--dur-quick) var(--ease-standard), color var(--dur-quick), border-color var(--dur-quick), box-shadow var(--dur-enter) var(--ease-standard), opacity var(--dur-quick); }
+    transition: transform var(--dur-spring) var(--spring), background var(--dur-quick) var(--ease-standard), color var(--dur-quick), border-color var(--dur-quick), box-shadow var(--dur-enter) var(--ease-standard), opacity var(--dur-quick); }
   .icon-button:active:not(:disabled), .category:active, .chip:active, .send:active:not(:disabled), .mic:active:not(:disabled), .context-chip:active, .primary-small:active:not(:disabled), .live-cta:active { transform: scale(.94); transition-duration: .08s; }
   .chip:hover { translate: 0 -2px; box-shadow: 0 10px 30px -14px color-mix(in oklab, var(--cyan) 40%, transparent); }
   .send:not(:disabled):not(.stop) { color: var(--ink); background: linear-gradient(135deg, var(--cyan), oklch(85% .12 165)); box-shadow: 0 0 22px color-mix(in oklab, var(--cyan) 35%, transparent); }
-  .conversation > button:first-child { transition: color var(--dur-quick), translate var(--dur-enter) var(--spring); }
+  .conversation > button:first-child { transition: color var(--dur-quick), translate var(--dur-spring) var(--spring); }
   .conversation:hover > button:first-child { translate: 2px 0; }
-  .slash-menu, .edit-box, .title-input, .conversation .rename { transition: opacity var(--dur-exit) var(--ease-standard), translate var(--dur-enter) var(--ease-emphasized); }
-  @starting-style { .slash-menu, .edit-box, .title-input, .conversation .rename { opacity: 0; translate: 0 6px; } }
+  .edit-box, .title-input, .conversation .rename { transition: opacity var(--dur-exit) var(--ease-standard), translate var(--dur-spring) var(--spring); }
+  @starting-style { .edit-box, .title-input, .conversation .rename { opacity: 0; translate: 0 6px; } }
   .core-layer.hero::before { content: ''; position: absolute; width: min(46vmin, 420px); aspect-ratio: 1; border-radius: 50%; grid-area: 1 / 1;
     background: radial-gradient(closest-side, color-mix(in oklab, var(--cyan) 14%, transparent), transparent 70%); filter: blur(18px); animation: breathe 6s var(--ease-standard) infinite alternate; pointer-events: none; }
   .core-layer[data-state='thinking']::before { animation-duration: 1.6s; }
@@ -969,7 +967,7 @@
     background: linear-gradient(90deg, color-mix(in oklab, var(--cyan) 12%, transparent), transparent); border: 1px solid color-mix(in oklab, var(--cyan) 22%, transparent); }
   .project-banner > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--text-m); font-weight: 600; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .project-banner > span .icon { flex: none; color: var(--cyan); }
-  .project-banner { transition: opacity var(--dur-quick) var(--ease-standard), translate var(--dur-enter) var(--ease-emphasized); }
+  .project-banner { transition: opacity var(--dur-quick) var(--ease-standard), translate var(--dur-spring) var(--spring); }
   @starting-style { .project-banner { opacity: 0; translate: -8px 0; } }
   .project-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; min-height: 32px; padding: 0 10px; border-radius: 999px; font-size: var(--text-s); color: var(--mist);
     border: 1px solid color-mix(in oklab, var(--hairline) 35%, transparent); transition: color var(--dur-quick), border-color var(--dur-quick), background var(--dur-quick); }
@@ -1130,9 +1128,9 @@
   /* Cronologia: le voci entrano a cascata, l'indicatore della chat attiva scorre in posizione. */
   .conversation { transition: background var(--dur-quick) var(--ease-standard); }
   .conversation[data-active='true']::after { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 3px; background: var(--cyan);
-    box-shadow: 0 0 10px var(--cyan); animation: indicator-in var(--dur-swap) var(--ease-emphasized) both; }
+    box-shadow: 0 0 10px var(--cyan); animation: indicator-in var(--dur-spring) var(--spring) both; }
   @starting-style { .conversation { opacity: 0; translate: -6px 0; } }
-  .conversation { transition: background var(--dur-quick) var(--ease-standard), opacity var(--dur-swap) var(--ease-emphasized), translate var(--dur-swap) var(--ease-emphasized); }
+  .conversation { transition: background var(--dur-quick) var(--ease-standard), opacity var(--dur-swap) var(--ease-emphasized), translate var(--dur-spring) var(--spring); }
 
   /* Tooltip in vetro: sostituisce il riquadro nativo di title (vedi Tooltips.tsx). */
   .tooltip {
@@ -1144,7 +1142,7 @@
     box-shadow: 0 10px 30px -8px #000c, 0 0 18px -6px color-mix(in oklab, var(--cyan) 35%, transparent);
     backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3);
     translate: -50% -100%; transform-origin: 50% 100%;
-    animation: tip-in var(--dur-quick) var(--ease-emphasized) both;
+    animation: tip-in var(--dur-spring) var(--spring) both;
   }
   .tooltip[data-place='bottom'] { translate: -50% 0; transform-origin: 50% 0; animation-name: tip-in-below; }
 
@@ -1161,18 +1159,18 @@
 
   /* Composer: bordo e alone entrano morbidi; il pulsante d'invio si "carica" quando c'è qualcosa da mandare. */
   .composer { transition: border-color var(--dur-swap) var(--ease-standard), box-shadow .45s var(--ease-emphasized); }
-  .send { transition: scale var(--dur-quick) var(--ease-emphasized), background var(--dur-quick), box-shadow var(--dur-swap) var(--ease-emphasized), color var(--dur-quick); }
-  .send > .icon { transition: translate var(--dur-enter) var(--ease-emphasized), rotate var(--dur-swap) var(--ease-emphasized); }
+  .send { transition: scale var(--dur-spring) var(--spring), background var(--dur-quick), box-shadow var(--dur-swap) var(--ease-emphasized), color var(--dur-quick); }
+  .send > .icon { transition: translate var(--dur-spring) var(--spring), rotate var(--dur-spring) var(--spring); }
   .send:not(:disabled):not(.stop):hover > .icon { translate: 0 -1px; }
   .send:not(:disabled):active { scale: .92; }
-  .send.stop > .icon { animation: stop-in var(--dur-swap) var(--ease-emphasized); }
+  .send.stop > .icon { animation: stop-in var(--dur-spring) var(--spring); }
 
   /* Messaggi: la domanda nasce dall'angolo del composer, la risposta dal centro (vedi motion.ts). */
   .message.user { transform-origin: 100% 100%; }
   .message.assistant { transform-origin: 50% 0; }
   /* Il thread compare (dalla schermata iniziale o all'avvio) salendo appena, come il nucleo che si ritira. */
-  .thread { animation: thread-in .5s var(--ease-emphasized) both; }
-  .topbar .title { animation: title-in var(--dur-swap) var(--ease-emphasized) both; }
+  .thread { animation: thread-in var(--dur-spring) var(--glide) both; }
+  .topbar .title { animation: title-in var(--dur-spring) var(--spring) both; }
   /* Riscaldamento GPU (App.GpuWarmup): 2 px quasi trasparenti, solo per i primi fotogrammi dopo l'avvio.
      Le repliche partono tutte dall'angolo, così Skia le disegna davvero (fuori dal ritaglio verrebbero scartate). */
   .gpu-warmup { position: fixed; left: 0; top: 0; width: 2px; height: 2px; overflow: hidden; opacity: .01; pointer-events: none; z-index: 0; contain: strict; }
@@ -1252,8 +1250,8 @@
      stessa formula; --t è registrata, quindi la cometa viaggia lungo la curva vera e non in linea retta. */
   .orbit { --node: 66px; position: relative; z-index: 2; transition: --t .62s var(--ease-emphasized); display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 8px 0 10px; }
   .orbit-brand { width: 44px; height: 44px; margin-bottom: 6px; }
-  .orbit-brand img { border-radius: 7px; transition: opacity var(--dur-quick), scale var(--dur-enter) var(--ease-emphasized); }
-  .orbit-brand .icon { position: absolute; opacity: 0; scale: .7; transition: opacity var(--dur-quick), scale var(--dur-enter) var(--ease-emphasized); }
+  .orbit-brand img { border-radius: 7px; transition: opacity var(--dur-quick), scale var(--dur-spring) var(--spring); }
+  .orbit-brand .icon { position: absolute; opacity: 0; scale: .7; transition: opacity var(--dur-quick), scale var(--dur-spring) var(--spring); }
   .orbit-brand:is(:hover, :focus-visible) img { opacity: 0; scale: .7; }
   .orbit-brand:is(:hover, :focus-visible) .icon { opacity: 1; scale: 1; }
   @media (hover: none) { .orbit-brand img { display: none; } .orbit-brand .icon { position: static; opacity: 1; scale: 1; } }
@@ -1261,7 +1259,7 @@
   .orbit-node { --near: 0; --y: 0; translate: calc(28px * var(--y) * (1 - var(--y))) 0; display: grid; justify-items: center; align-content: center; gap: 5px; width: 64px; height: var(--node); padding: 0; border-radius: 18px; color: var(--mist); transition: color var(--dur-quick) var(--ease-standard); }
   .orbit-icon { position: relative; display: grid; place-items: center; width: 44px; height: 32px; border-radius: 13px; scale: calc(1 + var(--near) * .1);
     color: color-mix(in oklab, var(--ice) calc(var(--near) * 100%), currentColor); background: color-mix(in oklab, var(--ice) calc(var(--near) * 5%), transparent);
-    transition: scale var(--dur-enter) var(--ease-emphasized), background-color var(--dur-enter) var(--ease-standard), box-shadow var(--dur-swap) var(--ease-standard); }
+    transition: scale var(--dur-spring) var(--spring), background-color var(--dur-enter) var(--ease-standard), box-shadow var(--dur-swap) var(--ease-standard); }
   .orbit-label { font-size: var(--text-xs); font-weight: 500; line-height: 1; letter-spacing: .005em; }
   .orbit-node:hover, .orbit-node[aria-current] { color: var(--ice); }
   .orbit-node:hover .orbit-icon { background: color-mix(in oklab, var(--ice) 8%, transparent); }
@@ -1312,7 +1310,7 @@
   .project-banner { min-height: 36px; margin-top: 4px; border-radius: 9px; background: color-mix(in oklab, var(--cyan) 6%, transparent); }
 
   /* Pagina Progetti: galleria di schede, entra come un foglio che si posa. */
-  .projects-page { width: min(var(--content), 100%); margin: 0 auto; padding: 32px 0 48px; display: grid; gap: 20px; animation: shell-page-in var(--dur-swap) var(--ease-emphasized) both; }
+  .projects-page { width: min(var(--content), 100%); margin: 0 auto; padding: 32px 0 48px; display: grid; gap: 20px; animation: shell-page-in var(--dur-spring) var(--spring) both; }
   @keyframes shell-page-in { from { opacity: 0; translate: 0 10px; } }
   .projects-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .projects-page h2 { margin: 0; font-size: clamp(1.5rem, 1.2rem + 1vw, 1.9rem); font-weight: 600; letter-spacing: -.03em; }
@@ -1321,7 +1319,7 @@
   .projects-search { max-width: 360px; height: 38px; }
   .project-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
   .project-card { position: relative; border-radius: 14px; background: color-mix(in oklab, var(--surface) 62%, transparent); border: 1px solid color-mix(in oklab, var(--ice) 7%, transparent);
-    transition: border-color var(--dur-quick) var(--ease-standard), background-color var(--dur-quick) var(--ease-standard), translate var(--dur-enter) var(--ease-emphasized); }
+    transition: border-color var(--dur-quick) var(--ease-standard), background-color var(--dur-quick) var(--ease-standard), translate var(--dur-spring) var(--spring); }
   .project-card:hover { translate: 0 -2px; border-color: color-mix(in oklab, var(--cyan) 30%, transparent); background: color-mix(in oklab, var(--surface) 88%, transparent); }
   .project-card-open { display: grid; gap: 8px; width: 100%; padding: 16px 48px 14px 16px; text-align: left; border-radius: inherit; }
   .project-card-open:focus-visible { outline-offset: -2px; }
@@ -1354,12 +1352,12 @@
   /* Telefono: il pannello entra da sinistra e la conversazione arretra appena, in profondità (come un foglio),
      con la stessa curva del pannello; l'icona del pannello si accende mentre è aperto. */
   @media (max-width: 839px) {
-    .stage { transition: translate var(--dur-enter) var(--ease-emphasized), scale var(--dur-enter) var(--ease-emphasized), opacity var(--dur-enter) var(--ease-emphasized); transform-origin: 100% 50%; }
+    .stage { transition: translate var(--dur-spring) var(--glide), scale var(--dur-spring) var(--glide), opacity var(--dur-enter) var(--ease-emphasized); transform-origin: 100% 50%; }
     /* La scena arretra senza mai uscire dallo schermo: sul telefono un contenuto più largo della finestra
        allarga la pagina (sembra rimpicciolita) e sposta anche i fogli aperti sopra (impostazioni). */
     .app { overflow: clip; }
     .app[data-sidebar='open'] .stage { translate: 14px 0; scale: .955; opacity: .55; }
-    .sidebar-toggle .icon { transition: scale var(--dur-quick) var(--ease-standard); }
+    .sidebar-toggle .icon { transition: scale var(--dur-spring) var(--glide); }
     .sidebar-toggle:active .icon { scale: .86; }
   }
   @media (max-width: 839px) and (prefers-reduced-motion: reduce) {
@@ -1413,7 +1411,7 @@
   .search-caption { margin: 0; padding: 12px 20px 6px; font-size: var(--text-s); color: var(--mist); }
   .search-results { list-style: none; margin: 0; padding: 0 8px 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .search-results li[role='option'] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; cursor: pointer;
-    animation: search-row-in 260ms var(--ease-emphasized) both; animation-delay: calc(var(--i, 0) * 18ms); }
+    animation: search-row-in var(--dur-spring) var(--spring) both; animation-delay: calc(var(--i, 0) * 18ms); }
   .search-results li[data-selected='true'] { background: color-mix(in oklab, var(--cyan) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--cyan) 18%, transparent); }
   .search-kind { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--cyan); background: color-mix(in oklab, var(--cyan) 9%, transparent); }
   .search-kind[data-kind='code'] { color: color-mix(in oklab, var(--cyan) 55%, var(--ice)); background: color-mix(in oklab, var(--ice) 8%, transparent); }
@@ -1486,7 +1484,7 @@
   .settings-button.danger-button { color: var(--danger); background: color-mix(in oklab, var(--danger) 9%, transparent); border-color: color-mix(in oklab, var(--danger) 22%, transparent); }
   .settings-button.danger-button:hover { background: color-mix(in oklab, var(--danger) 15%, transparent); }
   .accent-swatches { display: flex; gap: 10px; }
-  .accent-swatches button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ice) 14%, transparent); transition: box-shadow var(--dur-quick) var(--ease-standard), scale var(--dur-quick) var(--ease-emphasized); }
+  .accent-swatches button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ice) 14%, transparent); transition: box-shadow var(--dur-quick) var(--ease-standard), scale var(--dur-spring) var(--spring); }
   .accent-swatches button:hover { scale: 1.08; }
   .accent-swatches i { width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--swatch) 40%, white), var(--swatch) 60%); box-shadow: 0 0 14px -2px var(--swatch); }
   .accent-swatches button[data-active='true'] { box-shadow: inset 0 0 0 2px var(--swatch); }
@@ -1556,7 +1554,6 @@
 @layer motion {
   .companion { position: fixed; z-index: 45; width: 64px; height: 64px; cursor: grab; touch-action: none; user-select: none;
     animation: companion-arrive 700ms var(--ease-glide) backwards; transition: opacity 220ms var(--ease-standard), filter 220ms var(--ease-standard); }
-  .companion[data-settling='true'] { transition: left 560ms var(--spring), top 560ms var(--spring), opacity 220ms, filter 220ms; }
   .companion[data-dragging='true'] { cursor: grabbing; }
   .companion[data-yield='true'] { opacity: .12; filter: saturate(.3); pointer-events: none; }
   .companion:focus { outline: none; }
@@ -1565,20 +1562,20 @@
   .companion svg { position: relative; overflow: visible; }
   .companion-body::before { content: ''; position: absolute; inset: -22%; border-radius: 50%; pointer-events: none;
     background: radial-gradient(closest-side, color-mix(in oklab, var(--cyan) 34%, transparent), color-mix(in oklab, var(--cyan) 12%, transparent) 55%, transparent);
-    transition: opacity 220ms var(--ease-standard), scale 320ms var(--spring); }
+    transition: opacity 220ms var(--ease-standard), scale var(--dur-spring) var(--spring); }
   .companion:focus-visible .companion-body::before { scale: 1.12; background: radial-gradient(closest-side, color-mix(in oklab, var(--cyan) 52%, transparent), transparent); }
   .companion:focus-visible .companion-orb { stroke: var(--ice); stroke-width: 1.6; }
   .companion-shadow { position: absolute; left: 14px; right: 14px; bottom: -10px; height: 8px; border-radius: 50%; background: color-mix(in oklab, var(--cyan) 30%, transparent); filter: blur(6px); animation: companion-shadow 4.2s ease-in-out infinite; }
 
   /* --tilt arriva già fluido dalla molla (nessuna transizione); --lean, la postura dell'umore, scivola con la sua curva. */
-  .companion-tilt { width: 100%; height: 100%; transform: rotate(var(--tilt, 0deg)); rotate: var(--lean, 0deg); transition: rotate 620ms cubic-bezier(.3, 1.25, .5, 1); }
+  .companion-tilt { width: 100%; height: 100%; transform: rotate(var(--tilt, 0deg)); rotate: var(--lean, 0deg); transition: rotate var(--dur-spring) var(--spring); }
   .companion-act { width: 100%; height: 100%; transform-origin: 50% 80%; }
   .companion-float { width: 100%; height: 100%; animation: companion-float 4.2s ease-in-out infinite; transition: --float-depth 1.4s var(--ease-standard); }
-  .companion-body { position: relative; width: 100%; height: 100%; transition: scale 320ms var(--spring); }
+  .companion-body { position: relative; width: 100%; height: 100%; transition: scale var(--dur-spring) var(--spring); }
   .companion-pulse { width: 100%; height: 100%; }
   .companion:hover .companion-body { scale: 1.08; }
-  .companion-pulse[data-pulse='spin'] { animation: companion-spin 760ms cubic-bezier(.3, 1.3, .5, 1); }
-  .companion-pulse[data-pulse='land'] { animation: companion-land 640ms cubic-bezier(.3, 1.45, .5, 1); }
+  .companion-pulse[data-pulse='spin'] { animation: companion-spin 760ms var(--spring); }
+  .companion-pulse[data-pulse='land'] { animation: companion-land 640ms var(--spring); }
 
   /* Sfera viva: anello, nebulosa, riflesso, luna, pulviscolo e stelline interne. */
   .companion-ring { transform-origin: 32px 32px; animation: companion-ring 9s linear infinite; }
@@ -1608,7 +1605,7 @@
 
   /* Segni attorno: puntini, nuvoletta, «z», cuori, note, stella cadente. */
   .companion-dots { position: absolute; left: 50%; top: -14px; translate: -50% 0; display: flex; gap: 3px; padding: 4px 7px; border-radius: 999px; opacity: 0; scale: .6;
-    background: var(--popover, var(--surface)); border: 1px solid color-mix(in oklab, var(--cyan) 22%, transparent); transition: opacity 200ms, scale 260ms var(--spring); }
+    background: var(--popover, var(--surface)); border: 1px solid color-mix(in oklab, var(--cyan) 22%, transparent); transition: opacity 200ms, scale var(--dur-spring) var(--spring); }
   .companion-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--cyan); animation: companion-dot 900ms ease-in-out infinite; }
   .companion-dots i:nth-child(2) { animation-delay: 150ms; } .companion-dots i:nth-child(3) { animation-delay: 300ms; }
   .companion-bubble { position: absolute; right: calc(100% - 4px); bottom: calc(100% - 14px); white-space: nowrap; padding: 5px 10px; border-radius: 12px 12px 4px 12px; font-size: var(--text-xs); color: var(--ice);
@@ -1808,7 +1805,7 @@
   .code-env-chip:hover, .code-env-chip[aria-expanded='true'] { color: var(--ice); background: color-mix(in oklab, var(--ice) 6%, transparent); }
   .code-env-chip[data-local='true'] { color: var(--ice); border-color: color-mix(in oklab, var(--cyan) 30%, transparent); background: color-mix(in oklab, var(--cyan) 8%, transparent); }
   .code-env-chip[data-local='true'] > .icon:first-child { color: var(--cyan); }
-  .code-env-chip > .icon:last-child { opacity: .6; transition: rotate 260ms var(--ease-emphasized); rotate: 180deg; }
+  .code-env-chip > .icon:last-child { opacity: .6; transition: rotate var(--dur-spring) var(--spring); rotate: 180deg; }
   .code-env-chip[aria-expanded='true'] > .icon:last-child { rotate: 0deg; }
   .code-env-menu { position: absolute; z-index: 20; left: 0; bottom: calc(100% + 10px); width: min(340px, calc(100vw - 40px)); display: grid; gap: 2px; padding: 8px; border-radius: 16px; transform-origin: 0 100%;
     background: var(--popover); border: 1px solid var(--popover-border); box-shadow: var(--popover-shadow); backdrop-filter: blur(28px) saturate(1.4); -webkit-backdrop-filter: blur(28px) saturate(1.4); }
@@ -1836,7 +1833,7 @@
     transition: color var(--dur-quick) var(--ease-standard), background var(--dur-quick) var(--ease-standard); }
   .context-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .context-chip:hover, .context-chip[aria-expanded='true'] { color: var(--ice); background: color-mix(in oklab, var(--ice) 6%, transparent); }
-  .context-chip > .icon:last-child { opacity: .6; rotate: 180deg; transition: rotate 260ms var(--ease-emphasized); }
+  .context-chip > .icon:last-child { opacity: .6; rotate: 180deg; transition: rotate var(--dur-spring) var(--spring); }
   .context-chip[aria-expanded='true'] > .icon:last-child { rotate: 0deg; }
   /* Nella home i menu si aprono in giù: la freccia lo dice. */
   .composer[data-home='true'] :is(.context-chip, .code-env-chip) > .icon:last-child { rotate: 0deg; }
@@ -1847,7 +1844,7 @@
   .context-switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: color-mix(in oklab, var(--ice) 14%, transparent);
     transition: background var(--dur-quick) var(--ease-standard); }
   .context-switch i { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--ice);
-    transition: translate var(--dur-swap) var(--spring), background var(--dur-quick); }
+    transition: translate var(--dur-spring) var(--spring), background var(--dur-quick); }
   .context-switch.on { background: color-mix(in oklab, var(--cyan) 70%, transparent); }
   .context-switch.on i { translate: 14px 0; background: var(--ink); }
   @media (prefers-reduced-motion: reduce) { .context-switch, .context-switch i { transition: none; } }

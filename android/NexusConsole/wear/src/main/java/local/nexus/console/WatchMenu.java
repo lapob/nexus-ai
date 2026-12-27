@@ -29,7 +29,8 @@ final class WatchMenu extends FrameLayout implements WatchSheet {
 
     /** Nello stesso ordine in cui si scorrono (vedi {@link WatchPages}): dal più usato, in fondo l'elenco lungo. */
     static final String[][] PAGES = { { "Nucleo", "nexus" }, { "Computer", "system" }, { "Audio", "volume" }, { "App", "apps" } };
-    private static final float ORBIT = .352f, NODE = .19f, NEAR = 1.2f;
+    private static final float ORBIT = .352f, NODE = .19f, NEAR = 1.2f, WORDS = .46f;
+    private static final int NAME_SP = 16, NAME_LEAST_SP = 11;
 
     private final NexusUi ui;
     private final int size;
@@ -48,7 +49,7 @@ final class WatchMenu extends FrameLayout implements WatchSheet {
         this.size = size;
         this.choice = choice;
         setClipChildren(false);
-        title = line(16, NexusUi.TEXT);
+        title = line(NAME_SP, NexusUi.TEXT);
         ui.bold(title);
         detail = line(13, NexusUi.ACCENT);
         android.widget.LinearLayout words = new android.widget.LinearLayout(ui.context());
@@ -59,7 +60,8 @@ final class WatchMenu extends FrameLayout implements WatchSheet {
         words.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         // Anche il centro va dove dice: chi gira la corona non deve poi cercare il tasto sul bordo.
         words.setOnClickListener(view -> run(focus));
-        addView(words, new LayoutParams(Math.round(size * .42f), Math.round(size * .36f), Gravity.CENTER));
+        words.setFocusable(false);
+        addView(words, new LayoutParams(Math.round(size * WORDS), Math.round(size * .36f), Gravity.CENTER));
     }
 
     private TextView line(int sp, int color) {
@@ -157,6 +159,10 @@ final class WatchMenu extends FrameLayout implements WatchSheet {
             if (!row.title.contentEquals(title.getText())) title.setText(row.title);
             if (!row.detail.contentEquals(detail.getText())) detail.setText(row.detail);
         }
+        // Un nome lungo si stringe quanto basta: tra i nodi non si taglia.
+        title.setTextSize(NAME_SP);
+        float wide = title.getPaint().measureText(row.title), room = size * WORDS - 2f;
+        if (wide > room) title.setTextSize(Math.max(NAME_LEAST_SP, NAME_SP * room / wide));
         detail.setVisibility(row.detail.isEmpty() ? GONE : VISIBLE);
     }
 
