@@ -23,8 +23,8 @@ import androidx.annotation.RequiresApi;
 @RequiresApi(29)
 public final class BackScene implements PageScrollView.Scene {
     private static final int EDGE = Color.rgb(101, 221, 218);
-    /** Quanto la pagina sotto si accende già durante il gesto, prima che il dito si alzi. */
-    private static final float GLIMPSE = .8f;
+    /** Una sezione arriva in un attimo; col dito prosegue alla velocità che aveva. */
+    private static final int PASSAGE = NexusMotion.SECTION_SWAP;
 
     private final PageScrollView scroll;
     private final Motion motion;
@@ -178,11 +178,11 @@ public final class BackScene implements PageScrollView.Scene {
         if (!motion.enabled()) { finish(); return; }
         released = true;
         // Chi fa più strada decide quando la scena è finita; gli altri sono già al loro posto.
-        if (step != 0) { row.to(toAcross, NexusMotion.SPRING, this::finish); return; }
-        swaying.to(0f, NexusMotion.SPRING);
-        if (leave == toLeave) { lifting.to(toLift, NexusMotion.SPRING, this::finish); return; }
-        lifting.to(toLift, NexusMotion.SPRING);
-        leaving.to(toLeave, NexusMotion.SPRING, this::finish);
+        if (step != 0) { row.to(toAcross, PASSAGE, this::finish); return; }
+        swaying.to(0f, PASSAGE);
+        if (leave == toLeave) { lifting.to(toLift, PASSAGE, this::finish); return; }
+        lifting.to(toLift, PASSAGE);
+        leaving.to(toLeave, PASSAGE, this::finish);
     }
 
     /** Torna a disegnare i contenuti veri; chiamabile sempre. */
@@ -202,12 +202,9 @@ public final class BackScene implements PageScrollView.Scene {
         onFrame.run();
     }
 
-    private void slab(RecordingCanvas canvas, RenderNode node, float x, float near) {
+    private static void beside(RecordingCanvas canvas, RenderNode node, float x) {
         int saved = canvas.save();
-        float size = .92f + .08f * near;
         canvas.translate(x, 0f);
-        canvas.scale(size, size, width / 2f, height * .45f);
-        node.setAlpha(.35f + .65f * near);
         canvas.drawRenderNode(node);
         canvas.restoreToCount(saved);
     }
@@ -223,18 +220,15 @@ public final class BackScene implements PageScrollView.Scene {
             if (destination != null) record(below, destination, destinationY);
         }
         if (step != 0) {
-            // Chi esce si raccoglie e si spegne, chi entra si apre: al centro c'è sempre una pagina sola a piena luce.
-            float gone = Math.min(1f, Math.abs(across));
-            slab(canvas, front, across * width, 1f - gone);
-            if (destination != null) slab(canvas, below, (across + step) * width, gone);
+            // Una fila di pagine vere, affiancate e sempre piene: nessuna trasparenza da aspettare.
+            beside(canvas, front, across * width);
+            if (destination != null) beside(canvas, below, (across + step) * width);
             return;
         }
-        float glimpse = GLIMPSE * Math.min(1f, lift);
         int saved = canvas.save();
         float near = .94f + .06f * leave;
         canvas.translate(-side * 14 * density * (1f - leave), 0f);
         canvas.scale(near, near, width / 2f, height * .4f);
-        below.setAlpha(glimpse + (1f - glimpse) * leave);
         canvas.drawRenderNode(below);
         canvas.restoreToCount(saved);
 

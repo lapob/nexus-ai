@@ -259,7 +259,8 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.doesNotMatch(activity, /"settings", "Impostazioni", "settings"/);
   assert.match(activity, /import local\.nexus\.motion\.NexusMotion/);
   assert.match(activity, /new PathInterpolator\(NexusMotion\.EMPHASIZED_X1/);
-  assert.match(activity, /content\.setAlpha\(settling \? 0f : landing \? \.06f : enter \? \.2f : NexusMotion\.CONTENT_START_ALPHA\)/);
+  assert.match(activity, /content\.setAlpha\(settling \? 0f : landing \? \.06f : enter \? \.2f : 1f\)/, 'cambiando superficie la pagina è subito piena');
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'android/shared-console/src/main/java/local/nexus/console/ui/BackScene.java'), 'utf8'), /\.setAlpha\([^)]*(?:glimpse|near)/, 'tra una sezione e l\'altra nessuna trasparenza');
   assert.match(consoleBuild, /shared-motion\/src\/main\/java/);
   assert.match(sharedMotion, /public static final int ENTER = 220/);
   assert.match(sharedMotion, /public static final int CONTENT_SWAP = 260/);

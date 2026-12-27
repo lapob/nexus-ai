@@ -79,7 +79,6 @@ final class ResourcePanel {
     void attachAudio(LinearLayout target) { audio.attach(target); }
 
     /** La sezione Audio si è aperta: i valori veri arrivano subito, senza aspettare la lettura dopo. */
-    void audioOpened() { audio.resume(); }
 
     void attachEnergy(TopicBoard.Topic target) { energy.attach(target); }
 

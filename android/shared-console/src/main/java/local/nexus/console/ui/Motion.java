@@ -274,7 +274,7 @@ public final class Motion {
         return index == 0 ? Integer.MIN_VALUE : value;
     }
 
-    private static void settle(View child) {
+    public static void settle(View child) {
         child.setAlpha(1f); child.setTranslationY(0f); child.setScaleX(1f); child.setScaleY(1f);
     }
 

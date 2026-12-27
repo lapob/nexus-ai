@@ -71,7 +71,6 @@ public final class NexusMotion {
     public static final float EMPHASIZED_X2 = 0f;
     public static final float EMPHASIZED_Y2 = 1f;
 
-    public static final float CONTENT_START_ALPHA = .76f;
     public static final float CONTENT_START_SCALE = .987f;
     public static final int CONTENT_TRAVEL_DP = 16;
 

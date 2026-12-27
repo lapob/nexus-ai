@@ -301,6 +301,9 @@ final class WatchScene extends FrameLayout {
 
     // #region Posizioni
 
+    /** Quanto si raccoglie una pagina mentre se ne va, sul tondo del vetro. */
+    private static final float PAGE_SCALE = .9f;
+
     private void layoutScene() {
         float open = Math.max(0f, Math.min(1f, stageOpen)), covered = Math.max(0f, Math.min(1f, sheetOpen));
         View cover = sheetView();
@@ -314,30 +317,31 @@ final class WatchScene extends FrameLayout {
             // Tornando, la pagina esce a destra e il nucleo arriva da sinistra, senza passare per quelle in mezzo.
             boolean arrives = returning > 0f && index == WatchPages.CORE;
             float away = arrives ? 0f : index - position, near = arrives ? returning : (1f - Math.min(1f, Math.abs(away))) * (1f - returning);
+            // Tra una pagina e l'altra niente trasparenza: scorrono intere, una dopo l'altra come su un nastro.
             // Le parole della pagina se ne vanno prima che arrivino quelle della domanda: mai due scritte nello stesso punto.
-            float alpha = near * near * Math.max(0f, 1f - 2.4f * open) * (1f - covered) * (1f - covered);
+            float alpha = (near > 0f ? 1f : 0f) * Math.max(0f, 1f - 2.4f * open) * (1f - covered) * (1f - covered);
             boolean shown = alpha > .004f;
             if (shown != (view.getVisibility() == VISIBLE)) view.setVisibility(shown ? VISIBLE : INVISIBLE);
             if (!shown) continue;
-            float scale = (.86f + .14f * near) * (1f - .08f * open) * (1f + .12f * covered);
+            float scale = (PAGE_SCALE + (1f - PAGE_SCALE) * near) * (1f - .08f * open) * (1f + .12f * covered);
             view.setAlpha(alpha);
-            view.setTranslationX(arrives ? (returning - 1f) * size * .3f : returning * size * .62f);
-            view.setTranslationY(away * size * .62f);
+            view.setTranslationX(arrives ? (returning - 1f) * size : returning * size);
+            view.setTranslationY(away * size);
             WatchPages.drift(pages.pages[index], away, size);
             view.setScaleX(scale);
             view.setScaleY(scale);
         }
-        float home = Math.max(returning, 1f - Math.min(1f, Math.abs(position))), alpha = Math.max(home * home * (1f - covered) * (1f - covered), open);
+        float home = Math.max(returning, 1f - Math.min(1f, Math.abs(position))), alpha = Math.max((home > 0f ? 1f : 0f) * (1f - covered) * (1f - covered), open);
         boolean coreShown = alpha > .004f;
         if (coreShown != (coreHolder.getVisibility() == VISIBLE)) coreHolder.setVisibility(coreShown ? VISIBLE : INVISIBLE);
         if (coreShown) {
             // Il nucleo e il tasto che ha davanti sono una cosa sola: stessa scala, stessa strada della pagina.
-            float away = returning > 0f ? 0f : -position, homeScale = (.86f + .14f * home) * (1f + .12f * covered), scale = homeScale + (STAGE_SCALE + (ALONE_SCALE - STAGE_SCALE) * alone - homeScale) * stageOpen;
-            float homeY = .5f + (WatchPages.CORE_Y - .5f + pages.coreDrift() / size) * homeScale + away * .62f, y = homeY + (STAGE_Y + (.5f - STAGE_Y) * alone - homeY) * stageOpen, half = size * CORE_BASE / 2f;
+            float away = returning > 0f ? 0f : -position, homeScale = (PAGE_SCALE + (1f - PAGE_SCALE) * home) * (1f + .12f * covered), scale = homeScale + (STAGE_SCALE + (ALONE_SCALE - STAGE_SCALE) * alone - homeScale) * stageOpen;
+            float homeY = .5f + (WatchPages.CORE_Y - .5f + pages.coreDrift() / size) * homeScale + away, y = homeY + (STAGE_Y + (.5f - STAGE_Y) * alone - homeY) * stageOpen, half = size * CORE_BASE / 2f;
             coreHolder.setAlpha(alpha);
             coreHolder.setScaleX(scale);
             coreHolder.setScaleY(scale);
-            coreHolder.setTranslationX(size / 2f - half + (returning > 0f ? (returning - 1f) * size * .3f * (1f - open) : 0f));
+            coreHolder.setTranslationX(size / 2f - half + (returning > 0f ? (returning - 1f) * size * (1f - open) : 0f));
             coreHolder.setTranslationY(size * y - half);
         }
         boolean stageShown = open > .004f;
@@ -474,7 +478,7 @@ final class WatchScene extends FrameLayout {
         // Anche l'ultimo tratto, quello che arriva alzando il dito.
         if (action != MotionEvent.ACTION_CANCEL) {
             if (gesture == PAGING) {
-                float wanted = startPosition - dy / (size * .62f);
+                float wanted = startPosition - dy / size;
                 // Oltre la prima e l'ultima pagina la scena resiste e torna.
                 float last = WatchPages.COUNT - 1;
                 position = wanted < 0 ? wanted * .3f : wanted > last ? last + (wanted - last) * .3f : wanted;
@@ -505,7 +509,9 @@ final class WatchScene extends FrameLayout {
     private void finish(boolean cancelled, float speedX, float speedY, float dx, MotionEvent event) {
         float fling = size * 1.1f;
         if (gesture == PAGING) {
-            int nearest = Math.round(position);
+            // La pagina resta attaccata al dito: basta portarla via per un terzo e prosegue da sola.
+            float gone = position - page;
+            int nearest = Math.abs(gone) > .3f ? page + (gone > 0f ? 1 : -1) : page;
             if (!cancelled && Math.abs(speedY) > fling) {
                 // Un colpo di dito cambia pagina nel suo verso; se torna indietro sullo stesso gesto, annulla.
                 if (speedY < 0) nearest = position < page ? page : page + 1;

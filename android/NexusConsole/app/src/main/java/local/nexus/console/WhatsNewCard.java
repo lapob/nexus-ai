@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Ogni movimento riparte da dove si trova, senza scatti",
-        "Pagine e pannelli proseguono con la velocità del dito",
-        "La percentuale del volume resta sempre libera"
+        "Le sezioni si aprono subito piene, senza velo né attesa",
+        "Ogni pagina mostra all'istante ciò che sa già del PC",
+        "I valori nuovi arrivano sul posto, a pagina ferma"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.113.0";
+    static final String PICTURED = "1.114.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

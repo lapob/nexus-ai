@@ -932,9 +932,13 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     @Override public void onSectionChanged() {
         updateBackNavigation();
-        // Aprendo il Nucleo le risorse si leggono subito, senza aspettare il prossimo giro da 6 s.
-        if (resourcePanel != null) resourcePanel.resume();
+        // La sezione mostra subito ciò che sa già; le letture nuove partono a pagina ferma e cambiano i valori sul posto.
+        main.removeCallbacks(readSection);
+        main.postDelayed(readSection, SECTION_READ_MS);
     }
+
+    private static final long SECTION_READ_MS = 420L;
+    private final Runnable readSection = () -> { if (resourcePanel != null && foreground && dashboardShowing()) resourcePanel.resume(); };
 
     @Override public boolean onDashboard() { return foreground && currentScreen == SCREEN_DASHBOARD; }
 

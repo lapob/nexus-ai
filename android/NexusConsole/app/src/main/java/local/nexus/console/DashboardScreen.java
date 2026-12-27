@@ -26,7 +26,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * Cruscotto della workstation: titolo e tab a pillola nella barra sovrapposta,
@@ -110,11 +109,9 @@ final class DashboardScreen {
     private final Map<String, Button> dashboardTabs = new LinkedHashMap<>();
     private TabStrip strip;
     private final Map<String, Integer> dashboardPositions = new HashMap<>();
-    private final Map<View, Integer> sectionEntryGenerations = new WeakHashMap<>();
     private String dashboardSection = HOME;
     private boolean restoringDashboardPosition;
     private int navigationGeneration;
-    private int sectionEntryGeneration;
     private JSONObject lastDashboardSnapshot;
 
     DashboardScreen(ConsoleShell shell, NexusUi ui, SharedPreferences preferences, DesktopApps apps,
@@ -394,7 +391,7 @@ final class DashboardScreen {
         apps.applyDesktopControlState();
         landOn(null, positionOf(dashboardSection));
         shell.scroll.removeCallbacks(buildNext);
-        shell.scroll.postDelayed(buildNext, 700);
+        shell.scroll.postDelayed(buildNext, 300);
     }
 
     private final Map<String, Runnable> unbuilt = new LinkedHashMap<>();
@@ -408,7 +405,7 @@ final class DashboardScreen {
     private void buildNext() {
         if (host.isClosed() || unbuilt.isEmpty()) return;
         if (!moving()) ready(unbuilt.keySet().iterator().next());
-        shell.scroll.postDelayed(buildNext, 160);
+        shell.scroll.postDelayed(buildNext, 60);
     }
 
     private String dashboardGlyph(String section) {
@@ -451,7 +448,6 @@ final class DashboardScreen {
             shell.scroll.onTouchEvent(stop);
             stop.recycle();
             if (!moved) moved = shell.slide(dashboardPanels.get(leaving), dashboardPanels.get(name), direction > 0, anchor, positionOf(name));
-            if (!moved) shell.dissolve(dashboardPanels.get(leaving), direction);
             landOn(anchor, positionOf(name));
         }
         for (String key : dashboardPanels.keySet()) {
@@ -482,7 +478,6 @@ final class DashboardScreen {
                 open ? Color.rgb(206, 246, 244) : NexusUi.lighten(NexusUi.SURFACE, 6), 16, false));
         }
         refreshBell();
-        if (changed && AUDIO.equals(name)) resources.audioOpened();
         host.onSectionChanged();
     }
 
@@ -535,7 +530,7 @@ final class DashboardScreen {
         if (atHome() || !motion.enabled()) return;
         boolean scene = shell.backShowing();
         LinearLayout panel = dashboardPanels.get(dashboardSection);
-        if (panel != null && !scene) panel.setAlpha(1f - .35f * progress);
+        if (panel != null && !scene) panel.setTranslationX(ui.dp(NexusMotion.SECTION_TRAVEL_DP) * progress);
         strip.lean(Arrays.asList(SECTIONS).indexOf(previous()), .4f * progress);
     }
 
@@ -561,47 +556,17 @@ final class DashboardScreen {
 
     void resetBackPreview() {
         LinearLayout panel = dashboardPanels.get(dashboardSection);
-        if (panel != null) panel.animate().alpha(1f).setDuration(motion.duration(NexusMotion.EXIT)).start();
+        if (panel != null) panel.animate().translationX(0f).setDuration(motion.duration(NexusMotion.EXIT)).start();
         if (strip != null) strip.settle();
     }
 
-    /**
-     * Cambio sezione: il pannello entra dal lato della scheda scelta (destra se si
-     * avanza, sinistra se si torna indietro) e le sue schede arrivano a onda.
-     */
+    /** Dove la scena del passaggio non si può disegnare la sezione è subito al suo posto, piena, con un breve slancio dal suo lato. */
     private void animateSectionEntry(View panel, int direction) {
-        if (panel == null) return;
-        int generation = ++sectionEntryGeneration;
-        sectionEntryGenerations.put(panel, generation);
         panel.animate().cancel();
-        panel.setAlpha(1f);
-        panel.setTranslationX(0f);
-        panel.setTranslationY(0f);
-        if (!motion.enabled()) {
-            if (panel instanceof ViewGroup) motion.waveChildren((ViewGroup) panel, 0, () -> true);
-            return;
-        }
-        panel.setAlpha(0f);
-        // Folder contents have a different height. Animate only after their new
-        // bounds are laid out, never the stale bounds from the previous folder.
-        panel.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
-            @Override public boolean onPreDraw() {
-                panel.getViewTreeObserver().removeOnPreDrawListener(this);
-                if (host.isClosed() || !Integer.valueOf(generation).equals(sectionEntryGenerations.get(panel)) || !panel.isShown()) {
-                    panel.setAlpha(1f); panel.setTranslationX(0f);
-                    return true;
-                }
-                float travel = ui.dp(motion.lowBudget() ? NexusMotion.SECTION_TRAVEL_DP / 2 : NexusMotion.SECTION_TRAVEL_DP);
-                panel.setTranslationX(direction * travel);
-                if (panel instanceof ViewGroup) motion.waveChildren((ViewGroup) panel, 0,
-                    () -> !host.isClosed() && Integer.valueOf(generation).equals(sectionEntryGenerations.get(panel)));
-                panel.animate().alpha(1f).translationX(0f).setDuration(motion.duration(NexusMotion.SPRING))
-                    .setInterpolator(motion.spring())
-                    .withEndAction(() -> { panel.setAlpha(1f); panel.setTranslationX(0f); })
-                    .start();
-                return true;
-            }
-        });
+        if (panel instanceof ViewGroup) for (int index = 0; index < ((ViewGroup) panel).getChildCount(); index++) Motion.settle(((ViewGroup) panel).getChildAt(index));
+        if (!motion.enabled()) return;
+        panel.setTranslationX(direction * ui.dp(NexusMotion.SECTION_TRAVEL_DP));
+        panel.animate().translationX(0f).setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.standard()).start();
     }
 
     // #endregion
