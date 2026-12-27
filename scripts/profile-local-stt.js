@@ -10,10 +10,10 @@ const runtime = require('../config/python-runtime.json');
 async function main() {
   const root = path.resolve(__dirname, '..');
   const whisper = path.join(root, 'vendor/whisper/windows-x64');
-  const model = path.join(whisper, 'ggml-base.bin');
+  const model = path.join(whisper, require('../config/whisper-runtime.json').model.file);
   process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.resolve(root, '../.toolchains/playwright');
   const executable = path.join(whisper, 'whisper-cli.exe');
-  if (!fs.existsSync(model) || !fs.existsSync(executable)) throw new Error('Local Whisper base runtime missing.');
+  if (!fs.existsSync(model) || !fs.existsSync(executable)) throw new Error('Local Whisper runtime missing.');
   const { chromium } = require(path.join(root, '../.SITE/node_modules/@playwright/test'));
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-stt-profile-'));
   const service = new NeuralSpeechService({ runtimeDirectory: path.join(root, 'vendor/kokoro'), pythonRuntimeDirectory: path.join(root, ...runtime.runtimeDirectory.split('/')) });
@@ -55,7 +55,7 @@ async function main() {
       const result = { language, threads, latencyMs: Math.round(performance.now() - started), wer: wordErrorRate(text, transcript), timings: diagnostic.split(/\r?\n/).filter((line) => /whisper_print_timings:/.test(line)) };
       results.push(result); process.stdout.write(`${JSON.stringify(result)}\n`);
     }
-    const report = { evaluatedAt: new Date().toISOString(), syntheticOnly: true, productionSettingsChanged: false, model: 'base', durationSeconds: samples.length / 16000, results };
+    const report = { evaluatedAt: new Date().toISOString(), syntheticOnly: true, productionSettingsChanged: false, model: path.basename(model), durationSeconds: samples.length / 16000, results };
     fs.mkdirSync(path.join(root, 'qa-artifacts'), { recursive: true });
     fs.writeFileSync(path.join(root, 'qa-artifacts/local-stt-profile.json'), `${JSON.stringify(report, null, 2)}\n`);
   } finally {

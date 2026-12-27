@@ -64,5 +64,5 @@ try {
   & (Join-Path $runtime 'whisper-cli.exe') --help 2>&1 | Out-Null
 } finally { $ErrorActionPreference = 'Stop' }
 if ($LASTEXITCODE -ne 0) { throw 'Transcription runtime failed to load' }
-Write-Output "Whisper $($manifest.version) CPU runtime and multilingual base model verified."
+Write-Output "Whisper $($manifest.version) CPU runtime and multilingual model $($manifest.model.file) verified."
 #endregion

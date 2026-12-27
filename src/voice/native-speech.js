@@ -13,16 +13,8 @@ const { EventEmitter } = require('node:events');
 const { NexusError } = require('../core/errors');
 
 const LANGUAGE_PATTERN = /^(?:auto|[a-z]{2}(?:-[A-Z]{2})?)$/;
-const WHISPER_MODELS = Object.freeze([
-  // Small è il modello verificato su CPU Windows eterogenee. Turbo resta
-  // installato per un futuro backend adattivo, ma su alcuni driver termina
-  // prima della trascrizione e non può essere imposto globalmente.
-  'ggml-small.bin',
-  'ggml-large-v3-turbo-q5_0.bin',
-  'ggml-large-v3-turbo.bin',
-  'ggml-medium-q5_0.bin',
-  'ggml-base.bin'
-]);
+/** Il modello di `config/whisper-runtime.json`; base resta la riserva di un'installazione più vecchia. */
+const WHISPER_MODELS = Object.freeze(['ggml-small-q5_1.bin', 'ggml-base.bin']);
 
 function findWhisperModel(directory) {
   return WHISPER_MODELS
@@ -30,12 +22,16 @@ function findWhisperModel(directory) {
     .find((candidate) => fs.existsSync(candidate)) || null;
 }
 
-function findWhisperAudioModel(directory) {
-  // I clip gia delimitati dal VAD non richiedono il modello continuo piu
-  // pesante: base riduce drasticamente il cold start del server pubblico.
-  return ['ggml-base.bin', ...WHISPER_MODELS]
-    .map((name) => path.join(directory, name))
-    .find((candidate, index, list) => list.indexOf(candidate) === index && fs.existsSync(candidate)) || null;
+/**
+ * Whisper guarda sempre 30 secondi, anche per una frase di tre: gli si dà solo la durata vera, con un margine. Sulle prove
+ * italiane dimezza l'attesa. Oltre la prima finestra il contesto resta intero.
+ */
+const CONTEXT_PER_SECOND = 50, CONTEXT_MARGIN = 400, FULL_CONTEXT = 1_500;
+function audioContext(wave) {
+  const bytesPerSecond = wave.readUInt32LE(28);
+  const seconds = bytesPerSecond > 0 ? (wave.length - 44) / bytesPerSecond : Infinity;
+  const context = Math.ceil(seconds * CONTEXT_PER_SECOND) + CONTEXT_MARGIN;
+  return context < FULL_CONTEXT ? ['-ac', String(context)] : [];
 }
 
 function speechError(code, publicMessage, cause) {
@@ -174,7 +170,7 @@ class NativeSpeechService extends EventEmitter {
   audioAvailable() {
     return !this.disposed && this.platform === 'win32'
       && fs.existsSync(path.join(this.whisperDirectory, 'whisper-cli.exe'))
-      && Boolean(findWhisperAudioModel(this.whisperDirectory));
+      && Boolean(findWhisperModel(this.whisperDirectory));
   }
 
   captureDevices() {
@@ -457,7 +453,7 @@ class NativeSpeechService extends EventEmitter {
       return Promise.reject(speechError('VOICE_INVALID_AUDIO', 'La registrazione vocale non è valida.'));
     }
     const executable = path.join(this.whisperDirectory, 'whisper-cli.exe');
-    const model = findWhisperAudioModel(this.whisperDirectory);
+    const model = findWhisperModel(this.whisperDirectory);
     if (!fs.existsSync(executable) || !model) {
       return Promise.reject(speechError('VOICE_BACKEND_UNAVAILABLE', 'Il servizio vocale locale non è disponibile.'));
     }
@@ -482,7 +478,8 @@ class NativeSpeechService extends EventEmitter {
         '-sow',
         '-nt',
         '-otxt',
-        '-of', outputBase
+        '-of', outputBase,
+        ...audioContext(buffer)
       ];
       let child;
       try {
@@ -611,6 +608,6 @@ class NativeSpeechService extends EventEmitter {
   }
 }
 
-module.exports = { LANGUAGE_PATTERN, NativeSpeechService, detectedWhisperConfidence, detectedWhisperLanguage, findWhisperModel, normalizeTranscript, parseCaptureDevices, parseSpeechResult, transcriptStabilityThreshold, whisperLanguage };
+module.exports = { LANGUAGE_PATTERN, NativeSpeechService, audioContext, detectedWhisperConfidence, detectedWhisperLanguage, findWhisperModel, normalizeTranscript, parseCaptureDevices, parseSpeechResult, transcriptStabilityThreshold, whisperLanguage };
 
 // #endregion

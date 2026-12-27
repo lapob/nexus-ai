@@ -6,7 +6,7 @@ not selected by an environment flag, remote caller or automatic production
 fallback. Quality, dependency review and real microphone/echo acceptance precede
 any promotion. GPU/Vulkan remains unevaluated for this candidate.
 
-The adapter reuses the pinned multilingual base model and upstream archive in
+The adapter reuses the pinned multilingual model and upstream archive in
 `config/whisper-runtime.json`. Provisioning now extracts and verifies the server
 binary too. Every launch checks the model and all neighboring DLLs against source
 pins; unknown DLLs are refused. Hash verification proves identity, not freedom

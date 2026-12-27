@@ -377,7 +377,7 @@ test('finestra immagini: una risposta in arrivo riprende subito la GPU senza dop
 
 test('RAM: dopo l’inattività ComfyUI libera anche la RAM; una nuova immagine annulla il rilascio', async () => {
   const bodies = [];
-  const service = new ImageGenerationService({ ...zBase, gpuGraceMs: 0, ramIdleMs: 30, sleep: async () => {}, fetchImpl: async (url, init) => {
+  const service = new ImageGenerationService({ ...zBase, gpuGraceMs: 0, ramIdleMs: 400, sleep: async () => {}, fetchImpl: async (url, init) => {
     if (url.endsWith('/free')) { bodies.push(JSON.parse(init.body)); return Response.json({}); }
     if (url.endsWith('/prompt')) return Response.json({ prompt_id: 'w' });
     if (url.endsWith('/history/w')) return Response.json({ w: { outputs: { 10: { images: [{ filename: 'w.png', type: 'output' }] } } } });
@@ -390,7 +390,7 @@ test('RAM: dopo l’inattività ComfyUI libera anche la RAM; una nuova immagine 
   assert.deepEqual(bodies, [{ unload_models: true }], 'subito: solo VRAM, i pesi restano in RAM per la prossima immagine');
   assert.ok(service.ramTimer, 'rilascio RAM programmato');
   await service.generate({ prompt: 'volpe' });
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  for (let tries = 0; tries < 100 && !bodies.at(-1).free_memory; tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(bodies.at(-1), { unload_models: true, free_memory: true }, 'dopo l’inattività: anche la RAM');
   assert.equal(bodies.filter((body) => body.free_memory).length, 1, 'un solo rilascio completo');
 });

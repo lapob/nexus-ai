@@ -260,9 +260,7 @@
         "filter": [
           "**/*",
           "!*.zip",
-          "!*.partial",
-          "!ggml-large-v3-turbo*.bin",
-          "!ggml-medium*.bin"
+          "!*.partial"
         ]
       },
       {

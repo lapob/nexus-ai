@@ -5,7 +5,7 @@ const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const os = require('node:os');
 const path = require('node:path');
-const { LANGUAGE_PATTERN, NativeSpeechService, detectedWhisperConfidence, detectedWhisperLanguage, findWhisperModel, normalizeTranscript, parseCaptureDevices, parseSpeechResult, transcriptStabilityThreshold } = require('../src/voice/native-speech');
+const { LANGUAGE_PATTERN, NativeSpeechService, audioContext, detectedWhisperConfidence, detectedWhisperLanguage, findWhisperModel, normalizeTranscript, parseCaptureDevices, parseSpeechResult, transcriptStabilityThreshold } = require('../src/voice/native-speech');
 const { NexusError, publicErrorMessage } = require('../src/core/errors');
 
 test('interpreta soltanto il risultato JSON del backend vocale locale', () => {
@@ -57,8 +57,27 @@ test('preferisce il modello Whisper più accurato disponibile', (t) => {
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   fs.writeFileSync(path.join(directory, 'ggml-base.bin'), '');
   assert.match(findWhisperModel(directory), /ggml-base\.bin$/);
-  fs.writeFileSync(path.join(directory, 'ggml-large-v3-turbo-q5_0.bin'), '');
-  assert.match(findWhisperModel(directory), /ggml-large-v3-turbo-q5_0\.bin$/);
+  fs.writeFileSync(path.join(directory, 'ggml-small-q5_1.bin'), '');
+  assert.match(findWhisperModel(directory), /ggml-small-q5_1\.bin$/);
+  assert.equal(path.basename(findWhisperModel(directory)), require('../config/whisper-runtime.json').model.file, 'lo stesso che si scarica');
+});
+
+test('ogni configurazione letta dai sorgenti dell\'app entra anche nell\'installer', () => {
+  const root = path.join(__dirname, '..'), packed = require('../package.json').build.files, absent = [];
+  for (const entry of fs.readdirSync(path.join(root, 'src'), { recursive: true, withFileTypes: true })) {
+    // Il motore residente gira solo nel banco di prova, mai nell'app.
+    if (!entry.isFile() || !entry.name.endsWith('.js') || entry.name === 'resident-transcriber.js') continue;
+    for (const [, name] of fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8').matchAll(/require\('(?:\.\.\/)+(config\/[\w.-]+\.json)'\)/g))
+      if (!packed.some((pattern) => pattern === name || pattern === 'config/**/*')) absent.push(`${entry.name}: ${name}`);
+  }
+  assert.deepEqual(absent, []);
+});
+
+test('a Whisper si dà la durata vera della frase, il contesto intero solo a quelle lunghe', () => {
+  const wave = (seconds) => { const buffer = Buffer.alloc(44 + seconds * 32_000); buffer.writeUInt32LE(32_000, 28); return buffer; };
+  assert.deepEqual(audioContext(wave(4)), ['-ac', '600']);
+  assert.deepEqual(audioContext(wave(30)), []);
+  assert.deepEqual(audioContext(Buffer.alloc(100)), [], 'intestazione senza misura: nessuna riduzione');
 });
 
 test('la trascrizione audio richiede CLI e modello, non basta il microfono SAPI', (t) => {
