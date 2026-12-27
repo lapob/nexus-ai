@@ -301,10 +301,9 @@ test('gli aggiornamenti si trovano da soli: nessun comando per cercarli, un cont
 
 test('il segno esce dall\'intestazione: due dita per i programmi, un\'app portata fin lì si apre', () => {
   const mark = read('LiftedMark.java'), shell = read('ConsoleShell.java'), apps = read('DesktopApps.java'), activity = read('NativeMainActivity.java');
-  assert.match(mark, /boolean opens = lifted && hot, stays = lifted && !moved, closes = lifted && deep;/, 'solo lasciata sul segno si apre, solo ferma va sulla Home, solo in fondo si chiude');
+  assert.match(mark, /boolean opens = lifted && hot, closes = lifted && deep;/, 'solo lasciata sul segno si apre, solo in fondo si chiude, altrove torna al suo posto');
   assert.match(mark, /release\(action == MotionEvent\.ACTION_UP\)/, 'un gesto annullato non apre nulla');
   assert.match(shell, /if \(!fingerDown \|\| mark\.out\(\) \|\| !host\.dashboardShowing\(\)\) return false;/, 'il lettore di schermo tiene la pressione lunga di sempre');
-  assert.match(apps, /\(\) -> pinToHome\(id\)\)\) \|\| pinToHome\(id\)/);
   // In fondo si chiude solo ciò che è aperto, e solo dopo averlo portato giù davvero.
   assert.match(apps, /if \(open\) cargo\.close = \(\) -> close\(id, name\(id\)\);/);
   assert.match(mark, /boolean low = moved && !over && y > line;/);
@@ -315,6 +314,14 @@ test('il segno esce dall\'intestazione: due dita per i programmi, un\'app portat
   assert.equal((activity.match(/\/api\/system\/programs\/hour/g) || []).length, 1);
   assert.match(activity, /handleOnBackPressed\(\) \{\s+if \(shell\.mark\(\)\.out\(\)\) \{ shell\.mark\(\)\.settle\(false\); return; \}/);
   assert.match(activity, /shell\.mark\(\)\.drop\(\);\s+gate\.rest\(\);\s+dusk\.stop\(\);\s+shell\.settleContent\(\);\s+super\.onPause/);
+});
+
+test('multimedia: senza nulla in ascolto i tasti del brano si spengono, su telefono e orologio', () => {
+  const phone = read('MediaPanel.java'), wrist = fs.readFileSync(path.join(__dirname, '../android/NexusConsole/wear/src/main/java/local/nexus/console/WatchPages.java'), 'utf8');
+  assert.match(phone, /play\.setEnabled\(track != null \|\| hold\.answers\(active\)\);\s+previous\.setEnabled\(track == null \? active : track\.optBoolean\("previous"\)\);/);
+  assert.match(wrist, /play\.setEnabled\(known && \(song != null \|\| hold\.answers\(sounding\)\)\);\s+previous\.setEnabled\(song == null \? sounding : song\.optBoolean\("previous"\)\);/);
+  // Un programma senza nome messo in pausa da qui si deve poter far ripartire.
+  for (const source of [phone, wrist]) assert.match(source, /hold\.toggled\(playing\)/);
 });
 
 test('Control mostra, non insegna: nessuna scritta spiega come si usa', () => {

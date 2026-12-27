@@ -293,7 +293,6 @@ final class DesktopApps {
             programs = head;
             programs.addAll(TileGrid.steady(folded, rest));
         }
-        AppShortcuts.publish(ui, favourites, applications);
         if (search.active()) search.update();
         search.setTotal(library.items().isEmpty() ? 0 : library.items().size() + labels.size());
         refresh(applications);
@@ -417,7 +416,7 @@ final class DesktopApps {
         @Override public void look(String id) { glance(id); }
         @Override public void move(String id) { DesktopApps.this.move(id); }
         @Override public void prepare(View view) { prepareOnTouch(view); }
-        @Override public boolean lift(String id) { return !pending(id) && host.lift(cargo(id, () -> { })); }
+        @Override public boolean lift(String id) { return !pending(id) && host.lift(cargo(id)); }
     };
 
     /** La sola app di cui si sta guardando la finestra. */
@@ -608,7 +607,7 @@ final class DesktopApps {
 
     /**
      * App chiusa: tutta la tessera la apre. Tenendola premuta si solleva: portata sul segno si apre sul PC, lasciata dov'è
-     * diventa un'icona sulla schermata Home del telefono.
+     * torna al suo posto.
      */
     private Button applicationTile(String id, String label) {
         Button known = tiles.get(id);
@@ -626,7 +625,7 @@ final class DesktopApps {
         keepWordsWhole(tile, label);
         prepareOnTouch(tile);
         tile.setOnClickListener(view -> openOrShow(id, name(id), !Boolean.TRUE.equals(knownState(id))));
-        tile.setOnLongClickListener(view -> host.lift(cargo(id, () -> pinToHome(id))) || pinToHome(id));
+        tile.setOnLongClickListener(view -> host.lift(cargo(id)));
         tiles.put(id, tile);
         return tile;
     }
@@ -638,7 +637,7 @@ final class DesktopApps {
     /** Le due da affiancare appena sono entrambe aperte: prima quella che c'era già. */
     private String[] couple;
 
-    private LiftedMark.Cargo cargo(String id, Runnable still) {
+    private LiftedMark.Cargo cargo(String id) {
         boolean open = Boolean.TRUE.equals(knownState(id));
         String first = launched;
         boolean pairs = !first.isEmpty() && !first.equals(id) && android.os.SystemClock.uptimeMillis() - launchedAt < BESIDE_MS && !SERVER_CONSOLE.equals(first)
@@ -648,7 +647,7 @@ final class DesktopApps {
             launchedAt = android.os.SystemClock.uptimeMillis();
             couple = pairs ? new String[] { first, id } : null;
             openOrShow(id, name(id), !open);
-        }, still);
+        });
         if (open) cargo.close = () -> close(id, name(id));
         if (pairs) cargo.beside = plateOf(first);
         return cargo;
@@ -661,12 +660,6 @@ final class DesktopApps {
         if (android.os.SystemClock.uptimeMillis() - launchedAt > BESIDE_MS) { couple = null; return; }
         for (String id : two) if (pending(id) || starting.contains(id) || !Boolean.TRUE.equals(knownState(id))) return;
         controlDesktopApp(PAIR, two[1], "", name(two[1]) + " accanto a " + name(two[0]));
-    }
-
-    /** Android mostra la sua richiesta con l'anteprima: l'icona arriva sulla Home solo se si conferma lì. */
-    boolean pinToHome(String id) {
-        AppShortcuts.pin(ui, id, name(id), library.glyph(id), library.icon(id), () -> main.post(() -> toast("La schermata Home di questo telefono non accetta icone dalle app.")));
-        return true;
     }
 
     /** Nome, nota e icona di una tessera secondo lo stato di adesso. */
@@ -695,7 +688,7 @@ final class DesktopApps {
         // Quella che si sta aprendo resta accesa: è lei che lavora.
         tile.setAlpha(rest);
         ui.glow(tile, pending);
-        tile.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "PC non accessibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (tile.isEnabled() ? (state == AppPlateDrawable.OPEN ? ", tocca per portarla davanti" : ", tocca per aprire") + ", tieni premuto per metterla sulla Home del telefono" : ""));
+        tile.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "PC non accessibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (tile.isEnabled() ? (state == AppPlateDrawable.OPEN ? ", tocca per portarla davanti" : ", tocca per aprire") : ""));
     }
 
     /** Con testo o zoom grandi il nome si stringe quanto basta: mai una parola spezzata a metà. */
@@ -789,39 +782,6 @@ final class DesktopApps {
 
     /** Apre la chat NexusNXS sul PC; il comando resta firmato con la chiave hardware come dalla sezione App. */
     void quickOpenChat() { host.confirmThen(this::openNexusNxs); }
-
-    /** App chiesta da una scorciatoia prima che il PC abbia detto quali ha: parte appena si sa. */
-    private String requested = "";
-
-    /** Scorciatoia sulla Home del telefono: chiede sempre lo sblocco, perché quel collegamento lo può aprire chiunque lo tenga in mano. */
-    void quickOpen(String id) {
-        requested = id;
-        serveRequested();
-        refreshDesktopControlStatus(true);
-    }
-
-    private void serveRequested() {
-        if (requested.isEmpty() || claudeAppOpen == null) return;
-        String id = requested;
-        requested = "";
-        if (!applications().containsKey(id) || Boolean.FALSE.equals(knownAvailability(id))) { toast("Questa app non è più sul PC."); return; }
-        host.confirmThen(() -> openOrShow(id, name(id), !Boolean.TRUE.equals(knownState(id))));
-    }
-
-    private final AppShortcuts.Source favourites = new AppShortcuts.Source() {
-        @Override public List<String> favourites(int most) {
-            List<String> ids = new ArrayList<>();
-            Map<String, String> all = applications();
-            for (String id : byHabit) if (ids.size() < most && offered(id, all)) ids.add(id);
-            for (String id : all.keySet()) if (ids.size() < most && !installed(id) && !ids.contains(id) && offered(id, all)) ids.add(id);
-            return ids;
-        }
-        private boolean offered(String id, Map<String, String> all) {
-            return !SERVER_CONSOLE.equals(id) && all.containsKey(id) && !Boolean.FALSE.equals(knownAvailability(id)) && (!installed(id) || library.items().containsKey(id));
-        }
-        @Override public AppRow.Look look(String id, String label) { return DesktopApps.this.look(id, label); }
-        @Override public String revision() { return library.revision(); }
-    };
 
     /** Apre (o riporta in primo piano) il Terminale autorizzato sul PC. */
     void quickOpenTerminal() {
@@ -1103,7 +1063,6 @@ final class DesktopApps {
         library.sync(result.optString("libraryRevision"), this::onLibrary);
         applyDesktopControlState();
         joinCouple();
-        serveRequested();
     }
 
     /** L'app aperta da qui la cui finestra il PC non vede ancora resta tra le aperte, «In avvio…». */

@@ -233,7 +233,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /Il programma in primo piano non si può chiudere da qui\./);
   assert.match(activity, /Apertura…/);
   assert.match(activity, /Chiusura…/);
-  assert.match(activity, /tile\.isEnabled\(\) \? \([^)]*", tocca per aprire"\) \+ ", tieni premuto[^"]*" : ""/);
+  assert.match(activity, /tile\.isEnabled\(\) \? \([^)]*", tocca per aprire"\) : ""/);
   assert.doesNotMatch(activity, /Aperta · tocca per chiudere|Chiusa · tocca per aprire/);
   assert.match(activity, /class NexusGlyphDrawable extends Drawable/);
   assert.match(activity, /class ControlCoreView extends NexusCanvasView/);
@@ -570,12 +570,10 @@ test('Control: le scorciatoie dell\'icona aprono sezioni note; i comandi passano
   }
 });
 
-test('Control: un\'app sulla Home porta solo il suo nome e parte dopo lo sblocco', () => {
-  const notifications = controlFile('ConsoleNotifications.java'), activity = controlFile('NativeMainActivity.java'), apps = controlFile('DesktopApps.java');
-  assert.match(notifications, /place\.matches\(APP_PATH \+ "\[a-z0-9-\]\{1,80\}"\)/);
-  assert.match(activity, /apps\.quickOpen\(id\);/);
-  // Il collegamento può arrivare da chiunque tenga in mano il telefono: niente comando diretto, e solo app che il PC conosce.
-  assert.match(apps, /void serveRequested\(\) \{[\s\S]{0,420}applications\(\)\.containsKey\(id\)[\s\S]{0,160}host\.confirmThen\(/);
+test('Control: tenere premuta un\'app serve solo a trascinarla, mai a metterla sulla Home del telefono', () => {
+  const activity = controlFile('NativeMainActivity.java'), apps = controlFile('DesktopApps.java');
+  assert.match(apps, /tile\.setOnLongClickListener\(view -> host\.lift\(cargo\(id\)\)\);/);
+  assert.doesNotMatch(apps + activity + controlFile('ConsoleNotifications.java'), /requestPinShortcut|setDynamicShortcuts|SHORTCUT_APP/);
   assert.match(activity, /SHORTCUT_AI\.equals\(pendingSection\)\) \{[\s\S]{0,420}confirmThen\(power::startAi\);/);
   for (const tile of ['AiTile.java', 'AppsTile.java']) assert.doesNotMatch(controlFile(tile), /restart|shutdown|power\.|ConsoleSession|request\(/, tile);
 });

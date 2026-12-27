@@ -62,6 +62,7 @@ final class WatchPages {
     private WatchKey timer;
     private String planned = "";
     private boolean playing, muted;
+    private final MediaHold hold = new MediaHold();
     private int volume = -1;
 
     WatchPages(NexusUi ui, int size, Commands commands) {
@@ -305,7 +306,7 @@ final class WatchPages {
         MediaKeyView key = new MediaKeyView(ui.context(), ui.motion(), kind);
         key.setContentDescription(label);
         key.setOnClickListener(view -> {
-            if (kind == MediaKeyView.PLAY) play.setOn(!playing);
+            if (kind == MediaKeyView.PLAY) { hold.toggled(playing); play.setOn(!playing); }
             commands.media(op, null);
         });
         return key;
@@ -434,10 +435,10 @@ final class WatchPages {
         set(artist, by);
         play.setOn(playing);
         play.setContentDescription(playing ? "Metti in pausa" : "Riproduci");
-        // Chi non dice a Windows che cosa suona obbedisce comunque ai tasti: restano accesi.
-        play.setEnabled(known);
-        previous.setEnabled(known && (song == null || song.optBoolean("previous")));
-        next.setEnabled(known && (song == null || song.optBoolean("next")));
+        // Chi non dice a Windows che cosa suona obbedisce comunque ai tasti: finché si sente restano accesi.
+        play.setEnabled(known && (song != null || hold.answers(sounding)));
+        previous.setEnabled(song == null ? sounding : song.optBoolean("previous"));
+        next.setEnabled(song == null ? sounding : song.optBoolean("next"));
         mute.setOn(muted);
         mute.setEnabled(known);
         boolean mixing = MixerChannels.master(media) != null;

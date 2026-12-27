@@ -171,7 +171,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             if (changed && shell != null) shell.invalidateMotion();
         });
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
-        retireImageData(preferences);
+        retireAppIcons(preferences);
         ui = new NexusUi(this, motion);
         alerts = new OperationalAlerts(this);
         alerts.prepareNotifications();
@@ -308,19 +308,19 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         reconnect.run();
     }
 
-    /**
-     * Control 1.33.6 non crea più immagini: al primo avvio cancella una volta sola la cartella privata images/
-     * (immagini, descrizioni e originali). Le copie salvate dall'utente in Galleria restano dove sono.
-     */
-    private void retireImageData(SharedPreferences preferences) {
-        if (preferences.getBoolean("retired.images", false)) return;
-        java.io.File directory = new java.io.File(getFilesDir(), "images");
+    /** Le app del PC non stanno più sulla Home del telefono: una volta sola spegne le icone messe dalle versioni precedenti. */
+    private void retireAppIcons(SharedPreferences preferences) {
+        if (preferences.getBoolean("retired.app-icons", false)) return;
+        android.content.pm.ShortcutManager manager = getSystemService(android.content.pm.ShortcutManager.class);
         new Thread(() -> {
-            java.io.File[] files = directory.listFiles();
-            if (files != null) for (java.io.File file : files) if (file.isFile()) file.delete();
-            directory.delete();
-            if (!directory.exists()) preferences.edit().putBoolean("retired.images", true).apply();
-        }, "nexus-retire-images").start();
+            try {
+                java.util.List<String> placed = new java.util.ArrayList<>();
+                for (android.content.pm.ShortcutInfo icon : manager.getPinnedShortcuts()) if (icon.getId().startsWith("pc-app:")) placed.add(icon.getId());
+                manager.removeAllDynamicShortcuts();
+                if (!placed.isEmpty()) manager.disableShortcuts(placed);
+                preferences.edit().putBoolean("retired.app-icons", true).remove("retired.images").apply();
+            } catch (RuntimeException locked) { /* telefono appena acceso: si riprova al prossimo avvio */ }
+        }, "nexus-retire-icons").start();
     }
 
     // #region Notifiche che aprono una sezione
@@ -328,7 +328,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private String pendingSection = "";
 
     private void preselectPending() {
-        if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection.startsWith(ConsoleNotifications.SHORTCUT_APP) ? "App" : pendingSection);
+        if (!pendingSection.isEmpty()) dashboard.preselect(pendingSection);
     }
 
     private void openPendingSection() {
@@ -337,13 +337,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (ConsoleNotifications.SHORTCUT_WAKE.equals(pendingSection)) {
             pendingSection = "";
             Notice.show(this, "Il PC è già acceso.");
-            return;
-        }
-        if (pendingSection.startsWith(ConsoleNotifications.SHORTCUT_APP)) {
-            String id = pendingSection.substring(ConsoleNotifications.SHORTCUT_APP.length());
-            pendingSection = "";
-            dashboard.openSection("App");
-            apps.quickOpen(id);
             return;
         }
         if (ConsoleNotifications.SHORTCUT_AI.equals(pendingSection)) {

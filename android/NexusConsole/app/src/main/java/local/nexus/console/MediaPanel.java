@@ -40,6 +40,7 @@ final class MediaPanel {
     private JSONObject last;
     private String outputsSignature = "";
     private boolean playing;
+    private final MediaHold hold = new MediaHold();
     private boolean inFlight, virtualOpen, lessBefore;
     /** Impronta dell'ultimo stato mostrato: rimandandola, il PC risponde appena qualcosa cambia. */
     private String heard = "";
@@ -135,7 +136,7 @@ final class MediaPanel {
         if (last == null) { slot.removeAllViews(); volume = null; outputsSignature = ""; return; }
         if (volume == null) build();
         JSONObject track = last.optJSONObject("playing");
-        // Alcuni programmi non dicono a Windows che cosa suonano, ma obbediscono ai tasti: quelli restano sempre.
+        // Alcuni programmi non dicono a Windows che cosa suonano, ma obbediscono ai tasti: finché si sentono restano accesi.
         boolean active = track == null ? last.optBoolean("sounding") : track.optBoolean("active");
         String by = track == null ? "" : track.optString("artist");
         // Senza un brano da nominare restano i tre tasti, al centro: se suona lo dice la luce attorno a quello grande.
@@ -146,8 +147,9 @@ final class MediaPanel {
         playing = active;
         play.setOn(active);
         play.setContentDescription(active ? "Metti in pausa" : "Riproduci");
-        previous.setEnabled(track == null || track.optBoolean("previous"));
-        next.setEnabled(track == null || track.optBoolean("next"));
+        play.setEnabled(track != null || hold.answers(active));
+        previous.setEnabled(track == null ? active : track.optBoolean("previous"));
+        next.setEnabled(track == null ? active : track.optBoolean("next"));
         int level = last.optInt("volume");
         boolean muted = last.optBoolean("muted");
         volume.setLevel(level, muted);
@@ -250,7 +252,7 @@ final class MediaPanel {
         MediaKeyView key = new MediaKeyView(ui.context(), ui.motion(), kind);
         key.setContentDescription(label);
         key.setOnClickListener(view -> {
-            if (kind == MediaKeyView.PLAY) play.setOn(!playing);
+            if (kind == MediaKeyView.PLAY) { hold.toggled(playing); play.setOn(!playing); }
             send(op, null);
         });
         return key;

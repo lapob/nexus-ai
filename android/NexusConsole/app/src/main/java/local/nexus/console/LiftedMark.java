@@ -59,14 +59,14 @@ final class LiftedMark extends FrameLayout {
     /** Un'app sollevata e ciò che può succederle. */
     static final class Cargo {
         final AppPlateDrawable icon;
-        /** Lasciata sul segno, o dov'era senza muoverla. */
-        final Runnable open, still;
+        /** Lasciata sul segno; altrove torna al suo posto. */
+        final Runnable open;
         /** Lanciata in fondo allo schermo: si chiude sul PC; null se è già chiusa. */
         Runnable close;
         /** L'app appena aperta dal segno: portandogliene un'altra le due si affiancano. */
         AppPlateDrawable beside;
 
-        Cargo(AppPlateDrawable icon, Runnable open, Runnable still) { this.icon = icon; this.open = open; this.still = still; }
+        Cargo(AppPlateDrawable icon, Runnable open) { this.icon = icon; this.open = open; }
     }
 
     private static final int CORE_DP = 260, HEADER_ORBIT_DP = 15, SLOTS = 5, NODE_DP = 56, LABEL_DP = 100, REACH_DP = 84;
@@ -529,8 +529,8 @@ final class LiftedMark extends FrameLayout {
     }
 
     private void release(boolean lifted) {
-        boolean opens = lifted && hot, stays = lifted && !moved, closes = lifted && deep;
-        Runnable then = cargo == null ? null : opens ? cargo.open : closes ? cargo.close : stays ? cargo.still : null;
+        boolean opens = lifted && hot, closes = lifted && deep;
+        Runnable then = cargo == null ? null : opens ? cargo.open : closes ? cargo.close : null;
         boolean pair = opens && cargo.beside != null;
         core.lean(0f, 0f);
         plate.animate().cancel();
