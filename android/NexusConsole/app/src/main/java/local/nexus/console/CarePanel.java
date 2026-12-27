@@ -148,10 +148,10 @@ final class CarePanel {
         backupTopic.say(last > 0 ? Formats.day(last) : "", "");
         String pending = value.optString("pendingRestore");
         String intro = !pending.isEmpty()
-            ? "Ripristino pronto: si applica al riavvio del server."
+            ? "Ripristino al riavvio del server"
             : last > 0
                 ? "Prossimo: " + date(value.optLong("nextBackupAt"))
-                : "Il primo parte a breve.";
+                : "Primo backup a breve";
         TextView note = ui.text(intro, 12, NexusUi.MUTED);
         note.setLineSpacing(ui.dp(2), 1f);
         note.setPadding(0, 0, 0, ui.dp(6));

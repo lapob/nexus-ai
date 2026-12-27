@@ -318,6 +318,8 @@ final class ConsoleSession {
      */
     void rescueRequest(String method, String path, JSONObject body, RescueCallback done) {
         if (host.isClosed() || network.isShutdown()) return;
+        // Una domanda si fa a tutte le strade insieme; un comando a una per volta, perché parta una volta sola.
+        if ("GET".equals(method)) { rescueRace(path, done); return; }
         final String requestToken = token;
         try {
             network.execute(() -> {
@@ -344,8 +346,30 @@ final class ConsoleSession {
         } catch (RejectedExecutionException ignored) { }
     }
 
+    private void rescueRace(String path, RescueCallback done) {
+        final String requestToken = token;
+        final Set<HttpURLConnection> open = ConcurrentHashMap.newKeySet();
+        final java.util.concurrent.atomic.AtomicInteger refused = new java.util.concurrent.atomic.AtomicInteger(-1);
+        RoadRace.<JSONObject>run(connectionCandidates(), HEAD_START_MS, RESCUE_MS, road -> {
+            HttpURLConnection connection = open(road + path, "GET", 5_000, requestToken, null);
+            open.add(connection);
+            try {
+                int status = connection.getResponseCode();
+                if (status < 200 || status >= 300) { refused.set(status); throw new java.io.IOException("HTTP " + status); }
+                return new JSONObject(readBody(connection, status, 16_384));
+            } catch (Exception error) { if (refused.get() < 0) rescueFailure = failureReason(error); throw error; }
+            finally { open.remove(connection); release(connection); }
+        }, (road, answer) -> {
+            host.runOnUi(() -> done.accept(200, answer));
+            for (HttpURLConnection slow : open) slow.disconnect();
+        }, () -> {
+            host.runOnUi(() -> done.accept(refused.get(), null));
+            for (HttpURLConnection slow : open) slow.disconnect();
+        });
+    }
+
     /** Vantaggio dell'ultima strada buona, e tempo massimo per trovarne una. */
-    private static final long HEAD_START_MS = 350L, ROADS_MS = 12_000L;
+    private static final long HEAD_START_MS = 350L, ROADS_MS = 12_000L, RESCUE_MS = 5_000L;
     /** All'ultima ricerca il PC ha risposto, ma non era pronto: è acceso e il server sta ripartendo. */
     private volatile boolean stirring;
     boolean stirring() { return stirring; }

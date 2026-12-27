@@ -210,6 +210,7 @@ final class ConsoleShell {
                 ConsoleShell.this.host.onMarkLifted(out);
             }
             @Override public void explain() { if (neighbours != null) neighbours.explain(); }
+            @Override public int systemBottom() { return ConsoleShell.this.systemBottom(); }
         }), new FrameLayout.LayoutParams(-1, -1));
         arrangeDock(dp(18), 0, 0);
         powerDock.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -524,13 +525,13 @@ final class ConsoleShell {
     private boolean pinchReady, pinching, carryTaken;
     private float pinchSpan, pinchFrom;
 
-    /** Solleva un'app verso il segno; {@code inPlace} se il dito la lascia dov'era. Falso se nessun dito la tiene (lettore di schermo). */
-    boolean liftApp(local.nexus.console.ui.AppPlateDrawable plate, Runnable launch, Runnable inPlace) {
+    /** Solleva un'app verso il segno. Falso se nessun dito la tiene (lettore di schermo). */
+    boolean liftApp(LiftedMark.Cargo cargo) {
         if (!fingerDown || mark.out() || !host.dashboardShowing()) return false;
         carryTaken = false;
         sideCandidate = pageDragCandidate = false;
         if (imeVisible) dismissKeyboard();
-        mark.lift(plate, dragTouchX, dragTouchY, statusFrostOverlay.getHeight(), launch, inPlace);
+        mark.lift(cargo, dragTouchX, dragTouchY, statusFrostOverlay.getHeight());
         return true;
     }
 

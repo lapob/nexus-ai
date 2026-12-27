@@ -30,12 +30,34 @@ final class WatchWake {
     private long sentAt;
     private boolean sending, unanswered;
 
+    /** Il telefono accende e il polso mostra la stessa accensione, e viceversa; il PC pronto fa ripartire la ricerca. */
+    private final WakeEcho echo;
+
     WatchWake(Context context, Handler main, Runnable changed, Runnable arrived) {
         this.context = context;
         this.main = main;
         this.changed = changed;
         this.arrived = arrived;
+        echo = new WakeEcho(context, main, new WakeEcho.Heard() {
+            @Override public void kindled(long since) {
+                if (SystemClock.elapsedRealtime() - since >= WINDOW_MS) return;
+                begin(since);
+                WatchTouch.feel(WatchTouch.STEP);
+                changed.run();
+            }
+            @Override public void awake() { arrived.run(); }
+            @Override public long since() { return waking() ? sentAt : 0L; }
+        });
     }
+
+    private void begin(long since) {
+        sentAt = since;
+        unanswered = false;
+        echo.tell();
+    }
+
+    /** Con la schermata d'attesa davanti si sente chi altro accende il PC. */
+    void hear() { echo.open(); }
 
     /** Con l'app davanti: il telefono torna vicino, o si accende il Wi-Fi, e la ricerca riparte in quel momento. */
     void follow() {
@@ -54,6 +76,7 @@ final class WatchWake {
     }
 
     void pause() {
+        echo.close();
         release();
         if (all != null) context.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(all);
         all = null;
@@ -80,7 +103,7 @@ final class WatchWake {
     }
 
     /** {@code byWifi}: il PC risponde proprio da questo Wi-Fi, e lasciarlo ora farebbe cadere il collegamento. */
-    void answered(boolean byWifi) { sentAt = 0L; unanswered = false; if (!byWifi) release(); }
+    void answered(boolean byWifi) { echo.close(); sentAt = 0L; unanswered = false; if (!byWifi) release(); }
 
     /** Rete del PC ({@link WakeOnLan#place}). */
     int place() { return WakeOnLan.known(context) ? WakeOnLan.place(context, changed) : WakeOnLan.NO_LAN; }
@@ -107,8 +130,8 @@ final class WatchWake {
         sending = true;
         WakeOnLan.send(context, ok -> {
             sending = false;
-            unanswered = !ok;
-            sentAt = ok ? SystemClock.elapsedRealtime() : 0L;
+            if (ok) begin(SystemClock.elapsedRealtime());
+            else { sentAt = 0L; unanswered = true; }
             changed.run();
         });
     }

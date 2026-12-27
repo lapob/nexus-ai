@@ -654,7 +654,7 @@ final class WatchApps {
             } else if (kind == SECTION) set(name, id);
             else if (kind == EVERY) {
                 boolean sure = ALL.equals(id) && ALL.equals(asking);
-                ui.motion().reword(name, INDEX.equals(id) ? "Vai a…" : sure ? "Tocca per confermare" : "Chiudi tutte");
+                ui.motion().reword(name, INDEX.equals(id) ? "Vai a…" : sure ? "Conferma" : "Chiudi tutte");
                 name.setTextColor(sure ? NexusUi.DANGER_TEXT : NexusUi.MUTED);
             } else if (kind == APP) showApp();
         }

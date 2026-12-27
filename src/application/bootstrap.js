@@ -63,6 +63,7 @@ const { createFileExchange } = require('../remote/file-exchange');
 const { startLoadWatch } = require('../remote/load-watch');
 const { startBusyHost, OWN_PROCESS } = require('../remote/busy-host');
 const { watchWakeTarget } = require('../remote/wake-target');
+const { createProgramHistory } = require('../remote/program-history');
 const { createHomeIngress } = require('../remote/home-ingress');
 const { createWindowsSensorSampler, prepareSharedSensors, sharedSensorSampler } = require('../remote/windows-sensor-sampler');
 const { startControlUpdateWatch } = require('../remote/control-update-channel');
@@ -899,9 +900,15 @@ function bootstrapElectron({ env = process.env } = {}) {
         if (serverMode) {
           const slowSensors = createWindowsSensorSampler({ intervalMs: 5_000, staleMs: 15_000 });
           process.once('exit', () => slowSensors.stop());
+          const programHistory = createProgramHistory();
+          remoteGateway.programHistory = programHistory;
           flightRecorder = createFlightRecorder({
             root: path.join(sharedDataRoot, 'black-box'),
-            sensors: (busy) => sharedSensorSampler().peek() || (busy ? slowSensors.read() : slowSensors.peek()),
+            sensors: (busy) => {
+              const live = sharedSensorSampler().peek() || (busy ? slowSensors.read() : slowSensors.peek());
+              programHistory.note(live);
+              return live;
+            },
             notify: () => remoteGateway.deviceNotifications.publish('black-box', { reference: `black-box-${Date.now()}` }),
             logger
           });

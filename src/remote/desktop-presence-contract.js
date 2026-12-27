@@ -19,6 +19,7 @@ const PRESENCE_ACTIONS = Object.freeze([
   'open-application',
   'close-application',
   'move-application',
+  'pair-applications',
   'select-display'
 ]);
 const PRESENCE_ACTION_SET = new Set(PRESENCE_ACTIONS);
@@ -30,7 +31,7 @@ const INSTALLED_APPLICATION_ID = /^pc-[0-9a-f]{12}$/;
 const APPLICATION_ID = { test: (id) => APPLICATION_IDS.includes(id) || INSTALLED_APPLICATION_ID.test(id) };
 /** Si spostano anche NexusNXS e Claude, che per aprirsi e chiudersi hanno comandi propri. */
 const MOVABLE_ID = { test: (id) => id === 'nexusnxs' || id === 'claude' || APPLICATION_ID.test(id) };
-const APPLICATION_ACTIONS = Object.freeze(['open-application', 'close-application', 'move-application']);
+const APPLICATION_ACTIONS = Object.freeze(['open-application', 'close-application', 'move-application', 'pair-applications']);
 const MAX_MONITORS = 8;
 const MAX_APPLICATIONS = 320;
 const MAX_MEMORY_MB = 1024 * 1024;
@@ -154,8 +155,13 @@ function normalizePresenceAction(value) {
   if (action !== 'select-display' && source.displayId != null) {
     throw presenceFailure('Questa azione non accetta un display.', 'PRESENCE_DISPLAY_UNEXPECTED');
   }
-  if (APPLICATION_ACTIONS.includes(action) && !(action === 'move-application' ? MOVABLE_ID : APPLICATION_ID).test(applicationId)) {
+  const besideId = String(source.besideId || '').trim();
+  const pairs = action === 'pair-applications';
+  if (APPLICATION_ACTIONS.includes(action) && !(pairs || action === 'move-application' ? MOVABLE_ID : APPLICATION_ID).test(applicationId)) {
     throw presenceFailure('Applicazione non consentita.', 'PRESENCE_APPLICATION_INVALID');
+  }
+  if (pairs ? !MOVABLE_ID.test(besideId) || besideId === applicationId : source.besideId != null) {
+    throw presenceFailure('Coppia di applicazioni non valida.', 'PRESENCE_APPLICATION_INVALID');
   }
   if (!APPLICATION_ACTIONS.includes(action) && source.applicationId != null) {
     throw presenceFailure('Questa azione non accetta una applicazione.', 'PRESENCE_APPLICATION_UNEXPECTED');
@@ -164,7 +170,8 @@ function normalizePresenceAction(value) {
     version: PRESENCE_PROTOCOL_VERSION,
     action,
     ...(displayId ? { displayId } : {}),
-    ...(applicationId ? { applicationId } : {})
+    ...(applicationId ? { applicationId } : {}),
+    ...(pairs ? { besideId } : {})
   });
 }
 
@@ -190,7 +197,16 @@ function assertPresenceActionAuthorized(status, request) {
     && !status.applications.some((entry) => entry.id === request.applicationId && entry.canClose)) {
     throw presenceFailure('Questa applicazione non può essere chiusa da remoto.', 'PRESENCE_APPLICATION_CLOSE_UNAVAILABLE', 409);
   }
+  if (request.action === 'pair-applications' && !(isOpen(status, request.applicationId) && isOpen(status, request.besideId))) {
+    throw presenceFailure('Per affiancarle servono due applicazioni aperte.', 'PRESENCE_APPLICATION_UNAVAILABLE', 409);
+  }
   assertMovable(status, request);
+}
+
+function isOpen(status, id) {
+  if (id === 'claude') return status.claude === 'open';
+  if (id === 'nexusnxs') return status.fullApp === 'open';
+  return status.applications.some((entry) => entry.id === id && entry.state === 'open');
 }
 
 function assertMovable(status, request) {
@@ -212,7 +228,7 @@ function presenceActionChangesState(status, request) {
     return status.applications.find((entry) => entry.id === request.applicationId)?.state !== 'closed';
   }
   // Lo spostamento è sempre un cambiamento; che la finestra sia arrivata lo controlla chi la sposta.
-  if (request.action === 'move-application') return true;
+  if (request.action === 'move-application' || request.action === 'pair-applications') return true;
   return status.selectedDisplayId !== request.displayId;
 }
 
@@ -231,6 +247,7 @@ function presencePostconditionSatisfied(status, request) {
     return status.applications.some((entry) => entry.id === request.applicationId && entry.state === 'closed');
   }
   if (request.action === 'move-application') return status.places?.[request.applicationId] !== undefined;
+  if (request.action === 'pair-applications') return isOpen(status, request.applicationId) && isOpen(status, request.besideId);
   return status.selectedDisplayId === request.displayId;
 }
 
@@ -244,6 +261,7 @@ function presenceActionPreview(request) {
   if (request.action === 'open-application') return 'Apri una applicazione autorizzata sul computer, o portala in primo piano.';
   if (request.action === 'close-application') return 'Chiudi una applicazione autorizzata sul computer.';
   if (request.action === 'move-application') return 'Sposta la finestra di una applicazione sull\'altro monitor.';
+  if (request.action === 'pair-applications') return 'Affianca due applicazioni aperte sullo stesso monitor.';
   return 'Sposta il nucleo su un display autorizzato.';
 }
 

@@ -1,0 +1,43 @@
+package local.nexus.console;
+
+import android.content.Context;
+import android.os.Handler;
+
+/**
+ * Capire in fretta che il PC è spento. In casa un PC acceso risponde in pochi centesimi: se il router è proprio il suo e
+ * lui tace, è spento, senza aspettare che scadano le strade più lente. La ricerca intanto continua: se una risposta arriva
+ * lo stesso, vince lei.
+ */
+final class HomeDusk {
+    /** Dal Wi-Fi di casa; attraverso il telefono il ponte in Bluetooth si sveglia con calma. */
+    private static final long DIRECT_MS = 1_200L, RELAYED_MS = 3_200L, LOOK_MS = 250L;
+    private static final int LOOKS = 16;
+    private final Context context;
+    private final Handler main;
+    private final Runnable dark;
+    private int looks;
+    private final Runnable look = this::look;
+
+    HomeDusk(Context context, Handler main, Runnable dark) {
+        this.context = context;
+        this.main = main;
+        this.dark = dark;
+    }
+
+    /** Comincia una ricerca: intanto si riconosce il router, così la risposta è pronta. */
+    void begin() {
+        stop();
+        if (!HomeLink.known(context) || !WakeOnLan.known(context)) return;
+        WakeOnLan.place(context, () -> { });
+        looks = 0;
+        main.postDelayed(look, HomeLink.direct(context) ? DIRECT_MS : RELAYED_MS);
+    }
+
+    void stop() { main.removeCallbacks(look); }
+
+    private void look() {
+        int place = WakeOnLan.place(context, () -> { });
+        if (place == WakeOnLan.SAME_LAN) dark.run();
+        else if (place == WakeOnLan.CHECKING && ++looks < LOOKS) main.postDelayed(look, LOOK_MS);
+    }
+}

@@ -46,11 +46,17 @@ final class WatchStage extends FrameLayout {
         /** Niente da leggere né da toccare: c'è solo il nucleo. */
         boolean bare() { return title.isEmpty() && detail.isEmpty() && single == null && yesGlyph == null; }
 
-        private String shape() { return title + "|" + (yesGlyph != null) + "|" + single; }
+        /** Un solo suggerimento: il nucleo resta grande al centro e le parole gli stanno sotto, nell'arco basso. */
+        boolean hint() { return title.isEmpty() && !detail.isEmpty() && single == null && yesGlyph == null; }
+
+        private String shape() { return hint() + "|" + title + "|" + (yesGlyph != null) + "|" + single; }
     }
 
     private final NexusUi ui;
     private final TextView title, detail;
+    private final LinearLayout words;
+    private final int size;
+    private static final float WORDS_Y = .43f, HINT_Y = .745f, HINT_SIDE = .05f;
     private final WatchKey yes, no;
     private final Button single;
     private String shape = "";
@@ -58,18 +64,19 @@ final class WatchStage extends FrameLayout {
     WatchStage(NexusUi ui, int size) {
         super(ui.context());
         this.ui = ui;
+        this.size = size;
         title = line(ui.bold(ui.text("", 16, NexusUi.TEXT)), 1);
         title.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         detail = line(ui.text("", 12, NexusUi.MUTED), 2);
         // Il testo parte sempre dallo stesso punto sotto il nucleo: una riga o due, la distanza dal titolo non cambia.
-        LinearLayout words = new LinearLayout(ui.context());
+        words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(title, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(-1, -2);
         below.topMargin = ui.dp(3);
         words.addView(detail, below);
         LayoutParams place = new LayoutParams(Math.round(size * .82f), -2, Gravity.CENTER_HORIZONTAL);
-        place.topMargin = Math.round(size * .43f);
+        place.topMargin = Math.round(size * WORDS_Y);
         addView(words, place);
         int key = Math.round(size * .225f);
         no = new WatchKey(ui, key).set("close-app", "Annulla", false, false);
@@ -116,6 +123,9 @@ final class WatchStage extends FrameLayout {
         title.setText(spec.title);
         title.setVisibility(spec.title.isEmpty() ? GONE : VISIBLE);
         detail.setText(spec.detail);
+        int side = spec.hint() ? Math.round(size * HINT_SIDE) : 0;
+        words.setPadding(side, 0, side, 0);
+        words.setTranslationY(spec.hint() ? size * (HINT_Y - WORDS_Y) : 0f);
         boolean question = spec.yesGlyph != null;
         yes.setVisibility(question ? VISIBLE : GONE);
         no.setVisibility(question ? VISIBLE : GONE);

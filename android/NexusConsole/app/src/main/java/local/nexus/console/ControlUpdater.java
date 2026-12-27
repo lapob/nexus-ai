@@ -16,10 +16,8 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Base64;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -219,9 +217,8 @@ final class ControlUpdater {
     private void reflect() {
         if (updateCard == null) return;
         String status = installing ? step : !failure.isEmpty() ? failure
-            : staged != null ? automatic() ? "Già verificata: si installa da sola quando esci da Control" : "Già scaricata e verificata"
-            : "Dal tuo server, " + Formats.formatBytes(availableBytes) + " · firma verificata da Android"
-                + (versionsBehind > 1 ? " · include le novità di " + versionsBehind + " versioni" : "");
+            : staged != null ? "Già verificata"
+            : Formats.formatBytes(availableBytes) + (versionsBehind > 1 ? " · " + versionsBehind + " versioni" : "");
         if (!status.contentEquals(statusLine.getText())) statusLine.setText(status);
         statusLine.setTextColor(!installing && !failure.isEmpty() ? NexusUi.DANGER_TEXT : NexusUi.MUTED);
         beam.set(progress, installing);

@@ -46,11 +46,17 @@ final class HomeLink {
     static void remember(Context context, JSONObject snapshot) {
         JSONObject home = snapshot == null ? null : snapshot.optJSONObject("home");
         if (home == null) return;
-        String url = home.optString("url"), pin = home.optString("pin");
+        String url = home.optString("url"), pin = home.optString("pin"), echo = home.optString("echo");
         if (!TARGET.matcher(url).matches() || !PIN.matcher(pin).matches()) return;
         SharedPreferences prefs = prefs(context);
-        if (url.equals(prefs.getString("url", "")) && pin.equals(prefs.getString("pin", ""))) return;
-        prefs.edit().putString("url", url).putString("pin", pin).apply();
+        if (url.equals(prefs.getString("url", "")) && pin.equals(prefs.getString("pin", "")) && echo.equals(prefs.getString("echo", ""))) return;
+        prefs.edit().putString("url", url).putString("pin", pin).putString("echo", PIN.matcher(echo).matches() ? echo : "").apply();
+    }
+
+    /** Segreto con cui telefono, orologio e PC si riconoscono in casa ({@link WakeEcho}); null se il PC non l'ha ancora detto. */
+    static byte[] echo(Context context) {
+        String echo = prefs(context).getString("echo", "");
+        return PIN.matcher(echo).matches() ? WakeOnLan.hex(echo) : null;
     }
 
     static boolean known(Context context) { return !prefs(context).getString("url", "").isEmpty(); }

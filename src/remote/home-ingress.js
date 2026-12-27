@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
+const { announceAwake, echoSecret } = require('./home-echo');
 
 const HOME_PORT = 32443;
 /** Scambio di chiavi ibrido post-quantistico quando l'app lo conosce, altrimenti quello classico. */
@@ -124,10 +125,13 @@ function createHomeIngress({
   findNetwork = homeNetwork,
   allowPeer = inNetwork,
   recheckMs = RECHECK_MS,
+  announce = announceAwake,
   now = Date.now
 }) {
   let identity = null;
   let pin = '';
+  let echo = '';
+  let hush = () => {};
   let server = null;
   let network = null;
   let timer = null;
@@ -201,6 +205,8 @@ function createHomeIngress({
       if (stopped) { instance.close(); instance.closeAllConnections(); return; }
       server = instance;
       network = next;
+      hush();
+      hush = announce(next, echo);
       logger.info?.('Ingresso di casa pronto.', { port });
     })().catch((error) => logger.warn?.('Ingresso di casa non disponibile.', { code: error?.code || error?.message }))
       .finally(() => { checking = null; });
@@ -211,18 +217,20 @@ function createHomeIngress({
     async start() {
       identity = loadIdentity(identityPath, secrets);
       pin = certificatePin(identity.cert);
+      echo = echoSecret(identity.key);
       await check();
       timer = setInterval(check, recheckMs);
       timer.unref?.();
     },
     async stop() {
       stopped = true;
+      hush();
       clearInterval(timer);
       await checking;
       await close();
     },
     /** Ciò che le app devono sapere per arrivare da casa; null finché l'ascolto non è attivo. */
-    target: () => server?.listening && network ? { url: `https://${network.address}:${server.address().port}`, pin } : null
+    target: () => server?.listening && network ? { url: `https://${network.address}:${server.address().port}`, pin, echo } : null
   });
 }
 

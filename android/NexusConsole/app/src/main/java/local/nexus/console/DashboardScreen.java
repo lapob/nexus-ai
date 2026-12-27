@@ -651,7 +651,7 @@ final class DashboardScreen {
         float load = LoadTone.of(snapshot);
         shownLoad = load > shownLoad ? load : shownLoad + (load - shownLoad) * .5f;
         emblem.setLoad(shownLoad, diagnosis.critical() ? NexusUi.DANGER : LoadTone.color(shownLoad));
-        String spoken = "Carico del PC " + (diagnosis.critical() ? "con un problema da vedere" : LoadTone.words(shownLoad)) + ". Tocca per vedere che cosa lavora.";
+        String spoken = "Carico del PC " + (diagnosis.critical() ? "con un problema da vedere" : LoadTone.words(shownLoad));
         if (!spoken.contentEquals(emblem.getContentDescription() == null ? "" : emblem.getContentDescription())) emblem.setContentDescription(spoken);
     }
 

@@ -52,6 +52,21 @@ final class LiftedMark extends FrameLayout {
         void onLifted(boolean out);
         /** Toccato un programma: la pagina che lo spiega. */
         void explain();
+        /** Spazio dei gesti di sistema in basso. */
+        int systemBottom();
+    }
+
+    /** Un'app sollevata e ciò che può succederle. */
+    static final class Cargo {
+        final AppPlateDrawable icon;
+        /** Lasciata sul segno, o dov'era senza muoverla. */
+        final Runnable open, still;
+        /** Lanciata in fondo allo schermo: si chiude sul PC; null se è già chiusa. */
+        Runnable close;
+        /** L'app appena aperta dal segno: portandogliene un'altra le due si affiancano. */
+        AppPlateDrawable beside;
+
+        Cargo(AppPlateDrawable icon, Runnable open, Runnable still) { this.icon = icon; this.open = open; this.still = still; }
     }
 
     private static final int CORE_DP = 260, HEADER_ORBIT_DP = 15, SLOTS = 5, NODE_DP = 56, LABEL_DP = 100, REACH_DP = 84;
@@ -62,7 +77,10 @@ final class LiftedMark extends FrameLayout {
     private final Motion motion;
     private final Home home;
     private final ControlCoreView core;
-    private final ImageView plate;
+    private final ImageView plate, beside;
+    private final Depth depth;
+    private final HourRing hour;
+    private final TextView moment;
     private final Node[] nodes = new Node[SLOTS];
     private float share, nowX, nowY, goalX, goalY, goalScale, spreadX, spreadY;
     private ValueAnimator run;
@@ -83,6 +101,20 @@ final class LiftedMark extends FrameLayout {
             Node node = nodes[index] = new Node(index);
             addView(node, new LayoutParams(ui.dp(LABEL_DP), -2));
         }
+        hour = new HourRing(ui.context());
+        addView(hour, 0, new LayoutParams(ui.dp(CORE_DP), ui.dp(CORE_DP)));
+        moment = ui.bold(ui.text("", 17, NexusUi.TEXT));
+        moment.setFontFeatureSettings("tnum");
+        moment.setGravity(Gravity.CENTER);
+        moment.setAlpha(0f);
+        moment.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(moment, new LayoutParams(ui.dp(96), -2));
+        depth = new Depth(ui.context());
+        addView(depth, 0, new LayoutParams(-1, ui.dp(DEPTH_DP), Gravity.BOTTOM));
+        beside = new ImageView(ui.context());
+        beside.setAlpha(0f);
+        beside.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(beside, new LayoutParams(ui.dp(AppPlateDrawable.SIZE_DP), ui.dp(AppPlateDrawable.SIZE_DP)));
         plate = new ImageView(ui.context());
         plate.setVisibility(INVISIBLE);
         plate.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -130,6 +162,11 @@ final class LiftedMark extends FrameLayout {
         // Nell'ultimo tratto i due segni sono uno sull'altro: si passano la luce.
         float mine = Math.min(1f, eased / .1f);
         core.setAlpha(mine);
+        put(hour, nowX, nowY);
+        put(moment, nowX, nowY);
+        put(beside, nowX - ui.dp(SEAT_DP), nowY);
+        beside.setAlpha(cargo != null && cargo.beside != null ? Math.max(0f, eased * 2f - 1f) : 0f);
+        hour.setAlpha(carrying ? 0f : Math.max(0f, Math.min(1f, (eased - .55f) / .45f)));
         if (emblem != null) emblem.setAlpha(1f - mine);
         // Il velo arriva prima dei programmi: niente si legge sotto le loro parole.
         getBackground().setAlpha(Math.round((carrying ? 238 : 251) * Math.min(1f, eased * 1.8f)));
@@ -164,7 +201,12 @@ final class LiftedMark extends FrameLayout {
         run = null;
         if (last != null) last.cancel();
         if (!out) return;
+        endScrub(false);
         out = carrying = false;
+        cargo = null;
+        beside.setImageDrawable(null);
+        depth.show(0f, false);
+        core.setHollow(false, false);
         share = 0f;
         plate.animate().cancel();
         plate.setVisibility(INVISIBLE);
@@ -194,7 +236,11 @@ final class LiftedMark extends FrameLayout {
             goalX = width / 2f;
             goalY = top + height / 2f + ui.dp(8);
             // L'orbita resta staccata dai cerchi anche dove c'è poca altezza.
-            goalScale = Math.max(ui.dp(26), Math.min(ui.dp(94), Math.min(spreadX, spreadY) - ui.dp(NODE_DP / 2 + 12))) / (ORBIT * ui.dp(CORE_DP));
+            goalScale = Math.max(ui.dp(26), Math.min(ui.dp(94), Math.min(spreadX, spreadY) - ui.dp(NODE_DP / 2 + 22))) / (ORBIT * ui.dp(CORE_DP));
+            minutes = null;
+            latest = null;
+            // Dove c'è poca altezza l'ora sta più stretta: mai addosso ai cerchi dei programmi.
+            hour.reset(Math.min(goalScale * ORBIT * ui.dp(CORE_DP) + ui.dp(TRACK_DP), Math.min(spreadX, spreadY) - ui.dp(NODE_DP / 2 + 8)));
             for (Node node : nodes) node.show(null);
             for (Node node : nodes) node.setVisibility(VISIBLE);
             feed(snapshot);
@@ -214,9 +260,12 @@ final class LiftedMark extends FrameLayout {
 
     /** Un programma pesa quanto la risorsa che impegna di più: conta una volta sola, con quella. */
     private static List<Weight> weights(JSONObject snapshot) {
-        JSONObject activity = snapshot == null ? null : snapshot.optJSONObject("activity"), programs = activity == null ? null : activity.optJSONObject("programs");
+        JSONObject activity = snapshot == null ? null : snapshot.optJSONObject("activity");
+        return weights(activity == null ? null : activity.optJSONObject("programs"), snapshot == null ? 0 : Formats.big(snapshot, "memory", "totalBytes"));
+    }
+
+    private static List<Weight> weights(JSONObject programs, double ram) {
         Map<String, Weight> all = new HashMap<>();
-        double ram = snapshot == null ? 0 : Formats.big(snapshot, "memory", "totalBytes");
         for (int kind = 0; programs != null && kind < KINDS.length; kind++) {
             JSONArray list = programs.optJSONArray(KINDS[kind]);
             for (int index = 0; list != null && index < list.length(); index++) {
@@ -238,9 +287,13 @@ final class LiftedMark extends FrameLayout {
     /** Dati nuovi: chi c'era resta al suo posto e cambia solo il peso, chi arriva prende il posto di chi è uscito. */
     void feed(JSONObject snapshot) {
         if (carrying || snapshot == null) return;
-        float load = LoadTone.of(snapshot);
+        latest = snapshot;
+        // Con il dito sull'orbita si guarda il passato: l'adesso aspetta.
+        if (!scrubbing) seat(weights(snapshot), LoadTone.of(snapshot));
+    }
+
+    private void seat(List<Weight> heavy, float load) {
         core.setMood(LoadTone.color(load), ControlCoreView.ENERGY_LISTENING + (ControlCoreView.ENERGY_SPEAKING - ControlCoreView.ENERGY_LISTENING) * load, 1f, out && motion.enabled());
-        List<Weight> heavy = weights(snapshot);
         Weight first = heavy.isEmpty() ? null : heavy.get(0);
         List<Node> free = new ArrayList<>();
         for (Node node : nodes) {
@@ -382,20 +435,20 @@ final class LiftedMark extends FrameLayout {
 
     // #region App portata sul segno
 
+    /** Altezza della fascia che chiude, e posto di ciascuna delle due app nel segno. */
+    private static final int DEPTH_DP = 150, THROW_DP = 118, SEAT_DP = 24;
     private float fromX, fromY, startX, startY;
-    private boolean moved, hot;
-    private Runnable open, still;
+    private boolean moved, hot, deep;
+    private Cargo cargo;
 
     /**
-     * Un'app si solleva sotto il dito. {@code launch}: lasciata sul segno. {@code inPlace}: lasciata dov'era, senza muoverla.
-     * Coordinate dello schermo.
+     * Un'app si solleva sotto il dito: il segno la apre, il fondo dello schermo la chiude. Coordinate dello schermo.
      */
-    void lift(AppPlateDrawable icon, float rawX, float rawY, int top, Runnable launch, Runnable inPlace) {
+    void lift(Cargo load, float rawX, float rawY, int top) {
         drop();
         carrying = true;
-        moved = hot = released = false;
-        open = launch;
-        still = inPlace;
+        moved = hot = deep = released = false;
+        cargo = load;
         int[] here = new int[2];
         ((View) getParent()).getLocationOnScreen(here);
         startX = fromX = rawX - here[0];
@@ -411,7 +464,14 @@ final class LiftedMark extends FrameLayout {
         goalScale = orbit / (ORBIT * ui.dp(CORE_DP));
         for (Node node : nodes) node.setVisibility(INVISIBLE);
         core.setMood(NexusUi.ACCENT, ControlCoreView.ENERGY_LISTENING, 1f, false);
-        plate.setImageDrawable(icon);
+        // Chi è già nel segno aspetta la compagna da un lato, e il nucleo le fa posto.
+        beside.setImageDrawable(load.beside);
+        beside.animate().cancel();
+        beside.setScaleX(.8f);
+        beside.setScaleY(.8f);
+        core.setHollow(load.beside != null, motion.enabled());
+        depth.bottom(home.systemBottom());
+        plate.setImageDrawable(load.icon);
         plate.setAlpha(1f);
         plate.setScaleX(1f);
         plate.setScaleY(1f);
@@ -441,33 +501,64 @@ final class LiftedMark extends FrameLayout {
             hot = over;
             performHapticFeedback(over ? HapticFeedbackConstants.CONTEXT_CLICK : HapticFeedbackConstants.CLOCK_TICK);
             core.setMood(NexusUi.ACCENT, over ? ControlCoreView.ENERGY_SPEAKING : ControlCoreView.ENERGY_LISTENING, 1f, true);
+            // Accanto alla compagna prende la sua stessa misura: nel segno ci stanno tutte e due.
+            if (cargo != null && cargo.beside != null) grow(over ? .8f : 1.24f);
+        }
+        // In fondo si chiude: la fascia si accende scendendo, e solo dopo averla portata giù davvero.
+        if (cargo != null && cargo.close != null) {
+            float line = Math.max(getHeight() - ui.dp(THROW_DP), Math.min(startY + ui.dp(56), getHeight() - ui.dp(24)));
+            boolean low = moved && !over && y > line;
+            if (low != deep) {
+                deep = low;
+                performHapticFeedback(low ? HapticFeedbackConstants.CONTEXT_CLICK : HapticFeedbackConstants.CLOCK_TICK);
+                grow(low ? .92f : 1.24f);
+            }
+            depth.show(moved ? low ? 1f : .55f * Math.max(0f, Math.min(1f, 1f - (line - y) / ui.dp(260))) : 0f, low);
         }
         // Avvicinandosi l'orbita si carica e il segno attira l'icona.
         float near = Math.max(0f, Math.min(1f, 1f - (away - reach) / ui.dp(220)));
         core.setCharge(over ? 1f : .9f * near * near);
         core.lean((px - goalX) / Math.max(1f, away) * .5f * near, (py - goalY) / Math.max(1f, away) * .5f * near);
-        float pull = over ? .35f : 0f;
-        put(plate, px + (goalX - px) * pull, py + (goalY - py) * pull);
+        boolean two = cargo != null && cargo.beside != null;
+        float pull = over ? two ? .92f : .35f : 0f, seat = two ? ui.dp(SEAT_DP) : 0f;
+        put(plate, px + (goalX + seat - px) * pull, py + (goalY - py) * pull);
+    }
+
+    private void grow(float scale) {
+        plate.animate().scaleX(scale).scaleY(scale).setDuration(motion.duration(NexusMotion.QUICK)).setInterpolator(motion.standard()).start();
     }
 
     private void release(boolean lifted) {
-        boolean opens = lifted && hot, stays = lifted && !moved;
-        Runnable then = opens ? open : stays ? still : null;
-        open = still = null;
+        boolean opens = lifted && hot, stays = lifted && !moved, closes = lifted && deep;
+        Runnable then = cargo == null ? null : opens ? cargo.open : closes ? cargo.close : stays ? cargo.still : null;
+        boolean pair = opens && cargo.beside != null;
         core.lean(0f, 0f);
         plate.animate().cancel();
         if (opens) {
             performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS);
-            plate.animate().translationX(goalX - plate.getWidth() / 2f).translationY(goalY - plate.getHeight() / 2f).scaleX(.2f).scaleY(.2f).alpha(0f)
+            if (pair) {
+                // Fianco a fianco come sullo schermo del PC, un attimo per vederle insieme.
+                plate.animate().translationX(goalX + ui.dp(SEAT_DP) - plate.getWidth() / 2f).translationY(goalY - plate.getHeight() / 2f).scaleX(.8f).scaleY(.8f)
+                    .setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.spring()).start();
+                postDelayed(() -> { if (!carrying) return; for (View half : new View[] { plate, beside }) half.animate().alpha(0f).setDuration(motion.duration(NexusMotion.EXIT)).start(); }, motion.duration(NexusMotion.SECTION_SWAP));
+            } else plate.animate().translationX(goalX - plate.getWidth() / 2f).translationY(goalY - plate.getHeight() / 2f).scaleX(.2f).scaleY(.2f).alpha(0f)
                 .setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.emphasized()).start();
             // L'app è entrata nel segno: un attimo di luce piena, poi torna accanto al nome.
-            postDelayed(() -> { if (carrying) settle(false); }, motion.duration(NexusMotion.SECTION_SWAP));
+            postDelayed(() -> { if (carrying) settle(false); }, motion.duration(pair ? NexusMotion.SPRING : NexusMotion.SECTION_SWAP));
+        } else if (closes) {
+            // Cade oltre il bordo e non torna.
+            performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS);
+            core.setCharge(0f);
+            plate.animate().translationY(getHeight() + ui.dp(20)).scaleX(.6f).scaleY(.6f).alpha(0f)
+                .setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.emphasized()).start();
+            settle(false);
         } else {
             core.setCharge(0f);
             plate.animate().translationX(startX - plate.getWidth() / 2f).translationY(startY - plate.getHeight() / 2f).scaleX(1f).scaleY(1f).alpha(0f)
                 .setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.emphasized()).start();
             settle(false);
         }
+        depth.fade();
         released = true;
         if (then != null) then.run();
     }
@@ -476,6 +567,250 @@ final class LiftedMark extends FrameLayout {
 
     /** Il dito è ancora giù con l'app sollevata. */
     boolean held() { return carrying && !released; }
+
+    /** Il fondo dello schermo mentre si porta un'app aperta: più ci si avvicina, più si accende. */
+    private final class Depth extends NexusCanvasView {
+        private final Paint wash = new Paint(), line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float shown, goal;
+        private boolean armed;
+        private int bottom;
+        private ValueAnimator change;
+
+        Depth(Context context) {
+            super(context, LiftedMark.this.motion);
+            line.setStyle(Paint.Style.STROKE);
+            line.setStrokeCap(Paint.Cap.ROUND);
+            setVisibility(INVISIBLE);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void bottom(int inset) { bottom = inset; }
+
+        @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            wash.setShader(new android.graphics.LinearGradient(0, height, 0, 0, Color.argb(150, 196, 62, 62), Color.argb(0, 196, 62, 62), android.graphics.Shader.TileMode.CLAMP));
+        }
+
+        void show(float next, boolean over) {
+            if (change != null) change.cancel();
+            armed = over;
+            goal = shown = next;
+            setVisibility(next > 0f ? VISIBLE : INVISIBLE);
+            invalidate();
+        }
+
+        void fade() {
+            if (shown <= 0f) return;
+            change = ValueAnimator.ofFloat(shown, 0f);
+            change.setDuration(motion.duration(NexusMotion.CONTENT_SWAP));
+            change.addUpdateListener(animation -> { shown = (float) animation.getAnimatedValue(); if (shown <= 0f) setVisibility(INVISIBLE); invalidate(); });
+            change.start();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            wash.setAlpha(Math.round(255 * shown));
+            canvas.drawRect(0, 0, getWidth(), getHeight(), wash);
+            // Una croce che si apre: il segno di «Chiudi» usato in tutto Control.
+            float arm = dp(9) * (armed ? 1.18f : .7f + .3f * shown), x = getWidth() / 2f, y = getHeight() - bottom - dp(34);
+            line.setStrokeWidth(dp(armed ? 3 : 2));
+            line.setColor(Color.argb(Math.round(255 * Math.min(1f, shown * 1.4f)), 255, armed ? 236 : 196, armed ? 236 : 196));
+            canvas.drawLine(x - arm, y - arm, x + arm, y + arm, line);
+            canvas.drawLine(x + arm, y - arm, x - arm, y + arm, line);
+        }
+    }
+
+    // #endregion
+
+    // #region L'ultima ora, girando un dito attorno al nucleo
+
+    private static final int TRACK_DP = 15, MINUTES = 60, STEP = 5;
+    private static final long MINUTE_MS = 60_000L;
+    private JSONObject latest;
+    private JSONObject[] minutes;
+    private long openedAt;
+    private boolean tracking, scrubbing;
+    private float ago, turned, lastAngle;
+    private int shownMinute;
+    private ValueAnimator homecoming;
+
+    /** Un punto al minuto dal PC; i minuti che mancano erano di riposo. */
+    void remember(JSONObject answer) {
+        JSONArray list = answer == null || !answer.optBoolean("available") ? null : answer.optJSONArray("minutes");
+        if (!out || carrying || list == null || list.length() == 0) return;
+        openedAt = System.currentTimeMillis();
+        JSONObject[] next = new JSONObject[MINUTES];
+        for (int index = 0; index < list.length(); index++) {
+            JSONObject minute = list.optJSONObject(index);
+            long back = minute == null ? -1L : (openedAt - minute.optLong("at")) / MINUTE_MS;
+            if (back >= 0L && back < MINUTES) next[(int) back] = minute;
+        }
+        minutes = next;
+        hour.reveal();
+    }
+
+    private static float loadOf(JSONObject minute) { return minute == null ? 0f : (float) Math.max(minute.optDouble("gpu"), minute.optDouble("cpu") * .7) / 100f; }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        float dx = event.getX() - goalX, dy = event.getY() - goalY, far = (float) Math.hypot(dx, dy), radius = hour.radius();
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                tracking = minutes != null && !carrying && share > .9f && far > radius * .45f && far < radius + ui.dp(26);
+                if (!tracking) return super.onTouchEvent(event);
+                if (homecoming != null) homecoming.cancel();
+                homecoming = null;
+                lastAngle = angle(dx, dy);
+                turned = -ago * 360f / MINUTES;
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (!tracking) return super.onTouchEvent(event);
+                // Vicino al centro l'angolo non dice più nulla.
+                if (far < radius * .3f) return true;
+                float now = angle(dx, dy), step = (now - lastAngle + 540f) % 360f - 180f;
+                lastAngle = now;
+                turned = Math.max(-354f, Math.min(0f, turned + step));
+                if (!scrubbing) {
+                    if (Math.abs(step) * Math.PI / 180f * radius < 1f && turned > -4f) return true;
+                    scrubbing = true;
+                    core.setHollow(true, motion.enabled());
+                    moment.animate().alpha(1f).setDuration(motion.duration(NexusMotion.QUICK)).start();
+                    performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+                }
+                glance(-turned * MINUTES / 360f, true);
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (!tracking) return super.onTouchEvent(event);
+                tracking = false;
+                if (scrubbing) endScrub(true);
+                else if (event.getActionMasked() == MotionEvent.ACTION_UP) performClick();
+                return true;
+            default: return tracking || super.onTouchEvent(event);
+        }
+    }
+
+    private static float angle(float x, float y) { return (float) Math.toDegrees(Math.atan2(y, x)); }
+
+    /** Com'era {@code back} minuti fa. */
+    private void glance(float back, boolean felt) {
+        ago = back;
+        hour.invalidate();
+        int minute = Math.round(back);
+        if (minute == shownMinute) return;
+        if (felt && minute / STEP != shownMinute / STEP) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        shownMinute = minute;
+        moment.setText(Formats.clock(openedAt - minute * MINUTE_MS));
+        if (minute == 0) { if (latest != null) seat(weights(latest), LoadTone.of(latest)); return; }
+        JSONObject then = minutes == null ? null : minutes[Math.min(MINUTES - 1, minute)];
+        seat(weights(then == null ? null : then.optJSONObject("programs"), latest == null ? 0 : Formats.big(latest, "memory", "totalBytes")), loadOf(then));
+    }
+
+    /** Alzato il dito si torna ad adesso, ripercorrendo la strada. */
+    private void endScrub(boolean animated) {
+        if (homecoming != null) homecoming.cancel();
+        homecoming = null;
+        tracking = false;
+        if (!scrubbing) return;
+        moment.animate().cancel();
+        if (!animated || !motion.enabled()) {
+            scrubbing = false;
+            moment.setAlpha(0f);
+            core.setHollow(false, false);
+            glance(0f, false);
+            return;
+        }
+        ValueAnimator back = homecoming = ValueAnimator.ofFloat(ago, 0f);
+        back.setDuration(motion.duration(NexusMotion.BACK_COMMIT));
+        back.setInterpolator(motion.emphasized());
+        back.addUpdateListener(animation -> { ago = (float) animation.getAnimatedValue(); hour.invalidate(); });
+        back.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (homecoming != back) return;
+                homecoming = null;
+                scrubbing = false;
+                glance(0f, false);
+            }
+        });
+        back.start();
+        moment.animate().alpha(0f).setDuration(motion.duration(NexusMotion.ENTER)).start();
+        core.setHollow(false, true);
+    }
+
+    @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        if (minutes == null) return;
+        info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+        info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+    }
+
+    /** Con il lettore di schermo si va indietro e avanti di cinque minuti. */
+    @Override public boolean performAccessibilityAction(int action, android.os.Bundle arguments) {
+        boolean back = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+        if (minutes == null || !back && action != android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) return super.performAccessibilityAction(action, arguments);
+        float next = Math.max(0f, Math.min(MINUTES - 1, ago + (back ? STEP : -STEP)));
+        if (next == 0f) { endScrub(false); announceForAccessibility("Adesso"); return true; }
+        scrubbing = true;
+        core.setHollow(true, false);
+        moment.setAlpha(1f);
+        glance(next, false);
+        StringBuilder words = new StringBuilder("Alle ").append(moment.getText());
+        for (Node node : nodes) if (!node.name.isEmpty()) words.append(", ").append(node.getContentDescription());
+        announceForAccessibility(words);
+        return true;
+    }
+
+    /** Sessanta minuti attorno all'orbita: adesso è in alto, il passato va in senso antiorario. Più un minuto pesava, più è acceso. */
+    private final class HourRing extends NexusCanvasView {
+        private final Paint tick = new Paint(Paint.ANTI_ALIAS_FLAG), bead = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds = new RectF();
+        private float radius, drawn;
+        private ValueAnimator reveal;
+
+        HourRing(Context context) {
+            super(context, LiftedMark.this.motion);
+            tick.setStyle(Paint.Style.STROKE);
+            tick.setStrokeCap(Paint.Cap.ROUND);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        float radius() { return radius; }
+
+        void reset(float next) {
+            if (reveal != null) reveal.cancel();
+            radius = next;
+            drawn = 0f;
+            invalidate();
+        }
+
+        /** Si traccia da adesso all'indietro: dice da sé in che verso va il tempo. */
+        void reveal() {
+            if (!motion.enabled()) { drawn = 1f; invalidate(); return; }
+            reveal = ValueAnimator.ofFloat(0f, 1f);
+            reveal.setDuration(motion.duration(NexusMotion.SPRING));
+            reveal.setInterpolator(motion.standard());
+            reveal.addUpdateListener(animation -> { drawn = (float) animation.getAnimatedValue(); invalidate(); });
+            reveal.start();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (minutes == null || drawn <= 0f) return;
+            float x = getWidth() / 2f, y = getHeight() / 2f, slice = 360f / MINUTES;
+            bounds.set(x - radius, y - radius, x + radius, y + radius);
+            for (int index = 0; index < MINUTES * drawn; index++) {
+                float load = loadOf(minutes[index]);
+                boolean here = scrubbing && Math.abs(index - ago) < 2.5f;
+                tick.setStrokeWidth(dp(1) + dp(3) * Math.min(1f, load) + (here ? dp(1) : 0));
+                int tone = minutes[index] == null ? Color.rgb(120, 170, 170) : LoadTone.color(load);
+                tick.setColor(Color.argb(minutes[index] == null ? 40 : Math.round(110 + 145 * Math.min(1f, load)), Color.red(tone), Color.green(tone), Color.blue(tone)));
+                canvas.drawArc(bounds, -90f - slice * index - .6f, 1.2f, false, tick);
+            }
+            double at = Math.toRadians(-90f - slice * ago);
+            float bx = x + (float) Math.cos(at) * radius, by = y + (float) Math.sin(at) * radius;
+            bead.setColor(Color.argb(60, 190, 250, 246));
+            canvas.drawCircle(bx, by, dp(scrubbing ? 11 : 7), bead);
+            bead.setColor(Color.rgb(226, 252, 250));
+            canvas.drawCircle(bx, by, dp(scrubbing ? 5 : 3), bead);
+        }
+    }
 
     // #endregion
 }

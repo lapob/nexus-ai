@@ -24,7 +24,7 @@ test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', (
   // Il quadrante legge e basta: né associazione, né comandi.
   assert.doesNotMatch(watchFile('FaceStatusService.java'), /bootstrapConsole|requestWithProof|"POST"|rotateSession/);
   assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.([A-Z_]+)"/g)].map((match) => match[1]).sort(),
-    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'INTERNET', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'USE_BIOMETRIC', 'VIBRATE']);
+    ['ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'CHANGE_WIFI_MULTICAST_STATE', 'INTERNET', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'USE_BIOMETRIC', 'VIBRATE']);
 });
 
 test('orologio: identità propria, stesse garanzie di rete e nessuna libreria proprietaria', () => {
@@ -95,7 +95,7 @@ test('orologio: accende il PC solo dalla sua stessa rete e lascia subito il Wi-F
   assert.doesNotMatch(wake, /DatagramSocket|magicPacket/, 'il segnale parte solo dal codice condiviso con le verifiche');
   assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{\s*foreground = false;\s*wake\.pause\(\);/);
   assert.match(watchFile('WatchActivity.java'), /spec\.hold = \(\) -> \{ retryMs = FIRST_RETRY_MS; wake\.send\(\);/, 'stesso gesto del telefono');
-  assert.match(wake, /void pause\(\) \{\s*release\(\);/);
+  assert.match(wake, /void pause\(\) \{\s*echo\.close\(\);\s*release\(\);/);
   // Se il PC risponde proprio da quel Wi-Fi, lasciarlo farebbe cadere il collegamento appena trovato.
   assert.match(wake, /void answered\(boolean byWifi\) \{[^}]*if \(!byWifi\) release\(\);/);
 });

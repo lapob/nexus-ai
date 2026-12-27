@@ -180,34 +180,34 @@ final class ConsoleNotifications {
     /** Disco quasi pieno: testo generico, l'unità e lo spazio rimasto si vedono in Sistema › Archiviazione. */
     static boolean showDiskLow(Context context) {
         return canPost(context) && post(context, NOTIFICATION_DISK_LOW, base(context, CHANNEL_DISK, NOTIFICATION_DISK_LOW, LINK_SYSTEM,
-            "Disco del PC quasi pieno", "Un'unità sta finendo lo spazio libero. Tocca per vedere quale.", "Avviso del server"), DAY_MS);
+            "Disco del PC quasi pieno", "Un'unità sta finendo lo spazio libero.", "Avviso del server"), DAY_MS);
     }
 
     static boolean showModelExam(Context context) {
         return canPost(context) && post(context, NOTIFICATION_MODEL_EXAM, base(context, CHANNEL_PC, NOTIFICATION_MODEL_EXAM, LINK_SECTION_PREFIX + "services",
-            "Trovato un modello migliore", "Ha vinto l'esame sulle tue richieste. Tocca per vedere i voti.", "Avviso del server"), DAY_MS);
+            "Trovato un modello migliore", "Ha vinto l'esame sulle tue richieste.", "Avviso del server"), DAY_MS);
     }
 
     static boolean showArrival(Context context) {
         return canPost(context) && post(context, NOTIFICATION_ARRIVAL, base(context, CHANNEL_ARRIVALS, NOTIFICATION_ARRIVAL, LINK_SECTION_PREFIX + "home",
-            "Pronto sul PC", "Un download o un'installazione è finito. Tocca per vedere quale.", "Avviso del server").setOnlyAlertOnce(false), 6 * 60 * 60_000L);
+            "Pronto sul PC", "Un download o un'installazione è finito.", "Avviso del server").setOnlyAlertOnce(false), 6 * 60 * 60_000L);
     }
 
     static boolean showUpdateTrouble(Context context) {
         return canPost(context) && post(context, NOTIFICATION_UPDATE_TROUBLE, base(context, CHANNEL_PC, NOTIFICATION_UPDATE_TROUBLE, LINK_SECTION_PREFIX + "notifications",
-            "Aggiornamento da controllare", "Una parte del server non risponde dopo l'aggiornamento. Tocca per vedere quale.", "Avviso del server"), DAY_MS);
+            "Aggiornamento da controllare", "Una parte del server non risponde dopo l'aggiornamento.", "Avviso del server"), DAY_MS);
     }
 
     static boolean showBlackBox(Context context) {
         return canPost(context) && post(context, NOTIFICATION_BLACK_BOX, base(context, CHANNEL_PC, NOTIFICATION_BLACK_BOX, LINK_SECTION_PREFIX + "notifications",
-            "Arresto improvviso", "Il PC o il server si sono fermati da soli. Tocca per vedere la causa e i minuti prima.", "Avviso del server"), DAY_MS);
+            "Arresto improvviso", "Il PC o il server si sono fermati da soli.", "Avviso del server"), DAY_MS);
     }
 
     /** «PC acceso»: l'ora dell'avvio di Windows e lo stato del motore AI; tocca per aprire la Panoramica. */
     static boolean showPcOnline(Context context, long bootAt, long offlineMs, boolean aiPaused) {
         String text = "Acceso alle " + Formats.clock(bootAt)
             + (offlineMs >= 60_000L ? " dopo " + PcPower.span(offlineMs) + " spento" : "") + ", server pronto. "
-            + (aiPaused ? "Il motore AI resta spento finché non lo accendi." : "Il motore AI è attivo.");
+            + (aiPaused ? "AI spenta" : "AI attiva");
         return canPost(context) && post(context, NOTIFICATION_PC_ONLINE, base(context, CHANNEL_PC, NOTIFICATION_PC_ONLINE, LINK_SECTION_PREFIX + "home",
             "PC acceso", text, "Avviso del server"), 2 * 60 * 60_000L);
     }
@@ -237,7 +237,7 @@ final class ConsoleNotifications {
             preview.append("• ").append(note);
         }
         Notification.Builder builder = base(context, CHANNEL_UPDATE, NOTIFICATION_CONTROL_UPDATE, LINK_UPDATE, "Aggiornamento di Control pronto",
-            first.isEmpty() ? "Dal tuo server. Tocca per vedere le novità e installare." : first, "Aggiornamento disponibile")
+            first.isEmpty() ? "Dal tuo server" : first, "Aggiornamento disponibile")
             .setCategory(Notification.CATEGORY_RECOMMENDATION)
             .addAction(new Notification.Action.Builder(null, "Aggiorna ora", opens(context, NOTIFICATION_CONTROL_UPDATE + 1, LINK_UPDATE_INSTALL)).build());
         if (preview.length() > 0) builder.setStyle(new Notification.BigTextStyle().bigText(preview).setSummaryText("Novità"));
@@ -247,7 +247,7 @@ final class ConsoleNotifications {
     /** Android chiude Control mentre la sostituisce: a cose fatte lo dice e un tocco la riapre. */
     static boolean showControlUpdated(Context context) {
         return canPost(context) && post(context, NOTIFICATION_CONTROL_UPDATE, base(context, CHANNEL_UPDATE, NOTIFICATION_CONTROL_UPDATE + 2, LINK_SECTION_PREFIX + "home",
-            "Control è aggiornata", "Tocca per riaprirla e vedere le novità.", "Aggiornamento completato"), 60 * 60_000L);
+            "Control è aggiornata", "", "Aggiornamento completato"), 60 * 60_000L);
     }
 
     /** La notifica d'aggiornamento è appena comparsa senza novità: il job in background le chiede al server. */
@@ -272,7 +272,7 @@ final class ConsoleNotifications {
     /** Carico alto prolungato: testo generico, il processo responsabile si vede in Sistema. */
     static boolean showHighLoad(Context context) {
         return canPost(context) && post(context, NOTIFICATION_HIGH_LOAD, base(context, CHANNEL_LOAD, NOTIFICATION_HIGH_LOAD, LINK_LOAD,
-            "Server sotto carico", "GPU o RAM oltre il 90% da 5 minuti. Tocca per vedere chi pesa.", "Avviso del server"), 30 * 60_000L);
+            "Server sotto carico", "GPU o RAM oltre il 90% da 5 minuti.", "Avviso del server"), 30 * 60_000L);
     }
 
     static void cancelHighLoad(Context context) {
@@ -282,19 +282,19 @@ final class ConsoleNotifications {
     /** Avviso di nuovo dispositivo: tocca per aprire Sistema e verificare i dispositivi autorizzati. */
     static boolean showDevicePaired(Context context) {
         return canPost(context) && post(context, NOTIFICATION_DEVICE, base(context, CHANNEL_SECURITY, NOTIFICATION_DEVICE, LINK_DEVICES,
-            "Nuovo dispositivo collegato", "Se non sei stato tu, tocca e revoca l'accesso da Sistema.", "Avviso di sicurezza").setOnlyAlertOnce(false), 60 * 60_000L);
+            "Nuovo dispositivo collegato", "Controlla che sia tuo", "Avviso di sicurezza").setOnlyAlertOnce(false), 60 * 60_000L);
     }
 
     /** Un dispositivo aspetta il sì: tre minuti, poi la richiesta scade. */
     static boolean showDeviceRequest(Context context) {
         return canPost(context) && post(context, NOTIFICATION_DEVICE, base(context, CHANNEL_SECURITY, NOTIFICATION_DEVICE, LINK_DEVICES,
-            "Un dispositivo vuole entrare", "Tocca per confrontare il numero e decidere.", "Avviso di sicurezza").setOnlyAlertOnce(false), 3 * 60_000L);
+            "Un dispositivo vuole entrare", "", "Avviso di sicurezza").setOnlyAlertOnce(false), 3 * 60_000L);
     }
 
     /** Scadenza di sicurezza del runtime: testo generico, i dettagli restano in Sistema. */
     static boolean showRuntimeSecurity(Context context) {
         return canPost(context) && post(context, NOTIFICATION_RUNTIME_SECURITY, base(context, CHANNEL_SECURITY, NOTIFICATION_RUNTIME_SECURITY, LINK_SYSTEM,
-            "Motore AI da aggiornare", "Un'eccezione di sicurezza scade: aggiorna Ollama prima che la chat si fermi. Tocca per i dettagli.", "Avviso di sicurezza"), 12 * 60 * 60_000L);
+            "Motore AI da aggiornare", "Un'eccezione di sicurezza scade: aggiorna Ollama prima che la chat si fermi.", "Avviso di sicurezza"), 12 * 60 * 60_000L);
     }
 
     static void cancelRuntimeSecurity(Context context) {
@@ -415,10 +415,10 @@ final class ConsoleNotifications {
                     backupShown = KIND_RESTORE_TEST_OK.equals(kind)
                             ? showBackup(context, "Prova di ripristino riuscita", "L'ultimo backup si ripristina per intero: i dati sono al sicuro.")
                         : KIND_RESTORE_TEST_FAILED.equals(kind)
-                            ? showBackup(context, "Prova di ripristino non riuscita", "L'ultimo backup non si ripristina. Tocca per fare un backup nuovo.")
+                            ? showBackup(context, "Prova di ripristino non riuscita", "L'ultimo backup non si ripristina.")
                         : KIND_BACKUP_RESTORED.equals(kind)
                             ? showBackup(context, "Backup ripristinato", "Chat, memoria e impostazioni sono tornate al backup scelto.")
-                            : showBackup(context, "Backup non riuscito", "Il backup cifrato non è stato completato. Tocca per riprovare.");
+                            : showBackup(context, "Backup non riuscito", "Il backup cifrato non è stato completato.");
                     if (backupShown) shown++;
                 } else if (KIND_DISK_LOW.equals(kind) && !diskShown) {
                     // Anche in primo piano: l'unità interessata si vede in Sistema › Archiviazione.

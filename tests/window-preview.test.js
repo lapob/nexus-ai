@@ -4,7 +4,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createWindowPreview, moveApplication, placesOf } = require('../src/infrastructure/windows/window-preview');
+const { createWindowPreview, moveApplication, pairApplications, placesOf } = require('../src/infrastructure/windows/window-preview');
 const { parseLook, parseMove, parseScan } = require('../src/infrastructure/windows/window-probe');
 
 const scan = {
@@ -60,4 +60,16 @@ test('la finestra si sposta sul monitor accanto e lo stato dice dove sta ogni ap
   const read = parseScan('P\t5\t30\t\tC:\\a.exe\nW\t1\t5\t0\t1\nW\t2\t5\t0\t-1\nS\t2\nF\t5\t0');
   assert.equal(read.monitors, 2);
   assert.deepEqual(read.windows.map(({ monitor }) => monitor), [1, undefined]);
+});
+
+test('due app si affiancano quando hanno entrambe una finestra, la prima a sinistra', async () => {
+  const special = { claude: ({ id }) => id === 2 };
+  const asked = [];
+  let scans = 0;
+  const probe = (answer, late = 0) => ({ scan: async () => ((scans += 1) <= late ? { ...scan, windows: scan.windows.slice(0, 1) } : scan), pair: async (...windows) => { asked.push(windows); return answer; } });
+  assert.equal(await pairApplications('claude', 'chrome', { probe: probe({ monitor: 0 }, 2), special, pauseMs: 1 }), 0, 'aspetta la finestra che sta arrivando');
+  assert.deepEqual(asked, [[['11'], ['22']]]);
+  await assert.rejects(pairApplications('notepad', 'chrome', { probe: probe({ monitor: 0 }), special, waitMs: 5, pauseMs: 1 }), { code: 'DESKTOP_APP_PAIR_FAILED', reason: 'closed' });
+  await assert.rejects(pairApplications('claude', 'chrome', { probe: probe({ reason: 'denied' }), special }), { reason: 'denied' });
+  assert.equal(asked.length, 2, 'senza una delle due finestre nessun comando parte');
 });

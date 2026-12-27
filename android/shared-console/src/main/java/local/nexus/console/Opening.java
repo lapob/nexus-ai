@@ -15,7 +15,7 @@ import java.io.File;
  */
 final class Opening {
     static final int LINKED = 1, PAIRED = 2, ANSWERED = 3, STEPS = 4;
-    private static final long SEEN_MS = 1_300L, SEEN_AGAIN_MS = 700L, CLOSE_MS = 380L, LOOK_MS = 700L;
+    private static final long SEEN_MS = 900L, SEEN_AGAIN_MS = 420L, CLOSE_MS = 300L, LOOK_MS = 700L;
     private static final long YOUNG_S = 240L, PATIENCE_MS = 6_000L, SAME_BOOT_MS = 90_000L;
     /** Oltre questa assenza ciò che si vedeva non è più certo: si verifica di nuovo il collegamento. */
     private static final long STALE_MS = 60_000L;

@@ -242,7 +242,7 @@ final class WakeOnLan {
 
     private static int uint24(byte[] data, int at) { return ((data[at] & 255) << 16) | ((data[at + 1] & 255) << 8) | (data[at + 2] & 255); }
 
-    private static byte[] hex(String value) {
+    static byte[] hex(String value) {
         byte[] result = new byte[value.length() / 2];
         for (int index = 0; index < result.length; index++) result[index] = (byte) Integer.parseInt(value.substring(index * 2, index * 2 + 2), 16);
         return result;
@@ -284,6 +284,20 @@ final class WakeOnLan {
         }
         Network phone = gateway.isEmpty() ? null : LinkRoute.throughPhone(context);
         return phone == null ? first : new Local(phone, manager.getLinkProperties(phone), true, true);
+    }
+
+    /** Wi-Fi o cavo di questo dispositivo nella rete del PC; null altrove, o se ci si arriva solo attraverso il telefono. */
+    static Network homeNetwork(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Local local = localNetwork(context, prefs.getString("broadcast", ""), prefs.getString("gateway", ""));
+        return local != null && local.home && !local.relayed ? local.network : null;
+    }
+
+    static String homeBroadcast(Context context) { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("broadcast", ""); }
+
+    static boolean owns(Context context, Network network, InetAddress address) {
+        LinkProperties link = context.getSystemService(ConnectivityManager.class).getLinkProperties(network);
+        return link != null && new Local(network, link, true, false).owns(address);
     }
 
     static boolean vpnActive(Context context) {

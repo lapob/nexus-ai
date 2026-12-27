@@ -45,8 +45,8 @@ import java.util.Map;
  */
 final class DesktopApps {
     interface Host {
-        /** L'app si solleva sotto il dito e aspetta di essere portata sul segno; falso se nessun dito la tiene. */
-        boolean lift(AppPlateDrawable plate, Runnable launch, Runnable inPlace);
+        /** L'app si solleva sotto il dito; falso se nessun dito la tiene. */
+        boolean lift(LiftedMark.Cargo cargo);
         /** Activity in primo piano con la dashboard come schermata corrente. */
         boolean onDashboard();
         /** Conteggio delle app aperte cambiato: aggiornare il riepilogo del nucleo. */
@@ -63,7 +63,7 @@ final class DesktopApps {
     private static final String[][] EXPECTED = {
         { "brave", "Brave" }, { "terminal", "Terminale" }, { "supremo", "Supremo" }, { "notepad", "Note" }, { "server-console", "Console server" }
     };
-    private static final String MOVE = "move-application";
+    private static final String MOVE = "move-application", PAIR = "pair-applications";
     private static final String SERVER_CONSOLE = "server-console";
     /** «Chiudi tutte» non tocca ciò che serve a lavorare e a restare collegati al PC. */
     private static final List<String> KEEP_OPEN = List.of("nexusnxs", "claude", "supremo", SERVER_CONSOLE);
@@ -417,7 +417,7 @@ final class DesktopApps {
         @Override public void look(String id) { glance(id); }
         @Override public void move(String id) { DesktopApps.this.move(id); }
         @Override public void prepare(View view) { prepareOnTouch(view); }
-        @Override public boolean lift(String id) { return !pending(id) && host.lift(plateOf(id), () -> openOrShow(id, name(id), false), () -> { }); }
+        @Override public boolean lift(String id) { return !pending(id) && host.lift(cargo(id, () -> { })); }
     };
 
     /** La sola app di cui si sta guardando la finestra. */
@@ -473,13 +473,12 @@ final class DesktopApps {
 
     /** Nessuna finestra aperta, PC chiuso o prima lettura: una riga lo dice al posto dell'elenco. */
     private void nothingOpen() {
-        String title = desktopUnavailable ? "PC non accessibile" : claudeAppOpen == null ? "Verifica in corso" : "Nessuna app aperta";
+        String title = desktopUnavailable ? "Windows è bloccato" : claudeAppOpen == null ? "Verifica in corso" : "Nessuna app aperta";
         openEmpty.setVisibility(lastOpen.isEmpty() ? View.VISIBLE : View.GONE);
         if (title.equals(emptyWords) && openEmpty.getChildCount() > 0) return;
         emptyWords = title;
         openEmpty.removeAllViews();
-        openEmpty.addView(InboxSection.row(ui, "apps", NexusUi.MUTED, title,
-            desktopUnavailable ? "Accedi a Windows sul PC per aprire e chiudere le app da qui." : claudeAppOpen == null ? "Leggo le finestre aperte sul PC." : "Tocca un'app qui sotto per aprirla sul PC.", null, ""));
+        openEmpty.addView(InboxSection.row(ui, "apps", NexusUi.MUTED, title, "", null, ""));
     }
 
     private void fill(TileGrid grid, List<String> ids, Map<String, String> applications, boolean animate) {
@@ -567,7 +566,7 @@ final class DesktopApps {
         private void press() {
             if (!button.isSelected()) {
                 button.setSelected(true);
-                ui.motion().reword(button, "Tocca ancora per chiuderle");
+                ui.motion().reword(button, "Conferma");
                 button.postDelayed(calm, CONFIRM_MS);
                 return;
             }
@@ -627,9 +626,41 @@ final class DesktopApps {
         keepWordsWhole(tile, label);
         prepareOnTouch(tile);
         tile.setOnClickListener(view -> openOrShow(id, name(id), !Boolean.TRUE.equals(knownState(id))));
-        tile.setOnLongClickListener(view -> host.lift(plateOf(id), () -> openOrShow(id, name(id), !Boolean.TRUE.equals(knownState(id))), () -> pinToHome(id)) || pinToHome(id));
+        tile.setOnLongClickListener(view -> host.lift(cargo(id, () -> pinToHome(id))) || pinToHome(id));
         tiles.put(id, tile);
         return tile;
+    }
+
+    /** L'app aperta per ultima dal segno, e quando: per poco se ne può portare un'altra accanto a lei. */
+    private String launched = "";
+    private long launchedAt;
+    private static final long BESIDE_MS = 25_000L;
+    /** Le due da affiancare appena sono entrambe aperte: prima quella che c'era già. */
+    private String[] couple;
+
+    private LiftedMark.Cargo cargo(String id, Runnable still) {
+        boolean open = Boolean.TRUE.equals(knownState(id));
+        String first = launched;
+        boolean pairs = !first.isEmpty() && !first.equals(id) && android.os.SystemClock.uptimeMillis() - launchedAt < BESIDE_MS && !SERVER_CONSOLE.equals(first)
+            && (pending(first) || Boolean.TRUE.equals(knownState(first)));
+        LiftedMark.Cargo cargo = new LiftedMark.Cargo(plateOf(id), () -> {
+            launched = pairs ? "" : id;
+            launchedAt = android.os.SystemClock.uptimeMillis();
+            couple = pairs ? new String[] { first, id } : null;
+            openOrShow(id, name(id), !open);
+        }, still);
+        if (open) cargo.close = () -> close(id, name(id));
+        if (pairs) cargo.beside = plateOf(first);
+        return cargo;
+    }
+
+    /** Aperte tutte e due: il PC le mette fianco a fianco. */
+    private void joinCouple() {
+        String[] two = couple;
+        if (two == null) return;
+        if (android.os.SystemClock.uptimeMillis() - launchedAt > BESIDE_MS) { couple = null; return; }
+        for (String id : two) if (pending(id) || starting.contains(id) || !Boolean.TRUE.equals(knownState(id))) return;
+        controlDesktopApp(PAIR, two[1], "", name(two[1]) + " accanto a " + name(two[0]));
     }
 
     /** Android mostra la sua richiesta con l'anteprima: l'icona arriva sulla Home solo se si conferma lì. */
@@ -866,7 +897,7 @@ final class DesktopApps {
             toast("Comando già in corso");
             return;
         }
-        pending.put(id, action.startsWith("open-"));
+        pending.put(id, action.startsWith("open-") || PAIR.equals(action));
         applyDesktopControlState();
         waiting.add(() -> runDesktopCommand(action, applicationId, unchanged, completed));
         runWaiting();
@@ -891,7 +922,9 @@ final class DesktopApps {
 
     private void runDesktopCommand(String action, String applicationId, String unchanged, String completed) {
         Runnable recover = () -> verifyDesktopCommandOutcome(action, applicationId, completed);
-        JSONObject command = applicationId.isEmpty() ? json("action", action) : json("action", action, "applicationId", applicationId);
+        String[] two = PAIR.equals(action) ? couple : null;
+        if (two != null) couple = null;
+        JSONObject command = applicationId.isEmpty() ? json("action", action) : two != null ? json("action", action, "applicationId", applicationId, "besideId", two[0]) : json("action", action, "applicationId", applicationId);
         session.requestCommandWithProof("presence-plan", "/api/presence/plan", command, plan -> {
             if (!plan.optBoolean("changed", true)) {
                 finishDesktopCommand(action, applicationId, unchanged, "");
@@ -931,7 +964,7 @@ final class DesktopApps {
             }
             // Il nome sta sempre davanti e la frase non dipende dal suo genere («Chrome», «Impostazioni»).
             String name = commandLabel(action, applicationId);
-            finishDesktopCommand(action, applicationId, "", MOVE.equals(action) ? name + ": la finestra non si è spostata sul PC." : action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
+            finishDesktopCommand(action, applicationId, "", MOVE.equals(action) ? name + ": la finestra non si è spostata sul PC." : PAIR.equals(action) ? name + ": le due finestre non si sono affiancate." : action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
                 : name + ": la finestra è ancora sul PC, forse chiede di salvare.");
             if (action.startsWith("open-")) refreshDesktopControlStatus(true);
         }, true, () -> finishDesktopCommand(action, applicationId, "",
@@ -941,13 +974,14 @@ final class DesktopApps {
     private String commandLabel(String action, String applicationId) {
         if (action.endsWith("full-app")) return "NexusNXS";
         if (action.endsWith("claude")) return "Claude";
-        if (MOVE.equals(action)) return name(applicationId);
+        if (MOVE.equals(action) || PAIR.equals(action)) return name(applicationId);
         String label = (installed(applicationId) ? installedLabels : labels).get(applicationId);
         return label == null || label.isEmpty() ? "Programma" : label;
     }
 
     private boolean desktopCommandMatches(JSONObject result, String action, String applicationId) {
-        if (!result.optBoolean("available", false)) return false;
+        // Dove stanno le finestre il PC non lo racconta: senza la sua conferma non si dà per fatto.
+        if (!result.optBoolean("available", false) || PAIR.equals(action)) return false;
         if (MOVE.equals(action)) {
             JSONObject seen = result.optJSONObject("places");
             return seen != null && moving.containsKey(applicationId) && seen.optInt(applicationId, -1) == placeOf(applicationId);
@@ -994,6 +1028,7 @@ final class DesktopApps {
         if (!trouble.isEmpty()) troubles.add(trouble);
         runWaiting();
         applyDesktopControlState();
+        joinCouple();
         if (!pending.isEmpty()) return;
         String summary = openedCount + closedCount == 1 ? lastDone : summary();
         if (!troubles.isEmpty()) summary = troubles.size() == 1 ? troubles.get(0) : troubles.size() + " app non confermate dal PC: controlla l'elenco tra qualche secondo.";
@@ -1067,6 +1102,7 @@ final class DesktopApps {
         if (!desktopUnavailable) keepArrivals();
         library.sync(result.optString("libraryRevision"), this::onLibrary);
         applyDesktopControlState();
+        joinCouple();
         serveRequested();
     }
 

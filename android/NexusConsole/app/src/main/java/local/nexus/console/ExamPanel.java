@@ -114,7 +114,7 @@ final class ExamPanel {
         card.addView(intro);
         String winner = last.isNull("winner") ? "" : last.optString("winner");
         if (!winner.isEmpty()) {
-            TextView proposal = ui.bold(ui.text(winner + " ha vinto: conviene passare a questo modello. La scelta resta tua, sul PC.", 13, NexusUi.ACCENT));
+            TextView proposal = ui.bold(ui.text(winner + " ha vinto", 13, NexusUi.ACCENT));
             proposal.setPadding(0, ui.dp(8), 0, 0);
             card.addView(proposal);
         }
@@ -157,10 +157,10 @@ final class ExamPanel {
         topic.say(score < 0 ? "" : String.valueOf(score), score < 0 ? "" : "su 100");
     }
     private String intro(JSONObject running, boolean measured) {
-        if (running != null) return "In corso: " + running.optString("model") + ", prova " + Math.min(running.optInt("total"), running.optInt("done") + 1) + " di " + running.optInt("total") + ". Se scrivi all'AI, si ferma e riprende dopo.";
+        if (running != null) return "In corso: " + running.optString("model") + ", prova " + Math.min(running.optInt("total"), running.optInt("done") + 1) + " di " + running.optInt("total");
         String usage = usage(last.optJSONArray("usage"));
         if (measured) return usage.isEmpty() ? "" : "Pesato su " + usage;
-        return last.optBoolean("aiOn") ? "Il voto arriva da solo appena il PC è a riposo." : "Voto da rifare: riparte da solo quando accendi l'AI.";
+        return "Voto da rifare";
     }
 
     private View row(JSONObject model) {
@@ -187,7 +187,7 @@ final class ExamPanel {
         row.setPadding(0, ui.dp(6), 0, 0);
         LinearLayout words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(ui.bold(ui.text("Di notte, da solo", 15, NexusUi.TEXT)));
+        words.addView(ui.bold(ui.text("Di notte", 15, NexusUi.TEXT)));
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         boolean nightly = last.optBoolean("nightly");
         // Lo stesso interruttore passa da una scheda all'altra: il cursore finisce la sua corsa.

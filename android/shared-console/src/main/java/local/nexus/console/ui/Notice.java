@@ -32,6 +32,11 @@ public final class Notice {
     private static final int FOCUS_TRIES = 6;
     private static final long FOCUS_WAIT_MS = 250L;
 
+    /** Un tasto di solo segno, tenuto premuto, dice come si chiama: con l'avviso di Control, non con l'etichetta di Android. */
+    public static void names(View key, CharSequence name) {
+        key.setOnLongClickListener(view -> { show(view.getContext(), name); return true; });
+    }
+
     public static void show(Context context, CharSequence message) { show(context, message, FOCUS_TRIES); }
 
     private static void show(Context context, CharSequence message, int tries) {

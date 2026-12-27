@@ -374,7 +374,7 @@ final class HardwarePanel {
         return value == null ? NONE : value;
     }
     /** Una misura estesa della telemetria; -1 se il sensore o il server non la danno. */
-    private static long measure(JSONObject snapshot, String group, String field) {
+    static long measure(JSONObject snapshot, String group, String field) {
         JSONObject values = block(block(snapshot, "activity"), group);
         return values.isNull(field) ? -1 : values.optLong(field, -1);
     }

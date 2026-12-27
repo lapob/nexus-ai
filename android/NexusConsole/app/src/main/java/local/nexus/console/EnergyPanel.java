@@ -36,12 +36,12 @@ final class EnergyPanel {
     private static final String[] PARTS = { "cpu", "gpu", "board", "loss", "monitors", "other", "off" };
     private static final String[] PART_NAMES = { "Processore", "Scheda grafica", "Scheda madre, memoria, dischi", "Perdite dell'alimentatore", "Monitor", "Altri apparecchi", "A PC spento" };
     private static final int[] PART_COLORS = { Color.rgb(75, 231, 233), Color.rgb(126, 184, 255), Color.rgb(70, 142, 150), Color.rgb(74, 92, 98), Color.rgb(186, 168, 255), Color.rgb(233, 196, 128), Color.rgb(48, 62, 66) };
-    /** Valori che si correggono a mano: chiave, nome, spiegazione, passo. */
+    /** Valori che si correggono a mano: chiave e nome. */
     private static final String[][] SETTINGS = {
-        { "cents", "Prezzo della corrente", "" },
-        { "monitorW", "Ogni monitor", "A piena luminosità, dall'etichetta sul retro" },
-        { "otherW", "Altri apparecchi", "Casse, lampada, router: accesi con il PC" },
-        { "offW", "A PC spento", "Metti 0 se stacchi la ciabatta" }
+        { "cents", "Prezzo della corrente" },
+        { "monitorW", "Ogni monitor" },
+        { "otherW", "Altri apparecchi" },
+        { "offW", "A PC spento" }
     };
     private static final int[] STEPS = { 1, 1, 5, 1 };
 
@@ -165,9 +165,9 @@ final class EnergyPanel {
         }
         boolean automatic = last.optBoolean("auto") && !changes.has("cents");
         JSONObject tariff = last.optJSONObject("tariff");
-        priceNote.setText(!automatic ? "Scelto da te, uguale per ogni mese" : tariff == null ? "Si aggiorna da solo"
-            : "market".equals(tariff.optString("source")) ? String.format(Locale.ITALIAN, "Si aggiorna da solo: borsa di questo mese %.3f €, più rete e imposte", tariff.optDouble("market") / 100d)
-            : "Si aggiorna da solo: prezzo di riferimento ARERA");
+        priceNote.setText(!automatic ? "Prezzo fisso" : tariff == null ? "Automatico"
+            : "market".equals(tariff.optString("source")) ? String.format(Locale.ITALIAN, "Borsa %.3f €, più rete e imposte", tariff.optDouble("market") / 100d)
+            : "Riferimento ARERA");
         follow.setVisibility(automatic ? View.GONE : View.VISIBLE);
     }
 
@@ -268,9 +268,7 @@ final class EnergyPanel {
             settingValues[index] = ui.medium(ui.text("", 15, NexusUi.TEXT));
             settingValues[index].setPadding(0, ui.dp(2), 0, ui.dp(2));
             words.addView(settingValues[index]);
-            TextView note = ui.text(SETTINGS[index][2], 12, NexusUi.MUTED);
-            if (index == 0) priceNote = note;
-            words.addView(note);
+            if (index == 0) words.addView(priceNote = ui.text("", 12, NexusUi.MUTED));
             less[index] = step("−", "Diminuisci: " + SETTINGS[index][1], index, -STEPS[index]);
             more[index] = step("+", "Aumenta: " + SETTINGS[index][1], index, STEPS[index]);
             row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));

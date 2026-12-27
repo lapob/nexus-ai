@@ -48,7 +48,7 @@ final class AppSearch implements SearchField.Listener {
     private final Host host;
     private final SearchField field;
     private final LinearLayout results;
-    private final TextView heading, empty;
+    private final TextView heading;
     private final LinearLayout card;
     private final GlideSlot frame;
     private final TileGrid rows;
@@ -75,9 +75,6 @@ final class AppSearch implements SearchField.Listener {
         frame.addView(rows, new LinearLayout.LayoutParams(-1, -2));
         heading = results.findViewWithTag("group:Risultati");
         heading.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        empty = ui.text("", 14, NexusUi.MUTED);
-        empty.setPadding(ui.dp(2), 0, ui.dp(2), 0);
-        results.addView(empty);
     }
 
     /** Risultati ed elenco delle app stanno uno sull'altro: si passano il posto senza lasciare mai il vuoto. */
@@ -183,9 +180,6 @@ final class AppSearch implements SearchField.Listener {
         shown = found;
         heading.setText(query.isEmpty() ? "Usate più spesso" : total == 0 ? "Nessun risultato" : total == 1 ? "1 risultato" : total + " risultati");
         heading.setVisibility(query.isEmpty() && total == 0 ? View.GONE : View.VISIBLE);
-        empty.setVisibility(total == 0 ? View.VISIBLE : View.GONE);
-        empty.setText(query.isEmpty() ? "Scrivi il nome, anche solo le iniziali." : "Prova con meno lettere o con le iniziali.");
-        empty.setPadding(ui.dp(2), ui.dp(query.isEmpty() ? 18 : 0), ui.dp(2), 0);
         card.setVisibility(total == 0 ? View.GONE : View.VISIBLE);
         // Scrivendo restano le stesse righe: chi non c'entra più sparisce, gli altri salgono al loro posto.
         Map<String, View> kept = new HashMap<>();

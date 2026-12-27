@@ -72,12 +72,13 @@ final class InstrumentBoard {
         views.add(tile("CPU", "system", "Processore", s -> number(s, "cpu", "percent"),
             s -> parts(Formats.gigahertz(number(s, "activity", "cpuMhz")), degrees(s, "cpuTemperatureC"), watts(s, "cpuPowerW"))));
         views.add(tile("GPU", "gpu", "Scheda grafica", s -> number(s, "activity", "gpuPercent"),
-            s -> parts(degrees(s, "gpuTemperatureC"), power(s))));
+            s -> parts(degrees(s, "gpuTemperatureC"), power(s), fan(s))));
         views.add(tile("RAM", "ram", "Memoria", s -> number(s, "memory", "percent"),
             s -> usage(big(s, "memory", "usedBytes"), big(s, "memory", "totalBytes"))));
         views.add(tile("VRAM", "ram", "Scheda grafica", Formats::vramPercent, s -> {
             JSONObject gpu = Formats.mainGpu(s);
-            return gpu == null ? null : usage(big(s, "activity", "gpuMemoryUsedBytes"), gpu.optLong("memoryBytes"));
+            long heat = HardwarePanel.measure(s, "board", "memoryC");
+            return gpu == null ? null : parts(usage(big(s, "activity", "gpuMemoryUsedBytes"), gpu.optLong("memoryBytes")), heat > 0 ? heat + " °C" : null);
         }));
         views.add(tile("Disco", "disk", "Archiviazione", s -> number(s, "activity", "diskPercent"),
             s -> Formats.formatRates("L", big(s, "activity", "diskReadBytesPerSecond"), "S", big(s, "activity", "diskWriteBytesPerSecond"))));
@@ -307,6 +308,11 @@ final class InstrumentBoard {
 
     private static String degrees(JSONObject s, String field) { int value = number(s, "activity", field); return value > 0 ? value + " °C" : null; }
     private static String watts(JSONObject s, String field) { int value = number(s, "activity", field); return value > 0 ? value + " W" : null; }
+
+    private static String fan(JSONObject s) {
+        int turns = number(s, "activity", "gpuFanRpm");
+        return turns > 0 ? turns + " rpm" : null;
+    }
 
     private static String power(JSONObject s) {
         String watts = watts(s, "gpuPowerW");

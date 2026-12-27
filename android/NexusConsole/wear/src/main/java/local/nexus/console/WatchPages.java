@@ -381,7 +381,7 @@ final class WatchPages {
         planned = WatchTimer.planned(s);
         set(uptime, planned.isEmpty() ? Formats.formatUptime(s.optLong("uptimeSeconds")) : planned.replaceFirst("^.*alle", "Alle"));
         uptime.setTextColor(planned.isEmpty() ? NexusUi.MUTED : WatchStage.WARM);
-        timer.set("timer", planned.isEmpty() ? "Spegni il PC tra un po'" : planned + ". Tocca per cambiare", false, !planned.isEmpty());
+        timer.set("timer", planned.isEmpty() ? "Spegni il PC tra un po'" : planned, false, !planned.isEmpty());
     }
 
     private void power(JSONObject s, int ai) {

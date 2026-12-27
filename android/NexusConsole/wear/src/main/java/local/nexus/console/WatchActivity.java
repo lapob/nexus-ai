@@ -32,7 +32,7 @@ import java.util.List;
 public final class WatchActivity extends Activity implements ConsoleSession.Host, LiveTelemetry.Listener, WatchPages.Commands, WatchScene.Listener, WatchUpdater.Host {
     /** Il nome che Android dava alle preferenze di questa schermata: chi è già associato lo resta. */
     static final String PREFERENCES = "local.nexus.console.WatchActivity";
-    private static final long FIRST_RETRY_MS = 4_000L, LAST_RETRY_MS = 15_000L, MEDIA_MS = 2_000L, VOLUME_MS = 120L, OUTCOME_MS = 1_300L;
+    private static final long FIRST_RETRY_MS = 4_000L, LAST_RETRY_MS = 15_000L, WAKING_RETRY_MS = 1_200L, MEDIA_MS = 2_000L, VOLUME_MS = 120L, OUTCOME_MS = 1_300L;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Motion motion = new Motion(() -> this.foreground && !this.destroyed);
@@ -239,6 +239,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override protected void onPause() {
         foreground = false;
         wake.pause();
+        dusk.stop();
         main.removeCallbacks(widen);
         main.removeCallbacks(enter);
         frames.stop();
@@ -314,26 +315,26 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         loading = true;
         main.removeCallbacks(retry);
         main.removeCallbacks(widen);
-        if (!online) main.postDelayed(widen, WIDEN_MS);
+        if (!online) { main.postDelayed(widen, WIDEN_MS); if (!lost) dusk.begin(); }
         session.reach("/api/system/telemetry", value -> {
             search++;
             loading = false;
+            dusk.stop();
             main.removeCallbacks(widen);
             if (foreground) { onSnapshot(value); if (online) live.start(); }
         }, () -> {
             if (mine != search) return;
             loading = false;
+            dusk.stop();
             main.postDelayed(() -> { if (mine == search && !loading && foreground && session.signedIn()) onConnectionLost(); }, online ? 0L : opening.left());
         });
     }
 
-    /** Cercato a mano: lo si vede subito, perché una risposta può richiedere qualche secondo. */
-    private void seekByHand() {
-        lost = false;
-        retryMs = FIRST_RETRY_MS;
-        look(true);
-        if (session.signedIn()) seek(); else connect();
-    }
+    /** In casa il PC tace e il router è il suo: è spento, senza aspettare le strade più lente. */
+    private final HomeDusk dusk = new HomeDusk(this, main, () -> {
+        if (online || lost || !isForeground() || !session.signedIn() || opening.ready()) return;
+        main.postDelayed(() -> { if (!online && !lost && isForeground() && !opening.ready()) onConnectionLost(); }, opening.left());
+    });
 
     @Override public boolean isForeground() { return foreground && !destroyed; }
     @Override public boolean isClosed() { return destroyed; }
@@ -415,7 +416,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         wake.look();
         showLost();
         main.removeCallbacks(retry);
-        main.postDelayed(retry, wake.waking() ? FIRST_RETRY_MS : retryMs);
+        main.postDelayed(retry, wake.waking() ? WAKING_RETRY_MS : retryMs);
         retryMs = Math.min(LAST_RETRY_MS, retryMs * 3 / 2);
     }
 
@@ -439,10 +440,10 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     /** PC che non risponde: sulla sua stessa rete si accende da qui, altrove si dice che cosa serve. */
     private void showLost() {
+        wake.hear();
         WatchStage.Spec spec = new WatchStage.Spec();
         if (wake.waking()) {
             spec.energy = ControlCoreView.ENERGY_THINKING;
-            spec.badge = "power";
             spec.said = "Il PC si accende";
             spec.pc = ControlCoreView.PC_SOUGHT;
             long start = SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - wake.sentAt());
@@ -472,21 +473,18 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.life = asked && !off ? .8f : .45f;
         spec.badge = off || starts ? "power" : asked ? "restart" : null;
         spec.said = down ? "PC spento" : asked ? "Il PC si riavvia" : network ? "PC non raggiungibile" : "Orologio senza rete";
-        spec.detail = starts ? wake.unanswered() ? "Nessuna risposta. Tieni premuto per riprovare" : "Tieni premuto per accendere"
-            : wake.blocked() ? "Metti in pausa la VPN"
-            : off ? WakeOnLan.known(this) ? "Per accenderlo serve il Wi-Fi di casa" : "Si riaccende dal telefono"
-            : asked || place == WakeOnLan.CHECKING ? ""
-            : LinkRoute.throughPhone(this) != null ? "Attiva Tailscale sul telefono"
-            : HomeLink.known(this) ? "Avvicina il telefono o usa il Wi-Fi di casa" : "Avvicina il telefono";
+        // Il segno dice che cos'è spento; si scrive solo perché adesso non si può accendere.
+        spec.detail = starts ? wake.unanswered() ? "Nessuna risposta" : ""
+            : wake.blocked() ? "La VPN chiude la rete di casa"
+            : asked && !off || place == WakeOnLan.CHECKING ? ""
+            : !network ? "Senza rete" : off ? "Fuori dal Wi-Fi di casa"
+            : LinkRoute.throughPhone(this) != null ? "Tailscale spento sul telefono" : "Telefono lontano";
         if (starts) {
             spec.tone = WatchStage.CALM;
             spec.energy = ControlCoreView.ENERGY_LISTENING;
-            spec.hold = () -> { retryMs = FIRST_RETRY_MS; wake.send(); main.removeCallbacks(retry); main.postDelayed(retry, FIRST_RETRY_MS); };
+            spec.hold = () -> { retryMs = FIRST_RETRY_MS; wake.send(); main.removeCallbacks(retry); main.postDelayed(retry, WAKING_RETRY_MS); };
             spec.holdLabel = "accendere il PC";
         }
-        spec.single = "Riprova";
-        spec.singleGlyph = "restart";
-        spec.singleAction = this::seekByHand;
         scene.ask(spec);
     }
 
@@ -500,7 +498,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.counter = code;
         spec.pc = ControlCoreView.PC_SOUGHT;
         spec.title = "Approva l'orologio";
-        spec.detail = "Consenti sul telefono o sul PC se vedi lo stesso numero";
+        spec.detail = "Consenti sul telefono o sul PC";
         scene.ask(spec);
     }
 
@@ -514,7 +512,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.pc = ControlCoreView.PC_DARK;
         spec.title = session.revoked() ? "Accesso revocato" : session.refused() ? "Accesso rifiutato" : "Orologio scollegato";
         spec.detail = session.revoked() ? retried ? "Il PC lo rifiuta ancora" : "Tolto da un altro tuo dispositivo" : session.refused() ? "Non è stato autorizzato" : "Il PC non riconosce più questo orologio";
-        spec.single = session.revoked() || session.refused() ? "Riprova" : "Collega";
+        spec.single = "Collega";
         spec.singleGlyph = "restart";
         spec.singleAction = () -> { retried = true; session.reconnectByUser(); };
         scene.ask(spec);
@@ -711,7 +709,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         working.energy = ControlCoreView.ENERGY_THINKING;
         working.badge = "restart";
         working.title = "Installo";
-        working.detail = "Control si chiude: riaprila tra un attimo";
+        working.detail = "";
         scene.ask(working);
         updater.install();
     }
@@ -837,7 +835,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             start("all-start");
             return;
         }
-        WatchStage.Spec spec = stop("Spegnere tutto?", "Anche ricerca web e immagini. Il PC resta acceso", "Spegni tutto");
+        WatchStage.Spec spec = stop("Spegnere tutto?", "AI, ricerca web e immagini", "Spegni tutto");
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "all-stop"),
             ticket -> { AllPower.begin(AllPower.ALL_OFF); service(ticket, spec, AllPower::cancel); });
     }
@@ -884,7 +882,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     }
 
     @Override public void power(boolean shutdown) {
-        String busy = PcPower.aiBusy(snapshot) ? "L’AI sta ancora rispondendo" : "Salva il lavoro aperto";
+        String busy = PcPower.aiBusy(snapshot) ? "L’AI sta ancora rispondendo" : "";
         WatchStage.Spec spec = stop(shutdown ? "Spegnere il PC?" : "Riavviare il PC?", busy, shutdown ? "Spegni il computer" : "Riavvia il computer");
         if (!shutdown) {
             spec.tone = WatchStage.WARM;
@@ -908,7 +906,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     /** Stessa conferma dello spegnimento; la durata è dentro il piano firmato, non si cambia dopo il sì. */
     private void shutDownIn(int minutes) {
         String at = Formats.clock(System.currentTimeMillis() + minutes * 60_000L);
-        WatchStage.Spec spec = stop("Spegnere alle " + at + "?", "Un minuto prima avvisa sul PC", "Spegni il computer alle " + at);
+        WatchStage.Spec spec = stop("Spegnere alle " + at + "?", "", "Spegni il computer alle " + at);
         spec.tone = WatchStage.WARM;
         spec.badge = spec.yesGlyph = "timer";
         spec.danger = false;

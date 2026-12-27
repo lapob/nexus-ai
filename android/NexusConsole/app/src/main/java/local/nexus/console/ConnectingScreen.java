@@ -35,7 +35,7 @@ final class ConnectingScreen {
         spec.counter = code;
         spec.pc = local.nexus.console.ui.ControlCoreView.PC_SOUGHT;
         spec.title = "Approva questo dispositivo";
-        spec.detail = "Sul PC, o in un Control già collegato, consenti se vedi lo stesso numero.";
+        spec.detail = "Consenti sul PC o da un altro Control";
         stage.present(OWNER, spec, false);
     }
 

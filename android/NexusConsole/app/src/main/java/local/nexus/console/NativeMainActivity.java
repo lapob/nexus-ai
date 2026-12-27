@@ -139,7 +139,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
                 if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) main.post(refresh);
                 // Una variazione di rete non deve chiudere la conferma di un
                 // comando né sovrascrivere il ritorno dall'autenticazione.
-                else if (currentScreen != SCREEN_POWER) reconnect.run();
+                else if (currentScreen != SCREEN_POWER) { if (gate.isRendered()) gate.nudge(); else reconnect.run(); }
             }, 180);
         }
         @Override public void onLost(Network network) {
@@ -193,6 +193,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         captureSectionLink(getIntent());
         dashboard.restoreNavigation(saved != null);
         preselectPending();
+        dusk = new HomeDusk(this, main, this::nightfall);
         gate = new OfflineGate(this, shell, ui, session, authenticator, main);
         setContentView(shell.root);
         // Il primo fotogramma è già la scena d'avvio: la finestra d'avvio di Android sparisce sotto, senza un suo congedo.
@@ -289,6 +290,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         // Un passaggio tra pagine a metà non deve restare disegnato sopra quella vera al ritorno.
         shell.dropBack();
         shell.mark().drop();
+        gate.rest();
+        dusk.stop();
         shell.settleContent();
         super.onPause();
     }
@@ -394,7 +397,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             intent.setData(null);
             pendingSection = DashboardScreen.HOME;
             if (agentStatus != null) agentStatus.resume();
-            Notice.show(this, "Se è l'agente sul PC, qui vedi cosa vuole cambiare. Per autorizzare serve il computer.");
             return;
         }
         // «Aggiorna ora» dalla notifica: la Panoramica, con l'installazione verificata avviata subito.
@@ -506,9 +508,13 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             || (currentScreen == SCREEN_DASHBOARD && (!dashboard.atHome() || shell.mark().out())));
     }
 
-    @Override public boolean lift(local.nexus.console.ui.AppPlateDrawable plate, Runnable launch, Runnable inPlace) { return shell.liftApp(plate, launch, inPlace); }
+    @Override public boolean lift(LiftedMark.Cargo cargo) { return shell.liftApp(cargo); }
 
-    @Override public void onMarkLifted(boolean out) { updateBackNavigation(); }
+    @Override public void onMarkLifted(boolean out) {
+        updateBackNavigation();
+        // L'ultima ora si chiede solo quando si guarda chi pesa.
+        if (out && !shell.mark().carrying()) session.request("GET", "/api/system/programs/hour", null, true, shell.mark()::remember, true);
+    }
 
     private void navigateBack() {
         if (currentScreen == SCREEN_POWER) {
@@ -550,6 +556,15 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         shell.content.animate().alpha(alpha).setDuration(motion.duration(local.nexus.motion.NexusMotion.CONTENT_SWAP)).setInterpolator(motion.standard()).start();
     }
 
+    /** Il PC è spento e si è in casa: lo si sa prima che le strade più lente si arrendano. */
+    private HomeDusk dusk;
+
+    private void nightfall() {
+        if (destroyed || !foreground || dashboardVisible || currentScreen != SCREEN_DASHBOARD || !session.signedIn() || opening.ready()) return;
+        gate.darken();
+        main.postDelayed(() -> { if (foreground && !dashboardVisible && currentScreen == SCREEN_DASHBOARD && !opening.ready()) showOffline(); }, opening.left());
+    }
+
     private void showConnecting() {
         dashboard.rememberDashboardPosition();
         if (dashboardVisible) shell.launchFromEmblem();
@@ -575,15 +590,21 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         currentScreen = SCREEN_DASHBOARD;
         if (dashboardLoadInFlight || telemetryInFlight) return;
         dashboardLoadInFlight = true;
+        int mine = ++load;
         if (networked()) connecting.advance(Opening.PAIRED);
         refreshDock(false);
         // Tutte le strade insieme: entra la prima che risponde, non la prima dell'elenco.
+        dusk.begin();
         session.reach("/api/system/telemetry", snapshot -> {
-            dashboardLoadInFlight = false;
-            if (!foreground || currentScreen != SCREEN_DASHBOARD) return;
+            if (mine == load) dashboardLoadInFlight = false;
+            dusk.stop();
+            if (!foreground || dashboardVisible || currentScreen != SCREEN_DASHBOARD && currentScreen != SCREEN_OFFLINE) return;
+            currentScreen = SCREEN_DASHBOARD;
             arrive(snapshot);
         }, () -> {
+            if (mine != load) return;
             dashboardLoadInFlight = false;
+            dusk.stop();
             // Dopo: con la credenziale rifiutata la sessione è già chiusa e si sta riaprendo da sola.
             main.postDelayed(() -> { if (foreground && session.signedIn() && currentScreen == SCREEN_DASHBOARD && !dashboardVisible) showOffline(); }, opening.left());
         });
@@ -624,6 +645,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         }
         main.removeCallbacks(refresh);
         dashboardVisible = true;
+        gate.rest();
         telemetryFailures = 0;
         lastTelemetryAt = System.currentTimeMillis();
         // Connesso con Control aperto: il ritorno del PC si vede qui, l'avviso in background non serve più.
@@ -796,6 +818,12 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private void startLiveTelemetry() { live.start(); }
 
     private void stopLiveTelemetry() { if (live != null) live.stop(); }
+
+    /** Ricerca in corso: conta solo la caduta dell'ultima, una risposta buona vale sempre. */
+    private int load;
+
+    /** Il PC o la rete sono appena cambiati: la ricerca di prima guardava un mondo che non c'è più. */
+    void reloadNow() { dashboardLoadInFlight = false; }
 
     /** Tentativo immediato: lo chiede il varco a ogni suo controllo, l'unico ritmo dei tentativi offline. */
     void reconnectNow() {

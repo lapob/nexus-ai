@@ -66,7 +66,7 @@ final class ControlAsk {
 
     /** Notifica d'ingresso: un campo di testo pronto nella tendina. */
     static boolean showPrompt(Context context) {
-        return post(context, "Chiedi a NexusNXS", "Scrivi qui sotto: la risposta arriva in questa notifica.", null, true);
+        return post(context, "Chiedi a NexusNXS", "", null, true);
     }
 
     static void showThinking(Context context, String question) {

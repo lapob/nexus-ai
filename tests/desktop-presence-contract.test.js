@@ -343,3 +343,13 @@ test('un doppio tocco sposta solo una finestra aperta, e solo se i monitor sono 
   assert.throws(() => normalizePresenceAction({ action: 'open-application', applicationId: 'claude' }), { code: 'PRESENCE_APPLICATION_INVALID' });
   assert.equal('monitors' in read({}), false, 'un ponte che non li conosce non inventa monitor');
 });
+
+test('si affiancano solo due app diverse, note e già aperte', () => {
+  const status = normalizeDesktopPresenceStatus({ available: true, claudeOpen: true, allowedActions: ['pair-applications'], applications: [{ id: 'notepad', available: true, open: true }, { id: 'vlc', available: true, open: false }] });
+  const pair = (applicationId, besideId) => normalizePresenceAction({ action: 'pair-applications', applicationId, besideId });
+  assert.deepEqual(pair('notepad', 'claude'), { version: 1, action: 'pair-applications', applicationId: 'notepad', besideId: 'claude' });
+  assert.equal(presenceActionChangesState(status, pair('notepad', 'claude')), true);
+  for (const beside of ['vlc', 'nexusnxs']) assert.throws(() => presenceActionChangesState(status, pair('notepad', beside)), { code: 'PRESENCE_APPLICATION_UNAVAILABLE', status: 409 });
+  for (const beside of ['notepad', 'cmd.exe', undefined]) assert.throws(() => pair('notepad', beside), { code: 'PRESENCE_APPLICATION_INVALID' });
+  assert.throws(() => normalizePresenceAction({ action: 'open-application', applicationId: 'notepad', besideId: 'claude' }), { code: 'PRESENCE_APPLICATION_INVALID' });
+});

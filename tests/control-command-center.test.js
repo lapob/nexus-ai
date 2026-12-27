@@ -301,10 +301,37 @@ test('gli aggiornamenti si trovano da soli: nessun comando per cercarli, un cont
 
 test('il segno esce dall\'intestazione: due dita per i programmi, un\'app portata fin lì si apre', () => {
   const mark = read('LiftedMark.java'), shell = read('ConsoleShell.java'), apps = read('DesktopApps.java'), activity = read('NativeMainActivity.java');
-  assert.match(mark, /boolean opens = lifted && hot, stays = lifted && !moved;/, 'solo lasciata sul segno si apre, solo ferma va sulla Home');
+  assert.match(mark, /boolean opens = lifted && hot, stays = lifted && !moved, closes = lifted && deep;/, 'solo lasciata sul segno si apre, solo ferma va sulla Home, solo in fondo si chiude');
   assert.match(mark, /release\(action == MotionEvent\.ACTION_UP\)/, 'un gesto annullato non apre nulla');
   assert.match(shell, /if \(!fingerDown \|\| mark\.out\(\) \|\| !host\.dashboardShowing\(\)\) return false;/, 'il lettore di schermo tiene la pressione lunga di sempre');
-  assert.match(apps, /\(\) -> pinToHome\(id\)\) \|\| pinToHome\(id\)/);
+  assert.match(apps, /\(\) -> pinToHome\(id\)\)\) \|\| pinToHome\(id\)/);
+  // In fondo si chiude solo ciò che è aperto, e solo dopo averlo portato giù davvero.
+  assert.match(apps, /if \(open\) cargo\.close = \(\) -> close\(id, name\(id\)\);/);
+  assert.match(mark, /boolean low = moved && !over && y > line;/);
+  // Due app fianco a fianco: solo quando sono aperte tutte e due, e senza conferma del PC non si dà per fatto.
+  assert.match(apps, /for \(String id : two\) if \(pending\(id\) \|\| starting\.contains\(id\) \|\| !Boolean\.TRUE\.equals\(knownState\(id\)\)\) return;/);
+  assert.match(apps, /\|\| PAIR\.equals\(action\)\) return false;/);
+  // L'ultima ora si chiede una volta, quando il segno si apre: mai a ripetizione.
+  assert.equal((activity.match(/\/api\/system\/programs\/hour/g) || []).length, 1);
   assert.match(activity, /handleOnBackPressed\(\) \{\s+if \(shell\.mark\(\)\.out\(\)\) \{ shell\.mark\(\)\.settle\(false\); return; \}/);
-  assert.match(activity, /shell\.mark\(\)\.drop\(\);\s+shell\.settleContent\(\);\s+super\.onPause/);
+  assert.match(activity, /shell\.mark\(\)\.drop\(\);\s+gate\.rest\(\);\s+dusk\.stop\(\);\s+shell\.settleContent\(\);\s+super\.onPause/);
+});
+
+test('Control mostra, non insegna: nessuna scritta spiega come si usa', () => {
+  const roots = ['app/src/main/java', 'wear/src/main/java'].map((part) => path.join(__dirname, '../android/NexusConsole', part));
+  const taught = [];
+  const walk = (folder) => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const file = path.join(folder, entry.name);
+      if (entry.isDirectory()) { walk(file); continue; }
+      if (!entry.name.endsWith('.java')) continue;
+      // Chi usa la voce sente ancora che cosa fa un tasto: quelle parole non si vedono.
+      for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+        if (/^\s*(\*|\/\/|\/\*)/.test(line) || /Description|surface\(|\.action\(|fold\.setOpen/.test(line)) continue;
+        if (/"[^"]*(Tieni premuto|Tocca (per|un|ancora|di nuovo)|Prova con|Scrivi (il|qui)|Salva prima)[^"]*"/.test(line)) taught.push(`${entry.name}: ${line.trim()}`);
+      }
+    }
+  };
+  roots.forEach(walk);
+  assert.deepEqual(taught, []);
 });

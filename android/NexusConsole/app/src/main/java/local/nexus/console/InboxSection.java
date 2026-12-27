@@ -99,7 +99,7 @@ final class InboxSection {
     private static String when(long at) { return (DateUtils.isToday(at) ? "oggi alle " : "ieri alle ") + Formats.clock(at); }
 
     /** Riga unica del centro notifiche: icona, titolo, spiegazione. Se si può fare qualcosa, è un pulsante. */
-    private View row(String glyph, int color, String title, String why, Runnable open) { return row(ui, glyph, color, title, why, open, "Tocca per aprire."); }
+    private View row(String glyph, int color, String title, String why, Runnable open) { return row(ui, glyph, color, title, why, open, ""); }
 
     static View row(NexusUi ui, String glyph, int color, String title, String why, Runnable open, String hint) {
         LinearLayout row = new LinearLayout(ui.context());
@@ -109,9 +109,11 @@ final class InboxSection {
         LinearLayout words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(ui.bold(ui.text(title, 14, NexusUi.TEXT)));
-        TextView reason = ui.text(why, 12, NexusUi.MUTED);
-        reason.setPadding(0, ui.dp(2), 0, 0);
-        words.addView(reason);
+        if (!why.isEmpty()) {
+            TextView reason = ui.text(why, 12, NexusUi.MUTED);
+            reason.setPadding(0, ui.dp(2), 0, 0);
+            words.addView(reason);
+        }
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         if (android.os.Build.VERSION.SDK_INT >= 28) row.setScreenReaderFocusable(true);
         if (open == null) return row;

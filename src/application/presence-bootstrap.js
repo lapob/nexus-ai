@@ -18,7 +18,7 @@ const { catalogIconSources, readApplicationIcons } = require('../infrastructure/
 const { buildCatalog, pictureSources, readInventory } = require('../infrastructure/windows/installed-applications');
 const { createInstalledApplications } = require('../infrastructure/windows/installed-application-control');
 const { createWindowProbe } = require('../infrastructure/windows/window-probe');
-const { createWindowPreview, moveApplication, placesOf } = require('../infrastructure/windows/window-preview');
+const { createWindowPreview, moveApplication, pairApplications, placesOf } = require('../infrastructure/windows/window-preview');
 const { INSTALLED_APPLICATION_ID } = require('../remote/desktop-presence-contract');
 const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop-library');
 const { createLocalPresenceBridgeServer } = require('../remote/local-presence-bridge');
@@ -403,6 +403,11 @@ async function bootstrapPresence({ env = process.env } = {}) {
       if (command.action === 'move-application') {
         const monitor = await moveApplication(command.applicationId, { probe, special, installed: installed.windowsOf });
         places = { ...places, [command.applicationId]: monitor };
+        return;
+      }
+      if (command.action === 'pair-applications') {
+        const monitor = await pairApplications(command.applicationId, command.besideId, { probe, special, installed: installed.windowsOf });
+        places = { ...places, [command.applicationId]: monitor, [command.besideId]: monitor };
         return;
       }
       if (command.action === 'open-claude') {

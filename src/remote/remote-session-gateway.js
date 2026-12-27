@@ -888,6 +888,7 @@ class RemoteSessionGateway {
     this.powerLedger = null;
     /** Scatola nera (createFlightRecorder), facoltativa. */
     this.flightRecorder = null;
+    this.programHistory = null;
     this.modelExam = null;
     /** Audio del PC (ponte desktop) e scambio di file con il telefono (createFileExchange), facoltativi. */
     this.mediaExecutor = null;
@@ -1510,6 +1511,7 @@ class RemoteSessionGateway {
       action: request.action,
       displayId: request.displayId || '',
       applicationId: request.applicationId || '',
+      besideId: request.besideId || '',
       deviceId: device.id,
       subjectId: binding.subjectId,
       keyFingerprint: binding.keyFingerprint,
@@ -3657,6 +3659,11 @@ class RemoteSessionGateway {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         return this.json(response, 200, { ...(this.flightRecorder?.summary() || { available: false, incidents: [] }), update: this.updateCheck?.trouble() || null });
       }
+      // Programmi che pesavano nell'ultima ora, un punto al minuto.
+      if (request.method === 'GET' && url.pathname === '/api/system/programs/hour') {
+        if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        return this.json(response, 200, this.programHistory?.hour() || { available: false, minutes: [] });
+      }
       // Storico delle accensioni del motore AI: tempi di verifica, avvio e caricamento del modello.
       if (request.method === 'GET' && url.pathname === '/api/system/ai-starts') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
@@ -3829,7 +3836,7 @@ class RemoteSessionGateway {
           proposal: {
             id: ticket.id,
             action: ticket.action,
-            risk: ['open-full-app', 'open-application', 'close-application', 'move-application'].includes(ticket.action) ? 'medium' : 'low',
+            risk: ['open-full-app', 'open-application', 'close-application', 'move-application', 'pair-applications'].includes(ticket.action) ? 'medium' : 'low',
             requiresApproval: true,
             expiresAt: ticket.expiresAt,
             preview: presenceActionPreview(presenceRequest)
@@ -3851,7 +3858,8 @@ class RemoteSessionGateway {
           version: PRESENCE_PROTOCOL_VERSION,
           action: ticket.action,
           ...(ticket.displayId ? { displayId: ticket.displayId } : {}),
-          ...(ticket.applicationId ? { applicationId: ticket.applicationId } : {})
+          ...(ticket.applicationId ? { applicationId: ticket.applicationId } : {}),
+          ...(ticket.besideId ? { besideId: ticket.besideId } : {})
         });
         const before = await this.desktopPresenceStatus(device, request);
         this.assertRequestAuthorized(request);
@@ -3879,7 +3887,8 @@ class RemoteSessionGateway {
           requestId: ticket.id,
           action: ticket.action,
           ...(ticket.displayId ? { displayId: ticket.displayId } : {}),
-          ...(ticket.applicationId ? { applicationId: ticket.applicationId } : {})
+          ...(ticket.applicationId ? { applicationId: ticket.applicationId } : {}),
+          ...(ticket.besideId ? { besideId: ticket.besideId } : {})
         });
         const context = Object.freeze({
           device: Object.freeze({ id: device.id, scope: device.scope }),

@@ -43,7 +43,7 @@ test('la matrice visuale Android copre telefono font grande landscape e tablet',
 
 test('la conferma privata sopravvive al ritorno biometrico e ai cambi rete', () => {
   const activity = controlSources();
-  assert.match(activity, /else if \(currentScreen != SCREEN_POWER\) reconnect\.run\(\)/);
+  assert.match(activity, /else if \(currentScreen != SCREEN_POWER\) \{ if \(gate\.isRendered\(\)\) gate\.nudge\(\); else reconnect\.run\(\); \}/);
   // Al ritorno la conferma non si ricarica, ma decide lei: esito arrivato nel frattempo, piano scaduto o conto finito.
   assert.match(activity, /if \(currentScreen == SCREEN_POWER\) power\.resumed\(away\);\s+else if \(!session\.signedIn\(\)\)/);
   const power = controlFile('PowerConfirmations.java');
@@ -408,8 +408,13 @@ test('Control 1.43: offline un solo orologio, il conto alla rovescia non si azze
   // Richiamato a varco già aperto, ridisegna soltanto: controlla solo all'ingresso o a conto scaduto.
   assert.match(gate, /if \(entering \|\| \(!gateProbeInFlight && SystemClock\.elapsedRealtime\(\) >= nextProbeAt\)\) probeGate\(\);\s*else updatePulseLine\(\);/);
   // Ogni controllo del varco ritenta anche l'app, nello stesso istante mostrato.
-  assert.match(gate, /gateProbeInFlight = true;\s*\/\/[^\n]*\n\s*host\.reconnectNow\(\);/);
-  assert.match(gate, /new GateStage\.Action\("retry", "Riprova"[^;]*this::probeGate\)\);/);
+  assert.match(gate, /gateProbeInFlight = true;[\s\S]{0,240}host\.reconnectNow\(\);/);
+  // Si sincronizza da solo: nessun tasto per riprovare, e un controllo vecchio non decide più nulla.
+  assert.doesNotMatch(gate, /"Riprova"/);
+  assert.match(gate, /if \(mine != probe\) return;/);
+  // L'accensione sentita dall'orologio mostra soltanto: nessun comando parte da ciò che si ascolta.
+  assert.match(gate, /void rest\(\) \{\s*echo\.close\(\);/, 'con Control in secondo piano nessun ascolto resta acceso');
+  assert.match(activity, /shell\.mark\(\)\.drop\(\);\s+gate\.rest\(\);/);
 });
 
 test('Control 1.43: giornata del server da vedere e ascoltare, senza contenuti né microfono', () => {

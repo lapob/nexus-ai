@@ -89,9 +89,7 @@ final class GateStage {
         final List<String[]> facts = new ArrayList<>();
         boolean factsShown;
         final List<Action> actions = new ArrayList<>();
-        /** Nota piccola sotto i pulsanti principali; null la nasconde. */
-        String note;
-        /** Pulsanti dopo la nota (es. «Riprova»), così la nota resta accanto al pulsante che spiega. */
+        /** Pulsanti minori sotto i principali (es. «Annulla»). */
         final List<Action> secondary = new ArrayList<>();
         /** Riga viva aggiornata da chi possiede la scena. */
         boolean pulse;
@@ -103,10 +101,10 @@ final class GateStage {
         String holdLabel;
 
         /** Niente da leggere né da toccare: c'è solo il nucleo. */
-        private boolean bare() { return title.isEmpty() && detail.isEmpty() && note == null && !pulse && actions.isEmpty() && secondary.isEmpty(); }
+        private boolean bare() { return title.isEmpty() && detail.isEmpty() && !pulse && actions.isEmpty() && secondary.isEmpty(); }
 
         private String structure() {
-            StringBuilder key = new StringBuilder(title).append('|').append(detail).append('|').append(note).append('|').append(pulse);
+            StringBuilder key = new StringBuilder(title).append('|').append(detail).append('|').append(pulse);
             for (Action action : actions) key.append('|').append(action.shape());
             for (Action action : secondary) key.append('/').append(action.shape());
             return key.toString();
@@ -125,7 +123,7 @@ final class GateStage {
     private ImageView badge;
     private TextView counter;
     private LinearLayout sceneView, columnView, facts, actions, secondary;
-    private TextView title, detail, note, pulse;
+    private TextView title, detail, pulse;
     private boolean factsVisible, anchored, placed;
     private String structure = "";
     /** Stato in arrivo mentre il blocco sta sfumando: vale sempre l'ultimo. */
@@ -315,8 +313,6 @@ final class GateStage {
 
         actions = actionColumn();
         column.addView(actions, new LinearLayout.LayoutParams(-1, -2));
-        note = smallText(24, wide ? 6 : 12);
-        column.addView(note, new LinearLayout.LayoutParams(-1, -2));
         secondary = actionColumn();
         column.addView(secondary, new LinearLayout.LayoutParams(-1, -2));
 
@@ -333,14 +329,6 @@ final class GateStage {
     private static void openForFlight(LinearLayout parent) {
         parent.setClipChildren(false);
         parent.setClipToPadding(false);
-    }
-
-    private TextView smallText(int side, int bottom) {
-        TextView view = ui.text("", 12, NexusUi.MUTED);
-        view.setGravity(Gravity.CENTER);
-        view.setPadding(ui.dp(side), 0, ui.dp(side), ui.dp(bottom));
-        view.setVisibility(View.GONE);
-        return view;
     }
 
     private LinearLayout actionColumn() {
@@ -435,7 +423,6 @@ final class GateStage {
         if (!spec.detail.contentEquals(detail.getText())) detail.setText(spec.detail);
         setFacts(spec.facts);
         setActions(actions, spec.actions);
-        setOptional(note, builtWide && spec.factsShown ? null : spec.note);
         setActions(secondary, spec.secondary);
         pulse.setVisibility(spec.pulse && !(builtWide && spec.factsShown) ? View.VISIBLE : View.GONE);
         if (!spec.emblemDescription.contentEquals(emblemHolder.getContentDescription() == null ? "" : emblemHolder.getContentDescription())) emblemHolder.setContentDescription(spec.emblemDescription);
@@ -480,7 +467,7 @@ final class GateStage {
 
     private int factLimit() { return builtWide ? 3 : 8; }
 
-    /** Schermi bassi: righe più fitte e un suggerimento in meno, così «Riprova» resta in vista. */
+    /** Schermi bassi: righe più fitte e un suggerimento in meno, così i pulsanti restano in vista. */
     private boolean tight() { return builtWide || ui.context().getResources().getConfiguration().screenHeightDp < 700; }
 
     /** Righe aggiornate sul posto: cambiano i testi, le viste restano. */

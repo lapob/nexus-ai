@@ -54,10 +54,10 @@ final class FilesPanel {
     QuickKeyView attach(LinearLayout target) {
         slot = target;
         signature = "";
-        key = new QuickKeyView(ui, "send-file", "Invia file al PC. Tieni premuto per sapere dove arrivano");
+        key = new QuickKeyView(ui, "send-file", "Invia file al PC");
         key.setTag("quick:send-file");
         key.setOnClickListener(view -> { if (current != null) cancel(); else pick(); });
-        key.setOnLongClickListener(view -> { Notice.show(ui.context(), "Arrivano sul PC in Download\\NexusNXS. Ciò che metti lì in «Per il telefono» compare qui."); return true; });
+        Notice.names(key, "Invia file");
         if (current != null) key.setProgress(0);
         render();
         refresh();

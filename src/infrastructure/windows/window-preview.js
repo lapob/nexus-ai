@@ -46,6 +46,22 @@ async function moveApplication(id, { probe, special, installed }) {
   return monitor;
 }
 
+/** Due app fianco a fianco. Una appena aperta può non avere ancora la finestra: la si aspetta per poco. */
+async function pairApplications(id, besideId, { probe, special, installed, waitMs = 6_000, pauseMs = 300 }) {
+  const deadline = Date.now() + waitMs;
+  let first = [];
+  let second = [];
+  for (;;) {
+    const scan = await probe.scan();
+    [first, second] = [besideId, id].map((entry) => windowsOf(entry, scan, { special, installed }));
+    if ((first.length && second.length) || Date.now() >= deadline) break;
+    await new Promise((resolve) => setTimeout(resolve, pauseMs));
+  }
+  const { monitor, reason } = first.length && second.length ? await probe.pair(first, second) : { reason: 'closed' };
+  if (monitor === undefined) throw Object.assign(new Error('Le finestre non si sono affiancate.'), { code: 'DESKTOP_APP_PAIR_FAILED', reason });
+  return monitor;
+}
+
 /** Su quale monitor sta ogni app aperta: vale la finestra più vicina a chi guarda. */
 function placesOf(ids, scan, { special, installed }) {
   const monitors = new Map(scan.windows.map(({ window, monitor }) => [window, monitor]));
@@ -57,4 +73,4 @@ function placesOf(ids, scan, { special, installed }) {
   return places;
 }
 
-module.exports = { createWindowPreview, moveApplication, placesOf, windowsOf };
+module.exports = { createWindowPreview, moveApplication, pairApplications, placesOf, windowsOf };

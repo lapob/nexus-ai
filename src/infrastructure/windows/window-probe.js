@@ -94,6 +94,41 @@ public static class NexusWindows {
     for (int wait = 0; wait < 12; wait++) { if (screens.IndexOf(MonitorFromWindow(window, 2)) == next) return "M\t" + next + "\n"; System.Threading.Thread.Sleep(50); }
     return "N\tdenied\n";
   }
+  static IntPtr Nearest(string[] handles, int from, int until) {
+    for (int index = from; index < until; index++) { var candidate = new IntPtr(long.Parse(handles[index])); if (!IsIconic(candidate)) return candidate; }
+    return new IntPtr(long.Parse(handles[from]));
+  }
+  // Windows disegna attorno alle finestre un bordo che non si vede: senza toglierlo dal conto resterebbe una fessura.
+  static bool Fit(IntPtr window, int left, int top, int right, int bottom) {
+    if (IsIconic(window) || IsZoomed(window)) ShowWindow(window, 9);
+    bool moved = false;
+    // La seconda volta corregge chi cambia misura passando a un monitor con altri ingrandimenti.
+    for (int pass = 0; pass < 2; pass++) {
+      Box outer, frame;
+      if (!GetWindowRect(window, out outer)) return false;
+      if (DwmGetFrame(window, 9, out frame, 16) != 0) frame = outer;
+      moved = SetWindowPos(window, IntPtr.Zero, left - (frame.Left - outer.Left), top - (frame.Top - outer.Top),
+        right - left + (outer.Right - outer.Left) - (frame.Right - frame.Left), bottom - top + (outer.Bottom - outer.Top) - (frame.Bottom - frame.Top), 0x0014);
+      System.Threading.Thread.Sleep(60);
+    }
+    return moved;
+  }
+  // Le due finestre si dividono il monitor della prima: fianco a fianco, una sopra l'altra se lo schermo è in verticale.
+  public static string Pair(string[] parts) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    int count = int.Parse(parts[0]);
+    IntPtr first = Nearest(parts, 1, 1 + count), second = Nearest(parts, 1 + count, parts.Length);
+    if (first == second) return "N\tclosed\n";
+    if (IsHungAppWindow(first) || IsHungAppWindow(second)) return "N\tbusy\n";
+    IntPtr monitor = Where(first); Box work = Info(monitor).Work;
+    bool tall = work.Bottom - work.Top > work.Right - work.Left;
+    int x = (work.Left + work.Right) / 2, y = (work.Top + work.Bottom) / 2;
+    bool done = Fit(first, work.Left, work.Top, tall ? work.Right : x, tall ? y : work.Bottom);
+    done &= Fit(second, tall ? work.Left : x, tall ? y : work.Top, work.Right, work.Bottom);
+    if (!done) return "N\tdenied\n";
+    Front(first.ToInt64()); Front(second.ToInt64());
+    return "M\t" + Screens().IndexOf(monitor) + "\n";
+  }
   static string Title(IntPtr window) { var title = new StringBuilder(64); GetWindowText(window, title, title.Capacity); return title.ToString(); }
   static int Console(IntPtr window) { return Title(window) == "NexusNXS Server Console" ? 1 : 0; }
   static uint Owner(IntPtr window, Dictionary<uint, string> paths) {
@@ -190,6 +225,7 @@ while ($null -ne ($line=[Console]::In.ReadLine())) {
     elseif ($parts[0] -eq 'close') { foreach ($window in $parts[1..($parts.Count-1)]) { [NexusWindows]::Close([long]$window) } }
     elseif ($parts[0] -eq 'look') { [Console]::Out.Write([NexusWindows]::Look([string[]]$parts[2..($parts.Count-1)], [int]$parts[1])) }
     elseif ($parts[0] -eq 'move') { [Console]::Out.Write([NexusWindows]::Move([string[]]$parts[1..($parts.Count-1)])) }
+    elseif ($parts[0] -eq 'pair') { [Console]::Out.Write([NexusWindows]::Pair([string[]]$parts[1..($parts.Count-1)])) }
     elseif ($parts[0] -eq 'front') { [NexusWindows]::Front([long]$parts[1]) }
   } catch { }
   [Console]::Out.Write(".` + '`n' + String.raw`"); [Console]::Out.Flush()
@@ -288,6 +324,11 @@ function createWindowProbe({ env = process.env, spawnProcess = spawn, idleMs = I
     look: async (windows, side = LOOK_SIDE) => parseLook(await ask(`look ${side} ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
     close: (windows) => windows.length ? ask(`close ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`) : Promise.resolve(''),
     move: async (windows) => parseMove(await ask(`move ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
+    /** La prima a sinistra e la seconda a destra, sul monitor della prima. */
+    pair: async (first, second) => {
+      const [left, right] = [first, second].map((windows) => windows.filter((id) => /^-?\d+$/.test(id)));
+      return left.length && right.length ? parseMove(await ask(`pair ${left.length} ${[...left, ...right].join(' ')}`)) : { reason: 'closed' };
+    },
     front: (window) => /^-?\d+$/.test(window) ? ask(`front ${window}`) : Promise.resolve(''),
     dispose: () => { stop(); }
   });

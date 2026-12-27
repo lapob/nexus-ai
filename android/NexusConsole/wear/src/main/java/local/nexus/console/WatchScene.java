@@ -44,6 +44,8 @@ final class WatchScene extends FrameLayout {
     private static final float CORE_BASE = .6f, STAGE_Y = .235f, STAGE_SCALE = .62f, ALONE_SCALE = 1.16f;
     /** 0 il nucleo lascia posto a testi e tasti, 1 è solo e sta al centro dello schermo. */
     private float alone;
+    /** Con un suggerimento sotto, il nucleo sale appena. */
+    private static final float HINTED = .8f;
     private ValueAnimator loner;
     private static final float ROTARY_STEP = .85f;
 
@@ -164,7 +166,7 @@ final class WatchScene extends FrameLayout {
         coreHolder.setContentDescription(spec.title.isEmpty() ? spec.said : spec.title);
         hold.set(null, null, spec.hold, spec.holdLabel);
         core.setRestful(false);
-        float goal = spec.bare() ? 1f : 0f;
+        float goal = spec.bare() ? 1f : spec.hint() ? HINTED : 0f;
         if (loner != null) loner.cancel();
         if (!asking) { alone = goal; asking = true; animateStage(1f); }
         else loner = glide(alone, goal, NexusMotion.SPRING, value -> { alone = value; layoutScene(); });

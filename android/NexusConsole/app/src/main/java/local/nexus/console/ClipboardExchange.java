@@ -34,7 +34,7 @@ final class ClipboardExchange {
     private QuickKeyView key(String glyph, String hint, String description, Runnable action) {
         QuickKeyView key = new QuickKeyView(ui, glyph, description);
         key.setTag("quick:" + glyph);
-        key.setTooltipText(hint);
+        Notice.names(key, hint);
         key.setOnClickListener(view -> action.run());
         return key;
     }

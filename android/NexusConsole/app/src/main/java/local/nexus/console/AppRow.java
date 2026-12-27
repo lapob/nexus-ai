@@ -47,7 +47,7 @@ final class AppRow extends LinearLayout {
         void move(String id);
         /** Il dito si è appoggiato su un comando: la sfida firmata può partire. */
         void prepare(View view);
-        /** Il dito la tiene: si solleva per essere portata sul segno, che la mette davanti. */
+        /** Il dito la tiene: si solleva, sul segno passa davanti e in fondo allo schermo si chiude. */
         boolean lift(String id);
     }
 
@@ -252,7 +252,7 @@ final class AppRow extends LinearLayout {
     private static void describe(ImageView button, String words) {
         if (words.contentEquals(button.getContentDescription() == null ? "" : button.getContentDescription())) return;
         button.setContentDescription(words);
-        button.setTooltipText(words);
+        local.nexus.console.ui.Notice.names(button, words);
     }
 
     /** Stessa lastra finché l'icona è la stessa: lo stato nuovo le arriva con un movimento, non con un disegno nuovo. */

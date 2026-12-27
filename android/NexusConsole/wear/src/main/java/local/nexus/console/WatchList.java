@@ -3,7 +3,6 @@ package local.nexus.console;
 import local.nexus.console.ui.LevelRingView;
 import local.nexus.console.ui.AppPlateDrawable;
 import local.nexus.console.ui.FaderDrawable;
-import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.UpdateRadarView;
 

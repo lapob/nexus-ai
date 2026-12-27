@@ -191,9 +191,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     private void planPower(String action) {
         boolean shutdown = "shutdown".equals(action), aiBusy = PcPower.aiBusy(host.dashboardSnapshot());
         Ask ask = question(shutdown ? "power" : "restart", shutdown ? "Spegnere il PC?" : "Riavviare il PC?",
-            (aiBusy ? "L'AI sta ancora rispondendo. " : "")
-                + (shutdown ? "Si spegne il computer: con lui server, motore AI e Control. Per liberare solo la GPU usa Spegni AI. Salva prima il lavoro aperto."
-                : "Il computer si riavvia: server e Control tornano da soli, il motore AI resta spento finché non lo accendi. Salva prima il lavoro aperto."),
+            aiBusy ? "L'AI sta ancora rispondendo" : "",
             shutdown ? "Spegni il computer" : "Riavvia il computer", shutdown ? "Spengo…" : "Riavvio…");
         ask.danger = shutdown;
         ask.executeProof = "power-execute";
@@ -216,8 +214,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         if (!"ai-stop".equals(action) && !"ai-restart".equals(action)) return;
         boolean restart = "ai-restart".equals(action);
         Ask ask = question(restart ? "restart" : "power", restart ? "Riavviare l’AI?" : "Spegnere l’AI?",
-            restart ? "Le risposte in corso si interrompono e il modello si ricarica. Control resta collegato al PC."
-                : "La chat si ferma e la memoria video si libera. Control resta collegato al PC: alimentazione, app e file restano disponibili.",
+            PcPower.aiBusy(host.dashboardSnapshot()) ? "L'AI sta ancora rispondendo" : "",
             restart ? "Riavvia l’AI" : "Spegni l’AI", restart ? "Riavvio l’AI…" : "Spengo l’AI…");
         ask.danger = !restart;
         ask.confirm = () -> withTicket(approved -> executeAi(action, approved));
@@ -228,7 +225,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         if (minutes != 60 && minutes != 120 && minutes != 240) return;
         String span = minutes == 60 ? "1 ora" : (minutes / 60) + " ore";
         Ask ask = question("power", "Spegnere l’AI per " + span + "?",
-            "La chat si ferma e la memoria video si libera. Dopo " + span + " il motore si riaccende da solo; puoi riaccenderlo prima dal Nucleo.",
+            "Fino alle " + Formats.clock(System.currentTimeMillis() + minutes * 60_000L),
             "Spegni per " + span, "Spengo l’AI…");
         ask.confirm = () -> withTicket(approved -> executeAi("ai-stop", approved));
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "ai-stop", "minutes", minutes));
@@ -257,7 +254,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         }
         if (!"all-stop".equals(action)) return;
         Ask ask = question("power", "Spegnere tutto?",
-            "Si fermano motore AI, ricerca web locale e generatore di immagini: memoria video e RAM tornano libere. Il PC resta acceso e Control collegato.",
+            "AI, ricerca web e immagini",
             "Spegni tutto", "Spengo tutto…");
         ask.confirm = () -> withTicket(approved -> executeAll("all-stop", approved));
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "all-stop"));
@@ -288,8 +285,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     @Override public void planBackupRestore(String id, long createdAt) {
         String when = CarePanel.date(createdAt);
         Ask ask = question("restart", "Tornare al " + when + "?",
-            "Chat, memoria, progetti e impostazioni tornano a quel giorno: quello fatto dopo si perde. Lo stato attuale "
-                + "viene salvato prima, per sicurezza. Il server si riavvia e Control si ricollega da solo.",
+            "Quello fatto dopo si perde",
             "Ripristina il backup", "Ripristino…");
         ask.executeProof = "backup-execute";
         ask.confirm = () -> withTicket(approved -> executeBackupRestore(approved, when));
@@ -306,7 +302,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
 
     @Override public void planServerStop() {
         Ask ask = question("stop", "Arrestare il server?",
-            "Si ferma tutto, anche il collegamento di Control al PC, finché non lo riaccendi da qui o dal PC. Per spegnere solo l’AI usa Spegni AI.",
+            "Si ferma anche il collegamento di Control",
             "Arresta server", "Arresto il server…");
         ask.confirm = () -> withTicket(this::executeServerStop);
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "stop"));
@@ -367,7 +363,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         spec.counter = next.optString("code");
         spec.emblemDescription = "Numero di conferma " + spec.counter;
         spec.title = "Far entrare «" + next.optString("name", "Dispositivo") + "»?";
-        spec.detail = foreign ? "Usa un altro account: si può approvare soltanto dal PC." : "Potrà controllare il PC. Consenti solo se mostra questo numero.";
+        spec.detail = foreign ? "Altro account: si approva solo dal PC" : "Potrà controllare il PC";
         if (!foreign) spec.actions.add(new GateStage.Action("admit", "Consenti", "shield", CALM, true, true, "Consenti l'accesso al dispositivo", () -> decideAdmission(id, true)));
         spec.secondary.add(new GateStage.Action("refuse", "Rifiuta", "close-app", NexusUi.DANGER_TEXT, false, true, "Rifiuta il dispositivo", () -> decideAdmission(id, false)));
         shell.stage().present(ADMISSION, spec, true);
@@ -398,10 +394,8 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         spec.pc = local.nexus.console.ui.ControlCoreView.PC_DARK;
         spec.emblemDescription = revoked ? "Accesso revocato" : refused ? "Accesso rifiutato" : "Dispositivo scollegato";
         spec.title = spec.emblemDescription;
-        spec.detail = revoked ? "Un altro dispositivo autorizzato ha tolto l'accesso a questo telefono. Il PC non accetta più i suoi comandi."
-            : refused ? "Il PC non ha autorizzato questo dispositivo."
-            : "Il server non riconosce più questo telefono. Collegandolo di nuovo nasce un nuovo accesso, visibile in Sistema › Sicurezza.";
-        spec.actions.add(new GateStage.Action("reconnect", revoked || refused ? "Riprova" : "Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, true,
+        if (revoked) spec.detail = "Tolto da un altro tuo dispositivo";
+        spec.actions.add(new GateStage.Action("reconnect", "Collega di nuovo", "restart", Color.rgb(211, 242, 241), true, true,
             "Associa di nuovo questo dispositivo al server", reconnect));
         shell.stage().present(DISCONNECTED, spec, true);
     }
@@ -414,7 +408,6 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         spec.badge = shutdown ? "power" : "restart";
         spec.emblemDescription = "In attesa dell'AI";
         spec.title = shutdown ? "Si spegne quando l'AI ha finito" : "Si riavvia quando l'AI ha finito";
-        spec.detail = "Appena l'AI smette di rispondere parte il conto alla rovescia di 5 secondi. Se dopo 2 ore è ancora al lavoro, il PC resta acceso.";
         addAbort(spec, shutdown, shutdown ? "Non spegnere più" : "Non riavviare più", true);
         shell.stage().present(OWNER, spec, true);
         session.prefetchProof("power-abort");

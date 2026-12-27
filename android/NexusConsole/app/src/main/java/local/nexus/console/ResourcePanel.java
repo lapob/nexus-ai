@@ -197,7 +197,7 @@ final class ResourcePanel {
     private void idleRelease(LinearLayout card, JSONObject idle) {
         if (idle == null || !idle.optBoolean("available")) return;
         int minutes = idle.optInt("minutes");
-        TextView note = ui.text("Libera la memoria video senza richieste da", 12, NexusUi.MUTED);
+        TextView note = ui.text("Libera la VRAM dopo", 12, NexusUi.MUTED);
         note.setPadding(0, ui.dp(14), 0, ui.dp(6));
         card.addView(note);
         LinearLayout row = ui.buttons();
@@ -212,7 +212,7 @@ final class ResourcePanel {
             choice.setContentDescription(option == 0 ? "Tieni il modello sempre pronto" : "Libera la VRAM dopo " + durationLabel(option) + " senza richieste");
             if (android.os.Build.VERSION.SDK_INT >= 30) choice.setStateDescription(selected ? "Selezionato" : "");
             choice.setOnClickListener(view -> { if (!selected) act(action, option == 0
-                ? "Risparmio VRAM spento: modello sempre pronto."
+                ? "Modello sempre pronto"
                 : "La VRAM si libera dopo " + durationLabel(option) + " senza richieste."); });
             row.addView(choice);
         }
@@ -237,8 +237,8 @@ final class ResourcePanel {
     /** Generatore di immagini, dall'interruttore in Accensione; `failed` rimette l'interruttore com'era. */
     void switchImages(boolean on, Runnable failed) {
         if (!acting.isEmpty()) { failed.run(); return; }
-        act(on ? "images-start" : "images-stop", on ? "Immagini accese: occupano memoria solo mentre disegnano."
-            : "Immagini spente finché non le riaccendi.", failed);
+        act(on ? "images-start" : "images-stop", on ? "Immagini accese"
+            : "Immagini spente", failed);
     }
 
     private void act(String action, String done) { act(action, done, () -> { }); }
