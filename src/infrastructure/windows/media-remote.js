@@ -157,7 +157,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'mute' { if (Test-Mixer) { [NexusMixer]::Mute([bool]$request.value, $on); if (-not $request.value) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Mute([bool]$request.value) } }
       'channel' { Set-Channel $request.value }
       'listen' { [NexusMixer]::Listen([int]$request.value) }
-      'curve' { [NexusMixer]::SetCurve($request.value.id, [bool]$request.value.on, [double[]]@($request.value.gains)) }
+      'curve' {
+        if ($null -ne $request.value.gains) { [NexusMixer]::SetCurve($request.value.id, [bool]$request.value.on, [double[]]@($request.value.gains)) }
+        if ($null -ne $request.value.level) { [NexusMixer]::SetGain($request.value.id, [double]$request.value.level) }
+      }
       'program' { if ($null -ne $request.value.volume) { [NexusPrograms]::Set($request.value.key, [int]$request.value.volume) } else { [NexusPrograms]::Mute($request.value.key, [bool]$request.value.muted) } }
       'mixer-restart' { if (-not [NexusMixer]::On()) { throw 'chiuso' }; [NexusMixer]::Restart() }
       'output' { [NexusAudio]::Use([string]$request.value) }
@@ -247,7 +250,8 @@ function publicState(reply, live, listening = []) {
     return { id: outputId(entry.id), name: clean(entry.name, 60) || 'Uscita audio', current: known ? listening.includes(bus) : entry.current === true, ...(bus && { bus }) };
   });
   // Da -60 a 0 dB: la stessa scala su cui il volume generale scrive.
-  const volume = mixer?.master ? (Number(reply.mixer.top) + 60) / 0.6 : Number(reply.volume);
+  const heard = (mixer?.buses || []).filter((bus) => listening.includes(bus.id)).map((bus) => bus.gain);
+  const volume = mixer?.master ? ((heard.length ? Math.max(...heard) : Number(reply.mixer.top)) + 60) / 0.6 : Number(reply.volume);
   return {
     available: Number(reply.volume) >= 0,
     volume: Math.max(0, Math.min(100, Math.round(volume || 0))),

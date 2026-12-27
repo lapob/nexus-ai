@@ -26,16 +26,35 @@ test('la curva segue il dispositivo, anche dopo un riavvio, e non si perde se il
   memory.save();
   assert.doesNotMatch(fs.readFileSync(filePath, 'utf8'), /Cuffie|Casse/);
   memory = createOutputMemory({ filePath });
-  assert.deepEqual(memory.follow({ buses: [bus('b0', 'Cuffie')] }), { id: 'b0', on: true, gains: warm });
+  assert.deepEqual(memory.follow({ buses: [bus('b0', 'Cuffie')] }), { id: 'b0', level: 0, on: true, gains: warm });
   assert.deepEqual(memory.follow({ buses: [bus('b0', 'Cuffie')] })?.gains, warm, 'il mixer non l’ha ancora presa: non la si dimentica');
   assert.equal(memory.follow({ buses: [bus('b0', 'Cuffie', warm)] }), null);
   assert.deepEqual(memory.follow({ buses: [bus('b0', 'Casse', warm)] })?.gains, flat());
   fs.rmSync(path.dirname(filePath), { recursive: true, force: true });
 });
 
+test('anche il livello segue il dispositivo, pure senza equalizzatore', () => {
+  const memory = createOutputMemory(), plain = (device, gain) => ({ buses: [{ id: 'b0', device, gain, muted: false }] });
+  memory.follow(plain('Cuffie', -24));
+  memory.follow(plain('Casse', -24));
+  assert.equal(memory.follow(plain('Casse', -3)), null);
+  assert.deepEqual(memory.follow(plain('Cuffie', -3)), { id: 'b0', level: -24 });
+  assert.equal(memory.follow(plain('Cuffie', -24)), null);
+  assert.deepEqual(memory.follow(plain('Casse', -24)), { id: 'b0', level: -3 });
+});
+
+test('il volume che si legge è quello dell’uscita che si ascolta', () => {
+  const { publicState } = require('../src/infrastructure/windows/media-remote');
+  const reply = { volume: 100, outputs: [], mixer: { master: true, top: 0, strips: [], buses: [bus('b0', 'Casse', flat(), { muted: true }), bus('b1', 'Cuffie', flat(), { gain: -30 })] } };
+  assert.equal(publicState(reply, undefined, ['b1']).volume, 50, 'le casse, più forti ma mute, non contano');
+  assert.equal(publicState(reply, undefined, ['b0', 'b1']).volume, 100);
+  assert.equal(publicState(reply).volume, 100);
+  assert.match(require('../src/infrastructure/windows/voicemeeter').MIXER_TYPE, /void Volume\(int percent, int\[\] on\) \{\s+var heard = Chosen\(Heard\(\), on\);/, 'e solo quella si muove');
+});
+
 test('un file rovinato o manomesso non arriva al mixer', () => {
   const filePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-curve-')), 'uscite.json');
-  for (const text of ['{', '{"on":["b0;Command"],"slots":{"b0":"x"},"curves":{"aaaaaaaaaaaa":{"on":true,"gains":["1;Command.Shutdown=1"]}}}']) {
+  for (const text of ['{', '{"on":["b0;Command"],"slots":{"b0":"x"},"curves":{"aaaaaaaaaaaa":{"level":0,"on":true,"gains":["1;Command.Shutdown=1"]}}}']) {
     fs.writeFileSync(filePath, text);
     const memory = createOutputMemory({ filePath });
     assert.deepEqual(memory.listening(), []);

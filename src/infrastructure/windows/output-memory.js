@@ -1,19 +1,25 @@
 /**
  * @module infrastructure/windows/output-memory
- * @description Ogni uscita di Voicemeeter ha la sua curva: si impara da come la si regola, e torna da sola quando quel
+ * @description Ogni uscita di Voicemeeter ha la sua curva e il suo livello: si imparano da come la si regola, e tornano da soli quando quel
  * dispositivo si ritrova su un'altra uscita del mixer. Ricorda anche quali uscite si ascoltano, così togliere il muto non le
  * riaccende tutte. Sul disco vanno solo impronte dei dispositivi e numeri, mai i nomi.
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 
+// #region 01 — Curve, livelli e lettura dal disco
+
 const MOST = 32;
 const TRIES = 3;
 const SETTLE_MS = 1_000;
 const deviceKey = (name) => crypto.createHash('sha256').update(String(name)).digest('hex').slice(0, 12);
-const curveOf = (eq) => ({ on: eq.on === true, gains: eq.gains.map((value) => Math.round((Number(value) || 0) * 10) / 10) });
-const same = (one, two) => one.on === two.on && one.gains.length === two.gains.length && one.gains.every((value, band) => Math.abs(value - two.gains[band]) < 0.11);
-const sound = (curve) => curve && typeof curve.on === 'boolean' && Array.isArray(curve.gains) && curve.gains.length <= 6 && curve.gains.every((value) => Number.isFinite(value) && Math.abs(value) <= 12);
+const tenth = (value) => Math.round((Number(value) || 0) * 10) / 10;
+const near = (one, two) => Math.abs(one - two) < 0.11;
+/** Il livello di un'uscita, e la sua curva se questa versione del mixer ce l'ha. */
+const curveOf = ({ gain, eq }) => ({ level: tenth(gain), ...(typeof eq?.on === 'boolean' && Array.isArray(eq.gains) && { on: eq.on, gains: eq.gains.map(tenth) }) });
+const same = (one, two) => near(one.level, two.level) && one.on === two.on && one.gains?.length === two.gains?.length && (one.gains || []).every((value, band) => near(value, two.gains[band]));
+const sound = (curve) => Number.isFinite(curve?.level) && curve.level >= -60 && curve.level <= 12
+  && (curve.gains === undefined ? curve.on === undefined : typeof curve.on === 'boolean' && Array.isArray(curve.gains) && curve.gains.length <= 6 && curve.gains.every((value) => Number.isFinite(value) && Math.abs(value) <= 12));
 
 function readMemory(filePath) {
   const empty = { on: [], slots: {}, curves: {} };
@@ -27,6 +33,10 @@ function readMemory(filePath) {
     };
   } catch { return empty; }
 }
+
+// #endregion
+
+// #region 02 — Imparare e rimettere
 
 function createOutputMemory({ filePath = '' } = {}) {
   const memory = readMemory(filePath), tries = new Map();
@@ -51,7 +61,7 @@ function createOutputMemory({ filePath = '' } = {}) {
     for (const old of Object.keys(memory.curves).slice(0, -MOST)) delete memory.curves[old];
   }
 
-  /** Guarda le uscite vere del mixer; se su una è arrivato un dispositivo già conosciuto, restituisce la curva da rimettere. */
+  /** Guarda le uscite vere del mixer; se su una è arrivato un dispositivo già conosciuto, restituisce curva e livello da rimettere. */
   function follow(mixer) {
     const real = (mixer?.buses || []).filter((bus) => bus.device && /^b[0-4]$/.test(bus.id));
     if (!real.length) return null;
@@ -59,8 +69,7 @@ function createOutputMemory({ filePath = '' } = {}) {
     if (on.length) memory.on = on;
     let restore = null;
     for (const bus of real) {
-      if (typeof bus.eq?.on !== 'boolean' || !Array.isArray(bus.eq.gains)) continue;
-      const key = deviceKey(bus.device), now = curveOf(bus.eq), known = memory.curves[key];
+      const key = deviceKey(bus.device), now = curveOf(bus), known = memory.curves[key];
       const arrived = memory.slots[bus.id] !== undefined && memory.slots[bus.id] !== key;
       if (arrived && known && !same(known, now) && (tries.get(bus.id) || 0) < TRIES) {
         if (!restore) { tries.set(bus.id, (tries.get(bus.id) || 0) + 1); restore = { id: bus.id, ...known }; }
@@ -76,5 +85,7 @@ function createOutputMemory({ filePath = '' } = {}) {
 
   return { follow, save, listening: () => [...memory.on] };
 }
+
+// #endregion
 
 module.exports = { createOutputMemory };

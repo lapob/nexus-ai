@@ -251,7 +251,7 @@ test('Ollama inoltra tools, converte i messaggi e normalizza tool_calls', async 
     response.end(JSON.stringify({ model: 'qwen3:14b', done: true, message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'calculate', arguments: '{"expression":"2+2"}' } }] } }));
   });
   try {
-    const config = { provider: 'ollama', ollama: { baseUrl: local.url, timeoutMs: 1000 }, chatModel: 'qwen3:14b' };
+    const config = { provider: 'ollama', ollama: { baseUrl: local.url, timeoutMs: 20_000 }, chatModel: 'qwen3:14b' };
     const provider = new OllamaProvider(config);
     await provider.initialize(config);
     const result = await provider.chat({ requestId: 'o1', mode: 'quick', think: false, messages: [

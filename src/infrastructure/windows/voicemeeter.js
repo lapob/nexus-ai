@@ -58,14 +58,14 @@ public static class NexusMixer {
   /** Le uscite che si stavano ascoltando; se non si sa, tutte. */
   static List<int> Chosen(List<int> heard, int[] on) { var kept = heard.FindAll(bus => Array.IndexOf(on, bus) >= 0); return kept.Count > 0 ? kept : heard; }
   static string Hush(int bus, bool on) { return "Bus[" + bus + "].Mute=" + (on ? 1 : 0) + ";"; }
-  /** Volume generale: le uscite si muovono insieme e tengono la differenza che avevano; una lasciata muta resta muta. */
+  /** Volume generale: si muovono solo le uscite che si ascoltano, insieme e con la differenza che avevano; le altre tengono il loro livello. */
   public static void Volume(int percent, int[] on) {
-    var heard = Heard(); double top = -60, low = 12; var gains = new double[8];
+    var heard = Chosen(Heard(), on); double top = -60, low = 12; var gains = new double[8];
     foreach (int bus in heard) { gains[bus] = Number("Bus[" + bus + "].Gain"); top = Math.Max(top, gains[bus]); low = Math.Min(low, gains[bus]); }
     if (low > -59.9) foreach (int bus in heard) Offsets[bus] = gains[bus] - top;
     var script = "";
     foreach (int bus in heard) script += Gain("Bus[" + bus + "]", percent * .6 - 60 + Offsets[bus]);
-    if (percent > 0 && heard.TrueForAll(bus => Number("Bus[" + bus + "].Mute") > 0)) foreach (int bus in Chosen(heard, on)) script += Hush(bus, false);
+    if (percent > 0 && heard.TrueForAll(bus => Number("Bus[" + bus + "].Mute") > 0)) foreach (int bus in heard) script += Hush(bus, false);
     Write(script);
   }
   public static void Mute(bool silent, int[] on) { var script = ""; var heard = Heard(); foreach (int bus in silent ? heard : Chosen(heard, on)) script += Hush(bus, silent); Write(script); }
