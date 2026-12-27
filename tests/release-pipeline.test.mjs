@@ -103,7 +103,11 @@ test("allows the production domain enough time to converge before rollback", asy
     /verifySite\("https:\/\/nexusnxs\.com", deployedVersion, \{ attempts: 12 \}\)/,
   );
   assert.match(releaseScript, /runWrangler\(\["deploy", "--strict"/);
-  assert.match(releaseScript, /const deployedVersion = await waitForDeployment\(currentVersion, previous\)/);
+  // Two steps: the bridge must replace what was live, the release must replace the bridge, a rollback goes back to the start.
+  assert.match(releaseScript, /const version = await waitForDeployment\(currentVersion, previous\)/);
+  assert.match(releaseScript, /const bridged = await openBridge\(sha, previous\);[\s\S]*const deployedVersion = await waitForDeployment\(currentVersion, bridged\)/);
+  assert.match(releaseScript, /if \(good < 8\) throw new Error/);
+  assert.match(releaseScript, /runWrangler\(\["rollback", previous, "--yes"/);
   assert.match(releaseScript, /await refreshProductionTriggers\(\)/);
 });
 
