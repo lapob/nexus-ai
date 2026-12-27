@@ -341,7 +341,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (pendingSection.isEmpty()) return;
         if (ConsoleNotifications.SHORTCUT_JARVIS.equals(pendingSection)) {
             pendingSection = "";
-            openJarvis(null);
+            openJarvis();
             return;
         }
         if (ConsoleNotifications.SHORTCUT_WAKE.equals(pendingSection)) {
@@ -848,17 +848,10 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private static final int JARVIS = 73;
 
-    /** Jarvis nasce dal punto toccato; senza un tocco (scorciatoia) dal basso. */
     @SuppressWarnings("deprecation")
-    void openJarvis(android.view.View from) {
+    void openJarvis() {
         if (!foreground || !session.signedIn()) return;
-        Intent open = new Intent(this, JarvisActivity.class);
-        if (from != null) {
-            int[] at = new int[2];
-            from.getLocationInWindow(at);
-            open.putExtra(JarvisActivity.FROM_X, at[0] + from.getWidth() / 2f).putExtra(JarvisActivity.FROM_Y, at[1] + from.getHeight() / 2f);
-        }
-        startActivityForResult(open, JARVIS);
+        startActivityForResult(new Intent(this, JarvisActivity.class), JARVIS);
         overridePendingTransition(0, 0);
     }
 

@@ -23,8 +23,9 @@ Quando la workstation è accesa, NexusNXS per PC usa il gateway privato esistent
 
 Tutto passa da `/api/console/jarvis/*`. Il token non basta: ogni apertura chiede una firma della chiave protetta del dispositivo e vale 12 ore, solo in memoria (`src/remote/jarvis-desk.js`).
 
-- **Ascolto**: il microfono è aperto solo con Jarvis a schermo e si chiude a fine frase. L'audio va al PC, lo trascrive Whisper in locale e non viene salvato.
+- **Ascolto**: il microfono è aperto solo con Jarvis a schermo e si chiude a fine frase. Mentre parla resta in ascolto per accorgersi di chi lo interrompe: riconosce la propria voce che rientra, e da lì parte solo una frase detta sopra la sua. L'audio va al PC, lo trascrive Whisper in locale e non viene salvato.
 - **Ordini**: programmi, finestre, siti e ricerche, volume generale o di un programma, uscita audio, AI, stato del PC, timer, promemoria, torcia e strade si riconoscono con regole fisse, anche ad AI spenta (`jarvis-orders.js`, `jarvis-clock.js`). Se non bastano, il modello può scegliere solo da un elenco chiuso (`spoken-orders.js`).
+- **«Dove eravamo?»** riapre i programmi dell'ultima seduta sul loro monitor; Brave e Chrome riportano da sé le loro pagine. Il PC ricorda solo quali programmi erano aperti e su quale monitor (`session-memory.js`), mai titoli o indirizzi. «Chiudi tutto» prima dice che cosa chiuderebbe e aspetta un sì.
 - **Siti**: dal telefono arrivano solo il nome del sito e le parole da cercare; l'indirizzo lo compone il PC da un elenco chiuso (`desktop-pages.js`).
 - **Spegnere e riavviare**, subito o a un orario: Jarvis prepara soltanto la domanda; confermano Control e lo sblocco. I lavori sui file chiedono approvazione e sblocco.
 - **Memoria**: una conversazione al giorno, la stessa da telefono e orologio (`jarvis-days.js`). Il discorso prosegue nei giorni dopo; oltre 14 giornate restano i ricordi, che si vedono e si cancellano dalle impostazioni.

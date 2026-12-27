@@ -189,6 +189,7 @@ function sanitizeStatus(value, { mutationsAvailable = true } = {}) {
     }))),
     foregroundApplicationId: normalized.foregroundApplicationId,
     ...(normalized.monitors ? { monitors: normalized.monitors, places: normalized.places } : {}),
+    ...(normalized.before ? { before: normalized.before } : {}),
     selectedDisplayId: normalized.selectedDisplayId,
     logicalDisplays: Object.freeze(normalized.logicalDisplays.map((entry) => Object.freeze({ id: entry.id }))),
     allowedActions: Object.freeze([...normalized.allowedActions])

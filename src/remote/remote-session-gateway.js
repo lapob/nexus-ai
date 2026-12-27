@@ -1519,6 +1519,7 @@ class RemoteSessionGateway {
       displayId: request.displayId || '',
       applicationId: request.applicationId || '',
       besideId: request.besideId || '',
+      restore: request.restore === true,
       site: request.site || '',
       query: request.query || '',
       deviceId: device.id,
@@ -3874,6 +3875,7 @@ class RemoteSessionGateway {
           ...(ticket.displayId ? { displayId: ticket.displayId } : {}),
           ...(ticket.applicationId ? { applicationId: ticket.applicationId } : {}),
           ...(ticket.besideId ? { besideId: ticket.besideId } : {}),
+          ...(ticket.restore ? { restore: true } : {}),
           ...(ticket.site ? { site: ticket.site } : {}),
           ...(ticket.query ? { query: ticket.query } : {})
         });
@@ -3905,6 +3907,7 @@ class RemoteSessionGateway {
           ...(ticket.displayId ? { displayId: ticket.displayId } : {}),
           ...(ticket.applicationId ? { applicationId: ticket.applicationId } : {}),
           ...(ticket.besideId ? { besideId: ticket.besideId } : {}),
+          ...(ticket.restore ? { restore: true } : {}),
           ...(ticket.site ? { site: ticket.site } : {}),
           ...(ticket.query ? { query: ticket.query } : {})
         });

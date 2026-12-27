@@ -115,8 +115,9 @@ function createInstalledApplications({
   }
 
   /** Solo le voci in esecuzione: l'elenco completo viaggia a parte, una volta sola. */
-  async function status(scan) {
-    refresh();
+  async function status(scan, { quiet = false } = {}) {
+    // Uno sguardo di passaggio non rilegge l'inventario, se c'è già.
+    if (!quiet || !catalog.length) refresh();
     if (!catalog.length) return { applications: [], foregroundApplicationId: '', windows: new Map() };
     const seen = await observe(scan);
     const applications = catalog.filter(({ id }) => seen.processes.has(id) || starting.has(id)).map(({ id, label, kind }) => {

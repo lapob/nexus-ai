@@ -39,7 +39,7 @@ public final class ControlCoreView extends NexusCanvasView {
     private boolean restful, asleep, orbit = true;
     /** Nascita (0 grani sparsi, 1 nucleo formato) e presenza dell'orbita, che non compare né sparisce di colpo. */
     private float born = 1f, orbitShown = 1f;
-    private static final float BIRTH_S = 1.15f, BIRTH_SPREAD = .4f;
+    static final float BIRTH_S = 1.15f, BIRTH_SPREAD = .4f;
 
     public ControlCoreView(Context context, Motion motion) {
         super(context, motion);
@@ -105,7 +105,7 @@ public final class ControlCoreView extends NexusCanvasView {
 
     /** Il corpo luminoso: PC spento o lontano, presente, cercato in questo momento. */
     public static final int PC_DARK = 0, PC_LIT = 1, PC_SOUGHT = 2;
-    private static final int ARCS = 3;
+    static final int ARCS = 3;
     private int steps, stepsDone, pc = PC_LIT;
     private final float[] stepLit = new float[ARCS + 1];
     private float leanX, leanY, leanToX, leanToY;
@@ -324,7 +324,8 @@ public final class ControlCoreView extends NexusCanvasView {
 
     /** Corona attorno a un numero o a un segno: dove comincia a frenare e quanto può ancora allargarsi, in mezzi lati. */
     private static final float CROWN = .4f, CROWN_ROOM = .13f;
-    private static final float STEP_GAP = 24f, QUARTER = .70710678f;
+    static final float STEP_GAP = 24f;
+    private static final float QUARTER = .70710678f;
 
     /** Quanto è pieno un tratto: col dito premuto, col tempo che passa, con le tappe fatte, oppure a riposo. */
     private float arcGoal(int index, float filled) {

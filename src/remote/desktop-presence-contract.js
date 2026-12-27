@@ -35,6 +35,8 @@ const APPLICATION_ID = { test: (id) => APPLICATION_IDS.includes(id) || INSTALLED
 /** Si spostano anche NexusNXS e Claude, che per aprirsi e chiudersi hanno comandi propri. */
 const MOVABLE_ID = { test: (id) => id === 'nexusnxs' || id === 'claude' || APPLICATION_ID.test(id) };
 const APPLICATION_ACTIONS = Object.freeze(['open-application', 'close-application', 'move-application', 'pair-applications']);
+/** Si possono riprendere com'erano: le pagine del browser e il monitor dove stavano. */
+const RESTORABLE = Object.freeze(['open-application', 'open-claude', 'open-full-app']);
 const MAX_MONITORS = 8;
 const MAX_APPLICATIONS = 320;
 const MAX_MEMORY_MB = 1024 * 1024;
@@ -131,6 +133,8 @@ function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now 
     applications,
     foregroundApplicationId,
     ...monitorFields(source),
+    // Che cosa era aperto nella seduta precedente: solo identificatori.
+    ...(Array.isArray(source.before) && source.before.length ? { before: Object.freeze(source.before.filter((id) => MOVABLE_ID.test(id)).slice(0, 10)) } : {}),
     ...(/^[0-9a-f]{12}$/.test(source.libraryRevision) ? { libraryRevision: source.libraryRevision } : {}),
     selectedDisplayId,
     logicalDisplays,
@@ -173,9 +177,13 @@ function normalizePresenceAction(value) {
   if (action === 'open-page' ? !SITE_IDS.includes(site) || !pageUrl(site, query) : source.site != null || source.query != null) {
     throw presenceFailure('Pagina non consentita.', 'PRESENCE_PAGE_INVALID');
   }
+  if (source.restore != null && (source.restore !== true || !RESTORABLE.includes(action))) {
+    throw presenceFailure('Ripresa non consentita.', 'PRESENCE_RESTORE_INVALID');
+  }
   return Object.freeze({
     version: PRESENCE_PROTOCOL_VERSION,
     action,
+    ...(source.restore === true ? { restore: true } : {}),
     ...(action === 'open-page' ? { site, ...(query ? { query } : {}) } : {}),
     ...(displayId ? { displayId } : {}),
     ...(applicationId ? { applicationId } : {}),

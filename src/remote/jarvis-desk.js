@@ -6,13 +6,15 @@
  */
 const crypto = require('node:crypto');
 const { MAX_SPEECH_AUDIO } = require('../voice/speech-segments');
+const { readWindowsDrives } = require('../infrastructure/windows/disk-space-watch');
 const { createJarvisDays } = require('./jarvis-days');
 const { LONGEST_S } = require('./jarvis-clock');
 const { cleanQuery, searches, siteLabel } = require('./desktop-pages');
-const { describe, findApplication, interpretOrder, questionAbout, sentence } = require('./jarvis-orders');
+const { describe, findApplication, interpretOrder, questionAbout, resumeOrder, sentence } = require('./jarvis-orders');
 
 const PREFIX = '/api/console/jarvis/';
 const PASS_MS = 12 * 60 * 60 * 1_000;
+const ASKED_MS = 60_000;
 const MAX_TEXT = 12_000;
 const MAX_SPOKEN = 1_200;
 const MAX_VOICE_BYTES = 1_024 * 1_024;
@@ -75,6 +77,8 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
   let mentioned = null;
   /** Nomi dei programmi del PC: aiutano a trascriverli giusti. */
   let programs = [];
+  /** Domanda appena fatta: vale per il sì che la segue, e poco. */
+  let asked = null;
 
   // #region Accesso
 
@@ -104,8 +108,10 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
   function applicationsOf(presence) {
     if (!presence?.available) return [];
     programs = presence.applications.filter((entry) => entry.available).map((entry) => entry.label).slice(0, 24);
-    return [{ id: 'nexusnxs', label: 'NexusNXS' }, { id: 'claude', label: 'Claude' },
-      ...presence.applications.filter((entry) => entry.available).map(({ id, label }) => ({ id, label }))];
+    return [{ id: 'nexusnxs', label: 'NexusNXS', open: presence.fullApp === 'open', canClose: true }, { id: 'claude', label: 'Claude', open: presence.claude === 'open', canClose: true },
+      ...presence.applications.filter((entry) => entry.available).map(({ id, label, state, background, canClose, icon }) => ({ id, label, open: state === 'open' && !background,
+        // Con «chiudi tutto» restano la console, l'accesso remoto e i giochi: chiuderli si chiede per nome.
+        canClose: canClose && icon !== 'game' && id !== 'server-console' && id !== 'supremo' }))];
   }
 
   async function spoken(request) {
@@ -125,28 +131,36 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
   async function understand(request, response, device) {
     const heard = await spoken(request);
     if (!heard) return gateway.json(response, 400, { error: 'Richiesta non valida.' });
+    const answered = asked;
+    asked = null;
+    if (answered && answered.device === device.id && answered.until > now() && AGREES.test(heard) && heard.length < 40) return done(response, heard, { commands: answered.commands, say: sentence(answered.commands) });
     const text = mentioned ? heard.replace(THAT_ONE, (_, verb) => `${verb} ${mentioned}`) : heard;
     const about = questionAbout(text);
     if (about) {
-      const [telemetry, presence, playing] = await Promise.all([
-        ['open', 'song', 'time', 'date'].includes(about) ? {} : gateway.settledTelemetry(),
-        about === 'open' ? gateway.desktopPresenceStatus(device, request) : null, about === 'song' ? sound() : null]);
+      const [telemetry, presence, playing, drives] = await Promise.all([
+        ['open', 'song', 'time', 'date', 'space', 'heavy'].includes(about) ? {} : gateway.settledTelemetry(),
+        about === 'open' || about === 'heavy' ? gateway.desktopPresenceStatus(device, request) : null, about === 'song' ? sound() : null, about === 'space' ? readWindowsDrives() : []]);
       gateway.assertRequestAuthorized(request);
-      const say = describe(about, { telemetry, presence, sound: playing, now: now() });
+      const say = describe(about, { telemetry, presence, sound: playing, drives, now: now() });
       if (say) return done(response, heard, { commands: [], say });
     }
     if (text.length > 160) return gateway.json(response, 200, { commands: [], say: '' });
     const [presence, playing] = await Promise.all([gateway.desktopPresenceStatus(device, request), /volum|audio|music|bran|canzon|paus|play|alza|abbass|aument|diminu|riduc|ferma|riprend|riproduc|mut[oa]|silenz|metti|cuffi|cass[ea]|altoparl|televis|forte|sent|piano/i.test(text) ? sound() : null]);
     gateway.assertRequestAuthorized(request);
-    const applications = applicationsOf(presence), orders = interpretOrder(text, { applications, sound: playing, now: now() });
+    const applications = applicationsOf(presence), orders = interpretOrder(text, { applications, before: presence?.before, sound: playing, now: now() });
+    if (orders?.asks) asked = { device: device.id, commands: orders.asks, until: now() + ASKED_MS };
     if (orders) return done(response, heard, orders);
     if (FILE_WORK.test(text) && gateway.onActionPlan && await gateway.isReady()) return gateway.json(response, 200, { commands: [{ do: 'task', instruction: text }], say: '' });
     const yes = AGREES.test(text) && /\?\s*$/.test(days.recent(1)[0]?.content || '');
     if ((yes || MAY_BE_ORDER(text)) && typeof gateway.onOrder === 'function' && await gateway.isReady()) {
       const signal = gateway.deviceRequestContexts.get(request)?.controller?.signal;
       let commands = [];
-      try { commands = checkedOrders(await gateway.onOrder({ text, applications, sound: playing, recent: days.recent(6), signal }), applications, playing); }
-      catch (error) { gateway.logger.warn?.('Ordine non interpretato dal modello.', { code: error?.code }); }
+      try {
+        const chosen = await gateway.onOrder({ text, applications, sound: playing, recent: days.recent(6), signal });
+        gateway.assertRequestAuthorized(request);
+        if (chosen?.orders?.[0]?.do === 'resume' && !/\b(?:discorso|conversazione|argomento)\b/i.test(text)) return done(response, heard, resumeOrder(presence?.before, applications));
+        commands = checkedOrders(chosen, applications, playing);
+      } catch (error) { gateway.logger.warn?.('Ordine non interpretato dal modello.', { code: error?.code }); }
       gateway.assertRequestAuthorized(request);
       if (commands.length) return done(response, heard, { commands, say: sentence(commands) });
     }

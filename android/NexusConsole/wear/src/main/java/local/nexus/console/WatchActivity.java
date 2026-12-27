@@ -142,7 +142,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
             @Override public boolean canSwitch() { return online && !apps.opened().isEmpty(); }
             @Override public void switcher() { onSwitch(); }
-            @Override public void jarvis(View from) { scene.closeSheet(); openJarvis(from); }
+            @Override public void jarvis() { scene.closeSheet(); openJarvis(); }
             @Override public int level(int page) {
                 if (!online) return -1;
                 if (page == WatchPages.CORE) return scene.pages.lit();
@@ -548,13 +548,10 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     private static final int JARVIS = 73;
 
-    /** Jarvis nasce dal punto toccato, sopra la pagina. */
     @SuppressWarnings("deprecation")
-    @Override public void openJarvis(View from) {
+    @Override public void openJarvis() {
         if (!foreground || !session.signedIn()) return;
-        int[] at = new int[2];
-        from.getLocationInWindow(at);
-        startActivityForResult(new Intent(this, JarvisActivity.class).putExtra(JarvisStage.FROM_X, at[0] + from.getWidth() / 2f).putExtra(JarvisStage.FROM_Y, at[1] + from.getHeight() / 2f), JARVIS);
+        startActivityForResult(new Intent(this, JarvisActivity.class), JARVIS);
         overridePendingTransition(0, 0);
     }
 

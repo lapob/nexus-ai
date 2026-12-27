@@ -76,6 +76,24 @@ test('Jarvis: un programma, un’uscita, una finestra o lo spegnimento a tempo',
   assert.deepEqual(checkedOrders({ orders: [{ do: 'search', site: 'gmail', query: 'gatti' }, { do: 'program', program: 'Spotify', value: 10 }] }, applications, sound), [{ do: 'page', site: 'google', query: 'gatti', label: 'Google' }, { do: 'media', op: 'program', value: { id: 'p1', volume: 10 }, label: 'Spotify' }]);
 });
 
+test('Jarvis: «dove eravamo?» riapre ciò che manca, e «chiudi tutto» prima dice che cosa', () => {
+  const open = applications.map((entry) => ({ ...entry, open: entry.id === 'vscode' || entry.id === 'app:steam', canClose: entry.id !== 'app:steam' }));
+  const asked = (text, before = ['vscode', 'brave', 'spotify', 'disinstallato']) => interpretOrder(text, { ...world, applications: open, before });
+  for (const text of ['Dove eravamo?', 'Jarvis, dov’eravamo rimasti?', 'Riprendi da dove eravamo', 'Riapri tutto come prima', 'Ripristina la sessione']) {
+    assert.deepEqual(asked(text), { commands: [{ do: 'open', id: 'brave', label: 'Brave', back: true }, { do: 'open', id: 'spotify', label: 'Spotify', back: true }], say: 'Riprendiamo. Riapro Brave e Spotify.' }, text);
+  }
+  assert.deepEqual(asked('dove eravamo', []), { commands: [], say: 'Non ho un’ultima volta da riprendere.' });
+  assert.deepEqual(asked('dove eravamo', ['vscode']).commands, []);
+  assert.equal(asked('dove eravamo ieri sera a cena?'), null);
+  assert.deepEqual(asked('metti in pausa la musica').commands, [{ do: 'media', op: 'toggle' }]);
+  assert.deepEqual(asked('chiudi tutto'), { commands: [], say: 'Chiudo Visual Studio Code?', asks: [{ do: 'close', id: 'vscode', label: 'Visual Studio Code' }] });
+  assert.deepEqual(asked('Copia sul PC: Comprare il Latte').commands, [{ do: 'copy', text: 'Comprare il Latte' }]);
+  assert.deepEqual(asked('fai il backup').commands, [{ do: 'backup' }]);
+  assert.deepEqual(asked('accendi la ricerca').commands, [{ do: 'service', action: 'search-start' }]);
+  assert.equal(normalizePresenceAction({ action: 'open-application', applicationId: 'brave', restore: true }).restore, true);
+  for (const bad of [{ action: 'close-application', applicationId: 'brave', restore: true }, { action: 'open-application', applicationId: 'brave', restore: '--flag' }]) assert.throws(() => normalizePresenceAction(bad), { code: 'PRESENCE_RESTORE_INVALID' });
+});
+
 test('Jarvis: domande, discorsi e ordini a metà non toccano il PC', () => {
   for (const text of ['Come si apre un file zip?', 'Raccontami una storia', 'apri il cancello', 'apri Brave e balla', 'spegni il pc e apri Brave', 'spegni la luce', 'Scrivi una poesia sul volume del mare', 'alza il volume di Spotify', 'Perché il mio pc si spegne?', '', 'apri'])
     assert.equal(does(text), null, text);
@@ -90,7 +108,11 @@ test('Jarvis: lo stato del PC si dice con i valori veri', () => {
   assert.equal(describe(questionAbout('Da quanto è acceso il pc?'), { telemetry }), 'Il PC è acceso da 2 ore e 5 minuti.');
   assert.equal(describe(questionAbout('Cosa sta suonando?'), { sound: world.sound }), 'Aria, di Bach.');
   assert.equal(describe(questionAbout('Quali programmi sono aperti?'), { presence: { available: true, fullApp: 'open', applications: [{ label: 'Brave', state: 'open' }, { label: 'Steam', state: 'open', background: true }] } }), 'Sono aperti NexusNXS e Brave.');
-  for (const text of ['Che temperatura fa a Roma?', 'Come sta tua nonna?', 'Quanta corrente consuma un frigorifero?', 'Come funziona una GPU?']) assert.equal(questionAbout(text), '', text);
+  const drives = [{ name: 'C:', freeBytes: 120 * 1024 ** 3 }, { name: 'Z:', freeBytes: 1.5 * 1024 ** 4 }];
+  assert.equal(describe(questionAbout('Quanto spazio c’è sul disco?'), { drives }), 'Liberi 120 giga su C e 1,5 tera su Z.');
+  assert.equal(describe(questionAbout('Quanto ho speso oggi?'), { telemetry: { energy: { todayWh: 2_340, cents: 25 } } }), 'Oggi il PC ha usato 2,3 chilowattora, circa 59 centesimi.');
+  assert.equal(describe(questionAbout('Che cosa occupa più memoria?'), { presence: { applications: [{ label: 'Note', memoryMb: 90 }, { label: 'Brave', memoryMb: 3_277 }] } }), 'Brave 3,2 giga, Note 0,1 giga.');
+  for (const text of ['Quanto ho speso oggi al supermercato?', 'Quanto spazio serve in casa?', 'Che temperatura fa a Roma?', 'Come sta tua nonna?', 'Quanta corrente consuma un frigorifero?', 'Come funziona una GPU?']) assert.equal(questionAbout(text), '', text);
 });
 
 test('Jarvis: al modello resta solo l’elenco chiuso, e la voce non legge i segni', () => {
@@ -119,7 +141,7 @@ test('Jarvis: si apre solo con la firma, e un ordine e una risposta stanno nello
     readinessProvider: () => (state.ready ? true : { ready: false, status: 'paused' }), voiceCapabilityProvider: () => true, voiceInputCapabilityProvider: () => true,
     voiceTranscriber: async ({ audio, hint }) => (state.hint = hint, audio.length > 100_000 ? { text: 'apri Brave' } : { text: '' }), voiceSynthesizer: async ({ text }) => { state.spoken = text; return { audio: wave(1), mimeType: 'audio/wav' }; },
     onMessage: async (input) => { state.seen = input; input.onToken('Ci'); input.onToken('ao'); const next = { ...input.conversation, turns: [...input.conversation.turns, { role: 'user', content: input.text }, { role: 'assistant', content: 'Ciao' }] }; return next; },
-    presenceStatusProvider: async () => ({ available: true, applications: [{ id: 'brave', label: 'Brave', state: 'closed', available: true }] })
+    presenceStatusProvider: async () => ({ available: true, applications: [{ id: 'brave', label: 'Brave', state: state.browser || 'closed', open: state.browser === 'open', canClose: true, available: true }], before: ['brave'] })
   });
   t.after(async () => { await gateway.stop?.(); fs.rmSync(root, { recursive: true, force: true }); });
   await gateway.configure({ enabled: true, port });
@@ -167,6 +189,15 @@ test('Jarvis: si apre solo con la firma, e un ordine e una risposta stanno nello
   assert.equal([...records.values()][0].turns.length, 8, 'ma la giornata resta intera');
   const voice = await call('say', { text: '**Ciao**' }, { pass });
   assert.deepEqual([voice.status, voice.headers.get('content-type'), state.spoken], [200, 'audio/wav', 'Ciao']);
+
+  const tell = async (text) => (await call('understand', { text }, { pass })).json();
+  assert.deepEqual((await tell('Dove eravamo?')).commands, [{ do: 'open', id: 'brave', label: 'Brave', back: true }]);
+  state.browser = 'open';
+  assert.deepEqual(await tell('Chiudi tutto'), { commands: [], say: 'Chiudo Brave?' });
+  assert.deepEqual((await tell('Sì')).commands, [{ do: 'close', id: 'brave', label: 'Brave' }]);
+  await tell('Chiudi tutto'); await tell('muto');
+  assert.deepEqual((await tell('Sì')).commands, [], 'il sì vale solo per la domanda appena fatta');
+  state.browser = '';
 
   state.ready = false;
   gateway.readinessCache = { expiresAt: 0, ready: false };

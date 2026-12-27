@@ -167,11 +167,12 @@ function order(text, { applications = [], sound = null }) {
 
 const SAID = Object.freeze({
   toggle: 'Fatto.', next: 'Brano successivo.', previous: 'Brano precedente.',
-  shutdown: 'Spengo il PC?', restart: 'Riavvio il PC?', 'ai-start': 'Accendo l’AI.', 'ai-stop': 'Spengo l’AI?', 'ai-restart': 'Riavvio l’AI?', 'all-start': 'Accendo tutto.', 'all-stop': 'Spengo tutto?'
+  shutdown: 'Spengo il PC?', restart: 'Riavvio il PC?', 'ai-start': 'Accendo l’AI.', 'search-start': 'Accendo la ricerca.', 'ai-stop': 'Spengo l’AI?', 'ai-restart': 'Riavvio l’AI?', 'all-start': 'Accendo tutto.', 'all-stop': 'Spengo tutto?'
 });
 
+const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`);
+
 function sentence(commands) {
-  const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`);
   const labels = (kind) => commands.filter((entry) => entry.do === kind).map((entry) => entry.label);
   const parts = [];
   if (labels('open').length) parts.push(`Apro ${list(labels('open'))}.`);
@@ -183,6 +184,8 @@ function sentence(commands) {
     else if (entry.do === 'pair') parts.push(`Affianco ${entry.label} e ${entry.beside}.`);
     else if (entry.do === 'torch') parts.push(entry.on ? 'Torcia accesa.' : 'Torcia spenta.');
     else if (entry.do === 'route') parts.push(`Ecco la strada per ${entry.place}.`);
+    else if (entry.do === 'copy') parts.push('È negli appunti del PC.');
+    else if (entry.do === 'backup') parts.push('Faccio il backup.');
     else if (entry.do === 'keep-on') parts.push('Annullo lo spegnimento.');
     else if (entry.op === 'output') parts.push(`Audio su ${entry.label}.`);
     else if (entry.op === 'program') parts.push(entry.value.muted === undefined ? `${entry.label} al ${entry.value.volume} per cento.` : `${entry.label}: ${entry.value.muted ? 'silenzioso' : 'si sente di nuovo'}.`);
@@ -207,7 +210,7 @@ function pieces(text) {
 const ROUTE = /^(?:(?:ehi|jarvis|per favore|mi puoi|puoi)[\s,]+)*(?:portami|naviga(?:tore)?(?: verso| per)?|(?:dammi |dimmi )?(?:le )?indicazioni(?: stradali)?(?: per)?|(?:mostrami |dimmi )?la strada(?: per)?|come (?:ci )?arrivo(?= (?:a|ad|al|alla|in|da|dal)\b| all))\s+(?:(?:a|ad|al|allo|alla|ai|alle|in|da|dal|per|verso)\s+|all['’]\s*)?(\S.{1,90}?)[\s.!?]*$/i;
 
 /** Ordini che si leggono interi, con le parole come sono state dette: una ricerca o un posto possono contenere qualunque cosa. */
-function wholeOrder(spoken, text, { applications = [], now = Date.now() }) {
+function wholeOrder(spoken, text, { applications = [], before = [], now = Date.now() }) {
   const page = pageOrder(spoken);
   if (page) return [page];
   const route = String(spoken).trim().match(ROUTE);
@@ -217,7 +220,28 @@ function wholeOrder(spoken, text, { applications = [], now = Date.now() }) {
     const [left, right] = [both[1], both[2]].map((name) => findApplication(name, applications));
     if (left && right && left.id !== right.id) return [{ do: 'pair', id: left.id, label: left.label, besideId: right.id, beside: right.label }];
   }
+  if (BEFORE.test(text)) return resumeOrder(before, applications);
+  if (/^(?:chiudi|chiudere) (?:tutto|tutte le (?:app|finestre|applicazioni)|tutti i programmi)$/.test(text)) {
+    const open = applications.filter((entry) => entry.open && entry.canClose);
+    if (!open.length) return { commands: [], say: 'Non c’è niente da chiudere.' };
+    // Prima dice che cosa chiuderebbe: qualcosa potrebbe non essere salvato.
+    return { commands: [], say: `Chiudo ${list(open.map((entry) => entry.label))}?`, asks: open.map(({ id, label }) => ({ do: 'close', id, label })) };
+  }
+  const copy = String(spoken).trim().match(/^(?:jarvis[\s,]+)?(?:copia|metti|scrivi) (?:sul (?:pc|computer)|(?:negli|sugli) appunti(?: del (?:pc|computer))?)[\s:,]+(\S[\s\S]*)$/i);
+  if (copy) return [{ do: 'copy', text: copy[1] }];
+  if (/^(?:fai|esegui|avvia) (?:un |il )?(?:backup|salvataggio)(?: adesso| ora| del (?:pc|progetto))?$/.test(text)) return [{ do: 'backup' }];
+  if (/^(?:accendi|attiva|avvia) la ricerca(?: (?:web|sul web|su internet))?$/.test(text)) return [{ do: 'service', action: 'search-start' }];
   return laterOrder(text, now);
+}
+
+const BEFORE = /^(?:dov ?e?r?avamo|dove eravamo|a che punto eravamo)(?: rimast[ie])?$|^(?:riapri|riaprimi|ripristina|rimetti|riprendi|riprendiamo)(?: (?:tutto|tutte le (?:app|finestre)|i programmi|le (?:app|finestre)|la (?:sessione|seduta|scrivania)))?(?: (?:di (?:prima|ieri)|com era(?: prima)?|come (?:prima|ieri|l ultima volta)|dell ultima volta|precedente|da dove eravamo(?: rimasti)?|(?:da )?dove eravamo(?: rimasti)?))$|^(?:riprendiamo|ripristina la sessione|riapri tutto)$/;
+
+/** I programmi dell'ultima volta che adesso sono chiusi, nell'ordine in cui si vedevano. */
+function resumeOrder(before = [], applications) {
+  const known = before.map((id) => applications.find((entry) => entry.id === id)).filter(Boolean), closed = known.filter((entry) => !entry.open);
+  if (!known.length) return { commands: [], say: 'Non ho un’ultima volta da riprendere.' };
+  if (!closed.length) return { commands: [], say: 'È già tutto come l’ultima volta.' };
+  return { commands: closed.map(({ id, label }) => ({ do: 'open', id, label, back: true })), say: `Riprendiamo. Riapro ${list(closed.map((entry) => entry.label))}.` };
 }
 
 /**
@@ -263,6 +287,9 @@ function questionAbout(spoken) {
   if (/^(?:che|quali) (?:app|applicazioni|programmi) (?:sono|ci sono|ho) apert[ei]|^cosa (?:e|c e) aperto/.test(text)) return 'open';
   if (/^(?:che|quale) (?:canzone|brano|musica)|^cosa sta suonando|^cosa (?:sto ascoltando|suona)/.test(text)) return 'song';
   if (/^(?:da )?quanto (?:tempo )?(?:e )?(?:e acceso|il pc e acceso|e acceso il pc)/.test(text)) return 'uptime';
+  if (/^(?:quanto spazio|come (?:sto|siamo|stiamo) (?:a|con lo|di) spazio|spazio (?:libero|sul disco))\b/.test(text) && !/\btelefono|casa|macchina\b/.test(text)) return 'space';
+  if (/^(?:quanto|quanta corrente) (?:ho|abbiamo|ha) (?:speso|consumato)(?: (?:di corrente|di luce|di elettricita|il (?:pc|computer)))?(?: oggi)?$/.test(text)) return 'spent';
+  if (/^(?:che cosa|cosa|chi|quale (?:app|programma)|quali (?:app|programmi)) (?:sta |stanno )?(?:occupa|occupando|usa|usando|consuma|consumando|mangia|mangiando) (?:piu |tutta la |la |tanta )?(?:memoria|ram)/.test(text)) return 'heavy';
   const pc = /\b(?:pc|computer|gpu|cpu|processore|scheda (?:video|grafica)|ram)\b/.test(text);
   if (/\btemperatur[ae]\b|\bquanto scalda|\bgradi\b/.test(text) && (pc || /^(?:che |le |la )?temperatur[ae]$/.test(text))) return 'heat';
   if (/\bconsum[ao]\b|\bcorrente\b/.test(text) && pc) return 'energy';
@@ -270,7 +297,19 @@ function questionAbout(spoken) {
   return '';
 }
 
-function describe(about, { telemetry = {}, presence = null, sound = null, now = Date.now() } = {}) {
+const decimal = (value) => String(Math.round(value * 10) / 10).replace('.', ',');
+const giga = (bytes) => (bytes >= 1e12 ? `${decimal(bytes / 1024 ** 4)} tera` : `${bytes < 10 * 1024 ** 3 ? decimal(bytes / 1024 ** 3) : Math.round(bytes / 1024 ** 3)} giga`);
+
+function describe(about, { telemetry = {}, presence = null, sound = null, drives = [], now = Date.now() } = {}) {
+  if (about === 'space') return drives.length ? `Liberi ${list(drives.map((drive) => `${giga(drive.freeBytes)} su ${drive.name[0]}`))}.` : 'Non riesco a leggere i dischi.';
+  if (about === 'spent') {
+    const { todayWh, cents } = telemetry.energy || {}, cost = Math.round(todayWh / 1_000 * cents);
+    return todayWh > 0 ? `Oggi il PC ha usato ${decimal(todayWh / 1_000)} chilowattora${cost > 0 ? `, circa ${cost >= 100 ? `${decimal(cost / 100)} euro` : `${cost} centesimi`}` : ''}.` : '';
+  }
+  if (about === 'heavy') {
+    const heaviest = (presence?.applications || []).filter((entry) => entry.memoryMb > 0).sort((one, two) => two.memoryMb - one.memoryMb).slice(0, 3);
+    return heaviest.length ? `${heaviest.map((entry) => `${entry.label} ${giga(entry.memoryMb * 1024 ** 2)}`).join(', ')}.` : 'Nessun programma aperto occupa molta memoria.';
+  }
   if (about === 'time') { const at = new Date(now), minutes = at.getMinutes(); return `${at.getHours() === 1 ? 'È l’una' : `Sono le ${at.getHours()}`}${minutes ? ` e ${minutes}` : ''}.`; }
   if (about === 'date') return `Oggi è ${new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).format(now)}.`;
   const activity = telemetry.activity || {}, cpu = telemetry.cpu || {}, memory = telemetry.memory || {};
@@ -295,4 +334,4 @@ function describe(about, { telemetry = {}, presence = null, sound = null, now = 
 
 // #endregion
 
-module.exports = { describe, findApplication, interpretOrder, questionAbout, sentence };
+module.exports = { describe, findApplication, interpretOrder, questionAbout, resumeOrder, sentence };

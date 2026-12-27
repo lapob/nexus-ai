@@ -66,6 +66,8 @@ final class JarvisHands {
             case "move": desktop(mine, ConsoleSession.json("action", "move-application", "applicationId", command.optString("id")), then, () -> trouble(mine, command.optString("label") + ": non si è spostata")); break;
             case "pair": desktop(mine, ConsoleSession.json("action", "pair-applications", "applicationId", command.optString("id"), "besideId", command.optString("besideId")), then, () -> trouble(mine, "Per affiancarle devono essere aperte tutte e due")); break;
             case "keep-on": session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), done -> then.run(), true, () -> trouble(mine, "Non c'è nessuno spegnimento da annullare")); break;
+            case "copy": session.requestWithProof("clipboard", "/api/clipboard", ConsoleSession.json("op", "write", "text", command.optString("text")), done -> { if (done.optBoolean("ok")) then.run(); else trouble(mine, "Non è arrivato negli appunti del PC"); }, true, () -> trouble(mine, "Non è arrivato negli appunti del PC")); break;
+            case "backup": session.request("POST", "/api/system/backups/run", new JSONObject(), true, done -> then.run(), true, () -> trouble(mine, "Il backup non è riuscito")); break;
             case "torch": if (body.torch(command.optBoolean("on"))) then.run(); else trouble(mine, "Qui non c'è una torcia"); break;
             case "route": if (body.toMaps(command.optString("place"))) then.run(); else trouble(mine, "Qui non trovo le mappe"); break;
             case "task": work(mine, command.optString("instruction")); break;
@@ -89,6 +91,8 @@ final class JarvisHands {
         boolean nexus = "nexusnxs".equals(id), claude = "claude".equals(id);
         JSONObject request = nexus ? ConsoleSession.json("action", verb + "full-app") : claude ? ConsoleSession.json("action", verb + "claude")
             : ConsoleSession.json("action", verb + "application", "applicationId", id);
+        // Ripresa dall'ultima volta: il browser riporta le sue pagine e ognuna torna sul suo monitor.
+        if (command.optBoolean("back")) try { request.put("restore", true); } catch (org.json.JSONException impossible) { return; }
         Runnable failed = () -> trouble(mine, label + (opens ? ": non si è aperta" : ": è ancora aperta, forse chiede di salvare"));
         desktop(mine, request, then, failed);
     }
@@ -115,13 +119,14 @@ final class JarvisHands {
     }
 
     private void wake(int mine, String action, Runnable then) {
-        Runnable failed = () -> trouble(mine, "L'AI non si è accesa");
-        AiPower.markPending();
+        boolean ai = !"search-start".equals(action);
+        Runnable failed = () -> trouble(mine, ai ? "L'AI non si è accesa" : "La ricerca non si è accesa");
+        if (ai) AiPower.markPending();
         session.requestWithProof("service-plan", "/api/system/service/plan", ConsoleSession.json("action", action), plan -> {
             JSONObject proposal = plan.optJSONObject("proposal");
             if (proposal == null) { failed.run(); return; }
             session.requestWithProof("service-execute", "/api/system/service/execute",
-                ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true), done -> { if (mine == turn) body.onWaking(); then.run(); }, true, failed);
+                ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true), done -> { if (mine == turn && !"search-start".equals(action)) body.onWaking(); then.run(); }, true, failed);
         }, true, failed);
     }
 

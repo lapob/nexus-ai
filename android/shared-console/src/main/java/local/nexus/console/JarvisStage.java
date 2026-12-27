@@ -17,10 +17,10 @@ import android.os.Looper;
 
 /**
  * Jarvis: la propria AI, a voce, che risponde e fa lavorare il PC. Una cosa a sé dentro Control, sopra la sua pagina, con
- * lo stesso accesso firmato. Il microfono è aperto solo mentre Jarvis è davanti e ascolta.
+ * lo stesso accesso firmato. Il microfono è aperto solo mentre Jarvis è davanti: ascolta, e mentre
+ * parla si accorge se lo si interrompe.
  */
 abstract class JarvisStage extends Activity implements ConsoleSession.Host, JarvisTalk.Room, JarvisHands.Body {
-    static final String FROM_X = "x", FROM_Y = "y";
     /** Domanda che Jarvis lascia a Control. Resta dentro l'app: nessun altro programma può farla comparire. */
     private static String owed = "";
     private static final int ASK_MICROPHONE = 71;
@@ -66,7 +66,7 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
         if (Build.VERSION.SDK_INT >= 34) followBack(); else if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::close);
         // Prima la nascita, poi il resto: il primo fotogramma non aspetta né la firma né il microfono.
         scene.post(() -> {
-            scene.enter(getIntent().getFloatExtra(FROM_X, scene.getWidth() / 2f), getIntent().getFloatExtra(FROM_Y, scene.getHeight() * .9f));
+            scene.enter();
             scene.postOnAnimation(talk::open);
             // Aperto per parlare: ascolta subito.
             if (saved == null) main.postDelayed(() -> { if (present()) talk.listen(); }, FIRST_WORD_MS);
@@ -123,8 +123,10 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
 
     @Override public boolean present() { return foreground && !closed && !isFinishing(); }
 
+    @Override public boolean canListen() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
+
     @Override public boolean mayListen() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return true;
+        if (canListen()) return true;
         requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, ASK_MICROPHONE);
         return false;
     }

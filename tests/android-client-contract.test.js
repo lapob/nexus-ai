@@ -135,6 +135,9 @@ test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il
   assert.doesNotMatch(activity.replace(ears, ''), /executeRemoteAction|new AudioRecord|\/api\/voice\/transcribe|RecognizerIntent|ACTION_RECOGNIZE_SPEECH/);
   assert.match(ears, /finally \{\s*if \(microphone != null\)[\s\S]*microphone\.release\(\)/, 'il microfono si chiude sempre');
   assert.doesNotMatch(ears, /FileOutputStream|File\(|SharedPreferences|emulat|new byte\[4000\]/, 'la voce non si salva');
+  assert.match(ears, /AcousticEchoCanceler[\s\S]*heard\.onCutIn\(\)/, 'gli si può parlare sopra');
+  assert.match(controlFile('JarvisTalk.java'), /room\.present\(\) && room\.canListen\(\)\) ears\.overhear/, 'mentre parla ascolta solo a schermo e col permesso già dato');
+  assert.doesNotMatch(controlFile('JarvisScene.java'), /new ControlCoreView/, 'il nucleo di Jarvis è uno solo');
   assert.match(activity, /Sistema|CPU|Core logici|GPU|Memoria video|RAM|Rete|Tempo di attività|Ultimo controllo/);
   assert.match(activity, /LIVE_REFRESH_MS = 750L/);
   assert.match(activity, /telemetryInFlight/);

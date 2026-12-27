@@ -24,8 +24,8 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Jarvis si vede così, uguale al polso e sul telefono: il nucleo nel suo cosmo e nient'altro. Nasce dal punto toccato,
- * segue la voce, e quando c'è qualcosa da leggere sale un poco e lascia sotto le parole di quel momento.
+ * Jarvis si vede così, uguale al polso e sul telefono: il nucleo nel suo cosmo e nient'altro. Si compone come ogni
+ * nucleo di Control, segue la voce, e quando c'è qualcosa da leggere sale un poco e lascia sotto le parole di quel momento.
  */
 @SuppressLint("ViewConstructor")
 final class JarvisScene extends FrameLayout {
@@ -39,13 +39,12 @@ final class JarvisScene extends FrameLayout {
     private final Motion motion;
     private final boolean round;
     private final CosmosView cosmos;
-    private final ControlCoreView core;
     private final TextView words;
     private final CommandKeyView yes, no;
     private final Glide birth, lift;
     private final Rect safe = new Rect();
     private State state = State.REST;
-    private float arrived, raised, fromX, fromY, level, voiced;
+    private float arrived, raised;
     private int side;
     private boolean asking, away;
     /** Altezza delle parole mostrate adesso. */
@@ -59,9 +58,6 @@ final class JarvisScene extends FrameLayout {
         setClipChildren(false);
         cosmos = new CosmosView(getContext(), motion);
         addView(cosmos, new LayoutParams(-1, -1));
-        core = new ControlCoreView(getContext(), motion);
-        core.setOrbit(false);
-        addView(core, new LayoutParams(1, 1));
         words = ui.text("", 20, NexusUi.TEXT);
         words.setGravity(Gravity.CENTER);
         words.setEllipsize(TextUtils.TruncateAt.END);
@@ -115,9 +111,6 @@ final class JarvisScene extends FrameLayout {
         if (width == 0) return;
         float freeWide = width - safe.left - safe.right, freeHigh = height - safe.top - safe.bottom;
         side = Math.round(round ? width * .84f : wide() ? Math.min(freeHigh * .92f, freeWide * .46f) : Math.min(freeWide * .94f, freeHigh * .52f));
-        LayoutParams seat = (LayoutParams) core.getLayoutParams();
-        seat.width = seat.height = side;
-        core.setLayoutParams(seat);
         int key = yes.getLayoutParams().width;
         float left, top, box, room, keysX, keysY, gap;
         if (round) {
@@ -165,19 +158,11 @@ final class JarvisScene extends FrameLayout {
         if (side == 0) return;
         float width = getWidth(), height = getHeight(), freeHigh = height - safe.top - safe.bottom, freeWide = width - safe.left - safe.right;
         float restX = safe.left + freeWide / 2f, restY = safe.top + freeHigh * (round ? .5f : wide() ? .5f : .46f), upX = restX, upY = restY, up = 1f;
-        if (round) { upY = height * (asking ? .25f : .345f); up = asking ? .5f : .66f; }
+        if (round) { upY = height * (asking ? .25f : .335f); up = asking ? .47f : .6f; }
         else if (wide()) upX = safe.left + freeWide * .29f;
         else { upY = safe.top + freeHigh * .34f; up = .9f; }
-        float x = mix(fromX, mix(restX, upX, raised), arrived), y = mix(fromY, mix(restY, upY, raised), arrived);
-        float scale = mix(.1f, mix(1f, up, raised), arrived) * (1f + .05f * voiced);
-        core.setTranslationX(x - side / 2f);
-        core.setTranslationY(y - side / 2f);
-        core.setScaleX(scale);
-        core.setScaleY(scale);
-        core.setAlpha(Math.min(1f, arrived * 4f));
-        // I grani occupano due quinti del lato: la corona e le comete partono dal loro bordo.
         cosmos.clear(words.getTranslationX(), words.getTranslationY(), words.getTranslationX() + words.getLayoutParams().width, words.getTranslationY() + inked, Math.max(0f, Math.min(1f, raised)));
-        cosmos.place(x, y, side * .37f * scale, Math.max(0f, Math.min(1f, arrived)));
+        cosmos.place(mix(restX, upX, raised), mix(restY, upY, raised), side * .37f * mix(1f, up, raised), Math.max(0f, Math.min(1f, arrived)));
         setBackgroundColor(Color.argb(Math.round(255 * Math.min(1f, Math.max(0f, arrived * 1.35f))), Color.red(NexusUi.BG), Color.green(NexusUi.BG), Color.blue(NexusUi.BG)));
     }
 
@@ -186,25 +171,27 @@ final class JarvisScene extends FrameLayout {
     // #endregion
     // #region Entrata e uscita
 
-    /** Il nucleo nasce dal punto toccato e cresce fino al suo posto. */
-    void enter(float x, float y) {
-        fromX = x;
-        fromY = y;
-        birth.to(1f, NexusMotion.SPRING);
+    /** Il cosmo si apre e il nucleo si compone al suo posto. */
+    void enter() {
+        cosmos.awaken();
+        birth.to(1f, NexusMotion.SECTION_SWAP);
     }
 
-    /** Rientra nel punto da cui era nato. */
+    /** L'orbita si apre, i grani si disperdono e sotto torna Control. */
     void leave(Runnable gone) {
         if (away) return;
         away = true;
         hush();
+        // Una domanda ancora aperta se ne va con lui: i suoi tasti non restano sopra Control.
+        for (View key : new View[] { yes, no }) key.animate().alpha(0f).setDuration(motion.duration(NexusMotion.EXIT)).start();
+        cosmos.scatter();
         birth.to(0f, NexusMotion.SECTION_SWAP, gone);
     }
 
-    /** Il gesto Indietro lo tira verso il punto di partenza prima ancora di lasciarlo. */
-    void retreat(float progress) { if (!away) birth.place(arrived = 1f - .24f * progress); }
+    /** Il gesto Indietro comincia a scomporlo prima ancora di lasciarlo. */
+    void retreat(float progress) { if (!away) cosmos.pull(progress); }
 
-    void stay() { if (!away) birth.to(1f, NexusMotion.CONTENT_SWAP); }
+    void stay() { if (!away) cosmos.gather(); }
 
     // #endregion
     // #region Stato
@@ -215,38 +202,20 @@ final class JarvisScene extends FrameLayout {
             if (next == State.LISTENING) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         }
         state = next;
-        level = 0f;
-        core.setMood(next == State.REST ? QUIET : NexusUi.ACCENT, next == State.LISTENING ? ControlCoreView.ENERGY_LISTENING : next == State.THINKING ? ControlCoreView.ENERGY_THINKING
-            : next == State.SPEAKING ? ControlCoreView.ENERGY_SPEAKING : ControlCoreView.ENERGY_IDLE, next == State.REST ? .75f : 1f, true);
-        core.setRestful(next == State.REST);
+        cosmos.setLevel(0f);
         cosmos.show(next == State.LISTENING ? CosmosView.LISTENING : next == State.THINKING ? CosmosView.THINKING : next == State.SPEAKING ? CosmosView.SPEAKING : CosmosView.REST);
         setContentDescription(next == State.REST ? "Jarvis: parla" : next == State.LISTENING ? "Jarvis ti ascolta: ho finito" : next == State.THINKING ? "Jarvis sta lavorando: ferma" : "Jarvis parla: interrompi");
         if (next != State.REST) setKeepScreenOn(true);
         removeCallbacks(linger);
         if (next == State.LISTENING && !asking) hush();
         else if (next == State.REST) postDelayed(linger, LINGER_MS);
-        removeCallbacks(pulse);
-        postOnAnimation(pulse);
     }
 
-    private static final int QUIET = Color.rgb(126, 200, 200);
+    /** La voce, di chi parla o di Jarvis: il nucleo e la sua orbita la seguono. */
+    void setLevel(float value) { cosmos.setLevel(value); }
 
-    /** La voce, di chi parla o di Jarvis: il nucleo e la sua corona la seguono. */
-    void setLevel(float value) {
-        level = value;
-        cosmos.setLevel(value);
-    }
-
-    private final Runnable pulse = this::pulse;
-
-    private void pulse() {
-        float before = voiced;
-        voiced += (level - voiced) * (level > voiced ? .3f : .12f);
-        boolean alive = state == State.LISTENING || state == State.SPEAKING;
-        if (!alive && voiced < .004f) voiced = 0f;
-        if (voiced != before) { core.setCharge(voiced * .8f); place(); }
-        if (isAttachedToWindow() && motion.enabled() && (alive || voiced > 0f)) postOnAnimation(pulse);
-    }
+    /** Il corpo luminoso sull'orbita: acceso solo quando il PC ha risposto davvero. */
+    void setPc(boolean here) { cosmos.setPc(here ? ControlCoreView.PC_LIT : ControlCoreView.PC_DARK); }
 
     /** Ciò che Jarvis sta per fare, un segno per cosa; {@link #land} quando è fatta. */
     void work(List<String> glyphs) { cosmos.work(glyphs); }

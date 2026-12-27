@@ -31,6 +31,7 @@ const { readDisplays } = require('../infrastructure/windows/display-state');
 const { createWakeWordListener } = require('../infrastructure/windows/wake-word-listener');
 const { createLogger } = require('../services/logger');
 const { createDesktopStatusSampler } = require('./desktop-status-sampler');
+const { createSessionMemory } = require('./session-memory');
 const { createQuickBar } = require('../infrastructure/electron/quick-bar');
 const { createAdmissionNotice } = require('../infrastructure/electron/admission-notice');
 const { createPowerNotice } = require('../infrastructure/electron/power-notice');
@@ -44,6 +45,8 @@ const CLAUDE_WINDOWS_APP_ID = 'Claude_pzs8sxrjxfjjc!Claude';
 const execFileAsync = promisify(execFile);
 /** Attesa massima della conferma di apertura/chiusura di un'app (entro il timeout di 12 s del bridge). */
 const APPLICATION_TRANSITION_TIMEOUT_MS = 8_000;
+/** Ogni quanto si guarda che cosa è aperto quando nessuno usa Control. */
+const SESSION_LOOK_MS = 10 * 60_000;
 
 // #region 01 — Contratto presenza
 
@@ -230,27 +233,44 @@ async function bootstrapPresence({ env = process.env } = {}) {
   let places = {};
   /** Le app fuori dal catalogo fisso, riconosciute dal loro processo. */
   const special = { claude: isClaude, nexusnxs: ({ id }) => id === processLockState(uiLockPath).pid };
+  const sessionMemory = createSessionMemory({ filePath: path.join(sharedDataRoot, 'last-session.json') });
+  const lookAround = async ({ quiet = false } = {}) => {
+    const scan = await probe.scan();
+    const snapshot = snapshotFromScan(scan);
+    let claudeMemoryMb = 0;
+    const [applications, others] = await Promise.all([
+      catalogStatus({ snapshot, onMemory: (memory) => { claudeMemoryMb = memory.claude; } }),
+      installed.status(scan, { quiet })
+    ]);
+    const ahead = scan.processes.get(scan.foreground);
+    const own = ahead && isClaude(ahead) ? 'claude' : ahead && ahead.id === processLockState(uiLockPath).pid ? 'nexusnxs' : '';
+    const opened = [...applications, ...others.applications].filter(({ open }) => open).map(({ id }) => id);
+    const placed = placesOf(['nexusnxs', 'claude', ...opened], scan, { special, installed: (id) => others.windows.get(id) || [] });
+    sessionMemory.note({ open: [...(claudeWindows(scan).length ? ['claude'] : []), ...(processLockState(uiLockPath).running ? ['nexusnxs'] : []), ...opened], places: placed });
+    return { monitors: scan.monitors, places: placed, claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId || own };
+  };
   const desktopStatus = createDesktopStatusSampler({
     initial: { claudeOpen: null, applications: [], installedOpen: [], foregroundApplicationId: '' },
-    load: async () => {
-      const scan = await probe.scan();
-      const snapshot = snapshotFromScan(scan);
-      let claudeMemoryMb = 0;
-      const [applications, others] = await Promise.all([
-        catalogStatus({ snapshot, onMemory: (memory) => { claudeMemoryMb = memory.claude; } }),
-        installed.status(scan)
-      ]);
-      const ahead = scan.processes.get(scan.foreground);
-      const own = ahead && isClaude(ahead) ? 'claude' : ahead && ahead.id === processLockState(uiLockPath).pid ? 'nexusnxs' : '';
-      const opened = [...applications, ...others.applications].filter(({ open }) => open).map(({ id }) => id);
-      const placed = placesOf(['nexusnxs', 'claude', ...opened], scan, { special, installed: (id) => others.windows.get(id) || [] });
-      return { monitors: scan.monitors, places: placed, claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId || own };
-    },
+    load: () => lookAround(),
     onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; installedOpen = value.installedOpen; places = value.places; },
     onError: error => logger.debug?.('Desktop status refresh unavailable.', { code: error?.code })
   });
   let backgroundActivity = 'idle';
   const uiLockPath = path.join(sharedDataRoot, UI_LOCK);
+  const sessionTimer = setInterval(() => { lookAround({ quiet: true }).catch((error) => logger.debug?.('Finestre non lette.', { code: error?.code })); }, SESSION_LOOK_MS);
+  sessionTimer.unref?.();
+  /** Un'app ripresa torna anche sul monitor dove stava; può metterci un po' ad aprirsi, e chi ha chiesto non aspetta. */
+  const putBack = async (id) => {
+    const place = sessionMemory.placeOf(id);
+    for (let wait = 0; place !== undefined && wait < 20; wait += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      const scan = await probe.scan(), now = placesOf([id], scan, { special, installed: (entry) => installed.windowsOf(entry, scan) })[id];
+      if (scan.monitors < 2 || place >= scan.monitors) return;
+      if (now === undefined) continue;
+      for (let step = 0, at = now; step < scan.monitors && at !== place; step += 1) at = await moveApplication(id, { probe, special, installed: installed.windowsOf });
+      return;
+    }
+  };
   const openFullUi = async ({ activationTicket = '' } = {}) => {
     // Una seconda istanza e intenzionale: Electron la inoltra alla UI gia
     // attiva, che puo cosi ripristinarsi e tornare in primo piano. Evitare lo
@@ -324,6 +344,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
     if (stopping) return;
     stopping = true;
     if (stateTimer) clearInterval(stateTimer);
+    clearInterval(sessionTimer);
     lockWatcher?.close?.();
     globalShortcut.unregisterAll();
     quickBar?.dispose();
@@ -378,7 +399,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
     logger,
     statusProvider: () => {
       const { installedOpen: others, ...state } = desktopStatus.read();
-      return { ...manager.getSystemPresenceStatus(), ...state, applications: [...state.applications, ...others] };
+      return { ...manager.getSystemPresenceStatus(), ...state, applications: [...state.applications, ...others], before: sessionMemory.before() };
     },
     stateSynchronizer: async (snapshot) => {
       if (snapshot.activityOnly === true) {
@@ -463,7 +484,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
       if (command.action === 'open-application' || command.action === 'close-application') {
         // Conferma sullo stato reale: prima un avvio fallito tornava a Control come successo dopo 3 s.
         const expectedOpen = command.action === 'open-application';
-        if (expectedOpen) await openDesktopApplication(command.applicationId, { env });
+        if (expectedOpen) await openDesktopApplication(command.applicationId, { env, restore: command.restore === true });
         else await closeDesktopApplication(command.applicationId, { env });
         const deadline = Date.now() + APPLICATION_TRANSITION_TIMEOUT_MS;
         let confirmed = false;
@@ -480,7 +501,10 @@ async function bootstrapPresence({ env = process.env } = {}) {
         return;
       }
       throw Object.assign(new Error('Azione Presence non consentita.'), { code: 'PRESENCE_ACTION_NOT_ALLOWED' });
-      } finally { desktopStatus.patch({ claudeOpen, applications, installedOpen, places }); }
+      } finally {
+        if (command.restore) putBack(command.applicationId || (command.action === 'open-claude' ? 'claude' : 'nexusnxs')).catch((error) => logger.debug?.('Finestra non rimessa al suo posto.', { code: error?.code }));
+        desktopStatus.patch({ claudeOpen, applications, installedOpen, places });
+      }
     },
     protectSecret: bridgeSecretProtection.protectSecret
   });

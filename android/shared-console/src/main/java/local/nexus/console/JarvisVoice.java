@@ -43,7 +43,13 @@ final class JarvisVoice {
     private final AudioFocusRequest focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(SPEECH).build();
     private final ExecutorService asks = Executors.newSingleThreadExecutor(), plays = Executors.newSingleThreadExecutor();
     private volatile int turn;
-    private volatile boolean phoneOnly;
+    private volatile boolean phoneOnly, held, cut;
+    /** Forza del suono che sta uscendo adesso, 0 se tace. */
+    private volatile float strength;
+    /** La voce del telefono non dice quanto è forte: basta sapere che c'è. */
+    private static final float PHONE_STRENGTH = 2_600f;
+    /** Ultime frasi dette: servono a riconoscere la propria voce se rientra dal microfono. */
+    private final java.util.ArrayDeque<String> lately = new java.util.ArrayDeque<>();
     private TextToSpeech phone;
     private boolean phoneReady;
     private int waiting;
@@ -63,6 +69,41 @@ final class JarvisVoice {
     }
 
     boolean speaking() { return waiting > 0; }
+    float strength() { return strength; }
+
+    /** Tace all'istante, ma ricorda dov'era: {@link #goOn} riprende da lì. */
+    void hold() {
+        held = true;
+        if (phoneReady && phone.isSpeaking()) { cut = true; phone.stop(); }
+    }
+
+    void goOn() { held = false; }
+
+    /** Vero se quelle parole le stava dicendo lui. */
+    boolean saidIt(String heard) {
+        java.util.Set<String> mine;
+        synchronized (lately) { mine = new java.util.HashSet<>(words(String.join(" ", lately))); }
+        java.util.List<String> theirs = words(heard);
+        int same = 0;
+        for (String word : theirs) if (mine.contains(word)) same++;
+        return same >= Math.max(1, theirs.size() * .7f);
+    }
+
+    private void remember(String sentence) {
+        synchronized (lately) {
+            lately.add(sentence);
+            if (lately.size() > 4) lately.poll();
+        }
+    }
+
+    private static java.util.List<String> words(String text) {
+        java.util.List<String> found = new java.util.ArrayList<>();
+        for (String word : text.toLowerCase(Locale.ITALIAN).split("[^\\p{L}\\p{N}]+")) if (!word.isEmpty()) found.add(word);
+        return found;
+    }
+
+    /** Fermo finché chi lo ha interrotto non ha finito. */
+    private void pause(int mine) throws InterruptedException { while (held && mine == turn) Thread.sleep(16); }
 
     /** Accoda una frase. */
     void say(String sentence) {
@@ -75,6 +116,7 @@ final class JarvisVoice {
                 byte[] wave = null;
                 try { wave = sound.get(); } catch (Exception lost) { /* parla il telefono */ }
                 if (mine == turn) {
+                    remember(sentence);
                     if (wave != null) play(mine, wave, sentence);
                     else if (!speakHere(mine, sentence)) read(mine, sentence);
                 }
@@ -86,6 +128,7 @@ final class JarvisVoice {
     void stop() {
         turn++;
         waiting = 0;
+        held = cut = false;
         if (phoneReady) phone.stop();
         audio.abandonAudioFocusRequest(focus);
     }
@@ -101,7 +144,7 @@ final class JarvisVoice {
     private void read(int mine, String sentence) {
         long whole = Math.min(9_000L, 900L + 55L * sentence.length());
         try {
-            for (long spent = 0L; spent < whole && mine == turn; spent += 100L) { tell(mine, sentence, spent / (float) whole); Thread.sleep(100L); }
+            for (long spent = 0L; spent < whole && mine == turn; spent += 100L) { pause(mine); tell(mine, sentence, spent / (float) whole); Thread.sleep(100L); }
         } catch (InterruptedException closing) { Thread.currentThread().interrupt(); }
     }
 
@@ -117,12 +160,15 @@ final class JarvisVoice {
             .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(mask).build())
             .setBufferSizeInBytes(Math.max(AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT), block * 3)).build();
         try {
+            pause(mine);
             track.play();
             for (int start = from; start < wave.length && mine == turn; start += block) {
+                rest(mine, track);
                 int size = Math.min(block, wave.length - start);
                 double sum = 0;
                 for (int index = start; index + 1 < start + size; index += 2) { double value = file.getShort(index); sum += value * value; }
-                float level = Math.min(1f, (float) Math.sqrt(sum / Math.max(1, size / 2)) / 5_200f);
+                float loud = (float) Math.sqrt(sum / Math.max(1, size / 2)), level = Math.min(1f, loud / 5_200f);
+                strength = loud;
                 if (track.write(wave, start, size) < 0) break;
                 main.post(() -> { if (mine == turn) listener.onLevel(level); });
                 tell(mine, sentence, (start - from) / (float) (wave.length - from));
@@ -131,9 +177,17 @@ final class JarvisVoice {
             track.stop();
             // La coda del suono è ancora nel dispositivo.
             int frames = (wave.length - from) / (2 * channels);
-            for (int wait = 0; wait < 60 && mine == turn && track.getPlaybackHeadPosition() < frames && track.getPlaybackHeadPosition() > 0; wait++) Thread.sleep(12);
+            for (int wait = 0; wait < 60 && mine == turn && track.getPlaybackHeadPosition() < frames && track.getPlaybackHeadPosition() > 0; wait++) { rest(mine, track); Thread.sleep(12); }
         } catch (InterruptedException closing) { Thread.currentThread().interrupt(); }
-        finally { track.release(); }
+        finally { strength = 0f; track.release(); }
+    }
+
+    private void rest(int mine, AudioTrack track) throws InterruptedException {
+        if (!held) return;
+        track.pause();
+        strength = 0f;
+        pause(mine);
+        if (mine == turn) track.play();
     }
 
     // #region La voce del telefono
@@ -156,6 +210,9 @@ final class JarvisVoice {
             for (int wait = 0; wait < 40 && !phoneReady && mine == turn; wait++) Thread.sleep(50);
             if (mine != turn) return true;
             if (!phoneReady) return false;
+            pause(mine);
+            if (mine != turn) return true;
+            strength = PHONE_STRENGTH;
             java.util.concurrent.CountDownLatch said = new java.util.concurrent.CountDownLatch(1);
             phone.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { beat(0); }
@@ -171,7 +228,11 @@ final class JarvisVoice {
             String plain = sentence.replaceAll("[*_`#|~]+", "").replaceAll("https?://\\S+", "");
             if (phone.speak(plain, TextToSpeech.QUEUE_FLUSH, new Bundle(), "jarvis") != TextToSpeech.SUCCESS) return false;
             said.await(40, java.util.concurrent.TimeUnit.SECONDS);
+            strength = 0f;
+            // Zittito a metà e poi lasciato proseguire: ridice la frase da capo.
+            if (cut && mine == turn) { pause(mine); cut = false; return speakHere(mine, sentence); }
         } catch (InterruptedException closing) { Thread.currentThread().interrupt(); }
+        finally { strength = 0f; }
         return true;
     }
 

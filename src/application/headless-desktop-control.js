@@ -154,7 +154,7 @@ function createHeadlessDesktopControl({
       return directStatus();
     }
     if (action === 'open-application' || action === 'close-application') {
-      if (action === 'open-application') await launchApplication(command.applicationId, { env });
+      if (action === 'open-application') await launchApplication(command.applicationId, { env, restore: command.restore === true });
       else await closeApplication(command.applicationId, { env });
       statusCheckedAt = 0;
       const expectedOpen = action === 'open-application';

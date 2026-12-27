@@ -112,8 +112,8 @@ $visible=[NexusNXS.WindowControl]::IsWindowVisible($handle)
 // #region 01 — Catalogo e risoluzione confinata
 
 const DESKTOP_APPLICATIONS = Object.freeze([
-  Object.freeze({ id: 'brave', label: 'Brave', icon: 'browser', processes: ['brave.exe'], args: ['--new-window'] }),
-  Object.freeze({ id: 'chrome', label: 'Chrome', icon: 'browser', processes: ['chrome.exe'], args: ['--new-window'] }),
+  Object.freeze({ id: 'brave', label: 'Brave', icon: 'browser', processes: ['brave.exe'], args: ['--new-window'], restore: ['--restore-last-session'] }),
+  Object.freeze({ id: 'chrome', label: 'Chrome', icon: 'browser', processes: ['chrome.exe'], args: ['--new-window'], restore: ['--restore-last-session'] }),
   // Un pwsh headless può appartenere al server: soltanto Windows Terminal
   // indica una finestra realmente aperta e controllabile dall'utente.
   Object.freeze({ id: 'terminal', label: 'Terminale', icon: 'terminal', processes: ['WindowsTerminal.exe', 'wt.exe'] }),
@@ -457,11 +457,13 @@ function consoleEnvironment(env) {
  * Argomenti di avvio. Un programma console lanciato `detached` (DETACHED_PROCESS) non riceve alcuna finestra:
  * pwsh e powershell passano quindi da `cmd /c start`, che crea una console nuova e visibile.
  */
-function launchPlan(id, executable, env) {
+function launchPlan(id, executable, env, restore = false) {
   const fileName = path.basename(executable).toLowerCase();
   const consoleHost = CONSOLE_PROCESSES.has(fileName);
   const windowsTerminal = fileName === 'wt.exe';
-  let args = [...(APPLICATION_BY_ID.get(id)?.args || [])];
+  // Il browser sa già riaprire le sue pagine: gli si dice soltanto di farlo.
+  const known = APPLICATION_BY_ID.get(id);
+  let args = [...(restore && known?.restore || known?.args || [])];
   if (id === 'server-console') {
     const pwsh = executableCandidates('server-console', env)[0];
     const consoleArgs = [pwsh, '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(PROJECT_ROOT, 'scripts', 'server-console.ps1'), '-Color'];
@@ -482,7 +484,7 @@ function launchPlan(id, executable, env) {
   };
 }
 
-async function openDesktopApplication(id, { platform = process.platform, env = process.env, exists, spawnProcess = spawn, supremoWindow = controlSupremoWindow, supremoOpen = openSupremoPrivileged, topWindows = controlTopWindows, consoleProcess = serverConsoleProcess, readFile } = {}) {
+async function openDesktopApplication(id, { platform = process.platform, env = process.env, restore = false, exists, spawnProcess = spawn, supremoWindow = controlSupremoWindow, supremoOpen = openSupremoPrivileged, topWindows = controlTopWindows, consoleProcess = serverConsoleProcess, readFile } = {}) {
   const application = APPLICATION_BY_ID.get(String(id || ''));
   if (!application) throw Object.assign(new Error('Applicazione non consentita.'), { code: 'DESKTOP_APP_NOT_ALLOWED' });
   if (platform !== 'win32') throw Object.assign(new Error('Applicazione disponibile solo su Windows.'), { code: 'DESKTOP_APP_UNSUPPORTED' });
@@ -516,7 +518,7 @@ async function openDesktopApplication(id, { platform = process.platform, env = p
       }
     } catch { /* stato delle finestre non leggibile: si avvia normalmente */ }
   }
-  const plan = launchPlan(application.id, executable, env);
+  const plan = launchPlan(application.id, executable, env, restore);
   await new Promise((resolve, reject) => {
     // windowsHide solo per il cmd di passaggio: su Chromium crea un processo senza finestra visibile.
     const child = spawnProcess(plan.file, plan.args, {

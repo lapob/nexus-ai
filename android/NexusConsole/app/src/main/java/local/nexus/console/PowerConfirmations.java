@@ -55,7 +55,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         armOnTouch(shutdown, "power-plan");
         Button jarvis = ui.symbol("voice", NexusUi.ACCENT, true);
         jarvis.setContentDescription("Jarvis: parla con la tua AI");
-        jarvis.setOnClickListener(host::openJarvis);
+        jarvis.setOnClickListener(view -> host.openJarvis());
         jarvis.setOnLongClickListener(view -> {
             // Tenendo premuto si scrive dalla tendina: la risposta torna nella notifica stessa.
             if (!ControlAsk.showPrompt(ui.context())) Notice.show(ui.context(), "Notifiche di Control spente");
