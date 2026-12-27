@@ -257,7 +257,7 @@ test('la pagina resta ferma sotto il dito mentre i dati arrivano', () => {
   assert.match(activity, /dashboard\.moving\(\) && now - arrivedAt < PATIENCE_MS/, 'le letture aspettano la pagina ferma, ma mai per sempre');
   assert.match(read('ConsoleSession.java'), /if \(silentFailure && "GET"\.equals\(method\)\) host\.whenCalm/, 'solo le letture: un comando risponde subito');
   assert.match(read('LiveRows.java'), /missing\[0\] < ABSENT_AFTER\) return;/);
-  assert.match(read('MediaPanel.java'), /if \(less && !lessBefore\) \{ lessBefore = true; return; \}/);
+  assert.match(read('AudioSection.java'), /if \(less && !lessBefore\) \{ lessBefore = true; return; \}/);
   assert.doesNotMatch(read('DesktopApps.java'), /scrollBy\(/, 'un solo posto tiene ferma la pagina');
   const dashboard = read('DashboardScreen.java');
   assert.match(dashboard, /private void show\(String name, boolean returning\) \{\s+ready\(name\);/, 'una sezione aperta presto è già costruita');
@@ -317,11 +317,29 @@ test('il segno esce dall\'intestazione: due dita per i programmi, un\'app portat
 });
 
 test('multimedia: senza nulla in ascolto i tasti del brano si spengono, su telefono e orologio', () => {
-  const phone = read('MediaPanel.java'), wrist = fs.readFileSync(path.join(__dirname, '../android/NexusConsole/wear/src/main/java/local/nexus/console/WatchPages.java'), 'utf8');
+  const phone = read('AudioSection.java'), wrist = fs.readFileSync(path.join(__dirname, '../android/NexusConsole/wear/src/main/java/local/nexus/console/WatchPages.java'), 'utf8');
   assert.match(phone, /play\.setEnabled\(track != null \|\| hold\.answers\(active\)\);\s+previous\.setEnabled\(track == null \? active : track\.optBoolean\("previous"\)\);/);
   assert.match(wrist, /play\.setEnabled\(known && \(song != null \|\| hold\.answers\(sounding\)\)\);\s+previous\.setEnabled\(song == null \? sounding : song\.optBoolean\("previous"\)\);/);
   // Un programma senza nome messo in pausa da qui si deve poter far ripartire.
   for (const source of [phone, wrist]) assert.match(source, /hold\.toggled\(playing\)/);
+});
+
+test('un comando rifiutato dal PC non fa ricaricare Control: lo dice e resta dov\'è', () => {
+  const session = read('ConsoleSession.java'), phone = read('NativeMainActivity.java');
+  const watch = fs.readFileSync(path.join(__dirname, '../android/NexusConsole/wear/src/main/java/local/nexus/console/WatchActivity.java'), 'utf8');
+  assert.match(session, /host\.onRefused\(\)/, 'il PC ha risposto di no: il collegamento c\'è ancora');
+  assert.match(phone, /void onRefused\(\) \{[\s\S]{0,260}Notice\.show\(/);
+  assert.match(watch, /void onAudioRefused\(\) \{[\s\S]{0,300}showMedia\(heardState\)/);
+  assert.doesNotMatch(watch, /L’audio del PC non ha risposto/, 'niente schermate sopra il volume mentre lo si gira');
+});
+
+test('audio: un comando alla volta, vale l\'ultimo valore, e tutti i cursori passano di lì', () => {
+  const queue = read('AudioCommands.java'), section = read('AudioSection.java');
+  const watch = fs.readFileSync(path.join(__dirname, '../android/NexusConsole/wear/src/main/java/local/nexus/console/WatchActivity.java'), 'utf8');
+  assert.match(queue, /boolean busy\(\)/);
+  assert.match(section, /new AudioCommands\(/);
+  assert.match(watch, /if \(!audio\.busy\(\)\) showMedia\(value\);/, 'una lettura vecchia non riporta indietro il cursore');
+  assert.equal((watch.match(/request\("POST", "\/api\/media"/g) || []).length, 1, 'solo la copertina si chiede a parte');
 });
 
 test('Control mostra, non insegna: nessuna scritta spiega come si usa', () => {

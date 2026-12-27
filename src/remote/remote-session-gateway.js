@@ -71,6 +71,8 @@ const REQUEST_WINDOW_MS = 60 * 1000;
 const MAX_CONSOLE_ASK_CHARS = 2_000;
 const CONSOLE_ASK_CONTEXT_TURNS = 12;
 const REQUEST_LIMIT = 180;
+/** Un cursore audio sotto il dito manda molti piccoli comandi: hanno un conto loro, così non chiudono fuori il resto di Control. */
+const MEDIA_REQUEST_LIMIT = 1_200;
 const STREAM_HEADERS = Object.freeze({
   'Content-Type': 'text/event-stream; charset=utf-8',
   'Cache-Control': 'no-store, no-transform',
@@ -3241,7 +3243,8 @@ class RemoteSessionGateway {
         return this.json(response, 404, { error: 'Risorsa non disponibile.' });
       }
       const requestKey = `${device.id}:${requestAddress(request)}`;
-      if (!this.requestAllowed(requestKey)) {
+      const audio = url.pathname === '/api/media' && device.scope === 'console';
+      if (!(audio ? this.requestAllowed(`${requestKey}:media`, MEDIA_REQUEST_LIMIT) : this.requestAllowed(requestKey))) {
         this.securityEvents.append('request.rate_limited', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name });
         return this.json(response, 429, { error: 'Troppe richieste. Attendi qualche secondo.' });
       }

@@ -1,14 +1,13 @@
 package local.nexus.console;
 
-import local.nexus.console.ui.FoldView;
-import local.nexus.console.ui.FaderView;
-import local.nexus.console.ui.MediaKeyView;
-import local.nexus.console.ui.NexusUi;
-
 import android.graphics.Rect;
 import android.os.Handler;
+import android.os.SystemClock;
+import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -18,35 +17,39 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
+import local.nexus.console.ui.FoldView;
+import local.nexus.console.ui.MediaKeyView;
+import local.nexus.console.ui.NexusGlyphDrawable;
+import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.Notice;
+
 /**
- * Audio del PC in Panoramica: brano in ascolto e tasti, volume, muto, mixer Voicemeeter e uscita. Interroga il PC solo mentre la scheda è davvero
- * sullo schermo; se il desktop non c'è (PC senza accesso) la scheda non compare.
+ * Audio del PC: brano in ascolto e tasti, volume e uscita, poi i programmi ({@link ProgramVolumes}) e il mixer ({@link MixerPanel}).
+ * Interroga il PC solo mentre la sezione si vede. I valori cambiano sul posto: muovere un cursore non ricostruisce mai la pagina.
  */
-final class MediaPanel {
-    private static final long POLL_MS = 3_000L, RETRY_MS = 30_000L, DRAG_MS = 180L;
+final class AudioSection implements AudioCommands.Listener {
+    private static final long POLL_MS = 3_000L, RETRY_MS = 30_000L, HEARD_MS = 200L, HUSH_MS = 600L;
+    /** Cambiando uscita o riavviando il motore l'audio sparisce per qualche secondo: la sezione lo aspetta. */
+    private static final long GONE_MS = 8_000L;
 
     private final NexusUi ui;
     private final ConsoleSession session;
     private final Handler main;
     private final ResourcePanel.Foreground foreground;
-    private LinearLayout slot;
-    private TextView title, artist, output;
-    /** Titolo e artista. */
-    private LinearLayout words;
-    private MediaKeyView previous, play, next, mute;
-    private FaderView volume;
-    private FoldView outputs;
+    private final AudioCommands commands;
+    private final ProgramVolumes programs;
     private final MixerPanel mixer;
-    private JSONObject last;
-    private String outputsSignature = "";
-    private boolean playing;
     private final MediaHold hold = new MediaHold();
-    private boolean inFlight, virtualOpen, lessBefore;
+    private LinearLayout slot, words;
+    private TextView title, artist, output;
+    private MediaKeyView previous, play, next;
+    private LevelRow volume;
+    private FoldView outputs;
+    private JSONObject last;
     /** Impronta dell'ultimo stato mostrato: rimandandola, il PC risponde appena qualcosa cambia. */
-    private String heard = "";
-    private static final long HEARD_MS = 200L, HUSH_MS = 600L;
-    private int waitingLevel = -1;
-    private long quietUntil;
+    private String heard = "", outputsSignature = "";
+    private boolean playing, inFlight, virtualOpen, lessBefore;
+    private long goneSince;
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
@@ -54,25 +57,25 @@ final class MediaPanel {
             if (slot == null || !foreground.active()) return;
             mixer.follow();
             if (last == null || onScreen()) refresh();
-            main.postDelayed(this, last == null ? RETRY_MS : ui.motion().pace(POLL_MS));
+            main.postDelayed(this, last == null && !onScreen() ? RETRY_MS : ui.motion().pace(POLL_MS));
         }
     };
 
-    private final Runnable sendLevel = this::flushLevel;
-
-    MediaPanel(NexusUi ui, ConsoleSession session, Handler main, ResourcePanel.Foreground foreground) {
+    AudioSection(NexusUi ui, ConsoleSession session, Handler main, ResourcePanel.Foreground foreground) {
         this.ui = ui;
         this.session = session;
         this.main = main;
         this.foreground = foreground;
-        mixer = new MixerPanel(ui, session, main, foreground, change -> send("channel", change));
+        commands = new AudioCommands(session, main, this);
+        programs = new ProgramVolumes(ui, commands);
+        mixer = new MixerPanel(ui, session, main, foreground, commands);
     }
 
     void attach(LinearLayout target) { slot = target; volume = null; outputsSignature = ""; render(); resume(); }
 
     void resume() { main.removeCallbacks(poll); main.post(poll); }
 
-    void pause() { main.removeCallbacks(poll); main.removeCallbacks(sendLevel); waitingLevel = -1; mixer.pause(); }
+    void pause() { main.removeCallbacks(poll); mixer.pause(); }
 
     private boolean onScreen() { return slot.isShown() && slot.getLocalVisibleRect(new Rect()); }
 
@@ -83,19 +86,33 @@ final class MediaPanel {
         inFlight = true;
         session.request("GET", "/api/media" + (heard.isEmpty() ? "" : "?wait=8000&seen=" + heard), null, true, result -> {
             inFlight = false;
-            received(result);
+            if (!commands.busy()) received(result);
             if (last == null || result.optString("stamp").isEmpty()) return;
             main.removeCallbacks(poll);
             main.postDelayed(poll, lessBefore ? HUSH_MS : HEARD_MS);
         }, true, () -> inFlight = false);
     }
 
+    @Override public void onAudio(JSONObject state) { received(state); }
+
+    /** Il PC non ha eseguito: si rimettono i valori veri, e il resto di Control non se ne accorge. */
+    @Override public void onAudioRefused() {
+        Notice.show(ui.context(), "Il PC non ha eseguito: riprova");
+        heard = "";
+        resume();
+    }
+
     private void received(JSONObject result) {
-        // Una lettura partita prima dell'ultimo gesto riporterebbe indietro il volume per un istante.
-        if (volume != null && (mixer.busy() || volume.dragging() || waitingLevel >= 0 || android.os.SystemClock.uptimeMillis() < quietUntil)) return;
+        if (volume != null && (volume.bar.dragging() || programs.busy() || mixer.busy())) return;
         boolean available = result.optBoolean("available");
-        // Tra un brano e l'altro il PC per un attimo non dice nulla: la scheda si richiude solo se resta così.
-        boolean less = last != null && (!available || last.optJSONObject("playing") != null && result.optJSONObject("playing") == null);
+        if (!available && last != null) {
+            if (goneSince == 0L) goneSince = SystemClock.uptimeMillis();
+            heard = "";
+            if (SystemClock.uptimeMillis() - goneSince < GONE_MS) return;
+        }
+        if (available) goneSince = 0L;
+        // Tra un brano e l'altro il PC per un attimo non dice nulla: il titolo si toglie solo se resta così.
+        boolean less = available && last != null && last.optJSONObject("playing") != null && result.optJSONObject("playing") == null;
         if (less && !lessBefore) { lessBefore = true; return; }
         lessBefore = false;
         last = available ? result : null;
@@ -103,28 +120,9 @@ final class MediaPanel {
         render();
     }
 
-    private void send(String op, Object value) {
-        JSONObject body = new JSONObject();
-        try { body.put("op", op); if (value != null) body.put("value", value); } catch (Exception ignored) { }
-        quietUntil = 0;
-        session.request("POST", "/api/media", body, true, this::received, false, () -> { });
-    }
-
-    /** Trascinando parte un comando ogni tanto con l'ultimo valore; al rilascio sempre quello finale. */
     private void levelChanged(int level, boolean settled) {
-        volume.setValue(level + "%");
-        boolean idle = waitingLevel < 0;
-        waitingLevel = level;
-        if (settled) { main.removeCallbacks(sendLevel); flushLevel(); }
-        else if (idle) main.postDelayed(sendLevel, DRAG_MS);
-    }
-
-    private void flushLevel() {
-        if (waitingLevel < 0) return;
-        int level = waitingLevel;
-        waitingLevel = -1;
-        send("volume", level);
-        quietUntil = android.os.SystemClock.uptimeMillis() + 400L;
+        volume.bar.setValue(level + "%");
+        commands.send("volume", level);
     }
 
     // #endregion
@@ -133,7 +131,7 @@ final class MediaPanel {
 
     private void render() {
         if (slot == null) return;
-        if (last == null) { slot.removeAllViews(); volume = null; outputsSignature = ""; return; }
+        if (last == null) { silent(); return; }
         if (volume == null) build();
         JSONObject track = last.optJSONObject("playing");
         // Alcuni programmi non dicono a Windows che cosa suonano, ma obbediscono ai tasti: finché si sentono restano accesi.
@@ -142,22 +140,33 @@ final class MediaPanel {
         // Senza un brano da nominare restano i tre tasti, al centro: se suona lo dice la luce attorno a quello grande.
         title.setText(track == null ? "" : track.optString("title"));
         artist.setText(by);
-        artist.setVisibility(by.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
-        words.setVisibility(track == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        artist.setVisibility(by.isEmpty() ? View.GONE : View.VISIBLE);
+        words.setVisibility(track == null ? View.GONE : View.VISIBLE);
         playing = active;
         play.setOn(active);
         play.setContentDescription(active ? "Metti in pausa" : "Riproduci");
         play.setEnabled(track != null || hold.answers(active));
         previous.setEnabled(track == null ? active : track.optBoolean("previous"));
         next.setEnabled(track == null ? active : track.optBoolean("next"));
-        int level = last.optInt("volume");
-        boolean muted = last.optBoolean("muted");
-        volume.setLevel(level, muted);
-        volume.setValue(level + "%");
-        mute.setOn(muted);
-        mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
-        mixer.update(last.optJSONObject("mixer"));
+        volume.show(last.optInt("volume"), last.optInt("volume") + "%", last.optBoolean("muted"));
+        programs.show(last.optJSONArray("programs"));
+        mixer.show(last.optJSONObject("mixer"));
         renderOutputs(last.optJSONArray("outputs"));
+    }
+
+    /** Il PC non ha un audio da comandare (nessun accesso fatto): un solo segno spento. */
+    private void silent() {
+        if (volume == null && slot.getChildCount() > 0) return;
+        slot.removeAllViews();
+        volume = null;
+        outputsSignature = "";
+        ImageView mark = new ImageView(ui.context());
+        mark.setImageDrawable(new NexusGlyphDrawable(ui.motion(), "volume", NexusUi.MUTED, ui.dp(44)));
+        mark.setAlpha(.45f);
+        mark.setContentDescription("L'audio del PC non risponde");
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, ui.dp(44));
+        params.setMargins(0, ui.dp(96), 0, ui.dp(96));
+        slot.addView(mark, params);
     }
 
     private void build() {
@@ -166,8 +175,8 @@ final class MediaPanel {
         card.setTag("media:card");
         slot.addView(card, ui.wrapBlock());
 
-        LinearLayout playing = row();
-        playing.setGravity(Gravity.CENTER);
+        LinearLayout track = new LinearLayout(ui.context());
+        track.setGravity(Gravity.CENTER);
         words = new LinearLayout(ui.context());
         words.setOrientation(LinearLayout.VERTICAL);
         title = line(ui.bold(ui.text("", 14, NexusUi.TEXT)));
@@ -175,27 +184,18 @@ final class MediaPanel {
         artist.setPadding(0, ui.dp(2), 0, 0);
         words.addView(title);
         words.addView(artist);
-        playing.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        track.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         previous = key(MediaKeyView.PREVIOUS, "Brano precedente", "previous");
         play = key(MediaKeyView.PLAY, "Riproduci", "toggle");
         next = key(MediaKeyView.NEXT, "Brano successivo", "next");
-        playing.addView(previous);
-        playing.addView(play);
-        playing.addView(next);
-        card.addView(playing, new LinearLayout.LayoutParams(-1, -2));
+        track.addView(previous);
+        track.addView(play);
+        track.addView(next);
+        card.addView(track, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout level = row();
-        mute = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE);
-        mute.setOnClickListener(view -> send("mute", !last.optBoolean("muted")));
-        LinearLayout.LayoutParams muteParams = new LinearLayout.LayoutParams(-2, -2);
-        muteParams.leftMargin = -ui.dp(12);
-        level.addView(mute, muteParams);
-        volume = new FaderView(ui, this::levelChanged);
-        volume.setContentDescription("Volume del PC");
-        level.addView(volume, new LinearLayout.LayoutParams(0, -2, 1));
-        card.addView(level, new LinearLayout.LayoutParams(-1, -2));
+        volume = new LevelRow(ui, "PC", "Volume del PC", this::levelChanged, muted -> commands.send("mute", muted));
+        card.addView(volume, new LinearLayout.LayoutParams(-1, -2));
 
-        mixer.attach(card);
         outputs = new FoldView(ui, outputs != null && outputs.isOpen());
         Button toggle = ui.fold("Uscita", outputs);
         output = toggle;
@@ -205,6 +205,8 @@ final class MediaPanel {
         toggleParams.topMargin = -ui.dp(8);
         card.addView(toggle, toggleParams);
         card.addView(outputs, new LinearLayout.LayoutParams(-1, -2));
+        programs.attach(slot);
+        mixer.attach(slot);
     }
 
     /** Prima l'uscita in uso, poi le altre: nomi puliti, senza il doppione tra parentesi. */
@@ -240,8 +242,8 @@ final class MediaPanel {
             Button choice = ui.button(Formats.audioOutput(item.optString("name")), current, false);
             choice.setSelected(current);
             choice.setMaxLines(1);
-            choice.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            choice.setOnClickListener(view -> { if (!current) send("output", item.optString("id")); });
+            choice.setEllipsize(TextUtils.TruncateAt.END);
+            choice.setOnClickListener(view -> { if (!current) commands.send("output", item.optString("id")); });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             params.bottomMargin = ui.dp(8);
             body.addView(choice, params);
@@ -253,20 +255,14 @@ final class MediaPanel {
         key.setContentDescription(label);
         key.setOnClickListener(view -> {
             if (kind == MediaKeyView.PLAY) { hold.toggled(playing); play.setOn(!playing); }
-            send(op, null);
+            commands.send(op, null);
         });
         return key;
     }
 
-    private LinearLayout row() {
-        LinearLayout row = new LinearLayout(ui.context());
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        return row;
-    }
-
     private static TextView line(TextView view) {
         view.setMaxLines(1);
-        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        view.setEllipsize(TextUtils.TruncateAt.END);
         return view;
     }
 

@@ -31,6 +31,14 @@ final class MixerChannels {
         return null;
     }
 
+    /** Un programma scelto come canale: il suo volume è già in percentuale. */
+    static final String PROGRAM = "p:";
+
+    static JSONObject program(JSONObject media, String tuned) {
+        for (JSONObject one : list(media, "programs")) if (tuned.equals(PROGRAM + one.optString("id"))) return one;
+        return null;
+    }
+
     static String name(JSONObject channel) { return Formats.audioOutput(channel.optString("name")); }
 
     static String decibels(double gain) { return gain <= FLOOR ? "−∞" : String.format(Locale.ITALIAN, "%.1f dB", gain).replace('-', '−'); }
@@ -41,6 +49,26 @@ final class MixerChannels {
     static double fromBar(int level) {
         double gain = Math.round((FLOOR + level / 100d * (CEILING - FLOOR)) * 10d) / 10d;
         return Math.abs(gain) < .5d ? 0d : gain;
+    }
+
+    private static final String[] TONES = { "Bassi", "Medi", "Alti" };
+
+    static float[] tones(JSONObject eq) {
+        JSONArray gains = eq.optJSONArray("gains");
+        float[] all = new float[gains == null ? 0 : gains.length()];
+        for (int band = 0; band < all.length; band++) all[band] = (float) gains.optDouble(band, 0d);
+        return all;
+    }
+
+    /** Il nome di ogni banda: la sua frequenza, o il tono se il canale ne ha solo tre. */
+    static String[] toneNames(JSONObject eq) {
+        JSONArray gains = eq.optJSONArray("gains"), bands = eq.optJSONArray("bands");
+        String[] all = new String[gains == null ? 0 : gains.length()];
+        for (int band = 0; band < all.length; band++) {
+            int hertz = bands == null ? 0 : bands.optInt(band);
+            all[band] = hertz <= 0 ? TONES[Math.min(band, 2)] : hertz < 1_000 ? String.valueOf(hertz) : String.format(Locale.ITALIAN, hertz % 1_000 < 50 ? "%.0fk" : "%.1fk", hertz / 1_000d);
+        }
+        return all;
     }
 
     /** La scala del volume generale: 100 è il livello naturale, senza spinta. */

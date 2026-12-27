@@ -29,10 +29,10 @@ import java.util.List;
  * dispositivo a sé, con un accesso che si revoca da solo. Qui vivono solo il collegamento e le conferme; la grafica
  * sta in {@link WatchScene}.
  */
-public final class WatchActivity extends Activity implements ConsoleSession.Host, LiveTelemetry.Listener, WatchPages.Commands, WatchScene.Listener, WatchUpdater.Host {
+public final class WatchActivity extends Activity implements ConsoleSession.Host, LiveTelemetry.Listener, WatchPages.Commands, WatchScene.Listener, WatchUpdater.Host, AudioCommands.Listener {
     /** Il nome che Android dava alle preferenze di questa schermata: chi è già associato lo resta. */
     static final String PREFERENCES = "local.nexus.console.WatchActivity";
-    private static final long FIRST_RETRY_MS = 4_000L, LAST_RETRY_MS = 15_000L, WAKING_RETRY_MS = 1_200L, MEDIA_MS = 2_000L, VOLUME_MS = 120L, OUTCOME_MS = 1_300L;
+    private static final long FIRST_RETRY_MS = 4_000L, LAST_RETRY_MS = 15_000L, WAKING_RETRY_MS = 1_200L, MEDIA_MS = 2_000L, OUTCOME_MS = 1_300L;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Motion motion = new Motion(() -> this.foreground && !this.destroyed);
@@ -89,7 +89,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         // Il suono dal vivo costa radio: solo mentre si guardano i canali o se ne regola uno.
         levels = new LiveLevels(session, main, new LiveLevels.Watcher() {
             @Override public boolean wanted() {
-                return online && foreground && scene.page() == WatchPages.AUDIO && (scene.showing(mixer) || !tuned.isEmpty()) && motion.enabled() && !motion.resting();
+                return online && foreground && scene.page() == WatchPages.AUDIO && (scene.showing(mixer) || !tuned.isEmpty() && !tuned.startsWith(MixerChannels.PROGRAM)) && motion.enabled() && !motion.resting();
             }
             @Override public void onLevels(JSONObject now) {
                 if (scene.showing(mixer)) mixer.live(now);
@@ -121,6 +121,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         metrics = new WatchMetrics(ui, size, scene.dial()::setChosen);
         outputs = new WatchOutputs(ui, size, id -> media("output", id));
         mixer = new WatchMixer(ui, size, id -> { tune(id); scene.closeSheet(); });
+        audio = new AudioCommands(session, main, this);
+        equalizer = new WatchEqualizer(ui, size, new WatchEqualizer.Commands() {
+            @Override public void change(JSONObject value) { audio.send("channel", value); }
+            @Override public void channels(View from) { WatchActivity.this.outputs(from); }
+        });
         start = new WatchStart(ui, size, this::showSettings);
         settings = new WatchSettings(ui, size, updater::look, () -> { scene.openSheet(start, settings.view()); start.open(); });
         timer = new WatchTimer(ui, size, new WatchTimer.Choice() {
@@ -549,8 +554,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     @Override public void onMenu(float x, float y) { scene.openSheet(menu, x, y); menu.open(scene.page()); }
 
-    private long quietUntil;
-    private int waitingLevel = -1;
+    private AudioCommands audio;
+    private WatchEqualizer equalizer;
     private boolean mediaInFlight;
 
     /** Impronta dell'ultimo stato mostrato: rimandandola, il PC risponde appena qualcosa cambia. */
@@ -569,7 +574,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         session.request("GET", "/api/media" + (wait && !heard.isEmpty() ? "?wait=8000&seen=" + heard : ""), null, true, value -> {
             if (mine != listening) return;
             mediaInFlight = false;
-            showMedia(value);
+            // Una lettura partita prima dell'ultimo gesto riporterebbe indietro il volume per un istante.
+            if (!audio.busy()) showMedia(value);
             main.removeCallbacks(media);
             main.postDelayed(media, value.optString("stamp").isEmpty() ? motion.pace(MEDIA_MS) : lessBefore ? HUSH_MS : HEARD_MS);
         }, true, () -> { if (mine != listening) return; mediaInFlight = false; main.postDelayed(media, MEDIA_MS); });
@@ -578,8 +584,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private boolean songless = true;
 
     private void showMedia(JSONObject value) {
-        // Una lettura partita prima dell'ultimo gesto riporterebbe indietro il volume per un istante.
-        if (!online || waitingLevel >= 0 || SystemClock.uptimeMillis() < quietUntil) return;
+        if (!online) return;
         JSONObject known = value.optBoolean("available") ? value : null;
         // Tra un brano e l'altro il PC per un attimo non dice nulla: si cambia aspetto solo se resta così.
         boolean less = known == null || known.optJSONObject("playing") == null;
@@ -589,11 +594,12 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         heard = value.optString("stamp");
         heardState = known;
         JSONObject mixing = MixerChannels.master(known);
-        mixer.set(mixing, value.optInt("volume"), value.optBoolean("muted"));
-        JSONObject channel = tuned.isEmpty() ? null : MixerChannels.find(mixing, tuned);
-        if (channel == null) tuned = "";
-        else known = focus(known, channel);
-        scene.pages.setChannel(channel == null ? "" : MixerChannels.name(channel));
+        mixer.set(mixing, known, value.optInt("volume"), value.optBoolean("muted"));
+        JSONObject channel = tuned.isEmpty() ? null : MixerChannels.find(mixing, tuned), program = tuned.isEmpty() ? null : MixerChannels.program(known, tuned);
+        if (channel == null && program == null) tuned = "";
+        else known = focus(known, channel, program);
+        scene.pages.setChannel(channel != null ? MixerChannels.name(channel) : program != null ? program.optString("name") : "");
+        if (scene.showing(equalizer)) equalizer.show(MixerChannels.find(mixing, equalizer.channel()));
         scene.pages.updateMedia(known);
         outputs.set(known == null ? null : known.optJSONArray("outputs"));
         followCover(known == null ? null : known.optJSONObject("playing"));
@@ -608,16 +614,15 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     private void tune(String id) {
         if (tuned.equals(id)) return;
-        sendLevel.run();
         tuned = id;
-        quietUntil = 0L;
         scene.dial().setLive(0);
         if (heardState != null) showMedia(heardState);
     }
 
-    /** La pagina audio vista da un canale solo: il suo livello e il suo muto, tutto il resto uguale. */
-    private static JSONObject focus(JSONObject media, JSONObject channel) {
-        return json("available", true, "volume", MixerChannels.percent(channel.optDouble("gain")), "muted", channel.optBoolean("muted"),
+    /** La pagina audio vista da un canale o da un programma solo: il suo livello e il suo muto, tutto il resto uguale. */
+    private static JSONObject focus(JSONObject media, JSONObject channel, JSONObject program) {
+        return json("available", true, "volume", channel == null ? program.optInt("volume") : MixerChannels.percent(channel.optDouble("gain")),
+            "muted", (channel == null ? program : channel).optBoolean("muted"),
             "sounding", media.optBoolean("sounding"), "playing", media.optJSONObject("playing"), "outputs", media.optJSONArray("outputs"), "mixer", media.optJSONObject("mixer"));
     }
 
@@ -660,28 +665,26 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     }
 
     @Override public void media(String op, Object value) {
-        // Un canale scelto prende il posto del volume generale.
-        if (!tuned.isEmpty() && "volume".equals(op)) { media("channel", json("id", tuned, "gain", MixerChannels.fromPercent((int) value))); return; }
-        if (!tuned.isEmpty() && "mute".equals(op)) { media("channel", json("id", tuned, "muted", value)); return; }
-        JSONObject body = value == null ? json("op", op) : json("op", op, "value", value);
-        quietUntil = 0L;
-        session.request("POST", "/api/media", body, true, this::showMedia, true, () -> outcome("Non riuscito", "L’audio del PC non ha risposto"));
+        boolean level = "volume".equals(op);
+        // Un canale o un programma scelto prende il posto del volume generale.
+        if (tuned.isEmpty() || !level && !"mute".equals(op)) audio.send(op, value);
+        else if (tuned.startsWith(MixerChannels.PROGRAM)) audio.send("program", json("id", tuned.substring(MixerChannels.PROGRAM.length()), level ? "volume" : "muted", value));
+        else audio.send("channel", json("id", tuned, level ? "gain" : "muted", level ? MixerChannels.fromPercent((int) value) : value));
     }
 
-    private final Runnable sendLevel = () -> {
-        int level = waitingLevel;
-        waitingLevel = -1;
-        if (level < 0) return;
-        media("volume", level);
-        quietUntil = SystemClock.uptimeMillis() + 400L;
-    };
+    @Override public void onAudio(JSONObject state) { if (!destroyed) showMedia(state); }
 
-    @Override public void onVolume(int percent, boolean settled) {
-        boolean idle = waitingLevel < 0;
-        waitingLevel = percent;
-        if (settled) { main.removeCallbacks(sendLevel); sendLevel.run(); }
-        else if (idle) main.postDelayed(sendLevel, VOLUME_MS);
+    /** Il PC non ha eseguito: un colpetto, e la pagina torna ai valori veri. */
+    @Override public void onAudioRefused() {
+        if (destroyed || !foreground) return;
+        WatchTouch.feel(WatchTouch.EDGE);
+        heard = "";
+        if (heardState != null) showMedia(heardState);
+        main.removeCallbacks(media);
+        main.post(media);
     }
+
+    @Override public void onVolume(int percent, boolean settled) { media("volume", percent); }
 
     // #endregion
 
@@ -725,6 +728,13 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override public void outputs(View from) {
         if (MixerChannels.master(heardState) != null) { scene.openSheet(mixer, from); mixer.open(tuned); levels.follow(); }
         else { scene.openSheet(outputs, from); outputs.open(); }
+    }
+
+    @Override public void equalizer(View from) {
+        JSONObject target = WatchEqualizer.target(MixerChannels.master(heardState), tuned);
+        if (target == null) return;
+        equalizer.show(target);
+        scene.openSheet(equalizer, from);
     }
 
     /** Su un'app la pressione lunga apre ciò che si può fare con lei; ovunque altrove il menu. */

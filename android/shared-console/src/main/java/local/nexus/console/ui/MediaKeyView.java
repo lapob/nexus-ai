@@ -10,12 +10,12 @@ import android.graphics.Path;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 /**
- * Tasto del telecomando audio: brano precedente, riproduci o pausa, successivo, muto, uscita. Il triangolo si apre nelle due
+ * Tasto del telecomando audio: brano precedente, riproduci o pausa, successivo, muto, uscita, equalizzatore. Il triangolo si apre nelle due
  * barre della pausa seguendo lo stato vero del PC.
  */
 @SuppressLint("ViewConstructor")
 public final class MediaKeyView extends NexusCanvasView {
-    public static final int PREVIOUS = 0, PLAY = 1, NEXT = 2, MUTE = 3, OUTPUT = 4;
+    public static final int PREVIOUS = 0, PLAY = 1, NEXT = 2, MUTE = 3, OUTPUT = 4, EQUALIZER = 5;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -119,6 +119,7 @@ public final class MediaKeyView extends NexusCanvasView {
         path.rewind();
         if (kind == PLAY) play(x, y, unit);
         else if (kind == MUTE) mute(canvas, x, y, unit);
+        else if (kind == EQUALIZER) tones(canvas, x, y, unit);
         else if (kind == OUTPUT && on) faders(canvas, x, y, unit);
         else if (kind == OUTPUT) headphones(canvas, x, y, unit);
         else skip(x, y, unit * (kind == NEXT ? 1 : -1), unit);
@@ -187,6 +188,21 @@ public final class MediaKeyView extends NexusCanvasView {
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeWidth(1.8f * unit);
         canvas.drawArc(x - 8.4f * unit, y - 8 * unit, x + 8.4f * unit, y + 8.8f * unit, 180, 180, false, paint);
+    }
+
+    /** Una linea che sale e scende, con i due punti da muovere. */
+    private void tones(Canvas canvas, float x, float y, float unit) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(1.8f * unit);
+        path.moveTo(x - 10 * unit, y + 1.5f * unit);
+        path.cubicTo(x - 7 * unit, y + 1.5f * unit, x - 7 * unit, y - 5 * unit, x - 4 * unit, y - 5 * unit);
+        path.cubicTo(x, y - 5 * unit, x, y + 5 * unit, x + 4 * unit, y + 5 * unit);
+        path.cubicTo(x + 7 * unit, y + 5 * unit, x + 7 * unit, y - 1.5f * unit, x + 10 * unit, y - 1.5f * unit);
+        canvas.drawPath(path, paint);
+        path.rewind();
+        path.addCircle(x - 4 * unit, y - 5 * unit, 2.7f * unit, Path.Direction.CW);
+        path.addCircle(x + 4 * unit, y + 5 * unit, 2.7f * unit, Path.Direction.CW);
     }
 
     /** Tre cursori: i canali del mixer. */

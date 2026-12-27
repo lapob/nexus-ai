@@ -77,6 +77,19 @@ final class TabStrip extends LinearLayout {
         addView(tab, params);
     }
 
+    /** Un nome lungo si rimpicciolisce per entrare: gli altri lo seguono, così la fila ha una misura sola. */
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        float least = Float.MAX_VALUE;
+        for (int index = 0; index < getChildCount(); index++) least = Math.min(least, ((Button) getChildAt(index)).getTextSize());
+        for (int index = 0; index < getChildCount(); index++) {
+            Button tab = (Button) getChildAt(index);
+            if (tab.getTextSize() <= least + .5f) continue;
+            tab.setAutoSizeTextTypeWithDefaults(android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+            tab.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, least);
+        }
+    }
+
     /** Scheda aperta, o -1. Alla prima volta la luce c'è già; poi ci scivola, con il bordo davanti che anticipa. */
     void open(int index, boolean instant) {
         boolean off = lit == 0f;

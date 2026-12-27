@@ -136,4 +136,34 @@ test('Voicemeeter: un canale, una cosa sola, e nulla che possa uscire dal comand
   for (const value of [null, {}, { id: 's9', gain: 0 }, { id: 's1;Command.Shutdown=1', gain: 0 }, { id: 's1', gain: 13 }, { id: 's1', gain: '0' }, { id: 's1', gain: NaN }, { id: 'b1', route: 'b0', on: true }, { id: 's1', route: 'A1=1;', on: true }]) assert.throws(() => change(value), { status: 400 });
 });
 
+test('equalizzatore, effetti e interruttori: una cosa sola per comando, dentro i limiti', () => {
+  const ok = (value) => normalizeMediaRequest({ op: 'channel', value }).value;
+  assert.deepEqual(ok({ id: 's0', band: 2, gain: -3.5 }), { id: 's0', band: 2, gain: -3.5 });
+  assert.deepEqual(ok({ id: 'b0', flat: true }), { id: 'b0', flat: true });
+  assert.deepEqual(ok({ id: 'b0', eq: false }), { id: 'b0', eq: false });
+  assert.deepEqual(ok({ id: 's1', solo: true }), { id: 's1', solo: true });
+  assert.deepEqual(ok({ id: 's0', gate: 2.5 }), { id: 's0', gate: 2.5 });
+  for (const value of [{ id: 's0', band: 9, gain: 0 }, { id: 's0', band: 0, gain: 13 }, { id: 's0', band: 0 }, { id: 'b0', solo: true }, { id: 's0', comp: 11 }, { id: 's0', eq: 'sì' }, { id: 's0', flat: false }])
+    assert.throws(() => normalizeMediaRequest({ op: 'channel', value }), { code: 'MEDIA_COMMAND_INVALID' }, JSON.stringify(value));
+  assert.deepEqual(normalizeMediaRequest({ op: 'mixer-restart' }), { op: 'mixer-restart' });
+});
+
+test('programmi: volume e muto, senza rivelare il processo', () => {
+  const { programId, publicPrograms } = require('../src/infrastructure/windows/program-volume');
+  const id = programId('firefox');
+  assert.deepEqual(normalizeMediaRequest({ op: 'program', value: { id, volume: 40 } }).value, { id, volume: 40 });
+  assert.deepEqual(normalizeMediaRequest({ op: 'program', value: { id, muted: true } }).value, { id, muted: true });
+  for (const value of [null, { id }, { id, volume: 101 }, { id: 'firefox', volume: 10 }, { id, volume: '10' }])
+    assert.throws(() => normalizeMediaRequest({ op: 'program', value }), { code: 'MEDIA_COMMAND_INVALID' });
+  const shown = publicPrograms([{ key: 'firefox', name: 'Browser\u0000', volume: 140, muted: false }, null, { name: 'senza chiave' }]);
+  assert.deepEqual(shown, [{ id, name: 'Browser', volume: 100, muted: false }]);
+  assert.doesNotMatch(JSON.stringify(shown), /firefox/);
+});
+
+test('un cursore audio non consuma il limite di richieste del resto di Control', () => {
+  const gateway = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/remote/remote-session-gateway.js'), 'utf8');
+  assert.match(gateway, /url\.pathname === '\/api\/media' && device\.scope === 'console'/);
+  assert.match(gateway, /\`\$\{requestKey\}:media\`, MEDIA_REQUEST_LIMIT/);
+});
+
 // #endregion

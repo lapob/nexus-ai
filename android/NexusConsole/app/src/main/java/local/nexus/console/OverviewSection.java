@@ -42,7 +42,7 @@ final class OverviewSection {
     void build(LinearLayout overview, JSONObject snapshot) {
         shield = new AiShield(ui);
         // In cima la diagnosi: è la prima cosa da sapere, e un tocco apre il centro notifiche. Poi ciò che aspetta te
-        // (consenso dell'agente, aggiornamento), i comandi rapidi, gli strumenti, l'audio e le novità una volta sola.
+        // (consenso dell'agente, aggiornamento), i comandi rapidi, gli strumenti e le novità una volta sola.
         LinearLayout presence = ui.card();
         presence.setBackground(ui.pressable(presence.getBackground(), NexusUi.lighten(NexusUi.SURFACE, 6), 22, false));
         presence.setClickable(true);
@@ -86,7 +86,7 @@ final class OverviewSection {
         stage.addView(board.build(snapshot, stage::follow), new LinearLayout.LayoutParams(-1, -2));
         overview.addView(stage, instruments);
         if (WhatsNewCard.pending(dashboard.preferences())) overview.addView(WhatsNewCard.build(ui, dashboard.preferences()), new LinearLayout.LayoutParams(-1, -2));
-        dashboard.attachEveryday(ui.slot(overview), incoming, key -> keys.addView(key, new LinearLayout.LayoutParams(0, -2, 1)));
+        dashboard.attachEveryday(incoming, key -> keys.addView(key, new LinearLayout.LayoutParams(0, -2, 1)));
         // Scudo AI: protezione del motore AI, eventuale eccezione e giorni rimasti.
         ui.slot(overview).addView(shield.view(), new LinearLayout.LayoutParams(-1, -2));
         shield.render(snapshot);

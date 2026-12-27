@@ -30,7 +30,7 @@ import java.util.WeakHashMap;
 
 /**
  * Cruscotto della workstation: titolo e tab a pillola nella barra sovrapposta,
- * quattro sezioni (Panoramica, Nucleo, App, Sistema) costruite ciascuna dalla
+ * cinque sezioni (Panoramica, Nucleo, App, Audio, Sistema) costruite ciascuna dalla
  * propria classe. La telemetria aggiorna i valori sul posto per tag, senza
  * ricostruire le viste; la posizione di scorrimento è ricordata per sezione.
  */
@@ -52,7 +52,7 @@ final class DashboardScreen {
     static final String HOME = "Panoramica";
     /** Centro notifiche: una sezione senza scheda, aperta dalla campanella sempre in vista. */
     static final String INBOX = "Notifiche";
-    private static final String[] SECTIONS = { "Panoramica", "Nucleo", "App", "Sistema" };
+    private static final String[] SECTIONS = { "Panoramica", "Nucleo", "App", "Audio", "Sistema" };
 
     private final ConsoleShell shell;
     private final NexusUi ui;
@@ -141,7 +141,7 @@ final class DashboardScreen {
         });
     }
 
-    static final String SYSTEM = "Sistema";
+    static final String SYSTEM = "Sistema", AUDIO = "Audio";
 
     /** Notifiche di sicurezza (nuovo dispositivo, runtime AI da aggiornare): aprono la sezione Sistema. */
     boolean openSection(String name) {
@@ -256,7 +256,7 @@ final class DashboardScreen {
     }
 
     NexusUi ui() { return ui; }
-    void attachEveryday(LinearLayout audio, LinearLayout incoming, java.util.function.Consumer<local.nexus.console.ui.QuickKeyView> keys) { if (resources != null) resources.attachEveryday(audio, incoming, keys); }
+    void attachEveryday(LinearLayout incoming, java.util.function.Consumer<local.nexus.console.ui.QuickKeyView> keys) { if (resources != null) resources.attachEveryday(incoming, keys); }
     JSONObject snapshot() { return lastDashboardSnapshot; }
     String section() { return dashboardSection; }
     boolean atHome() { return HOME.equals(dashboardSection); }
@@ -357,18 +357,18 @@ final class DashboardScreen {
 
         dashboardPanels.clear();
         dashboardTabs.clear();
-        // Quattro schede uguali, sempre tutte in vista: il simbolo sopra il nome, di lato quando lo schermo è basso.
+        // Cinque schede uguali, sempre tutte in vista: il simbolo sopra il nome, di lato quando lo schermo è basso.
         strip = new TabStrip(ui);
         for (String name : SECTIONS) {
             LinearLayout panel = new LinearLayout(ui.context());
             panel.setOrientation(LinearLayout.VERTICAL);
             dashboardPanels.put(name, panel);
             Button tab = ui.button(name, false, false);
-            tab.setPadding(ui.dp(4), ui.dp(compactHeader ? 6 : 9), ui.dp(4), ui.dp(compactHeader ? 6 : 8));
+            tab.setPadding(ui.dp(2), ui.dp(compactHeader ? 6 : 9), ui.dp(2), ui.dp(compactHeader ? 6 : 8));
             tab.setMaxLines(1);
             // In dp: con caratteri di sistema molto grandi il nome si adatta alla scheda invece di tagliarsi.
             float large = Math.min(1.3f, ui.context().getResources().getConfiguration().fontScale);
-            tab.setAutoSizeTextTypeUniformWithConfiguration(9, Math.round((compactHeader ? 14 : 13) * large), 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
+            tab.setAutoSizeTextTypeUniformWithConfiguration(8, Math.round((compactHeader ? 14 : 13) * large), 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
             if (!compactHeader) tab.setMinHeight(ui.dp(58));
             tab.setOnClickListener(v -> tab(name));
             dashboardTabs.put(name, tab);
@@ -385,6 +385,7 @@ final class DashboardScreen {
         unbuilt.clear();
         unbuilt.put(HOME, () -> overview.build(dashboardPanels.get(HOME), lastDashboardSnapshot));
         unbuilt.put("App", () -> apps.renderApplicationsPanel(dashboardPanels.get("App"), lastDashboardSnapshot));
+        unbuilt.put(AUDIO, () -> resources.attachAudio(dashboardPanels.get(AUDIO)));
         unbuilt.put(SYSTEM, () -> system.build(dashboardPanels.get(SYSTEM), lastDashboardSnapshot, security));
         unbuilt.put("Nucleo", () -> services.build(dashboardPanels.get("Nucleo"), lastDashboardSnapshot));
         unbuilt.put(INBOX, () -> inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox));
@@ -414,6 +415,7 @@ final class DashboardScreen {
         switch (section) {
             case "Panoramica": return "dashboard";
             case "Sistema": return "system";
+            case "Audio": return "volume";
             case "Nucleo": return "nexus";
             default: return "apps";
         }
@@ -467,7 +469,7 @@ final class DashboardScreen {
             Button tab = dashboardTabs.get(key);
             if (tab == null) continue; // il centro notifiche ha la campanella, non una scheda
             tab.setSelected(selected);
-            // TalkBack: "Sezione Sistema, 2 di 4, selezionata".
+            // TalkBack: "Sezione Sistema, 5 di 5, selezionata".
             tab.setContentDescription("Sezione " + key + ", " + (order.indexOf(key) + 1) + " di " + SECTIONS.length);
             if (android.os.Build.VERSION.SDK_INT >= 30) tab.setStateDescription(selected ? "selezionata" : null);
         }
@@ -480,6 +482,7 @@ final class DashboardScreen {
                 open ? Color.rgb(206, 246, 244) : NexusUi.lighten(NexusUi.SURFACE, 6), 16, false));
         }
         refreshBell();
+        if (changed && AUDIO.equals(name)) resources.audioOpened();
         host.onSectionChanged();
     }
 

@@ -6,13 +6,14 @@
  */
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { PROGRAM_TYPE, normalizeProgram, programId, publicPrograms } = require('./program-volume');
 const { MIXER_TYPE, OPEN_MIXER, normalizeChannel, publicMixer, publicLevels } = require('./voicemeeter');
 
 const IDLE_MS = 60_000;
 const REPLY_MS = 6_000;
 /** Tra una frase e l'altra il suono manca per un attimo: prima di dire «silenzio» si aspetta. */
 const HUSH_MS = 3_000;
-const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output', 'channel', 'cover', 'levels']);
+const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output', 'channel', 'program', 'mixer-restart', 'cover', 'levels']);
 /** I livelli partono a piccoli gruppi: pochi messaggi, movimento continuo, e un comando dato intanto passa in mezzo. */
 const LEVEL_FRAMES = 4;
 const LEVEL_MS = 50;
@@ -42,6 +43,7 @@ const AUDIO_TYPE = String.raw`using System; using System.Collections.Generic; us
 public static class NexusAudio {
   public static bool Sounding() { var d = Default(); if (d == null) return false; object o; var id = typeof(IMeter).GUID; d.Activate(ref id, 23, IntPtr.Zero, out o); float peak; ((IMeter)o).GetPeakValue(out peak); return peak > 0.0005f; }
   static IEnumerator All() { return (IEnumerator)(object)new DeviceEnumerator(); }
+  internal static List<IDevice> Devices() { var found = new List<IDevice>(); ICollection list; int count; if (All().EnumAudioEndpoints(0, 1, out list) != 0) return found; list.GetCount(out count); for (int i = 0; i < count; i++) { IDevice d; list.Item(i, out d); found.Add(d); } return found; }
   static IDevice Default() { IDevice d; return All().GetDefaultAudioEndpoint(0, 1, out d) == 0 ? d : null; }
   static IVolume Volume() { var d = Default(); if (d == null) return null; object o; var id = typeof(IVolume).GUID; d.Activate(ref id, 23, IntPtr.Zero, out o); return (IVolume)o; }
   public static double[] Read() { var v = Volume(); if (v == null) return new double[] { -1, 0 }; float l; bool m; v.GetScalar(out l); v.GetMute(out m); return new double[] { Math.Round(l * 100), m ? 1 : 0 }; }
@@ -66,6 +68,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 ${AUDIO_TYPE}
 ${MIXER_TYPE}
+${PROGRAM_TYPE}
 '@
 ${OPEN_MIXER}
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -127,6 +130,10 @@ $song = { param($one) [string](Wait-Operation ($one.TryGetMediaPropertiesAsync()
 function Test-Mixer { [NexusMixer]::On() -and [bool](@([NexusAudio]::Outputs() | Where-Object { $_[2] -and $_[1] -like '*Voicemeeter*' }).Count) }
 function Set-Channel($change) {
   if (-not [NexusMixer]::On()) { throw 'chiuso' }
+  if ($null -ne $change.band) { [NexusMixer]::SetBand($change.id, [int]$change.band, [double]$change.gain); return }
+  if ($change.flat) { [NexusMixer]::Flatten($change.id); return }
+  foreach ($switch in @{ eq = 'EQ.on'; mono = 'Mono'; solo = 'Solo' }.GetEnumerator()) { if ($null -ne $change.($switch.Key)) { [NexusMixer]::SetSwitch($change.id, $switch.Value, [bool]$change.($switch.Key)); return } }
+  foreach ($effect in 'Comp', 'Gate', 'Denoiser') { if ($null -ne $change.$effect) { [NexusMixer]::SetVoice($change.id, $effect, [double]$change.$effect); return } }
   if ($null -ne $change.gain) { [NexusMixer]::SetGain($change.id, [double]$change.gain) }
   elseif ($null -ne $change.muted) { [NexusMixer]::SetMute($change.id, [bool]$change.muted) }
   else { [NexusMixer]::SetRoute($change.id, $change.route, [bool]$change.on) }
@@ -141,6 +148,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'volume' { if (Test-Mixer) { [NexusMixer]::Volume([int]$request.value); if ([int]$request.value -gt 0) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Set([int]$request.value) } }
       'mute' { if (Test-Mixer) { [NexusMixer]::Mute([bool]$request.value); if (-not $request.value) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Mute([bool]$request.value) } }
       'channel' { Set-Channel $request.value }
+      'program' { if ($null -ne $request.value.volume) { [NexusPrograms]::Set($request.value.key, [int]$request.value.volume) } else { [NexusPrograms]::Mute($request.value.key, [bool]$request.value.muted) } }
+      'mixer-restart' { if (-not [NexusMixer]::On()) { throw 'chiuso' }; [NexusMixer]::Restart() }
       'output' { [NexusAudio]::Use([string]$request.value) }
       'toggle' { Send-Player { param($one) $one.TryTogglePlayPauseAsync() } 0xB3 600 $status }
       'next' { Send-Player { param($one) $one.TrySkipNextAsync() } 0xB0 900 $song }
@@ -164,10 +173,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
     $level = [NexusAudio]::Read()
     $outputs = @([NexusAudio]::Outputs() | ForEach-Object { @{ id = $_[0]; name = $_[1]; current = [bool]$_[2] } })
-    $reply = @{ id = $id; ok = $true; volume = [int]$level[0]; muted = ($level[1] -eq 1); outputs = $outputs; playing = $playing; sounding = [NexusAudio]::Sounding() }
+    $reply = @{ id = $id; ok = $true; volume = [int]$level[0]; muted = ($level[1] -eq 1); outputs = $outputs; playing = $playing; sounding = [NexusAudio]::Sounding(); programs = [NexusPrograms]::Read() }
     if ([NexusMixer]::On()) { $mixer = [NexusMixer]::Read(); $mixer['master'] = [bool](@($outputs | Where-Object { $_.current -and $_.name -like '*Voicemeeter*' }).Count); $reply.mixer = $mixer }
   } catch { $reply = @{ id = $id; ok = $false } }
-  [Console]::Out.WriteLine(($reply | ConvertTo-Json -Compress -Depth 6)); [Console]::Out.Flush()
+  [Console]::Out.WriteLine(($reply | ConvertTo-Json -Compress -Depth 8)); [Console]::Out.Flush()
 }
 [NexusMixer]::Close()
 `;
@@ -201,6 +210,11 @@ function normalizeMediaRequest(value) {
     if (!change) throw failure('Canale del mixer non valido.', 'MEDIA_COMMAND_INVALID', 400);
     return Object.freeze({ op, value: change });
   }
+  if (op === 'program') {
+    const change = normalizeProgram(value.value);
+    if (!change) throw failure('Programma non valido.', 'MEDIA_COMMAND_INVALID', 400);
+    return Object.freeze({ op, value: change });
+  }
   return Object.freeze({ op });
 }
 
@@ -217,6 +231,7 @@ function publicState(reply, live) {
     muted: reply.muted === true || Boolean(mixer?.master && reply.mixer.muted),
     outputs,
     ...(mixer && { mixer }),
+    programs: publicPrograms(reply.programs),
     /** C'è suono, anche da un programma che non dice a Windows che cosa sta suonando. */
     sounding: reply.sounding === true || reply.playing?.active === true,
     playing: title ? { title, artist: clean(reply.playing.artist, 80), active: reply.playing.active === true, next: reply.playing.next === true, previous: reply.playing.previous === true } : null
@@ -233,7 +248,7 @@ function publicCover(reply) {
 function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPLY_MS, platform = process.platform } = {}) {
   let child = null, buffer = '', idle = null, sequence = 0, queue = Promise.resolve();
   const waiting = new Map();
-  let devices = new Map(), heardAt = -Infinity;
+  let devices = new Map(), programs = new Map(), heardAt = -Infinity;
   const channelsHeard = new Map();
 
   function stop() {
@@ -301,6 +316,7 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
       return publicLevels(reply.peaks);
     }
     devices = new Map((reply.outputs || []).map((entry) => [outputId(entry.id), entry.id]));
+    programs = new Map((reply.programs || []).map((entry) => [programId(entry.key), entry.key]));
     const now = Date.now();
     for (const strip of reply.mixer?.strips || []) if (strip.live === true) channelsHeard.set(strip.id, now);
     const live = (channel) => now - (channelsHeard.get(channel) ?? -Infinity) < HUSH_MS;
@@ -325,6 +341,12 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
 
   function enqueue(request) {
     const run = queue.then(async () => {
+      if (request.op === 'program') {
+        const { id, ...change } = request.value;
+        if (!programs.has(id)) await send({ op: 'status' });
+        if (!programs.has(id)) throw failure('Il programma non ha più un suono da regolare.', 'MEDIA_PROGRAM_MISSING', 409);
+        return send({ op: 'program', value: { ...change, key: programs.get(id) } });
+      }
       if (request.op !== 'output') return send(request);
       if (!devices.has(request.value)) await send({ op: 'status' });
       const target = devices.get(request.value);

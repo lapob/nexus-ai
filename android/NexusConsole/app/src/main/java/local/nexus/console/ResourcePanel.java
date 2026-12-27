@@ -53,7 +53,7 @@ final class ResourcePanel {
         this.care = new CarePanel(ui, session, main, foreground);
         this.blackBox = new BlackBoxPanel(ui, session, main, foreground);
         this.exam = new ExamPanel(ui, session, main, foreground);
-        this.media = new MediaPanel(ui, session, main, foreground);
+        this.audio = new AudioSection(ui, session, main, foreground);
         this.files = new FilesPanel(ui, session);
         this.energy = new EnergyPanel(ui, session, main, foreground, files::download);
     }
@@ -62,13 +62,12 @@ final class ResourcePanel {
     private final CarePanel care;
     private final BlackBoxPanel blackBox;
     private final ExamPanel exam;
-    private final MediaPanel media;
+    private final AudioSection audio;
     private final FilesPanel files;
     private final EnergyPanel energy;
 
-    /** Audio e scambi con il PC in Panoramica: i tasti di testo copiato e file finiscono in `keys`. */
-    void attachEveryday(LinearLayout audio, LinearLayout incoming, java.util.function.Consumer<QuickKeyView> keys) {
-        media.attach(audio);
+    /** Scambi con il PC in Panoramica: i tasti di testo copiato e file finiscono in `keys`. */
+    void attachEveryday(LinearLayout incoming, java.util.function.Consumer<QuickKeyView> keys) {
         ClipboardExchange clipboard = new ClipboardExchange(ui, session);
         keys.accept(clipboard.take);
         keys.accept(clipboard.give);
@@ -77,6 +76,10 @@ final class ResourcePanel {
 
     FilesPanel files() { return files; }
 
+    void attachAudio(LinearLayout target) { audio.attach(target); }
+
+    /** La sezione Audio si è aperta: i valori veri arrivano subito, senza aspettare la lettura dopo. */
+    void audioOpened() { audio.resume(); }
 
     void attachEnergy(TopicBoard.Topic target) { energy.attach(target); }
 
@@ -104,9 +107,9 @@ final class ResourcePanel {
         resume();
     }
 
-    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); media.resume(); energy.resume(); files.refresh(); }
+    void resume() { main.removeCallbacks(poll); main.post(poll); models.resume(); care.resume(); blackBox.resume(); exam.resume(); audio.resume(); energy.resume(); files.refresh(); }
 
-    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); media.pause(); energy.pause(); }
+    void pause() { main.removeCallbacks(poll); models.pause(); care.pause(); blackBox.pause(); exam.pause(); audio.pause(); energy.pause(); }
 
     private void refresh() {
         if (inFlight || !session.signedIn()) return;

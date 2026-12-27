@@ -660,7 +660,7 @@ test('i livelli dal vivo si leggono solo mentre si guardano, su telefono e orolo
   assert.match(levels, /if \(watcher\.wanted\(\)\) watcher\.onLevels\(levels\); else stop\(\);/);
   assert.match(mixer, /foreground\.active\(\) && inView\(\) && ui\.motion\(\)\.enabled\(\) && !ui\.motion\(\)\.resting\(\)/);
   assert.match(mixer, /void pause\(\) \{[^}]*levels\.stop\(\);/);
-  assert.match(watch, /scene\.page\(\) == WatchPages\.AUDIO && \(scene\.showing\(mixer\) \|\| !tuned\.isEmpty\(\)\)/);
+  assert.match(watch, /scene\.page\(\) == WatchPages\.AUDIO && \(scene\.showing\(mixer\) \|\| !tuned\.isEmpty\(\) && !tuned\.startsWith\(MixerChannels\.PROGRAM\)\)/);
   assert.match(watch, /live\.stop\(\);\s+levels\.stop\(\);\s+main\.removeCallbacks\(clock\);/);
 });
 

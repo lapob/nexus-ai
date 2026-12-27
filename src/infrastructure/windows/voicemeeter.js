@@ -44,7 +44,8 @@ public static class NexusMixer {
   static float Number(string name) { float value; return VBVMR_GetParameterFloat(name, out value) == 0 ? value : 0f; }
   static string Text(string name) { var value = new char[512]; if (VBVMR_GetParameterStringW(name, value) != 0) return ""; var text = new string(value); int end = text.IndexOf('\0'); return end < 0 ? text : text.Substring(0, end); }
   static void Write(string script) { VBVMR_SetParameters(script); Wait(150); }
-  static string Gain(string target, double value) { return target + ".Gain=" + Math.Max(-60, Math.Min(12, value)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ";"; }
+  static string Gain(string target, double value) { return target + ".Gain=" + Decimal(Math.Max(-60, Math.Min(12, value))) + ";"; }
+  static string Decimal(double value) { return value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture); }
   static string Name(string id) { return (id[0] == 's' ? "Strip[" : "Bus[") + id[1] + "]"; }
   static string Tag(int bus) { return bus < shape[2] ? "A" + (bus + 1) : "B" + (bus - shape[2] + 1); }
   /** Le uscite che si sentono davvero: quelle con una scheda collegata. */
@@ -67,8 +68,37 @@ public static class NexusMixer {
   public static void SetGain(string id, double value) { Write(Gain(Name(id), value)); }
   public static void SetMute(string id, bool on) { Write(Name(id) + ".Mute=" + (on ? 1 : 0) + ";"); }
   public static void SetRoute(string id, string bus, bool on) { int index = bus[1] - '0'; if (index < shape[2] + shape[3]) Write(Name(id) + "." + Tag(index) + "=" + (on ? 1 : 0) + ";"); }
+  static bool Physical(string id) { return id[0] == 's' && id[1] - '0' < shape[0]; }
+  /** I canali dei programmi hanno tre toni; le uscite, e in Potato i microfoni, sei bande su ogni lato. */
+  static bool Banded(string id) { return shape != Shapes[1] && (id[0] == 'b' || shape == Shapes[3] && Physical(id)); }
+  static bool Toned(string id) { return id[0] == 's' && !Physical(id); }
+  static string Bands(string id, int band, double value) {
+    var script = ""; var name = Name(id); value = Math.Max(-12, Math.Min(12, value));
+    if (Toned(id)) return band < 3 ? name + ".EQGain" + (band + 1) + "=" + Decimal(value) + ";" : "";
+    if (Banded(id)) for (int side = 0; side < (id[0] == 'b' ? 8 : 2); side++) script += name + ".EQ.channel[" + side + "].cell[" + band + "].gain=" + Decimal(value) + ";";
+    return script;
+  }
+  /** Una banda che si muove deve sentirsi: se l'equalizzatore del canale era spento si accende. */
+  public static void SetBand(string id, int band, double value) { Write(Bands(id, band, value) + (Banded(id) ? Name(id) + ".EQ.on=1;" : "")); }
+  public static void Flatten(string id) { var script = ""; for (int band = 0; band < 6; band++) script += Bands(id, band, 0); Write(script); }
+  public static void SetSwitch(string id, string what, bool on) { Write(Name(id) + "." + what + "=" + (on ? 1 : 0) + ";"); }
+  public static void SetVoice(string id, string what, double value) { if (Physical(id)) Write(Name(id) + "." + what + "=" + Decimal(Math.Max(0, Math.Min(10, value))) + ";"); }
+  public static void Restart() { VBVMR_SetParameters("Command.Restart=1;"); }
+  /** Toni, effetti della voce e interruttori: solo quelli che questa versione del mixer ha davvero. */
+  static Dictionary<string, object> Finish(Dictionary<string, object> one, string id, string name) {
+    if (Toned(id)) one["eq"] = new Dictionary<string, object> { { "gains", new[] { Number(name + ".EQGain1"), Number(name + ".EQGain2"), Number(name + ".EQGain3") } } };
+    else if (Banded(id)) {
+      var gains = new float[6]; var centers = new float[6];
+      for (int band = 0; band < 6; band++) { var cell = name + ".EQ.channel[0].cell[" + band + "]."; gains[band] = Number(cell + "gain"); centers[band] = Number(cell + "f"); }
+      one["eq"] = new Dictionary<string, object> { { "on", Number(name + ".EQ.on") > 0 }, { "gains", gains }, { "bands", centers } };
+    }
+    if (id[0] == 's') one["solo"] = Number(name + ".Solo") > 0;
+    if (!Toned(id)) one["mono"] = Number(name + ".Mono") > 0;
+    if (Physical(id) && shape != Shapes[1]) one["voice"] = shape == Shapes[3] ? new[] { Number(name + ".Comp"), Number(name + ".Gate"), Number(name + ".Denoiser") } : new[] { Number(name + ".Comp"), Number(name + ".Gate") };
+    return one;
+  }
   static Dictionary<string, object> Channel(string id, string name, string device) {
-    return new Dictionary<string, object> { { "id", id }, { "label", Text(name + ".Label") }, { "device", device }, { "gain", Math.Round(Number(name + ".Gain"), 1) }, { "muted", Number(name + ".Mute") > 0 } };
+    return Finish(new Dictionary<string, object> { { "id", id }, { "label", Text(name + ".Label") }, { "device", device }, { "gain", Math.Round(Number(name + ".Gain"), 1) }, { "muted", Number(name + ".Mute") > 0 } }, id, name);
   }
   /** Picco di adesso, dopo il cursore, sulla stessa scala della barra: da -60 a +12 dB in cento parti. Solo i canali che si sentono. */
   static void Peak(System.Text.StringBuilder all, string id, int type, int first) {
@@ -124,10 +154,18 @@ const clean = (value, limit) => String(value || '').replace(/[\u0000-\u001f\u007
 const level = (value) => Math.round(Math.max(FLOOR, Math.min(CEILING, Number(value) || 0)) * 10) / 10;
 const PROGRAM_CHANNELS = Object.freeze(['Voicemeeter Input', 'Voicemeeter AUX', 'Voicemeeter VAIO3']);
 
-/** Un canale e una sola cosa da cambiare: livello, muto o dove si sente. Null se non è un comando valido. */
+const TONE = 12, BANDS = 6, VOICE = Object.freeze(['comp', 'gate', 'denoiser']);
+const tenth = (value, low, high) => Math.round(Math.max(low, Math.min(high, Number(value) || 0)) * 10) / 10;
+const within = (value, low, high) => typeof value === 'number' && value >= low && value <= high;
+
+/** Un canale e una sola cosa da cambiare: livello, muto, uscite, toni, effetti. Null se non è un comando valido. */
 function normalizeChannel(value) {
   const id = String(value?.id || '');
   if (!CHANNEL.test(id)) return null;
+  if (value.band !== undefined) return Number.isInteger(value.band) && within(value.band, 0, BANDS - 1) && within(value.gain, -TONE, TONE) ? Object.freeze({ id, band: value.band, gain: tenth(value.gain, -TONE, TONE) }) : null;
+  if (value.flat === true) return Object.freeze({ id, flat: true });
+  for (const name of id[0] === 's' ? ['eq', 'mono', 'solo'] : ['eq', 'mono']) if (typeof value[name] === 'boolean') return Object.freeze({ id, [name]: value[name] });
+  if (id[0] === 's') for (const name of VOICE) if (within(value[name], 0, 10)) return Object.freeze({ id, [name]: tenth(value[name], 0, 10) });
   if (typeof value.gain === 'number' && value.gain >= FLOOR && value.gain <= CEILING) return Object.freeze({ id, gain: level(value.gain) });
   if (typeof value.muted === 'boolean') return Object.freeze({ id, muted: value.muted });
   if (id[0] === 's' && BUS.test(String(value.route || '')) && typeof value.on === 'boolean') return Object.freeze({ id, route: value.route, on: value.on });
@@ -137,6 +175,18 @@ function normalizeChannel(value) {
 /** Un'etichetta di sole barre o puntini non è un nome. */
 const named = (text) => (/[\p{L}\p{N}]/u.test(text) ? clean(text, 40) : '');
 
+/** Toni, effetti e interruttori di un canale: c'è solo ciò che il mixer ha davvero. */
+function extras(entry) {
+  const gains = Array.isArray(entry.eq?.gains) ? entry.eq.gains.slice(0, BANDS).map((value) => tenth(value, -TONE, TONE)) : [];
+  const voice = Array.isArray(entry.voice) ? entry.voice.slice(0, VOICE.length).map((value) => tenth(value, 0, 10)) : [];
+  return {
+    ...(gains.length && { eq: { gains, ...(typeof entry.eq.on === 'boolean' && { on: entry.eq.on }), ...(Array.isArray(entry.eq.bands) && { bands: entry.eq.bands.slice(0, BANDS).map((value) => Math.round(Number(value) || 0)) }) } }),
+    ...(voice.length && { voice }),
+    ...(typeof entry.mono === 'boolean' && { mono: entry.mono }),
+    ...(typeof entry.solo === 'boolean' && { solo: entry.solo })
+  };
+}
+
 /** Il mixer come lo vede Control; `master` dice se il volume generale è il suo. */
 function publicMixer(mixer, live = () => false) {
   if (!mixer) return null;
@@ -145,11 +195,11 @@ function publicMixer(mixer, live = () => false) {
     master: mixer.master === true,
     strips: list(mixer.strips).map((entry) => ({
       id: entry.id, name: named(entry.label) || clean(entry.device, 40) || PROGRAM_CHANNELS[entry.place] || 'Canale', mic: !(entry.place >= 0),
-      gain: level(entry.gain), muted: entry.muted === true, live: live(entry.id), routes: (entry.routes || []).filter((bus) => BUS.test(bus))
+      gain: level(entry.gain), muted: entry.muted === true, live: live(entry.id), routes: (entry.routes || []).filter((bus) => BUS.test(bus)), ...extras(entry)
     })),
     buses: list(mixer.buses).map((entry) => ({
       id: entry.id, tag: clean(entry.tag, 2), name: clean(entry.device, 60) || (String(entry.tag)[0] === 'B' ? 'Microfono virtuale' : named(entry.label) || 'Uscita'),
-      gain: level(entry.gain), muted: entry.muted === true
+      gain: level(entry.gain), muted: entry.muted === true, ...extras(entry)
     }))
   };
 }

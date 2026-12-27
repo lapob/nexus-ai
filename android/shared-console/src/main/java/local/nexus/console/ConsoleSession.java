@@ -35,6 +35,8 @@ final class ConsoleSession {
         default void whenCalm(Runnable action) { runOnUi(action); }
         /** Nessun ingresso ha risposto: mostrare il varco offline. */
         void onConnectionLost();
+        /** Il PC c'è, ma ha detto no a questo comando: di norma non è un motivo per lasciare la pagina. */
+        default void onRefused() { onConnectionLost(); }
         /** Bootstrap riuscito: aprire la superficie autenticata. */
         void onSignedIn();
         /** Scollegato per scelta: niente associazione automatica finché non si tocca «Collega di nuovo». */
@@ -269,6 +271,7 @@ final class ConsoleSession {
             // Le attese lunghe non devono occupare le corsie delle letture.
             boolean launch = command && path.startsWith("/api/presence/") || path.contains("?wait=");
             (launch ? launches : command ? commands : network).execute(() -> {
+                boolean answered = false;
                 for (String candidate : connectionCandidates()) {
                     HttpURLConnection connection = null;
                     try {
@@ -292,7 +295,12 @@ final class ConsoleSession {
                             host.runOnUi(() -> { onFailure.run(); onRevoked(refused); });
                             return;
                         }
-                        if (status < 200 || status >= 300) throw new Exception("unavailable");
+                        if (status < 200 || status >= 300) {
+                            // La risposta è del PC, non di un passaggio in mezzo: chiederlo di nuovo da un'altra strada non serve.
+                            answered = text.startsWith("{") && text.contains("\"error\"");
+                            if (answered) break;
+                            throw new Exception("unavailable");
+                        }
                         JSONObject result = new JSONObject(text);
                         rememberServer(candidate);
                         if (silentFailure && "GET".equals(method)) host.whenCalm(() -> done.accept(result));
@@ -301,9 +309,11 @@ final class ConsoleSession {
                     } catch (Exception ignored) { }
                     finally { release(connection); }
                 }
+                final boolean refused = answered && authenticated;
                 host.runOnUi(() -> {
                     onFailure.run();
-                    if (!silentFailure && host.isForeground()) host.onConnectionLost();
+                    if (silentFailure || !host.isForeground()) return;
+                    if (refused) host.onRefused(); else host.onConnectionLost();
                 });
             });
         } catch (RejectedExecutionException ignored) {

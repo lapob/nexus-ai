@@ -257,6 +257,12 @@ test('orologio: con Voicemeeter la corona regola il canale scelto', () => {
   assert.match(activity, /"channel"/);
 });
 
+test('orologio: l’equalizzatore ascolta il dito e la corona, e di traverso si torna indietro', () => {
+  const sheet = watchFile('WatchEqualizer.java'), bands = read('android/shared-console/src/main/java/local/nexus/console/ui/EqualizerView.java');
+  assert.match(sheet, /void step\(int direction\) \{ bands\.step\(direction\);/);
+  assert.match(bands, /if \(whole && across > slop && across > up\) \{\s+held = false;\s+getParent\(\)\.requestDisallowInterceptTouchEvent\(false\);/);
+});
+
 test('orologio: stesso nucleo e stessi componenti di Control, in proporzione al diametro', () => {
   assert.match(watchFile('WatchScene.java'), /new ControlCoreView\(/);
   assert.match(watchFile('WatchPages.java'), /new WatchKey\([\s\S]*new MediaKeyView\(/);

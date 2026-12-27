@@ -38,6 +38,7 @@ final class WatchPages {
         void timer(View from);
         void metric(int index, View from);
         void outputs(View from);
+        void equalizer(View from);
         /** Il dito tira il nucleo verso una parte. */
         void lean(float x, float y);
     }
@@ -48,7 +49,7 @@ final class WatchPages {
     private final Commands commands;
     private final TextView[] values = new TextView[4];
     private final Surge surge = new Surge(4);
-    private TextView clock, track, artist, level, tuned, uptime;
+    private TextView clock, track, artist, level, uptime;
     private WatchWave wave;
     private WatchKey all, engine, search, images;
     private View enginePart, searchPart, imagesPart;
@@ -58,7 +59,7 @@ final class WatchPages {
     private JSONObject latest;
     /** Mentre qualcosa cambia la pagina si rilegge da sola, senza aspettare i dati successivi. */
     private final Runnable again = () -> power(latest, AiPower.state(latest));
-    private MediaKeyView previous, play, next, mute, output;
+    private MediaKeyView previous, play, next, mute, output, tones;
     private WatchKey timer;
     private String planned = "";
     private boolean playing, muted;
@@ -79,6 +80,13 @@ final class WatchPages {
 
     /** Posto di un elemento e quanto se ne scosta mentre la pagina passa. */
     private static final class Spot { float base, drift, x, y; }
+
+    static void reposition(View view, float x, float y, int size) {
+        Spot spot = (Spot) view.getTag();
+        spot.x = x;
+        spot.y = y;
+        settle(view, spot, size);
+    }
 
     /** Sposta il centro di un elemento già al suo posto; la scala è quella con cui si vede lì. */
     private void move(View view, float x, float y, float scale) {
@@ -256,43 +264,49 @@ final class WatchPages {
         place(page, play, size, .5f, .52f, 0f);
         place(page, next, size, .77f, .52f, 0f);
         level = line(13, NexusUi.TEXT, false);
-        place(page, level, size, .5f, .8f, .24f);
-        tuned = line(11, NexusUi.MUTED, false);
-        place(page, tuned, size, .5f, .69f, .3f);
+        place(page, level, size, .5f, .66f, .28f);
         mute = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.MUTE).glass();
         mute.setOnClickListener(view -> commands.media("mute", !muted));
-        place(page, mute, size, .39f, .84f, 0f);
+        orbit(page, mute, POWER_ANGLE[0], 0f);
+        tones = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.EQUALIZER).glass();
+        tones.setContentDescription("Equalizzatore");
+        tones.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.equalizer(view); });
+        orbit(page, tones, POWER_ANGLE[1], 0f);
         output = new MediaKeyView(ui.context(), ui.motion(), MediaKeyView.OUTPUT).glass();
         output.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.outputs(view); });
-        place(page, output, size, .61f, .84f, 0f);
-        hush(1f);
+        orbit(page, output, POWER_ANGLE[2], 0f);
+        hush(1f, 0f);
     }
 
-    /** 0 in ascolto, 1 in silenzio. */
-    private float hush = 1f;
+    /** 0 in ascolto, 1 in silenzio; e quanto spazio prende il tasto centrale quando in silenzio può ancora servire. */
+    private float hush = 1f, ready;
     private android.animation.ValueAnimator hushing;
-    private boolean silent = true;
+    private boolean silent = true, resumable;
 
-    /** In silenzio il volume è il protagonista e restano tre tasti lungo la cornice; appena qualcosa suona torna il telecomando. */
-    private void hush(boolean value) {
-        if (value == silent) return;
+    /** In silenzio il volume è il protagonista; appena qualcosa suona torna il telecomando. I tre tasti sulla cornice restano fermi. */
+    private void hush(boolean value, boolean canResume) {
+        if (value == silent && canResume == resumable) return;
         silent = value;
+        resumable = canResume;
         if (hushing != null) hushing.cancel();
-        if (!ui.motion().enabled() || !level.isShown()) { hush(value ? 1f : 0f); return; }
-        hushing = android.animation.ValueAnimator.ofFloat(hush, value ? 1f : 0f);
+        float goal = value ? 1f : 0f, room = canResume ? 1f : 0f, from = hush, had = ready;
+        if (!ui.motion().enabled() || !level.isShown()) { hush(goal, room); return; }
+        hushing = android.animation.ValueAnimator.ofFloat(0f, 1f);
         hushing.setDuration(ui.motion().duration(NexusMotion.SPRING));
         hushing.setInterpolator(ui.motion().emphasized());
-        hushing.addUpdateListener(animation -> hush((float) animation.getAnimatedValue()));
+        hushing.addUpdateListener(animation -> { float t = (float) animation.getAnimatedValue(); hush(mix(from, goal, t), mix(had, room, t)); });
         hushing.start();
     }
 
-    private void hush(float at) {
+    private void hush(float at, float room) {
         hush = at;
-        move(track, .5f, mix(.2f, .565f, at), mix(1f, .86f, at));
-        move(level, .5f, mix(.8f, .4f, at), mix(1.3f, 3f, at));
-        move(play, .5f, mix(.49f, .825f, at), mix(1.2f, 1f, at));
-        move(mute, mix(.26f, .275f, at), mix(.735f, .755f, at), 1f);
-        move(output, mix(.74f, .725f, at), mix(.735f, .755f, at), 1f);
+        ready = room;
+        move(track, .5f, mix(.2f, mix(.545f, .44f, room), at), mix(1f, .9f, at));
+        move(level, .5f, mix(.66f, mix(.385f, .29f, room), at), mix(1.2f, mix(3.4f, 2.8f, room), at));
+        move(play, .5f, mix(.49f, .595f, at), mix(1.2f, 1f, at));
+        float shown = Math.max(1f - at, room);
+        play.setAlpha(shown);
+        play.setVisibility(shown < .01f ? View.INVISIBLE : View.VISIBLE);
         for (MediaKeyView side : new MediaKeyView[] { previous, next }) {
             side.setVisibility(at > .99f ? View.INVISIBLE : View.VISIBLE);
             side.setAlpha(Math.max(0f, 1f - 2f * at));
@@ -322,10 +336,10 @@ final class WatchPages {
     private void pc(FrameLayout page) {
         for (int place = 0; place < METRIC_ORDER.length; place++) orbit(page, value(METRIC_ORDER[place]), METRIC_ANGLE[place], .21f);
         wave = new WatchWave(ui);
-        wave.setLayoutParams(new FrameLayout.LayoutParams(Math.round(size * .5f), Math.round(size * .16f)));
-        place(page, wave, size, .5f, .54f, .5f);
+        wave.setLayoutParams(new FrameLayout.LayoutParams(Math.round(size * .42f), Math.round(size * .15f)));
+        place(page, wave, size, .5f, .515f, .42f);
         uptime = line(12, NexusUi.MUTED, false);
-        place(page, uptime, size, .5f, .643f, .34f);
+        place(page, uptime, size, .5f, .598f, .4f);
         int diameter = Math.round(size * .2f);
         WatchKey restart = new WatchKey(ui, diameter).set("restart", "Riavvia il computer, dopo la conferma", false, true);
         WatchKey shutdown = new WatchKey(ui, diameter).set("power", "Spegni il computer, dopo la conferma", true, true);
@@ -426,13 +440,14 @@ final class WatchPages {
         // Un programma può suonare senza dire a Windows che cosa: il suono si sente comunque.
         boolean sounding = known && media.optBoolean("sounding");
         playing = song == null ? sounding : song.optBoolean("active");
-        hush(song == null && !sounding);
+        hush(song == null && !sounding, known && hold.answers(sounding));
         muted = known && media.optBoolean("muted");
         volume = known ? media.optInt("volume") : -1;
         String by = song == null ? "" : song.optString("artist");
         set(track, song == null ? channel : song.optString("title"));
         track.setTextColor(song == null && !sounding ? NexusUi.MUTED : NexusUi.TEXT);
-        set(artist, by);
+        // Regolando un canale il suo nome prende la riga dell'artista: dice che cosa muovono corona e anello.
+        set(artist, song == null || channel.isEmpty() ? by : channel);
         play.setOn(playing);
         play.setContentDescription(playing ? "Metti in pausa" : "Riproduci");
         // Chi non dice a Windows che cosa suona obbedisce comunque ai tasti: finché si sente restano accesi.
@@ -444,6 +459,7 @@ final class WatchPages {
         boolean mixing = MixerChannels.master(media) != null;
         output.setEnabled(known && (mixing || media.optJSONArray("outputs") != null && media.optJSONArray("outputs").length() > 1));
         output.setOn(mixing);
+        tones.setVisibility(mixing && WatchEqualizer.target(MixerChannels.master(media), "") != null ? View.VISIBLE : View.INVISIBLE);
         output.setContentDescription(mixing ? "Scegli il canale da regolare" : "Scegli dove si sente");
         mute.setContentDescription(muted ? "Riattiva l'audio" : "Togli l'audio");
         showLevel(volume);
@@ -457,13 +473,12 @@ final class WatchPages {
     }
 
     /** I tasti prendono la luce del brano. */
-    void setTone(int tone) { for (MediaKeyView key : new MediaKeyView[] { previous, play, next, mute, output }) key.setTone(tone); }
+    void setTone(int tone) { for (MediaKeyView key : new MediaKeyView[] { previous, play, next, mute, output, tones }) key.setTone(tone); }
 
     void showLevel(int percent) {
         volume = percent;
         // In silenzio il numero è grande e il nome del canale prende il posto del brano.
         set(level, percent < 0 ? "" : percent + "%");
-        set(tuned, silent ? "" : channel);
     }
 
     /** Canale del mixer che la corona sta regolando; vuoto per il volume generale. */
