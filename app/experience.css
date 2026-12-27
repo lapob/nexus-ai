@@ -71,7 +71,7 @@
 .nxs-motion-ready .nxs-motion-candidate {
   transition:
     opacity calc(var(--nxs-reveal-duration) * .82) cubic-bezier(.16, 1, .3, 1),
-    transform var(--nxs-reveal-duration) cubic-bezier(.16, 1, .3, 1);
+    transform var(--nxs-reveal-duration) var(--nxs-glide);
   will-change: opacity, transform;
 }
 
@@ -92,7 +92,7 @@
 @media (hover: hover) and (pointer: fine) {
   .product-mockup--real .device-frame,
   .app-card-visual__screen {
-    transition: transform .48s cubic-bezier(.16, 1, .3, 1), border-color .3s ease, box-shadow .3s ease;
+    transition: transform .56s var(--nxs-glide), border-color .3s ease, box-shadow .3s ease;
   }
 
   .product-mockup--real .device-frame:hover,
@@ -169,7 +169,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .nxs-motion-ready .download-hero.nxs-in-view {
-    animation: nxs-download-arrive .64s cubic-bezier(.16, 1, .3, 1) both;
+    animation: nxs-download-arrive .8s var(--nxs-glide) both;
   }
 
   @keyframes nxs-download-arrive {

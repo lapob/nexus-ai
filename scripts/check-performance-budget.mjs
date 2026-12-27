@@ -26,7 +26,8 @@ const ai = (file) => file.relative.startsWith("ai-assets/");
 const aiEntry = files.filter((file) => ai(file) && /^ai-assets\/index-[A-Za-z0-9_-]+\.js$/.test(file.relative));
 const checks = [
   { label: "JavaScript client", actual: sum((file) => site(file) && file.relative.endsWith(".js")), maximum: 525 * 1024 },
-  { label: "AI: modulo d'ingresso", actual: aiEntry.length === 1 ? aiEntry[0].bytes : 0, maximum: 332 * 1024 },
+  // 334 KiB dal 27/12/2026: il testo che scorre e la pagina che lo accompagna devono esserci dalla prima risposta.
+  { label: "AI: modulo d'ingresso", actual: aiEntry.length === 1 ? aiEntry[0].bytes : 0, maximum: 334 * 1024 },
   // 530 KiB dal 13/12/2026: progetti sincronizzati, spazio Codice e set completo di icone, tutti su richiesta
   // (il modulo d'ingresso, che decide la velocità del primo disegno, è sceso e resta sotto il proprio tetto).
   // 550 KiB dal 13/12/2026 (sera): Cerca a popup, Nexo, palette e impostazioni a sezioni, tutti moduli su richiesta.

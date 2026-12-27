@@ -4,6 +4,14 @@
 
 /* Refined premium identity */
 :root{--cyan:#63e6dc}
+/* Le due curve del movimento, le stesse dell'app: la prima supera la meta di un soffio e si posa, la seconda ci arriva e basta. */
+:root { --nxs-spring: cubic-bezier(.2, 0, 0, 1); --nxs-glide: cubic-bezier(.2, 0, 0, 1); }
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --nxs-spring: linear(0, 0.048, 0.158, 0.295, 0.436, 0.565, 0.678, 0.77, 0.843, 0.899, 0.94, 0.968, 0.988, 1, 1.007, 1.01, 1.011, 1.011, 1.01, 1.008, 1.007, 1.005, 1.004, 1.003, 1.002, 1.001, 1.001, 1, 1);
+    --nxs-glide: linear(0, 0.046, 0.148, 0.271, 0.393, 0.506, 0.604, 0.686, 0.754, 0.809, 0.852, 0.887, 0.914, 0.934, 0.95, 0.962, 0.972, 0.979, 0.984, 0.988, 0.991, 0.993, 0.995, 0.996, 0.997, 0.998, 0.999, 0.999, 1);
+  }
+}
 .nav{background:linear-gradient(180deg,rgba(7,11,11,.78),transparent);backdrop-filter:blur(12px)}
 .brand{font-size:12px}
 .eyebrow{display:flex;align-items:center;gap:10px}.eyebrow svg{color:#8ff7fa}
@@ -467,7 +475,7 @@ body {
 
 @media (hover: hover) and (pointer: fine) {
   .presence-grid article {
-    transition: transform .2s cubic-bezier(.22, 1, .36, 1), border-color .2s ease, background-color .2s ease;
+    transition: transform .56s var(--nxs-glide), border-color .2s ease, background-color .2s ease;
   }
 
   .presence-grid article:hover {
@@ -478,7 +486,7 @@ body {
 
   .primary-button svg,
   .app-card > a svg {
-    transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+    transition: transform .56s var(--nxs-glide);
   }
 
   .primary-button:hover svg,
@@ -505,26 +513,11 @@ body {
   .nxs-motion-ready .hero > .eyebrow,
   .nxs-motion-ready .hero > h1,
   .nxs-motion-ready .hero > .hero-actions {
-    animation: nxs-hero-arrive .72s cubic-bezier(.22, 1, .36, 1) both;
+    animation: nxs-hero-arrive .8s var(--nxs-glide) both;
   }
 
   .nxs-motion-ready .hero > h1 { animation-delay: .07s; }
   .nxs-motion-ready .hero > .hero-actions { animation-delay: .19s; }
-
-  .nxs-motion-ready .nxs-motion-candidate {
-    opacity: 0;
-    transform: translate3d(0, 32px, 0) scale(.992);
-    transition:
-      opacity .66s cubic-bezier(.22, 1, .36, 1),
-      transform .72s cubic-bezier(.22, 1, .36, 1);
-    will-change: opacity, transform;
-  }
-
-  .nxs-motion-ready .nxs-motion-candidate.nxs-in-view {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    will-change: auto;
-  }
 
   .nxs-motion-ready .app-grid .app-card.nxs-motion-candidate:nth-child(1) {
     transition-delay: 0ms;
@@ -555,7 +548,7 @@ body {
     background: linear-gradient(118deg, transparent 20%, rgba(114, 244, 255, .055) 49%, transparent 76%);
     opacity: 0;
     transform: translate3d(-28%, 0, 0);
-    transition: opacity .35s ease, transform .7s cubic-bezier(.22, 1, .36, 1);
+    transition: opacity .35s ease, transform .8s var(--nxs-glide);
   }
 
   .app-card:hover::after {
