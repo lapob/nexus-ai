@@ -60,6 +60,7 @@ test('preferisce il modello Whisper più accurato disponibile', (t) => {
   fs.writeFileSync(path.join(directory, 'ggml-small-q5_1.bin'), '');
   assert.match(findWhisperModel(directory), /ggml-small-q5_1\.bin$/);
   assert.equal(path.basename(findWhisperModel(directory)), require('../config/whisper-runtime.json').model.file, 'lo stesso che si scarica');
+  assert.match(fs.readFileSync(path.join(__dirname, '../scripts/provision-whisper-runtime.ps1'), 'utf8'), /a-zA-Z0-9\._-/, 'il nome del modello ha un trattino basso');
 });
 
 test('ogni configurazione letta dai sorgenti dell\'app entra anche nell\'installer', () => {

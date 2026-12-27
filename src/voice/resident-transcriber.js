@@ -42,7 +42,7 @@ async function verifyResidentFiles(directory, signal, policy = manifest) {
   }
   for (const [name, expected] of Object.entries(files)) {
     signal?.throwIfAborted();
-    if (!/^[a-zA-Z0-9.-]+$/.test(name) || !/^[a-f0-9]{64}$/.test(expected)) throw failure('VOICE_INTEGRITY_FAILED');
+    if (!/^[a-zA-Z0-9._-]+$/.test(name) || !/^[a-f0-9]{64}$/.test(expected)) throw failure('VOICE_INTEGRITY_FAILED');
     const target = path.join(root, name), real = await fs.promises.realpath(target);
     if (real !== target) throw failure('VOICE_INTEGRITY_FAILED');
     const before = await fs.promises.stat(target, { bigint: true });

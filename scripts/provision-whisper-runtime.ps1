@@ -17,7 +17,7 @@ function Get-AssetHash([string]$Path) {
   finally { $stream.Dispose(); $sha.Dispose() }
 }
 foreach ($asset in @($manifest.archive, $manifest.model)) {
-  if ($asset.file -notmatch '^[a-zA-Z0-9.-]+$' -or $asset.sha256 -notmatch '^[a-f0-9]{64}$' -or
+  if ($asset.file -notmatch '^[a-zA-Z0-9._-]+$' -or $asset.sha256 -notmatch '^[a-f0-9]{64}$' -or
       $asset.url -notmatch '^https://(github\.com/ggml-org/whisper\.cpp/releases/download/v[0-9.]+/|huggingface\.co/ggerganov/whisper\.cpp/resolve/[a-f0-9]{40}/)') {
     throw 'Invalid transcription asset manifest'
   }
