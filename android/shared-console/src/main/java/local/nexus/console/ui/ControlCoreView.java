@@ -155,7 +155,7 @@ public final class ControlCoreView extends NexusCanvasView {
     }
 
     /** Pressione prolungata: l'orbita si carica da 0 a 1 e, lasciata a metà, si scarica da dove era. */
-    void setCharge(float value) {
+    public void setCharge(float value) {
         charge = value;
         invalidate();
     }

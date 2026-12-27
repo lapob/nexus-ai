@@ -47,6 +47,8 @@ final class AppRow extends LinearLayout {
         void move(String id);
         /** Il dito si è appoggiato su un comando: la sfida firmata può partire. */
         void prepare(View view);
+        /** Il dito la tiene: si solleva per essere portata sul segno, che la mette davanti. */
+        boolean lift(String id);
     }
 
     private final NexusUi ui;
@@ -110,6 +112,7 @@ final class AppRow extends LinearLayout {
             line.setTag("app-look:" + id);
             line.setFocusable(true);
             line.setOnClickListener(view -> tapped(id, actions));
+            line.setOnLongClickListener(view -> actions.lift(id));
             line.setAccessibilityDelegate(new AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View view, android.view.accessibility.AccessibilityNodeInfo info) {
                     super.onInitializeAccessibilityNodeInfo(view, info);

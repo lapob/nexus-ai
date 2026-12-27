@@ -45,6 +45,8 @@ import java.util.Map;
  */
 final class DesktopApps {
     interface Host {
+        /** L'app si solleva sotto il dito e aspetta di essere portata sul segno; falso se nessun dito la tiene. */
+        boolean lift(AppPlateDrawable plate, Runnable launch, Runnable inPlace);
         /** Activity in primo piano con la dashboard come schermata corrente. */
         boolean onDashboard();
         /** Conteggio delle app aperte cambiato: aggiornare il riepilogo del nucleo. */
@@ -415,6 +417,7 @@ final class DesktopApps {
         @Override public void look(String id) { glance(id); }
         @Override public void move(String id) { DesktopApps.this.move(id); }
         @Override public void prepare(View view) { prepareOnTouch(view); }
+        @Override public boolean lift(String id) { return !pending(id) && host.lift(plateOf(id), () -> openOrShow(id, name(id), false), () -> { }); }
     };
 
     /** La sola app di cui si sta guardando la finestra. */
@@ -599,7 +602,15 @@ final class DesktopApps {
             : "supremo".equals(id) && !Boolean.TRUE.equals(applicationAdminReady.get(id)) ? "Configura UAC sul PC" : "";
     }
 
-    /** App chiusa: tutta la tessera la apre; tenendola premuta diventa un'icona sulla schermata Home del telefono. */
+    /** L'icona da portare in giro: una copia, la sua resta sulla pagina. */
+    private AppPlateDrawable plateOf(String id) {
+        return new AppPlateDrawable(ui, library.glyph(id), library.icon(id), Boolean.TRUE.equals(knownState(id)) ? AppPlateDrawable.OPEN : AppPlateDrawable.CLOSED);
+    }
+
+    /**
+     * App chiusa: tutta la tessera la apre. Tenendola premuta si solleva: portata sul segno si apre sul PC, lasciata dov'è
+     * diventa un'icona sulla schermata Home del telefono.
+     */
     private Button applicationTile(String id, String label) {
         Button known = tiles.get(id);
         if (known != null) { dress(known, id, label); return known; }
@@ -616,7 +627,7 @@ final class DesktopApps {
         keepWordsWhole(tile, label);
         prepareOnTouch(tile);
         tile.setOnClickListener(view -> openOrShow(id, name(id), !Boolean.TRUE.equals(knownState(id))));
-        tile.setOnLongClickListener(view -> pinToHome(id));
+        tile.setOnLongClickListener(view -> host.lift(plateOf(id), () -> openOrShow(id, name(id), !Boolean.TRUE.equals(knownState(id))), () -> pinToHome(id)) || pinToHome(id));
         tiles.put(id, tile);
         return tile;
     }

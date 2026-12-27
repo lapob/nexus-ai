@@ -135,6 +135,9 @@ final class DashboardScreen {
             @Override public void approach(int step) { DashboardScreen.this.approach(step); }
             @Override public void carry(float share) { DashboardScreen.this.carry(share); }
             @Override public void release(boolean go) { DashboardScreen.this.release(go); }
+            @Override public boolean grows() { return atHome() && lastDashboardSnapshot != null; }
+            @Override public JSONObject snapshot() { return lastDashboardSnapshot; }
+            @Override public void explain() { openAt(SYSTEM, "Che cosa lavora adesso"); }
         });
     }
 
@@ -637,6 +640,7 @@ final class DashboardScreen {
         if (SYSTEM.equals(dashboardSection)) system.update(snapshot);
         services.update(snapshot);
         reflectLoad(snapshot);
+        if (shell.mark().out()) shell.mark().feed(snapshot);
     }
 
     private float shownLoad;

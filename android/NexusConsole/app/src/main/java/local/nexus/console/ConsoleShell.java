@@ -36,6 +36,8 @@ final class ConsoleShell {
         boolean isClosed();
         /** La dashboard è la superficie visibile: navigazione e dock restano. */
         boolean dashboardShowing();
+        /** Il segno è uscito dall'intestazione o è rientrato: Indietro lo fa rientrare. */
+        void onMarkLifted(boolean out);
     }
 
     final LinearLayout root;
@@ -64,6 +66,7 @@ final class ConsoleShell {
     private final View statusFrostOverlay;
     private final local.nexus.console.ui.ToTopView toTop;
     private final View topVeil;
+    private final LiftedMark mark;
     private final Activity activity;
     private final NexusUi ui;
     private final Motion motion;
@@ -199,6 +202,15 @@ final class ConsoleShell {
         topVeil = veil;
         toTop.veil(veil);
         viewport.addView(toTop, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        viewport.addView(mark = new LiftedMark(ui, new LiftedMark.Home() {
+            @Override public View emblem() { return navigation.findViewWithTag("emblem"); }
+            @Override public void onLifted(boolean out) {
+                // Sotto il segno la pagina non si tocca e non si legge.
+                for (View below : new View[] { scroll, navigation, ConsoleShell.this.powerDock }) below.setImportantForAccessibility(out ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+                ConsoleShell.this.host.onMarkLifted(out);
+            }
+            @Override public void explain() { if (neighbours != null) neighbours.explain(); }
+        }), new FrameLayout.LayoutParams(-1, -1));
         arrangeDock(dp(18), 0, 0);
         powerDock.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (bottom - top != oldBottom - oldTop) root.requestApplyInsets();
@@ -462,6 +474,13 @@ final class ConsoleShell {
     boolean routePageDrag(MotionEvent event, boolean dashboard, Predicate<MotionEvent> dispatchToWindow) {
         int action = event.getActionMasked();
         boolean ends = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        if (routeMark(event, dashboard, dispatchToWindow)) {
+            fingerDown = !ends;
+            lastTouchAt = android.os.SystemClock.uptimeMillis();
+            return true;
+        }
+        // Col segno fuori i tocchi sono suoi: la pagina sotto resta ferma.
+        if (mark.out()) { fingerDown = !ends; return false; }
         if (routeSideDrag(event, dashboard, dispatchToWindow)) {
             fingerDown = !ends;
             lastTouchAt = android.os.SystemClock.uptimeMillis();
@@ -500,11 +519,85 @@ final class ConsoleShell {
         return consumed;
     }
 
+    // Il segno: due dita lo fanno crescere e tornare, un'app sollevata lo segue fino a lui.
+
+    private boolean pinchReady, pinching, carryTaken;
+    private float pinchSpan, pinchFrom;
+
+    /** Solleva un'app verso il segno; {@code inPlace} se il dito la lascia dov'era. Falso se nessun dito la tiene (lettore di schermo). */
+    boolean liftApp(local.nexus.console.ui.AppPlateDrawable plate, Runnable launch, Runnable inPlace) {
+        if (!fingerDown || mark.out() || !host.dashboardShowing()) return false;
+        carryTaken = false;
+        sideCandidate = pageDragCandidate = false;
+        if (imeVisible) dismissKeyboard();
+        mark.lift(plate, dragTouchX, dragTouchY, statusFrostOverlay.getHeight(), launch, inPlace);
+        return true;
+    }
+
+    private static float span(MotionEvent event) { return (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1)); }
+
+    private static void withdraw(MotionEvent event, Predicate<MotionEvent> dispatchToWindow) {
+        MotionEvent cancel = MotionEvent.obtain(event);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        dispatchToWindow.test(cancel);
+        cancel.recycle();
+    }
+
+    private boolean routeMark(MotionEvent event, boolean dashboard, Predicate<MotionEvent> dispatchToWindow) {
+        int action = event.getActionMasked();
+        if (mark.held()) {
+            // La pagina aveva il dito: glielo si toglie una volta, poi il gesto è tutto dell'app sollevata.
+            if (!carryTaken) { carryTaken = true; withdraw(event, dispatchToWindow); }
+            mark.carry(event);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            pinching = false;
+            pinchSpan = 0f;
+            pinchReady = dashboard && !mark.carrying() && neighbours != null && !imeVisible && !searching && !backShowing() && (mark.out() || neighbours.grows());
+        }
+        if (action == MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount() == 2 && pinchReady && !sideActive && !pageDragActive) pinchSpan = span(event);
+        if (!pinching) {
+            if (pinchSpan <= 0f || action != MotionEvent.ACTION_MOVE || event.getPointerCount() != 2) return false;
+            float change = span(event) - pinchSpan;
+            if (Math.abs(change) < 2 * ViewConfiguration.get(activity).getScaledTouchSlop() || change > 0f == mark.out()) return false;
+            withdraw(event, dispatchToWindow);
+            pinching = true;
+            sideCandidate = pageDragCandidate = false;
+            pinchSpan = span(event);
+            pinchFrom = mark.out() ? 1f : 0f;
+            mark.grow(neighbours.snapshot(), statusFrostOverlay.getHeight(), systemBottom());
+            return true;
+        }
+        if (pinchSpan > 0f && action == MotionEvent.ACTION_MOVE && event.getPointerCount() >= 2) {
+            mark.follow(Math.max(0f, Math.min(1.06f, pinchFrom + (span(event) - pinchSpan) / (.38f * Math.min(root.getWidth(), root.getHeight())))));
+        } else if (pinchSpan > 0f && action != MotionEvent.ACTION_MOVE) {
+            pinchSpan = 0f;
+            boolean opens = action != MotionEvent.ACTION_CANCEL && mark.share() > (pinchFrom > 0f ? .75f : .28f);
+            root.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            mark.settle(opens);
+        }
+        return true;
+    }
+
+    @SuppressWarnings("deprecation")
+    private int systemBottom() {
+        WindowInsets insets = root.getRootWindowInsets();
+        return insets == null ? 0 : insets.getSystemWindowInsetBottom();
+    }
+
+    LiftedMark mark() { return mark; }
+
     /** Chi porta di lato la sezione aperta e la sua vicina. */
     interface Neighbours {
         void approach(int step);
         void carry(float share);
         void release(boolean go);
+        /** Due dita qui possono far crescere il segno. */
+        boolean grows();
+        org.json.JSONObject snapshot();
+        /** La pagina che spiega chi lavora adesso. */
+        void explain();
     }
 
     private Neighbours neighbours;
@@ -909,6 +1002,7 @@ final class ConsoleShell {
         // supersedes a pending transition.  Network telemetry can legitimately
         // trigger several swaps in quick succession on resume.
         settleContent();
+        mark.drop();
         if (motion.enabled() && (launched || landing)) clearStage(landing);
         else if (motion.enabled() && connected != null) settleInHeader(connected);
         content.removeAllViews();

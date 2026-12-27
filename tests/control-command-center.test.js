@@ -290,3 +290,21 @@ test('torna in cima: compare appena si scende, su telefono e orologio, e il dito
   assert.match(key, /if \(!motion\.enabled\(\)\) \{ rest\(\); return; \}/, 'senza animazioni compare e basta');
   assert.match(shell, /isTouchExplorationEnabled\(\)/, 'con la voce il nome del PC non si ritira');
 });
+
+test('gli aggiornamenti si trovano da soli: nessun comando per cercarli, un controllo regolare solo a Control aperta', () => {
+  const updater = read('ControlUpdater.java');
+  assert.doesNotMatch(updater, /control-search|Tocca per cercare|UpdatePill/);
+  assert.equal(fs.existsSync(path.join(base, 'ui/UpdatePill.java')), false);
+  assert.match(updater, /void backOnScreen\(\) \{[\s\S]{0,160}main\.postDelayed\(watch, CHECK_INTERVAL_MS\);/);
+  assert.match(updater, /void leftScreen\(boolean idle\) \{\s+main\.removeCallbacks\(watch\);/, 'in sottofondo non resta nessun timer');
+});
+
+test('il segno esce dall\'intestazione: due dita per i programmi, un\'app portata fin lì si apre', () => {
+  const mark = read('LiftedMark.java'), shell = read('ConsoleShell.java'), apps = read('DesktopApps.java'), activity = read('NativeMainActivity.java');
+  assert.match(mark, /boolean opens = lifted && hot, stays = lifted && !moved;/, 'solo lasciata sul segno si apre, solo ferma va sulla Home');
+  assert.match(mark, /release\(action == MotionEvent\.ACTION_UP\)/, 'un gesto annullato non apre nulla');
+  assert.match(shell, /if \(!fingerDown \|\| mark\.out\(\) \|\| !host\.dashboardShowing\(\)\) return false;/, 'il lettore di schermo tiene la pressione lunga di sempre');
+  assert.match(apps, /\(\) -> pinToHome\(id\)\) \|\| pinToHome\(id\)/);
+  assert.match(activity, /handleOnBackPressed\(\) \{\s+if \(shell\.mark\(\)\.out\(\)\) \{ shell\.mark\(\)\.settle\(false\); return; \}/);
+  assert.match(activity, /shell\.mark\(\)\.drop\(\);\s+shell\.settleContent\(\);\s+super\.onPause/);
+});

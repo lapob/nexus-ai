@@ -288,6 +288,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         main.removeCallbacks(securityRefresh);
         // Un passaggio tra pagine a metà non deve restare disegnato sopra quella vera al ritorno.
         shell.dropBack();
+        shell.mark().drop();
         shell.settleContent();
         super.onPause();
     }
@@ -467,12 +468,14 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         backNavigation = new OnBackPressedCallback(false) {
             private float startY;
             @Override public void handleOnBackStarted(BackEventCompat event) {
+                if (shell.mark().out()) return;
                 shell.content.animate().cancel();
                 startY = event.getTouchY();
                 if (currentScreen == SCREEN_DASHBOARD) dashboard.beginBack();
             }
             @Override public void handleOnBackProgressed(BackEventCompat event) {
                 float progress = Math.max(0f, Math.min(1f, event.getProgress()));
+                if (shell.mark().out()) { shell.mark().follow(1f - .22f * progress); return; }
                 boolean left = event.getSwipeEdge() == BackEventCompat.EDGE_LEFT;
                 // Con la ricerca aperta si torna all'elenco delle app, non alla Panoramica: cedono solo i risultati.
                 if (currentScreen == SCREEN_DASHBOARD && apps.searching()) { apps.leanSearch(progress); return; }
@@ -481,11 +484,13 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
                 if (currentScreen == SCREEN_DASHBOARD) dashboard.previewBack(progress);
             }
             @Override public void handleOnBackCancelled() {
+                if (shell.mark().out()) { shell.mark().settle(true); return; }
                 apps.settleSearch();
                 shell.backCancelled();
                 dashboard.resetBackPreview();
             }
             @Override public void handleOnBackPressed() {
+                if (shell.mark().out()) { shell.mark().settle(false); return; }
                 if (currentScreen == SCREEN_DASHBOARD && apps.leaveSearch()) return;
                 shell.settleContent();
                 dashboard.resetBackPreview();
@@ -498,8 +503,12 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     private void updateBackNavigation() {
         if (backNavigation != null) backNavigation.setEnabled(currentScreen == SCREEN_POWER
-            || (currentScreen == SCREEN_DASHBOARD && !dashboard.atHome()));
+            || (currentScreen == SCREEN_DASHBOARD && (!dashboard.atHome() || shell.mark().out())));
     }
+
+    @Override public boolean lift(local.nexus.console.ui.AppPlateDrawable plate, Runnable launch, Runnable inPlace) { return shell.liftApp(plate, launch, inPlace); }
+
+    @Override public void onMarkLifted(boolean out) { updateBackNavigation(); }
 
     private void navigateBack() {
         if (currentScreen == SCREEN_POWER) {

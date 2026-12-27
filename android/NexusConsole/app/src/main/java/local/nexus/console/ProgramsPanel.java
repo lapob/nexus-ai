@@ -25,7 +25,7 @@ final class ProgramsPanel {
     private static final String[] NAMES = { "CPU", "RAM", "GPU", "Disco" };
     private static final String[] SPOKEN = { "Programmi che usano di più il processore", "Programmi che occupano più memoria",
         "Programmi che usano di più la scheda grafica", "Programmi che leggono e scrivono di più" };
-    private static final String[] EMPTY = { "Il processore è a riposo", "Lettura della memoria…", "Nessun programma usa la scheda grafica", "Nessun programma legge o scrive" };
+    private static final String[] EMPTY = { "Processore a riposo", "Lettura in corso…", "Scheda grafica a riposo", "Dischi a riposo" };
 
     // Scelta tenuta quando la dashboard si ricostruisce (rotazione, nuovo collegamento).
     private static int kind;

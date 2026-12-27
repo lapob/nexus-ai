@@ -222,7 +222,6 @@ public final class NexusUi {
     }
 
     /** Il comando degli aggiornamenti: cerca, dice l'esito e installa nello stesso posto. */
-    public UpdatePill updatePill() { return new UpdatePill(this, strong, regular, medium); }
 
     /**
      * Superficie premibile con stati contenuti nella forma: il focus (tastiera,

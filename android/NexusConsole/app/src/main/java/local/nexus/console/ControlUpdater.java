@@ -5,8 +5,6 @@ import local.nexus.console.ui.HoloCard;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.ProgressBeam;
-import local.nexus.console.ui.UpdatePill;
-import local.nexus.console.ui.UpdateRadarView;
 
 import android.app.Activity;
 import android.app.PendingIntent;
@@ -51,7 +49,8 @@ final class ControlUpdater {
     private static final String PREF_SESSION = "session";
     private static final String PREF_AUTO = "auto";
     private static final String PREF_AUTO_REFUSED = "auto_refused";
-    private static final long CHECK_INTERVAL_MS = 10 * 60_000L;
+    /** Con Control aperta il server si guarda da sé ogni cinque minuti; tornando all'app basta un minuto dall'ultima volta. */
+    private static final long CHECK_INTERVAL_MS = 5 * 60_000L, RETURN_INTERVAL_MS = 60_000L;
     private static final long QUIET_MS = 4_000L;
 
     private final Activity activity;
@@ -75,20 +74,8 @@ final class ControlUpdater {
     /** Che cosa sta succedendo, in parole; vuoto a riposo. {@link #failure}: perché l'ultimo tentativo si è fermato. */
     private String step = "", failure = "";
     private float progress;
-    /** Perché l'ultima ricerca non ha avuto risposta; vuoto se è andata bene. */
-    private String checkOutcome = "";
-    /** Il server risponde in un lampo: la ricerca resta visibile abbastanza da capire che è avvenuta. */
-    private static final long SEARCH_MS = 1_350L;
-    private static final String UNREACHABLE = "Server non raggiungibile";
-    private long searchVisibleUntil;
-    /** Ricerca chiesta a mano: solo questa si racconta, quelle automatiche non disturbano. */
-    private boolean byHand;
-    /** Trovata cercandola dal comando in fondo: si installa da lì, senza far comparire un'altra scheda in cima. */
-    private boolean foundHere;
-    private UpdatePill pill;
     /** Sotto le novità: da quale server arriva e quando è uscita. */
     private TextView origin;
-    private final Runnable settleSearch = this::reflectSearch;
     private HoloCard updateCard;
     private String cardVersion = "";
     private TextView statusLine;
@@ -113,12 +100,11 @@ final class ControlUpdater {
         live = new WeakReference<>(this);
     }
 
-    /** Collega lo spazio della Panoramica e controlla il server al massimo ogni dieci minuti. */
+    /** Collega lo spazio della Panoramica e guarda se sul server c'è una versione nuova. */
     void attach(LinearLayout target, LinearLayout historyTarget) {
         slot = target;
         historySlot = historyTarget;
         updateCard = null;
-        foundHere = false;
         buildVersions();
         render();
         check(false);
@@ -135,9 +121,12 @@ final class ControlUpdater {
     }
 
     void check(boolean force) {
-        if (checking || installing || (!force && System.currentTimeMillis() - lastCheckAt < CHECK_INTERVAL_MS)) return;
+        check(force ? 0L : CHECK_INTERVAL_MS);
+    }
+
+    private void check(long since) {
+        if (checking || installing || System.currentTimeMillis() - lastCheckAt < since) return;
         checking = true;
-        reflectSearch();
         String path = "/api/console/control-update?current=" + Uri.encode(BuildConfig.VERSION_NAME);
         session.request("GET", path, null, true, result -> {
             checking = false;
@@ -159,8 +148,6 @@ final class ControlUpdater {
                 if (!note.isEmpty()) availableNotes.add(note.length() > 160 ? note.substring(0, 160) : note);
             }
             if (availableVersion.isEmpty()) ConsoleNotifications.cancelControlUpdate(activity);
-            checkOutcome = "";
-            if (byHand && updateCard == null) foundHere = true;
             render();
             boolean installNow = installWhenReady;
             installWhenReady = false;
@@ -168,7 +155,7 @@ final class ControlUpdater {
                 if (availableVersion.isEmpty()) toast("Control è già aggiornato.");
                 else install();
             } else if (!availableVersion.isEmpty()) stage();
-        }, true, () -> { checking = false; checkOutcome = UNREACHABLE; reflectSearch(); if (installWhenReady) { installWhenReady = false; toast("Server non raggiungibile: riprova più tardi."); } });
+        }, true, () -> { checking = false; if (installWhenReady) { installWhenReady = false; toast("Server non raggiungibile: riprova più tardi."); } });
     }
 
     // #region Schede
@@ -177,7 +164,7 @@ final class ControlUpdater {
         if (slot == null) return;
         if (availableVersion.isEmpty()) dropUpdate();
         else if (updateCard != null && cardVersion.equals(availableVersion)) reflect();
-        else if (!foundHere) {
+        else {
             // Prima apparizione mentre si guarda la pagina: la scheda si apre; a pagina appena costruita c'è già.
             boolean arriving = slot.isLaidOut() && slot.isShown();
             slot.removeAllViews();
@@ -230,7 +217,6 @@ final class ControlUpdater {
 
     /** Stato nuovo sulla stessa scheda: cambiano parole e avanzamento, nulla si ricostruisce sotto il dito. */
     private void reflect() {
-        reflectSearch();
         if (updateCard == null) return;
         String status = installing ? step : !failure.isEmpty() ? failure
             : staged != null ? automatic() ? "Già verificata: si installa da sola quando esci da Control" : "Già scaricata e verificata"
@@ -275,20 +261,13 @@ final class ControlUpdater {
     }
 
     /**
-     * Versioni, in fondo alla Panoramica: un comando che cerca e installa, e le novità da rileggere.
-     * La scheda si costruisce una volta sola; ogni controllo cambia le parole sul posto.
+     * In fondo alla Panoramica le novità da rileggere. Cercare non è un gesto: ci pensa Control, e quando c'è una versione
+     * nuova compare la sua scheda in alto.
      */
     private void buildVersions() {
         String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
         LinearLayout card = ui.card();
         card.setTag("control-history");
-        pill = ui.updatePill();
-        pill.setTag("control-search");
-        pill.expect(UNREACHABLE, "Il PC è spento o scollegato", "Riprova");
-        pill.setOnClickListener(view -> { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); press(); });
-        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-1, -2);
-        wide.setMargins(-ui.dp(4), ui.dp(2), -ui.dp(4), ui.dp(8));
-        card.addView(pill, wide);
         FoldView notes = new FoldView(ui, notesOpen);
         View pictures = WhatsNewCard.pictures(ui);
         if (pictures != null) notes.body().addView(pictures, ui.wrapBlock());
@@ -306,16 +285,6 @@ final class ControlUpdater {
         historySlot.addView(card, ui.wrapBlock());
     }
 
-    /** Un tocco fa la cosa giusta: cerca oppure, se la versione nuova c'è già, la installa. */
-    private void press() {
-        if (!availableVersion.isEmpty()) { install(); return; }
-        searchVisibleUntil = SystemClock.uptimeMillis() + SEARCH_MS;
-        byHand = true;
-        checkOutcome = "";
-        check(true);
-        reflectSearch();
-    }
-
     private void renderVersions() {
         if (historySlot == null) return;
         String installed = BuildConfig.VERSION_NAME.replaceAll("-.*$", "");
@@ -327,30 +296,6 @@ final class ControlUpdater {
         ui.motion().reword(origin, told);
         origin.setVisibility(told.isEmpty() ? View.GONE : View.VISIBLE);
         origin.setContentDescription("Control " + installed + " installata. " + told + (sha.isEmpty() ? "" : ". Impronta " + sha));
-        reflectSearch();
-    }
-
-    private static final String LOOK = "Tocca per cercare aggiornamenti";
-
-    /** Tutto il racconto sta nel comando: ricerca, esito con la sua ora, scaricamento e installazione. */
-    private void reflectSearch() {
-        if (pill == null) return;
-        long left = searchVisibleUntil - SystemClock.uptimeMillis();
-        boolean searching = checking && byHand || left > 0, found = !availableVersion.isEmpty();
-        main.removeCallbacks(settleSearch);
-        if (left > 0) main.postDelayed(settleSearch, left);
-        boolean failed = checkOutcome.equals(UNREACHABLE);
-        if (searching) pill.show(UpdateRadarView.SEARCHING, "Cerco aggiornamenti", "Chiedo al tuo server", "", -1f);
-        else if (installing) pill.show(UpdateRadarView.FOUND, "Installo la " + availableVersion, step, "", progress);
-        else if (found && !failure.isEmpty()) pill.show(UpdateRadarView.FAILED, "Control " + availableVersion, failure, "Riprova", -1f);
-        else if (found) pill.show(UpdateRadarView.FOUND, "È pronta la " + availableVersion, staged != null ? "Già scaricata e verificata" : Formats.formatBytes(availableBytes) + " dal tuo server", "Installa", -1f);
-        else if (failed) pill.show(UpdateRadarView.FAILED, UNREACHABLE, "Il PC è spento o scollegato", "Riprova", -1f);
-        else if (lastCheckAt > 0L) pill.show(UpdateRadarView.FRESH, "Control è aggiornata", "Controllato alle " + Formats.clock(lastCheckAt), "", LOOK, -1f);
-        else pill.show(UpdateRadarView.IDLE, "Control " + BuildConfig.VERSION_NAME.replaceAll("-.*$", ""), "", "", LOOK, -1f);
-        if (!byHand || searching) return;
-        byHand = false;
-        // Il dito sente l'esito quando il segno si disegna, non prima.
-        pill.postDelayed(() -> pill.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? failed ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK), ui.motion().duration(420));
     }
 
     // #endregion
@@ -417,11 +362,25 @@ final class ControlUpdater {
 
     /** Control non è più visibile: se è fermo sulla dashboard, l'aggiornamento pronto parte dopo un attimo. */
     void leftScreen(boolean idle) {
+        main.removeCallbacks(watch);
         if (staged != null && idle && !installing && automatic()) main.postDelayed(installStaged, QUIET_MS);
     }
 
     /** Di nuovo davanti: si guarda da soli se nel frattempo è uscita una versione nuova. */
-    void backOnScreen() { main.removeCallbacks(installStaged); if (session.signedIn()) check(false); }
+    void backOnScreen() {
+        main.removeCallbacks(installStaged);
+        main.removeCallbacks(watch);
+        main.postDelayed(watch, CHECK_INTERVAL_MS);
+        if (session.signedIn()) check(RETURN_INTERVAL_MS);
+    }
+
+    /** Solo con Control davanti: chiusa, l'avviso lo porta la notifica. */
+    private final Runnable watch = this::watch;
+
+    private void watch() {
+        if (session.signedIn()) check(true);
+        main.postDelayed(watch, CHECK_INTERVAL_MS);
+    }
 
     private void installStaged() {
         byte[] bytes = staged;

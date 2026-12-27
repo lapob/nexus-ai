@@ -95,6 +95,14 @@ public final class Notice {
         }, Math.min(6_000, 1_700 + message.length() * 38L));
     }
 
+    /** Una scena prende lo schermo: l'esito di prima non le resta sopra. */
+    public static void dismiss(View scene) {
+        View pill = scene.getRootView().findViewById(R.id.nexus_notice);
+        if (pill == null) return;
+        pill.animate().cancel();
+        ((ViewGroup) pill.getParent()).removeView(pill);
+    }
+
     @SuppressWarnings("deprecation")
     private static int bottomInset(View view) {
         WindowInsets insets = view.getRootWindowInsets();

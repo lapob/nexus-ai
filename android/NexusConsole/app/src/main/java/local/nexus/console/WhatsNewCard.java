@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Avvio, attese e pagine sono una cosa sola: il segno vola accanto al nome del PC.",
-        "Se il PC non risponde torna al centro: la sua luce si spegne, l’orbita lo cerca.",
-        "Tieni premuto per accendere: si riempie la stessa orbita. Uguale al polso."
+        "Allarga due dita sulla Panoramica: il segno cresce e mostra i programmi che pesano.",
+        "Tieni premuta un’app e portala sul segno: si apre sul PC.",
+        "Gli aggiornamenti si cercano da soli, senza pulsante."
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.107.0";
+    static final String PICTURED = "1.108.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 
