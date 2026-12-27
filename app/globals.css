@@ -46,7 +46,10 @@ body{min-width:0}.menu-open{overflow:hidden}main{overflow:clip}
 
 /* NexusNXS professional system */
 @font-face{font-family:"NexusNXS Geist";src:url("/fonts/geist-latin.woff2") format("woff2");font-style:normal;font-weight:100 900;font-display:swap}
-:root{--font-sans:"NexusNXS Geist",Geist,system-ui,sans-serif;--font-manrope:var(--font-sans);--font-geist-mono:var(--font-sans);--content-max:1240px;--page-pad:clamp(22px,5vw,72px)}
+/* Finché Geist non arriva, un font del dispositivo con le stesse misure: i titoli non cambiano numero di righe. */
+@font-face{font-family:"Geist Riserva";src:local("Arial"),local("Helvetica Neue");font-weight:100 900;size-adjust:102.4%;ascent-override:98.6%;descent-override:29.3%;line-gap-override:0%}
+@font-face{font-family:"Geist Riserva Android";src:local("Roboto");font-weight:100 900;size-adjust:111.4%;ascent-override:90.7%;descent-override:26.9%;line-gap-override:0%}
+:root{--font-sans:"NexusNXS Geist",Geist,"Geist Riserva","Geist Riserva Android",system-ui,sans-serif;--font-manrope:var(--font-sans);--font-geist-mono:var(--font-sans);--content-max:1240px;--page-pad:clamp(22px,5vw,72px)}
 body{font-family:var(--font-sans),Geist,system-ui,-apple-system,"Segoe UI",sans-serif;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 h1,h2,h3,p{overflow-wrap:break-word}
 .skip-link{position:fixed;top:10px;left:10px;z-index:9999;padding:12px 16px;border-radius:8px;background:#fff;color:#090d0d;font-weight:700;transform:translateY(-160%);transition:transform .18s}

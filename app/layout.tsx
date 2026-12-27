@@ -47,6 +47,7 @@ export default function RootLayout({ children, nonce, pathname, head, tail }: Re
   return (
     <html lang="it">
       <head>{head}
+        <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         {/* This stylesheet is also consumed by the static offline shell. */}
         <link rel="stylesheet" href="/nexus-operational.css" />
         <noscript>

@@ -200,7 +200,9 @@ test("keeps the floating navigation fullscreen, accessible, and paired with the 
   assert.match(navigationStyles, /font-size: clamp\(1\.15rem, 2\.4vw, 1\.8rem\)/);
   assert.match(navigationStyles, /prefers-reduced-motion: reduce/);
   assert.match(globalStyles, /--font-geist-mono:var\(--font-sans\)/);
-  assert.equal((globalStyles.match(/@font-face/g) || []).length, 1, 'Import only the shared Geist family');
+  assert.equal((globalStyles.match(/@font-face\{[^}]*url\(/g) || []).length, 1, 'Import only the shared Geist family');
+  // Le riserve sono font del dispositivo con le misure di Geist: nessun file in più e titoli che non cambiano righe.
+  assert.equal((globalStyles.match(/@font-face\{font-family:"Geist Riserva[^}]*src:local\([^}]*size-adjust:/g) || []).length, 2);
   assert.match(globalStyles, /\.presence-grid small\{color:rgba\(176,210,214,\.60\)\}/);
   assert.match(globalStyles, /\.trust-hero > \*,[\s\S]*\.data-flow > \*[\s\S]*min-width: 0/);
   assert.match(globalStyles, /\.trust-hero h1,[\s\S]*\.data-flow h2[\s\S]*overflow-wrap: anywhere/);
