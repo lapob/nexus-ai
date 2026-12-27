@@ -327,9 +327,10 @@ test('multimedia: senza nulla in ascolto i tasti del brano si spengono, su telef
 test('un comando rifiutato dal PC non fa ricaricare Control: lo dice e resta dov\'è', () => {
   const session = read('ConsoleSession.java'), phone = read('NativeMainActivity.java');
   const watch = fs.readFileSync(path.join(__dirname, '../android/NexusConsole/wear/src/main/java/local/nexus/console/WatchActivity.java'), 'utf8');
-  assert.match(session, /host\.onRefused\(\)/, 'il PC ha risposto di no: il collegamento c\'è ancora');
-  assert.match(phone, /void onRefused\(\) \{[\s\S]{0,260}Notice\.show\(/);
-  assert.match(watch, /void onAudioRefused\(\) \{[\s\S]{0,300}showMedia\(heardState\)/);
+  assert.match(session, /host\.onRefused\(!"GET"\.equals\(method\)\)/, 'il PC ha risposto di no: il collegamento c\'è ancora');
+  assert.match(session, /if \(status == 401 && !proof\)/, 'una firma scaduta non fa perdere l\'accesso');
+  assert.match(phone, /void onRefused\(boolean command\) \{[\s\S]{0,260}else if \(command\) Notice\.show\(/, 'una lettura rifiutata non è un comando fallito');
+  assert.match(watch, /void onAudioRefused\(boolean lost\) \{[\s\S]{0,300}showMedia\(heardState\)/);
   assert.doesNotMatch(watch, /L’audio del PC non ha risposto/, 'niente schermate sopra il volume mentre lo si gira');
 });
 
@@ -337,6 +338,8 @@ test('audio: un comando alla volta, vale l\'ultimo valore, e tutti i cursori pas
   const queue = read('AudioCommands.java'), section = read('AudioSection.java');
   const watch = fs.readFileSync(path.join(__dirname, '../android/NexusConsole/wear/src/main/java/local/nexus/console/WatchActivity.java'), 'utf8');
   assert.match(queue, /boolean busy\(\)/);
+  assert.match(queue, /"ticket", ticket/, 'lo stesso biglietto a ogni nuovo tentativo: il PC esegue una volta sola');
+  assert.match(queue, /PATIENCE_MS = 12_000L/, 'un attimo senza rete non si vede');
   assert.match(section, /new AudioCommands\(/);
   assert.match(watch, /if \(!audio\.busy\(\)\) showMedia\(value\);/, 'una lettura vecchia non riporta indietro il cursore');
   assert.equal((watch.match(/request\("POST", "\/api\/media"/g) || []).length, 1, 'solo la copertina si chiede a parte');

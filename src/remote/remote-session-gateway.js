@@ -14,7 +14,7 @@ const { promisify } = require('node:util');
 const { extractPdfText } = require('./pdf-extraction');
 const { energyReport } = require('../infrastructure/windows/energy-report');
 const controlUpdateChannel = require('./control-update-channel');
-const { awaitMedia, followLevels, stamped } = require('./media-watch');
+const { awaitMedia, createOnce, followLevels, stamped } = require('./media-watch');
 const { SecurityEventStore } = require('../security/security-event-store');
 const { PersistentQuotaStore, extractionRisk } = require('../security/abuse-guard');
 const { profileSafetyLimit, resolveAccessProfile } = require('../security/access-profile-policy');
@@ -894,6 +894,7 @@ class RemoteSessionGateway {
     this.modelExam = null;
     /** Audio del PC (ponte desktop) e scambio di file con il telefono (createFileExchange), facoltativi. */
     this.mediaExecutor = null;
+    this.mediaOnce = createOnce();
     /** Testo copiato tra PC e telefono (ponte desktop), facoltativo. */
     this.clipboardExecutor = null;
     /** Immagine di una sola finestra aperta (ponte desktop) e file in arrivo sul PC (createArrivalWatch), facoltativi. */
@@ -3572,7 +3573,7 @@ class RemoteSessionGateway {
           const reading = request.method === 'GET';
           const state = reading
             ? await awaitMedia(() => this.mediaExecutor({ op: 'status' }), { seen: url.searchParams.get('seen') || '', waitMs: url.searchParams.get('wait'), gone: () => response.destroyed })
-            : await this.mediaExecutor({ op: command.op, value: command.value });
+            : await this.mediaOnce(device.id, command.ticket, () => this.mediaExecutor({ op: command.op, value: command.value }), { again: command.value !== undefined });
           if (response.destroyed || response.writableEnded) return;
           // Il dispositivo può essere stato revocato durante l'attesa.
           this.assertRequestAuthorized(request);

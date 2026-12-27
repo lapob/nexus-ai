@@ -77,7 +77,7 @@ test('lo stop chiude la richiesta, tiene caldo il server e non ricade sulla rise
   const pending = voice.synthesize({ text: 'Frase da fermare.', onChunk: () => voice.stop() });
   await assert.rejects(pending, { code: 'VOICE_CANCELLED' });
   assert.equal(spare, 0);
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  for (let tries = 0; tries < 200 && !state.closed; tries += 1) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(state.closed, 1);
   assert.ok(primary.server, 'il server resta pronto');
   primary.shutdown();

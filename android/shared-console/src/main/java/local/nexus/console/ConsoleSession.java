@@ -36,7 +36,7 @@ final class ConsoleSession {
         /** Nessun ingresso ha risposto: mostrare il varco offline. */
         void onConnectionLost();
         /** Il PC c'è, ma ha detto no a questo comando: di norma non è un motivo per lasciare la pagina. */
-        default void onRefused() { onConnectionLost(); }
+        default void onRefused(boolean command) { onConnectionLost(); }
         /** Bootstrap riuscito: aprire la superficie autenticata. */
         void onSignedIn();
         /** Scollegato per scelta: niente associazione automatica finché non si tocca «Collega di nuovo». */
@@ -234,7 +234,7 @@ final class ConsoleSession {
                 body.put("deviceProof", new JSONObject()
                     .put("challengeId", ready.optString("challengeId"))
                     .put("signature", deviceIdentityStore.signPayload(ready.optString("payload"))));
-                request("POST", path, body, true, done, silentFailure, onFailure);
+                request("POST", path, body, true, done, silentFailure, onFailure, () -> requestWithProof(purpose, path, body, done, silentFailure, onFailure));
                 return;
             } catch (Exception ignored) { /* sfida non firmabile: si ripiega sul percorso completo */ }
         }
@@ -261,6 +261,11 @@ final class ConsoleSession {
     }
 
     void request(String method, String path, JSONObject body, boolean authenticated, ObjectCallback done, boolean silentFailure, Runnable onFailure) {
+        request(method, path, body, authenticated, done, silentFailure, onFailure, null);
+    }
+
+    /** @param stale la sfida preparata prima non vale più (il server è ripartito): il comando non è stato eseguito e si può rifare. */
+    private void request(String method, String path, JSONObject body, boolean authenticated, ObjectCallback done, boolean silentFailure, Runnable onFailure, Runnable stale) {
         if (host.isClosed() || network.isShutdown()) return;
         // Associa la risposta alla credenziale realmente inviata. Una richiesta
         // partita prima della rotazione puo ricevere 401 dopo che il token nuovo
@@ -271,14 +276,16 @@ final class ConsoleSession {
             // Le attese lunghe non devono occupare le corsie delle letture.
             boolean launch = command && path.startsWith("/api/presence/") || path.contains("?wait=");
             (launch ? launches : command ? commands : network).execute(() -> {
-                boolean answered = false;
+                boolean answered = false, doubt = false;
                 for (String candidate : connectionCandidates()) {
                     HttpURLConnection connection = null;
                     try {
                         connection = open(candidate + path, method, path.contains("/power/") ? 30000 : 10000, requestToken, body);
                         int status = connection.getResponseCode();
                         String text = readBody(connection, status, Integer.MAX_VALUE);
-                        if (status == 401) {
+                        // Una firma scaduta non è un accesso negato: la sessione resta, si rifà solo la firma.
+                        boolean proof = text.contains("DEVICE_CHALLENGE_") || text.contains("DEVICE_SIGNATURE_");
+                        if (status == 401 && !proof) {
                             host.runOnUi(() -> {
                                 onFailure.run();
                                 if (!authenticated) {
@@ -298,6 +305,7 @@ final class ConsoleSession {
                         if (status < 200 || status >= 300) {
                             // La risposta è del PC, non di un passaggio in mezzo: chiederlo di nuovo da un'altra strada non serve.
                             answered = text.startsWith("{") && text.contains("\"error\"");
+                            if (answered && !doubt && stale != null && text.contains("DEVICE_CHALLENGE_")) { host.runOnUi(stale); return; }
                             if (answered) break;
                             throw new Exception("unavailable");
                         }
@@ -306,19 +314,55 @@ final class ConsoleSession {
                         if (silentFailure && "GET".equals(method)) host.whenCalm(() -> done.accept(result));
                         else host.runOnUi(() -> done.accept(result));
                         return;
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) { doubt = true; }
                     finally { release(connection); }
                 }
                 final boolean refused = answered && authenticated;
                 host.runOnUi(() -> {
                     onFailure.run();
                     if (silentFailure || !host.isForeground()) return;
-                    if (refused) host.onRefused(); else host.onConnectionLost();
+                    if (refused) host.onRefused(!"GET".equals(method)); else host.onConnectionLost();
                 });
             });
         } catch (RejectedExecutionException ignored) {
             // La chiusura dell'activity prevale su un refresh arrivato in ritardo.
         }
+    }
+
+    private static final int DELIVER_MS = 5_000;
+
+    /**
+     * Un comando che si può ripetere senza farlo due volte: riporta solo com'è andata (-1 se nessuna strada ha risposto) e
+     * non tocca mai la schermata. Chi lo manda decide se riprovare.
+     */
+    void deliver(String path, JSONObject body, RescueCallback done) {
+        if (host.isClosed() || commands.isShutdown()) return;
+        final String requestToken = token;
+        try {
+            commands.execute(() -> {
+                int status = -1;
+                JSONObject result = null;
+                for (String candidate : connectionCandidates()) {
+                    HttpURLConnection connection = null;
+                    try {
+                        connection = open(candidate + path, "POST", DELIVER_MS, requestToken, body);
+                        int code = connection.getResponseCode();
+                        JSONObject parsed = new JSONObject(readBody(connection, code, Integer.MAX_VALUE));
+                        status = code;
+                        result = parsed;
+                        if (code < 300) rememberServer(candidate);
+                        if (code < 300 || parsed.has("error")) break;
+                    } catch (Exception silent) { /* si prova la strada dopo */ }
+                    finally { release(connection); }
+                }
+                final int last = status;
+                final JSONObject answer = result;
+                host.runOnUi(() -> {
+                    done.accept(last, answer);
+                    if (last == 401 && !sessionRotationInFlight) rejectSession(requestToken);
+                });
+            });
+        } catch (RejectedExecutionException closing) { /* Control si sta chiudendo */ }
     }
 
     /**

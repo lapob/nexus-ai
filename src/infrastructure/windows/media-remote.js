@@ -7,10 +7,13 @@
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { PROGRAM_TYPE, normalizeProgram, programId, publicPrograms } = require('./program-volume');
+const { createOutputMemory } = require('./output-memory');
 const { MIXER_TYPE, OPEN_MIXER, normalizeChannel, publicMixer, publicLevels } = require('./voicemeeter');
 
 const IDLE_MS = 60_000;
 const REPLY_MS = 6_000;
+/** Il primo comando aspetta anche che il processo si prepari: con il PC sotto sforzo serve più tempo. */
+const START_MS = 10_000;
 /** Tra una frase e l'altra il suono manca per un attimo: prima di dire «silenzio» si aspetta. */
 const HUSH_MS = 3_000;
 const OPERATIONS = Object.freeze(['status', 'volume', 'mute', 'toggle', 'next', 'previous', 'output', 'channel', 'program', 'mixer-restart', 'cover', 'levels']);
@@ -138,16 +141,23 @@ function Set-Channel($change) {
   elseif ($null -ne $change.muted) { [NexusMixer]::SetMute($change.id, [bool]$change.muted) }
   else { [NexusMixer]::SetRoute($change.id, $change.route, [bool]$change.on) }
 }
+# Un cursore non riguarda il brano: chi suona non si interroga, e un lettore lento non rallenta il volume.
+$still = 'volume', 'mute', 'channel', 'program', 'listen', 'curve'
+$playing = $null; $looked = $false
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   $id = ''
   try {
     $request = $line | ConvertFrom-Json; $id = $request.id
     if ($request.op -eq 'levels') { [Console]::Out.WriteLine('{"id":"' + [int]$id + '","ok":true,"peaks":' + [NexusMixer]::Levels() + '}'); [Console]::Out.Flush(); continue }
-    $session = Get-Player
+    $quick = $looked -and $request.op -in $still
+    $on = [int[]]@($request.on | Where-Object { $null -ne $_ })
+    if (-not $quick) { $session = Get-Player }
     switch ($request.op) {
-      'volume' { if (Test-Mixer) { [NexusMixer]::Volume([int]$request.value); if ([int]$request.value -gt 0) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Set([int]$request.value) } }
-      'mute' { if (Test-Mixer) { [NexusMixer]::Mute([bool]$request.value); if (-not $request.value) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Mute([bool]$request.value) } }
+      'volume' { if (Test-Mixer) { [NexusMixer]::Volume([int]$request.value, $on); if ([int]$request.value -gt 0) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Set([int]$request.value) } }
+      'mute' { if (Test-Mixer) { [NexusMixer]::Mute([bool]$request.value, $on); if (-not $request.value) { [NexusAudio]::Mute($false) } } else { [NexusAudio]::Mute([bool]$request.value) } }
       'channel' { Set-Channel $request.value }
+      'listen' { [NexusMixer]::Listen([int]$request.value) }
+      'curve' { [NexusMixer]::SetCurve($request.value.id, [bool]$request.value.on, [double[]]@($request.value.gains)) }
       'program' { if ($null -ne $request.value.volume) { [NexusPrograms]::Set($request.value.key, [int]$request.value.volume) } else { [NexusPrograms]::Mute($request.value.key, [bool]$request.value.muted) } }
       'mixer-restart' { if (-not [NexusMixer]::On()) { throw 'chiuso' }; [NexusMixer]::Restart() }
       'output' { [NexusAudio]::Use([string]$request.value) }
@@ -155,10 +165,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'next' { Send-Player { param($one) $one.TrySkipNextAsync() } 0xB0 900 $song }
       'previous' { Send-Player { param($one) $one.TrySkipPreviousAsync() } 0xB1 900 $song }
     }
-    $playing = $null
+    if (-not $quick) { $playing = $null; $looked = $true }
     # Chi si è appena fermato resta quello in mano: «riproduci» deve far ripartire lui.
-    if (-not ($session -and $request.op -in 'toggle', 'next', 'previous')) { $session = Get-Player }
-    if ($session) {
+    if (-not $quick -and -not ($session -and $request.op -in 'toggle', 'next', 'previous')) { $session = Get-Player }
+    if ($session -and -not $quick) {
       $info = $null; try { $info = $session.GetPlaybackInfo() } catch { }
       $active = $info -and [string]$info.PlaybackStatus -eq 'Playing'
       $media = Wait-Operation ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
@@ -218,11 +228,24 @@ function normalizeMediaRequest(value) {
   return Object.freeze({ op });
 }
 
+/** L'uscita del mixer su cui sta ogni dispositivo; se sta su due vince quella che si ascolta. */
+function busesByDevice(mixer, listening) {
+  const found = new Map();
+  for (const bus of mixer?.buses || []) if (bus.device && (!found.has(bus.device) || listening.includes(bus.id))) found.set(bus.device, bus.id);
+  return found;
+}
+
 /** Stato essenziale: gli identificativi di Windows delle uscite restano sul PC. */
-function publicState(reply, live) {
-  const outputs = (Array.isArray(reply.outputs) ? reply.outputs : []).slice(0, 12)
-    .map((entry) => ({ id: outputId(entry.id), name: clean(entry.name, 60) || 'Uscita audio', current: entry.current === true }));
+function publicState(reply, live, listening = []) {
   const title = clean(reply.playing?.title, 120), mixer = publicMixer(reply.mixer, live);
+  // Quando l'audio passa dal mixer, l'uscita che si ascolta è quella delle cuffie o delle casse, non il mixer stesso.
+  const through = mixer?.master ? busesByDevice(reply.mixer, listening) : new Map();
+  const listed = (Array.isArray(reply.outputs) ? reply.outputs : []).slice(0, 12);
+  const known = listed.some((entry) => listening.includes(through.get(entry.name)));
+  const outputs = listed.map((entry) => {
+    const bus = through.get(entry.name);
+    return { id: outputId(entry.id), name: clean(entry.name, 60) || 'Uscita audio', current: known ? listening.includes(bus) : entry.current === true, ...(bus && { bus }) };
+  });
   // Da -60 a 0 dB: la stessa scala su cui il volume generale scrive.
   const volume = mixer?.master ? (Number(reply.mixer.top) + 60) / 0.6 : Number(reply.volume);
   return {
@@ -245,9 +268,10 @@ function publicCover(reply) {
   return { title: playing?.title || '', artist: playing?.artist || '', jpeg: valid ? jpeg : '' };
 }
 
-function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPLY_MS, platform = process.platform } = {}) {
+function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPLY_MS, startMs = Math.max(START_MS, replyMs), platform = process.platform, memory = createOutputMemory() } = {}) {
   let child = null, buffer = '', idle = null, sequence = 0, queue = Promise.resolve();
   const waiting = new Map();
+  let fresh = false, mixed = new Map();
   let devices = new Map(), programs = new Map(), heardAt = -Infinity;
   const channelsHeard = new Map();
 
@@ -255,6 +279,7 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
     clearTimeout(idle);
     const current = child;
     child = null; buffer = '';
+    memory.save();
     for (const { reject, timer } of waiting.values()) { clearTimeout(timer); reject(failure('Audio del PC non disponibile.', 'MEDIA_OFFLINE')); }
     waiting.clear();
     if (!current) return;
@@ -280,6 +305,7 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
     if (platform !== 'win32') throw failure('Audio del PC non disponibile.', 'MEDIA_UNSUPPORTED');
     const started = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', BOOT], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     child = started;
+    fresh = true;
     started.stdout.setEncoding('utf8');
     started.stdout.on('data', (chunk) => {
       buffer += chunk;
@@ -305,8 +331,10 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
     idle = setTimeout(stop, idleMs);
     idle.unref?.();
     const id = String(sequence += 1);
+    const patience = fresh ? startMs : replyMs;
+    fresh = false;
     const reply = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { waiting.delete(id); reject(failure('L’audio del PC non risponde.', 'MEDIA_TIMEOUT')); stop(); }, replyMs);
+      const timer = setTimeout(() => { waiting.delete(id); reject(failure('L’audio del PC non risponde.', 'MEDIA_TIMEOUT')); stop(); }, patience);
       waiting.set(id, { resolve, reject, timer });
       helper.stdin.write(`${JSON.stringify({ id, ...request })}\n`);
     });
@@ -315,13 +343,17 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
       if (!reply.peaks) throw failure('Il mixer è chiuso.', 'MIXER_CLOSED');
       return publicLevels(reply.peaks);
     }
+    const curve = memory.follow(reply.mixer);
+    if (curve) return send({ op: 'curve', value: curve });
+    const listening = memory.listening(), buses = reply.mixer?.master ? busesByDevice(reply.mixer, listening) : new Map();
+    mixed = new Map((reply.outputs || []).filter((entry) => buses.has(entry.name)).map((entry) => [outputId(entry.id), Number(buses.get(entry.name)[1])]));
     devices = new Map((reply.outputs || []).map((entry) => [outputId(entry.id), entry.id]));
     programs = new Map((reply.programs || []).map((entry) => [programId(entry.key), entry.key]));
     const now = Date.now();
     for (const strip of reply.mixer?.strips || []) if (strip.live === true) channelsHeard.set(strip.id, now);
     const live = (channel) => now - (channelsHeard.get(channel) ?? -Infinity) < HUSH_MS;
     if (reply.sounding === true || (reply.mixer?.strips || []).some((strip) => strip.live === true)) heardAt = now;
-    return publicState({ ...reply, sounding: now - heardAt < HUSH_MS }, live);
+    return publicState({ ...reply, sounding: now - heardAt < HUSH_MS }, live, listening);
   }
 
   /** Uno alla volta: trascinando il volume i comandi arrivano in ordine. */
@@ -347,11 +379,13 @@ function createMediaRemote({ spawnImpl = spawn, idleMs = IDLE_MS, replyMs = REPL
         if (!programs.has(id)) throw failure('Il programma non ha più un suono da regolare.', 'MEDIA_PROGRAM_MISSING', 409);
         return send({ op: 'program', value: { ...change, key: programs.get(id) } });
       }
+      if (request.op === 'volume' || request.op === 'mute') return send({ ...request, on: memory.listening().map((id) => Number(id[1])) });
       if (request.op !== 'output') return send(request);
       if (!devices.has(request.value)) await send({ op: 'status' });
       const target = devices.get(request.value);
       if (!target) throw failure('Uscita audio non più collegata.', 'MEDIA_OUTPUT_MISSING', 409);
-      return send({ op: 'output', value: target });
+      // Cuffie e casse già collegate al mixer si scelgono lì: così restano il volume, i canali e la loro curva.
+      return mixed.has(request.value) ? send({ op: 'listen', value: mixed.get(request.value) }) : send({ op: 'output', value: target });
     });
     queue = run.catch(() => null);
     return run;

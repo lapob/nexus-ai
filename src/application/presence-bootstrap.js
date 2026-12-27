@@ -24,6 +24,7 @@ const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop
 const { createLocalPresenceBridgeServer } = require('../remote/local-presence-bridge');
 const { createServerRescueGateway } = require('../remote/server-rescue-gateway');
 const { createMediaRemote } = require('../infrastructure/windows/media-remote');
+const { createOutputMemory } = require('../infrastructure/windows/output-memory');
 const { createClipboardShare } = require('../infrastructure/windows/clipboard-share');
 const { readDisplays } = require('../infrastructure/windows/display-state');
 const { createWakeWordListener } = require('../infrastructure/windows/wake-word-listener');
@@ -362,7 +363,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
     ...manager.getSystemPresenceConfiguration(),
     wakeWordLocale: app.getLocale?.() || 'en-US'
   });
-  mediaRemote = createMediaRemote();
+  mediaRemote = createMediaRemote({ memory: createOutputMemory({ filePath: path.join(sharedDataRoot, 'audio-outputs.json') }) });
   presenceBridge = createLocalPresenceBridgeServer({
     sharedDataRoot,
     mediaExecutor: (command) => mediaRemote.execute(command),

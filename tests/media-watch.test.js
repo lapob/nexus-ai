@@ -42,3 +42,19 @@ test('i livelli scorrono finché qualcuno guarda; il silenzio si dice una volta 
   await followLevels({ read: () => { throw new Error('mixer chiuso'); }, open: () => (looks += 1) < 4, write: (batch) => beats.push(batch), hushMs: 1, goneMs: 1, beatMs: 0 });
   assert.deepEqual(beats, [undefined, undefined, undefined], 'il collegamento resta vivo anche senza mixer');
 });
+
+test('lo stesso biglietto si esegue una volta sola; un valore non riuscito si riprova davvero', async () => {
+  const { createOnce } = require('../src/remote/media-watch');
+  let clock = 0, done = 0;
+  const once = createOnce({ now: () => clock }), ticket = '0f9d2c1a-1111-4222-8333-444455556666';
+  const press = () => Promise.resolve(done += 1);
+  assert.deepEqual(await Promise.all([once('telefono', ticket, press), once('telefono', ticket, press)]), [1, 1]);
+  assert.equal(await once('orologio', ticket, press), 2, 'ogni dispositivo ha i suoi');
+  assert.equal(await once('telefono', undefined, press), 3, 'senza biglietto vale come prima');
+  clock = 61_000;
+  assert.equal(await once('telefono', ticket, press), 4);
+  let fails = 0;
+  const shaky = () => { fails += 1; return fails === 1 ? Promise.reject(new Error('non pronto')) : 'fatto'; };
+  await assert.rejects(once('telefono', 'a'.repeat(20), shaky, { again: true }));
+  assert.equal(await once('telefono', 'a'.repeat(20), shaky, { again: true }), 'fatto');
+});

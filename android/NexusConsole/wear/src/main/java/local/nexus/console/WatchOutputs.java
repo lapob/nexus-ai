@@ -46,11 +46,13 @@ final class WatchOutputs extends WatchList {
 
     private void draw() {
         List<Row> rows = new ArrayList<>();
+        // Se ne suonano due, toccarne una lascia solo lei.
+        boolean both = wanted.isEmpty() && items.size() > 1 && items.get(1).optBoolean("current");
         for (JSONObject item : items) {
             String id = item.optString("id");
             boolean current = wanted.isEmpty() ? item.optBoolean("current") : wanted.equals(id);
             rows.add(new Row(Formats.audioOutput(item.optString("name"))).chosen(current)
-                .action(current ? "In uso" : "Tocca per usarla", () -> { if (!current) { wanted = id; draw(); choice.use(id); } }));
+                .action(current && !both ? "In uso" : "Tocca per usarla", () -> { if (!current || both) { wanted = id; draw(); choice.use(id); } }));
         }
         show(rows);
     }

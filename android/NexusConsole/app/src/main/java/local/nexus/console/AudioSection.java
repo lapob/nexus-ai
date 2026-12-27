@@ -17,6 +17,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
+import local.nexus.console.ui.EqualizerView;
 import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusGlyphDrawable;
@@ -44,7 +45,10 @@ final class AudioSection implements AudioCommands.Listener {
     private TextView title, artist, output;
     private MediaKeyView previous, play, next;
     private LevelRow volume;
-    private FoldView outputs;
+    private FoldView outputs, tone;
+    private EqualizerView equalizer;
+    /** L'uscita del mixer che si ascolta: la curva sotto il volume è la sua. */
+    private String bus = "";
     private JSONObject last;
     /** Impronta dell'ultimo stato mostrato: rimandandola, il PC risponde appena qualcosa cambia. */
     private String heard = "", outputsSignature = "";
@@ -95,15 +99,15 @@ final class AudioSection implements AudioCommands.Listener {
 
     @Override public void onAudio(JSONObject state) { received(state); }
 
-    /** Il PC non ha eseguito: si rimettono i valori veri, e il resto di Control non se ne accorge. */
-    @Override public void onAudioRefused() {
-        Notice.show(ui.context(), "Il PC non ha eseguito: riprova");
+    /** Si rimettono i valori veri, e il resto di Control non se ne accorge. */
+    @Override public void onAudioRefused(boolean lost) {
+        if (foreground.active()) Notice.show(ui.context(), lost ? "Il PC non è raggiungibile: comando non arrivato" : "Il PC non può farlo adesso");
         heard = "";
         resume();
     }
 
     private void received(JSONObject result) {
-        if (volume != null && (volume.bar.dragging() || programs.busy() || mixer.busy())) return;
+        if (volume != null && (volume.bar.dragging() || equalizer.dragging() || programs.busy() || mixer.busy())) return;
         boolean available = result.optBoolean("available");
         if (!available && last != null) {
             if (goneSince == 0L) goneSince = SystemClock.uptimeMillis();
@@ -152,6 +156,20 @@ final class AudioSection implements AudioCommands.Listener {
         programs.show(last.optJSONArray("programs"));
         mixer.show(last.optJSONObject("mixer"));
         renderOutputs(last.optJSONArray("outputs"));
+        renderTone(last.optJSONArray("outputs"), last.optJSONObject("mixer"));
+    }
+
+    /** La curva dell'uscita in uso: cambiando uscita la linea scivola su quella nuova. */
+    private void renderTone(JSONArray list, JSONObject channels) {
+        JSONObject heardOn = null;
+        for (int index = 0; list != null && heardOn == null && index < list.length(); index++) {
+            JSONObject item = list.optJSONObject(index);
+            if (item != null && item.optBoolean("current") && item.has("bus")) heardOn = MixerChannels.find(channels, item.optString("bus"));
+        }
+        JSONObject eq = heardOn == null ? null : heardOn.optJSONObject("eq");
+        bus = eq == null ? "" : heardOn.optString("id");
+        if (eq == null) tone.setOpen(false, true);
+        else equalizer.show(MixerChannels.name(heardOn), MixerChannels.tones(eq), MixerChannels.toneNames(eq), eq.optBoolean("on", true));
     }
 
     /** Il PC non ha un audio da comandare (nessun accesso fatto): un solo segno spento. */
@@ -196,6 +214,13 @@ final class AudioSection implements AudioCommands.Listener {
         volume = new LevelRow(ui, "PC", "Volume del PC", this::levelChanged, muted -> commands.send("mute", muted));
         card.addView(volume, new LinearLayout.LayoutParams(-1, -2));
 
+        tone = new FoldView(ui, tone != null && tone.isOpen());
+        tone.body().setPadding(ui.dp(36), 0, 0, ui.dp(8));
+        equalizer = new EqualizerView(ui, (band, gain) -> { if (!bus.isEmpty()) commands.send("channel", ConsoleSession.json("id", bus, "band", band, "gain", gain)); });
+        tone.body().addView(equalizer, new LinearLayout.LayoutParams(-1, -2));
+        volume.bar.setOnClickListener(view -> { if (!bus.isEmpty()) tone.setOpen(!tone.isOpen(), true); });
+        card.addView(tone, new LinearLayout.LayoutParams(-1, -2));
+
         outputs = new FoldView(ui, outputs != null && outputs.isOpen());
         Button toggle = ui.fold("Uscita", outputs);
         output = toggle;
@@ -209,41 +234,59 @@ final class AudioSection implements AudioCommands.Listener {
         mixer.attach(slot);
     }
 
-    /** Prima l'uscita in uso, poi le altre: nomi puliti, senza il doppione tra parentesi. */
+    /** Le uscite nell'ordine del PC, così non si spostano sotto il dito: nomi puliti, senza il doppione tra parentesi. */
     private void renderOutputs(JSONArray list) {
         String signature = String.valueOf(list);
         if (signature.equals(outputsSignature)) return;
         outputsSignature = signature;
         List<JSONObject> sorted = new ArrayList<>();
+        JSONObject used = null;
+        int inUse = 0;
         for (int index = 0; list != null && index < list.length(); index++) {
             JSONObject item = list.optJSONObject(index);
-            if (item != null) sorted.add(item.optBoolean("current") ? 0 : sorted.size(), item);
+            if (item == null) continue;
+            if (item.optBoolean("current") && inUse++ == 0) used = item;
+            sorted.add(item);
         }
-        output.setText(sorted.isEmpty() ? "Nessuna uscita" : "Uscita: " + Formats.audioOutput(sorted.get(0).optString("name")));
+        boolean both = inUse > 1;
+        output.setText(used == null ? "Nessuna uscita" : "Uscita: " + Formats.audioOutput(used.optString("name")) + (both ? " +" + (inUse - 1) : ""));
         LinearLayout body = outputs.body();
         body.removeAllViews();
         List<JSONObject> virtual = new ArrayList<>();
         for (JSONObject item : sorted) if (!item.optBoolean("current") && Formats.virtualOutput(item.optString("name"))) virtual.add(item);
         sorted.removeAll(virtual);
-        addOutputs(body, sorted);
+        addOutputs(body, sorted, both);
         if (virtual.isEmpty()) return;
         // Mixer e altoparlanti fittizi: a portata di mano, ma non davanti alle cuffie.
         FoldView more = new FoldView(ui, virtualOpen);
         Button toggle = ui.fold("Uscite virtuali", more);
         toggle.setOnClickListener(view -> { virtualOpen = !more.isOpen(); more.setOpen(virtualOpen, true); });
-        addOutputs(more.body(), virtual);
+        addOutputs(more.body(), virtual, false);
         body.addView(toggle, ui.foldRow());
         body.addView(more, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void addOutputs(LinearLayout body, List<JSONObject> list) {
+    /** La scelta si accende sotto il dito, con la sua curva; se il PC non può, torna quella vera. */
+    private void choose(String id) {
+        JSONArray list = last == null ? null : last.optJSONArray("outputs"), picked = new JSONArray();
+        for (int index = 0; list != null && index < list.length(); index++) {
+            JSONObject item = list.optJSONObject(index);
+            if (item != null) picked.put(ConsoleSession.json("id", item.optString("id"), "name", item.optString("name"), "current", id.equals(item.optString("id")), "bus", item.opt("bus")));
+        }
+        renderOutputs(picked);
+        renderTone(picked, last == null ? null : last.optJSONObject("mixer"));
+        commands.send("output", id);
+    }
+
+    /** @param both se ne ascoltano più d'una: toccarne una già accesa lascia solo lei. */
+    private void addOutputs(LinearLayout body, List<JSONObject> list, boolean both) {
         for (JSONObject item : list) {
             boolean current = item.optBoolean("current");
             Button choice = ui.button(Formats.audioOutput(item.optString("name")), current, false);
             choice.setSelected(current);
             choice.setMaxLines(1);
             choice.setEllipsize(TextUtils.TruncateAt.END);
-            choice.setOnClickListener(view -> { if (!current) commands.send("output", item.optString("id")); });
+            choice.setOnClickListener(view -> { if (!current || both) choose(item.optString("id")); });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             params.bottomMargin = ui.dp(8);
             body.addView(choice, params);

@@ -675,7 +675,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override public void onAudio(JSONObject state) { if (!destroyed) showMedia(state); }
 
     /** Il PC non ha eseguito: un colpetto, e la pagina torna ai valori veri. */
-    @Override public void onAudioRefused() {
+    @Override public void onAudioRefused(boolean lost) {
         if (destroyed || !foreground) return;
         WatchTouch.feel(WatchTouch.EDGE);
         heard = "";

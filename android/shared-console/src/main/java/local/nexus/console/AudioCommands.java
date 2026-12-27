@@ -8,21 +8,25 @@ import org.json.JSONObject;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * La fila dei comandi audio, la stessa su telefono e orologio. Ne viaggia uno per volta: mentre un cursore si muove, i valori
- * di mezzo si fondono nell'ultimo, e il PC riceve solo quello che serve. Un comando non riuscito non tocca il resto di Control.
+ * di mezzo si fondono nell'ultimo, e il PC riceve solo quello che serve. Se la rete salta o il PC riparte il comando si rimanda da
+ * solo, con lo stesso biglietto: il PC lo esegue una volta sola. Ci si arrende dopo qualche secondo, senza toccare il resto di Control.
  */
 final class AudioCommands {
     interface Listener {
         /** Lo stato vero dopo l'ultimo comando della fila. */
         void onAudio(JSONObject state);
-        void onAudioRefused();
+        /** @param lost il comando non è mai arrivato; altrimenti il PC ha risposto di no. */
+        void onAudioRefused(boolean lost);
     }
 
     private static final long SPACING_MS = 70L;
     /** Dopo un comando il mixer impiega un attimo a dire il valore nuovo. */
     private static final long SETTLE_MS = 400L;
+    private static final long PATIENCE_MS = 12_000L, FIRST_RETRY_MS = 200L, LAST_RETRY_MS = 1_600L;
 
     private final ConsoleSession session;
     private final Handler main;
@@ -30,7 +34,7 @@ final class AudioCommands {
     private final Map<String, JSONObject> queue = new LinkedHashMap<>();
     private final Runnable next = this::next;
     private boolean flying;
-    private long sentAt, quietUntil;
+    private long sentAt, quietUntil, troubleSince, retry;
     private int serial;
 
     AudioCommands(ConsoleSession session, Handler main, Listener listener) {
@@ -40,7 +44,8 @@ final class AudioCommands {
     }
 
     void send(String op, Object value) {
-        queue.put(subject(op, value), value == null ? ConsoleSession.json("op", op) : ConsoleSession.json("op", op, "value", value));
+        String ticket = UUID.randomUUID().toString();
+        queue.put(subject(op, value), value == null ? ConsoleSession.json("op", op, "ticket", ticket) : ConsoleSession.json("op", op, "value", value, "ticket", ticket));
         next();
     }
 
@@ -62,22 +67,45 @@ final class AudioCommands {
     private void next() {
         main.removeCallbacks(next);
         if (flying || queue.isEmpty()) return;
-        long now = SystemClock.uptimeMillis(), wait = sentAt + SPACING_MS - now;
+        long now = SystemClock.uptimeMillis(), wait = sentAt + Math.max(SPACING_MS, retry) - now;
         if (wait > 0) { main.postDelayed(next, wait); return; }
-        Iterator<JSONObject> first = queue.values().iterator();
-        JSONObject body = first.next();
+        Iterator<Map.Entry<String, JSONObject>> first = queue.entrySet().iterator();
+        Map.Entry<String, JSONObject> oldest = first.next();
+        String subject = oldest.getKey();
+        JSONObject body = oldest.getValue();
         first.remove();
         flying = true;
         sentAt = now;
-        session.request("POST", "/api/media", body, true, state -> {
+        session.deliver("/api/media", body, (status, state) -> {
             flying = false;
-            quietUntil = SystemClock.uptimeMillis() + SETTLE_MS;
-            if (queue.isEmpty()) listener.onAudio(state); else next();
-        }, true, () -> {
-            flying = false;
-            quietUntil = 0L;
-            queue.clear();
-            listener.onAudioRefused();
+            if (status >= 200 && status < 300) {
+                troubleSince = retry = 0L;
+                quietUntil = SystemClock.uptimeMillis() + SETTLE_MS;
+                if (queue.isEmpty()) listener.onAudio(state); else next();
+            } else if (status >= 400 && status < 500 && status != 401 && status != 408 && status != 429) refused(false);
+            else again(subject, body);
         });
+    }
+
+    /** Non è arrivato, o il PC non era pronto: torna in cima alla fila, a meno che il dito non abbia già scelto un valore nuovo. */
+    private void again(String subject, JSONObject body) {
+        long now = SystemClock.uptimeMillis();
+        if (troubleSince == 0L) troubleSince = now;
+        if (now - troubleSince > PATIENCE_MS) { queue.clear(); refused(true); return; }
+        if (!queue.containsKey(subject)) {
+            Map<String, JSONObject> later = new LinkedHashMap<>(queue);
+            queue.clear();
+            queue.put(subject, body);
+            queue.putAll(later);
+        }
+        sentAt = now;
+        retry = retry == 0L ? FIRST_RETRY_MS : Math.min(LAST_RETRY_MS, retry * 2);
+        next();
+    }
+
+    private void refused(boolean lost) {
+        troubleSince = retry = quietUntil = 0L;
+        listener.onAudioRefused(lost);
+        next();
     }
 }

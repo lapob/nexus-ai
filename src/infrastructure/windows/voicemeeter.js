@@ -55,16 +55,22 @@ public static class NexusMixer {
     if (heard.Count == 0) heard.Add(0);
     return heard;
   }
-  /** Volume generale: le uscite si muovono insieme e tengono la differenza che avevano. */
-  public static void Volume(int percent) {
+  /** Le uscite che si stavano ascoltando; se non si sa, tutte. */
+  static List<int> Chosen(List<int> heard, int[] on) { var kept = heard.FindAll(bus => Array.IndexOf(on, bus) >= 0); return kept.Count > 0 ? kept : heard; }
+  static string Hush(int bus, bool on) { return "Bus[" + bus + "].Mute=" + (on ? 1 : 0) + ";"; }
+  /** Volume generale: le uscite si muovono insieme e tengono la differenza che avevano; una lasciata muta resta muta. */
+  public static void Volume(int percent, int[] on) {
     var heard = Heard(); double top = -60, low = 12; var gains = new double[8];
     foreach (int bus in heard) { gains[bus] = Number("Bus[" + bus + "].Gain"); top = Math.Max(top, gains[bus]); low = Math.Min(low, gains[bus]); }
     if (low > -59.9) foreach (int bus in heard) Offsets[bus] = gains[bus] - top;
     var script = "";
-    foreach (int bus in heard) script += Gain("Bus[" + bus + "]", percent * .6 - 60 + Offsets[bus]) + (percent > 0 ? "Bus[" + bus + "].Mute=0;" : "");
+    foreach (int bus in heard) script += Gain("Bus[" + bus + "]", percent * .6 - 60 + Offsets[bus]);
+    if (percent > 0 && heard.TrueForAll(bus => Number("Bus[" + bus + "].Mute") > 0)) foreach (int bus in Chosen(heard, on)) script += Hush(bus, false);
     Write(script);
   }
-  public static void Mute(bool on) { var script = ""; foreach (int bus in Heard()) script += "Bus[" + bus + "].Mute=" + (on ? 1 : 0) + ";"; Write(script); }
+  public static void Mute(bool silent, int[] on) { var script = ""; var heard = Heard(); foreach (int bus in silent ? heard : Chosen(heard, on)) script += Hush(bus, silent); Write(script); }
+  /** Si ascolta da un'uscita sola. */
+  public static void Listen(int only) { var script = ""; foreach (int bus in Heard()) script += Hush(bus, bus != only); Write(script); }
   public static void SetGain(string id, double value) { Write(Gain(Name(id), value)); }
   public static void SetMute(string id, bool on) { Write(Name(id) + ".Mute=" + (on ? 1 : 0) + ";"); }
   public static void SetRoute(string id, string bus, bool on) { int index = bus[1] - '0'; if (index < shape[2] + shape[3]) Write(Name(id) + "." + Tag(index) + "=" + (on ? 1 : 0) + ";"); }
@@ -81,6 +87,8 @@ public static class NexusMixer {
   /** Una banda che si muove deve sentirsi: se l'equalizzatore del canale era spento si accende. */
   public static void SetBand(string id, int band, double value) { Write(Bands(id, band, value) + (Banded(id) ? Name(id) + ".EQ.on=1;" : "")); }
   public static void Flatten(string id) { var script = ""; for (int band = 0; band < 6; band++) script += Bands(id, band, 0); Write(script); }
+  /** Tutta la curva di un'uscita in una volta. */
+  public static void SetCurve(string id, bool on, double[] gains) { if (!Banded(id)) return; var script = ""; for (int band = 0; band < Math.Min(6, gains.Length); band++) script += Bands(id, band, gains[band]); Write(script + Name(id) + ".EQ.on=" + (on ? 1 : 0) + ";"); }
   public static void SetSwitch(string id, string what, bool on) { Write(Name(id) + "." + what + "=" + (on ? 1 : 0) + ";"); }
   public static void SetVoice(string id, string what, double value) { if (Physical(id)) Write(Name(id) + "." + what + "=" + Decimal(Math.Max(0, Math.Min(10, value))) + ";"); }
   public static void Restart() { VBVMR_SetParameters("Command.Restart=1;"); }

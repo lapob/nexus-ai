@@ -886,7 +886,11 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     @Override public void onConnectionLost() { showOffline(); }
 
     /** Un comando rifiutato mentre si guarda il cruscotto non ha nulla da ricaricare; una conferma aperta invece va chiusa. */
-    @Override public void onRefused() { if (currentScreen == SCREEN_DASHBOARD) Notice.show(this, "Il PC non ha eseguito: riprova"); else showOffline(); }
+    @Override public void onRefused(boolean command) {
+        // Una lettura rifiutata si ripete da sola al giro dopo: si dice solo di un comando.
+        if (currentScreen != SCREEN_DASHBOARD) showOffline();
+        else if (command) Notice.show(this, "Il PC non ha eseguito: riprova");
+    }
 
     @Override public void onSignedIn() {
         restoreAuthenticatedScreen();
