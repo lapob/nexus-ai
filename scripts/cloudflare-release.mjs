@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { waitForDeployment } from "./wait-for-deployment.mjs";
+import { bridgeBuild, carryAssets, keepBuild, promoteKept } from "./release-assets.mjs";
 import {
   CLOUDFLARE_ACCOUNT_ID,
   resolveAccountToken,
@@ -10,6 +11,10 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const statePath = resolve(root, ".wrangler", "release-candidate.json");
+const distPath = resolve(root, "dist");
+const candidateBuildPath = resolve(root, ".wrangler", "build-candidate");
+const liveBuildPath = resolve(root, ".wrangler", "build-live");
+const bridgeBuildPath = resolve(root, ".wrangler", "build-bridge");
 const git = process.platform === "win32" ? "git.exe" : "git";
 const npmCli = process.env.npm_execpath;
 const wranglerCli = resolve(root, "node_modules", "wrangler", "bin", "wrangler.js");
@@ -56,7 +61,7 @@ function runNpm(args, options) {
 
 function runWrangler(args, { artifact = false, ...options } = {}) {
   if (!accountToken) throw new Error("Cloudflare account credential was not loaded.");
-  const config = artifact ? "dist/server/wrangler.json" : "wrangler.jsonc";
+  const config = artifact === "bridge" ? ".wrangler/build-bridge/server/wrangler.json" : artifact ? "dist/server/wrangler.json" : "wrangler.jsonc";
   return run(process.execPath, [wranglerCli, ...args, "--config", config], {
     ...options,
     env: { ...options.env, CLOUDFLARE_API_TOKEN: accountToken },
@@ -302,6 +307,10 @@ async function bootstrap() {
 async function prepare() {
   assertCleanSource();
   verifyRelease();
+  // Budgets and tests ran on the pure build; from here on it also carries the previous version's hashed files.
+  await keepBuild(distPath, candidateBuildPath);
+  const inherited = await carryAssets(liveBuildPath, distPath);
+  console.log(`Previous version files kept available: ${inherited.length}`);
   await ensureAccountToken();
   const sha = output(git, ["rev-parse", "HEAD"]);
   const shortSha = sha.slice(0, 12);
@@ -408,6 +417,26 @@ async function cutover() {
   console.log(`Domain cutover complete: ${productionHostnames.join(", ")} -> ${workerName}.`);
 }
 
+/** First step of a release: the code already online starts answering for the files of the next version too. */
+async function openBridge(sha, previous) {
+  const added = await bridgeBuild(liveBuildPath, distPath, bridgeBuildPath);
+  if (!added) return previous;
+  runWrangler(["deploy", "--strict", "--message", `bridge ${sha.slice(0, 12)}`], { artifact: "bridge" });
+  const version = await waitForDeployment(currentVersion, previous);
+  const probe = added.find((path) => path.startsWith("/assets/")) ?? added[0];
+  const url = `https://${probe.startsWith("/ai-assets/") ? "ai.nexusnxs.com" : "nexusnxs.com"}${probe.replace(/^\/ai-assets\//, "/assets/")}`;
+  // Regions switch at their own pace: several good answers in a row, never a single lucky one.
+  let good = 0;
+  for (let attempt = 0; attempt < 30 && good < 8; attempt += 1) {
+    const response = await fetch(url, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    good = response?.status === 200 ? good + 1 : 0;
+    await delay(3_000);
+  }
+  if (good < 8) throw new Error(`The files of the next version are not available yet: ${probe}`);
+  await rm(bridgeBuildPath, { recursive: true, force: true });
+  return version;
+}
+
 async function promote() {
   assertCleanSource();
   await ensureAccountToken();
@@ -417,11 +446,12 @@ async function promote() {
   await verifyAiHealth();
   const previous = await currentVersion();
   const aiRoutePreviouslyAttached = await hasAiRoute();
+  const bridged = await openBridge(sha, previous);
   // Cloudflare Custom Domains can lag behind an otherwise active gradual
   // deployment. The atomic deploy path creates and activates the same tested
   // build in one operation and updates its triggers as one production change.
   runWrangler(["deploy", "--strict", "--message", `production ${sha.slice(0, 12)}`], { artifact: true });
-  const deployedVersion = await waitForDeployment(currentVersion, previous);
+  const deployedVersion = await waitForDeployment(currentVersion, bridged);
   try {
     try {
       await verifySite("https://nexusnxs.com", deployedVersion);
@@ -442,6 +472,7 @@ async function promote() {
     }
     throw releaseError;
   }
+  await promoteKept(candidateBuildPath, liveBuildPath);
   console.log(`Production release complete: ${deployedVersion}`);
 }
 
