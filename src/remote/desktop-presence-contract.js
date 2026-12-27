@@ -8,6 +8,8 @@
  * opachi: handle, nomi, geometrie e risoluzioni non attraversano il gateway.
  */
 
+const { SITE_IDS, cleanQuery, pageUrl } = require('./desktop-pages');
+
 const PRESENCE_PROTOCOL_VERSION = 1;
 const PRESENCE_ACTIONS = Object.freeze([
   'show-nucleus',
@@ -20,6 +22,7 @@ const PRESENCE_ACTIONS = Object.freeze([
   'close-application',
   'move-application',
   'pair-applications',
+  'open-page',
   'select-display'
 ]);
 const PRESENCE_ACTION_SET = new Set(PRESENCE_ACTIONS);
@@ -166,9 +169,14 @@ function normalizePresenceAction(value) {
   if (!APPLICATION_ACTIONS.includes(action) && source.applicationId != null) {
     throw presenceFailure('Questa azione non accetta una applicazione.', 'PRESENCE_APPLICATION_UNEXPECTED');
   }
+  const site = String(source.site || ''), query = cleanQuery(source.query);
+  if (action === 'open-page' ? !SITE_IDS.includes(site) || !pageUrl(site, query) : source.site != null || source.query != null) {
+    throw presenceFailure('Pagina non consentita.', 'PRESENCE_PAGE_INVALID');
+  }
   return Object.freeze({
     version: PRESENCE_PROTOCOL_VERSION,
     action,
+    ...(action === 'open-page' ? { site, ...(query ? { query } : {}) } : {}),
     ...(displayId ? { displayId } : {}),
     ...(applicationId ? { applicationId } : {}),
     ...(pairs ? { besideId } : {})
@@ -227,6 +235,7 @@ function presenceActionChangesState(status, request) {
   if (request.action === 'close-application') {
     return status.applications.find((entry) => entry.id === request.applicationId)?.state !== 'closed';
   }
+  if (request.action === 'open-page') return true;
   // Lo spostamento è sempre un cambiamento; che la finestra sia arrivata lo controlla chi la sposta.
   if (request.action === 'move-application' || request.action === 'pair-applications') return true;
   return status.selectedDisplayId !== request.displayId;
@@ -246,6 +255,8 @@ function presencePostconditionSatisfied(status, request) {
   if (request.action === 'close-application') {
     return status.applications.some((entry) => entry.id === request.applicationId && entry.state === 'closed');
   }
+  // Che la pagina sia arrivata lo sa il browser: qui basta che Windows l'abbia presa in carico.
+  if (request.action === 'open-page') return true;
   if (request.action === 'move-application') return status.places?.[request.applicationId] !== undefined;
   if (request.action === 'pair-applications') return isOpen(status, request.applicationId) && isOpen(status, request.besideId);
   return status.selectedDisplayId === request.displayId;
@@ -261,6 +272,7 @@ function presenceActionPreview(request) {
   if (request.action === 'open-application') return 'Apri una applicazione autorizzata sul computer, o portala in primo piano.';
   if (request.action === 'close-application') return 'Chiudi una applicazione autorizzata sul computer.';
   if (request.action === 'move-application') return 'Sposta la finestra di una applicazione sull\'altro monitor.';
+  if (request.action === 'open-page') return 'Apri una pagina nel browser del computer.';
   if (request.action === 'pair-applications') return 'Affianca due applicazioni aperte sullo stesso monitor.';
   return 'Sposta il nucleo su un display autorizzato.';
 }

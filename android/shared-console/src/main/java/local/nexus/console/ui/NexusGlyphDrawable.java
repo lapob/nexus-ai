@@ -200,7 +200,13 @@ public final class NexusGlyphDrawable extends Drawable {
         if (!visible) unscheduleSelf(nextIconFrame);
         return super.setVisible(visible, restart);
     }
-    @Override public void setAlpha(int alpha) { fill.setAlpha(alpha); stroke.setAlpha(alpha); invalidateSelf(); }
+    /** Chi disegna il segno ne regola la luce a ogni fotogramma: uguale a prima non deve chiederne un altro, o non si fermerebbe mai. */
+    @Override public void setAlpha(int alpha) {
+        if (fill.getAlpha() == alpha && stroke.getAlpha() == alpha) return;
+        fill.setAlpha(alpha);
+        stroke.setAlpha(alpha);
+        invalidateSelf();
+    }
     @Override public void setColorFilter(ColorFilter filter) { fill.setColorFilter(filter); stroke.setColorFilter(filter); invalidateSelf(); }
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     @Override public int getIntrinsicWidth() { return size; }

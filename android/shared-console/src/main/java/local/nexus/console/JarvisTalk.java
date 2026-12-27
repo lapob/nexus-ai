@@ -186,7 +186,7 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
         List<String> glyphs = new ArrayList<>();
         for (int index = 0; index < commands.length(); index++) {
             String kind = commands.optJSONObject(index).optString("do");
-            glyphs.add("open".equals(kind) ? "front" : "close".equals(kind) ? "close-app" : "media".equals(kind) ? "volume" : "task".equals(kind) ? "folder" : "timer".equals(kind) || "alarm".equals(kind) ? "bell" : "power");
+            glyphs.add("open".equals(kind) ? "front" : "close".equals(kind) ? "close-app" : "media".equals(kind) ? "volume" : "task".equals(kind) ? "folder" : "timer".equals(kind) || "alarm".equals(kind) ? "bell" : "page".equals(kind) ? "browser" : "move".equals(kind) || "pair".equals(kind) ? "front" : "torch".equals(kind) || "route".equals(kind) ? "phone" : "power");
         }
         return glyphs;
     }

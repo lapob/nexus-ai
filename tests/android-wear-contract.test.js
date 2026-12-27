@@ -186,7 +186,7 @@ test('orologio: le righe scivolano senza ricrearsi e un attimo senza rete non ca
 
 test('orologio: il timer di spegnimento chiede la stessa conferma e la durata sta nel piano firmato', () => {
   const activity = watchFile('WatchActivity.java');
-  assert.match(activity, /ask\(spec, "power-plan", "power-execute", "\/api\/system\/power\/plan", json\("action", "shutdown", "afterMinutes", minutes\)/);
+  assert.match(activity, /ask\(spec, "power-plan", "power-execute", "\/api\/system\/power\/plan", json\("action", shutdown \? "shutdown" : "restart", "afterMinutes", minutes\)/);
   assert.match(watchFile('WatchTimer.java'), /MINUTES = \{ 15, 30, 45, 60, 90, 120, 180 \}/);
   // Rientrare dal tasto dell'orologio porta alla pagina scelta, mai sopra una domanda aperta.
   assert.match(activity, /onNewIntent\(Intent intent\) \{\s*super\.onNewIntent\(intent\);\s*if \(online && question == null && !foreground\)/);

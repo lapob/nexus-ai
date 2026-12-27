@@ -18,10 +18,10 @@ final class Nebula {
 
     Nebula(Runnable ready) {
         paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
-        if (clouds == null) new Thread(() -> { clouds = new Bitmap[] { cloud(3, 0, 1), cloud(41, 1, 2) }; ready.run(); }, "nexus-nebula").start();
+        if (clouds == null) new Thread(() -> { prepare(); ready.run(); }, "nexus-nebula").start();
     }
 
-    boolean ready() { return clouds != null; }
+    static synchronized void prepare() { if (clouds == null) clouds = new Bitmap[] { cloud(3, 0, 1), cloud(41, 1, 2) }; }
 
     void draw(Canvas canvas, float x, float y, float radius, float seconds, float light) {
         Bitmap[] both = clouds;

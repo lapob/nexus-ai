@@ -1519,6 +1519,8 @@ class RemoteSessionGateway {
       displayId: request.displayId || '',
       applicationId: request.applicationId || '',
       besideId: request.besideId || '',
+      site: request.site || '',
+      query: request.query || '',
       deviceId: device.id,
       subjectId: binding.subjectId,
       keyFingerprint: binding.keyFingerprint,
@@ -3848,7 +3850,7 @@ class RemoteSessionGateway {
           proposal: {
             id: ticket.id,
             action: ticket.action,
-            risk: ['open-full-app', 'open-application', 'close-application', 'move-application', 'pair-applications'].includes(ticket.action) ? 'medium' : 'low',
+            risk: ['open-full-app', 'open-application', 'close-application', 'move-application', 'pair-applications', 'open-page'].includes(ticket.action) ? 'medium' : 'low',
             requiresApproval: true,
             expiresAt: ticket.expiresAt,
             preview: presenceActionPreview(presenceRequest)
@@ -3871,7 +3873,9 @@ class RemoteSessionGateway {
           action: ticket.action,
           ...(ticket.displayId ? { displayId: ticket.displayId } : {}),
           ...(ticket.applicationId ? { applicationId: ticket.applicationId } : {}),
-          ...(ticket.besideId ? { besideId: ticket.besideId } : {})
+          ...(ticket.besideId ? { besideId: ticket.besideId } : {}),
+          ...(ticket.site ? { site: ticket.site } : {}),
+          ...(ticket.query ? { query: ticket.query } : {})
         });
         const before = await this.desktopPresenceStatus(device, request);
         this.assertRequestAuthorized(request);
@@ -3900,7 +3904,9 @@ class RemoteSessionGateway {
           action: ticket.action,
           ...(ticket.displayId ? { displayId: ticket.displayId } : {}),
           ...(ticket.applicationId ? { applicationId: ticket.applicationId } : {}),
-          ...(ticket.besideId ? { besideId: ticket.besideId } : {})
+          ...(ticket.besideId ? { besideId: ticket.besideId } : {}),
+          ...(ticket.site ? { site: ticket.site } : {}),
+          ...(ticket.query ? { query: ticket.query } : {})
         });
         const context = Object.freeze({
           device: Object.freeze({ id: device.id, scope: device.scope }),

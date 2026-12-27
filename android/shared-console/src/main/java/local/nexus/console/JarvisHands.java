@@ -15,6 +15,10 @@ final class JarvisHands {
         void confirmThen(Runnable action, Runnable refused);
         /** Domande che restano di Control: spegnere o riavviare il PC, spegnere l'AI. */
         void handOver(String action);
+        /** La strada per un posto, nelle mappe di questo dispositivo; false se non ne ha. */
+        boolean toMaps(String place);
+        /** La torcia di questo dispositivo; false se non ne ha una. */
+        boolean torch(boolean on);
         /** Un lavoro sui file da approvare: che cosa farà. */
         void approve(String title, Runnable yes);
         /** Una delle cose da fare è fatta. */
@@ -43,7 +47,7 @@ final class JarvisHands {
             JSONObject command = commands.optJSONObject(index);
             String kind = command == null ? "" : command.optString("do"), action = command == null ? "" : command.optString("action");
             // Queste domande le fa Control, con la sua conferma: qui non si esegue nulla.
-            if ("power".equals(kind) || "service".equals(kind) && !action.endsWith("-start")) { body.handOver(action); return; }
+            if ("power".equals(kind) || "service".equals(kind) && !action.endsWith("-start")) { int minutes = command.optInt("minutes"); body.handOver(minutes > 0 ? action + ":" + minutes : action); return; }
         }
         next(mine, commands, 0);
     }
@@ -58,6 +62,12 @@ final class JarvisHands {
             case "media": sound(mine, command, then); break;
             case "service": wake(mine, command.optString("action"), then); break;
             case "timer": case "alarm": if (body.toClock(clock(command))) then.run(); else trouble(mine, "Qui non trovo un orologio"); break;
+            case "page": desktop(mine, ConsoleSession.json("action", "open-page", "site", command.optString("site"), "query", command.optString("query")), then, () -> trouble(mine, "Il browser del PC non si è aperto")); break;
+            case "move": desktop(mine, ConsoleSession.json("action", "move-application", "applicationId", command.optString("id")), then, () -> trouble(mine, command.optString("label") + ": non si è spostata")); break;
+            case "pair": desktop(mine, ConsoleSession.json("action", "pair-applications", "applicationId", command.optString("id"), "besideId", command.optString("besideId")), then, () -> trouble(mine, "Per affiancarle devono essere aperte tutte e due")); break;
+            case "keep-on": session.requestWithProof("power-abort", "/api/system/power/abort", new JSONObject(), done -> then.run(), true, () -> trouble(mine, "Non c'è nessuno spegnimento da annullare")); break;
+            case "torch": if (body.torch(command.optBoolean("on"))) then.run(); else trouble(mine, "Qui non c'è una torcia"); break;
+            case "route": if (body.toMaps(command.optString("place"))) then.run(); else trouble(mine, "Qui non trovo le mappe"); break;
             case "task": work(mine, command.optString("instruction")); break;
             default: then.run();
         }
@@ -80,7 +90,13 @@ final class JarvisHands {
         JSONObject request = nexus ? ConsoleSession.json("action", verb + "full-app") : claude ? ConsoleSession.json("action", verb + "claude")
             : ConsoleSession.json("action", verb + "application", "applicationId", id);
         Runnable failed = () -> trouble(mine, label + (opens ? ": non si è aperta" : ": è ancora aperta, forse chiede di salvare"));
+        desktop(mine, request, then, failed);
+    }
+
+    /** Un comando per le finestre del PC: piano firmato, poi esecuzione firmata. */
+    private void desktop(int mine, JSONObject request, Runnable then, Runnable failed) {
         session.requestCommandWithProof("presence-plan", "/api/presence/plan", request, plan -> {
+            if (mine != turn) return;
             // Era già così: non c'è nulla da fare.
             if (!plan.optBoolean("changed", true)) { then.run(); return; }
             JSONObject proposal = plan.optJSONObject("proposal");

@@ -122,6 +122,34 @@ function clockOrder(text, { now = Date.now(), spoken = '' } = {}) {
   return null;
 }
 
+const SWITCH = '(?<verb>spegni|spegnere|riavvia|riavviare) (?:il |questo )?(?:pc|computer|p c)';
+const LATER = [
+  new RegExp(`^${SWITCH} (?:tra|fra) (?<time>${LASTING})$`), new RegExp(`^(?:tra|fra) (?<time>${LASTING}) ${SWITCH}$`),
+  new RegExp(`^${SWITCH} (?:stasera |stanotte |oggi )?(?:alle|all|a) (?<hour>${MOMENT})$`), new RegExp(`^(?:stasera |stanotte |oggi )?(?:alle|all|a) (?<hour>${MOMENT}) ${SWITCH}$`)
+];
+/** Gli stessi limiti del timer di Control. */
+const SOONEST = 5, FARTHEST = 12 * 60;
+
+/** «Spegni il PC tra mezz'ora»: la domanda e la conferma restano di Control. */
+function laterOrder(text, now) {
+  for (const pattern of LATER) {
+    const found = text.match(pattern)?.groups;
+    if (!found) continue;
+    let minutes;
+    if (found.time) minutes = Math.round(seconds(found.time) / 60);
+    else {
+      const at = moment(/^(?:stasera|\S.* stasera)/.test(text) ? `${found.hour} di sera` : found.hour, { now });
+      if (!at) return null;
+      const today = new Date(now);
+      minutes = (at.hour * 60 + at.minute - today.getHours() * 60 - today.getMinutes() + 1_440) % 1_440;
+    }
+    const restart = found.verb.startsWith('riavvi');
+    if (minutes < SOONEST || minutes > FARTHEST) return { commands: [], say: 'Posso farlo tra cinque minuti e dodici ore.' };
+    return { commands: [{ do: 'power', action: restart ? 'restart' : 'shutdown', minutes }], say: `${restart ? 'Riavvio' : 'Spengo'} il PC tra ${lasting(minutes * 60)}?` };
+  }
+  return null;
+}
+
 // #endregion
 
-module.exports = { LONGEST_S, clockOrder, clockSaying };
+module.exports = { LONGEST_S, clockOrder, clockSaying, laterOrder };

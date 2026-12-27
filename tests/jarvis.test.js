@@ -11,6 +11,8 @@ const { checkedOrders, speakable } = require('../src/remote/jarvis-desk');
 const { createJarvisDays } = require('../src/remote/jarvis-days');
 const { companionDirective, companionMemories } = require('../src/application/companion');
 const { MemoryConsolidator } = require('../src/application/memory-consolidation');
+const { normalizePresenceAction } = require('../src/remote/desktop-presence-contract');
+const { pageUrl } = require('../src/remote/desktop-pages');
 const { orderMessages, orderSchema } = require('../src/application/spoken-orders');
 
 const applications = [['nexusnxs', 'NexusNXS'], ['claude', 'Claude'], ['brave', 'Brave'], ['spotify', 'Spotify'], ['vscode', 'Visual Studio Code'], ['notepad', 'Blocco note'], ['app:steam', 'Steam']].map(([id, label]) => ({ id, label }));
@@ -35,6 +37,43 @@ test('Jarvis: gli ordini detti in italiano diventano i comandi giusti', () => {
   assert.deepEqual(does('Riavvia il computer'), [{ do: 'power', action: 'restart' }]);
   assert.deepEqual(does('Accendi l’AI'), [{ do: 'service', action: 'ai-start' }]);
   assert.equal(interpretOrder('Apri Brave e chiudi Steam', world).say, 'Apro Brave. Chiudo Steam.');
+});
+
+test('Jarvis: pagine, ricerche e strade restano come sono state dette', () => {
+  const page = (site, query, label) => [{ do: 'page', site, query, label }];
+  assert.deepEqual(does('Apri YouTube'), page('youtube', '', 'YouTube'));
+  assert.deepEqual(does('Jarvis, mettimi un video di cucina su YouTube per favore'), page('youtube', 'cucina', 'YouTube'));
+  assert.deepEqual(does('Cerca su Wikipedia Caffè e tè'), page('wikipedia', 'Caffè e tè', 'Wikipedia'));
+  assert.deepEqual(does('Cerca voli per Lisbona su internet'), page('google', 'voli per Lisbona', 'Google'));
+  assert.deepEqual(does('apri amazon', { applications: [{ id: 'app:amazon', label: 'Amazon' }] }), [{ do: 'open', id: 'app:amazon', label: 'Amazon' }], 'il programma installato viene prima del sito');
+  assert.deepEqual(does('Come arrivo a Piazza Navona?'), [{ do: 'route', place: 'Piazza Navona' }]);
+  assert.deepEqual(does('Accendi la torcia'), [{ do: 'torch', on: true }]);
+  for (const text of ['Cerca il file delle tasse', 'Come vado bene a scuola?', 'Raccontami di Netflix', 'cerca su Gmail la fattura']) assert.equal(does(text), null, text);
+  // L'indirizzo lo compone il PC: dal telefono non può arrivarne uno.
+  assert.equal(pageUrl('google', 'a&b=c d'), 'https://www.google.com/search?q=a%26b%3Dc%20d');
+  assert.equal(pageUrl('https://male.it', ''), '');
+  assert.deepEqual(normalizePresenceAction({ action: 'open-page', site: 'youtube', query: ' gatti\n ' }), { version: 1, action: 'open-page', site: 'youtube', query: 'gatti' });
+  for (const bad of [{ action: 'open-page' }, { action: 'open-page', site: 'file:///c:/' }, { action: 'open-page', site: 'constructor' }, { action: 'open-page', site: 'gmail', query: 'x' }, { action: 'open-claude', site: 'google' }]) assert.throws(() => normalizePresenceAction(bad));
+});
+
+test('Jarvis: un programma, un’uscita, una finestra o lo spegnimento a tempo', () => {
+  const sound = { ...world.sound, programs: [{ id: 'p1', name: 'Spotify', volume: 60 }, { id: 'p2', name: 'Discord', volume: 80 }], outputs: [{ id: 'o1', name: 'Cuffie (G733)' }, { id: 'o2', name: 'Altoparlanti (Realtek)' }] };
+  const now = new Date(2026, 11, 27, 18, 10).getTime(), first = (text) => does(text, { sound, now })?.[0] ?? null;
+  assert.deepEqual(first('Abbassa Spotify al 20'), { do: 'media', op: 'program', value: { id: 'p1', volume: 20 }, label: 'Spotify' });
+  assert.deepEqual(first('Alza il volume di Spotify'), { do: 'media', op: 'program', value: { id: 'p1', volume: 80 }, label: 'Spotify' });
+  assert.deepEqual(first('Muta Discord'), { do: 'media', op: 'program', value: { id: 'p2', muted: true }, label: 'Discord' });
+  assert.deepEqual(first('Alza il volume di 20'), { do: 'media', op: 'volume', value: 60 });
+  assert.deepEqual(first('Passa alle cuffie'), { do: 'media', op: 'output', value: 'o1', label: 'Cuffie' });
+  assert.deepEqual(first('Sposta Brave sull’altro monitor'), { do: 'move', id: 'brave', label: 'Brave' });
+  assert.deepEqual(first('Affianca Brave e Steam'), { do: 'pair', id: 'brave', label: 'Brave', besideId: 'app:steam', beside: 'Steam' });
+  assert.deepEqual(first('Spegni il PC tra mezz’ora'), { do: 'power', action: 'shutdown', minutes: 30 });
+  assert.deepEqual(first('Spegni il PC alle 23'), { do: 'power', action: 'shutdown', minutes: 290 });
+  assert.equal(first('Spegni il PC tra due minuti'), null);
+  assert.deepEqual(first('Annulla lo spegnimento'), { do: 'keep-on' });
+  assert.deepEqual(first('Canzone successiva'), { do: 'media', op: 'next' });
+  assert.equal(describe(questionAbout('Che ore sono?'), { now }), 'Sono le 18 e 10.');
+  assert.equal(describe(questionAbout('Che giorno è oggi?'), { now }), 'Oggi è domenica 27 dicembre.');
+  assert.deepEqual(checkedOrders({ orders: [{ do: 'search', site: 'gmail', query: 'gatti' }, { do: 'program', program: 'Spotify', value: 10 }] }, applications, sound), [{ do: 'page', site: 'google', query: 'gatti', label: 'Google' }, { do: 'media', op: 'program', value: { id: 'p1', volume: 10 }, label: 'Spotify' }]);
 });
 
 test('Jarvis: domande, discorsi e ordini a metà non toccano il PC', () => {
@@ -148,7 +187,7 @@ test('Jarvis: sveglie, timer e promemoria finiscono all’ora giusta', () => {
   assert.deepEqual(asked('svegliami domani alle sette e mezza'), { do: 'alarm', hour: 7, minute: 30, label: '' });
   assert.deepEqual(asked('ricordami alle sei di uscire'), { do: 'alarm', hour: 18, minute: 0, label: 'Uscire' });
   assert.deepEqual(asked('svegliami alle sei'), { do: 'alarm', hour: 6, minute: 0, label: '' });
-  for (const text of ['svegliami alle 25', 'ricordami domani alle 20 di pagare', 'timer di 90 ore', 'tra 30 minuti spegni il PC', 'che ore sono a Tokyo?']) assert.equal(asked(text), null, text);
+  for (const text of ['svegliami alle 25', 'ricordami domani alle 20 di pagare', 'timer di 90 ore', 'che ore sono a Tokyo?']) assert.equal(asked(text), null, text);
 });
 
 test('Jarvis: il discorso di ieri continua oggi e le giornate lontane lasciano il posto', () => {

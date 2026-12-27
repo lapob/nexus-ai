@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const { MAX_SPEECH_AUDIO } = require('../voice/speech-segments');
 const { createJarvisDays } = require('./jarvis-days');
 const { LONGEST_S } = require('./jarvis-clock');
+const { cleanQuery, searches, siteLabel } = require('./desktop-pages');
 const { describe, findApplication, interpretOrder, questionAbout, sentence } = require('./jarvis-orders');
 
 const PREFIX = '/api/console/jarvis/';
@@ -37,7 +38,7 @@ function speakable(value) {
 /** Gli ordini proposti dal modello: valgono solo quelli dell'elenco, su programmi che esistono davvero. */
 const noted = (value) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
 
-function checkedOrders(value, applications) {
+function checkedOrders(value, applications, sound = null) {
   const orders = Array.isArray(value?.orders) ? value.orders.slice(0, 6) : [], commands = [];
   for (const entry of orders) {
     if (entry?.do === 'open' || entry?.do === 'close') {
@@ -45,6 +46,16 @@ function checkedOrders(value, applications) {
       if (!found) return [];
       commands.push({ do: entry.do, id: found.id, label: found.label });
     } else if (entry?.do === 'volume' && Number.isInteger(entry.value) && entry.value >= 0 && entry.value <= 100) commands.push({ do: 'media', op: 'volume', value: entry.value });
+    else if (entry?.do === 'search' && cleanQuery(entry.query)) {
+      const site = searches(entry.site) ? entry.site : 'google';
+      commands.push({ do: 'page', site, query: cleanQuery(entry.query), label: siteLabel(site) });
+    } else if (entry?.do === 'page' && siteLabel(entry.site)) commands.push({ do: 'page', site: entry.site, query: '', label: siteLabel(entry.site) });
+    else if (entry?.do === 'program' && Number.isInteger(entry.value) && entry.value >= 0 && entry.value <= 100) {
+      const found = (sound?.programs || []).find((program) => program.name === entry.program);
+      if (!found) return [];
+      commands.push({ do: 'media', op: 'program', value: { id: found.id, volume: entry.value }, label: found.name });
+    } else if (entry?.do === 'torch_on' || entry?.do === 'torch_off') commands.push({ do: 'torch', on: entry.do === 'torch_on' });
+    else if (entry?.do === 'route' && noted(entry.place)) commands.push({ do: 'route', place: noted(entry.place) });
     else if (entry?.do === 'mute' || entry?.do === 'unmute') commands.push({ do: 'media', op: 'mute', value: entry.do === 'mute' });
     else if (['toggle', 'next', 'previous'].includes(entry?.do)) commands.push({ do: 'media', op: entry.do });
     else if (entry?.do === 'timer' && Number.isInteger(entry.minutes) && entry.minutes > 0 && entry.minutes * 60 <= LONGEST_S) commands.push({ do: 'timer', seconds: entry.minutes * 60, label: noted(entry.note) });
@@ -118,14 +129,14 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
     const about = questionAbout(text);
     if (about) {
       const [telemetry, presence, playing] = await Promise.all([
-        about === 'open' || about === 'song' ? {} : gateway.settledTelemetry(),
+        ['open', 'song', 'time', 'date'].includes(about) ? {} : gateway.settledTelemetry(),
         about === 'open' ? gateway.desktopPresenceStatus(device, request) : null, about === 'song' ? sound() : null]);
       gateway.assertRequestAuthorized(request);
-      const say = describe(about, { telemetry, presence, sound: playing });
+      const say = describe(about, { telemetry, presence, sound: playing, now: now() });
       if (say) return done(response, heard, { commands: [], say });
     }
     if (text.length > 160) return gateway.json(response, 200, { commands: [], say: '' });
-    const [presence, playing] = await Promise.all([gateway.desktopPresenceStatus(device, request), /volum|audio|music|bran|canzon|paus|play|alza|abbassa|ferma|riprend|riproduc|muto|metti/i.test(text) ? sound() : null]);
+    const [presence, playing] = await Promise.all([gateway.desktopPresenceStatus(device, request), /volum|audio|music|bran|canzon|paus|play|alza|abbass|aument|diminu|riduc|ferma|riprend|riproduc|mut[oa]|silenz|metti|cuffi|cass[ea]|altoparl|televis|forte|sent|piano/i.test(text) ? sound() : null]);
     gateway.assertRequestAuthorized(request);
     const applications = applicationsOf(presence), orders = interpretOrder(text, { applications, sound: playing, now: now() });
     if (orders) return done(response, heard, orders);
@@ -134,7 +145,7 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
     if ((yes || MAY_BE_ORDER(text)) && typeof gateway.onOrder === 'function' && await gateway.isReady()) {
       const signal = gateway.deviceRequestContexts.get(request)?.controller?.signal;
       let commands = [];
-      try { commands = checkedOrders(await gateway.onOrder({ text, applications, sound: playing, recent: days.recent(6), signal }), applications); }
+      try { commands = checkedOrders(await gateway.onOrder({ text, applications, sound: playing, recent: days.recent(6), signal }), applications, playing); }
       catch (error) { gateway.logger.warn?.('Ordine non interpretato dal modello.', { code: error?.code }); }
       gateway.assertRequestAuthorized(request);
       if (commands.length) return done(response, heard, { commands, say: sentence(commands) });
@@ -145,7 +156,7 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
   // #endregion
   // #region Voce
 
-  const vocabulary = () => `Jarvis, apri ${[...programs, 'NexusNXS'].join(', ')}. Come sta il PC? Spegni il PC, accendi l'AI, volume al 30.`;
+  const vocabulary = () => `Jarvis, apri ${[...programs, 'NexusNXS'].join(', ')}. Come sta il PC? Spegni il PC, accendi l'AI, volume al 30, cerca su YouTube.`;
 
   async function hear(request, response, device) {
     if (!gateway.voiceInputAvailable()) return gateway.json(response, 503, { error: 'Il riconoscimento vocale non è pronto.', code: 'VOICE_BACKEND_UNAVAILABLE' });

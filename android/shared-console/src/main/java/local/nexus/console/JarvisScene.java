@@ -83,6 +83,8 @@ final class JarvisScene extends FrameLayout {
         setOnClickListener(view -> { performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); listener.onCore(); });
         birth = new Glide(motion, true, .001f, value -> { arrived = value; place(); });
         lift = new Glide(motion, true, .001f, value -> { raised = value; place(); });
+        // Aperto per ascoltare: lo schermo resta acceso da subito, senza toccare la finestra a metà della nascita.
+        setKeepScreenOn(true);
         setOnApplyWindowInsetsListener((view, insets) -> { inset(insets); return insets; });
         show(State.REST);
     }
@@ -91,12 +93,13 @@ final class JarvisScene extends FrameLayout {
 
     @SuppressWarnings("deprecation")
     private void inset(WindowInsets insets) {
+        Rect before = new Rect(safe);
         if (Build.VERSION.SDK_INT >= 30) {
             android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             safe.set(bars.left, bars.top, bars.right, bars.bottom);
         } else safe.set(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
         if (round) safe.setEmpty();
-        arrange();
+        if (!safe.equals(before)) arrange();
     }
 
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
@@ -218,10 +221,10 @@ final class JarvisScene extends FrameLayout {
         core.setRestful(next == State.REST);
         cosmos.show(next == State.LISTENING ? CosmosView.LISTENING : next == State.THINKING ? CosmosView.THINKING : next == State.SPEAKING ? CosmosView.SPEAKING : CosmosView.REST);
         setContentDescription(next == State.REST ? "Jarvis: parla" : next == State.LISTENING ? "Jarvis ti ascolta: ho finito" : next == State.THINKING ? "Jarvis sta lavorando: ferma" : "Jarvis parla: interrompi");
-        setKeepScreenOn(next != State.REST);
+        if (next != State.REST) setKeepScreenOn(true);
         removeCallbacks(linger);
         if (next == State.LISTENING && !asking) hush();
-        else if (next == State.REST && !asking) postDelayed(linger, LINGER_MS);
+        else if (next == State.REST) postDelayed(linger, LINGER_MS);
         removeCallbacks(pulse);
         postOnAnimation(pulse);
     }
@@ -255,7 +258,7 @@ final class JarvisScene extends FrameLayout {
 
     private String shown = "", sentence = "";
     private List<String> pieces = List.of();
-    private final Runnable linger = this::hush;
+    private final Runnable linger = () -> { setKeepScreenOn(false); if (!asking) hush(); };
 
     /** Ciò che ha capito, più tenue: si vede se ha sentito giusto. */
     void heard(String text) { write(JarvisWords.start(text, room()), NexusUi.MUTED); }
@@ -281,7 +284,6 @@ final class JarvisScene extends FrameLayout {
             no.setOnClickListener(view -> { settle(); refuse.run(); });
         }
         arrange();
-        removeCallbacks(linger);
         write(text, trouble ? NexusUi.DANGER_TEXT : NexusUi.TEXT);
         if (motion.enabled()) for (View key : new View[] { yes, no }) {
             key.setAlpha(0f);
@@ -299,8 +301,6 @@ final class JarvisScene extends FrameLayout {
         no.setVisibility(GONE);
         arrange();
     }
-
-    boolean asking() { return asking; }
 
     void hush() { write("", NexusUi.TEXT); }
 

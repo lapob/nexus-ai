@@ -497,7 +497,7 @@ public final class AppPlateDrawable extends Drawable {
         return super.setVisible(visible, restart);
     }
 
-    @Override public void setAlpha(int alpha) { this.alpha = alpha; glyph.setAlpha(alpha); if (picture != null) picture.setAlpha(alpha); invalidateSelf(); }
+    @Override public void setAlpha(int alpha) { if (this.alpha == alpha) return; this.alpha = alpha; glyph.setAlpha(alpha); if (picture != null) picture.setAlpha(alpha); invalidateSelf(); }
     @Override public void setColorFilter(ColorFilter filter) { rest.setColorFilter(filter); awake.setColorFilter(filter); glyph.setColorFilter(filter); if (picture != null) picture.setColorFilter(filter); invalidateSelf(); }
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     @Override public int getIntrinsicWidth() { return size; }

@@ -24,11 +24,12 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
     /** Domanda che Jarvis lascia a Control. Resta dentro l'app: nessun altro programma può farla comparire. */
     private static String owed = "";
     private static final int ASK_MICROPHONE = 71;
-    private static final long FIRST_WORD_MS = 380L;
+    private static final long FIRST_WORD_MS = 160L;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean foreground = true, closed;
     private final Motion motion = new Motion(() -> foreground && !closed);
+    private FrameBudgetMonitor frames;
     private ConsoleSession session;
     private DeviceAuthenticator authenticator;
     private JarvisScene scene;
@@ -42,10 +43,19 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
     /** La domanda lasciata da Jarvis, una volta sola; vuota se non c'è. */
     static String takeOwed() { String action = owed; owed = ""; return action; }
 
+    /** Control è aperto e tranquillo: si prepara ora ciò che altrimenti rallenterebbe la nascita di Jarvis. */
+    static void warm(android.content.Context context) {
+        android.content.Context app = context.getApplicationContext();
+        Thread early = new Thread(() -> local.nexus.console.ui.CosmosView.prepare(app), "nexus-jarvis-warm");
+        early.setPriority(Thread.MIN_PRIORITY);
+        early.start();
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         motion.configure(this, false);
+        frames = new FrameBudgetMonitor(this, (constrained, slow) -> motion.setFrameConstrained(constrained));
         session = new ConsoleSession(this, getSharedPreferences(preferences(), MODE_PRIVATE), this);
         // Mai collegato: prima si passa da Control.
         if (!session.signedIn()) { startActivity(new Intent(this, control())); finish(); return; }
@@ -54,9 +64,10 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
         talk = new JarvisTalk(this, scene, session, new JarvisLink(session, this), new JarvisHands(session, this), main, this);
         setContentView(scene);
         if (Build.VERSION.SDK_INT >= 34) followBack(); else if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::close);
-        talk.open();
+        // Prima la nascita, poi il resto: il primo fotogramma non aspetta né la firma né il microfono.
         scene.post(() -> {
             scene.enter(getIntent().getFloatExtra(FROM_X, scene.getWidth() / 2f), getIntent().getFloatExtra(FROM_Y, scene.getHeight() * .9f));
+            scene.postOnAnimation(talk::open);
             // Aperto per parlare: ascolta subito.
             if (saved == null) main.postDelayed(() -> { if (present()) talk.listen(); }, FIRST_WORD_MS);
         });
@@ -78,11 +89,13 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        if (frames != null) frames.start();
         motion.stir();
     }
 
     @Override protected void onPause() {
         foreground = false;
+        if (frames != null) frames.stop();
         // L'orologio passa davanti per un istante e torna: Jarvis finisce la frase.
         if (talk != null && android.os.SystemClock.uptimeMillis() > passingUntil) talk.rest();
         super.onPause();
@@ -150,6 +163,22 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
     @Override public boolean toClock(Intent request) {
         passingUntil = android.os.SystemClock.uptimeMillis() + 1_500L;
         try { startActivity(request); return true; } catch (android.content.ActivityNotFoundException | SecurityException none) { return false; }
+    }
+
+    @Override public boolean toMaps(String place) {
+        return toClock(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place))));
+    }
+
+    @Override public boolean torch(boolean on) {
+        android.hardware.camera2.CameraManager camera = getSystemService(android.hardware.camera2.CameraManager.class);
+        try {
+            for (String id : camera == null ? new String[0] : camera.getCameraIdList()) {
+                if (!Boolean.TRUE.equals(camera.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE))) continue;
+                camera.setTorchMode(id, on);
+                return true;
+            }
+        } catch (android.hardware.camera2.CameraAccessException | RuntimeException busy) { /* la sta usando un'altra app */ }
+        return false;
     }
 
     @Override public void approve(String title, Runnable yes) { talk.approve(title, yes); }

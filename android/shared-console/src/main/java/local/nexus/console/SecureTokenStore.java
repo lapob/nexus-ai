@@ -20,10 +20,17 @@ final class SecureTokenStore {
     private static final String PREFS = "nexus_secure_session";
     private static final String CIPHER = "AES/GCM/NoPadding";
     private final Context context;
+    /** La chiave protetta è lenta: finché il processo vive, le altre schermate di Control non la interrogano di nuovo. */
+    private static volatile String known;
 
     SecureTokenStore(Context context) { this.context = context.getApplicationContext(); }
 
     String read() {
+        String kept = known;
+        return kept != null ? kept : (known = decrypt());
+    }
+
+    private String decrypt() {
         try {
             SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             String ciphertext = preferences.getString("ciphertext", "");
@@ -37,6 +44,7 @@ final class SecureTokenStore {
 
     void write(String token) {
         if (token == null || token.isEmpty()) { clear(); return; }
+        known = null;
         try {
             Cipher cipher = Cipher.getInstance(CIPHER);
             cipher.init(Cipher.ENCRYPT_MODE, key());
@@ -45,10 +53,12 @@ final class SecureTokenStore {
                 .putString("ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
                 .putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)).apply();
             context.getSharedPreferences("NativeMainActivity", Context.MODE_PRIVATE).edit().remove("token").apply();
+            known = token;
         } catch (Exception error) { throw new IllegalStateException("Impossibile proteggere la sessione NexusNXS", error); }
     }
 
     void clear() {
+        known = "";
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply();
         context.getSharedPreferences("NativeMainActivity", Context.MODE_PRIVATE).edit().remove("token").apply();
     }

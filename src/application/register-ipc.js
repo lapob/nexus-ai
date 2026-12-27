@@ -2525,7 +2525,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     await ensureRuntime(settings);
     const result = await aiRuntime.chat({
       requestId: `order-${randomUUID()}`, model: settings.fastModel || settings.chatModel, mode: 'quick', think: false, temperature: 0, maxTokens: 220,
-      numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'), format: orderSchema(applications),
+      numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'), format: orderSchema(applications, sound),
       messages: orderMessages(text, { applications, sound, recent })
     });
     return JSON.parse(result.message.content);

@@ -5,7 +5,8 @@
  * produce comandi e passa alla conversazione.
  */
 
-const { clockOrder, clockSaying } = require('./jarvis-clock');
+const { clockOrder, clockSaying, laterOrder } = require('./jarvis-clock');
+const { pageOrder, siteLabel, siteNamed } = require('./desktop-pages');
 
 // #region Parole
 
@@ -17,7 +18,7 @@ const OFF = 'spegni(?:mi)?|spegnere|disattiva|disattivare';
 const UP = 'alza|alzare|aumenta|aumentare|piu alto|piu forte';
 const DOWN = 'abbassa|abbassare|diminuisci|diminuire|riduci|ridurre|piu basso|piu piano';
 const SET = 'metti|mettere|imposta|impostare|porta|portare';
-const VERB = new RegExp(`^(?:${[OPEN, CLOSE, ON, OFF, UP, DOWN, SET, 'togli', 'togliere', 'riavvia', 'riavviare', 'riproduci', 'riprendi', 'ferma', 'fermare', 'pausa', 'salta', 'passa', 'silenzia', 'muta'].join('|')})\\b`);
+const VERB = new RegExp(`^(?:${[OPEN, CLOSE, ON, OFF, UP, DOWN, SET, 'togli', 'togliere', 'riavvia', 'riavviare', 'riproduci', 'riprendi', 'ferma', 'fermare', 'pausa', 'salta', 'passa', 'silenzia', 'muta', 'sposta', 'spostare'].join('|')})\\b`);
 const AI = /^(?:l |la |il )?(?:ai|a i|intelligenza(?: artificiale)?|motore(?: ai)?|nucleo|modello)$/;
 const PC = /^(?:il |questo )?(?:pc|computer|p c)$/;
 const SOUND = /\b(?:volume|audio|suono)\b/;
@@ -82,6 +83,38 @@ function findApplication(spoken, applications) {
 
 const media = (op, value) => ({ do: 'media', op, ...(value === undefined ? {} : { value }) });
 
+/** Come si chiamano a voce le uscite audio che Windows elenca con il loro nome di fabbrica. */
+const OUTPUTS = Object.freeze([
+  [/^(?:cuffi[ae]|auricolari|headset)$/, /cuffi|headset|headphone|auricolar|earphone/i],
+  [/^(?:casse|cassa|altoparlant[ei]|speaker)$/, /altoparlant|speaker|casse/i],
+  [/^(?:tv|televisore|televisione|monitor|schermo)$/, /hdmi|displayport|monitor|\btv\b|high definition/i]
+]);
+
+function outputNamed(name, outputs = []) {
+  const kind = OUTPUTS.find(([said]) => said.test(name)), wanted = kind ? null : plain(name);
+  if (!kind && wanted.length < 3) return null;
+  const found = outputs.filter((entry) => (kind ? kind[1].test(entry.name) : plain(entry.name).includes(wanted)));
+  return found.length === 1 ? { do: 'media', op: 'output', value: found[0].id, label: found[0].name.replace(/\s*\(.*$/, '') } : null;
+}
+
+const RAISE = new RegExp(`^(?:${UP})\\b`), LOWER = new RegExp(`^(?:${DOWN})\\b`);
+const OF_PROGRAM = new RegExp(`^(?:${[UP, DOWN, SET, 'silenzia', 'muta', 'togli', 'riattiva', 'smuta'].join('|')}) (?:il |l |lo |la )?(?:(?:volume|audio|suono) )?(?:di |del |dello |della |d |a )?(.+?)(?: (?:al|a|di|fino al) (?:volume )?(\\d{1,3}|${Object.keys(NUMBERS).join('|')})(?: ?%| per cento)?| un (?:po|poco))?$`);
+
+/** «Abbassa Spotify al 20», «muta Discord»: solo un programma che adesso sta suonando. */
+function programOrder(text, sound) {
+  const match = sound?.programs?.length ? text.match(OF_PROGRAM) : null;
+  const found = match && findApplication(match[1], sound.programs.map((entry) => ({ ...entry, label: entry.name })));
+  if (!found) return null;
+  const change = (value) => ({ do: 'media', op: 'program', value: { id: found.id, ...value }, label: found.name });
+  if (/^(?:silenzia|muta|togli)\b/.test(text)) return change({ muted: true });
+  if (/^(?:riattiva|smuta)\b/.test(text)) return change({ muted: false });
+  const said = match[2] === undefined ? null : number(match[2]), louder = RAISE.test(text);
+  if (said !== null && !/ di \S+(?: ?%| per cento)?$/.test(text)) return change({ volume: said });
+  if (!louder && !LOWER.test(text)) return null;
+  const step = said ?? (/ un po(?:co)?$/.test(text) ? 10 : 20);
+  return change({ volume: Math.max(0, Math.min(100, found.volume + (louder ? step : -step))) });
+}
+
 /** Un solo ordine, già senza cortesie. null se non è tutto chiaro. */
 function order(text, { applications = [], sound = null }) {
   const has = (verbs) => text.match(new RegExp(`^(?:${verbs})\\b ?(.*)$`));
@@ -91,7 +124,19 @@ function order(text, { applications = [], sound = null }) {
   if (/^(?:pausa|metti (?:in )?pausa|ferma|fermare)(?: (?:la |il |tutto|musica|brano|video|canzone)+)?$/.test(text)) return sound?.playing?.active === false ? { do: 'none', say: 'È già in pausa.' } : media('toggle');
   if (/^(?:play|riproduci|riprendi|fai partire|metti|avvia)(?: (?:la |il |di |musica|brano|video|canzone|riproduzione)+)?$/.test(text) && text !== 'metti' && text !== 'avvia') return sound?.playing?.active === true ? { do: 'none', say: 'Sta già suonando.' } : media('toggle');
   if (/^(?:salta|avanti|prossim[oa]|successiv[oa]|cambia|passa a(?:l|lla)?)(?: |$)/.test(text) && (TRACK.test(text) || /^(?:salta|prossim[oa]|avanti)$/.test(text))) return media('next');
+  if (/^(?:il |la )?(?:brano|canzone|traccia|pezzo) (?:dopo|successiv[oa]|seguente)$/.test(text)) return media('next');
   if (/\b(?:precedente|indietro)\b/.test(text) && TRACK.test(text)) return media('previous');
+  if ((match = text.match(new RegExp(`^(${ON}|${OFF}) (?:la )?torcia(?: del telefono)?$`)))) return { do: 'torch', on: new RegExp(`^(?:${ON})$`).test(match[1]) };
+  if (/^(?:annulla|ferma|blocca) (?:lo |il )?(?:spegnimento|riavvio|timer di spegnimento)(?: del (?:pc|computer))?$|^(?:non spegnere|lascia acceso)(?: piu)?(?: il (?:pc|computer))?$/.test(text)) return { do: 'keep-on' };
+  if ((match = text.match(/^(?:sposta|spostare|metti|porta) (.+?) (?:sull altro|nell altro|su un altro|sul secondo|sull altr[oa]) (?:monitor|schermo|display)$/))) {
+    const found = findApplication(match[1], applications);
+    return found ? { do: 'move', id: found.id, label: found.label } : null;
+  }
+  if ((match = text.match(/^(?:passa|cambia|usa|metti|sposta|porta|manda|imposta)(?: (?:l )?(?:audio|suono|musica|uscita))? ?(?:alle|agli|al|alla|sulle|sugli|sul|sulla|nelle|in|le|gli|la|il)? (.+)$/)) && sound?.outputs?.length) {
+    const found = outputNamed(match[1], sound.outputs);
+    if (found) return found;
+  }
+  if ((match = programOrder(text, sound))) return match;
   const louder = new RegExp(`^(?:${UP})\\b`).test(text) || /^volume (?:piu alto|su)$/.test(text), softer = new RegExp(`^(?:${DOWN})\\b`).test(text) || /^volume (?:piu basso|giu)$/.test(text);
   if (SOUND.test(text) || ((louder || softer) && /^\S+(?: un (?:po|poco))?$/.test(text))) {
     // Il volume di un solo programma si regola dalla sezione Audio: qui sarebbe un'altra cosa.
@@ -115,7 +160,8 @@ function order(text, { applications = [], sound = null }) {
   }
   const opens = has(OPEN), closes = opens ? null : has(CLOSE);
   if (!opens && !closes) return null;
-  const found = findApplication((opens || closes)[1], applications);
+  const found = findApplication((opens || closes)[1], applications), site = opens && !found ? siteNamed(opens[1]) : '';
+  if (site) return { do: 'page', site, query: '', label: siteLabel(site) };
   return found ? { do: opens ? 'open' : 'close', id: found.id, label: found.label } : null;
 }
 
@@ -132,6 +178,14 @@ function sentence(commands) {
   if (labels('close').length) parts.push(`Chiudo ${list(labels('close'))}.`);
   for (const entry of commands) {
     if (entry.do === 'none') parts.push(entry.say);
+    else if (entry.do === 'page') parts.push(entry.query ? `Cerco ${entry.query} su ${entry.label}.` : `Apro ${entry.label}.`);
+    else if (entry.do === 'move') parts.push(`Sposto ${entry.label} sull’altro monitor.`);
+    else if (entry.do === 'pair') parts.push(`Affianco ${entry.label} e ${entry.beside}.`);
+    else if (entry.do === 'torch') parts.push(entry.on ? 'Torcia accesa.' : 'Torcia spenta.');
+    else if (entry.do === 'route') parts.push(`Ecco la strada per ${entry.place}.`);
+    else if (entry.do === 'keep-on') parts.push('Annullo lo spegnimento.');
+    else if (entry.op === 'output') parts.push(`Audio su ${entry.label}.`);
+    else if (entry.op === 'program') parts.push(entry.value.muted === undefined ? `${entry.label} al ${entry.value.volume} per cento.` : `${entry.label}: ${entry.value.muted ? 'silenzioso' : 'si sente di nuovo'}.`);
     else if (entry.do === 'timer' || entry.do === 'alarm') parts.push(clockSaying(entry));
     else if (entry.op === 'volume') parts.push(`Volume al ${entry.value} per cento.`);
     else if (entry.op === 'mute') parts.push(entry.value ? 'Audio spento.' : 'Audio riacceso.');
@@ -150,20 +204,37 @@ function pieces(text) {
   });
 }
 
+const ROUTE = /^(?:(?:ehi|jarvis|per favore|mi puoi|puoi)[\s,]+)*(?:portami|naviga(?:tore)?(?: verso| per)?|(?:dammi |dimmi )?(?:le )?indicazioni(?: stradali)?(?: per)?|(?:mostrami |dimmi )?la strada(?: per)?|come (?:ci )?arrivo(?= (?:a|ad|al|alla|in|da|dal)\b| all))\s+(?:(?:a|ad|al|allo|alla|ai|alle|in|da|dal|per|verso)\s+|all['’]\s*)?(\S.{1,90}?)[\s.!?]*$/i;
+
+/** Ordini che si leggono interi, con le parole come sono state dette: una ricerca o un posto possono contenere qualunque cosa. */
+function wholeOrder(spoken, text, { applications = [], now = Date.now() }) {
+  const page = pageOrder(spoken);
+  if (page) return [page];
+  const route = String(spoken).trim().match(ROUTE);
+  if (route) return [{ do: 'route', place: route[1].replace(/\s+/g, ' ') }];
+  const both = text.match(/^(?:affianca|affiancare|metti (?:vicini|vicine|fianco a fianco|affiancat[ei])) (.+?) (?:e|a|con) (.+)$/) || text.match(/^metti (.+?) (?:e|accanto a|vicino a|di fianco a) (.+?)(?: (?:vicini|vicine|fianco a fianco|affiancat[ei]))?$/);
+  if (both && /affianc|vicin|fianco|accanto/.test(text)) {
+    const [left, right] = [both[1], both[2]].map((name) => findApplication(name, applications));
+    if (left && right && left.id !== right.id) return [{ do: 'pair', id: left.id, label: left.label, besideId: right.id, beside: right.label }];
+  }
+  return laterOrder(text, now);
+}
+
 /**
  * @param {string} spoken frase detta o scritta
  * @param {{applications?: Array<{id: string, label: string}>, sound?: object|null}} world programmi del PC e stato dell'audio
  * @returns {{commands: object[], say: string}|null}
  */
 function interpretOrder(spoken, world = {}) {
-  const text = bare(spoken);
+  const text = bare(spoken), whole = text && text.length <= 200 ? wholeOrder(spoken, text, world) : null;
+  if (whole) return Array.isArray(whole) ? { commands: whole, say: sentence(whole) } : whole;
   // Una domanda o un discorso lungo non è un ordine, anche se contiene un verbo.
   if (!text || text.length > 160 || /\?\s*$/.test(String(spoken).trim()) && !/^\s*(?:jarvis[ ,]+)?(?:mi )?(?:puoi|potresti|riesci)/i.test(String(spoken))) return null;
   const clock = clockOrder(text, { ...world, spoken });
   if (clock) return clock;
-  const parts = pieces(text).map((piece) => order(piece, world)), whole = parts.length > 1 && parts.includes(null) ? order(text, world) : null;
+  const parts = pieces(text).map((piece) => order(piece, world)), single = parts.length > 1 && parts.includes(null) ? order(text, world) : null;
   // Un nome che contiene una «e» resta intero; tutto il resto vale solo se ogni pezzo è chiaro.
-  const commands = whole && (whole.do === 'open' || whole.do === 'close') ? [whole] : parts;
+  const commands = single && (single.do === 'open' || single.do === 'close') ? [single] : parts;
   if (!commands.length || commands.length > 6 || commands.some((entry) => !entry)) return null;
   // Spegnere si chiede da solo: insieme ad altro non si capirebbe che cosa si conferma.
   if (commands.length > 1 && commands.some((entry) => entry.do === 'power' || /stop|restart/.test(entry.action || ''))) return null;
@@ -187,6 +258,8 @@ function span(seconds) {
 function questionAbout(spoken) {
   const text = bare(spoken);
   if (text.length > 90) return '';
+  if (/^(?:che or[ae] (?:sono|e|si e fatta|abbiamo fatto)|(?:dimmi )?l ora|che ore)$/.test(text)) return 'time';
+  if (/^(?:che giorno (?:e|siamo)(?: oggi)?|oggi che giorno e|quanti ne abbiamo(?: oggi)?|che data e(?: oggi)?)$/.test(text)) return 'date';
   if (/^(?:che|quali) (?:app|applicazioni|programmi) (?:sono|ci sono|ho) apert[ei]|^cosa (?:e|c e) aperto/.test(text)) return 'open';
   if (/^(?:che|quale) (?:canzone|brano|musica)|^cosa sta suonando|^cosa (?:sto ascoltando|suona)/.test(text)) return 'song';
   if (/^(?:da )?quanto (?:tempo )?(?:e )?(?:e acceso|il pc e acceso|e acceso il pc)/.test(text)) return 'uptime';
@@ -197,7 +270,9 @@ function questionAbout(spoken) {
   return '';
 }
 
-function describe(about, { telemetry = {}, presence = null, sound = null } = {}) {
+function describe(about, { telemetry = {}, presence = null, sound = null, now = Date.now() } = {}) {
+  if (about === 'time') { const at = new Date(now), minutes = at.getMinutes(); return `${at.getHours() === 1 ? 'È l’una' : `Sono le ${at.getHours()}`}${minutes ? ` e ${minutes}` : ''}.`; }
+  if (about === 'date') return `Oggi è ${new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).format(now)}.`;
   const activity = telemetry.activity || {}, cpu = telemetry.cpu || {}, memory = telemetry.memory || {};
   if (about === 'open') {
     const names = [presence?.fullApp === 'open' ? 'NexusNXS' : '', presence?.claude === 'open' ? 'Claude' : '',

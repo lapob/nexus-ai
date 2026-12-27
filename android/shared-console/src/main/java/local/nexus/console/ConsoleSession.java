@@ -217,7 +217,6 @@ final class ConsoleSession {
         requestWithProof(purpose, path, body, done, false, () -> { });
     }
 
-    /** Ogni comando sensibile porta la firma della chiave hardware su una sfida del server. */
     /** Chiede in anticipo la sfida per un comando firmato: al tocco di conferma resta un solo scambio con il server. */
     void prefetchProof(String purpose) {
         JSONObject ready = readyChallenges.get(purpose);
@@ -227,29 +226,35 @@ final class ConsoleSession {
         }, true, () -> { });
     }
 
+    /**
+     * Ogni comando sensibile porta la firma della chiave hardware su una sfida del server. La chiave protetta risponde in
+     * decine di millisecondi: si firma sempre fuori dal thread dello schermo, che intanto continua ad animare.
+     */
     void requestWithProof(String purpose, String path, JSONObject body, ObjectCallback done, boolean silentFailure, Runnable onFailure) {
+        if (host.isClosed() || commands.isShutdown()) return;
         JSONObject ready = readyChallenges.remove(purpose);
-        if (ready != null && System.currentTimeMillis() - ready.optLong("_readyAt") < READY_CHALLENGE_MS) {
-            try {
-                body.put("deviceProof", new JSONObject()
-                    .put("challengeId", ready.optString("challengeId"))
-                    .put("signature", deviceIdentityStore.signPayload(ready.optString("payload"))));
-                request("POST", path, body, true, done, silentFailure, onFailure, () -> requestWithProof(purpose, path, body, done, silentFailure, onFailure));
-                return;
-            } catch (Exception ignored) { /* sfida non firmabile: si ripiega sul percorso completo */ }
-        }
+        if (ready == null || System.currentTimeMillis() - ready.optLong("_readyAt") >= READY_CHALLENGE_MS) { signAfresh(purpose, path, body, done, silentFailure, onFailure); return; }
+        try {
+            commands.execute(() -> {
+                try { seal(body, ready); } catch (Exception unusable) { signAfresh(purpose, path, body, done, silentFailure, onFailure); return; }
+                request("POST", path, body, true, done, silentFailure, onFailure, () -> requestWithProof(purpose, path, body, done, silentFailure, onFailure), false);
+            });
+        } catch (RejectedExecutionException closing) { /* Control si sta chiudendo */ }
+    }
+
+    private void signAfresh(String purpose, String path, JSONObject body, ObjectCallback done, boolean silentFailure, Runnable onFailure) {
         request("POST", "/api/device/challenge", json("purpose", purpose), true, challenge -> {
-            try {
-                JSONObject proof = new JSONObject()
-                    .put("challengeId", challenge.optString("challengeId"))
-                    .put("signature", deviceIdentityStore.signPayload(challenge.optString("payload")));
-                body.put("deviceProof", proof);
-                request("POST", path, body, true, done, silentFailure, onFailure);
-            } catch (Exception error) {
-                onFailure.run();
-                if (!silentFailure && host.isForeground()) host.onConnectionLost();
+            try { seal(body, challenge); } catch (Exception error) {
+                host.runOnUi(() -> { onFailure.run(); if (!silentFailure && host.isForeground()) host.onConnectionLost(); });
+                return;
             }
-        }, silentFailure, onFailure);
+            request("POST", path, body, true, done, silentFailure, onFailure);
+        }, silentFailure, onFailure, null, true);
+    }
+
+    private void seal(JSONObject body, JSONObject challenge) throws Exception {
+        body.put("deviceProof", new JSONObject().put("challengeId", challenge.optString("challengeId"))
+            .put("signature", deviceIdentityStore.signPayload(challenge.optString("payload"))));
     }
 
     void request(String method, String path, JSONObject body, boolean authenticated, ObjectCallback done) {
@@ -261,11 +266,14 @@ final class ConsoleSession {
     }
 
     void request(String method, String path, JSONObject body, boolean authenticated, ObjectCallback done, boolean silentFailure, Runnable onFailure) {
-        request(method, path, body, authenticated, done, silentFailure, onFailure, null);
+        request(method, path, body, authenticated, done, silentFailure, onFailure, null, false);
     }
 
-    /** @param stale la sfida preparata prima non vale più (il server è ripartito): il comando non è stato eseguito e si può rifare. */
-    private void request(String method, String path, JSONObject body, boolean authenticated, ObjectCallback done, boolean silentFailure, Runnable onFailure, Runnable stale) {
+    /**
+     * @param stale la sfida preparata prima non vale più (il server è ripartito): il comando non è stato eseguito e si può rifare.
+     * @param aside la risposta serve a un altro passo, non allo schermo: arriva sul thread della rete.
+     */
+    private void request(String method, String path, JSONObject body, boolean authenticated, ObjectCallback done, boolean silentFailure, Runnable onFailure, Runnable stale, boolean aside) {
         if (host.isClosed() || network.isShutdown()) return;
         // Associa la risposta alla credenziale realmente inviata. Una richiesta
         // partita prima della rotazione puo ricevere 401 dopo che il token nuovo
@@ -311,7 +319,8 @@ final class ConsoleSession {
                         }
                         JSONObject result = new JSONObject(text);
                         rememberServer(candidate);
-                        if (silentFailure && "GET".equals(method)) host.whenCalm(() -> done.accept(result));
+                        if (aside) done.accept(result);
+                        else if (silentFailure && "GET".equals(method)) host.whenCalm(() -> done.accept(result));
                         else host.runOnUi(() -> done.accept(result));
                         return;
                     } catch (Exception ignored) { doubt = true; }

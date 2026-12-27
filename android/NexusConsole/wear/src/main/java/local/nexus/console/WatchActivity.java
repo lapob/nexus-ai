@@ -133,7 +133,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         start = new WatchStart(ui, size, this::showSettings);
         settings = new WatchSettings(ui, size, updater::look, () -> { scene.openSheet(start, settings.view()); start.open(); });
         timer = new WatchTimer(ui, size, new WatchTimer.Choice() {
-            @Override public void after(int minutes) { shutDownIn(minutes); }
+            @Override public void after(int minutes) { powerIn(true, minutes); }
             @Override public void cancel() { keepOn(); }
         });
         menu = new WatchMenu(ui, size, new WatchMenu.Choice() {
@@ -377,7 +377,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             if (PcPower.downAt(this) > 0 && PcPower.downAt(this) < System.currentTimeMillis()) PcPower.clear(this);
             question = null;
             scene.closeStage();
-            if (!met) { met = true; scene.jump(WatchStart.page(this)); }
+            if (!met) { met = true; scene.jump(WatchStart.page(this)); main.postDelayed(() -> JarvisStage.warm(this), 1_500L); }
             live.start();
             listen(false);
             apps.setActive(appsWanted());
@@ -565,7 +565,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (action.isEmpty()) return;
         main.postDelayed(() -> {
             if (!isForeground() || !online || question != null) return;
-            if ("shutdown".equals(action) || "restart".equals(action)) power("shutdown".equals(action));
+            if (action.startsWith("shutdown:") || action.startsWith("restart:")) powerIn(action.startsWith("shutdown"), Integer.parseInt(action.substring(action.indexOf(':') + 1)));
+            else if ("shutdown".equals(action) || "restart".equals(action)) power("shutdown".equals(action));
             else if (AiPower.canStop(AiPower.state(snapshot))) toggleAi();
         }, 160L);
     }
@@ -946,14 +947,14 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override public void timer(View from) { if (online) { scene.openSheet(timer, from); timer.open(snapshot); } }
 
     /** Stessa conferma dello spegnimento; la durata è dentro il piano firmato, non si cambia dopo il sì. */
-    private void shutDownIn(int minutes) {
+    private void powerIn(boolean shutdown, int minutes) {
         String at = Formats.clock(System.currentTimeMillis() + minutes * 60_000L);
-        WatchStage.Spec spec = stop("Spegnere alle " + at + "?", "", "Spegni il computer alle " + at);
+        WatchStage.Spec spec = stop((shutdown ? "Spegnere alle " : "Riavviare alle ") + at + "?", "", (shutdown ? "Spegni" : "Riavvia") + " il computer alle " + at);
         spec.tone = WatchStage.WARM;
         spec.badge = spec.yesGlyph = "timer";
         spec.danger = false;
-        ask(spec, "power-plan", "power-execute", "/api/system/power/plan", json("action", "shutdown", "afterMinutes", minutes), ticket ->
-            execute(ticket, spec, result -> { if (question == spec) outcome("Timer attivo", "Il PC si spegne alle " + at); }));
+        ask(spec, "power-plan", "power-execute", "/api/system/power/plan", json("action", shutdown ? "shutdown" : "restart", "afterMinutes", minutes), ticket ->
+            execute(ticket, spec, result -> { if (question == spec) outcome("Timer attivo", (shutdown ? "Il PC si spegne alle " : "Il PC si riavvia alle ") + at); }));
     }
 
     private void keepOn() {

@@ -1,37 +1,28 @@
 package local.nexus.console.ui;
 
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
-
-import java.util.Arrays;
 
 /**
  * Il corpo di luce di Jarvis: centinaia di stelle che sono una sfera mentre ascolta e parla, e si aprono in una galassia
- * mentre pensa. È sempre la stessa materia che cambia forma. Nessuna allocazione mentre si disegna.
+ * mentre pensa. È sempre la stessa materia che cambia forma. I posti si calcolano una volta sola, anche prima di aprire Jarvis.
  */
 final class StarBody {
     private static final float TURN = (float) (Math.PI * 2);
-    private static final int TINTS = 4, DEPTHS = 4, FLOATS = 6;
+    private static final int FLOATS = 6;
     private static final int[] TINT = { Color.WHITE, NexusUi.ACCENT, Color.rgb(96, 150, 255), Color.rgb(150, 128, 255) };
+    private static StarBody last;
     private final int count;
     /** Per stella: posto sulla sfera (x, y, z) e nella galassia (raggio, angolo, altezza). */
     private final float[] seat;
     private final byte[] tint;
-    private final float[][] points = new float[TINTS * DEPTHS][];
-    private final int[] filled = new int[TINTS * DEPTHS];
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    StarBody(int count) {
+    static synchronized StarBody of(int count) { return last != null && last.count == count ? last : (last = new StarBody(count)); }
+
+    private StarBody(int count) {
         this.count = count;
         seat = new float[count * FLOATS];
         tint = new byte[count];
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
         java.util.Random chance = new java.util.Random(7);
-        int[] each = new int[TINTS];
         for (int index = 0; index < count; index++) {
             int at = index * FLOATS;
             float high = 1f - 2f * (index + .5f) / count, wide = (float) Math.sqrt(1f - high * high), angle = index * 2.39996323f;
@@ -47,20 +38,18 @@ final class StarBody {
             seat[at + 5] = (float) chance.nextGaussian() * .055f * (1.7f - far);
             int roll = chance.nextInt(100);
             tint[index] = (byte) (roll < 24 ? 0 : roll < 68 ? 1 : roll < 92 ? 2 : 3);
-            each[tint[index]]++;
         }
-        for (int bucket = 0; bucket < points.length; bucket++) points[bucket] = new float[each[bucket / DEPTHS] * 2];
     }
 
     /**
      * @param open  0 sfera, 1 galassia
      * @param voice forza della voce, 0–1
      * @param out   quanto l'onda corre verso fuori (parla) invece di incresparsi (ascolta)
+     * @param full  dove il dispositivo fatica una stella su due si spegne piano, da 1 a 0
      */
-    void draw(Canvas canvas, float x, float y, float radius, float seconds, float spun, float open, float voice, float out, float light, float dot, int step) {
-        Arrays.fill(filled, 0);
+    void draw(Sparks sparks, float x, float y, float radius, float seconds, float spun, float open, float voice, float out, float light, float dot, float full) {
         float tilt = .38f + .72f * open, up = (float) Math.cos(tilt), lean = (float) Math.sin(tilt), cos = (float) Math.cos(spun), sin = (float) Math.sin(spun);
-        for (int index = 0; index < count; index += step) {
+        for (int index = 0; index < count; index += full > .01f ? 1 : 2) {
             int at = index * FLOATS;
             float px = seat[at], py = seat[at + 1], pz = seat[at + 2];
             float ripple = (float) Math.sin(py * 5.5f + seconds * 3.1f) * (float) Math.sin(px * 4.5f - seconds * 2.3f) * (1f - out)
@@ -77,19 +66,8 @@ final class StarBody {
             }
             float qx = px * cos + pz * sin, qz = pz * cos - px * sin, qy = py * up - qz * lean;
             qz = py * lean + qz * up;
-            float near = 1f + .2f * qz;
-            int depth = Math.max(0, Math.min(DEPTHS - 1, (int) ((qz + 1.1f) / 2.2f * DEPTHS))), bucket = tint[index] * DEPTHS + depth, slot = filled[bucket];
-            points[bucket][slot] = x + qx * near * radius;
-            points[bucket][slot + 1] = y + qy * near * radius;
-            filled[bucket] = slot + 2;
-        }
-        for (int bucket = 0; bucket < points.length; bucket++) {
-            if (filled[bucket] == 0) continue;
-            int depth = bucket % DEPTHS;
-            paint.setColor(TINT[bucket / DEPTHS]);
-            paint.setAlpha(Math.max(0, Math.min(255, Math.round((52 + 62 * depth) * light))));
-            paint.setStrokeWidth(dot * (.8f + .42f * depth));
-            canvas.drawPoints(points[bucket], 0, filled[bucket], paint);
+            float near = 1f + .2f * qz, depth = Math.max(0f, Math.min(3f, (qz + 1.1f) / 2.2f * 4f - .5f));
+            sparks.point(x + qx * near * radius, y + qy * near * radius, dot * (.4f + .21f * depth), Sparks.ink(TINT[tint[index]], (52 + 62 * depth) * light * ((index & 1) == 0 ? 1f : full)));
         }
     }
 }

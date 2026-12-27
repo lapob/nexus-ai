@@ -666,6 +666,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         apps.refreshDesktopControlStatus(true);
         startLiveTelemetry();
         if (!live.isActive()) main.postDelayed(refresh, LIVE_REFRESH_MS);
+        if (firstVisibleDashboard) main.postDelayed(() -> JarvisStage.warm(this), 1_200L);
     }
 
     /** La finestra per cui la pagina è stata disegnata: verso, larghezza, densità e grandezza del testo. */

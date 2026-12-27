@@ -97,7 +97,7 @@ public final class ReactiveSkyDrawable extends Drawable {
             Math.round(Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t));
     }
 
-    @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+    @Override public void setAlpha(int alpha) { if (paint.getAlpha() == alpha) return; paint.setAlpha(alpha); invalidateSelf(); }
     @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
     @Override public int getOpacity() { return PixelFormat.OPAQUE; }
 }

@@ -66,7 +66,9 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
 
     /** Domanda passata da Jarvis: la stessa di quando si tocca il pulsante. */
     void ask(String action) {
-        if ("shutdown".equals(action) || "restart".equals(action)) planPower(action);
+        int timed = action.indexOf(':');
+        if (timed > 0) planPowerIn("shutdown".equals(action.substring(0, timed)), Integer.parseInt(action.substring(timed + 1)));
+        else if ("shutdown".equals(action) || "restart".equals(action)) planPower(action);
         else planAi("all-stop".equals(action) ? "ai-stop" : action);
     }
 
@@ -216,6 +218,23 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             ask.laterDescription = shutdown ? "Spegni il PC appena l'AI ha finito di rispondere" : "Riavvia il PC appena l'AI ha finito di rispondere";
         }
         ask(ask, "power-plan", "/api/system/power/plan", json("action", action));
+    }
+
+    /** A tempo: la durata è dentro il piano firmato, non si cambia dopo il sì. */
+    private void planPowerIn(boolean shutdown, int minutes) {
+        String at = Formats.clock(System.currentTimeMillis() + minutes * 60_000L);
+        Ask ask = question("timer", (shutdown ? "Spegnere il PC alle " : "Riavviare il PC alle ") + at + "?", "", shutdown ? "Spegni alle " + at : "Riavvia alle " + at, "Imposto il timer…");
+        ask.danger = false;
+        ask.executeProof = "power-execute";
+        ask.confirm = () -> withTicket(approved -> {
+            sending(true);
+            session.requestWithProof("power-execute", "/api/system/power/execute", json("ticketId", approved, "approved", true), result -> whenVisible(() -> {
+                if (host.screen() != SCREEN_POWER) return;
+                host.cancelPowerConfirmation();
+                Notice.show(ui.context(), (shutdown ? "Il PC si spegne alle " : "Il PC si riavvia alle ") + at);
+            }), false, () -> failed());
+        });
+        ask(ask, "power-plan", "/api/system/power/plan", json("action", shutdown ? "shutdown" : "restart", "afterMinutes", minutes));
     }
 
     private void confirmPower(boolean shutdown, boolean whenIdle) {

@@ -5,30 +5,30 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.os.SystemClock;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Il cosmo di Jarvis: una nebulosa, un corpo di luce che è sfera quando ascolta e parla e galassia quando pensa. Le stelle cadono verso il nucleo mentre pensa e ne escono mentre parla; una corona
- * segue la voce; due comete gli girano attorno finché lavora, e ogni cosa da fare è un segno in orbita che, fatta, rientra.
- * Tutto dipende dal tempo reale; a riposo rallenta e si ferma.
+ * Il cosmo di Jarvis: una nebulosa, un corpo di luce che è sfera quando ascolta e parla e galassia quando pensa. Le stelle
+ * cadono verso il nucleo mentre pensa e ne escono mentre parla; una corona segue la voce; due comete gli girano attorno
+ * finché lavora, e ogni cosa da fare è un segno in orbita che, fatta, rientra. Tutta la luce parte in un colpo solo
+ * ({@link Sparks}); tutto dipende dal tempo reale e a riposo rallenta e si ferma.
  */
 @SuppressLint("ViewConstructor")
 public final class CosmosView extends NexusCanvasView {
     public static final int REST = 0, LISTENING = 1, THINKING = 2, SPEAKING = 3;
 
-    private static final int STARS = 150, CORONA = 72, TAIL = 26;
+    private static final int STARS = 150, CORONA = 96, THREADS = 3, TAIL = 26;
     private static final float TURN = (float) (Math.PI * 2), LAND_S = .55f;
     private static final int DEEP = Color.rgb(46, 108, 214);
     private final Paint star = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Nebula nebula = new Nebula(this::postInvalidate);
-    private StarBody body;
-    private final Path wave = new Path();
+    private final boolean small;
+    private final StarBody body;
+    private final Sparks sparks;
     private final float[] along = new float[STARS], bearing = new float[STARS], weight = new float[STARS];
-    private final float[] ringX = new float[CORONA], ringY = new float[CORONA];
     private final List<Moon> moons = new ArrayList<>();
     private final Runnable next = this::invalidate;
     private float x, y, radius, presence = 1f, level, voiced;
@@ -38,7 +38,7 @@ public final class CosmosView extends NexusCanvasView {
     private long last;
     private boolean asleep;
     /** Quanto è galassia, quanto parla e di quanto ha girato il corpo di luce. */
-    private float open, out, spun;
+    private float open, out, spun, full = 1f;
 
     /** Una cosa da fare: gira attorno al nucleo finché non è fatta. */
     private static final class Moon {
@@ -47,12 +47,23 @@ public final class CosmosView extends NexusCanvasView {
         Moon(NexusGlyphDrawable glyph) { this.glyph = glyph; }
     }
 
+    private static boolean small(Context context) { return context.getResources().getConfiguration().smallestScreenWidthDp < 300; }
+    private static int size(boolean small) { return small ? 520 : 1_300; }
+
+    /** Tutto ciò che si calcola una volta sola, pronto prima che Jarvis si apra. Da chiamare fuori dal thread dello schermo. */
+    public static void prepare(Context context) {
+        StarBody.of(size(small(context)));
+        Nebula.prepare();
+    }
+
     public CosmosView(Context context, Motion motion) {
         super(context, motion);
+        small = small(context);
+        body = StarBody.of(size(small));
+        sparks = new Sparks(size(small) + STARS * 2 + CORONA * THREADS + TAIL * 2);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
-        star.setStrokeCap(Paint.Cap.ROUND);
         java.util.Random chance = new java.util.Random(11);
         for (int index = 0; index < STARS; index++) {
             along[index] = chance.nextFloat();
@@ -133,15 +144,17 @@ public final class CosmosView extends NexusCanvasView {
         labour = near(labour, state == THINKING || !moons.isEmpty() ? 1f : 0f, 4f, dt);
         flash = near(flash, 0f, 4.5f, dt);
 
+        full = near(full, motion.lowBudget() ? 0f : 1f, 1.6f, dt);
         open = near(open, state == THINKING ? 1f : 0f, state == THINKING ? 2.6f : 3.6f, dt);
         out = near(out, state == SPEAKING ? 1f : 0f, 4f, dt);
         spun += dt * tempo * (.2f + .5f * voiced + .35f * labour);
         nebula.draw(canvas, x, y, radius, seconds, (.54f + .2f * labour + .45f * voiced * corona) * presence);
-        if (body == null) body = new StarBody(getWidth() < dp(300) ? 520 : 1_300);
-        drawStars(canvas, dt * tempo);
-        body.draw(canvas, x, y, radius * .94f, seconds, spun, open, voiced, out, (state == REST && corona < .5f ? .72f + .28f * corona : 1f) * presence, dp(1) * (getWidth() < dp(300) ? 1.15f : 1.45f), motion.lowBudget() ? 2 : 1);
-        if (corona > .01f) drawCorona(canvas);
-        if (labour > .01f) drawComets(canvas);
+        sparks.begin(canvas);
+        drawStars(dt * tempo);
+        body.draw(sparks, x, y, radius * .94f, seconds, spun, open, voiced, out, (state == REST && corona < .5f ? .72f + .28f * corona : 1f) * presence, dp(1) * (small ? 1.15f : 1.45f), full);
+        if (corona > .01f) drawCorona();
+        if (labour > .01f) drawComets();
+        sparks.end();
         if (flash > .02f) {
             line.setColor(Color.WHITE);
             line.setAlpha(Math.round(150 * flash * presence));
@@ -162,10 +175,9 @@ public final class CosmosView extends NexusCanvasView {
 
     private static float near(float value, float goal, float speed, float dt) { return value + (goal - value) * (1f - (float) Math.exp(-speed * dt)); }
 
-    private void drawStars(Canvas canvas, float dt) {
+    private void drawStars(float dt) {
         float inner = radius * 1.04f, reach = (float) Math.hypot(Math.max(x, getWidth() - x), Math.max(y, getHeight() - y)) - inner;
-        boolean streaks = Math.abs(stream) > .12f;
-        for (int index = 0; index < STARS; index += motion.lowBudget() ? 2 : 1) {
+        for (int index = 0; index < STARS; index += full > .01f ? 1 : 2) {
             float heavy = weight[index];
             along[index] += dt * stream * (.35f + .9f * heavy);
             along[index] -= (float) Math.floor(along[index]);
@@ -173,61 +185,45 @@ public final class CosmosView extends NexusCanvasView {
             float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
             // Nasce e svanisce ai due capi della strada: nessuna stella compare dal nulla.
             float edge = Math.min(1f, Math.min(at, 1f - at) * 7f), twinkle = .72f + .28f * (float) Math.sin(seconds * (.7f + heavy * 1.6f) + index);
-            star.setColor(index % 5 == 0 ? NexusUi.ACCENT : index % 7 == 0 ? BLUE_STAR : Color.WHITE);
-            star.setAlpha(Math.round((78 + 177 * heavy * heavy) * edge * twinkle * open(x + cos * far, y + sin * far) * presence));
+            int ink = Sparks.ink(index % 5 == 0 ? NexusUi.ACCENT : index % 7 == 0 ? BLUE_STAR : Color.WHITE, (78 + 177 * heavy * heavy) * edge * twinkle * open(x + cos * far, y + sin * far) * presence * ((index & 1) == 0 ? 1f : full));
             float size = dp(1) * (.7f + 1.5f * heavy * heavy) * (.7f + .5f * at);
-            if (!streaks) { canvas.drawCircle(x + cos * far, y + sin * far, size, star); continue; }
+            sparks.point(x + cos * far, y + sin * far, size, ink);
             float tail = Math.min(radius * .5f, reach * Math.abs(stream) * .09f * (.3f + at)) * (stream > 0 ? -1f : 1f);
-            star.setStrokeWidth(size * 1.7f);
-            canvas.drawLine(x + cos * far, y + sin * far, x + cos * (far + tail), y + sin * (far + tail), star);
+            // La testa resta tonda; la scia le cresce dietro solo quando esce dal suo bordo.
+            float drawn = Math.min(1f, Math.abs(tail) / (size * 4f) - .25f);
+            if (drawn > 0f) sparks.thread(x + cos * far, y + sin * far, x + cos * (far + tail), y + sin * (far + tail), size * 1.7f, Sparks.ink(ink, (ink >>> 24) * .7f * drawn), ink & 0x00FFFFFF);
         }
     }
 
-    private static final int BLUE_STAR = Color.rgb(142, 178, 255);
+    private static final int BLUE_STAR = Color.rgb(142, 178, 255), RIM = ControlCoreView.blend(NexusUi.ACCENT, Color.WHITE, .35f);
 
     /** La voce attorno al nucleo: tre fili che si increspano insieme, ognuno col suo passo. */
-    private void drawCorona(Canvas canvas) {
-        for (int thread = 0; thread < 3; thread++) {
-            float swing = radius * (.03f + .26f * voiced) * (1f - .24f * thread), base = radius * (1.13f + .05f * thread + .07f * voiced), pace = seconds * (1.5f + .55f * thread);
+    private void drawCorona() {
+        for (int thread = 0; thread < THREADS; thread++) {
+            float swing = radius * (.03f + .26f * voiced) * (1f - .24f * thread), base = radius * (1.13f + .05f * thread + .07f * voiced), pace = seconds * (1.5f + .55f * thread), wide = dp(1) * (thread == 0 ? 1.7f : 1.3f);
+            int ink = Sparks.ink(thread == 0 ? RIM : thread == 1 ? NexusUi.ACCENT : DEEP, (thread == 0 ? 190 : thread == 1 ? 110 : 150) * (.35f + .65f * Math.min(1f, voiced * 1.6f)) * corona * presence);
             for (int index = 0; index < CORONA; index++) {
                 float angle = TURN * index / CORONA;
                 float ripple = (float) (Math.sin(angle * 3 + pace) * .5 + Math.sin(angle * 5 - pace * 1.4f + thread) * .32 + Math.sin(angle * 9 + pace * 2.1f) * .18 * voiced);
                 float far = base + swing * ripple;
-                ringX[index] = x + (float) Math.cos(angle) * far;
-                ringY[index] = y + (float) Math.sin(angle) * far;
+                sparks.bend(x + (float) Math.cos(angle) * far, y + (float) Math.sin(angle) * far, wide, ink);
             }
-            wave.rewind();
-            wave.moveTo((ringX[CORONA - 1] + ringX[0]) / 2f, (ringY[CORONA - 1] + ringY[0]) / 2f);
-            for (int index = 0; index < CORONA; index++) {
-                int after = (index + 1) % CORONA;
-                wave.quadTo(ringX[index], ringY[index], (ringX[index] + ringX[after]) / 2f, (ringY[index] + ringY[after]) / 2f);
-            }
-            wave.close();
-            line.setColor(thread == 0 ? ControlCoreView.blend(NexusUi.ACCENT, Color.WHITE, .35f) : thread == 1 ? NexusUi.ACCENT : DEEP);
-            line.setAlpha(Math.round((thread == 0 ? 190 : thread == 1 ? 110 : 150) * (.35f + .65f * Math.min(1f, voiced * 1.6f)) * corona * presence));
-            line.setStrokeWidth(dp(1) * (thread == 0 ? 1.5f : 1.1f));
-            canvas.drawPath(wave, line);
+            sparks.strand(true);
         }
     }
 
     /** Due comete su orbite inclinate, che passano davanti e dietro al nucleo. */
-    private void drawComets(Canvas canvas) {
+    private void drawComets() {
         for (int comet = 0; comet < 2; comet++) {
-            canvas.save();
-            canvas.rotate(comet == 0 ? -24f : 38f, x, y);
-            float head = seconds * (comet == 0 ? 2.7f : -2.2f) + comet * 2f, wide = radius * 1.3f, high = radius * .46f, away = comet == 0 ? -.055f : .055f;
-            line.setColor(comet == 0 ? NexusUi.ACCENT : BLUE_STAR);
-            float px = x + (float) Math.cos(head) * wide, py = y + (float) Math.sin(head) * high;
-            for (int step = 1; step <= TAIL; step++) {
+            double lean = Math.toRadians(comet == 0 ? -24 : 38);
+            float cos = (float) Math.cos(lean), sin = (float) Math.sin(lean), head = seconds * (comet == 0 ? 2.7f : -2.2f) + comet * 2f, wide = radius * 1.3f, high = radius * .46f, away = comet == 0 ? -.055f : .055f;
+            for (int step = 0; step <= TAIL; step++) {
                 float angle = head + away * step, fade = 1f - step / (float) TAIL, front = .55f + .45f * (float) Math.sin(angle);
-                float nx = x + (float) Math.cos(angle) * wide, ny = y + (float) Math.sin(angle) * high;
-                line.setAlpha(Math.round(215 * fade * fade * front * labour * presence));
-                line.setStrokeWidth(dp(1) * (.6f + 2f * fade));
-                canvas.drawLine(px, py, nx, ny, line);
-                px = nx;
-                py = ny;
+                float along = (float) Math.cos(angle) * wide, over = (float) Math.sin(angle) * high;
+                int ink = Sparks.ink(comet == 0 ? NexusUi.ACCENT : BLUE_STAR, 215 * fade * fade * front * labour * presence);
+                sparks.bend(x + along * cos - over * sin, y + along * sin + over * cos, dp(1) * (.8f + 2.2f * fade), ink);
             }
-            canvas.restore();
+            sparks.strand(false);
         }
     }
 
@@ -241,7 +237,7 @@ public final class CosmosView extends NexusCanvasView {
             int size = moon.glyph.getBounds().width();
             canvas.save();
             // Nel tondo l'orbita è schiacciata: sopra c'è il bordo, sotto ci sono le parole.
-            canvas.translate(x + (float) Math.cos(angle) * far, y + (float) Math.sin(angle) * far * (getWidth() < dp(300) ? .68f : 1f));
+            canvas.translate(x + (float) Math.cos(angle) * far, y + (float) Math.sin(angle) * far * (small ? .68f : 1f));
             canvas.scale(scale, scale);
             star.setColor(NexusUi.BG);
             star.setAlpha(Math.round(205 * moon.shown * (1f - drawn) * presence));

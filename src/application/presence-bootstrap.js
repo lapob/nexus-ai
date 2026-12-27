@@ -20,6 +20,7 @@ const { createInstalledApplications } = require('../infrastructure/windows/insta
 const { createWindowProbe } = require('../infrastructure/windows/window-probe');
 const { createWindowPreview, moveApplication, pairApplications, placesOf } = require('../infrastructure/windows/window-preview');
 const { INSTALLED_APPLICATION_ID } = require('../remote/desktop-presence-contract');
+const { pageUrl } = require('../remote/desktop-pages');
 const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop-library');
 const { createLocalPresenceBridgeServer } = require('../remote/local-presence-bridge');
 const { createServerRescueGateway } = require('../remote/server-rescue-gateway');
@@ -409,6 +410,10 @@ async function bootstrapPresence({ env = process.env } = {}) {
       if (command.action === 'pair-applications') {
         const monitor = await pairApplications(command.applicationId, command.besideId, { probe, special, installed: installed.windowsOf });
         places = { ...places, [command.applicationId]: monitor, [command.besideId]: monitor };
+        return;
+      }
+      if (command.action === 'open-page') {
+        await shell.openExternal(pageUrl(command.site, command.query));
         return;
       }
       if (command.action === 'open-claude') {
