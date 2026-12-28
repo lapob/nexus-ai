@@ -2265,7 +2265,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
       remotePreparedAt = performance.now();
-      const bufferModelOutput = prepared.security.promptInjection || prepared.security.sensitiveLiterals.length > 0 || prepared.publicSources.length > 0 || hasStrictOutputConstraint(parsed.question) || (ephemeral && asksOwnInstructions(parsed.question));
+      // A voce i collegamenti non si dicono, quindi non c'è nulla da ricontrollare in fondo: si parla mentre la risposta nasce.
+      const bufferModelOutput = prepared.security.promptInjection || prepared.security.sensitiveLiterals.length > 0 || (!companion && prepared.publicSources.length > 0) || hasStrictOutputConstraint(parsed.question) || (ephemeral && asksOwnInstructions(parsed.question));
       if (prepared.research?.searched) {
         report(prepared.research.unavailable ? publicResearchUnavailablePhase(prepared.research) : publicSourcesPhase(prepared.publicSources), 'work', 'retrieve');
         if (prepared.publicSources?.length) { try { onSources?.(prepared.publicSources); } catch { /* le fonti restano comunque nella risposta */ } }

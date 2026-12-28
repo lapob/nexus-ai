@@ -24,15 +24,15 @@ for (const relative of config.exactCopies) {
   });
 }
 
-test('il marchio è il nucleo: una sfera e il suo anello, uguale su Android e altrove', async () => {
+test('il marchio è il nucleo coi suoi due bracci, uguale su Android e altrove', async () => {
   const { brandShapes, outline } = await import('../scripts/generate-brand.mjs');
-  const { above, below, ring } = brandShapes();
+  const { arms: [one, two], core } = brandShapes();
   const far = ([x, y]) => Math.hypot(x, y);
-  assert.ok([...above, ...below].every((point) => far(point) < 1.0001), 'le due calotte stanno nella sfera');
-  assert.ok(Math.max(...ring.map(far)) > 1.6 && ring.every((point) => far(point) < 1.67));
+  assert.ok([...one, ...two].every((point) => far(point) > core + 0.05), 'il nucleo resta staccato dai bracci');
+  assert.ok(one.every(([x, y], i) => two[i][0] === -x && two[i][1] === -y), 'girato di mezzo giro è lo stesso segno');
   const drawable = (name) => fs.readFileSync(path.join(root, 'android/shared-console/src/main/res/drawable', name), 'utf8');
-  const wide = brandShapes(0.15, { rx: 1.4, ry: 0.41, y: -0.105 });
-  assert.ok(drawable('ic_control_monochrome.xml').includes(outline(wide.ring, 12, 12, 6.3)), 'esegui node scripts/generate-brand.mjs');
+  const [arm] = brandShapes({ core: 0.235, gap: 0.36, wide: 0.205 }).arms;
+  assert.ok(drawable('ic_control_monochrome.xml').includes(outline(arm, 12, 12, 10.4)), 'esegui node scripts/generate-brand.mjs');
 });
 
 test('platform variants exist at their declared dimensions', () => {

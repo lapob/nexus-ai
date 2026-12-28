@@ -10,7 +10,7 @@
 // #region 01 — Versione e costanti
 
 /** Cambia a ogni modifica visibile della forma o del movimento (semver: major = forma diversa). */
-export const NEXUS_CORE_VERSION = '2.0.0';
+export const NEXUS_CORE_VERSION = '3.0.0';
 
 /** Un respiro in tempo ambiente: 11 unità = 13,75 s reali. */
 export const CORE_BREATH_PERIOD = 11;
@@ -79,8 +79,8 @@ export function coreZoom(ambient: number) {
 // #region 03 — Materia di stelle
 
 /**
- * Un solo corpo ovunque (web, desktop, sito, telefono, orologio): stelle su una sfera, un cuore denso e un disco di polvere
- * che le gira attorno. Ascolta e parla increspandosi, e pensando si apre in una galassia. Unità: raggio della sfera = 1.
+ * Un solo corpo ovunque (web, desktop, sito, telefono, orologio): stelle su una sfera, un cuore denso e due bracci di polvere
+ * che le girano attorno. Ascolta e parla increspandosi, e pensando si apre in una galassia. Unità: raggio della sfera = 1.
  * Ogni piattaforma usa le stesse formule con il numero di stelle che regge (StarBody.java, CORE_STAR_WGSL).
  */
 export type CoreKind = 'body' | 'dust' | 'heart';
@@ -98,9 +98,10 @@ export function coreStar(kind: CoreKind, index: number, count: number): CoreStar
   const high = 1 - 2 * (index + 0.5) / count, wide = Math.sqrt(1 - high * high), angle = 2.39996323 * index;
   const star: CoreStar = { kind, seed: e0, tint: roll < 0.24 ? 0 : roll < 0.68 ? 1 : roll < 0.92 ? 2 : 3, x: 0, y: 0, z: 0, far: 0, arm: 0, high: 0 };
   if (kind === 'dust') {
-    // Due fasce con un vuoto in mezzo: polvere, non un anello disegnato.
-    star.far = index % 4 === 0 ? 1.66 + 0.1 * e1 : 1.28 + 0.26 * e1;
-    star.arm = TURN * e0;
+    // I due bracci del marchio, che si aprono e si assottigliano; una stella su sei resta sparsa tutt'attorno.
+    const veil = index % 6 === 0;
+    star.far = veil ? 1.2 + 0.4 * e1 : 1.24 + 0.42 * e0 + (e1 - 0.5) * 0.24 * (1 - 0.85 * e0);
+    star.arm = veil ? TURN * e0 : (index % 2) * Math.PI + 2.5 * e0 ** 1.25 + (e2 - 0.5) * 0.34;
     star.high = (e2 - 0.5) * 0.03;
     return star;
   }
@@ -118,8 +119,8 @@ export function placeStar(out: { x: number; y: number; z: number; wave: number }
   const { open, voice, out: outward, spun } = pose;
   let { x, y, z } = star;
   if (star.kind === 'dust') {
-    // Chi è più vicino gira più in fretta, come attorno a un corpo vero. La voce solleva la polvere e ne muove la luce.
-    const angle = star.arm - time * 0.42 / star.far ** 1.5;
+    // I bracci girano interi: con velocità diverse si arrotolerebbero fino a sparire. La voce solleva la polvere e ne muove la luce.
+    const angle = star.arm - time * 0.28;
     out.wave = Math.sin(star.far * 10 + time * 7 * (1 - 2 * outward)) * voice;
     const far = star.far * (1 + 0.05 * out.wave), lean = 0.36 * (1 - open);
     x = Math.cos(angle) * far; z = Math.sin(angle) * far;
@@ -136,11 +137,13 @@ export function placeStar(out: { x: number; y: number; z: number; wave: number }
     y = out.y * swell + (star.high - out.y * swell) * open;
     z = out.z * swell + (Math.sin(angle) * star.far - out.z * swell) * open;
   }
-  // Tutto il corpo gira su sé stesso e si inclina: di più quando è galassia, per mostrarne i bracci.
-  const cos = Math.cos(spun), sin = Math.sin(spun), tilt = 0.38 + 0.72 * open, up = Math.cos(tilt), down = Math.sin(tilt);
+  // Tutto il corpo gira su sé stesso e si inclina: di più quando è galassia, e sempre nei bracci, che si mostrano di faccia.
+  const cos = Math.cos(spun), sin = Math.sin(spun), tilt = star.kind === 'dust' ? 0.86 + 0.24 * open : 0.38 + 0.72 * open, up = Math.cos(tilt), down = Math.sin(tilt);
   const turned = star.kind === 'dust' ? z : z * cos - x * sin;
   if (star.kind !== 'dust') x = x * cos + z * sin;
-  out.x = x; out.y = y * up - turned * down; out.z = y * down + turned * up;
+  out.x = x; out.y = y * up - turned * down;
+  // I bracci restano quasi in piano: con tutta la prospettiva quello dietro finirebbe dentro la sfera.
+  out.z = (y * down + turned * up) * (star.kind === 'dust' ? 0.3 : 1);
   return out;
 }
 

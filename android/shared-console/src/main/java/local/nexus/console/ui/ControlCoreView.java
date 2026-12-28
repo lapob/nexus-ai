@@ -34,7 +34,7 @@ public final class ControlCoreView extends NexusCanvasView {
     private boolean restful, asleep, orbit = true;
     /** Nascita (0 grani sparsi, 1 nucleo formato) e presenza dell'orbita, che non compare né sparisce di colpo. */
     private float born = 1f, orbitShown = 1f;
-    static final float BIRTH_S = 1.15f, BIRTH_SPREAD = .4f;
+    static final float BIRTH_S = 1.3f;
 
     public ControlCoreView(Context context, Motion motion) {
         super(context, motion);
@@ -78,7 +78,7 @@ public final class ControlCoreView extends NexusCanvasView {
         if (lastFrame == 0L && lived == 0f) orbitShown = shown ? 1f : 0f;
     }
 
-    /** Il nucleo si forma adesso: i grani arrivano da fuori e si raccolgono, poi l'orbita gli si chiude attorno. */
+    /** Il nucleo si forma adesso: le stelle scrivono il marchio e si raccolgono, poi l'orbita gli si chiude attorno. */
     public void awaken() {
         born = motion.enabled() ? 0f : 1f;
         java.util.Arrays.fill(stepLit, 0f);

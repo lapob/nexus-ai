@@ -39,7 +39,18 @@ const MAY_BE_ORDER = (text) => !JUST_TALK.test(text) && (!/\?\s*$/.test(text) ||
 /** Testo da dire: senza segni di formattazione, codice, tabelle e indirizzi. */
 function speakable(value) {
   return String(value || '').replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/^\s*\|.*\|\s*$/gm, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/https?:\/\/\S+/g, ' ').replace(/^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s+/gm, '').replace(/[*_`~#|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_SPOKEN);
+    .replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/https?:\/\/\S+/g, ' ').replace(/^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s+/gm, '').replace(/[*_`~#|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_SPOKEN);
+}
+
+const COUNTS = ['', 'una pagina', 'due pagine', 'tre pagine', 'quattro pagine', 'cinque pagine', 'sei pagine', 'sette pagine', 'otto pagine'];
+/** Ciò che l'AI sta facendo, come lo direbbe una persona; vuoto per i passaggi che non interessano a chi ascolta. */
+function aloud(phase) {
+  const text = String(phase || ''), pages = Number(/^Leggo (\d+) pagin/.exec(text)?.[1]);
+  if (/^Cerco sul web/.test(text)) return 'Lo cerco sul web.';
+  if (pages) return `Ho trovato ${COUNTS[pages] || 'diverse pagine'}, ${pages === 1 ? 'la' : 'le'} leggo.`;
+  if (/^Confronto \d+ fonti/.test(text)) return 'Confronto quello che ho trovato.';
+  if (/^Ragiono/.test(text)) return 'È una cosa complessa, ci ragiono bene.';
+  return '';
 }
 
 /** Gli ordini proposti dal modello: valgono solo quelli dell'elenco, su programmi che esistono davvero. */
@@ -293,7 +304,7 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
     try {
       const updated = await gateway.onMessage({
         conversation: { ...day, turns: days.told() }, text, mode: 'fast', companion: { lastAt, recall: days.recall, forget: days.forget }, signal, assertAuthorized,
-        device: { id: device.id, name: device.name }, report: (message) => frame({ type: 'phase', text: String(message || '').slice(0, 160) }),
+        device: { id: device.id, name: device.name }, report: (message) => frame({ type: 'phase', text: String(message || '').slice(0, 160), say: aloud(message) }),
         // Chi ascolta non rilegge: a voce le risposte sono brevi.
         conversationPreferences: { responseStyle: 'concise', responseLanguage: 'it' },
         onToken: (token) => { if (token && !signal?.aborted) frame({ type: 'token', token: String(token) }); }
@@ -347,4 +358,4 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
   return Object.freeze({ handle, learn, removed: days.removed, forget: (deviceId) => passes.delete(String(deviceId)) });
 }
 
-module.exports = { checkedOrders, createAssistantDesk, speakable };
+module.exports = { aloud, checkedOrders, createAssistantDesk, speakable };

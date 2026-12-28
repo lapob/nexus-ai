@@ -280,3 +280,19 @@ test('Nexus: ciò che si dice a voce si ricorda anche per significato, qualunque
   assert.deepEqual(embedded, [1]);
   await consolidator.shutdown();
 });
+
+test('mentre lavora dice che cosa sta facendo, e tace sui passaggi che non interessano', () => {
+  const { aloud, speakable } = require('../src/remote/assistant-desk');
+  assert.equal(aloud('Cerco sul web: «meteo Roma domani»…'), 'Lo cerco sul web.');
+  assert.equal(aloud('Leggo 1 pagina: example.com'), 'Ho trovato una pagina, la leggo.');
+  assert.equal(aloud('Leggo 4 pagine: a.it, b.it, c.it…'), 'Ho trovato quattro pagine, le leggo.');
+  assert.equal(aloud('Leggo 23 pagine: a.it…'), 'Ho trovato diverse pagine, le leggo.');
+  assert.equal(aloud('Ragiono e collego i dettagli…'), 'È una cosa complessa, ci ragiono bene.');
+  for (const quiet of ['Genero la risposta…', 'Risposta pronta', 'Preparo l’intelligenza più adatta…', '', undefined]) assert.equal(aloud(quiet), '');
+  assert.equal(speakable('Domani piove [1], poi migliora [2, 3].'), 'Domani piove, poi migliora.');
+});
+
+test('a voce la risposta dal web si dice mentre nasce', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'application', 'register-ipc.js'), 'utf8');
+  assert.match(source, /const bufferModelOutput = prepared\.security\.promptInjection \|\| [^;]*\(!companion && prepared\.publicSources\.length > 0\)/);
+});

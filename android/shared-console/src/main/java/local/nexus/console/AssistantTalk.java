@@ -34,10 +34,8 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
     private static final Pattern AFRESH = Pattern.compile("^(?:ricomincia\\w*|nuova conversazione|cambi(?:o|amo) (?:argomento|discorso))[\\s.!]*$");
     /** Dopo tre rumori scambiati per una voce, fino alla prossima frase vera smette di provarci. */
     private static final int MISTAKES = 3;
-    /** Se la risposta tarda, si dice qualcosa: nessuno resta muto a pensare. */
-    private static final String[] MEANWHILE = { "Un attimo.", "Vediamo.", "Ci penso.", "Un momento." };
     private static final String AWAY = "Il PC non risponde";
-    private static final long SILENCE_MS = 2_400L;
+    private static final long TICK_MS = 200L;
     /** Silenzio che basta quando la frase è completa, e quello che si concede a chi cerca le parole. */
     private static final int ENDS_MS = 540, HANGS_MS = 1_800;
     private static final long LOOK_MS = 2_500L, WAKE_MS = 150_000L;
@@ -49,12 +47,13 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
     private final AssistantVoice voice;
     private final AssistantHands hands;
     private final Handler main;
+    private final AssistantCompany company = new AssistantCompany();
     private final Room room;
     private State state = State.REST;
     private AssistantSentences sentences;
     private String question = "";
     /** Risposta in arrivo, comandi in corso, PC che sa ascoltare, e se dopo aver parlato si torna ad ascoltare. */
-    private boolean writing, working, hears = true, engaged, told;
+    private boolean understanding, writing, working, hears = true, engaged, told;
     /** Qualcuno sta parlando sopra l’assistente; quante volte si era sbagliato; che cosa fare finito il lavoro in corso. */
     private boolean cutting, cutSpeech;
     private int mistakes, unclear;
@@ -64,8 +63,8 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
     private Early early;
     private String later = "";
     private Runnable accept;
-    private long wakeUntil;
-    private int turn;
+    private long wakeUntil, quietSince;
+    private int turn, vigil;
 
     AssistantTalk(android.content.Context context, AssistantScene scene, ConsoleSession session, AssistantLink link, AssistantHands hands, Handler main, Room room) {
         this.scene = scene;
@@ -115,7 +114,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         voice.stop();
         link.hush();
         hands.stop();
-        writing = working = engaged = cutting = false;
+        understanding = writing = working = engaged = cutting = false;
         later = pending = "";
         early = null;
         wakeUntil = 0L;
@@ -138,7 +137,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
 
     @Override public void onLevel(float level) {
         // Il primo suono della voce: da qui l’assistente sta parlando.
-        if (!cutting && state != State.LISTENING && state != State.SPEAKING && voice.speaking()) { if (told || !writing) pending = ""; show(State.SPEAKING); overhear(); }
+        if (!cutting && state != State.LISTENING && state != State.SPEAKING && voice.speaking()) { if (told || !writing && !understanding) pending = ""; show(State.SPEAKING); overhear(); }
         scene.setLevel(level);
     }
 
@@ -154,7 +153,8 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
     }
 
     @Override public void onInsist() {
-        if (!cutting) return;
+        // Si era già sbagliato: resta a voce bassa e si ferma solo se sente parole vere.
+        if (!cutting || cutSpeech && mistakes > 0) return;
         voice.hold();
         show(State.LISTENING);
     }
@@ -181,7 +181,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         turn++;
         voice.stop();
         link.hush();
-        writing = false;
+        understanding = writing = false;
         sentences = null;
         show(State.THINKING);
         // Ciò che il PC sta facendo finisce: la frase nuova viene subito dopo.
@@ -261,14 +261,18 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         question = pending = text;
         overhear();
         int mine = turn;
+        understanding = true;
+        keepCompany();
         link.understand(text, (status, value) -> {
             if (mine != turn) return;
+            understanding = false;
             if (status < 0 || value == null) { trouble(AWAY, () -> again(text)); return; }
             JSONArray commands = value.optJSONArray("commands");
             String say = value.optString("say");
             if (commands != null && commands.length() > 0) {
                 working = true;
                 pending = "";
+                if ("task".equals(commands.optJSONObject(0).optString("do"))) company.doing("Guardo i file e preparo il lavoro.");
                 if (!asksControl(commands)) { scene.work(glyphs(commands)); reply(say); }
                 hands.run(commands);
             } else if (!say.isEmpty()) reply(say);
@@ -278,7 +282,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
 
     private void forget() { accept = null; scene.settle(); }
 
-    private void again(String text) { turn++; engaged = true; show(State.THINKING); question = text; ask(); }
+    private void again(String text) { turn++; engaged = true; show(State.THINKING); question = text; keepCompany(); ask(); }
 
     /** Spegnere, riavviare e aprire a tutti li chiede Control: qui non si dice nulla. */
     private static boolean asksControl(JSONArray commands) {
@@ -301,16 +305,37 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         settle();
     }
 
+    /** Finché lavora e tace, ogni tanto dice a che punto è. */
+    private void keepCompany() {
+        company.begin();
+        told = false;
+        quietSince = android.os.SystemClock.uptimeMillis();
+        beside(++vigil, turn);
+    }
+
+    private void beside(int watch, int mine) {
+        main.postDelayed(() -> {
+            if (watch != vigil || mine != turn || !understanding && !writing && !working || writing && told) return;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (voice.speaking() || cutting) quietSince = now;
+            else {
+                String line = company.line(now - quietSince);
+                if (!line.isEmpty()) { quietSince = now; voice.say(line); }
+            }
+            beside(watch, mine);
+        }, TICK_MS);
+    }
+
     private void ask() {
         writing = true;
         told = false;
         sentences = new AssistantSentences(voice::say);
         link.ask(ConsoleSession.json("text", question), this);
-        int mine = turn;
-        main.postDelayed(() -> { if (mine == turn && writing && !told && !voice.speaking()) voice.say(MEANWHILE[(int) (android.os.SystemClock.uptimeMillis() % MEANWHILE.length)]); }, SILENCE_MS);
     }
 
     @Override public void onStart() { voice.setPcSpeaks(true); }
+
+    @Override public void onPhase(String say) { company.doing(say); }
 
     @Override public void onToken(String token) {
         told = true;
@@ -352,7 +377,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
     }
 
     private void trouble(String text, Runnable retry) {
-        writing = working = engaged = cutting = false;
+        understanding = writing = working = engaged = cutting = false;
         accept = null;
         later = pending = "";
         ears.stop();
@@ -403,7 +428,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
     void approve(String title, Runnable yes) {
         working = false;
         scene.release();
-        propose(title, "ok", "Esegui", () -> { working = true; show(State.THINKING); yes.run(); });
+        propose(title, "ok", "Esegui", () -> { working = true; show(State.THINKING); keepCompany(); yes.run(); });
     }
 
     /** Accende l'AI e, appena è pronta, risponde alla domanda rimasta in sospeso. */
@@ -411,6 +436,8 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         show(State.THINKING);
         scene.heard(question);
         working = true;
+        keepCompany();
+        company.doing("La accendo, ci vuole qualche secondo.");
         wakeUntil = android.os.SystemClock.elapsedRealtime() + WAKE_MS;
         try { hands.run(new JSONArray().put(new JSONObject().put("do", "service").put("action", "ai-start"))); } catch (JSONException impossible) { return; }
     }

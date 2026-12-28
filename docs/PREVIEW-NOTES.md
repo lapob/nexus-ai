@@ -1,5 +1,6 @@
 ### NexusNXS 0.3.85 (28 dicembre 2026)
 
+- **Un logo nuovo**: un nucleo di luce e due bracci di stelle che scrivono una N. Lo stesso dall'icona al cuore dell'app.
 - **Immagini in 4K**: un tocco e l'immagine creata diventa grande quanto uno schermo 4K, più nitida e con lo stesso soggetto.
 - **Aperta a tempo**: chi possiede un'AI può aprirla agli altri per un'ora, poi si richiude da sola.
 

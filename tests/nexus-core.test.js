@@ -76,7 +76,7 @@ test('una sola materia di stelle: sfera, polvere e cuore, galassia mentre pensa,
   const all = (kind, count, pose) => Array.from({ length: count }, (_, index) => at(coreStar(kind, index, count), pose));
   const far = (p) => Math.hypot(p.x, p.y, p.z);
   assert.ok(all('body', 600).every((p) => far(p) < 1.06), 'a riposo il corpo è una sfera');
-  assert.ok(all('dust', 300).every((p) => far(p) > 1.2 && far(p) < 1.8), 'la polvere gira fuori dalla sfera');
+  assert.ok(all('dust', 300).every((p) => Math.hypot(p.x, p.y) < 1.75), 'i bracci restano nel loro spazio');
   assert.ok(all('heart', 90).every((p) => far(p) < 0.35), 'il cuore è raccolto');
   const galaxy = Array.from({ length: 600 }, (_, index) => coreStar('body', index, 600)).filter((star) => Math.abs(star.high) < 0.11);
   assert.equal(galaxy.length, 600, 'pensando si apre in un disco sottile');
@@ -93,7 +93,7 @@ test('una sola materia di stelle: sfera, polvere e cuore, galassia mentre pensa,
   const web = clean(fs.readFileSync(path.join(__dirname, '../web/src/nexus-core.ts'), 'utf8'));
   const wgsl = clean(fs.readFileSync(path.join(__dirname, '../web/src/core-breath.ts'), 'utf8'));
   const java = clean(fs.readFileSync(path.join(__dirname, '../android/shared-console/src/main/java/local/nexus/console/ui/StarBody.java'), 'utf8'));
-  for (const number of ['.7548776662', '.569840291', '.381966', '.0618034', '.0437', '2.39996323', '.1414213', '1.66', '1.28', '.26', '.42', '.36', '.11', '7.5', '5.5', '4.5', '.018', '.38', '.72', '2.2']) {
+  for (const number of ['.7548776662', '.569840291', '.381966', '.0618034', '.0437', '2.39996323', '.1414213', '1.24', '.42', '.24', '.85', '.86', '2.5', '1.25', '.34', '.28', '.36', '.11', '7.5', '5.5', '4.5', '.018', '.38', '.72', '2.2']) {
     for (const [name, text] of Object.entries({ web, java, wgsl })) if (!(name === 'wgsl' && number === '.1414213')) assert.ok(text.includes(number), `${name}: manca ${number}`);
   }
 });

@@ -18,7 +18,7 @@ const { chromium } = await import(pathToFileURL(playwrightPath).href);
 const font = fs.readFileSync(find('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2')).toString('base64');
 
 const SCALES = [100, 125, 150, 175, 200];
-const FRAMES = 60;
+const FRAMES = 120;
 const FPS = 24;
 const CORE = 224;
 const LABELS = {
@@ -149,7 +149,7 @@ function preparePainters({ core, stars, labels, widths, kinds }) {
     g.fillStyle = glow; g.fillRect(0, 0, core, core);
     const up = Math.cos(0.38); const down = Math.sin(0.38); const lean = 0.36;
     for (const [index, star] of stars.entries()) {
-      const dust = star.kind === 'dust'; const folds = !dust ? 6 : star.far > 1.6 ? 9 : 7;
+      const dust = star.kind === 'dust'; const folds = dust ? 2 : 3;
       for (let fold = 0; fold < folds; fold += 1) {
         const turn = (fold + (dust ? -progress : progress)) * Math.PI * 2 / folds;
         let x; let y; let z;
@@ -157,7 +157,7 @@ function preparePainters({ core, stars, labels, widths, kinds }) {
           const angle = star.arm + turn; const px = Math.cos(angle) * star.far;
           x = px * Math.cos(lean) - star.high * Math.sin(lean); y = px * Math.sin(lean) + star.high * Math.cos(lean); z = Math.sin(angle) * star.far;
         } else { x = star.x * Math.cos(turn) + star.z * Math.sin(turn); y = star.y; z = star.z * Math.cos(turn) - star.x * Math.sin(turn); }
-        const high = y * up - z * down; const deep = y * down + z * up; const near = 2.2 / (2.2 - 0.62 * deep); const front = Math.min(1, Math.max(0, 0.5 + 0.5 * deep));
+        const rise = dust ? Math.cos(0.86) : up; const fall = dust ? Math.sin(0.86) : down; const high = y * rise - z * fall; const deep = (y * fall + z * rise) * (dust ? 0.3 : 1); const near = 2.2 / (2.2 - 0.62 * deep); const front = Math.min(1, Math.max(0, 0.5 + 0.5 * deep));
         g.globalAlpha = (star.kind === 'heart' ? 0.8 : (0.2 + 0.72 * front) * (0.86 + 0.14 * Math.sin((progress + star.seed) * Math.PI * 2)));
         g.fillStyle = inks[star.tint];
         g.beginPath(); g.arc(middle + x * near * radius, middle + high * near * radius, (dust ? 0.34 : 0.4) + 0.5 * front * (0.5 + (index * 0.317) % 1), 0, Math.PI * 2); g.fill();
@@ -209,7 +209,7 @@ try {
   await page.setContent(`<style>@font-face { font-family: Geist; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 100 900; }</style>`);
   await page.evaluate(() => Promise.all([400, 500, 600].map((weight) => document.fonts.load(`${weight} 20px Geist`))));
   const { coreStar } = await import(pathToFileURL(path.join(root, 'web', 'src', 'nexus-core.ts')).href);
-  const parts = { body: 150, dust: 40, heart: 26 };
+  const parts = { body: 300, dust: 150, heart: 52 };
   const stars = Object.entries(parts).flatMap(([kind, count]) => Array.from({ length: count }, (_, i) => coreStar(kind, i, count)));
   await page.evaluate(preparePainters, { core: CORE, stars, labels: LABELS, widths: WIDTHS, kinds: KINDS });
   let total = 0;

@@ -4,6 +4,8 @@ import java.util.Arrays;
 
 /** Una frase detta dal PC che sta ancora arrivando: chi la riceve la riempie, chi la suona la svuota senza aspettarne la fine. */
 final class AssistantSound {
+    private static final int RESERVE_MS = 280;
+
     private byte[] samples = new byte[96_000];
     private int size, rate, channels;
     private boolean ended;
@@ -28,9 +30,9 @@ final class AssistantSound {
     synchronized int rate() { return rate; }
     synchronized int channels() { return channels; }
 
-    /** Copia da {@code at}: aspetta che il blocco sia pieno o che la frase sia finita. 0 se non c'è altro. */
+    /** Copia da {@code at}; 0 se non c'è altro. Se la rete rallenta ne mette da parte un po': meglio una pausa sola che tanti singhiozzi. */
     synchronized int take(int at, byte[] block) throws InterruptedException {
-        while (size - at < block.length && !ended) wait(500L);
+        if (size - at < block.length) { int reserve = Math.max(block.length, rate * channels * 2 * RESERVE_MS / 1_000); while (size - at < reserve && !ended) wait(500L); }
         int count = Math.max(0, Math.min(block.length, size - at)) / (2 * channels) * (2 * channels);
         System.arraycopy(samples, at, block, 0, count);
         return count;

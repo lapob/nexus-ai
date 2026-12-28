@@ -32,10 +32,10 @@ fn cz(t:f32)->f32{return 1.+.1*cb(t,-.03)+.018*sin(t*${CORE_BREATH_RATE}*6.28318
 export const CORE_STAR_WGSL = /* wgsl */ `
 fn ps(k:u32,i:f32,n:f32,t:f32,br:f32,q:vec4f)->vec4f{
 let e0=fract(i*.7548776662);let j1=i%251.;let j2=i%241.;let e1=fract(i*.569840291+j1*j1*.0618034);let e2=fract(i*.381966+j2*j2*.0437);
-let o=q.x;let tl=.38+.72*o;let up=cos(tl);let dn=sin(tl);var p:vec3f;var w:f32;
+let o=q.x;let tl=select(.38+.72*o,.86+.24*o,k==1u);let up=cos(tl);let dn=sin(tl);var p:vec3f;var w:f32;
 if(k==1u){
-let f=select(1.28+.26*e1,1.66+.1*e1,i%4.<.5);
-let a=6.2831853*e0-t*.42/pow(f,1.5);
+let v=i%6.<.5;let f=select(1.24+.42*e0+(e1-.5)*.24*(1.-.85*e0),1.2+.4*e1,v);
+let a=select(floor(i%2.)*3.14159265+2.5*pow(e0,1.25)+(e2-.5)*.34,6.2831853*e0,v)-t*.28;
 w=sin(f*10.+t*7.*(1.-2.*q.z))*q.y;
 let r=f*(1.+.05*w);
 p=bp(vec3f(cos(a)*r,(e2-.5)*.03+.11*q.y*sin(a*5.+t*4.2)*sin(a*2.-t*1.7),sin(a)*r),br*.6,e0,t);
@@ -51,5 +51,5 @@ w=rp*q.y;
 p=mix(bp(c,br,e0,t)*(1.+.018*sin(t*1.3+c.y*3.)+(.05+.11*rp)*q.y),vec3f(cos(m)*f,(e0-e2)*.1*(1.3-f),sin(m)*f),o);
 let cs=cos(q.w);let sn=sin(q.w);p=vec3f(p.x*cs+p.z*sn,p.y,p.z*cs-p.x*sn);
 }
-return vec4f(p.x,p.y*up-p.z*dn,p.y*dn+p.z*up,w);}
+return vec4f(p.x,p.y*up-p.z*dn,(p.y*dn+p.z*up)*select(1.,.3,k==1u),w);}
 `;

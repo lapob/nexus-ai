@@ -14,12 +14,12 @@ export type { CoreState } from './nexus-core';
 export const ENERGY = CORE_ENERGY;
 
 // La materia condivisa (nexus-core): stelle della sfera, polvere in orbita, cuore.
-const BODY = 5_200;
-const DUST = 1_700;
+const BODY = 4_700;
+const DUST = 2_700;
 const HEART = 500;
 const PARTICLES = BODY + DUST + HEART;
 /** Le stesse tre parti dove si disegna senza WebGPU. */
-const FALLBACK = { body: 1_250, dust: 330, heart: 90 };
+const FALLBACK = { body: 1_100, dust: 520, heart: 90 };
 /** Raggio della sfera nello spazio del canvas. */
 const RADIUS = 0.62;
 // Il canvas è SPREAD volte il riquadro del nucleo (styles.css): nella fioritura le particelle arrivano
@@ -57,7 +57,7 @@ let v=.5+.5*sin(q.x*2.1+q.y*3.2+u.time*.33+1.7*sin(q.y*2.6-q.z*1.9+u.time*.21));
 let star=step(.985,e0)*pow(.5+.5*sin(u.time*1.3+e0*900.),6.);
 var br=mix(.55+.8*v*v,1.05,u.mode.x)+2.4*star;
 var sb=1.+.7*star;
-if(k==1u){br=.5+1.1*v*v+.5*u.mode.y;sb=.85+.5*e1;}
+if(k==1u){br=.95+.9*v*v+.5*u.mode.y;sb=.9+.5*e1;}
 if(k==2u){br=.7+.15*u.energy+.3*u.mode.y;sb=1.1;}
 br*=(1.+1.5*q.w)*(1.-.26*abs(b));
 let pr=length(p)-u.pulse.x;

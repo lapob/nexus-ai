@@ -28,7 +28,7 @@ final class AssistantSentences {
         line.setLength(0);
         if (piece.startsWith("```")) { code = !code; return; }
         if (code || piece.startsWith("|") || said > ENOUGH) return;
-        piece = piece.replaceAll("^(?:#{1,6}|[-*+>])\\s+", "").replaceAll("!?\\[([^\\]]*)\\]\\([^)]*\\)", "$1").replaceAll("[*_`#~]+", "").replaceAll("https?://\\S+", "").trim();
+        piece = piece.replaceAll("^(?:#{1,6}|[-*+>])\\s+", "").replaceAll("!?\\[([^\\]]*)\\]\\([^)]*\\)", "$1").replaceAll("\\s*\\[\\d+(?:\\s*,\\s*\\d+)*\\]", "").replaceAll("[*_`#~]+", "").replaceAll("https?://\\S+", "").trim();
         // Solo segni: non c'è nulla da dire.
         if (piece.codePoints().noneMatch(Character::isLetterOrDigit)) return;
         said += piece.length();

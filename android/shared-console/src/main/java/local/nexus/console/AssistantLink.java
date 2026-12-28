@@ -24,6 +24,8 @@ final class AssistantLink {
 
     interface Listening {
         void onStart();
+        /** Che cosa sta facendo il PC, già in parole da dire. */
+        void onPhase(String say);
         void onToken(String token);
         void onEnd(String message);
         void onFailed(int status, JSONObject value);
@@ -167,6 +169,7 @@ final class AssistantLink {
         host.runOnUi(() -> {
             if (mine != talk) return;
             if ("start".equals(type)) listening.onStart();
+            else if ("phase".equals(type)) { if (!event.optString("say").isEmpty()) listening.onPhase(event.optString("say")); }
             else if ("token".equals(type)) listening.onToken(event.optString("token"));
             else if ("complete".equals(type)) listening.onEnd(event.optString("message"));
             else if ("error".equals(type)) listening.onFailed(200, event);

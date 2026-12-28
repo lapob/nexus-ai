@@ -704,7 +704,7 @@ test('il segno di Control è uno solo: icona, notifiche, quadrante e avvio', () 
   const paths = (file) => [...read(file).matchAll(/pathData="([^"]+)"/g)].map(match => match[1]);
   const mark = paths(shared + 'res/drawable/ic_control_monochrome.xml');
   assert.deepEqual(paths('android/NexusConsole/wear/src/main/res/drawable/ic_face_off.xml'), mark, 'a luce bassa resta lo stesso segno');
-  assert.equal(mark[0].split('M').length - 1, 3, 'sfera sopra e sotto l\'anello, e l\'anello');
+  assert.equal(mark[0].split('M').length - 1, 3, 'i due bracci e il nucleo');
   assert.match(read(shared + 'res/drawable/ic_control_foreground.xml'), /generato da scripts\/generate-brand\.mjs/, 'stesso marchio di web, PC e sito');
   assert.match(read(shared + 'java/local/nexus/console/ui/ControlCoreView.java'), /ARCS = 3;[\s\S]*drawBody\(canvas, cx \+ radius \* QUARTER, cy - radius \* QUARTER/, 'avvio, attese e domande hanno la figura del segno');
 });

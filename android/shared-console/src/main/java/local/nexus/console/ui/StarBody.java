@@ -6,7 +6,7 @@ import android.graphics.Color;
 
 /**
  * Il corpo del nucleo NexusNXS, lo stesso di web, desktop e sito ({@code web/src/nexus-core.ts}, stesse formule): stelle su una
- * sfera, un cuore denso e un disco di polvere che gli gira attorno. Si increspa ascoltando e parlando, si apre in una galassia
+ * sfera, un cuore denso e due bracci di polvere che gli girano attorno. Si increspa ascoltando e parlando, si apre in una galassia
  * mentre pensa. I posti si calcolano una volta sola, anche prima di aprire l’assistente.
  */
 final class StarBody {
@@ -70,9 +70,10 @@ final class StarBody {
         tint[slot] = (byte) (roll < .24 ? 0 : roll < .68 ? 1 : roll < .92 ? 2 : 3);
         seat[at + 6] = (float) e0;
         if (what == DUST) {
-            // Due fasce con un vuoto in mezzo: polvere, non un anello disegnato.
-            seat[at + 3] = (float) (index % 4 == 0 ? 1.66 + .1 * e1 : 1.28 + .26 * e1);
-            seat[at + 4] = (float) (TURN * e0);
+            // I due bracci del marchio, che si aprono e si assottigliano; una stella su sei resta sparsa tutt'attorno.
+            boolean veil = index % 6 == 0;
+            seat[at + 3] = (float) (veil ? 1.2 + .4 * e1 : 1.24 + .42 * e0 + (e1 - .5) * .24 * (1 - .85 * e0));
+            seat[at + 4] = (float) (veil ? TURN * e0 : (index % 2) * Math.PI + 2.5 * Math.pow(e0, 1.25) + (e2 - .5) * .34);
             seat[at + 5] = (float) ((e2 - .5) * .03);
             return;
         }
@@ -86,10 +87,29 @@ final class StarBody {
         seat[at + 5] = (float) ((e0 - e2) * .1 * (1.3 - far));
     }
 
+    /** Grandezza del marchio rispetto alla sfera: occupa lo spazio che poi è dei bracci. */
+    private static final float MARK = 1.4f;
+
+    /** Il posto di una stella nel marchio: il cuore al centro, le altre metà per braccio. */
+    private float markX(int index) { return mark(index, 0); }
+    private float markY(int index) { return mark(index, 1); }
+
+    private float mark(int index, int axis) {
+        float seed = seat[index * FLOATS + 6];
+        if (kind[index] == HEART) return seat[index * FLOATS + axis] * .6f;
+        float[] spine = NexusMark.SPINE;
+        float way = seed * (spine.length / 4 - 1), part = way - (int) way, across = (float) frac(index * .7320508 + (index % 239) * (index % 239) * .0531) * 2f - 1f;
+        int at = (int) way * 4;
+        float value = spine[at + axis] + (spine[at + 4 + axis] - spine[at + axis]) * part + (spine[at + 2 + axis] + (spine[at + 6 + axis] - spine[at + 2 + axis]) * part) * across;
+        return (index & 1) == 0 ? value : -value;
+    }
+
     private static float clamp(float value) { return Math.max(0f, Math.min(1f, value)); }
 
     void draw(Sparks sparks, float x, float y, float radius, float seconds, float dot, Look look) {
         float open = look.open, voice = look.voice, out = look.out, tilt = .38f + .72f * open, up = (float) Math.cos(tilt), down = (float) Math.sin(tilt);
+        // I bracci si mostrano di faccia, come nel marchio.
+        float armTilt = .86f + .24f * open, armUp = (float) Math.cos(armTilt), armDown = (float) Math.sin(armTilt);
         float cos = (float) Math.cos(look.spun), sin = (float) Math.sin(look.spun), lean = .36f * (1f - open), leanCos = (float) Math.cos(lean), leanSin = (float) Math.sin(lean);
         inks[0] = ControlCoreView.blend(look.tone, PALE, .45f + .55f * look.cool);
         inks[1] = look.tone;
@@ -106,8 +126,8 @@ final class StarBody {
             int at = index * FLOATS;
             float seed = seat[at + 6], px, py, pz, wave;
             if (what == DUST) {
-                // Chi è più vicino gira più in fretta. La voce solleva la polvere e ne muove la luce.
-                float ring = seat[at + 3], angle = seat[at + 4] - seconds * .42f / (ring * (float) Math.sqrt(ring));
+                // I bracci girano interi, senza arrotolarsi. La voce solleva la polvere e ne muove la luce.
+                float ring = seat[at + 3], angle = seat[at + 4] - seconds * .28f;
                 wave = (float) Math.sin(ring * 10f + seconds * 7f * (1f - 2f * out)) * voice;
                 float far = ring * (1f + .05f * wave), high = seat[at + 5] + .11f * voice * (float) Math.sin(angle * 5f + seconds * 4.2f) * (float) Math.sin(angle * 2f - seconds * 1.7f);
                 NexusCoreBreath.breathePoint(placed, (float) Math.cos(angle) * far, high, (float) Math.sin(angle) * far, look.breath < .01f ? 0f : .6f * look.breath * NexusCoreBreath.breath(seconds, seed * .16f + .2f), seed, seconds);
@@ -133,7 +153,7 @@ final class StarBody {
                 py = sy;
                 pz = sz * cos - sx * sin;
             }
-            float high = py * up - pz * down, deep = py * down + pz * up, near = 2.2f / (2.2f - .62f * deep), front = clamp(.5f + .5f * deep);
+            float rise = what == DUST ? armUp : up, fall = what == DUST ? armDown : down, high = py * rise - pz * fall, deep = (py * fall + pz * rise) * (what == DUST ? .3f : 1f), near = 2.2f / (2.2f - .62f * deep), front = clamp(.5f + .5f * deep);
             float gx = px * near, gy = high * near;
             if (crown > 0f) {
                 // Il corpo si apre a corona: il centro resta libero e il bordo resta dov'è.
@@ -145,21 +165,24 @@ final class StarBody {
             float toward = Math.max(0f, gx * look.leanX + gy * look.leanY), pull = .08f + .5f * toward;
             gx = (gx + look.leanX * pull) * radius;
             gy = (gy + look.leanY * pull) * radius;
-            float come = 1f;
+            float come = 1f, seen = 1f;
             if (look.born < 1f) {
-                // Arrivano da fuori, a spirale, ognuna col suo ritardo.
-                float rest = 1f - clamp((look.born - ControlCoreView.BIRTH_SPREAD * seed) / (1f - ControlCoreView.BIRTH_SPREAD));
-                come = 1f - rest * rest * rest;
-                if (come < .004f) continue;
-                float away = 1f + 1.5f * (1f - come), turn = 1.5f * (1f - come), turnCos = (float) Math.cos(turn) * away, turnSin = (float) Math.sin(turn) * away, before = gx;
-                gx = before * turnCos - gy * turnSin;
-                gy = before * turnSin + gy * turnCos;
+                // Prima scrivono il marchio, poi ognuna, col suo ritardo, gira fino al suo posto nel nucleo.
+                seen = clamp(look.born / .16f - .5f * seed);
+                if (seen < .004f) continue;
+                float going = clamp((look.born - .24f - .24f * seed) / .5f);
+                come = going * going * (3f - 2f * going);
+                float turn = 1.1f * come * (1f - come), turnCos = (float) Math.cos(turn), turnSin = (float) Math.sin(turn), size = radius * MARK * (1.06f - .06f * seen);
+                float fromX = gx * come + markX(index) * size * (1f - come), fromY = gy * come + markY(index) * size * (1f - come);
+                gx = fromX * turnCos - fromY * turnSin;
+                gy = fromX * turnSin + fromY * turnCos;
+                front += (.85f - front) * (1f - come);
             }
             if (look.limit > 0f) {
                 float past = clamp(((float) Math.sqrt(gx * gx + gy * gy) / look.limit - .72f) / .28f);
                 shown *= 1f - past * past * (3f - 2f * past);
             }
-            float light = (what == HEART ? 150f : (what == DUST ? 84f : 58f) + 165f * front) * look.light * shown * come * (1f + 1.2f * wave + .9f * toward) * (spare ? look.full : 1f);
+            float light = (what == HEART ? 150f : (what == DUST ? 118f : 58f) + 165f * front) * look.light * shown * seen * (1f + 1.2f * wave + .9f * toward) * (spare ? look.full : 1f);
             sparks.point(x + gx, y + gy, dot * (what == DUST ? .36f + .3f * front : .42f + .58f * front), Sparks.ink(inks[tint[index]], light));
         }
     }
