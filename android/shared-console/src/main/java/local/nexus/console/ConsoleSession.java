@@ -511,19 +511,35 @@ final class ConsoleSession {
 
     /** Connessione HTTPS senza redirect: un ingresso non può dirottare la credenziale. */
     private HttpURLConnection open(String url, String method, int readTimeout, String requestToken, JSONObject body) throws Exception {
-        HttpURLConnection connection = connect(url);
-        connection.setInstanceFollowRedirects(false);
-        connection.setRequestMethod(method);
-        connection.setReadTimeout(readTimeout);
-        connection.setRequestProperty("Accept", "application/json");
-        if (!requestToken.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + requestToken);
-        if (body != null) {
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/json");
-            try (OutputStream output = connection.getOutputStream()) { output.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+        for (int again = 0; ; again++) {
+            HttpURLConnection connection = connect(url);
+            boolean linked = false;
+            try {
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestMethod(method);
+                connection.setReadTimeout(readTimeout);
+                connection.setRequestProperty("Accept", "application/json");
+                if (!requestToken.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + requestToken);
+                if (body != null) {
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty("Content-Type", "application/json");
+                }
+                connection.connect();
+                linked = true;
+                if (body != null) try (OutputStream output = connection.getOutputStream()) { output.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+                return connection;
+            } catch (Exception failed) {
+                release(connection);
+                // Caduta mentre ci si presentava: non è partito nulla, quindi rifarlo non esegue niente due volte.
+                boolean dropped = !linked && (failed instanceof javax.net.ssl.SSLException || failed instanceof java.net.SocketException && !(failed instanceof java.net.ConnectException));
+                if (!dropped || again >= RELINK_TRIES || host.isClosed()) throw failed;
+                Thread.sleep(RELINK_MS << again);
+            }
         }
-        return connection;
     }
+
+    private static final int RELINK_TRIES = 2;
+    private static final long RELINK_MS = 120L;
 
     private static String readBody(HttpURLConnection connection, int status, int limit) throws Exception {
         InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();

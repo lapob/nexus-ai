@@ -59,6 +59,7 @@ public final class ChoiceRow {
     private void shine(boolean slides) {
         if (selected < 0 || options[selected].getWidth() == 0) return;
         View at = options[selected];
+        light.walls(options[0].getLeft(), options[options.length - 1].getRight(), 0f);
         if (slides) light.to(at.getLeft(), at.getRight(), at.getTop()); else light.place(at.getLeft(), at.getRight(), at.getTop());
     }
 

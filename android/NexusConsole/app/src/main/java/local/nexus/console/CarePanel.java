@@ -244,9 +244,7 @@ final class CarePanel {
             if (proposal == null) { failed.run(); return; }
             JSONObject body = new JSONObject();
             try { body.put("ticketId", proposal.optString("id")).put("approved", true); } catch (Exception ignored) { }
-            session.requestWithProof("service-execute", "/api/system/service/execute", body, result -> {
-                if (foreground.active()) Notice.show(ui.context(), result.optString("message", "Comando inviato."));
-            }, false, failed);
+            session.requestWithProof("service-execute", "/api/system/service/execute", body, result -> { }, false, failed);
         }, false, failed);
     }
 

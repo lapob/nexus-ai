@@ -37,8 +37,10 @@ public class CommandKeyView extends NexusCanvasView {
     private final int size;
     private final Matrix turning = new Matrix();
     private Shader glass, gleam, cool, warm, trail;
-    private NexusGlyphDrawable glyph;
-    private String name = "", caption = "";
+    private NexusGlyphDrawable glyph, former;
+    /** Da 0 a 1 mentre il segno nuovo prende il posto di quello di prima. */
+    private float swapped = 1f;
+    private String name = "", caption = "", leaving = "";
     private boolean danger, strong, clear, held;
     private int[] lamps = { };
     private float[] lit = { };
@@ -63,13 +65,16 @@ public class CommandKeyView extends NexusCanvasView {
     public CommandKeyView set(String icon, String description, boolean red, boolean primary) {
         setContentDescription(description);
         if (icon.equals(name) && red == danger && primary == strong) return this;
+        boolean swaps = glyph != null && !icon.equals(name) && motion.enabled() && isShown();
+        former = swaps ? glyph : null;
+        swapped = swaps ? 0f : 1f;
         name = icon;
         danger = red;
         strong = primary;
         if (glyph != null) glyph.setCallback(null);
+        glass = null;
         glyph = new NexusGlyphDrawable(motion, icon, red ? NexusUi.DANGER_TEXT : primary ? Color.rgb(211, 242, 241) : Color.rgb(153, 188, 189), Math.round(size * .42f));
         glyph.setCallback(this);
-        glass = null;
         invalidate();
         return this;
     }
@@ -89,6 +94,8 @@ public class CommandKeyView extends NexusCanvasView {
     /** Parola sotto il segno: ciò che fa il tocco, oppure i secondi passati. */
     public void setCaption(String value) {
         if (value.equals(caption)) return;
+        // Con il segno che cambia, anche la parola di prima esce mentre entra la nuova.
+        if (swapped < 1f && leaving.isEmpty()) leaving = caption;
         caption = value;
         // Solo scegliendo la parola entra piano: i secondi che passano non lampeggiano.
         if (open > .05f || aiming) spoken = 0f;
@@ -446,6 +453,10 @@ public class CommandKeyView extends NexusCanvasView {
         boolean moves = Math.abs(goal - glow) > .004f || Math.abs(hot - heat) > .004f;
         if (!moves) { glow = goal; heat = hot; }
         moves |= followAim(dt);
+        if (swapped < 1f) {
+            swapped = motion.enabled() ? swapped + (1f - swapped) * (1f - (float) Math.exp(-11f * dt)) : 1f;
+            if (swapped > .995f) { swapped = 1f; former = null; leaving = ""; } else moves = true;
+        }
 
         drawGlass(canvas, center, radius);
         // Mentre si sceglie le luci dello stato fanno un passo indietro.
@@ -570,13 +581,20 @@ public class CommandKeyView extends NexusCanvasView {
         boolean written = !caption.isEmpty();
         float half = size * (written ? .155f : .21f), y = center - (written ? size * .07f : 0f), other = 0f;
         for (float shown : shownSigns) other = Math.max(other, shown);
-        sign(canvas, glyph, center, y, half, 1f - other, lamps.length == 0 ? 255 : Math.round(165 + 90 * Math.max(glow, heat)));
+        int bright = lamps.length == 0 ? 255 : Math.round(165 + 90 * Math.max(glow, heat));
+        sign(canvas, glyph, center, y, half, (1f - other) * swapped, bright);
+        if (former != null) sign(canvas, former, center, y, half, (1f - other) * (1f - swapped), bright);
         for (int index = 0; index < signs.length; index++) sign(canvas, signs[index], center, y, half, shownSigns[index], 255);
         if (!written) return;
         words.setTextSize(Math.min(size * .1f, 15f * getResources().getDisplayMetrics().scaledDensity));
         words.setColor(ControlCoreView.blend(NexusUi.TEXT, WARM, heat));
-        words.setAlpha(Math.round(255 * spoken));
-        canvas.drawText(caption, center, center + size * (.205f + .035f * (1f - spoken)), words);
+        if (!leaving.isEmpty()) {
+            words.setAlpha(Math.round(255 * Math.max(0f, 1f - 2f * swapped)));
+            canvas.drawText(leaving, center, center + size * (.205f - .035f * swapped), words);
+        }
+        float shown = leaving.isEmpty() ? spoken : Math.max(0f, 2f * swapped - 1f);
+        words.setAlpha(Math.round(255 * shown));
+        canvas.drawText(caption, center, center + size * (.205f + .035f * (1f - shown)), words);
     }
 
     /** Un segno lascia il posto all'altro: chi esce si raccoglie, chi entra cresce. */

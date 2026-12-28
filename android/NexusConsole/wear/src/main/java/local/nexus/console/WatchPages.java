@@ -1,6 +1,7 @@
 package local.nexus.console;
 
 import local.nexus.console.ui.CommandKeyView;
+import local.nexus.console.ui.Glide;
 import local.nexus.console.ui.LightLinksView;
 import local.nexus.console.ui.MediaKeyView;
 import local.nexus.console.ui.NexusUi;
@@ -32,8 +33,12 @@ final class WatchPages {
     interface Commands {
         void toggleAi();
         void toggleAll();
-        /** Privato o pubblico. */
+        /** Apre agli altri, o richiude. */
         void togglePublic();
+        /** Si guarda l'altra faccia del nucleo: la tua o quella degli altri. */
+        void turned();
+        /** Una parte che gli altri possono usare, oppure solo tu. */
+        void share(String part, boolean on);
         /** Una parte sola: ricerca web o immagini. */
         void toggleSearch(boolean on);
         void toggleImages(boolean on);
@@ -78,6 +83,7 @@ final class WatchPages {
         this.ui = ui;
         this.size = size;
         this.commands = commands;
+        turning = new Glide(ui.motion(), true, .002f, value -> { turn = value; spread(); });
         for (int index = 0; index < COUNT; index++) pages[index] = new FrameLayout(ui.context());
         core(pages[CORE]);
         pc(pages[PC]);
@@ -163,31 +169,77 @@ final class WatchPages {
         all = new WatchKey(ui, Math.round(size * CORE_SIZE)).set("power", "Accendi tutto", false, true).lamps(WatchKey.OFF, WatchKey.OFF, WatchKey.OFF);
         all.clear();
         all.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        all.setOnClickListener(view -> commands.toggleAll());
+        all.setOnClickListener(view -> { if (PublicAccess.viewing) commands.togglePublic(); else commands.toggleAll(); });
         place(page, all, size, .5f, CORE_Y, 0f);
         engine = part("nexus");
         engine.setOnClickListener(view -> commands.toggleAi());
         search = part("browser");
-        search.setOnClickListener(view -> commands.toggleSearch(searchPower.ask(!search.isSelected())));
+        search.setOnClickListener(view -> { if (PublicAccess.viewing) allow(PublicAccess.SEARCH, search); else commands.toggleSearch(searchPower.ask(!search.isSelected())); });
         images = part("image");
-        images.setOnClickListener(view -> commands.toggleImages(imagesPower.ask(!images.isSelected())));
+        images.setOnClickListener(view -> { if (PublicAccess.viewing) allow(PublicAccess.IMAGES, images); else commands.toggleImages(imagesPower.ask(!images.isSelected())); });
         place(page, enginePart = named(engine, "AI"), size, .205f, .6f, 0f);
         place(page, searchPart = named(search, "Web"), size, .5f, .675f, 0f);
         place(page, imagesPart = named(images, "Immagini"), size, .795f, .6f, 0f);
         for (WatchKey key : new WatchKey[] { engine, images, search }) links.link(all, key, false);
         aim();
-        door = new WatchDoor(ui, size);
-        door.setOnClickListener(view -> commands.togglePublic());
+        door = new WatchDoor(ui, size, this::turned);
         place(page, door, size, .5f, .866f, 0f);
         door.setVisibility(View.INVISIBLE);
         for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.INVISIBLE);
+        turning.place(turn = PublicAccess.viewing ? 1f : 0f);
     }
+
+    // #region Le due facce del nucleo
+
+    /** 0 la tua, 1 quella degli altri; in mezzo le parti stanno cambiando posto. */
+    private float turn;
+    private Glide turning;
+    private int searchLamp, imagesLamp;
+
+    private void turned() {
+        float goal = PublicAccess.viewing ? 1f : 0f;
+        if (all.isShown()) turning.to(goal, NexusMotion.SPRING); else { turning.place(turn = goal); spread(); }
+        if (latest != null) { power(latest, AiPower.state(latest)); access(latest); }
+        commands.turned();
+    }
+
+    /** Dagli altri il motore non si vede: è il nucleo stesso. Web e immagini si riuniscono sotto di lui. */
+    private void spread() {
+        float fade = Math.max(0f, 1f - 1.7f * Math.max(0f, turn));
+        enginePart.setAlpha(fade);
+        if (known) enginePart.setVisibility(fade == 0f ? View.INVISIBLE : View.VISIBLE);
+        reposition(searchPart, mix(.5f, .335f, turn), mix(.675f, .645f, turn), size);
+        reposition(imagesPart, mix(.795f, .665f, turn), mix(.6f, .645f, turn), size);
+        links.invalidate();
+    }
+
+    /** Tolta agli altri resta accesa per te; concessa, si accende anche sul PC se l'AI è già in moto. */
+    private void allow(String name, WatchKey key) {
+        boolean takes = key.isSelected();
+        if (takes || !PublicAccess.shares(latest, name)) commands.share(name, !takes);
+        if (!takes) wake(name);
+        power(latest, AiPower.state(latest));
+    }
+
+    private void face(String sign) { all.set(sign, String.valueOf(all.getContentDescription()), false, true); }
+
+    private void wake(String name) {
+        if (AiPower.state(latest) != AiPower.READY) return;
+        if (name.equals(PublicAccess.SEARCH) && searchLamp == WatchKey.OFF) commands.toggleSearch(searchPower.ask(true));
+        if (name.equals(PublicAccess.IMAGES) && imagesLamp == WatchKey.OFF && imagesPart.getVisibility() == View.VISIBLE) commands.toggleImages(imagesPower.ask(true));
+    }
+
+    /** Appena aperta si accende anche ciò che gli altri possono usare. */
+    void wakeShared() { for (String part : new String[] { PublicAccess.SEARCH, PublicAccess.IMAGES }) if (PublicAccess.shares(latest, part)) wake(part); }
+
+    // #endregion
 
     /** Prima della prima lettura c'è solo il nucleo; poi il comando e le sue parti gli crescono attorno. */
     private void unfold() {
         if (known) return;
         known = true;
         for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.VISIBLE);
+        spread();
         grow();
     }
 
@@ -210,7 +262,7 @@ final class WatchPages {
         WatchKey[] order = { engine, images, search };
         all.aim(new CommandKeyView.Aim() {
             @Override public boolean can(int part) {
-                return !order[part].isSelected() && order[part].isEnabled() && order[part].isShown() && (order[part] != engine || AiPower.canStart(AiPower.state(latest)));
+                return !(PublicAccess.viewing && order[part] == engine) && !order[part].isSelected() && order[part].isEnabled() && order[part].isShown() && (order[part] != engine || AiPower.canStart(AiPower.state(latest)));
             }
 
             @Override public void point(int part) {
@@ -424,15 +476,22 @@ final class WatchPages {
         AllPower.observe(overall);
         boolean busy = AllPower.inProgress(), allOn = busy && AllPower.target() == AllPower.ALL_ON, present = !"none".equals(drawing);
         int engineLamp = ai == AiPower.READY && (!busy || allOn) ? WatchKey.ON : ai == AiPower.PAUSED && !allOn ? WatchKey.OFF : WatchKey.MOVING;
-        int searchLamp = searchPower.read(research), imagesLamp = imagesPower.read(drawing);
+        searchLamp = searchPower.read(research);
+        imagesLamp = imagesPower.read(drawing);
+        boolean others = PublicAccess.viewing;
+        int web = others ? PublicAccess.lamp(s, PublicAccess.SEARCH, searchLamp, ai) : searchLamp, pictures = others ? PublicAccess.lamp(s, PublicAccess.IMAGES, imagesLamp, ai) : imagesLamp;
         light(engine, "Motore AI", engineLamp, !busy, busy);
         // Se non risponde si può comunque spegnere e riaccendere.
         if (!busy && (AiPower.canStart(ai) || AiPower.canStop(ai))) engine.setEnabled(true);
-        light(search, "Ricerca web", searchLamp, !busy && !"unknown".equals(research), busy);
-        light(images, "Immagini", imagesLamp, !busy && ("on".equals(drawing) || "off".equals(drawing)), busy);
+        light(search, others ? "Ricerca web per gli altri" : "Ricerca web", web, !busy && !"unknown".equals(research), busy);
+        light(images, others ? "Immagini per gli altri" : "Immagini", pictures, !busy && ("on".equals(drawing) || "off".equals(drawing)), busy);
         imagesPart.setVisibility(present ? View.VISIBLE : View.INVISIBLE);
-        if (present) all.lamps(engineLamp, imagesLamp, searchLamp); else all.lamps(engineLamp, searchLamp);
-        links.states(engineLamp, imagesLamp, searchLamp);
+        if (others) engine.setEnabled(false);
+        boolean asked = PublicAccess.shown(s), live = PublicAccess.live(s, ai), waits = PublicAccess.moving(s) || asked && (busy && allOn || ai == AiPower.STARTING || ai == AiPower.BUSY);
+        int first = !others ? engineLamp : waits ? WatchKey.MOVING : live ? WatchKey.ON : WatchKey.OFF;
+        if (others && !live) web = pictures = WatchKey.OFF;
+        if (present) all.lamps(first, pictures, web); else all.lamps(first, web);
+        links.states(others ? WatchKey.OFF : engineLamp, pictures, web);
         PowerPace.follow(PowerPace.AI, ai == AiPower.READY, engineLamp);
         WatchKey[] keys = { engine, images, search };
         long[] started = new long[PowerPace.COUNT], expected = new long[PowerPace.COUNT];
@@ -442,11 +501,18 @@ final class WatchPages {
             keys[part].pace(new long[] { started[part] }, new long[] { expected[part] });
         }
         all.pace(present ? started : new long[] { started[0], started[2] }, present ? expected : new long[] { expected[0], expected[2] });
-        all.hold(busy);
+        all.hold(others ? waits : busy);
         latest = s;
         all.removeCallbacks(again);
-        if (busy || searchPower.moving() || imagesPower.moving()) all.postDelayed(again, 1_000L);
+        if (busy || waits || searchPower.moving() || imagesPower.moving()) all.postDelayed(again, 1_000L);
+        if (others) {
+            all.setEnabled(ai != AiPower.UNKNOWN);
+            face("people");
+            all.setContentDescription((waits ? "Sta cambiando. " : live ? "Aperta agli altri. " : "Chiusa agli altri. ") + (live || waits && asked ? "Tocca per tenerla solo per te" : "Tocca per aprirla agli altri per un’ora"));
+            return;
+        }
         all.setEnabled(!busy && overall != AllPower.UNKNOWN);
+        face("power");
         all.setContentDescription((busy ? allOn ? "Accensione in corso. " : "Spegnimento in corso. " : ai == AiPower.DOWN ? "Il motore AI non risponde. "
             : overall == AllPower.ALL_ON ? "Tutto acceso. " : overall == AllPower.ALL_OFF ? "Tutto spento. " : overall == AllPower.MIXED ? "In parte acceso. " : "")
             + (overall == AllPower.ALL_ON ? "Spegni tutto" : "Accendi tutto"));

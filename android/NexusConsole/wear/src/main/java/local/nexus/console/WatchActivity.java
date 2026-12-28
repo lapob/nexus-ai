@@ -433,6 +433,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private void coreMood() {
         int ai = AiPower.state(snapshot), overall = AllPower.overall(ai, AllPower.research(snapshot), AllPower.images(snapshot));
         boolean off = overall == AllPower.ALL_OFF || overall == AllPower.UNKNOWN, moving = AllPower.inProgress() || ai == AiPower.STARTING || ai == AiPower.BUSY;
+        // Sulla faccia degli altri il nucleo è vivo solo se è aperta.
+        if (PublicAccess.viewing && scene.page() == WatchPages.CORE) {
+            moving = PublicAccess.moving(snapshot) || PublicAccess.shown(snapshot) && moving;
+            off = !PublicAccess.live(snapshot, ai);
+        }
         scene.setCore(moving ? WatchStage.WARM : ai == AiPower.DOWN ? NexusUi.DANGER : off ? WatchStage.GREY : LoadTone.color(LoadTone.of(snapshot)),
             moving ? ControlCoreView.ENERGY_RESPONDING : off ? ControlCoreView.ENERGY_IDLE : PcPower.aiBusy(snapshot) ? ControlCoreView.ENERGY_THINKING : ControlCoreView.ENERGY_LISTENING,
             off && !moving ? .55f : 1f, true);
@@ -571,6 +576,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (page == WatchPages.AUDIO) main.post(media);
         else if (page == WatchPages.PC && online) listen(false);
         if (page == WatchPages.APPS) apps.enter();
+        if (PublicAccess.viewing && snapshot != null && !scene.asking()) coreMood();
         apps.setActive(appsWanted());
         levels.follow();
     }
@@ -899,19 +905,39 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "ai-stop"), ticket -> service(ticket, spec, null));
     }
 
-    /** Un tocco e la scelta è già di là, come sul telefono. */
-    @Override public void togglePublic() {
-        WatchTouch.feel(WatchTouch.PRESS);
-        boolean open = !PublicAccess.shown(snapshot);
+    @Override public void turned() { if (snapshot != null) coreMood(); }
+
+    @Override public void share(String part, boolean on) {
         Runnable refused = () -> accessDone(WatchTouch.REFUSED);
-        if (open) authenticator.unlockedThen(() -> PublicAccess.choose(session, true, () -> accessDone(WatchTouch.DONE), refused), refused);
-        else PublicAccess.choose(session, false, () -> accessDone(WatchTouch.DONE), refused);
-        scene.pages.access(snapshot);
+        Runnable send = () -> PublicAccess.share(session, part, on, () -> accessDone(WatchTouch.DONE), refused);
+        if (on) authenticator.unlockedThen(send, refused); else send.run();
     }
 
-    private void accessDone(int touch) {
-        WatchTouch.feel(touch);
-        if (snapshot != null) scene.pages.access(snapshot);
+    /** Aprire agli altri accende anche ciò che serve, come sul telefono. */
+    @Override public void togglePublic() {
+        WatchTouch.feel(WatchTouch.PRESS);
+        boolean open = !PublicAccess.shown(snapshot) || AiPower.state(snapshot) == AiPower.PAUSED;
+        Runnable refused = () -> accessDone(WatchTouch.REFUSED);
+        if (open) authenticator.unlockedThen(() -> PublicAccess.choose(session, true, this::opened, refused), refused);
+        else PublicAccess.choose(session, false, () -> accessDone(WatchTouch.DONE), refused);
+        accessShown();
+    }
+
+    private void opened() {
+        accessDone(WatchTouch.DONE);
+        if (!PublicAccess.open(snapshot)) return;
+        if (!AiPower.canStart(AiPower.state(snapshot))) { scene.pages.wakeShared(); return; }
+        AllPower.begin(AllPower.ALL_ON);
+        start("all-start");
+    }
+
+    private void accessDone(int touch) { WatchTouch.feel(touch); accessShown(); }
+
+    private void accessShown() {
+        if (snapshot == null) return;
+        scene.pages.update(snapshot);
+        scene.pages.access(snapshot);
+        if (!scene.asking()) coreMood();
     }
 
     /** Chiesto a voce: la durata l'ha detta chi parla e si conferma nella scena. */

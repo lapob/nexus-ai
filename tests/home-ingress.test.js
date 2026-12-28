@@ -98,3 +98,18 @@ test('un peer fuori dalla rete non arriva nemmeno al certificato', async (t) => 
   await assert.rejects(get(instance.target(), { token: 'buono' }));
   assert.equal(handled.length, 0);
 });
+
+test('le app tengono aperta la stessa connessione invece di rifarla a ogni richiesta', () => {
+  const read = (name) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
+  const shared = 'android/shared-console/src/main/java/local/nexus/console/';
+  const home = read(shared + 'HomeLink.java');
+  const route = read(shared + 'LinkRoute.java');
+  const session = read(shared + 'ConsoleSession.java');
+  // Android riusa una connessione solo se rete, cifratura e verifica sono gli stessi oggetti di prima.
+  assert.match(home, /setHostnameVerifier\(verifier\)/);
+  assert.match(home, /return LinkRoute\.steady\(network\)/);
+  assert.match(route, /NET_CAPABILITY_INTERNET\)\) return steady\(network\)/);
+  assert.match(read('src/remote/home-ingress.js'), /keepAliveTimeout = KEEP_OPEN_MS/);
+  // Si rifà da solo soltanto ciò che è caduto prima di spedire il comando.
+  assert.match(session, /boolean dropped = !linked &&/);
+});

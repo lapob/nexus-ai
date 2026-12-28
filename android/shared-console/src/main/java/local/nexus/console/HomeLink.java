@@ -21,6 +21,7 @@ import java.security.cert.X509Certificate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
@@ -39,6 +40,8 @@ final class HomeLink {
 
     private static String factoryPin = "";
     private static SSLSocketFactory factory;
+    /** Sempre lo stesso: con uno nuovo a ogni richiesta Android non riconoscerebbe la connessione già aperta e la rifarebbe da capo. */
+    private static HostnameVerifier verifier;
 
     private HomeLink() { }
 
@@ -84,11 +87,10 @@ final class HomeLink {
         // Con una VPN attiva Android può vietare di scegliere il Wi-Fi: la rotta locale resta comunque quella di casa.
         HttpsURLConnection connection = (HttpsURLConnection) (phone != null ? phone.openConnection(target, java.net.Proxy.NO_PROXY)
             : WakeOnLan.vpnActive(context) ? target.openConnection() : network.openConnection(target));
-        connection.setSSLSocketFactory(factory(pin));
-        connection.setHostnameVerifier((host, session) -> {
-            try { return pin.equals(pinOf((X509Certificate) session.getPeerCertificates()[0])); }
-            catch (Exception unknown) { return false; }
-        });
+        synchronized (HomeLink.class) {
+            connection.setSSLSocketFactory(factory(pin));
+            connection.setHostnameVerifier(verifier);
+        }
         return connection;
     }
 
@@ -107,7 +109,7 @@ final class HomeLink {
             LinkProperties link = manager.getLinkProperties(network);
             if (caps == null || link == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
             if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) continue;
-            for (LinkAddress entry : link.getLinkAddresses()) if (contains(entry.getAddress(), entry.getPrefixLength(), host)) return network;
+            for (LinkAddress entry : link.getLinkAddresses()) if (contains(entry.getAddress(), entry.getPrefixLength(), host)) return LinkRoute.steady(network);
         }
         return null;
     }
@@ -133,6 +135,10 @@ final class HomeLink {
             SSLContext context = SSLContext.getInstance("TLS");
             context.init(null, new TrustManager[] { new PinnedKey(pin) }, null);
             factory = context.getSocketFactory();
+            verifier = (host, session) -> {
+                try { return pin.equals(pinOf((X509Certificate) session.getPeerCertificates()[0])); }
+                catch (Exception unknown) { return false; }
+            };
             factoryPin = pin;
             return factory;
         } catch (java.security.GeneralSecurityException error) { throw new IOException(error); }

@@ -5,12 +5,15 @@ import local.nexus.console.ui.LiquidLight;
 import local.nexus.console.ui.NexusCanvasView;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
+import local.nexus.console.ui.SideDrag;
+import local.nexus.motion.NexusMotion;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
@@ -20,32 +23,49 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
-/** Di chi è la tua AI adesso: «Privato» o «Pubblico», una scelta sola. La luce sta sulla parte che vale; il numero è quanti la stanno usando, il filo quanto manca perché torni privata. */
+/**
+ * Quale delle due schermate si guarda: «Privato», ciò che è acceso per te, o «Pubblico», ciò che possono usare gli altri.
+ * Si tocca o si trascina la luce. Se è aperta lo dice il punto accanto a «Pubblico», il numero è quanti la stanno usando,
+ * il filo quanto manca perché torni privata.
+ */
 final class PublicDoor {
     private static final int DIM = Color.rgb(153, 188, 189);
     private final NexusUi ui;
+    private final Runnable turned;
     private final ServiceControls controls;
     private final FrameLayout box;
     private final Light light;
     private final LinearLayout mine, others;
     private final TextView visitors;
+    private final View live;
     private JSONObject snapshot;
-    private boolean open, moving, drawn;
+    private boolean moving, drawn;
 
-    PublicDoor(NexusUi ui, ServiceControls controls) {
+    /** `turned`: è cambiata la schermata da mostrare. */
+    PublicDoor(NexusUi ui, ServiceControls controls, Runnable turned) {
         this.ui = ui;
+        this.turned = turned;
         this.controls = controls;
-        box = new FrameLayout(ui.context());
+        box = new Rail();
         box.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
         box.setBackground(ui.rounded(Color.rgb(5, 17, 18), 24, Color.argb(26, 132, 190, 192)));
+        // Lo slancio della luce si spegne nel margine: nessuno lo taglia.
+        box.setClipChildren(false);
+        box.setClipToPadding(false);
         light = new Light();
         box.addView(light, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout sides = new LinearLayout(ui.context());
         mine = side("Privato", "person", "power:private", false);
         others = side("Pubblico", "people", "power:public", true);
+        live = new View(ui.context());
+        live.setBackground(ui.rounded(NexusUi.ACCENT, 3, Color.TRANSPARENT));
+        live.setAlpha(0f);
+        LinearLayout.LayoutParams point = new LinearLayout.LayoutParams(ui.dp(6), ui.dp(6));
+        point.leftMargin = ui.dp(8);
+        others.addView(live, point);
         visitors = ui.bold(ui.text("", 12, NexusUi.ACCENT));
         visitors.setFontFeatureSettings("tnum");
-        visitors.setPadding(ui.dp(8), 0, 0, 0);
+        visitors.setPadding(ui.dp(5), 0, 0, 0);
         visitors.setVisibility(View.GONE);
         others.addView(visitors, new LinearLayout.LayoutParams(-2, -2));
         sides.addView(mine, new LinearLayout.LayoutParams(0, -1, 1));
@@ -68,13 +88,13 @@ final class PublicDoor {
         side.setFocusable(true);
         side.setDefaultFocusHighlightEnabled(false);
         side.setBackground(ui.pressable(ui.rounded(Color.TRANSPARENT, 20, Color.TRANSPARENT), Color.argb(20, 101, 221, 218), 20, false));
-        side.setOnClickListener(view -> choose(all));
+        side.setOnClickListener(view -> turn(all));
         side.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
                 info.setClassName("android.widget.RadioButton");
                 info.setCheckable(true);
-                info.setChecked(open == all);
+                info.setChecked(PublicAccess.viewing == all);
             }
         });
         ImageView sign = new ImageView(ui.context());
@@ -96,23 +116,58 @@ final class PublicDoor {
     boolean render(JSONObject value) {
         snapshot = value;
         box.setVisibility(PublicAccess.known(value) ? View.VISIBLE : View.GONE);
-        // Mentre cambia, la luce è già dove si è chiesto: calda finché il PC non conferma.
-        boolean waits = PublicAccess.moving(value), shown = PublicAccess.shown(value);
-        if (!drawn || shown != open || waits != moving) {
-            boolean slides = drawn && shown != open, live = drawn && box.isShown() && ui.motion().enabled();
-            light.drop.waits(waits, moving && !waits && shown == open, live);
-            open = shown;
-            moving = waits;
-            drawn = true;
-            place(slides && live);
-        }
-        int count = moving ? 0 : PublicAccess.visitors(value);
-        long end = moving ? 0L : PublicAccess.until(value);
-        light.drop.remains(moving ? 0f : PublicAccess.remains(value), box.isShown() && ui.motion().enabled());
+        boolean animated = drawn && box.isShown() && ui.motion().enabled(), all = PublicAccess.viewing;
+        moving = PublicAccess.moving(value);
+        if (!drawn) place(false);
+        drawn = true;
+        boolean open = PublicAccess.live(value, AiPower.state(value));
+        int count = open ? PublicAccess.visitors(value) : 0;
+        long end = open ? PublicAccess.until(value) : 0L;
+        light.drop.remains(open && all ? PublicAccess.remains(value) : 0f, animated);
+        glow(open, animated);
         show(visitors, count > 0 ? String.valueOf(count) : "");
-        mine.setContentDescription("Privato: la tua AI risponde solo a te");
-        others.setContentDescription("Pubblico: la tua AI risponde a tutti" + (open && !moving ? ". " + PublicAccess.spoken(value) + (count > 0 && end > 0L ? ", fino alle " + Formats.clock(end) : "") : ""));
+        mine.setContentDescription("Privato: ciò che è acceso per te");
+        others.setContentDescription("Pubblico: ciò che possono usare gli altri. " + (open ? "Aperta: " + PublicAccess.spoken(value) + (count > 0 && end > 0L ? ", fino alle " + Formats.clock(end) : "") : "Chiusa"));
         return moving;
+    }
+
+    private boolean glowing;
+
+    /** Il punto della porta aperta: si vede da tutte e due le schermate. */
+    private void glow(boolean open, boolean animated) {
+        if (open == glowing) return;
+        glowing = open;
+        live.animate().cancel();
+        if (animated) live.animate().alpha(open ? 1f : 0f).scaleX(open ? 1f : .3f).scaleY(open ? 1f : .3f).setDuration(ui.motion().duration(NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
+        else { live.setAlpha(open ? 1f : 0f); live.setScaleX(1f); live.setScaleY(1f); }
+    }
+
+    /** La goccia si tocca da una parte o si prende col dito e si porta di là: la schermata cambia a metà strada. */
+    private final class Rail extends FrameLayout implements SideDrag.Track {
+        private final SideDrag drag = new SideDrag(this, this);
+        private float from;
+        private boolean before;
+
+        Rail() { super(PublicDoor.this.ui.context()); }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) { return drag.feed(event); }
+
+        @android.annotation.SuppressLint("ClickableViewAccessibility")
+        @Override public boolean onTouchEvent(MotionEvent event) { return drag.feed(event) || super.onTouchEvent(event); }
+
+        @Override public void begins() { from = light.drop.start(); before = PublicAccess.viewing; }
+
+        @Override public void moves(float distance) {
+            float half = light.getWidth() / 2f, at = Math.max(0f, Math.min(half, from + distance));
+            light.drop.follow(at);
+            if (at != half / 2f) look(at > half / 2f);
+        }
+
+        @Override public void ends(float speed, boolean dropped) {
+            float half = light.getWidth() / 2f, thrown = light.drop.start() + speed * .12f;
+            look(dropped ? before : thrown > half / 2f);
+            place(true);
+        }
     }
 
     /** La luce sotto le due parti: segno e nome si accendono man mano che ci passa. */
@@ -149,15 +204,23 @@ final class PublicDoor {
 
     /** La luce scivola da una parte all'altra, senza accendersi due volte. */
     private void place(boolean slides) {
-        float half = light.getWidth() / 2f, start = open ? half : 0f;
+        float half = light.getWidth() / 2f, start = PublicAccess.viewing ? half : 0f;
         if (half <= 0f) return;
+        light.drop.walls(0f, 2f * half, box.getPaddingLeft());
         if (slides) light.drop.to(start, start + half, 0f); else light.drop.place(start, start + half, 0f);
     }
 
-    private void choose(boolean all) {
-        if (all == PublicAccess.shown(snapshot)) return;
+    private void turn(boolean all) {
+        if (all == PublicAccess.viewing) return;
+        look(all);
+        place(ui.motion().enabled());
+    }
+
+    /** Cambia la schermata, non lo stato: aprire e chiudere lo fa il nucleo. */
+    private void look(boolean all) {
+        if (all == PublicAccess.viewing) return;
+        PublicAccess.viewing = all;
         box.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-        if (all) controls.openPublic(() -> render(snapshot)); else controls.closePublic(() -> render(snapshot));
-        render(snapshot);
+        turned.run();
     }
 }

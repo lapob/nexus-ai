@@ -775,7 +775,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     .slice(0, 2);
   /** L’inizio di ogni risposta a voce, sempre identico: il modello lo rilegge solo se è cambiato. */
   const companionSystem = (personalization, question) => ({ role: 'system', content: `${buildSystemPrompt(personalization, [], [], null)}\n\n${responseLanguageDirective(question, personalization?.responseLanguage)}\n\n${companionDirective()}` });
-  const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null, webSearch = false, onResearch = null, companion = null }) => {
+  const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null, webSearch = false, researchAllowed = true, onResearch = null, companion = null }) => {
     const assertActive = () => { throwIfRequestAborted(signal); assertAuthorized?.(); };
     assertActive();
     const workspace = publicGuest ? { active: false } : readWorkspace();
@@ -784,7 +784,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       mode,
       hasAttachment: Boolean(attachmentContext),
       workspaceActive: workspace.active === true,
-      enabled: distributionMode !== 'public' && runtimeConfig.research?.enabled !== false && webResearchService?.enabled !== false,
+      enabled: researchAllowed && distributionMode !== 'public' && runtimeConfig.research?.enabled !== false && webResearchService?.enabled !== false,
       language: researchLanguage(question),
       service: webResearchService,
       force: webSearch === true,
@@ -2184,7 +2184,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       if (senderRequests.get(event.sender.id) === requestId) senderRequests.delete(event.sender.id);
     }
   });
-  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, webSearch = false, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
+  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, webSearch = false, research = true, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
     const assertRemoteActive = () => { throwIfRequestAborted(remoteSignal); assertAuthorized?.(); };
     assertRemoteActive();
     if (ephemeral || publicIngress || distributionMode === 'server') {
@@ -2262,7 +2262,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
       report('Raccolgo le informazioni utili…', 'work', 'retrieve');
-      const prepared = await prepare({ question: parsed.question, mode: resolvedMode, history: parsed.history, settings, signal: controller.signal, attachmentContext: attachments.context || '', publicGuest: ephemeral, assertAuthorized, webSearch, companion,
+      const prepared = await prepare({ question: parsed.question, mode: resolvedMode, history: parsed.history, settings, signal: controller.signal, attachmentContext: attachments.context || '', publicGuest: ephemeral, assertAuthorized, webSearch, researchAllowed: research, companion,
         // Ricerca dal vivo: la fase mostra la query appena parte e i siti appena arrivano.
         onResearch: (event) => report(researchPhase(event), 'work', 'retrieve') });
       throwIfRequestAborted(controller.signal);

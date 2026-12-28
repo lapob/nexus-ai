@@ -25,6 +25,8 @@ public final class LightLinksView extends NexusCanvasView {
     private final float[] a = new float[3], b = new float[3];
     private final long waitFrameMs;
     private long lastFrame;
+    /** Il filo svanisce con la parte a cui arriva. */
+    private float veil = 1f;
     private int aimed = -1, fired = -1;
     private long firedAt;
     private static final long FIRE_MS = 420L;
@@ -142,6 +144,7 @@ public final class LightLinksView extends NexusCanvasView {
         for (Link link : links) {
             if (link.to.getWidth() == 0 || !link.to.isShown()) continue;
             trace(link);
+            veil = Math.min(1f, 2f * link.to.getAlpha());
             float goal = link.state == CommandKeyView.ON ? 1f : 0f, length = link.measure.getLength();
             link.lit += (goal - link.lit) * ease;
             if (Math.abs(goal - link.lit) < .004f) link.lit = goal; else moves = true;
@@ -191,7 +194,7 @@ public final class LightLinksView extends NexusCanvasView {
     private void draw(Canvas canvas, Path path, float width, int color, int alpha) {
         paint.setStrokeWidth(width * getResources().getDisplayMetrics().density);
         paint.setColor(color);
-        paint.setAlpha(alpha);
+        paint.setAlpha(Math.round(alpha * veil));
         canvas.drawPath(path, paint);
     }
 }

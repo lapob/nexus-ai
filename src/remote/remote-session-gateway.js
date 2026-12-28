@@ -148,8 +148,18 @@ const SERVICE_ACTIONS = Object.freeze({
   'public-open': { risk: 'high', event: 'service.public', verification: 'public-open', rollback: 'public-close',
     preview: 'Apre la tua AI a chiunque, dal sito e dall’app. I tuoi dispositivi hanno sempre la precedenza.' },
   'public-close': { risk: 'low', event: 'service.public', verification: 'public-closed', rollback: 'public-open',
-    preview: 'Chiude la tua AI agli altri e interrompe le loro richieste.' }
+    preview: 'Chiude la tua AI agli altri e interrompe le loro richieste.' },
+  // Che cosa possono usare gli altri quando è aperta. Il proprietario ha sempre tutto.
+  'share-search': { risk: 'low', event: 'service.public', verification: 'search-shared', rollback: 'keep-search',
+    preview: 'Quando la tua AI è aperta, anche gli altri possono cercare sul web.' },
+  'keep-search': { risk: 'low', event: 'service.public', verification: 'search-kept', rollback: 'share-search',
+    preview: 'La ricerca sul web resta solo tua.' },
+  'share-images': { risk: 'low', event: 'service.public', verification: 'images-shared', rollback: 'keep-images',
+    preview: 'Quando la tua AI è aperta, anche gli altri possono creare immagini.' },
+  'keep-images': { risk: 'low', event: 'service.public', verification: 'images-kept', rollback: 'share-images',
+    preview: 'La creazione di immagini resta solo tua.' }
 });
+const PUBLIC_PARTS = Object.freeze(['search', 'images']);
 const VISITOR_ACTIVE_MS = 5 * 60_000;
 const MAX_GUEST_SESSIONS = 5_000;
 const GUEST_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
@@ -577,7 +587,7 @@ function privateAddresses(port, networkInterfaces = os.networkInterfaces()) {
 }
 
 function defaultState() {
-  return { schemaVersion: 5, enabled: false, allowLan: false, port: DEFAULT_PORT, publicUrl: '', preferences: {}, devices: [], blockedKeys: [], knownKeys: [], owners: [], publicOpen: false };
+  return { schemaVersion: 5, enabled: false, allowLan: false, port: DEFAULT_PORT, publicUrl: '', preferences: {}, devices: [], blockedKeys: [], knownKeys: [], owners: [], publicKept: [], publicOpen: false };
 }
 
 function normalizeSyncedPreferences(value) {
@@ -689,6 +699,7 @@ function readState(filePath) {
       knownKeys: (Array.isArray(parsed.knownKeys) ? parsed.knownKeys : (parsed.devices || []).filter((device) => device?.scope !== 'chat').map((device) => device?.identity?.keyId))
         .filter((keyId) => /^[a-f0-9]{64}$/.test(keyId || '')).slice(-40),
       owners: (Array.isArray(parsed.owners) ? parsed.owners : []).filter((owner) => /^[a-f0-9]{64}$/.test(owner || '')).slice(-4),
+      publicKept: PUBLIC_PARTS.filter((part) => Array.isArray(parsed.publicKept) && parsed.publicKept.includes(part)),
       publicOpen: parsed.publicOpen === true,
       publicUntil: parsed.publicOpen === true && Number.isFinite(parsed.publicUntil) ? Math.max(0, parsed.publicUntil) : 0
     };
@@ -1225,7 +1236,7 @@ class RemoteSessionGateway {
     const requestedModel = /^[a-z0-9._:/-]{1,128}$/i.test(String(body.model || '')) ? String(body.model) : 'automatic';
     const attachmentDigest = crypto.createHash('sha256').update(JSON.stringify(Array.isArray(body.attachments) ? body.attachments : [])).digest('hex');
     const conversationPreferences = normalizeConversationPreferences(body.conversationPreferences);
-    const webSearch = body.web === true;
+    const webSearch = body.web === true && this.shares(guest, 'search');
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ text, history, mode, requestedModel, attachmentDigest, conversationPreferences, webSearch })).digest('hex');
     const logicalId = clientMessageId || crypto.randomUUID();
     const key = crypto.createHash('sha256').update(`${guest.installationHash}:${logicalId}`).digest('hex');
@@ -1314,6 +1325,7 @@ class RemoteSessionGateway {
           mode: descriptor.mode,
           conversationPreferences: descriptor.conversationPreferences,
           webSearch: descriptor.webSearch === true,
+          research: this.shares(guest, 'search'),
           requestedModel: await this.resolvePublicModel(descriptor.requestedModel),
           ephemeral: true,
           signal: controller.signal,
@@ -1479,7 +1491,7 @@ class RemoteSessionGateway {
     } catch { return { state: 'unavailable', mode: 'off' }; }
   }
 
-  capabilityManifest({ publicIngress = false, device = null } = {}) {
+  capabilityManifest({ publicIngress = false, device = null, visitor = false } = {}) {
     const privateScope = !publicIngress && this.hasScope(device, 'console');
     const workflowsAvailable = privateScope && [
       this.onWorkflowCreate, this.onWorkflowNext, this.onWorkflowDecide,
@@ -1497,6 +1509,8 @@ class RemoteSessionGateway {
     } catch {
       imageCapability = 'unavailable';
     }
+    if (visitor && !this.shares(null, 'search')) researchCapability = 'unavailable';
+    if (visitor && !this.shares(null, 'images')) imageCapability = 'unavailable';
     return createCapabilityManifest({
       audience: publicIngress ? 'public' : 'private',
       features: {
@@ -1990,7 +2004,7 @@ class RemoteSessionGateway {
           connectedStreams: this.eventStreams.size + this.telemetryStreams.size,
           // Centro di comando: stato misurato di ricerca locale e immagini, insieme al motore AI (solo stati, niente indirizzi).
           // Ingresso pubblico: aperto o chiuso, e quante persone lo stanno usando.
-          public: this.publicSwitch ? { open: this.publicOpen(), until: this.publicOpen() ? this.state.publicUntil || 0 : 0, visitors: this.visitors() } : null,
+          public: this.publicSwitch ? { open: this.publicOpen(), until: this.publicOpen() ? this.state.publicUntil || 0 : 0, visitors: this.visitors(), parts: this.publicParts() } : null,
           research: this.researchState(),
           images: (typeof this.imageStateProvider === 'function' && this.imageStateProvider()) || null
         },
@@ -2256,12 +2270,28 @@ class RemoteSessionGateway {
     if (!this.publicSwitch) throw Object.assign(new Error('Ingresso pubblico non gestito da questo server.'), { code: 'SERVICE_ACTION_NOT_ALLOWED' });
     this.state.publicOpen = open === true;
     this.state.publicUntil = open === true && minutes > 0 ? Date.now() + minutes * 60_000 : 0;
+    this.telemetryCache = { expiresAt: 0, value: null };
     this.persist();
     this.watchPublicEnd();
     if (!this.state.publicOpen) this.dismissVisitors();
     return this.state.publicOpen
       ? { status: 'public-open', message: 'La tua AI è aperta a tutti.' }
       : { status: 'public-closed', message: 'La tua AI è solo tua.' };
+  }
+
+  /** Che cosa possono usare gli altri quando è aperta. */
+  publicParts() { return Object.fromEntries(PUBLIC_PARTS.map((part) => [part, !this.publicSwitch || !this.state.publicKept.includes(part)])); }
+
+  /** @param {{ owner?: boolean } | null} guest @param {'search' | 'images'} part */
+  shares(guest, part) { return guest?.owner === true || this.publicParts()[part]; }
+
+  /** @param {'search' | 'images'} part @param {boolean} shared */
+  setPublicPart(part, shared) {
+    if (!this.publicSwitch) throw Object.assign(new Error('Ingresso pubblico non gestito da questo server.'), { code: 'SERVICE_ACTION_NOT_ALLOWED' });
+    this.state.publicKept = PUBLIC_PARTS.filter((name) => name === part ? !shared : this.state.publicKept.includes(name));
+    this.telemetryCache = { expiresAt: 0, value: null };
+    this.persist();
+    return { status: `${part}-${shared ? 'shared' : 'kept'}`, parts: this.publicParts() };
   }
 
   /** Chiudere vale subito: sessioni, attese, risposte in corso e connessioni degli altri finiscono qui. */
@@ -2845,11 +2875,11 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/api/status') {
         return this.json(response, 200, publicIngress
-          ? { product: 'NexusNXS', anonymousAvailable: this.publicOpen(), imageGeneration: Boolean(this.imageGenerationService?.available) }
+          ? { product: 'NexusNXS', anonymousAvailable: this.publicOpen(), imageGeneration: Boolean(this.imageGenerationService?.available) && this.shares(null, 'images') }
           : { product: 'NexusNXS', anonymousAvailable: this.publicOpen(), pairingOptional: true, imageGeneration: Boolean(this.imageGenerationService?.available) });
       }
       if (publicIngress && request.method === 'GET' && url.pathname === '/api/capabilities') {
-        return this.json(response, 200, this.capabilityManifest({ publicIngress }));
+        return this.json(response, 200, this.capabilityManifest({ publicIngress, visitor: true }));
       }
       if (request.method === 'GET' && url.pathname === '/api/models') {
         const models = this.modelProvider ? await this.modelProvider() : [];
@@ -2892,7 +2922,7 @@ class RemoteSessionGateway {
           token,
           expiresAt: session.expiresAt,
           mode: 'public-beta',
-          capabilities: this.capabilityManifest({ publicIngress: true })
+          capabilities: this.capabilityManifest({ publicIngress: true, visitor: !owner })
         });
       }
       if (request.method === 'POST' && url.pathname === '/api/guest/messages') {
@@ -3059,7 +3089,7 @@ class RemoteSessionGateway {
       if (request.method === 'POST' && url.pathname === '/api/guest/images/search') {
         const guest = this.guestSession(request);
         if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
-        if (!this.webImageSearch) return this.json(response, 503, { error: 'Ricerca immagini non disponibile.' });
+        if (!this.webImageSearch || !this.shares(guest, 'search')) return this.json(response, 503, { error: 'Ricerca immagini non disponibile.' });
         if (this.activeWebImageRequests.size >= 8) return this.json(response, 429, { error: 'Ricerca immagini occupata. Riprova tra poco.' });
         const body = await this.body(request), query = String(body.query || '').trim();
         if (!query || query.length > 160 || PRIVATE_LITERAL_PATTERN.test(query)) return this.json(response, 400, { error: 'Soggetto pubblico non valido.' });
@@ -3084,14 +3114,14 @@ class RemoteSessionGateway {
         // Preriscaldamento mentre l'utente scrive una richiesta di immagine: nessun contenuto, nessun risultato.
         const guest = this.guestSession(request);
         if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
-        if (!this.imageGenerationService?.available || typeof this.imageGenerationService.warm !== 'function') return this.json(response, 202, { warming: false });
+        if (!this.imageGenerationService?.available || !this.shares(guest, 'images') || typeof this.imageGenerationService.warm !== 'function') return this.json(response, 202, { warming: false });
         if (!this.guestAllowed(`image-warm:${guest.id}`, 2, REQUEST_WINDOW_MS)) return this.json(response, 202, { warming: false });
         return this.json(response, 202, { warming: this.imageGenerationService.warm() });
       }
       if (request.method === 'POST' && url.pathname === '/api/guest/images/generate') {
         const guest = this.guestSession(request);
         if (!guest) return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
-        if (!this.imageGenerationService?.available) return this.json(response, 503, { error: 'La generazione immagini NexusNXS non è disponibile.', code: 'IMAGE_BACKEND_UNAVAILABLE' });
+        if (!this.imageGenerationService?.available || !this.shares(guest, 'images')) return this.json(response, 503, { error: 'La generazione immagini NexusNXS non è disponibile.', code: 'IMAGE_BACKEND_UNAVAILABLE' });
         const address = requestAddress(request, { trustedCloudflare: publicIngress && this.trustPublicCloudflare });
         const allowed = this.guestAllowed(`image:${guest.id}`, 4, REQUEST_WINDOW_MS)
           && this.guestDailyAllowed(guest, 'image', 10, 40)
@@ -3589,6 +3619,7 @@ class RemoteSessionGateway {
         const awaited = this.publicAwaited === true;
         const { woke = false, ...result } = ticket.action.startsWith('public-')
           ? this.setPublicOpen(ticket.action === 'public-open', { minutes: ticket.minutes || 0 })
+          : /^(?:share|keep)-/.test(ticket.action) ? this.setPublicPart(ticket.action.split('-')[1], ticket.action.startsWith('share-'))
           : await this.serviceControlExecutor(ticket.action, { minutes: ticket.minutes || 0 });
         // «Pubblico» scelto ad AI spenta vale per la prossima accensione; uno spegnimento lo dimentica.
         if (ticket.action === 'public-open') { this.invalidateReadiness(); await this.isReady(); this.publicAwaited = this.aiPaused(); }

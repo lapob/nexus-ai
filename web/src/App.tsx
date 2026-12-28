@@ -1283,7 +1283,7 @@ export function App() {
                 ? <button type="button" className="send stop" aria-label="Interrompi" onClick={stop}><Icon name="stop" /></button>
                 : <button type="submit" className="send" aria-label={offline ? `Invio non disponibile: ${blocked}` : 'Invia'} title={blocked || undefined} disabled={offline || (!draft.trim() && !pending.length) || Boolean(recording) || transcribing}><Icon name="arrow" /></button>}
             </div>
-            <Suspense fallback={<div className="composer-context" aria-hidden="true" />}><ComposerContext code={workspace === 'code'} notify={notify} onEditProject={setProjectSheet} /></Suspense>
+            <Suspense fallback={<div className="composer-context" aria-hidden="true" />}><ComposerContext live={caps.web !== false} code={workspace === 'code'} notify={notify} onEditProject={setProjectSheet} /></Suspense>
           </form>
           )}
         </main>

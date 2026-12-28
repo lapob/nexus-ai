@@ -29,6 +29,9 @@ interface ServiceControls {
     /** Torna solo tua, subito; `settled` comunque finisca. */
     void closePublic(Runnable settled);
 
+    /** Lascia usare agli altri una parte («search» o «images») quando è aperta, o la tiene solo per te. */
+    void share(String part, boolean on, Runnable settled);
+
     /** Ferma lo spegnimento del PC in attesa dell'AI (o nel conto alla rovescia): sblocco del telefono, poi comando firmato. */
     void abortPcPower();
 }

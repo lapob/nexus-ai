@@ -4,6 +4,9 @@ import android.os.SystemClock;
 
 import org.json.JSONObject;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * L'ingresso pubblico della tua AI: aperto a tutti o chiuso. Telefono, orologio e il tuo PC entrano sempre, da un'altra
  * strada. Si sceglie con un tocco, sempre con la firma della chiave di questo dispositivo.
@@ -17,7 +20,13 @@ final class PublicAccess {
     private static boolean told;
     private static long askedAt;
 
+    /** La schermata che si sta guardando: i comandi tuoi o quelli degli altri. Guardare non apre niente. */
+    static boolean viewing;
+
     private PublicAccess() { }
+
+    /** Aperta e pronta a rispondere: con il motore spento non c'è niente da aprire. */
+    static boolean live(JSONObject snapshot, int engine) { return shown(snapshot) && !moving(snapshot) && engine == AiPower.READY; }
 
     private static JSONObject read(JSONObject snapshot) {
         JSONObject service = snapshot == null ? null : snapshot.optJSONObject("nexusService");
@@ -109,4 +118,64 @@ final class PublicAccess {
                 }, true, undo);
         }, true, undo);
     }
+
+    // #region Che cosa possono usare gli altri
+
+    static final String SEARCH = "search", IMAGES = "images";
+    private static final Map<String, Boolean> wanted = new HashMap<>();
+    private static final Map<String, Long> askedParts = new HashMap<>(), carriedParts = new HashMap<>();
+
+    /** Ciò che si è chiesto, altrimenti ciò che dice il PC. */
+    static boolean shares(JSONObject snapshot, String part) {
+        JSONObject parts = known(snapshot) ? read(snapshot).optJSONObject("parts") : null;
+        boolean measured = parts == null || parts.optBoolean(part, true);
+        Boolean goal = wanted.get(part);
+        if (goal != null && !carried(part) && (goal == measured || SystemClock.elapsedRealtime() - askedParts.get(part) > PATIENCE_MS)) { wanted.remove(part); goal = null; }
+        return goal != null ? goal : measured;
+    }
+
+    /** Luce di una parte vista dagli altri: accesa se la possono usare davvero. A motore spento dice ciò che avranno. */
+    static int lamp(JSONObject snapshot, String part, int measured, int engine) {
+        return !shares(snapshot, part) ? PartPower.OFF : engine == AiPower.PAUSED ? PartPower.ON : measured;
+    }
+
+    private static boolean carried(String part) {
+        Long since = carriedParts.get(part);
+        return since != null && SystemClock.elapsedRealtime() - since < CARRY_MS;
+    }
+
+    /** Un tocco dopo l'altro vale l'ultimo: all'arrivo del primo parte solo ciò che manca. */
+    static void share(ConsoleSession session, String part, boolean on, Runnable done, Runnable failed) {
+        wanted.put(part, on);
+        askedParts.put(part, SystemClock.elapsedRealtime());
+        if (!carried(part)) carryPart(session, part, on, true, done, failed);
+    }
+
+    private static void carryPart(ConsoleSession session, String part, boolean on, boolean again, Runnable done, Runnable failed) {
+        long mine = SystemClock.elapsedRealtime();
+        carriedParts.put(part, mine);
+        Runnable undo = () -> {
+            if (!Long.valueOf(mine).equals(carriedParts.get(part))) return;
+            Boolean goal = wanted.get(part);
+            if (again && goal != null) { carryPart(session, part, goal, false, done, failed); return; }
+            carriedParts.remove(part);
+            wanted.remove(part);
+            failed.run();
+        };
+        session.requestWithProof("service-plan", "/api/system/service/plan", ConsoleSession.json("action", (on ? "share-" : "keep-") + part), plan -> {
+            JSONObject proposal = plan.optJSONObject("proposal");
+            if (proposal == null) { undo.run(); return; }
+            session.requestWithProof("service-execute", "/api/system/service/execute",
+                ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true), result -> {
+                    if (!Long.valueOf(mine).equals(carriedParts.get(part))) return;
+                    Boolean goal = wanted.get(part);
+                    if (goal != null && goal != on) { carryPart(session, part, goal, true, done, failed); return; }
+                    carriedParts.remove(part);
+                    askedParts.put(part, SystemClock.elapsedRealtime());
+                    done.run();
+                }, true, undo);
+        }, true, undo);
+    }
+
+    // #endregion
 }

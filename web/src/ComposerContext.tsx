@@ -124,9 +124,9 @@ function useAgentMode() {
 }
 
 /** Modalità di risposta, a destra come il selettore del modello in Claude; dentro anche la ricerca web dal vivo. */
-function ModePicker() {
+function ModePicker({ live }: { live: boolean }) {
   const mode = useStore((state) => state.mode);
-  const web = useStore((state) => state.web);
+  const web = useStore((state) => state.web) && live;
   const { agent, toggle } = useAgentMode();
   const set = (next: 'fast' | 'deep') => setState((state) => ({ ...state, mode: next }));
   return (
@@ -137,12 +137,12 @@ function ModePicker() {
           <p className="code-env-title">Modalità di risposta</p>
           <Choice icon="bolt" title="Rapido" hint="Risponde subito con il modello veloce. Ideale per quasi tutto." checked={mode !== 'deep'} onPick={() => { set('fast'); close(); }} />
           <Choice icon="sparkles" title="Approfondito" hint="Ragiona più a lungo e risponde in modo più completo. Più lento." checked={mode === 'deep'} onPick={() => { set('deep'); close(); }} />
-          <p className="code-env-title">Fonti</p>
+          {live && <><p className="code-env-title">Fonti</p>
           <button type="button" role="menuitemcheckbox" aria-checked={web} onClick={() => setState((state) => ({ ...state, web: !state.web }))}>
             <span className="code-env-icon"><Icon name="globe" size={17} /></span>
             <span className="code-env-text"><strong>Cerca sul web</strong><small>Ogni risposta parte da una ricerca dal vivo, con le fonti citate.</small></span>
             <span className={`context-switch${web ? ' on' : ''}`} aria-hidden="true"><i /></span>
-          </button>
+          </button></>}
           {__DESKTOP_UI__ && <>
             <p className="code-env-title">Azioni</p>
             <button type="button" role="menuitemcheckbox" aria-checked={agent} onClick={toggle}>
@@ -157,14 +157,14 @@ function ModePicker() {
   );
 }
 
-export function ComposerContext({ code, notify, onEditProject }: { code: boolean; notify: (text: string) => void; onEditProject: (id: string) => void }) {
+export function ComposerContext({ live, code, notify, onEditProject }: { /** C'è la ricerca sul web. */ live: boolean; code: boolean; notify: (text: string) => void; onEditProject: (id: string) => void }) {
   const name = useStore((state) => (projectFor(state.activeId, state) ?? state.projects.find((item) => item.id === state.projectView))?.name ?? null);
   return (
     <div className="composer-context">
       <ProjectPicker notify={notify} onEditProject={onEditProject} />
       {code && <CodeEnvironment projectName={name} notify={notify} />}
       <span className="context-spacer" aria-hidden="true" />
-      <ModePicker />
+      <ModePicker live={live} />
     </div>
   );
 }

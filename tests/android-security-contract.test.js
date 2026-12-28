@@ -81,7 +81,9 @@ test('rete Android richiede TLS, endpoint validi e nessun trust manager permissi
   assert.ok(sources.includes(home));
   assert.doesNotMatch(sources.replace(home, ''), /HostnameVerifier|X509TrustManager|TrustAll|SSLContext/);
   assert.match(home, /checkServerTrusted\([^)]*\) throws CertificateException \{\s+try \{ if \(chain != null && chain\.length > 0 && pin\.equals\(pinOf\(chain\[0\]\)\)\) return; \}\s+catch \(Exception error\) \{ throw new CertificateException\(error\); \}\s+throw new CertificateException\(/);
-  assert.match(home, /setHostnameVerifier\(\(host, session\) -> \{\s+try \{ return pin\.equals\(pinOf\(/);
+  assert.match(home, /verifier = \(host, session\) -> \{\s+try \{ return pin\.equals\(pinOf\(/);
+  assert.match(home, /connection\.setSSLSocketFactory\(factory\(pin\)\);\s+connection\.setHostnameVerifier\(verifier\);/, 'cifratura e verifica restano quelle dell\u2019impronta di casa');
+  assert.match(home, /if \(factory != null && pin\.equals\(factoryPin\)\) return factory;/, 'cambiata l\u2019impronta si rifanno tutte e due');
   assert.doesNotMatch(home, /return true|ALLOW_ALL|http:\/\//);
   assert.equal((home.match(/\breturn;/g) || []).length, 4, 'nessuna scorciatoia che accetti un altro certificato');
   assert.match(home, /https:\/\/\(\(\?:10/, 'solo indirizzi privati');

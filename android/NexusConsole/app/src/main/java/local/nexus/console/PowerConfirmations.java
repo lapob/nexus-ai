@@ -299,6 +299,11 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         PublicAccess.close(session, settled, () -> { settled.run(); Notice.show(ui.context(), "L’AI è rimasta aperta: riprova tra poco"); });
     }
 
+    @Override public void share(String part, boolean on, Runnable settled) {
+        Runnable send = () -> PublicAccess.share(session, part, on, settled, () -> { settled.run(); Notice.show(ui.context(), "Nulla è cambiato: riprova tra poco"); });
+        if (on) authenticator.unlockedThen(send, settled); else send.run();
+    }
+
     @Override public void startAi() {
         // L'accensione parte subito: i comandi si spengono già al tocco, prima della risposta del PC.
         PowerPace.begin(PowerPace.AI);

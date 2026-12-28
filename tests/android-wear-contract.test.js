@@ -226,12 +226,17 @@ test('orologio: la pagina audio sa già che cosa suona e segue i cambiamenti sen
   assert.match(controlFile('ConsoleSession.java'), /path\.contains\("\?wait="\)/, 'le attese non occupano le corsie delle letture');
 });
 
-test('orologio: privato o pubblico in un posto solo, come sul telefono; aprire vuole l’orologio sbloccato e la firma', () => {
+test('privato e pubblico sono due facce del nucleo: passare di là non apre niente, apre solo il nucleo; vuole l’orologio sbloccato e la firma', () => {
   const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java'), door = watchFile('WatchDoor.java');
-  assert.match(pages, /door\.setOnClickListener\(view -> commands\.togglePublic\(\)\);/);
+  assert.match(pages, /if \(PublicAccess\.viewing\) commands\.togglePublic\(\); else commands\.toggleAll\(\);/);
+  assert.match(controlFile('PowerPanel.java'), /if \(PublicAccess\.viewing\) toggleOpen\(\); else toggleAll\(\);/);
+  for (const source of [door, controlFile('PublicDoor.java')]) {
+    assert.match(source, /private void look\(boolean all\) \{\s+if \(all == PublicAccess\.viewing\) return;\s+PublicAccess\.viewing = all;/);
+    assert.match(source, /implements SideDrag\.Track/, 'la luce si trascina');
+    assert.doesNotMatch(source, /togglePublic|openPublic|closePublic|PublicAccess\.(?:choose|close|sent)\(/, 'l’interruttore non apre né chiude');
+  }
   assert.doesNotMatch(watchFile('WatchMenu.java'), /Pubblico|people/, 'nel menu non c’è un secondo comando');
   assert.match(door, /NAMES = \{ "Privato", "Pubblico" \}/);
-  assert.match(door, /shown = PublicAccess\.shown\(snapshot\);/, 'la luce passa di là appena si tocca');
   assert.match(activity, /if \(open\) authenticator\.unlockedThen\(\(\) -> PublicAccess\.choose\(session, true,/);
 });
 
@@ -250,6 +255,12 @@ test('la luce di «Privato o Pubblico» è una sola su telefono e orologio, e al
   const phone = controlFile('PublicDoor.java'), door = watchFile('WatchDoor.java');
   for (const source of [phone, door]) { assert.match(source, /LiquidLight/); assert.match(source, /PublicAccess\.remains\(/); }
   assert.doesNotMatch(phone, /setText\([^;]*clock\(/);
+  // Un colore solo e nessun taglio: attese e conferme le racconta il nucleo, lo slancio si spegne contro la parete.
+  const light = read('android/shared-console/src/main/java/local/nexus/console/ui/LiquidLight.java');
+  assert.doesNotMatch(light, /flash|warmth|glint/);
+  assert.match(light, /start = held\(from\), end = held\(to\)/);
+  for (const source of [phone, door]) assert.match(source, /\.walls\(/);
+  assert.match(controlFile('PowerPanel.java'), /part\.dye = android\.animation\.ValueAnimator/, 'un modulo cambia tinta senza lampeggiare');
 });
 
 // #region Grafica
@@ -321,7 +332,7 @@ test('orologio: il nucleo comanda tutto o una parte, e spegnere l’AI chiede se
   const part = read('android/shared-console/src/main/java/local/nexus/console/PartPower.java');
   assert.match(part, /int next = waiting \? MOVING : on \? ON : OFF;/, 'la luce si accende solo quando il PC lo conferma');
   assert.match(part, /if \(begins \|\| shown == MOVING && now - movedAt < SEEN_MS\) next = MOVING;/, 'anche un cambio immediato si vede partire');
-  assert.match(pages, /searchPower\.read\(research\), imagesLamp = imagesPower\.read\(drawing\)/, 'ricerca e immagini seguono la stessa regola');
+  assert.match(pages, /searchLamp = searchPower\.read\(research\);\s+imagesLamp = imagesPower\.read\(drawing\);/, 'ricerca e immagini seguono la stessa regola');
   assert.doesNotMatch(watchFile('WatchScene.java'), /onCore/, 'un solo nucleo e un solo comando');
   assert.match(watchFile('WatchStart.java'), /"Nucleo", "Valori", "Audio", "Nucleo", "Computer", "App"[\s\S]*PAGES\[page\]\[0\]\.equals\(name\)/, 'la pagina iniziale scelta resta quella');
   assert.match(watchFile('WatchScene.java'), /page == WatchPages\.AUDIO && pages\.volume\(\) >= 0 && now - pagedAt > 600L/, 'sfogliando con la corona non si cambia il volume');

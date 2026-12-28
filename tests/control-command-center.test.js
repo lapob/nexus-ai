@@ -71,7 +71,7 @@ test('AI engine and PC link are two separate flows in Control', () => {
   assert.match(panel, /engineFold\.setOpen\(!moving && AiPower\.canRestart\(aiState\)/, 'restart and timed pause only while the engine is on');
   assert.match(panel, /controls\.planAi\("ai-restart"\)/);
   // Tenendo premuto il nucleo si accende una parte sola: mai uno spegnimento, che resta dietro la conferma.
-  assert.match(panel, /part\.lamp == OFF && part\.box\.isEnabled\(\)[^;]*\(part != ai \|\| AiPower\.canStart\(/);
+  assert.match(panel, /part\.lamp == OFF && [^;]*part\.box\.isEnabled\(\)[^;]*\(part != ai \|\| AiPower\.canStart\(/);
   assert.doesNotMatch(panel, /power:sound|MediaKeyView/, 'accendendo avvisa soltanto la vibrazione');
   for (const other of ['ResourcePanel.java', 'CarePanel.java', 'ServicesSection.java']) assert.doesNotMatch(read(other), /"(?:Accendi|Spegni) (?:immagini|ricerca locale|AI|tutto)"/, `${other} has no duplicate switch`);
   assert.match(services, /"Arresta server"[\s\S]*controls\.planServerStop\(\)/, 'the full stop stays available, separately');

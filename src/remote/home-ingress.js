@@ -18,8 +18,10 @@ const HOME_PORT = 32443;
 /** Scambio di chiavi ibrido post-quantistico quando l'app lo conosce, altrimenti quello classico. */
 const KEY_EXCHANGE = 'X25519MLKEM768:X25519:P-256';
 const RECHECK_MS = 30_000;
-const MAX_CONNECTIONS = 48;
-const MAX_CONNECTIONS_PER_PEER = 24;
+/** Telefono e orologio arrivano spesso dallo stesso indirizzo, e all'apertura chiedono molte cose insieme: un tetto stretto taglierebbe un comando. */
+const MAX_CONNECTIONS = 192;
+const MAX_CONNECTIONS_PER_PEER = 96;
+const KEEP_OPEN_MS = 75_000;
 const DENIED_LIMIT = 10;
 const DENIED_WINDOW_MS = 60_000;
 const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
@@ -168,6 +170,8 @@ function createHomeIngress({
       });
       instance.maxConnections = MAX_CONNECTIONS;
       instance.headersTimeout = 10_000;
+      // Più del passo con cui le app chiedono i valori: la connessione resta quella, senza rifare ogni volta le presentazioni.
+      instance.keepAliveTimeout = KEEP_OPEN_MS;
       instance.requestTimeout = 300_000;
       instance.on('connection', (socket) => {
         const peer = String(socket.remoteAddress || '').replace(/^::ffff:/, '');

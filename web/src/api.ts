@@ -246,7 +246,7 @@ export async function forgetServerMemory(): Promise<void> {
   await authorized('/api/guest/memory', { method: 'DELETE' }).catch(() => undefined);
 }
 
-export interface Capabilities { voiceInput: boolean; voiceOutput: boolean; attachments: boolean; images?: boolean; imageEdit?: boolean }
+export interface Capabilities { voiceInput: boolean; voiceOutput: boolean; attachments: boolean; images?: boolean; imageEdit?: boolean; /** false: qui la ricerca dal vivo non c'è. */ web?: boolean }
 
 /** Manifest pubblico: mostra solo le funzioni davvero disponibili ora. */
 export async function capabilities(): Promise<Capabilities> {
@@ -259,7 +259,7 @@ export async function capabilities(): Promise<Capabilities> {
     // "degraded": il generatore si sta riprendendo da un errore, ma accetta richieste.
     const images = state('image-generation') === 'available' || state('image-generation') === 'degraded';
     return { voiceInput: state('voice-input') === 'available', voiceOutput: state('voice-output') === 'available', attachments: state('attachments') === 'available',
-      images, imageEdit: images && find('image-generation')?.mode === 'edit' };
+      web: state('web-research') !== 'unavailable', images, imageEdit: images && find('image-generation')?.mode === 'edit' };
   } catch { return { voiceInput: false, voiceOutput: false, attachments: true, images: false }; }
 }
 

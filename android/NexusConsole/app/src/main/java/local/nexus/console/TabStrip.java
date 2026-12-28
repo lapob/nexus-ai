@@ -147,7 +147,11 @@ final class TabStrip extends LinearLayout {
         View tab = getChildAt(index), after = getChildAt(Math.min(last, index + 1));
         float here = right ? tab.getRight() : tab.getLeft(), there = right ? after.getRight() : after.getLeft();
         // La molla supera appena la meta: sull'ultima scheda prosegue senza un'altra a cui arrivare.
-        return Math.max(-ui.dp(BEYOND), Math.min(getWidth() + ui.dp(BEYOND), index == last || share < 0f ? here + share * tab.getWidth() : here + (there - here) * share));
+        float edge = index == last || share < 0f ? here + share * tab.getWidth() : here + (there - here) * share, past = edge < 0f ? -edge : edge - getWidth();
+        if (past <= 0f) return edge;
+        // Oltre la fila avanza sempre meno: lo slancio si spegne da solo, senza un arresto.
+        float soft = ui.dp(BEYOND) * (1f - (float) Math.exp(-past / ui.dp(BEYOND)));
+        return edge < 0f ? -soft : getWidth() + soft;
     }
 
     @Override protected void onDraw(Canvas canvas) {

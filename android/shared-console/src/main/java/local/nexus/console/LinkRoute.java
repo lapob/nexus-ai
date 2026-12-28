@@ -14,6 +14,8 @@ import java.net.Socket;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
@@ -26,6 +28,7 @@ final class LinkRoute {
     /** Il ponte in Bluetooth si risveglia con calma: il tempo del telefono non basterebbe. */
     private static final int DIRECT_MS = 2_500, TUNNEL_MS = 15_000, THROUGH_PHONE_MS = 6_000;
 
+    private static final Map<Network, Network> networks = new ConcurrentHashMap<>();
     private static LinkTunnel tunnel;
 
     private LinkRoute() { }
@@ -95,8 +98,15 @@ final class LinkRoute {
         if (manager == null || !context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WATCH) || WakeOnLan.vpnActive(context)) return null;
         for (Network network : manager.getAllNetworks()) {
             NetworkCapabilities caps = manager.getNetworkCapabilities(network);
-            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return network;
+            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return steady(network);
         }
         return null;
+    }
+
+    /** La stessa rete resta lo stesso oggetto: Android tiene lì le connessioni aperte, e ogni domanda gliene darebbe uno vuoto. */
+    static Network steady(Network found) {
+        if (networks.size() > 8) networks.clear();
+        Network known = networks.putIfAbsent(found, found);
+        return known == null ? found : known;
     }
 }

@@ -227,6 +227,41 @@ test('«Pubblico» scelto ad AI spenta resta scelto quando la si accende; uno sp
   assert.equal(gateway.publicOpen(), false, 'aperta prima dello spegnimento: non riapre da sola');
 });
 
+test('che cosa possono usare gli altri lo decide il PC: ciò che è tenuto non funziona da fuori, il proprietario ha tutto', async (t) => {
+  const asked = [];
+  const { gateway, root, inside, outside, doorPath, post, enter, phone, command } = await server(t, { onMessage: async ({ research, webSearch }) => { asked.push([research, webSearch]); return { turns: [{ role: 'assistant', content: 'x' }] }; } });
+  const made = [];
+  gateway.imageGenerationService = { available: true, generate: async () => { made.push(1); throw Object.assign(new Error('finto'), { code: 'IMAGE_BUSY' }); } };
+  gateway.webImageSearch = async () => ({ images: [] });
+  const parts = async () => (await (await fetch(`${inside}/api/system/telemetry`, { headers: { Authorization: `Bearer ${phone.token}` } })).json()).nexusService?.public?.parts || gateway.publicParts();
+  assert.deepEqual(await parts(), { search: true, images: true }, 'da sempre gli altri hanno tutto');
+  await command('public-open');
+  const visitor = (await (await enter(outside)).json()).token, mine = (await (await enter(inside, { [HEADER]: readPrivateDoor(doorPath).key })).json()).token;
+  const ask = (base, token, route, body) => post(base, `/api/guest/${route}`, body, token).then((response) => response.status);
+  assert.equal(await ask(outside, visitor, 'messages', { text: 'ciao', web: true }), 200);
+  for (const action of ['keep-search', 'keep-images']) assert.equal((await command(action)).status, 200, action);
+  assert.deepEqual(await parts(), { search: false, images: false });
+  assert.equal(gateway.publicOpen(), true, 'togliere una parte non chiude');
+  assert.equal(await ask(outside, visitor, 'messages', { text: 'e adesso?', web: true }), 200);
+  assert.equal(await ask(inside, mine, 'messages', { text: 'e per me?', web: true }), 200);
+  assert.deepEqual(asked, [[true, true], [false, false], [true, true]]);
+  assert.equal(await ask(outside, visitor, 'images/generate', { prompt: 'una mela' }), 503);
+  assert.equal(await ask(outside, visitor, 'images/search', { query: 'mela' }), 503);
+  assert.equal(made.length, 0, 'non arriva nemmeno al generatore');
+  await ask(inside, mine, 'images/generate', { prompt: 'una mela' });
+  assert.equal(made.length, 1);
+  const seen = async (base) => Object.fromEntries((await (await fetch(`${base}/api/capabilities`)).json()).capabilities.map(({ id, state }) => [id, state]));
+  const outsider = await seen(outside);
+  assert.deepEqual([outsider['web-research'], outsider['image-generation']], ['unavailable', 'unavailable'], 'il sito non offre ciò che non c’è');
+  assert.equal((await (await fetch(`${outside}/api/status`)).json()).imageGeneration, false);
+  const after = new RemoteSessionGateway({ statePath: path.join(root, 'remote-access.json'), publicSwitch: true });
+  assert.deepEqual(after.publicParts(), { search: false, images: false }, 'resta così anche dopo un riavvio');
+  await command('share-images');
+  assert.deepEqual(gateway.publicParts(), { search: false, images: true });
+  assert.ok((await post(outside, '/api/system/service/plan', { action: 'share-search' }, visitor)).status >= 400);
+  assert.ok((await post(inside, '/api/system/service/plan', { action: 'share-search' }, phone.token)).status >= 400, 'non senza firma');
+});
+
 test('a voce si dice anche per quanto', () => {
   const said = (text) => { const order = interpretOrder(text, {}); return [order?.commands?.[0]?.minutes, order?.say]; };
   assert.deepEqual(said('apri l’AI a tutti'), [60, 'Apro la tua AI a tutti per un’ora?']);

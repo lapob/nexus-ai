@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Quanto è sotto sforzo il PC, e per colpa di chi",
-        "Un filo di luce al posto dell’orario su Pubblico",
-        "Un tocco al polso quando il PC fatica a lungo"
+        "Privato e Pubblico: due schermate, e la luce segue il dito",
+        "Web e immagini: tu scegli quali usano gli altri",
+        "Comandi più pronti in casa, passaggi senza lampi"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.128.0";
+    static final String PICTURED = "1.129.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 
