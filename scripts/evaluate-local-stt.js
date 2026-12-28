@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { NativeSpeechService } = require('../src/voice/native-speech');
-const { ParakeetTranscriber } = require('../src/voice/parakeet-transcriber');
+const { LocalTranscriber } = require('../src/voice/local-transcriber');
 
 // #region 01 — WER e dataset
 function words(value) { return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).filter(Boolean); }
@@ -148,10 +148,10 @@ async function run() {
     process.stdout.write(`Dataset STT valido: ${validatedCases.length} casi · ${speechLanguages.length} lingue · audio confinato.\n`);
     return;
   }
-  const backend = option('backend', 'parakeet');
-  if (!['parakeet', 'whisper'].includes(backend)) throw new Error('Backend STT non valido: parakeet oppure whisper.');
+  const backend = option('backend', 'cohere');
+  if (!['cohere', 'parakeet', 'whisper'].includes(backend)) throw new Error('Backend STT non valido: cohere, parakeet oppure whisper.');
   const vendor = path.join(__dirname, '..', 'vendor');
-  const service = backend === 'parakeet' ? new ParakeetTranscriber({ runtimeDirectory: path.join(vendor, 'parakeet') })
+  const service = backend !== 'whisper' ? new LocalTranscriber({ engine: require(`../config/${backend}-runtime.json`), runtimeDirectory: path.join(vendor, backend) })
     : new NativeSpeechService({ whisperDirectory: path.join(vendor, 'whisper', 'windows-x64') });
   const results = [];
   try {

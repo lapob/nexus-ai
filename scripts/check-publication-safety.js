@@ -58,6 +58,7 @@ const allowedPackagedConfig = new Set([
   'config/public-client.json',
   'config/public-client.release.json',
   'config/python-runtime.json',
+  'config/cohere-runtime.json',
   'config/parakeet-runtime.json',
   // Catalogo dei pacchetti voce opzionali: solo URL pubblici, digest e dimensioni.
   // Contiene esclusivamente soglie di qualità e URL pubblici; bootstrap e

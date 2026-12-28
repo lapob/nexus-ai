@@ -246,6 +246,7 @@
       "config/public-client.json",
       "config/public-client.release.json",
       "config/python-runtime.json",
+      "config/cohere-runtime.json",
       "config/parakeet-runtime.json",
       "config/product-slo.json",
       "build/icon.png",

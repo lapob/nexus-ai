@@ -74,7 +74,8 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `ai/model-exam.js` | esame dei modelli installati, corretto da regole fisse e pesato sull'uso (da 20 richieste in su) |
 | `infrastructure/electron/window-state.js` | stato e posizione sicura della finestra |
 | `infrastructure/windows/desktop-application-catalog.js` | catalogo statico, stato metadata-only e avvio sicuro delle app Windows |
-| `voice/parakeet-transcriber.js` | riconoscimento vocale principale: Parakeet in un processo a parte (`parakeet-worker.js`), file verificati, chiusura dopo 20 minuti di silenzio |
+| `voice/local-transcriber.js` | riconoscimento vocale: il migliore presente, poi le riserve, in un processo a parte (`listening-worker.js`), file verificati, chiusura dopo 20 minuti di silenzio |
+| `ai/meaning-models.js` | modelli del significato, ognuno con le sue soglie |
 | `voice/heard-names.js` | rimette a posto i nomi dei programmi trascritti a orecchio |
 | `voice/native-speech.js` | adapter del backend vocale Windows/Whisper, di riserva |
 | `infrastructure/storage/talk-archive.js` | archivio senza scadenza dei discorsi con l’assistente: parole, vettori e date; i giorni nominati li capisce `application/talk-when.js` |

@@ -4,9 +4,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { ParakeetTranscriber } = require('../src/voice/parakeet-transcriber');
+const { LocalTranscriber, createListening } = require('../src/voice/local-transcriber');
+const { agreement } = require('../src/voice/listening-worker');
 const { mendNames } = require('../src/voice/heard-names');
-const manifest = require('../config/parakeet-runtime.json');
+const parakeet = require('../config/parakeet-runtime.json');
+const cohere = require('../config/cohere-runtime.json');
 
 function wave(seconds = 1, rate = 16_000) {
   const data = Buffer.alloc(Math.round(seconds * rate * 2)), head = Buffer.alloc(44);
@@ -29,7 +31,7 @@ function ear(t, { reply = () => ({ text: 'apri Steam', confidence: .9 }), load =
     };
   };
   const spare = fallback === undefined ? { calls: 0, audioAvailable: () => true, transcribeAudio: async () => { spare.calls += 1; return { text: 'riserva', backend: 'whisper' }; }, shutdown: () => true } : fallback;
-  const transcriber = new ParakeetTranscriber({ runtimeDirectory: root, files: { a: '' }, start, fallback: spare, ...options });
+  const transcriber = new LocalTranscriber({ runtimeDirectory: root, files: { a: '' }, start, fallback: spare, ...options });
   t.after(() => { transcriber.shutdown(); fs.rmSync(root, { recursive: true, force: true }); });
   return { transcriber, workers, spare };
 }
@@ -89,7 +91,30 @@ test('i nomi capiti a orecchio tornano quelli dei programmi, il resto non si toc
   for (const text of ['apri la porta', 'Mi aprirai il cancello?', 'Quando chiudono i negozi?', 'Ho visto un bravo attore', 'apri']) assert.equal(mendNames(text, names), text);
 });
 
-test('ogni file del motore ha la sua impronta', () => {
-  assert.ok(Object.keys(manifest.files).some((name) => name.startsWith('bin/')) && Object.keys(manifest.files).some((name) => name.startsWith('model/')));
-  for (const hash of Object.values(manifest.files)) assert.match(hash, /^[a-f0-9]{64}$/);
+test('due ascolti che non concordano valgono come una frase non capita', () => {
+  assert.equal(agreement('Accendi tutto!', 'accendi tutto'), 1);
+  assert.ok(agreement('alza il volume adesso', 'alza il volume adagio') ** 1.6 > .62, 'tre parole su quattro bastano');
+  assert.ok(agreement('metti in pausa', 'mettin pause') ** 1.6 < .62);
+  assert.equal(agreement('capriccio di ferro', ''), 0);
+});
+
+test('la lingua arriva al motore e chi non la capisce passa la frase al seguente', async (t) => {
+  const best = ear(t, { engine: cohere });
+  assert.equal((await best.transcriber.transcribeAudio({ audio: wave(), language: 'it-IT' })).backend, 'cohere');
+  assert.equal(best.workers[0].sent[0].id, 'cohere');
+  assert.equal(best.workers[0].sent[1].language, 'it');
+  assert.equal((await best.transcriber.transcribeAudio({ audio: wave(), language: 'ru' })).backend, 'whisper');
+  const chain = createListening({ directoryOf: (name) => path.join(os.tmpdir(), 'nexus-assente', name), fallback: best.spare });
+  t.after(() => chain.shutdown());
+  assert.deepEqual([chain.engine.id, chain.fallback.engine.id], ['cohere', 'parakeet']);
+  assert.equal((await chain.transcribeAudio({ audio: wave(), language: 'it' })).backend, 'whisper');
+});
+
+test('ogni file dei motori ha la sua impronta e un archivio da cui arriva', () => {
+  for (const manifest of [cohere, parakeet]) {
+    for (const [name, hash] of Object.entries(manifest.files)) {
+      assert.match(hash, /^[a-f0-9]{64}$/);
+      assert.ok(manifest.archives.some((entry) => name.startsWith(`${entry.folder}/`)));
+    }
+  }
 });

@@ -48,7 +48,7 @@ test('semantica: aggiunge parafrasi senza parole in comune e indicizza una sola 
   const { lexicalSearch, semanticSearch } = await load();
   const calls = [];
   // Vettori finti: «cucina» vicino alla ricetta, lontano dai viaggi.
-  const embed = async (texts) => { calls.push(texts.length); return texts.map((text) => (/pasta|cucina/i.test(text) ? [1, 0] : [0, 1])); };
+  const embed = async (texts) => { calls.push(texts.length); return { vectors: texts.map((text) => (/pasta|cucina/i.test(text) ? [1, 0] : [0, 1])) }; };
   const lexical = lexicalSearch('cucina', docs);
   assert.deepEqual(lexical, []);
   const hits = await semanticSearch('cucina', docs, lexical, embed);
@@ -56,4 +56,7 @@ test('semantica: aggiunge parafrasi senza parole in comune e indicizza una sola 
   assert.equal(hits[0].semantic, true);
   await semanticSearch('cucina', docs, lexical, embed);
   assert.deepEqual(calls, [3, 1, 1], 'documenti indicizzati una volta, poi solo la domanda');
+  const close = async (texts) => ({ vectors: texts.map((text) => (/pasta|cucina/i.test(text) ? [1, 0] : [0.55, 0.835])), near: 0.6 });
+  const fresh = docs.map((doc) => ({ ...doc, id: `n-${doc.id}` }));
+  assert.deepEqual((await semanticSearch('cucina', fresh, [], close)).map((hit) => hit.id), ['n-c'], 'la soglia è quella del modello');
 });

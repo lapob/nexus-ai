@@ -72,7 +72,7 @@ recordModuleStage('ai');
 const { ActionRuntime } = require('../agents/action-runtime');
 const { WorkflowRuntime } = require('../agents/workflow-runtime');
 const { NativeSpeechService } = require('../voice/native-speech');
-const { ParakeetTranscriber } = require('../voice/parakeet-transcriber');
+const { createListening } = require('../voice/local-transcriber');
 const { TalkArchive } = require('../infrastructure/storage/talk-archive');
 const { LocalIntegrations, connectionsFromFile, disableConnectionInFile } = require('../plugins/local-integrations');
 const { NeuralSpeechService } = require('../voice/neural-speech');
@@ -342,8 +342,8 @@ function bootstrapElectron({ env = process.env } = {}) {
     ? path.join(process.resourcesPath, 'whisper', 'windows-x64')
     : path.join(appRoot, 'vendor', 'whisper', 'windows-x64');
   const speechService = new NativeSpeechService({ whisperDirectory });
-  const remoteTranscriptionService = new ParakeetTranscriber({
-    runtimeDirectory: app.isPackaged ? path.join(process.resourcesPath, 'parakeet') : path.join(appRoot, 'vendor', 'parakeet'),
+  const remoteTranscriptionService = createListening({
+    directoryOf: (name) => (app.isPackaged ? path.join(process.resourcesPath, name) : path.join(appRoot, 'vendor', name)),
     fallback: new NativeSpeechService({ whisperDirectory }), logger
   });
   const pythonRuntimeDirectory = app.isPackaged

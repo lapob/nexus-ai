@@ -56,6 +56,7 @@ const { attachApprovalRelay } = require('../agents/approval-relay');
 const { extractAttachmentAsync } = require('./attachments');
 const { fitAttachmentContext } = require('./attachment-context');
 const { decryptArchive, encryptArchive } = require('../infrastructure/storage/encrypted-backup');
+const { meaningScale, preferredMeaningModel } = require('../ai/meaning-models');
 const { explicitMemoryInstruction, memoryQueryText } = require('../infrastructure/storage/personal-memory-store');
 const { configureContinuityTask, continuityTaskStatus, createTrackedExecFileRunner } = require('../infrastructure/windows/continuity-task');
 const { MODEL_PROFILES, adaptiveModelSelection, automaticChatCandidates, isUserSelectableModel, modelSuitability, preferredVisionModel, profileModels, provisioningStatus, publicModelName } = require('../ai/model-manifest');
@@ -674,13 +675,10 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     const chatModels = automaticChatCandidates(models.filter((model) => isUserSelectableModel(model) && model.capabilities?.chat !== false));
     const compatibleChatModels = chatModels.filter((model) => modelSuitability(model.id, hardwareProfile).compatible);
     const selectableChatModels = compatibleChatModels.length ? compatibleChatModels : chatModels;
-    const currentEmbeddingAvailable = Boolean(settings.embeddingModel && models.some((model) => model.id === settings.embeddingModel && model.capabilities?.embeddings));
     const adaptive = adaptiveModelSelection(selectableChatModels, hardwareProfile);
     const chatModel = adaptive.chatModel;
     const fastModel = adaptive.fastModel;
-    const embeddingModel = currentEmbeddingAvailable
-      ? settings.embeddingModel
-      : models.find((model) => model.capabilities?.embeddings)?.id || null;
+    const embeddingModel = preferredMeaningModel(models, settings.embeddingModel);
     if (chatModel === settings.chatModel && fastModel === settings.fastModel && embeddingModel === settings.embeddingModel) return { settings, models, changed: false };
     const updated = mergeRuntimeSettings(settings, { chatModel, fastModel, embeddingModel });
     await initializeRuntime(updated.ai, warmupContext);
@@ -1378,7 +1376,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       await ensureRuntime(settings);
       const result = await aiRuntime.embed(texts, { model: settings.embeddingModel, signal });
       const vectors = Array.isArray(result?.vectors) ? result.vectors.map((vector) => (Array.isArray(vector) ? vector.map((number) => Math.round(Number(number) * 1e5) / 1e5) : [])) : [];
-      return { vectors: vectors.length === texts.length ? vectors : [], model: settings.embeddingModel };
+      return { vectors: vectors.length === texts.length ? vectors : [], model: settings.embeddingModel, near: meaningScale(settings.embeddingModel).search };
     } catch (error) {
       logger.warn('Embedding per la ricerca non disponibile; resta la ricerca testuale.', { error });
       return { vectors: [], model: null };

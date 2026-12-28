@@ -3186,7 +3186,7 @@ class RemoteSessionGateway {
           const result = await this.textEmbedder(texts, { signal: controller.signal });
           if (controller.signal.aborted || response.destroyed) return;
           const vectors = Array.isArray(result?.vectors) && result.vectors.length === texts.length ? result.vectors : [];
-          return this.json(response, 200, { vectors });
+          return this.json(response, 200, { vectors, near: Number(result?.near) || undefined });
         } catch {
           if (controller.signal.aborted || response.destroyed) return;
           return this.json(response, 200, { vectors: [] });

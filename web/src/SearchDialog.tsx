@@ -53,7 +53,7 @@ export function SearchDialog({ onPick, onClose, initialFilter = 'all' }: { onPic
     const timer = window.setTimeout(() => {
       // Desktop: modello sul PC via bridge. Web e telefono: stesso modello sul server, testi non conservati.
       const embed = desktopBridge?.embedTexts
-        ? async (texts: string[]) => { const result = await desktopBridge!.embedTexts(texts); return Array.isArray(result?.vectors) ? result.vectors as number[][] : []; }
+        ? async (texts: string[]) => { const result = await desktopBridge!.embedTexts(texts); return { vectors: Array.isArray(result?.vectors) ? result.vectors as number[][] : [], near: result?.near }; }
         : (texts: string[]) => embedForSearch(texts, abort.signal);
       semanticSearch(needle, docs, lexical, embed, abort.signal).then((ranked) => { if (!abort.signal.aborted) setHits(ranked); }).catch(() => {});
     }, 260);

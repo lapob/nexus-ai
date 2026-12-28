@@ -7,12 +7,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { closeDatabase, configureDatabase } = require('./sqlite-durability');
+const { meaningScale } = require('../../ai/meaning-models');
 
-/** Il modello ordina le dimensioni per importanza: le prime 256 bastano, in un byte l'una. */
-const DIMENSIONS = 256;
 const MAX_TEXT = 60_000;
-/** Sotto questa somiglianza il discorso è un altro. */
-const NEAR = 0.45;
 const FORGOTTEN_AT_ONCE = 40;
 const STOPS = new Set(('che chi cosa come con del della delle degli dei per una uno sono sei era erano hai abbiamo avevo avevi aveva questo questa quello quella quelli quelle mio mia tuo tua suo sua nel nella nelle '
   + 'sul sulla alla alle allo agli dal dalla quando dove perche piu meno molto poco tutto tutti tutta anche ancora adesso ora poi gia non mai sempre solo bene male fare fatto fai dire detto dimmi puoi vorrei voglio '
@@ -23,9 +20,10 @@ const wordsOf = (value) => [...new Set(plain(value).split(/[^\p{L}\p{N}]+/u).fil
 /** Radice: «vacanza» trova «vacanze», «cane» trova «cani». */
 const rootOf = (word) => (word.length > 4 ? word.slice(0, -1) : word);
 
-function packed(vector) {
+/** Bastano le prime dimensioni, in un byte l'una; quante, dipende dal modello. */
+function packed(vector, model) {
   if (!Array.isArray(vector) || vector.length < 16 || vector.some((value) => !Number.isFinite(value))) return null;
-  const head = vector.slice(0, DIMENSIONS), norm = Math.sqrt(head.reduce((sum, value) => sum + value * value, 0)) || 1;
+  const head = vector.slice(0, meaningScale(model).dimensions), norm = Math.sqrt(head.reduce((sum, value) => sum + value * value, 0)) || 1;
   return Int8Array.from(head, (value) => Math.max(-127, Math.min(127, Math.round(value / norm * 127))));
 }
 
@@ -82,7 +80,7 @@ class TalkArchive {
   missing(model, limit = 16) { return this.database.prepare('SELECT id,question,answer FROM talk WHERE vector IS NULL OR model IS NOT ? ORDER BY id DESC LIMIT ?').all(String(model), limit); }
 
   setVector(id, vector, model) {
-    const bytes = packed(vector);
+    const bytes = packed(vector, model);
     if (!bytes) return false;
     const changed = this.database.prepare('UPDATE talk SET vector=?, model=? WHERE id=?').run(new Uint8Array(bytes.buffer), String(model), id).changes > 0;
     if (changed && this.vectors && this.model === model) this.vectors.set(id, bytes);
@@ -116,10 +114,10 @@ class TalkArchive {
         .filter((row) => { const text = plain(`${row.question} ${row.answer}`); return words.filter((word) => text.includes(rootOf(word))).length >= needed; })
         .forEach((row, rank) => vote(row.id, rank));
     }
-    const wanted = vector && model ? packed(vector) : null;
+    const wanted = vector && model ? packed(vector, model) : null, { talk: enough } = meaningScale(model);
     if (wanted) {
       const near = [];
-      for (const [id, bytes] of this.#vectorsOf(model)) if (id < top) { const close = closeness(wanted, bytes); if (close >= NEAR) near.push([id, close]); }
+      for (const [id, bytes] of this.#vectorsOf(model)) if (id < top) { const close = closeness(wanted, bytes); if (close >= enough) near.push([id, close]); }
       near.sort((left, right) => right[1] - left[1]).slice(0, 40).forEach(([id], rank) => vote(id, rank, 1.5));
     }
     const read = this.database.prepare('SELECT id,at,question,answer FROM talk WHERE id=? AND at>=? AND at<?');

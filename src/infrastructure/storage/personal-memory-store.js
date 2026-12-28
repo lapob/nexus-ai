@@ -7,6 +7,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { closeDatabase, configureDatabase } = require('./sqlite-durability');
+const { meaningScale } = require('../../ai/meaning-models');
 
 const MAX_LISTED = 20_000;
 const MEMORY_TYPES = new Set(['preference', 'semantic', 'project', 'procedural', 'episodic']);
@@ -44,7 +45,7 @@ function classifyMemory(content) {
   return 'semantic';
 }
 
-// qwen3-embedding e modelli simili distinguono query e documenti: la query con
+// Harrier, Qwen e modelli simili distinguono query e documenti: la query con
 // istruzione separa meglio il ricordo giusto (misurato: 0.39–0.53 contro ≤0.28).
 function memoryQueryText(query) {
   return `Instruct: Given a question about the user, retrieve the personal memory that answers it\nQuery: ${normalizeText(query, 2000)}`;
@@ -213,7 +214,7 @@ class PersonalMemoryStore {
     };
   }
 
-  findRelevant(query, { limit = 6, queryVector = null, embeddingModel = null, minSemantic = 0.33 } = {}) {
+  findRelevant(query, { limit = 6, queryVector = null, embeddingModel = null, minSemantic = meaningScale(embeddingModel).memory } = {}) {
     const all = this.list({ limit: MAX_LISTED }).filter((record) => !record.expiresAt || record.expiresAt > Date.now());
     const queryTokens = tokens(query);
     const asksEverything = /\b(?:cosa ricordi|che cosa ricordi|mostra la memoria|what do you remember)\b/iu.test(query);
@@ -236,6 +237,8 @@ class PersonalMemoryStore {
     }
     const queryNorm = Math.sqrt((queryVector || []).reduce((total, value) => total + value * value, 0)) || 1;
     const cosine = (vector) => vector.reduce((total, value, index) => total + value * queryVector[index], 0) / ((Math.sqrt(vector.reduce((total, value) => total + value * value, 0)) || 1) * queryNorm);
+    // Il peso tra significato e parole è tarato su Qwen: le altre scale si riportano alla sua.
+    const offset = meaningScale(embeddingModel).memory - meaningScale('').memory;
     const ranked = all.map((record) => {
       const recordTokens = tokens(record.content);
       const overlap = queryTokens.filter((token) => recordTokens.includes(token)).length;
@@ -250,7 +253,7 @@ class PersonalMemoryStore {
       const lexical = overlap / Math.max(2, queryTokens.length);
       const vector = vectors.get(record.id);
       const semantic = vector ? cosine(vector) : 0;
-      const relevance = vector ? (semantic >= minSemantic ? semantic * 0.7 + lexical * 0.3 : lexical * 0.3) : lexical;
+      const relevance = vector ? (semantic >= minSemantic ? (semantic - offset) * 0.7 + lexical * 0.3 : lexical * 0.3) : lexical;
       // I ricordi dedotti pesano meno di quelli confermati dall'utente.
       const trust = record.confidence === 'inferred' ? 0.85 : 1;
       // Con il ranking semantico il bonus fisso delle preferenze riempiva i

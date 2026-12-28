@@ -59,7 +59,9 @@ NexusNXS lo dichiara invece di presentare come aggiornato un dato non verificato
 - `ai.ollama.timeoutMs`: default 120000 ms per generazione; il health check è comunque limitato a 3000 ms;
 - `ai.chatModel`: modello principale, usato per le richieste Deep;
 - `ai.fastModel`: modello a bassa latenza, usato per Quick e pianificazione; se assente usa il principale;
-- `ai.embeddingModel`: selezionato automaticamente soltanto tra modelli riconosciuti come embedding;
+- `ai.embeddingModel`: selezionato automaticamente soltanto tra modelli riconosciuti come embedding, di preferenza
+  `harrier-embedding:0.6b` (Microsoft Harrier 0.6B, MIT): scaricare il GGUF `Q8_0` da Hugging Face, scrivere un
+  `Modelfile` con `FROM ./harrier-oss-v1-0.6b.Q8_0.gguf` e usare `ollama create harrier-embedding:0.6b`;
 - `ai.autoSelectModel`: attivo per default e disattivabile dalle impostazioni.
 - `NEXUS_WEB_SEARCH_MODE`: `auto` oppure `off`;
 - `NEXUS_WEB_SEARCH_PROVIDER`: `auto`, `searxng`, `brave`, `openai` o `wikipedia`;

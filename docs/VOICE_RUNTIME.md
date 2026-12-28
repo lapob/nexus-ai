@@ -35,18 +35,20 @@ quando i dettagli restano sullo schermo.
 
 ## Riconoscimento vocale
 
-Sul server ascolta **Parakeet TDT 0.6B v3** (NVIDIA, CC-BY-4.0) con sherpa-onnx, sulla sola CPU e in un
-processo a parte. Si prepara quando l’assistente si apre e dopo venti minuti di silenzio libera la memoria.
-Whisper resta per le lingue non europee e se i file mancano o non corrispondono.
+Sul server ascolta **Cohere Transcribe 2 Nano** (Apache-2.0) con sherpa-onnx, sulla sola CPU e in un processo
+a parte. Si prepara quando l’assistente si apre e dopo venti minuti di silenzio libera la memoria. Se manca, se
+un file non corrisponde o se la lingua non è sua, ascolta **Parakeet TDT 0.6B v3** (NVIDIA, CC-BY-4.0), poi Whisper.
 
-| Processore a 8 core, italiano | Parakeet | Whisper small |
+| Processore a 8 core, italiano | Cohere 2 Nano | Parakeet |
 |---|---:|---:|
-| Parole sbagliate, frasi libere in ambiente rumoroso | 7,5% | 26,3% |
-| Parole sbagliate, ordini in silenzio | 2,4% | 4,8% |
-| Tempo per frase | ~0,13 s | ~1,2 s |
+| Parole sbagliate, letture pulite | 9,4% | 12,5% |
+| Parole sbagliate, rumore a 10 dB | 11,8% | 18,1% |
+| Parole sbagliate, rumore a 5 dB | 16,3% | 28,6% |
+| Tempo per un ordine | ~0,13 s | ~0,05 s |
 
-Misure su 30 frasi FLEURS e 16 ordini sintetizzati, con rumore aggiunto a 6 dB. Con il rumore molto forte
-(3 dB) sbagliano entrambi: l’assistente scarta le frasi di cui non è sicuro e chiede di ripetere.
+Misure del 28/12/2026 su 30 letture d’autore di voci vere e 20 ordini sintetizzati, stesso rumore per entrambi.
+Cohere non dice quanto è sicuro: fino a dodici secondi la frase viene ascoltata due volte e, se i due ascolti non
+concordano, l’assistente chiede di ripetere. A 5 dB accetta le stesse 42 frasi su 50, con 9 capite male invece di 20.
 `heard-names.js` rimette a posto i nomi dei programmi («apri stim»).
 
 ```powershell

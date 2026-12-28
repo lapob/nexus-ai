@@ -37,7 +37,8 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [Qwen3 4B text encoder for FLUX.2 [klein] (fp8, ComfyUI packaging)](https://huggingface.co/Comfy-Org/z_image_turbo) | Apache-2.0 |  |
 | [ZONOS3-Mini by Zyphra (main voice model, GGUF, with the Italian default voices)](https://huggingface.co/Zyphra/ZONOS3-Mini) | Apache-2.0 |  |
 | [Kokoro-82M (fallback voice model, ONNX export bundled with the Windows installer)](https://huggingface.co/hexgrad/Kokoro-82M) | Apache-2.0 |  |
-| [Parakeet TDT 0.6B v3 by NVIDIA (main speech recognition model, int8 ONNX conversion by the sherpa-onnx project)](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | CC-BY-4.0 |  |
+| [Cohere Transcribe 2 Nano by Cohere Labs (main speech recognition model, int8 ONNX conversion by the sherpa-onnx project)](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) | Apache-2.0 |  |
+| [Parakeet TDT 0.6B v3 by NVIDIA (fallback speech recognition model, int8 ONNX conversion by the sherpa-onnx project)](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | CC-BY-4.0 |  |
 | [Whisper (speech recognition weights in ggml format)](https://github.com/openai/whisper) | MIT |  |
 
 ## npm packages shipped with the desktop app and the web app
@@ -48,8 +49,8 @@ Model weights are downloaded by the user from their publishers and are never sto
 | --- | --- | --- |
 | [@electron-internal/extract-zip](https://github.com/electron/extract-zip) | 1.0.4 | BSD-2-Clause |
 | [@electron/get](https://github.com/electron/get) | 5.1.0 | MIT |
-| [@fontsource-variable/geist](https://github.com/fontsource/font-files) | 6.0.0 | OFL-1.1 |
-| [@fontsource-variable/geist-mono](https://github.com/fontsource/font-files) | 6.0.0 | OFL-1.1 |
+| [@fontsource-variable/geist](https://github.com/fontsource/font-files) | 6.0.1 | OFL-1.1 |
+| [@fontsource-variable/geist-mono](https://github.com/fontsource/font-files) | 6.0.1 | OFL-1.1 |
 | [@modelcontextprotocol/client](https://github.com/modelcontextprotocol/typescript-sdk) | 2.6.0 | Apache-2.0 |
 | [@modelcontextprotocol/core](https://github.com/modelcontextprotocol/typescript-sdk) | 2.6.0 | Apache-2.0 |
 | [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) | 1.2.1 | MIT |
@@ -155,7 +156,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @fontsource-variable/geist@6.0.0, @fontsource-variable/geist-mono@6.0.0
+### @fontsource-variable/geist@6.0.1, @fontsource-variable/geist-mono@6.0.1
 
 ```text
 Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)

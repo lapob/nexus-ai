@@ -1,7 +1,7 @@
 /**
- * @module voice/parakeet-transcriber
- * @description L'orecchio del server: Parakeet TDT 0.6B v3 su CPU, tenuto pronto finché serve. Capisce 25 lingue europee e
- * dice quanto è sicuro. Whisper resta di riserva: per le altre lingue, o se il motore non c'è.
+ * @module voice/local-transcriber
+ * @description L'orecchio del server, su CPU e tenuto pronto finché serve: Cohere Transcribe 2 Nano, poi Parakeet, poi
+ * Whisper. Ognuno passa la frase al seguente se la lingua non è sua, se manca o se si guasta.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -10,12 +10,12 @@ const { fork } = require('node:child_process');
 const { pcmWave } = require('./speech-segments');
 const { normalizeTranscript } = require('./native-speech');
 const { NexusError } = require('../core/errors');
-const manifest = require('../../config/parakeet-runtime.json');
+const cohere = require('../../config/cohere-runtime.json');
+const parakeet = require('../../config/parakeet-runtime.json');
 
 // #region 01 — Lingue, guasti e processo a parte
 
-const WORKER = path.join(__dirname, 'parakeet-worker.js');
-const LANGUAGES = new Set(['auto', 'bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt', 'ro', 'sk', 'sl', 'es', 'sv', 'ru', 'uk']);
+const WORKER = path.join(__dirname, 'listening-worker.js');
 const MAX_WAITING = 4;
 
 function failure(code, message = 'Il riconoscimento vocale locale non è disponibile.') { return new NexusError(message, { code, publicMessage: message }); }
@@ -40,12 +40,14 @@ function startWorker() {
 
 // #region 02 — Trascrizione
 
-class ParakeetTranscriber {
+class LocalTranscriber {
   #worker = null; #ready = null; #jobs = new Map(); #nextId = 0; #idle = null; #disposed = false; #broken = false;
 
-  /** @param {{ runtimeDirectory: string, fallback?: object|null, logger?: object, start?: Function, files?: object, idleMs?: number, loadMs?: number }} options */
-  constructor({ runtimeDirectory, fallback = null, logger = null, start = startWorker, files = manifest.files, idleMs = 20 * 60_000, loadMs = 60_000 } = {}) {
+  /** @param {{ runtimeDirectory: string, engine?: object, fallback?: object|null, logger?: object, start?: Function, files?: object, idleMs?: number, loadMs?: number }} options */
+  constructor({ runtimeDirectory, engine = parakeet, fallback = null, logger = null, start = startWorker, files = engine.files, idleMs = 20 * 60_000, loadMs = 60_000 } = {}) {
     this.runtimeDirectory = runtimeDirectory || '';
+    this.engine = engine;
+    this.languages = new Set(engine.languages);
     this.fallback = fallback;
     this.logger = logger;
     this.start = start;
@@ -86,7 +88,7 @@ class ParakeetTranscriber {
       });
     });
     this.#ready.catch(() => {});
-    worker.send({ type: 'load', root: this.runtimeDirectory, files: this.files, threads: threadCount() });
+    worker.send({ type: 'load', id: this.engine.id, root: this.runtimeDirectory, files: this.files, threads: threadCount() });
     this.#arm();
     return this.#ready;
   }
@@ -107,15 +109,15 @@ class ParakeetTranscriber {
     const { audio, language = 'auto', timeoutSeconds = 30, signal } = request;
     if (this.#disposed || signal?.aborted) throw cancelled();
     const spoken = String(language).split('-')[0].toLowerCase();
-    if (!this.#present() || !LANGUAGES.has(spoken)) return this.#reserve(request);
+    if (!this.#present() || !this.languages.has(spoken)) return this.#reserve(request);
     const pcm = this.#samples(audio);
     if (!pcm) return this.#reserve(request);
     if (this.#jobs.size >= MAX_WAITING) throw failure('VOICE_BUSY', 'Il riconoscimento vocale è occupato.');
-    const heard = await this.#hear(pcm, Math.max(1, Math.min(60, Number(timeoutSeconds) || 30)) * 1_000, signal);
+    const heard = await this.#hear(pcm, spoken, Math.max(1, Math.min(60, Number(timeoutSeconds) || 30)) * 1_000, signal);
     if (heard.failed) return this.#reserve(request);
     const text = normalizeTranscript(heard.text);
     if (!text) throw failure('VOICE_NO_SPEECH', 'Nessuna voce rilevata.');
-    return { ok: true, available: true, local: true, backend: 'parakeet', text, language: spoken === 'auto' ? 'und' : spoken, confidence: heard.confidence };
+    return { ok: true, available: true, local: true, backend: this.engine.id, text, language: spoken === 'auto' ? 'und' : spoken, confidence: heard.confidence };
   }
 
   #reserve(request) {
@@ -133,7 +135,7 @@ class ParakeetTranscriber {
     } catch { throw failure('VOICE_INVALID_AUDIO', 'La registrazione vocale non è valida.'); }
   }
 
-  #hear(pcm, timeoutMs, signal) {
+  #hear(pcm, language, timeoutMs, signal) {
     const id = ++this.#nextId;
     return new Promise((resolve, reject) => {
       const settle = (result, error = null) => {
@@ -147,7 +149,7 @@ class ParakeetTranscriber {
       const timer = setTimeout(() => settle(null, failure('VOICE_TIMEOUT', 'La trascrizione vocale ha impiegato troppo tempo.')), timeoutMs);
       this.#jobs.set(id, (message) => settle(message));
       signal?.addEventListener('abort', abort, { once: true });
-      this.#open().then(() => { if (this.#jobs.has(id)) this.#worker?.send({ type: 'hear', id, pcm }); }, () => settle({ failed: true }));
+      this.#open().then(() => { if (this.#jobs.has(id)) this.#worker?.send({ type: 'hear', id, pcm, language }); }, () => settle({ failed: true }));
     });
   }
 
@@ -171,4 +173,10 @@ class ParakeetTranscriber {
 
 // #endregion
 
-module.exports = { ParakeetTranscriber };
+/** Il migliore presente per primo. @param {{ directoryOf: (name: string) => string, fallback?: object|null, logger?: object }} options */
+function createListening({ directoryOf, fallback = null, logger = null }) {
+  const reserve = new LocalTranscriber({ engine: parakeet, runtimeDirectory: directoryOf(parakeet.id), fallback, logger });
+  return new LocalTranscriber({ engine: cohere, runtimeDirectory: directoryOf(cohere.id), fallback: reserve, logger });
+}
+
+module.exports = { LocalTranscriber, createListening };

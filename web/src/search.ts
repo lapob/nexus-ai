@@ -108,7 +108,9 @@ export function lexicalSearch(query: string, docs: SearchDoc[]): SearchHit[] {
 
 // #region Semantica (solo PC: vettori dal modello di embedding locale)
 
-type Embed = (texts: string[]) => Promise<number[][]>;
+/** `near`: da quale somiglianza in su, per quel modello, un testo c'entra. */
+export interface Meaning { vectors: number[][]; near?: number }
+type Embed = (texts: string[]) => Promise<Meaning>;
 const vectors = new Map<string, { at: number; vector: number[] }>();
 
 function cosine(left: number[], right: number[]): number {
@@ -128,11 +130,12 @@ export async function semanticSearch(query: string, docs: SearchDoc[], lexical: 
     if (signal?.aborted) return lexical;
     const batch = missing.slice(index, index + 16);
     const result = await embed(batch.map((doc) => `${doc.title}\n${doc.text.slice(0, 1_500)}`));
-    if (result.length !== batch.length) return lexical;
-    batch.forEach((doc, position) => vectors.set(doc.id, { at: doc.updatedAt, vector: result[position] }));
+    if (result.vectors.length !== batch.length) return lexical;
+    batch.forEach((doc, position) => vectors.set(doc.id, { at: doc.updatedAt, vector: result.vectors[position] }));
   }
   if (signal?.aborted) return lexical;
-  const [queryVector] = await embed([query]);
+  const { vectors: [queryVector], near: enough = 0.5 } = await embed([query]);
+  const floor = enough - 0.2;
   if (!queryVector?.length) return lexical;
   const byId = new Map(lexical.map((hit) => [hit.id, hit]));
   const combined: SearchHit[] = [];
@@ -141,8 +144,8 @@ export async function semanticSearch(query: string, docs: SearchDoc[], lexical: 
     if (!stored || stored.vector.length !== queryVector.length) continue;
     const similarity = cosine(stored.vector, queryVector);
     const found = byId.get(doc.id);
-    if (found) { combined.push({ ...found, score: found.score + Math.max(0, similarity - 0.3) * 6 }); byId.delete(doc.id); }
-    else if (similarity >= 0.5) combined.push({ id: doc.id, score: (similarity - 0.3) * 6, snippet: doc.text.slice(0, 90).replace(/\s+/g, ' ').trim(), semantic: true });
+    if (found) { combined.push({ ...found, score: found.score + Math.max(0, similarity - floor) * 6 }); byId.delete(doc.id); }
+    else if (similarity >= enough) combined.push({ id: doc.id, score: (similarity - floor) * 6, snippet: doc.text.slice(0, 90).replace(/\s+/g, ' ').trim(), semantic: true });
   }
   return [...combined, ...byId.values()].sort((left, right) => right.score - left.score);
 }
