@@ -1,11 +1,12 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.LiquidLight;
 import local.nexus.console.ui.NexusCanvasView;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.motion.NexusMotion;
 
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -32,9 +33,8 @@ final class WatchDoor extends NexusCanvasView {
     private final float letters;
     private boolean open, moving, drawn;
     private String count = "";
-    /** Dove sta la luce: 0 sul privato, 1 sul pubblico. */
-    private float at;
-    private ValueAnimator slide;
+    private final LiquidLight light;
+    private final float inset, small;
 
     WatchDoor(NexusUi ui, int size) {
         super(ui.context(), ui.motion());
@@ -42,6 +42,9 @@ final class WatchDoor extends NexusCanvasView {
         tall = Math.round(size * .12f);
         sign = Math.round(tall * .5f);
         letters = tall * .36f;
+        inset = tall * .07f;
+        small = tall * 1.05f;
+        light = new LiquidLight(ui, this::postInvalidateOnAnimation);
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeWidth(Math.max(1f, dp(1)));
         android.widget.TextView sample = ui.text("", 12, NexusUi.TEXT);
@@ -61,25 +64,16 @@ final class WatchDoor extends NexusCanvasView {
         int visitors = waits ? 0 : PublicAccess.visitors(snapshot);
         String number = visitors > 0 ? String.valueOf(visitors) : "";
         setContentDescription("La tua AI: " + (shown ? "pubblica. " + (waits ? "" : PublicAccess.spoken(snapshot) + ". ") + "Tocca per tenerla solo per te" : "privata. Tocca per aprirla a tutti per un’ora"));
+        boolean live = drawn && isShown() && motion.enabled(), slides = live && shown != open;
+        light.remains(waits ? 0f : PublicAccess.remains(snapshot), live);
         if (drawn && shown == open && waits == moving && number.equals(count)) return;
-        boolean slides = drawn && shown != open;
+        light.waits(waits, moving && !waits && shown == open, live);
         open = shown;
         moving = waits;
         count = number;
         drawn = true;
-        for (int side = 0; side < 2; side++) signs[side].setColorFilter(new PorterDuffColorFilter(open == (side == 1) ? NexusUi.ACCENT : DIM, PorterDuff.Mode.SRC_IN));
-        slide(slides);
-    }
-
-    private void slide(boolean slides) {
-        if (slide != null) slide.cancel();
-        float goal = open ? 1f : 0f;
-        if (!slides || !motion.enabled() || !isShown()) { at = goal; invalidate(); return; }
-        slide = ValueAnimator.ofFloat(at, goal);
-        slide.setDuration(motion.duration(NexusMotion.SPRING));
-        slide.setInterpolator(motion.spring());
-        slide.addUpdateListener(animation -> { at = (float) animation.getAnimatedValue(); invalidate(); });
-        slide.start();
+        float start = open ? small : inset, end = open ? wide - inset : wide - small;
+        if (slides) light.to(start, end, inset); else light.place(start, end, inset);
     }
 
     @Override protected void drawableStateChanged() {
@@ -90,10 +84,10 @@ final class WatchDoor extends NexusCanvasView {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float line = edge.getStrokeWidth() / 2f, inset = tall * .07f, small = tall * 1.05f, place = Math.max(-.04f, Math.min(1.04f, at));
+        // Dove sta la luce: 0 sul privato, 1 sul pubblico.
+        float line = edge.getStrokeWidth() / 2f, place = Math.max(0f, Math.min(1f, (light.middle() - (inset + wide - small) / 2f) / (small - inset)));
         pill(canvas, line, line, wide - line, tall - line, Color.rgb(5, 17, 18), Color.argb(isFocused() ? 120 : 26, 132, 190, 192));
-        float left = inset + (small - inset) * Math.max(0f, place), right = wide - small + (small - inset) * Math.min(1f, place);
-        pill(canvas, left, inset, right, tall - inset, moving ? Color.rgb(38, 34, 27) : Color.rgb(9, 46, 47), moving ? Color.argb(110, 246, 205, 160) : Color.argb(110, 101, 221, 218));
+        light.draw(canvas, tall - 2f * inset, tall);
         side(canvas, 0, 1f - place, 0f, wide - small, small / 2f);
         side(canvas, 1, place, small, wide, wide - small / 2f);
     }
@@ -117,6 +111,9 @@ final class WatchDoor extends NexusCanvasView {
         float start = (from + to - sign - gap - name - extra) / 2f, x = alone - sign / 2f + (start - alone + sign / 2f) * shown;
         int saved = canvas.save();
         canvas.translate(x, (tall - sign) / 2f);
+        float grown = .9f + .16f * shown;
+        canvas.scale(grown, grown, sign / 2f, sign / 2f);
+        signs[index].setColorFilter(new PorterDuffColorFilter(ControlCoreView.blend(DIM, NexusUi.ACCENT, shown), PorterDuff.Mode.SRC_IN));
         signs[index].draw(canvas);
         canvas.restoreToCount(saved);
         // Le due scritte non si incontrano mai: una finisce prima che l'altra cominci.

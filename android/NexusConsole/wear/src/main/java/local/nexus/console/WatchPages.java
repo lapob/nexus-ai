@@ -41,6 +41,8 @@ final class WatchPages {
         void media(String op, Object value);
         void timer(View from);
         void metric(int index, View from);
+        /** Chi pesa di più sul PC. */
+        void strain(View from);
         void outputs(View from);
         void equalizer(View from);
         /** Il dito tira il nucleo verso una parte. */
@@ -353,6 +355,7 @@ final class WatchPages {
         for (int place = 0; place < METRIC_ORDER.length; place++) orbit(page, value(METRIC_ORDER[place]), METRIC_ANGLE[place], .21f);
         wave = new WatchWave(ui);
         wave.setLayoutParams(new FrameLayout.LayoutParams(Math.round(size * .42f), Math.round(size * .15f)));
+        wave.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.strain(view); });
         place(page, wave, size, .5f, .515f, .42f);
         uptime = line(12, NexusUi.MUTED, false);
         place(page, uptime, size, .5f, .598f, .4f);

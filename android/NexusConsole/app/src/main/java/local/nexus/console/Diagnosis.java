@@ -56,6 +56,9 @@ final class Diagnosis {
 
     boolean critical() { return !findings.isEmpty() && findings.get(0).level == CRITICAL; }
 
+    /** C'è solo il carico: in Panoramica lo racconta già il segno dello sforzo. */
+    boolean onlyLoad() { return findings.size() == 1 && findings.get(0).glyph.equals("load"); }
+
     /** Una frase per ciò che c'è da vedere. */
     String headline() {
         return findings.size() == 1 ? findings.get(0).title : findings.size() + (critical() ? " cose da vedere subito" : " cose da vedere");

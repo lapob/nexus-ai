@@ -41,7 +41,7 @@ final class ConsoleNotifications {
     static final String KIND_RUNTIME_SECURITY = "runtime-security";
     static final String LINK_SYSTEM = "nexusnxs-control://open/system";
     private static final int NOTIFICATION_RUNTIME_SECURITY = 3109;
-    /** GPU o RAM del server oltre il 90% da cinque minuti: apre Sistema, dove si vede il processo più pesante. */
+    /** Processore, GPU o RAM del server oltre il 90% da cinque minuti: apre Sistema, dove si vede il processo più pesante. */
     static final String CHANNEL_LOAD = "nexus_server_load";
     static final String KIND_HIGH_LOAD = "high-load";
     static final String LINK_LOAD = "nexusnxs-control://open/load";
@@ -119,7 +119,7 @@ final class ConsoleNotifications {
         channel(manager, CHANNEL_RESPONSE, "Risposte pronte", "Una risposta lunga di NexusNXS è terminata mentre l'app era chiusa", NotificationManager.IMPORTANCE_DEFAULT, true);
         channel(manager, CHANNEL_CONSENT, "Consensi richiesti", "Un'azione di NexusNXS attende la tua conferma", NotificationManager.IMPORTANCE_HIGH, true);
         channel(manager, CHANNEL_SECURITY, "Sicurezza", "Nuovi dispositivi collegati e scadenze di sicurezza del motore AI", NotificationManager.IMPORTANCE_HIGH, true);
-        channel(manager, CHANNEL_LOAD, "Carico del server", "GPU o RAM del server oltre il 90% da cinque minuti", NotificationManager.IMPORTANCE_DEFAULT, false);
+        channel(manager, CHANNEL_LOAD, "Carico del server", "Processore, GPU o RAM del server oltre il 90% da cinque minuti", NotificationManager.IMPORTANCE_DEFAULT, false);
         channel(manager, CHANNEL_UPDATE, "Aggiornamenti di Control", "Una nuova versione di Control è pronta sul tuo server", NotificationManager.IMPORTANCE_LOW, true);
         channel(manager, CHANNEL_BACKUP, "Backup", "Esito dei backup cifrati e delle prove di ripristino", NotificationManager.IMPORTANCE_LOW, true);
         channel(manager, CHANNEL_PC, "Stato del PC", "Il PC si è riacceso mentre Control era chiuso, oppure si è fermato da solo", NotificationManager.IMPORTANCE_DEFAULT, false);
@@ -269,7 +269,7 @@ final class ConsoleNotifications {
     /** Carico alto prolungato: testo generico, il processo responsabile si vede in Sistema. */
     static boolean showHighLoad(Context context) {
         return canPost(context) && post(context, NOTIFICATION_HIGH_LOAD, base(context, CHANNEL_LOAD, NOTIFICATION_HIGH_LOAD, LINK_LOAD,
-            "Server sotto carico", "GPU o RAM oltre il 90% da 5 minuti.", "Avviso del server"), 30 * 60_000L);
+            "Server sotto carico", "Processore, GPU o RAM oltre il 90% da 5 minuti.", "Avviso del server"), 30 * 60_000L);
     }
 
     static void cancelHighLoad(Context context) {

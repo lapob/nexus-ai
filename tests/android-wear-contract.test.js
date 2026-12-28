@@ -235,6 +235,23 @@ test('orologio: privato o pubblico in un posto solo, come sul telefono; aprire v
   assert.match(activity, /if \(open\) authenticator\.unlockedThen\(\(\) -> PublicAccess\.choose\(session, true,/);
 });
 
+test('quanto è sotto sforzo il PC e per colpa di chi: stessa regola su telefono e orologio, si chiude solo con due tocchi', () => {
+  const card = controlFile('StrainCard.java'), sheet = watchFile('WatchStrain.java'), activity = watchFile('WatchActivity.java');
+  const heavy = read('android/shared-console/src/main/java/local/nexus/console/HeavyPrograms.java');
+  assert.match(card, /if \(!id\.equals\(asking\)\) \{ asking = id; [^}]*return; \}/);
+  assert.match(sheet, /apps\.askClose\(id\)/);
+  assert.match(controlFile('DesktopApps.java'), /String closable\(HeavyPrograms\.Program program\) \{[\s\S]{0,200}!KEEP_OPEN\.contains\(id\)/, 'ciò che tiene in piedi il collegamento non si chiude');
+  assert.match(heavy, /if \(!found\.isEmpty\(\)\) return "";/, 'se le app possibili sono due non si chiude nulla');
+  assert.match(heavy, /!held && index < now\.length/, 'un elenco aperto non cambia risorsa sotto il dito');
+  assert.match(activity, /if \(at <= strainedAt\) return;\s+strainedAt = at;\s+if \(foreground\) WatchTouch/, 'uno sforzo si sente una volta sola');
+});
+
+test('la luce di «Privato o Pubblico» è una sola su telefono e orologio, e al posto dell’orario c’è un filo', () => {
+  const phone = controlFile('PublicDoor.java'), door = watchFile('WatchDoor.java');
+  for (const source of [phone, door]) { assert.match(source, /LiquidLight/); assert.match(source, /PublicAccess\.remains\(/); }
+  assert.doesNotMatch(phone, /setText\([^;]*clock\(/);
+});
+
 // #region Grafica
 test('nessuna parola di stato sull’orologio: la dicono luce e segni, le parole restano a chi ascolta', () => {
   const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java'), stage = watchFile('WatchStage.java');

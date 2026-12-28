@@ -137,8 +137,10 @@ final class WatchScene extends FrameLayout {
         core.setMood(tone, energy, life, motion.enabled());
         if (!asking) dressCore();
         sky.setGlow(WatchPages.CORE, tone, .25f + .45f * life);
-        sky.setGlow(WatchPages.PC, tone, .3f + .35f * life);
     }
+
+    /** La luce dietro ai valori del PC è il suo sforzo: ciano quando è tranquillo, ambra e poi rossa quando non lo è. */
+    void setLoad(float load) { sky.setGlow(WatchPages.PC, LoadTone.color(load), .3f + .5f * load); }
 
     private boolean commanding;
 

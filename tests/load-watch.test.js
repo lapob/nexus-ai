@@ -38,6 +38,17 @@ test('after an alert the same resource stays silent until it drops below 85% and
   assert.equal(evaluateLoad({ snapshot: load(99, 10), now: 13 * MINUTE, memory: early }), null, 'cooldown of one hour');
 });
 
+test('anche il processore al limite avvisa, con il programma più pesante', async () => {
+  let clock = 0;
+  const watch = startLoadWatch({
+    snapshot: async () => ({ cpu: { percent: 97 }, activity: { gpuPercent: 10, programs: { cpu: [{ name: 'Montaggio video', value: 88 }] } }, memory: { percent: 40 } }),
+    hub: { publish: () => null }, now: () => clock, setTimer: () => 1, clearTimer: () => {}
+  });
+  for (let minute = 0; minute <= 5; minute += 1) { clock = minute * MINUTE; await watch.sample(); }
+  assert.deepEqual(watch.current(), { metric: 'cpu', label: 'CPU', percent: 97, minutes: 5, process: 'Montaggio video', at: 5 * MINUTE });
+  watch.stop();
+});
+
 test('missing or invalid telemetry never fires', () => {
   const memory = {};
   for (let minute = 0; minute <= 10; minute += 1) assert.equal(evaluateLoad({ snapshot: { activity: {}, memory: { percent: 'x' } }, now: minute * MINUTE, memory }), null);

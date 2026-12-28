@@ -8,6 +8,8 @@ const path = require('node:path').win32;
 const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 
+const { programsField } = require('./program-key');
+
 const execFileAsync = promisify(execFile);
 const SUPREMO_WINDOW_ACTIONS = new Set(['status', 'open', 'close']);
 const SUPREMO_OPEN_TASK = 'NexusNXS Open Supremo';
@@ -441,6 +443,7 @@ async function desktopApplicationStatus({ platform = process.platform, listProce
       : entry.id === 'server-console' ? consoleOpen
         : entry.processes.some((name) => visible.has(name.toLowerCase())),
     canClose: entry.processes.length > 0 || entry.id === 'server-console',
+    ...programsField(entry.processes),
     memoryMb: Math.round([...new Set(entry.processes.map((name) => name.toLowerCase()))].reduce((sum, name) => sum + (memory.get(name) || 0), 0)),
     ...(entry.id === 'supremo' ? { adminReady: supremoAdminReady } : {})
   }));

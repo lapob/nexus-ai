@@ -14,7 +14,7 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * Panoramica: la diagnosi del PC solo se c'è qualcosa da vedere, ciò che aspetta te, il quadro strumenti dal vivo e i comandi
+ * Panoramica: la diagnosi del PC solo se c'è qualcosa da vedere, ciò che aspetta te, quanto è sotto sforzo e per colpa di chi, il quadro strumenti dal vivo e i comandi
  * rapidi (un tocco, sblocco del telefono, comando firmato verso il PC). Gli avvisi stanno nella campanella.
  */
 final class OverviewSection {
@@ -25,6 +25,7 @@ final class OverviewSection {
     private final AgentStatus agentStatus;
     private AiShield shield;
     private final InstrumentBoard board;
+    private StrainCard strain;
     private ArrivalsCard arrivals;
     private GlideSlot top;
     private View presence;
@@ -79,6 +80,11 @@ final class OverviewSection {
         LinearLayout keys = quickKeys(), incoming;
         overview.addView(keys, ui.wrapBlock());
         incoming = ui.slot(overview);
+        strain = new StrainCard(ui, apps);
+        LinearLayout.LayoutParams effort = ui.wrapBlock();
+        effort.topMargin = ui.dp(6);
+        overview.addView(strain.view(), effort);
+        strain.update(snapshot);
         // Stesso respiro delle altre schede: senza, i quadranti stavano più vicini a ciò che li precede.
         LinearLayout.LayoutParams instruments = new LinearLayout.LayoutParams(-1, -2);
         instruments.topMargin = ui.dp(6);
@@ -128,6 +134,7 @@ final class OverviewSection {
         // Control aperta da una scorciatoia su un'altra sezione: questa si costruisce dopo, già con i dati di adesso.
         if (shield == null) return;
         board.update(snapshot);
+        strain.update(snapshot);
         if (arrivals != null) arrivals.show(snapshot);
         renderDiagnosis();
         shield.render(snapshot);
@@ -136,7 +143,7 @@ final class OverviewSection {
     /** Se va tutto bene non c'è nulla da dire e il riquadro non c'è; un problema ha sempre le sue parole, mai solo un colore. */
     private void renderDiagnosis() {
         Diagnosis diagnosis = dashboard.diagnosis();
-        boolean calm = diagnosis.findings.isEmpty();
+        boolean calm = diagnosis.findings.isEmpty() || diagnosis.onlyLoad();
         if (calm != (presence.getVisibility() == View.GONE)) { presence.setVisibility(calm ? View.GONE : View.VISIBLE); top.follow(); }
         if (calm) return;
         dashboard.setTaggedText("health-summary", diagnosis.headline());

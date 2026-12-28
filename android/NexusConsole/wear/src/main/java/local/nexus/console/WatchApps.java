@@ -73,6 +73,7 @@ final class WatchApps {
         String label;
         boolean open, background, starting, closable;
         int memory;
+        List<String> programs = new ArrayList<>();
     }
 
     private final NexusUi ui;
@@ -176,6 +177,19 @@ final class WatchApps {
     String glyph(String id) { return library.glyph(id); }
     AppPlateDrawable.Icon picture(String id) { return library.icon(id, this::redraw); }
     boolean waiting(String id) { return pending.containsKey(id); }
+
+    /** L'app aperta di quel programma, se si può chiudere; altrimenti vuoto. */
+    String closable(HeavyPrograms.Program program) {
+        Map<String, String> names = new HashMap<>();
+        Map<String, List<String>> keys = new HashMap<>();
+        for (String id : closable(new ArrayList<>(apps.keySet()))) { names.put(id, app(id).label); keys.put(id, app(id).programs); }
+        return HeavyPrograms.owner(program, names, keys);
+    }
+
+    boolean asked() { return !asking.isEmpty(); }
+
+    /** Solo ciò che riguarda la chiusura: il resto lo dice chi mostra la riga. */
+    String closing(String id) { return id.equals(asking) || pending.containsKey(id) || troubles.containsKey(id) ? state(id) : ""; }
 
     void bring(String id) { asking = ""; choose(id); }
 
@@ -335,6 +349,7 @@ final class WatchApps {
             app.starting = entry.optBoolean("starting");
             app.closable = entry.optBoolean("canClose");
             app.memory = entry.optInt("memoryMb");
+            app.programs = HeavyPrograms.keys(entry);
             apps.put(id, app);
         }
         if (available) for (String[] own : CORE) {
@@ -855,7 +870,7 @@ final class WatchApps {
     private final Runnable forget = () -> { asking = ""; redraw(); };
 
     /** Una finestra può avere lavoro non salvato: il primo tocco chiede, il secondo chiude. */
-    private void askClose(String id) {
+    void askClose(String id) {
         touchedAt = SystemClock.uptimeMillis();
         main.removeCallbacks(forget);
         if (!id.equals(asking)) {

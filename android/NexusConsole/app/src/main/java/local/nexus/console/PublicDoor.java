@@ -1,11 +1,13 @@
 package local.nexus.console;
 
+import local.nexus.console.ui.ControlCoreView;
+import local.nexus.console.ui.LiquidLight;
+import local.nexus.console.ui.NexusCanvasView;
 import local.nexus.console.ui.NexusGlyphDrawable;
 import local.nexus.console.ui.NexusUi;
-import local.nexus.motion.NexusMotion;
 
+import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -18,15 +20,15 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
-/** Di chi è la tua AI adesso: «Privato» o «Pubblico», una scelta sola. La luce sta sulla parte che vale; il numero è quanti la stanno usando. */
+/** Di chi è la tua AI adesso: «Privato» o «Pubblico», una scelta sola. La luce sta sulla parte che vale; il numero è quanti la stanno usando, il filo quanto manca perché torni privata. */
 final class PublicDoor {
     private static final int DIM = Color.rgb(153, 188, 189);
     private final NexusUi ui;
     private final ServiceControls controls;
     private final FrameLayout box;
-    private final View light;
+    private final Light light;
     private final LinearLayout mine, others;
-    private final TextView visitors, until;
+    private final TextView visitors;
     private JSONObject snapshot;
     private boolean open, moving, drawn;
 
@@ -36,22 +38,16 @@ final class PublicDoor {
         box = new FrameLayout(ui.context());
         box.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
         box.setBackground(ui.rounded(Color.rgb(5, 17, 18), 24, Color.argb(26, 132, 190, 192)));
-        light = new View(ui.context());
-        box.addView(light, new FrameLayout.LayoutParams(0, -1));
+        light = new Light();
+        box.addView(light, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout sides = new LinearLayout(ui.context());
         mine = side("Privato", "person", "power:private", false);
         others = side("Pubblico", "people", "power:public", true);
-        LinearLayout details = new LinearLayout(ui.context());
-        details.setPadding(ui.dp(8), 0, 0, 0);
         visitors = ui.bold(ui.text("", 12, NexusUi.ACCENT));
-        until = ui.text("", 12, NexusUi.MUTED);
-        for (TextView detail : new TextView[] { visitors, until }) {
-            detail.setFontFeatureSettings("tnum");
-            detail.setPadding(0, 0, ui.dp(8), 0);
-            detail.setVisibility(View.GONE);
-            details.addView(detail, new LinearLayout.LayoutParams(-2, -2));
-        }
-        ((LinearLayout) others.getChildAt(1)).addView(details, new LinearLayout.LayoutParams(-2, -2));
+        visitors.setFontFeatureSettings("tnum");
+        visitors.setPadding(ui.dp(8), 0, 0, 0);
+        visitors.setVisibility(View.GONE);
+        others.addView(visitors, new LinearLayout.LayoutParams(-2, -2));
         sides.addView(mine, new LinearLayout.LayoutParams(0, -1, 1));
         sides.addView(others, new LinearLayout.LayoutParams(0, -1, 1));
         sides.setMinimumHeight(ui.dp(52));
@@ -61,7 +57,7 @@ final class PublicDoor {
             return true;
         });
         box.addView(sides, new FrameLayout.LayoutParams(-1, -2));
-        box.addOnLayoutChangeListener((view, left, top, right, bottom, wasLeft, wasTop, wasRight, wasBottom) -> { if (right - left != wasRight - wasLeft) box.post(() -> place(false)); });
+        box.addOnLayoutChangeListener((view, left, top, right, bottom, wasLeft, wasTop, wasRight, wasBottom) -> { if (right - left != wasRight - wasLeft || bottom - top != wasBottom - wasTop) box.post(() -> place(false)); });
     }
 
     private LinearLayout side(String name, String glyph, String tag, boolean all) {
@@ -90,10 +86,7 @@ final class PublicDoor {
         label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout words = new LinearLayout(ui.context());
-        words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(label, new LinearLayout.LayoutParams(-2, -2));
-        side.addView(words, new LinearLayout.LayoutParams(-2, -2));
+        side.addView(label, new LinearLayout.LayoutParams(-2, -2));
         return side;
     }
 
@@ -106,32 +99,46 @@ final class PublicDoor {
         // Mentre cambia, la luce è già dove si è chiesto: calda finché il PC non conferma.
         boolean waits = PublicAccess.moving(value), shown = PublicAccess.shown(value);
         if (!drawn || shown != open || waits != moving) {
-            boolean slides = drawn && shown != open;
+            boolean slides = drawn && shown != open, live = drawn && box.isShown() && ui.motion().enabled();
+            light.drop.waits(waits, moving && !waits && shown == open, live);
             open = shown;
             moving = waits;
             drawn = true;
-            light.setBackground(glass(moving));
-            tint(mine, !open);
-            tint(others, open);
-            place(slides);
+            place(slides && live);
         }
         int count = moving ? 0 : PublicAccess.visitors(value);
         long end = moving ? 0L : PublicAccess.until(value);
+        light.drop.remains(moving ? 0f : PublicAccess.remains(value), box.isShown() && ui.motion().enabled());
         show(visitors, count > 0 ? String.valueOf(count) : "");
-        show(until, end > 0L ? Formats.clock(end) : "");
         mine.setContentDescription("Privato: la tua AI risponde solo a te");
         others.setContentDescription("Pubblico: la tua AI risponde a tutti" + (open && !moving ? ". " + PublicAccess.spoken(value) + (count > 0 && end > 0L ? ", fino alle " + Formats.clock(end) : "") : ""));
         return moving;
     }
 
-    private GradientDrawable glass(boolean warm) {
-        return ui.rounded(warm ? Color.rgb(38, 34, 27) : Color.rgb(9, 46, 47), 20, warm ? Color.argb(110, 246, 205, 160) : Color.argb(110, 101, 221, 218));
+    /** La luce sotto le due parti: segno e nome si accendono man mano che ci passa. */
+    private final class Light extends NexusCanvasView {
+        final LiquidLight drop = new LiquidLight(PublicDoor.this.ui, this::follow);
+
+        Light() { super(PublicDoor.this.ui.context(), PublicDoor.this.ui.motion()); }
+
+        private void follow() {
+            if (getWidth() > 0) {
+                float half = getWidth() / 2f, at = Math.max(0f, Math.min(1f, (drop.middle() - half / 2f) / half));
+                tint(mine, 1f - at);
+                tint(others, at);
+            }
+            postInvalidateOnAnimation();
+        }
+
+        @Override protected void onDraw(Canvas canvas) { super.onDraw(canvas); drop.draw(canvas, getHeight(), dp(20)); }
     }
 
-    private void tint(LinearLayout side, boolean lit) {
-        int color = lit ? NexusUi.TEXT : DIM;
-        ((ImageView) side.getChildAt(0)).setColorFilter(lit ? NexusUi.ACCENT : DIM);
-        ((TextView) ((LinearLayout) side.getChildAt(1)).getChildAt(0)).setTextColor(color);
+    private static void tint(LinearLayout side, float lit) {
+        View sign = side.getChildAt(0);
+        ((ImageView) sign).setColorFilter(ControlCoreView.blend(DIM, NexusUi.ACCENT, lit));
+        sign.setScaleX(.9f + .16f * lit);
+        sign.setScaleY(.9f + .16f * lit);
+        ((TextView) side.getChildAt(1)).setTextColor(ControlCoreView.blend(DIM, NexusUi.TEXT, lit));
     }
 
     private static void show(TextView view, String value) {
@@ -142,16 +149,9 @@ final class PublicDoor {
 
     /** La luce scivola da una parte all'altra, senza accendersi due volte. */
     private void place(boolean slides) {
-        int half = (box.getWidth() - box.getPaddingLeft() - box.getPaddingRight()) / 2;
-        if (half <= 0) return;
-        if (light.getLayoutParams().width != half) {
-            light.getLayoutParams().width = half;
-            light.requestLayout();
-        }
-        float target = open ? half : 0f;
-        light.animate().cancel();
-        if (slides && ui.motion().enabled() && box.isShown()) light.animate().translationX(target).setDuration(ui.motion().duration(NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
-        else light.setTranslationX(target);
+        float half = light.getWidth() / 2f, start = open ? half : 0f;
+        if (half <= 0f) return;
+        if (slides) light.drop.to(start, start + half, 0f); else light.drop.place(start, start + half, 0f);
     }
 
     private void choose(boolean all) {

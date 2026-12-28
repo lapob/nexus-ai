@@ -2000,7 +2000,7 @@ class RemoteSessionGateway {
         home: (typeof this.homeTargetProvider === 'function' && this.homeTargetProvider()) || null,
         runtime: await this.runtimeHealth(this.runtimePhase(aiReady)),
         performance: this.performanceStore?.summary?.() || null,
-        // Ultimo carico alto prolungato (GPU o RAM), con il processo più pesante: solo scope console.
+        // Ultimo carico alto prolungato (processore, GPU o RAM), con il processo più pesante: solo scope console.
         loadAlert: (typeof this.loadAlertProvider === 'function' && this.loadAlertProvider()) || null,
         // Profilo "PC occupato": un altro programma satura la CPU e i lavori in background aspettano. Solo scope console.
         hostBusy: (typeof this.hostBusyProvider === 'function' && this.hostBusyProvider()) || null,

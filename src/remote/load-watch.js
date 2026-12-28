@@ -1,6 +1,6 @@
 /**
  * @module remote/load-watch
- * @description Sorveglia GPU e RAM del server. Se una delle due resta oltre la soglia
+ * @description Sorveglia processore, GPU e RAM del server. Se uno dei tre resta oltre la soglia
  * (90%) per cinque minuti di fila, pubblica per NexusNXS Control l'evento opaco
  * "high-load" e ricorda il processo più pesante, che Control mostra in Sistema.
  * La notifica non porta nomi di processi: solo il tipo di evento. Al massimo un avviso
@@ -21,12 +21,12 @@ const DEFAULTS = Object.freeze({
   cooldownMs: 60 * 60 * 1000,
   alertTtlMs: 30 * 60 * 1000
 });
-const METRICS = Object.freeze(['gpu', 'memory']);
-const LABELS = Object.freeze({ gpu: 'GPU', memory: 'RAM' });
+const METRICS = Object.freeze(['gpu', 'memory', 'cpu']);
+const LABELS = Object.freeze({ gpu: 'GPU', memory: 'RAM', cpu: 'CPU' });
 
 // #region 01 — Misure e processi più pesanti
 function metricPercent(snapshot, metric) {
-  const value = metric === 'gpu' ? snapshot?.activity?.gpuPercent : snapshot?.memory?.percent;
+  const value = metric === 'memory' ? snapshot?.memory?.percent : metric === 'cpu' ? snapshot?.cpu?.percent : snapshot?.activity?.gpuPercent;
   const number = Number(value);
   return Number.isFinite(number) ? Math.max(0, Math.min(100, Math.round(number))) : null;
 }
@@ -103,7 +103,7 @@ function startLoadWatch({
     const fired = evaluateLoad({ snapshot: value, now: at, memory, options: settings });
     if (!fired) return null;
     let processName = '';
-    try { processName = fired.metric === 'gpu' ? await gpuProcess() : await topMemoryProcess(listProcesses); } catch { processName = ''; }
+    try { processName = fired.metric === 'gpu' ? await gpuProcess() : fired.metric === 'cpu' ? cleanProcessName(value?.activity?.programs?.cpu?.[0]?.name) : await topMemoryProcess(listProcesses); } catch { processName = ''; }
     alert = Object.freeze({
       metric: fired.metric, label: LABELS[fired.metric], percent: fired.percent,
       minutes: Math.max(1, Math.round(fired.sinceMs / 60_000)), process: processName, at

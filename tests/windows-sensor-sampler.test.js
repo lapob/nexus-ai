@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { PassThrough } = require('node:stream');
 const { createWindowsSensorSampler, parseSample, prepareLibrary, scriptLine, LOADER, SAMPLE_SCRIPT } = require('../src/remote/windows-sensor-sampler');
+const { programKey } = require('../src/infrastructure/windows/program-key');
 
 /** Campione senza sensori: velocità a zero, tutto ciò che Windows o HWiNFO non espongono è null. */
 const ABSENT = {
@@ -125,7 +126,7 @@ test('misure estese: sensori assenti null, zero vero conservato, classifiche cor
     gpuTemperatureC: 55, board: [2400, 54, 78, 0, 0, 890, -1, 16, 212], engines: { graphics: 4, compute: 97, copy: 0, video: 0 },
     disks: { name: 'C:', activePercent: 3, readBytesPerSecond: 10, writeBytesPerSecond: 20, latencyMs: 0.4, operationsPerSecond: 5, queue: 0, readBytes: 1, writtenBytes: 2 },
     memory: { cachedBytes: 5, compressedBytes: 0, kernelBytes: 7, pagesInPerSecond: null }, connection: { routerMs: -1, open: 38 },
-    programs: { cpu: Array.from({ length: 9 }, (_, index) => ({ name: `p${index}\u0007`, value: index })), memory: [{ name: 'svchost', value: 9 }], gpu: null }
+    programs: { cpu: Array.from({ length: 9 }, (_, index) => ({ name: `p${index}\u0007`, value: index })), memory: [{ name: 'svchost', file: 'svchost', value: 9 }, { name: 'Google Chrome', file: 'chrome', value: 8 }], gpu: null }
   }));
   assert.equal(sample.board.hotspotC, null, 'sensore assente');
   assert.equal(sample.gpuTemperatureC, 54, 'temperatura e punto più caldo dalla stessa fonte');
@@ -138,6 +139,8 @@ test('misure estese: sensori assenti null, zero vero conservato, classifiche cor
   assert.equal(sample.programs.cpu.length, 5);
   assert.equal(sample.programs.cpu[1].name, 'p1');
   assert.equal(sample.programs.memory[0].name, 'Servizi di Windows');
+  assert.equal(sample.programs.memory[0].key, undefined, 'un motore comune non indica un’app');
+  assert.deepEqual(sample.programs.memory[1], { name: 'Google Chrome', value: 8, key: programKey('chrome.exe') }, 'esce un segno opaco, mai il nome del file');
   assert.equal(sample.programs.gpu, undefined);
   assert.equal(parseSample('{"board":[-1,-1,-1,-1,-1,-1,-1,-1,-1]}').board, null, 'driver AMD assente');
 });

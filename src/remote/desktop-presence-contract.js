@@ -40,6 +40,8 @@ const RESTORABLE = Object.freeze(['open-application', 'open-claude', 'open-full-
 const MAX_MONITORS = 8;
 const MAX_APPLICATIONS = 320;
 const MAX_MEMORY_MB = 1024 * 1024;
+/** Segni opachi dei programmi di un'app aperta: gli stessi delle classifiche di chi pesa sul PC. */
+const PROGRAM_KEY = /^[0-9a-f]{10}$/;
 
 // #region 01 — Normalizzazione metadata-only
 
@@ -74,6 +76,11 @@ function memoryField(name, open, value) {
   return open === true && Number(value) > 0 ? { [name]: Math.min(MAX_MEMORY_MB, Math.round(Number(value))) } : {};
 }
 
+function programsField(entry) {
+  const programs = entry?.open === true && Array.isArray(entry.programs) ? entry.programs.filter((key) => PROGRAM_KEY.test(key)).slice(0, 8) : [];
+  return programs.length ? { programs: Object.freeze(programs) } : {};
+}
+
 function normalizeApplications(value) {
   const applications = [];
   const seen = new Set();
@@ -89,6 +96,7 @@ function normalizeApplications(value) {
       state: entry?.open === true ? 'open' : 'closed',
       canClose: entry?.canClose === true,
       ...memoryField('memoryMb', entry?.open, entry?.memoryMb),
+      ...programsField(entry),
       ...(entry?.open === true && entry?.starting === true ? { starting: true } : {}),
       ...(entry?.open !== true && entry?.background === true ? { background: true } : {}),
       ...(id === 'supremo' ? { adminReady: entry?.adminReady === true } : {})

@@ -6,7 +6,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { APPLICATION_IDS } = require('../src/remote/desktop-presence-contract');
+const { APPLICATION_IDS, normalizeDesktopPresenceStatus } = require('../src/remote/desktop-presence-contract');
+const { programKey } = require('../src/infrastructure/windows/program-key');
 const {
   DESKTOP_APPLICATIONS,
   closeDesktopApplication,
@@ -373,6 +374,10 @@ test('un’app già aperta torna davanti invece di aprire una seconda finestra, 
     listVisibleWindows: async () => new Set(['chrome.exe'])
   });
   assert.equal(applications.find((entry) => entry.id === 'chrome').memoryMb, 300);
+  // Lo stesso segno della classifica di chi pesa sul PC: da lì si chiude l'app giusta anche se il nome è diverso.
+  assert.deepEqual(applications.find((entry) => entry.id === 'chrome').programs, [programKey('chrome')]);
+  const [seen] = normalizeDesktopPresenceStatus({ available: true, applications: [{ id: 'chrome', label: 'Chrome', available: true, open: true, canClose: true, programs: [programKey('chrome'), 'C:\\chrome.exe'] }] }).applications;
+  assert.deepEqual(seen.programs, [programKey('chrome')]);
 });
 
 test('OBS e VS Code non si chiudono mai con la forza: potrebbero registrare o chiedere di salvare', async () => {

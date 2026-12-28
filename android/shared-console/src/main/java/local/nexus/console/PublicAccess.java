@@ -44,6 +44,12 @@ final class PublicAccess {
     /** Quando si richiude da sola; 0 se resta aperta finché non la si chiude. */
     static long until(JSONObject snapshot) { return open(snapshot) ? Math.max(0L, read(snapshot).optLong("until")) : 0L; }
 
+    /** Quanto resta dell'ultima ora, da 1 a 0; 0 anche quando non c'è una fine. */
+    static float remains(JSONObject snapshot) {
+        long end = until(snapshot);
+        return end <= 0L ? 0f : Math.max(0f, Math.min(1f, (end - System.currentTimeMillis()) / (USUAL_MINUTES * 60_000f)));
+    }
+
     /** Comando partito e non ancora misurato. */
     static boolean moving(JSONObject snapshot) { return waiting(snapshot) && !told; }
 

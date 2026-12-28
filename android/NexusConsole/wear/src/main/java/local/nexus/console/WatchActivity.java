@@ -121,7 +121,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             scene.dial().setScroll(place, tone);
         });
         switcher = new WatchSwitch(ui, apps, size, () -> { if (!destroyed) apps.setActive(appsWanted()); });
-        apps.watch(() -> { if (switcher.shown()) switcher.refresh(); if (menu != null && scene.showing(menu)) menu.refresh(); });
+        strain = new WatchStrain(ui, size, apps);
+        apps.watch(() -> { if (switcher.shown()) switcher.refresh(); if (scene.showing(strain)) strain.draw(); if (menu != null && scene.showing(menu)) menu.refresh(); });
         metrics = new WatchMetrics(ui, size, scene.dial()::setChosen);
         outputs = new WatchOutputs(ui, size, id -> media("output", id));
         mixer = new WatchMixer(ui, size, id -> { tune(id); scene.closeSheet(); });
@@ -186,11 +187,33 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene.pages.update(value);
         scene.pages.access(value);
         metrics.update(value);
+        effort(value);
         int[] now = WatchMetrics.percents(value);
         scene.dial().setMetrics(now[0], now[1], now[2], now[3]);
         scene.dial().setYesterday(WatchMetrics.yesterday(value));
         if (menu != null && scene.showing(menu)) menu.refresh();
         if (!scene.asking()) coreMood();
+    }
+
+    private void effort(JSONObject value) {
+        load += (LoadTone.of(value) - load) * .4f;
+        scene.setLoad(load);
+        if (scene.showing(strain)) strain.update(value);
+        else if (strainShown) { strainShown = false; apps.setActive(appsWanted()); }
+        // Sotto sforzo da minuti: si sente una volta sola. Ad app chiusa ci pensa la notifica del telefono.
+        JSONObject alert = value.optJSONObject("loadAlert");
+        long at = alert == null ? 0L : alert.optLong("at");
+        if (at <= strainedAt) return;
+        strainedAt = at;
+        if (foreground) WatchTouch.feel(WatchTouch.REFUSED);
+    }
+
+    @Override public void strain(View from) {
+        if (!online || snapshot == null || scene.asking()) return;
+        strain.open(snapshot);
+        scene.openSheet(strain, from);
+        strainShown = scene.showing(strain);
+        apps.setActive(appsWanted());
     }
 
     private void showSettings() { scene.openSheet(settings, settings.view()); settings.open(session); }
@@ -205,6 +228,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private long pausedAt;
     private WatchApps apps;
     private WatchMetrics metrics;
+    private WatchStrain strain;
+    private boolean strainShown;
+    private float load;
+    /** Ultimo carico prolungato già fatto sentire al polso. */
+    private long strainedAt;
     private WatchOutputs outputs;
     private WatchMixer mixer;
     private WatchSettings settings;
@@ -575,7 +603,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @Override public void onStageLeft() { leaveStage(); }
 
     /** Lo stato delle app si legge solo mentre si vedono: nella loro pagina o nella scelta con la corona. */
-    private boolean appsWanted() { return online && foreground && (scene.page() == WatchPages.APPS || switcher.shown()); }
+    private boolean appsWanted() { return online && foreground && (scene.page() == WatchPages.APPS || switcher.shown() || strainShown); }
 
     @Override public void onSwitch() {
         if (!online || scene.asking() || switcher.shown()) return;

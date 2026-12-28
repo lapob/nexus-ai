@@ -875,7 +875,7 @@ function bootstrapElectron({ env = process.env } = {}) {
           const stopRelay = stopNotificationRelay;
           stopNotificationRelay = () => { stopRuntimeSecurityWatch(); stopRelay?.(); };
         }
-        // GPU o RAM oltre il 90% da cinque minuti: avviso a Control con il processo più pesante in Sistema.
+        // Processore, GPU o RAM oltre il 90% da cinque minuti: avviso a Control con il processo più pesante in Sistema.
         const loadWatch = startLoadWatch({
           snapshot: () => remoteGateway.telemetrySnapshot(),
           listProcesses: () => remoteGateway.processProvider(),

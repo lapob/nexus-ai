@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { AMD_BOARD_TYPE, SENSOR } = require('../infrastructure/windows/amd-board-sensors');
 const { NETWORK_TYPE, PROCESS_TYPE } = require('../infrastructure/windows/process-table');
+const { programKey } = require('../infrastructure/windows/program-key');
 
 // #region 01 — Script di campionamento
 
@@ -359,7 +360,10 @@ function programLists(input) {
   const lists = {};
   for (const kind of ['cpu', 'memory', 'gpu', 'disk']) {
     if (input[kind] === undefined || input[kind] === null) continue;
-    lists[kind] = list(input[kind]).slice(0, 5).map((row) => ({ name: KNOWN_PROGRAMS[row?.name] || label(row?.name), value: gauge(row?.value) })).filter((row) => row.name && row.value !== null);
+    lists[kind] = list(input[kind]).slice(0, 5).map((row) => {
+      const key = programKey(row?.file);
+      return { name: KNOWN_PROGRAMS[row?.name] || label(row?.name), value: gauge(row?.value), ...(key ? { key } : {}) };
+    }).filter((row) => row.name && row.value !== null);
   }
   return Object.keys(lists).length ? lists : null;
 }

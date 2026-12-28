@@ -80,7 +80,7 @@ public static class NexusProcesses {
     list.Sort(delegate(Program a, Program b) { return value(b).CompareTo(value(a)); });
     var rows = new List<object>();
     for (int index = 0; index < list.Count && rows.Count < 5 && value(list[index]) >= least; index++) {
-      var row = new Hashtable(); row["name"] = Title(list[index]); row["value"] = Math.Round(value(list[index]), 1);
+      var row = new Hashtable(); row["name"] = Title(list[index]); row["file"] = list[index].Name; row["value"] = Math.Round(value(list[index]), 1);
       rows.Add(row);
     }
     return rows.ToArray();

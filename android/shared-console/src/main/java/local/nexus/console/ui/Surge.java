@@ -32,6 +32,14 @@ public final class Surge {
         return true;
     }
 
+    /** Un battito solo, senza luce: chi è sotto sforzo lo ripete a ogni lettura. */
+    public static void throb(Motion motion, android.view.View sign) {
+        if (!motion.enabled() || motion.resting() || !sign.isShown()) return;
+        sign.animate().cancel();
+        sign.animate().scaleX(1.1f).scaleY(1.1f).setDuration(motion.duration(NexusMotion.RELEASE)).setInterpolator(motion.standard())
+            .withEndAction(() -> sign.animate().scaleX(1f).scaleY(1f).setDuration(motion.duration(NexusMotion.SPRING)).setInterpolator(motion.standard()).start()).start();
+    }
+
     public static void beat(Motion motion, TextView value) {
         if (!motion.enabled() || motion.resting() || !value.isShown() || value.getTag(R.id.nexus_surge) != null) return;
         float density = value.getResources().getDisplayMetrics().density;

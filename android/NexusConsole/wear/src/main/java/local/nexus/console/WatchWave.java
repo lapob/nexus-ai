@@ -37,7 +37,8 @@ final class WatchWave extends NexusCanvasView {
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
-        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setContentDescription("Chi pesa di più sul PC");
+        setFocusable(true);
     }
 
     void show() { if (isShown()) paint(); }

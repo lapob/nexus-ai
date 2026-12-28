@@ -18,7 +18,7 @@ const NOTIFICATION_KINDS = Object.freeze({
   'device-paired': Object.freeze({ link: 'nexusnxs-control://open/devices', ttlMs: 60 * 60 * 1000 }),
   // Eccezione di sicurezza del runtime AI in scadenza o scaduta: solo il tipo, mai advisory o versioni.
   'runtime-security': Object.freeze({ link: 'nexusnxs-control://open/system', ttlMs: 12 * 60 * 60 * 1000 }),
-  // GPU o RAM oltre il 90% da cinque minuti: nessun nome di processo, i dettagli restano in Sistema.
+  // Processore, GPU o RAM oltre il 90% da cinque minuti: nessun nome di processo, i dettagli restano in Sistema.
   'high-load': Object.freeze({ link: 'nexusnxs-control://open/load', ttlMs: 30 * 60 * 1000 }),
   // Nuova versione di Control archiviata sul server: nessun numero di versione, la scheda in Panoramica lo mostra.
   'control-update': Object.freeze({ link: 'nexusnxs-control://open/update', ttlMs: 24 * 60 * 60 * 1000 }),

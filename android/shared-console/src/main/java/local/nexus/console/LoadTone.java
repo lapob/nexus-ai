@@ -17,11 +17,15 @@ final class LoadTone {
 
     private LoadTone() {}
 
-    /** La risorsa più impegnata. La RAM conta solo quando sta per finire: piena a metà è normale. */
+    /** Gradi da cui il calore comincia a contare, e in quanti arriva al limite. */
+    private static final float COOL = 72f, SPAN = 20f;
+
+    /** La risorsa più impegnata. La RAM conta solo quando sta per finire e il calore solo quando è alto: il resto è normale. */
     static float of(JSONObject snapshot) {
         float cpu = Formats.number(snapshot, "cpu", "percent") / 100f, gpu = Formats.number(snapshot, "activity", "gpuPercent") / 100f;
         float memory = (Formats.number(snapshot, "memory", "percent") / 100f - .8f) / .2f;
-        return Math.max(0f, Math.min(1f, Math.max(Math.max(cpu, gpu), memory)));
+        float heat = (Math.max(Formats.number(snapshot, "activity", "cpuTemperatureC"), Formats.number(snapshot, "activity", "gpuTemperatureC")) - COOL) / SPAN;
+        return Math.max(0f, Math.min(1f, Math.max(Math.max(cpu, gpu), Math.max(memory, heat))));
     }
 
     static int color(float load) {

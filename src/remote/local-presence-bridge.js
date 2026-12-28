@@ -183,6 +183,7 @@ function sanitizeStatus(value, { mutationsAvailable = true } = {}) {
       open: entry.state === 'open',
       canClose: entry.canClose,
       ...(entry.memoryMb ? { memoryMb: entry.memoryMb } : {}),
+      ...(entry.programs ? { programs: entry.programs } : {}),
       ...(entry.starting ? { starting: true } : {}),
       ...(entry.background ? { background: true } : {}),
       ...(entry.id === 'supremo' ? { adminReady: entry.adminReady === true } : {})

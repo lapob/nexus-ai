@@ -6,6 +6,7 @@
 const path = require('node:path').win32;
 const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
+const { programsField } = require('./program-key');
 
 const REFRESH_MS = 10 * 60_000;
 const STARTING_MS = 60_000;
@@ -105,7 +106,8 @@ function createInstalledApplications({
       if (windows.has(id) || now() - since > STARTING_MS) cancelled.delete(id);
     }
     for (const [id, since] of starting) if (now() - since > STARTING_MS) starting.delete(id);
-    return { windows, memory, processes, foreground: owners.get(scan.foreground) || '' };
+    const files = new Map([...processes].map(([id, list]) => [id, list.map((process) => scan.processes.get(process).file)]));
+    return { windows, memory, processes, files, foreground: owners.get(scan.foreground) || '' };
   }
 
   function find(id) {
@@ -125,7 +127,7 @@ function createInstalledApplications({
       return {
         id, label, icon: kind, available: true, canClose: true,
         open: visible || starting.has(id),
-        ...(visible ? { memoryMb: Math.round(seen.memory.get(id) || 0) } : starting.has(id) ? { starting: true } : { background: true })
+        ...(visible ? { memoryMb: Math.round(seen.memory.get(id) || 0), ...programsField(seen.files.get(id) || []) } : starting.has(id) ? { starting: true } : { background: true })
       };
     });
     return { applications, foregroundApplicationId: seen.windows.has(seen.foreground) ? seen.foreground : '', windows: seen.windows };

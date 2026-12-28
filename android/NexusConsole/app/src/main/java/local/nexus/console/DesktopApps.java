@@ -94,6 +94,8 @@ final class DesktopApps {
     private String layoutSignature = "";
     private final Map<String, String> labels = new LinkedHashMap<>();
     private final Map<String, Integer> memory = new HashMap<>();
+    /** I programmi di ogni app aperta, per riconoscere chi pesa. */
+    private final Map<String, List<String>> programs = new HashMap<>();
     private String foregroundId = "";
     private boolean desktopUnavailable;
     private Boolean nexusAppOpen;
@@ -743,6 +745,17 @@ final class DesktopApps {
         else controlDesktopApp("close-application", id, label + " è già chiusa", label + " chiusa sul PC");
     }
 
+    /** L'app aperta di quel programma, se si può chiudere senza toccare ciò che tiene in piedi il collegamento; altrimenti vuoto. */
+    String closable(HeavyPrograms.Program program) {
+        Map<String, String> open = new HashMap<>();
+        for (String id : applications().keySet()) if (!KEEP_OPEN.contains(id) && Boolean.TRUE.equals(knownState(id))) open.put(id, name(id));
+        return HeavyPrograms.owner(program, open, programs);
+    }
+
+    boolean leaving(String id) { return Boolean.FALSE.equals(pending.get(id)); }
+
+    void shut(String id) { close(id, name(id)); }
+
     /** Monitor accesi sul PC e quello di ogni app aperta. */
     private int monitors;
     private final Map<String, Integer> places = new HashMap<>();
@@ -1027,6 +1040,7 @@ final class DesktopApps {
         applicationAvailability.clear();
         applicationAdminReady.clear();
         memory.clear();
+        programs.clear();
         labels.clear();
         installedLabels.clear();
         background.clear();
@@ -1056,6 +1070,7 @@ final class DesktopApps {
                 if (application.optBoolean("background")) background.add(id);
                 if (application.optBoolean("starting")) starting.add(id);
                 if (application.optInt("memoryMb") > 0) memory.put(id, application.optInt("memoryMb"));
+                programs.put(id, HeavyPrograms.keys(application));
                 if ("supremo".equals(id)) applicationAdminReady.put(id, application.optBoolean("adminReady"));
             }
         }
