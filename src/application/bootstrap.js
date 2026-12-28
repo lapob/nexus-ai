@@ -772,6 +772,12 @@ function bootstrapElectron({ env = process.env } = {}) {
         presenceLibraryProvider: () => desktopLibrary.read(),
         presenceActionExecutor: (command) => headlessDesktopControl.execute(command),
         serviceControlExecutor: headlessMode ? async (action, { minutes = 0 } = {}) => {
+          // Da spenta: chi la accende la accende per sé, l'ingresso degli altri si richiude (lo fa il gateway).
+          const woke = managedRuntimeEnabled && managedRuntime.paused;
+          // La ricerca web segue il motore; se non risponde, l'AI parte lo stesso.
+          const followSearch = (state) => Promise.resolve().then(() => runSearchControlTask(state))
+            .catch((error) => logger.warn('La ricerca web non ha seguito il motore AI.', { state, error }))
+            .finally(() => webResearchService.expectChange());
           // Flusso AI: il motore si spegne, si riaccende o si riavvia senza toccare il server e il collegamento di Control.
           if (action === 'ai-stop' || action === 'ai-start' || action === 'ai-restart') {
             if (!managedRuntimeEnabled) return { status: 'unsupported', message: 'Il motore AI non è gestito da NexusNXS su questo PC.' };
@@ -779,11 +785,14 @@ function bootstrapElectron({ env = process.env } = {}) {
               pauseAi({ minutes });
               // Le immagini seguono il motore, se il proprietario non le ha scelte a parte.
               void imageGenerationService.settleSwitch();
+              // Una pausa a tempo finisce da sola: la ricerca resta pronta per quando il motore torna.
+              if (!minutes) void followSearch('stop');
               return minutes
                 ? { status: 'ai-paused', until: managedRuntime.pausedUntil, message: `Motore AI spento per ${minutes / 60} ${minutes === 60 ? 'ora' : 'ore'}: poi si riaccende da solo.` }
                 : { status: 'ai-paused', message: 'Motore AI spento. Control resta collegato al PC.' };
             }
             if (action === 'ai-restart') managedRuntime.pause();
+            if (action === 'ai-start') void followSearch('start');
             // L'accensione (gate di sicurezza e caricamento del modello) prosegue in background: Control segue lo stato live.
             // Lo storico misura ogni accensione: verifica e avvio del runtime, poi il modello in memoria video.
             void aiStartHistory.measure({
@@ -793,7 +802,7 @@ function bootstrapElectron({ env = process.env } = {}) {
               quick: () => managedRuntime.lastScanReused
             }).catch((error) => logger.warn('Riaccensione del motore AI non completata.', { error }));
             return action === 'ai-start'
-              ? { status: 'ai-starting', message: 'Motore AI in accensione: pronto tra pochi secondi.' }
+              ? { status: 'ai-starting', woke, message: 'Motore AI e ricerca web in accensione: pronti tra pochi secondi.' }
               : { status: 'ai-restarting', message: 'Motore AI in riavvio: pronto tra pochi secondi.' };
           }
           if (action === 'all-start' || action === 'all-stop') {
@@ -827,7 +836,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             void Promise.all(parts).then(() => webResearchService.expectChange());
             const note = failed.length ? ` Non riuscito: ${failed.join(' e ')}.` : '';
             return action === 'all-start'
-              ? { status: 'all-starting', message: `Accendo motore AI, ricerca e immagini: pronti tra pochi secondi.${note}` }
+              ? { status: 'all-starting', woke, message: `Accendo motore AI, ricerca e immagini: pronti tra pochi secondi.${note}` }
               : { status: 'all-stopping', message: `Spengo motore AI, ricerca e immagini: memoria libera tra pochi secondi.${note}` };
           }
           if (action === 'search-start' || action === 'search-stop') {

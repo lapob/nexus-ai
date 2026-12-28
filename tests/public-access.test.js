@@ -155,10 +155,18 @@ test('aprire e chiudere di fila funziona sempre, anche mentre Control rilegge i 
   assert.equal(gateway.securityEvents.events.filter((event) => event.type === 'service.public').length, 24, 'ogni apertura e ogni chiusura restano annotate');
 });
 
-test('AI e pubblico sono due interruttori: solo «Spegni tutto» chiude anche agli altri', async (t) => {
-  const { gateway, command } = await server(t, { engine: async (action) => ({ status: action }) });
+test('accendere l’AI vale solo per il proprietario: agli altri si apre a parte, ogni volta', async (t) => {
+  const { gateway, command } = await server(t, { engine: async (action) => { const woke = off && action.endsWith('-start'); off = action.endsWith('-stop'); return { status: action, woke }; } });
+  let off = false;
   await command('public-open');
-  for (const action of ['ai-stop', 'ai-start']) { assert.equal((await command(action)).status, 200); assert.equal(gateway.publicOpen(), true, action); }
+  assert.equal((await command('all-start')).status, 200);
+  assert.equal(gateway.publicOpen(), true, 'già accesa: non cambia nulla');
+  for (const action of ['ai-start', 'all-start']) {
+    await command('public-open'); await command('ai-stop');
+    const reply = await command(action);
+    assert.equal(reply.status, 200);
+    assert.equal(gateway.publicOpen(), false, `${action} da spenta apre solo al proprietario`);
+  }
   await command('public-close');
   await command('ai-start');
   assert.equal(gateway.publicOpen(), false, 'accendere l’AI non apre agli altri');

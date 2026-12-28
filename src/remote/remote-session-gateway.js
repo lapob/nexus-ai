@@ -129,9 +129,9 @@ const SERVICE_ACTIONS = Object.freeze({
   stop: { risk: 'critical', event: 'service.stopped', verification: 'shutdown-scheduled', rollback: 'manual-start-required',
     preview: 'Arresta il server NexusNXS. Le connessioni resteranno offline fino al prossimo avvio manuale o accesso a Windows.' },
   'ai-stop': { risk: 'high', event: 'service.ai', verification: 'ai-paused', rollback: 'ai-start',
-    preview: 'Spegne il motore AI e libera la memoria video. Control resta collegato al PC.' },
+    preview: 'Spegne il motore AI e la ricerca web e libera la memoria video. Control resta collegato al PC.' },
   'ai-start': { risk: 'low', event: 'service.ai', verification: 'ai-starting', rollback: 'ai-stop',
-    preview: 'Riaccende il motore AI sul PC.' },
+    preview: 'Riaccende il motore AI e la ricerca web sul PC, solo per i tuoi dispositivi.' },
   'ai-restart': { risk: 'high', event: 'service.ai', verification: 'ai-restarting', rollback: 'not-needed',
     preview: 'Riavvia il motore AI: le risposte in corso si interrompono. Control resta collegato al PC.' },
   // Ricerca locale (SearXNG, un processo da circa 100 MB): parte solo su richiesta del proprietario.
@@ -3594,11 +3594,11 @@ class RemoteSessionGateway {
           severity: spec.risk, address: requestAddress(request), deviceId: device.id,
           deviceName: device.name, detail: ticket.minutes ? `${ticket.action}:${ticket.minutes}` : ticket.action
         });
-        const result = ticket.action.startsWith('public-')
+        const { woke = false, ...result } = ticket.action.startsWith('public-')
           ? this.setPublicOpen(ticket.action === 'public-open', { minutes: ticket.minutes || 0 })
           : await this.serviceControlExecutor(ticket.action, { minutes: ticket.minutes || 0 });
-        // Spento tutto, anche l'ingresso degli altri: riaccendendo l'AI torna solo del proprietario.
-        if (ticket.action === 'all-stop' && this.publicSwitch && this.state.publicOpen) this.setPublicOpen(false);
+        // Spento tutto, anche l'ingresso degli altri. E riaccendendo l'AI torna solo del proprietario, comunque fosse rimasto.
+        if ((ticket.action === 'all-stop' || woke) && this.publicSwitch && this.state.publicOpen) this.setPublicOpen(false);
         // Lo stato dell'AI cambia subito: la prossima lettura non deve riusare quella in cache.
         this.invalidateReadiness();
         const receipt = this.recordRemoteReceipt({

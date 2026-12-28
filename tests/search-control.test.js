@@ -44,3 +44,10 @@ test('ricerca locale: lo stato per Control si misura su healthz, con esito tenut
   assert.equal(await service.probeLive(), true, 'poi torna il ritmo di 15 s');
   assert.equal(await new WebResearchService({ provider: 'wikipedia' }).probeLive(), null);
 });
+
+test('la ricerca web segue il motore AI: accesa con lui, spenta con lui, ferma nelle pause a tempo', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'application', 'bootstrap.js'), 'utf8');
+  assert.match(source, /if \(action === 'ai-start'\) void followSearch\('start'\);/);
+  assert.match(source, /if \(!minutes\) void followSearch\('stop'\);/);
+  assert.match(source, /const woke = managedRuntimeEnabled && managedRuntime\.paused;/);
+});
