@@ -38,6 +38,21 @@ test("un tocco prima che la pagina sia attiva non va perso", async ({ page }) =>
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 });
 
+test("un tocco nell'istante in cui la pagina si attiva apre la ricerca", async ({ page }) => {
+  // Il clic parte appena finisce la raccolta dei primi tocchi: l'attimo in cui poteva perdersi.
+  await page.addInitScript(() => {
+    let tap;
+    Object.defineProperty(window, "nxsEarlyTap", { get: () => tap, set: (value) => {
+      const stop = value.stop;
+      tap = value;
+      value.stop = () => { stop(); queueMicrotask(() => document.querySelector(".nxs-palette-trigger").click()); };
+    } });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/", { waitUntil: "load" });
+  await expect(page.getByRole("combobox", { name: "Cerca nel sito" })).toBeFocused();
+});
+
 test("dal menu del telefono la ricerca si apre, resta nello schermo e restituisce il fuoco", async ({ page }) => {
   for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
     await page.setViewportSize(viewport);

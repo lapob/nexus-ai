@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, Code2, CornerDownLeft, FileText, Gauge, House, Monitor, Rss, Search, ShieldCheck, Sparkles, X } from "lucide-react";
 import { SITE_UPDATES, updateAnchor } from "../lib/site-updates";
 
@@ -50,7 +50,8 @@ export function CommandPalette() {
   const list = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  // Prima del disegno: il pulsante risponde già, e un tocco in quell'attimo non deve andare perso.
+  useLayoutEffect(() => {
     const show = () => {
       if (!field.current) returnFocus.current = document.activeElement as HTMLElement | null;
       setQuery(""); setActive(0); setOpen(true);
