@@ -45,6 +45,7 @@ const { DeviceNotificationHub } = require('./device-notification-hub');
 const { MAX_SPEECH_TEXT, MAX_SPEECH_AUDIO } = require('../voice/speech-segments');
 const { createAssistantDesk } = require('./assistant-desk');
 const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
+const { LIMITS: PUBLIC_LIMITS, createCrowd, privateHost, publicRoute } = require('./public-ingress');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
 const { CSP_REPORT_PATH, MAX_REPORT_BYTES, parseCspReports, cspReportDetail } = require('./csp-report');
 const { sharedSensorSampler } = require('./windows-sensor-sampler');
@@ -94,7 +95,6 @@ const STREAM_HEADERS = Object.freeze({
 });
 const ADMIN_TICKET_TTL_MS = 60 * 1000;
 const GUEST_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
-const PUBLIC_API = /^\/api\/(?:guest|pair|session\/rotate|capabilities|status|models|events|conversations|projects|preferences|activity)(?:\/|$)/;
 /** Un collegamento mai usato per un mese si chiude: chi ha la chiave protetta rientra da solo firmando. */
 const DEVICE_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 const GUEST_REQUEST_LIMIT = 24;
@@ -629,8 +629,7 @@ function isTailscalePeer(request) {
   return /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(peer);
 }
 
-function isTrustedConsoleBootstrap(request, publicIngress = false) {
-  if (publicIngress) return false;
+function isTrustedConsoleBootstrap(request) {
   const peer = String(request?.socket?.remoteAddress || '');
   const login = String(request?.headers?.['tailscale-user-login'] || '').trim();
   const host = String(request?.headers?.host || '').trim();
@@ -825,7 +824,7 @@ function sanitizeRuntimeHealth(phase, raw) {
 }
 
 class RemoteSessionGateway {
-  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, talkArchive = null, textEmbeddingModel = null, voiceWarmUp = null, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, powerAbortExecutor = abortPowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceLibraryProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null, admissionDirectory = '', requireDeviceKeys = false, publicSwitch = false, privateDoorPath = ''} = {}) {
+  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, talkArchive = null, textEmbeddingModel = null, voiceWarmUp = null, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, powerAbortExecutor = abortPowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceLibraryProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null, admissionDirectory = '', requireDeviceKeys = false, publicSwitch = false, privateDoorPath = ''} = {}) {
     this.statePath = statePath;
     /** Vettori per la ricerca per significato dal web: solo testi della richiesta, nulla viene salvato. */
     this.textEmbedder = textEmbedder;
@@ -920,6 +919,7 @@ class RemoteSessionGateway {
     this.mediaExecutor = null;
     /** Interpreta con il modello gli ordini a voce che le regole non riconoscono. */
     this.onOrder = null;
+    this.onTalkAhead = null;
     this.assistant = createAssistantDesk({ gateway: this, checkVoice: privateVoiceWaveInfo, plainText });
     this.mediaOnce = createOnce();
     /** Testo copiato tra PC e telefono (ponte desktop), facoltativo. */
@@ -957,6 +957,7 @@ class RemoteSessionGateway {
     this.publicSwitch = publicSwitch === true;
     this.privateDoor = createPrivateDoor({ filePath: privateDoorPath });
     this.publicConnections = new Set();
+    this.crowd = createCrowd();
     this.guestSweepTimer = null;
     this.cspViolations = 0;
     this.guestBootstrapBuckets = new Map();
@@ -983,7 +984,6 @@ class RemoteSessionGateway {
     this.publicPort = Number.isInteger(Number(publicPort)) && Number(publicPort) >= 1024 && Number(publicPort) <= 65535
       ? Number(publicPort)
       : 0;
-    this.qaSecret = String(qaSecret || '').length >= 32 ? String(qaSecret) : '';
     this.trustPublicCloudflare = process.env.NEXUS_TRUST_PUBLIC_CLOUDFLARE === '1';
     // Sfide per chiavi non ancora ammesse: la chiave pubblica arriva con la richiesta e deve corrispondere al suo identificativo.
     this.admissionChallenges = new DeviceIdentityChallengeStore({
@@ -1273,7 +1273,7 @@ class RemoteSessionGateway {
     const execution = {
       key: descriptor.key,
       owner: guest.installationHash,
-      visitor: !guest.owner && !guest.qa,
+      visitor: !guest.owner,
       controller,
       listeners: new Set(),
       subscribers: 0,
@@ -2202,8 +2202,9 @@ class RemoteSessionGateway {
           this.publicConnections.add(socket);
           socket.once('close', () => { this.connections.delete(socket); this.publicConnections.delete(socket); });
         });
-        this.publicServer.requestTimeout = 300_000;
-        this.publicServer.headersTimeout = 10_000;
+        this.publicServer.requestTimeout = PUBLIC_LIMITS.bodyMs;
+        this.publicServer.headersTimeout = PUBLIC_LIMITS.headersMs;
+        this.publicServer.maxConnections = PUBLIC_LIMITS.connections;
         await new Promise((resolve, reject) => {
           this.publicServer.once('error', reject);
           this.publicServer.listen(this.publicPort, '127.0.0.1', () => { this.publicServer.off('error', reject); resolve(); });
@@ -2265,8 +2266,8 @@ class RemoteSessionGateway {
 
   /** Chiudere vale subito: sessioni, attese, risposte in corso e connessioni degli altri finiscono qui. */
   dismissVisitors() {
-    for (const [hash, session] of this.guestSessions) if (!session.owner && !session.qa) this.guestSessions.delete(hash);
-    for (const queued of this.guestQueue.filter((entry) => !entry.guest.owner && !entry.guest.qa)) queued.onAbort();
+    for (const [hash, session] of this.guestSessions) if (!session.owner) this.guestSessions.delete(hash);
+    for (const queued of this.guestQueue.filter((entry) => !entry.guest.owner)) queued.onAbort();
     for (const execution of this.activeGuestExecutions.values()) if (execution.visitor) execution.controller.abort();
     for (const socket of [...this.publicConnections]) socket.destroy();
   }
@@ -2627,7 +2628,6 @@ class RemoteSessionGateway {
   }
 
   guestDailyAllowed(guest, capability, cost, baseLimit) {
-    if (guest?.qa === true) return true;
     const limit = profileSafetyLimit(guest?.accessProfile, baseLimit);
     return limit === null || this.persistentQuotas.allow(
       `${String(capability || 'request')}:${guest.installationHash}`,
@@ -2659,15 +2659,6 @@ class RemoteSessionGateway {
     } catch { return false; }
   }
 
-  isQaRequest(request, publicIngress) {
-    if (!publicIngress || !this.qaSecret) return false;
-    const supplied = String(request.headers['x-nexus-qa-key'] || '');
-    if (!supplied || supplied.length > 512) return false;
-    const expectedHash = crypto.createHash('sha256').update(this.qaSecret).digest();
-    const suppliedHash = crypto.createHash('sha256').update(supplied).digest();
-    return crypto.timingSafeEqual(expectedHash, suppliedHash);
-  }
-
   /** Ingresso pubblico chiuso. Chi aveva una sessione la rinnova, e solo allora scopre che non può: 401, poi 403. */
   refuseVisitor(request, response, pathname) {
     request.resume();
@@ -2680,20 +2671,29 @@ class RemoteSessionGateway {
     return this.json(response, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' });
   }
 
-  async handle(request, response, { publicIngress: forcedPublicIngress = false } = {}) {
+  async handle(request, response, { publicIngress = false } = {}) {
     try {
       if (this.disposed || this.stopping) return this.json(response, 503, { error: 'Servizio in arresto.' });
       const url = new URL(request.url, 'http://nexus.local');
-      const publicIngress = forcedPublicIngress;
       const isReadRequest = request.method === 'GET' || request.method === 'HEAD';
       const isHeadRequest = request.method === 'HEAD';
       if (!this.hasTrustedOrigin(request)) return this.json(response, 403, { error: 'Origine della richiesta non autorizzata.' });
-      // Dall'ingresso pubblico esiste solo ciò che serve alla chat: ogni altro percorso, anche futuro, risponde come inesistente.
-      if (publicIngress && (url.pathname === '/console' || (url.pathname.startsWith('/api/') && url.pathname !== CSP_REPORT_PATH && !PUBLIC_API.test(url.pathname)))) {
-        return this.json(response, 404, { error: 'Risorsa non disponibile.' });
+      if (publicIngress) {
+        const route = publicRoute(request.method, url.pathname);
+        if (!route) { request.resume(); return this.json(response, 404, { error: 'Risorsa non disponibile.' }); }
+        if (route === 'chat') {
+          if (!this.publicOpen()) return this.refuseVisitor(request, response, url.pathname);
+          if (!this.crowd.enter(requestAddress(request, { trustedCloudflare: this.trustPublicCloudflare }), response)) { request.resume(); return this.json(response, 429, { error: 'Troppe richieste insieme. Riprova tra poco.' }); }
+        }
+      } else if (this.publicServer && !privateHost(request.headers.host)) {
+        request.resume();
+        return this.json(response, 421, { error: 'Risorsa non disponibile.' });
       }
-      if (publicIngress && !this.publicOpen() && url.pathname.startsWith('/api/') && url.pathname !== CSP_REPORT_PATH
-        && !this.isQaRequest(request, true) && !this.guestSession(request)?.qa) return this.refuseVisitor(request, response, url.pathname);
+      // Un accesso vale solo dall'ingresso in cui è nato: quello del proprietario non apre nulla da fuori, e viceversa.
+      if (this.publicSwitch && url.pathname.startsWith('/api/guest/') && this.guestSession(request)?.owner === publicIngress) {
+        request.resume();
+        return this.json(response, 401, { error: 'Sessione anonima scaduta.' });
+      }
       if (request.method === 'POST' && url.pathname === CSP_REPORT_PATH) {
         // Endpoint pubblico per browser sconosciuti: limiti per indirizzo e globali, corpo piccolo, risposta sempre 204.
         const address = requestAddress(request, { trustedCloudflare: publicIngress && this.trustPublicCloudflare });
@@ -2711,8 +2711,7 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/.well-known/assetlinks.json') {
         const fingerprints = ['C1:C2:C1:BD:C3:22:BD:BF:B2:B7:32:6F:BF:F6:4F:4E:5F:EB:E8:7D:3D:CA:1B:F8:0B:3E:88:66:E2:D2:78:C2'];
-        const packages = publicIngress ? ['local.nexus.remote'] : ['local.nexus.remote', 'local.nexus.console'];
-        return this.json(response, 200, packages.map((packageName) => ({ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: packageName, sha256_cert_fingerprints: fingerprints } })));
+        return this.json(response, 200, [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'local.nexus.console', sha256_cert_fingerprints: fingerprints } }]);
       }
       if (request.method === 'GET' && url.pathname === '/favicon.svg') {
         response.writeHead(308, {
@@ -2812,7 +2811,7 @@ class RemoteSessionGateway {
       // aggiornati. Esprime soltanto liveness; i client nuovi usano /readyz.
       if (isReadRequest && url.pathname === '/healthz') return this.json(response, 200, { status: 'ok' });
       if (request.method === 'GET' && url.pathname === '/internal/observability') {
-        if (publicIngress || !isLoopbackRequest(request)) return this.json(response, 404, { error: 'Risorsa non disponibile.' });
+        if (!isLoopbackRequest(request)) return this.json(response, 404, { error: 'Risorsa non disponibile.' });
         const telemetry = await this.telemetrySnapshot();
         const security = this.securityEvents.summary({ devices: this.state.devices });
         const accesses = security.events
@@ -2858,14 +2857,14 @@ class RemoteSessionGateway {
       }
       if (request.method === 'POST' && url.pathname === '/api/guest/bootstrap') {
         const address = requestAddress(request, { trustedCloudflare: publicIngress && this.trustPublicCloudflare });
-        const qaRequest = this.isQaRequest(request, publicIngress);
         const body = await this.body(request);
         const installationId = String(body.installationId || '');
         if (!/^[a-f0-9-]{20,80}$/i.test(installationId)) return this.json(response, 400, { error: 'Installazione non valida.' });
-        // Dal suo PC il proprietario entra sempre; dagli altri ingressi solo quando l'AI è aperta.
+        // Dal suo PC il proprietario entra sempre.
         const owner = !publicIngress && this.privateDoor.admits(request);
-        if (!owner && !qaRequest && !this.publicOpen()) return this.json(response, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' });
-        if (!qaRequest && !owner && !this.persistentQuotas.allow(`bootstrap:${address}`, { limit: 80 })) {
+        // Un visitatore nasce solo dall'ingresso pubblico, e solo quando l'AI è aperta.
+        if (!owner && (!this.publicOpen() || this.publicSwitch && !publicIngress)) return this.json(response, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' });
+        if (!owner && !this.persistentQuotas.allow(`bootstrap:${address}`, { limit: 80 })) {
           this.securityEvents.append('guest.bootstrap.blocked', { severity: 'warning', address, detail: 'Quota giornaliera superata' });
           return this.json(response, 429, { error: 'Limite giornaliero raggiunto. Riprova più tardi.' });
         }
@@ -2879,7 +2878,7 @@ class RemoteSessionGateway {
           secret: process.env.NEXUS_ACCESS_PROFILE_SECRET,
           bindings: process.env.NEXUS_ACCESS_PROFILE_BINDINGS
         });
-        const session = { id: crypto.randomUUID(), installationHash: tokenHash(installationId), accessProfile, qa: qaRequest, owner, seenAt: Date.now(), expiresAt: Date.now() + GUEST_TOKEN_TTL_MS, extractionWarnings: 0 };
+        const session = { id: crypto.randomUUID(), installationHash: tokenHash(installationId), accessProfile, owner, seenAt: Date.now(), expiresAt: Date.now() + GUEST_TOKEN_TTL_MS, extractionWarnings: 0 };
         if (this.guestSessions.size >= MAX_GUEST_SESSIONS) {
           for (const [hash, candidate] of this.guestSessions) if (candidate.expiresAt < Date.now()) this.guestSessions.delete(hash);
         }
@@ -3276,7 +3275,7 @@ class RemoteSessionGateway {
         } catch { return this.json(response, 400, { error: 'Il contenuto non può essere raccolto.' }); }
       }
       if (request.method === 'POST' && url.pathname === '/api/console/bootstrap') {
-        if (!isTrustedConsoleBootstrap(request, publicIngress)) {
+        if (!isTrustedConsoleBootstrap(request)) {
           this.securityEvents.append('console.bootstrap.denied', { severity: 'critical', address: requestAddress(request), detail: 'Ingresso non Tailscale' });
           return this.json(response, 404, { error: 'Risorsa non disponibile.' });
         }
@@ -3286,9 +3285,6 @@ class RemoteSessionGateway {
         const address = requestAddress(request);
         if (!this.pairingAllowed(address)) return this.json(response, 429, { error: 'Troppi tentativi. Riprova tra un minuto.' });
         const body = await this.body(request);
-        if (publicIngress && (['console', 'remote'].includes(body.scope) || ['console', 'remote'].includes(this.pairing?.scope))) {
-          return this.json(response, 404, { error: 'Risorsa non disponibile.' });
-        }
         const valid = this.pairing && this.pairing.expiresAt > Date.now() && sameHash(tokenHash(String(body.code || '')), this.pairing.hash);
         if (!valid) {
           this.failedPairings.set(address, [...(this.failedPairings.get(address) || []), Date.now()].slice(-5));
@@ -3341,23 +3337,13 @@ class RemoteSessionGateway {
       const device = this.authenticate(request);
       if (!device) {
         this.securityEvents.append('authentication.denied', { severity: 'warning', address: requestAddress(request), detail: url.pathname });
-        // Dall'ingresso pubblico un percorso fuori da /api è semplicemente inesistente: nessun indizio su
-        // associazioni o percorsi privati. Il testo del 401 resta neutro (lo stato guida il client).
-        if (publicIngress && !url.pathname.startsWith('/api/')) return this.json(response, 404, { error: 'Risorsa non disponibile.' });
         return this.json(response, 401, { error: 'Accesso non autorizzato.' });
       }
       this.trackDeviceRequest(request, response, device);
       // L'account del proprietario si impara dai dispositivi già collegati: chi arriva con un altro si approva solo dal PC.
-      if (!this.state.owners.length && device.identity && device.scope === 'console' && isTrustedConsoleBootstrap(request, publicIngress)) {
+      if (!this.state.owners.length && device.identity && device.scope === 'console' && isTrustedConsoleBootstrap(request)) {
         this.state.owners = [ownerHash(request)];
         this.persist();
-      }
-      if (publicIngress && device.scope !== 'chat') {
-        this.securityEvents.append('scope.ingress_denied', {
-          severity: 'critical', address: requestAddress(request), deviceId: device.id,
-          deviceName: device.name, detail: device.scope
-        });
-        return this.json(response, 404, { error: 'Risorsa non disponibile.' });
       }
       const requestKey = `${device.id}:${requestAddress(request)}`;
       const audio = url.pathname === '/api/media' && device.scope === 'console';

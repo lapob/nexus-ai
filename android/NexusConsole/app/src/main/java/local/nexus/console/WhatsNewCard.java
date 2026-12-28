@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Logo più pulito: due bracci, un nucleo e più aria attorno",
-        "Icona su misura per la forma di telefono e orologio",
-        "Lo stesso segno su app, PC, web e sito"
+        "Privato o Pubblico: una scelta sola, a colpo d’occhio",
+        "Voce con emozioni, risposte più pronte e conversazione naturale",
+        "La stessa sfocatura morbida su telefono e orologio"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.123.0";
+    static final String PICTURED = "1.124.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

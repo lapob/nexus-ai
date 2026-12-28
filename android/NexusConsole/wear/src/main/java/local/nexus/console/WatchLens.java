@@ -1,12 +1,9 @@
 package local.nexus.console;
 
 import android.content.Context;
-import android.graphics.Bitmap;
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
-import android.graphics.Rect;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.Shader;
@@ -17,26 +14,21 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 
+import local.nexus.console.ui.MeltingEdge;
+
 /**
- * Il bordo del vetro: verso la cornice, su tutti i lati, ciò che passa perde fuoco e si scioglie. A pagina ferma, dove al
- * bordo non c'è nulla, la lente si spegne e la scena si disegna come sempre.
+ * Il bordo del vetro: verso la cornice, su tutti i lati, ciò che passa perde fuoco e si scioglie. A pagina ferma, dove
+ * al bordo non c'è nulla, la lente si spegne e la scena si disegna come sempre.
  */
 final class WatchLens extends FrameLayout {
-    /** Frazioni del raggio: dove comincia a perdere fuoco e dove è tutto sfocato. */
-    private static final float START = .66f, FULL = .95f;
-    private static final int STEPS = 20, SHRINK = 3;
-    private static final int MASK = 96;
-    private final Paint keep = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final Rect all = new Rect();
-    private final Bitmap sharp = Bitmap.createBitmap(MASK, MASK, Bitmap.Config.ARGB_8888), deep = Bitmap.createBitmap(MASK, MASK, Bitmap.Config.ARGB_8888), edge = Bitmap.createBitmap(MASK, MASK, Bitmap.Config.ARGB_8888);
-    private final int[] sharpAlpha = new int[MASK * MASK], deepAlpha = new int[MASK * MASK], edgeAlpha = new int[MASK * MASK];
+    /** Passi della presenza e grandezza della copia sfocata: a un terzo del lato costa un nono e non si vede. */
+    private static final int STEPS = 40, SHRINK = 3;
     private int strength, rim;
     private Object glass;
 
     WatchLens(Context context) {
         super(context);
         setClipChildren(false);
-        keep.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
     }
 
     /** Quanto la lente è presente, da 0 a 1: tutt'attorno mentre qualcosa passa, sopra e sotto dove un elenco scorre. */
@@ -45,36 +37,10 @@ final class WatchLens extends FrameLayout {
         if (next == strength && band == rim) return;
         strength = next;
         rim = band;
-        shape();
         invalidate();
     }
 
-    private static int steps(float value) { return Build.VERSION.SDK_INT < 31 ? 0 : Math.round(Math.max(0f, Math.min(1f, value)) * STEPS); }
-
-    /** Le maschere si preparano piccole e una volta per passo: allargate dalla GPU restano morbide e costano nulla. */
-    private void shape() {
-        if (strength <= 0 && rim <= 0) return;
-        float ring = strength / (float) STEPS, band = rim / (float) STEPS;
-        for (int y = 0, at = 0; y < MASK; y++) for (int x = 0; x < MASK; x++, at++) {
-            float dx = (x + .5f) / MASK * 2f - 1f, dy = (y + .5f) / MASK * 2f - 1f;
-            float away = (float) Math.hypot(dx, dy), tall = (float) Math.hypot(dx * .6f, dy);
-            // Tre piani che si passano la mano: nitido, appena fuori fuoco, sfocato a fondo. La somma è sempre piena: niente ombre.
-            float first = Math.max(ring * smooth(START, START + .16f, away), band * smooth(.66f, .8f, tall));
-            float second = Math.max(ring * smooth(START + .1f, FULL, away), band * smooth(.76f, .92f, tall));
-            sharpAlpha[at] = Math.round(255 * (1f - first)) << 24;
-            // Sotto il centro nitido la copia sfocata non serve: raddoppierebbe la luce delle superfici trasparenti.
-            edgeAlpha[at] = Math.round(255 * Math.max(0f, first - second)) << 24;
-            deepAlpha[at] = Math.round(255 * second) << 24;
-        }
-        sharp.setPixels(sharpAlpha, 0, MASK, 0, 0, MASK, MASK);
-        edge.setPixels(edgeAlpha, 0, MASK, 0, 0, MASK, MASK);
-        deep.setPixels(deepAlpha, 0, MASK, 0, 0, MASK, MASK);
-    }
-
-    private static float smooth(float from, float to, float value) {
-        float at = Math.max(0f, Math.min(1f, (value - from) / (to - from)));
-        return at * at * (3f - 2f * at);
-    }
+    private static int steps(float value) { return Build.VERSION.SDK_INT < 33 ? 0 : Math.round(Math.max(0f, Math.min(1f, value)) * STEPS); }
 
     /** La copia sfocata non si accorge da sola di ciò che cambia dentro: si rifà insieme al contenuto. */
     @Override public void onDescendantInvalidated(@NonNull View child, @NonNull View target) {
@@ -83,66 +49,69 @@ final class WatchLens extends FrameLayout {
     }
 
     @Override protected void dispatchDraw(@NonNull Canvas canvas) {
-        if (strength <= 0 && rim <= 0 || Build.VERSION.SDK_INT < 31 || !canvas.isHardwareAccelerated() || getWidth() == 0) { super.dispatchDraw(canvas); return; }
+        if (strength <= 0 && rim <= 0 || Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated() || getWidth() == 0) { super.dispatchDraw(canvas); return; }
         bend(canvas);
     }
 
-    @RequiresApi(31)
+    @RequiresApi(33)
     private void bend(Canvas canvas) {
-        int width = getWidth(), height = getHeight();
-        if (glass == null) glass = new Glass(getResources().getDisplayMetrics().density);
+        int width = getWidth(), height = getHeight(), small = (width + SHRINK - 1) / SHRINK, low = (height + SHRINK - 1) / SHRINK;
+        if (glass == null) glass = new Glass();
         Glass nodes = (Glass) glass;
-        all.set(0, 0, width, height);
+        nodes.focus(strength, rim, width, height, getResources().getDisplayMetrics().density);
         nodes.content.setPosition(0, 0, width, height);
         super.dispatchDraw(nodes.content.beginRecording(width, height));
         nodes.content.endRecording();
-        // Dal fondo alla superficie: la copia appena sfocata, quella profonda verso la cornice, il centro nitido.
-        blurred(canvas, nodes.content, nodes.soft, null, width, height);
-        blurred(canvas, nodes.content, nodes.deep, deep, width, height);
-        nodes.sharp.setPosition(0, 0, width, height);
-        Canvas middle = nodes.sharp.beginRecording(width, height);
-        middle.drawRenderNode(nodes.content);
-        middle.drawBitmap(sharp, null, all, keep);
-        nodes.sharp.endRecording();
-        canvas.drawRenderNode(nodes.sharp);
-    }
-
-    @RequiresApi(31)
-    private void blurred(Canvas canvas, RenderNode content, RenderNode node, Bitmap mask, int width, int height) {
-        int small = (width + SHRINK - 1) / SHRINK, low = (height + SHRINK - 1) / SHRINK;
-        node.setPosition(0, 0, small, low);
-        Canvas copy = node.beginRecording(small, low);
+        nodes.veil.setPosition(0, 0, small, low);
+        Canvas copy = nodes.veil.beginRecording(small, low);
         copy.scale(1f / SHRINK, 1f / SHRINK);
-        copy.drawRenderNode(content);
-        copy.drawBitmap(mask == null ? edge : mask, null, all, keep);
-        node.endRecording();
-        int saved = canvas.save();
-        canvas.scale(SHRINK, SHRINK);
-        canvas.drawRenderNode(node);
-        canvas.restoreToCount(saved);
+        copy.drawRenderNode(nodes.content);
+        nodes.veil.endRecording();
+        nodes.sharp.setPosition(0, 0, width, height);
+        nodes.sharp.beginRecording(width, height).drawRenderNode(nodes.content);
+        nodes.sharp.endRecording();
+        // Le due parti si sommano in un livello loro: insieme danno sempre la scena intera, senza un anello più scuro.
+        nodes.whole.setPosition(0, 0, width, height);
+        Canvas sum = nodes.whole.beginRecording(width, height);
+        int saved = sum.save();
+        sum.scale(SHRINK, SHRINK);
+        sum.drawRenderNode(nodes.veil);
+        sum.restoreToCount(saved);
+        sum.drawRenderNode(nodes.sharp);
+        nodes.whole.endRecording();
+        canvas.drawRenderNode(nodes.whole);
     }
 
     @Override protected void onDetachedFromWindow() {
-        if (Build.VERSION.SDK_INT >= 31 && glass != null) ((Glass) glass).release();
+        if (Build.VERSION.SDK_INT >= 33 && glass != null) ((Glass) glass).release();
         glass = null;
         super.onDetachedFromWindow();
     }
 
-    @RequiresApi(31)
+    @RequiresApi(33)
     private static final class Glass {
-        final RenderNode content = new RenderNode("scena"), sharp = new RenderNode("centro"), soft = new RenderNode("bordo"), deep = new RenderNode("cornice");
+        final RenderNode content = new RenderNode("scena"), sharp = new RenderNode("centro"), veil = new RenderNode("bordo"), whole = new RenderNode("lente");
+        private int shown = -1, wide;
 
-        Glass(float density) {
+        Glass() {
             content.setClipToBounds(false);
-            // Le maschere ritagliano solo il loro livello, non ciò che sta sotto.
-            sharp.setUseCompositingLayer(true, null);
-            soft.setRenderEffect(blur(4f * density / SHRINK));
-            deep.setRenderEffect(blur(13f * density / SHRINK));
+            Paint add = new Paint();
+            add.setBlendMode(BlendMode.PLUS);
+            sharp.setUseCompositingLayer(true, add);
+            whole.setUseCompositingLayer(true, null);
         }
 
-        private static RenderEffect blur(float radius) { return RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP); }
+        void focus(int strength, int rim, int width, int height, float density) {
+            int now = strength * (STEPS + 1) + rim;
+            if (now == shown && width == wide) return;
+            shown = now;
+            wide = width;
+            float around = strength / (float) STEPS, list = rim / (float) STEPS;
+            sharp.setRenderEffect(MeltingEdge.sharp(MeltingEdge.ROUND, width, height, around, list));
+            veil.setRenderEffect(MeltingEdge.soft(MeltingEdge.ROUND, width / (float) SHRINK, height / (float) SHRINK, around, list, MeltingEdge.REACH_DP * density / SHRINK, .55f));
+        }
 
-        void release() { content.discardDisplayList(); sharp.discardDisplayList(); deep.discardDisplayList(); soft.discardDisplayList(); }
+        void release() { content.discardDisplayList(); sharp.discardDisplayList(); veil.discardDisplayList(); whole.discardDisplayList(); }
     }
 
     // #region Messa a fuoco

@@ -132,6 +132,7 @@ public final class NexusGlyphDrawable extends Drawable {
             case "image": return "Image";
             case "front": return "BringFront";
             case "people": return "Group";
+            case "person": return "Person";
             default: return "Apps";
         }
     }

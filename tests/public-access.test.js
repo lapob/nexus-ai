@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { createCrowd } = require('../src/remote/public-ingress');
 const { HEADER, createPrivateDoor, readPrivateDoor } = require('../src/remote/private-door');
 const { NexusServiceProvider } = require('../src/ai/providers/nexus-service-provider');
 const { RemoteSessionGateway } = require('../src/remote/remote-session-gateway');
@@ -72,7 +74,7 @@ test('chiuso, dall’ingresso pubblico non risponde nulla; il PC del proprietari
   assert.equal(mine.status, 201);
   const { token } = await mine.json();
   for (const stolen of ['', 'inventato', phone.token, token]) for (const route of ['guest/messages', 'guest/messages/stream', 'guest/voice/transcribe', 'guest/images/generate', 'guest/memory', 'conversations'])
-    assert.ok([401, 403].includes((await post(outside, `/api/${route}`, { text: 'ciao' }, stolen)).status), route);
+    assert.ok([401, 403, 404].includes((await post(outside, `/api/${route}`, { text: 'ciao' }, stolen)).status), route);
   assert.equal((await fetch(`${outside}/healthz`)).status, 200);
 });
 
@@ -114,6 +116,38 @@ test('aperta a tempo, si richiude da sola: anche dopo un riavvio e anche se il t
   assert.deepEqual([saved().publicOpen, saved().publicUntil, gateway.visitors()], [false, 0, 0]);
   assert.equal((await command('public-open')).status, 200);
   assert.deepEqual([gateway.publicOpen(), saved().publicUntil], [true, 0], 'senza durata resta aperta');
+});
+
+test('i due ingressi non si toccano: ciò che nasce da una parte non vale dall’altra', async (t) => {
+  const { inside, outside, doorPath, post, enter, phone, command } = await server(t, { onMessage: async () => ({ turns: [{ role: 'assistant', content: 'x' }] }) }), { key } = readPrivateDoor(doorPath);
+  await command('public-open');
+  const mine = (await (await enter(inside, { [HEADER]: key })).json()).token, visitor = (await (await enter(outside)).json()).token;
+  assert.equal((await enter(inside)).status, 403, 'aperta a tutti, da dentro si entra lo stesso solo con la chiave');
+  const say = (base, token) => post(base, '/api/guest/messages', { text: 'ciao' }, token).then((response) => response.status);
+  assert.deepEqual([await say(inside, mine), await say(outside, visitor)], [200, 200]);
+  assert.deepEqual([await say(outside, mine), await say(inside, visitor)], [401, 401], 'un accesso copiato non serve dall’altra parte');
+  // Nessun percorso del proprietario esiste da fuori, neppure con le sue credenziali o con percorsi mascherati.
+  const paths = ['/api/pair', '/api/session/rotate', '/api/conversations', '/api/projects', '/api/preferences', '/api/activity', '/api/events', '/api/devices', '/api/device/challenge', '/api/system/telemetry', '/api/system/service', '/api/system/power/plan',
+    '/api/console/assistant/open', '/api/console/bootstrap', '/api/media', '/api/files', '/api/clipboard', '/api/security/summary', '/console', '/internal/observability', '/.well-known/assetlinks.json',
+    '/api/guest/../system/telemetry', '/api/guest/%2e%2e/system/telemetry', '/api/guest/..%2fsystem/telemetry', '/api//system/telemetry', '/API/system/telemetry', '/api/guest', '/api/guest/', '/api/guest/bootstrap/', '/api/guest/altro'];
+  for (const route of paths) for (const method of ['GET', 'POST', 'PUT', 'DELETE'])
+    assert.equal((await fetch(outside + route, { method, headers: { Authorization: `Bearer ${phone.token}`, [HEADER]: key, 'Tailscale-User-Login': 'owner@example.test', 'X-Nexus-QA-Key': 'q'.repeat(64) } })).status, 404, `${method} ${route}`);
+  for (const [method, route] of [['PUT', '/api/guest/messages'], ['GET', '/api/guest/bootstrap'], ['POST', '/api/guest/memory'], ['OPTIONS', '/'], ['POST', '/']]) assert.equal((await fetch(outside + route, { method })).status, 404, `${method} ${route}`);
+});
+
+test('all’ingresso privato non si arriva con il nome di un sito', async (t) => {
+  const { inside, phone } = await server(t), { port } = new URL(inside);
+  const knock = (host) => new Promise((resolve, reject) => { http.get({ host: '127.0.0.1', port, path: '/api/system/service', headers: { Host: host, Origin: `http://${host}`, Authorization: `Bearer ${phone.token}` } }, (response) => { response.resume(); resolve(response.statusCode); }).on('error', reject); });
+  for (const host of ['evil.example', `evil.example:${port}`, '127.0.0.1.nip.io', 'pc.ts.net.evil.example', 'ts.net']) assert.equal(await knock(host), 421, host);
+  for (const host of [`127.0.0.1:${port}`, 'localhost', '192.168.1.20:32443', '[::1]:8443', 'pc', 'pc.example.ts.net']) assert.equal(await knock(host), 200, host);
+});
+
+test('un solo visitatore non occupa il posto degli altri', () => {
+  const crowd = createCrowd({ together: 2, everyone: 3 }), one = () => new EventEmitter(), first = one();
+  assert.deepEqual([crowd.enter('a', first), crowd.enter('a', one()), crowd.enter('a', one())], [true, true, false]);
+  assert.deepEqual([crowd.enter('b', one()), crowd.enter('c', one())], [true, false]);
+  first.emit('close');
+  assert.deepEqual([crowd.size(), crowd.enter('a', one())], [2, true]);
 });
 
 test('in coda il proprietario passa davanti agli altri', async (t) => {

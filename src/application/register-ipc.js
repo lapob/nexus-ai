@@ -30,6 +30,7 @@ const { normalizeConversationPreferences, conversationPreferenceDirective } = re
 const { projectContextDirective } = require('./project-context');
 const { readTranslations, translationMessages, translationRequest, translationSchema, translationTokens } = require('./text-translation');
 const { ProjectFolders } = require('./project-folders');
+const { createSafeAnswerStream } = require('./safe-answer-stream');
 const { analyzeUntrustedContent, asksOwnInstructions, deterministicSecurityReply, formatUntrustedData, guardInstructionDisclosure, planAuthorization, secureModelOutput } = require('./prompt-security');
 const { mergeSettings, validateSettings } = require('../core/config');
 const { publicErrorMessage } = require('../core/errors');
@@ -772,6 +773,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   const resolveAttachmentImages = (attachmentIds, senderId) => attachmentIds
     .flatMap((id) => { const attachment = attachmentStore.get(id); return attachment?.senderId === senderId && Array.isArray(attachment.images) ? attachment.images : []; })
     .slice(0, 2);
+  /** L’inizio di ogni risposta a voce, sempre identico: il modello lo rilegge solo se è cambiato. */
+  const companionSystem = (personalization, question) => ({ role: 'system', content: `${buildSystemPrompt(personalization, [], [], null)}\n\n${responseLanguageDirective(question, personalization?.responseLanguage)}\n\n${companionDirective()}` });
   const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null, webSearch = false, onResearch = null, companion = null }) => {
     const assertActive = () => { throwIfRequestAborted(signal); assertAuthorized?.(); };
     assertActive();
@@ -867,7 +870,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       const moment = [currentDateDirective(), companionMoment({ ...companion, memory: memoryUpdate, memories: rememberedText(memories), recalled }), researchDirective, projectDirective].filter(Boolean).join('\n\n');
       return {
         sources: research.sources, publicSources: research.citations, research, security, memoryUpdate,
-        messages: [{ role: 'system', content: `${buildSystemPrompt(settings.personalization, [], [], null)}\n\n${responseLanguageDirective(question, settings.personalization?.responseLanguage)}\n\n${companionDirective()}` },
+        messages: [companionSystem(settings.personalization, question),
           ...conversationHistory, { role: 'system', content: moment }, { role: 'user', content: userContent }]
       };
     }
@@ -2195,7 +2198,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     const hasRemoteAttachments = Boolean(attachments?.context || attachments?.images?.length);
     const instantReply = !hasRemoteAttachments && parsed.mode !== 'deep' && normalizeConversationPreferences(conversationPreferences, ephemeral ? {} : getSettings().personalization).responseLanguage === 'auto'
       ? strictToolRoutingReply(parsed.question) || deterministicUtilityReply(parsed.question) || deterministicSecurityReply(parsed.question) || deterministicArithmeticReply(parsed.question, parsed.history) || deterministicCodeOutputReply(parsed.question) || instantConversationalReply(parsed.question)
-      : null;
+      : companion ? deterministicUtilityReply(parsed.question) || deterministicArithmeticReply(parsed.question, parsed.history) : null;
     if (instantReply) {
       const answer = instantReply;
       const now = Date.now();
@@ -2265,14 +2268,17 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
       remotePreparedAt = performance.now();
-      // A voce i collegamenti non si dicono, quindi non c'è nulla da ricontrollare in fondo: si parla mentre la risposta nasce.
-      const bufferModelOutput = prepared.security.promptInjection || prepared.security.sensitiveLiterals.length > 0 || (!companion && prepared.publicSources.length > 0) || hasStrictOutputConstraint(parsed.question) || (ephemeral && asksOwnInstructions(parsed.question));
+      // Con le fonti si scrive lo stesso mentre la risposta nasce, ma a pezzi già controllati.
+      const bufferModelOutput = prepared.security.promptInjection || prepared.security.sensitiveLiterals.length > 0 || hasStrictOutputConstraint(parsed.question) || (ephemeral && asksOwnInstructions(parsed.question));
+      const checkedStream = !bufferModelOutput && !companion && prepared.publicSources.length > 0 ? createSafeAnswerStream({ publish: publishRemoteToken,
+        clean: (text) => enforcePublicCitationUrls(secureModelOutput(text, prepared.security).text, prepared.publicSources).text }) : null;
+      const onAnswerToken = bufferModelOutput ? () => {} : checkedStream ? checkedStream.push : publishRemoteToken;
       if (prepared.research?.searched) {
         report(prepared.research.unavailable ? publicResearchUnavailablePhase(prepared.research) : publicSourcesPhase(prepared.publicSources), 'work', 'retrieve');
         if (prepared.publicSources?.length) { try { onSources?.(prepared.publicSources); } catch { /* le fonti restano comunque nella risposta */ } }
       } else report('Preparo l’intelligenza più adatta…', 'work', 'plan');
       if (prepared.research.unavailable && prepared.research.policy.level === 'required') {
-        const answer = publicResearchUnavailableAnswer(parsed.question, prepared.research.emptyResults, prepared.research.provider);
+        const answer = companion ? 'Adesso non riesco a cercare sul web, e non voglio dirti una cosa vecchia. Riproviamo tra poco.' : publicResearchUnavailableAnswer(parsed.question, prepared.research.emptyResults, prepared.research.provider);
         publishRemoteToken(answer);
         report('Risposta pronta');
         const now = Date.now();
@@ -2306,7 +2312,10 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
           ? settings.fastModel
           : inferencePolicy(settings, resolvedMode).candidateModel);
       remoteModelClass = attachments.images?.length ? 'vision' : selectedModel === settings.chatModel ? 'primary' : 'fast';
-      const messages = attachments.images?.length ? prepared.messages.map((message, index) => index === prepared.messages.length - 1 && message.role === 'user' ? { ...message, images: attachments.images } : message) : prepared.messages;
+      // A voce si ragiona sulle ultime battute: rileggere tutto il discorso costerebbe secondi di silenzio.
+      const spokenAside = companion && deliberateThinking ? [prepared.messages[0], ...prepared.messages.slice(1).slice(-8)] : null;
+      if (spokenAside) report('Ci penso…', 'work', 'plan');
+      const messages = spokenAside || (attachments.images?.length ? prepared.messages.map((message, index) => index === prepared.messages.length - 1 && message.role === 'user' ? { ...message, images: attachments.images } : message) : prepared.messages);
       report(resolvedMode === 'deep' ? 'Ragiono e collego i dettagli…' : 'Formulo la risposta…', 'work', resolvedMode === 'deep' ? 'plan' : 'respond');
       remoteInferenceStartedAt = performance.now();
       // Un segmento breve produceva pause percepibili ogni volta che una guida,
@@ -2315,6 +2324,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       // abbastanza ampio da concludere quasi tutti i turni in una sola
       // inferenza, ma comunque limitato a 4K token per latenza e memoria.
       const remoteTokenLimit = Math.min(Math.max(runtimeTuning.deepTokens, 2_048), 4_096);
+      let pondering = false;
       const streamRemoteSegment = (segmentRequestId, segmentMessages, onSegmentToken, think = false) => aiRuntime.streamChat({
         requestId: segmentRequestId,
         model: selectedModel,
@@ -2332,12 +2342,13 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         signal: controller.signal
       }, {
         onToken: onSegmentToken,
-        onThinking: () => report('Ragiono e collego i dettagli…', 'work', 'plan'),
+        // Una volta sola: il motore lo segnala a ogni parola che pensa.
+        onThinking: () => { if (!pondering) { pondering = true; report('Ragiono e collego i dettagli…', 'work', 'plan'); } },
         onStart: () => report('Genero la risposta…', 'work', 'respond')
       });
-      let result = await streamRemoteSegment(requestId, messages, bufferModelOutput ? () => {} : publishRemoteToken, deliberateThinking);
+      let result = await streamRemoteSegment(requestId, messages, onAnswerToken, deliberateThinking);
       // Ragionamento finito fuori misura senza una risposta: si risponde direttamente, mai una bolla vuota.
-      if (deliberateThinking && !String(result.message?.content || '').trim()) result = await streamRemoteSegment(`${requestId}-direct`, messages, bufferModelOutput ? () => {} : publishRemoteToken);
+      if (deliberateThinking && !String(result.message?.content || '').trim()) result = await streamRemoteSegment(`${requestId}-direct`, messages, onAnswerToken);
       let combinedRemoteAnswer = String(result.message?.content || '');
       // Due sole riprese sono una rete di sicurezza per output eccezionali.
       // Evita cicli molto lunghi e rende un eventuale limite esplicito invece
@@ -2346,11 +2357,12 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       for (let continuation = 0; result.finishReason === 'length' && continuation < maximumContinuations; continuation += 1) {
         throwIfRequestAborted(controller.signal);
         const nextMessages = continuationMessages(messages, combinedRemoteAnswer);
-        const continuationPublisher = createContinuationTokenPublisher(combinedRemoteAnswer, bufferModelOutput ? () => {} : publishRemoteToken);
+        const continuationPublisher = createContinuationTokenPublisher(combinedRemoteAnswer, onAnswerToken);
         result = await streamRemoteSegment(`${requestId}-continuation-${continuation + 1}`, nextMessages, continuationPublisher.onToken);
         const delta = continuationPublisher.complete(result.message?.content);
         combinedRemoteAnswer += delta;
       }
+      checkedStream?.end();
       result = {
         ...result,
         message: { ...result.message, content: combinedRemoteAnswer },
@@ -2562,6 +2574,18 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     });
     return JSON.parse(result.message.content);
   };
+  // Il discorso a voce si rilegge in anticipo, senza scrivere nulla: chi apre l’assistente non aspetta.
+  remoteGateway.onTalkAhead = async ({ turns, conversationPreferences }) => {
+    const settings = await adaptiveSettings();
+    await ensureRuntime(settings);
+    const personalization = { ...settings.personalization, ...normalizeConversationPreferences(conversationPreferences, settings.personalization) };
+    const { question, history } = parseChatRequest({ question: 'Ciao', mode: 'fast', history: turns }, { turns: 2_000 });
+    await aiRuntime.chat({
+      requestId: `talk-${randomUUID()}`, model: settings.fastModel || settings.chatModel, mode: 'quick', think: false, temperature: 0, maxTokens: 1,
+      numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, ...residencyOptions(settings, 'fast'),
+      messages: [companionSystem(personalization, question), ...history, { role: 'user', content: question }]
+    });
+  };
   remoteGateway.onActionPlan = remoteActionPlan;
   remoteGateway.onActionExecute = remoteActionExecute;
   remoteGateway.onWorkflowCreate = remoteWorkflowCreate;
@@ -2590,6 +2614,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     remoteGateway.onMessage = null;
     remoteGateway.onImagePrompt = null;
     remoteGateway.onOrder = null;
+    remoteGateway.onTalkAhead = null;
     remoteGateway.onActionPlan = null;
     remoteGateway.onActionExecute = null;
     remoteGateway.onWorkflowCreate = null;

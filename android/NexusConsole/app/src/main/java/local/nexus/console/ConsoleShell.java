@@ -176,10 +176,9 @@ final class ConsoleShell {
             int navigationHeight = navigationVisible ? heightOf(navigation) : topInset;
             scroll.setPadding(0, navigationHeight, 0, dp(10) + bottomInset + (floor ? heightOf(powerDock) : 0));
             placeTop(floor ? heightOf(powerDock) - dp(32) : bottomInset);
-            // Sfocatura in alto. In basso la dissolvenza è il dock stesso: la banda sfocata a un quarto di
-            // risoluzione mostrava sopra i pulsanti chiari una fascia più luminosa con bordo netto.
             navigationBand = navigationVisible ? navigationHeight : 0;
             foldHeader(barsShown);
+            backdrop.setFloor(floor ? heightOf(powerDock) : 0);
             backdrop.setVeils(navigationVisible ? horizontal : 0, navigationVisible && landscape() ? dp(36) + bottomInset : 0);
             // Il dock conosce solo la barra di sistema: l'altezza della tastiera non lo sposta mai.
             arrangeDock(horizontal, topInset, barInset);
@@ -264,7 +263,7 @@ final class ConsoleShell {
         }
         if (!navigationAside) navigation.setTranslationY(-up);
         // Sotto le schede la pagina finisce di dissolversi: negli spazi tra una e l'altra non restano mezze righe.
-        backdrop.setBands(navigationBand - (navigationBand > 0 ? up - (folds ? Math.round(dp(16) * progress) : 0) : 0), 0);
+        backdrop.setBand(navigationBand - (navigationBand > 0 ? up - (folds ? Math.round(dp(16) * progress) : 0) : 0));
     }
 
     private float barsShown, barsTarget;

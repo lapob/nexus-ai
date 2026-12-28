@@ -139,10 +139,12 @@ test('Nexus: si apre solo con la firma, e un ordine e una risposta stanno nello 
     statePath: path.join(root, 'remote-access.json'), logger: { info() {}, warn() {} },
     conversationStore: { list: () => [...records.values()], get: (id) => records.get(id) || null, save: (record) => { records.set(record.id, record); return record; } },
     readinessProvider: () => (state.ready ? true : { ready: false, status: 'paused' }), voiceCapabilityProvider: () => true, voiceInputCapabilityProvider: () => true,
-    voiceTranscriber: async ({ audio, hint }) => (state.hint = hint, audio.length > 100_000 ? { text: 'apri Breiv', confidence: state.sure ?? .9 } : { text: '' }), voiceSynthesizer: async ({ text, onChunk }) => { state.spoken = text; if (state.busy-- > 0) throw Object.assign(new Error('Voce occupata.'), { code: 'VOICE_BUSY' }); if (onChunk) for (const seconds of [.1, .2]) onChunk({ audio: wave(seconds) }); return { audio: wave(1), mimeType: 'audio/wav' }; },
-    onMessage: async (input) => { state.seen = input; input.onToken('Ci'); input.onToken('ao'); const next = { ...input.conversation, turns: [...input.conversation.turns, { role: 'user', content: input.text }, { role: 'assistant', content: 'Ciao' }] }; return next; },
+    voiceTranscriber: async ({ audio, hint }) => (state.hint = hint, audio.length > 100_000 ? { text: state.heard || 'apri Breiv', confidence: state.sure ?? .9 } : { text: '' }), voiceSynthesizer: async ({ text, delivery, onChunk }) => { state.spoken = text; state.tone = delivery; if (state.busy-- > 0) throw Object.assign(new Error('Voce occupata.'), { code: 'VOICE_BUSY' }); if (onChunk) for (const seconds of [.1, .2]) onChunk({ audio: wave(seconds) }); return { audio: wave(1), mimeType: 'audio/wav' }; },
+    onMessage: async (input) => { state.seen = input; if (state.answer) { input.onToken(state.answer); return { ...input.conversation, turns: [{ role: 'assistant', content: state.answer }] }; } input.onToken('Ci'); input.onToken('ao'); const next = { ...input.conversation, turns: [...input.conversation.turns, { role: 'user', content: input.text }, { role: 'assistant', content: 'Ciao' }] }; return next; },
     presenceStatusProvider: async () => ({ available: true, applications: [{ id: 'brave', label: 'Brave', state: state.browser || 'closed', open: state.browser === 'open', canClose: true, available: true }], before: ['brave'] })
   });
+  gateway.onTalkAhead = async (input) => { state.ahead = input; };
+  gateway.onOrder = async () => { state.orders = (state.orders || 0) + 1; return { orders: [{ do: 'toggle' }] }; };
   t.after(async () => { await gateway.stop?.(); fs.rmSync(root, { recursive: true, force: true }); });
   await gateway.configure({ enabled: true, port });
   const base = `http://127.0.0.1:${port}`, keys = crypto.generateKeyPairSync('ed25519');
@@ -188,6 +190,36 @@ test('Nexus: si apre solo con la firma, e un ordine e una risposta stanno nello 
   assert.ok(state.seen.companion.lastAt > 0);
   assert.equal(records.size, 1);
   assert.equal([...records.values()][0].turns.length, 6);
+  assert.deepEqual(state.ahead.conversationPreferences, state.seen.conversationPreferences, 'aprendo, il discorso si rilegge con le stesse parole della risposta');
+
+  // Il tono si toglie dal testo e arriva alla voce.
+  state.answer = '[gioia] Ma è fantastico!';
+  const felt = (await (await call('ask', { text: 'Ho vinto' }, { pass })).text()).trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual([felt.find((entry) => entry.type === 'token').token, felt.at(-1).message], ['Ma è fantastico!', 'Ma è fantastico!']);
+  await (await call('say', { text: 'Ma è fantastico!' }, { pass })).arrayBuffer();
+  assert.equal(state.tone, 'joyful');
+  await (await call('say', { text: 'Apro Brave.' }, { pass })).arrayBuffer();
+  assert.equal(state.tone, 'calm');
+  assert.deepEqual((await (await call('understand', { text: 'Parla più piano, che dormono tutti.' }, { pass })).json()), { commands: [], say: 'Va bene, parlo piano.' }, 'è la sua voce, non il volume del PC');
+  await (await call('say', { text: 'Ma è fantastico!' }, { pass })).arrayBuffer();
+  assert.equal(state.tone, 'whisper');
+  await call('understand', { text: 'Ok, adesso parla pure normale' }, { pass });
+  await (await call('say', { text: 'Apro Brave.' }, { pass })).arrayBuffer();
+  assert.equal(state.tone, 'calm');
+  state.answer = '';
+  [...records.values()][0].turns.splice(-6);
+
+  // L’ordine detto a modo suo si chiede una volta sola, già mentre la frase torna al telefono.
+  state.heard = 'fammi sentire qualcosa di bello';
+  await call('hear', wave(20), { pass, type: 'audio/wav' });
+  await new Promise((resolve) => { setTimeout(resolve, 60); });
+  assert.equal(state.orders, 1);
+  assert.deepEqual((await (await call('understand', { text: 'fammi sentire qualcosa di bello' }, { pass })).json()).commands, [{ do: 'media', op: 'toggle' }]);
+  assert.equal(state.orders, 1, 'non si chiede due volte');
+  await call('understand', { text: 'fammi sentire qualcosa di bello' }, { pass });
+  assert.equal(state.orders, 2, 'e la risposta in anticipo vale una volta sola');
+  [...records.values()][0].turns.splice(-4);
+  gateway.onOrder = null;
   assert.equal((await call('afresh', {}, { pass })).status, 200);
   await (await call('ask', { text: 'E poi?' }, { pass })).text();
   assert.deepEqual(state.seen.conversation.turns, [], 'da capo: ciò che c’era prima non si trascina');
@@ -287,12 +319,12 @@ test('mentre lavora dice che cosa sta facendo, e tace sui passaggi che non inter
   assert.equal(aloud('Leggo 1 pagina: example.com'), 'Ho trovato una pagina, la leggo.');
   assert.equal(aloud('Leggo 4 pagine: a.it, b.it, c.it…'), 'Ho trovato quattro pagine, le leggo.');
   assert.equal(aloud('Leggo 23 pagine: a.it…'), 'Ho trovato diverse pagine, le leggo.');
-  assert.equal(aloud('Ragiono e collego i dettagli…'), 'È una cosa complessa, ci ragiono bene.');
+  assert.equal(aloud('Ragiono e collego i dettagli…'), 'Fammici pensare un attimo.');
   for (const quiet of ['Genero la risposta…', 'Risposta pronta', 'Preparo l’intelligenza più adatta…', '', undefined]) assert.equal(aloud(quiet), '');
   assert.equal(speakable('Domani piove [1], poi migliora [2, 3].'), 'Domani piove, poi migliora.');
 });
 
-test('a voce la risposta dal web si dice mentre nasce', () => {
+test('la risposta dal web arriva mentre nasce, a voce e per iscritto', () => {
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'application', 'register-ipc.js'), 'utf8');
-  assert.match(source, /const bufferModelOutput = prepared\.security\.promptInjection \|\| [^;]*\(!companion && prepared\.publicSources\.length > 0\)/);
+  assert.match(source, /const checkedStream = !bufferModelOutput && !companion && prepared\.publicSources\.length > 0 \? createSafeAnswerStream/);
 });

@@ -11,6 +11,7 @@ const { randomBytes } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { addWavePreroll } = require('./neural-speech');
 const { PcmResampler, SpeechChunker, pcmFromFloat, waveFromPcm } = require('./speech-pcm');
+const { TONES } = require('./speech-tones');
 
 const NATIVE_RATE = 44_100;
 const FRAMES_PER_SECOND = 15;
@@ -160,7 +161,7 @@ class ZonosSpeechService {
 
   // #region 03 — Sintesi in streaming e interruzione
 
-  async synthesize({ text, gender = 'male', language = 'it', onChunk } = {}) {
+  async synthesize({ text, gender = 'male', language = 'it', delivery = '', onChunk } = {}) {
     const clean = spokenText(text, language);
     if (!clean) throw new Error('Testo vocale mancante.');
     if (clean.length > 640) throw new Error('Segmento vocale troppo lungo.');
@@ -173,7 +174,8 @@ class ZonosSpeechService {
       const server = await this.ensureServer();
       if (job.cancelled) throw cancelledError();
       const pcm = await this.stream(server, job, { text: clean, language: SERVER_LANGUAGES[language] || language, stream: true,
-        seed: 7, max_tokens: maxFrames(clean), speaker_embedding_id: server.voices[gender === 'female' ? 'female' : 'male'] }, onChunk);
+        seed: 7, max_tokens: maxFrames(clean), speaker_embedding_id: server.voices[gender === 'female' ? 'female' : 'male'],
+        ...(Object.hasOwn(TONES, delivery) ? { controls: TONES[delivery] } : {}) }, onChunk);
       return { backend: 'zonos3', mimeType: 'audio/wav', audio: addWavePreroll(waveFromPcm(pcm, this.sampleRate)),
         metrics: { firstChunkMs: job.firstChunkMs, totalMs: Math.round(performance.now() - startedAt), audioMs: Math.round(pcm.length / 2 / this.sampleRate * 1000) } };
     } finally {

@@ -7,14 +7,27 @@
 
 // Verification alone can refer to maths, code, or an output marker, not the web.
 const EXPLICIT_WEB_PATTERN = /\b(?:cerca|cercami|ricerca|naviga|browse|search|look\s*up|find\s+online|(?:verifica|controlla|consulta)\s+online|sul\s+web|su\s+internet|font[ei]\s+(?:online|web|pubblic[aoe])|citazioni)\b/iu;
-const TIME_SENSITIVE_PATTERN = /\b(?:oggi|adesso|attuale|attualmente|corrente|correnti|ultimo|ultima|ultimi|ultime|pi[uù]\s+recente|novit[aà]|news|prezzo|prezzi|quotazione|meteo|risultat[oi]\s+(?:sportiv[oi]|elettoral[ei]|della\s+(?:partita|gara|corsa|votazione))|classifica|calendario|versione|release|legge|normativa|regolamento|presidente|ceo|latest|current|today|recent|news|price|weather|score|standings|schedule|version|release|law|regulation)\b/iu;
+const TIME_SENSITIVE_PATTERN = /\b(?:(?:che|quale)\s+tempo\s+(?:fa\b(?!\s+(?:hai|sei|era|avev))|far|c)|piover|nevicher|(?:piove|nevica)\s+(?:a|in|domani|stasera)|oggi|adesso|attuale|attualmente|corrente|correnti|ultimo|ultima|ultimi|ultime|pi[uù]\s+recente|novit[aà]|news|prezzo|prezzi|quotazione|meteo|risultat[oi]\s+(?:sportiv[oi]|elettoral[ei]|della\s+(?:partita|gara|corsa|votazione))|classifica|calendario|versione|release|legge|normativa|regolamento|presidente|ceo|latest|current|today|recent|news|price|weather|score|standings|schedule|version|release|law|regulation)\b/iu;
 const RESEARCH_PATTERN = /\b(?:approfondisci|confronta|letteratura|studi|paper|ricerca\s+scientifica|prove|evidenze|benchmark|deep\s+research|research)\b/iu;
 const LOCAL_OPERATION_PATTERN = /\b(?:quest[oa]\s+(?:pc|computer|cartella|file|progetto)|workspace|repository\s+locale|desktop|disco|volume|terminale|powershell|prompt|apri|chiudi|avvia|spegni|riavvia|modifica|elimina|sposta|rinomina)\b/iu;
 const PRIVATE_LITERAL_PATTERN = /(?:\b[A-Z]:\\|\/(?:Users|home)\/|\b(?:api[_ -]?key|token|password|secret|chiave\s+privata)\s*[:=]\s*[^\s]{6,}|\b(?:sk|pk|ghp|github_pat)_[A-Za-z0-9_-]{12,})/iu;
 // A date in a personal planning request is not a request for public facts.
 // Keep external subjects eligible even when the same request also asks for a plan.
 const PERSONAL_PLANNING_PATTERN = /\bpriorit[aà](?=\s|[,.!?;:]|$)|\b(?:priorities|to-do|(?:mia|tua|my|your)\s+agenda|(?:mia|tua)\s+giornata|(?:my|your)\s+day)\b/iu;
-const PUBLIC_FACT_PATTERN = /\b(?:meteo|tempo\s+far[aà]|notizie|news|prezz\w*|quotaz\w*|partita|elezion\w*|classifica|version\w*|release|legge|normativ\w*|regolament\w*|presidente|ceo|weather|forecast|price\w*|stock\w*|election\w*|standings|law|regulation\w*|event\w*|scioper\w*|strike\w*|traffico|traffic)\b/iu;
+const PUBLIC_FACT_PATTERN = /\b(?:meteo|tempo\s+(?:fa|far)|piove\w*|nevic\w*|notizie|news|prezz\w*|quotaz\w*|partita|elezion\w*|classifica|version\w*|release|legge|normativ\w*|regolament\w*|presidente|ceo|weather|forecast|price\w*|stock\w*|election\w*|standings|law|regulation\w*|event\w*|scioper\w*|strike\w*|traffico|traffic)\b/iu;
+
+// «Oggi ho avuto una giornata pesante»: chi racconta di sé non chiede un dato pubblico, anche se nomina oggi o una partita.
+const ABOUT_ME_PATTERN = /(?<![\p{L}])(?:ho|io|mi|mio|mia|miei|mie|me|sto|stavo|devo|dovrei|vorrei|voglio|posso|abbiamo|siamo|ci\s+siamo|sono\s+(?:stat|stanc|andat|tornat|uscit|arrabbiat|trist|felic|content|nervos|preoccupat|gi[uù]|in\s+ritardo|a\s+casa|al\s+lavoro)\p{L}*|i|i['’]m|my|we)(?![\p{L}])/iu;
+const NARRATES_PATTERN = /(?<![\p{L}])(?:ho|abbiamo|stavo|sono\s+\p{L}+[aoie]|i\s+(?:was|had|have|went|feel|felt))(?![\p{L}])/iu;
+const WANTS_FACT_PATTERN = /\?|\b(?:sapere|dimmi|dammi|mostrami|cercami|trovami|fammi|aggiornami|elencami|tell\s+me|show\s+me|give\s+me|know)\b/iu;
+function isPersonalTalk(text) {
+  const wants = WANTS_FACT_PATTERN.test(text);
+  // «Ok, adesso puoi parlare»: un solo «oggi» o «adesso» in una frase che non chiede nulla.
+  if (!wants && !PUBLIC_FACT_PATTERN.test(text) && !TIME_SENSITIVE_PATTERN.test(text.replace(/\b(?:oggi|adesso|today)\b/giu, ' '))) return true;
+  if (!ABOUT_ME_PATTERN.test(text)) return false;
+  if (PUBLIC_FACT_PATTERN.test(text)) return !wants && NARRATES_PATTERN.test(text);
+  return !wants || !/\b(?:successo|succede|capitat|happen)\w*/iu.test(text);
+}
 
 // «Qual è la capitale del Kazakistan oggi?»: il dato cambia di rado. Si cerca, ma senza fonti risponde il modello.
 const STABLE_FACT_PATTERN = /\b(?:capitale|capoluogo|confina\w*|lingu[ae]\s+ufficial[ei]|significat[oi]|significa|definizione|sinonim[oi]|fiume|montagna|monte|pianet[ai]|capital\s+(?:city\s+)?of|meaning|definition)\b/iu;
@@ -36,7 +49,7 @@ function researchIntent(question = '') {
   const text = String(question || '').trim();
   return {
     explicit: EXPLICIT_WEB_PATTERN.test(text),
-    timeSensitive: TIME_SENSITIVE_PATTERN.test(text) && !isClockQuestion(text) && !(PERSONAL_PLANNING_PATTERN.test(text) && !PUBLIC_FACT_PATTERN.test(text)),
+    timeSensitive: TIME_SENSITIVE_PATTERN.test(text) && !isClockQuestion(text) && !isPersonalTalk(text) && !(PERSONAL_PLANNING_PATTERN.test(text) && !PUBLIC_FACT_PATTERN.test(text)),
     research: RESEARCH_PATTERN.test(text),
     localOperation: LOCAL_OPERATION_PATTERN.test(text),
     containsPrivateLiteral: PRIVATE_LITERAL_PATTERN.test(text)

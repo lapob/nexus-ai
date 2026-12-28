@@ -180,7 +180,6 @@ test('la Console automatica richiede identità Tailscale Serve su loopback', () 
   assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '127.0.0.1' }, headers: {} }), false);
   assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '127.0.0.1' }, headers: { ...trustedHeaders, host: 'ai.nexusnxs.com' } }), false);
   assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '127.0.0.1' }, headers: { ...trustedHeaders, 'cf-ray': 'public-ingress' } }), false);
-  assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '127.0.0.1' }, headers: trustedHeaders }, true), false);
 });
 
 test('un nome dispositivo non promuove mai uno scope legacy', () => {
@@ -588,7 +587,7 @@ test('il provider metadata pubblico applica lo stesso gate prima di listModels',
   assert.equal(calls, 0);
 });
 
-test('il contesto pubblico delle chat associate deriva dal listener e non dal corpo', async () => {
+test('le chat dei dispositivi associati vivono solo sull’ingresso privato', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-ingress-context-'));
   const record = { id: 'ingress-chat', title: 'Test', turns: [], createdAt: Date.now(), updatedAt: Date.now() };
   const contexts = [];
@@ -607,9 +606,9 @@ test('il contesto pubblico delle chat associate deriva dal listener e non dal co
         method: 'POST', headers: { Authorization: `Bearer ${device.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: 'test', publicIngress: !publicIngress })
       });
-      assert.equal(response.status, 200, await response.text());
+      assert.equal(response.status, publicIngress ? 404 : 200, await response.text());
     }
-    assert.deepEqual(contexts, [false, true]);
+    assert.deepEqual(contexts, [false]);
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -629,24 +628,6 @@ test('la risposta istantanea ricontrolla l autorizzazione prima di salvare', asy
     onToken: () => { authorized = false; }, assertAuthorized: () => { if (!authorized) throw new Error('revoked'); }
   }), /revoked/);
   assert.equal(writes, 0);
-});
-
-test('il canale QA richiede un segreto server-side e non disattiva i limiti pubblici', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-remote-qa-'));
-  const qaSecret = 'qa-private-browser-secret-0123456789abcdef';
-  const gateway = new RemoteSessionGateway({
-    statePath: path.join(root, 'remote-access.json'),
-    conversationStore: { list: () => [], save: (value) => value },
-    qaSecret,
-    logger: { info() {}, warn() {} }
-  });
-  try {
-    assert.equal(gateway.isQaRequest({ headers: { 'x-nexus-qa-key': qaSecret } }, true), true);
-    assert.equal(gateway.isQaRequest({ headers: { 'x-nexus-qa-key': 'wrong' } }, true), false);
-    assert.equal(gateway.isQaRequest({ headers: { 'x-nexus-qa-key': qaSecret } }, false), false);
-    assert.equal(gateway.guestDailyAllowed({ qa: true }, 'message', 999, 1), true);
-    assert.equal(gateway.guestDailyAllowed({ qa: false, installationHash: 'public-test' }, 'message', 2, 1), false);
-  } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 async function pair(baseUrl, code, scope = 'chat') {
@@ -1798,7 +1779,7 @@ test('pairing monouso, autenticazione e continuazione conversazione funzionano e
     for (const tag of client.match(/<(?:script|style)(?=[\s>])[^>]*>/g) || []) assert.match(tag, /nonce="[^"]+"/);
     assert.match(clientResponse.headers.get('permissions-policy'), /microphone=\(\)/);
     const links = await (await fetch(`${baseUrl}/.well-known/assetlinks.json`)).json();
-    assert.deepEqual(links.map((item) => item.target.package_name), ['local.nexus.remote', 'local.nexus.console']);
+    assert.deepEqual(links.map((item) => item.target.package_name), ['local.nexus.console']);
     assert.equal((await fetch(`${baseUrl}/api/console/bootstrap`, { method: 'POST' })).status, 404);
     assert.equal((await fetch(`${baseUrl}/api/console/bootstrap`, {
       method: 'POST',
@@ -2116,8 +2097,7 @@ test('Funnel espone il listener Remote AI ma non la Console operativa', async ()
       assert.doesNotMatch(await unknown.text(), /associat|dispositivo|token/i);
     }
     const unauthorized = await fetch(`${baseUrl}/api/conversations`);
-    assert.equal(unauthorized.status, 401);
-    assert.deepEqual(await unauthorized.json(), { error: 'Accesso non autorizzato.' });
+    assert.equal(unauthorized.status, 404, 'da fuori le chat dei dispositivi non esistono');
     const publicStatus = await (await fetch(`${baseUrl}/api/status`)).json();
     assert.deepEqual(publicStatus, { product: 'NexusNXS', anonymousAvailable: true, imageGeneration: false });
     const privateStatus = await (await fetch(`${privateUrl}/api/status`)).json();
@@ -2155,8 +2135,7 @@ test('Funnel espone il listener Remote AI ma non la Console operativa', async ()
     const remoteHeaders = { Authorization: `Bearer ${remoteDevice.token}`, 'Content-Type': 'application/json' };
     assert.equal((await fetch(`${baseUrl}/api/conversations`, { headers: remoteHeaders })).status, 404);
     assert.equal((await fetch(`${baseUrl}/api/session/rotate`, { method: 'POST', headers: remoteHeaders, body: '{}' })).status, 404);
-    const links = await (await fetch(`${baseUrl}/.well-known/assetlinks.json`)).json();
-    assert.deepEqual(links.map((item) => item.target.package_name), ['local.nexus.remote']);
+    assert.equal((await fetch(`${baseUrl}/.well-known/assetlinks.json`)).status, 404, 'da fuori nemmeno il nome di Control');
     const pairing = gateway.createPairingCode();
     const response = await fetch(`${baseUrl}/api/pair`, {
       method: 'POST',

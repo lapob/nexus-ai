@@ -377,11 +377,13 @@ test('Control riduce il budget grafico con isteresi sui frame reali', () => {
 test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessibili', () => {
   const backdrop = controlFile('ControlBackdropView.java');
   // La banda sfocata registra solo la fascia sotto le barre, non l'intera pagina.
-  assert.match(backdrop, /recording\.clipRect\(0, start, width, end\);/);
+  assert.match(backdrop, /recording\.clipRect\(0, from, width, from \+ low \* SHRINK\);/);
   // Sotto il titolo il fondale copre il testo nitido; maschera e fondale stanno nel
   // nodo gia sfocato, senza saveLayer per banda (4-6% di frame persi su Panoramica).
-  assert.match(backdrop, /base\.draw\(recording\);\s*\n\s*\}\s*\n\s*source\.drawPage\(recording\);\s*\n\s*recording\.drawRect\(0, start, width, end, mask\);/);
+  assert.match(backdrop, /base\.draw\(recording\);\s*\n\s*\}\s*\n\s*source\.drawPage\(recording\);/);
   assert.doesNotMatch(backdrop, /saveLayer\(/);
+  // Una sfocatura sola: telefono e orologio usano la stessa.
+  for (const file of ['android/NexusConsole/app/src/main/java/local/nexus/console/ControlBackdropView.java', 'android/NexusConsole/wear/src/main/java/local/nexus/console/WatchLens.java']) assert.match(read(file), /MeltingEdge\.soft\(MeltingEdge\.(?:BAR|ROUND)/, file);
   assert.match(controlFile('SystemSection.java'), /topic\(board, "Sicurezza"/);
   const motion = controlFile('ui', 'Motion.java');
   assert.match(motion, /setRequestedFrameRate\(BREATH_FRAME_RATE\)/);
