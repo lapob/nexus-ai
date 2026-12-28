@@ -2,13 +2,23 @@
   "canonical": "build/icon.png",
   "exactCopies": [
     "../.site/public/nexus-icon.png",
-    "../.site/app/icon.png",
+    "../.site/app/icon.png"
+  ],
+  "fullBleed": "build/icon-full.png",
+  "fullBleedCopies": [
+    "../.site/public/nexus-icon-full.png",
     "../.site/app/apple-icon.png"
   ],
   "platformVariants": [
     {
       "path": "build/icon.ico",
       "purpose": "Windows multi-resolution icon"
+    },
+    {
+      "path": "build/icon-full.png",
+      "purpose": "Home screen icon, cropped by the device",
+      "width": 512,
+      "height": 512
     }
   ]
 }

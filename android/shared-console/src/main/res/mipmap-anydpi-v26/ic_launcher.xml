@@ -3,6 +3,6 @@
     <background android:drawable="@drawable/ic_control_background" />
     <foreground android:drawable="@drawable/ic_control_foreground" />
     <monochrome>
-        <inset android:drawable="@drawable/ic_control_monochrome" android:inset="18%" />
+        <inset android:drawable="@drawable/ic_control_monochrome" android:inset="25%" />
     </monochrome>
 </adaptive-icon>

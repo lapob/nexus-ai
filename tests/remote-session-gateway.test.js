@@ -2095,7 +2095,7 @@ test('Funnel espone il listener Remote AI ma non la Console operativa', async ()
     assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
     assert.match(publicHtml, /<title>NexusNXS AI<\/title>/);
     assert.match(publicHtml, /rel="manifest" href="\/manifest\.webmanifest"/);
-    assert.match(publicHtml, /rel="icon" href="\/nexus-icon\.png"/);
+    assert.match(publicHtml, /rel="icon" href="\/nexus-icon\.png\?v=\d+"/);
     assert.doesNotMatch(publicHtml, /NexusNXS agisce|coreCanvas|<nav/i);
     // Stesso bundle, ma la modalità associata si attiva solo con il segnale dell'ingresso privato.
     assert.doesNotMatch(publicHtml, /<meta name="nxs-ingress"/);
@@ -2129,6 +2129,8 @@ test('Funnel espone il listener Remote AI ma non la Console operativa', async ()
     assert.equal(favicon.status, 200);
     assert.match(favicon.headers.get('content-type'), /image\/png/);
     assert.deepEqual(Buffer.from(await favicon.arrayBuffer()), fs.readFileSync(path.resolve(__dirname, '../build/icon.png')));
+    const cropped = await fetch(`${baseUrl}/nexus-icon-full.png`);
+    assert.deepEqual(Buffer.from(await cropped.arrayBuffer()), fs.readFileSync(path.resolve(__dirname, '../build/icon-full.png')), 'i telefoni ritagliano questa');
     const legacyFavicon = await fetch(`${baseUrl}/favicon.svg`, { redirect: 'manual' });
     assert.equal(legacyFavicon.status, 308);
     assert.equal(legacyFavicon.headers.get('location'), '/nexus-icon.png');

@@ -701,6 +701,8 @@ function readState(filePath) {
 // #region Client remoto incorporato
 
 const PUBLIC_BRAND_ICON_PNG = fs.readFileSync(path.resolve(__dirname, '../../build/icon.png'));
+/** Fondo fino al bordo: telefoni e tablet la ritagliano nella propria forma. */
+const PUBLIC_BRAND_FULL_PNG = fs.readFileSync(path.resolve(__dirname, '../../build/icon-full.png'));
 const PUBLIC_AI_MANIFEST = JSON.stringify({
   id: '/',
   name: 'NexusNXS AI',
@@ -713,7 +715,10 @@ const PUBLIC_AI_MANIFEST = JSON.stringify({
   orientation: 'any',
   background_color: '#020405',
   theme_color: '#020405',
-  icons: [{ src: '/nexus-icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any maskable' }]
+  icons: [
+    { src: '/nexus-icon.png?v=4', sizes: '1024x1024', type: 'image/png', purpose: 'any' },
+    { src: '/nexus-icon-full.png?v=4', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+  ]
 });
 // Web app pubblica unica (web/ → web-dist): lo stesso documento è servito dal
 // gateway, incorporato dall'edge Cloudflare (sync-ai-shell) e usato offline.
@@ -2718,15 +2723,16 @@ class RemoteSessionGateway {
         response.end();
         return;
       }
-      if (request.method === 'GET' && ['/nexus-icon.png', '/favicon.ico'].includes(url.pathname)) {
+      if (request.method === 'GET' && ['/nexus-icon.png', '/nexus-icon-full.png', '/favicon.ico'].includes(url.pathname)) {
+        const icon = url.pathname === '/nexus-icon-full.png' ? PUBLIC_BRAND_FULL_PNG : PUBLIC_BRAND_ICON_PNG;
         response.writeHead(200, {
           'Content-Type': 'image/png',
-          'Content-Length': PUBLIC_BRAND_ICON_PNG.length,
+          'Content-Length': icon.length,
           'Cache-Control': 'public, max-age=604800, immutable',
           'Cross-Origin-Resource-Policy': 'same-origin',
           'X-Content-Type-Options': 'nosniff'
         });
-        response.end(PUBLIC_BRAND_ICON_PNG);
+        response.end(icon);
         return;
       }
       if (publicIngress && request.method === 'GET' && url.pathname === '/manifest.webmanifest') {

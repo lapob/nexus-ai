@@ -6,6 +6,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+// #region Percorsi e impronte
+
 const root = path.resolve(__dirname, '..');
 const workspace = path.resolve(root, '..');
 const configPath = path.join(root, 'config', 'brand-assets.json');
@@ -31,20 +33,26 @@ function pngDimensions(buffer) {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
 
+// #endregion
+// #region Copia e verifica
+
 function run({ checkOnly = false } = {}) {
   const canonicalPath = resolveAsset(config.canonical);
   const canonical = fs.readFileSync(canonicalPath);
   const canonicalHash = sha256(canonical);
   const failures = [];
 
-  for (const relative of config.exactCopies) {
-    const destination = resolveAsset(relative);
-    if (!checkOnly) {
-      fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.copyFileSync(canonicalPath, destination);
+  for (const [source, copies] of [[config.canonical, config.exactCopies], [config.fullBleed, config.fullBleedCopies]]) {
+    const sourcePath = resolveAsset(source), expected = sha256(fs.readFileSync(sourcePath));
+    for (const relative of copies) {
+      const destination = resolveAsset(relative);
+      if (!checkOnly) {
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.copyFileSync(sourcePath, destination);
+      }
+      if (!fs.existsSync(destination)) failures.push(`${relative}: mancante`);
+      else if (sha256(fs.readFileSync(destination)) !== expected) failures.push(`${relative}: non sincronizzato`);
     }
-    if (!fs.existsSync(destination)) failures.push(`${relative}: mancante`);
-    else if (sha256(fs.readFileSync(destination)) !== canonicalHash) failures.push(`${relative}: non sincronizzato`);
   }
 
   for (const variant of config.platformVariants || []) {
@@ -72,6 +80,8 @@ function run({ checkOnly = false } = {}) {
   }
   return { canonicalHash, failures };
 }
+
+// #endregion
 
 if (require.main === module) run({ checkOnly: process.argv.includes('--check') });
 

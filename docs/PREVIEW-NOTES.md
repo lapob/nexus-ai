@@ -1,3 +1,10 @@
+### NexusNXS 0.3.86 (28 dicembre 2026)
+
+- **Un logo più pulito**: due bracci e un nucleo di luce, senza altro attorno.
+- **Icona su misura**: più aria nella barra di Windows, nel menu Start e sulla schermata Home di telefoni e tablet.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.85 (28 dicembre 2026)
 
 - **Un logo nuovo**: un nucleo di luce e due bracci di stelle che scrivono una N. Lo stesso dall'icona al cuore dell'app.
