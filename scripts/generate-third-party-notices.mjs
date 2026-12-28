@@ -92,6 +92,7 @@ export const MODEL_COMPONENTS = Object.freeze([
   { name: 'Gemma 4 26B-A4B QAT (main chat model, served by Ollama)', license: 'Apache-2.0', source: 'https://huggingface.co/google' },
   { name: 'Qwen3 (embedding and vision models, served by Ollama)', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen' },
   { name: 'FLUX.2 [klein] 4B (image model, fp8) and FLUX.2 VAE', license: 'Apache-2.0', source: 'https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8' },
+  { name: 'SeedVR2 3B by ByteDance Seed (4K image upscaling model and VAE, fp8, ComfyUI packaging)', license: 'Apache-2.0', source: 'https://huggingface.co/ByteDance-Seed/SeedVR2-3B' },
   { name: 'Qwen3 4B text encoder for FLUX.2 [klein] (fp8, ComfyUI packaging)', license: 'Apache-2.0', source: 'https://huggingface.co/Comfy-Org/z_image_turbo' },
   { name: 'ZONOS3-Mini by Zyphra (main voice model, GGUF, with the Italian default voices)', license: 'Apache-2.0', source: 'https://huggingface.co/Zyphra/ZONOS3-Mini' },
   { name: 'Kokoro-82M (fallback voice model, ONNX export bundled with the Windows installer)', license: 'Apache-2.0', source: 'https://huggingface.co/hexgrad/Kokoro-82M' },

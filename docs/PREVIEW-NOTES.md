@@ -1,3 +1,10 @@
+### NexusNXS 0.3.85 (28 dicembre 2026)
+
+- **Immagini in 4K**: un tocco e l'immagine creata diventa grande quanto uno schermo 4K, più nitida e con lo stesso soggetto.
+- **Aperta a tempo**: chi possiede un'AI può aprirla agli altri per un'ora, poi si richiude da sola.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.84 (28 dicembre 2026)
 
 - **Ascolto più preciso**: nel rumore sbaglia quasi la metà delle parole di prima, e se non è sicura chiede di ripetere.

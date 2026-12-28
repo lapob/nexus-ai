@@ -120,7 +120,7 @@ export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale, 
         <div className="gen-canvas" role="img" aria-label="Immagine in creazione">
           <span className="gen-aurora" aria-hidden="true" /><span className="gen-grain" aria-hidden="true" />
           <span className="gen-status"><Icon name={notice.kind === 'upscale' ? 'maximize' : notice.kind === 'edit' ? 'pencil' : 'sparkles'} size={16} />
-            {notice.kind === 'upscale' ? 'Ingrandisco in 2K…' : notice.kind === 'edit' ? 'Modifico l’immagine…' : 'Creo l’immagine…'} <b>{elapsed.toFixed(0)} s</b></span>
+            {notice.kind === 'upscale' ? 'Ingrandisco in 4K…' : notice.kind === 'edit' ? 'Modifico l’immagine…' : 'Creo l’immagine…'} <b>{elapsed.toFixed(0)} s</b></span>
         </div>
         <figcaption>{notice.kind === 'upscale' ? notice.base : notice.prompt}</figcaption>
       </figure>
@@ -155,7 +155,7 @@ export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale, 
           {comparable && <button type="button" className={`icon-button${comparing ? ' active' : ''}`} aria-label="Confronta prima e dopo" aria-pressed={comparing} data-tip="Prima/dopo"
             onClick={() => setComparing((value) => !value)}><Icon name="eye" size={17} /></button>}
           {onEdit && <button type="button" className="icon-button" aria-label="Modifica a parole" data-tip="Modifica" onClick={onEdit}><Icon name="pencil" size={17} /></button>}
-          {onUpscale && <button type="button" className="icon-button" aria-label="Ingrandisci in 2K" data-tip="2K" onClick={onUpscale}><Icon name="maximize" size={17} /></button>}
+          {onUpscale && <button type="button" className="icon-button" aria-label="Ingrandisci in 4K" data-tip="4K" onClick={onUpscale}><Icon name="maximize" size={17} /></button>}
           {url && <a className="icon-button" href={url} download={fileName} aria-label="Scarica l’immagine" data-tip="Scarica"><Icon name="download" size={17} /></a>}
           {onVariant && <button type="button" className="icon-button" aria-label="Crea una variante" data-tip="Variante" onClick={onVariant}><Icon name="shuffle" size={17} /></button>}
           {notice.refined && <button type="button" className="icon-button" aria-label="Mostra il prompt usato" aria-expanded={showPrompt} data-tip="Prompt" onClick={() => setShowPrompt((value) => !value)}><Icon name="wand" size={17} /></button>}

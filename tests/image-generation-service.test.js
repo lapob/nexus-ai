@@ -237,11 +237,30 @@ test('ingrandimento 4K: un passo solo, colori dell originale, e senza il suo mod
   assert.equal(flow[8].inputs.steps, 1);
   // Con «lab» su questa scheda video l'immagine esce a pezzi (visto dal vero il 28/12/2026).
   assert.equal(flow[10].inputs.color_correction_method, 'wavelet');
+  assert.deepEqual(kinds.filter((kind) => /^VAE(?:En|De)code/.test(kind)), ['VAEEncodeTiled', 'VAEDecodeTiled'], 'a riquadri: la scheda video non trabocca');
   assert.ok(!kinds.includes('CLIPTextEncode'), 'nessuna descrizione: il soggetto non si reinventa');
   const base = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors' };
   assert.equal(new ImageGenerationService(base).upscaler, null);
   assert.equal(new ImageGenerationService({ ...base, upscaleModel: '../x.safetensors', upscaleVae: 'v.safetensors' }).upscaler, null);
   assert.deepEqual(new ImageGenerationService({ ...base, upscaleModel: 's.safetensors', upscaleVae: 'w.safetensors' }).upscaler, { model: 's.safetensors', vae: 'w.safetensors' });
+});
+
+test('ingrandimento 4K: se il suo modello non è installato riesce lo stesso, una volta sola', async () => {
+  for (const [status, sent] of [[400, 2], [500, 1]]) {
+    const kinds = [];
+    const service = new ImageGenerationService({ ...zBase, upscaleModel: 's.safetensors', upscaleVae: 'w.safetensors', sleep: async () => {}, fetchImpl: async (url, init) => {
+      if (url.endsWith('/upload/image')) return Response.json({ name: 'in.png', subfolder: '', type: 'input' });
+      if (url.endsWith('/prompt')) {
+        kinds.push(Object.values(JSON.parse(init.body).prompt).some((node) => /^SeedVR2/.test(node.class_type)) ? '4k' : '2k');
+        return kinds.at(-1) === '4k' ? Response.json({ error: 'manca' }, { status }) : Response.json({ prompt_id: 'job-4' });
+      }
+      if (url.endsWith('/history/job-4')) return Response.json({ 'job-4': { outputs: { 10: { images: [{ filename: 'out.png', type: 'output' }] } } } });
+      return new Response(png, { headers: { 'content-type': 'image/png' } });
+    } });
+    const outcome = service.generate({ prompt: 'x', mode: 'upscale', source: png });
+    if (status === 400) assert.equal((await outcome).mimeType, 'image/png'); else await assert.rejects(outcome);
+    assert.deepEqual(kinds, ['4k', '2k'].slice(0, sent));
+  }
 });
 
 test('modifica e 2K: il workflow parte dall immagine caricata e ridisegna solo in parte', () => {

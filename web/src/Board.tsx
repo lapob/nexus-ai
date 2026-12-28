@@ -19,7 +19,7 @@ const KIND_ICON: Record<BoardKind, IconName> = { note: 'pen', chat: 'chat', file
 const KIND_NAME: Record<BoardKind, string> = { note: 'Nota', chat: 'Chat', file: 'File', image: 'Immagine' };
 const TEXT_FILE = /^(text\/|application\/(json|xml|javascript|x-sh|x-yaml))/;
 const TEXT_NAME = /\.(txt|md|csv|json|xml|ya?ml|js|ts|tsx|jsx|css|html?|py|java|c|cpp|h|cs|go|rs|rb|php|sh|ps1|sql|log|ini|toml)$/i;
-const MAX_IMAGE = 12 * 1024 * 1024;
+const MAX_IMAGE = 32 * 1024 * 1024;
 
 function loadBoard(): BoardState {
   try { return sanitizeBoard(JSON.parse(window.localStorage.getItem(BOARD_KEY) || 'null')); } catch { return sanitizeBoard(null); }
@@ -174,7 +174,7 @@ export function Board({ onClose, onOpenChat, onAsk, notify }: {
         add('file', { title, text: (await file.text()).slice(0, BOARD_LIMITS.file) }, at);
       } else refused += 1;
     }
-    if (refused) notify(refused === 1 ? 'Un file non è stato aggiunto: servono testo, codice o immagini fino a 12 MB.' : `${refused} file non aggiunti: servono testo, codice o immagini fino a 12 MB.`);
+    if (refused) notify(refused === 1 ? 'Un file non è stato aggiunto: servono testo, codice o immagini fino a 32 MB.' : `${refused} file non aggiunti: servono testo, codice o immagini fino a 32 MB.`);
   }, [add, notify]);
 
   const remove = useCallback((id: string) => void leave([stage.current?.querySelector(`[data-node="${CSS.escape(id)}"]`)], () => {

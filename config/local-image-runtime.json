@@ -25,5 +25,18 @@
       "expectedBytes": 336213556,
       "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
     }
+  },
+  "upscale": {
+    "family": "seedvr2",
+    "name": "seedvr2_3b_fp8_e4m3fn.safetensors",
+    "source": "https://huggingface.co/Comfy-Org/SeedVR2",
+    "license": "apache-2.0",
+    "expectedBytes": 3392794232,
+    "sha256": "a0226eaa2c3e6f47ae5ce83225120f16479da890ced1a3bc32b1a14619787914",
+    "vae": {
+      "name": "seedvr2_ema_vae_fp16.safetensors",
+      "expectedBytes": 501324814,
+      "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1"
+    }
   }
 }

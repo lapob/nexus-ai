@@ -464,7 +464,7 @@ export function App() {
     const startedAt = Date.now();
     const assistant: Message = { id: uid(), role: 'assistant', createdAt: startedAt,
       // Il testo entra nella cronologia del modello: così può parlare dell'immagine nei turni successivi.
-      content: edit?.kind === 'upscale' ? `Ho ingrandito l'immagine in 2K: ${edit.base}`
+      content: edit?.kind === 'upscale' ? `Ho ingrandito l'immagine in 4K: ${edit.base}`
         : edit ? `Ho modificato l'immagine (${request.prompt}): ${edit.base}` : `Ho creato un'immagine: ${request.prompt}`,
       image: { id: uid(), prompt: request.prompt, size: request.size, status: 'generating', startedAt, ...(edit ? { kind: edit.kind, source: edit.source, base: edit.base } : {}) } };
     appendMessage(conversationId, assistant);
@@ -513,7 +513,7 @@ export function App() {
     pulseCore(1);
     // Offline nessun invio: il testo resta nel composer e si invia quando il PC torna raggiungibile.
     if (offlineRef.current) { notify(`${blockedRef.current}: il messaggio resta qui, pronto per dopo.`); return null; }
-    // Modifica dell'immagine appena creata ("rendila notturna", "ingrandiscila in 2K", /modifica, /2k).
+    // Modifica dell'immagine appena creata ("rendila notturna", "ingrandiscila in 4K", /modifica, /4k).
     const lastMessage = activeConversation()?.messages.at(-1);
     const lastImage = lastMessage?.role === 'assistant' && lastMessage.image?.status === 'done' ? lastMessage.image : null;
     const imagine = await loadImagine().catch(() => null);
@@ -524,11 +524,13 @@ export function App() {
     if (able !== caps) setCaps(able);
     if (edit && lastImage && platform.generateImage && able.imageEdit) {
       const base = lastImage.refined || lastImage.base || lastImage.prompt;
-      void createImage(text, { prompt: edit.kind === 'upscale' ? base : edit.instruction, size: lastImage.size as ImageSize }, { kind: edit.kind, source: shownImageId(lastImage), base });
+      // Una modifica ridisegna a grandezza normale: da un 4K riparte dal suo originale, uguale e molto più leggero da inviare.
+      const source = lastImage.kind === 'upscale' && lastImage.source ? lastImage.source : shownImageId(lastImage);
+      void createImage(text, { prompt: edit.kind === 'upscale' ? base : edit.instruction, size: lastImage.size as ImageSize }, { kind: edit.kind, source, base });
       return null;
     }
-    if (/^\/(?:modifica|edit|2k|upscale|ingrandisci)\b/i.test(text)) {
-      notify(lastImage ? 'La modifica delle immagini non è disponibile in questo momento.' : 'Crea prima un’immagine: poi puoi modificarla a parole o ingrandirla in 2K.');
+    if (/^\/(?:modifica|edit|[24]k|upscale|ingrandisci)\b/i.test(text)) {
+      notify(lastImage ? 'La modifica delle immagini non è disponibile in questo momento.' : 'Crea prima un’immagine: poi puoi modificarla a parole o ingrandirla in 4K.');
       return null;
     }
     // Richiesta di immagine ("genera un'immagine di…", "disegnami…", /immagine): la crea il generatore del server.
@@ -1168,9 +1170,9 @@ export function App() {
                                 void createImage(image.prompt, { prompt: image.prompt, size: image.size as ImageSize },
                                   image.kind && image.source && image.base ? { kind: image.kind, source: image.source, base: image.base } : undefined);
                               }}
-                              // Modifica e 2K agiscono sull'ultima immagine: i pulsanti compaiono solo lì.
+                              // Modifica e 4K agiscono sull'ultima immagine: i pulsanti compaiono solo lì.
                               onEdit={generating || !caps.imageEdit || message.id !== conversation!.messages.at(-1)?.id ? undefined : () => prefill('Rendila ')}
-                              onUpscale={generating || !caps.imageEdit || message.image.kind === 'upscale' || message.id !== conversation!.messages.at(-1)?.id ? undefined : () => void send('Ingrandiscila in 2K')} />
+                              onUpscale={generating || !caps.imageEdit || message.image.kind === 'upscale' || message.id !== conversation!.messages.at(-1)?.id ? undefined : () => void send('Ingrandiscila in 4K')} />
                             </Suspense>
                           </div>
                         ) : <div className="answer">

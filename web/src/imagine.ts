@@ -51,14 +51,14 @@ export function parseImageRequest(raw: string): ImageRequest | null {
 export interface ImageEdit { kind: 'edit' | 'upscale'; instruction: string }
 
 const EDIT_COMMAND = /^\/(?:modifica|edit)\b\s*/i;
-const UPSCALE_COMMAND = /^\/(?:2k|upscale|ingrandisci)\b\s*/i;
-// Ingrandimento: "ingrandiscila in 2K", "portala in alta risoluzione", "upscale it", "in 4K".
+const UPSCALE_COMMAND = /^\/(?:[24]k|upscale|ingrandisci)\b\s*/i;
+// Ingrandimento: "ingrandiscila in 4K", "portala in alta risoluzione", "upscale it", "in 4K".
 const UPSCALE = /^(?:(?:ora|adesso|e|poi|puoi|potresti|per\s+favore)\s+)*(?:ingrandisci(?:la|lo|mela|melo)?|porta(?:la|lo)|aumenta(?:ne)?\s+la\s+risoluzione|rendila\s+(?:pi[uù]\s+)?(?:nitida|definita|grande)|upscale|enlarge|make\s+it\s+(?:bigger|sharper))\b|^(?:in\s+)?(?:2k|4k|alta\s+risoluzione|hd)[\s.!]*$/i;
 // Modifica della precedente: imperativo con pronome o verbo di ritocco all'inizio della frase.
 const EDIT = /^(?:(?:ora|adesso|e|poi|puoi|potresti|per\s+favore)\s+)*(?:rendi(?:la|lo|mela|melo)|fa(?:lla|llo|mmela|mmelo)|trasforma(?:la|lo)|modifica(?:la|lo)|ritocca(?:la|lo)|colora(?:la|lo)|cambia(?:le|gli)?|togli(?:le|gli)?|rimuovi|aggiungi(?:le|gli)?|metti(?:le|gli)?|sostituisci|make\s+it|turn\s+it|change|add|remove|replace|put)\b/i;
 
 /**
- * Riconosce una modifica dell'immagine appena creata ("rendila notturna", "ingrandiscila in 2K", "/modifica …").
+ * Riconosce una modifica dell'immagine appena creata ("rendila notturna", "ingrandiscila in 4K", "/modifica …").
  * Va usata solo quando l'ultimo messaggio dell'assistente è un'immagine completata.
  */
 export function parseImageEdit(raw: string): ImageEdit | null {

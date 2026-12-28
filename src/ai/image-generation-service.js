@@ -98,6 +98,8 @@ const clampStrength = (value) => Math.min(0.85, Math.max(0.35, Number(value) || 
 
 /** Ingrandimento 4K fedele: SeedVR2 ricostruisce il dettaglio in un passo solo, senza ridisegnare il soggetto. */
 const UPSCALE_MEGAPIXELS = 8.3;
+// A riquadri: su 16 GB l'immagine intera arriva all'orlo e, traboccando nella RAM, passa da 40 a 166 secondi (28/12/2026).
+const UPSCALE_TILES = { tile_size: 768, overlap: 128, temporal_size: 64, temporal_overlap: 8 };
 
 function buildUpscaleWorkflow({ source, model, vae, seed = Math.floor(Math.random() * 2_147_483_647), megapixels = UPSCALE_MEGAPIXELS }) {
   return {
@@ -105,11 +107,11 @@ function buildUpscaleWorkflow({ source, model, vae, seed = Math.floor(Math.rando
     2: { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['1', 0], upscale_method: 'lanczos', megapixels, resolution_steps: 16 } },
     3: { class_type: 'SeedVR2Preprocess', inputs: { resized_images: ['2', 0] } },
     4: { class_type: 'VAELoader', inputs: { vae_name: vae } },
-    5: { class_type: 'VAEEncode', inputs: { pixels: ['3', 0], vae: ['4', 0] } },
+    5: { class_type: 'VAEEncodeTiled', inputs: { pixels: ['3', 0], vae: ['4', 0], ...UPSCALE_TILES } },
     6: { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } },
     7: { class_type: 'SeedVR2Conditioning', inputs: { model: ['6', 0], vae_conditioning: ['5', 0] } },
     8: { class_type: 'KSampler', inputs: { seed, steps: 1, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: ['6', 0], positive: ['7', 0], negative: ['7', 1], latent_image: ['5', 0] } },
-    9: { class_type: 'VAEDecode', inputs: { samples: ['8', 0], vae: ['4', 0] } },
+    9: { class_type: 'VAEDecodeTiled', inputs: { samples: ['8', 0], vae: ['4', 0], ...UPSCALE_TILES } },
     10: { class_type: 'SeedVR2PostProcessing', inputs: { images: ['9', 0], original_resized_images: ['2', 0], color_correction_method: 'wavelet' } },
     11: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['10', 0] } }
   };
@@ -615,12 +617,20 @@ class ImageGenerationService {
 
   async runComfyWorkflow({ prompt, size, signal, mode, source, mask = '', strength, steps }) {
     const clientId = `nexusnxs-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const queued = await this.fetchImpl(endpointUrl(this.endpoint, 'prompt'), {
+    const submit = (workflow) => this.fetchImpl(endpointUrl(this.endpoint, 'prompt'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: clientId, prompt: mode === 'upscale' && this.upscaler ? buildUpscaleWorkflow({ source, ...this.upscaler }) : buildComfyWorkflow({ prompt, size, model: this.model, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, mask, strength, steps }) }),
+      body: JSON.stringify({ client_id: clientId, prompt: workflow }),
       signal
     });
+    const standard = () => buildComfyWorkflow({ prompt, size, model: this.model, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, mask, strength, steps });
+    const enlarging = mode === 'upscale' && this.upscaler;
+    let queued = await submit(enlarging ? buildUpscaleWorkflow({ source, ...this.upscaler }) : standard());
+    // Il modello del 4K non è installato: ComfyUI rifiuta subito, e l'ingrandimento riesce lo stesso col generatore.
+    if (enlarging && queued.status === 400) {
+      void queued.body?.cancel?.().catch(() => {});
+      queued = await submit(standard());
+    }
     const queuedPayload = await this.providerJson(queued, MAX_METADATA_BYTES, signal);
     if (!queued.ok || !queuedPayload.prompt_id) {
       throw Object.assign(new Error('ComfyUI non ha accettato il workflow.'), { code: 'IMAGE_PROVIDER_ERROR' });
