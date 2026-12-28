@@ -73,8 +73,6 @@ class WatchList implements WatchSheet {
         list.setVerticalScrollBarEnabled(false);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list.setClipToPadding(false);
-        list.setVerticalFadingEdgeEnabled(true);
-        list.setFadingEdgeLength(Math.round(size * .13f));
         list.setItemsCanFocus(true);
         list.setPadding(Math.round(size * .115f), Math.round(size * .13f), Math.round(size * .115f), Math.round(size * .3f));
         list.setAdapter(adapter);

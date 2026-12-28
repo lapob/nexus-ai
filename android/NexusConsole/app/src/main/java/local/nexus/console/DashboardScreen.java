@@ -374,6 +374,9 @@ final class DashboardScreen {
         LinearLayout inboxPanel = new LinearLayout(ui.context());
         inboxPanel.setOrientation(LinearLayout.VERTICAL);
         dashboardPanels.put(INBOX, inboxPanel);
+        // La luce delle schede sporge appena per lo slancio.
+        navigation.setClipChildren(false);
+        navigation.setClipToPadding(false);
         navigation.addView(strip, new LinearLayout.LayoutParams(-1, -2));
         for (LinearLayout panel : dashboardPanels.values()) content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 

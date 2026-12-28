@@ -17,6 +17,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -105,12 +106,17 @@ final class TabStrip extends LinearLayout {
         if (off && index >= 0) put(index, index + 1f);
         light0.to(goal, NexusMotion.ENTER);
         if (index < 0) return;
+        postDelayed(() -> hush(getChildAt(index).getBackground()), HANDOVER_MS);
         // Il bordo davanti tira, quello dietro lo raggiunge: la luce si allunga e si raccoglie.
         boolean onward = index > from;
         left.to(index, onward ? TRAIL : LEAD);
         right.to(index + 1f, onward ? LEAD : TRAIL);
     }
 
+    /** Il tocco ha già risposto: quando arriva la luce il suo cerchio non deve restarle sotto come un'ombra. */
+    private static void hush(Drawable touch) { touch.setVisible(false, false); touch.setVisible(true, false); }
+
+    private static final long HANDOVER_MS = 90L;
     private static final int LEAD = 480, TRAIL = 640;
 
     private void put(float start, float end) {
@@ -141,7 +147,7 @@ final class TabStrip extends LinearLayout {
         View tab = getChildAt(index), after = getChildAt(Math.min(last, index + 1));
         float here = right ? tab.getRight() : tab.getLeft(), there = right ? after.getRight() : after.getLeft();
         // La molla supera appena la meta: sull'ultima scheda prosegue senza un'altra a cui arrivare.
-        return Math.max(-ui.dp(3), Math.min(getWidth() + ui.dp(3), index == last || share < 0f ? here + share * tab.getWidth() : here + (there - here) * share));
+        return Math.max(-ui.dp(BEYOND), Math.min(getWidth() + ui.dp(BEYOND), index == last || share < 0f ? here + share * tab.getWidth() : here + (there - here) * share));
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -157,7 +163,55 @@ final class TabStrip extends LinearLayout {
         View tab = getChildAt(0);
         light.setAlpha(Math.round(255 * lit));
         light.setBounds(Math.round(edge(from, false)), tab.getTop(), Math.round(edge(to, true)), tab.getBottom());
-        light.draw(canvas);
+        Rect glow = light.getBounds();
+        if (Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated() && (glow.left < 0 || glow.right > getWidth())) melt(canvas, glow); else light.draw(canvas);
+    }
+
+    /** Quanto la luce può sporgere oltre la fila per lo slancio, e quanto prima del bordo comincia a sciogliersi. */
+    private static final int BEYOND = 12, MELT = 22;
+    private Object haze;
+
+    /** Lo slancio porta la luce oltre l'ultima scheda: lì perde fuoco e si scioglie, invece di finire su un taglio. */
+    @androidx.annotation.RequiresApi(31)
+    private void melt(Canvas canvas, Rect glow) {
+        if (haze == null) haze = new Haze();
+        Haze soft = (Haze) haze;
+        int out = ui.dp(BEYOND) * 2, width = getWidth(), height = getHeight();
+        boolean before = glow.left < 0;
+        float beyond = Math.min(1f, (before ? -glow.left : glow.right - width) / (float) ui.dp(BEYOND));
+        soft.blur(Math.round(beyond * 6f), getResources().getDisplayMetrics().density);
+        for (android.graphics.RenderNode node : new android.graphics.RenderNode[] { soft.far, soft.near }) {
+            node.setPosition(-out, -out, width + out, height + out);
+            Canvas copy = node.beginRecording();
+            copy.translate(out, out);
+            light.draw(copy);
+            if (node == soft.near) {
+                float edge = before ? 0f : width, inside = edge + (before ? 1 : -1) * ui.dp(MELT) * beyond;
+                soft.mask.setShader(new android.graphics.LinearGradient(inside, 0f, edge, 0f, Color.BLACK, Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP));
+                copy.drawRect(-out, -out, width + out, height + out, soft.mask);
+            }
+            node.endRecording();
+        }
+        canvas.drawRenderNode(soft.far);
+        canvas.drawRenderNode(soft.near);
+    }
+
+    @androidx.annotation.RequiresApi(31)
+    private static final class Haze {
+        final android.graphics.RenderNode far = new android.graphics.RenderNode("alone"), near = new android.graphics.RenderNode("luce");
+        final Paint mask = new Paint();
+        private int step;
+
+        Haze() {
+            mask.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            near.setUseCompositingLayer(true, null);
+        }
+
+        void blur(int next, float density) {
+            if (next == step) return;
+            step = next;
+            far.setRenderEffect(next == 0 ? null : android.graphics.RenderEffect.createBlurEffect(next * density, next * density, android.graphics.Shader.TileMode.DECAL));
+        }
     }
 
     /** I nomi si disegnano chiari fuori dalla luce e scuri dentro: a metà strada restano interi da leggere. */

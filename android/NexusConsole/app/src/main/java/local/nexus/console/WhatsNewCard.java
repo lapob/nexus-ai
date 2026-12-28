@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Pubblico a tempo: un’ora e si richiude da solo, o senza scadenza",
-        "Comandi sempre eseguiti, anche premuti uno dopo l’altro",
-        "Spegni tutto chiude anche il pubblico"
+        "Orologio: sfocatura vera su tutta la cornice, senza ombre",
+        "Orologio: ciò che esce perde fuoco, ciò che arriva è nitido",
+        "Schede: la luce si scioglie ai lati, senza tagli"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.120.0";
+    static final String PICTURED = "1.121.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

@@ -131,8 +131,6 @@ final class WatchApps {
         list.setSelector(android.R.color.transparent);
         list.setVerticalScrollBarEnabled(false);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        list.setVerticalFadingEdgeEnabled(true);
-        list.setFadingEdgeLength(Math.round(size * .13f));
         list.setItemsCanFocus(true);
         list.setAdapter(adapter);
         list.setOnScrollListener(new AbsListView.OnScrollListener() {

@@ -235,7 +235,8 @@ test('ingrandimento 4K: un passo solo, colori dell originale, e senza il suo mod
   const flow = buildUpscaleWorkflow({ source: 'in.png', model: 's.safetensors', vae: 'v.safetensors', seed: 7 }), kinds = Object.values(flow).map((node) => node.class_type);
   assert.ok(flow[2].inputs.megapixels > 8);
   assert.equal(flow[8].inputs.steps, 1);
-  assert.equal(flow[10].inputs.color_correction_method, 'lab');
+  // Con «lab» su questa scheda video l'immagine esce a pezzi (visto dal vero il 28/12/2026).
+  assert.equal(flow[10].inputs.color_correction_method, 'wavelet');
   assert.ok(!kinds.includes('CLIPTextEncode'), 'nessuna descrizione: il soggetto non si reinventa');
   const base = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors' };
   assert.equal(new ImageGenerationService(base).upscaler, null);

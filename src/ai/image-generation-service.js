@@ -110,7 +110,7 @@ function buildUpscaleWorkflow({ source, model, vae, seed = Math.floor(Math.rando
     7: { class_type: 'SeedVR2Conditioning', inputs: { model: ['6', 0], vae_conditioning: ['5', 0] } },
     8: { class_type: 'KSampler', inputs: { seed, steps: 1, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: ['6', 0], positive: ['7', 0], negative: ['7', 1], latent_image: ['5', 0] } },
     9: { class_type: 'VAEDecode', inputs: { samples: ['8', 0], vae: ['4', 0] } },
-    10: { class_type: 'SeedVR2PostProcessing', inputs: { images: ['9', 0], original_resized_images: ['2', 0], color_correction_method: 'lab' } },
+    10: { class_type: 'SeedVR2PostProcessing', inputs: { images: ['9', 0], original_resized_images: ['2', 0], color_correction_method: 'wavelet' } },
     11: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['10', 0] } }
   };
 }

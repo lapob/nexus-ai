@@ -57,6 +57,8 @@ final class WatchScene extends FrameLayout {
     private final WatchDial dial;
     private final WatchStage stage;
     private final ToTopView toTop;
+    /** Nucleo, pagine, fogli e domanda: tutto ciò che si muove passa da qui, e al bordo si scioglie. */
+    private final WatchLens lens;
     private final FrameLayout coreHolder;
     private final ControlCoreView core;
     private final HoldGesture hold;
@@ -89,6 +91,8 @@ final class WatchScene extends FrameLayout {
         addView(sky, new LayoutParams(size, size));
         dial = new WatchDial(ui.context(), motion, WatchPages.COUNT);
         addView(dial, new LayoutParams(size, size));
+        lens = new WatchLens(ui.context());
+        addView(lens, new LayoutParams(size, size));
         coreHolder = new FrameLayout(ui.context());
         core = new ControlCoreView(ui.context(), motion);
         coreHolder.addView(core, new LayoutParams(-1, -1));
@@ -99,21 +103,17 @@ final class WatchScene extends FrameLayout {
         counter.setAlpha(0f);
         coreHolder.addView(counter, new LayoutParams(-2, -2, Gravity.CENTER));
         int base = Math.round(size * CORE_BASE);
-        addView(coreHolder, new LayoutParams(base, base));
+        lens.addView(coreHolder, new LayoutParams(base, base));
         coreHolder.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         hold = new HoldGesture(coreHolder, core);
         coreHolder.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         hold.set(null, null, null, null);
         core.setRestful(true);
         pages = new WatchPages(ui, size, commands);
-        for (View view : pages.pages) addView(view, new LayoutParams(size, size));
+        for (View view : pages.pages) lens.addView(view, new LayoutParams(size, size));
         stage = new WatchStage(ui, size);
-        addView(stage, new LayoutParams(size, size));
-        View veil = new View(ui.context());
-        veil.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0x00020607, 0xD9020607, 0xFF020607, 0xFF020607 }));
-        veil.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        addView(veil, new LayoutParams(size, Math.round(size * .28f), Gravity.BOTTOM));
-        toTop = new ToTopView(ui, Math.round(size * .165f), this::scroller, this::toTop).veil(veil);
+        lens.addView(stage, new LayoutParams(size, size));
+        toTop = new ToTopView(ui, Math.round(size * .165f), this::scroller, this::toTop);
         LayoutParams low = new LayoutParams(toTop.size(), toTop.size(), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         low.topMargin = Math.round(size * TOP_Y - toTop.size() / 2f);
         addView(toTop, low);
@@ -237,7 +237,7 @@ final class WatchScene extends FrameLayout {
         // Solo la scheda di un valore vive dentro l'anello.
         veils = !(value instanceof WatchMetrics);
         View view = value.view();
-        addView(view, indexOfChild(stage), new LayoutParams(size, size));
+        lens.addView(view, lens.indexOfChild(stage), new LayoutParams(size, size));
         view.setPivotX(x);
         view.setPivotY(y);
         animateSheet(1f);
@@ -291,11 +291,11 @@ final class WatchScene extends FrameLayout {
     }
 
     private View sheetView() {
-        View view = getChildAt(indexOfChild(stage) - 1);
+        View view = lens.getChildAt(lens.indexOfChild(stage) - 1);
         return view == pages.pages[WatchPages.COUNT - 1] ? null : view;
     }
 
-    private void clearSheet() { View view = sheetView(); if (view != null) removeView(view); }
+    private void clearSheet() { View view = sheetView(); if (view != null) lens.removeView(view); }
 
     // #endregion
 
@@ -325,6 +325,7 @@ final class WatchScene extends FrameLayout {
             if (!shown) continue;
             float scale = (PAGE_SCALE + (1f - PAGE_SCALE) * near) * (1f - .08f * open) * (1f + .12f * covered);
             view.setAlpha(alpha);
+            WatchLens.focus(view, motion.enabled() ? Math.max(covered, open) : 0f);
             view.setTranslationX(arrives ? (returning - 1f) * size : returning * size);
             view.setTranslationY(away * size);
             WatchPages.drift(pages.pages[index], away, size);
@@ -350,12 +351,23 @@ final class WatchScene extends FrameLayout {
             stage.setAlpha(open * open);
             stage.setTranslationY((1f - open) * size * .16f);
         }
+        focusEdges(open, covered);
         // Sotto un elenco o il menu l'anello si spegne: arrivano fino al bordo.
         dial.setPlace(position, open, veils ? covered : 0f, covered, returning);
         sky.setPlace(position * (1f - returning), open, stageTone, alone);
         setTranslationX(resist * size * .1f);
         if (toTop != null) followTop();
     }
+
+    /** Al bordo c'è qualcosa mentre una scena passa, e sempre dove un elenco scorre. */
+    private void focusEdges(float open, float covered) {
+        if (!motion.enabled()) { lens.set(0f, 0f); return; }
+        float between = Math.abs(position - Math.round(position)), lists = Math.max(0f, 1f - Math.abs(position - WatchPages.APPS)) * (1f - returning) * (1f - covered);
+        float moving = Math.max(Math.min(1f, 4f * between), Math.max(passing(returning), passing(covered)));
+        lens.set(moving * (1f - open), Math.max(lists, sheet != null && sheet.list() != null ? covered : 0f) * (1f - open));
+    }
+
+    private static float passing(float at) { return Math.min(1f, 4f * at * (1f - at)); }
 
     // #endregion
 
