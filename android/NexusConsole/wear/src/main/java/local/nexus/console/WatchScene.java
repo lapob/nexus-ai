@@ -337,7 +337,7 @@ final class WatchScene extends FrameLayout {
         if (coreShown != (coreHolder.getVisibility() == VISIBLE)) coreHolder.setVisibility(coreShown ? VISIBLE : INVISIBLE);
         if (coreShown) {
             // Il nucleo e il tasto che ha davanti sono una cosa sola: stessa scala, stessa strada della pagina.
-            float away = returning > 0f ? 0f : -position, homeScale = (PAGE_SCALE + (1f - PAGE_SCALE) * home) * (1f + .12f * covered), scale = homeScale + (STAGE_SCALE + (ALONE_SCALE - STAGE_SCALE) * alone - homeScale) * stageOpen;
+            float away = returning > 0f ? 0f : -position, homeScale = (PAGE_SCALE + (1f - PAGE_SCALE) * home) * (1f + .12f * covered), atHome = homeScale * WatchPages.CORE_SIZE / .42f, scale = atHome + (STAGE_SCALE + (ALONE_SCALE - STAGE_SCALE) * alone - atHome) * stageOpen;
             float homeY = .5f + (WatchPages.CORE_Y - .5f + pages.coreDrift() / size) * homeScale + away, y = homeY + (STAGE_Y + (.5f - STAGE_Y) * alone - homeY) * stageOpen, half = size * CORE_BASE / 2f;
             coreHolder.setAlpha(alpha);
             coreHolder.setScaleX(scale);

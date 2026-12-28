@@ -139,9 +139,6 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         menu = new WatchMenu(ui, size, new WatchMenu.Choice() {
             @Override public void page(int page) { scene.jump(page); }
             @Override public void settings(View from) { showSettings(); }
-            @Override public String visitors() { return !PublicAccess.known(snapshot) ? "" : PublicAccess.moving(snapshot) ? "…" : PublicAccess.spoken(snapshot); }
-            @Override public boolean open() { return PublicAccess.open(snapshot) && !PublicAccess.moving(snapshot); }
-            @Override public void access() { togglePublic(); }
             @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
             @Override public boolean canSwitch() { return online && !apps.opened().isEmpty(); }
             @Override public void switcher() { onSwitch(); }
@@ -187,6 +184,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     private void draw(JSONObject value) {
         scene.pages.update(value);
+        scene.pages.access(value, unlocking);
         metrics.update(value);
         int[] now = WatchMetrics.percents(value);
         scene.dial().setMetrics(now[0], now[1], now[2], now[3]);
@@ -800,6 +798,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private void leaveStage() {
         question = null;
         counting = false;
+        unlocking = false;
         authenticator.cancelPending();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         scene.closeStage();
@@ -873,17 +872,39 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "ai-stop"), ticket -> service(ticket, spec, null));
     }
 
-    /** Chiudere agli altri vale subito; aprire a tutti si chiede, come sul telefono. */
-    private void togglePublic() {
-        if (PublicAccess.moving(snapshot)) return;
+    /** Toccato «Pubblico», si aspetta lo sblocco. */
+    private boolean unlocking;
+
+    /** Un tocco e la scelta è già di là, come sul telefono: chiudere vale subito, aprire vuole lo sblocco, che dice cosa succede. */
+    @Override public void togglePublic() {
+        if (unlocking || PublicAccess.moving(snapshot)) return;
+        WatchTouch.feel(WatchTouch.PRESS);
         if (PublicAccess.open(snapshot)) {
-            PublicAccess.close(session, menu::refresh, () -> { menu.refresh(); WatchTouch.feel(WatchTouch.EDGE); });
-            menu.refresh();
+            PublicAccess.close(session, () -> accessDone(WatchTouch.DONE), () -> accessDone(WatchTouch.REFUSED));
+            scene.pages.access(snapshot, false);
             return;
         }
-        openPublic(PublicAccess.USUAL_MINUTES);
+        if (!getSystemService(android.app.KeyguardManager.class).isDeviceSecure()) { outcome("Serve un PIN", "Imposta il blocco schermo dell’orologio"); return; }
+        unlocking = true;
+        scene.pages.access(snapshot, true);
+        Runnable refused = () -> accessDone(WatchTouch.REFUSED);
+        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "public-open", "minutes", PublicAccess.USUAL_MINUTES), plan -> {
+            JSONObject proposal = plan.optJSONObject("proposal");
+            // Se intanto si è abbassato il polso o la connessione è caduta, lo sblocco non compare da solo più tardi.
+            if (proposal == null || !foreground || !unlocking) { refused.run(); return; }
+            session.prefetchProof("service-execute");
+            authenticator.authenticateThen("Aprire l’AI a tutti per un’ora?", () -> session.requestWithProof("service-execute", "/api/system/service/execute",
+                json("ticketId", proposal.optString("id"), "approved", true), result -> { PublicAccess.settled(true); accessDone(WatchTouch.DONE); }, true, refused), () -> accessDone(WatchTouch.EDGE));
+        }, true, refused);
     }
 
+    private void accessDone(int touch) {
+        unlocking = false;
+        WatchTouch.feel(touch);
+        if (snapshot != null) scene.pages.access(snapshot, false);
+    }
+
+    /** Chiesto a voce: la durata l'ha detta chi parla e si conferma nella scena. */
     private void openPublic(int minutes) {
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.WARM;
@@ -894,6 +915,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "public-open", "minutes", minutes), ticket ->
             session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", ticket, "approved", true), result -> {
                 PublicAccess.settled(true);
+                if (snapshot != null) scene.pages.access(snapshot, false);
                 if (question == spec) leaveStage();
             }, true, () -> failed(spec)));
     }

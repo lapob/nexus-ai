@@ -25,7 +25,7 @@ import java.util.List;
  */
 @SuppressLint("ViewConstructor")
 final class WatchMenu extends FrameLayout implements WatchSheet {
-    interface Choice { void page(int page); void settings(View from); void app(String id); boolean canSwitch(); void switcher(); void assistant(); /** Chi può usare l'AI: aperta a tutti o solo tua; vuoto se il server non lo sa. */ String visitors(); boolean open(); void access(); List<WatchList.Row> favourites(); /** Quanto è pieno e che cosa dice la pagina, adesso. */ int level(int page); String now(int page); }
+    interface Choice { void page(int page); void settings(View from); void app(String id); boolean canSwitch(); void switcher(); void assistant(); List<WatchList.Row> favourites(); /** Quanto è pieno e che cosa dice la pagina, adesso. */ int level(int page); String now(int page); }
 
     /** Nello stesso ordine in cui si scorrono (vedi {@link WatchPages}): dal più usato, in fondo l'elenco lungo. */
     static final String[][] PAGES = { { "Nucleo", "nexus" }, { "Computer", "system" }, { "Audio", "volume" }, { "App", "apps" } };
@@ -94,8 +94,6 @@ final class WatchMenu extends FrameLayout implements WatchSheet {
                 .action(index == current ? "Pagina aperta" : "", () -> choice.page(page)));
         }
         rows.add(new WatchList.Row("NexusNXS").glyph("voice").action("", choice::assistant));
-        String visitors = choice.visitors();
-        if (!visitors.isEmpty()) rows.add(new WatchList.Row("Pubblico").glyph("people").ring(choice.open() ? 100 : 0).detail(visitors).action(choice.open() ? "Tocca per chiudere agli altri" : "Tocca per aprire a tutti", choice::access));
         if (choice.canSwitch()) rows.add(new WatchList.Row("Passa a…").glyph("front").action("", choice::switcher));
         // Le app più usate si aprono da qualunque pagina, senza cercarle nell'elenco.
         rows.addAll(choice.favourites());

@@ -25,11 +25,15 @@ import org.json.JSONObject;
 final class WatchPages {
     static final int CORE = 0, PC = 1, AUDIO = 2, APPS = 3, COUNT = 4;
     /** Altezza del nucleo, in frazioni del diametro: la scena vi porta i suoi grani. */
-    static final float CORE_Y = .39f;
+    static final float CORE_Y = .345f;
+    /** Quanto è largo il tasto sul nucleo. */
+    static final float CORE_SIZE = .37f;
 
     interface Commands {
         void toggleAi();
         void toggleAll();
+        /** Privato o pubblico. */
+        void togglePublic();
         /** Una parte sola: ricerca web o immagini. */
         void toggleSearch(boolean on);
         void toggleImages(boolean on);
@@ -62,6 +66,7 @@ final class WatchPages {
     private final Runnable again = () -> power(latest, AiPower.state(latest));
     private MediaKeyView previous, play, next, mute, output, tones;
     private WatchKey timer;
+    private WatchDoor door;
     private String planned = "";
     private boolean playing, muted;
     private final MediaHold hold = new MediaHold();
@@ -153,7 +158,7 @@ final class WatchPages {
         clock = line(13, NexusUi.MUTED, false);
         place(page, clock, size, .5f, .078f, .3f);
         // Acceso, spento, in corso: lo dicono le luci del tasto e delle sue parti. Le stesse parole stanno solo nella descrizione.
-        all = new WatchKey(ui, Math.round(size * .42f)).set("power", "Accendi tutto", false, true).lamps(WatchKey.OFF, WatchKey.OFF, WatchKey.OFF);
+        all = new WatchKey(ui, Math.round(size * CORE_SIZE)).set("power", "Accendi tutto", false, true).lamps(WatchKey.OFF, WatchKey.OFF, WatchKey.OFF);
         all.clear();
         all.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         all.setOnClickListener(view -> commands.toggleAll());
@@ -164,11 +169,15 @@ final class WatchPages {
         search.setOnClickListener(view -> commands.toggleSearch(searchPower.ask(!search.isSelected())));
         images = part("image");
         images.setOnClickListener(view -> commands.toggleImages(imagesPower.ask(!images.isSelected())));
-        place(page, enginePart = named(engine, "AI"), size, .235f, .655f, 0f);
-        place(page, searchPart = named(search, "Web"), size, .5f, .795f, 0f);
-        place(page, imagesPart = named(images, "Immagini"), size, .765f, .655f, 0f);
+        place(page, enginePart = named(engine, "AI"), size, .205f, .6f, 0f);
+        place(page, searchPart = named(search, "Web"), size, .5f, .675f, 0f);
+        place(page, imagesPart = named(images, "Immagini"), size, .795f, .6f, 0f);
         for (WatchKey key : new WatchKey[] { engine, images, search }) links.link(all, key, false);
         aim();
+        door = new WatchDoor(ui, size);
+        door.setOnClickListener(view -> commands.togglePublic());
+        place(page, door, size, .5f, .866f, 0f);
+        door.setVisibility(View.INVISIBLE);
         for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.INVISIBLE);
     }
 
@@ -183,7 +192,7 @@ final class WatchPages {
     /** Il tasto, poi le parti una dopo l'altra. */
     void grow() {
         if (!known || !ui.motion().enabled()) return;
-        View[] order = { all, enginePart, searchPart, imagesPart };
+        View[] order = { all, enginePart, searchPart, imagesPart, door };
         for (int index = 0; index < order.length; index++) {
             order[index].setScaleX(.6f);
             order[index].setScaleY(.6f);
@@ -240,6 +249,12 @@ final class WatchPages {
         params.topMargin = ui.dp(1);
         column.addView(words, params);
         return column;
+    }
+
+    /** Di chi è l'AI adesso; un server più vecchio non lo sa e allora non si mostra. */
+    void access(JSONObject s, boolean asking) {
+        door.setVisibility(PublicAccess.known(s) ? View.VISIBLE : View.INVISIBLE);
+        door.show(s, asking);
     }
 
     /** Il comando non è partito: le luci tornano a dire soltanto ciò che è misurato. */
