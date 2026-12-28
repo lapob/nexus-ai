@@ -58,7 +58,7 @@ jobs:
         run: |
           for pausa in 0 30 60 90 120 180 240; do
             sleep "$pausa"
-            if esito=$(npm audit signatures --cache "$(mktemp -d)" 2>&1); then echo "$esito"; exit 0; fi
+            if esito=$(npm audit signatures --maxsockets 5 --cache "$(mktemp -d)" 2>&1); then echo "$esito"; exit 0; fi
             echo "$esito"
           done
           echo "::error::$(echo "$esito" | grep -v '^$' | tail -n 6 | tr '\n' ' ')"
