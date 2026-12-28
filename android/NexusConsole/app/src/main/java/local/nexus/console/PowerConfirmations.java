@@ -269,14 +269,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     }
 
     @Override public void openPublic(Runnable settled) {
-        Runnable kept = () -> { settled.run(); Notice.show(ui.context(), "L’AI è rimasta privata: riprova tra poco"); };
-        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "public-open", "minutes", PublicAccess.USUAL_MINUTES), plan -> {
-            JSONObject proposal = plan.optJSONObject("proposal");
-            if (proposal == null) { kept.run(); return; }
-            session.prefetchProof("service-execute");
-            authenticator.authenticateThen("Aprire l’AI a tutti per un’ora?", () -> session.requestWithProof("service-execute", "/api/system/service/execute",
-                json("ticketId", proposal.optString("id"), "approved", true), result -> { PublicAccess.settled(true); settled.run(); }, true, kept), settled);
-        }, true, kept);
+        authenticator.unlockedThen(() -> PublicAccess.choose(session, true, settled, () -> { settled.run(); Notice.show(ui.context(), "L’AI è rimasta privata: riprova tra poco"); }), settled);
     }
 
     @Override public void choosePublic() { planPublic(PublicAccess.USUAL_MINUTES); }

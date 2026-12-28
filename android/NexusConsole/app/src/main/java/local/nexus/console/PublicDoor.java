@@ -29,8 +29,6 @@ final class PublicDoor {
     private final TextView visitors, until;
     private JSONObject snapshot;
     private boolean open, moving, drawn;
-    /** Si è toccato «Pubblico» e si aspetta lo sblocco: la luce è già lì, se si annulla torna indietro. */
-    private boolean asking;
 
     PublicDoor(NexusUi ui, ServiceControls controls) {
         this.ui = ui;
@@ -105,9 +103,8 @@ final class PublicDoor {
     boolean render(JSONObject value) {
         snapshot = value;
         box.setVisibility(PublicAccess.known(value) ? View.VISIBLE : View.GONE);
-        boolean waits = asking || PublicAccess.moving(value);
         // Mentre cambia, la luce è già dove si è chiesto: calda finché il PC non conferma.
-        boolean shown = PublicAccess.open(value) != waits;
+        boolean waits = PublicAccess.moving(value), shown = PublicAccess.shown(value);
         if (!drawn || shown != open || waits != moving) {
             boolean slides = drawn && shown != open;
             open = shown;
@@ -124,8 +121,6 @@ final class PublicDoor {
         show(until, end > 0L ? Formats.clock(end) : "");
         mine.setContentDescription("Privato: la tua AI risponde solo a te");
         others.setContentDescription("Pubblico: la tua AI risponde a tutti" + (open && !moving ? ". " + PublicAccess.spoken(value) + (count > 0 && end > 0L ? ", fino alle " + Formats.clock(end) : "") : ""));
-        mine.setEnabled(!moving);
-        others.setEnabled(!moving);
         return moving;
     }
 
@@ -160,13 +155,9 @@ final class PublicDoor {
     }
 
     private void choose(boolean all) {
-        if (moving || all == PublicAccess.open(snapshot)) return;
+        if (all == PublicAccess.shown(snapshot)) return;
         box.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-        if (all) {
-            asking = true;
-            controls.openPublic(() -> { asking = false; render(snapshot); });
-        }
-        else controls.closePublic(() -> render(snapshot));
+        if (all) controls.openPublic(() -> render(snapshot)); else controls.closePublic(() -> render(snapshot));
         render(snapshot);
     }
 }

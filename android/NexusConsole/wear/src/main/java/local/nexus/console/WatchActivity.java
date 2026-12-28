@@ -184,7 +184,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     private void draw(JSONObject value) {
         scene.pages.update(value);
-        scene.pages.access(value, unlocking);
+        scene.pages.access(value);
         metrics.update(value);
         int[] now = WatchMetrics.percents(value);
         scene.dial().setMetrics(now[0], now[1], now[2], now[3]);
@@ -798,7 +798,6 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private void leaveStage() {
         question = null;
         counting = false;
-        unlocking = false;
         authenticator.cancelPending();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         scene.closeStage();
@@ -872,36 +871,19 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "ai-stop"), ticket -> service(ticket, spec, null));
     }
 
-    /** Toccato «Pubblico», si aspetta lo sblocco. */
-    private boolean unlocking;
-
-    /** Un tocco e la scelta è già di là, come sul telefono: chiudere vale subito, aprire vuole lo sblocco, che dice cosa succede. */
+    /** Un tocco e la scelta è già di là, come sul telefono. */
     @Override public void togglePublic() {
-        if (unlocking || PublicAccess.moving(snapshot)) return;
         WatchTouch.feel(WatchTouch.PRESS);
-        if (PublicAccess.open(snapshot)) {
-            PublicAccess.close(session, () -> accessDone(WatchTouch.DONE), () -> accessDone(WatchTouch.REFUSED));
-            scene.pages.access(snapshot, false);
-            return;
-        }
-        if (!getSystemService(android.app.KeyguardManager.class).isDeviceSecure()) { outcome("Serve un PIN", "Imposta il blocco schermo dell’orologio"); return; }
-        unlocking = true;
-        scene.pages.access(snapshot, true);
+        boolean open = !PublicAccess.shown(snapshot);
         Runnable refused = () -> accessDone(WatchTouch.REFUSED);
-        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "public-open", "minutes", PublicAccess.USUAL_MINUTES), plan -> {
-            JSONObject proposal = plan.optJSONObject("proposal");
-            // Se intanto si è abbassato il polso o la connessione è caduta, lo sblocco non compare da solo più tardi.
-            if (proposal == null || !foreground || !unlocking) { refused.run(); return; }
-            session.prefetchProof("service-execute");
-            authenticator.authenticateThen("Aprire l’AI a tutti per un’ora?", () -> session.requestWithProof("service-execute", "/api/system/service/execute",
-                json("ticketId", proposal.optString("id"), "approved", true), result -> { PublicAccess.settled(true); accessDone(WatchTouch.DONE); }, true, refused), () -> accessDone(WatchTouch.EDGE));
-        }, true, refused);
+        if (open) authenticator.unlockedThen(() -> PublicAccess.choose(session, true, () -> accessDone(WatchTouch.DONE), refused), refused);
+        else PublicAccess.choose(session, false, () -> accessDone(WatchTouch.DONE), refused);
+        scene.pages.access(snapshot);
     }
 
     private void accessDone(int touch) {
-        unlocking = false;
         WatchTouch.feel(touch);
-        if (snapshot != null) scene.pages.access(snapshot, false);
+        if (snapshot != null) scene.pages.access(snapshot);
     }
 
     /** Chiesto a voce: la durata l'ha detta chi parla e si conferma nella scena. */
@@ -915,7 +897,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "public-open", "minutes", minutes), ticket ->
             session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", ticket, "approved", true), result -> {
                 PublicAccess.settled(true);
-                if (snapshot != null) scene.pages.access(snapshot, false);
+                if (snapshot != null) scene.pages.access(snapshot);
                 if (question == spec) leaveStage();
             }, true, () -> failed(spec)));
     }

@@ -21,10 +21,10 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Cura del PC nel Nucleo: due schede che cambiano di rado.
- * «Accensioni dell'AI»: quanto ci mette il motore a essere pronto ogni volta (verifica e avvio in ghiaccio, modello
+ * Due schede che cambiano di rado.
+ * «Accensioni dell'AI», nel Nucleo: quanto ci mette il motore a essere pronto ogni volta (verifica e avvio in ghiaccio, modello
  * in memoria video in ciano, fallite in rosso), per accorgersi subito se qualcosa rallenta.
- * «Backup cifrato»: copia settimanale di chat, memoria, progetti e impostazioni su un altro disco; «Backup ora» e
+ * «Backup cifrato», in Sistema: copia settimanale di chat, memoria, progetti e impostazioni su un altro disco; «Backup ora» e
  * «Ripristina», che passa dalla conferma con l'emblema e dallo sblocco del telefono e si applica al riavvio del server.
  * Legge ogni 2 minuti, solo con la sezione visibile.
  */
@@ -50,8 +50,8 @@ final class CarePanel {
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             main.removeCallbacks(this);
-            if (slot == null || !foreground.active()) return;
-            if (backupTopic.isShown() || starts == null) refresh();
+            if (slot == null && startsSlot == null || !foreground.active()) return;
+            if (shown(startsTopic) || shown(backupTopic) || starts == null) refresh();
             main.postDelayed(this, POLL_MS);
         }
     };
@@ -65,11 +65,21 @@ final class CarePanel {
 
     void setRestore(Restore restore) { this.restore = restore; }
 
-    void attach(TopicBoard.Topic starting, TopicBoard.Topic backup) {
-        startsTopic = starting;
-        backupTopic = backup;
-        slot = ui.slot(backup.card());
-        startsSlot = ui.slot(starting.card());
+    private static boolean shown(TopicBoard.Topic topic) { return topic != null && topic.isShown(); }
+
+    void attachStarts(TopicBoard.Topic target) {
+        startsTopic = target;
+        startsSlot = ui.slot(target.card());
+        attached();
+    }
+
+    void attachBackup(TopicBoard.Topic target) {
+        backupTopic = target;
+        slot = ui.slot(target.card());
+        attached();
+    }
+
+    private void attached() {
         signature = "";
         render();
         resume();
@@ -103,16 +113,20 @@ final class CarePanel {
     // #region Disegno
 
     private void render() {
-        if (slot == null) return;
+        if (slot == null && startsSlot == null) return;
         String next = (starts == null ? "" : starts.optJSONArray("starts") == null ? "" : starts.optJSONArray("starts").toString())
             + "|" + (backups == null ? "" : backups.toString()) + "|" + backingUp;
         if (next.equals(signature)) return;
         signature = next;
+        // Le due sezioni nascono in momenti diversi: si disegna quella che c'è.
+        if (startsSlot != null) {
+            startsSlot.removeAllViews();
+            if (starts != null) startsCard(starts);
+            startsTopic.present(startsSlot.getChildCount() > 0);
+        }
+        if (slot == null) return;
         slot.removeAllViews();
-        startsSlot.removeAllViews();
-        if (starts != null) startsCard(starts);
         if (backups != null) backupCard(backups);
-        startsTopic.present(startsSlot.getChildCount() > 0);
         backupTopic.present(backups != null);
     }
 

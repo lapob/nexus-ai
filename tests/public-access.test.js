@@ -38,10 +38,10 @@ test('la porta privata si apre solo da dentro e con la chiave di adesso', (t) =>
   assert.equal(readPrivateDoor(filePath), null, 'solo un indirizzo interno');
 });
 
-async function server(t, { publicSwitch = true, onMessage, engine = async () => { throw new Error('non è suo'); } } = {}) {
+async function server(t, { publicSwitch = true, ready = () => true, onMessage, engine = async () => { throw new Error('non è suo'); } } = {}) {
   const root = temporary(t), port = await freePort(), publicPort = await freePort(), doorPath = path.join(root, 'door.json');
   const gateway = new RemoteSessionGateway({ statePath: path.join(root, 'remote-access.json'), publicSwitch, privateDoorPath: doorPath, publicPort, onMessage, serviceControlExecutor: engine,
-    logger: { info() {}, warn() {} }, readinessProvider: () => true, conversationStore: { list: () => [], get: () => null, save: (record) => record } });
+    logger: { info() {}, warn() {} }, readinessProvider: ready, conversationStore: { list: () => [], get: () => null, save: (record) => record } });
   t.after(() => gateway.stop());
   await gateway.configure({ enabled: true, port });
   const inside = `http://127.0.0.1:${port}`, outside = `http://127.0.0.1:${publicPort}`;
@@ -209,6 +209,22 @@ test('accendere l’AI vale solo per il proprietario: agli altri si apre a parte
   assert.equal(gateway.publicOpen(), false);
   assert.equal((await command('all-start')).status, 200);
   assert.equal(gateway.publicOpen(), false);
+});
+
+test('«Pubblico» scelto ad AI spenta resta scelto quando la si accende; uno spegnimento lo dimentica', async (t) => {
+  let off = true;
+  const { gateway, inside, phone, command } = await server(t, { onMessage: async () => ({ turns: [] }), ready: () => off ? { ready: false, status: 'paused' } : { ready: true, status: 'ready' },
+    engine: async (action) => { const woke = off && action.endsWith('-start'); off = action.endsWith('-stop'); return { status: action, woke }; } });
+  const look = () => fetch(`${inside}/api/system/service`, { headers: { Authorization: `Bearer ${phone.token}` } });
+  for (const action of ['ai-start', 'all-start']) {
+    await look(); await command('public-open', 60); await command(action); await look();
+    assert.equal(gateway.publicOpen(), true, action);
+    await command('public-close'); await command('ai-stop');
+  }
+  await look(); await command('public-open'); await command('public-close'); await command('ai-start');
+  assert.equal(gateway.publicOpen(), false, 'tornati privati, resta privata');
+  await look(); await command('public-open'); await command('ai-stop'); await look(); await command('ai-start');
+  assert.equal(gateway.publicOpen(), false, 'aperta prima dello spegnimento: non riapre da sola');
 });
 
 test('a voce si dice anche per quanto', () => {

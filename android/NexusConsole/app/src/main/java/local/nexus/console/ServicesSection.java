@@ -13,7 +13,7 @@ import org.json.JSONObject;
 
 /**
  * Nucleo, in ordine d'uso: accensione (motore AI, ricerca web, immagini e tutto insieme, vedi {@link PowerPanel}),
- * memoria e GPU, modelli ed esame, uso dell'AI, accensioni e backup. In fondo pausa, riavvio e arresto.
+ * memoria video, modelli ed esame, accensioni e uso dell'AI. In fondo pausa, riavvio e arresto.
  * Ciò che dipende dal motore si vede solo a motore acceso.
  */
 final class ServicesSection {
@@ -40,10 +40,10 @@ final class ServicesSection {
         under.topMargin = ui.dp(8);
         panel.addView(board, under);
         // Un riquadro compare quando il suo pannello ha qualcosa da mostrare.
-        resources.attach(quiet(board.add("Memoria e GPU", "Memoria", "load")));
+        resources.attach(quiet(board.add("Memoria e GPU", "Memoria video", "load")));
         resources.attachModels(quiet(board.add("Modelli", "Modelli", "services")));
         resources.attachExam(quiet(board.add("Esame dei modelli", "Esame", "ok")));
-        resources.attachCare(quiet(board.add("Accensioni dell'AI", "Avvio", "timer")), quiet(board.add("Backup cifrato", "Backup", "backup")));
+        resources.attachStarts(quiet(board.add("Accensioni dell'AI", "Avvio", "timer")));
         // Ciò che si tocca di rado sta insieme, a un tocco di distanza.
         LinearLayout commands = board.add("Altri comandi", "Comandi", "tune").card();
         commands.addView(power.engineCommands(), new LinearLayout.LayoutParams(-1, -2));

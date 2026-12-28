@@ -6,7 +6,7 @@ import org.json.JSONObject;
 
 /**
  * L'ingresso pubblico della tua AI: aperto a tutti o chiuso. Telefono, orologio e il tuo PC entrano sempre, da un'altra
- * strada. Aprire passa da una domanda; chiudere vale subito.
+ * strada. Si sceglie con un tocco, sempre con la firma della chiave di questo dispositivo.
  */
 final class PublicAccess {
     private static final long PATIENCE_MS = 12_000L;
@@ -32,9 +32,12 @@ final class PublicAccess {
     private static boolean measured(JSONObject snapshot) { return known(snapshot) && read(snapshot).optBoolean("open"); }
 
     private static boolean waiting(JSONObject snapshot) {
-        if (goal != null && (goal == measured(snapshot) || SystemClock.elapsedRealtime() - askedAt > PATIENCE_MS)) goal = null;
+        if (goal != null && !busy() && (goal == measured(snapshot) || SystemClock.elapsedRealtime() - askedAt > PATIENCE_MS)) goal = null;
         return goal != null;
     }
+
+    /** Da che parte sta la luce: dove si è chiesto, altrimenti dove misura il PC. Anche se intanto ha scelto un altro dispositivo. */
+    static boolean shown(JSONObject snapshot) { return known(snapshot) && (waiting(snapshot) ? goal : measured(snapshot)); }
 
     static int visitors(JSONObject snapshot) { return open(snapshot) ? Math.max(0, read(snapshot).optInt("visitors")) : 0; }
 
@@ -60,15 +63,44 @@ final class PublicAccess {
     /** «Spegni tutto» chiude anche agli altri: la luce si muove con le altre. */
     static void withAll(JSONObject snapshot) { if (open(snapshot)) sent(false); }
 
-    /** Chiudere toglie solo agli altri: niente domanda, sempre con la firma della chiave di questo dispositivo. */
-    static void close(ConsoleSession session, Runnable done, Runnable failed) {
-        sent(false);
-        Runnable undo = () -> { forget(); failed.run(); };
-        session.requestWithProof("service-plan", "/api/system/service/plan", ConsoleSession.json("action", "public-close"), plan -> {
+    /** Chi sta portando un comando al PC, e da quando: un collegamento rimasto a metà non blocca la scelta. */
+    private static ConsoleSession carrier;
+    private static long carriedAt;
+    private static final long CARRY_MS = 25_000L;
+
+    private static boolean busy() { return carrier != null && !carrier.closed() && SystemClock.elapsedRealtime() - carriedAt < CARRY_MS; }
+
+    static void close(ConsoleSession session, Runnable done, Runnable failed) { choose(session, false, done, failed); }
+
+    /** Un tocco dopo l'altro non si perde: mentre un comando viaggia si cambia la meta, e all'arrivo parte solo ciò che manca. */
+    static void choose(ConsoleSession session, boolean open, Runnable done, Runnable failed) {
+        boolean carried = busy() && carrier == session;
+        sent(open);
+        if (!carried) carry(session, open, true, done, failed);
+    }
+
+    private static void carry(ConsoleSession session, boolean open, boolean again, Runnable done, Runnable failed) {
+        carrier = session;
+        long mine = carriedAt = SystemClock.elapsedRealtime();
+        Runnable undo = () -> {
+            if (carrier != session || carriedAt != mine) return;
+            // Una strada caduta a metà si riprova una volta: chiedere due volte la stessa cosa non cambia l'esito.
+            if (again && goal != null) { carry(session, goal, false, done, failed); return; }
+            carrier = null;
+            forget();
+            failed.run();
+        };
+        session.requestWithProof("service-plan", "/api/system/service/plan", ConsoleSession.json("action", open ? "public-open" : "public-close", "minutes", open ? USUAL_MINUTES : 0), plan -> {
             JSONObject proposal = plan.optJSONObject("proposal");
             if (proposal == null) { undo.run(); return; }
             session.requestWithProof("service-execute", "/api/system/service/execute",
-                ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true), result -> { settled(false); done.run(); }, true, undo);
+                ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true), result -> {
+                    if (carrier != session || carriedAt != mine) return;
+                    if (goal != null && goal != open) { carry(session, goal, true, done, failed); return; }
+                    carrier = null;
+                    settled(open);
+                    done.run();
+                }, true, undo);
         }, true, undo);
     }
 }

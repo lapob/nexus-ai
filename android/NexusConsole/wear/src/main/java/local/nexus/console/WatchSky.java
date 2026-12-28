@@ -30,7 +30,7 @@ final class WatchSky extends NexusCanvasView {
     private final int[] tone = new int[WatchPages.COUNT];
     private final float[] power = new float[WatchPages.COUNT];
     /** Dove sta la luce in ogni pagina, in frazioni del diametro: dietro al protagonista. */
-    private static final float[] HEIGHT = { .42f, .5f, .52f, .5f };
+    private static final float[] HEIGHT = { .5f, .5f, .4f, .52f };
     private float position, scroll, stage, shownPower, shownHeight = .42f;
     private float stageHeight = .5f;
     private int stageTone = NexusUi.ACCENT, shownTone = NexusUi.ACCENT, shaded;
@@ -115,8 +115,8 @@ final class WatchSky extends NexusCanvasView {
 
     private void paintCover(Canvas canvas, Cover value, float amount, float size, float scale) {
         if (value == null || amount <= .01f) return;
-        float half = size * .53f * scale, middle = size / 2f + (WatchPages.AUDIO - position) * size * .28f;
-        frame.set(size / 2f - half, middle - half, size / 2f + half, middle + half);
+        float half = size * .53f * scale, off = (WatchPages.AUDIO - position) * size * .28f, center = size / 2f + (aside == 0 ? 0f : off * aside), middle = size / 2f + (aside == 0 ? off : 0f);
+        frame.set(center - half, middle - half, center + half, middle + half);
         picture.setAlpha(Math.round(value.alpha * amount));
         canvas.drawBitmap(value.bitmap, null, frame, picture);
     }
@@ -130,10 +130,17 @@ final class WatchSky extends NexusCanvasView {
         invalidate();
     }
 
-    /** Pagina (anche a metà strada), apertura della domanda, suo colore e quanto il nucleo è da solo al centro. */
-    void setPlace(float page, float open, int color, float alone) {
+    /** Strada fatta dal cielo, di fianco e in giù: le stelle vanno dove vanno le pagine. */
+    private float along, down;
+    private int aside;
+
+    /** Pagina (anche a metà strada), verso in cui passa di fianco (0 in verticale), apertura della domanda, suo colore e quanto il nucleo è da solo al centro. */
+    void setPlace(float page, int aside, float open, int color, float alone) {
         stageHeight = .235f + .265f * alone;
-        position = Math.max(0f, Math.min(WatchPages.COUNT - 1, page));
+        float next = Math.max(0f, Math.min(WatchPages.COUNT - 1, page)), gone = (next - position) * .42f;
+        if (aside == 0) down += gone; else along += gone * aside;
+        this.aside = aside;
+        position = next;
         stage = open;
         stageTone = color;
         invalidate();
@@ -180,14 +187,16 @@ final class WatchSky extends NexusCanvasView {
         canvas.drawCircle(0, 0, 1f, light);
         canvas.restore();
 
-        float travel = position * .42f + scroll / size * .5f;
+        float travel = down + scroll / size * .5f;
         for (int index = 0; index < STARS; index++) {
             float depth = (index % LAYERS + 1f) / LAYERS, place = y[index] - travel * depth * depth;
             place -= (float) Math.floor(place);
+            float side = x[index] - along * depth * depth;
+            side -= (float) Math.floor(side);
             // Verso il bordo si spengono: entrando e uscendo dal giro non si vede il salto.
-            float edge = Math.min(1f, Math.min(place, 1f - place) * 7f);
+            float edge = Math.min(1f, Math.min(Math.min(place, 1f - place), Math.min(side, 1f - side)) * 7f);
             star.setAlpha(Math.round(150 * glow[index] * depth * edge * (1f - .5f * stage)));
-            canvas.drawCircle(x[index] * size, place * size, size * (.0011f + .0022f * depth), star);
+            canvas.drawCircle(side * size, place * size, size * (.0011f + .0022f * depth), star);
         }
         if (moving) postInvalidateOnAnimation(); else lastFrame = 0L;
     }

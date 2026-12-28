@@ -31,7 +31,7 @@ import org.json.JSONObject;
  *   <li>{@link ConsoleSession}: token cifrato e ruotato, firme hardware, HTTPS;</li>
  *   <li>{@link LiveTelemetry}: flusso eventi autenticato in primo piano;</li>
  *   <li>{@link ConsoleShell}: finestra edge-to-edge, transizioni, dock;</li>
- *   <li>{@link DashboardScreen} con Panoramica, Nucleo, App ({@link DesktopApps}) e Sistema;</li>
+ *   <li>{@link DashboardScreen} con Panoramica, App ({@link DesktopApps}), Nucleo, Audio e Sistema;</li>
  *   <li>{@link PowerConfirmations} e {@link OfflineGate}: comandi sensibili e varco;</li>
  *   <li>pacchetto {@code ui}: kit visivo, viste disegnate e profilo di movimento.</li>
  * </ul>

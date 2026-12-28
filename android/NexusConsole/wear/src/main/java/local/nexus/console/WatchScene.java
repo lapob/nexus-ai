@@ -34,7 +34,7 @@ final class WatchScene extends FrameLayout {
         void onStageLeft();
         /** Dal nucleo non si torna più indietro: lo stesso gesto tira fuori il menu. */
         void onMenu(float x, float y);
-        /** Corona girata all'indietro sul nucleo, dove non ci sono altre pagine: le app aperte. */
+        /** Corona girata all'indietro sulla prima pagina: le app aperte. */
         void onSwitch();
         void onVolume(int percent, boolean settled);
         /** Dito tenuto fermo in una pagina, nel punto dato. */
@@ -65,8 +65,8 @@ final class WatchScene extends FrameLayout {
     private final ImageView badge;
     private final TextView counter;
     /** {@code returning}: quanto la pagina ha già lasciato il posto al nucleo, da 0 a 1. */
-    private float position, stageOpen, returning, resist;
-    private int page;
+    private float position = WatchPages.CORE, stageOpen, returning, resist;
+    private int page = WatchPages.CORE;
     private boolean asking;
     private int stageTone = NexusUi.ACCENT;
     /** Elenco delle app: finché ha strada scorre lui, ai suoi estremi si torna a cambiare pagina. */
@@ -82,6 +82,7 @@ final class WatchScene extends FrameLayout {
         this.listener = listener;
         slop = ViewConfiguration.get(ui.context()).getScaledTouchSlop();
         pager = new Glide(motion, false, .001f, value -> { position = value; layoutScene(); });
+        pager.place(position);
         stager = new Glide(motion, false, .001f, value -> { stageOpen = value; layoutScene(); });
         returner = new Glide(motion, true, .001f, value -> { returning = Math.max(0f, Math.min(1f, value)); layoutScene(); });
         sheeter = new Glide(motion, false, .001f, value -> { sheetOpen = value; layoutScene(); if (sheet == null && value <= .001f) clearSheet(); });
@@ -326,23 +327,23 @@ final class WatchScene extends FrameLayout {
             float scale = (PAGE_SCALE + (1f - PAGE_SCALE) * near) * (1f - .08f * open) * (1f + .12f * covered);
             view.setAlpha(alpha);
             WatchLens.focus(view, motion.enabled() ? Math.max(covered, open) : 0f);
-            view.setTranslationX(arrives ? (returning - 1f) * size : returning * size);
-            view.setTranslationY(away * size);
-            WatchPages.drift(pages.pages[index], away, size);
+            view.setTranslationX(arrives ? (returning - 1f) * size : returning * size + (across ? away * size : 0f));
+            view.setTranslationY(across ? 0f : away * size);
+            WatchPages.drift(pages.pages[index], across ? 0f : away, size);
             view.setScaleX(scale);
             view.setScaleY(scale);
         }
-        float home = Math.max(returning, 1f - Math.min(1f, Math.abs(position))), alpha = Math.max((home > 0f ? 1f : 0f) * (1f - covered) * (1f - covered), open);
+        float home = Math.max(returning, 1f - Math.min(1f, Math.abs(position - WatchPages.CORE))), alpha = Math.max((home > 0f ? 1f : 0f) * (1f - covered) * (1f - covered), open);
         boolean coreShown = alpha > .004f;
         if (coreShown != (coreHolder.getVisibility() == VISIBLE)) coreHolder.setVisibility(coreShown ? VISIBLE : INVISIBLE);
         if (coreShown) {
             // Il nucleo e il tasto che ha davanti sono una cosa sola: stessa scala, stessa strada della pagina.
-            float away = returning > 0f ? 0f : -position, homeScale = (PAGE_SCALE + (1f - PAGE_SCALE) * home) * (1f + .12f * covered), atHome = homeScale * WatchPages.CORE_SIZE / .42f, scale = atHome + (STAGE_SCALE + (ALONE_SCALE - STAGE_SCALE) * alone - atHome) * stageOpen;
-            float homeY = .5f + (WatchPages.CORE_Y - .5f + pages.coreDrift() / size) * homeScale + away, y = homeY + (STAGE_Y + (.5f - STAGE_Y) * alone - homeY) * stageOpen, half = size * CORE_BASE / 2f;
+            float away = returning > 0f ? 0f : WatchPages.CORE - position, homeScale = (PAGE_SCALE + (1f - PAGE_SCALE) * home) * (1f + .12f * covered), atHome = homeScale * WatchPages.CORE_SIZE / .42f, scale = atHome + (STAGE_SCALE + (ALONE_SCALE - STAGE_SCALE) * alone - atHome) * stageOpen;
+            float homeY = .5f + (WatchPages.CORE_Y - .5f + pages.coreDrift() / size) * homeScale + (across ? 0f : away), y = homeY + (STAGE_Y + (.5f - STAGE_Y) * alone - homeY) * stageOpen, half = size * CORE_BASE / 2f;
             coreHolder.setAlpha(alpha);
             coreHolder.setScaleX(scale);
             coreHolder.setScaleY(scale);
-            coreHolder.setTranslationX(size / 2f - half + (returning > 0f ? (returning - 1f) * size * (1f - open) : 0f));
+            coreHolder.setTranslationX(size / 2f - half + (returning > 0f ? returning - 1f : across ? away : 0f) * size * (1f - open));
             coreHolder.setTranslationY(size * y - half);
         }
         boolean stageShown = open > .004f;
@@ -354,7 +355,7 @@ final class WatchScene extends FrameLayout {
         focusEdges(open, covered);
         // Sotto un elenco o il menu l'anello si spegne: arrivano fino al bordo.
         dial.setPlace(position, open, veils ? covered : 0f, covered, returning);
-        sky.setPlace(position * (1f - returning), open, stageTone, alone);
+        sky.setPlace(position + (WatchPages.CORE - position) * returning, returning > 0f ? position > WatchPages.CORE ? 1 : -1 : across ? 1 : 0, open, stageTone, alone);
         setTranslationX(resist * size * .1f);
         if (toTop != null) followTop();
     }
@@ -376,6 +377,10 @@ final class WatchScene extends FrameLayout {
     private static final int NONE = 0, PAGING = 1, BACK = 2, VOLUME = 3, STEP = 4, HELD = 5, MENU = 6;
     private int gesture = NONE;
     private float downX, downY, startPosition;
+    /** Verso sinistra si va avanti di una pagina ovunque, anche sopra l'elenco delle app. */
+    private boolean sideways;
+    /** Le pagine passano di fianco invece che in verticale: vale finché non sono ferme. */
+    private boolean across;
     private VelocityTracker velocity;
 
     /** Il dito è sceso sull'anello del volume: lungo l'anello lo gira, di traverso è uno dei soliti gesti. */
@@ -415,7 +420,7 @@ final class WatchScene extends FrameLayout {
                 velocity = VelocityTracker.obtain();
                 track(event);
                 if (returner.running() && returner.goal() == 1f) arrived();
-                if (pager.running()) { pager.place(position); begin(PAGING); return true; }
+                if (pager.running()) { boolean aside = across; pager.place(position); begin(PAGING); sideways = across = aside; return true; }
                 ring = onVolumeRing(downX, downY);
                 return ring;
             case MotionEvent.ACTION_MOVE: track(event); return decide(event);
@@ -441,6 +446,7 @@ final class WatchScene extends FrameLayout {
             if (Math.abs(dx * y - dy * x) >= Math.abs(dx * x + dy * y)) { begin(VOLUME); return true; }
         }
         if (dx > slop && dx > Math.abs(dy) * 1.2f) begin(asking || sheet != null || page != WatchPages.CORE ? BACK : MENU);
+        else if (!asking && sheet == null && -dx > slop && -dx > Math.abs(dy) * 1.2f) { begin(PAGING); sideways = across = true; }
         else if (sheet != null) { if (sheet.list() == null && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) begin(STEP); }
         else if (!asking && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) && !listScrolls(dy < 0 ? 1 : -1)) begin(PAGING);
         if (gesture == NONE) return false;
@@ -470,6 +476,7 @@ final class WatchScene extends FrameLayout {
 
     private void begin(int kind) {
         gesture = kind;
+        sideways = across = false;
         startPosition = position;
         if (kind == BACK) { stager.place(stageOpen); returner.place(returning); sheeter.place(sheetOpen); }
         // Il menu esce dal bordo insieme al dito.
@@ -490,7 +497,9 @@ final class WatchScene extends FrameLayout {
         // Anche l'ultimo tratto, quello che arriva alzando il dito.
         if (action != MotionEvent.ACTION_CANCEL) {
             if (gesture == PAGING) {
-                float wanted = startPosition - dy / size;
+                float wanted = startPosition - (sideways ? dx : dy) / size;
+                // Verso destra è Indietro: di fianco si va solo avanti.
+                if (sideways) wanted = Math.max((float) Math.floor(startPosition), wanted);
                 // Oltre la prima e l'ultima pagina la scena resiste e torna.
                 float last = WatchPages.COUNT - 1;
                 position = wanted < 0 ? wanted * .3f : wanted > last ? last + (wanted - last) * .3f : wanted;
@@ -521,6 +530,7 @@ final class WatchScene extends FrameLayout {
     private void finish(boolean cancelled, float speedX, float speedY, float dx, MotionEvent event) {
         float fling = size * 1.1f;
         if (gesture == PAGING) {
+            if (sideways) speedY = speedX;
             // La pagina resta attaccata al dito: basta portarla via per un terzo e prosegue da sola.
             float gone = position - page;
             int nearest = Math.abs(gone) > .3f ? page + (gone > 0f ? 1 : -1) : page;
@@ -608,7 +618,7 @@ final class WatchScene extends FrameLayout {
     private float turned;
     private long lastTurn, pagedAt;
 
-    /** Ghiera o corona: volume nella pagina Audio, altrimenti una pagina per scatto; prima del nucleo ci sono le app aperte. */
+    /** Ghiera o corona: volume nella pagina Audio, altrimenti una pagina per scatto; prima della prima ci sono le app aperte. */
     boolean rotate(float axis) {
         if (asking) return true;
         long now = android.os.SystemClock.uptimeMillis();
@@ -633,7 +643,8 @@ final class WatchScene extends FrameLayout {
             listener.onVolume(pages.volume(), false);
             return true;
         }
-        if (listScrolls(forward > 0 ? 1 : -1)) {
+        // Lo stesso vale per l'elenco delle app: chi sta girando pagina non ci resta dentro.
+        if (listScrolls(forward > 0 ? 1 : -1) && (sheet != null || now - pagedAt > 600L)) {
             removeCallbacks(roll);
             // Girando in fretta la corona fa più strada: un elenco lungo si attraversa in pochi giri.
             long gap = now - listMovedAt;
@@ -644,18 +655,19 @@ final class WatchScene extends FrameLayout {
             return true;
         }
         // Arrivati in cima all'elenco, lo stesso giro di corona non deve anche cambiare pagina.
-        if (page == WatchPages.APPS && now - listMovedAt < 600L) { listMovedAt = now; return true; }
+        if (page == WatchPages.APPS && sheet == null && now - listMovedAt < 600L) { listMovedAt = now; return true; }
         turned += forward;
         if (Math.abs(turned) < ROTARY_STEP) return true;
         int step = turned > 0 ? 1 : -1;
         turned = 0f;
         if (sheet != null) { sheet.step(step); return true; }
-        if (page == WatchPages.CORE && step < 0) {
-            // Chi arriva al nucleo girando si ferma lì: le app si aprono solo con un giro nuovo.
+        if (page == 0 && step < 0) {
+            // Chi arriva in cima girando si ferma lì: le app si aprono solo con un giro nuovo.
             if (now - pagedAt > 600L) listener.onSwitch(); else pagedAt = now;
             return true;
         }
         pagedAt = now;
+        if (!pager.running()) across = false;
         go(page + step);
         return true;
     }

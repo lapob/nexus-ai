@@ -102,6 +102,9 @@ final class SystemSection {
             rows.onRefresh(s -> styleRuntimeWarning(health, runtime(s)));
         }
 
+        TopicBoard.Topic backup = board.add("Backup cifrato", "Backup", "backup");
+        backup.present(false);
+        resources.attachBackup(backup);
         guard = topic(board, "Sicurezza", "Sicurezza", "shield", (topic, s) -> { });
         appendSecurityOverview(guard.card(), lastSecuritySummary);
         lightGuard(lastSecuritySummary);

@@ -152,9 +152,10 @@ test('orologio: Indietro risale di un gradino e non esce mai da Control; una dom
 
 test('orologio: menu nello stesso ordine delle pagine, aperto anche con la pressione lunga', () => {
   const pages = watchFile('WatchPages.java'), menu = watchFile('WatchMenu.java'), scene = watchFile('WatchScene.java');
-  assert.match(pages, /CORE = 0, PC = 1, AUDIO = 2, APPS = 3, COUNT = 4;/);
+  assert.match(pages, /PC = 0, APPS = 1, CORE = 2, AUDIO = 3, COUNT = 4;/);
   const names = [...menu.slice(menu.indexOf('PAGES'), menu.indexOf('};')).matchAll(/\{ "([^"]+)", "/g)].map(match => match[1]);
-  assert.deepEqual(names, ['Nucleo', 'Computer', 'Audio', 'App']);
+  assert.deepEqual(names, ['Panoramica', 'App', 'Nucleo', 'Audio'], 'lo stesso ordine del telefono');
+  assert.match(scene, /-dx > slop[^;]*begin\(PAGING\); sideways = across = true;/, 'l’elenco delle app non fa da tappo');
   // Tenere premuto su «Spegni» apre il menu e, alzando il dito, non spegne nulla.
   assert.match(scene, /default: return gesture == HELD;/);
   assert.match(watchFile('WatchActivity.java'), /private void leaveLine\(\) \{[^}]*clearFlags\(WindowManager\.LayoutParams\.FLAG_KEEP_SCREEN_ON\);/, 'a PC spento lo schermo non resta acceso');
@@ -225,17 +226,13 @@ test('orologio: la pagina audio sa già che cosa suona e segue i cambiamenti sen
   assert.match(controlFile('ConsoleSession.java'), /path\.contains\("\?wait="\)/, 'le attese non occupano le corsie delle letture');
 });
 
-test('orologio: privato o pubblico in un posto solo, come sul telefono; aprire vuole sempre PIN e firma', () => {
+test('orologio: privato o pubblico in un posto solo, come sul telefono; aprire vuole l’orologio sbloccato e la firma', () => {
   const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java'), door = watchFile('WatchDoor.java');
   assert.match(pages, /door\.setOnClickListener\(view -> commands\.togglePublic\(\)\);/);
   assert.doesNotMatch(watchFile('WatchMenu.java'), /Pubblico|people/, 'nel menu non c’è un secondo comando');
   assert.match(door, /NAMES = \{ "Privato", "Pubblico" \}/);
-  assert.match(door, /shown = PublicAccess\.open\(snapshot\) != waits;/, 'la luce passa di là appena si tocca');
-  const change = activity.split('public void togglePublic()')[1].split('private void accessDone')[0];
-  assert.match(change, /isDeviceSecure\(\)[\s\S]*"service-plan"[\s\S]*!foreground \|\| !unlocking[\s\S]*authenticateThen\("Aprire l’AI a tutti per un’ora\?"/);
-  assert.equal(change.match(/service\/execute/g).length, 1);
-  assert.ok(change.indexOf('authenticateThen(') < change.indexOf('service/execute'), 'nulla si apre prima del PIN');
-  assert.match(activity, /unlocking = false;\s+authenticator\.cancelPending\(\);/, 'se la connessione cade il selettore non resta in attesa');
+  assert.match(door, /shown = PublicAccess\.shown\(snapshot\);/, 'la luce passa di là appena si tocca');
+  assert.match(activity, /if \(open\) authenticator\.unlockedThen\(\(\) -> PublicAccess\.choose\(session, true,/);
 });
 
 // #region Grafica

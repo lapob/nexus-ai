@@ -714,6 +714,8 @@ final class ConsoleSession {
         return value;
     }
 
+    boolean closed() { return host.isClosed(); }
+
     void shutdown() {
         for (HttpURLConnection connection : activeConnections) connection.disconnect();
         activeConnections.clear();

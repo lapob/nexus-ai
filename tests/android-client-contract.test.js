@@ -140,10 +140,13 @@ test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il
   assert.match(ears, /heard\.onPause\(sofar, now\)/, 'si trascrive già nella pausa');
   assert.match(controlFile('AssistantLink.java'), /\.put\("flow", true\)|"flow", true/, 'la voce del PC si sente mentre nasce');
   const power = controlFile('PowerConfirmations.java');
-  // Con un tocco la domanda è nella finestra dello sblocco: senza impronta o PIN il comando firmato non parte.
-  const oneTap = /openPublic\(Runnable settled\) \{[\s\S]*?\n    \}/.exec(power)[0];
-  assert.match(oneTap, /authenticateThen\("Aprire l’AI a tutti per un’ora\?", \(\) -> session\.requestWithProof\("service-execute"/);
-  assert.equal(oneTap.match(/service\/execute/g).length, 1);
+  // Un tocco sceglie: basta il dispositivo sbloccato adesso, altrimenti si passa dallo sblocco. La firma serve sempre.
+  assert.match(power, /openPublic\(Runnable settled\) \{\s+authenticator\.unlockedThen\(\(\) -> PublicAccess\.choose\(session, true,/);
+  assert.match(controlFile('DeviceAuthenticator.java'), /isDeviceSecure\(\) && !keyguard\.isDeviceLocked\(\)\) action\.run\(\); else authenticateThen\(action, onCancelled\);/);
+  const access = controlFile('PublicAccess.java');
+  assert.match(access, /requestWithProof\("service-plan"[\s\S]*requestWithProof\("service-execute"/);
+  assert.match(access, /if \(goal != null && goal != open\) \{ carry\(session, goal, true, done, failed\); return; \}/, 'un tocco mentre il comando viaggia non si perde');
+  assert.match(access, /static boolean shown\([^)]*\) \{ return known\(snapshot\) && \(waiting\(snapshot\) \? goal : measured\(snapshot\)\); \}/, 'se intanto sceglie un altro dispositivo la luce non si inverte');
   assert.match(power, /choosePublic\(\) \{ planPublic\([\s\S]{0,420}Aprire l’AI a tutti\?[\s\S]{0,900}ask\.confirm = \(\) -> withTicket\(/, 'aprire agli altri vuole domanda, sblocco e firma');
   assert.match(controlFile('PowerPanel.java'), /links\.link\(core, part\.box, true\)/);
   assert.doesNotMatch(controlFile('AllPower.java'), /public-open|PublicAccess/, '«Accendi tutto» non apre mai agli altri');

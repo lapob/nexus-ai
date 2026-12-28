@@ -19,11 +19,11 @@ import org.json.JSONObject;
 
 /**
  * Le quattro pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
- * così la stessa pagina entra uguale in un orologio piccolo e in uno grande. L'ordine va dal più usato; le app chiudono la
- * fila perché il loro elenco scorre. Ciò che si regola di rado sta in {@link WatchSettings}.
+ * così la stessa pagina entra uguale in un orologio piccolo e in uno grande. L'ordine è quello del telefono: prima
+ * come sta il PC, poi le app, il nucleo in mezzo e l'audio. Ciò che si regola di rado sta in {@link WatchSettings}.
  */
 final class WatchPages {
-    static final int CORE = 0, PC = 1, AUDIO = 2, APPS = 3, COUNT = 4;
+    static final int PC = 0, APPS = 1, CORE = 2, AUDIO = 3, COUNT = 4;
     /** Altezza del nucleo, in frazioni del diametro: la scena vi porta i suoi grani. */
     static final float CORE_Y = .345f;
     /** Quanto è largo il tasto sul nucleo. */
@@ -252,9 +252,9 @@ final class WatchPages {
     }
 
     /** Di chi è l'AI adesso; un server più vecchio non lo sa e allora non si mostra. */
-    void access(JSONObject s, boolean asking) {
+    void access(JSONObject s) {
         door.setVisibility(PublicAccess.known(s) ? View.VISIBLE : View.INVISIBLE);
-        door.show(s, asking);
+        door.show(s);
     }
 
     /** Il comando non è partito: le luci tornano a dire soltanto ciò che è misurato. */

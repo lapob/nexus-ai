@@ -3586,11 +3586,15 @@ class RemoteSessionGateway {
           severity: spec.risk, address: requestAddress(request), deviceId: device.id,
           deviceName: device.name, detail: ticket.minutes ? `${ticket.action}:${ticket.minutes}` : ticket.action
         });
+        const awaited = this.publicAwaited === true;
         const { woke = false, ...result } = ticket.action.startsWith('public-')
           ? this.setPublicOpen(ticket.action === 'public-open', { minutes: ticket.minutes || 0 })
           : await this.serviceControlExecutor(ticket.action, { minutes: ticket.minutes || 0 });
-        // Spento tutto, anche l'ingresso degli altri. E riaccendendo l'AI torna solo del proprietario, comunque fosse rimasto.
-        if ((ticket.action === 'all-stop' || woke) && this.publicSwitch && this.state.publicOpen) this.setPublicOpen(false);
+        // «Pubblico» scelto ad AI spenta vale per la prossima accensione; uno spegnimento lo dimentica.
+        if (ticket.action === 'public-open') { this.invalidateReadiness(); await this.isReady(); this.publicAwaited = this.aiPaused(); }
+        else if (woke || /^public-close$|-stop$/.test(ticket.action) && !ticket.action.startsWith('search')) this.publicAwaited = false;
+        // Spento tutto, anche l'ingresso degli altri. Riaccendendo l'AI non resta pubblico ciò che era rimasto aperto da prima.
+        if ((ticket.action === 'all-stop' || woke && !awaited) && this.publicSwitch && this.state.publicOpen) this.setPublicOpen(false);
         // Lo stato dell'AI cambia subito: la prossima lettura non deve riusare quella in cache.
         this.invalidateReadiness();
         const receipt = this.recordRemoteReceipt({

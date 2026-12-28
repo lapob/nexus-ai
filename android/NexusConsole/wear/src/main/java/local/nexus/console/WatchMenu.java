@@ -27,8 +27,8 @@ import java.util.List;
 final class WatchMenu extends FrameLayout implements WatchSheet {
     interface Choice { void page(int page); void settings(View from); void app(String id); boolean canSwitch(); void switcher(); void assistant(); List<WatchList.Row> favourites(); /** Quanto è pieno e che cosa dice la pagina, adesso. */ int level(int page); String now(int page); }
 
-    /** Nello stesso ordine in cui si scorrono (vedi {@link WatchPages}): dal più usato, in fondo l'elenco lungo. */
-    static final String[][] PAGES = { { "Nucleo", "nexus" }, { "Computer", "system" }, { "Audio", "volume" }, { "App", "apps" } };
+    /** Nello stesso ordine in cui si scorrono (vedi {@link WatchPages}), con i nomi del telefono. */
+    static final String[][] PAGES = { { "Panoramica", "dashboard" }, { "App", "apps" }, { "Nucleo", "nexus" }, { "Audio", "volume" } };
     private static final float ORBIT = .352f, NODE = .19f, NEAR = 1.2f, WORDS = .46f;
     private static final int NAME_SP = 16, NAME_LEAST_SP = 11;
 

@@ -40,10 +40,10 @@ final class WatchStart extends WatchList {
             int place = prefs(context).getInt(PAST_KEYS[past], -1);
             if (place >= 0 && place < PAST[past].length) name = PAST[past][place];
         }
-        // I valori ora stanno con i comandi del PC.
-        if (name.equals("Valori")) name = "Computer";
+        // Valori e comandi del PC ora stanno insieme.
+        if (name.equals("Valori") || name.equals("Computer")) name = WatchMenu.PAGES[WatchPages.PC][0];
         for (int page = 0; page < WatchMenu.PAGES.length; page++) if (WatchMenu.PAGES[page][0].equals(name)) return page;
-        return WatchPages.CORE;
+        return WatchPages.PC;
     }
 
     private static SharedPreferences prefs(Context context) { return context.getSharedPreferences(WatchActivity.PREFERENCES, Context.MODE_PRIVATE); }

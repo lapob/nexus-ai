@@ -152,7 +152,7 @@ final class WatchDial extends NexusCanvasView {
         float ease = motion.enabled() && !motion.resting() ? 1f - (float) Math.exp(-7f * dt) : 1f;
         boolean moving = false;
         // Dietro all'elenco delle app i quarti non si vedono: seguono i dati senza chiedere fotogrammi.
-        if (position > WatchPages.APPS - .01f && returning == 0f) System.arraycopy(target, 0, shown, 0, shown.length);
+        if (Math.abs(position - WatchPages.APPS) < .01f && returning == 0f) System.arraycopy(target, 0, shown, 0, shown.length);
         for (int index = 0; index < shown.length; index++) {
             shown[index] += (target[index] - shown[index]) * ease;
             moving |= Math.abs(target[index] - shown[index]) > .002f;
@@ -186,10 +186,11 @@ final class WatchDial extends NexusCanvasView {
         float size = Math.min(getWidth(), getHeight()), inset = size * .024f;
         ring.set(inset, inset, size - inset, size - inset);
         float audio = Math.max(0f, 1f - Math.abs(position - WatchPages.AUDIO)) * (volumeKnown ? 1f : 0f) * (1f - returning);
-        float board = Math.min(1f, position) * (1f - returning), stroke = size * (.02f + .011f * Math.max(board * (1f - apps(position)), audio));
+        // I quarti cambiano posto mentre passano le app, che li nascondono.
+        float board = position <= WatchPages.APPS ? 1f - returning : 0f, stroke = size * (.02f + .011f * Math.max(Math.max(0f, 1f - Math.abs(position - WatchPages.PC)) * (1f - returning), audio));
         paint.setStrokeWidth(stroke);
         // Pieno dove i numeri si leggono, tenue dove il protagonista è un altro.
-        float focus = Math.max(.4f, 1f - Math.max(0f, position - WatchPages.PC) * .6f);
+        float focus = 1f - .6f * Math.max(0f, Math.min(1f, position - WatchPages.CORE));
         focus += (1f - focus) * returning;
         float apps = Math.max(0f, 1f - Math.abs(position - WatchPages.APPS)) * (1f - returning);
         float quarters = (1f - audio) * (1f - apps) * focus * (1f - .85f * stage) * (1f - covered);
@@ -229,7 +230,7 @@ final class WatchDial extends NexusCanvasView {
             paint.setStrokeWidth(stroke);
         }
         // Un punto nel varco a sinistra: da lì il dito tira fuori il menu.
-        float handle = Math.max(returning, 1f - Math.min(1f, position)) * (1f - stage) * (1f - over);
+        float handle = Math.max(returning, 1f - Math.min(1f, Math.abs(position - WatchPages.CORE))) * (1f - stage) * (1f - over);
         if (handle > .01f) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(NexusUi.ACCENT);
@@ -242,8 +243,6 @@ final class WatchDial extends NexusCanvasView {
     }
 
     private static float mix(float from, float to, float at) { return from + (to - from) * at; }
-
-    private static float apps(float position) { return Math.max(0f, Math.min(1f, position - WatchPages.AUDIO)); }
 
     private void stroke(Canvas canvas, float start, float sweep, int color, float alpha) {
         if (alpha < .01f) return;

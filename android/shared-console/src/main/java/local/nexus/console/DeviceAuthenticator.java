@@ -24,6 +24,12 @@ final class DeviceAuthenticator {
         this.activity = activity;
     }
 
+    /** Basta che il dispositivo sia sbloccato adesso, da chi sa farlo: se è bloccato o non ha un blocco si passa dalla conferma. */
+    void unlockedThen(Runnable action, Runnable onCancelled) {
+        KeyguardManager keyguard = activity.getSystemService(KeyguardManager.class);
+        if (keyguard != null && keyguard.isDeviceSecure() && !keyguard.isDeviceLocked()) action.run(); else authenticateThen(action, onCancelled);
+    }
+
     void authenticateThen(Runnable action) { authenticateThen(action, null); }
 
     /** Come sopra; onCancelled (facoltativo) quando la conferma non arriva, così l'interfaccia torna a riposo. */

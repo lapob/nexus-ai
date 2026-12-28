@@ -87,10 +87,11 @@ final class ResourcePanel {
     /** Scatola nera: vive nel centro notifiche, con lo stesso ritmo di lettura delle schede sorelle. */
     void attachBlackBox(LinearLayout target) { blackBox.attach(target); }
 
-    /** Accensioni dell'AI e backup cifrato: schede sorelle nel Nucleo, lette di rado. */
+    /** Accensioni dell'AI nel Nucleo e backup cifrato in Sistema: si leggono di rado. */
     CarePanel care() { return care; }
 
-    void attachCare(TopicBoard.Topic starts, TopicBoard.Topic backup) { care.attach(starts, backup); }
+    void attachStarts(TopicBoard.Topic target) { care.attachStarts(target); }
+    void attachBackup(TopicBoard.Topic target) { care.attachBackup(target); }
 
     /** Modelli in uso: scheda sorella nel Nucleo. */
     void attachModels(TopicBoard.Topic target) { models.attach(target); }
@@ -160,8 +161,9 @@ final class ResourcePanel {
         card.setTag("resources");
         if (charted) {
             JSONObject latest = history.optJSONObject(history.length() - 1);
-            topic.level(latest.optInt("ram"), 90);
-            topic.say(latest.optInt("ram") + "%", "");
+            // Con l'AI accesa la memoria video è piena apposta: non è un allarme.
+            topic.level(latest.optInt("vram"), 101);
+            topic.say(latest.optInt("vram") + "%", "");
             int hours = Math.max(1, Math.round(history.length() * 5 / 60f));
             TextView caption = ui.text((hours == 1 ? "Ultima ora" : "Ultime " + hours + " ore") + " · memoria e VRAM", 12, NexusUi.MUTED);
             legend(caption, "memoria", "VRAM");

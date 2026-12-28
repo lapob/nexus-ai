@@ -55,9 +55,9 @@ final class WatchDoor extends NexusCanvasView {
 
     @Override protected void onMeasure(int width, int height) { setMeasuredDimension(wide, tall); }
 
-    /** {@code asking}: si è toccato e si aspetta lo sblocco; la luce è già di là, se si annulla torna. */
-    void show(JSONObject snapshot, boolean asking) {
-        boolean waits = asking || PublicAccess.moving(snapshot), shown = PublicAccess.open(snapshot) != waits;
+    /** La luce è già dove si è chiesto, calda finché il PC non conferma. */
+    void show(JSONObject snapshot) {
+        boolean waits = PublicAccess.moving(snapshot), shown = PublicAccess.shown(snapshot);
         int visitors = waits ? 0 : PublicAccess.visitors(snapshot);
         String number = visitors > 0 ? String.valueOf(visitors) : "";
         setContentDescription("La tua AI: " + (shown ? "pubblica. " + (waits ? "" : PublicAccess.spoken(snapshot) + ". ") + "Tocca per tenerla solo per te" : "privata. Tocca per aprirla a tutti per un’ora"));
