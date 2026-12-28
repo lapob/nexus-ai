@@ -12,7 +12,7 @@ const { windowsSigning } = require('./lib/windows-signing');
 const status = windowsSigning(process.env);
 if (!status.ready) {
   const detail = [...status.missing, ...status.invalid.map((name) => `${name} non valido`)].join(', ');
-  console.error(`Firma non configurata (${status.mode ?? 'nessuna modalità'}): ${detail}. Vedi docs/WINDOWS-SIGNING.md.`);
+  console.error(`Firma non configurata (${status.mode ?? 'nessuna modalità'}): ${detail}.`);
   process.exit(2);
 }
 console.log(`Firma Windows: modalità ${status.mode === 'azure' ? 'Azure Artifact Signing' : 'certificato .pfx'}.`);

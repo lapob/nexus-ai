@@ -85,7 +85,6 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `voice/neural-speech.js` | worker Kokoro, timeout e cancellazione last-one-wins |
 | `remote/windows-system-info.js` | inventario del PC per Control: stato ogni minuto, scheda tecnica ogni 30 minuti, in secondo piano |
 | `docs/VOICE_RUNTIME.md` | flusso, interruzione e criteri della risposta parlata |
-| `docs/ADAPTIVE_RUNTIME.md` | profili hardware, ruoli modello e percorso ibrido |
 
 ## AI
 

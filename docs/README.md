@@ -1,58 +1,31 @@
 # Documentazione
 
-Ogni documento ha un solo posto in questo indice. Le novità di ogni versione sono nelle release.
+Le novità di ogni versione sono nelle release.
 
 ## Da leggere per primi
 
 - [Architettura](ARCHITECTURE.md)
-- [Mappa del codice NEXUSNXS](CODE_MAP.md)
-- [Capacità di NexusNXS AI](CAPABILITIES.md)
+- [Cosa sa fare](CAPABILITIES.md)
+- [Mappa del codice](CODE_MAP.md)
 
-## Motore AI e conoscenza
+## Motore, voce e dati
 
-- [AI Runtime](AI_RUNTIME.md)
-- [Runtime AI adattivo](ADAPTIVE_RUNTIME.md)
-- [NexusNXS runtime architecture](NEXUS_RUNTIME_ARCHITECTURE.md)
-- [Pipeline privata dei modelli NexusNXS](MODEL_TRAINING.md)
-- [NexusNXS data flywheel](DATA_FLYWHEEL.md)
-- [Governance di memoria e dataset NEXUSNXS](DATA_GOVERNANCE.md)
-
-## Azioni, integrazioni e sicurezza
-
-- [Runtime azioni e consenso](ACTION_RUNTIME.md)
-- [Incident response](INCIDENT_RESPONSE.md)
+- [Motore AI](AI_RUNTIME.md)
+- [Voce](VOICE_RUNTIME.md)
 - [Integrazioni](INTEGRATIONS.md)
-- [Local MCP and n8n integrations](LOCAL-INTEGRATIONS.md)
-
-## Server, accesso remoto e Control
-
-
-## Voce
-
-- [Runtime vocale](VOICE_RUNTIME.md)
-- [Protocollo di accettazione vocale](VOICE_ACCEPTANCE.md)
-- [Prova locale di ascolto durante la risposta](VOICE-DUPLEX-VALIDATION.md)
+- [Memoria e dati](DATA_GOVERNANCE.md)
+- [Dati locali e uso senza account](LOCAL-DATA.md)
 
 ## Interfaccia e qualità
 
-- [NEXUSNXS — UI Specification](UI_SPECIFICATION.md)
-- [Verifica obbligatoria dell'esperienza](QUALITY_GATES.md)
-- [Regressione visiva automatica](VISUAL-REGRESSION.md)
+- [Specifica dell'interfaccia](UI_SPECIFICATION.md)
+- [Verifiche obbligatorie](QUALITY_GATES.md)
+- [Regressione visiva](VISUAL-REGRESSION.md)
 - [Standard dei commenti](COMMENTING_STANDARD.md)
 
-## Installazione e pubblicazione
+## Installazione e versioni
 
 - [Installer Windows](INSTALLER.md)
-- [Aggiornamenti e firma di NEXUSNXS](UPDATES.md)
-- [Public release runbook](PUBLIC_RELEASE.md)
-- [Note delle versioni desktop](PREVIEW-NOTES.md)
-- [Release signing](RELEASE_SIGNING.md)
-- [Firma dell'installer Windows](WINDOWS-SIGNING.md)
-- [NexusNXS Founder Beta](FOUNDER_BETA.md)
-
-## Dati e manutenzione
-
-- [Dati locali e uso senza account](LOCAL-DATA.md)
-- [Storage portatile e dati](PORTABLE_STORAGE.md)
-- [Manutenzione verificabile](MAINTENANCE.md)
-- [Git workflow](GIT_WORKFLOW.md)
+- [Aggiornamenti](UPDATES.md)
+- [Note delle versioni](PREVIEW-NOTES.md)
+- [Lavorare con Git](GIT_WORKFLOW.md)

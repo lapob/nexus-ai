@@ -23,7 +23,7 @@ Documentazione ufficiale: https://docs.ollama.com/api/introduction
 È disponibile una prima integrazione agentica sincrona e monostep. Il modello
 locale produce una proposta JSON, il main process la valida contro un catalogo
 chiuso e crea un ticket di cinque minuti. Ogni consumo apre un dialogo nativo;
-il rifiuto non esegue nulla. Dettagli in `ACTION_RUNTIME.md`.
+il rifiuto non esegue nulla.
 
 Orchestrazione multi-agent, scheduler, permessi persistenti e tool di terze
 parti restano fuori da questa fase.

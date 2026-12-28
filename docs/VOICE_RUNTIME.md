@@ -39,7 +39,7 @@ Sul server ascolta **Parakeet TDT 0.6B v3** (NVIDIA, CC-BY-4.0) con sherpa-onnx,
 processo a parte. Si prepara quando l’assistente si apre e dopo venti minuti di silenzio libera la memoria.
 Whisper resta per le lingue non europee e se i file mancano o non corrispondono.
 
-| Ryzen 7 9800X3D, italiano | Parakeet | Whisper small |
+| Processore a 8 core, italiano | Parakeet | Whisper small |
 |---|---:|---:|
 | Parole sbagliate, frasi libere in ambiente rumoroso | 7,5% | 26,3% |
 | Parole sbagliate, ordini in silenzio | 2,4% | 4,8% |
@@ -61,7 +61,7 @@ tutta al modello di chat. `FallbackSpeechService` passa a **Kokoro**
 (`im_nicola`, `if_sara`) quando il runtime manca o un errore arriva prima del
 primo suono; `NEXUS_VOICE_ENGINE=kokoro` usa soltanto Kokoro.
 
-| Ryzen 7 9800X3D | ZONOS3-Mini | Kokoro |
+| Processore a 8 core | ZONOS3-Mini | Kokoro |
 |---|---:|---:|
 | Primo suono, motore caldo | ~650 ms | 810–847 ms |
 | Tempo di sintesi per secondo di voce | 0,47–0,55 s | 0,13–0,14 s |

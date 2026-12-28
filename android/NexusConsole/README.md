@@ -1,11 +1,9 @@
 # NexusNXS Control
 
-Client operativo separato da NexusNXS Remote AI. Usa la stessa associazione privata
-Tailscale, mostra ogni proposta prima dell'esecuzione e richiede sempre
+L'app del proprietario, per telefono e orologio. Mostra ogni proposta prima dell'esecuzione e richiede sempre
 un'autorizzazione esplicita. Il corpo è il nucleo di stelle di ogni NexusNXS; l'orbita
 in tre tratti e il corpo luminoso, solo di Control, dicono lo stato del PC. Attorno all’assistente,
-che è solo voce, resta la sua polvere. La grammatica motion è condivisa con NexusNXS Android; l'identità applicativa e la destinazione `/console` restano
-separate. La dashboard usa un'unica vista operativa, senza modalità essenziale
+che è solo voce, resta la sua polvere. La grammatica motion è condivisa con NexusNXS Android. La dashboard usa un'unica vista operativa, senza modalità essenziale
 o pannelli duplicati.
 
 L'endpoint non è incluso nel repository. Per una build locale imposta
