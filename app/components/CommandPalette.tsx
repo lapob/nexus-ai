@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowDownToLine, BrainCircuit, CornerDownLeft, FileText, Gauge, House, MessageCircle, Monitor, Rss, Search, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Activity, ArrowDownToLine, Code2, CornerDownLeft, FileText, Gauge, House, Monitor, Rss, Search, ShieldCheck, Sparkles, X } from "lucide-react";
 import { SITE_UPDATES, updateAnchor } from "../lib/site-updates";
 
 type Entry = { href: string; label: string; hint: string; Icon: typeof House; keys?: string };
@@ -9,7 +9,7 @@ type Group = { title: string; entries: readonly Entry[] };
 
 /** Le prime sei compaiono subito, su due colonne; le altre si trovano scrivendo. */
 const PAGES: readonly Entry[] = [
-  { href: "https://ai.nexusnxs.com", label: "NexusNXS AI", hint: "Chat nel browser", Icon: BrainCircuit, keys: "ai chat prova assistente apri" },
+  { href: "https://github.com/lapob/nexus-ai", label: "Codice sorgente", hint: "Per creare la tua AI", Icon: Code2, keys: "github open source ai chat prova assistente installa" },
   { href: "/desktop", label: "App per PC", hint: "NexusNXS per Windows", Icon: Monitor, keys: "windows desktop computer foto" },
   { href: "/downloads", label: "Download", hint: "Versioni e impronte", Icon: ArrowDownToLine, keys: "scarica installa release verificate" },
   { href: "/novita", label: "Novità", hint: "Cosa è cambiato", Icon: Sparkles, keys: "news aggiornamenti changelog nuovo" },
@@ -38,9 +38,7 @@ function search(typed: string): readonly Group[] {
   const rank = (label: string) => fold(label).startsWith(words[0]) ? 0 : has(label) ? 1 : 2;
   const pages = PAGES.filter((item) => has(`${item.label} ${item.hint} ${item.keys}`)).sort((a, b) => rank(a.label) - rank(b.label)).slice(0, 4);
   const updates = SITE_UPDATES.filter((item) => has(`${item.title} ${item.text}`)).sort((a, b) => rank(a.title) - rank(b.title)).slice(0, 3).map(asEntry);
-  // Sempre in fondo: porta la domanda nella chat (frammento #ask=, mai inviato al server).
-  const ask: Entry = { href: `https://ai.nexusnxs.com/#ask=${encodeURIComponent(typed.slice(0, 500))}`, label: `«${typed.slice(0, 60)}»`, hint: "Apre la chat", Icon: MessageCircle };
-  return [{ title: "Pagine", entries: pages }, { title: "Novità", entries: updates }, { title: "Chiedi a NexusNXS", entries: [ask] }].filter((group) => group.entries.length);
+  return [{ title: "Pagine", entries: pages }, { title: "Novità", entries: updates }].filter((group) => group.entries.length);
 }
 
 /** Ricerca del sito: Ctrl/⌘+K o “/” da tastiera, Cerca nell’intestazione e nel menu del telefono. */
@@ -86,6 +84,7 @@ export function CommandPalette() {
   /** All'inizio le pagine sono su due colonne: su e giù saltano di riga, destra e sinistra cambiano colonna. */
   const step = (key: string) => {
     const tiles = !typed && active < QUICK;
+    if (last < 0) return null;
     if (key === "ArrowDown") return tiles ? Math.min(active + 2, QUICK) : active === last ? 0 : active + 1;
     if (key === "ArrowUp") return !typed && active === QUICK ? QUICK - 2 : tiles && active > 1 ? active - 2 : tiles || active === 0 ? last : active - 1;
     if (!tiles) return null;
@@ -103,11 +102,12 @@ export function CommandPalette() {
     <div role="dialog" aria-modal="true" aria-label="Cerca nel sito">
       <div className="nxs-palette__field">
         <Search size={18} aria-hidden="true" />
-        <input ref={field} value={query} onChange={(event) => { setQuery(event.target.value); setActive(0); }} onKeyDown={onKeyDown} placeholder="Cerca o fai una domanda" aria-label="Cerca nel sito" enterKeyHint="go"
+        <input ref={field} value={query} onChange={(event) => { setQuery(event.target.value); setActive(0); }} onKeyDown={onKeyDown} placeholder="Cerca nel sito" aria-label="Cerca nel sito" enterKeyHint="go"
           role="combobox" aria-expanded="true" aria-controls="nxs-palette-list" aria-activedescendant={`nxs-palette-${active}`} autoComplete="off" spellCheck={false} />
         <button type="button" onClick={() => setOpen(false)} aria-label="Chiudi la ricerca"><X size={16} aria-hidden="true" /></button>
       </div>
       <div ref={list} id="nxs-palette-list" className="nxs-palette__list" role="listbox" aria-label="Risultati" data-start={!typed || undefined}>
+        {!results.length && <p role="status">Nessun risultato</p>}
         {groups.map(({ title, entries }) => <div key={title} role="group" aria-label={title}>
           <p aria-hidden="true">{title}</p>
           {entries.map((entry) => {

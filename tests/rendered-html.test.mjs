@@ -25,7 +25,7 @@ test("server-renders the NexusNXS public homepage", async () => {
   assert.match(html, /<html lang="it">/i);
   assert.match(html, /NEXUSNXS/);
   assert.match(html, /hero-product-name/);
-  assert.match(html, /Il tuo assistente AI su PC e web\./);
+  assert.match(html, /L’assistente AI open source, sul tuo PC\./);
   assert.match(html, /Vedi cosa sta facendo/);
   assert.match(html, /Non di decidere per te/);
   assert.match(html, /NexusNXS per PC/);

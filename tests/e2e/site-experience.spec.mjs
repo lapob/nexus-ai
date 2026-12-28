@@ -27,7 +27,7 @@ test('hero entry stays separate from the introduction throughout scrolling', asy
       // I due riquadri si toccano: mezzo pixel copre l'arrotondamento dei decimali di Firefox.
       expect(await page.evaluate(() => document.querySelector('.hero-entry .primary-button').getBoundingClientRect().bottom - document.querySelector('.hero-intro').getBoundingClientRect().top)).toBeLessThan(.5);
     }
-    await expect(page.getByRole('link', { name: 'Prova NexusNXS AI' })).toHaveCount(1);
+    await expect(page.locator('.hero-entry').getByRole('link', { name: 'Crea la tua AI' })).toHaveCount(1);
   }
 });
 

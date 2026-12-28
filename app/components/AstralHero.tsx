@@ -5,7 +5,7 @@ import { HardNavigationLink } from "./HardNavigationLink";
 
 /** The title and core have separate grid tracks, including at 200% text size. */
 export function AstralHero() {
-  return <section className="hero astral-hero" id="top" aria-label="NexusNXS AI" data-cosmic-scene="center" data-cosmic-form="sigil">
+  return <section className="hero astral-hero" id="top" aria-label="NexusNXS AI" data-cosmic-scene="center" data-cosmic-form="core">
     <div className="astral-hero__track">
     <div className="astral-hero__scene">
       <h1 className="hero-product-name" aria-label="NexusNXS AI">
@@ -15,8 +15,8 @@ export function AstralHero() {
       </h1>
       <div className="home-neural-core" aria-hidden="true" />
       <div className="hero-entry">
-        <p>Il tuo assistente AI su PC e web.</p>
-        <HardNavigationLink className="primary-button" href="https://ai.nexusnxs.com"><span>Prova NexusNXS AI</span><ArrowUpRight size={16} /></HardNavigationLink>
+        <p>L’assistente AI open source, sul tuo PC.</p>
+        <HardNavigationLink className="primary-button" href="https://github.com/lapob/nexus-ai"><span>Crea la tua AI</span><ArrowUpRight size={16} /></HardNavigationLink>
         <div className="hero-intro">
           <div className="hero-actions">
             <a className="text-link" href="#apps"><span className="hero-action-label">Scopri cosa può fare</span><span className="hero-action-arrow" aria-hidden="true">↓</span></a>

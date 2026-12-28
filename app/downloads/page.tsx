@@ -24,7 +24,7 @@ const releases = [
     date: releaseDate,
     state: "Preview non firmata",
     text: "Assistente AI connesso per Windows con voce e strumenti locali.",
-    requirements: "Windows 11 x64, connessione Internet e 4 GB di spazio libero consigliati.",
+    requirements: "Windows 11 x64, connessione Internet, 4 GB di spazio libero consigliati e il codice di accesso di un servizio NexusNXS. Il nostro è privato: il tuo si crea dal codice sorgente.",
     warning: "Authenticode non presente. Microsoft Defender SmartScreen può mostrare ‘Autore sconosciuto’: verifica SHA-256 e non disattivare le protezioni.",
     action: "Scarica per Windows",
     sha256: release.windows.sha256,

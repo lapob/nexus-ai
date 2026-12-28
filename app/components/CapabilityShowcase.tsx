@@ -41,7 +41,7 @@ export function CapabilityShowcase() {
       <div className="capabilities__copy">
         <h3>{current.title}</h3>
         <p>{current.text}</p>
-        <HardNavigationLink className="text-link" href="https://ai.nexusnxs.com">Prova nel browser <ArrowUpRight size={16} /></HardNavigationLink>
+        <HardNavigationLink className="text-link" href="https://github.com/lapob/nexus-ai">Guarda il codice <ArrowUpRight size={16} /></HardNavigationLink>
       </div>
       <figure className="capabilities__demo" aria-label="Anteprima dimostrativa">
         {current.demo.map((row, index) => <p key={index} data-who={row.who}>{row.line}</p>)}

@@ -17,7 +17,7 @@ export default function Updates() {
       <h1>Ogni settimana<br /><em>un passo avanti.</em></h1>
       <p>Le funzioni nuove di NexusNXS AI, man mano che arrivano. Solo ciò che è già disponibile e verificato.</p>
       <div className="updates-actions">
-        <HardNavigationLink className="primary-button" href="https://ai.nexusnxs.com"><span>Provale ora</span><ArrowUpRight size={16} /></HardNavigationLink>
+        <HardNavigationLink className="primary-button" href="https://github.com/lapob/nexus-ai"><span>Guarda il codice</span><ArrowUpRight size={16} /></HardNavigationLink>
         <FeedButton path={UPDATES_FEED_PATH} />
       </div>
     </section>

@@ -46,7 +46,7 @@ export default function Home() {
     </section>
     <section className="astral-interlude narrative-forms" aria-label="Saturno particellare" data-cosmic-scene="center" data-cosmic-form="saturn"><div className="cosmic-stage" aria-hidden="true" /></section>
     <section className="one-nexus reveal" data-cosmic-scene="left" data-cosmic-form="stream">
-      <div className="one-nexus-copy"><h2>Un solo prodotto.<br /><em>Più modi di esserci.</em></h2><p>Le app condividono il servizio NexusNXS. Lavora con l’assistente sul PC, oppure apri il web per iniziare senza installazioni.</p><HardNavigationLink className="text-link" href="https://ai.nexusnxs.com">Provalo nel browser <ArrowUpRight size={16}/></HardNavigationLink></div>
+      <div className="one-nexus-copy"><h2>Un solo prodotto.<br /><em>Più modi di esserci.</em></h2><p>Lo stesso assistente nell’app per PC e nel browser. Risponde solo a chi lo possiede: il tuo nasce dal codice sorgente, sul tuo computer.</p><HardNavigationLink className="text-link" href="https://github.com/lapob/nexus-ai">Vai al codice <ArrowUpRight size={16}/></HardNavigationLink></div>
       <div className="nexus-stage"><ProductMockup /></div>
     </section>
     <section className="narrative-copy narrative-copy--right reveal" id="security" data-cosmic-scene="left" data-cosmic-form="torus">

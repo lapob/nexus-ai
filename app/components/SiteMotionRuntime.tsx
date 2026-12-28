@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { advanceSand, breatheCorePoint, chapterChoreo, coreBreath, coreZoom, followScroll, horizonPoint, pageFlight, parallaxY, streamPoint, strokeDistance } from "./particle-drift";
-import { qaTime } from "./nexus-core";
+import { advanceSand, breatheCorePoint, chapterChoreo, coreBreath, coreZoom, followScroll, horizonPoint, pageFlight, parallaxY, streamPoint, strokeDistance, CORE_BREATH_RATE } from "./particle-drift";
+import { CORE_TINT_ONLINE, coreMood, coreStar, coreTints, placeStar, qaTime, type CoreStar } from "./nexus-core";
 
 type MotionTier = "lite" | "balanced" | "ultra";
 
@@ -29,8 +29,8 @@ type CosmicParticle = {
 if (typeof window !== "undefined" && "scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
 
 const MOTION_TIER_CLASSES =["nxs-motion-lite", "nxs-motion-balanced", "nxs-motion-ultra"];
-// Forms that are a living core (hero sigil, ringed reactor): they breathe apart and back together.
-const CORE_FORMS = new Set<string | undefined>(["sigil", "reactor", "horizon"]);
+// Forms that are a living core (the hero core, ringed reactor): they breathe apart and back together.
+const CORE_FORMS = new Set<string | undefined>(["core", "reactor", "horizon"]);
 // Reading blocks of the home narrative: their words enter and leave with the scroll.
 const CHOREO_SELECTOR = ".narrative-copy,.capabilities__head,.capabilities__tabs,.capabilities__panel,.narrative-app-copy,.app-card-visual,.presence-copy,.presence-grid,.one-nexus-copy,.nexus-stage,.footer-callout,.footer-links,.footer-bottom";
 // Blocks that move as one piece (their children own hover transforms).
@@ -227,8 +227,10 @@ export function SiteMotionRuntime() {
       if (context) { context.fillStyle = `rgb(${color})`; context.beginPath(); context.arc(8, 8, 7.5, 0, Math.PI * 2); context.fill(); }
       return dot;
     };
-    const DOT_BRIGHT = '225,249,255', DOT_CYAN = '125,245,250', DOT_STAR = '185,225,236';
-    const dotBright = makeDot(DOT_BRIGHT), dotCyan = makeDot(DOT_CYAN), dotStar = makeDot(DOT_STAR);
+    const DOT_BRIGHT = '225,249,255', DOT_STAR = '185,225,236';
+    // The four tints of the shared core: every grain keeps its own through all the chapters.
+    const TINTS = coreTints(CORE_TINT_ONLINE, coreMood(0).cool).map(tint => tint.map(value => Math.round(value * 255)).join(','));
+    const dotBright = makeDot(DOT_BRIGHT), dotStar = makeDot(DOT_STAR), tintDots = TINTS.map(makeDot), tintInks = TINTS.map(tint => `rgb(${tint})`);
     const particleCount = tier === "ultra" ? 2400 : tier === "balanced" ? 1600 : 720;
     // Density follows the screen: a phone shows smaller forms and needs fewer grains
     // for the same look (≈55% at 390x844), a large desktop keeps the full field.
@@ -253,6 +255,13 @@ export function SiteMotionRuntime() {
       vy: 0,
       calm: 10,
     }));
+    // The hero is the same body of stars as the AI app and Control (shared core): sphere, orbiting dust, dense heart.
+    // Every sixth grain is dust, every twelfth belongs to the heart; a coprime step keeps the sphere even at any density.
+    const coreStars: CoreStar[] = Array.from({ length: particleCount }, (_, index) => {
+      const kind = index % 4 === 1 ? 'dust' : index % 12 === 0 ? 'heart' : 'body', order = index * 1009 % particleCount;
+      return coreStar(kind, order, particleCount);
+    });
+    const corePlace = { x: 0, y: 0, z: 0, wave: 0 }, corePose = { open: 0, voice: 0, out: 0, spun: 0 };
     // Independent persistent stars: composing a shape never empties the sky.
     const backgroundStars = Array.from({ length: tier === "lite" ? 180 : 520 }, () => ({
       x: random(), y: random(), depth: random(), phase: random() * Math.PI * 2,
@@ -440,7 +449,7 @@ export function SiteMotionRuntime() {
       const frameA = frameFor(topologyIndex);
       const frameB = frameFor(topologyIndex + 1);
       const minDimension = Math.min(cosmicWidth, cosmicHeight);
-      const topologyPoint = (particle: CosmicParticle, index: number, frame: ShapeFrame): { x: number; y: number; scatter?: number; veil?: number } => {
+      const topologyPoint = (particle: CosmicParticle, index: number, frame: ShapeFrame): { x: number; y: number; scatter?: number; veil?: number; near?: number } => {
         if (frame.ambient) return { x: particle.x * cosmicWidth, y: parallaxY(particle.y, particle.depth, travelScroll, cosmicHeight) };
         const { form, centerX, centerY, unit, cosYaw, sinYaw, cosPitch, sinPitch } = frame;
         // Bridge chapters: a soft current of stars behind screens and copy, never an empty sky.
@@ -485,13 +494,13 @@ export function SiteMotionRuntime() {
           const latitude = Math.acos(2 * (particle.depth-.25)/.75 - 1), r = .23;
           return project(Math.cos(a)*Math.sin(latitude)*r,Math.cos(latitude)*r,Math.sin(a)*Math.sin(latitude)*r);
         }
-        if (form === 'sigil') {
-          const reach = (Math.floor(index / 10) * .61803398875) % 1;
-          const turn = index % 10 * Math.PI / 5 + reach * 2.3 + time * .03;
-          // Softer arms: a slow living ripple widens each filament instead of a rigid line.
-          const width = .008 + Math.sin(reach * Math.PI) * (.026 + Math.sin(time * .4 + reach * 6) * .006);
-          const radius = .025 + reach * .42 + Math.sin(particle.phase + time * .12) * width;
-          return breathe(Math.cos(turn)*radius, Math.sin(turn)*radius, Math.sin(turn*2)*reach*.12 + Math.cos(particle.phase)*width*2, reach);
+        if (form === 'core') {
+          const star = coreStars[index], real = time / CORE_BREATH_RATE;
+          const b = frame.breath ? frame.breath * coreBreath(time, star.seed * .16 + (star.kind === 'dust' ? .2 : .04 + (1 - star.y) * .07)) : 0;
+          corePose.spun = real * .11;
+          placeStar(corePlace, star, real, b, corePose);
+          const near = .272 * 2.2 / (2.2 - .62 * corePlace.z);
+          return { ...project(corePlace.x * near, corePlace.y * near, corePlace.z * .272), scatter: Math.abs(b), near: .35 + .65 * Math.min(1, Math.max(0, .5 + .5 * corePlace.z)) };
         }
         if (form === 'horizon') {
           horizonPoint(horizonPosition, index, particle.phase, particle.depth, time);
@@ -627,7 +636,7 @@ export function SiteMotionRuntime() {
         const edge = Math.max(0, Math.min(1, Math.min(px, py, cosmicWidth - px, cosmicHeight - py) / 48));
         // Attenuate the grains themselves, not a black panel over the scene.
         // This also keeps copy clear while CSS reveal creates a backdrop root.
-        const visibility = edge * edge * (3 - 2 * edge) * readingOpacity(px, py) * footerQuiet * light * (1 - .26 * scatter) * (1 - .42 * veil) * (quietPage ? .12 : 1);
+        const visibility = edge * edge * (3 - 2 * edge) * readingOpacity(px, py) * footerQuiet * light * (point.near ?? 1) * (1 - .26 * scatter) * (1 - .42 * veil) * (quietPage ? .12 : 1);
         pointX[index] = px; pointY[index] = py; pointVisibility[index] = visibility;
       };
       for (let index = 0; index < pointCount; index++) computePoint(particles[index], index);
@@ -663,10 +672,12 @@ export function SiteMotionRuntime() {
       }
       // Grains: sub-pixel ones as tiny squares under one fill colour, the bright larger
       // ones as a pre-rendered round sprite; opacity rides on globalAlpha.
-      cosmicContext.fillStyle = `rgb(${DOT_CYAN})`;
+      let ink = -1;
       for (let index = 0; index < pointCount; index++) {
+        const tint = coreStars[index].tint;
+        if (tint !== ink) { ink = tint; cosmicContext.fillStyle = tintInks[tint]; }
         const depth = particles[index].depth, visibility = pointVisibility[index];
-        const alpha = skyAlpha * (.4 + depth * .6) * visibility;
+        const alpha = skyAlpha * (.6 + depth * .4) * visibility;
         if (alpha < .004) continue;
         const x = pointX[index], y = pointY[index];
         if (depth > .985) {
@@ -674,11 +685,11 @@ export function SiteMotionRuntime() {
           cosmicContext.globalAlpha = skyAlpha * visibility;
           cosmicContext.drawImage(glow, x - glowSize / 2, y - glowSize / 2, glowSize, glowSize);
         }
-        const radius = .45 + depth ** 8 * 1.65;
+        const radius = .62 + depth ** 8 * 1.5;
         cosmicContext.globalAlpha = alpha;
-        if (depth > .8) cosmicContext.drawImage(dotBright, x - radius, y - radius, radius * 2, radius * 2);
+        if (depth > .95) cosmicContext.drawImage(dotBright, x - radius, y - radius, radius * 2, radius * 2);
         else if (radius < .8) cosmicContext.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-        else cosmicContext.drawImage(dotCyan, x - radius, y - radius, radius * 2, radius * 2);
+        else cosmicContext.drawImage(tintDots[tint], x - radius, y - radius, radius * 2, radius * 2);
       }
       cosmicContext.globalCompositeOperation = "source-over";
       cosmicContext.globalAlpha = 1;

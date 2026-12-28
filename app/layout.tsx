@@ -28,9 +28,9 @@ export function generateMetadata() {
     alternates: { canonical: `${origin}/` },
     manifest: "/manifest.webmanifest",
     icons: {
-      icon: [{ url: "/nexus-icon.png?v=nexusnxs-2", type: "image/png", sizes: "1024x1024" }],
-      shortcut: "/nexus-icon.png?v=nexusnxs-2",
-      apple: [{ url: "/nexus-icon.png?v=nexusnxs-2", sizes: "1024x1024", type: "image/png" }],
+      icon: [{ url: "/nexus-icon.png?v=nexusnxs-3", type: "image/png", sizes: "1024x1024" }],
+      shortcut: "/nexus-icon.png?v=nexusnxs-3",
+      apple: [{ url: "/nexus-icon.png?v=nexusnxs-3", sizes: "1024x1024", type: "image/png" }],
     },
     openGraph: { title, description, type: "website", url: origin, siteName: "NexusNXS", locale: "it_IT", images: [{ url: `${origin}/og.png`, width: 1200, height: 630, alt: "NexusNXS — AI privata, protetta e connessa" }] },
     twitter: { card: "summary_large_image", title, description, images: [`${origin}/og.png`] },

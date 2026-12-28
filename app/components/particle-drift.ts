@@ -58,7 +58,7 @@ export function advanceSand(grain: SandGrain, kickX: number, kickY: number, stre
  * The core's breath (bloom, collapse, zoom) comes from the shared, versioned NexusNXS core — the same module the AI
  * app draws with — vendored by scripts/sync-nexus-core.mjs. Times here are ambient time (0.8× real time).
  */
-export { breatheCorePoint, coreBreath, coreZoom, CORE_BREATH_PERIOD, NEXUS_CORE_VERSION } from "./nexus-core.ts";
+export { breatheCorePoint, coreBreath, coreZoom, CORE_BREATH_PERIOD, CORE_BREATH_RATE, NEXUS_CORE_VERSION } from "./nexus-core.ts";
 
 const smoother = (t: number) => {
   const x = Math.min(1, Math.max(0, t));
