@@ -34,3 +34,13 @@ test('la stessa somiglianza conta in modo diverso per ogni modello', (t) => {
   assert.equal(talk.recall('zzz', { vector: tilted(0.7), model: PREFERRED }).length, 1);
   assert.ok(meaningScale(PREFERRED).dimensions > meaningScale('').dimensions);
 });
+
+test('il significato si calcola sul processore, accanto al modello che risponde', async () => {
+  const { OllamaProvider } = require('../src/ai/providers/ollama-provider');
+  const provider = new OllamaProvider({ baseUrl: 'http://127.0.0.1:1', embeddingModel: 'harrier-embedding:0.6b' });
+  let sent = null;
+  provider.request = async (route, { body }) => { sent = { route, ...body }; return { json: async () => ({ embeddings: [[1, 0]] }) }; };
+  await provider.embed('Dove andiamo in vacanza?');
+  assert.equal(sent.route, '/api/embed');
+  assert.equal(sent.options.num_gpu, 0, 'la scheda video resta al modello che risponde');
+});
