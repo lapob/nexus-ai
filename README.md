@@ -6,11 +6,7 @@ is reserved for the maintainer/server profile. The architecture is built around
 explicit consent, portable storage, and strict separation between public AI
 access and private workstation operations.
 
-> **Project status:** Founder Preview, not a commercially certified Stable release. The client API is not intended
-> to be exposed directly to the Internet. Put an authenticated, rate-limited
-> audited public edge in front of it before deployment. The configured server
-> profile uses a separate public listener behind Cloudflare Tunnel and keeps
-> the administrative gateway private.
+> **Project status:** Founder Preview, not a commercially certified Stable release.
 
 ## Product surfaces
 
@@ -20,42 +16,16 @@ access and private workstation operations.
 - **NexusNXS on the web** — the same assistant in any browser, phone included,
   installable as an app. Its conversations are isolated from the operator's
   memory, files, and tools.
-- **NexusNXS Server** — a windowless Windows process that starts only the local
-  model runtime, local stores, security audit, and remote gateway. It does
-  not launch the desktop interface, microphone, visualizer, or voice warm-up.
+- **NexusNXS Server** — runs the models on the owner's computer and answers the apps.
 
-## Security boundary
+## Privacy and access
 
-The public and private paths are intentionally different:
+An AI belongs to whoever runs it: the owner decides when it is open to everyone and when it is not.
+Public conversations never reach the owner's memory, files, or tools, and a generated answer is kept
+for at most 24 hours so that an interrupted reply can resume. Actions on the computer always ask first.
 
-| Surface | Network | Data and capabilities |
-| --- | --- | --- |
-| AI for browsers and PCs | Hardened public proxy on an isolated listener | Closed until the owner opens it; context separated from owner data; bounded response replay retention |
-| Personal AI sync | Paired device session | Owner conversations and synchronized preferences |
-| NexusNXS per PC | Private network | Telemetry and explicitly approved workstation actions |
-| Model runtime | Loopback only | Never exposed directly to LAN or Internet |
-
-Do not publish `.env` files, pairing state, device tokens, private documents,
-models, runtime binaries, logs, databases, APKs, installers, or signing keys.
-The repository ignore rules enforce these boundaries for normal Git workflows.
-
-Windows conversation and memory databases use native SQLite without application-level
-database encryption. Their protection depends on the host account and storage controls;
-encrypted export archives and Android Keystore session fields are separate features.
-Public guest turns bypass the owner's conversation store, but generated responses are
-retained in a separate plaintext retry ledger for up to 24 hours by default. Guest mode
-does not mean zero server-side content retention.
-
-Web-grounded answers are orchestrated on the NexusNXS server. Search runs only
-for explicit research or time-sensitive questions, uses bounded HTTPS
-providers, and returns public citations without exposing client or workstation
-secrets. Provider reasoning tokens remain private; clients render concise
-operational phases and the streamed final answer.
-
-The AI is private by default: an unknown browser or app gets no session. The owner
-creates a code on the paired phone (five minutes, one use) and revokes any client from
-the same list. Whoever runs their own server and wants it open to everyone sets
-`NEXUS_PUBLIC_ACCESS=open`.
+Do not publish `.env` files, tokens, private documents, models, logs, databases, or signing keys: the
+ignore rules already keep them out. To report a problem privately, see [`SECURITY.md`](SECURITY.md).
 
 ## Requirements
 
@@ -132,35 +102,6 @@ npm test                  # Automated test suite
 npm run verify:experience # AI, voice, Electron, and soak verification
 npm run release:check     # Verify that the source tree is safe for GitHub
 ```
-
-The headless server stores mutable data next to the project on the external
-drive at `../.nexus-data`. Windows Task Scheduler stores only its small startup
-registration in the operating system; code, models, logs, and databases remain
-on the external SSD.
-
-## Headless server operation
-
-The default scheduled task starts at boot as the owner with Limited privileges
-and S4U, without storing a Windows password, and restarts after failures.
-Registering boot startup requires administrator setup. Services that depend on
-an interactive session require separate
-pre-login verification; a running server task alone does not prove they are ready.
-It runs only `scripts/start-electron.js --server`, which suppresses every
-desktop UI surface and starts the model runtime and protected gateways. A
-separate owner-session bridge provides private desktop controls after sign-in
-without owning the AI runtime or public gateway. The visible desktop assistant
-remains off until the user runs `npm start` or
-`npm run nexus:start`.
-
-If automatic startup is unavailable, open PowerShell in this directory and run:
-
-```powershell
-npm run server:start
-```
-
-To stop the current development server, close that PowerShell session. For an
-installed background build, stop **NexusNXS Server** from Task Scheduler or use
-the operational scripts described in [`docs/SERVER_OPERATIONS.md`](docs/SERVER_OPERATIONS.md).
 
 ## Repository layout
 

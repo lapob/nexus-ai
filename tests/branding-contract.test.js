@@ -50,7 +50,6 @@ test('usa ai.nexusnxs.com come unica origine AI pubblica', () => {
   const endpointExample = read('config/android-endpoints.example.properties');
   const environmentExample = read('.env.example');
   const headlessRunner = read('scripts/run-headless-server.ps1');
-  const operations = read('docs/SERVER_OPERATIONS.md');
   const localEndpointsPath = path.join(root, 'config', 'android-endpoints.local.properties');
   const checked = [
     JSON.stringify(publicClient),
@@ -58,7 +57,6 @@ test('usa ai.nexusnxs.com come unica origine AI pubblica', () => {
     endpointExample,
     environmentExample,
     headlessRunner,
-    operations,
     ...(fs.existsSync(localEndpointsPath) ? [fs.readFileSync(localEndpointsPath, 'utf8')] : []),
   ].join('\n');
 
@@ -67,6 +65,5 @@ test('usa ai.nexusnxs.com come unica origine AI pubblica', () => {
   assert.match(environmentExample, /^NEXUS_SERVICE_URL=https:\/\/ai\.nexusnxs\.com$/m);
   assert.match(environmentExample, /^NEXUS_PUBLIC_URL=https:\/\/ai\.nexusnxs\.com$/m);
   assert.match(headlessRunner, /NEXUS_PUBLIC_URL = 'https:\/\/ai\.nexusnxs\.com'/);
-  assert.match(operations, /stable public client origin is `https:\/\/ai\.nexusnxs\.com`/);
   assert.doesNotMatch(checked, /api\.nexusnxs\.com/i);
 });

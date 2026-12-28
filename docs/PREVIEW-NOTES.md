@@ -1,7 +1,7 @@
 ### NexusNXS 0.3.83 (28 dicembre 2026)
 
 - **Aperta o privata**: chi possiede un'AI decide quando aprirla agli altri. Se è chiusa l'app lo dice, e quando riapre si entra da soli.
-- **Sul PC di chi la possiede**: l'app si collega da dentro, senza passare da Internet e senza codici.
+- **Senza codici**: chi la possiede entra e basta.
 
 L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
 

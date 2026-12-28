@@ -1,6 +1,6 @@
 # Architettura
 
-La continuità da dispositivi associati è isolata nel gateway descritto in [[REMOTE_SESSIONS]]. Il gateway non espone direttamente provider AI, database, filesystem o IPC Electron: usa adattatori applicativi limitati per leggere e continuare conversazioni persistenti.
+La continuità da dispositivi associati è isolata nel gateway. Il gateway non espone direttamente provider AI, database, filesystem o IPC Electron: usa adattatori applicativi limitati per leggere e continuare conversazioni persistenti.
 
 ## Runtime attuale
 

@@ -7,7 +7,6 @@ Ogni documento ha un solo posto in questo indice. Le novità di ogni versione so
 - [Architettura](ARCHITECTURE.md)
 - [Mappa del codice NEXUSNXS](CODE_MAP.md)
 - [Capacità di NexusNXS AI](CAPABILITIES.md)
-- [Operating objectives](OPERATING_OBJECTIVES.md)
 
 ## Motore AI e conoscenza
 
@@ -21,16 +20,12 @@ Ogni documento ha un solo posto in questo indice. Le novità di ogni versione so
 ## Azioni, integrazioni e sicurezza
 
 - [Runtime azioni e consenso](ACTION_RUNTIME.md)
-- [Sicurezza agentica](AGENTIC_SECURITY.md)
 - [Incident response](INCIDENT_RESPONSE.md)
 - [Integrazioni](INTEGRATIONS.md)
 - [Local MCP and n8n integrations](LOCAL-INTEGRATIONS.md)
 
 ## Server, accesso remoto e Control
 
-- [NexusNXS Server Operations](SERVER_OPERATIONS.md)
-- [Sessioni remote NexusNXS](REMOTE_SESSIONS.md)
-- [NexusNXS fuori casa, senza desktop remoto](REMOTE_ASSISTANT.md)
 
 ## Voce
 
@@ -60,5 +55,4 @@ Ogni documento ha un solo posto in questo indice. Le novità di ogni versione so
 - [Dati locali e uso senza account](LOCAL-DATA.md)
 - [Storage portatile e dati](PORTABLE_STORAGE.md)
 - [Manutenzione verificabile](MAINTENANCE.md)
-- [Organizzazione e manutenzione del workspace](WORKSPACE-MAINTENANCE.md)
 - [Git workflow](GIT_WORKFLOW.md)
