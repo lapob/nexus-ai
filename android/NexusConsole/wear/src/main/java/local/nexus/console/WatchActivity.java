@@ -139,6 +139,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         menu = new WatchMenu(ui, size, new WatchMenu.Choice() {
             @Override public void page(int page) { scene.jump(page); }
             @Override public void settings(View from) { showSettings(); }
+            @Override public String visitors() { return !PublicAccess.known(snapshot) ? "" : PublicAccess.moving(snapshot) ? "…" : PublicAccess.spoken(snapshot); }
+            @Override public boolean open() { return PublicAccess.open(snapshot) && !PublicAccess.moving(snapshot); }
+            @Override public void access() { togglePublic(); }
             @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
             @Override public boolean canSwitch() { return online && !apps.opened().isEmpty(); }
             @Override public void switcher() { onSwitch(); }
@@ -564,6 +567,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             if (!isForeground() || !online || question != null) return;
             if (action.startsWith("shutdown:") || action.startsWith("restart:")) powerIn(action.startsWith("shutdown"), Integer.parseInt(action.substring(action.indexOf(':') + 1)));
             else if ("shutdown".equals(action) || "restart".equals(action)) power("shutdown".equals(action));
+            else if ("public-open".equals(action)) { if (!PublicAccess.open(snapshot)) togglePublic(); }
             else if (AiPower.canStop(AiPower.state(snapshot))) toggleAi();
         }, 160L);
     }
@@ -867,6 +871,27 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (!AiPower.canStop(ai)) return;
         WatchStage.Spec spec = stop("Spegnere l’AI?", "Il PC resta acceso", "Spegni l’AI");
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "ai-stop"), ticket -> service(ticket, spec, null));
+    }
+
+    /** Chiudere agli altri vale subito; aprire a tutti si chiede, come sul telefono. */
+    private void togglePublic() {
+        if (PublicAccess.moving(snapshot)) return;
+        if (PublicAccess.open(snapshot)) {
+            PublicAccess.close(session, () -> { }, () -> { menu.refresh(); WatchTouch.feel(WatchTouch.EDGE); });
+            menu.refresh();
+            return;
+        }
+        WatchStage.Spec spec = new WatchStage.Spec();
+        spec.tone = WatchStage.WARM;
+        spec.badge = spec.yesGlyph = "people";
+        spec.title = "Aprire l’AI a tutti?";
+        spec.detail = "Tu hai la precedenza";
+        spec.yesDescription = "Apri a tutti";
+        ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "public-open"), ticket ->
+            session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", ticket, "approved", true), result -> {
+                PublicAccess.sent(true);
+                if (question == spec) leaveStage();
+            }, true, () -> failed(spec)));
     }
 
     @Override public void toggleAll() {

@@ -94,7 +94,6 @@ const CHANNELS = Object.freeze({
   remoteConfigure: 'nexus:remote-configure',
   remotePair: 'nexus:remote-pair',
   serviceAccess: 'nexus:service-access',
-  serviceEnroll: 'nexus:service-enroll',
   remoteRevoke: 'nexus:remote-revoke',
   remoteSetup: 'nexus:remote-setup',
   startupStatus: 'nexus:startup-status',

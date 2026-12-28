@@ -989,11 +989,6 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
             }, false, onFailure), onFailure);
     }
 
-    @Override public void createAccessCode(java.util.function.Consumer<JSONObject> done, Runnable onFailure) {
-        session.prefetchProof("device-admit");
-        authenticator.authenticateThen(() -> session.requestWithProof("device-admit", "/api/security/devices/code", new JSONObject(), done::accept, false, onFailure), onFailure);
-    }
-
     @Override public boolean wantsLive() { return foreground && dashboardShowing(); }
 
     @Override public void onSnapshot(JSONObject snapshot) {

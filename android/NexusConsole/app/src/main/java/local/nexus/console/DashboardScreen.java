@@ -42,11 +42,7 @@ final class DashboardScreen {
         void onSectionChanged();
         /** Revoca firmata di un dispositivo (o scollega questo); onFailure se annullata o rifiutata. */
         void revokeDevice(String deviceId, boolean self, String name, Runnable onFailure);
-        /** Codice con cui un browser o un computer del proprietario entra nell'AI: lo crea solo questo telefono, con sblocco e firma. */
-        void createAccessCode(java.util.function.Consumer<JSONObject> done, Runnable onFailure);
     }
-
-    void createAccessCode(java.util.function.Consumer<JSONObject> done, Runnable onFailure) { host.createAccessCode(done, onFailure); }
 
     void revokeDevice(String deviceId, boolean self, String name, Runnable onFailure) { host.revokeDevice(deviceId, self, name, onFailure); }
 

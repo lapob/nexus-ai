@@ -138,7 +138,7 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
     const named = commands.filter((entry) => entry.do === 'open' || entry.do === 'close').at(-1);
     if (named) mentioned = named.label;
     // Spegnere il PC lo chiede Control: finché non si conferma non è successo nulla.
-    if (say && !commands.some((entry) => entry.do === 'power' || /stop|restart/.test(entry.action || ''))) days.said(text, say);
+    if (say && !commands.some((entry) => entry.do === 'power' || /stop|restart|public-open/.test(entry.action || ''))) days.said(text, say);
     return gateway.json(response, 200, { commands, say });
   }
 

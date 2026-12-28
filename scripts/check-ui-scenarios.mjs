@@ -128,8 +128,7 @@ const thread = {
     { id: 'c4', title: 'Script di backup', createdAt: now - 12 * day, updatedAt: now - 12 * day, messages: [msg('c', 'user', 'backup', now - 12 * day)] }
   ]
 };
-// L'AI è privata: un codice sbagliato lo dice, quello giusto (scenario «closed-enter») apre.
-const closedTour = async (page) => { await page.fill('.access-code', 'aaaa-aaaa'); await page.keyboard.press('Enter'); await page.waitForSelector('.pair-error'); };
+// L'ingresso pubblico è chiuso; quando riapre (scenario «closed-reopen») si entra senza toccare nulla.
 // Tre rami della stessa chat: una domanda riscritta e una risposta diversa.
 const branched = { ...thread, familyOf: { c1: 'c1', c5: 'c1', c6: 'c1' }, conversations: [...thread.conversations,
   { id: 'c5', title: 'Piano della settimana', createdAt: now - 60_000, updatedAt: now - 25_000, messages: [...thread.conversations[0].messages.slice(0, 2), msg('m5', 'user', 'Sposta tutte le palestre al mattino presto e lascia libero il fine settimana per la famiglia', now - 28_000), msg('m6', 'assistant', 'Fatto.', now - 25_000)] },
@@ -267,9 +266,9 @@ const scenarios = [
   { name: 'home-short', viewport: { width: 1024, height: 640 }, expect: ['.welcome h2'] },
   { name: 'home-mobile', viewport: mobile, mobile: true, expect: ['.welcome h2'] },
   { name: 'home-landscape', viewport: { width: 844, height: 390 }, reducedMotion: 'reduce', expect: ['.welcome h2'] },
-  { name: 'closed', viewport: desktop, closed: true, run: closedTour, expect: ['.access-code', '.pair-error'] },
-  { name: 'closed-mobile', viewport: mobile, mobile: true, closed: true, run: closedTour, expect: ['.access-code', '.pair-error'] },
-  { name: 'closed-enter', viewport: desktop, closed: true, run: async (page) => { await page.fill('.access-code', 'kmq2 7xpd'); await page.keyboard.press('Enter'); await page.waitForSelector('.access-code', { state: 'detached' }); }, expect: ['.composer'] },
+  { name: 'closed', viewport: desktop, closed: true, expect: ['.access-sheet a[href]'] },
+  { name: 'closed-mobile', viewport: mobile, mobile: true, closed: true, expect: ['.access-sheet a[href]'] },
+  { name: 'closed-reopen', viewport: desktop, closed: 'reopen', run: async (page) => { await page.waitForSelector('.access-sheet'); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForSelector('.access-sheet', { state: 'detached' }); } },
   { name: 'slash-menu', viewport: desktop, run: async (page) => { await page.click('textarea[aria-label="Messaggio"]'); await page.keyboard.type('/r'); }, expect: ['.slash-menu li'] },
   { name: 'thread', viewport: desktop, state: thread, run: async (page) => { await page.hover('.message.user >> nth=0'); }, expect: ['.thread .message.assistant', '.inline-action'] },
   { name: 'thread-mobile', viewport: mobile, mobile: true, state: thread, expect: ['.thread'] },
@@ -832,10 +831,9 @@ for (const scenario of chosen) {
   // PC irraggiungibile: readyz e API rispondono come il gateway quando il servizio è spento.
   if (scenario.offline) await context.route(/\/(readyz|api\/)/, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ status: scenario.offline === true ? 'offline' : scenario.offline, retryAfter: 8 }) }));
   if (scenario.closed) {
-    let entered = false;
+    let knocks = 0;
     const answer = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    await context.route('**/api/guest/bootstrap', (route) => (entered ? route.fallback() : answer(route, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' })));
-    await context.route('**/api/guest/enroll', (route) => { entered = route.request().postDataJSON().code.replace(/\W/g, '') === 'KMQ27XPD'; return entered ? answer(route, 201, { enrolled: true }) : answer(route, 403, { code: 'CODE_INVALID' }); });
+    await context.route('**/api/guest/bootstrap', (route) => (scenario.closed === 'reopen' && ++knocks > 1 ? route.fallback() : answer(route, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' })));
   }
   // Ospite della sandbox servito come in produzione (stessa pagina e CSP di src/shared/sandbox-host.js).
   await context.route('https://nexusnxs.com/sandbox/v1', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',

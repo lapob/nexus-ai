@@ -47,18 +47,20 @@ function readSavedAiPause(filePath, { bootTimeMs = Date.now() - os.uptime() * 10
 }
 
 /**
- * Segna l'avvio del PC come già gestito; true solo la prima volta per ogni accensione (tolleranza di 2 minuti
- * sull'istante di avvio, che `os.uptime` restituisce arrotondato).
+ * Segna l'avvio del PC come già gestito; true solo la prima volta per ogni accensione. `os.uptime` è arrotondato,
+ * quindi l'istante ha 2 minuti di tolleranza; ma un segno lasciato prima di questo avvio è di un'altra accensione,
+ * anche se il PC si è spento di colpo e riacceso subito.
  */
 function claimBootStart(markerPath, bootTimeMs = Date.now() - os.uptime() * 1000) {
   if (!markerPath) return false;
   try {
-    const previous = Number(JSON.parse(fs.readFileSync(markerPath, 'utf8'))?.bootTimeMs);
-    if (Number.isFinite(previous) && Math.abs(previous - bootTimeMs) < 120_000) return false;
+    const saved = JSON.parse(fs.readFileSync(markerPath, 'utf8')), previous = Number(saved?.bootTimeMs);
+    const earlier = Number(saved?.claimedAt) < bootTimeMs;
+    if (Number.isFinite(previous) && !earlier && Math.abs(previous - bootTimeMs) < 120_000) return false;
   } catch { /* Nessun avvio registrato. */ }
   try {
     fs.mkdirSync(path.dirname(markerPath), { recursive: true });
-    fs.writeFileSync(markerPath, JSON.stringify({ bootTimeMs: Math.round(bootTimeMs) }));
+    fs.writeFileSync(markerPath, JSON.stringify({ bootTimeMs: Math.round(bootTimeMs), claimedAt: Date.now() }));
   } catch { return false; }
   return true;
 }

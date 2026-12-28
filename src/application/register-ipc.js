@@ -1061,16 +1061,10 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     }
     return status;
   });
-  // L'app pubblica usa il servizio del proprietario: se non è autorizzata, l'interfaccia chiede il codice.
+  // L'app pubblica usa il servizio del proprietario, che può averlo chiuso agli altri.
   ipcMain.handle(CHANNELS.serviceAccess, (event) => {
     assertTrustedSender(event);
     return typeof aiRuntime.provider?.admitted === 'function' ? aiRuntime.provider.admitted() : true;
-  });
-  ipcMain.handle(CHANNELS.serviceEnroll, async (event, code) => {
-    assertTrustedSender(event);
-    if (typeof aiRuntime.provider?.enroll !== 'function') return { error: 'Non serve un codice.' };
-    try { await aiRuntime.provider.enroll(String(code || '').slice(0, 32), 'App per Windows'); return { entered: true }; }
-    catch (error) { return { error: String(error?.message || 'Accesso non riuscito.').slice(0, 160) }; }
   });
   ipcMain.handle(CHANNELS.remotePair, (event) => {
     assertTrustedSender(event);

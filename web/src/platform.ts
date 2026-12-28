@@ -50,10 +50,8 @@ export interface Platform {
   /** Un ramo nasce da `turns` turni di un'altra conversazione: serve dove la cronologia vive sul server. */
   branchConversation?(sourceId: string, id: string, turns: number): void;
   forgetRemote(): Promise<void>;
-  /** L'AI è solo del proprietario: false se questo browser o questa app non è ancora autorizzata, null se il servizio non risponde. */
+  /** false se il proprietario ha chiuso l'ingresso agli altri, null se il servizio non risponde. */
   admitted?(): Promise<boolean | null>;
-  /** Entra con il codice del proprietario. */
-  enroll?(code: string): Promise<void>;
   /** Voto della risposta identificata dall'id della richiesta. */
   rate(requestId: string, rating: 'up' | 'down'): Promise<void>;
   /** Progetti fuori dal browser: su disco nel desktop, sul tuo server con la web app collegata. */
@@ -88,7 +86,6 @@ const webPlatform: Platform = {
   removeConversation: () => {},
   forgetRemote: api.forgetServerMemory,
   admitted: api.admitted,
-  enroll: api.enroll,
   rate: (requestId, rating) => api.rateMessage(requestId, rating === 'up' ? 1 : -1),
   // Ospite pubblico: i progetti restano in questo browser, nessun file sul server.
   projects: null
@@ -269,7 +266,6 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
     removeConversation: (id) => { void bridge.removeConversationHistory(id); },
     forgetRemote: async () => {},
     admitted: async () => (typeof bridge.serviceAccess === 'function' ? bridge.serviceAccess().catch(() => null) : true),
-    enroll: async (code) => { const result = await bridge.enrollService(code); if (result?.error) throw new Error(String(result.error)); },
     rate: async (requestId, rating) => { await bridge.rateResponse({ requestId, rating, target: 'current' }); },
     projects: typeof bridge.listProjects === 'function' ? {
       list: async () => { const items = await bridge.listProjects(); return Array.isArray(items) ? items as StoredProject[] : []; },

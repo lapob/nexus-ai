@@ -38,7 +38,7 @@ const { AIProviderRegistry } = require('../ai/ai-provider-registry');
 const { AIRuntime } = require('../ai/ai-runtime');
 const { OllamaProvider, loadOptions, runtimeLoadsDirectly } = require('../ai/providers/ollama-provider');
 const { NexusServiceProvider } = require('../ai/providers/nexus-service-provider');
-const { serviceInstallation } = require('../ai/providers/service-installation');
+const { readPrivateDoor, DEFAULT_PATH: PRIVATE_DOOR_PATH } = require('../remote/private-door');
 const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, keepAdmissionFresh, managedRuntimeSecurityUsage, selectManagedRuntimePort } = require('../ai/managed-ollama-runtime');
 const { detectHardware, runtimeTuning } = require('../ai/hardware-profile');
 const {
@@ -372,11 +372,9 @@ function bootstrapElectron({ env = process.env } = {}) {
   const remoteSpeechQueue = new RemoteSpeechQueue({ neural: remoteNeuralSpeech });
   /** Spegnere l’AI libera anche la voce: da sola terrebbe più di un gigabyte di RAM per nulla. */
   const pauseAi = (options) => { managedRuntime.pause(options); remoteNeuralSpeech.release(); };
-  let ownInstallation = '';
-  const installation = () => (ownInstallation ||= serviceInstallation({ filePath: path.join(sharedDataRoot, 'service-installation.json'), vault: safeStorage }));
   const registry = new AIProviderRegistry()
     .register('ollama', (config) => new OllamaProvider(config))
-    .register('nexus-service', (config) => new NexusServiceProvider({ ...config, service: { ...config.service, installationId: installation } }));
+    .register('nexus-service', (config) => new NexusServiceProvider({ ...config, service: { ...config.service, privateDoor: readPrivateDoor } }));
   const aiRuntime = new AIRuntime({ registry, logger });
   aiRuntime.initialize(runtimeConfig.ai);
   // Only state names cross the authenticated local bridge: never prompts,
@@ -697,8 +695,9 @@ function bootstrapElectron({ env = process.env } = {}) {
         statePath: path.join(localData.root, 'remote-access.json'),
         admissionDirectory: serverMode ? path.join(sharedDataRoot, 'runtime') : '',
     requireDeviceKeys: true,
-        // L'AI è del proprietario; chi vuole un server aperto a tutti lo dichiara.
-        ownerOnly: env.NEXUS_PUBLIC_ACCESS !== 'open',
+        // Due ingressi: quello pubblico lo apre e lo chiude il proprietario da Control; dal suo PC si entra dalla porta privata.
+        publicSwitch: true,
+        privateDoorPath: serverMode ? PRIVATE_DOOR_PATH : '',
         conversationStore,
         talkArchive,
         textEmbeddingModel: () => ipcServices?.embeddingModel?.() || '',
@@ -815,6 +814,10 @@ function bootstrapElectron({ env = process.env } = {}) {
                   warmup: () => { remoteNeuralSpeech.warmUp(); return ipcServices?.warmupAI?.(); },
                   quick: () => managedRuntime.lastScanReused
                 }).catch((error) => logger.warn('Accensione del motore AI non completata.', { error }));
+              } else {
+                // Già acceso: si prepara ciò che nel frattempo si è riposato, senza ricaricare il modello.
+                remoteNeuralSpeech.warmUp();
+                void ipcServices?.warmupAI?.({ preserveLoadedModel: true })?.catch?.(() => null);
               }
               await runSearchControlTask('start').catch(() => failed.push('ricerca'));
             }

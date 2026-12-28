@@ -20,6 +20,8 @@ const DOWN = 'abbassa|abbassare|diminuisci|diminuire|riduci|ridurre|piu basso|pi
 const SET = 'metti|mettere|imposta|impostare|porta|portare';
 const VERB = new RegExp(`^(?:${[OPEN, CLOSE, ON, OFF, UP, DOWN, SET, 'togli', 'togliere', 'riavvia', 'riavviare', 'riproduci', 'riprendi', 'ferma', 'fermare', 'pausa', 'salta', 'passa', 'silenzia', 'muta', 'sposta', 'spostare'].join('|')})\\b`);
 const AI = /^(?:l |la |il )?(?:ai|a i|intelligenza(?: artificiale)?|motore(?: ai)?|nucleo|modello)$/;
+/** «Apri l'AI a tutti», «accendi il pubblico», «rendila privata»: il primo gruppo dice che si apre. */
+const PUBLIC = /^(?:((?:apri|aprire|accendi|attiva|condividi) (?:(?:l |la )?(?:mia )?(?:ai|a i) (?:a tutti|al pubblico|agli altri)|(?:il |l |lo )?(?:(?:accesso|ingresso|tunnel) )?pubblico)|rendi (?:l |la )?(?:mia )?(?:ai|a i) pubblica)|(?:chiudi|chiudere|spegni|disattiva|togli) (?:(?:l |la )?(?:mia )?(?:ai|a i) (?:a tutti|al pubblico|agli altri)|(?:il |l |lo )?(?:(?:accesso|ingresso|tunnel) )?pubblico)|rendi (?:l |la )?(?:mia )?(?:ai|a i) privata)$/;
 const PC = /^(?:il |questo )?(?:pc|computer|p c)$/;
 const SOUND = /\b(?:volume|audio|suono)\b/;
 const TRACK = /\b(?:brano|canzone|traccia|pezzo)\b/;
@@ -149,6 +151,7 @@ function order(text, { applications = [], sound = null }) {
     return media('volume', Math.max(0, Math.min(100, sound.volume + (louder ? step : -step))));
   }
   if ((match = text.match(/^(?:riavvia|riavviare) (.+)$/))) return PC.test(match[1]) ? { do: 'power', action: 'restart' } : AI.test(match[1]) ? { do: 'service', action: 'ai-restart' } : null;
+  if ((match = text.match(PUBLIC))) return { do: 'service', action: match[1] ? 'public-open' : 'public-close' };
   if ((match = has(OFF))) {
     if (PC.test(match[1])) return { do: 'power', action: 'shutdown' };
     if (AI.test(match[1])) return { do: 'service', action: 'ai-stop' };
@@ -167,7 +170,7 @@ function order(text, { applications = [], sound = null }) {
 
 const SAID = Object.freeze({
   toggle: 'Fatto.', next: 'Brano successivo.', previous: 'Brano precedente.',
-  shutdown: 'Spengo il PC?', restart: 'Riavvio il PC?', 'ai-start': 'Accendo l’AI.', 'search-start': 'Accendo la ricerca.', 'ai-stop': 'Spengo l’AI?', 'ai-restart': 'Riavvio l’AI?', 'all-start': 'Accendo tutto.', 'all-stop': 'Spengo tutto?'
+  shutdown: 'Spengo il PC?', restart: 'Riavvio il PC?', 'ai-start': 'Accendo l’AI.', 'search-start': 'Accendo la ricerca.', 'ai-stop': 'Spengo l’AI?', 'ai-restart': 'Riavvio l’AI?', 'all-start': 'Accendo tutto.', 'all-stop': 'Spengo tutto?', 'public-open': 'Apro la tua AI a tutti?', 'public-close': 'La tua AI torna solo tua.'
 });
 
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`);

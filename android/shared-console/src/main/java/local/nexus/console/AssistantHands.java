@@ -41,13 +41,16 @@ final class AssistantHands {
 
     void stop() { turn++; }
 
+    /** Accendere e chiudere agli altri partono subito; spegnere, riavviare e aprire a tutti passano dalla conferma. */
+    static boolean asks(String action) { return !action.endsWith("-start") && !"public-close".equals(action); }
+
     void run(JSONArray commands) {
         int mine = ++turn;
         for (int index = 0; index < commands.length(); index++) {
             JSONObject command = commands.optJSONObject(index);
             String kind = command == null ? "" : command.optString("do"), action = command == null ? "" : command.optString("action");
             // Queste domande le fa Control, con la sua conferma: qui non si esegue nulla.
-            if ("power".equals(kind) || "service".equals(kind) && !action.endsWith("-start")) { int minutes = command.optInt("minutes"); body.handOver(minutes > 0 ? action + ":" + minutes : action); return; }
+            if ("power".equals(kind) || "service".equals(kind) && asks(action)) { int minutes = command.optInt("minutes"); body.handOver(minutes > 0 ? action + ":" + minutes : action); return; }
         }
         next(mine, commands, 0);
     }
@@ -119,6 +122,7 @@ final class AssistantHands {
     }
 
     private void wake(int mine, String action, Runnable then) {
+        if ("public-close".equals(action)) { PublicAccess.close(session, then, () -> trouble(mine, "L'AI è rimasta aperta a tutti")); return; }
         boolean ai = !"search-start".equals(action);
         Runnable failed = () -> trouble(mine, ai ? "L'AI non si è accesa" : "La ricerca non si è accesa");
         if (ai) AiPower.markPending();

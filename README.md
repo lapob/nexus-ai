@@ -30,7 +30,7 @@ The public and private paths are intentionally different:
 
 | Surface | Network | Data and capabilities |
 | --- | --- | --- |
-| AI for browsers and PCs | Hardened public proxy on an isolated listener | Only installations enrolled with a one-time code; context separated from owner data; bounded response replay retention |
+| AI for browsers and PCs | Hardened public proxy on an isolated listener | Closed until the owner opens it; context separated from owner data; bounded response replay retention |
 | Personal AI sync | Paired device session | Owner conversations and synchronized preferences |
 | NexusNXS per PC | Private network | Telemetry and explicitly approved workstation actions |
 | Model runtime | Loopback only | Never exposed directly to LAN or Internet |

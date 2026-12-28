@@ -18,7 +18,7 @@ android {
         applicationId "local.nexus.console.wear"
         minSdk 30
         targetSdk 36
-        versionCode 45
-        versionName "1.41.0"
+        versionCode 46
+        versionName "1.42.0"
     }
 }

@@ -41,6 +41,7 @@ final class PowerPanel {
     private CommandKeyView core;
     private ControlCoreView heart;
     private LightLinksView links;
+    private PublicDoor door;
     private Button stop, pcAbort;
     private FoldView engineFold, pcFold;
     private int overall;
@@ -78,6 +79,12 @@ final class PowerPanel {
         LinearLayout.LayoutParams deckParams = new LinearLayout.LayoutParams(-1, -2);
         deckParams.topMargin = ui.dp(14);
         card.addView(deck(), deckParams);
+
+        // Non è una parte dell'AI: «Accendi tutto» non apre mai agli altri.
+        door = new PublicDoor(ui, controls);
+        LinearLayout.LayoutParams doorParams = new LinearLayout.LayoutParams(-1, -2);
+        doorParams.topMargin = ui.dp(8);
+        card.addView(door.view(), doorParams);
 
         // Solo quando è acceso a metà: il nucleo completa l'accensione, questo spegne ciò che resta.
         stop = ui.action("Spegni tutto", "power", NexusUi.DANGER_TEXT, false, true);
@@ -293,10 +300,11 @@ final class PowerPanel {
         show(images, lamp, lamp == ON && until > 0 ? "Fino " + Formats.clock(until) : null, NexusUi.TEXT, !moving && ("on".equals(imageState) || "off".equals(imageState)), moving);
         renderCore(aiState, moving, allOn, !"none".equals(imageState));
         engineFold.setOpen(!moving && AiPower.canRestart(aiState));
+        boolean opening = door.render(snapshot);
         renderPc();
 
         card.removeCallbacks(ticker);
-        if (moving || research.power.moving() || images.power.moving()) card.postDelayed(ticker, 1_000L);
+        if (moving || opening || research.power.moving() || images.power.moving()) card.postDelayed(ticker, 1_000L);
     }
 
     private void renderAi(int state, boolean moving, boolean allOn) {

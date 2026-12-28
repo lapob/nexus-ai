@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Un solo nucleo e un solo logo: telefono, polso, PC, web e sito",
-        "La voce sente bene anche nel rumore e ritrova ciò che vi siete detti mesi fa",
-        "La tua AI è chiusa agli altri: un nuovo browser entra solo col tuo codice"
+        "Pubblico: apri la tua AI a tutti o la tieni solo tua, anche a voce e dal polso",
+        "Il tuo PC entra da solo, da dentro: niente più codici",
+        "Un solo nucleo e un solo logo: telefono, polso, PC, web e sito"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.118.0";
+    static final String PICTURED = "1.119.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

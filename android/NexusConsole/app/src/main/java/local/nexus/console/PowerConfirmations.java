@@ -69,6 +69,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         int timed = action.indexOf(':');
         if (timed > 0) planPowerIn("shutdown".equals(action.substring(0, timed)), Integer.parseInt(action.substring(timed + 1)));
         else if ("shutdown".equals(action) || "restart".equals(action)) planPower(action);
+        else if ("public-open".equals(action)) openPublic();
         else planAi("all-stop".equals(action) ? "ai-stop" : action);
     }
 
@@ -262,6 +263,23 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             "Spegni per " + span, "Spengo l’AI…");
         ask.confirm = () -> withTicket(approved -> executeAi("ai-stop", approved));
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "ai-stop", "minutes", minutes));
+    }
+
+    @Override public void openPublic() {
+        Ask ask = question("people", "Aprire l’AI a tutti?", "Tu hai sempre la precedenza", "Apri a tutti", "Apro…");
+        ask.danger = false;
+        ask.confirm = () -> withTicket(approved -> {
+            sending(true);
+            session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", approved, "approved", true), result -> {
+                PublicAccess.sent(true);
+                finish(result.optString("message", "La tua AI è aperta a tutti."));
+            }, false, () -> failed());
+        });
+        ask(ask, "service-plan", "/api/system/service/plan", json("action", "public-open"));
+    }
+
+    @Override public void closePublic(Runnable failed) {
+        PublicAccess.close(session, () -> { }, () -> { failed.run(); Notice.show(ui.context(), "L’AI è rimasta aperta: riprova tra poco"); });
     }
 
     @Override public void startAi() {

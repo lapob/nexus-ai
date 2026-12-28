@@ -402,7 +402,6 @@ final class SystemSection {
     // Revoca in due tocchi: il primo arma il pulsante per 4 s, il secondo chiede sblocco e firma.
     private String armedDeviceId = "";
     private String revokingDeviceId = "";
-    private static final long CODE_MS = 5 * 60_000L;
     private String devicesSignature = "";
 
     /**
@@ -415,11 +414,9 @@ final class SystemSection {
         if (summary != null) securitySummary = summary;
         JSONArray devices = summary == null ? null : summary.optJSONArray("devices");
         String current = summary == null ? "" : summary.optString("currentDeviceId");
-        // Il codice è servito: chi doveva entrare è nell'elenco.
-        if (!accessCode.isEmpty() && devices != null && devices.length() > accessDevices) accessCode = "";
         // Il dispositivo in revoca non è più nell'elenco (revocato, o questo telefono riassociato): pulsanti di nuovo attivi.
         if (!revokingDeviceId.isEmpty() && devices != null && !devices.toString().contains("\"" + revokingDeviceId + "\"")) revokingDeviceId = "";
-        StringBuilder signature = new StringBuilder(armedDeviceId).append('|').append(revokingDeviceId).append('|').append(current).append('|').append(accessCode).append(accessAsked);
+        StringBuilder signature = new StringBuilder(armedDeviceId).append('|').append(revokingDeviceId).append('|').append(current);
         for (int index = 0; devices != null && index < devices.length(); index++) {
             JSONObject entry = devices.optJSONObject(index);
             if (entry != null) signature.append('|').append(entry.optString("id")).append(':').append(entry.optLong("lastSeenAt") / 60_000L);
@@ -453,58 +450,6 @@ final class SystemSection {
             return Long.compare(b.optLong("lastSeenAt"), a.optLong("lastSeenAt"));
         });
         for (JSONObject entry : ordered) container.addView(deviceRow(entry, entry.optString("id").equals(current)));
-        if (summary.optBoolean("ownerOnly")) container.addView(accessRow(devices.length()));
-    }
-
-    /** Restano se il telefono ruota: il codice è uno e vale pochi minuti. */
-    private static String accessCode = "";
-    private static long accessUntil;
-    private static int accessDevices;
-    private boolean accessAsked;
-
-    /** Un pulsante che diventa il codice, con il tempo che gli resta; toccandolo si copia. */
-    private android.view.View accessRow(int devices) {
-        LinearLayout row = new LinearLayout(ui.context());
-        row.setTag("access-code");
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(0, ui.dp(14), 0, 0);
-        if (accessCode.isEmpty()) {
-            android.widget.Button create = ui.button(accessAsked ? "…" : "Nuovo accesso", false, accessAsked);
-            create.setEnabled(!accessAsked);
-            create.setContentDescription("Crea un codice per usare la tua AI da un altro browser o computer");
-            create.setOnClickListener(view -> {
-                accessAsked = true;
-                rerenderDevices();
-                dashboard.createAccessCode(answer -> {
-                    accessAsked = false;
-                    accessCode = answer.optString("code");
-                    // L'orologio del telefono può non essere quello del PC: conta la durata.
-                    accessUntil = android.os.SystemClock.elapsedRealtime() + CODE_MS;
-                    accessDevices = devices;
-                    rerenderDevices();
-                }, () -> { accessAsked = false; rerenderDevices(); });
-            });
-            row.addView(create, new LinearLayout.LayoutParams(-1, -2));
-            return row;
-        }
-        android.widget.TextView code = ui.bold(ui.text(accessCode, 28, NexusUi.TEXT)), left = ui.text("", 12, NexusUi.MUTED);
-        code.setGravity(android.view.Gravity.CENTER);
-        code.setLetterSpacing(.12f);
-        code.setContentDescription("Codice " + accessCode.replace("-", " ") + ". Tocca per copiarlo");
-        code.setOnClickListener(view -> ui.context().getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Codice", accessCode)));
-        left.setGravity(android.view.Gravity.CENTER);
-        row.addView(code, new LinearLayout.LayoutParams(-1, -2));
-        row.addView(left, new LinearLayout.LayoutParams(-1, -2));
-        Runnable tick = new Runnable() {
-            @Override public void run() {
-                long seconds = (accessUntil - android.os.SystemClock.elapsedRealtime()) / 1_000L;
-                if (seconds <= 0) { accessCode = ""; if (row.isAttachedToWindow()) rerenderDevices(); return; }
-                left.setText(String.format(java.util.Locale.ITALIAN, "%d:%02d", seconds / 60, seconds % 60));
-                if (row.isAttachedToWindow() || row.getParent() == null) row.postDelayed(this, 1_000L);
-            }
-        };
-        tick.run();
-        return row;
     }
 
     private LinearLayout deviceRow(JSONObject entry, boolean self) {

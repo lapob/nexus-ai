@@ -56,8 +56,8 @@ test('ogni metodo preload usa esattamente il canale IPC autoritativo', async () 
   assert.equal(calls.at(-2).channel, CHANNELS.voiceActivity); assert.equal(calls.at(-1).removal, true);
   const stopVoicePartial = value.onVoicePartial(() => {}); stopVoicePartial();
   assert.equal(calls.at(-2).channel, CHANNELS.voicePartial); assert.equal(calls.at(-1).removal, true);
-  await value.serviceAccess(); await value.enrollService('ABCD-EFGH');
-  assert.deepEqual(calls.slice(-2).map(({ channel }) => channel), [CHANNELS.serviceAccess, CHANNELS.serviceEnroll]);
+  await value.serviceAccess();
+  assert.deepEqual(calls.slice(-1).map(({ channel }) => channel), [CHANNELS.serviceAccess]);
   const seen = [];
   const stopConfirm = value.onConfirmRequest((request) => seen.push(request));
   const deliver = calls.at(-1).handler;

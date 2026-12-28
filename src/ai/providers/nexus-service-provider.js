@@ -7,6 +7,7 @@ const { AIError, AI_ERROR_CODES, normalizeAIError } = require('../ai-errors');
 const { validateChatRequest } = require('../ai-provider');
 const { CircuitBreaker } = require('../circuit-breaker');
 const { normalizeConversationPreferences } = require('../../shared/conversation-preferences');
+const { HEADER: PRIVATE_HEADER } = require('../../remote/private-door');
 
 // #region Configurazione e trasporto HTTPS pubblico
 
@@ -54,9 +55,9 @@ class NexusServiceProvider {
     this.activeBaseUrl = this.baseUrl;
     this.timeoutMs = Number(config.service?.timeoutMs || 120_000);
     this.currentModel = config.chatModel || 'automatic';
-    const installation = config.service?.installationId || crypto.randomUUID();
-    /** Letta alla prima richiesta: prima la cassaforte di Windows può non essere pronta. */
-    this.installationId = typeof installation === 'function' ? installation : () => installation;
+    this.installationId = config.service?.installationId || crypto.randomUUID();
+    /** Sul PC del proprietario: indirizzo interno e chiave del suo server, riletti a ogni ingresso. Altrove null. */
+    this.privateDoor = typeof config.service?.privateDoor === 'function' ? config.service.privateDoor : () => null;
     this.token = '';
     this.tokenExpiresAt = 0;
     this.tokenBootstrap = null;
@@ -69,7 +70,7 @@ class NexusServiceProvider {
     if (this.lifecycleController.signal.aborted) this.lifecycleController = new AbortController();
     this.baseUrl = publicServiceUrl(config.service?.baseUrl ?? this.baseUrl);
     this.fallbackUrls = (config.service?.fallbackUrls || this.fallbackUrls || []).map(publicServiceUrl).filter(Boolean).filter((url) => url !== this.baseUrl);
-    if (![this.baseUrl, ...this.fallbackUrls].includes(this.activeBaseUrl)) this.activeBaseUrl = this.baseUrl;
+    if (![this.privateDoor()?.url, this.baseUrl, ...this.fallbackUrls].includes(this.activeBaseUrl)) this.activeBaseUrl = this.baseUrl;
     this.timeoutMs = Number(config.service?.timeoutMs || this.timeoutMs);
     this.currentModel = config.chatModel || this.currentModel || 'automatic';
     return this.getCapabilities();
@@ -82,7 +83,8 @@ class NexusServiceProvider {
     return this.breakers.get(endpoint);
   }
   endpointCandidates(excluded = new Set()) {
-    return [this.activeBaseUrl, this.baseUrl, ...this.fallbackUrls]
+    // Da dentro, se il server è su questo PC: non serve che l'ingresso pubblico sia aperto.
+    return [this.privateDoor()?.url, this.activeBaseUrl, this.baseUrl, ...this.fallbackUrls]
       .filter((value, index, list) => value && list.indexOf(value) === index && !excluded.has(value));
   }
 
@@ -93,6 +95,7 @@ class NexusServiceProvider {
     const endpoints = mayFailOver ? this.endpointCandidates(excluded) : [this.activeBaseUrl || this.baseUrl].filter((endpoint) => !excluded.has(endpoint));
     let lastError;
     let declared = null;
+    const door = path === '/api/guest/bootstrap' ? this.privateDoor() : null;
     for (const endpoint of endpoints) {
       const breaker = this.breaker(endpoint);
       if (!breaker.permit()) { lastError = Object.assign(new Error('Endpoint temporaneamente sospeso.'), { code: 'CIRCUIT_OPEN' }); continue; }
@@ -100,7 +103,7 @@ class NexusServiceProvider {
         const { health: _health, failover: _failover, excludeEndpoints: _excludeEndpoints, ...fetchOptions } = options;
         const response = await fetch(`${endpoint}${path}`, {
           ...fetchOptions,
-          headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) },
+          headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}), ...(door && endpoint === door.url ? { [PRIVATE_HEADER]: door.key } : {}) },
           signal: AbortSignal.any([
             this.lifecycleController.signal,
             ...(options.signal ? [options.signal] : []),
@@ -206,7 +209,7 @@ class NexusServiceProvider {
     if (this.token && !force && this.tokenExpiresAt > Date.now() + 5 * 60_000) return this.token;
     if (this.tokenBootstrap) return this.tokenBootstrap;
     this.tokenBootstrap = (async () => {
-      const response = await this.request('/api/guest/bootstrap', { method: 'POST', body: JSON.stringify({ installationId: this.installationId() }) });
+      const response = await this.request('/api/guest/bootstrap', { method: 'POST', body: JSON.stringify({ installationId: this.installationId }) });
       const body = await response.json().catch(() => ({}));
       if (body.code === 'OWNER_ONLY') throw Object.assign(new AIError(AI_ERROR_CODES.PROVIDER_UNAVAILABLE, 'Questa AI è privata.', { provider: this.name, retryable: false }), { ownerOnly: true });
       if (!response.ok || !body.token) throw new AIError(response.status === 429 ? AI_ERROR_CODES.RATE_LIMITED : AI_ERROR_CODES.PROVIDER_UNAVAILABLE, body.error || 'Sessione NexusNXS non disponibile.', { provider: this.name, retryable: true });
@@ -221,13 +224,6 @@ class NexusServiceProvider {
   /** Il servizio riconosce questa installazione? null se ora non risponde. */
   async admitted() {
     try { await this.ensureToken(); return true; } catch (error) { return error?.ownerOnly === true ? false : null; }
-  }
-
-  /** Autorizza questa installazione con il codice del proprietario. */
-  async enroll(code, name) {
-    const response = await this.request('/api/guest/enroll', { method: 'POST', body: JSON.stringify({ installationId: this.installationId(), code: String(code || '').slice(0, 32), name: String(name || '').slice(0, 80) }) });
-    if (!response.ok) throw new Error(response.status === 429 ? 'Troppi tentativi. Riprova tra un minuto.' : response.status === 403 ? 'Codice non valido o scaduto.' : 'Servizio non raggiungibile.');
-    await this.ensureToken(true);
   }
 
   payload(request) {

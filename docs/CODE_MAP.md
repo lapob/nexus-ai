@@ -78,8 +78,7 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `voice/heard-names.js` | rimette a posto i nomi dei programmi trascritti a orecchio |
 | `voice/native-speech.js` | adapter del backend vocale Windows/Whisper, di riserva |
 | `infrastructure/storage/talk-archive.js` | archivio senza scadenza dei discorsi con l’assistente: parole, vettori e date; i giorni nominati li capisce `application/talk-when.js` |
-| `remote/owner-access.js` | chi può usare l'AI: codice a tempo, impronte dei client, revoca |
-| `ai/providers/service-installation.js` | identità cifrata dell'app verso il servizio |
+| `remote/private-door.js` | ingresso del proprietario sul suo PC: indirizzo interno e chiave di questo avvio |
 | `remote/assistant-desk.js` | L’assistente: accesso firmato, ascolto, ordini, risposte e voce; giornate in `assistant-days.js`, ordini in `assistant-orders.js`, sveglie e orari in `assistant-clock.js`, siti in `desktop-pages.js` |
 | `application/session-memory.js` | programmi aperti nell'ultima seduta, per «Dove eravamo?» |
 | `application/companion.js` | come parla l’assistente e quali ricordi porta con sé; ordini detti a modo proprio in `spoken-orders.js` |

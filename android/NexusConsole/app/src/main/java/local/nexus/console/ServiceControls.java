@@ -20,6 +20,12 @@ interface ServiceControls {
     /** "all-start" subito; "all-stop" con la conferma di Spegni AI: motore AI, ricerca e immagini insieme, mai il PC. */
     void planAll(String action);
 
+    /** Apre l'AI a tutti: domanda, sblocco del telefono, comando firmato. */
+    void openPublic();
+
+    /** Torna solo tua, subito; `failed` se il PC non ha risposto. */
+    void closePublic(Runnable failed);
+
     /** Ferma lo spegnimento del PC in attesa dell'AI (o nel conto alla rovescia): sblocco del telefono, poi comando firmato. */
     void abortPcPower();
 }

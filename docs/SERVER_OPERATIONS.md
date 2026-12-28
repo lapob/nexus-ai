@@ -143,11 +143,13 @@ routes that hostname to the guest-only listener; the `*.ts.net:8443` Funnel
 address remains a bounded fallback. Administrative and Console traffic never
 uses the public domain and remains available only through Tailscale Serve.
 
-Only enrolled installations can use the AI (`src/remote/owner-access.js`). Without one,
-`/api/guest/bootstrap` answers 403 `OWNER_ONLY` and no other guest route accepts the caller.
-Control creates the code from Sistema › Sicurezza with a signed request; it lasts five
-minutes, works once and is voided after 60 wrong attempts. The state file keeps only hashes.
-`NEXUS_PUBLIC_ACCESS=open` restores anonymous access.
+The two entrances are separate. The private one always serves its owner: phone and watch through
+Tailscale with their hardware keys, and the desktop app on this PC through `src/remote/private-door.js`,
+a loopback address plus a key renewed at every start in `~/.nexusnxs/private-door.json`. The public one
+(`ai.nexusnxs.com`) starts closed: every `/api/` route answers 403 `OWNER_ONLY` (401 for old sessions)
+until the owner opens it from Control with a signed, confirmed request (`public-open`). Closing it
+(`public-close`) drops visitor sessions, queued and running answers and open sockets at once. The choice
+is `publicOpen` in the state file and survives restarts; the owner is always served first.
 
 `npm run funnel` enables the public route only after the guest listener on
 `127.0.0.1:32147` is healthy. The private gateway remains on

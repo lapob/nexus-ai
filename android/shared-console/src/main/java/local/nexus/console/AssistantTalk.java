@@ -280,10 +280,10 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
 
     private void again(String text) { turn++; engaged = true; show(State.THINKING); question = text; ask(); }
 
-    /** Spegnere e riavviare li chiede Control: qui non si dice nulla. */
+    /** Spegnere, riavviare e aprire a tutti li chiede Control: qui non si dice nulla. */
     private static boolean asksControl(JSONArray commands) {
         JSONObject first = commands.optJSONObject(0);
-        return first != null && ("power".equals(first.optString("do")) || "service".equals(first.optString("do")) && !first.optString("action").endsWith("-start"));
+        return first != null && ("power".equals(first.optString("do")) || "service".equals(first.optString("do")) && AssistantHands.asks(first.optString("action")));
     }
 
     private static List<String> glyphs(JSONArray commands) {

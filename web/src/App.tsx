@@ -377,7 +377,7 @@ export function App() {
       if (loaded) setState((state) => ({ ...state, conversations: loaded.sort((a, b) => b.updatedAt - a.updatedAt), activeId: loaded.some((item) => item.id === state.activeId) ? state.activeId : null }));
     }).catch(() => notify(platform.kind === 'paired' ? 'Conversazioni non raggiungibili: il server non risponde.' : 'Cronologia locale non disponibile.'));
   }, [paired]); // eslint-disable-line react-hooks/exhaustive-deps
-  // L'AI risponde solo a chi è autorizzato: agli altri si chiede il codice, prima di scrivere a vuoto.
+  // Il proprietario può chiudere l'ingresso agli altri: lo si dice subito, prima di scrivere a vuoto.
   const [closed, setClosed] = useState(false);
   useEffect(() => {
     const refused = () => setClosed(true);
@@ -385,6 +385,7 @@ export function App() {
     void platform.admitted?.().then((allowed) => { if (allowed === false) setClosed(true); });
     return () => window.removeEventListener(ACCESS_CLOSED, refused);
   }, []);
+  const reopened = useCallback(() => { setClosed(false); void platform.capabilities().then(setCaps); }, []);
   useEffect(() => {
     const expired = () => setPaired(false);
     window.addEventListener('nxs-paired-expired', expired);
@@ -1327,7 +1328,7 @@ export function App() {
           {shortcutsOpen && <Suspense fallback={null}><Shortcuts onClose={() => setShortcutsOpen(false)} /></Suspense>}
           {settingsOpen && <Suspense key="settings" fallback={null}><Settings initialSection={settingsOpen} notify={notify} preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
           {!paired && <Suspense fallback={null}><PairingScreen onPaired={() => { setPaired(true); notify('Dispositivo collegato.'); }} /></Suspense>}
-          {closed && platform.enroll && <Suspense key="access" fallback={null}><AccessScreen enroll={platform.enroll} onEntered={() => { setClosed(false); void platform.capabilities().then(setCaps); }} /></Suspense>}
+          {closed && platform.admitted && <Suspense key="access" fallback={null}><AccessScreen admitted={platform.admitted} onEntered={reopened} /></Suspense>}
         </AnimatePresence>
 
         <GpuWarmup />

@@ -542,3 +542,12 @@ test('accensione rapida: la pre-verifica gira solo a motore spento, una alla vol
     assert.equal(runtime.prepareAdmission(), null, 'scansione fresca: niente da fare');
   } finally { runtime.shutdown(); fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('un PC che si spegne di colpo e riparte subito è un’altra accensione: il motore resta spento', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-boot-')), marker = path.join(root, 'boot.json');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const now = Date.now(), first = now - 115_000;
+  fs.writeFileSync(marker, JSON.stringify({ bootTimeMs: first, claimedAt: first + 20_000 }));
+  assert.equal(claimBootStart(marker, first + 96_000), true, 'riacceso 96 secondi dopo');
+  assert.equal(claimBootStart(marker, first + 97_000), false, 'il server che riparte non è una nuova accensione');
+});

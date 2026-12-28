@@ -139,8 +139,10 @@ test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il
   assert.match(controlFile('AssistantTalk.java'), /room\.present\(\) && room\.canListen\(\)\) ears\.overhear/, 'mentre parla ascolta solo a schermo e col permesso già dato');
   assert.match(ears, /heard\.onPause\(sofar, now\)/, 'si trascrive già nella pausa');
   assert.match(controlFile('AssistantLink.java'), /\.put\("flow", true\)|"flow", true/, 'la voce del PC si sente mentre nasce');
-  assert.match(controlFile('SystemSection.java'), /optBoolean\("ownerOnly"\)/);
-  assert.match(activity, /authenticateThen\(\(\) -> session\.requestWithProof\("device-admit", "\/api\/security\/devices\/code"/, 'il codice per entrare nell’AI vuole sblocco e firma');
+  const power = controlFile('PowerConfirmations.java');
+  assert.match(power, /openPublic\(\) \{[\s\S]{0,240}Aprire l’AI a tutti\?[\s\S]{0,120}ask\.confirm = \(\) -> withTicket\(/, 'aprire agli altri vuole domanda, sblocco e firma');
+  assert.match(controlFile('PowerPanel.java'), /links\.link\(core, part\.box, true\)/);
+  assert.doesNotMatch(controlFile('AllPower.java'), /public-open|PublicAccess/, '«Accendi tutto» non apre mai agli altri');
   assert.doesNotMatch(controlFile('AssistantScene.java'), /new ControlCoreView/, 'il nucleo di Nexus è uno solo');
   assert.match(activity, /Sistema|CPU|Core logici|GPU|Memoria video|RAM|Rete|Tempo di attività|Ultimo controllo/);
   assert.match(activity, /LIVE_REFRESH_MS = 750L/);
