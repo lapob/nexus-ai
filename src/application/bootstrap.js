@@ -798,14 +798,15 @@ function bootstrapElectron({ env = process.env } = {}) {
           }
           if (action === 'all-start' || action === 'all-stop') {
             // Tutto tranne PC e server: ogni parte prosegue anche se un'altra non risponde, l'esito dice cosa non è partito.
-            const failed = [];
+            const failed = [], parts = [], part = (name, work) => parts.push(Promise.resolve().then(work).catch(() => { failed.push(name); logger.warn('Una parte non ha seguito il comando.', { part: name, action }); }));
             if (action === 'all-stop') {
               if (managedRuntimeEnabled) pauseAi();
-              await imageGenerationService.setSwitch(managedRuntimeEnabled ? null : false).catch(() => failed.push('immagini'));
-              await runSearchControlTask('stop').catch(() => failed.push('ricerca'));
+              part('immagini', () => imageGenerationService.setSwitch(managedRuntimeEnabled ? null : false));
+              part('ricerca', () => runSearchControlTask('stop'));
             } else {
               // Accese insieme al motore: ComfyUI si sveglia con la prima richiesta.
-              await imageGenerationService.setSwitch(true).catch(() => failed.push('immagini'));
+              part('immagini', () => imageGenerationService.setSwitch(true));
+              part('ricerca', () => runSearchControlTask('start'));
               // Solo se il motore è in pausa: se è già acceso non si tocca (niente riavvio involontario).
               if (managedRuntimeEnabled && managedRuntime.paused) {
                 void aiStartHistory.measure({
@@ -819,9 +820,11 @@ function bootstrapElectron({ env = process.env } = {}) {
                 remoteNeuralSpeech.warmUp();
                 void ipcServices?.warmupAI?.({ preserveLoadedModel: true })?.catch?.(() => null);
               }
-              await runSearchControlTask('start').catch(() => failed.push('ricerca'));
             }
+            // Le parti vanno insieme e Control non aspetta la più lenta: dopo un attimo segue le luci vere.
+            await Promise.race([Promise.all(parts), new Promise((resolve) => { setTimeout(resolve, 400); })]);
             webResearchService.expectChange();
+            void Promise.all(parts).then(() => webResearchService.expectChange());
             const note = failed.length ? ` Non riuscito: ${failed.join(' e ')}.` : '';
             return action === 'all-start'
               ? { status: 'all-starting', message: `Accendo motore AI, ricerca e immagini: pronti tra pochi secondi.${note}` }

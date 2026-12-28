@@ -44,6 +44,9 @@ final class AiPower {
         pendingUntil = SystemClock.elapsedRealtime() + PENDING_MS;
     }
 
+    /** Il comando non è arrivato al PC: si torna subito allo stato misurato, senza aspettare. */
+    static synchronized void forget() { pendingFrom = -1; }
+
     private static synchronized int effective(int raw) {
         // Fine di una pausa a tempo: il motore riparte senza un comando da qui, ma il passaggio è lo stesso.
         if (pendingFrom < 0 && lastRaw == PAUSED && raw == DOWN) { markPending(); pendingGuessed = true; }

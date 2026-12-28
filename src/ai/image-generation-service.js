@@ -11,8 +11,9 @@ const { boundedResponseBytes, boundedResponseText } = require('../security/bound
 const { ImageSwitch } = require('./image-switch');
 
 const ALLOWED_SIZES = new Set(['512x512', '768x768', '1024x1024', '1024x1536', '1536x1024']);
-// Un PNG 2048² fotografico arriva a ~10 MB: margine per gli ingrandimenti.
+// Un PNG 2048² fotografico arriva a ~10 MB; uno 4K, solo dall'ingrandimento, può superare i 20.
 const MAX_IMAGE_BYTES = 24 * 1024 * 1024;
+const MAX_UPSCALED_BYTES = 32 * 1024 * 1024;
 /** Immagine di partenza per modifica e ingrandimento. */
 const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
 const MAX_IMAGE_JSON_BYTES = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 64 * 1024;
@@ -95,6 +96,25 @@ const IMAGE_MODES = new Set(['generate', 'edit', 'upscale']);
 // 0,75: cambia luce, stagione o stile mantenendo la composizione.
 const clampStrength = (value) => Math.min(0.85, Math.max(0.35, Number(value) || 0.75));
 
+/** Ingrandimento 4K fedele: SeedVR2 ricostruisce il dettaglio in un passo solo, senza ridisegnare il soggetto. */
+const UPSCALE_MEGAPIXELS = 8.3;
+
+function buildUpscaleWorkflow({ source, model, vae, seed = Math.floor(Math.random() * 2_147_483_647), megapixels = UPSCALE_MEGAPIXELS }) {
+  return {
+    1: { class_type: 'LoadImage', inputs: { image: source } },
+    2: { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['1', 0], upscale_method: 'lanczos', megapixels, resolution_steps: 16 } },
+    3: { class_type: 'SeedVR2Preprocess', inputs: { resized_images: ['2', 0] } },
+    4: { class_type: 'VAELoader', inputs: { vae_name: vae } },
+    5: { class_type: 'VAEEncode', inputs: { pixels: ['3', 0], vae: ['4', 0] } },
+    6: { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } },
+    7: { class_type: 'SeedVR2Conditioning', inputs: { model: ['6', 0], vae_conditioning: ['5', 0] } },
+    8: { class_type: 'KSampler', inputs: { seed, steps: 1, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: ['6', 0], positive: ['7', 0], negative: ['7', 1], latent_image: ['5', 0] } },
+    9: { class_type: 'VAEDecode', inputs: { samples: ['8', 0], vae: ['4', 0] } },
+    10: { class_type: 'SeedVR2PostProcessing', inputs: { images: ['9', 0], original_resized_images: ['2', 0], color_correction_method: 'lab' } },
+    11: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['10', 0] } }
+  };
+}
+
 function buildComfyWorkflow({ prompt, size, model, textEncoder = '', vae = '', weightDtype = 'default', mode = 'generate', source = '', mask = '', strength = 0.75, steps = null, seed = Math.floor(Math.random() * 2_147_483_647) }) {
   const [width, height] = size.split('x').map(Number);
   // FLUX.2 [klein] 4B distillato: encoder Qwen3-4B (tipo flux2), VAE FLUX.2, 4 passi euler senza CFG.
@@ -156,7 +176,7 @@ function endpointUrl(endpoint, relativePath) {
 // #region 02 - Adapter provider
 
 class ImageGenerationService {
-  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 60_000, ramIdleMs = 3 * 60_000, warmMinFreeBytes = 6 * 1024 ** 3, freeMemory = () => os.freemem(), fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
+  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', textEncoder = '', vae = '', weightDtype = 'default', upscaleModel = '', upscaleVae = '', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 60_000, ramIdleMs = 3 * 60_000, warmMinFreeBytes = 6 * 1024 ** 3, freeMemory = () => os.freemem(), fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
     this.endpoint = cleanEndpoint(endpoint);
     this.apiKey = String(apiKey || '').trim();
     this.model = String(model || '').trim().slice(0, 160);
@@ -166,6 +186,8 @@ class ImageGenerationService {
     // Famiglia del modello ComfyUI: componenti separati (encoder, VAE) solo con nomi file semplici.
     this.textEncoder = COMPONENT_NAME.test(String(textEncoder || '').trim()) ? String(textEncoder).trim() : '';
     this.vae = COMPONENT_NAME.test(String(vae || '').trim()) ? String(vae).trim() : '';
+    // Ingrandimento 4K: senza i suoi due file resta quello a 2K del generatore.
+    this.upscaler = [upscaleModel, upscaleVae].every((name) => COMPONENT_NAME.test(String(name || '').trim())) ? { model: String(upscaleModel).trim(), vae: String(upscaleVae).trim() } : null;
     // fp8: dimezza la VRAM del modello di diffusione, così convive con il modello linguistico nei 16 GB.
     this.weightDtype = WEIGHT_DTYPES.has(String(weightDtype || '').trim()) ? String(weightDtype).trim() : 'default';
     this.outputRoot = String(outputRoot || '').trim() ? path.resolve(String(outputRoot).trim()) : '';
@@ -444,6 +466,8 @@ class ImageGenerationService {
       textEncoder: env.NEXUS_IMAGE_TEXT_ENCODER || '',
       vae: env.NEXUS_IMAGE_VAE || '',
       weightDtype: env.NEXUS_IMAGE_WEIGHT_DTYPE || 'default',
+      upscaleModel: env.NEXUS_IMAGE_UPSCALE_MODEL || '',
+      upscaleVae: env.NEXUS_IMAGE_UPSCALE_VAE || '',
       outputRoot: env.NEXUS_IMAGE_OUTPUT_ROOT || '',
       timeoutMs: env.NEXUS_IMAGE_TIMEOUT_MS
     });
@@ -594,7 +618,7 @@ class ImageGenerationService {
     const queued = await this.fetchImpl(endpointUrl(this.endpoint, 'prompt'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: clientId, prompt: buildComfyWorkflow({ prompt, size, model: this.model, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, mask, strength, steps }) }),
+      body: JSON.stringify({ client_id: clientId, prompt: mode === 'upscale' && this.upscaler ? buildUpscaleWorkflow({ source, ...this.upscaler }) : buildComfyWorkflow({ prompt, size, model: this.model, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, mask, strength, steps }) }),
       signal
     });
     const queuedPayload = await this.providerJson(queued, MAX_METADATA_BYTES, signal);
@@ -627,12 +651,12 @@ class ImageGenerationService {
         throw Object.assign(new Error('ComfyUI non ha restituito il file generato.'), { code: 'IMAGE_PROVIDER_ERROR' });
       }
       let image;
-      try { image = await boundedResponseBytes(response, MAX_IMAGE_BYTES, 'Immagine', signal); }
+      try { image = await boundedResponseBytes(response, mode === 'upscale' ? MAX_UPSCALED_BYTES : MAX_IMAGE_BYTES, 'Immagine', signal); }
       catch (error) {
         if (signal?.aborted || error?.name === 'AbortError') throw error;
         throw Object.assign(new Error('Risposta immagine non valida.'), { code: 'IMAGE_RESPONSE_INVALID' });
       }
-      return this.validateImage(image, mode !== 'generate');
+      return this.validateImage(image, mode !== 'generate', mode === 'upscale' ? MAX_UPSCALED_BYTES : MAX_IMAGE_BYTES);
     } finally {
       this.cleanupComfyOutput(descriptor);
     }
@@ -649,9 +673,9 @@ class ImageGenerationService {
     try { fs.rmSync(target, { force: true }); } catch {}
   }
 
-  validateImage(raw, composite = false) {
+  validateImage(raw, composite = false, limit = MAX_IMAGE_BYTES) {
     const mimeType = detectImageMime(raw);
-    if (!raw.length || raw.length > MAX_IMAGE_BYTES || !mimeType) {
+    if (!raw.length || raw.length > limit || !mimeType) {
       throw Object.assign(new Error('Formato immagine restituito non valido.'), { code: 'IMAGE_RESPONSE_INVALID' });
     }
     return { image: markSynthetic(stripPngMetadata(raw), { composite }), mimeType };
@@ -660,4 +684,4 @@ class ImageGenerationService {
 
 // #endregion
 
-module.exports = { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, markSynthetic, stripPngMetadata };
+module.exports = { ImageGenerationService, buildComfyWorkflow, buildUpscaleWorkflow, cleanEndpoint, detectImageMime, markSynthetic, stripPngMetadata };

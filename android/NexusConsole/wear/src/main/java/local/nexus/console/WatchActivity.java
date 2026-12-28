@@ -904,9 +904,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             start("all-start");
             return;
         }
-        WatchStage.Spec spec = stop("Spegnere tutto?", "AI, ricerca web e immagini", "Spegni tutto");
+        WatchStage.Spec spec = stop("Spegnere tutto?", PublicAccess.open(snapshot) ? "AI, web, immagini e pubblico" : "AI, ricerca web e immagini", "Spegni tutto");
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "all-stop"),
-            ticket -> { AllPower.begin(AllPower.ALL_OFF); service(ticket, spec, AllPower::cancel); });
+            ticket -> { AllPower.begin(AllPower.ALL_OFF); PublicAccess.withAll(snapshot); service(ticket, spec, () -> { AllPower.cancel(); PublicAccess.forget(); }); });
     }
 
     /** Ricerca e immagini si riaccendono in un attimo e non fermano nulla: nessuna domanda, come sul telefono. */

@@ -60,7 +60,7 @@ final class AllPower {
     }
 
     /** Comando non partito (rete, conferma annullata): il cronometro si ferma senza risultato. */
-    static synchronized void cancel() { target = UNKNOWN; PowerPace.clearAll(); }
+    static synchronized void cancel() { target = UNKNOWN; PowerPace.clearAll(); AiPower.forget(); }
 
     /** A ogni lettura: se lo stato voluto è raggiunto, il cronometro si ferma. */
     static synchronized void observe(int overall) {

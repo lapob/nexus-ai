@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { ImageSwitch } = require('../src/ai/image-switch');
-const { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, markSynthetic, stripPngMetadata } = require('../src/ai/image-generation-service');
+const { ImageGenerationService, buildComfyWorkflow, buildUpscaleWorkflow, cleanEndpoint, detectImageMime, markSynthetic, stripPngMetadata } = require('../src/ai/image-generation-service');
 
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 
@@ -230,6 +230,18 @@ test('pesi in fp8: il tipo dei pesi arriva al loader, valori sconosciuti tornano
 });
 
 const zBase = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
+
+test('ingrandimento 4K: un passo solo, colori dell originale, e senza il suo modello resta quello a 2K', () => {
+  const flow = buildUpscaleWorkflow({ source: 'in.png', model: 's.safetensors', vae: 'v.safetensors', seed: 7 }), kinds = Object.values(flow).map((node) => node.class_type);
+  assert.ok(flow[2].inputs.megapixels > 8);
+  assert.equal(flow[8].inputs.steps, 1);
+  assert.equal(flow[10].inputs.color_correction_method, 'lab');
+  assert.ok(!kinds.includes('CLIPTextEncode'), 'nessuna descrizione: il soggetto non si reinventa');
+  const base = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors' };
+  assert.equal(new ImageGenerationService(base).upscaler, null);
+  assert.equal(new ImageGenerationService({ ...base, upscaleModel: '../x.safetensors', upscaleVae: 'v.safetensors' }).upscaler, null);
+  assert.deepEqual(new ImageGenerationService({ ...base, upscaleModel: 's.safetensors', upscaleVae: 'w.safetensors' }).upscaler, { model: 's.safetensors', vae: 'w.safetensors' });
+});
 
 test('modifica e 2K: il workflow parte dall immagine caricata e ridisegna solo in parte', () => {
   const zArgs = { prompt: 'notte', size: '1024x1024', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };

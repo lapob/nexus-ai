@@ -43,12 +43,13 @@ final class ServicesSection {
         resources.attach(quiet(board.add("Memoria e GPU", "Memoria", "load")));
         resources.attachModels(quiet(board.add("Modelli", "Modelli", "services")));
         resources.attachExam(quiet(board.add("Esame dei modelli", "Esame", "ok")));
-        usage(board, snapshot);
         resources.attachCare(quiet(board.add("Accensioni dell'AI", "Avvio", "timer")), quiet(board.add("Backup cifrato", "Backup", "backup")));
         // Ciò che si tocca di rado sta insieme, a un tocco di distanza.
         LinearLayout commands = board.add("Altri comandi", "Comandi", "tune").card();
         commands.addView(power.engineCommands(), new LinearLayout.LayoutParams(-1, -2));
         commands.addView(serverActions(), new LinearLayout.LayoutParams(-1, -2));
+        // Compare solo ad AI accesa: in fondo, così accendendo non si sposta niente.
+        usage(board, snapshot);
     }
 
     private static TopicBoard.Topic quiet(TopicBoard.Topic topic) { topic.present(false); return topic; }

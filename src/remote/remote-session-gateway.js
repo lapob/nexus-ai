@@ -2533,7 +2533,7 @@ class RemoteSessionGateway {
 
   /**
    * Creazione, modifica o ingrandimento di un'immagine (ospiti dopo le quote, Control del proprietario senza limiti):
-   * il corpo porta prompt, formato e, per modifica e 2K, l'immagine di partenza in base64 (≤ 12 MB decodificati).
+   * il corpo porta prompt, formato e, per modifica e 4K, l'immagine di partenza in base64 (≤ 12 MB decodificati).
    */
   async serveImageGeneration(request, response, { address, event }) {
     const body = await this.body(request, 17 * 1024 * 1024);

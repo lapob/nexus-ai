@@ -48,6 +48,9 @@ final class PublicAccess {
 
     static void forget() { goal = null; }
 
+    /** «Spegni tutto» chiude anche agli altri: la luce si muove con le altre. */
+    static void withAll(JSONObject snapshot) { if (open(snapshot)) sent(false); }
+
     /** Chiudere toglie solo agli altri: niente domanda, sempre con la firma della chiave di questo dispositivo. */
     static void close(ConsoleSession session, Runnable done, Runnable failed) {
         sent(false);

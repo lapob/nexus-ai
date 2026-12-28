@@ -197,6 +197,9 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         });
     }
 
+    /** Le luci dicono già com'è andata: si torna allo stato del PC senza aggiungere un avviso sopra le schede. */
+    private void settle() { whenVisible(() -> { if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation(); }); }
+
     private void withTicket(java.util.function.Consumer<String> execute) {
         String approved = ticket;
         if (approved.isEmpty()) return;
@@ -282,7 +285,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             sending(true);
             session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", approved, "approved", true), result -> {
                 PublicAccess.sent(true);
-                finish(result.optString("message", "La tua AI è aperta a tutti."));
+                settle();
             }, false, () -> failed());
         });
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "public-open", "minutes", minutes));
@@ -298,9 +301,12 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         AiPower.markPending();
         session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "ai-start"), result -> {
             JSONObject proposal = result.optJSONObject("proposal");
-            if (proposal != null) executeAi("ai-start", proposal.optString("id"));
-        });
+            if (proposal != null) executeAi("ai-start", proposal.optString("id")); else unstarted();
+        }, false, PowerConfirmations::unstarted);
     }
+
+    /** L'accensione non è arrivata al PC: i comandi tornano subito com'erano. */
+    private static void unstarted() { PowerPace.clear(PowerPace.AI); AiPower.forget(); }
 
     @Override public void planAll(String action) {
         if ("all-start".equals(action)) {
@@ -315,7 +321,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         }
         if (!"all-stop".equals(action)) return;
         Ask ask = question("power", "Spegnere tutto?",
-            "AI, ricerca web e immagini",
+            PublicAccess.open(host.dashboardSnapshot()) ? "AI, web, immagini e pubblico" : "AI, ricerca web e immagini",
             "Spegni tutto", "Spengo tutto…");
         ask.confirm = () -> withTicket(approved -> executeAll("all-stop", approved));
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "all-stop"));
@@ -326,7 +332,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         if ("all-stop".equals(action)) { AllPower.begin(AllPower.ALL_OFF); sending(true); }
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
-                if ("all-stop".equals(action)) AiPower.markPending();
+                if ("all-stop".equals(action)) { AiPower.markPending(); PublicAccess.withAll(host.dashboardSnapshot()); }
                 whenVisible(() -> { if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation(); });
             }, false, () -> { AllPower.cancel(); failed(); });
     }
@@ -338,8 +344,8 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
                 // I comandi del motore restano spenti finché la telemetria non riporta il nuovo stato.
                 if (!"ai-start".equals(action)) AiPower.markPending();
                 // Il collegamento resta: si torna alla dashboard, che segue lo stato del motore dalla telemetria live.
-                finish(result.optString("message", "Comando inviato al motore AI."));
-            }, false, () -> failed());
+                settle();
+            }, false, () -> { if ("ai-start".equals(action)) unstarted(); failed(); });
     }
 
     /** Ripristina un backup cifrato: stessa conferma con l'emblema rosso e sblocco del telefono di Spegni. */
