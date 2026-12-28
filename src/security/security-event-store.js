@@ -174,7 +174,8 @@ class SecurityEventStore {
     const now = Date.now();
     const throttleKey = `${safeText(type, 64)}:${safeText(address, 64)}:${safeText(deviceId, 80)}`;
     const last = this.recentKeys.get(throttleKey) || 0;
-    if (now - last < 10_000) return null;
+    // Un comando eseguito si annota sempre: aprire e richiudere subito sono due fatti, non una ripetizione.
+    if (now - last < 10_000 && !/^(?:service|power)\./.test(type)) return null;
     this.recentKeys.set(throttleKey, now);
     if (this.recentKeys.size > 2_000) {
       for (const [key, at] of this.recentKeys) if (now - at > 60_000) this.recentKeys.delete(key);

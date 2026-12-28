@@ -73,6 +73,12 @@ const REQUEST_WINDOW_MS = 60 * 1000;
 const MAX_CONSOLE_ASK_CHARS = 2_000;
 const CONSOLE_ASK_CONTEXT_TURNS = 12;
 const REQUEST_LIMIT = 180;
+/**
+ * Control rilegge i valori di continuo e ogni comando firmato vale quattro richieste (due sfide, piano, esecuzione): letture e
+ * comandi hanno conti separati, larghi per una mano veloce. A proteggere i comandi è la firma del dispositivo, non il numero.
+ */
+const CONSOLE_READ_LIMIT = 900;
+const CONSOLE_COMMAND_LIMIT = 480;
 /** Un cursore audio sotto il dito manda molti piccoli comandi: hanno un conto loro, così non chiudono fuori il resto di Control. */
 const MEDIA_REQUEST_LIMIT = 1_200;
 const STREAM_HEADERS = Object.freeze({
@@ -160,17 +166,17 @@ const SENSITIVE_DEVICE_PURPOSES = new Set([
 ]);
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
-  Object.freeze({ id: 'power', method: 'POST', pattern: /^\/api\/system\/power\/(?:plan|execute)$/, limit: 6 }),
+  Object.freeze({ id: 'power', method: 'POST', pattern: /^\/api\/system\/power\/(?:plan|execute)$/, limit: 30 }),
   Object.freeze({ id: 'window-preview', method: 'POST', pattern: /^\/api\/presence\/preview$/, limit: 24 }),
-  Object.freeze({ id: 'service', method: 'POST', pattern: /^\/api\/system\/service\/(?:plan|execute)$/, limit: 8 }),
-  Object.freeze({ id: 'models', method: 'POST', pattern: /^\/api\/system\/models\/(?:plan|execute|keep|download|download\/cancel)$/, limit: 12 }),
-  Object.freeze({ id: 'backups', method: 'POST', pattern: /^\/api\/system\/backups\/(?:run|plan|execute)$/, limit: 6 }),
-  Object.freeze({ id: 'device-challenge', method: 'POST', pattern: /^\/api\/device\/challenge$/, limit: 30 }),
+  Object.freeze({ id: 'service', method: 'POST', pattern: /^\/api\/system\/service\/(?:plan|execute)$/, limit: 120 }),
+  Object.freeze({ id: 'models', method: 'POST', pattern: /^\/api\/system\/models\/(?:plan|execute|keep|download|download\/cancel)$/, limit: 60 }),
+  Object.freeze({ id: 'backups', method: 'POST', pattern: /^\/api\/system\/backups\/(?:run|plan|execute)$/, limit: 20 }),
+  Object.freeze({ id: 'device-challenge', method: 'POST', pattern: /^\/api\/device\/challenge$/, limit: 300 }),
   Object.freeze({ id: 'action-plan', method: 'POST', pattern: /^\/api\/actions\/plan$/, limit: 12 }),
   Object.freeze({ id: 'action-execute', method: 'POST', pattern: /^\/api\/actions\/execute$/, limit: 24 }),
   Object.freeze({ id: 'workflow-write', method: 'POST', pattern: /^\/api\/workflows\/(?:create|[0-9a-f-]{36}\/(?:next|decide|cancel))$/i, limit: 24 }),
-  Object.freeze({ id: 'presence-plan', method: 'POST', pattern: /^\/api\/presence\/plan$/, limit: 12 }),
-  Object.freeze({ id: 'presence-execute', method: 'POST', pattern: /^\/api\/presence\/execute$/, limit: 24 }),
+  Object.freeze({ id: 'presence-plan', method: 'POST', pattern: /^\/api\/presence\/plan$/, limit: 90 }),
+  Object.freeze({ id: 'presence-execute', method: 'POST', pattern: /^\/api\/presence\/execute$/, limit: 90 }),
   Object.freeze({ id: 'voice-transcribe', method: 'POST', pattern: /^\/api\/voice\/transcribe$/, limit: 8 }),
   Object.freeze({ id: 'conversation-write', method: 'POST', pattern: /^\/api\/conversations(?:\/[^/]+\/messages)?$/, limit: 30 }),
   Object.freeze({ id: 'project-write', method: 'PUT', pattern: /^\/api\/projects\/[^/]+$/, limit: 60 }),
@@ -684,7 +690,8 @@ function readState(filePath) {
       knownKeys: (Array.isArray(parsed.knownKeys) ? parsed.knownKeys : (parsed.devices || []).filter((device) => device?.scope !== 'chat').map((device) => device?.identity?.keyId))
         .filter((keyId) => /^[a-f0-9]{64}$/.test(keyId || '')).slice(-40),
       owners: (Array.isArray(parsed.owners) ? parsed.owners : []).filter((owner) => /^[a-f0-9]{64}$/.test(owner || '')).slice(-4),
-      publicOpen: parsed.publicOpen === true
+      publicOpen: parsed.publicOpen === true,
+      publicUntil: parsed.publicOpen === true && Number.isFinite(parsed.publicUntil) ? Math.max(0, parsed.publicUntil) : 0
     };
   } catch { return defaultState(); }
 }
@@ -1978,7 +1985,7 @@ class RemoteSessionGateway {
           connectedStreams: this.eventStreams.size + this.telemetryStreams.size,
           // Centro di comando: stato misurato di ricerca locale e immagini, insieme al motore AI (solo stati, niente indirizzi).
           // Ingresso pubblico: aperto o chiuso, e quante persone lo stanno usando.
-          public: this.publicSwitch ? { open: this.state.publicOpen, visitors: this.visitors() } : null,
+          public: this.publicSwitch ? { open: this.publicOpen(), until: this.publicOpen() ? this.state.publicUntil || 0 : 0, visitors: this.visitors() } : null,
           research: this.researchState(),
           images: (typeof this.imageStateProvider === 'function' && this.imageStateProvider()) || null
         },
@@ -2208,12 +2215,28 @@ class RemoteSessionGateway {
     clearInterval(this.guestSweepTimer);
     this.guestSweepTimer = setInterval(() => this.sweepGuestSessions(), GUEST_SWEEP_INTERVAL_MS);
     this.guestSweepTimer.unref?.();
+    this.watchPublicEnd();
     return this.status();
   }
 
   // #region Ingresso pubblico
 
-  publicOpen() { return !this.publicSwitch || this.state.publicOpen; }
+  /** Scaduto il tempo è chiuso, anche se il timer è in ritardo o il PC dormiva. */
+  publicOpen() { return !this.publicSwitch || this.state.publicOpen && !(this.state.publicUntil && Date.now() >= this.state.publicUntil); }
+
+  /** Alla fine del tempo scelto l'ingresso si richiude da solo, anche dopo un riavvio del server. */
+  watchPublicEnd() {
+    clearTimeout(this.publicEndTimer);
+    this.publicEndTimer = null;
+    if (!this.publicSwitch || !this.state.publicOpen || !this.state.publicUntil) return;
+    this.publicEndTimer = setTimeout(() => {
+      if (!this.state.publicOpen) return;
+      if (this.publicOpen()) { this.watchPublicEnd(); return; }
+      this.setPublicOpen(false);
+      this.securityEvents.append('service.public', { severity: 'low', detail: 'public-close:scaduto' });
+    }, Math.max(0, this.state.publicUntil - Date.now()) + 50);
+    this.publicEndTimer.unref?.();
+  }
 
   /** Chi sta usando l'AI dall'ingresso pubblico negli ultimi minuti. */
   visitors(now = Date.now()) {
@@ -2222,10 +2245,13 @@ class RemoteSessionGateway {
     return count;
   }
 
-  setPublicOpen(open) {
+  /** @param {boolean} open @param {{ minutes?: number }} [options] `minutes` 0: aperto finché non lo si chiude */
+  setPublicOpen(open, { minutes = 0 } = {}) {
     if (!this.publicSwitch) throw Object.assign(new Error('Ingresso pubblico non gestito da questo server.'), { code: 'SERVICE_ACTION_NOT_ALLOWED' });
     this.state.publicOpen = open === true;
+    this.state.publicUntil = open === true && minutes > 0 ? Date.now() + minutes * 60_000 : 0;
     this.persist();
+    this.watchPublicEnd();
     if (!this.state.publicOpen) this.dismissVisitors();
     return this.state.publicOpen
       ? { status: 'public-open', message: 'La tua AI è aperta a tutti.' }
@@ -2267,6 +2293,7 @@ class RemoteSessionGateway {
     this.pairing = null;
     clearInterval(this.guestSweepTimer);
     this.guestSweepTimer = null;
+    clearTimeout(this.publicEndTimer);
     try { this.privateDoor.close(); } catch { /* la chiave vale solo per questo processo */ }
     const server = this.server;
     const publicServer = this.publicServer;
@@ -3330,7 +3357,9 @@ class RemoteSessionGateway {
       const audio = url.pathname === '/api/media' && device.scope === 'console';
       // L’assistente parla e ascolta frase per frase: ha i suoi limiti, voce per voce.
       const spoken = url.pathname.startsWith('/api/console/assistant/');
-      if (!spoken && !(audio ? this.requestAllowed(`${requestKey}:media`, MEDIA_REQUEST_LIMIT) : this.requestAllowed(requestKey))) {
+      if (!spoken && !(audio ? this.requestAllowed(`${requestKey}:media`, MEDIA_REQUEST_LIMIT)
+        : device.scope !== 'console' ? this.requestAllowed(requestKey)
+          : request.method === 'GET' ? this.requestAllowed(`${requestKey}:read`, CONSOLE_READ_LIMIT) : this.requestAllowed(`${requestKey}:command`, CONSOLE_COMMAND_LIMIT))) {
         this.securityEvents.append('request.rate_limited', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name });
         return this.json(response, 429, { error: 'Troppe richieste. Attendi qualche secondo.' });
       }
@@ -3523,9 +3552,9 @@ class RemoteSessionGateway {
         const binding = deviceActionBinding(device, identity);
         const action = String(body.action || '');
         if (!SERVICE_ACTIONS[action]) return this.json(response, 400, { error: 'Azione servizio non consentita.' });
-        // Pausa a tempo solo per lo spegnimento del motore AI: 0 (finché non lo riaccendi), 1, 2 o 4 ore.
-        const minutes = action === 'ai-stop' ? Number(body.minutes || 0) : 0;
-        if (![0, 60, 120, 240].includes(minutes)) return this.json(response, 400, { error: 'Durata della pausa non consentita.' });
+        // A tempo: lo spegnimento del motore AI (0, 1, 2 o 4 ore) e l'ingresso pubblico (0 o da 5 minuti a un giorno).
+        const minutes = action === 'ai-stop' || action === 'public-open' ? Number(body.minutes || 0) : 0;
+        if (action === 'public-open' ? minutes !== 0 && !(Number.isInteger(minutes) && minutes >= 5 && minutes <= 1_440) : ![0, 60, 120, 240].includes(minutes)) return this.json(response, 400, { error: 'Durata non consentita.' });
         for (const [id, candidate] of this.adminTickets) if (candidate.expiresAt < Date.now()) this.adminTickets.delete(id);
         if (this.adminTickets.size >= MAX_ADMIN_TICKETS) return this.json(response, 429, { error: 'Troppe conferme amministrative in attesa.' });
         const ticket = {
@@ -3537,7 +3566,7 @@ class RemoteSessionGateway {
         return this.json(response, 200, {
           proposal: {
             id: ticket.id, action, minutes, risk: SERVICE_ACTIONS[action].risk, expiresAt: ticket.expiresAt,
-            preview: minutes
+            preview: action === 'public-open' && minutes ? `${SERVICE_ACTIONS[action].preview} Si richiude da sola.` : minutes
               ? `Spegne il motore AI per ${minutes / 60} ${minutes === 60 ? 'ora' : 'ore'} e libera la memoria video, poi si riaccende da solo. Control resta collegato al PC.`
               : SERVICE_ACTIONS[action].preview
           }
@@ -3566,8 +3595,10 @@ class RemoteSessionGateway {
           deviceName: device.name, detail: ticket.minutes ? `${ticket.action}:${ticket.minutes}` : ticket.action
         });
         const result = ticket.action.startsWith('public-')
-          ? this.setPublicOpen(ticket.action === 'public-open')
+          ? this.setPublicOpen(ticket.action === 'public-open', { minutes: ticket.minutes || 0 })
           : await this.serviceControlExecutor(ticket.action, { minutes: ticket.minutes || 0 });
+        // Spento tutto, anche l'ingresso degli altri: riaccendendo l'AI torna solo del proprietario.
+        if (ticket.action === 'all-stop' && this.publicSwitch && this.state.publicOpen) this.setPublicOpen(false);
         // Lo stato dell'AI cambia subito: la prossima lettura non deve riusare quella in cache.
         this.invalidateReadiness();
         const receipt = this.recordRemoteReceipt({

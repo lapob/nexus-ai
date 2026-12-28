@@ -140,7 +140,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il
   assert.match(ears, /heard\.onPause\(sofar, now\)/, 'si trascrive già nella pausa');
   assert.match(controlFile('AssistantLink.java'), /\.put\("flow", true\)|"flow", true/, 'la voce del PC si sente mentre nasce');
   const power = controlFile('PowerConfirmations.java');
-  assert.match(power, /openPublic\(\) \{[\s\S]{0,240}Aprire l’AI a tutti\?[\s\S]{0,120}ask\.confirm = \(\) -> withTicket\(/, 'aprire agli altri vuole domanda, sblocco e firma');
+  assert.match(power, /openPublic\(\) \{ planPublic\([\s\S]{0,420}Aprire l’AI a tutti\?[\s\S]{0,900}ask\.confirm = \(\) -> withTicket\(/, 'aprire agli altri vuole domanda, sblocco e firma');
   assert.match(controlFile('PowerPanel.java'), /links\.link\(core, part\.box, true\)/);
   assert.doesNotMatch(controlFile('AllPower.java'), /public-open|PublicAccess/, '«Accendi tutto» non apre mai agli altri');
   assert.doesNotMatch(controlFile('AssistantScene.java'), /new ControlCoreView/, 'il nucleo di Nexus è uno solo');

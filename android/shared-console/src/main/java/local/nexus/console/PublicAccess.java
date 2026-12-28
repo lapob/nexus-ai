@@ -10,6 +10,8 @@ import org.json.JSONObject;
  */
 final class PublicAccess {
     private static final long PATIENCE_MS = 12_000L;
+    /** Se non si dice altro, si richiude dopo un'ora. */
+    static final int USUAL_MINUTES = 60;
     private static Boolean goal;
     private static long askedAt;
 
@@ -27,6 +29,9 @@ final class PublicAccess {
 
     static int visitors(JSONObject snapshot) { return open(snapshot) ? Math.max(0, read(snapshot).optInt("visitors")) : 0; }
 
+    /** Quando si richiude da sola; 0 se resta aperta finché non la si chiude. */
+    static long until(JSONObject snapshot) { return open(snapshot) ? Math.max(0L, read(snapshot).optLong("until")) : 0L; }
+
     /** Comando partito e non ancora misurato. */
     static boolean moving(JSONObject snapshot) {
         if (goal != null && (goal == open(snapshot) || SystemClock.elapsedRealtime() - askedAt > PATIENCE_MS)) goal = null;
@@ -35,7 +40,8 @@ final class PublicAccess {
 
     static String spoken(JSONObject snapshot) {
         int visitors = visitors(snapshot);
-        return !open(snapshot) ? "Solo tu" : visitors == 0 ? "Aperta a tutti" : visitors == 1 ? "1 persona" : visitors + " persone";
+        long until = until(snapshot);
+        return !open(snapshot) ? "Solo tu" : visitors == 0 ? until > 0L ? "Fino alle " + Formats.clock(until) : "Aperta a tutti" : visitors == 1 ? "1 persona" : visitors + " persone";
     }
 
     static void sent(boolean open) { goal = open; askedAt = SystemClock.elapsedRealtime(); }

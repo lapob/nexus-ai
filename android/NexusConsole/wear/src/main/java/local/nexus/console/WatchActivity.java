@@ -565,9 +565,9 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (action.isEmpty()) return;
         main.postDelayed(() -> {
             if (!isForeground() || !online || question != null) return;
-            if (action.startsWith("shutdown:") || action.startsWith("restart:")) powerIn(action.startsWith("shutdown"), Integer.parseInt(action.substring(action.indexOf(':') + 1)));
+            if (action.startsWith("public-open")) { if (!PublicAccess.open(snapshot)) openPublic(Integer.parseInt(action.substring(action.indexOf(':') + 1))); }
+            else if (action.startsWith("shutdown:") || action.startsWith("restart:")) powerIn(action.startsWith("shutdown"), Integer.parseInt(action.substring(action.indexOf(':') + 1)));
             else if ("shutdown".equals(action) || "restart".equals(action)) power("shutdown".equals(action));
-            else if ("public-open".equals(action)) { if (!PublicAccess.open(snapshot)) togglePublic(); }
             else if (AiPower.canStop(AiPower.state(snapshot))) toggleAi();
         }, 160L);
     }
@@ -881,13 +881,17 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             menu.refresh();
             return;
         }
+        openPublic(PublicAccess.USUAL_MINUTES);
+    }
+
+    private void openPublic(int minutes) {
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.tone = WatchStage.WARM;
         spec.badge = spec.yesGlyph = "people";
         spec.title = "Aprire l’AI a tutti?";
-        spec.detail = "Tu hai la precedenza";
+        spec.detail = minutes > 0 ? "Fino alle " + Formats.clock(System.currentTimeMillis() + minutes * 60_000L) : "Senza scadenza";
         spec.yesDescription = "Apri a tutti";
-        ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "public-open"), ticket ->
+        ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "public-open", "minutes", minutes), ticket ->
             session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", ticket, "approved", true), result -> {
                 PublicAccess.sent(true);
                 if (question == spec) leaveStage();

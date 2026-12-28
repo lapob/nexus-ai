@@ -117,6 +117,17 @@ function programOrder(text, sound) {
   return change({ volume: Math.max(0, Math.min(100, found.volume + (louder ? step : -step))) });
 }
 
+const HOURS = Object.freeze({ un: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, otto: 8, dieci: 10, dodici: 12 });
+
+/** «Apri la mia AI a tutti per due ore»: se non si dice altro, un’ora; `minutes` 0 è senza scadenza. */
+function publicOrder(text) {
+  const timed = text.match(/^(.+?) (?:per (?:(mezz ora)|(\d{1,2}|[a-z]+) or[ae]|(\d{1,3}|[a-z]+) minuti)|(senza (?:scadenza|limiti?)|per sempre|finche non (?:la|lo) chiudo))$/), match = (timed ? timed[1] : text).match(PUBLIC);
+  if (!match || timed && !match[1]) return null;
+  if (!match[1]) return { do: 'service', action: 'public-close' };
+  const [, , half, hours, minutes, ever] = timed || [], long = ever ? 0 : half ? 30 : hours ? 60 * (Number(hours) || HOURS[hours]) : minutes ? Number(minutes) || NUMBERS[minutes] : 60;
+  return long === 0 || long >= 5 && long <= 1_440 ? { do: 'service', action: 'public-open', minutes: long } : null;
+}
+
 /** Un solo ordine, già senza cortesie. null se non è tutto chiaro. */
 function order(text, { applications = [], sound = null }) {
   const has = (verbs) => text.match(new RegExp(`^(?:${verbs})\\b ?(.*)$`));
@@ -151,7 +162,7 @@ function order(text, { applications = [], sound = null }) {
     return media('volume', Math.max(0, Math.min(100, sound.volume + (louder ? step : -step))));
   }
   if ((match = text.match(/^(?:riavvia|riavviare) (.+)$/))) return PC.test(match[1]) ? { do: 'power', action: 'restart' } : AI.test(match[1]) ? { do: 'service', action: 'ai-restart' } : null;
-  if ((match = text.match(PUBLIC))) return { do: 'service', action: match[1] ? 'public-open' : 'public-close' };
+  if ((match = publicOrder(text))) return match;
   if ((match = has(OFF))) {
     if (PC.test(match[1])) return { do: 'power', action: 'shutdown' };
     if (AI.test(match[1])) return { do: 'service', action: 'ai-stop' };
@@ -170,7 +181,7 @@ function order(text, { applications = [], sound = null }) {
 
 const SAID = Object.freeze({
   toggle: 'Fatto.', next: 'Brano successivo.', previous: 'Brano precedente.',
-  shutdown: 'Spengo il PC?', restart: 'Riavvio il PC?', 'ai-start': 'Accendo l’AI.', 'search-start': 'Accendo la ricerca.', 'ai-stop': 'Spengo l’AI?', 'ai-restart': 'Riavvio l’AI?', 'all-start': 'Accendo tutto.', 'all-stop': 'Spengo tutto?', 'public-open': 'Apro la tua AI a tutti?', 'public-close': 'La tua AI torna solo tua.'
+  shutdown: 'Spengo il PC?', restart: 'Riavvio il PC?', 'ai-start': 'Accendo l’AI.', 'search-start': 'Accendo la ricerca.', 'ai-stop': 'Spengo l’AI?', 'ai-restart': 'Riavvio l’AI?', 'all-start': 'Accendo tutto.', 'all-stop': 'Spengo tutto?', 'public-close': 'La tua AI torna solo tua.'
 });
 
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`);
@@ -195,6 +206,7 @@ function sentence(commands) {
     else if (entry.do === 'timer' || entry.do === 'alarm') parts.push(clockSaying(entry));
     else if (entry.op === 'volume') parts.push(`Volume al ${entry.value} per cento.`);
     else if (entry.op === 'mute') parts.push(entry.value ? 'Audio spento.' : 'Audio riacceso.');
+    else if (entry.action === 'public-open') parts.push(`Apro la tua AI a tutti${entry.minutes ? ` per ${span(entry.minutes * 60)}` : ''}?`);
     else if (entry.op || entry.action) parts.push(SAID[entry.op || entry.action]);
   }
   return parts.join(' ');

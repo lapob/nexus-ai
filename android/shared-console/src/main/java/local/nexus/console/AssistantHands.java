@@ -50,6 +50,7 @@ final class AssistantHands {
             JSONObject command = commands.optJSONObject(index);
             String kind = command == null ? "" : command.optString("do"), action = command == null ? "" : command.optString("action");
             // Queste domande le fa Control, con la sua conferma: qui non si esegue nulla.
+            if ("public-open".equals(action)) { body.handOver(action + ":" + command.optInt("minutes", PublicAccess.USUAL_MINUTES)); return; }
             if ("power".equals(kind) || "service".equals(kind) && asks(action)) { int minutes = command.optInt("minutes"); body.handOver(minutes > 0 ? action + ":" + minutes : action); return; }
         }
         next(mine, commands, 0);

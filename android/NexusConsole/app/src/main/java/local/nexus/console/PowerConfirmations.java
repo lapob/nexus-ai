@@ -67,9 +67,9 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     /** Domanda passata dall’assistente: la stessa di quando si tocca il pulsante. */
     void ask(String action) {
         int timed = action.indexOf(':');
-        if (timed > 0) planPowerIn("shutdown".equals(action.substring(0, timed)), Integer.parseInt(action.substring(timed + 1)));
+        if (action.startsWith("public-open")) planPublic(timed > 0 ? Integer.parseInt(action.substring(timed + 1)) : PublicAccess.USUAL_MINUTES);
+        else if (timed > 0) planPowerIn("shutdown".equals(action.substring(0, timed)), Integer.parseInt(action.substring(timed + 1)));
         else if ("shutdown".equals(action) || "restart".equals(action)) planPower(action);
-        else if ("public-open".equals(action)) openPublic();
         else planAi("all-stop".equals(action) ? "ai-stop" : action);
     }
 
@@ -90,7 +90,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         String glyph, title, detail, label, sending, executeProof;
         boolean danger = true;
         Runnable confirm, later;
-        String laterDescription;
+        String laterLabel = "Quando l'AI ha finito", laterGlyph = "pulse", laterDescription;
     }
 
     private Ask asking;
@@ -143,7 +143,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         boolean ready = !ticket.isEmpty() && !sending;
         spec.actions.add(new GateStage.Action("confirm", sending ? ask.sending : ask.label, ask.glyph, ask.danger ? NexusUi.DANGER_TEXT : CALM, true, ready,
             ask.label, ask.confirm).danger(ask.danger));
-        if (ask.later != null) spec.actions.add(new GateStage.Action("later", "Quando l'AI ha finito", "pulse", CALM, false, ready, ask.laterDescription, ask.later));
+        if (ask.later != null) spec.actions.add(new GateStage.Action("later", ask.laterLabel, ask.laterGlyph, CALM, false, ready, ask.laterDescription, ask.later));
         spec.secondary.add(new GateStage.Action("cancel", "Annulla", "close-app", NexusUi.MUTED, false, !sending, "Annulla e torna allo stato", host::cancelPowerConfirmation));
         shell.stage().present(OWNER, spec, true);
     }
@@ -265,9 +265,19 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "ai-stop", "minutes", minutes));
     }
 
-    @Override public void openPublic() {
-        Ask ask = question("people", "Aprire l’AI a tutti?", "Tu hai sempre la precedenza", "Apri a tutti", "Apro…");
+    @Override public void openPublic() { planPublic(PublicAccess.USUAL_MINUTES); }
+
+    /** La durata è dentro il piano firmato; 0: resta aperta finché non la si chiude. */
+    private void planPublic(int minutes) {
+        Ask ask = question("people", "Aprire l’AI a tutti?", minutes > 0 ? "Si richiude alle " + Formats.clock(System.currentTimeMillis() + minutes * 60_000L) : "Resta aperta finché non la chiudi",
+            minutes == 60 ? "Apri per un’ora" : minutes > 0 && minutes % 60 == 0 ? "Apri per " + minutes / 60 + " ore" : minutes > 0 ? "Apri per " + minutes + " minuti" : "Apri senza scadenza", "Apro…");
         ask.danger = false;
+        if (minutes > 0) {
+            ask.laterLabel = "Senza scadenza";
+            ask.laterGlyph = "people";
+            ask.laterDescription = "Apri a tutti finché non la chiudi tu";
+            ask.later = () -> planPublic(0);
+        }
         ask.confirm = () -> withTicket(approved -> {
             sending(true);
             session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", approved, "approved", true), result -> {
@@ -275,7 +285,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
                 finish(result.optString("message", "La tua AI è aperta a tutti."));
             }, false, () -> failed());
         });
-        ask(ask, "service-plan", "/api/system/service/plan", json("action", "public-open"));
+        ask(ask, "service-plan", "/api/system/service/plan", json("action", "public-open", "minutes", minutes));
     }
 
     @Override public void closePublic(Runnable failed) {

@@ -19,7 +19,7 @@ final class PublicDoor {
     private final ServiceControls controls;
     private final LinearLayout box;
     private final CommandKeyView light;
-    private final TextView visitors;
+    private final TextView visitors, until;
     private JSONObject snapshot;
     private int lamp = -1;
 
@@ -48,7 +48,12 @@ final class PublicDoor {
         name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         name.setPadding(ui.dp(12), 0, ui.dp(8), 0);
         box.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        until = ui.text("", 13, NexusUi.MUTED);
+        until.setFontFeatureSettings("tnum");
+        until.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(until, new LinearLayout.LayoutParams(-2, -2));
         visitors = ui.bold(ui.text("", 18, NexusUi.TEXT));
+        visitors.setPadding(ui.dp(12), 0, 0, 0);
         visitors.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         box.addView(visitors, new LinearLayout.LayoutParams(-2, -2));
     }
@@ -70,8 +75,11 @@ final class PublicDoor {
         }
         int count = moving ? 0 : PublicAccess.visitors(value);
         String shown = count > 0 ? String.valueOf(count) : "";
-        if (!shown.contentEquals(visitors.getText())) visitors.setText(shown);
-        box.setContentDescription("Accesso pubblico alla tua AI: " + PublicAccess.spoken(value));
+        if (!shown.contentEquals(visitors.getText())) { visitors.setText(shown); visitors.setVisibility(count > 0 ? View.VISIBLE : View.GONE); }
+        long end = moving ? 0L : PublicAccess.until(value);
+        String closes = end > 0L ? Formats.clock(end) : "";
+        if (!closes.contentEquals(until.getText())) until.setText(closes);
+        box.setContentDescription("Accesso pubblico alla tua AI: " + PublicAccess.spoken(value) + (count > 0 && end > 0L ? ", fino alle " + closes : ""));
         box.setEnabled(!moving);
         light.hold(true);
         return moving;

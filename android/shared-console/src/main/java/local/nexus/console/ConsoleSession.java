@@ -290,6 +290,13 @@ final class ConsoleSession {
                     try {
                         connection = open(candidate + path, method, path.contains("/power/") ? 30000 : 10000, requestToken, body);
                         int status = connection.getResponseCode();
+                        // «Un attimo»: il comando non è partito e la firma vale ancora, quindi si rimanda da solo.
+                        for (int again = 0; status == 429 && authenticated && command && again < BUSY_TRIES && !host.isClosed(); again++) {
+                            release(connection);
+                            Thread.sleep(BUSY_MS << again);
+                            connection = open(candidate + path, method, path.contains("/power/") ? 30000 : 10000, requestToken, body);
+                            status = connection.getResponseCode();
+                        }
                         String text = readBody(connection, status, Integer.MAX_VALUE);
                         // Una firma scaduta non è un accesso negato: la sessione resta, si rifà solo la firma.
                         boolean proof = text.contains("DEVICE_CHALLENGE_") || text.contains("DEVICE_SIGNATURE_");
@@ -338,7 +345,8 @@ final class ConsoleSession {
         }
     }
 
-    private static final int DELIVER_MS = 5_000;
+    private static final int DELIVER_MS = 5_000, BUSY_TRIES = 3;
+    private static final long BUSY_MS = 600L;
 
     /**
      * Un comando che si può ripetere senza farlo due volte: riporta solo com'è andata (-1 se nessuna strada ha risposto) e

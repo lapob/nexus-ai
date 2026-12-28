@@ -36,9 +36,9 @@ test('la porta privata si apre solo da dentro e con la chiave di adesso', (t) =>
   assert.equal(readPrivateDoor(filePath), null, 'solo un indirizzo interno');
 });
 
-async function server(t, { publicSwitch = true, onMessage } = {}) {
+async function server(t, { publicSwitch = true, onMessage, engine = async () => { throw new Error('non è suo'); } } = {}) {
   const root = temporary(t), port = await freePort(), publicPort = await freePort(), doorPath = path.join(root, 'door.json');
-  const gateway = new RemoteSessionGateway({ statePath: path.join(root, 'remote-access.json'), publicSwitch, privateDoorPath: doorPath, publicPort, onMessage, serviceControlExecutor: async () => { throw new Error('non è suo'); },
+  const gateway = new RemoteSessionGateway({ statePath: path.join(root, 'remote-access.json'), publicSwitch, privateDoorPath: doorPath, publicPort, onMessage, serviceControlExecutor: engine,
     logger: { info() {}, warn() {} }, readinessProvider: () => true, conversationStore: { list: () => [], get: () => null, save: (record) => record } });
   t.after(() => gateway.stop());
   await gateway.configure({ enabled: true, port });
@@ -51,8 +51,8 @@ async function server(t, { publicSwitch = true, onMessage } = {}) {
     const challenge = await (await post(inside, '/api/device/challenge', { purpose }, phone.token)).json();
     return { deviceProof: { challengeId: challenge.challengeId, signature: crypto.sign(null, Buffer.from(challenge.payload, 'base64url'), keys.privateKey).toString('base64url') } };
   };
-  const command = async (action) => {
-    const { proposal } = await (await post(inside, '/api/system/service/plan', { action, ...(await signed('service-plan')) }, phone.token)).json();
+  const command = async (action, minutes) => {
+    const { proposal } = await (await post(inside, '/api/system/service/plan', { action, minutes, ...(await signed('service-plan')) }, phone.token)).json();
     return post(inside, '/api/system/service/execute', { ticketId: proposal.id, approved: true, ...(await signed('service-execute')) }, phone.token);
   };
   return { gateway, root, inside, outside, doorPath, post, enter, phone, command };
@@ -99,6 +99,23 @@ test('Control apre a tutti e richiude: gli altri cadono subito, il proprietario 
   assert.ok(own.token);
 });
 
+test('aperta a tempo, si richiude da sola: anche dopo un riavvio e anche se il timer è in ritardo', async (t) => {
+  const { gateway, root, outside, enter, command } = await server(t), minute = 60_000, saved = () => JSON.parse(fs.readFileSync(path.join(root, 'remote-access.json'), 'utf8'));
+  assert.equal((await command('public-open', 60)).status, 200);
+  assert.ok(Math.abs(saved().publicUntil - Date.now() - 60 * minute) < minute);
+  assert.equal((await enter(outside)).status, 201);
+  const after = new RemoteSessionGateway({ statePath: path.join(root, 'remote-access.json'), publicSwitch: true });
+  assert.equal(after.publicOpen(), true);
+  assert.equal(after.state.publicUntil, saved().publicUntil, 'il riavvio non allunga il tempo');
+  gateway.state.publicUntil = Date.now() - 1;
+  assert.equal((await enter(outside)).status, 403, 'scaduto è chiuso subito, senza aspettare il timer');
+  gateway.watchPublicEnd();
+  await new Promise((resolve) => { setTimeout(resolve, 120); });
+  assert.deepEqual([saved().publicOpen, saved().publicUntil, gateway.visitors()], [false, 0, 0]);
+  assert.equal((await command('public-open')).status, 200);
+  assert.deepEqual([gateway.publicOpen(), saved().publicUntil], [true, 0], 'senza durata resta aperta');
+});
+
 test('in coda il proprietario passa davanti agli altri', async (t) => {
   const { gateway } = await server(t);
   const guest = (owner) => ({ id: crypto.randomUUID(), owner, inFlight: false }), order = [];
@@ -125,6 +142,41 @@ test('l’app entra da dentro quando il server è sullo stesso PC, altrimenti da
   assert.deepEqual(calls, [['https://ai.example.com', undefined]], 'la chiave non esce mai dal PC');
   state.open = true;
   assert.equal(await make().admitted(), true);
+});
+
+test('aprire e chiudere di fila funziona sempre, anche mentre Control rilegge i valori', async (t) => {
+  const { gateway, inside, phone, command } = await server(t);
+  for (let index = 0; index < 250; index += 1) assert.equal((await fetch(`${inside}/api/system/service`, { headers: { Authorization: `Bearer ${phone.token}` } })).status, 200, `lettura ${index}`);
+  for (let index = 0; index < 24; index += 1) {
+    const open = index % 2 === 0;
+    assert.equal((await command(open ? 'public-open' : 'public-close', open ? 60 : undefined)).status, 200, `comando ${index}`);
+    assert.equal(gateway.publicOpen(), open);
+  }
+  assert.equal(gateway.securityEvents.events.filter((event) => event.type === 'service.public').length, 24, 'ogni apertura e ogni chiusura restano annotate');
+});
+
+test('AI e pubblico sono due interruttori: solo «Spegni tutto» chiude anche agli altri', async (t) => {
+  const { gateway, command } = await server(t, { engine: async (action) => ({ status: action }) });
+  await command('public-open');
+  for (const action of ['ai-stop', 'ai-start']) { assert.equal((await command(action)).status, 200); assert.equal(gateway.publicOpen(), true, action); }
+  await command('public-close');
+  await command('ai-start');
+  assert.equal(gateway.publicOpen(), false, 'accendere l’AI non apre agli altri');
+  await command('public-open');
+  assert.equal((await command('all-stop')).status, 200);
+  assert.equal(gateway.publicOpen(), false);
+  assert.equal((await command('all-start')).status, 200);
+  assert.equal(gateway.publicOpen(), false);
+});
+
+test('a voce si dice anche per quanto', () => {
+  const said = (text) => { const order = interpretOrder(text, {}); return [order?.commands?.[0]?.minutes, order?.say]; };
+  assert.deepEqual(said('apri l’AI a tutti'), [60, 'Apro la tua AI a tutti per un’ora?']);
+  assert.deepEqual(said('apri la mia AI a tutti per due ore'), [120, 'Apro la tua AI a tutti per 2 ore?']);
+  assert.deepEqual(said('apri l’AI a tutti per mezz’ora'), [30, 'Apro la tua AI a tutti per 30 minuti?']);
+  assert.deepEqual(said('accendi il pubblico per 45 minuti'), [45, 'Apro la tua AI a tutti per 45 minuti?']);
+  assert.deepEqual(said('apri l’AI a tutti senza scadenza'), [0, 'Apro la tua AI a tutti?']);
+  assert.equal(interpretOrder('apri l’AI a tutti per cento ore', {}), null);
 });
 
 test('si apre e si chiude anche a voce', () => {
