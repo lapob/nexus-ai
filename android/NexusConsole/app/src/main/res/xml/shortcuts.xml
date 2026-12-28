@@ -5,14 +5,14 @@
 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
-        android:shortcutId="jarvis"
+        android:shortcutId="assistant"
         android:enabled="true"
-        android:icon="@drawable/ic_shortcut_jarvis"
-        android:shortcutShortLabel="@string/shortcut_jarvis"
-        android:shortcutLongLabel="@string/shortcut_jarvis">
+        android:icon="@drawable/ic_shortcut_assistant"
+        android:shortcutShortLabel="@string/shortcut_assistant"
+        android:shortcutLongLabel="@string/shortcut_assistant">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="nexusnxs-control://open/section/jarvis"
+            android:data="nexusnxs-control://open/section/assistant"
             android:targetPackage="local.nexus.console"
             android:targetClass="local.nexus.console.NativeMainActivity" />
     </shortcut>

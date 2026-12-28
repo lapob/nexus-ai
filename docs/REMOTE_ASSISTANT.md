@@ -17,18 +17,18 @@ Quando la workstation è accesa, NexusNXS per PC usa il gateway privato esistent
 - telemetria in background senza ricostruire la schermata;
 - riconnessione automatica tra Wi-Fi e rete mobile;
 - spegnimento e riavvio con piano, conferma biometrica e audit;
-- **Jarvis**, l'assistente a voce del proprietario, sul telefono e sull'orologio.
+- **L’assistente a voce** del proprietario, sul telefono e sull'orologio.
 
-## Jarvis
+## L’assistente
 
-Tutto passa da `/api/console/jarvis/*`. Il token non basta: ogni apertura chiede una firma della chiave protetta del dispositivo e vale 12 ore, solo in memoria (`src/remote/jarvis-desk.js`).
+Tutto passa da `/api/console/assistant/*`. Il token non basta: ogni apertura chiede una firma della chiave protetta del dispositivo e vale 12 ore, solo in memoria (`src/remote/assistant-desk.js`).
 
-- **Ascolto**: il microfono è aperto solo con Jarvis a schermo e si chiude a fine frase. Mentre parla resta in ascolto per accorgersi di chi lo interrompe: riconosce la propria voce che rientra, e da lì parte solo una frase detta sopra la sua. L'audio va al PC, lo trascrive Whisper in locale e non viene salvato.
-- **Ordini**: programmi, finestre, siti e ricerche, volume generale o di un programma, uscita audio, AI, stato del PC, timer, promemoria, torcia e strade si riconoscono con regole fisse, anche ad AI spenta (`jarvis-orders.js`, `jarvis-clock.js`). Se non bastano, il modello può scegliere solo da un elenco chiuso (`spoken-orders.js`).
+- **Ascolto**: il microfono è aperto solo con l’assistente a schermo e si chiude a fine frase. Mentre parla resta in ascolto per accorgersi di chi lo interrompe: riconosce la propria voce che rientra, e da lì parte solo una frase detta sopra la sua. L'audio va al PC, lo trascrive Parakeet in locale e non viene salvato.
+- **Ordini**: programmi, finestre, siti e ricerche, volume generale o di un programma, uscita audio, AI, stato del PC, timer, promemoria, torcia e strade si riconoscono con regole fisse, anche ad AI spenta (`assistant-orders.js`, `assistant-clock.js`). Se non bastano, il modello può scegliere solo da un elenco chiuso (`spoken-orders.js`).
 - **«Dove eravamo?»** riapre i programmi dell'ultima seduta sul loro monitor; Brave e Chrome riportano da sé le loro pagine. Il PC ricorda solo quali programmi erano aperti e su quale monitor (`session-memory.js`), mai titoli o indirizzi. «Chiudi tutto» prima dice che cosa chiuderebbe e aspetta un sì.
 - **Siti**: dal telefono arrivano solo il nome del sito e le parole da cercare; l'indirizzo lo compone il PC da un elenco chiuso (`desktop-pages.js`).
-- **Spegnere e riavviare**, subito o a un orario: Jarvis prepara soltanto la domanda; confermano Control e lo sblocco. I lavori sui file chiedono approvazione e sblocco.
-- **Memoria**: una conversazione al giorno, la stessa da telefono e orologio (`jarvis-days.js`). Il discorso prosegue nei giorni dopo; oltre 14 giornate restano i ricordi, che si vedono e si cancellano dalle impostazioni.
+- **Spegnere e riavviare**, subito o a un orario: l’assistente prepara soltanto la domanda; confermano Control e lo sblocco. I lavori sui file chiedono approvazione e sblocco.
+- **Memoria**: un solo discorso, da telefono e orologio, che non finisce (`assistant-days.js`). Le ultime battute arrivano al modello parola per parola; tutto il resto è in un archivio sul PC, senza limiti di giorni (`talk-archive.js`), e si ritrova per parole, per significato e per data («che cosa dicevamo martedì?»). «Dimentica…» e la cancellazione di una giornata tolgono anche dall'archivio; se una richiesta ne toccherebbe troppi, l’assistente chiede di essere più preciso.
 
 ## Perché il PC non può riaccendersi da solo
 

@@ -74,10 +74,15 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `ai/model-exam.js` | esame dei modelli installati, corretto da regole fisse e pesato sull'uso (da 20 richieste in su) |
 | `infrastructure/electron/window-state.js` | stato e posizione sicura della finestra |
 | `infrastructure/windows/desktop-application-catalog.js` | catalogo statico, stato metadata-only e avvio sicuro delle app Windows |
-| `voice/native-speech.js` | adapter del backend vocale Windows/Whisper |
-| `remote/jarvis-desk.js` | Jarvis: accesso firmato, ascolto, ordini, risposte e voce; giornate in `jarvis-days.js`, ordini in `jarvis-orders.js`, sveglie e orari in `jarvis-clock.js`, siti in `desktop-pages.js` |
+| `voice/parakeet-transcriber.js` | riconoscimento vocale principale: Parakeet in un processo a parte (`parakeet-worker.js`), file verificati, chiusura dopo 20 minuti di silenzio |
+| `voice/heard-names.js` | rimette a posto i nomi dei programmi trascritti a orecchio |
+| `voice/native-speech.js` | adapter del backend vocale Windows/Whisper, di riserva |
+| `infrastructure/storage/talk-archive.js` | archivio senza scadenza dei discorsi con l’assistente: parole, vettori e date; i giorni nominati li capisce `application/talk-when.js` |
+| `remote/owner-access.js` | chi può usare l'AI: codice a tempo, impronte dei client, revoca |
+| `ai/providers/service-installation.js` | identità cifrata dell'app verso il servizio |
+| `remote/assistant-desk.js` | L’assistente: accesso firmato, ascolto, ordini, risposte e voce; giornate in `assistant-days.js`, ordini in `assistant-orders.js`, sveglie e orari in `assistant-clock.js`, siti in `desktop-pages.js` |
 | `application/session-memory.js` | programmi aperti nell'ultima seduta, per «Dove eravamo?» |
-| `application/companion.js` | come parla Jarvis e quali ricordi porta con sé; ordini detti a modo proprio in `spoken-orders.js` |
+| `application/companion.js` | come parla l’assistente e quali ricordi porta con sé; ordini detti a modo proprio in `spoken-orders.js` |
 | `voice/zonos-speech.js` | voce principale ZONOS3-Mini: server locale, streaming, interruzione |
 | `voice/neural-speech.js` | worker Kokoro, timeout e cancellazione last-one-wins |
 | `remote/windows-system-info.js` | inventario del PC per Control: stato ogni minuto, scheda tecnica ogni 30 minuti, in secondo piano |

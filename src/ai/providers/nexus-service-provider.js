@@ -54,7 +54,9 @@ class NexusServiceProvider {
     this.activeBaseUrl = this.baseUrl;
     this.timeoutMs = Number(config.service?.timeoutMs || 120_000);
     this.currentModel = config.chatModel || 'automatic';
-    this.installationId = config.service?.installationId || crypto.randomUUID();
+    const installation = config.service?.installationId || crypto.randomUUID();
+    /** Letta alla prima richiesta: prima la cassaforte di Windows può non essere pronta. */
+    this.installationId = typeof installation === 'function' ? installation : () => installation;
     this.token = '';
     this.tokenExpiresAt = 0;
     this.tokenBootstrap = null;
@@ -204,8 +206,9 @@ class NexusServiceProvider {
     if (this.token && !force && this.tokenExpiresAt > Date.now() + 5 * 60_000) return this.token;
     if (this.tokenBootstrap) return this.tokenBootstrap;
     this.tokenBootstrap = (async () => {
-      const response = await this.request('/api/guest/bootstrap', { method: 'POST', body: JSON.stringify({ installationId: this.installationId }) });
+      const response = await this.request('/api/guest/bootstrap', { method: 'POST', body: JSON.stringify({ installationId: this.installationId() }) });
       const body = await response.json().catch(() => ({}));
+      if (body.code === 'OWNER_ONLY') throw Object.assign(new AIError(AI_ERROR_CODES.PROVIDER_UNAVAILABLE, 'Questa AI è privata.', { provider: this.name, retryable: false }), { ownerOnly: true });
       if (!response.ok || !body.token) throw new AIError(response.status === 429 ? AI_ERROR_CODES.RATE_LIMITED : AI_ERROR_CODES.PROVIDER_UNAVAILABLE, body.error || 'Sessione NexusNXS non disponibile.', { provider: this.name, retryable: true });
       this.token = String(body.token);
       this.tokenExpiresAt = Number(body.expiresAt || 0);
@@ -213,6 +216,18 @@ class NexusServiceProvider {
     })();
     try { return await this.tokenBootstrap; }
     finally { this.tokenBootstrap = null; }
+  }
+
+  /** Il servizio riconosce questa installazione? null se ora non risponde. */
+  async admitted() {
+    try { await this.ensureToken(); return true; } catch (error) { return error?.ownerOnly === true ? false : null; }
+  }
+
+  /** Autorizza questa installazione con il codice del proprietario. */
+  async enroll(code, name) {
+    const response = await this.request('/api/guest/enroll', { method: 'POST', body: JSON.stringify({ installationId: this.installationId(), code: String(code || '').slice(0, 32), name: String(name || '').slice(0, 80) }) });
+    if (!response.ok) throw new Error(response.status === 429 ? 'Troppi tentativi. Riprova tra un minuto.' : response.status === 403 ? 'Codice non valido o scaduto.' : 'Servizio non raggiungibile.');
+    await this.ensureToken(true);
   }
 
   payload(request) {

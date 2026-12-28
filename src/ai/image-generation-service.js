@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { crc32 } = require('node:zlib');
 const { setTimeout: sleepWithSignal } = require('node:timers/promises');
 const { boundedResponseBytes, boundedResponseText } = require('../security/bounded-response');
 const { ImageSwitch } = require('./image-switch');
@@ -70,10 +71,21 @@ function stripPngMetadata(buffer) {
   return removed ? Buffer.concat(kept) : buffer;
 }
 
-const IMAGE_FAMILIES = new Set(['sdxl', 'flux2-klein']);
-/** Famiglie a componenti separati (diffusione, encoder Qwen3-4B, VAE) con modifica e ingrandimento. */
-const SPLIT_FAMILIES = new Set(['flux2-klein']);
 const COMPONENT_NAME = /^[\w.-]{1,160}\.safetensors$/;
+
+/**
+ * Le immagini create o cambiate dall'AI lo dichiarano nel file (XMP, vocabolario IPTC), come chiede l'articolo 50 del
+ * Regolamento europeo sull'AI: lo leggono i programmi e i siti, e non dice altro.
+ */
+function markSynthetic(buffer, { composite = false } = {}) {
+  if (!Buffer.isBuffer(buffer) || detectImageMime(buffer) !== 'image/png' || buffer.length < 45 || buffer.toString('latin1', 12, 16) !== 'IHDR') return buffer;
+  const source = `http://cv.iptc.org/newscodes/digitalsourcetype/${composite ? 'compositeWithTrainedAlgorithmicMedia' : 'trainedAlgorithmicMedia'}`;
+  const packet = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" Iptc4xmpExt:DigitalSourceType="${source}" xmp:CreatorTool="NexusNXS AI"/></rdf:RDF></x:xmpmeta>`;
+  const body = Buffer.concat([Buffer.from('iTXtXML:com.adobe.xmp\0\0\0\0\0', 'latin1'), Buffer.from(packet, 'utf8')]);
+  const size = Buffer.alloc(4), sum = Buffer.alloc(4);
+  size.writeUInt32BE(body.length - 4); sum.writeUInt32BE(crc32(body));
+  return Buffer.concat([buffer.subarray(0, 33), size, body, sum, buffer.subarray(33)]);
+}
 
 const WEIGHT_DTYPES = new Set(['default', 'fp8_e4m3fn', 'fp8_e5m2']);
 
@@ -83,66 +95,55 @@ const IMAGE_MODES = new Set(['generate', 'edit', 'upscale']);
 // 0,75: cambia luce, stagione o stile mantenendo la composizione.
 const clampStrength = (value) => Math.min(0.85, Math.max(0.35, Number(value) || 0.75));
 
-function buildComfyWorkflow({ prompt, size, model, family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', mode = 'generate', source = '', mask = '', strength = 0.75, steps = null, seed = Math.floor(Math.random() * 2_147_483_647) }) {
+function buildComfyWorkflow({ prompt, size, model, textEncoder = '', vae = '', weightDtype = 'default', mode = 'generate', source = '', mask = '', strength = 0.75, steps = null, seed = Math.floor(Math.random() * 2_147_483_647) }) {
   const [width, height] = size.split('x').map(Number);
-  if (SPLIT_FAMILIES.has(family)) {
-    // FLUX.2 [klein] 4B distillato: encoder Qwen3-4B (tipo flux2), VAE FLUX.2, 4 passi euler senza CFG.
-    // Misurato su RX 9070 XT a 1024²: 7–12 s contro 36–107 s del precedente Z-Image-Turbo, qualità pari o migliore.
-    const sampled = ['1', 0];
-    const workflow = {
-      1: { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: WEIGHT_DTYPES.has(weightDtype) ? weightDtype : 'default' } },
-      2: { class_type: 'CLIPLoader', inputs: { clip_name: textEncoder, type: 'flux2', device: 'default' } },
-      3: { class_type: 'VAELoader', inputs: { vae_name: vae } },
-      5: { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['2', 0] } },
-      6: { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['5', 0] } },
-      7: { class_type: 'EmptyFlux2LatentImage', inputs: { width, height, batch_size: 1 } },
-      8: { class_type: 'KSampler', inputs: { seed, steps: steps || 4, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: sampled, positive: ['5', 0], negative: ['6', 0], latent_image: ['7', 0] } },
-      9: { class_type: 'VAEDecode', inputs: { samples: ['8', 0], vae: ['3', 0] } },
-      10: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['9', 0] } }
-    };
-    if ((mode === 'edit' || mode === 'upscale') && source) {
-      // Immagine di partenza caricata nell'input di ComfyUI: ridimensionata (≈1 MP per la modifica, ≈4 MP
-      // per l'ingrandimento), codificata nel latente e ridisegnata solo in parte.
-      workflow[11] = { class_type: 'LoadImage', inputs: { image: source } };
-      workflow[12] = { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['11', 0], upscale_method: 'lanczos', megapixels: mode === 'upscale' ? 4 : 1, resolution_steps: 1 } };
-      workflow[7] = { class_type: 'VAEEncode', inputs: { pixels: ['12', 0], vae: ['3', 0] } };
-      Object.assign(workflow[8].inputs, mode === 'upscale'
-        ? { steps: 5, denoise: 0.33 }
-        : { denoise: clampStrength(strength) });
-      if (mode === 'edit' && mask) {
-        // Modifica di una zona: il rumore entra solo dove il proprietario ha disegnato (bianco = cambia),
-        // poi la zona ridisegnata si ricompone sull'originale, così fuori dalla maschera i pixel restano identici.
-        // Provato sul telefono: con denoise 0,85 la zona conservava i colori di prima (la luna chiesta non
-        // compariva) e la maschera netta lasciava un bordo dritto; con denoise 1 la luna compariva ma la
-        // zona perdeva la tinta del cielo (riquadro notturno su un tramonto), anche a 0,93. Ora Differential
-        // Diffusion usa la maschera sfumata come intensità per pixel: piena al centro, sempre più debole verso
-        // il bordo, così la zona nuova sfuma nei colori di quella intorno. La zona è un po' allargata
-        // (maschera → immagine → sfocatura → maschera) e la stessa maschera sfumata ricompone l'originale.
-        workflow[13] = { class_type: 'LoadImageMask', inputs: { image: mask, channel: 'red' } };
-        workflow[16] = { class_type: 'GrowMask', inputs: { mask: ['13', 0], expand: 12, tapered_corners: true } };
-        workflow[20] = { class_type: 'DifferentialDiffusion', inputs: { model: sampled, strength: 1 } };
-        workflow[14] = { class_type: 'SetLatentNoiseMask', inputs: { samples: ['7', 0], mask: ['19', 0] } };
-        workflow[8].inputs.model = ['20', 0];
-        workflow[8].inputs.latent_image = ['14', 0];
-        workflow[8].inputs.denoise = 1;
-        workflow[17] = { class_type: 'MaskToImage', inputs: { mask: ['16', 0] } };
-        workflow[18] = { class_type: 'ImageBlur', inputs: { image: ['17', 0], blur_radius: 24, sigma: 8 } };
-        workflow[19] = { class_type: 'ImageToMask', inputs: { image: ['18', 0], channel: 'red' } };
-        workflow[15] = { class_type: 'ImageCompositeMasked', inputs: { destination: ['12', 0], source: ['9', 0], x: 0, y: 0, resize_source: false, mask: ['19', 0] } };
-        workflow[10].inputs.images = ['15', 0];
-      }
-    }
-    return workflow;
-  }
-  return {
-    3: { class_type: 'KSampler', inputs: { seed, steps: 4, cfg: 1, sampler_name: 'euler_ancestral', scheduler: 'sgm_uniform', denoise: 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
-    4: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: model } },
-    5: { class_type: 'EmptyLatentImage', inputs: { width, height, batch_size: 1 } },
-    6: { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['4', 1] } },
-    7: { class_type: 'CLIPTextEncode', inputs: { text: '', clip: ['4', 1] } },
-    8: { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
-    9: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['8', 0] } }
+  // FLUX.2 [klein] 4B distillato: encoder Qwen3-4B (tipo flux2), VAE FLUX.2, 4 passi euler senza CFG.
+  // Misurato su RX 9070 XT a 1024²: 7–12 s contro 36–107 s del precedente Z-Image-Turbo, qualità pari o migliore.
+  const sampled = ['1', 0];
+  const workflow = {
+    1: { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: WEIGHT_DTYPES.has(weightDtype) ? weightDtype : 'default' } },
+    2: { class_type: 'CLIPLoader', inputs: { clip_name: textEncoder, type: 'flux2', device: 'default' } },
+    3: { class_type: 'VAELoader', inputs: { vae_name: vae } },
+    5: { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['2', 0] } },
+    6: { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['5', 0] } },
+    7: { class_type: 'EmptyFlux2LatentImage', inputs: { width, height, batch_size: 1 } },
+    8: { class_type: 'KSampler', inputs: { seed, steps: steps || 4, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: sampled, positive: ['5', 0], negative: ['6', 0], latent_image: ['7', 0] } },
+    9: { class_type: 'VAEDecode', inputs: { samples: ['8', 0], vae: ['3', 0] } },
+    10: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['9', 0] } }
   };
+  if ((mode === 'edit' || mode === 'upscale') && source) {
+    // Immagine di partenza caricata nell'input di ComfyUI: ridimensionata (≈1 MP per la modifica, ≈4 MP
+    // per l'ingrandimento), codificata nel latente e ridisegnata solo in parte.
+    workflow[11] = { class_type: 'LoadImage', inputs: { image: source } };
+    workflow[12] = { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['11', 0], upscale_method: 'lanczos', megapixels: mode === 'upscale' ? 4 : 1, resolution_steps: 1 } };
+    workflow[7] = { class_type: 'VAEEncode', inputs: { pixels: ['12', 0], vae: ['3', 0] } };
+    Object.assign(workflow[8].inputs, mode === 'upscale'
+      ? { steps: 5, denoise: 0.33 }
+      : { denoise: clampStrength(strength) });
+    if (mode === 'edit' && mask) {
+      // Modifica di una zona: il rumore entra solo dove il proprietario ha disegnato (bianco = cambia),
+      // poi la zona ridisegnata si ricompone sull'originale, così fuori dalla maschera i pixel restano identici.
+      // Provato sul telefono: con denoise 0,85 la zona conservava i colori di prima (la luna chiesta non
+      // compariva) e la maschera netta lasciava un bordo dritto; con denoise 1 la luna compariva ma la
+      // zona perdeva la tinta del cielo (riquadro notturno su un tramonto), anche a 0,93. Ora Differential
+      // Diffusion usa la maschera sfumata come intensità per pixel: piena al centro, sempre più debole verso
+      // il bordo, così la zona nuova sfuma nei colori di quella intorno. La zona è un po' allargata
+      // (maschera → immagine → sfocatura → maschera) e la stessa maschera sfumata ricompone l'originale.
+      workflow[13] = { class_type: 'LoadImageMask', inputs: { image: mask, channel: 'red' } };
+      workflow[16] = { class_type: 'GrowMask', inputs: { mask: ['13', 0], expand: 12, tapered_corners: true } };
+      workflow[20] = { class_type: 'DifferentialDiffusion', inputs: { model: sampled, strength: 1 } };
+      workflow[14] = { class_type: 'SetLatentNoiseMask', inputs: { samples: ['7', 0], mask: ['19', 0] } };
+      workflow[8].inputs.model = ['20', 0];
+      workflow[8].inputs.latent_image = ['14', 0];
+      workflow[8].inputs.denoise = 1;
+      workflow[17] = { class_type: 'MaskToImage', inputs: { mask: ['16', 0] } };
+      workflow[18] = { class_type: 'ImageBlur', inputs: { image: ['17', 0], blur_radius: 24, sigma: 8 } };
+      workflow[19] = { class_type: 'ImageToMask', inputs: { image: ['18', 0], channel: 'red' } };
+      workflow[15] = { class_type: 'ImageCompositeMasked', inputs: { destination: ['12', 0], source: ['9', 0], x: 0, y: 0, resize_source: false, mask: ['19', 0] } };
+      workflow[10].inputs.images = ['15', 0];
+    }
+  }
+  return workflow;
 }
 
 function endpointUrl(endpoint, relativePath) {
@@ -155,7 +156,7 @@ function endpointUrl(endpoint, relativePath) {
 // #region 02 - Adapter provider
 
 class ImageGenerationService {
-  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', family = 'sdxl', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 60_000, ramIdleMs = 3 * 60_000, warmMinFreeBytes = 6 * 1024 ** 3, freeMemory = () => os.freemem(), fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
+  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', textEncoder = '', vae = '', weightDtype = 'default', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 60_000, ramIdleMs = 3 * 60_000, warmMinFreeBytes = 6 * 1024 ** 3, freeMemory = () => os.freemem(), fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
     this.endpoint = cleanEndpoint(endpoint);
     this.apiKey = String(apiKey || '').trim();
     this.model = String(model || '').trim().slice(0, 160);
@@ -163,7 +164,6 @@ class ImageGenerationService {
       ? String(protocol).trim().toLowerCase()
       : 'openai';
     // Famiglia del modello ComfyUI: componenti separati (encoder, VAE) solo con nomi file semplici.
-    this.family = IMAGE_FAMILIES.has(String(family || '').trim().toLowerCase()) ? String(family).trim().toLowerCase() : 'sdxl';
     this.textEncoder = COMPONENT_NAME.test(String(textEncoder || '').trim()) ? String(textEncoder).trim() : '';
     this.vae = COMPONENT_NAME.test(String(vae || '').trim()) ? String(vae).trim() : '';
     // fp8: dimezza la VRAM del modello di diffusione, così convive con il modello linguistico nei 16 GB.
@@ -407,7 +407,7 @@ class ImageGenerationService {
 
   /** Modifica e ingrandimento richiedono un workflow a componenti separati (FLUX.2 klein) su ComfyUI locale. */
   get editable() {
-    return this.available && this.protocol === 'comfyui' && SPLIT_FAMILIES.has(this.family);
+    return this.available && this.protocol === 'comfyui';
   }
 
   /**
@@ -441,7 +441,6 @@ class ImageGenerationService {
       apiKey: env.NEXUS_IMAGE_API_KEY || '',
       model: env.NEXUS_IMAGE_MODEL || '',
       protocol: env.NEXUS_IMAGE_API_MODE || 'openai',
-      family: env.NEXUS_IMAGE_FAMILY || 'sdxl',
       textEncoder: env.NEXUS_IMAGE_TEXT_ENCODER || '',
       vae: env.NEXUS_IMAGE_VAE || '',
       weightDtype: env.NEXUS_IMAGE_WEIGHT_DTYPE || 'default',
@@ -456,8 +455,7 @@ class ImageGenerationService {
   get configured() {
     const localEndpoint = endpointIsLoopback(this.endpoint);
     return Boolean(this.endpoint && this.model && typeof this.fetchImpl === 'function'
-      && (!SPLIT_FAMILIES.has(this.family) || (this.textEncoder && this.vae))
-      && (this.protocol === 'comfyui' ? localEndpoint : (this.apiKey || localEndpoint)));
+      && (this.protocol === 'comfyui' ? localEndpoint && this.textEncoder && this.vae : (this.apiKey || localEndpoint)));
   }
 
   capabilities() {
@@ -596,7 +594,7 @@ class ImageGenerationService {
     const queued = await this.fetchImpl(endpointUrl(this.endpoint, 'prompt'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: clientId, prompt: buildComfyWorkflow({ prompt, size, model: this.model, family: this.family, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, mask, strength, steps }) }),
+      body: JSON.stringify({ client_id: clientId, prompt: buildComfyWorkflow({ prompt, size, model: this.model, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, mask, strength, steps }) }),
       signal
     });
     const queuedPayload = await this.providerJson(queued, MAX_METADATA_BYTES, signal);
@@ -634,7 +632,7 @@ class ImageGenerationService {
         if (signal?.aborted || error?.name === 'AbortError') throw error;
         throw Object.assign(new Error('Risposta immagine non valida.'), { code: 'IMAGE_RESPONSE_INVALID' });
       }
-      return this.validateImage(image);
+      return this.validateImage(image, mode !== 'generate');
     } finally {
       this.cleanupComfyOutput(descriptor);
     }
@@ -651,15 +649,15 @@ class ImageGenerationService {
     try { fs.rmSync(target, { force: true }); } catch {}
   }
 
-  validateImage(raw) {
+  validateImage(raw, composite = false) {
     const mimeType = detectImageMime(raw);
     if (!raw.length || raw.length > MAX_IMAGE_BYTES || !mimeType) {
       throw Object.assign(new Error('Formato immagine restituito non valido.'), { code: 'IMAGE_RESPONSE_INVALID' });
     }
-    return { image: stripPngMetadata(raw), mimeType };
+    return { image: markSynthetic(stripPngMetadata(raw), { composite }), mimeType };
   }
 }
 
 // #endregion
 
-module.exports = { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, stripPngMetadata };
+module.exports = { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, markSynthetic, stripPngMetadata };

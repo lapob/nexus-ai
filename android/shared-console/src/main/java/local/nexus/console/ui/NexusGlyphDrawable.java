@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Icone coerenti di Control: i vettori arrivano dal catalogo condiviso
- * NexusSymbolPaths (generato e firmato offline); il simbolo Nexus e quelli dei programmi del PC sono disegnati qui.
+ * NexusSymbolPaths (generato e firmato offline); il marchio arriva da NexusMark, i segni dei programmi del PC sono disegnati qui.
  * I tracciati sono analizzati una sola volta e riusati da tutte le icone. Al tocco ognuna fa il gesto della propria
  * azione (il riavvio gira, la campanella oscilla, il download scende) e torna ferma.
  */
@@ -57,7 +57,6 @@ public final class NexusGlyphDrawable extends Drawable {
     private final Path symbol;
     private final boolean outlined;
     private final RectF page = new RectF();
-    private final RectF orbit = new RectF(4, 4, 20, 20);
     private final int size;
 
     public NexusGlyphDrawable(Motion motion, String glyph, int color, int size) {
@@ -71,7 +70,13 @@ public final class NexusGlyphDrawable extends Drawable {
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
         outlined = PROGRAMS.containsKey(glyph);
-        if ("nexus".equals(glyph)) symbol = null;
+        if ("nexus".equals(glyph)) symbol = symbolPaths.computeIfAbsent("mark", key -> {
+            Path mark = androidx.core.graphics.PathParser.createPathFromPathData(NexusMark.PATH);
+            Matrix larger = new Matrix();
+            larger.setScale(1.16f, 1.16f, 12, 12); // largo quanto gli altri simboli
+            mark.transform(larger);
+            return mark;
+        });
         else if (outlined) symbol = symbolPaths.computeIfAbsent("program:" + glyph,
             key -> androidx.core.graphics.PathParser.createPathFromPathData(PROGRAMS.get(glyph)));
         else {
@@ -155,7 +160,7 @@ public final class NexusGlyphDrawable extends Drawable {
         float left = 1f - t, settled = 1f - left * left * left, arc = (float) Math.sin(t * Math.PI);
         switch (glyph) {
             case "restart": canvas.rotate(360f * settled, 12, 12); break;
-            case "nexus": canvas.rotate(120f * settled, 12, 12); break;
+            case "nexus": canvas.rotate(360f * settled, 12, 12); break;
             case "close-app": canvas.rotate(90f * settled, 12, 12); break;
             case "bell": case "phone": case "shield": case "warning":
                 canvas.rotate((float) Math.sin(t * Math.PI * 5) * 13f * left, 12, 3); break;
@@ -186,13 +191,7 @@ public final class NexusGlyphDrawable extends Drawable {
             canvas.drawLine(12, 10 - lift, 16, 10 - lift, stroke);
             if (moving) scheduleSelf(nextIconFrame, SystemClock.uptimeMillis() + 16);
         }
-        if (symbol != null) canvas.drawPath(symbol, outlined ? stroke : fill);
-        else {
-            canvas.drawCircle(12, 12, 2.1f, stroke);
-            canvas.drawArc(orbit, -38, 84, false, stroke);
-            canvas.drawArc(orbit, 82, 80, false, stroke);
-            canvas.drawArc(orbit, 202, 84, false, stroke);
-        }
+        canvas.drawPath(symbol, outlined ? stroke : fill);
         canvas.restore();
     }
 

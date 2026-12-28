@@ -16,12 +16,12 @@ import android.os.Handler;
 import android.os.Looper;
 
 /**
- * Jarvis: la propria AI, a voce, che risponde e fa lavorare il PC. Una cosa a sé dentro Control, sopra la sua pagina, con
- * lo stesso accesso firmato. Il microfono è aperto solo mentre Jarvis è davanti: ascolta, e mentre
+ * L’assistente: la propria AI, a voce, che risponde e fa lavorare il PC. Una cosa a sé dentro Control, sopra la sua pagina, con
+ * lo stesso accesso firmato. Il microfono è aperto solo mentre l’assistente è davanti: ascolta, e mentre
  * parla si accorge se lo si interrompe.
  */
-abstract class JarvisStage extends Activity implements ConsoleSession.Host, JarvisTalk.Room, JarvisHands.Body {
-    /** Domanda che Jarvis lascia a Control. Resta dentro l'app: nessun altro programma può farla comparire. */
+abstract class AssistantStage extends Activity implements ConsoleSession.Host, AssistantTalk.Room, AssistantHands.Body {
+    /** Domanda che l’assistente lascia a Control. Resta dentro l'app: nessun altro programma può farla comparire. */
     private static String owed = "";
     private static final int ASK_MICROPHONE = 71;
     private static final long FIRST_WORD_MS = 160L;
@@ -32,21 +32,21 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
     private FrameBudgetMonitor frames;
     private ConsoleSession session;
     private DeviceAuthenticator authenticator;
-    private JarvisScene scene;
-    private JarvisTalk talk;
+    private AssistantScene scene;
+    private AssistantTalk talk;
 
     /** Le preferenze di Control su questo dispositivo: stessa chiave, stesso server. */
     abstract String preferences();
     abstract boolean round();
     abstract Class<? extends Activity> control();
 
-    /** La domanda lasciata da Jarvis, una volta sola; vuota se non c'è. */
+    /** La domanda lasciata dall’assistente, una volta sola; vuota se non c'è. */
     static String takeOwed() { String action = owed; owed = ""; return action; }
 
-    /** Control è aperto e tranquillo: si prepara ora ciò che altrimenti rallenterebbe la nascita di Jarvis. */
+    /** Control è aperto e tranquillo: si prepara ora ciò che altrimenti rallenterebbe la nascita dell’assistente. */
     static void warm(android.content.Context context) {
         android.content.Context app = context.getApplicationContext();
-        Thread early = new Thread(() -> local.nexus.console.ui.CosmosView.prepare(app), "nexus-jarvis-warm");
+        Thread early = new Thread(() -> local.nexus.console.ui.CosmosView.prepare(app), "nexus-assistant-warm");
         early.setPriority(Thread.MIN_PRIORITY);
         early.start();
     }
@@ -60,8 +60,8 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
         // Mai collegato: prima si passa da Control.
         if (!session.signedIn()) { startActivity(new Intent(this, control())); finish(); return; }
         authenticator = new DeviceAuthenticator(this);
-        scene = new JarvisScene(new NexusUi(this, motion), round(), () -> talk.onCore());
-        talk = new JarvisTalk(this, scene, session, new JarvisLink(session, this), new JarvisHands(session, this), main, this);
+        scene = new AssistantScene(new NexusUi(this, motion), round(), () -> talk.onCore());
+        talk = new AssistantTalk(this, scene, session, new AssistantLink(session, this), new AssistantHands(session, this), main, this);
         setContentView(scene);
         if (Build.VERSION.SDK_INT >= 34) followBack(); else if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::close);
         // Prima la nascita, poi il resto: il primo fotogramma non aspetta né la firma né il microfono.
@@ -96,7 +96,7 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
     @Override protected void onPause() {
         foreground = false;
         if (frames != null) frames.stop();
-        // L'orologio passa davanti per un istante e torna: Jarvis finisce la frase.
+        // L'orologio passa davanti per un istante e torna: l’assistente finisce la frase.
         if (talk != null && android.os.SystemClock.uptimeMillis() > passingUntil) talk.rest();
         super.onPause();
     }
@@ -153,7 +153,7 @@ abstract class JarvisStage extends Activity implements ConsoleSession.Host, Jarv
     // #endregion
     // #region Lavoro
 
-    /** La domanda è di Control: Jarvis si ritira e Control la mostra. */
+    /** La domanda è di Control: l’assistente si ritira e Control la mostra. */
     @Override public void handOver(String action) {
         owed = action;
         if (getCallingActivity() == null) startActivity(new Intent(this, control()));

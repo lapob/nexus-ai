@@ -8,7 +8,7 @@ permette di interrompere ogni fase senza lasciare processi o audio in coda.
 ```text
 Microfono WebAudio
   -> VoiceRecognition (livello e visualizer)
-  -> NativeSpeechService (Whisper.cpp, fallback Windows)
+  -> ParakeetTranscriber sul server, NativeSpeechService (Whisper.cpp) nell'app e di riserva
   -> AI locale
   -> prepareSpokenText (riepilogo per la voce)
   -> ZonosSpeechService (ZONOS3-Mini), NeuralSpeechService (Kokoro) o voce di sistema
@@ -32,6 +32,26 @@ quando i dettagli restano sullo schermo.
 - i motori applicano la politica `last-one-wins`: non mantengono una coda di risposte;
 - timer, file WAV parziali e Promise pendenti vengono chiusi durante lo stop;
 - un WAV completato in ritardo non può più iniziare la riproduzione.
+
+## Riconoscimento vocale
+
+Sul server ascolta **Parakeet TDT 0.6B v3** (NVIDIA, CC-BY-4.0) con sherpa-onnx, sulla sola CPU e in un
+processo a parte. Si prepara quando l’assistente si apre e dopo venti minuti di silenzio libera la memoria.
+Whisper resta per le lingue non europee e se i file mancano o non corrispondono.
+
+| Ryzen 7 9800X3D, italiano | Parakeet | Whisper small |
+|---|---:|---:|
+| Parole sbagliate, frasi libere in ambiente rumoroso | 7,5% | 26,3% |
+| Parole sbagliate, ordini in silenzio | 2,4% | 4,8% |
+| Tempo per frase | ~0,13 s | ~1,2 s |
+
+Misure su 30 frasi FLEURS e 16 ordini sintetizzati, con rumore aggiunto a 6 dB. Con il rumore molto forte
+(3 dB) sbagliano entrambi: l’assistente scarta le frasi di cui non è sicuro e chiede di ripetere.
+`heard-names.js` rimette a posto i nomi dei programmi («apri stim»).
+
+```powershell
+npm run voice:provision:listening
+```
 
 ## Voce italiana
 

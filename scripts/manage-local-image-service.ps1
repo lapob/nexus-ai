@@ -18,15 +18,11 @@ if (-not (Test-Path -LiteralPath $runtimeConfigPath -PathType Leaf)) { throw 'Co
 $runtimeConfig = [IO.File]::ReadAllText($runtimeConfigPath) | ConvertFrom-Json
 $modelName = [string]$runtimeConfig.model.name
 $expectedModelBytes = [long]$runtimeConfig.model.expectedBytes
-$modelFamily = if ($runtimeConfig.model.family) { [string]$runtimeConfig.model.family } else { 'sdxl' }
-# SDXL: checkpoint unico. FLUX.2 klein: modello di diffusione, encoder di testo e VAE separati.
-$splitFamily = $modelFamily -eq 'flux2-klein'
-$modelPath = if ($splitFamily) { Join-Path $appRoot "models\diffusion_models\$modelName" } else { Join-Path $appRoot "models\checkpoints\$modelName" }
+# Modello di diffusione, encoder di testo e VAE separati.
+$modelPath = Join-Path $appRoot "models\diffusion_models\$modelName"
 $componentChecks = @()
-if ($splitFamily) {
-  $componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\text_encoders\$([string]$runtimeConfig.model.textEncoder.name)"; Bytes = [long]$runtimeConfig.model.textEncoder.expectedBytes }
-  $componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\vae\$([string]$runtimeConfig.model.vae.name)"; Bytes = [long]$runtimeConfig.model.vae.expectedBytes }
-}
+$componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\text_encoders\$([string]$runtimeConfig.model.textEncoder.name)"; Bytes = [long]$runtimeConfig.model.textEncoder.expectedBytes }
+$componentChecks += [pscustomobject]@{ Path = Join-Path $appRoot "models\vae\$([string]$runtimeConfig.model.vae.name)"; Bytes = [long]$runtimeConfig.model.vae.expectedBytes }
 . (Join-Path $PSScriptRoot 'lib\development-paths.ps1')
 $developmentLayout = Get-NexusDevelopmentLayout -ProjectRoot $projectRoot
 # Componenti attivi relativi alla radice modelli: la copia veloce vale solo se li contiene tutti, con la dimensione esatta.

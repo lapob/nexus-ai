@@ -66,8 +66,7 @@ test('preferisce il modello Whisper più accurato disponibile', (t) => {
 test('ogni configurazione letta dai sorgenti dell\'app entra anche nell\'installer', () => {
   const root = path.join(__dirname, '..'), packed = require('../package.json').build.files, absent = [];
   for (const entry of fs.readdirSync(path.join(root, 'src'), { recursive: true, withFileTypes: true })) {
-    // Il motore residente gira solo nel banco di prova, mai nell'app.
-    if (!entry.isFile() || !entry.name.endsWith('.js') || entry.name === 'resident-transcriber.js') continue;
+    if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
     for (const [, name] of fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8').matchAll(/require\('(?:\.\.\/)+(config\/[\w.-]+\.json)'\)/g))
       if (!packed.some((pattern) => pattern === name || pattern === 'config/**/*')) absent.push(`${entry.name}: ${name}`);
   }

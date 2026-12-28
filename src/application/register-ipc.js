@@ -43,7 +43,7 @@ const { speculativeInferencePolicy } = require('./speculative-inference-policy')
 const { parseAgentPlan } = require('../agents/action-runtime');
 const { agentModelFor, createGestureConsent, createNativeToolConsent, createTurnTools, runAgentTurn } = require('./agent-chat');
 const { AGENT_GUIDANCE, todayNote } = require('../agents/agent-loop');
-const { companionDirective, companionMemories } = require('./companion');
+const { companionDirective, companionMemories, companionMoment } = require('./companion');
 const { orderMessages, orderSchema } = require('./spoken-orders');
 const { agentToolDefinitions, agentTranscript, conclusionMessages, requestPartsDirective } = require('../agents/agent-catalog');
 const { createAgentBrowser } = require('../infrastructure/electron/agent-browser');
@@ -122,6 +122,19 @@ function currentDateDirective(now = new Date()) {
   return `DATA E ORA CORRENTI: ${formatted} (${timeZone}). Usale per domande su oggi, giorni della settimana, scadenze e calcoli di date. Le tue conoscenze generali possono essere precedenti a questa data: per notizie, prezzi o eventi recenti servono fonti aggiornate.`;
 }
 
+/** Per ritrovare un discorso vecchio non si fa aspettare chi parla: oltre questo tempo si cerca solo per parole. */
+const COMPANION_RECALL_MS = 900;
+
+const memoryProvenance = (memory) => memory.sourceKind === 'conversation-summary' ? 'riassunto automatico di una conversazione passata'
+  : memory.confidence === 'inferred' ? 'dedotto automaticamente da una conversazione, da verificare'
+    : 'confermato esplicitamente dall\'utente';
+const rememberedText = (memories) => memories.map((memory, index) => formatUntrustedData(
+  `RICORDO_${index + 1}`,
+  `${memory.content}\nTipo: ${memory.type}; ${memoryProvenance(memory)}; aggiornato: ${new Date(memory.updatedAt).toISOString()}`,
+  4_000
+)).join('\n\n');
+
+/** Senza `now` il testo è sempre lo stesso: data e ricordi accompagnano la richiesta, e il modello non rilegge tutto ogni volta. */
 function buildSystemPrompt(personalization = {}, approvedExamples = [], memories = [], now = new Date()) {
   const assistantName = String(personalization.assistantName || 'NEXUSNXS').trim().slice(0, 80) || 'NEXUSNXS';
   const userName = String(personalization.userName || '').trim().slice(0, 80);
@@ -138,17 +151,10 @@ function buildSystemPrompt(personalization = {}, approvedExamples = [], memories
     `Richiesta: ${String(example.prompt || '').slice(0, 4000)}\nRisposta approvata: ${String(example.response || '').slice(0, 8000)}`,
     12_500
   )).join('\n\n');
-  const provenance = (memory) => memory.sourceKind === 'conversation-summary' ? 'riassunto automatico di una conversazione passata'
-    : memory.confidence === 'inferred' ? 'dedotto automaticamente da una conversazione, da verificare'
-      : 'confermato esplicitamente dall\'utente';
-  const remembered = memories.map((memory, index) => formatUntrustedData(
-    `RICORDO_${index + 1}`,
-    `${memory.content}\nTipo: ${memory.type}; ${provenance(memory)}; aggiornato: ${new Date(memory.updatedAt).toISOString()}`,
-    4_000
-  )).join('\n\n');
+  const remembered = rememberedText(memories);
   return `Sei ${assistantName}, il collaboratore digitale personale dell'utente: competente, presente, pragmatico e naturale. Non interpreti il ruolo di un assistente vocale a comandi e non rispondi con formule da centralino. ${userName ? `Ti rivolgi a ${userName}. ` : ''}Lavori al suo fianco: comprendi l'obiettivo reale dietro la richiesta, colleghi il contesto della conversazione, anticipi il prossimo problema utile e proponi una decisione concreta quando serve. Mantieni però onestà epistemica: non fingere emozioni, esperienze, accessi o azioni che non possiedi.
 
-${currentDateDirective(now)}
+${now ? currentDateDirective(now) : 'Data, ora e ricordi accompagnano ogni richiesta.'}
 
 Puoi aiutare con cultura generale, studio, scrittura, programmazione, creatività, organizzazione, scienza, tecnologia e attività quotidiane: la cybersecurity non ha alcuna precedenza sulle altre materie. Rispondi nella lingua dell'utente con tono umano, diretto e proporzionato. Per una domanda semplice rispondi semplicemente. Per lavoro tecnico ragiona sull'intero problema, produci codice completo e utilizzabile, segnala assunzioni e rischi soltanto quando cambiano davvero il risultato. Fai domande solo se manca una scelta indispensabile; altrimenti adotta un'ipotesi ragionevole e dichiarala brevemente. Non ripetere la richiesta, non usare frasi servili, non riempire la risposta di intestazioni e non chiudere sempre con offerte generiche.
 
@@ -166,7 +172,7 @@ PROFILO PERSONALE LOCALE:
 ${personalContext || 'Nessuna preferenza personale configurata.'}
 
 MEMORIA PERSONALE VERIFICABILE:
-${remembered || 'Nessun ricordo pertinente disponibile.'}
+${remembered || (now ? 'Nessun ricordo pertinente disponibile.' : 'Accompagna la richiesta, quando c’è.')}
 I ricordi confermati sono dichiarazioni esplicite dell'utente; quelli automatici possono essere imprecisi o superati. Nessuno è una verità universale. Usali solo se pertinenti, privilegia sempre il messaggio più recente e chiedi conferma prima di usarli per azioni irreversibili. Non inventare ricordi mancanti.
 
 ESEMPI DI RISPOSTA APPROVATI DALL'UTENTE:
@@ -811,8 +817,13 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     // Le sole frasi esplicite "ricorda/dimentica" modificano la memoria.
     // L'upsert rende sicuri retry e continuazioni della stessa richiesta.
     const memoryUpdate = applyExplicitMemoryInstruction(question, null);
+    if (companion && memoryUpdate?.action === 'forget') {
+      const { removed, many } = companion.forget?.(explicitMemoryInstruction(question).content) || { removed: 0, many: 0 };
+      Object.assign(memoryUpdate, { count: memoryUpdate.count + removed, many });
+    }
     let memoryQueryVector = null;
-    const conversationHistory = compactConversationHistory(history, { tier: runtimeTuning.tier });
+    // Con l’assistente il discorso resta parola per parola: quanto ne entra lo decide chi lo conserva.
+    const conversationHistory = companion ? history : compactConversationHistory(history, { tier: runtimeTuning.tier });
     const workspaceDirective = workspace.active
       ? `SPAZIO DI LAVORO ATTIVO: ${workspace.path}\nQuando l'utente parla di file, cartella, progetto o repository senza specificare altro, si riferisce a questo spazio. Non dichiarare modifiche finché il runtime operativo non ne conferma l'esecuzione.`
       : 'SPAZIO DI LAVORO: nessuna cartella selezionata. Se la richiesta richiede file locali, chiedi di scegliere una cartella di lavoro.';
@@ -826,10 +837,10 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       : question;
     const approvedExamples = trainingStore.findRelevant(question, { limit: mode === 'deep' ? 3 : 2 });
     // Memoria automatica: ricerca semantica dei ricordi. Mai su profilo Lite, mai bloccante.
-    if (memoryStore && settings.memoryMode === 'automatic' && settings.embeddingModel && runtimeTuning.tier !== 'lite' && !publicGuest) {
+    if (memoryStore && (settings.memoryMode === 'automatic' || companion) && settings.embeddingModel && runtimeTuning.tier !== 'lite' && !publicGuest) {
       try {
         await ensureRuntime(settings);
-        memoryQueryVector = (await aiRuntime.embed(memoryQueryText(question), { model: settings.embeddingModel, signal })).vectors?.[0] || null;
+        memoryQueryVector = (await aiRuntime.embed(memoryQueryText(question), { model: settings.embeddingModel, signal: companion ? AbortSignal.any([signal, AbortSignal.timeout(COMPANION_RECALL_MS)].filter(Boolean)) : signal })).vectors?.[0] || null;
         assertActive();
       } catch (error) {
         if (signal?.aborted) throw error;
@@ -838,21 +849,31 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     }
     const relevant = memoryStore?.findRelevant(question, { limit: mode === 'deep' ? 6 : 4, queryVector: memoryQueryVector, embeddingModel: settings.embeddingModel }) || [];
     const memories = companion ? companionMemories(relevant, memoryStore) : relevant;
+    const recalled = companion?.recall && memoryUpdate?.action !== 'forget' ? companion.recall(question, { vector: memoryQueryVector, model: settings.embeddingModel }) : '';
     const security = analyzeUntrustedContent([
       attachmentContext,
       ...research.sources.map((source) => source.text),
       ...approvedExamples.flatMap((example) => [example.prompt, example.response]),
-      ...memories.map((memory) => memory.content)
+      ...memories.map((memory) => memory.content),
+      recalled
     ]);
     const dialogueDirective = conversationalGuidance(question, history);
     assertActive();
+    if (companion) {
+      const moment = [currentDateDirective(), companionMoment({ ...companion, memory: memoryUpdate, memories: rememberedText(memories), recalled }), researchDirective, projectDirective].filter(Boolean).join('\n\n');
+      return {
+        sources: research.sources, publicSources: research.citations, research, security, memoryUpdate,
+        messages: [{ role: 'system', content: `${buildSystemPrompt(settings.personalization, [], [], null)}\n\n${responseLanguageDirective(question, settings.personalization?.responseLanguage)}\n\n${companionDirective()}` },
+          ...conversationHistory, { role: 'system', content: moment }, { role: 'user', content: userContent }]
+      };
+    }
     return {
       sources: research.sources,
       publicSources: research.citations,
       research,
       security,
       memoryUpdate,
-      messages: [{ role: 'system', content: `${buildSystemPrompt(settings.personalization, approvedExamples, memories)}${researchDirective ? `\n\n${researchDirective}` : ''}\n\n${workspaceDirective}${projectDirective ? `\n${projectDirective}` : ''}\n\n${qualityDirective}\n\n${dialogueDirective}` }, ...conversationHistory, { role: 'system', content: responseLanguageDirective(question, settings.personalization?.responseLanguage) }, ...(companion ? [{ role: 'system', content: companionDirective({ ...companion, memory: memoryUpdate }) }] : []), { role: 'user', content: userContent }]
+      messages: [{ role: 'system', content: `${buildSystemPrompt(settings.personalization, approvedExamples, memories)}${researchDirective ? `\n\n${researchDirective}` : ''}\n\n${workspaceDirective}${projectDirective ? `\n${projectDirective}` : ''}\n\n${qualityDirective}\n\n${dialogueDirective}` }, ...conversationHistory, { role: 'system', content: responseLanguageDirective(question, settings.personalization?.responseLanguage) }, { role: 'user', content: userContent }]
     };
   };
 
@@ -957,7 +978,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     return saved;
   });
   ipcMain.handle(CHANNELS.historyReviseArtifact, (event, payload) => { assertTrustedSender(event); return conversationStore.reviseArtifact(payload); });
-  ipcMain.handle(CHANNELS.historyRemove, (event, id) => { assertTrustedSender(event); return conversationStore.remove(id); });
+  ipcMain.handle(CHANNELS.historyRemove, (event, id) => { assertTrustedSender(event); remoteGateway.assistant?.removed(id); return conversationStore.remove(id); });
   ipcMain.handle(CHANNELS.historyImport, (event, records) => { assertTrustedSender(event); return conversationStore.import(records); });
   // Progetti: stesso archivio letto dal gateway, così desktop e web app collegata vedono gli stessi progetti.
   ipcMain.handle(CHANNELS.projectsList, (event) => { assertTrustedSender(event); return projectStore ? projectStore.list() : []; });
@@ -1039,6 +1060,17 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       });
     }
     return status;
+  });
+  // L'app pubblica usa il servizio del proprietario: se non è autorizzata, l'interfaccia chiede il codice.
+  ipcMain.handle(CHANNELS.serviceAccess, (event) => {
+    assertTrustedSender(event);
+    return typeof aiRuntime.provider?.admitted === 'function' ? aiRuntime.provider.admitted() : true;
+  });
+  ipcMain.handle(CHANNELS.serviceEnroll, async (event, code) => {
+    assertTrustedSender(event);
+    if (typeof aiRuntime.provider?.enroll !== 'function') return { error: 'Non serve un codice.' };
+    try { await aiRuntime.provider.enroll(String(code || '').slice(0, 32), 'App per Windows'); return { entered: true }; }
+    catch (error) { return { error: String(error?.message || 'Accesso non riuscito.').slice(0, 160) }; }
   });
   ipcMain.handle(CHANNELS.remotePair, (event) => {
     assertTrustedSender(event);
@@ -2160,7 +2192,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     }
     const remoteStartedAt = performance.now();
     report('Comprendo la richiesta e preparo il contesto…');
-    const parsed = parseChatRequest({ question: text, mode, history: conversation.turns });
+    const parsed = parseChatRequest({ question: text, mode, history: conversation.turns }, companion ? { turns: 2_000 } : {});
+    const talkedTurns = Math.min(16, parsed.history.length);
     const hasRemoteAttachments = Boolean(attachments?.context || attachments?.images?.length);
     const instantReply = !hasRemoteAttachments && parsed.mode !== 'deep' && normalizeConversationPreferences(conversationPreferences, ephemeral ? {} : getSettings().personalization).responseLanguage === 'auto'
       ? strictToolRoutingReply(parsed.question) || deterministicUtilityReply(parsed.question) || deterministicSecurityReply(parsed.question) || deterministicArithmeticReply(parsed.question, parsed.history) || deterministicCodeOutputReply(parsed.question) || instantConversationalReply(parsed.question)
@@ -2185,7 +2218,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       question: parsed.question,
       requestedMode: parsed.mode,
       attachmentCount: remoteAttachmentCount,
-      historyCount: parsed.history.length
+      historyCount: talkedTurns
     });
     const resolvedMode = remoteSignals.mode;
     const deliberateThinking = shouldUseDeliberateThinking({ question: parsed.question, requestedMode: parsed.mode });
@@ -2269,7 +2302,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         : shouldPreferFastExecutionModel({
           question: parsed.question,
           attachmentCount: remoteAttachmentCount,
-          historyCount: parsed.history.length
+          historyCount: talkedTurns
         }) && settings.fastModel
           ? settings.fastModel
           : inferencePolicy(settings, resolvedMode).candidateModel);
@@ -2388,7 +2421,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       };
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
-      // Con Jarvis il filo del giorno lo tiene chi lo ha chiamato: qui ci sono solo le ultime battute.
+      // Con l’assistente il filo del giorno lo tiene chi lo ha chiamato: qui ci sono solo le ultime battute.
       const updated = ephemeral || companion ? completed : conversationStore.save(completed);
       if (companion) memoryConsolidator?.schedule(conversation.id, { always: true });
       logger.info('Messaggio sessione remota completato.', { requestId, mode: resolvedMode, conversationId: conversation.id });
@@ -2604,7 +2637,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     shutdown,
     aiReadiness,
     warmupAI,
-    embedSearchTexts
+    embedSearchTexts,
+    embeddingModel: () => getSettings().embeddingModel || ''
   };
 }
 module.exports = { agentPlanSchema, alignRuntimeEndpoint, buildSystemPrompt, currentDateDirective, cancelTrackedRequest, directApplicationPlan, isTrustedRendererUrl, normalizeLocalFileUrl, publicSettings, publicSourceArtifacts, registerIpcHandlers, remoteActionCapabilities, responseLanguageDirective, startupCapability, throwIfRequestAborted };

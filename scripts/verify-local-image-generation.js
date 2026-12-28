@@ -27,7 +27,6 @@ const service = new ImageGenerationService({
     endpoint: runtime.endpoint,
     model: runtime.model.name,
     protocol: runtime.provider,
-    family: runtime.model.family || 'sdxl',
     textEncoder: runtime.model.textEncoder?.name || '',
     vae: runtime.model.vae?.name || '',
     weightDtype: runtime.model.weightDtype || 'default',

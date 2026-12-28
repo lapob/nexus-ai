@@ -8,6 +8,7 @@ const { createHash } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { closeDatabase, configureDatabase } = require('./sqlite-durability');
 
+const MAX_LISTED = 20_000;
 const MEMORY_TYPES = new Set(['preference', 'semantic', 'project', 'procedural', 'episodic']);
 const STOPWORDS = new Set(['che', 'con', 'del', 'della', 'delle', 'degli', 'dei', 'per', 'una', 'uno', 'sono', 'come', 'this', 'that', 'with', 'from', 'the', 'and']);
 
@@ -71,6 +72,8 @@ class PersonalMemoryStore {
     try {
       configureDatabase(database);
       this.database = database;
+      /** Vettori già letti: id → versione e numeri. */
+      this.vectorCache = new Map();
       this.database.exec(`CREATE TABLE IF NOT EXISTS memories (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           memory_key TEXT NOT NULL UNIQUE,
@@ -142,7 +145,7 @@ class PersonalMemoryStore {
    * sovrascrive mai un ricordo confermato dall'utente, non resuscita un ricordo
    * dimenticato e non sostituisce altri ricordi dello stesso soggetto.
    */
-  rememberDerived({ content, type, key = null, sourceKind, sourceId, expiresAt = null, now = Date.now() }) {
+  rememberDerived({ content, type, key = null, sourceKind, sourceId, expiresAt = null, lasting = false, now = Date.now() }) {
     const clean = normalizeText(content);
     if (clean.length < 3) throw new Error('Il ricordo è troppo breve.');
     if (!['conversation-summary', 'conversation-extraction'].includes(sourceKind)) throw new Error('Origine del ricordo derivato non valida.');
@@ -150,7 +153,7 @@ class PersonalMemoryStore {
     const memoryKeyValue = key ? memoryKey(key) : memoryKey(clean);
     const existing = this.database.prepare('SELECT id,status,confidence FROM memories WHERE memory_key=?').get(memoryKeyValue);
     if (existing && (existing.status === 'forgotten' || existing.confidence === 'user-confirmed')) return null;
-    const expiry = Number.isFinite(expiresAt) ? Math.max(now, expiresAt) : now + 180 * 86_400_000;
+    const expiry = lasting ? null : Number.isFinite(expiresAt) ? Math.max(now, expiresAt) : now + 180 * 86_400_000;
     this.database.prepare(`INSERT INTO memories(memory_key,type,content,status,confidence,source_kind,source_id,subject_key,created_at,updated_at,expires_at)
       VALUES(?,?,?,'active','inferred',?,?,NULL,?,?,?)
       ON CONFLICT(memory_key) DO UPDATE SET type=excluded.type, content=excluded.content, status='active',
@@ -189,7 +192,7 @@ class PersonalMemoryStore {
 
   list({ limit = 100, status = 'active' } = {}) {
     this.expireStale();
-    return this.database.prepare('SELECT * FROM memories WHERE status=? ORDER BY updated_at DESC LIMIT ?').all(status, Math.min(500, Math.max(1, limit))).map((row) => this.publicRecord(row));
+    return this.database.prepare('SELECT * FROM memories WHERE status=? ORDER BY updated_at DESC LIMIT ?').all(status, Math.min(MAX_LISTED, Math.max(1, limit))).map((row) => this.publicRecord(row));
   }
 
   publicRecord(row) {
@@ -211,7 +214,7 @@ class PersonalMemoryStore {
   }
 
   findRelevant(query, { limit = 6, queryVector = null, embeddingModel = null, minSemantic = 0.33 } = {}) {
-    const all = this.list({ limit: 500 }).filter((record) => !record.expiresAt || record.expiresAt > Date.now());
+    const all = this.list({ limit: MAX_LISTED }).filter((record) => !record.expiresAt || record.expiresAt > Date.now());
     const queryTokens = tokens(query);
     const asksEverything = /\b(?:cosa ricordi|che cosa ricordi|mostra la memoria|what do you remember)\b/iu.test(query);
     const now = Date.now();
@@ -220,8 +223,15 @@ class PersonalMemoryStore {
     // vettori il comportamento lessicale precedente resta identico.
     const vectors = new Map();
     if (Array.isArray(queryVector) && queryVector.length && embeddingModel) {
-      for (const row of this.database.prepare("SELECT id,embedding FROM memories WHERE status='active' AND embedding IS NOT NULL AND embedding_model=?").all(String(embeddingModel))) {
-        try { const vector = JSON.parse(row.embedding); if (Array.isArray(vector) && vector.length === queryVector.length) vectors.set(row.id, vector); } catch { /* vettore corrotto: solo lessicale */ }
+      const read = this.database.prepare('SELECT embedding FROM memories WHERE id=?');
+      for (const row of this.database.prepare("SELECT id, updated_at || ':' || length(embedding) || ':' || embedding_model AS version FROM memories WHERE status='active' AND embedding IS NOT NULL AND embedding_model=?").all(String(embeddingModel))) {
+        let known = this.vectorCache.get(row.id);
+        if (known?.version !== row.version) {
+          let vector = null;
+          try { vector = JSON.parse(read.get(row.id).embedding); } catch { /* vettore corrotto: solo lessicale */ }
+          this.vectorCache.set(row.id, known = { version: row.version, vector: Array.isArray(vector) ? vector : null });
+        }
+        if (known.vector?.length === queryVector.length) vectors.set(row.id, known.vector);
       }
     }
     const queryNorm = Math.sqrt((queryVector || []).reduce((total, value) => total + value * value, 0)) || 1;
@@ -258,7 +268,7 @@ class PersonalMemoryStore {
   forgetMatching(content) {
     const needle = tokens(content);
     if (!needle.length) return 0;
-    const matches = this.list({ limit: 500 }).filter((record) => {
+    const matches = this.list({ limit: MAX_LISTED }).filter((record) => {
       const candidate = tokens(record.content);
       return needle.every((token) => candidate.includes(token));
     });

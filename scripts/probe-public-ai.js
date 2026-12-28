@@ -1,6 +1,7 @@
 /**
  * @module scripts/probe-public-ai
- * @description Misura una risposta pubblica reale, inclusi i vuoti tra token.
+ * @description Misura una risposta reale del servizio, inclusi i vuoti tra token. L'AI è privata: NEXUS_INSTALLATION_ID è
+ * l'identità di un'installazione già autorizzata da Control.
  */
 const { randomUUID } = require('node:crypto');
 
@@ -11,7 +12,7 @@ async function main() {
   const bootstrap = await fetch(`${base}/api/guest/bootstrap`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ installationId: randomUUID() })
+    body: JSON.stringify({ installationId: process.env.NEXUS_INSTALLATION_ID || randomUUID() })
   });
   const session = await bootstrap.json();
   if (!bootstrap.ok) throw new Error(session.error || `Bootstrap non disponibile (${bootstrap.status}).`);

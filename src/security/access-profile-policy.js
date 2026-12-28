@@ -45,6 +45,9 @@ function resolveAccessProfile({ installationId, secret, bindings } = {}) {
   return Object.freeze({ id, ...policy.profiles[id] });
 }
 
+/** Il proprietario sul proprio server: nessuna quota giornaliera, restano i limiti di raffica. */
+const ownerProfile = () => Object.freeze({ id: 'developer', ...policy.profiles.developer });
+
 // #endregion
 // #region Quote di sicurezza
 
@@ -57,6 +60,7 @@ function profileSafetyLimit(profile, baseLimit) {
 
 module.exports = {
   installationBinding,
+  ownerProfile,
   profileSafetyLimit,
   resolveAccessProfile,
   validateAccessProfilePolicy

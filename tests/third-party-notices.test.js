@@ -48,5 +48,5 @@ test('gli avvisi elencano modelli, servizi esterni e il rollback non commerciale
   for (const name of ['Material Symbols', 'Geist', 'Ollama', 'ComfyUI', 'SearXNG', 'Qwen3', 'FLUX.2 [klein]', 'eSpeak NG', 'react', 'electron']) {
     assert.ok(notices.includes(name), name);
   }
-  assert.match(notices, /SDXL Turbo[^\n]*Non-Commercial/);
+  assert.doesNotMatch(notices, /Non-Commercial/i, 'nessun componente vietato all\'uso commerciale');
 });

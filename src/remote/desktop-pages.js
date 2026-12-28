@@ -1,6 +1,6 @@
 /**
  * @module remote/desktop-pages
- * @description Le pagine che Jarvis può aprire nel browser del PC: un elenco chiuso di siti, con la ricerca dentro il sito. Dal
+ * @description Le pagine che l’assistente può aprire nel browser del PC: un elenco chiuso di siti, con la ricerca dentro il sito. Dal
  * telefono arrivano solo il nome del sito e le parole da cercare; l'indirizzo lo compone il PC.
  */
 
@@ -51,7 +51,7 @@ const SEARCHES = [
  * @returns {{do: 'page', site: string, query: string, label: string}|null}
  */
 function pageOrder(spoken) {
-  const text = String(spoken || '').trim().replace(/[\s.!?,;:]+$/, '').replace(/^(?:(?:ehi|ok|senti|jarvis|per favore|mi (?:puoi|potresti)|puoi|potresti)[\s,]+)+/i, '').replace(/[\s,]+(?:per favore|grazie|sul (?:pc|computer))$/i, '');
+  const text = String(spoken || '').trim().replace(/[\s.!?,;:]+$/, '').replace(/^(?:(?:ehi|ok|senti|nexus(?: ?nxs)?|per favore|mi (?:puoi|potresti)|puoi|potresti)[\s,]+)+/i, '').replace(/[\s,]+(?:per favore|grazie|sul (?:pc|computer))$/i, '');
   if (text.length > 170) return null;
   for (const pattern of SEARCHES) {
     const found = text.match(pattern)?.groups;

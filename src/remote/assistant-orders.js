@@ -1,11 +1,11 @@
 /**
- * @module remote/jarvis-orders
- * @description Dalla frase detta a Jarvis ai comandi da eseguire. Qui si capisce soltanto: a eseguire è il telefono, con la
+ * @module remote/assistant-orders
+ * @description Dalla frase detta all’assistente ai comandi da eseguire. Qui si capisce soltanto: a eseguire è il telefono, con la
  * sua firma e le stesse regole dei pulsanti di Control. Funziona anche ad AI spenta; una frase non capita per intero non
  * produce comandi e passa alla conversazione.
  */
 
-const { clockOrder, clockSaying, laterOrder } = require('./jarvis-clock');
+const { clockOrder, clockSaying, laterOrder } = require('./assistant-clock');
 const { pageOrder, siteLabel, siteNamed } = require('./desktop-pages');
 
 // #region Parole
@@ -38,8 +38,8 @@ function bare(value) {
   let text = plain(value).replace(/[ ,;]+$/, '').replace(/\b(?:il |in |i )?(?:pi ?ci|picci|pi cci)\b/g, 'il pc'), before;
   do {
     before = text;
-    text = text.replace(/^(?:ehi|hey|ei|ok|allora|senti|ascolta|jarvis|nexus nxs|per favore|per piacere|adesso|ora|puoi|potresti|riesci a|vorrei che|dovresti|mi)[ ,]+(?=.)/, '')
-      .replace(/(?<!\b(?:mezz|d|l|un))[ ,]+(?:per favore|per piacere|grazie|jarvis|adesso|ora|subito|sul pc|sul computer)$/, '');
+    text = text.replace(/^(?:ehi|hey|ei|ok|allora|senti|ascolta|nexus nxs|nexusnxs|nexus|per favore|per piacere|adesso|ora|puoi|potresti|riesci a|vorrei che|dovresti|mi)[ ,]+(?=.)/, '')
+      .replace(/(?<!\b(?:mezz|d|l|un))[ ,]+(?:per favore|per piacere|grazie|adesso|ora|subito|sul pc|sul computer)$/, '');
   } while (text !== before);
   return text;
 }
@@ -207,7 +207,7 @@ function pieces(text) {
   });
 }
 
-const ROUTE = /^(?:(?:ehi|jarvis|per favore|mi puoi|puoi)[\s,]+)*(?:portami|naviga(?:tore)?(?: verso| per)?|(?:dammi |dimmi )?(?:le )?indicazioni(?: stradali)?(?: per)?|(?:mostrami |dimmi )?la strada(?: per)?|come (?:ci )?arrivo(?= (?:a|ad|al|alla|in|da|dal)\b| all))\s+(?:(?:a|ad|al|allo|alla|ai|alle|in|da|dal|per|verso)\s+|all['’]\s*)?(\S.{1,90}?)[\s.!?]*$/i;
+const ROUTE = /^(?:(?:ehi|nexus(?: ?nxs)?|per favore|mi puoi|puoi)[\s,]+)*(?:portami|naviga(?:tore)?(?: verso| per)?|(?:dammi |dimmi )?(?:le )?indicazioni(?: stradali)?(?: per)?|(?:mostrami |dimmi )?la strada(?: per)?|come (?:ci )?arrivo(?= (?:a|ad|al|alla|in|da|dal)\b| all))\s+(?:(?:a|ad|al|allo|alla|ai|alle|in|da|dal|per|verso)\s+|all['’]\s*)?(\S.{1,90}?)[\s.!?]*$/i;
 
 /** Ordini che si leggono interi, con le parole come sono state dette: una ricerca o un posto possono contenere qualunque cosa. */
 function wholeOrder(spoken, text, { applications = [], before = [], now = Date.now() }) {
@@ -227,7 +227,7 @@ function wholeOrder(spoken, text, { applications = [], before = [], now = Date.n
     // Prima dice che cosa chiuderebbe: qualcosa potrebbe non essere salvato.
     return { commands: [], say: `Chiudo ${list(open.map((entry) => entry.label))}?`, asks: open.map(({ id, label }) => ({ do: 'close', id, label })) };
   }
-  const copy = String(spoken).trim().match(/^(?:jarvis[\s,]+)?(?:copia|metti|scrivi) (?:sul (?:pc|computer)|(?:negli|sugli) appunti(?: del (?:pc|computer))?)[\s:,]+(\S[\s\S]*)$/i);
+  const copy = String(spoken).trim().match(/^(?:nexus(?: ?nxs)?[\s,]+)?(?:copia|metti|scrivi) (?:sul (?:pc|computer)|(?:negli|sugli) appunti(?: del (?:pc|computer))?)[\s:,]+(\S[\s\S]*)$/i);
   if (copy) return [{ do: 'copy', text: copy[1] }];
   if (/^(?:fai|esegui|avvia) (?:un |il )?(?:backup|salvataggio)(?: adesso| ora| del (?:pc|progetto))?$/.test(text)) return [{ do: 'backup' }];
   if (/^(?:accendi|attiva|avvia) la ricerca(?: (?:web|sul web|su internet))?$/.test(text)) return [{ do: 'service', action: 'search-start' }];
@@ -253,7 +253,7 @@ function interpretOrder(spoken, world = {}) {
   const text = bare(spoken), whole = text && text.length <= 200 ? wholeOrder(spoken, text, world) : null;
   if (whole) return Array.isArray(whole) ? { commands: whole, say: sentence(whole) } : whole;
   // Una domanda o un discorso lungo non è un ordine, anche se contiene un verbo.
-  if (!text || text.length > 160 || /\?\s*$/.test(String(spoken).trim()) && !/^\s*(?:jarvis[ ,]+)?(?:mi )?(?:puoi|potresti|riesci)/i.test(String(spoken))) return null;
+  if (!text || text.length > 160 || /\?\s*$/.test(String(spoken).trim()) && !/^\s*(?:nexus(?: ?nxs)?[ ,]+)?(?:mi )?(?:puoi|potresti|riesci)/i.test(String(spoken))) return null;
   const clock = clockOrder(text, { ...world, spoken });
   if (clock) return clock;
   const parts = pieces(text).map((piece) => order(piece, world)), single = parts.length > 1 && parts.includes(null) ? order(text, world) : null;

@@ -30,14 +30,13 @@ Ogni documento ha un solo posto in questo indice. Le novità di ogni versione so
 
 - [NexusNXS Server Operations](SERVER_OPERATIONS.md)
 - [Sessioni remote NexusNXS](REMOTE_SESSIONS.md)
-- [NexusNXS fuori casa, senza desktop remoto](JARVIS_REMOTE.md)
+- [NexusNXS fuori casa, senza desktop remoto](REMOTE_ASSISTANT.md)
 
 ## Voce
 
 - [Runtime vocale](VOICE_RUNTIME.md)
 - [Protocollo di accettazione vocale](VOICE_ACCEPTANCE.md)
 - [Prova locale di ascolto durante la risposta](VOICE-DUPLEX-VALIDATION.md)
-- [Isolated resident speech-recognition candidate](RESIDENT-ASR.md)
 
 ## Interfaccia e qualità
 

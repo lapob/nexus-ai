@@ -119,7 +119,7 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
 });
 
 
-test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il microfono è solo di Jarvis', () => {
+test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il microfono è solo di Nexus', () => {
   const activity = controlSources();
   const secureStore = controlFile('SecureTokenStore.java');
   assert.match(activity, /authenticateThen\(\(\) -> executePower/);
@@ -131,13 +131,17 @@ test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il
   assert.match(confirmations, /if \(asking != ask\) return;/, 'il piano di una domanda precedente non abilita quella a schermo');
   assert.match(activity, /\/api\/system\/power\/plan/);
   assert.match(activity, /\/api\/system\/power\/execute/);
-  const ears = controlFile('JarvisEars.java');
+  const ears = controlFile('AssistantEars.java');
   assert.doesNotMatch(activity.replace(ears, ''), /executeRemoteAction|new AudioRecord|\/api\/voice\/transcribe|RecognizerIntent|ACTION_RECOGNIZE_SPEECH/);
   assert.match(ears, /finally \{\s*if \(microphone != null\)[\s\S]*microphone\.release\(\)/, 'il microfono si chiude sempre');
   assert.doesNotMatch(ears, /FileOutputStream|File\(|SharedPreferences|emulat|new byte\[4000\]/, 'la voce non si salva');
   assert.match(ears, /AcousticEchoCanceler[\s\S]*heard\.onCutIn\(\)/, 'gli si può parlare sopra');
-  assert.match(controlFile('JarvisTalk.java'), /room\.present\(\) && room\.canListen\(\)\) ears\.overhear/, 'mentre parla ascolta solo a schermo e col permesso già dato');
-  assert.doesNotMatch(controlFile('JarvisScene.java'), /new ControlCoreView/, 'il nucleo di Jarvis è uno solo');
+  assert.match(controlFile('AssistantTalk.java'), /room\.present\(\) && room\.canListen\(\)\) ears\.overhear/, 'mentre parla ascolta solo a schermo e col permesso già dato');
+  assert.match(ears, /heard\.onPause\(sofar, now\)/, 'si trascrive già nella pausa');
+  assert.match(controlFile('AssistantLink.java'), /\.put\("flow", true\)|"flow", true/, 'la voce del PC si sente mentre nasce');
+  assert.match(controlFile('SystemSection.java'), /optBoolean\("ownerOnly"\)/);
+  assert.match(activity, /authenticateThen\(\(\) -> session\.requestWithProof\("device-admit", "\/api\/security\/devices\/code"/, 'il codice per entrare nell’AI vuole sblocco e firma');
+  assert.doesNotMatch(controlFile('AssistantScene.java'), /new ControlCoreView/, 'il nucleo di Nexus è uno solo');
   assert.match(activity, /Sistema|CPU|Core logici|GPU|Memoria video|RAM|Rete|Tempo di attività|Ultimo controllo/);
   assert.match(activity, /LIVE_REFRESH_MS = 750L/);
   assert.match(activity, /telemetryInFlight/);
@@ -323,7 +327,8 @@ test('Control respira come il nucleo web/desktop, a tempo e non a frame', () => 
   }
   const core = controlFile('ui', 'ControlCoreView.java');
   assert.match(core, /lived \+= dt \* tempo;/, 'il nucleo deve muoversi col tempo reale');
-  assert.match(core, /NexusCoreBreath\.breath\(seconds, grainStagger/, 'ogni grano ha il suo sfasamento');
+  const stars = controlFile('ui', 'StarBody.java');
+  assert.match(stars, /NexusCoreBreath\.breath\(seconds, seed \* \.16f/, 'ogni stella ha il suo sfasamento');
   assert.match(core, /NexusCoreBreath\.zoom\(seconds\)/, 'fioritura e collasso con zoom');
   assert.doesNotMatch(core, /phase = \(phase \+/, 'nessun avanzamento a passo fisso per frame (scatti a 120 Hz)');
   assert.match(activity, /void waveChildren\(ViewGroup parent/);
@@ -444,21 +449,21 @@ test('Control 1.43: giornata del server da vedere e ascoltare, senza contenuti n
   assert.match(manifest, /android\.intent\.action\.TTS_SERVICE/);
 });
 
-test('Jarvis: un solo nucleo per telefono e orologio, solo voce, aperto solo in primo piano', () => {
-  const stage = controlFile('JarvisStage.java'), scene = controlFile('JarvisScene.java');
+test('Nexus: un solo nucleo per telefono e orologio, solo voce, aperto solo in primo piano', () => {
+  const stage = controlFile('AssistantStage.java'), scene = controlFile('AssistantScene.java');
   for (const side of ['app', 'wear']) {
-    const activity = read(`android/NexusConsole/${side}/src/main/java/local/nexus/console/JarvisActivity.java`);
-    assert.match(activity, /extends JarvisStage/);
+    const activity = read(`android/NexusConsole/${side}/src/main/java/local/nexus/console/AssistantActivity.java`);
+    assert.match(activity, /extends AssistantStage/);
     assert.ok(activity.split('\n').length < 50, 'le due app non hanno una copia propria');
     // Da fuori lo si può solo aprire: niente dati, niente servizi che ascoltano di nascosto.
-    const entry = read(`android/NexusConsole/${side}/src/main/AndroidManifest.xml`).match(/<activity\s+android:name="\.JarvisActivity"[\s\S]*?<\/activity>/)[0];
+    const entry = read(`android/NexusConsole/${side}/src/main/AndroidManifest.xml`).match(/<activity\s+android:name="\.AssistantActivity"[\s\S]*?<\/activity>/)[0];
     assert.doesNotMatch(entry, /<data\b|VOICE_COMMAND|foregroundServiceType/);
   }
   assert.match(stage, /void onPause\(\)[\s\S]{0,400}talk\.rest\(\)/);
   assert.match(stage, /private static String owed/, 'una domanda di spegnimento nasce solo dentro l’app');
   assert.doesNotMatch(stage, /get(?:String|Boolean)Extra\(/);
   assert.doesNotMatch(scene, /EditText/);
-  assert.match(controlFile('JarvisHands.java'), /approve\(/);
+  assert.match(controlFile('AssistantHands.java'), /approve\(/);
 });
 
 test('Control 1.44: chiedi dalla notifica solo con testo e sblocco, scudo AI senza dettagli sensibili', () => {
@@ -567,9 +572,12 @@ test('Control 1.28: salute del runtime, accessibilità e nucleo allineato al cor
     assert.match(web, new RegExp(`${state.toLowerCase()}: ${value}`), `energia web ${state}`);
     assert.match(core, new RegExp(`ENERGY_${state} = ${String(value).replace(/^0/, '')}f`), `energia Control ${state}`);
   }
-  assert.match(core, /grainSeed\[index\] \* \.16f \+ \.04f \+ \(1f - y\) \* \.07f/, 'stesse fasi dei grani del core web');
+  const stars = controlFile('ui', 'StarBody.java');
+  assert.match(stars, /seed \* \.16f \+ \.04f \+ \(1f - sy\) \* \.07f/, 'stesse fasi delle stelle del core web');
+  for (const file of ['ControlCoreView.java', 'CosmosView.java', 'LoadEmblemView.java']) assert.match(controlFile('ui', file), /body\.draw\(sparks/, `${file}: il corpo è sempre lo stesso`);
+  assert.doesNotMatch(controlFile('ui', 'CosmosView.java'), /drawArc|drawOrbit|ribbon/, 'attorno alla voce niente strisce di stato');
   assert.match(core, /float ramp = moving \? Math\.min\(1f, Math\.max\(0f, \(seconds - 1\.2f\) \/ 3f\)\) : 0f;/);
-  assert.match(core, /\(1f - \.26f \* lift\) \* fade/, 'dissolvenza radiale invece del taglio sul bordo');
+  assert.match(stars, /look\.limit - \.72f\) \/ \.28f/, 'dissolvenza radiale invece del taglio sul bordo');
   assert.match(core, /Math\.exp\(-2\.45f \* dt\)/, 'energia che converge col tempo reale');
 });
 
@@ -580,7 +588,7 @@ test('Control: le scorciatoie dell\'icona aprono sezioni note; i comandi passano
   const activity = read('android/NexusConsole/app/src/main/java/local/nexus/console/NativeMainActivity.java');
   assert.match(manifest, /<meta-data android:name="android.app.shortcuts" android:resource="@xml\/shortcuts" \/>/);
   const links = [...shortcuts.matchAll(/android:data="([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(links, ['jarvis', 'wake', 'ai-stop', 'apps'].map((name) => `nexusnxs-control://open/section/${name}`));
+  assert.deepEqual(links, ['assistant', 'wake', 'ai-stop', 'apps'].map((name) => `nexusnxs-control://open/section/${name}`));
   assert.equal((shortcuts.match(/android:targetClass="local.nexus.console.NativeMainActivity"/g) || []).length, 4);
   for (const [key, section] of [['home', 'Panoramica'], ['system', 'Sistema'], ['apps', 'App'], ['services', 'Nucleo']]) {
     assert.match(notifications, new RegExp(`case "${key}": return "${section}";`));
@@ -694,10 +702,8 @@ test('il segno di Control è uno solo: icona, notifiche, quadrante e avvio', () 
   const paths = (file) => [...read(file).matchAll(/pathData="([^"]+)"/g)].map(match => match[1]);
   const mark = paths(shared + 'res/drawable/ic_control_monochrome.xml');
   assert.deepEqual(paths('android/NexusConsole/wear/src/main/res/drawable/ic_face_off.xml'), mark, 'a luce bassa resta lo stesso segno');
-  for (const file of ['ic_control_monochrome.xml', 'ic_control_foreground.xml']) {
-    const orbit = read(shared + 'res/drawable/' + file).match(/strokeWidth[\s\S]*?pathData="([^"]+)"/)[1];
-    assert.equal(orbit.split('M').length - 1, 3, 'tre tratti: il quarto posto è del corpo luminoso');
-  }
+  assert.equal(mark[0].split('M').length - 1, 3, 'sfera sopra e sotto l\'anello, e l\'anello');
+  assert.match(read(shared + 'res/drawable/ic_control_foreground.xml'), /generato da scripts\/generate-brand\.mjs/, 'stesso marchio di web, PC e sito');
   assert.match(read(shared + 'java/local/nexus/console/ui/ControlCoreView.java'), /ARCS = 3;[\s\S]*drawBody\(canvas, cx \+ radius \* QUARTER, cy - radius \* QUARTER/, 'avvio, attese e domande hanno la figura del segno');
 });
 

@@ -46,6 +46,8 @@ export type StreamEvent =
 
 const INSTALLATION_KEY = 'nxs.next.installation';
 const SESSION_KEY = 'nxs.next.session';
+/** Il servizio ha rifiutato questo browser: si chiede il codice. */
+export const ACCESS_CLOSED = 'nxs-access-closed';
 
 function safeStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -71,10 +73,35 @@ async function bootstrap(): Promise<Session> {
     body: JSON.stringify({ installationId: installationId() })
   });
   const body = await response.json().catch(() => ({}));
+  if (body.code === 'OWNER_ONLY') { window.dispatchEvent(new Event(ACCESS_CLOSED)); throw Object.assign(new Error('Questa AI è privata.'), { ownerOnly: true }); }
   if (!response.ok || typeof body.token !== 'string') throw new Error(body.error || 'Sessione non disponibile. Riprova tra poco.');
   const session = { token: body.token, expiresAt: Number(body.expiresAt) || Date.now() + 30 * 60_000 };
   try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* sessione solo in memoria */ }
   return session;
+}
+
+/** Il servizio riconosce questo browser? null se ora non risponde. */
+export async function admitted(): Promise<boolean | null> {
+  try { await session(); return true; } catch (failure) { return (failure as { ownerOnly?: boolean })?.ownerOnly ? false : null; }
+}
+
+/** Autorizza questo browser con il codice del proprietario. */
+export async function enroll(code: string): Promise<void> {
+  const response = await fetch('/api/guest/enroll', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit',
+    body: JSON.stringify({ installationId: installationId(), code, name: browserName() })
+  }).catch(() => null);
+  if (!response) throw new Error('Servizio non raggiungibile.');
+  if (!response.ok) throw new Error(response.status === 429 ? 'Troppi tentativi. Riprova tra un minuto.' : response.status === 403 ? 'Codice non valido o scaduto.' : 'Servizio non raggiungibile.');
+  await session(true);
+}
+
+/** Come si riconosce questo browser nell'elenco dei dispositivi. */
+function browserName(): string {
+  const agent = navigator.userAgent;
+  const browser = /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'Browser';
+  const system = /Android/.test(agent) ? 'Android' : /iPhone|iPad/.test(agent) ? 'iPhone' : /Windows/.test(agent) ? 'Windows' : /Mac/.test(agent) ? 'Mac' : /Linux/.test(agent) ? 'Linux' : '';
+  return [browser, system].filter(Boolean).join(' su ');
 }
 
 /** Riusa il token della scheda finché valido; un solo bootstrap concorrente. */

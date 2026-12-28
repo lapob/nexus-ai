@@ -15,10 +15,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
 /**
- * Il collegamento di Jarvis: si apre con la firma della chiave del dispositivo e riceve un permesso a tempo, tenuto solo in
+ * Il collegamento dell’assistente: si apre con la firma della chiave del dispositivo e riceve un permesso a tempo, tenuto solo in
  * memoria. Passa dalle stesse strade di Control ({@link LinkRoute}): rete privata o casa.
  */
-final class JarvisLink {
+final class AssistantLink {
     /** @param status codice HTTP, -1 se il PC non ha risposto. */
     interface Answer { void accept(int status, JSONObject value); }
 
@@ -29,8 +29,9 @@ final class JarvisLink {
         void onFailed(int status, JSONObject value);
     }
 
-    private static final String ROOT = "/api/console/jarvis/";
+    private static final String ROOT = "/api/console/assistant/";
     private static final int PATIENCE_MS = 60_000;
+    private static final java.util.regex.Pattern VOICE = java.util.regex.Pattern.compile("audio/pcm;\\s*rate=(\\d{4,5});\\s*channels=([12])");
 
     private final ConsoleSession session;
     private final ConsoleSession.Host host;
@@ -39,13 +40,13 @@ final class JarvisLink {
     private volatile HttpURLConnection talking;
     private volatile int talk;
 
-    JarvisLink(ConsoleSession session, ConsoleSession.Host host) {
+    AssistantLink(ConsoleSession session, ConsoleSession.Host host) {
         this.session = session;
         this.host = host;
     }
 
     void open(Answer done) {
-        session.requestWithProof("jarvis", ROOT + "open", new JSONObject(), result -> {
+        session.requestWithProof("assistant", ROOT + "open", new JSONObject(), result -> {
             pass = result.optString("pass");
             done.accept(201, result);
         }, true, () -> done.accept(-1, null));
@@ -61,10 +62,39 @@ final class JarvisLink {
         deliver(reply, done);
     }, done); }
 
-    /** Una frase detta con la voce del PC; null se ora non può parlare. Da chiamare fuori dal thread dello schermo. */
-    byte[] voice(String text) {
-        Reply reply = post("say", ConsoleSession.json("text", text).toString().getBytes(StandardCharsets.UTF_8), "application/json");
-        return reply.status == 200 ? reply.body : null;
+    /** Una frase detta con la voce del PC, versata in {@code sound} mentre arriva. Da chiamare fuori dal thread dello schermo. */
+    void voice(String text, AssistantSound sound, java.util.function.BooleanSupplier wanted) {
+        JSONObject body = ConsoleSession.json("text", text);
+        try { body.put("flow", true); } catch (org.json.JSONException impossible) { return; }
+        byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+        if (speak(bytes, sound, wanted)) { reopen(); speak(bytes, sound, wanted); }
+    }
+
+    /** true se il permesso era scaduto. */
+    private boolean speak(byte[] body, AssistantSound sound, java.util.function.BooleanSupplier wanted) {
+        for (String road : session.connectionCandidates()) {
+            HttpURLConnection connection = null;
+            boolean sounding = false;
+            try {
+                connection = dress(road + ROOT + "say", body, "application/json");
+                int status = connection.getResponseCode();
+                if (status != 200) return new Reply(status, read(connection.getErrorStream())).closed();
+                java.util.regex.Matcher kind = VOICE.matcher(String.valueOf(connection.getContentType()));
+                if (!kind.matches()) return false;
+                sound.begin(Integer.parseInt(kind.group(1)), Integer.parseInt(kind.group(2)));
+                byte[] block = new byte[8_192];
+                try (InputStream input = connection.getInputStream()) {
+                    for (int count; (count = input.read(block)) > 0; ) {
+                        if (!wanted.getAsBoolean()) { connection.disconnect(); return false; }
+                        sounding = true;
+                        sound.add(block, count);
+                    }
+                }
+                return false;
+            } catch (Exception lost) { if (sounding) return false; /* altrimenti si prova la strada dopo */ }
+            finally { session.release(connection); }
+        }
+        return false;
     }
 
     private void json(String route, JSONObject body, Answer done) {
@@ -86,7 +116,7 @@ final class JarvisLink {
         int mine = ++talk;
         byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
         try { lanes.execute(() -> follow(mine, bytes, listening, true)); }
-        catch (RejectedExecutionException closing) { /* Jarvis si sta chiudendo */ }
+        catch (RejectedExecutionException closing) { /* NexusNXS si sta chiudendo */ }
     }
 
     /** Smette di ascoltare la risposta: chiudendo il collegamento il PC smette di scriverla. */
@@ -94,7 +124,7 @@ final class JarvisLink {
         talk++;
         HttpURLConnection open = talking;
         talking = null;
-        if (open != null) new Thread(open::disconnect, "nexus-jarvis-hush").start();
+        if (open != null) new Thread(open::disconnect, "nexus-assistant-hush").start();
     }
 
     private void follow(int mine, byte[] body, Listening listening, boolean again) {
@@ -159,7 +189,7 @@ final class JarvisLink {
         }
 
         /** Il permesso è scaduto o il server è ripartito. */
-        boolean closed() { return status == 403 && "JARVIS_CLOSED".equals(json().optString("code")); }
+        boolean closed() { return status == 403 && "ASSISTANT_CLOSED".equals(json().optString("code")); }
     }
 
     private Reply post(String route, byte[] body, String type) {
@@ -194,7 +224,7 @@ final class JarvisLink {
         connection.setRequestMethod("POST");
         connection.setReadTimeout(PATIENCE_MS);
         connection.setRequestProperty("Authorization", "Bearer " + session.token());
-        connection.setRequestProperty("X-Nexus-Jarvis", pass);
+        connection.setRequestProperty("X-Nexus-Assistant", pass);
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", type);
         connection.setFixedLengthStreamingMode(body.length);

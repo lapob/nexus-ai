@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Jarvis è un solo nucleo: si compone, gli si chiude attorno l’orbita e il PC si accende",
-        "Gli si parla sopra e tace subito, sul telefono e al polso",
-        "«Dove eravamo?» riapre i programmi e le pagine dell’ultima volta"
+        "Un solo nucleo e un solo logo: telefono, polso, PC, web e sito",
+        "La voce sente bene anche nel rumore e ritrova ciò che vi siete detti mesi fa",
+        "La tua AI è chiusa agli altri: un nuovo browser entra solo col tuo codice"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.117.0";
+    static final String PICTURED = "1.118.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

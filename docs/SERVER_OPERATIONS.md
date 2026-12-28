@@ -143,6 +143,12 @@ routes that hostname to the guest-only listener; the `*.ts.net:8443` Funnel
 address remains a bounded fallback. Administrative and Console traffic never
 uses the public domain and remains available only through Tailscale Serve.
 
+Only enrolled installations can use the AI (`src/remote/owner-access.js`). Without one,
+`/api/guest/bootstrap` answers 403 `OWNER_ONLY` and no other guest route accepts the caller.
+Control creates the code from Sistema › Sicurezza with a signed request; it lasts five
+minutes, works once and is voided after 60 wrong attempts. The state file keeps only hashes.
+`NEXUS_PUBLIC_ACCESS=open` restores anonymous access.
+
 `npm run funnel` enables the public route only after the guest listener on
 `127.0.0.1:32147` is healthy. The private gateway remains on
 `127.0.0.1:32145`; Funnel cannot route to it. The public listener rejects
@@ -159,11 +165,12 @@ findings, then verifies publication boundaries, dependencies, the SBOM,
 security regressions and bounded gateway load. The loopback exception used by
 local development is not sufficient evidence for a public service.
 
-### Native process supervisor
+### Speech recognition process
 
-`src/ai/native-runtime-supervisor.js` owns the resident transcriber process. It closes
-the native child when its owner exits, even abruptly, and refuses to start without a
-private owner channel. Electron uses `utilityProcess`; the RunAsNode fuse stays disabled.
+`src/voice/parakeet-transcriber.js` runs the recogniser in its own process: Electron uses
+`utilityProcess`, so the RunAsNode fuse stays disabled. Every file is checked against
+`config/parakeet-runtime.json` before it is loaded; if anything is missing or changed,
+Whisper takes over. Prepare it with `npm run voice:provision:listening`.
 
 ## Resource policy
 
@@ -180,7 +187,7 @@ private owner channel. Electron uses `utilityProcess`; the RunAsNode fuse stays 
 The private Console scope can read `/api/system/service` for aggregate uptime,
 queue occupancy, connected streams, anonymous-session count, and latency
 percentiles. It never exposes conversation text or private data.
-It can also open or close the NexusNXS and ChatGPT desktop applications through
+It can also open or close the NexusNXS and Claude desktop applications through
 an explicit allowlist. Server shutdown is a separate critical operation: it
 requires the enrolled device proof, an expiring approval ticket and local
 biometric confirmation. There is intentionally no remote start button after

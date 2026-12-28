@@ -36,8 +36,8 @@ const { takeQuickPrompt, writeQuickPrompt } = require('../src/application/quick-
 test('la domanda della barra rapida si legge una sola volta, pulita e limitata', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nxs-quick-'));
   try {
-    assert.equal(writeQuickPrompt(root, '  Ciao\u0000 Jarvis  ', { now: 1_000 }), true);
-    assert.equal(takeQuickPrompt(root, { now: 2_000 }), 'Ciao Jarvis');
+    assert.equal(writeQuickPrompt(root, '  Ciao\u0000 Nexus  ', { now: 1_000 }), true);
+    assert.equal(takeQuickPrompt(root, { now: 2_000 }), 'Ciao Nexus');
     assert.equal(takeQuickPrompt(root, { now: 2_000 }), null);
     assert.equal(writeQuickPrompt(root, '   '), false);
     writeQuickPrompt(root, 'x'.repeat(19_000), { now: 1_000 });

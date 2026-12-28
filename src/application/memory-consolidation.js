@@ -63,13 +63,14 @@ function sanitizeSummary(summary) {
   return cleanLine(kept.join(' '), 600);
 }
 
-function transcriptOf(record, { maxTurnChars = 1_500, maxTotal = 10_000 } = {}) {
+/** Le battute più recenti che ci stanno, in ordine. */
+function transcriptOf(record, { maxTurnChars = 1_500, maxTotal = 14_000 } = {}) {
   const lines = [];
   let total = 0;
-  for (const turn of record.turns.slice(-30)) {
+  for (const turn of record.turns.slice(-60).reverse()) {
     const line = `${turn.role === 'user' ? 'UTENTE' : 'ASSISTENTE'}: ${cleanLine(turn.content, maxTurnChars)}`;
     if (total + line.length > maxTotal) break;
-    lines.push(line);
+    lines.unshift(line);
     total += line.length;
   }
   return lines.join('\n');
@@ -179,16 +180,17 @@ class MemoryConsolidator {
     });
     const consolidation = parseConsolidation(result?.message?.content);
     const day = new Date(record.updatedAt).toISOString().slice(0, 10);
-    const now = this.now();
+    // Ciò che si dice all’assistente non scade: una persona non dimentica dopo sei mesi.
+    const now = this.now(), lasting = this.kept.has(record.id);
     if (consolidation.summary.length >= 15) {
       this.memoryStore.rememberDerived({
-        key: `episode:${record.id}`, type: 'episodic', sourceKind: 'conversation-summary', sourceId: record.id, now,
+        key: `episode:${record.id}`, type: 'episodic', sourceKind: 'conversation-summary', sourceId: record.id, now, lasting,
         content: `Conversazione del ${day} «${consolidation.title}»: ${consolidation.summary}${consolidation.topics.length ? ` (temi: ${consolidation.topics.join(', ')})` : ''}`
       });
     }
     let facts = 0;
     for (const fact of consolidation.facts) {
-      if (this.memoryStore.rememberDerived({ content: fact.content, type: fact.kind, sourceKind: 'conversation-extraction', sourceId: record.id, now })) facts += 1;
+      if (this.memoryStore.rememberDerived({ content: fact.content, type: fact.kind, sourceKind: 'conversation-extraction', sourceId: record.id, now, lasting })) facts += 1;
     }
     this.memoryStore.markConsolidated(record.id, record.updatedAt, facts, now);
     this.logger?.info?.('Memoria consolidata.', { facts, topics: consolidation.topics.length });

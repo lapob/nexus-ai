@@ -128,6 +128,8 @@ const thread = {
     { id: 'c4', title: 'Script di backup', createdAt: now - 12 * day, updatedAt: now - 12 * day, messages: [msg('c', 'user', 'backup', now - 12 * day)] }
   ]
 };
+// L'AI è privata: un codice sbagliato lo dice, quello giusto (scenario «closed-enter») apre.
+const closedTour = async (page) => { await page.fill('.access-code', 'aaaa-aaaa'); await page.keyboard.press('Enter'); await page.waitForSelector('.pair-error'); };
 // Tre rami della stessa chat: una domanda riscritta e una risposta diversa.
 const branched = { ...thread, familyOf: { c1: 'c1', c5: 'c1', c6: 'c1' }, conversations: [...thread.conversations,
   { id: 'c5', title: 'Piano della settimana', createdAt: now - 60_000, updatedAt: now - 25_000, messages: [...thread.conversations[0].messages.slice(0, 2), msg('m5', 'user', 'Sposta tutte le palestre al mattino presto e lascia libero il fine settimana per la famiglia', now - 28_000), msg('m6', 'assistant', 'Fatto.', now - 25_000)] },
@@ -265,6 +267,9 @@ const scenarios = [
   { name: 'home-short', viewport: { width: 1024, height: 640 }, expect: ['.welcome h2'] },
   { name: 'home-mobile', viewport: mobile, mobile: true, expect: ['.welcome h2'] },
   { name: 'home-landscape', viewport: { width: 844, height: 390 }, reducedMotion: 'reduce', expect: ['.welcome h2'] },
+  { name: 'closed', viewport: desktop, closed: true, run: closedTour, expect: ['.access-code', '.pair-error'] },
+  { name: 'closed-mobile', viewport: mobile, mobile: true, closed: true, run: closedTour, expect: ['.access-code', '.pair-error'] },
+  { name: 'closed-enter', viewport: desktop, closed: true, run: async (page) => { await page.fill('.access-code', 'kmq2 7xpd'); await page.keyboard.press('Enter'); await page.waitForSelector('.access-code', { state: 'detached' }); }, expect: ['.composer'] },
   { name: 'slash-menu', viewport: desktop, run: async (page) => { await page.click('textarea[aria-label="Messaggio"]'); await page.keyboard.type('/r'); }, expect: ['.slash-menu li'] },
   { name: 'thread', viewport: desktop, state: thread, run: async (page) => { await page.hover('.message.user >> nth=0'); }, expect: ['.thread .message.assistant', '.inline-action'] },
   { name: 'thread-mobile', viewport: mobile, mobile: true, state: thread, expect: ['.thread'] },
@@ -530,16 +535,24 @@ const scenarios = [
     if (!(await page.$('.search-results .search-empty'))) throw new Error('nessun messaggio «Nessun risultato»');
     await page.fill('.search-dialog input[type="search"]', 'treni');
   }, expect: ['.search-results .snippet'] },
-  { name: 'live-voice', viewport: desktop,
+  ...[['live-voice', desktop], ['live-voice-mobile', { width: 390, height: 844 }], ['live-voice-landscape', { width: 844, height: 390 }]].map(([name, viewport]) => ({ name, viewport,
   run: async (page) => {
     // La voce live richiede microfono e voce del PC: qui si monta lo stesso markup per verificare il CSS reale.
     await page.evaluate(() => {
       const panel = document.createElement('section');
       panel.className = 'live-panel glass';
       panel.innerHTML = '<span class="live-state" role="status" data-state="listening"><svg class="icon voice-wave" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2"><line x1="2" x2="2" y1="10.5" y2="13.5"/><line x1="6" x2="6" y1="6.5" y2="17.5"/><line x1="10" x2="10" y1="3" y2="21"/><line x1="14" x2="14" y1="8.5" y2="15.5"/><line x1="18" x2="18" y1="5.5" y2="18.5"/><line x1="22" x2="22" y1="10.5" y2="13.5"/></svg><span class="live-text">Ti ascolto… una frase lunga per verificare che l’ellissi tagli solo il testo e mai l’onda</span></span><span class="live-actions"><button type="button" class="live-end">Termina</button></span>';
-      (document.querySelector('.composer')?.parentElement || document.body).append(panel);
-    });    await page.waitForSelector('.live-panel .live-state .voice-wave');
-    await page.waitForTimeout(700);
+      const composer = document.querySelector('.composer');
+      const veil = document.createElement('div');
+      veil.className = 'live-veil';
+      veil.dataset.phase = 'on';
+      composer.before(veil);
+      composer.replaceWith(panel);
+      const app = document.querySelector('.app');
+      app.dataset.live = 'true';
+    });
+    await page.waitForSelector('.live-panel .live-state .voice-wave');
+    await page.waitForTimeout(1_600);
     const clip = await page.evaluate(() => {
       const dot = document.querySelector('.live-state .voice-wave');
       const halo = 2;
@@ -554,7 +567,7 @@ const scenarios = [
       return '';
     });
     if (clip) throw new Error(`l'onda in ascolto è tagliata da .${clip}`);
-  }, expect: ['.live-panel .live-text'] },
+  }, expect: ['.live-panel .live-text'] })),
   { name: 'guest-footer', viewport: desktop, state: thread,
   run: async (page) => {
     await page.locator('.profile-button:visible').first().hover();
@@ -814,10 +827,16 @@ for (const scenario of chosen) {
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   // I blocchi della sandbox (rete, storage) sono il comportamento atteso: contano solo gli errori della app.
-  page.on('console', (message) => { if (message.type() === 'error' && !(scenario.offline && /status of 503/.test(message.text())) && !String(message.location()?.url || '').startsWith('https://nexusnxs.com/sandbox/') && !(scenario.sandbox && /connect-src 'none'|Refused to connect because it violates/.test(message.text()))) errors.push(message.text()); });
-  page.on('response', (response) => { if (response.status() >= 400 && !scenario.offline) errors.push(`HTTP ${response.status()} ${new URL(response.url()).pathname}`); });
+  page.on('console', (message) => { if (message.type() === 'error' && !(scenario.closed && /status of 403/.test(message.text())) && !(scenario.offline && /status of 503/.test(message.text())) && !String(message.location()?.url || '').startsWith('https://nexusnxs.com/sandbox/') && !(scenario.sandbox && /connect-src 'none'|Refused to connect because it violates/.test(message.text()))) errors.push(message.text()); });
+  page.on('response', (response) => { if (response.status() >= 400 && !scenario.offline && !scenario.closed) errors.push(`HTTP ${response.status()} ${new URL(response.url()).pathname}`); });
   // PC irraggiungibile: readyz e API rispondono come il gateway quando il servizio è spento.
   if (scenario.offline) await context.route(/\/(readyz|api\/)/, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ status: scenario.offline === true ? 'offline' : scenario.offline, retryAfter: 8 }) }));
+  if (scenario.closed) {
+    let entered = false;
+    const answer = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    await context.route('**/api/guest/bootstrap', (route) => (entered ? route.fallback() : answer(route, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' })));
+    await context.route('**/api/guest/enroll', (route) => { entered = route.request().postDataJSON().code.replace(/\W/g, '') === 'KMQ27XPD'; return entered ? answer(route, 201, { enrolled: true }) : answer(route, 403, { code: 'CODE_INVALID' }); });
+  }
   // Ospite della sandbox servito come in produzione (stessa pagina e CSP di src/shared/sandbox-host.js).
   await context.route('https://nexusnxs.com/sandbox/v1', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',
     headers: { 'Content-Security-Policy': sandboxHostPolicy('http://127.0.0.1:*') }, body: SANDBOX_HOST_HTML }));

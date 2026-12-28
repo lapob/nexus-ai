@@ -142,7 +142,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
             @Override public boolean canSwitch() { return online && !apps.opened().isEmpty(); }
             @Override public void switcher() { onSwitch(); }
-            @Override public void jarvis() { scene.closeSheet(); openJarvis(); }
+            @Override public void assistant() { scene.closeSheet(); openAssistant(); }
             @Override public int level(int page) {
                 if (!online) return -1;
                 if (page == WatchPages.CORE) return scene.pages.lit();
@@ -277,7 +277,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     @SuppressWarnings("deprecation")
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == JARVIS) { settleOwed(); return; }
+        if (request == ASSISTANT) { settleOwed(); return; }
         authenticator.handleResult(request, result);
     }
 
@@ -377,7 +377,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             if (PcPower.downAt(this) > 0 && PcPower.downAt(this) < System.currentTimeMillis()) PcPower.clear(this);
             question = null;
             scene.closeStage();
-            if (!met) { met = true; scene.jump(WatchStart.page(this)); main.postDelayed(() -> JarvisStage.warm(this), 1_500L); }
+            if (!met) { met = true; scene.jump(WatchStart.page(this)); main.postDelayed(() -> AssistantStage.warm(this), 1_500L); }
             live.start();
             listen(false);
             apps.setActive(appsWanted());
@@ -546,19 +546,19 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         levels.follow();
     }
 
-    private static final int JARVIS = 73;
+    private static final int ASSISTANT = 73;
 
     @SuppressWarnings("deprecation")
-    @Override public void openJarvis() {
+    @Override public void openAssistant() {
         if (!foreground || !session.signedIn()) return;
-        startActivityForResult(new Intent(this, JarvisActivity.class), JARVIS);
+        startActivityForResult(new Intent(this, AssistantActivity.class), ASSISTANT);
         overridePendingTransition(0, 0);
     }
 
-    /** Spegnere si chiede qui, con la solita conferma: Jarvis lascia solo la domanda. */
+    /** Spegnere si chiede qui, con la solita conferma: l’assistente lascia solo la domanda. */
     private void settleOwed() {
         if (!online || destroyed) return;
-        String action = JarvisStage.takeOwed();
+        String action = AssistantStage.takeOwed();
         if (action.isEmpty()) return;
         main.postDelayed(() -> {
             if (!isForeground() || !online || question != null) return;

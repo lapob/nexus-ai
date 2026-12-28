@@ -63,9 +63,9 @@ test('il nucleo non è chiuso in un box: canvas ampio e particelle che sfumano a
   assert.match(core, /const SPREAD = 2;/);
   assert.match(read('styles.css'), /\.core-layer \.core \{[^}]*width: calc\(min\(80vmin, 760px\) \* 2\)/);
   // Dissolvenza radiale e verso i bordi visibili del contenitore, in WebGPU e nel fallback Canvas.
-  assert.match(core, /smoothstep\(\.56,\.97,length\(/);
+  assert.match(core, /smoothstep\(\.62,\.97,length\(/);
   assert.match(core, /ed=min\(c-u\.clip\.xy,u\.clip\.zw-c\)\/u\.feather\.xy/);
-  assert.match(core, /smooth\(0\.56, 0\.97, Math\.hypot\(/);
+  assert.match(core, /smooth\(0\.62, 0\.97, Math\.hypot\(/);
   assert.match(core, /size: 96, usage/);
 });
 
@@ -73,8 +73,7 @@ test('un cambio di stato accelera il nucleo senza farlo saltare', () => {
   const core = read('core-render.ts');
   // tempo × energia ricalcola la fase da capo: dopo minuti di uso la sfera schizzava a ogni cambio di stato.
   assert.doesNotMatch(core, /time ?\* ?(dir ?\* ?)?\([^)]*energy/);
-  assert.match(core, /mode\.phase \+ elapsed \* energy/);
+  assert.match(core, /mode\.spun \+ elapsed \* \(/);
   const css = read('styles.css');
-  assert.doesNotMatch(css, /data-state='[a-z]+'\] \.core-hud \{[^}]*--spin/, 'cambiare la durata di un giro fa saltare gli anelli');
-  assert.match(read('Core.tsx'), /updatePlaybackRate\(speed\)/);
+  assert.doesNotMatch(css + read('App.tsx'), /core-hud/, 'attorno al nucleo solo la sua polvere: niente strisce di stato');
 });

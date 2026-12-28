@@ -7,13 +7,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 
 /** Riconosce dove comincia e dove finisce una frase, venti millesimi di secondo alla volta, imparando il fondo della stanza.
- * Mentre Jarvis parla sente anche la sua voce che torna dall'altoparlante: ne impara la forza e la distingue da chi lo interrompe. */
-final class JarvisPhrase {
+ * Mentre l’assistente parla sente anche la sua voce che torna dall'altoparlante: ne impara la forza e la distingue da chi lo interrompe. */
+final class AssistantPhrase {
     static final int RATE = 16_000, FRAME = RATE / 50;
     static final int GOING = 0, DONE = 1, NOTHING = 2;
-    private static final int FRAME_MS = 20, PATIENCE_MS = 7_000, PAUSE_MS = 950, SHORTEST_MS = 260, LEAD_MS = 500, LONGEST_MS = 28_500, ROOM_MS = 160;
+    private static final int FRAME_MS = 20, PATIENCE_MS = 7_000, PAUSE_MS = 950, EARLY_MS = 380, SHORTEST_MS = 260, LEAD_MS = 500, LONGEST_MS = 28_500, ROOM_MS = 160;
     /** Per interromperlo serve una voce più decisa di un colpo di tosse, e prima si ascolta come rimbomba. */
-    private static final int OVER_MS = 240, LEARN_MS = 600, ECHO_FRAMES = 25;
+    private static final int OVER_MS = 240, INSISTS_MS = 520, LEARN_MS = 600, ECHO_FRAMES = 25;
     private static final float OVER_ECHO = 1.9f, FAINT = 500f;
     /** Una stanza più rumorosa di così è già una voce: chi parla subito non diventa il fondo. */
     private static final float LOUDEST_ROOM = 650f;
@@ -21,23 +21,23 @@ final class JarvisPhrase {
     private final ByteArrayOutputStream phrase = new ByteArrayOutputStream();
     private final ArrayDeque<byte[]> lead = new ArrayDeque<>();
     private float quiet = 180f, strength;
-    private int spoken, silence, waited, learned, beat;
+    private int spoken, silence, waited, learned, beat, pauses, patience = PAUSE_MS;
     private boolean started;
     private final boolean over;
     private final float[] played = new float[ECHO_FRAMES];
-    /** Quanto della voce di Jarvis rientra nel microfono. */
+    /** Quanto della voce dell’assistente rientra nel microfono. */
     private float echo;
 
-    JarvisPhrase() { this(false); }
+    AssistantPhrase() { this(false); }
 
-    /** @param over si ascolta sopra la voce di Jarvis. */
-    JarvisPhrase(boolean over) { this.over = over; }
+    /** @param over si ascolta sopra la voce dell’assistente. */
+    AssistantPhrase(boolean over) { this.over = over; }
 
     int feed(short[] frame, int count, boolean finish) { return feed(frame, count, finish, 0f); }
 
     /**
      * @param finish  chi parla ha detto di aver finito
-     * @param playing forza di ciò che Jarvis sta dicendo adesso, 0 se tace
+     * @param playing forza di ciò che l’assistente sta dicendo adesso, 0 se tace
      */
     int feed(short[] frame, int count, boolean finish, float playing) {
         ByteBuffer bytes = ByteBuffer.allocate(FRAME * 2).order(ByteOrder.LITTLE_ENDIAN);
@@ -46,16 +46,15 @@ final class JarvisPhrase {
         strength = (float) Math.sqrt(sum / Math.max(1, count));
         // I primi istanti dicono com'è la stanza: il più quieto fa da fondo.
         if (waited < ROOM_MS) quiet = Math.min(LOUDEST_ROOM, waited == 0 ? strength : Math.min(quiet, strength));
-        boolean under = over && !started;
         float loud = 0f;
-        if (under) {
+        if (over) {
             // Il suono ci mette un attimo ad arrivare al microfono: vale il più forte dell'ultimo mezzo secondo.
             played[beat++ % ECHO_FRAMES] = playing;
             for (float value : played) loud = Math.max(loud, value);
         }
         boolean voice = strength > Math.max(over ? 320f : 260f, Math.max(quiet * 2.6f, loud * echo * OVER_ECHO));
         // Nelle pause si sente solo la stanza: non dice nulla di quanto rimbomba.
-        if (loud > FAINT) {
+        if (loud > FAINT && !started) {
             float returned = (float) Math.sqrt(Math.max(0f, strength * strength - quiet * quiet)) / loud;
             if (learned < LEARN_MS) { learned += FRAME_MS; echo = Math.max(echo, returned); voice = false; }
             else echo += (returned - echo) * (voice ? .008f : returned > echo ? .2f : .004f);
@@ -66,8 +65,9 @@ final class JarvisPhrase {
         if (started) {
             phrase.write(piece, 0, piece.length);
             silence = voice ? 0 : silence + FRAME_MS;
-            if (voice) spoken += FRAME_MS;
-            return finish || silence >= PAUSE_MS || phrase.size() / (RATE * 2 / 1000) >= LONGEST_MS ? enough() : GOING;
+            if (voice) { spoken += FRAME_MS; patience = PAUSE_MS; }
+            else if (silence == EARLY_MS && spoken >= SHORTEST_MS) pauses++;
+            return finish || silence >= patience || phrase.size() / (RATE * 2 / 1000) >= LONGEST_MS ? enough() : GOING;
         }
         lead.add(piece);
         if (lead.size() * FRAME_MS > LEAD_MS) lead.poll();
@@ -79,6 +79,15 @@ final class JarvisPhrase {
 
     /** Qualcuno ha cominciato a parlare. */
     boolean begun() { return started; }
+
+    /** Parla da un po': non era un cenno. */
+    boolean insists() { return started && spoken >= INSISTS_MS; }
+
+    /** Numero della pausa in corso, 0 se sta parlando. */
+    int pause() { return silence >= EARLY_MS ? pauses : 0; }
+
+    /** Quanto silenzio aspettare in questa pausa: poco se la frase è completa, di più se resta appesa. */
+    void linger(int ms) { patience = ms; }
 
     private int enough() { return spoken >= SHORTEST_MS ? DONE : NOTHING; }
 

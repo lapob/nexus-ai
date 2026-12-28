@@ -6,10 +6,10 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { RemoteSessionGateway } = require('../src/remote/remote-session-gateway');
-const { describe, interpretOrder, questionAbout } = require('../src/remote/jarvis-orders');
-const { checkedOrders, speakable } = require('../src/remote/jarvis-desk');
-const { createJarvisDays } = require('../src/remote/jarvis-days');
-const { companionDirective, companionMemories } = require('../src/application/companion');
+const { describe, interpretOrder, questionAbout } = require('../src/remote/assistant-orders');
+const { checkedOrders, speakable } = require('../src/remote/assistant-desk');
+const { createAssistantDays } = require('../src/remote/assistant-days');
+const { companionDirective, companionMemories, companionMoment } = require('../src/application/companion');
 const { MemoryConsolidator } = require('../src/application/memory-consolidation');
 const { normalizePresenceAction } = require('../src/remote/desktop-presence-contract');
 const { pageUrl } = require('../src/remote/desktop-pages');
@@ -19,9 +19,9 @@ const applications = [['nexusnxs', 'NexusNXS'], ['claude', 'Claude'], ['brave', 
 const world = { applications, sound: { available: true, volume: 40, muted: false, playing: { title: 'Aria', artist: 'Bach', active: true } } };
 const does = (text, extra = {}) => interpretOrder(text, { ...world, ...extra })?.commands ?? null;
 
-test('Jarvis: gli ordini detti in italiano diventano i comandi giusti', () => {
+test('Nexus: gli ordini detti in italiano diventano i comandi giusti', () => {
   const open = (id, label) => ({ do: 'open', id, label });
-  assert.deepEqual(does('Jarvis, apri Brave.'), [open('brave', 'Brave')]);
+  assert.deepEqual(does('Nexus, apri Brave.'), [open('brave', 'Brave')]);
   assert.deepEqual(does('Mi puoi aprire Breiv per favore?'), [open('brave', 'Brave')]);
   assert.deepEqual(does('apri spotifai'), [open('spotify', 'Spotify')]);
   assert.deepEqual(does('Apri Brave e Spotify, poi metti il volume al 30%'), [open('brave', 'Brave'), open('spotify', 'Spotify'), { do: 'media', op: 'volume', value: 30 }]);
@@ -39,10 +39,10 @@ test('Jarvis: gli ordini detti in italiano diventano i comandi giusti', () => {
   assert.equal(interpretOrder('Apri Brave e chiudi Steam', world).say, 'Apro Brave. Chiudo Steam.');
 });
 
-test('Jarvis: pagine, ricerche e strade restano come sono state dette', () => {
+test('Nexus: pagine, ricerche e strade restano come sono state dette', () => {
   const page = (site, query, label) => [{ do: 'page', site, query, label }];
   assert.deepEqual(does('Apri YouTube'), page('youtube', '', 'YouTube'));
-  assert.deepEqual(does('Jarvis, mettimi un video di cucina su YouTube per favore'), page('youtube', 'cucina', 'YouTube'));
+  assert.deepEqual(does('Nexus, mettimi un video di cucina su YouTube per favore'), page('youtube', 'cucina', 'YouTube'));
   assert.deepEqual(does('Cerca su Wikipedia Caffè e tè'), page('wikipedia', 'Caffè e tè', 'Wikipedia'));
   assert.deepEqual(does('Cerca voli per Lisbona su internet'), page('google', 'voli per Lisbona', 'Google'));
   assert.deepEqual(does('apri amazon', { applications: [{ id: 'app:amazon', label: 'Amazon' }] }), [{ do: 'open', id: 'app:amazon', label: 'Amazon' }], 'il programma installato viene prima del sito');
@@ -56,7 +56,7 @@ test('Jarvis: pagine, ricerche e strade restano come sono state dette', () => {
   for (const bad of [{ action: 'open-page' }, { action: 'open-page', site: 'file:///c:/' }, { action: 'open-page', site: 'constructor' }, { action: 'open-page', site: 'gmail', query: 'x' }, { action: 'open-claude', site: 'google' }]) assert.throws(() => normalizePresenceAction(bad));
 });
 
-test('Jarvis: un programma, un’uscita, una finestra o lo spegnimento a tempo', () => {
+test('Nexus: un programma, un’uscita, una finestra o lo spegnimento a tempo', () => {
   const sound = { ...world.sound, programs: [{ id: 'p1', name: 'Spotify', volume: 60 }, { id: 'p2', name: 'Discord', volume: 80 }], outputs: [{ id: 'o1', name: 'Cuffie (G733)' }, { id: 'o2', name: 'Altoparlanti (Realtek)' }] };
   const now = new Date(2026, 11, 27, 18, 10).getTime(), first = (text) => does(text, { sound, now })?.[0] ?? null;
   assert.deepEqual(first('Abbassa Spotify al 20'), { do: 'media', op: 'program', value: { id: 'p1', volume: 20 }, label: 'Spotify' });
@@ -76,10 +76,10 @@ test('Jarvis: un programma, un’uscita, una finestra o lo spegnimento a tempo',
   assert.deepEqual(checkedOrders({ orders: [{ do: 'search', site: 'gmail', query: 'gatti' }, { do: 'program', program: 'Spotify', value: 10 }] }, applications, sound), [{ do: 'page', site: 'google', query: 'gatti', label: 'Google' }, { do: 'media', op: 'program', value: { id: 'p1', volume: 10 }, label: 'Spotify' }]);
 });
 
-test('Jarvis: «dove eravamo?» riapre ciò che manca, e «chiudi tutto» prima dice che cosa', () => {
+test('Nexus: «dove eravamo?» riapre ciò che manca, e «chiudi tutto» prima dice che cosa', () => {
   const open = applications.map((entry) => ({ ...entry, open: entry.id === 'vscode' || entry.id === 'app:steam', canClose: entry.id !== 'app:steam' }));
   const asked = (text, before = ['vscode', 'brave', 'spotify', 'disinstallato']) => interpretOrder(text, { ...world, applications: open, before });
-  for (const text of ['Dove eravamo?', 'Jarvis, dov’eravamo rimasti?', 'Riprendi da dove eravamo', 'Riapri tutto come prima', 'Ripristina la sessione']) {
+  for (const text of ['Dove eravamo?', 'Nexus, dov’eravamo rimasti?', 'Riprendi da dove eravamo', 'Riapri tutto come prima', 'Ripristina la sessione']) {
     assert.deepEqual(asked(text), { commands: [{ do: 'open', id: 'brave', label: 'Brave', back: true }, { do: 'open', id: 'spotify', label: 'Spotify', back: true }], say: 'Riprendiamo. Riapro Brave e Spotify.' }, text);
   }
   assert.deepEqual(asked('dove eravamo', []), { commands: [], say: 'Non ho un’ultima volta da riprendere.' });
@@ -94,13 +94,13 @@ test('Jarvis: «dove eravamo?» riapre ciò che manca, e «chiudi tutto» prima 
   for (const bad of [{ action: 'close-application', applicationId: 'brave', restore: true }, { action: 'open-application', applicationId: 'brave', restore: '--flag' }]) assert.throws(() => normalizePresenceAction(bad), { code: 'PRESENCE_RESTORE_INVALID' });
 });
 
-test('Jarvis: domande, discorsi e ordini a metà non toccano il PC', () => {
+test('Nexus: domande, discorsi e ordini a metà non toccano il PC', () => {
   for (const text of ['Come si apre un file zip?', 'Raccontami una storia', 'apri il cancello', 'apri Brave e balla', 'spegni il pc e apri Brave', 'spegni la luce', 'Scrivi una poesia sul volume del mare', 'alza il volume di Spotify', 'Perché il mio pc si spegne?', '', 'apri'])
     assert.equal(does(text), null, text);
   assert.equal(interpretOrder(`apri brave ${'molto '.repeat(40)}`, world), null);
 });
 
-test('Jarvis: lo stato del PC si dice con i valori veri', () => {
+test('Nexus: lo stato del PC si dice con i valori veri', () => {
   const telemetry = { cpu: { percent: 12 }, memory: { percent: 48 }, uptimeSeconds: 7_500, energy: { watts: 211.6 }, activity: { gpuPercent: 3, cpuTemperatureC: 51, gpuTemperatureC: 44 } };
   assert.equal(describe(questionAbout('Come sta il PC?'), { telemetry }), 'Processore al 12 per cento, scheda grafica al 3 per cento, memoria al 48 per cento.');
   assert.equal(describe(questionAbout('Che temperatura ha la GPU?'), { telemetry }), 'Processore 51 gradi, scheda grafica 44 gradi.');
@@ -115,7 +115,7 @@ test('Jarvis: lo stato del PC si dice con i valori veri', () => {
   for (const text of ['Quanto ho speso oggi al supermercato?', 'Quanto spazio serve in casa?', 'Che temperatura fa a Roma?', 'Come sta tua nonna?', 'Quanta corrente consuma un frigorifero?', 'Come funziona una GPU?']) assert.equal(questionAbout(text), '', text);
 });
 
-test('Jarvis: al modello resta solo l’elenco chiuso, e la voce non legge i segni', () => {
+test('Nexus: al modello resta solo l’elenco chiuso, e la voce non legge i segni', () => {
   assert.deepEqual(orderSchema(applications).properties.orders.items.properties.app.enum.includes('Steam'), true);
   assert.match(orderMessages('fammi sentire qualcosa', world)[0].content, /Volume 40; musica in riproduzione/);
   assert.deepEqual(checkedOrders({ orders: [{ do: 'open', app: 'Steam' }, { do: 'volume', value: 20 }] }, applications), [{ do: 'open', id: 'app:steam', label: 'Steam' }, { do: 'media', op: 'volume', value: 20 }]);
@@ -131,15 +131,15 @@ function wave(seconds) {
   return Buffer.concat([head, data]);
 }
 
-test('Jarvis: si apre solo con la firma, e un ordine e una risposta stanno nello stesso filo', async (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-jarvis-')), records = new Map();
+test('Nexus: si apre solo con la firma, e un ordine e una risposta stanno nello stesso filo', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-assistant-')), records = new Map();
   const state = { ready: true, seen: null, spoken: '' };
   const probe = http.createServer(); await new Promise((resolve) => { probe.listen(0, '127.0.0.1', resolve); }); const port = probe.address().port; await new Promise((resolve) => { probe.close(resolve); });
   const gateway = new RemoteSessionGateway({
     statePath: path.join(root, 'remote-access.json'), logger: { info() {}, warn() {} },
     conversationStore: { list: () => [...records.values()], get: (id) => records.get(id) || null, save: (record) => { records.set(record.id, record); return record; } },
     readinessProvider: () => (state.ready ? true : { ready: false, status: 'paused' }), voiceCapabilityProvider: () => true, voiceInputCapabilityProvider: () => true,
-    voiceTranscriber: async ({ audio, hint }) => (state.hint = hint, audio.length > 100_000 ? { text: 'apri Brave' } : { text: '' }), voiceSynthesizer: async ({ text }) => { state.spoken = text; return { audio: wave(1), mimeType: 'audio/wav' }; },
+    voiceTranscriber: async ({ audio, hint }) => (state.hint = hint, audio.length > 100_000 ? { text: 'apri Breiv', confidence: state.sure ?? .9 } : { text: '' }), voiceSynthesizer: async ({ text, onChunk }) => { state.spoken = text; if (state.busy-- > 0) throw Object.assign(new Error('Voce occupata.'), { code: 'VOICE_BUSY' }); if (onChunk) for (const seconds of [.1, .2]) onChunk({ audio: wave(seconds) }); return { audio: wave(1), mimeType: 'audio/wav' }; },
     onMessage: async (input) => { state.seen = input; input.onToken('Ci'); input.onToken('ao'); const next = { ...input.conversation, turns: [...input.conversation.turns, { role: 'user', content: input.text }, { role: 'assistant', content: 'Ciao' }] }; return next; },
     presenceStatusProvider: async () => ({ available: true, applications: [{ id: 'brave', label: 'Brave', state: state.browser || 'closed', open: state.browser === 'open', canClose: true, available: true }], before: ['brave'] })
   });
@@ -148,7 +148,7 @@ test('Jarvis: si apre solo con la firma, e un ordine e una risposta stanno nello
   const base = `http://127.0.0.1:${port}`, keys = crypto.generateKeyPairSync('ed25519');
   const pair = async (extra) => (await fetch(`${base}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json', Referer: `${base}/console` }, body: JSON.stringify({ code: gateway.createPairingCode({ scope: 'console' }).code, scope: 'console', deviceName: 'Telefono', ...extra }) })).json();
   const phone = await pair({ deviceIdentity: { algorithm: 'ed25519', publicKey: keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url') } }), bare = await pair({});
-  const call = (route, body, { pass = '', token = phone.token, method = 'POST', type = 'application/json' } = {}) => fetch(`${base}/api/console/jarvis/${route}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': type, ...(pass ? { 'X-Nexus-Jarvis': pass } : {}) }, ...(method === 'GET' ? {} : { body: Buffer.isBuffer(body) ? body : JSON.stringify(body) }) });
+  const call = (route, body, { pass = '', token = phone.token, method = 'POST', type = 'application/json' } = {}) => fetch(`${base}/api/console/assistant/${route}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': type, ...(pass ? { 'X-Nexus-Assistant': pass } : {}) }, ...(method === 'GET' ? {} : { body: Buffer.isBuffer(body) ? body : JSON.stringify(body) }) });
   const signed = async (purpose) => {
     const challenge = await (await fetch(`${base}/api/device/challenge`, { method: 'POST', headers: { Authorization: `Bearer ${phone.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ purpose }) })).json();
     return { deviceProof: { challengeId: challenge.challengeId, signature: crypto.sign(null, Buffer.from(challenge.payload, 'base64url'), keys.privateKey).toString('base64url') } };
@@ -158,7 +158,7 @@ test('Jarvis: si apre solo con la firma, e un ordine e una risposta stanno nello
   assert.equal((await call('open', {})).status >= 400, true, 'senza firma non si apre');
   assert.equal((await call('open', await signed('clipboard'))).status >= 400, true, 'una firma data per altro non vale');
   assert.equal((await call('open', {}, { token: bare.token })).status, 403, 'senza chiave protetta niente');
-  const opened = await call('open', await signed('jarvis'));
+  const opened = await call('open', await signed('assistant'));
   assert.equal(opened.status, 201);
   const { pass, hears, speaks } = await opened.json();
   assert.deepEqual([hears, speaks], [true, true]);
@@ -166,20 +166,25 @@ test('Jarvis: si apre solo con la firma, e un ordine e una risposta stanno nello
   assert.equal((await call('conversations', {}, { pass })).status, 404, 'le conversazioni non si leggono da qui');
 
   assert.deepEqual(await (await call('hear', wave(20), { pass, type: 'audio/wav' })).json(), { text: 'apri Brave' });
-  assert.match(state.hint, /^Jarvis, apri Brave, NexusNXS\./);
+  state.sure = .4;
+  assert.equal((await call('hear', wave(20), { pass, type: 'audio/wav' })).status, 422, 'se non ha capito bene non inventa');
+  state.sure = .9;
+  assert.match(state.hint, /^Nexus, apri Brave, NexusNXS\./);
   assert.equal((await call('hear', wave(1), { pass, type: 'audio/wav' })).status, 422);
   assert.equal((await call('hear', wave(31), { pass, type: 'audio/wav' })).status, 413);
+
   assert.deepEqual((await (await call('understand', { text: 'apri Brave' }, { pass })).json()).commands, [{ do: 'open', id: 'brave', label: 'Brave' }]);
-  assert.deepEqual((await (await call('understand', { text: 'Jarvis, chiudilo' }, { pass })).json()).commands, [{ do: 'close', id: 'brave', label: 'Brave' }]);
+  assert.deepEqual((await (await call('understand', { text: 'Nexus, chiudilo' }, { pass })).json()).commands, [{ do: 'close', id: 'brave', label: 'Brave' }]);
   assert.deepEqual((await (await call('understand', { text: 'Spegni il PC' }, { pass })).json()).commands, [{ do: 'power', action: 'shutdown' }]);
   assert.deepEqual(await (await call('understand', { text: 'Raccontami una storia' }, { pass })).json(), { commands: [], say: '' });
 
-  const frames = (await (await call('ask', { text: 'Jarvis, ricordati che amo il mare' }, { pass })).text()).trim().split('\n').map((line) => JSON.parse(line));
+  const frames = (await (await call('ask', { text: 'Nexus, ricordati che amo il mare' }, { pass })).text()).trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(frames.filter((entry) => entry.type === 'token').map((entry) => entry.token), ['Ci', 'ao']);
   assert.equal(frames.at(-1).message, 'Ciao');
   assert.equal(state.seen.conversationPreferences.responseStyle, 'concise');
   assert.equal(state.seen.text, 'ricordati che amo il mare', 'il nome non copre la richiesta');
-  assert.deepEqual(state.seen.conversation.turns.map((turn) => turn.content), ['apri Brave', 'Apro Brave.', 'Jarvis, chiudilo'.slice(8), 'Chiudo Brave.'], 'gli ordini fanno parte del discorso, uno spegnimento non confermato no');
+  assert.deepEqual(state.seen.conversation.turns.map((turn) => turn.content.replace(/^\[.+\]\n/, '')), ['apri Brave', 'Apro Brave.', 'Nexus, chiudilo'.slice(7), 'Chiudo Brave.'], 'gli ordini fanno parte del discorso, uno spegnimento non confermato no');
+  assert.match(state.seen.conversation.turns[0].content, /^\[.+\]\n/, 'ogni giornata porta la sua data');
   assert.ok(state.seen.companion.lastAt > 0);
   assert.equal(records.size, 1);
   assert.equal([...records.values()][0].turns.length, 6);
@@ -189,6 +194,14 @@ test('Jarvis: si apre solo con la firma, e un ordine e una risposta stanno nello
   assert.equal([...records.values()][0].turns.length, 8, 'ma la giornata resta intera');
   const voice = await call('say', { text: '**Ciao**' }, { pass });
   assert.deepEqual([voice.status, voice.headers.get('content-type'), state.spoken], [200, 'audio/wav', 'Ciao']);
+
+  state.busy = 2;
+  const flowing = await call('say', { text: 'Ciao', flow: true }, { pass });
+  assert.deepEqual([flowing.status, flowing.headers.get('content-type')], [200, 'audio/pcm;rate=16000;channels=1']);
+  assert.equal((await flowing.arrayBuffer()).byteLength, 9_600, 'solo campioni, senza intestazioni in mezzo');
+  state.busy = 99;
+  assert.equal((await call('say', { text: 'Ciao', flow: true }, { pass })).status, 503);
+  state.busy = 0;
 
   const tell = async (text) => (await call('understand', { text }, { pass })).json();
   assert.deepEqual((await tell('Dove eravamo?')).commands, [{ do: 'open', id: 'brave', label: 'Brave', back: true }]);
@@ -203,15 +216,15 @@ test('Jarvis: si apre solo con la firma, e un ordine e una risposta stanno nello
   gateway.readinessCache = { expiresAt: 0, ready: false };
   assert.equal((await call('ask', { text: 'Ciao' }, { pass })).status, 503, 'AI spenta: lo dice, non la accende');
   assert.equal((await call('understand', { text: 'apri Brave' }, { pass })).status, 200, 'gli ordini valgono anche ad AI spenta');
-  const second = (await (await call('open', await signed('jarvis'))).json()).pass;
+  const second = (await (await call('open', await signed('assistant'))).json()).pass;
   assert.equal((await call('understand', { text: 'muto' }, { pass })).status, 403, 'il permesso di prima non vale più');
   assert.equal((await call('understand', { text: 'muto' }, { pass: second })).status, 200);
 });
 
-test('Jarvis: sveglie, timer e promemoria finiscono all’ora giusta', () => {
+test('Nexus: sveglie, timer e promemoria finiscono all’ora giusta', () => {
   const now = new Date(2026, 11, 27, 15, 0).getTime();
   const asked = (text) => interpretOrder(text, { ...world, now })?.commands[0] ?? null;
-  assert.deepEqual(asked('Jarvis, metti un timer di dieci minuti'), { do: 'timer', seconds: 600, label: '' });
+  assert.deepEqual(asked('Nexus, metti un timer di dieci minuti'), { do: 'timer', seconds: 600, label: '' });
   assert.deepEqual(asked('ricordami tra un’ora e mezza di uscire'), { do: 'timer', seconds: 5_400, label: 'Uscire' });
   assert.deepEqual(asked('Avvisami tra mezz’ora'), { do: 'timer', seconds: 1_800, label: '' });
   assert.deepEqual(asked('Ricordami di chiamare Niccolò alle 18:30'), { do: 'alarm', hour: 18, minute: 30, label: 'Chiamare Niccolò' });
@@ -221,29 +234,30 @@ test('Jarvis: sveglie, timer e promemoria finiscono all’ora giusta', () => {
   for (const text of ['svegliami alle 25', 'ricordami domani alle 20 di pagare', 'timer di 90 ore', 'che ore sono a Tokyo?']) assert.equal(asked(text), null, text);
 });
 
-test('Jarvis: il discorso di ieri continua oggi e le giornate lontane lasciano il posto', () => {
+test('Nexus: il discorso di ieri continua oggi e le giornate lontane lasciano il posto', () => {
   const records = new Map(), store = { list: () => [...records.values()], get: (id) => records.get(id) || null, save: (record) => { records.set(record.id, record); return record; }, remove: (id) => records.delete(id) };
   let at = new Date(2026, 11, 1, 23, 50).getTime();
-  const days = createJarvisDays({ store, now: () => at });
+  const days = createAssistantDays({ store, now: () => at });
   records.set('altra', { id: 'altra', turns: [] });
   days.said('Come mi chiamo?', 'Non me l’hai ancora detto.');
   at += 20 * 60_000;
   days.said('E adesso?', 'Nemmeno.');
   assert.deepEqual(days.recent().map((turn) => turn.content), ['Come mi chiamo?', 'Non me l’hai ancora detto.', 'E adesso?', 'Nemmeno.']);
-  assert.deepEqual([...records.keys()], ['altra', 'jarvis-2026-12-01', 'jarvis-2026-12-02']);
+  assert.deepEqual([...records.keys()], ['altra', 'nexus-2026-12-01', 'nexus-2026-12-02']);
   at = new Date(2026, 11, 20, 9).getTime();
   days.said('Ciao', 'Ciao.');
-  assert.deepEqual([...records.keys()], ['altra', 'jarvis-2026-12-20'], 'le altre conversazioni non si toccano');
+  assert.deepEqual([...records.keys()], ['altra', 'nexus-2026-12-20'], 'le altre conversazioni non si toccano');
 });
 
-test('Jarvis: parla da persona e porta con sé ciò che sa di lui', async () => {
-  const now = new Date(2026, 11, 27, 9).getTime(), told = companionDirective({ lastAt: now - 14 * 3_600_000, memory: { action: 'remember', count: 1 }, now });
-  assert.match(told, /assistente personale/); assert.match(told, /sabato 26 dicembre/); assert.match(told, /già stato salvato/);
-  assert.doesNotMatch(companionDirective({ lastAt: now - 60_000, now }), /L'ultima volta/);
+test('Nexus: parla da persona e porta con sé ciò che sa di lui', async () => {
+  const now = new Date(2026, 11, 27, 9).getTime(), told = companionMoment({ lastAt: now - 14 * 3_600_000, memory: { action: 'remember', count: 1 }, now });
+  assert.match(companionDirective(), /assistente personale/); assert.equal(companionDirective(), companionDirective(), 'la parte fissa non cambia mai: il modello non la rilegge'); assert.match(told, /sabato 26 dicembre/); assert.match(told, /già stato salvato/);
+  assert.doesNotMatch(companionMoment({ lastAt: now - 60_000, now }), /L'ultima volta/);
+  assert.match(companionMoment({ memory: { action: 'forget', count: 0, many: 90 }, now }), /90 momenti.*più preciso/);
   const all = [{ id: 'a', type: 'semantic' }, { id: 'b', type: 'episodic' }, { id: 'c', type: 'semantic' }];
   assert.deepEqual(companionMemories([all[2]], { list: () => all }).map((entry) => entry.id), ['c', 'a', 'b']);
   const consolidator = new MemoryConsolidator({ aiRuntime: {}, memoryStore: {}, conversationStore: { get: () => null }, getSettings: () => ({ memoryMode: 'explicit' }) });
   assert.equal(consolidator.schedule('chat'), false, 'per le altre conversazioni vale la scelta fatta');
-  assert.equal(consolidator.schedule('jarvis-2026-12-27', { always: true }), true);
+  assert.equal(consolidator.schedule('nexus-2026-12-27', { always: true }), true);
   await consolidator.shutdown();
 });

@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { ImageSwitch } = require('../src/ai/image-switch');
-const { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, stripPngMetadata } = require('../src/ai/image-generation-service');
+const { ImageGenerationService, buildComfyWorkflow, cleanEndpoint, detectImageMime, markSynthetic, stripPngMetadata } = require('../src/ai/image-generation-service');
 
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 
@@ -25,7 +25,7 @@ function providerStream({ length, chunkSize = 64 * 1024, declaredLength, stalled
 }
 
 function imageService(fetchImpl, extra = {}) {
-  return new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188/', model: 'model.safetensors', fetchImpl, ...extra });
+  return new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188/', model: 'model.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors', fetchImpl, ...extra });
 }
 
 test('image provider accepts HTTPS and loopback but rejects unsafe endpoints', () => {
@@ -87,11 +87,11 @@ test('il generatore immagini locale funziona senza chiave e non eredita provider
   assert.equal(remoteWithoutKey.available, false, 'un endpoint remoto non autenticato resta disabilitato');
 });
 
-test('ComfyUI usa un workflow SDXL locale e recupera il file generato', async () => {
+test('ComfyUI usa un workflow locale e recupera il file generato', async () => {
   const requests = [];
   const service = new ImageGenerationService({
     endpoint: 'http://127.0.0.1:8188/',
-    model: 'sd_xl_turbo_1.0_fp16.safetensors',
+    model: 'flux.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors',
     protocol: 'comfyui',
     sleep: async () => {},
     fetchImpl: async (url, options = {}) => {
@@ -104,9 +104,9 @@ test('ComfyUI usa un workflow SDXL locale e recupera il file generato', async ()
   });
   const result = await service.generate({ prompt: 'Un nucleo cosmico', size: '768x768' });
   const workflow = JSON.parse(requests[0].options.body).prompt;
-  assert.equal(workflow[4].inputs.ckpt_name, 'sd_xl_turbo_1.0_fp16.safetensors');
-  assert.equal(workflow[5].inputs.width, 768);
-  assert.equal(workflow[6].inputs.text, 'Un nucleo cosmico');
+  assert.equal(workflow[1].inputs.unet_name, 'flux.safetensors');
+  assert.equal(workflow[7].inputs.width, 768);
+  assert.equal(workflow[5].inputs.text, 'Un nucleo cosmico');
   assert.equal(result.mimeType, 'image/png');
   assert.equal(requests.length, 3);
 });
@@ -115,8 +115,8 @@ test('ComfyUI resta confinato al loopback', () => {
   const remote = new ImageGenerationService({ endpoint: 'https://images.example/', model: 'model.safetensors', protocol: 'comfyui', apiKey: 'ignored' });
   assert.equal(remote.available, false);
   const workflow = buildComfyWorkflow({ prompt: 'Nebulosa', size: '512x512', model: 'model.safetensors', seed: 42 });
-  assert.equal(workflow[3].inputs.seed, 42);
-  assert.equal(workflow[5].inputs.height, 512);
+  assert.equal(workflow[8].inputs.seed, 42);
+  assert.equal(workflow[7].inputs.height, 512);
 });
 
 test('ComfyUI elimina soltanto il proprio output locale dopo averlo letto', async () => {
@@ -124,7 +124,7 @@ test('ComfyUI elimina soltanto il proprio output locale dopo averlo letto', asyn
   const generated = path.join(root, 'nexus.png');
   fs.writeFileSync(generated, png);
   const service = new ImageGenerationService({
-    endpoint: 'http://127.0.0.1:8188/', model: 'model.safetensors', protocol: 'comfyui', outputRoot: root,
+    endpoint: 'http://127.0.0.1:8188/', model: 'model.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors', protocol: 'comfyui', outputRoot: root,
     sleep: async () => {},
     fetchImpl: async (url) => {
       if (url.endsWith('/prompt')) return Response.json({ prompt_id: 'job-1' });
@@ -210,30 +210,29 @@ test('ComfyUI rejects an oversized binary stream and removes only its described 
 });
 
 test('FLUX.2 klein: workflow e disponibilità solo con encoder e VAE validi', () => {
-  const workflow = buildComfyWorkflow({ prompt: 'Faro', size: '1024x1536', model: 'flux-2-klein-4b-fp8.safetensors', family: 'flux2-klein', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors', seed: 7 });
+  const workflow = buildComfyWorkflow({ prompt: 'Faro', size: '1024x1536', model: 'flux-2-klein-4b-fp8.safetensors', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors', seed: 7 });
   assert.equal(workflow[1].inputs.unet_name, 'flux-2-klein-4b-fp8.safetensors');
   assert.deepEqual([workflow[2].inputs.clip_name, workflow[2].inputs.type], ['qwen_3_4b_fp8_mixed.safetensors', 'flux2']);
   assert.deepEqual([workflow[7].inputs.width, workflow[7].inputs.height], [1024, 1536]);
   assert.deepEqual([workflow[8].inputs.steps, workflow[8].inputs.cfg, workflow[8].inputs.sampler_name, workflow[8].inputs.seed], [4, 1, 'euler', 7]);
-  const base = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'flux-2-klein-4b-fp8.safetensors', family: 'flux2-klein' };
+  const base = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'flux-2-klein-4b-fp8.safetensors' };
   assert.equal(new ImageGenerationService({ ...base, textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors' }).available, true);
   assert.equal(new ImageGenerationService({ ...base, textEncoder: '../segreto.safetensors', vae: 'flux2-vae.safetensors' }).available, false, 'niente percorsi');
   assert.equal(new ImageGenerationService({ ...base, vae: 'flux2-vae.safetensors' }).available, false, 'encoder obbligatorio');
-  assert.equal(new ImageGenerationService({ ...base, family: 'z-image' }).family, 'sdxl', 'famiglia rimossa: non più accettata');
 });
 
 test('pesi in fp8: il tipo dei pesi arriva al loader, valori sconosciuti tornano a default', () => {
-  const fp8 = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: 'fp8_e4m3fn' });
+  const fp8 = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: 'fp8_e4m3fn' });
   assert.equal(fp8[1].inputs.weight_dtype, 'fp8_e4m3fn');
-  const odd = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: '; rm' });
+  const odd = buildComfyWorkflow({ prompt: 'x', size: '512x512', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'ae.safetensors', weightDtype: '; rm' });
   assert.equal(odd[1].inputs.weight_dtype, 'default');
   assert.equal(new ImageGenerationService({ weightDtype: 'int3' }).weightDtype, 'default');
 });
 
-const zBase = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
+const zBase = { endpoint: 'http://127.0.0.1:8188/', protocol: 'comfyui', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
 
 test('modifica e 2K: il workflow parte dall immagine caricata e ridisegna solo in parte', () => {
-  const zArgs = { prompt: 'notte', size: '1024x1024', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
+  const zArgs = { prompt: 'notte', size: '1024x1024', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'ae.safetensors' };
   const edit = buildComfyWorkflow({ ...zArgs, mode: 'edit', source: 'in.png', strength: 2 });
   assert.equal(edit[11].inputs.image, 'in.png');
   assert.equal(edit[12].inputs.megapixels, 1);
@@ -426,7 +425,7 @@ test('PNG: il workflow di ComfyUI e gli altri metadati testuali non lasciano il 
   assert.equal(stripPngMetadata(Buffer.concat([signature, ihdr.subarray(0, 10)])).length, 18, 'PNG troncato: invariato');
 });
 test('modifica di una zona: rumore solo nella maschera e ricomposizione sull’originale', () => {
-  const base = { prompt: 'cielo al tramonto', size: '1024x1024', model: 'z.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'ae.safetensors', mode: 'edit', source: 'src.png', seed: 1 };
+  const base = { prompt: 'cielo al tramonto', size: '1024x1024', model: 'z.safetensors', textEncoder: 'q.safetensors', vae: 'ae.safetensors', mode: 'edit', source: 'src.png', seed: 1 };
   const plain = buildComfyWorkflow(base);
   assert.equal(plain[13], undefined, 'senza maschera il workflow di modifica non cambia');
   const zoned = buildComfyWorkflow({ ...base, mask: 'mask.png', strength: 0.5 });
@@ -563,24 +562,24 @@ test('interruttore immagini: segue il motore AI, ricorda la scelta fino al riavv
   fs.rmSync(path.dirname(filePath), { recursive: true, force: true });
 });
 test('FLUX.2 klein: encoder flux2, latente FLUX.2, 4 passi euler, modifica e ingrandimento', () => {
-  const generate = buildComfyWorkflow({ prompt: 'Lago', size: '1024x1024', model: 'flux-2-klein-4b-fp8.safetensors', family: 'flux2-klein', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors', seed: 7 });
+  const generate = buildComfyWorkflow({ prompt: 'Lago', size: '1024x1024', model: 'flux-2-klein-4b-fp8.safetensors', textEncoder: 'qwen_3_4b_fp8_mixed.safetensors', vae: 'flux2-vae.safetensors', seed: 7 });
   assert.equal(generate[2].inputs.type, 'flux2');
   assert.equal(generate[4], undefined, 'niente ModelSamplingAuraFlow');
   assert.equal(generate[7].class_type, 'EmptyFlux2LatentImage');
   assert.deepEqual(generate[8].inputs.model, ['1', 0]);
   assert.equal(generate[8].inputs.steps, 4);
   assert.equal(generate[8].inputs.sampler_name, 'euler');
-  const upscale = buildComfyWorkflow({ prompt: 'Lago', size: '1024x1024', model: 'k.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'v.safetensors', mode: 'upscale', source: 'in.png' });
+  const upscale = buildComfyWorkflow({ prompt: 'Lago', size: '1024x1024', model: 'k.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors', mode: 'upscale', source: 'in.png' });
   assert.equal(upscale[7].class_type, 'VAEEncode');
   assert.equal(upscale[8].inputs.denoise, 0.33);
   assert.equal(upscale[8].inputs.sampler_name, 'euler');
-  const masked = buildComfyWorkflow({ prompt: 'Luna', size: '1024x1024', model: 'k.safetensors', family: 'flux2-klein', textEncoder: 'q.safetensors', vae: 'v.safetensors', mode: 'edit', source: 'in.png', mask: 'm.png' });
+  const masked = buildComfyWorkflow({ prompt: 'Luna', size: '1024x1024', model: 'k.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors', mode: 'edit', source: 'in.png', mask: 'm.png' });
   assert.deepEqual(masked[20].inputs.model, ['1', 0]);
 });
 
 test('accensione anticipata: un solo avvio anche se il disegno arriva subito dopo', async () => {
   let up = false, starts = 0;
-  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', fetchImpl: async () => { if (!up) throw new Error('chiuso'); return { ok: true, body: null }; } });
+  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors', protocol: 'comfyui', fetchImpl: async () => { if (!up) throw new Error('chiuso'); return { ok: true, body: null }; } });
   service.attachProcessControl({ start: async () => { starts += 1; await new Promise((resolve) => setImmediate(resolve)); up = true; }, stop: async () => {} });
   service.wake();
   await Promise.all([service.ensureService(), service.ensureService()]);
@@ -592,7 +591,7 @@ test('accensione anticipata: un solo avvio anche se il disegno arriva subito dop
 
 test('immagini spente ma motore rimasto acceso da prima: il server lo ferma appena parte', async () => {
   let up = true, stops = 0;
-  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', fetchImpl: async () => { if (!up) throw new Error('chiuso'); return { ok: true, body: null }; } });
+  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors', protocol: 'comfyui', fetchImpl: async () => { if (!up) throw new Error('chiuso'); return { ok: true, body: null }; } });
   service.ownerSwitch.choose(false);
   service.attachProcessControl({ start: async () => {}, stop: async () => { stops += 1; up = false; } });
   for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -600,7 +599,7 @@ test('immagini spente ma motore rimasto acceso da prima: il server lo ferma appe
   service.cancelServiceStop();
   // Prima risposta persa mentre il server si avvia: il secondo controllo lo trova lo stesso.
   let late = true;
-  const slow = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', fetchImpl: async () => { if (late) { late = false; throw new Error('tempo scaduto'); } return { ok: true, body: null }; } });
+  const slow = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors', protocol: 'comfyui', fetchImpl: async () => { if (late) { late = false; throw new Error('tempo scaduto'); } return { ok: true, body: null }; } });
   slow.ownerSwitch.choose(false);
   slow.attachProcessControl({ start: async () => {}, stop: async () => { stops += 1; } }, { recheckMs: 5 });
   await new Promise((resolve) => setTimeout(resolve, 60));
@@ -610,7 +609,7 @@ test('immagini spente ma motore rimasto acceso da prima: il server lo ferma appe
 
 test('la chat riprende: ComfyUI si chiude prima, e una nuova immagine aspetta che abbia finito', async () => {
   const actions = [], posts = []; let up = true, closed;
-  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', protocol: 'comfyui', gpuGraceMs: 0, freeMemory: () => Infinity, sleep: async () => {}, fetchImpl: async (url) => { posts.push(new URL(url).pathname); if (!up) throw new Error('chiuso'); return { ok: true, body: null }; } });
+  const service = new ImageGenerationService({ endpoint: 'http://127.0.0.1:8188', model: 'm.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors', protocol: 'comfyui', gpuGraceMs: 0, freeMemory: () => Infinity, sleep: async () => {}, fetchImpl: async (url) => { posts.push(new URL(url).pathname); if (!up) throw new Error('chiuso'); return { ok: true, body: null }; } });
   service.releaseChatMemory = async () => { actions.push('libera'); };
   service.restoreChatMemory = async () => { actions.push('chat'); };
   service.attachProcessControl({ start: async () => { actions.push('accendi'); up = true; }, stop: () => new Promise((resolve) => { closed = () => { up = false; actions.push('chiuso'); resolve(); }; }) });
@@ -630,4 +629,17 @@ test('la chat riprende: ComfyUI si chiude prima, e una nuova immagine aspetta ch
   assert.deepEqual(actions.slice(2).sort(), ['accendi', 'chat']);
   assert.ok(!posts.includes('/free'), 'chiuderlo basta');
   service.cancelServiceStop(); service.cancelRamRelease();
+});
+
+test('le immagini dell\'AI lo dichiarano nel file, senza toccare i pixel né dire altro', () => {
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  for (const [composite, term] of [[false, '/trainedAlgorithmicMedia'], [true, '/compositeWithTrainedAlgorithmicMedia']]) {
+    const marked = markSynthetic(pixel, { composite }), length = marked.readUInt32BE(33);
+    assert.ok(marked.includes(term));
+    assert.equal(marked.toString('latin1', 37, 41), 'iTXt');
+    assert.equal(marked.readUInt32BE(41 + length), require('node:zlib').crc32(marked.subarray(37, 41 + length)));
+    assert.deepEqual(stripPngMetadata(marked), pixel);
+    assert.doesNotMatch(marked.toString('latin1'), /flux|qwen|comfy/i);
+  }
+  assert.deepEqual(markSynthetic(Buffer.from('RIFF')), Buffer.from('RIFF'));
 });

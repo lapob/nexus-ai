@@ -3,7 +3,7 @@ package local.nexus.console;
 import java.util.function.Consumer;
 
 /** Taglia la risposta in frasi mentre arriva: la prima si dice subito, codice e tabelle si saltano. */
-final class JarvisSentences {
+final class AssistantSentences {
     private static final int SHORTEST = 14, LONGEST = 260, ENOUGH = 1_600;
 
     private final Consumer<String> say;
@@ -11,7 +11,7 @@ final class JarvisSentences {
     private boolean code;
     private int said;
 
-    JarvisSentences(Consumer<String> say) { this.say = say; }
+    AssistantSentences(Consumer<String> say) { this.say = say; }
 
     void feed(String token) {
         for (int index = 0; index < token.length(); index++) {

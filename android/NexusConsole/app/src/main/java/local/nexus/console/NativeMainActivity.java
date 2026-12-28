@@ -335,13 +335,13 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     private void openPendingSection() {
         // Una scorciatoia agisce sullo stato vero: aspetta che il PC abbia risposto.
         if (destroyed || !dashboardVisible || currentScreen != SCREEN_DASHBOARD) return;
-        // Jarvis aperto senza passare da qui ha lasciato una domanda da fare.
-        String owed = JarvisStage.takeOwed();
+        // L’assistente aperto senza passare da qui ha lasciato una domanda da fare.
+        String owed = AssistantStage.takeOwed();
         if (!owed.isEmpty()) { power.ask(owed); return; }
         if (pendingSection.isEmpty()) return;
-        if (ConsoleNotifications.SHORTCUT_JARVIS.equals(pendingSection)) {
+        if (ConsoleNotifications.SHORTCUT_ASSISTANT.equals(pendingSection)) {
             pendingSection = "";
-            openJarvis();
+            openAssistant();
             return;
         }
         if (ConsoleNotifications.SHORTCUT_WAKE.equals(pendingSection)) {
@@ -443,8 +443,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         super.onActivityResult(requestCode, resultCode, data);
         // Era una finestra aperta da Control (sblocco, scelta di un file): non è un'assenza.
         pausedAt = 0L;
-        if (requestCode == JARVIS) {
-            String then = JarvisStage.takeOwed();
+        if (requestCode == ASSISTANT) {
+            String then = AssistantStage.takeOwed();
             if (!then.isEmpty()) main.postDelayed(() -> { if (foreground && dashboardShowing()) power.ask(then); }, 160L);
             return;
         }
@@ -666,7 +666,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         apps.refreshDesktopControlStatus(true);
         startLiveTelemetry();
         if (!live.isActive()) main.postDelayed(refresh, LIVE_REFRESH_MS);
-        if (firstVisibleDashboard) main.postDelayed(() -> JarvisStage.warm(this), 1_200L);
+        if (firstVisibleDashboard) main.postDelayed(() -> AssistantStage.warm(this), 1_200L);
     }
 
     /** La finestra per cui la pagina è stata disegnata: verso, larghezza, densità e grandezza del testo. */
@@ -846,12 +846,12 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
 
     // #endregion
 
-    private static final int JARVIS = 73;
+    private static final int ASSISTANT = 73;
 
     @SuppressWarnings("deprecation")
-    void openJarvis() {
+    void openAssistant() {
         if (!foreground || !session.signedIn()) return;
-        startActivityForResult(new Intent(this, JarvisActivity.class), JARVIS);
+        startActivityForResult(new Intent(this, AssistantActivity.class), ASSISTANT);
         overridePendingTransition(0, 0);
     }
 
@@ -987,6 +987,11 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
                 lastSecuritySummary = result;
                 if (dashboard != null) dashboard.deviceRevoked(result);
             }, false, onFailure), onFailure);
+    }
+
+    @Override public void createAccessCode(java.util.function.Consumer<JSONObject> done, Runnable onFailure) {
+        session.prefetchProof("device-admit");
+        authenticator.authenticateThen(() -> session.requestWithProof("device-admit", "/api/security/devices/code", new JSONObject(), done::accept, false, onFailure), onFailure);
     }
 
     @Override public boolean wantsLive() { return foreground && dashboardShowing(); }

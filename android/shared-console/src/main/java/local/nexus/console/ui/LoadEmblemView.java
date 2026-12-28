@@ -13,12 +13,14 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 
 /**
- * Emblema accanto al nome del PC: il segno di Control, col corpo luminoso che avanza sull'orbita quanto lavora il PC e la tinta che
+ * Emblema accanto al nome del PC: il nucleo di stelle di Control, col corpo luminoso che avanza sull'orbita quanto lavora il PC e la tinta che
  * passa da ciano ad ambra a rosso. Si muove solo quando il carico cambia: a schermo fermo non costa un fotogramma.
  */
 @SuppressLint("ViewConstructor")
 public final class LoadEmblemView extends NexusCanvasView {
-    private static final int GRAINS = 24;
+    private final StarBody body = StarBody.of(70, 0, 6);
+    private final StarBody.Look look = new StarBody.Look();
+    private final Sparks sparks = new Sparks(76);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), grain = new Paint(Paint.ANTI_ALIAS_FLAG), glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF orbit = new RectF();
     private float load, from, target = -1f;
@@ -81,14 +83,13 @@ public final class LoadEmblemView extends NexusCanvasView {
         }
         glow.setAlpha(Math.round(56 + 74 * load));
         canvas.drawCircle(cx, cy, radius, glow);
-        grain.setColor(ControlCoreView.blend(tone, Color.WHITE, .35f));
-        for (int index = 0; index < GRAINS; index++) {
-            float ring = (float) Math.sqrt((index + .5f) / GRAINS);
-            double turn = index * 2.399963229728653 + .5;
-            float x = (float) Math.cos(turn) * ring, y = (float) Math.sin(turn) * ring, near = .5f + .354f * (x - y);
-            grain.setAlpha(Math.round(90 + 165 * near));
-            canvas.drawCircle(cx + x * radius * .58f, cy + y * radius * .58f, dp(1) * (.55f + .5f * near), grain);
-        }
+        look.dust = 0f;
+        look.tone = tone;
+        look.cool = StarBody.cool(tone);
+        look.spun = .4f;
+        sparks.begin(canvas);
+        body.draw(sparks, cx, cy, radius * .64f, 0f, dp(1) * .95f, look);
+        sparks.end();
         line.setColor(tone);
         line.setStrokeWidth(dp(1));
         line.setAlpha(58);

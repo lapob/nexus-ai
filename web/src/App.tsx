@@ -5,7 +5,7 @@
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
 import { MENU, MESSAGE, SPRING, loadMotionFeatures } from './motion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { Capabilities, ImageOperation } from './api';
+import { ACCESS_CLOSED, type Capabilities, type ImageOperation } from './api';
 import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
 import { desktopBridge, platform } from './platform';
 import { pairedToken } from './paired';
@@ -27,6 +27,7 @@ import { loadChunk } from './chunks';
 /** Ultimo grado di raccoglimento della home (`data-fit` in styles.css). */
 const HOME_FITS = 6;
 // Solo desktop: caricati a parte, così la web app non ne paga il peso all'avvio.
+const AccessScreen = lazy(loadChunk(() => import('./AccessScreen').then((module) => ({ default: module.AccessScreen }))));
 const PairingScreen = lazy(loadChunk(() => import('./PairingScreen').then((module) => ({ default: module.PairingScreen }))));
 const loadAgentExtras = loadChunk(() => import('./AgentExtras'));
 const PlanCard = lazy(() => loadAgentExtras().then((module) => ({ default: module.PlanCard })));
@@ -376,6 +377,14 @@ export function App() {
       if (loaded) setState((state) => ({ ...state, conversations: loaded.sort((a, b) => b.updatedAt - a.updatedAt), activeId: loaded.some((item) => item.id === state.activeId) ? state.activeId : null }));
     }).catch(() => notify(platform.kind === 'paired' ? 'Conversazioni non raggiungibili: il server non risponde.' : 'Cronologia locale non disponibile.'));
   }, [paired]); // eslint-disable-line react-hooks/exhaustive-deps
+  // L'AI risponde solo a chi è autorizzato: agli altri si chiede il codice, prima di scrivere a vuoto.
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    const refused = () => setClosed(true);
+    window.addEventListener(ACCESS_CLOSED, refused);
+    void platform.admitted?.().then((allowed) => { if (allowed === false) setClosed(true); });
+    return () => window.removeEventListener(ACCESS_CLOSED, refused);
+  }, []);
   useEffect(() => {
     const expired = () => setPaired(false);
     window.addEventListener('nxs-paired-expired', expired);
@@ -1051,7 +1060,7 @@ export function App() {
             <button type="button" className="icon-button only-compact sidebar-toggle" aria-label="Apri barra laterale" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Icon name="sidebar" /></button>
             {boardOpen ? <h1 className="title">Lavagna</h1> : conversation && !empty
               ? <TitleEditor key={conversation.id} conversation={conversation} disabled={generating} />
-              : <h1 className="title">{viewedProject ? viewedProject.name : <><img className="title-mark" src={brandIcon} alt="" width="18" height="18" />NexusNXS AI</>}</h1>}
+              : <h1 className="title">{viewedProject ? viewedProject.name : <><img className="title-mark" src={brandIcon} alt="" width="24" height="24" />NexusNXS AI</>}</h1>}
             {currentProject && !empty && !boardOpen && <button type="button" className="project-chip only-wide" title="Istruzioni e file del progetto" onClick={() => setProjectSheet(currentProject.id)}><Icon name="folder" size={15} /><span>{currentProject.name}</span></button>}
             {conversation && !empty && !boardOpen && <span className="title-actions only-wide">
               <button type="button" className="icon-button small" aria-label={fixed ? 'Rimuovi dalle fissate' : 'Fissa conversazione'} title={fixed ? 'Rimuovi dalle fissate' : 'Fissa in cima'}
@@ -1068,7 +1077,7 @@ export function App() {
           </header>
 
           {(live || livePhase === 'exit') && <div className="live-veil" data-phase={livePhase ?? 'on'} aria-hidden="true" />}
-            <div ref={coreLayerRef} className={`core-layer ${(empty && !page) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} /><div className="core-hud" aria-hidden="true" data-core-breath=""><i /><i /><i /></div>{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}</div>
+            <div ref={coreLayerRef} className={`core-layer ${(empty && !page) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} />{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}</div>
           {/* Nexo vive solo nello spazio Codice (scelta del proprietario): in Chat la scena resta pulita. */}
           {!live && !focusMode && workspace === 'code' && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)}
           waiting={Boolean(conversation?.messages.at(-1)?.approvals?.some((item) => item.status === 'pending'))} voice={coreState === 'listening' || coreState === 'speaking' ? coreState : null} level={voiceLevel} /></Suspense>}
@@ -1318,6 +1327,7 @@ export function App() {
           {shortcutsOpen && <Suspense fallback={null}><Shortcuts onClose={() => setShortcutsOpen(false)} /></Suspense>}
           {settingsOpen && <Suspense key="settings" fallback={null}><Settings initialSection={settingsOpen} notify={notify} preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
           {!paired && <Suspense fallback={null}><PairingScreen onPaired={() => { setPaired(true); notify('Dispositivo collegato.'); }} /></Suspense>}
+          {closed && platform.enroll && <Suspense key="access" fallback={null}><AccessScreen enroll={platform.enroll} onEntered={() => { setClosed(false); void platform.capabilities().then(setCaps); }} /></Suspense>}
         </AnimatePresence>
 
         <GpuWarmup />

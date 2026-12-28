@@ -1,3 +1,13 @@
+### NexusNXS 0.3.82 (28 dicembre 2026)
+
+- **Nucleo nuovo**: un corpo di stelle con la sua polvere in orbita. Ascolta e parla increspandosi, pensando si apre in una galassia.
+- **Un solo segno**: il logo è il nucleo stesso, uguale nella barra di Windows, nell'installer, nella web app e sul sito.
+- **Voce molto più precisa**: capisce anche nel rumore e risponde appena finisci la frase.
+- **Accesso con codice**: ogni AI risponde solo a chi la possiede; un nuovo dispositivo entra con il codice del proprietario.
+- **Immagini dichiarate**: quelle create con l'AI lo dicono nel file, come chiede il regolamento europeo.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.81 (27 dicembre 2026)
 
 - **Risposte che scorrono**: il testo compare con continuità e la pagina lo accompagna, senza saltare riga per riga.

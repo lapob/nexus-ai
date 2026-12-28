@@ -1,6 +1,6 @@
 /**
  * @module web/desktopPresence
- * @description Integrazioni Jarvis del desktop: stato condiviso con la Presence di sistema, parola di attivazione che apre la voce live e avvisi proattivi del PC.
+ * @description Integrazioni l’assistente del desktop: stato condiviso con la Presence di sistema, parola di attivazione che apre la voce live e avvisi proattivi del PC.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { CoreState } from './Core';

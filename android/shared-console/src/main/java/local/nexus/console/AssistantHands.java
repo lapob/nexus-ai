@@ -6,11 +6,11 @@ import org.json.JSONObject;
 import java.util.UUID;
 
 /**
- * Jarvis esegue: ogni ordine capito dal PC parte da qui con la firma del dispositivo, sulle stesse strade e con le stesse
+ * L’assistente esegue: ogni ordine capito dal PC parte da qui con la firma del dispositivo, sulle stesse strade e con le stesse
  * regole dei pulsanti di Control. App, audio e accensioni partono subito; un lavoro sui file si approva e si sblocca;
  * spegnere e riavviare tornano sempre alla domanda di Control.
  */
-final class JarvisHands {
+final class AssistantHands {
     interface Body {
         void confirmThen(Runnable action, Runnable refused);
         /** Domande che restano di Control: spegnere o riavviare il PC, spegnere l'AI. */
@@ -34,7 +34,7 @@ final class JarvisHands {
     private final Body body;
     private int turn;
 
-    JarvisHands(ConsoleSession session, Body body) {
+    AssistantHands(ConsoleSession session, Body body) {
         this.session = session;
         this.body = body;
     }
@@ -80,7 +80,7 @@ final class JarvisHands {
     private static android.content.Intent clock(JSONObject command) {
         boolean timer = "timer".equals(command.optString("do"));
         android.content.Intent request = new android.content.Intent(timer ? android.provider.AlarmClock.ACTION_SET_TIMER : android.provider.AlarmClock.ACTION_SET_ALARM)
-            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, command.optString("label", "Jarvis"));
+            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, command.optString("label", "NexusNXS"));
         return timer ? request.putExtra(android.provider.AlarmClock.EXTRA_LENGTH, command.optInt("seconds"))
             : request.putExtra(android.provider.AlarmClock.EXTRA_HOUR, command.optInt("hour")).putExtra(android.provider.AlarmClock.EXTRA_MINUTES, command.optInt("minute"));
     }

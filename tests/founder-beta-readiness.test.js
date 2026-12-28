@@ -32,7 +32,7 @@ function fixture() {
     applicationStoresRoundTrip: true, liveWalSnapshot: true, artifactRevisionsPreserved: true, memoryExpiryAndProvenancePreserved: true });
   write('qa-artifacts/ai-eval-lab-gate.json', { generatedAt: new Date(now).toISOString(), gatePassed: true, models: [{ summary: { mustPassFailures: [] } }] });
   write('qa-artifacts/desktop-motion-qa.json', { generatedAt: new Date(now).toISOString(), passed: true,
-    cores: ['saturn', 'jarvis', 'neural'].map(view => ({ view, p95Ms: 8, slowFrameRatio: 0, failures: [] })),
+    cores: ['saturn', 'assistant', 'neural'].map(view => ({ view, p95Ms: 8, slowFrameRatio: 0, failures: [] })),
     interactions: ['full', 'reduced'].map(motion => ({ motion, surfaces: { composerFrameP95Ms: 8 }, failures: [] })) });
   return { projectRoot, write, now };
 }

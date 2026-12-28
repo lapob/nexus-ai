@@ -1,6 +1,6 @@
 package local.nexus.console;
 
-import local.nexus.console.JarvisScene.State;
+import local.nexus.console.AssistantScene.State;
 
 import android.os.Handler;
 
@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * Il filo della conversazione, tutto a voce: ascolta, capisce, esegue o risponde, e dopo aver parlato torna ad ascoltare.
  * Un turno per volta: ogni nuovo tocco chiude quello di prima. Gli si può parlare sopra: tace subito e ascolta.
  */
-final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, JarvisLink.Listening {
+final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listener, AssistantLink.Listening {
     interface Room {
         boolean present();
         /** Il permesso del microfono c'è già. */
@@ -27,51 +27,55 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
         void close();
     }
 
-    private static final Pattern NAME = Pattern.compile("^(?:ehi |hey |ok(?:ay)? |senti )?jarvis[\\s,.!:]*");
+    private static final Pattern NAME = Pattern.compile("^(?:ehi |hey |ok(?:ay)? |senti )?nexus(?: ?nxs)?[\\s,.!:]*");
     private static final Pattern YES = Pattern.compile("^(?:s[iì]|ok(?:ay)?|va bene|certo|esatto|confermo|procedi|vai|fallo|accendi\\w*|esegui)(?:[\\s,.!].*)?$");
     private static final Pattern NO = Pattern.compile("^(?:no|annulla|lascia (?:stare|perdere)|niente|basta|stop)(?:[\\s,.!].*)?$");
-    private static final Pattern ENOUGH = Pattern.compile("^(?:(?:va bene |ok(?:ay)? |no )?grazie(?: mille| jarvis)?|basta(?: così)?|(?:è tutto|a posto)(?: così)?|chiudi(?:ti)?|esci)[\\s.!]*$");
+    private static final Pattern ENOUGH = Pattern.compile("^(?:(?:va bene |ok(?:ay)? |no )?grazie(?: mille| nexus(?: ?nxs)?)?|basta(?: così)?|(?:è tutto|a posto)(?: così)?|chiudi(?:ti)?|esci)[\\s.!]*$");
     private static final Pattern AFRESH = Pattern.compile("^(?:ricomincia\\w*|nuova conversazione|cambi(?:o|amo) (?:argomento|discorso))[\\s.!]*$");
-    /** Detto sopra la sua voce: basta parlare, non basta Jarvis. */
-    private static final Pattern HUSH = Pattern.compile("^(?:(?:ok(?:ay)? )?basta(?: così)?|stop|ferm(?:o|ati)|aspetta|zitto|silenzio|un attimo|ho capito)[\\s.!]*$");
-    /** Scambiata due volte la propria voce per quella di chi ascolta, qui smette di provarci. */
-    private static final int MISTAKES = 2;
+    /** Dopo tre rumori scambiati per una voce, fino alla prossima frase vera smette di provarci. */
+    private static final int MISTAKES = 3;
     /** Se la risposta tarda, si dice qualcosa: nessuno resta muto a pensare. */
     private static final String[] MEANWHILE = { "Un attimo.", "Vediamo.", "Ci penso.", "Un momento." };
     private static final String AWAY = "Il PC non risponde";
     private static final long SILENCE_MS = 2_400L;
+    /** Silenzio che basta quando la frase è completa, e quello che si concede a chi cerca le parole. */
+    private static final int ENDS_MS = 540, HANGS_MS = 1_800;
     private static final long LOOK_MS = 2_500L, WAKE_MS = 150_000L;
 
-    private final JarvisScene scene;
+    private final AssistantScene scene;
     private final ConsoleSession session;
-    private final JarvisLink link;
-    private final JarvisEars ears;
-    private final JarvisVoice voice;
-    private final JarvisHands hands;
+    private final AssistantLink link;
+    private final AssistantEars ears;
+    private final AssistantVoice voice;
+    private final AssistantHands hands;
     private final Handler main;
     private final Room room;
     private State state = State.REST;
-    private JarvisSentences sentences;
+    private AssistantSentences sentences;
     private String question = "";
     /** Risposta in arrivo, comandi in corso, PC che sa ascoltare, e se dopo aver parlato si torna ad ascoltare. */
     private boolean writing, working, hears = true, engaged, told;
-    /** Qualcuno sta parlando sopra Jarvis; quante volte si era sbagliato; che cosa fare finito il lavoro in corso. */
-    private boolean cutting;
-    private int mistakes;
+    /** Qualcuno sta parlando sopra l’assistente; quante volte si era sbagliato; che cosa fare finito il lavoro in corso. */
+    private boolean cutting, cutSpeech;
+    private int mistakes, unclear;
+    /** Domanda che aspetta ancora la prima parola di risposta: ciò che si aggiunge adesso ne fa parte. */
+    private String pending = "";
+    /** Trascrizione partita in una pausa, prima di sapere se la frase era finita. */
+    private Early early;
     private String later = "";
     private Runnable accept;
     private long wakeUntil;
     private int turn;
 
-    JarvisTalk(android.content.Context context, JarvisScene scene, ConsoleSession session, JarvisLink link, JarvisHands hands, Handler main, Room room) {
+    AssistantTalk(android.content.Context context, AssistantScene scene, ConsoleSession session, AssistantLink link, AssistantHands hands, Handler main, Room room) {
         this.scene = scene;
         this.session = session;
         this.link = link;
         this.hands = hands;
         this.main = main;
         this.room = room;
-        ears = new JarvisEars(main);
-        voice = new JarvisVoice(context, link, main, this);
+        ears = new AssistantEars(main);
+        voice = new AssistantVoice(context, link, main, this);
     }
 
     void open() {
@@ -112,14 +116,15 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
         link.hush();
         hands.stop();
         writing = working = engaged = cutting = false;
-        later = "";
+        later = pending = "";
+        early = null;
         wakeUntil = 0L;
         sentences = null;
         scene.release();
         show(State.REST);
     }
 
-    /** Jarvis non è più davanti: microfono e voce si fermano sempre; ciò che il PC sta facendo finisce. */
+    /** L’assistente non è più davanti: microfono e voce si fermano sempre; ciò che il PC sta facendo finisce. */
     void rest() {
         engaged = cutting = false;
         ears.stop();
@@ -132,18 +137,24 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
     // #region Ascolto
 
     @Override public void onLevel(float level) {
-        // Il primo suono della voce: da qui Jarvis sta parlando.
-        if (!cutting && state != State.LISTENING && state != State.SPEAKING && voice.speaking()) { show(State.SPEAKING); overhear(); }
+        // Il primo suono della voce: da qui l’assistente sta parlando.
+        if (!cutting && state != State.LISTENING && state != State.SPEAKING && voice.speaking()) { if (told || !writing) pending = ""; show(State.SPEAKING); overhear(); }
         scene.setLevel(level);
     }
 
-    /** Mentre parla resta in ascolto, se il microfono è già suo e se qualcuno è in conversazione. */
+    /** Mentre pensa e mentre parla resta in ascolto, se il microfono è già suo e se qualcuno è in conversazione. */
     private void overhear() {
-        if (engaged && hears && wakeUntil == 0L && mistakes < MISTAKES && room.present() && room.canListen()) ears.overhear(this, voice::strength);
+        if (!ears.open() && engaged && hears && wakeUntil == 0L && mistakes < MISTAKES && room.present() && room.canListen()) ears.overhear(this, voice::strength);
     }
 
     @Override public void onCutIn() {
         cutting = true;
+        cutSpeech = state == State.SPEAKING;
+        if (cutSpeech) voice.soften(); else voice.hold();
+    }
+
+    @Override public void onInsist() {
+        if (!cutting) return;
         voice.hold();
         show(State.LISTENING);
     }
@@ -153,7 +164,7 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
         cutting = false;
         scene.setLevel(0f);
         voice.goOn();
-        if (!voice.speaking()) { show(State.THINKING); settle(); return; }
+        if (!voice.speaking()) { show(State.THINKING); overhear(); settle(); return; }
         show(State.SPEAKING);
         overhear();
     }
@@ -161,7 +172,11 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
     private void cutIn(String text) {
         String plain = NAME.matcher(text.toLowerCase(Locale.ITALIAN).trim()).replaceFirst("").trim();
         boolean answers = accept != null && (YES.matcher(plain).matches() || NO.matcher(plain).matches());
-        if (text.isEmpty() || !answers && !HUSH.matcher(plain).matches() && voice.saidIt(plain)) { mistakes++; carryOn(); return; }
+        boolean hush = !answers && AssistantManners.hushes(plain);
+        if (plain.isEmpty() || cutSpeech && !answers && !hush && voice.saidIt(plain)) { mistakes++; carryOn(); return; }
+        mistakes = 0;
+        if (!answers && AssistantManners.nods(plain) && !(cutSpeech && voice.asked())) { carryOn(); return; }
+        String whole = pending.isEmpty() || answers ? text : pending + " " + text;
         cutting = false;
         turn++;
         voice.stop();
@@ -169,28 +184,58 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
         writing = false;
         sentences = null;
         show(State.THINKING);
-        boolean enough = !answers && HUSH.matcher(plain).matches();
         // Ciò che il PC sta facendo finisce: la frase nuova viene subito dopo.
-        if (working) { later = enough ? "" : text; if (!enough) scene.heard(text); }
-        else if (enough) resume();
-        else hear(text);
+        if (working) { later = hush ? "" : text; if (!hush) scene.heard(text); }
+        else if (hush) resume();
+        else hear(whole);
     }
 
-    @Override public void onPhrase(byte[] wave) {
-        show(State.THINKING);
-        int mine = turn;
+    private static final class Early {
+        final int pause;
+        boolean done, last;
+        int status;
+        JSONObject value;
+
+        Early(int pause) { this.pause = pause; }
+    }
+
+    /** Si trascrive già nella pausa: se la frase è completa si risponde subito, se resta appesa si aspetta. */
+    @Override public void onPause(byte[] wave, int pause) { transcribe(wave, new Early(pause)); }
+
+    @Override public void onPhrase(byte[] wave, int pause) {
+        if (!cutting) show(State.THINKING);
+        Early known = early;
+        if (known == null || pause == 0 || known.pause != pause) { known = new Early(0); known.last = true; transcribe(wave, known); return; }
+        known.last = true;
+        if (known.done) heard(known);
+    }
+
+    private void transcribe(byte[] wave, Early mine) {
+        early = mine;
         link.hear(wave, (status, value) -> {
-            if (mine != turn) return;
-            String text = value == null ? "" : value.optString("text").trim();
-            if (cutting) { cutIn(text); return; }
-            if (!text.isEmpty()) hear(text);
-            else if (status == 422) onNothing(false);
-            else trouble(status < 0 ? AWAY : value == null ? "Non ho capito" : value.optString("error", "Non ho capito"), null);
+            if (mine != early) return;
+            mine.done = true;
+            mine.status = status;
+            mine.value = value;
+            if (mine.last) heard(mine);
+            else ears.linger(mine.pause, AssistantManners.complete(textOf(value)) ? ENDS_MS : HANGS_MS);
         });
     }
 
+    private static String textOf(JSONObject value) { return value == null ? "" : value.optString("text").trim(); }
+
+    private void heard(Early said) {
+        early = null;
+        String text = textOf(said.value);
+        if (cutting) { cutIn(text); return; }
+        if (!text.isEmpty()) hear(text);
+        // Una volta si chiede di ripetere; poi era il rumore della stanza.
+        else if (said.status == 422) { if (unclear++ == 0) reply("Non ho sentito bene, ripeti?"); else { engaged = false; show(State.REST); } }
+        else trouble(said.status < 0 ? AWAY : said.value == null ? "Non ho capito" : said.value.optString("error", "Non ho capito"), null);
+    }
+
     @Override public void onNothing(boolean broken) {
-        // Microfono occupato o un rumore breve: Jarvis non se ne lamenta, va avanti.
+        // Microfono occupato o un rumore breve: l’assistente non se ne lamenta, va avanti.
         if (cutting) { mistakes++; carryOn(); return; }
         if (state != State.LISTENING) { mistakes = MISTAKES; return; }
         engaged = false;
@@ -205,6 +250,7 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
         String plain = NAME.matcher(text.toLowerCase(Locale.ITALIAN).trim()).replaceFirst("").trim();
         Runnable accepted = accept;
         forget();
+        unclear = mistakes = 0;
         scene.heard(text);
         show(State.THINKING);
         if (plain.isEmpty()) { reply("Dimmi."); return; }
@@ -212,7 +258,8 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
         if (accepted != null && NO.matcher(plain).matches()) { reply("Va bene."); return; }
         if (ENOUGH.matcher(plain).matches()) { room.close(); return; }
         if (AFRESH.matcher(plain).matches()) { link.afresh(); reply("Va bene, dimmi."); return; }
-        question = text;
+        question = pending = text;
+        overhear();
         int mine = turn;
         link.understand(text, (status, value) -> {
             if (mine != turn) return;
@@ -221,6 +268,7 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
             String say = value.optString("say");
             if (commands != null && commands.length() > 0) {
                 working = true;
+                pending = "";
                 if (!asksControl(commands)) { scene.work(glyphs(commands)); reply(say); }
                 hands.run(commands);
             } else if (!say.isEmpty()) reply(say);
@@ -256,7 +304,7 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
     private void ask() {
         writing = true;
         told = false;
-        sentences = new JarvisSentences(voice::say);
+        sentences = new AssistantSentences(voice::say);
         link.ask(ConsoleSession.json("text", question), this);
         int mine = turn;
         main.postDelayed(() -> { if (mine == turn && writing && !told && !voice.speaking()) voice.say(MEANWHILE[(int) (android.os.SystemClock.uptimeMillis() % MEANWHILE.length)]); }, SILENCE_MS);
@@ -285,7 +333,7 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
         trouble(status < 0 ? AWAY : value.optString("error", "La risposta non è arrivata"), () -> again(text));
     }
 
-    /** Una domanda di Jarvis: si risponde dicendo sì o no, oppure toccando. */
+    /** Una domanda dell’assistente: si risponde dicendo sì o no, oppure toccando. */
     private void propose(String text, String glyph, String label, Runnable yes) {
         accept = yes;
         scene.ask(text, false, glyph, label, () -> { if (accept == yes) { hold(); yes.run(); } }, () -> { hold(); engaged = false; show(State.REST); scene.hush(); });
@@ -306,7 +354,7 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
     private void trouble(String text, Runnable retry) {
         writing = working = engaged = cutting = false;
         accept = null;
-        later = "";
+        later = pending = "";
         ears.stop();
         voice.goOn();
         scene.release();
@@ -333,9 +381,10 @@ final class JarvisTalk implements JarvisEars.Heard, JarvisVoice.Listener, Jarvis
 
     @Override public void onSilent() {
         if (cutting) return;
-        ears.stop();
         scene.setLevel(0f);
-        if (writing || working) show(State.THINKING); else settle();
+        if (writing || working) { show(State.THINKING); overhear(); return; }
+        ears.stop();
+        settle();
     }
 
     // #endregion

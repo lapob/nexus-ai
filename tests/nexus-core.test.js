@@ -25,10 +25,6 @@ test('il modulo condiviso è versionato e riproduce esattamente il respiro dell 
     assert.ok(Math.abs(app.coreBreath(t, 0.11) - legacyBreath(t, 0.11)) < 1e-12);
     assert.ok(Math.abs(app.coreZoom(t) - legacyZoom(t)) < 1e-12);
   }
-  const shared = { x: 0, y: 0, z: 0 }, local = { x: 0, y: 0, z: 0 };
-  core.breatheCorePoint(shared, 0.3, -0.2, 0.5, 0.8, 0.42 * 6.2831853, 0.42, core.ambientTime(7.5));
-  app.breatheCorePoint(local, 0.3, -0.2, 0.5, 0.8, 0.42, 7.5);
-  assert.deepEqual(local, shared);
 });
 
 test('reazione: l onda d energia parte dal cuore e svanisce senza salti, il server offline spegne il nucleo', async () => {
@@ -47,7 +43,7 @@ test('reazione: l onda d energia parte dal cuore e svanisce senza salti, il serv
     previous = value;
   }
   assert.ok(pulseLift(0.6, 0.6, 1) === 1 && pulseLift(1.2, 0.6, 1) < 0.01 && pulseLift(0.6, 0.6, 0) === 0);
-  assert.deepEqual(coreMood(0), { tint: [...CORE_TINT_ONLINE], glow: 1, energyCap: 1 });
+  assert.deepEqual(coreMood(0), { tint: [...CORE_TINT_ONLINE], glow: 1, energyCap: 1, cool: 1 });
   const off = coreMood(1);
   assert.ok(off.glow < 0.6 && off.energyCap < 0.5 && off.tint[1] < CORE_TINT_ONLINE[1]);
   assert.deepEqual(coreMood(7), off);
@@ -74,6 +70,34 @@ test('temi stagionali: il colore del nucleo segue l accento e deriva piano, ferm
   assert.equal(CORE_ACCENT_TINT.cyan, CORE_TINT_ONLINE);
 });
 
+test('una sola materia di stelle: sfera, polvere e cuore, galassia mentre pensa, stesse costanti su shader e Android', async () => {
+  const { coreStar, placeStar, coreTints, CORE_TINT_ONLINE } = await load();
+  const at = (star, pose, time = 3) => placeStar({ x: 0, y: 0, z: 0, wave: 0 }, star, time, 0, { open: 0, voice: 0, out: 0, spun: 0, ...pose });
+  const all = (kind, count, pose) => Array.from({ length: count }, (_, index) => at(coreStar(kind, index, count), pose));
+  const far = (p) => Math.hypot(p.x, p.y, p.z);
+  assert.ok(all('body', 600).every((p) => far(p) < 1.06), 'a riposo il corpo è una sfera');
+  assert.ok(all('dust', 300).every((p) => far(p) > 1.2 && far(p) < 1.8), 'la polvere gira fuori dalla sfera');
+  assert.ok(all('heart', 90).every((p) => far(p) < 0.35), 'il cuore è raccolto');
+  const galaxy = Array.from({ length: 600 }, (_, index) => coreStar('body', index, 600)).filter((star) => Math.abs(star.high) < 0.11);
+  assert.equal(galaxy.length, 600, 'pensando si apre in un disco sottile');
+  // Lo stesso istante e la stessa voce non spostano mai una stella di scatto.
+  for (const kind of ['body', 'dust']) for (let i = 0; i < 40; i++) {
+    const star = coreStar(kind, i, 40), a = at(star, { voice: 1, out: 1 }, 5), b = at(star, { voice: 1, out: 1 }, 5 + 1 / 60);
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 0.06);
+  }
+  const [white, accent, blue, violet] = coreTints(CORE_TINT_ONLINE, 1);
+  assert.ok(white[0] > 0.9 && blue[2] > blue[0] && violet[0] > blue[0]);
+  assert.deepEqual(accent, [...CORE_TINT_ONLINE]);
+  assert.deepEqual(coreTints(CORE_TINT_ONLINE, 0)[2], [...CORE_TINT_ONLINE], 'da spento niente blu');
+  const clean = (text) => text.replace(/(\d)f\b/g, '$1').replace(/\b0(?=\.\d)/g, '');
+  const web = clean(fs.readFileSync(path.join(__dirname, '../web/src/nexus-core.ts'), 'utf8'));
+  const wgsl = clean(fs.readFileSync(path.join(__dirname, '../web/src/core-breath.ts'), 'utf8'));
+  const java = clean(fs.readFileSync(path.join(__dirname, '../android/shared-console/src/main/java/local/nexus/console/ui/StarBody.java'), 'utf8'));
+  for (const number of ['.7548776662', '.569840291', '.381966', '.0618034', '.0437', '2.39996323', '.1414213', '1.66', '1.28', '.26', '.42', '.36', '.11', '7.5', '5.5', '4.5', '.018', '.38', '.72', '2.2']) {
+    for (const [name, text] of Object.entries({ web, java, wgsl })) if (!(name === 'wgsl' && number === '.1414213')) assert.ok(text.includes(number), `${name}: manca ${number}`);
+  }
+});
+
 test('?nxs-qa-time: solo numeri finiti non negativi, alias nxs-still come sul sito', async () => {
   const { qaTime } = await load();
   assert.equal(qaTime(''), null);
@@ -91,7 +115,7 @@ test('il motore usa il modulo condiviso: stati, reazione e istante QA in WebGPU 
   assert.match(render, /export const ENERGY = CORE_ENERGY;/);
   assert.match(render, /pulse:vec4f\};/);
   assert.match(render, /let wv=u\.pulse\.y\*exp\(-pr\*pr\*36\.\);/);
-  assert.match(render, /pulseLift\(Math\.hypot\(p\.x, p\.y, p\.z\) \* 0\.62, react\.front, react\.amp\)/);
+  assert.match(render, /pulseLift\(Math\.hypot\(p\.x, p\.y, p\.z\) \* RADIUS, react\.front, react\.amp\)/);
   assert.match(render, /corePulse\(\(clock - pulse\.at\) \/ 1000, pulse\.strength\)/);
   assert.doesNotMatch(render, /pointer/, 'il nucleo non insegue più il puntatore');
   assert.match(render, /emit\(\{ type: 'info', qa: 'ready' \}\)/);

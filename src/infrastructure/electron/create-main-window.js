@@ -79,7 +79,7 @@ function createMainWindow({ rendererUrl, smokeTest, startHidden = false, screens
       if (smokeView) {
         // Le catture usano un profilo Chromium temporaneo: è quindi sicuro
         // preparare lo stato necessario senza alterare le preferenze reali.
-        if (smokeView === 'settings' || smokeView === 'settings-ai' || smokeView === 'settings-data' || smokeView === 'settings-connections' || smokeView === 'settings-activity' || smokeView === 'settings-shortcuts' || smokeView === 'settings-pets' || smokeView === 'remote-pairing' || smokeView === 'settings-select' || smokeView === 'permission' || smokeView === 'barge-in' || smokeView === 'queued-text' || smokeView === 'response' || smokeView === 'command' || smokeView === 'command-policy' || smokeView === 'history' || smokeView === 'conversation' || smokeView === 'artifacts' || smokeView === 'models' || smokeView === 'saturn' || smokeView === 'jarvis' || smokeView === 'neural') {
+        if (smokeView === 'settings' || smokeView === 'settings-ai' || smokeView === 'settings-data' || smokeView === 'settings-connections' || smokeView === 'settings-activity' || smokeView === 'settings-shortcuts' || smokeView === 'settings-pets' || smokeView === 'remote-pairing' || smokeView === 'settings-select' || smokeView === 'permission' || smokeView === 'barge-in' || smokeView === 'queued-text' || smokeView === 'response' || smokeView === 'command' || smokeView === 'command-policy' || smokeView === 'history' || smokeView === 'conversation' || smokeView === 'artifacts' || smokeView === 'models' || smokeView === 'saturn' || smokeView === 'assistant' || smokeView === 'neural') {
           if (smokeView === 'history' || smokeView === 'conversation' || smokeView === 'artifacts') {
             await win.webContents.executeJavaScript(`
               localStorage.setItem('nexus.conversations.v1', JSON.stringify([{
@@ -105,10 +105,10 @@ function createMainWindow({ rendererUrl, smokeTest, startHidden = false, screens
           win.showInactive();
           await new Promise((resolve) => setTimeout(resolve, 900));
         }
-        if (smokeView === 'saturn' || smokeView === 'jarvis' || smokeView === 'neural') {
+        if (smokeView === 'saturn' || smokeView === 'assistant' || smokeView === 'neural') {
           await win.webContents.executeJavaScript(`
             localStorage.setItem('nexus.interface.preferences.v1', JSON.stringify({
-              coreAppearance: '${smokeView === 'jarvis' ? 'jarvis-reactor' : smokeView === 'neural' ? 'neural' : 'saturn-experimental'}',
+              coreAppearance: '${smokeView === 'assistant' ? 'reactor' : smokeView === 'neural' ? 'neural' : 'saturn-experimental'}',
               visualQuality: 'ultra'
             }));
           `);
@@ -405,7 +405,7 @@ function createMainWindow({ rendererUrl, smokeTest, startHidden = false, screens
               ? '.queued-turn'
           : smokeView === 'queued-text'
               ? '.command-input'
-            : smokeView === 'saturn' || smokeView === 'jarvis' || smokeView === 'neural'
+            : smokeView === 'saturn' || smokeView === 'assistant' || smokeView === 'neural'
               ? '.voice-visualizer canvas'
             : null;
         if (expectedSelector) {

@@ -11,12 +11,12 @@
     <!-- Aggiornamenti di Control dal server privato (APK firmata con la stessa chiave, impronta verificata). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-    <!-- Sveglie e timer chiesti a Jarvis. -->
+    <!-- Sveglie e timer chiesti all’assistente. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-    <!-- Microfono: solo per Jarvis, aperto mentre ascolta e mai con Control in secondo piano. -->
+    <!-- Microfono: solo per l’assistente, aperto mentre ascolta e mai con Control in secondo piano. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <!-- Voce del telefono: legge la giornata e parla per Jarvis quando l'AI del PC è spenta. -->
+    <!-- Voce del telefono: legge la giornata e parla per l’assistente quando l'AI del PC è spenta. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
@@ -46,14 +46,14 @@
             <!-- Pressione lunga sull'icona: Accendi il PC, Spegni l'AI, Stato, App. I comandi chiedono lo sblocco in Control. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
-        <!-- Jarvis: sopra la pagina di Control, o dal tasto dell'assistente se lo si sceglie in Android. Da fuori si può solo aprirlo. -->
+        <!-- L’assistente: sopra la pagina di Control, o dal tasto rapido se lo si sceglie in Android. Da fuori si può solo aprirlo. -->
         <activity
-            android:name=".JarvisActivity"
+            android:name=".AssistantActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|navigation|colorMode|uiMode"
             android:exported="true"
-            android:label="Jarvis"
+            android:label="NexusNXS"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.NexusRemote.Jarvis">
+            android:theme="@style/Theme.NexusRemote.Assistant">
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />

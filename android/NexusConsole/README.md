@@ -2,9 +2,9 @@
 
 Client operativo separato da NexusNXS Remote AI. Usa la stessa associazione privata
 Tailscale, mostra ogni proposta prima dell'esecuzione e richiede sempre
-un'autorizzazione esplicita. Il segno di Control è suo: il nucleo
-che comanda, la sua orbita e il corpo luminoso che risponde, la stessa figura che si
-compone all'avvio. La grammatica motion è condivisa con NexusNXS Android; l'identità applicativa e la destinazione `/console` restano
+un'autorizzazione esplicita. Il corpo è il nucleo di stelle di ogni NexusNXS; l'orbita
+in tre tratti e il corpo luminoso, solo di Control, dicono lo stato del PC. Attorno all’assistente,
+che è solo voce, resta la sua polvere. La grammatica motion è condivisa con NexusNXS Android; l'identità applicativa e la destinazione `/console` restano
 separate. La dashboard usa un'unica vista operativa, senza modalità essenziale
 o pannelli duplicati.
 

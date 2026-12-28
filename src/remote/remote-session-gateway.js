@@ -17,7 +17,7 @@ const controlUpdateChannel = require('./control-update-channel');
 const { awaitMedia, createOnce, followLevels, stamped } = require('./media-watch');
 const { SecurityEventStore } = require('../security/security-event-store');
 const { PersistentQuotaStore, extractionRisk } = require('../security/abuse-guard');
-const { profileSafetyLimit, resolveAccessProfile } = require('../security/access-profile-policy');
+const { ownerProfile, profileSafetyLimit, resolveAccessProfile } = require('../security/access-profile-policy');
 const { createActionReceipt } = require('../security/action-receipt');
 const {
   DeviceIdentityChallengeStore,
@@ -43,7 +43,7 @@ const { normalizeConversationPreferences } = require('../shared/conversation-pre
 const { deviceGraph } = require('./device-graph');
 const { DeviceNotificationHub } = require('./device-notification-hub');
 const { MAX_SPEECH_TEXT, MAX_SPEECH_AUDIO } = require('../voice/speech-segments');
-const { createJarvisDesk } = require('./jarvis-desk');
+const { createAssistantDesk } = require('./assistant-desk');
 const { PRIVATE_LITERAL_PATTERN } = require('../research/research-policy');
 const { servePublicWebApp, loadPublicWebApp, withNonce, webAppCsp } = require('./public-web-app');
 const { CSP_REPORT_PATH, MAX_REPORT_BYTES, parseCspReports, cspReportDetail } = require('./csp-report');
@@ -65,6 +65,7 @@ const PRIVATE_VOICE_MAX_SECONDS = 12;
 // Codice a 6 cifre: vita breve e tetto globale ai tentativi errati, così nemmeno molti indirizzi
 // diversi insieme possono provare più di una minima frazione del milione di combinazioni.
 const { DeviceAdmission } = require('./device-admission');
+const { createOwnerAccess, normalizeClients } = require('./owner-access');
 const PAIRING_TTL_MS = 2 * 60 * 1000;
 const PAIRING_MAX_FAILURES = 10;
 const REQUEST_WINDOW_MS = 60 * 1000;
@@ -149,7 +150,7 @@ const SENSITIVE_DEVICE_PURPOSES = new Set([
   'action-plan', 'action-execute', 'power-plan', 'power-execute', 'power-abort', 'device-revoke', 'device-confirm', 'device-admit', 'presence-plan', 'presence-execute',
   'service-plan', 'service-execute', 'model-plan', 'model-execute', 'backup-plan', 'backup-execute',
   'workflow-create', 'workflow-next', 'workflow-decide', 'workflow-cancel', 'voice-transcribe',
-  'clipboard', 'window-preview', 'jarvis'
+  'clipboard', 'window-preview', 'assistant'
 ]);
 
 const AUTHENTICATED_ROUTE_LIMITS = Object.freeze([
@@ -564,7 +565,7 @@ function privateAddresses(port, networkInterfaces = os.networkInterfaces()) {
 }
 
 function defaultState() {
-  return { schemaVersion: 5, enabled: false, allowLan: false, port: DEFAULT_PORT, publicUrl: '', preferences: {}, devices: [], blockedKeys: [], knownKeys: [], owners: [] };
+  return { schemaVersion: 5, enabled: false, allowLan: false, port: DEFAULT_PORT, publicUrl: '', preferences: {}, devices: [], blockedKeys: [], knownKeys: [], owners: [], ownerClients: [] };
 }
 
 function normalizeSyncedPreferences(value) {
@@ -572,7 +573,7 @@ function normalizeSyncedPreferences(value) {
   const output = {};
   if (['auto', 'it', 'en', 'es', 'fr', 'de'].includes(input.language)) output.language = input.language;
   if (['fast', 'deep'].includes(input.responseMode)) output.responseMode = input.responseMode;
-  if (['automatic', 'saturn', 'jarvis', 'neural'].includes(input.visualizer)) output.visualizer = input.visualizer;
+  if (['automatic', 'saturn', 'assistant', 'neural'].includes(input.visualizer)) output.visualizer = input.visualizer;
   if (['system', 'dark'].includes(input.theme)) output.theme = input.theme;
   if (typeof input.voiceEnabled === 'boolean') output.voiceEnabled = input.voiceEnabled;
   return output;
@@ -676,7 +677,8 @@ function readState(filePath) {
       // Chiavi già approvate: rientrano firmando. Prima di questa versione valevano quelle dei dispositivi collegati.
       knownKeys: (Array.isArray(parsed.knownKeys) ? parsed.knownKeys : (parsed.devices || []).filter((device) => device?.scope !== 'chat').map((device) => device?.identity?.keyId))
         .filter((keyId) => /^[a-f0-9]{64}$/.test(keyId || '')).slice(-40),
-      owners: (Array.isArray(parsed.owners) ? parsed.owners : []).filter((owner) => /^[a-f0-9]{64}$/.test(owner || '')).slice(-4)
+      owners: (Array.isArray(parsed.owners) ? parsed.owners : []).filter((owner) => /^[a-f0-9]{64}$/.test(owner || '')).slice(-4),
+      ownerClients: normalizeClients(parsed.ownerClients, cleanDeviceName)
     };
   } catch { return defaultState(); }
 }
@@ -805,7 +807,7 @@ function sanitizeRuntimeHealth(phase, raw) {
 }
 
 class RemoteSessionGateway {
-  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, powerAbortExecutor = abortPowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceLibraryProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null, admissionDirectory = '', requireDeviceKeys = false } = {}) {
+  constructor({ agentApprovals = null, resourceMonitor = null, statePath, conversationStore, talkArchive = null, textEmbeddingModel = null, voiceWarmUp = null, performanceStore = null, telemetry = null, communityFeedbackStore = null, securityEventStore = null, requestLedger = null, deviceChallengeStore = null, receiptSigner = null, logger = console, onMessage = null, onActionPlan = null, onActionExecute = null, onWorkflowCreate = null, onWorkflowNext = null, onWorkflowDecide = null, onWorkflowCancel = null, onWorkflowStatus = null, voiceTranscriber = null, voiceSynthesizer = null, voiceCapabilityProvider = null, voiceInputCapabilityProvider = null, imageGenerationService = null, webImageSearch = null, modelProvider = null, readinessProvider = null, runtimeHealthProvider = null, researchAvailable = false, researchCapabilityProvider = null, researchProbe = null, imageCapabilityProvider = null, systemSnapshotProvider = systemSnapshot, processProvider = windowsProcesses, powerExecutor = executePowerAction, powerAbortExecutor = abortPowerAction, serviceControlExecutor = null, presenceStatusProvider = null, presenceLibraryProvider = null, presenceActionExecutor = null, publicPort = 0, guestConcurrency, qaSecret = process.env.NEXUS_QA_SECRET, readinessProbeTimeoutMs = READINESS_PROBE_TIMEOUT_MS, streamHeartbeatMs = STREAM_HEARTBEAT_MS, deviceNotificationHub = null, textEmbedder = null, admissionDirectory = '', requireDeviceKeys = false, ownerOnly = false } = {}) {
     this.statePath = statePath;
     /** Vettori per la ricerca per significato dal web: solo testi della richiesta, nulla viene salvato. */
     this.textEmbedder = textEmbedder;
@@ -813,6 +815,9 @@ class RemoteSessionGateway {
     /** Conversazione aperta da Control per dispositivo: "Chiedi" dalla notifica la continua. */
     this.controlThreads = new Map();
     this.conversationStore = conversationStore;
+    this.talkArchive = talkArchive;
+    this.textEmbeddingModel = textEmbeddingModel;
+    this.voiceWarmUp = voiceWarmUp;
     /** Progetti condivisi con il desktop (ProjectStore); null finché il bootstrap non lo assegna. */
     this.projectStore = null;
     this.logger = logger;
@@ -897,7 +902,7 @@ class RemoteSessionGateway {
     this.mediaExecutor = null;
     /** Interpreta con il modello gli ordini a voce che le regole non riconoscono. */
     this.onOrder = null;
-    this.jarvis = createJarvisDesk({ gateway: this, checkVoice: privateVoiceWaveInfo, plainText });
+    this.assistant = createAssistantDesk({ gateway: this, checkVoice: privateVoiceWaveInfo, plainText });
     this.mediaOnce = createOnce();
     /** Testo copiato tra PC e telefono (ponte desktop), facoltativo. */
     this.clipboardExecutor = null;
@@ -930,6 +935,12 @@ class RemoteSessionGateway {
     this.remoteReceiptPath = path.join(path.dirname(statePath), 'logs', 'remote-action-receipts.jsonl');
     this.completedRemoteMessages = new Map();
     this.guestSessions = new Map();
+    /** Con `ownerOnly` l'AI risponde solo ai dispositivi del proprietario. */
+    this.ownerAccess = createOwnerAccess({
+      enabled: ownerOnly === true, cleanName: cleanDeviceName,
+      read: () => this.state.ownerClients,
+      write: (clients) => { this.state.ownerClients = clients; this.persist(); }
+    });
     this.guestSweepTimer = null;
     this.cspViolations = 0;
     this.guestBootstrapBuckets = new Map();
@@ -2104,13 +2115,18 @@ class RemoteSessionGateway {
    * riassocerebbe da sola dalla rete privata. Scollegare se stessi o ritirare un doppione non blocca nulla.
    */
   revokeDevice(id, { block = false } = {}) {
+    if (this.ownerAccess.owns(id)) {
+      if (this.ownerAccess.revoke(id)) this.securityEvents.append('device.revoked', { deviceId: String(id) });
+      for (const [hash, session] of this.guestSessions) if (session.clientId === String(id)) this.guestSessions.delete(hash);
+      return this.status();
+    }
     const revoked = this.state.devices.find((device) => device.id === String(id));
     const before = this.state.devices.length;
     this.state.devices = this.state.devices.filter((device) => device.id !== String(id));
     if (before !== this.state.devices.length) {
       const keyId = revoked?.identity?.keyId;
       this.previewLogged.delete(String(id));
-      this.jarvis.forget(id);
+      this.assistant.forget(id);
       // La stessa chiave ha ancora un accesso valido: era solo una voce vecchia dello stesso dispositivo.
       if (block && keyId && !this.state.devices.some((device) => device.identity?.keyId === keyId)) {
         this.state.blockedKeys = [...this.state.blockedKeys.filter((entry) => entry.keyId !== keyId), { keyId, name: revoked.name, at: Date.now() }].slice(-50);
@@ -2408,6 +2424,9 @@ class RemoteSessionGateway {
     const device = this.authenticate(request);
     return Boolean(device?.identity && this.hasScope(device, 'console'));
   }
+
+  /** Dispositivi associati e browser autorizzati: un solo elenco per chi li guarda o li revoca. */
+  allowedDevices() { return [...this.state.devices, ...this.ownerAccess.list()]; }
 
   hasScope(device, required) {
     return device?.scope === required || (device?.scope === 'remote' && ['chat', 'console'].includes(required));
@@ -2741,8 +2760,8 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/api/status') {
         return this.json(response, 200, publicIngress
-          ? { product: 'NexusNXS', anonymousAvailable: true, imageGeneration: Boolean(this.imageGenerationService?.available) }
-          : { product: 'NexusNXS', anonymousAvailable: true, pairingOptional: true, imageGeneration: Boolean(this.imageGenerationService?.available) });
+          ? { product: 'NexusNXS', anonymousAvailable: !this.ownerAccess.enabled, imageGeneration: Boolean(this.imageGenerationService?.available) }
+          : { product: 'NexusNXS', anonymousAvailable: !this.ownerAccess.enabled, pairingOptional: true, imageGeneration: Boolean(this.imageGenerationService?.available) });
       }
       if (publicIngress && request.method === 'GET' && url.pathname === '/api/capabilities') {
         return this.json(response, 200, this.capabilityManifest({ publicIngress }));
@@ -2754,7 +2773,16 @@ class RemoteSessionGateway {
       if (request.method === 'POST' && url.pathname === '/api/guest/bootstrap') {
         const address = requestAddress(request, { trustedCloudflare: publicIngress && this.trustPublicCloudflare });
         const qaRequest = this.isQaRequest(request, publicIngress);
-        if (!qaRequest && !this.persistentQuotas.allow(`bootstrap:${address}`, { limit: 80 })) {
+        const body = await this.body(request);
+        const installationId = String(body.installationId || '');
+        if (!/^[a-f0-9-]{20,80}$/i.test(installationId)) return this.json(response, 400, { error: 'Installazione non valida.' });
+        const admitted = qaRequest ? { allowed: true, owner: false } : this.ownerAccess.admit(installationId);
+        if (!admitted.allowed) {
+          // Un estraneo può bussare quanto vuole: nel registro resta al più una riga all'ora per indirizzo.
+          if (this.guestAllowed(`closed:${address}`, 1, 3_600_000) && this.guestAllowed('closed:all', 12, 3_600_000)) this.securityEvents.append('guest.access.closed', { address });
+          return this.json(response, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' });
+        }
+        if (!qaRequest && !admitted.owner && !this.persistentQuotas.allow(`bootstrap:${address}`, { limit: 80 })) {
           this.securityEvents.append('guest.bootstrap.blocked', { severity: 'warning', address, detail: 'Quota giornaliera superata' });
           return this.json(response, 429, { error: 'Limite giornaliero raggiunto. Riprova più tardi.' });
         }
@@ -2762,16 +2790,13 @@ class RemoteSessionGateway {
           this.securityEvents.append('guest.bootstrap.blocked', { severity: 'warning', address, detail: 'Limite orario superato' });
           return this.json(response, 429, { error: 'Attendi prima di creare una nuova sessione.' });
         }
-        const body = await this.body(request);
-        const installationId = String(body.installationId || '');
-        if (!/^[a-f0-9-]{20,80}$/i.test(installationId)) return this.json(response, 400, { error: 'Installazione non valida.' });
         const token = crypto.randomBytes(32).toString('base64url');
-        const accessProfile = resolveAccessProfile({
+        const accessProfile = admitted.owner ? ownerProfile() : resolveAccessProfile({
           installationId,
           secret: process.env.NEXUS_ACCESS_PROFILE_SECRET,
           bindings: process.env.NEXUS_ACCESS_PROFILE_BINDINGS
         });
-        const session = { id: crypto.randomUUID(), installationHash: tokenHash(installationId), accessProfile, qa: qaRequest, expiresAt: Date.now() + GUEST_TOKEN_TTL_MS, extractionWarnings: 0 };
+        const session = { id: crypto.randomUUID(), installationHash: tokenHash(installationId), accessProfile, qa: qaRequest, clientId: admitted.id || '', expiresAt: Date.now() + GUEST_TOKEN_TTL_MS, extractionWarnings: 0 };
         if (this.guestSessions.size >= MAX_GUEST_SESSIONS) {
           for (const [hash, candidate] of this.guestSessions) if (candidate.expiresAt < Date.now()) this.guestSessions.delete(hash);
         }
@@ -2787,6 +2812,24 @@ class RemoteSessionGateway {
           mode: 'public-beta',
           capabilities: this.capabilityManifest({ publicIngress: true })
         });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/guest/enroll') {
+        const address = requestAddress(request, { trustedCloudflare: publicIngress && this.trustPublicCloudflare });
+        if (!this.ownerAccess.enabled) return this.json(response, 404, { error: 'Risorsa non disponibile.' });
+        if (!this.pairingAllowed(address) || !this.guestAllowed('enroll:all', 60, REQUEST_WINDOW_MS)) return this.json(response, 429, { error: 'Troppi tentativi. Riprova tra un minuto.' });
+        const body = await this.body(request);
+        const installationId = String(body.installationId || '');
+        if (!/^[a-f0-9-]{36}$/i.test(installationId)) return this.json(response, 400, { error: 'Installazione non valida.' });
+        const outcome = this.ownerAccess.enroll(installationId, body.code, body.name);
+        if (outcome !== 'enrolled') {
+          this.failedPairings.set(address, [...(this.failedPairings.get(address) || []), Date.now()].slice(-5));
+          this.securityEvents.append('pairing.failed', { severity: outcome === 'voided' ? 'critical' : 'warning', address, detail: outcome === 'voided' ? 'Troppi tentativi errati: codice annullato' : 'Codice non valido o scaduto' });
+          return this.json(response, 403, { error: 'Codice non valido o scaduto.', code: 'CODE_INVALID' });
+        }
+        const client = this.ownerAccess.list().at(-1);
+        this.securityEvents.append('device.paired', { address, deviceId: client.id, deviceName: client.name, detail: 'chat:codice' });
+        this.deviceNotifications?.publish?.('device-paired', { reference: `device:${client.id}` });
+        return this.json(response, 201, { enrolled: true });
       }
       if (request.method === 'POST' && url.pathname === '/api/guest/messages') {
         const guest = this.guestSession(request);
@@ -3253,8 +3296,8 @@ class RemoteSessionGateway {
       }
       const requestKey = `${device.id}:${requestAddress(request)}`;
       const audio = url.pathname === '/api/media' && device.scope === 'console';
-      // Jarvis parla e ascolta frase per frase: ha i suoi limiti, voce per voce.
-      const spoken = url.pathname.startsWith('/api/console/jarvis/');
+      // L’assistente parla e ascolta frase per frase: ha i suoi limiti, voce per voce.
+      const spoken = url.pathname.startsWith('/api/console/assistant/');
       if (!spoken && !(audio ? this.requestAllowed(`${requestKey}:media`, MEDIA_REQUEST_LIMIT) : this.requestAllowed(requestKey))) {
         this.securityEvents.append('request.rate_limited', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name });
         return this.json(response, 429, { error: 'Troppe richieste. Attendi qualche secondo.' });
@@ -3742,7 +3785,7 @@ class RemoteSessionGateway {
         this.securityEvents.append('backups.restore', { severity: 'warning', address: requestAddress(request), deviceId: device.id, deviceName: device.name, detail: ticket.backup });
         return this.json(response, 202, { status: 'restarting', message: 'Ripristino pronto: il server si riavvia e lo applica. Control si ricollega da solo.' });
       }
-      if (spoken && await this.jarvis.handle(request, response, { device, url, address: requestAddress(request) })) return;
+      if (spoken && await this.assistant.handle(request, response, { device, url, address: requestAddress(request) })) return;
       if (request.method === 'POST' && url.pathname === '/api/console/ask') {
         // «Chiedi a NexusNXS» dalla notifica di Control: solo testo, risposta rapida, una conversazione
         // per dispositivo visibile nella cronologia del proprietario. Nessun allegato, nessuna azione.
@@ -3777,7 +3820,17 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/api/security/summary') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
-        return this.json(response, 200, { ...this.securityEvents.summary({ devices: this.state.devices }), currentDeviceId: device.id, admissions: device.identity ? this.admission.list() : [] });
+        return this.json(response, 200, { ...this.securityEvents.summary({ devices: this.allowedDevices() }), currentDeviceId: device.id, ownerOnly: this.ownerAccess.enabled, admissions: device.identity ? this.admission.list() : [] });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/security/devices/code') {
+        // Il codice con cui il proprietario apre l'AI a un suo browser o computer: lo crea solo un dispositivo che firma.
+        if (!this.hasScope(device, 'console') || !device.identity) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
+        const body = await this.body(request);
+        this.assertServing();
+        await this.verifySensitiveDevice(device, 'device-admit', body.deviceProof, request);
+        this.assertRequestAuthorized(request);
+        this.securityEvents.append('pairing.code', { deviceId: device.id, deviceName: device.name });
+        return this.json(response, 201, this.ownerAccess.issue());
       }
       if (request.method === 'POST' && url.pathname === '/api/security/devices/admit') {
         // Solo un dispositivo con chiave protetta può farne entrare un altro, e firma la decisione.
@@ -3811,11 +3864,11 @@ class RemoteSessionGateway {
         const body = await this.body(request);
         this.assertServing();
         const targetId = String(body.deviceId || '').slice(0, 128);
-        if (!this.state.devices.some((entry) => entry.id === targetId)) return this.json(response, 404, { error: 'Dispositivo non trovato.' });
+        if (!this.allowedDevices().some((entry) => entry.id === targetId)) return this.json(response, 404, { error: 'Dispositivo non trovato.' });
         await this.verifySensitiveDevice(device, 'device-revoke', body.deviceProof, request);
         this.assertRequestAuthorized(request);
         const self = targetId === device.id;
-        const payload = { ...this.securityEvents.summary({ devices: this.state.devices.filter((entry) => entry.id !== targetId) }), self };
+        const payload = { ...this.securityEvents.summary({ devices: this.allowedDevices().filter((entry) => entry.id !== targetId) }), self };
         if (self) {
           // Prima la risposta, poi la revoca: altrimenti la connessione si chiuderebbe senza esito.
           this.json(response, 200, payload);

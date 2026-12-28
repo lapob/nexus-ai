@@ -38,6 +38,7 @@ const { AIProviderRegistry } = require('../ai/ai-provider-registry');
 const { AIRuntime } = require('../ai/ai-runtime');
 const { OllamaProvider, loadOptions, runtimeLoadsDirectly } = require('../ai/providers/ollama-provider');
 const { NexusServiceProvider } = require('../ai/providers/nexus-service-provider');
+const { serviceInstallation } = require('../ai/providers/service-installation');
 const { ManagedOllamaRuntime, assertRuntimeAdmission, coreRuntimeBaseUrl, keepAdmissionFresh, managedRuntimeSecurityUsage, selectManagedRuntimePort } = require('../ai/managed-ollama-runtime');
 const { detectHardware, runtimeTuning } = require('../ai/hardware-profile');
 const {
@@ -71,6 +72,8 @@ recordModuleStage('ai');
 const { ActionRuntime } = require('../agents/action-runtime');
 const { WorkflowRuntime } = require('../agents/workflow-runtime');
 const { NativeSpeechService } = require('../voice/native-speech');
+const { ParakeetTranscriber } = require('../voice/parakeet-transcriber');
+const { TalkArchive } = require('../infrastructure/storage/talk-archive');
 const { LocalIntegrations, connectionsFromFile, disableConnectionInFile } = require('../plugins/local-integrations');
 const { NeuralSpeechService } = require('../voice/neural-speech');
 const { RemoteSpeechQueue } = require('../voice/speech-arbiter');
@@ -339,7 +342,10 @@ function bootstrapElectron({ env = process.env } = {}) {
     ? path.join(process.resourcesPath, 'whisper', 'windows-x64')
     : path.join(appRoot, 'vendor', 'whisper', 'windows-x64');
   const speechService = new NativeSpeechService({ whisperDirectory });
-  const remoteTranscriptionService = new NativeSpeechService({ whisperDirectory });
+  const remoteTranscriptionService = new ParakeetTranscriber({
+    runtimeDirectory: app.isPackaged ? path.join(process.resourcesPath, 'parakeet') : path.join(appRoot, 'vendor', 'parakeet'),
+    fallback: new NativeSpeechService({ whisperDirectory }), logger
+  });
   const pythonRuntimeDirectory = app.isPackaged
     ? path.join(process.resourcesPath, 'python', 'windows-x64')
     : path.join(appRoot, ...pythonRuntimeManifest.runtimeDirectory.split('/'));
@@ -366,9 +372,11 @@ function bootstrapElectron({ env = process.env } = {}) {
   const remoteSpeechQueue = new RemoteSpeechQueue({ neural: remoteNeuralSpeech });
   /** Spegnere l’AI libera anche la voce: da sola terrebbe più di un gigabyte di RAM per nulla. */
   const pauseAi = (options) => { managedRuntime.pause(options); remoteNeuralSpeech.release(); };
+  let ownInstallation = '';
+  const installation = () => (ownInstallation ||= serviceInstallation({ filePath: path.join(sharedDataRoot, 'service-installation.json'), vault: safeStorage }));
   const registry = new AIProviderRegistry()
     .register('ollama', (config) => new OllamaProvider(config))
-    .register('nexus-service', (config) => new NexusServiceProvider(config));
+    .register('nexus-service', (config) => new NexusServiceProvider({ ...config, service: { ...config.service, installationId: installation } }));
   const aiRuntime = new AIRuntime({ registry, logger });
   aiRuntime.initialize(runtimeConfig.ai);
   // Only state names cross the authenticated local bridge: never prompts,
@@ -585,6 +593,8 @@ function bootstrapElectron({ env = process.env } = {}) {
       const conversationStore = new ConversationStore({
         filePath: path.join(localData.database, 'conversations.sqlite3')
       });
+      // I discorsi con l’assistente stanno solo sul PC del proprietario: l'app pubblica non ne ha.
+      const talkArchive = publicClientMode ? null : new TalkArchive({ filePath: path.join(localData.database, 'talk.sqlite3') });
       const projectStore = new ProjectStore({
         filePath: path.join(localData.database, 'projects.sqlite3')
       });
@@ -619,6 +629,7 @@ function bootstrapElectron({ env = process.env } = {}) {
       storeCloseables = [
         { label: 'cronologia', close: () => conversationStore.close() },
         { label: 'memoria personale', close: () => memoryStore.close() },
+        { label: 'discorsi con NexusNXS', close: () => talkArchive?.close() },
         { label: 'cache risposte', close: () => responseCache.close() },
         { label: 'metriche prestazioni', close: () => performanceStore.close() }
       ];
@@ -686,7 +697,11 @@ function bootstrapElectron({ env = process.env } = {}) {
         statePath: path.join(localData.root, 'remote-access.json'),
         admissionDirectory: serverMode ? path.join(sharedDataRoot, 'runtime') : '',
     requireDeviceKeys: true,
+        // L'AI è del proprietario; chi vuole un server aperto a tutti lo dichiara.
+        ownerOnly: env.NEXUS_PUBLIC_ACCESS !== 'open',
         conversationStore,
+        talkArchive,
+        textEmbeddingModel: () => ipcServices?.embeddingModel?.() || '',
         performanceStore,
         telemetry: privacyTelemetry,
         communityFeedbackStore,
@@ -715,6 +730,7 @@ function bootstrapElectron({ env = process.env } = {}) {
           signal,
           hint
         }); }),
+        voiceWarmUp: () => { void remoteTranscriptionService.warmUp(); if (!managedRuntime.paused) remoteNeuralSpeech.warmUp(); },
         voiceSynthesizer: (request) => privacyTelemetry.measure('voice.tts', { component: 'voice', operation: 'synthesize', transport: 'http' },
           () => remoteSpeechQueue.synthesize({ ...request, delivery: request.delivery || 'warm' })),
         voiceInputCapabilityProvider: () => remoteTranscriptionService.audioAvailable(),
@@ -1390,13 +1406,8 @@ function bootstrapElectron({ env = process.env } = {}) {
         // AI spenta: nessun motore resta in memoria, la voce si prepara alla riaccensione.
         if (headlessMode && managedRuntimeEnabled && managedRuntime.paused) return;
         (headlessMode ? remoteNeuralSpeech : neuralSpeechService).warmUp();
-        if (headlessMode) {
-          const modelReady = serverMode ? ipcServices.warmupAI().catch(() => null) : Promise.resolve();
-          modelReady.then(async () => {
-            const started = performance.now();
-            if (await remoteTranscriptionService.warmUp()) logger.info('Riconoscimento vocale preparato in background.', { elapsedMs: Math.round(performance.now() - started) });
-          }).catch(() => {});
-        }
+        // L'orecchio si prepara in meno di due secondi quando l’assistente si apre: fino ad allora non occupa memoria.
+        if (serverMode) void ipcServices.warmupAI().catch(() => null);
       }, speechWarmupDelay, { idleSeconds: 1, retryMs: 1_000, maxWaitMs: 30_000 });
 
       // Sui profili non-lite Kokoro viene preriscaldato dopo il primo paint:

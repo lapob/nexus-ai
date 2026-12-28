@@ -12,6 +12,7 @@ const SNAPSHOT_SOURCES = [
   ['settings.json', 'settings.json', false],
   [path.join('data', 'database', 'conversations.sqlite3'), 'conversations.sqlite3', true],
   [path.join('data', 'database', 'personal-memory.sqlite3'), 'personal-memory.sqlite3', true],
+  [path.join('data', 'database', 'talk.sqlite3'), 'talk.sqlite3', true],
   [path.join('data', 'database', 'training-examples.jsonl'), 'training-examples.jsonl', false],
   // Progetti e impostazioni del server (il Core headless legge il profilo `core`, non il settings.json radice).
   [path.join('data', 'database', 'projects.sqlite3'), 'projects.sqlite3', true],
@@ -179,6 +180,7 @@ function restoreSnapshot(snapshotPath, userDataPath, { unprotect = null } = {}) 
     ['settings.json', 'settings.json'],
     ['conversations.sqlite3', path.join('data', 'database', 'conversations.sqlite3')],
     ['personal-memory.sqlite3', path.join('data', 'database', 'personal-memory.sqlite3')],
+    ['talk.sqlite3', path.join('data', 'database', 'talk.sqlite3')],
     ['training-examples.jsonl', path.join('data', 'database', 'training-examples.jsonl')],
     ['projects.sqlite3', path.join('data', 'database', 'projects.sqlite3')],
     ['core-settings.json', path.join('runtime-profiles', 'core', 'settings.json')]

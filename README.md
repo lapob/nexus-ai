@@ -1,12 +1,12 @@
 # NexusNXS
 
 NexusNXS is a privacy-first AI assistant for Windows and the web, with voice
-interaction, approved computer actions, and an isolated public guest mode. Public clients use NexusNXS Core through HTTPS; local model tooling
+interaction, approved computer actions, and a server that answers only to its owner. Clients use NexusNXS Core through HTTPS; local model tooling
 is reserved for the maintainer/server profile. The architecture is built around
 explicit consent, portable storage, and strict separation between public AI
 access and private workstation operations.
 
-> **Project status:** Founder Preview, not a commercially certified Stable release. The public guest API is not intended
+> **Project status:** Founder Preview, not a commercially certified Stable release. The client API is not intended
 > to be exposed directly to the Internet. Put an authenticated, rate-limited
 > audited public edge in front of it before deployment. The configured server
 > profile uses a separate public listener behind Cloudflare Tunnel and keeps
@@ -18,7 +18,7 @@ access and private workstation operations.
   memory, projects, conversation history, and an opt-in agent that uses an
   isolated browser, files, the screen, and open windows, asking first.
 - **NexusNXS on the web** — the same assistant in any browser, phone included,
-  installable as an app. Guest conversations are isolated from the operator's
+  installable as an app. Its conversations are isolated from the operator's
   memory, files, and tools.
 - **NexusNXS Server** — a windowless Windows process that starts only the local
   model runtime, local stores, security audit, and remote gateway. It does
@@ -30,7 +30,7 @@ The public and private paths are intentionally different:
 
 | Surface | Network | Data and capabilities |
 | --- | --- | --- |
-| Public guest AI | Hardened public proxy on an isolated listener | Guest context separated from owner data; bounded response replay retention |
+| AI for browsers and PCs | Hardened public proxy on an isolated listener | Only installations enrolled with a one-time code; context separated from owner data; bounded response replay retention |
 | Personal AI sync | Paired device session | Owner conversations and synchronized preferences |
 | NexusNXS per PC | Private network | Telemetry and explicitly approved workstation actions |
 | Model runtime | Loopback only | Never exposed directly to LAN or Internet |
@@ -51,6 +51,11 @@ for explicit research or time-sensitive questions, uses bounded HTTPS
 providers, and returns public citations without exposing client or workstation
 secrets. Provider reasoning tokens remain private; clients render concise
 operational phases and the streamed final answer.
+
+The AI is private by default: an unknown browser or app gets no session. The owner
+creates a code on the paired phone (five minutes, one use) and revokes any client from
+the same list. Whoever runs their own server and wants it open to everyone sets
+`NEXUS_PUBLIC_ACCESS=open`.
 
 ## Requirements
 
@@ -197,5 +202,5 @@ service, you must offer its users the corresponding source code. See
 Third-party libraries, fonts, icons, bundled runtimes and AI models keep their
 own licenses, listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Model weights are never stored in this repository: whoever downloads them
-accepts the publisher's license. SDXL Turbo, kept only as a configuration
-rollback, is licensed for non-commercial use.
+accepts the publisher's license. Every model used by default allows commercial
+use.

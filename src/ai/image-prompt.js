@@ -5,7 +5,7 @@
  */
 
 // FLUX.2 klein legge il prompt con un encoder linguistico (Qwen3): frasi descrittive e rapporti spaziali espliciti
-// rendono meglio delle liste di etichette in stile SDXL, che restano accettate dal modello di riserva.
+// rendono meglio delle liste di etichette in stile SDXL.
 const IMAGE_PROMPT_SYSTEM = [
   'You write prompts for a modern text-to-image model that reads natural language.',
   'Rewrite the user request as ONE English description of 50-110 words in full sentences: the main subject first with its look, then where every other element is (foreground, background, above, below, left, right), the setting, the camera framing and lens, the lighting and time of day, the colour palette, and the style or medium (photo, illustration, 3D render, painting).',

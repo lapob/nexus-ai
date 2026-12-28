@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Le parole sotto al nucleo: una frase lunga passa a pezzi, al ritmo della voce. */
-final class JarvisWords {
-    private JarvisWords() { }
+final class AssistantWords {
+    private AssistantWords() { }
 
     /** Pezzi di lunghezza simile, mai a metà di una parola. */
     static List<String> pieces(String text, int room) {

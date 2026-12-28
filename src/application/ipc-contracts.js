@@ -93,6 +93,8 @@ const CHANNELS = Object.freeze({
   remoteStatus: 'nexus:remote-status',
   remoteConfigure: 'nexus:remote-configure',
   remotePair: 'nexus:remote-pair',
+  serviceAccess: 'nexus:service-access',
+  serviceEnroll: 'nexus:service-enroll',
   remoteRevoke: 'nexus:remote-revoke',
   remoteSetup: 'nexus:remote-setup',
   startupStatus: 'nexus:startup-status',
@@ -142,12 +144,13 @@ function parseExternalUrl(value) {
   return url.toString();
 }
 
-function parseChatRequest(payload = {}) {
+/** @param {{ turns?: number }} options quante battute precedenti accompagnano la domanda */
+function parseChatRequest(payload = {}, { turns = 16 } = {}) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new NexusError('Richiesta chat non valida.', { code: 'IPC_INPUT_INVALID' });
   const question = asText(payload.question, { name: 'La domanda', max: 48000, required: true, requiredMessage: 'La domanda è obbligatoria.' });
   const mode = selectReasoningMode(question, payload.mode === 'deep' ? 'deep' : 'fast');
   const history = Array.isArray(payload.history)
-    ? payload.history.slice(-16).filter((item) => item && ['user', 'assistant'].includes(item.role)).map((item) => ({
+    ? payload.history.slice(-turns).filter((item) => item && ['user', 'assistant'].includes(item.role)).map((item) => ({
       role: item.role,
       content: asText(item.content, { name: 'Il messaggio', max: 48000 })
     }))

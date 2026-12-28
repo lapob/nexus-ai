@@ -21,8 +21,6 @@ function currentPalette(date = new Date()): CorePalette {
 
 export type { CoreState } from './core-render';
 
-/** Velocità degli anelli rispetto al riposo (un giro al minuto). */
-const HUD_SPEED: Partial<Record<CoreState, number>> = { listening: 2.5, thinking: 5, responding: 4, speaking: 3.2 };
 /** Sfumatura (px CSS) verso i bordi del contenitore che ritaglia il canvas (lo stage, overflow: clip). */
 const FEATHER = 64;
 const PULSE_EVENT = 'nxs-core-pulse';
@@ -247,12 +245,6 @@ export function Core({ state, className, level, offline = false }: { state: Core
   }, []);
 
   useEffect(() => { canvasRef.current?.dispatchEvent(new Event('nxs-core-state')); }, [state, offline]);
-
-  // Anelli dell'HUD: cambia la velocità, non la durata, così l'angolo non salta mai.
-  useEffect(() => {
-    const speed = HUD_SPEED[state] ?? 1;
-    canvasRef.current?.parentElement?.querySelectorAll('.core-hud i').forEach((ring) => ring.getAnimations?.().forEach((animation) => animation.updatePlaybackRate(speed)));
-  }, [state]);
 
   return <canvas ref={canvasRef} className={className} aria-hidden="true" data-state={state} />;
 }

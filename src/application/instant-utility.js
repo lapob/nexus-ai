@@ -7,8 +7,8 @@ const { deterministicTextReply } = require('./text-facts');
 
 // #region 01 — Ora, data e conversioni
 
-const TIME_CUE = /^(?:jarvis[,.]?\s*)?(?:che\s+ore\s+sono|dimmi\s+l['’]?ora|ora\s+attuale|what\s+time\s+is\s+it|current\s+time)[?!.\s]*$/iu;
-const DATE_CUE = /^(?:jarvis[,.]?\s*)?(?:che\s+(?:giorno|data)\s+[èe](?:\s+oggi)?|qual\s+[èe]\s+la\s+data(?:\s+di)?\s+oggi|data\s+di\s+oggi|oggi\s+che\s+giorno\s+[èe]|what(?:'s|\s+is)\s+(?:today['’]?s\s+)?date(?:\s+today)?|what\s+day\s+is\s+(?:it|today)|today['’]?s\s+date)[?!.\s]*$/iu;
+const TIME_CUE = /^(?:nexus(?:\s*nxs)?[,.]?\s*)?(?:che\s+ore\s+sono|dimmi\s+l['’]?ora|ora\s+attuale|what\s+time\s+is\s+it|current\s+time)[?!.\s]*$/iu;
+const DATE_CUE = /^(?:nexus(?:\s*nxs)?[,.]?\s*)?(?:che\s+(?:giorno|data)\s+[èe](?:\s+oggi)?|qual\s+[èe]\s+la\s+data(?:\s+di)?\s+oggi|data\s+di\s+oggi|oggi\s+che\s+giorno\s+[èe]|what(?:'s|\s+is)\s+(?:today['’]?s\s+)?date(?:\s+today)?|what\s+day\s+is\s+(?:it|today)|today['’]?s\s+date)[?!.\s]*$/iu;
 const CONVERSION_CUE = /^(?:converti|convert|quanto(?:\s+fanno|\s+sono)?|how\s+much\s+is)\s+([+-]?\d+(?:[.,]\d+)?)\s*(km|chilometri?|mi|miglia|kg|chilogrammi?|lb|libbre?|°?c|celsius|°?f|fahrenheit)\s+(?:in|to)\s+(km|chilometri?|mi|miglia|kg|chilogrammi?|lb|libbre?|°?c|celsius|°?f|fahrenheit)[?!.\s]*$/iu;
 
 const UNIT_GROUPS = Object.freeze({
@@ -61,7 +61,7 @@ const HOLIDAYS = Object.freeze({
   capodanno: [1, 1, 'Capodanno'], "l'epifania": [1, 6, "l'Epifania"], epifania: [1, 6, "l'Epifania"], befana: [1, 6, 'la Befana'],
   'san valentino': [2, 14, 'San Valentino'], ferragosto: [8, 15, 'Ferragosto'], halloween: [10, 31, 'Halloween'], 'santo stefano': [12, 26, 'Santo Stefano']
 });
-const DAYS_UNTIL_CUE = /^(?:jarvis[,.]?\s*)?(?:e\s+)?(?:quanti\s+giorni\s+(?:mancano|ci\s+sono|restano)\s+(?:fino\s+)?(?:all['’]\s*|a(?:l(?:la|lo)?)?\s+)|tra\s+quanti\s+giorni\s+(?:è|e|sarà|cade|arriva)\s+)(?:il\s+|la\s+|lo\s+|l['’])?([\p{L}'’ ]+?|\d{1,2}\s+[\p{L}]+(?:\s+\d{4})?)[?!.\s]*$/iu;
+const DAYS_UNTIL_CUE = /^(?:nexus(?:\s*nxs)?[,.]?\s*)?(?:e\s+)?(?:quanti\s+giorni\s+(?:mancano|ci\s+sono|restano)\s+(?:fino\s+)?(?:all['’]\s*|a(?:l(?:la|lo)?)?\s+)|tra\s+quanti\s+giorni\s+(?:è|e|sarà|cade|arriva)\s+)(?:il\s+|la\s+|lo\s+|l['’])?([\p{L}'’ ]+?|\d{1,2}\s+[\p{L}]+(?:\s+\d{4})?)[?!.\s]*$/iu;
 
 function localDayNumber(date, timeZone) {
   const [year, month, day] = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date).split('-').map(Number);

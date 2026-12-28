@@ -51,6 +51,10 @@ export const NON_NPM_COMPONENTS = Object.freeze([
     source: 'https://github.com/ggml-org/whisper.cpp'
   },
   {
+    name: 'sherpa-onnx (with ONNX Runtime)', license: 'Apache-2.0 / MIT', scope: 'Speech recognition runtime, downloaded and verified by the setup scripts for the owner\'s PC',
+    source: 'https://github.com/k2-fsa/sherpa-onnx'
+  },
+  {
     name: 'CPython', license: 'PSF-2.0', scope: 'Embedded Python runtime bundled with the Windows installer for the voice worker',
     source: 'https://github.com/python/cpython'
   },
@@ -91,12 +95,8 @@ export const MODEL_COMPONENTS = Object.freeze([
   { name: 'Qwen3 4B text encoder for FLUX.2 [klein] (fp8, ComfyUI packaging)', license: 'Apache-2.0', source: 'https://huggingface.co/Comfy-Org/z_image_turbo' },
   { name: 'ZONOS3-Mini by Zyphra (main voice model, GGUF, with the Italian default voices)', license: 'Apache-2.0', source: 'https://huggingface.co/Zyphra/ZONOS3-Mini' },
   { name: 'Kokoro-82M (fallback voice model, ONNX export bundled with the Windows installer)', license: 'Apache-2.0', source: 'https://huggingface.co/hexgrad/Kokoro-82M' },
-  { name: 'Whisper (speech recognition weights in ggml format)', license: 'MIT', source: 'https://github.com/openai/whisper' },
-  {
-    name: 'SDXL Turbo (rollback image model, not active)', license: 'Stability AI Non-Commercial Research Community License',
-    source: 'https://huggingface.co/stabilityai/sdxl-turbo',
-    note: 'Non-commercial only. It is listed in config solely as a rollback and must not be enabled for any commercial deployment.'
-  }
+  { name: 'Parakeet TDT 0.6B v3 by NVIDIA (main speech recognition model, int8 ONNX conversion by the sherpa-onnx project)', license: 'CC-BY-4.0', source: 'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3' },
+  { name: 'Whisper (speech recognition weights in ggml format)', license: 'MIT', source: 'https://github.com/openai/whisper' }
 ]);
 
 /** Normalizes the many shapes of the `license` field into one SPDX-ish string. */

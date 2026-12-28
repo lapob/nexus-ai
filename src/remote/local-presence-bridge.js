@@ -40,7 +40,7 @@ const PRESENCE_STATES = new Set([
 ]);
 const PRESENCE_MOTION = new Set(['system', 'reduced', 'full']);
 const PRESENCE_QUALITY = new Set(['auto', 'efficient', 'balanced', 'ultra', 'super']);
-const PRESENCE_APPEARANCE = new Set(['neural', 'saturn-experimental', 'jarvis-reactor']);
+const PRESENCE_APPEARANCE = new Set(['neural', 'saturn-experimental', 'reactor']);
 
 // #region 01 — Firma, percorsi e normalizzazione
 

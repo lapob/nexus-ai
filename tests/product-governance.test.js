@@ -11,7 +11,7 @@ const { buildReport, evaluateArtifacts, evaluateReadiness, validDesktopMotionRep
 
 function motionReport() {
   return { generatedAt: new Date().toISOString(), passed: true,
-    cores: ['saturn', 'jarvis', 'neural'].map(view => ({ view, p95Ms: 8.4, slowFrameRatio: 0, failures: [] })),
+    cores: ['saturn', 'assistant', 'neural'].map(view => ({ view, p95Ms: 8.4, slowFrameRatio: 0, failures: [] })),
     interactions: ['full', 'reduced'].map(motion => ({ motion, surfaces: { composerFrameP95Ms: 8.4 }, failures: [] })) };
 }
 

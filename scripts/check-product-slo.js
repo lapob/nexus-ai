@@ -25,7 +25,7 @@ function validDesktopMotionReport(report, limits = {}) {
     || !Array.isArray(report.interactions) || report.interactions.length !== 2) return false;
   const clean = entry => Array.isArray(entry?.failures) && entry.failures.length === 0;
   const frameWithinBudget = value => Number.isFinite(value) && value > 0 && value <= (limits.maximumFrameP95Ms ?? Infinity);
-  return ['saturn', 'jarvis', 'neural'].every(view => report.cores.filter(core => core?.view === view).length === 1)
+  return ['saturn', 'assistant', 'neural'].every(view => report.cores.filter(core => core?.view === view).length === 1)
     && report.cores.every(core => clean(core) && frameWithinBudget(core.p95Ms)
       && Number.isFinite(core.slowFrameRatio) && core.slowFrameRatio >= 0
       && core.slowFrameRatio <= (limits.maximumSlowFrameRatio ?? 1))

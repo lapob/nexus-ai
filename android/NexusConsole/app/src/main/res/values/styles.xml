@@ -12,7 +12,7 @@
         <item name="android:defaultFocusHighlightEnabled">false</item>
     </style>
     <!-- Nasce sopra la pagina di Control, senza un'animazione di Android davanti alla sua. -->
-    <style name="Theme.NexusRemote.Jarvis">
+    <style name="Theme.NexusRemote.Assistant">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@null</item>

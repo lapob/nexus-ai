@@ -1,6 +1,6 @@
 /**
- * @module remote/jarvis-clock
- * @description Sveglie, timer e promemoria detti a Jarvis. Li tiene l'orologio del telefono o del polso: suonano anche a PC spento.
+ * @module remote/assistant-clock
+ * @description Sveglie, timer e promemoria detti all’assistente. Li tiene l'orologio del telefono o del polso: suonano anche a PC spento.
  */
 
 // #region Ore e durate dette a parole

@@ -53,18 +53,18 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         shutdown.setContentDescription("Spegni il computer, dopo la conferma. Per la sola AI usa Spegni AI");
         shutdown.setOnClickListener(v -> planPower("shutdown"));
         armOnTouch(shutdown, "power-plan");
-        Button jarvis = ui.symbol("voice", NexusUi.ACCENT, true);
-        jarvis.setContentDescription("Jarvis: parla con la tua AI");
-        jarvis.setOnClickListener(view -> host.openJarvis());
-        jarvis.setOnLongClickListener(view -> {
+        Button assistant = ui.symbol("voice", NexusUi.ACCENT, true);
+        assistant.setContentDescription("Parla con NexusNXS");
+        assistant.setOnClickListener(view -> host.openAssistant());
+        assistant.setOnLongClickListener(view -> {
             // Tenendo premuto si scrive dalla tendina: la risposta torna nella notifica stessa.
             if (!ControlAsk.showPrompt(ui.context())) Notice.show(ui.context(), "Notifiche di Control spente");
             return true;
         });
-        return new CommandDock(ui, restart, jarvis, shutdown);
+        return new CommandDock(ui, restart, assistant, shutdown);
     }
 
-    /** Domanda passata da Jarvis: la stessa di quando si tocca il pulsante. */
+    /** Domanda passata dall’assistente: la stessa di quando si tocca il pulsante. */
     void ask(String action) {
         int timed = action.indexOf(':');
         if (timed > 0) planPowerIn("shutdown".equals(action.substring(0, timed)), Integer.parseInt(action.substring(timed + 1)));

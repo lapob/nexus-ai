@@ -24,6 +24,17 @@ for (const relative of config.exactCopies) {
   });
 }
 
+test('il marchio è il nucleo: una sfera e il suo anello, uguale su Android e altrove', async () => {
+  const { brandShapes, outline } = await import('../scripts/generate-brand.mjs');
+  const { above, below, ring } = brandShapes();
+  const far = ([x, y]) => Math.hypot(x, y);
+  assert.ok([...above, ...below].every((point) => far(point) < 1.0001), 'le due calotte stanno nella sfera');
+  assert.ok(Math.max(...ring.map(far)) > 1.6 && ring.every((point) => far(point) < 1.67));
+  const drawable = (name) => fs.readFileSync(path.join(root, 'android/shared-console/src/main/res/drawable', name), 'utf8');
+  const wide = brandShapes(0.15, { rx: 1.4, ry: 0.41, y: -0.105 });
+  assert.ok(drawable('ic_control_monochrome.xml').includes(outline(wide.ring, 12, 12, 6.3)), 'esegui node scripts/generate-brand.mjs');
+});
+
 test('platform variants exist at their declared dimensions', () => {
   for (const variant of config.platformVariants) {
     const candidate = path.resolve(root, variant.path);

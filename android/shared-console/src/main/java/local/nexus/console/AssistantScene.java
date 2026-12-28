@@ -24,11 +24,11 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Jarvis si vede così, uguale al polso e sul telefono: il nucleo nel suo cosmo e nient'altro. Si compone come ogni
+ * L’assistente si vede così, uguale al polso e sul telefono: il nucleo nel suo cosmo e nient'altro. Si compone come ogni
  * nucleo di Control, segue la voce, e quando c'è qualcosa da leggere sale un poco e lascia sotto le parole di quel momento.
  */
 @SuppressLint("ViewConstructor")
-final class JarvisScene extends FrameLayout {
+final class AssistantScene extends FrameLayout {
     enum State { REST, LISTENING, THINKING, SPEAKING }
 
     interface Listener { void onCore(); }
@@ -50,7 +50,7 @@ final class JarvisScene extends FrameLayout {
     /** Altezza delle parole mostrate adesso. */
     private float inked;
 
-    JarvisScene(NexusUi ui, boolean round, Listener listener) {
+    AssistantScene(NexusUi ui, boolean round, Listener listener) {
         super(ui.context());
         this.ui = ui;
         this.motion = ui.motion();
@@ -72,7 +72,7 @@ final class JarvisScene extends FrameLayout {
         yes = new CommandKeyView(ui, key);
         no = new CommandKeyView(ui, key);
         for (View view : new View[] { no, yes }) { view.setVisibility(GONE); addView(view, new LayoutParams(key, key)); }
-        // Tutto lo schermo è Jarvis: si tocca dove capita, senza mirare.
+        // Tutto lo schermo è l’assistente: si tocca dove capita, senza mirare.
         setFocusable(true);
         setSoundEffectsEnabled(false);
         setDefaultFocusHighlightEnabled(false);
@@ -177,7 +177,7 @@ final class JarvisScene extends FrameLayout {
         birth.to(1f, NexusMotion.SECTION_SWAP);
     }
 
-    /** L'orbita si apre, i grani si disperdono e sotto torna Control. */
+    /** Le stelle si disperdono e sotto torna Control. */
     void leave(Runnable gone) {
         if (away) return;
         away = true;
@@ -204,20 +204,20 @@ final class JarvisScene extends FrameLayout {
         state = next;
         cosmos.setLevel(0f);
         cosmos.show(next == State.LISTENING ? CosmosView.LISTENING : next == State.THINKING ? CosmosView.THINKING : next == State.SPEAKING ? CosmosView.SPEAKING : CosmosView.REST);
-        setContentDescription(next == State.REST ? "Jarvis: parla" : next == State.LISTENING ? "Jarvis ti ascolta: ho finito" : next == State.THINKING ? "Jarvis sta lavorando: ferma" : "Jarvis parla: interrompi");
+        setContentDescription(next == State.REST ? "NexusNXS: parla" : next == State.LISTENING ? "NexusNXS ti ascolta: ho finito" : next == State.THINKING ? "NexusNXS sta lavorando: ferma" : "NexusNXS parla: interrompi");
         if (next != State.REST) setKeepScreenOn(true);
         removeCallbacks(linger);
         if (next == State.LISTENING && !asking) hush();
         else if (next == State.REST) postDelayed(linger, LINGER_MS);
     }
 
-    /** La voce, di chi parla o di Jarvis: il nucleo e la sua orbita la seguono. */
+    /** La voce, di chi parla o dell’assistente: il nucleo e la sua polvere la seguono. */
     void setLevel(float value) { cosmos.setLevel(value); }
 
-    /** Il corpo luminoso sull'orbita: acceso solo quando il PC ha risposto davvero. */
+    /** Pieno di luce solo quando il PC ha risposto davvero. */
     void setPc(boolean here) { cosmos.setPc(here ? ControlCoreView.PC_LIT : ControlCoreView.PC_DARK); }
 
-    /** Ciò che Jarvis sta per fare, un segno per cosa; {@link #land} quando è fatta. */
+    /** Ciò che l’assistente sta per fare, un segno per cosa; {@link #land} quando è fatta. */
     void work(List<String> glyphs) { cosmos.work(glyphs); }
     void land(int index) { cosmos.land(index); }
     void release() { cosmos.release(); }
@@ -230,13 +230,13 @@ final class JarvisScene extends FrameLayout {
     private final Runnable linger = () -> { setKeepScreenOn(false); if (!asking) hush(); };
 
     /** Ciò che ha capito, più tenue: si vede se ha sentito giusto. */
-    void heard(String text) { write(JarvisWords.start(text, room()), NexusUi.MUTED); }
+    void heard(String text) { write(AssistantWords.start(text, room()), NexusUi.MUTED); }
 
     /** Le parole del momento, mentre le dice. */
     void saying(String text, float progress) {
         if (asking) return;
-        if (!text.equals(sentence)) { sentence = text; pieces = JarvisWords.pieces(text, room()); }
-        write(JarvisWords.at(pieces, progress), NexusUi.TEXT);
+        if (!text.equals(sentence)) { sentence = text; pieces = AssistantWords.pieces(text, room()); }
+        write(AssistantWords.at(pieces, progress), NexusUi.TEXT);
     }
 
     /** Una domanda o qualcosa che non è andato: resta scritta finché non si risponde. */

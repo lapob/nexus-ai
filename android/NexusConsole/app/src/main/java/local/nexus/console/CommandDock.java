@@ -10,7 +10,7 @@ import android.widget.LinearLayout;
 import local.nexus.console.ui.NexusUi;
 
 /**
- * I comandi in fondo a Control: Riavvia, Jarvis al centro, Spegni. Jarvis è un quadrato; gli altri due si dividono il resto.
+ * I comandi in fondo a Control: Riavvia, l’assistente al centro, Spegni. L’assistente è un quadrato; gli altri due si dividono il resto.
  * Se le parole non ci stanno il testo si stringe un poco, poi le icone lasciano il posto e infine i due comandi vanno uno sopra l'altro.
  */
 @SuppressLint("ViewConstructor")

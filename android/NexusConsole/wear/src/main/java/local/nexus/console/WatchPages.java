@@ -41,7 +41,7 @@ final class WatchPages {
         void equalizer(View from);
         /** Il dito tira il nucleo verso una parte. */
         void lean(float x, float y);
-        void openJarvis();
+        void openAssistant();
     }
 
     final FrameLayout[] pages = new FrameLayout[COUNT];

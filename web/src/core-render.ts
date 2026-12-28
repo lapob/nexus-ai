@@ -6,126 +6,77 @@
  * Nessun accesso al DOM: dimensioni, area visibile, movimento ridotto e visibilità arrivano dall'host (Core.tsx).
  */
 import { adaptQuality } from './adaptive-quality';
-import { breatheCorePoint, coreBreath, coreZoom, CORE_BREATH_WGSL } from './core-breath';
-import { CORE_ENERGY, CORE_TINT_ONLINE, coreMood, corePulse, paletteTint, pulseLift, type CorePalette, type CoreState } from './nexus-core';
+import { coreBreath, coreZoom, CORE_BREATH_WGSL, CORE_STAR_WGSL } from './core-breath';
+import { CORE_ENERGY, CORE_TINT_ONLINE, coreMood, corePulse, coreStar, coreTints, paletteTint, placeStar, pulseLift, type CoreKind, type CorePalette, type CorePose, type CoreState } from './nexus-core';
 
 export type { CoreState } from './nexus-core';
 /** Energie degli stati: dal modulo condiviso `nexus-core` (stesse del sito e di Control). */
 export const ENERGY = CORE_ENERGY;
 
-// Tre popolazioni: guscio sferico, due anelli orbitali "HUD" a segmenti, nucleo interno.
-const SPHERE = 5_200;
-const RING = 900;
-const INNER = 500;
-const PARTICLES = SPHERE + RING * 2 + INNER;
-const FALLBACK_PARTICLES = 1_600;
+// La materia condivisa (nexus-core): stelle della sfera, polvere in orbita, cuore.
+const BODY = 5_200;
+const DUST = 1_700;
+const HEART = 500;
+const PARTICLES = BODY + DUST + HEART;
+/** Le stesse tre parti dove si disegna senza WebGPU. */
+const FALLBACK = { body: 1_250, dust: 330, heart: 90 };
+/** Raggio della sfera nello spazio del canvas. */
+const RADIUS = 0.62;
 // Il canvas è SPREAD volte il riquadro del nucleo (styles.css): nella fioritura le particelle arrivano
 // a ~2,7× il raggio e prima venivano tagliate di netto dal bordo del canvas ("chiuso in un box").
 const SPREAD = 2;
 
-// Ogni istanza è un quad; la posizione nasce da un hash dell'indice (distribuzione
-// di Fibonacci sulla sfera, oppure orbite inclinate) e da onde dipendenti da tempo ed energia.
-// Popolazioni: sfera di Fibonacci; anelli orbitali su piani inclinati opposti, segmenti
-// luminosi che scorrono come dati; nucleo interno denso e più bianco che pulsa con l'energia.
-// Respiro: tint.w è l'ampiezza (0 con movimento ridotto, sale piano all'avvio); `g` sfasa
-// ogni particella, così il nucleo si scompone a onda (fiorisce o collassa) e si ricompone.
+// Ogni istanza è un quad: posto e movimento vengono da CORE_STAR_WGSL (stesse formule di nexus-core), qui si aggiungono la
+// luce e la proiezione. u.tint.w è l'ampiezza del respiro (0 con movimento ridotto, sale piano all'avvio).
 // Frammento: punto nitido con bordo antialias più un alone leggero, mai una macchia.
 // Dissolvenza: oltre ~0,6 del canvas (cerchio) e a FEATHER px dai bordi visibili (u.clip, in NDC)
 // la particella perde luce e dimensione fino a sparire nel vuoto; mai un taglio netto.
-// Reazione (u.pulse): x = raggio del fronte d'onda, y = ampiezza (0 senza onda), w = luce (più bassa con il server
-// non raggiungibile). L'onda parte dal cuore: i grani sul fronte si sollevano appena e si accendono, poi tutto torna composto.
-// Forma di ogni stato (u.mode): x = energia accumulata nel tempo (le fasi avanzano, non si ricalcolano: un cambio di stato
-// accelera il nucleo senza farlo saltare), y = ascolto (onde che entrano dal volto della sfera), z = pensiero (bracci a
-// spirale che scorrono), w = voce (onde che partono dall'equatore). Gli ultimi tre valgono 0–1 e si mescolano.
-// A riposo: veli di luce lenti sulla superficie, qualche grano che brilla, una cometa in testa a ogni anello.
+// Reazione (u.pulse): x = raggio del fronte d'onda, y = ampiezza (0 senza onda), z = quanto blu e viola si staccano
+// dall'accento, w = luce (più bassa con il server non raggiungibile). L'onda parte dal cuore: i grani sul fronte si sollevano
+// appena e si accendono, poi tutto torna composto.
+// Forma di ogni stato (u.mode): galassia, voce, verso fuori, giro compiuto (vedi CorePose).
+// A riposo: veli di luce lenti sulla superficie e qualche stella che brilla.
 // (I commenti stanno fuori dalla stringa: il testo WGSL entra intero nel bundle.)
 const SHADER = /* wgsl */ `
 struct U{time:f32,energy:f32,aspect:f32,scale:f32,tint:vec4f,clip:vec4f,feather:vec4f,mode:vec4f,pulse:vec4f};
 @group(0)@binding(0)var<uniform>u:U;
-${CORE_BREATH_WGSL}
-struct Out{@builtin(position)position:vec4f,@location(0)local:vec2f,@location(1)glow:f32,@location(2)white:f32};
-fn hash(n:f32)->f32{return fract(sin(n*12.9898)*43758.5453);}
-fn rotY(p:vec3f,a:f32)->vec3f{let c=cos(a);let s=sin(a);return vec3f(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
-fn rotX(p:vec3f,a:f32)->vec3f{let c=cos(a);let s=sin(a);return vec3f(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
-fn rotZ(p:vec3f,a:f32)->vec3f{let c=cos(a);let s=sin(a);return vec3f(c*p.x-s*p.y,s*p.x+c*p.y,p.z);}
+${CORE_BREATH_WGSL}${CORE_STAR_WGSL}
+struct Out{@builtin(position)position:vec4f,@location(0)local:vec2f,@location(1)glow:f32,@location(2)color:vec3f};
 @vertex
 fn vs(@builtin(vertex_index)vertex:u32,@builtin(instance_index)instance:u32)->Out{
-let i=f32(instance);
-let e0=hash(i);
-var p:vec3f;
-var br=1.;
-var white=0.;
-var sb=1.;
-var g=0.;
-if(instance<${SPHERE}u){
-let ct=f32(${SPHERE});
-let y=1.-(i/(ct-1.))*2.;
-let ring=sqrt(max(0.,1.-y*y));
-let th=2.39996323*i;
-let wave=sin(u.time*.6+u.mode.x*1.4+e0*6.2831+y*4.);
-var rd=.62+.05*wave*(.4+u.energy)+.05*(e0-.5)*u.energy;
-let an=u.time*.08+u.mode.x*.22+u.mode.z*.35*sin(y*3.+u.time*.5);
-let q=rotY(vec3f(cos(th)*ring,y,sin(th)*ring),an);
-let hear=sin((1.-q.z)*8.+u.time*6.);
-let say=sin(abs(y)*9.-u.time*8.)*(1.-y*y);
-rd+=.075*u.mode.y*hear*smoothstep(-.4,.9,q.z)+.09*u.mode.w*say;
-let veil=.5+.5*sin(q.x*2.1+q.y*3.2+u.time*.33+1.7*sin(q.y*2.6-q.z*1.9+u.time*.21));
-let arm=pow(.5+.5*sin((th+an)*3.+y*7.-u.time*2.2),3.);
-br=mix(.6+.85*veil*veil,.3+2.1*arm,u.mode.z)*(1.+.7*u.mode.y*hear*max(q.z,0.)+.8*u.mode.w*say);
-rd+=.07*u.mode.z*(arm-.3);
+let k=select(select(2u,1u,instance<${BODY + DUST}u),0u,instance<${BODY}u);
+let i=f32(instance)-select(select(${BODY + DUST}.,${BODY}.,k==1u),0.,k==0u);
+let n=select(${HEART}.,${BODY}.,k==0u);
+let e0=fract(i*.7548776662);
+let e1=fract(i*.569840291);
+let y=1.-2.*(i+.5)/n;
+let b=u.tint.w*cb(u.time,e0*.16+select(.04+(1.-y)*.07,.2,k==1u));
+let q=ps(k,i,n,u.time,b,u.mode);
+var p=q.xyz*${RADIUS}*mix(1.,cz(u.time),u.tint.w);
+let v=.5+.5*sin(q.x*2.1+q.y*3.2+u.time*.33+1.7*sin(q.y*2.6-q.z*1.9+u.time*.21));
 let star=step(.985,e0)*pow(.5+.5*sin(u.time*1.3+e0*900.),6.);
-p=q*rd;
-br+=2.4*star;
-white=max(.9*star,.35*u.mode.z*arm);
-sb=1.+.7*star;
-g=.04+(1.-y)*.07;
-}else if(instance<${SPHERE + RING * 2}u){
-let k=i-f32(${SPHERE});
-let sd=k>=f32(${RING});
-let j=select(k,k-f32(${RING}),sd);
-let a=j/f32(${RING})*6.2831853;
-let dir=select(1.,-1.,sd);
-let sp=dir*(u.time*.12+u.mode.x*.35);
-let rd=select(.88,.97,sd)+.012*(e0-.5);
-p=vec3f(cos(a+sp)*rd,.006*(e0-.5),sin(a+sp)*rd);
-p=rotX(p,select(.22,-.3,sd));
-p=rotZ(p,select(.38,-.5,sd));
-let da=fract(a*select(9.,14.,sd)/6.2831853-u.time*.15*dir);
-let co=pow(fract(dir*a/6.2831853-u.time*.045-u.mode.x*.1),22.);
-br=select(.25,1.7,da<select(.55,.35,sd))*(.6+.4*u.energy)+3.*co;
-white=.4+.6*co;
-sb=1.1+.9*co;
-g=.17+j/f32(${RING})*.1;
-}else{
-let k=i-f32(${SPHERE + RING * 2});
-let y=1.-(k/f32(${INNER - 1}))*2.;
-let ring=sqrt(max(0.,1.-y*y));
-let th=2.39996323*k;
-let pu=(1.+.18*sin(u.time*1.2+u.mode.x*2.4+e0*3.)*(.3+u.energy))*(1.+.3*u.mode.y+.55*u.mode.w-.22*u.mode.z);
-p=rotY(vec3f(cos(th)*ring,y,sin(th)*ring)*(.14+.1*e0)*pu,-u.time*.4);
-white=.7;
-br=.8+.6*u.energy;
-sb=1.3;
-}
-let b=u.tint.w*cb(u.time,e0*.16+g);
-p=bp(p,b,hash(i+3.),u.time)*mix(1.,cz(u.time),u.tint.w);
-br*=1.-.26*abs(b);
+var br=mix(.55+.8*v*v,1.05,u.mode.x)+2.4*star;
+var sb=1.+.7*star;
+if(k==1u){br=.5+1.1*v*v+.5*u.mode.y;sb=.85+.5*e1;}
+if(k==2u){br=.7+.15*u.energy+.3*u.mode.y;sb=1.1;}
+br*=(1.+1.5*q.w)*(1.-.26*abs(b));
 let pr=length(p)-u.pulse.x;
 let wv=u.pulse.y*exp(-pr*pr*36.);
 p*=1.+.09*wv;
-p=rotX(p,.35);
 let dp=1./(2.2-p.z);
 let cs=array<vec2f,4>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(-1.,1.),vec2f(1.,1.));
 let cn=cs[vertex];
-let c=vec2f(p.x*dp/u.aspect,p.y*dp)*${(1.9 / SPREAD).toFixed(3)}*u.scale;
+let c=vec2f(p.x*dp/u.aspect,-p.y*dp)*${(1.9 / SPREAD).toFixed(3)}*u.scale;
 let ed=min(c-u.clip.xy,u.clip.zw-c)/u.feather.xy;
-let fd=(1.-smoothstep(.56,.97,length(c*vec2f(u.aspect,1.))))*smoothstep(0.,1.,min(ed.x,ed.y));
-let size=(.0035+.006*hash(i+7.))*(1.+u.energy*.6)*u.scale*sb*${(1 / SPREAD).toFixed(3)}*(.35+.65*fd);
+let fd=(1.-smoothstep(.62,.97,length(c*vec2f(u.aspect,1.))))*smoothstep(0.,1.,min(ed.x,ed.y));
+let size=(.004+.0065*fract(i*.317))*(1.+u.energy*.5)*u.scale*sb*${(1 / SPREAD).toFixed(3)}*(.35+.65*fd);
+let ro=fract(i*.1414213+.3);
+let cool=mix(u.tint.rgb,select(vec3f(.6,.42,1.),vec3f(.3,.5,1.),ro<.92),.88*u.pulse.z);
 var out:Out;
 out.position=select(vec4f(c+cn*vec2f(size/u.aspect,size),0.,1.),vec4f(0.,0.,2.,1.),fd<.002);
 out.local=cn;
-out.glow=(.35+.65*(p.z*.5+.5))*(.55+.45*u.energy)*br*fd*u.pulse.w*(1.+1.4*wv);
-out.white=white;
+out.glow=(.3+.7*clamp(p.z/${RADIUS}*.5+.5,0.,1.))*(.95+.15*u.energy)*max(br,0.)*fd*u.pulse.w*(1.+1.4*wv);
+out.color=mix(select(select(cool,u.tint.rgb,ro<.68),vec3f(.92,1.,1.),ro<.24),vec3f(.92,1.,1.),max(.4*f32(k==2u),.9*star));
 return out;
 }
 @fragment
@@ -133,18 +84,17 @@ fn fs(ip:Out)->@location(0)vec4f{
 let d=dot(ip.local,ip.local);
 if(d>1.){discard;}
 let fo=(1.-smoothstep(.2,.55,d))*.85+exp(-d*5.)*.35;
-let co=mix(u.tint.rgb,vec3f(.92,1.,1.),ip.white);
-return vec4f(co*fo*ip.glow,fo*ip.glow);
+return vec4f(ip.color*fo*ip.glow,fo*ip.glow);
 }
 `;
 
 /** Area visibile del canvas in NDC [sinistra, basso, destra, alto] e sfumatura in NDC [x, y]. */
 export type Clip = { rect: [number, number, number, number]; feather: [number, number] };
 type Surface = HTMLCanvasElement | OffscreenCanvas;
-/** Reazione del nucleo in un fotogramma: fronte e ampiezza dell'onda d'energia, tinta e luce secondo lo stato del server. */
-type Reaction = { front: number; amp: number; tint: [number, number, number]; glow: number };
-/** Forma dello stato in un fotogramma: energia accumulata e peso di ascolto, pensiero e voce (0–1). */
-type Mode = { phase: number; listen: number; think: number; speak: number };
+/** Reazione del nucleo in un fotogramma: fronte e ampiezza dell'onda d'energia, tinta, ricchezza di colori e luce secondo lo stato del server. */
+type Reaction = { front: number; amp: number; tint: [number, number, number]; cool: number; glow: number };
+/** Forma dello stato in un fotogramma: la posa condivisa (0–1), con il giro che avanza e non si ricalcola mai. */
+type Mode = CorePose;
 type Renderer = { frame: (time: number, energy: number, breath: number, clip: Clip, react: Reaction, mode: Mode) => void; resize: (width: number, height: number) => void; destroy: () => void };
 
 // Tipi WebGPU minimi e locali: niente dipendenza @webgpu/types da installare.
@@ -183,7 +133,7 @@ async function webgpuRenderer(canvas: Surface): Promise<Renderer | null> {
       if (lost) return;
       const { tint } = react;
       data.set([time, energy, aspect, Math.min(1, aspect < 1 ? aspect * 1.25 : 1), tint[0], tint[1], tint[2], breath, ...clip.rect, ...clip.feather, 0, 0,
-        mode.phase, mode.listen, mode.think, mode.speak, react.front, react.amp, 0, react.glow]);
+        mode.open, mode.voice, mode.out, mode.spun, react.front, react.amp, react.cool, react.glow]);
       device.queue.writeBuffer(uniforms, 0, data);
       const encoder = device.createCommandEncoder();
       const pass = encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] });
@@ -201,65 +151,43 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
   const context = (canvas as HTMLCanvasElement).getContext('2d') as CanvasRenderingContext2D | null;
   if (!context) return null;
   let width = 1; let height = 1;
-  const point = { x: 0, y: 0, z: 0 };
+  const point = { x: 0, y: 0, z: 0, wave: 0 };
+  // I posti si calcolano una volta; una tinta per volta, così il colore cambia quattro volte a fotogramma e non mille.
+  const stars = (['dust', 'body', 'heart'] as CoreKind[]).flatMap((kind) => Array.from({ length: FALLBACK[kind] }, (_, index) => ({ star: coreStar(kind, index, FALLBACK[kind]), grain: (index * 0.317) % 1, rank: 1 - 2 * (index + 0.5) / FALLBACK[kind] })))
+    .sort((a, b) => a.star.tint - b.star.tint);
   const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   return {
     resize: (w, h) => { width = w; height = h; },
     frame: (time, energy, breath, clip, react, mode) => {
-      const color = `rgb(${react.tint.map((value) => Math.round(value * 255)).join(' ')})`;
+      const inks = coreTints(react.tint, react.cool).map((ink) => `rgb(${ink.map((value) => Math.round(value * 255)).join(' ')})`);
       context.clearRect(0, 0, width, height);
-      context.fillStyle = color;
       context.globalCompositeOperation = 'lighter';
       const zoom = 1 + (coreZoom(time) - 1) * breath;
       const half = Math.min(width, height) / 2;
-      const radius = half * 0.6 / SPREAD * zoom;
+      const radius = half * RADIUS * 1.9 / SPREAD * zoom;
       const dpr = density();
       // Stessa dissolvenza dello shader, in pixel del canvas.
       const [left, bottom, right, top] = clip.rect;
       const edgeX = clip.feather[0] * width / 2, edgeY = clip.feather[1] * height / 2;
-      const fade = (x: number, y: number) => (1 - smooth(0.56, 0.97, Math.hypot(x - width / 2, y - height / 2) / half))
+      const fade = (x: number, y: number) => (1 - smooth(0.62, 0.97, Math.hypot(x - width / 2, y - height / 2) / half))
         * smooth(0, 1, Math.min((x - (left + 1) * width / 2) / edgeX, ((right + 1) * width / 2 - x) / edgeX, (y - (1 - top) * height / 2) / edgeY, ((1 - bottom) * height / 2 - y) / edgeY));
-      const angle = time * 0.08 + mode.phase * 0.22;
-      for (let i = 0; i < FALLBACK_PARTICLES; i += 1) {
-        const y = 1 - (i / (FALLBACK_PARTICLES - 1)) * 2;
-        const ring = Math.sqrt(1 - y * y);
-        const theta = 2.39996323 * i + angle;
-        const seed = (i * 0.7548776662) % 1;
-        // Stesso respiro del percorso WebGPU: scomposizione a onda dall'alto verso il basso.
-        const b = breath * coreBreath(time, seed * 0.16 + 0.04 + (1 - y) * 0.07);
-        const p = breatheCorePoint(point, Math.cos(theta) * ring, y, Math.sin(theta) * ring, b, seed, time);
-        // Stessa onda d'energia dello shader: i grani sul fronte si sollevano e si accendono.
-        const wv = react.amp > 0 ? pulseLift(Math.hypot(p.x, p.y, p.z) * 0.62, react.front, react.amp) : 0;
-        if (wv > 0) { const lift = 1 + 0.09 * wv; p.x *= lift; p.y *= lift; p.z *= lift; }
-        // Forma dello stato, come nello shader: ascolto dal volto della sfera, voce dall'equatore, pensiero a bracci.
-        const hear = mode.listen * Math.sin((1 - p.z) * 8 + time * 6) * Math.max(0, p.z), say = mode.speak * Math.sin(Math.abs(y) * 9 - time * 8) * (1 - y * y);
-        const wave = 1 + 0.06 * Math.sin(time * 0.6 + mode.phase * 1.4 + i + y * 4) * (0.4 + energy) + 0.12 * hear + 0.14 * say;
-        const arm = mode.think > 0.01 ? 1 + mode.think * (1.4 * (0.5 + 0.5 * Math.sin(theta * 3 + y * 7 - time * 2.2)) ** 3 - 0.6) : 1;
-        const depth = 1 / (2.2 - p.z);
-        // Stessa resa del percorso WebGPU: particelle vicine più grandi e luminose.
-        const front = Math.min(1, Math.max(0, p.z * 0.5 + 0.5));
-        const sx = width / 2 + p.x * radius * wave * depth * 1.7, sy = height / 2 + p.y * radius * wave * depth * 1.7;
+      let ink = -1;
+      for (const { star, grain, rank } of stars) {
+        if (star.tint !== ink) { ink = star.tint; context.fillStyle = inks[ink]; }
+        // Stesso respiro e stessa luce del percorso WebGPU.
+        const b = breath * coreBreath(time, star.seed * 0.16 + (star.kind === 'dust' ? 0.2 : 0.04 + (1 - rank) * 0.07));
+        const p = placeStar(point, star, time, b, mode);
+        const wv = react.amp > 0 ? pulseLift(Math.hypot(p.x, p.y, p.z) * RADIUS, react.front, react.amp) : 0;
+        const depth = (1 + 0.09 * wv) / (2.2 - p.z * RADIUS);
+        const sx = width / 2 + p.x * radius * depth, sy = height / 2 + p.y * radius * depth;
         const f = fade(sx, sy);
         if (f < 0.002) continue;
-        const size = (1.2 + 2.4 * front) * dpr * (0.8 + 0.4 * energy) * (0.35 + 0.65 * f);
-        const lift = react.glow * (1 + 1.4 * wv);
-        context.globalAlpha = Math.min(1, (0.35 + 0.65 * front) * (0.6 + 0.4 * energy) * (1 - 0.26 * Math.abs(b)) * f * lift * arm * (1 + 0.6 * (hear + say)));
+        const front = Math.min(1, Math.max(0, p.z * 0.5 + 0.5));
+        const size = (0.9 + 1.5 * grain + 0.7 * front) * dpr * (0.8 + 0.4 * energy) * (0.35 + 0.65 * f);
+        const veil = 0.5 + 0.5 * Math.sin(p.x * 2.1 + p.y * 3.2 + time * 0.33);
+        context.globalAlpha = Math.min(1, Math.max(0, (0.3 + 0.7 * front) * (0.7 + 0.4 * energy) * (0.65 + 0.6 * veil) * (1 + 1.5 * p.wave) * (1 - 0.26 * Math.abs(b)) * (1 + 1.4 * wv) * f * react.glow));
         context.fillRect(sx - size / 2, sy - size / 2, size, size);
       }
-      // Anelli orbitali a segmenti, come nel percorso WebGPU.
-      context.strokeStyle = color;
-      context.lineWidth = Math.max(1, dpr * 1.2);
-      for (const [index, [scale, tilt, dash]] of ([[1.42, 0.42, 9], [1.56, -0.55, 14]] as const).entries()) {
-        const direction = index ? -1 : 1;
-        const circumference = Math.PI * 2 * radius * scale;
-        context.globalAlpha = (0.35 + 0.35 * energy) * react.glow;
-        context.setLineDash([circumference / dash * 0.5, circumference / dash * 0.5]);
-        context.lineDashOffset = -direction * 40 * (time * 0.3 + mode.phase);
-        context.beginPath();
-        context.ellipse(width / 2, height / 2, radius * scale, radius * scale * 0.34, tilt, 0, Math.PI * 2);
-        context.stroke();
-      }
-      context.setLineDash([]);
       context.globalAlpha = 1;
     },
     destroy: () => {}
@@ -300,13 +228,13 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
   // Tavolozza: il colore corrente insegue quello dell'accento con lo stesso passo dello stato del server.
   let palette: CorePalette = { base: [...CORE_TINT_ONLINE], drift: null, depth: 0 };
   const accentTint: [number, number, number] = [...CORE_TINT_ONLINE];
-  const react: Reaction = { front: 0, amp: 0, tint: coreMood(0).tint, glow: 1 };
+  const react: Reaction = { front: 0, amp: 0, tint: coreMood(0).tint, cool: 1, glow: 1 };
   let backend = 'webgpu';
   let disposed = false;
   let frame = 0;
   let energy = energy0, target = energy0;
-  // Le fasi avanzano con l'energia (integrale nel tempo): tempo × energia faceva schizzare la sfera a ogni cambio di stato.
-  const mode: Mode = { phase: 0, listen: 0, think: 0, speak: 0 };
+  // Il giro avanza con l'energia (integrale nel tempo): tempo × energia faceva schizzare la sfera a ogni cambio di stato.
+  const mode: Mode = { open: 0, voice: 0, out: 0, spun: 0 };
   let state: CoreState = 'idle', level = 0;
   let focus = 0; // quanto il nucleo è impegnato: più lo è, meno si disperde nel respiro e più la sua forma si legge
   let reduced = reduced0, visible = true;
@@ -371,11 +299,12 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     const ease = (rate: number) => halted() ? 1 : 1 - Math.exp(-elapsed * rate);
     energy += (target - energy) * ease(2.6);
     const time = still ?? (reduced ? 0 : (clock - startedAt) / 1000);
-    mode.phase = halted() ? time * energy : mode.phase + elapsed * energy;
-    const voiced = 0.22 + 0.78 * level;
-    mode.listen += ((state === 'listening' ? voiced : 0) - mode.listen) * ease(9);
-    mode.speak += ((state === 'speaking' ? voiced : 0) - mode.speak) * ease(9);
-    mode.think += ((state === 'thinking' ? 1 : state === 'responding' ? 0.6 : 0) - mode.think) * ease(2.2);
+    const talks = state === 'speaking' || state === 'responding';
+    mode.spun = halted() ? time * 0.12 : mode.spun + elapsed * (0.08 + 0.22 * energy + 0.3 * mode.voice);
+    const loud = state === 'listening' || state === 'speaking' ? 0.22 + 0.78 * level : state === 'responding' ? 0.3 : 0;
+    mode.voice += (loud - mode.voice) * ease(9);
+    mode.out += ((talks ? 1 : 0) - mode.out) * ease(4);
+    mode.open += ((state === 'thinking' ? 1 : 0) - mode.open) * ease(state === 'thinking' ? 2.6 : 3.6);
     focus += ((state === 'idle' || state === 'error' ? 0 : 1) - focus) * ease(2.4);
     const wanted = paletteTint(palette, time, halted());
     for (let index = 0; index < 3; index += 1) accentTint[index] += (wanted[index] - accentTint[index]) * moodStep;
@@ -385,7 +314,7 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     const breath = ramp * ramp * (3 - 2 * ramp) * (1 - 0.86 * focus);
     const wave = halted() ? { front: 0, amp: 0 } : corePulse((clock - pulse.at) / 1000, pulse.strength);
     react.front = wave.front; react.amp = wave.amp;
-    react.tint = mood.tint; react.glow = mood.glow;
+    react.tint = mood.tint; react.cool = mood.cool; react.glow = mood.glow;
     // Fotogrammi pieni (60/120/144/240 Hz): sotto sforzo cala prima la densità, il ritmo solo per ultimo.
     tick += 1;
     if (!((throttle || rest) && tick % 2 === 1 && !halted())) renderer.frame(time, Math.min(energy, mood.energyCap), breath, clip, react, mode);

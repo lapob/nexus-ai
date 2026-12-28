@@ -1,29 +1,34 @@
 /**
- * @module remote/jarvis-desk
+ * @module remote/assistant-desk
  * @description La AI del proprietario dentro Control, tutta a voce: ascolta, risponde, si ricorda di ciò che ci si è detti e
  * capisce gli ordini per il PC. Si apre con la firma della chiave protetta del telefono, che dà un permesso a tempo tenuto solo in
  * memoria: il token da solo non chiede nulla. Dall'ingresso pubblico questi indirizzi non esistono.
  */
 const crypto = require('node:crypto');
-const { MAX_SPEECH_AUDIO } = require('../voice/speech-segments');
+const { MAX_SPEECH_AUDIO, pcmWave } = require('../voice/speech-segments');
 const { readWindowsDrives } = require('../infrastructure/windows/disk-space-watch');
-const { createJarvisDays } = require('./jarvis-days');
-const { LONGEST_S } = require('./jarvis-clock');
+const { mendNames } = require('../voice/heard-names');
+const { explicitMemoryInstruction } = require('../infrastructure/storage/personal-memory-store');
+const { createAssistantDays } = require('./assistant-days');
+const { LONGEST_S } = require('./assistant-clock');
 const { cleanQuery, searches, siteLabel } = require('./desktop-pages');
-const { describe, findApplication, interpretOrder, questionAbout, resumeOrder, sentence } = require('./jarvis-orders');
+const { describe, findApplication, interpretOrder, questionAbout, resumeOrder, sentence } = require('./assistant-orders');
 
-const PREFIX = '/api/console/jarvis/';
+const PREFIX = '/api/console/assistant/';
 const PASS_MS = 12 * 60 * 60 * 1_000;
 const ASKED_MS = 60_000;
+const LEARN_MS = 8_000;
+/** Sotto questa sicurezza erano rumori o parole d'altri: meglio chiedere di ripetere che capire a caso. */
+const HEARD_WELL = 0.62;
 const MAX_TEXT = 12_000;
 const MAX_SPOKEN = 1_200;
 const MAX_VOICE_BYTES = 1_024 * 1_024;
 const MAX_VOICE_SECONDS = 30;
 /** Richieste al minuto: larghe per una persona che parla, strette per un programma. */
-const LIMITS = Object.freeze({ open: 12, hear: 24, understand: 40, ask: 24, say: 90, afresh: 12 });
+const LIMITS = Object.freeze({ open: 12, hear: 90, understand: 40, ask: 24, say: 90, afresh: 12 });
 
 const FILE_WORK = /^(?:mi )?(?:crea|sposta|rinomina|copia|elimina|cancella|leggi|elenca|mostra|scrivi)(?:mi)?\b.*\b(?:file|cartell[ae]|document[oi])\b/i;
-const NAMED = /^(?:(?:ehi|hey|ok|okay|senti|ascolta)[\s,]+)?jarvis[\s,.!:]+(?=\S)/i;
+const NAMED = /^(?:(?:ehi|hey|ok|okay|senti|ascolta)[\s,]+)?nexus(?: ?nxs)?[\s,.!:]+(?=\S)/i;
 /** «Chiudilo», «riaprila»: il programma di cui si parlava. */
 const THAT_ONE = /^(?:(?:ora|adesso|e|poi)\s+)?(chiudi|(?:ri)?apri)l[oa]\b/i;
 /** Domande, racconti e saluti vanno dritti alla risposta; il resto, se è breve, potrebbe essere un ordine detto a modo suo. */
@@ -71,8 +76,10 @@ function checkedOrders(value, applications, sound = null) {
  * @param {object} desk ciò che serve del server
  * @param {(audio: Buffer, options: object) => void} desk.checkVoice solleva se la registrazione non è valida
  */
-function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
-  const passes = new Map(), days = createJarvisDays({ store: gateway.conversationStore, now });
+function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now }) {
+  const passes = new Map(), days = createAssistantDays({ store: gateway.conversationStore, archive: gateway.talkArchive, now,
+    embed: { model: () => gateway.textEmbeddingModel?.() || '', texts: (texts) => gateway.textEmbedder(texts) } });
+  let indexing = null;
   /** Ultimo programma nominato. */
   let mentioned = null;
   /** Nomi dei programmi del PC: aiutano a trascriverli giusti. */
@@ -91,10 +98,17 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
   }
 
   function admitted(device, request) {
-    const known = passes.get(device.id), given = String(request.headers['x-nexus-jarvis'] || '');
+    const known = passes.get(device.id), given = String(request.headers['x-nexus-assistant'] || '');
     if (!known || !given) return false;
     if (known.until < now()) { passes.delete(device.id); return false; }
     return crypto.timingSafeEqual(known.hash, crypto.createHash('sha256').update(given).digest());
+  }
+
+  /** Quando il discorso si ferma, le parole nuove prendono un significato: solo ad AI già accesa. */
+  function learn() {
+    clearTimeout(indexing);
+    indexing = setTimeout(async () => { try { if (gateway.textEmbedder && !gateway.aiPaused() && await gateway.isReady()) await days.index(); } catch { /* al prossimo discorso */ } }, LEARN_MS);
+    indexing.unref?.();
   }
 
   // #endregion
@@ -170,7 +184,7 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
   // #endregion
   // #region Voce
 
-  const vocabulary = () => `Jarvis, apri ${[...programs, 'NexusNXS'].join(', ')}. Come sta il PC? Spegni il PC, accendi l'AI, volume al 30, cerca su YouTube.`;
+  const vocabulary = () => `Nexus, apri ${[...programs, 'NexusNXS'].join(', ')}. Come sta il PC? Spegni il PC, accendi l'AI, volume al 30, cerca su YouTube.`;
 
   async function hear(request, response, device) {
     if (!gateway.voiceInputAvailable()) return gateway.json(response, 503, { error: 'Il riconoscimento vocale non è pronto.', code: 'VOICE_BACKEND_UNAVAILABLE' });
@@ -182,7 +196,7 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
       try {
         const result = await gateway.voiceTranscriber({ audio, language: 'it', timeoutSeconds: 55, signal, hint: vocabulary() });
         gateway.assertRequestAuthorized(request);
-        const text = String(result?.text || '').trim().slice(0, 4_000);
+        const text = result?.confidence < HEARD_WELL ? '' : mendNames(String(result?.text || '').trim().slice(0, 4_000), [...programs, 'NexusNXS']);
         return text ? gateway.json(response, 200, { text }) : gateway.json(response, 422, { error: 'Nessuna frase riconosciuta.', code: 'VOICE_NO_SPEECH' });
       } catch (error) {
         if (signal.aborted) return undefined;
@@ -202,11 +216,48 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
     finally { response.off('close', close); gateway.activeVoiceRequests.delete(controller); }
   }
 
+  /** La voce mentre nasce: i campioni partono appena pronti e chi ascolta non aspetta la fine della frase. */
+  async function flow(request, response, { text, owner, headers, signal }) {
+    let sent = 0, format = null;
+    const pass = (audio) => {
+      if (signal.aborted || response.destroyed) return;
+      const wave = pcmWave(audio);
+      if (!format) {
+        gateway.assertRequestAuthorized(request);
+        format = wave.format;
+        response.writeHead(200, { 'Content-Type': `audio/pcm;rate=${format.readUInt32LE(4)};channels=${format.readUInt16LE(2)}`, ...headers });
+      } else if (!wave.format.equals(format)) throw new Error('Formati vocali incompatibili.');
+      sent += wave.data.length;
+      if (sent > MAX_SPEECH_AUDIO) throw new Error('Risposta vocale troppo grande.');
+      response.write(wave.data);
+    };
+    try {
+      const speak = () => gateway.voiceSynthesizer({ text, language: 'it', delivery: 'calm', gender: 'male', owner, signal, onChunk: (chunk) => pass(chunk.audio) });
+      let whole;
+      // Appena interrotto, la frase di prima può occupare la voce ancora per un attimo.
+      for (let tries = 0; ; tries += 1) {
+        try { whole = await speak(); break; }
+        catch (error) { if (error?.code !== 'VOICE_BUSY' || format || signal.aborted || tries === 6) throw error; }
+        await new Promise((resolve) => { setTimeout(resolve, 200); });
+      }
+      if (!format && whole?.audio) pass(whole.audio);
+    } catch (error) {
+      if (error?.statusCode || error?.status) throw error;
+      if (!format && !signal.aborted && !response.destroyed) return gateway.json(response, 503, { error: 'La voce non è pronta.', code: 'VOICE_BUSY' });
+      // Frase interrotta a metà: chi ascolta se ne accorge dal collegamento chiuso.
+      return response.destroy();
+    }
+    if (!format) return gateway.json(response, 503, { error: 'La voce non è pronta.', code: 'VOICE_BUSY' });
+    return response.end();
+  }
+
   async function say(request, response, device) {
-    const text = speakable(plainText((await gateway.body(request, 16 * 1024)).text));
+    const body = await gateway.body(request, 16 * 1024), text = speakable(plainText(body.text));
     if (!text) return gateway.json(response, 400, { error: 'Niente da dire.' });
     // Ad AI spenta il PC non carica la voce: parla il telefono con la sua.
     if (gateway.aiPaused() || !gateway.voiceOutputAvailable()) return gateway.json(response, 503, { error: 'Voce del PC spenta.', code: 'VOICE_OFF' });
+    const headers = { 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'", 'Cross-Origin-Resource-Policy': 'same-origin' };
+    if (body.flow === true) return whileOpen(response, (signal) => flow(request, response, { text, owner: device.id, headers, signal }));
     return whileOpen(response, async (signal) => {
       let audio;
       try { audio = Buffer.from((await gateway.voiceSynthesizer({ text, language: 'it', delivery: 'calm', gender: 'male', owner: device.id, signal }))?.audio || []); }
@@ -214,7 +265,7 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
       if (signal.aborted || response.destroyed) return undefined;
       gateway.assertRequestAuthorized(request);
       if (!audio.length || audio.length > MAX_SPEECH_AUDIO) return gateway.json(response, 503, { error: 'La voce non è pronta.', code: 'VOICE_BUSY' });
-      response.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'", 'Cross-Origin-Resource-Policy': 'same-origin' });
+      response.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length, ...headers });
       return response.end(audio);
     });
   }
@@ -241,7 +292,7 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
     heartbeat.unref?.();
     try {
       const updated = await gateway.onMessage({
-        conversation: { ...day, turns: days.recent() }, text, mode: 'fast', companion: { lastAt }, signal, assertAuthorized,
+        conversation: { ...day, turns: days.told() }, text, mode: 'fast', companion: { lastAt, recall: days.recall, forget: days.forget }, signal, assertAuthorized,
         device: { id: device.id, name: device.name }, report: (message) => frame({ type: 'phase', text: String(message || '').slice(0, 160) }),
         // Chi ascolta non rilegge: a voce le risposte sono brevi.
         conversationPreferences: { responseStyle: 'concise', responseLanguage: 'it' },
@@ -249,12 +300,14 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
       });
       assertAuthorized();
       const answer = [...(updated?.turns || [])].reverse().find((turn) => turn.role === 'assistant')?.content || '';
-      if (answer) days.said(text, String(answer));
+      // Ciò che va dimenticato non torna nell'archivio con la richiesta stessa.
+      if (answer) { if (explicitMemoryInstruction(text)?.action === 'forget') days.said('Dimentica una cosa.', 'Va bene.'); else days.said(text, String(answer)); }
+      learn();
       gateway.securityEvents.append('console.ask', { severity: 'info', deviceId: device.id, deviceName: device.name, detail: `${text.length} caratteri` });
       gateway.broadcast({ type: 'conversation', conversationId: day.id, updatedAt: now() }, 'chat');
       frame({ type: 'complete', message: String(answer) });
     } catch (error) {
-      if (!signal?.aborted) gateway.logger.warn?.('Risposta a Jarvis non completata.', { code: error?.code });
+      if (!signal?.aborted) gateway.logger.warn?.('Risposta a voce non completata.', { code: error?.code });
       frame({ type: 'error', error: 'La risposta non è stata completata.' });
     } finally {
       clearInterval(heartbeat);
@@ -265,22 +318,24 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
 
   // #endregion
 
-  /** true se l'indirizzo era di Jarvis. Chiamato solo con un dispositivo già riconosciuto. */
+  /** true se l'indirizzo era dell’assistente. Chiamato solo con un dispositivo già riconosciuto. */
   async function handle(request, response, { device, url, address }) {
     if (!url.pathname.startsWith(PREFIX)) return false;
     const route = url.pathname.slice(PREFIX.length);
     if (!Object.hasOwn(LIMITS, route) || request.method !== 'POST') { gateway.json(response, 404, { error: 'Risorsa non disponibile.' }); return true; }
     if (!gateway.hasScope(device, 'console') || !device.identity) { gateway.json(response, 403, { error: 'Autorizzazione Console richiesta.' }); return true; }
-    if (!gateway.requestAllowed(`jarvis:${device.id}:${route}`, LIMITS[route])) { gateway.json(response, 429, { error: 'Troppe richieste ravvicinate.' }); return true; }
+    if (!gateway.requestAllowed(`assistant:${device.id}:${route}`, LIMITS[route])) { gateway.json(response, 429, { error: 'Troppe richieste ravvicinate.' }); return true; }
     if (route === 'open') {
       const body = await gateway.body(request);
-      await gateway.verifySensitiveDevice(device, 'jarvis', body.deviceProof, request);
+      await gateway.verifySensitiveDevice(device, 'assistant', body.deviceProof, request);
       gateway.assertRequestAuthorized(request);
-      gateway.securityEvents.append('jarvis.opened', { severity: 'info', address, deviceId: device.id, deviceName: device.name });
+      // Orecchio e voce si preparano adesso, non alla prima frase.
+      gateway.voiceWarmUp?.();
+      gateway.securityEvents.append('assistant.opened', { severity: 'info', address, deviceId: device.id, deviceName: device.name });
       gateway.json(response, 201, { pass: pass(device), hears: gateway.voiceInputAvailable(), speaks: gateway.voiceOutputAvailable() && !gateway.aiPaused(), ready: await gateway.isReady(), paused: gateway.aiPaused() });
       return true;
     }
-    if (!admitted(device, request)) { gateway.json(response, 403, { error: 'Apri di nuovo Jarvis.', code: 'JARVIS_CLOSED' }); return true; }
+    if (!admitted(device, request)) { gateway.json(response, 403, { error: 'Riapri la voce.', code: 'ASSISTANT_CLOSED' }); return true; }
     if (route === 'hear') await hear(request, response, device);
     else if (route === 'understand') await understand(request, response, device);
     else if (route === 'say') await say(request, response, device);
@@ -289,7 +344,7 @@ function createJarvisDesk({ gateway, checkVoice, plainText, now = Date.now }) {
     return true;
   }
 
-  return Object.freeze({ handle, forget: (deviceId) => passes.delete(String(deviceId)) });
+  return Object.freeze({ handle, removed: days.removed, forget: (deviceId) => passes.delete(String(deviceId)) });
 }
 
-module.exports = { checkedOrders, createJarvisDesk, speakable };
+module.exports = { checkedOrders, createAssistantDesk, speakable };

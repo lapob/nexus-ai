@@ -15,7 +15,6 @@ const find = (relative) => [path.join(root, 'node_modules'), path.join(root, '..
 const playwrightPath = find('playwright/index.mjs');
 if (!playwrightPath) { console.error('Playwright non trovato (né qui né in ../.SITE).'); process.exit(2); }
 const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const mark = fs.readFileSync(path.join(root, 'build', 'branding', 'nexus-mark.png')).toString('base64');
 const font = fs.readFileSync(find('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2')).toString('base64');
 
 const SCALES = [100, 125, 150, 175, 200];
@@ -49,7 +48,7 @@ function toBmp(width, height, rgba) {
 // Tavolozza del nucleo: quattro tinte sfumate sul fondo. L'indice 0 è il fondo, identico al pannello.
 const BACKGROUND = [5, 8, 13];
 const PALETTE = [BACKGROUND];
-for (const tint of [[111, 236, 240], [126, 240, 186], [240, 252, 255], [108, 164, 255]]) {
+for (const tint of [[111, 236, 240], [176, 140, 255], [240, 252, 255], [108, 164, 255]]) {
   for (let step = 1; step <= 40; step += 1) PALETTE.push(tint.map((value, i) => Math.round(BACKGROUND[i] + (value - BACKGROUND[i]) * step / 40)));
 }
 const nearest = new Map();
@@ -117,12 +116,11 @@ function toAvi(size, frames) {
 }
 
 /** Eseguita nella pagina: prepara i pennelli e li lascia su window. */
-function preparePainters({ core, labels, widths, kinds }) {
+function preparePainters({ core, stars, labels, widths, kinds }) {
   const BG = '#05080d';
   const make = (w, h, s) => { const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s); const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = BG; g.fillRect(0, 0, c.width, c.height); g.scale(s, s); return [c, g]; };
   const data = (c, g) => { const d = g.getImageData(0, 0, c.width, c.height).data; let text = ''; for (let i = 0; i < d.length; i += 32768) text += String.fromCharCode(...d.subarray(i, i + 32768)); return { width: c.width, height: c.height, rgba: btoa(text) }; };
   const random = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const markImage = document.getElementById('mark');
 
   window.panel = (s) => {
     const [c, g] = make(264, 440, s); const rand = random(11);
@@ -141,22 +139,31 @@ function preparePainters({ core, labels, widths, kinds }) {
     return data(c, g);
   };
 
-  // Sei bracci identici: dopo un sesto di giro l'immagine coincide con la prima e il ciclo non si vede.
-  const rand = random(29); const arms = 6; const dust = [];
-  for (let i = 0; i < 64; i += 1) {
-    const t = Math.pow(rand(), 0.8); const radius = 38 + t * 68;
-    dust.push({ radius, angle: t * 1.9 + (rand() - 0.5) * 0.34, size: 0.45 + rand() * 0.85, light: (0.3 + rand() * 0.7) * (1 - t * 0.55), phase: rand(), tint: rand() });
-  }
+  // Il nucleo di stelle dell'app (web/src/nexus-core.ts). Ogni parte ripete sé stessa attorno all'asse: finito il ciclo
+  // l'immagine coincide con la prima e la giunta non si vede. La polvere vicina gira più in fretta di quella lontana.
+  const inks = ['#f0fcff', '#6fecf0', '#6ca4ff', '#b08cff'];
   window.paintCore = (s, progress) => {
-    const [c, g] = make(core, core, s); const middle = core / 2;
-    for (let arm = 0; arm < arms; arm += 1) for (const p of dust) {
-      const angle = p.angle + (arm + progress) * Math.PI * 2 / arms;
-      const x = middle + Math.cos(angle) * p.radius; const y = middle + Math.sin(angle) * p.radius;
-      g.globalAlpha = p.light * (0.72 + 0.28 * Math.sin((progress + p.phase) * Math.PI * 2));
-      g.fillStyle = p.tint < 0.5 ? '#6fecf0' : p.tint < 0.75 ? '#7ef0ba' : '#f0fcff';
-      g.beginPath(); g.arc(x, y, p.size, 0, Math.PI * 2); g.fill();
+    const [c, g] = make(core, core, s); const middle = core / 2; const radius = 58;
+    const glow = g.createRadialGradient(middle, middle, 0, middle, middle, radius * 0.5);
+    glow.addColorStop(0, 'rgba(111,236,240,.42)'); glow.addColorStop(1, 'rgba(111,236,240,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, core, core);
+    const up = Math.cos(0.38); const down = Math.sin(0.38); const lean = 0.36;
+    for (const [index, star] of stars.entries()) {
+      const dust = star.kind === 'dust'; const folds = !dust ? 6 : star.far > 1.6 ? 9 : 7;
+      for (let fold = 0; fold < folds; fold += 1) {
+        const turn = (fold + (dust ? -progress : progress)) * Math.PI * 2 / folds;
+        let x; let y; let z;
+        if (dust) {
+          const angle = star.arm + turn; const px = Math.cos(angle) * star.far;
+          x = px * Math.cos(lean) - star.high * Math.sin(lean); y = px * Math.sin(lean) + star.high * Math.cos(lean); z = Math.sin(angle) * star.far;
+        } else { x = star.x * Math.cos(turn) + star.z * Math.sin(turn); y = star.y; z = star.z * Math.cos(turn) - star.x * Math.sin(turn); }
+        const high = y * up - z * down; const deep = y * down + z * up; const near = 2.2 / (2.2 - 0.62 * deep); const front = Math.min(1, Math.max(0, 0.5 + 0.5 * deep));
+        g.globalAlpha = (star.kind === 'heart' ? 0.8 : (0.2 + 0.72 * front) * (0.86 + 0.14 * Math.sin((progress + star.seed) * Math.PI * 2)));
+        g.fillStyle = inks[star.tint];
+        g.beginPath(); g.arc(middle + x * near * radius, middle + high * near * radius, (dust ? 0.34 : 0.4) + 0.5 * front * (0.5 + (index * 0.317) % 1), 0, Math.PI * 2); g.fill();
+      }
     }
-    g.globalAlpha = 1; g.imageSmoothingQuality = 'high'; g.drawImage(markImage, middle - 31, middle - 31, 62, 62);
+    g.globalAlpha = 1; g.fillStyle = '#f0fcff'; g.beginPath(); g.arc(middle, middle, 3.4, 0, Math.PI * 2); g.fill();
     return [c, g];
   };
   window.coreFrame = (s, progress) => data(...window.paintCore(s, progress));
@@ -199,10 +206,12 @@ const output = path.join(root, 'build', 'installer');
 const browser = await chromium.launch({ headless: true, channel: 'chrome' });
 try {
   const page = await browser.newPage();
-  await page.setContent(`<style>@font-face { font-family: Geist; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 100 900; }</style><img id="mark" src="data:image/png;base64,${mark}">`);
+  await page.setContent(`<style>@font-face { font-family: Geist; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 100 900; }</style>`);
   await page.evaluate(() => Promise.all([400, 500, 600].map((weight) => document.fonts.load(`${weight} 20px Geist`))));
-  await page.waitForFunction(() => document.getElementById('mark').complete);
-  await page.evaluate(preparePainters, { core: CORE, labels: LABELS, widths: WIDTHS, kinds: KINDS });
+  const { coreStar } = await import(pathToFileURL(path.join(root, 'web', 'src', 'nexus-core.ts')).href);
+  const parts = { body: 150, dust: 40, heart: 26 };
+  const stars = Object.entries(parts).flatMap(([kind, count]) => Array.from({ length: count }, (_, i) => coreStar(kind, i, count)));
+  await page.evaluate(preparePainters, { core: CORE, stars, labels: LABELS, widths: WIDTHS, kinds: KINDS });
   let total = 0;
   for (const scale of SCALES) {
     const s = scale / 100; const folder = path.join(output, String(scale));
