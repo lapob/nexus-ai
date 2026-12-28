@@ -255,10 +255,10 @@ export function SiteMotionRuntime() {
       vy: 0,
       calm: 10,
     }));
-    // The hero is the same body of stars as the AI app and Control (shared core): sphere, orbiting dust, dense heart.
-    // Every sixth grain is dust, every twelfth belongs to the heart; a coprime step keeps the sphere even at any density.
+    // The hero is the same body of stars as the AI app and Control (shared core): sphere, the two arms of the mark, dense heart.
+    // Every fourth grain is dust, taken in order so both arms fill alike; a coprime step keeps the sphere even at any density.
     const coreStars: CoreStar[] = Array.from({ length: particleCount }, (_, index) => {
-      const kind = index % 4 === 1 ? 'dust' : index % 12 === 0 ? 'heart' : 'body', order = index * 1009 % particleCount;
+      const kind = index % 4 === 1 ? 'dust' : index % 12 === 0 ? 'heart' : 'body', order = kind === 'dust' ? index >> 2 : index * 1009 % particleCount;
       return coreStar(kind, order, particleCount);
     });
     const corePlace = { x: 0, y: 0, z: 0, wave: 0 }, corePose = { open: 0, voice: 0, out: 0, spun: 0 };

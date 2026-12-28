@@ -9,7 +9,9 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
-  { date: "2026-12-28", label: "28 dicembre 2026", tag: "Nuovo", title: "Un nucleo, un segno", text: "Sul sito, nella web app e nell’app per PC c’è lo stesso corpo: una sfera di stelle con la sua polvere in orbita. È anche il nuovo logo. Si increspa quando ascolta e quando parla, e mentre pensa si apre in una galassia." },
+  { date: "2026-12-28", label: "28 dicembre 2026", tag: "Nuovo", title: "Le tue immagini in 4K", text: "Un tocco e l’immagine appena creata diventa grande quanto uno schermo 4K. I dettagli si fanno nitidi, il soggetto e i colori restano quelli." },
+  { date: "2026-12-28", label: "28 dicembre 2026", tag: "Nuovo", title: "Aperta per un’ora", text: "Chi possiede l’AI può aprirla a tutti a tempo: passata l’ora si richiude da sola." },
+  { date: "2026-12-28", label: "28 dicembre 2026", tag: "Nuovo", title: "Un nucleo, un segno", text: "Il nuovo logo è un nucleo di luce con due bracci di stelle che scrivono una N. Sul sito, nella web app e nell’app per PC lo stesso nucleo prende vita. Si increspa quando ascolta e quando parla, e mentre pensa si apre in una galassia." },
   { date: "2026-12-28", label: "28 dicembre 2026", tag: "Sicurezza", title: "Aperta o solo tua", text: "Chi possiede l’AI decide quando aprirla a tutti. Quando è chiusa resta sua, e gli altri lo vedono subito." },
   { date: "2026-12-28", label: "28 dicembre 2026", tag: "Migliorato", title: "Capisce meglio quando parli", text: "Un riconoscimento vocale nuovo, sempre in locale. Nelle nostre prove in italiano, con molto rumore, sbaglia quasi la metà delle parole rispetto a prima. Se non è sicuro di aver capito, chiede di ripetere." },
   { date: "2026-12-28", label: "28 dicembre 2026", tag: "Migliorato", title: "Ritrova la cosa giusta", text: "La ricerca nelle chat capisce meglio il significato: trovi quello che cerchi anche se lo chiedi con altre parole." },
