@@ -877,7 +877,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private void togglePublic() {
         if (PublicAccess.moving(snapshot)) return;
         if (PublicAccess.open(snapshot)) {
-            PublicAccess.close(session, () -> { }, () -> { menu.refresh(); WatchTouch.feel(WatchTouch.EDGE); });
+            PublicAccess.close(session, menu::refresh, () -> { menu.refresh(); WatchTouch.feel(WatchTouch.EDGE); });
             menu.refresh();
             return;
         }
@@ -893,7 +893,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.yesDescription = "Apri a tutti";
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "public-open", "minutes", minutes), ticket ->
             session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", ticket, "approved", true), result -> {
-                PublicAccess.sent(true);
+                PublicAccess.settled(true);
                 if (question == spec) leaveStage();
             }, true, () -> failed(spec)));
     }

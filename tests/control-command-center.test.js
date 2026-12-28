@@ -205,6 +205,8 @@ test('la scatola nera sta nel centro notifiche, avvisa in modo opaco e si legge 
 
 test('Control 1.72: vetro senza righe, avvisi sempre nello stile dell’app, grafici interi', () => {
   const source = controlFile;
+  // Una riga coperta a metà sfuggiva alla maschera e la sfocatura la ripeteva.
+  assert.match(source('ControlBackdropView.java'), /end = start \+ sampledHeight \* 4;/);
   // Dopo il selettore dei file si aspetta il fuoco, invece di ripiegare sull'avviso bianco di Android.
   assert.match(source('ui', 'Notice.java'), /!activity\.hasWindowFocus\(\) && tries > 0/);
   assert.match(source('ResourcePanel.java'), /chart\.fit\(24\)/);

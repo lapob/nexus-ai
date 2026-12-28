@@ -268,7 +268,18 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "ai-stop", "minutes", minutes));
     }
 
-    @Override public void openPublic() { planPublic(PublicAccess.USUAL_MINUTES); }
+    @Override public void openPublic(Runnable settled) {
+        Runnable kept = () -> { settled.run(); Notice.show(ui.context(), "L’AI è rimasta privata: riprova tra poco"); };
+        session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "public-open", "minutes", PublicAccess.USUAL_MINUTES), plan -> {
+            JSONObject proposal = plan.optJSONObject("proposal");
+            if (proposal == null) { kept.run(); return; }
+            session.prefetchProof("service-execute");
+            authenticator.authenticateThen("Aprire l’AI a tutti per un’ora?", () -> session.requestWithProof("service-execute", "/api/system/service/execute",
+                json("ticketId", proposal.optString("id"), "approved", true), result -> { PublicAccess.settled(true); settled.run(); }, true, kept), settled);
+        }, true, kept);
+    }
+
+    @Override public void choosePublic() { planPublic(PublicAccess.USUAL_MINUTES); }
 
     /** La durata è dentro il piano firmato; 0: resta aperta finché non la si chiude. */
     private void planPublic(int minutes) {
@@ -284,15 +295,15 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         ask.confirm = () -> withTicket(approved -> {
             sending(true);
             session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", approved, "approved", true), result -> {
-                PublicAccess.sent(true);
+                PublicAccess.settled(true);
                 settle();
             }, false, () -> failed());
         });
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "public-open", "minutes", minutes));
     }
 
-    @Override public void closePublic(Runnable failed) {
-        PublicAccess.close(session, () -> { }, () -> { failed.run(); Notice.show(ui.context(), "L’AI è rimasta aperta: riprova tra poco"); });
+    @Override public void closePublic(Runnable settled) {
+        PublicAccess.close(session, settled, () -> { settled.run(); Notice.show(ui.context(), "L’AI è rimasta aperta: riprova tra poco"); });
     }
 
     @Override public void startAi() {

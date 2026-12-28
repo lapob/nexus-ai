@@ -140,7 +140,11 @@ test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il
   assert.match(ears, /heard\.onPause\(sofar, now\)/, 'si trascrive già nella pausa');
   assert.match(controlFile('AssistantLink.java'), /\.put\("flow", true\)|"flow", true/, 'la voce del PC si sente mentre nasce');
   const power = controlFile('PowerConfirmations.java');
-  assert.match(power, /openPublic\(\) \{ planPublic\([\s\S]{0,420}Aprire l’AI a tutti\?[\s\S]{0,900}ask\.confirm = \(\) -> withTicket\(/, 'aprire agli altri vuole domanda, sblocco e firma');
+  // Con un tocco la domanda è nella finestra dello sblocco: senza impronta o PIN il comando firmato non parte.
+  const oneTap = /openPublic\(Runnable settled\) \{[\s\S]*?\n    \}/.exec(power)[0];
+  assert.match(oneTap, /authenticateThen\("Aprire l’AI a tutti per un’ora\?", \(\) -> session\.requestWithProof\("service-execute"/);
+  assert.equal(oneTap.match(/service\/execute/g).length, 1);
+  assert.match(power, /choosePublic\(\) \{ planPublic\([\s\S]{0,420}Aprire l’AI a tutti\?[\s\S]{0,900}ask\.confirm = \(\) -> withTicket\(/, 'aprire agli altri vuole domanda, sblocco e firma');
   assert.match(controlFile('PowerPanel.java'), /links\.link\(core, part\.box, true\)/);
   assert.doesNotMatch(controlFile('AllPower.java'), /public-open|PublicAccess/, '«Accendi tutto» non apre mai agli altri');
   assert.doesNotMatch(controlFile('AssistantScene.java'), /new ControlCoreView/, 'il nucleo di Nexus è uno solo');
@@ -377,13 +381,15 @@ test('Control riduce il budget grafico con isteresi sui frame reali', () => {
 test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessibili', () => {
   const backdrop = controlFile('ControlBackdropView.java');
   // La banda sfocata registra solo la fascia sotto le barre, non l'intera pagina.
-  assert.match(backdrop, /recording\.clipRect\(0, from, width, from \+ low \* SHRINK\);/);
+  assert.match(backdrop, /recording\.clipRect\(0, start, width, end\);/);
   // Sotto il titolo il fondale copre il testo nitido; maschera e fondale stanno nel
   // nodo gia sfocato, senza saveLayer per banda (4-6% di frame persi su Panoramica).
-  assert.match(backdrop, /base\.draw\(recording\);\s*\n\s*\}\s*\n\s*source\.drawPage\(recording\);/);
+  assert.match(backdrop, /base\.draw\(recording\);\s*\n\s*\}\s*\n\s*source\.drawPage\(recording\);\s*\n\s*recording\.drawRect\(0, start, width, end, mask\);/);
   assert.doesNotMatch(backdrop, /saveLayer\(/);
   // Una sfocatura sola: telefono e orologio usano la stessa.
-  for (const file of ['android/NexusConsole/app/src/main/java/local/nexus/console/ControlBackdropView.java', 'android/NexusConsole/wear/src/main/java/local/nexus/console/WatchLens.java']) assert.match(read(file), /MeltingEdge\.soft\(MeltingEdge\.(?:BAR|ROUND)/, file);
+  for (const file of ['android/NexusConsole/app/src/main/java/local/nexus/console/ControlBackdropView.java', 'android/NexusConsole/wear/src/main/java/local/nexus/console/WatchLens.java']) assert.match(read(file), /GlassEdge\.blur\(/, file);
+  // In basso si dissolve già il dock: una seconda sfocatura lì sotto si vedeva doppia.
+  assert.match(controlFile('ConsoleShell.java'), /backdrop\.setBands\([^;]+, 0\);/);
   assert.match(controlFile('SystemSection.java'), /topic\(board, "Sicurezza"/);
   const motion = controlFile('ui', 'Motion.java');
   assert.match(motion, /setRequestedFrameRate\(BREATH_FRAME_RATE\)/);

@@ -13,6 +13,8 @@ final class PublicAccess {
     /** Se non si dice altro, si richiude dopo un'ora. */
     static final int USUAL_MINUTES = 60;
     private static Boolean goal;
+    /** Il PC ha già detto com'è finita: vale finché non lo ripete anche la misura, che arriva dopo. */
+    private static boolean told;
     private static long askedAt;
 
     private PublicAccess() { }
@@ -25,7 +27,14 @@ final class PublicAccess {
     /** Un server più vecchio non ha questo interruttore: allora non si mostra. */
     static boolean known(JSONObject snapshot) { return read(snapshot) != null; }
 
-    static boolean open(JSONObject snapshot) { return known(snapshot) && read(snapshot).optBoolean("open"); }
+    static boolean open(JSONObject snapshot) { return known(snapshot) && (told && waiting(snapshot) ? goal : measured(snapshot)); }
+
+    private static boolean measured(JSONObject snapshot) { return known(snapshot) && read(snapshot).optBoolean("open"); }
+
+    private static boolean waiting(JSONObject snapshot) {
+        if (goal != null && (goal == measured(snapshot) || SystemClock.elapsedRealtime() - askedAt > PATIENCE_MS)) goal = null;
+        return goal != null;
+    }
 
     static int visitors(JSONObject snapshot) { return open(snapshot) ? Math.max(0, read(snapshot).optInt("visitors")) : 0; }
 
@@ -33,10 +42,7 @@ final class PublicAccess {
     static long until(JSONObject snapshot) { return open(snapshot) ? Math.max(0L, read(snapshot).optLong("until")) : 0L; }
 
     /** Comando partito e non ancora misurato. */
-    static boolean moving(JSONObject snapshot) {
-        if (goal != null && (goal == open(snapshot) || SystemClock.elapsedRealtime() - askedAt > PATIENCE_MS)) goal = null;
-        return goal != null;
-    }
+    static boolean moving(JSONObject snapshot) { return waiting(snapshot) && !told; }
 
     static String spoken(JSONObject snapshot) {
         int visitors = visitors(snapshot);
@@ -44,7 +50,10 @@ final class PublicAccess {
         return !open(snapshot) ? "Solo tu" : visitors == 0 ? until > 0L ? "Fino alle " + Formats.clock(until) : "Aperta a tutti" : visitors == 1 ? "1 persona" : visitors + " persone";
     }
 
-    static void sent(boolean open) { goal = open; askedAt = SystemClock.elapsedRealtime(); }
+    static void sent(boolean open) { goal = open; told = false; askedAt = SystemClock.elapsedRealtime(); }
+
+    /** Il PC ha risposto di sì. */
+    static void settled(boolean open) { sent(open); told = true; }
 
     static void forget() { goal = null; }
 
@@ -59,7 +68,7 @@ final class PublicAccess {
             JSONObject proposal = plan.optJSONObject("proposal");
             if (proposal == null) { undo.run(); return; }
             session.requestWithProof("service-execute", "/api/system/service/execute",
-                ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true), result -> done.run(), true, undo);
+                ConsoleSession.json("ticketId", proposal.optString("id"), "approved", true), result -> { settled(false); done.run(); }, true, undo);
         }, true, undo);
     }
 }

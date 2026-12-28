@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Privato o Pubblico: una scelta sola, a colpo d’occhio",
-        "Voce con emozioni, risposte più pronte e conversazione naturale",
-        "La stessa sfocatura morbida su telefono e orologio"
+        "Privato e Pubblico si scambiano con un tocco",
+        "Sfocatura pulita, senza doppioni",
+        "Lo stesso vetro ai bordi dell’orologio"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.124.0";
+    static final String PICTURED = "1.125.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

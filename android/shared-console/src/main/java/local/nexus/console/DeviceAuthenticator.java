@@ -27,8 +27,11 @@ final class DeviceAuthenticator {
     void authenticateThen(Runnable action) { authenticateThen(action, null); }
 
     /** Come sopra; onCancelled (facoltativo) quando la conferma non arriva, così l'interfaccia torna a riposo. */
+    void authenticateThen(Runnable action, Runnable onCancelled) { authenticateThen("Conferma l’operazione", action, onCancelled); }
+
+    /** Senza una domanda prima, è la finestra dello sblocco a dire che cosa si sta per fare. */
     @SuppressWarnings("deprecation")
-    void authenticateThen(Runnable action, Runnable onCancelled) {
+    void authenticateThen(String title, Runnable action, Runnable onCancelled) {
         Runnable cancelled = onCancelled == null ? () -> { } : onCancelled;
         // Sugli orologi la finestra biometrica di sistema non offre il PIN: si usa la schermata di sblocco, ugualmente obbligatoria.
         if (android.os.Build.VERSION.SDK_INT < 28 || activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)) {
@@ -38,7 +41,7 @@ final class DeviceAuthenticator {
                 cancelled.run();
                 return;
             }
-            Intent confirm = keyguard.createConfirmDeviceCredentialIntent("Conferma l’operazione", "NexusNXS Control");
+            Intent confirm = keyguard.createConfirmDeviceCredentialIntent(title, "NexusNXS Control");
             if (confirm == null) { cancelled.run(); return; }
             pendingCancelled = cancelled;
             pendingAuthenticatedAction = action;
@@ -47,7 +50,7 @@ final class DeviceAuthenticator {
         }
         CancellationSignal cancellation = new CancellationSignal();
         BiometricPrompt.Builder builder = new BiometricPrompt.Builder(activity)
-            .setTitle("Conferma l’operazione")
+            .setTitle(title)
             .setSubtitle("NexusNXS Control");
         if (android.os.Build.VERSION.SDK_INT >= 29) builder.setDeviceCredentialAllowed(true);
         else builder.setNegativeButton("Annulla", activity.getMainExecutor(), (dialog, which) -> cancelled.run());

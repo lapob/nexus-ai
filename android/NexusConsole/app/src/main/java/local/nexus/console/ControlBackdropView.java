@@ -1,6 +1,6 @@
 package local.nexus.console;
 
-import local.nexus.console.ui.MeltingEdge;
+import local.nexus.console.ui.GlassEdge;
 import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.PageScrollView;
 
@@ -9,7 +9,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.RenderNode;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
@@ -19,21 +20,28 @@ import android.view.View;
  * Vetro ai bordi della pagina: sfocatura sotto le barre fisse e la stessa dissolvenza su ogni lato, come quella del
  * dock di alimentazione. L'unica sorgente è il contenuto che scorre.
  *
- * La fascia è un solo passaggio fuori schermo: fondale e contenuto nel RenderNode che porta già la sfocatura, senza
- * saveLayer aggiuntivi. Misurato su Galaxy S25 a 120 Hz: con saveLayer lo scorrimento perdeva il 4-6% dei frame.
+ * Ogni banda è un solo passaggio fuori schermo: fondale, contenuto e maschera
+ * di sfumatura vengono registrati nel RenderNode che porta già la sfocatura,
+ * senza saveLayer aggiuntivi. Misurato su Galaxy S25 a 120 Hz: con saveLayer
+ * e maschera separati lo scorrimento di Panoramica perdeva il 4-6% dei frame.
  */
 final class ControlBackdropView extends View {
     private final PageScrollView source;
     private final Drawable base;
     private final Motion motion;
-    private int topBand, floor;
-    private Glass upper, lower;
+    private final float fade;
+    private final float bottomFade;
+    private int topBand;
+    private int bottomBand;
+    private HardwareBackdrop hardware;
 
     ControlBackdropView(Context context, PageScrollView source, Drawable base, Motion motion) {
         super(context);
         this.motion = motion;
         this.source = source;
         this.base = base;
+        fade = 40f * getResources().getDisplayMetrics().density;
+        bottomFade = 32f * getResources().getDisplayMetrics().density;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setClickable(false);
         setFocusable(false);
@@ -62,7 +70,9 @@ final class ControlBackdropView extends View {
 
     /** Le tappe della dissolvenza del dock: da nulla al fondo pieno, senza gradini. */
     static int[] veil(int solid) {
-        return new int[]{Color.TRANSPARENT, veilTone(70 * solid / 255), veilTone(165 * solid / 255), veilTone(232 * solid / 255), veilTone(solid)};
+        int[] tones = GlassEdge.melt();
+        for (int at = 0; at < tones.length; at++) tones[at] = at == 0 ? Color.TRANSPARENT : veilTone(tones[at] * solid / 255);
+        return tones;
     }
 
     private static int veilTone(int alpha) { return Color.argb(alpha, 2, 6, 7); }
@@ -93,16 +103,10 @@ final class ControlBackdropView extends View {
         canvas.drawRect(0, 0, width, end, topPaint);
     }
 
-    /** Altezza del dock: anche lì la pagina si scioglie prima di sparire. */
-    void setFloor(int height) {
-        if (floor == height) return;
-        floor = height;
-        invalidate();
-    }
-
-    void setBand(int top) {
-        if (topBand == top) return;
+    void setBands(int top, int bottom) {
+        if (topBand == top && bottomBand == bottom) return;
         topBand = top;
+        bottomBand = bottom;
         invalidate();
     }
 
@@ -113,64 +117,121 @@ final class ControlBackdropView extends View {
     }
 
     private void drawGlass(Canvas canvas) {
-        if (Build.VERSION.SDK_INT < 33 || motion.minimal() || !canvas.isHardwareAccelerated() || topBand == 0) return;
+        if (Build.VERSION.SDK_INT < 31 || motion.minimal() || !canvas.isHardwareAccelerated()
+                || getWidth() == 0 || getHeight() == 0 || (topBand == 0 && bottomBand == 0)) return;
+        if (hardware == null) hardware = new HardwareBackdrop(base, fade, bottomFade);
         float density = getResources().getDisplayMetrics().density;
-        if (upper == null) { upper = new Glass(true); lower = new Glass(false); }
-        upper.draw(canvas, 0, Math.min(getHeight(), topBand + Math.round(MELT_DP * density * depth)), density);
-        if (floor > 0) lower.draw(canvas, Math.max(0, getHeight() - floor - Math.round(MELT_DP * density)), getHeight(), density);
+        int width = getWidth(), height = getHeight();
+        if (topBand > 0) {
+            // La sfocatura allarga anche la maschera: questa finisce prima, così il vetro svanisce dentro la banda e non sul taglio.
+            float blurDp = GlassEdge.REST_DP + GlassEdge.DEEP_DP * depth;
+            int spread = Math.round(4f * blurDp * density);
+            int bandBottom = Math.min(topBand + Math.round((TAIL_DP * density + spread) * depth), height);
+            hardware.top.capture(source, width, height, 0, Math.min(height, bandBottom + margin(density)), 0, bandBottom - spread, true, density, blurDp);
+            drawBand(canvas, 0, bandBottom, hardware.top);
+        }
+        if (bottomBand > 0) {
+            int bandTop = Math.max(0, height - bottomBand);
+            hardware.bottom.capture(source, width, height, Math.max(0, bandTop - margin(density)), height, bandTop, height, false, density, 4f);
+            drawBand(canvas, bandTop, height, hardware.bottom);
+        }
+    }
+
+    private static int margin(float density) { return (int) Math.ceil(16f * density); }
+
+    @androidx.annotation.RequiresApi(31)
+    private void drawBand(Canvas canvas, float top, float bottom, HardwareBackdrop.Band band) {
+        int clip = canvas.save();
+        canvas.clipRect(0, top, getWidth(), bottom);
+        band.draw(canvas);
+        canvas.restoreToCount(clip);
     }
 
     @Override protected void onDetachedFromWindow() {
-        if (Build.VERSION.SDK_INT >= 33 && upper != null) { upper.node.discardDisplayList(); lower.node.discardDisplayList(); }
-        upper = lower = null;
+        if (Build.VERSION.SDK_INT >= 31 && hardware != null) hardware.release();
+        hardware = null;
         super.onDetachedFromWindow();
     }
 
-    /** Quanto prima della barra la pagina comincia a perdere fuoco, e in quanto spazio lo perde del tutto. */
-    private static final int MELT_DP = 48, SOFTEN_DP = 62;
-    private static final int SHRINK = 4, STEPS = 32;
+    @androidx.annotation.RequiresApi(31)
+    private static final class HardwareBackdrop {
+        final Band top;
+        final Band bottom;
 
-    @androidx.annotation.RequiresApi(33)
-    private final class Glass {
-        final RenderNode node = new RenderNode("Control bar backdrop");
-        private final boolean top;
-        private int step = -1, wide, high;
+        HardwareBackdrop(Drawable base, float fade, float bottomFade) {
+            top = new Band(base, fade);
+            bottom = new Band(base, bottomFade);
+        }
 
-        Glass(boolean top) { this.top = top; }
+        void release() { top.node.discardDisplayList(); bottom.node.discardDisplayList(); }
 
-        /** La fascia tra {@code from} e {@code to} si registra a un quarto di lato, fondale compreso, nel nodo che porta già la sfocatura. */
-        void draw(Canvas canvas, int from, int to, float density) {
-            int width = getWidth(), height = to - from;
-            int small = Math.max(1, (width + SHRINK - 1) / SHRINK), low = Math.max(1, (height + SHRINK - 1) / SHRINK);
-            // L'effetto si ricrea solo quando cambia davvero.
-            int now = Math.round((top ? .4f + .6f * depth : 1f) * STEPS);
-            if (now != step || small != wide || low != high) {
-                step = now;
-                wide = small;
-                high = low;
-                node.setPosition(0, 0, small, low);
-                node.setRenderEffect(MeltingEdge.soft(MeltingEdge.BAR, small, low, now / (float) STEPS, (top ? SOFTEN_DP : -SOFTEN_DP) * density / SHRINK, MeltingEdge.REACH_DP * density / SHRINK, 0f));
+        static final class Band {
+            final android.graphics.RenderNode node = new android.graphics.RenderNode("Control bar backdrop");
+            private final Drawable base;
+            private final float fadeLength;
+            private final Paint mask = new Paint();
+            private float radius = -1f;
+            private int origin;
+            private float maskStart = Float.NaN, maskEnd;
+
+            Band(Drawable base, float fadeLength) {
+                this.base = base;
+                this.fadeLength = fadeLength;
+                mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
             }
-            Canvas recording = node.beginRecording(small, low);
-            try {
-                recording.scale(1f / SHRINK, 1f / SHRINK);
-                recording.translate(0, -from);
-                // Solo la fascia sotto la barra: senza ritaglio la GPU ridisegnava
-                // a ogni frame di scorrimento l'intera pagina.
-                recording.clipRect(0, from, width, from + low * SHRINK);
-                // Il fondale cosmico copre il contenuto nitido sotto la barra:
-                // dietro il titolo resta solo vetro, mai testo leggibile sovrapposto.
-                if (base != null) {
-                    base.setBounds(0, 0, width, getHeight());
-                    base.draw(recording);
+
+            /**
+             * Registra la fascia [start, end) del contenuto a un quarto di risoluzione.
+             * La banda visibile è [bandTop, bandBottom): fuori da lì la maschera azzera
+             * il contenuto, così la sfocatura non riporta dentro ciò che sta oltre.
+             */
+            void capture(PageScrollView source, int width, int height, int start, int end, int bandTop, int bandBottom, boolean upper, float density, float blurDp) {
+                origin = start;
+                int sampledWidth = Math.max(1, (width + 3) / 4);
+                int sampledHeight = Math.max(1, (end - start + 3) / 4);
+                // Fascia a righe intere: l'ultima, coperta a metà, sfuggiva alla maschera e la sfocatura la ripeteva in una riga chiara.
+                end = start + sampledHeight * 4;
+                node.setPosition(0, 0, sampledWidth, sampledHeight);
+                // Raggio a passi di mezzo dp: l'effetto si ricrea solo quando cambia davvero.
+                float stepped = Math.round(blurDp * 2f) / 2f;
+                if (stepped != radius) {
+                    radius = stepped;
+                    node.setRenderEffect(GlassEdge.blur(stepped, density));
                 }
-                source.drawPage(recording);
-            } finally { node.endRecording(); }
-            int saved = canvas.save();
-            canvas.translate(0, from);
-            canvas.scale(SHRINK, SHRINK);
-            canvas.drawRenderNode(node);
-            canvas.restoreToCount(saved);
+                float from = upper ? Math.max(bandTop, bandBottom - fadeLength) : bandTop;
+                float to = upper ? bandBottom : Math.min(bandBottom, bandTop + fadeLength);
+                if (from != maskStart || to != maskEnd) {
+                    maskStart = from; maskEnd = to;
+                    int[] colors = GlassEdge.enter();
+                    for (int i = 0; i < colors.length; i++) colors[i] = Color.argb(colors[i], 0, 0, 0);
+                    float full = Math.max(from + 1f, to);
+                    mask.setShader(new LinearGradient(0, upper ? full : from, 0, upper ? from : full, colors, null, Shader.TileMode.CLAMP));
+                }
+                Canvas recording = node.beginRecording(sampledWidth, sampledHeight);
+                try {
+                    recording.scale(.25f, .25f);
+                    recording.translate(0, -origin);
+                    // Solo la fascia sotto la barra: senza ritaglio la GPU ridisegnava
+                    // a ogni frame di scorrimento l'intera pagina.
+                    recording.clipRect(0, start, width, end);
+                    // Il fondale cosmico copre il contenuto nitido sotto la barra:
+                    // dietro il titolo resta solo vetro, mai testo leggibile sovrapposto.
+                    if (base != null) {
+                        base.setBounds(0, 0, width, height);
+                        base.draw(recording);
+                    }
+                    source.drawPage(recording);
+                    recording.drawRect(0, start, width, end, mask);
+                } finally { node.endRecording(); }
+            }
+
+            void draw(Canvas canvas) {
+                int saved = canvas.save();
+                canvas.translate(0, origin);
+                canvas.scale(4f, 4f);
+                canvas.drawRenderNode(node);
+                canvas.restoreToCount(saved);
+            }
         }
     }
 }

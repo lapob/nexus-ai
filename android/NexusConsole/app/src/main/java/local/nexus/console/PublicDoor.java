@@ -29,6 +29,8 @@ final class PublicDoor {
     private final TextView visitors, until;
     private JSONObject snapshot;
     private boolean open, moving, drawn;
+    /** Si è toccato «Pubblico» e si aspetta lo sblocco: la luce è già lì, se si annulla torna indietro. */
+    private boolean asking;
 
     PublicDoor(NexusUi ui, ServiceControls controls) {
         this.ui = ui;
@@ -55,6 +57,11 @@ final class PublicDoor {
         sides.addView(mine, new LinearLayout.LayoutParams(0, -1, 1));
         sides.addView(others, new LinearLayout.LayoutParams(0, -1, 1));
         sides.setMinimumHeight(ui.dp(52));
+        others.setOnLongClickListener(view -> {
+            if (moving || PublicAccess.open(snapshot)) return false;
+            controls.choosePublic();
+            return true;
+        });
         box.addView(sides, new FrameLayout.LayoutParams(-1, -2));
         box.addOnLayoutChangeListener((view, left, top, right, bottom, wasLeft, wasTop, wasRight, wasBottom) -> { if (right - left != wasRight - wasLeft) box.post(() -> place(false)); });
     }
@@ -98,7 +105,7 @@ final class PublicDoor {
     boolean render(JSONObject value) {
         snapshot = value;
         box.setVisibility(PublicAccess.known(value) ? View.VISIBLE : View.GONE);
-        boolean waits = PublicAccess.moving(value);
+        boolean waits = asking || PublicAccess.moving(value);
         // Mentre cambia, la luce è già dove si è chiesto: calda finché il PC non conferma.
         boolean shown = PublicAccess.open(value) != waits;
         if (!drawn || shown != open || waits != moving) {
@@ -155,7 +162,10 @@ final class PublicDoor {
     private void choose(boolean all) {
         if (moving || all == PublicAccess.open(snapshot)) return;
         box.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-        if (all) controls.openPublic();
+        if (all) {
+            asking = true;
+            controls.openPublic(() -> { asking = false; render(snapshot); });
+        }
         else controls.closePublic(() -> render(snapshot));
         render(snapshot);
     }
