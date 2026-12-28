@@ -194,11 +194,11 @@ class MemoryConsolidator {
     }
     this.memoryStore.markConsolidated(record.id, record.updatedAt, facts, now);
     this.logger?.info?.('Memoria consolidata.', { facts, topics: consolidation.topics.length });
-    if (this.enabled()) await this.backfillEmbeddings(settings);
+    await this.backfillEmbeddings(settings);
     return { status: 'consolidated', facts };
   }
 
-  /** Indicizza semanticamente i ricordi senza vettore, a piccoli blocchi. */
+  /** Indicizza semanticamente i ricordi senza vettore, o con quello di un modello precedente, a piccoli blocchi. */
   async backfillEmbeddings(settings, { limit = 32 } = {}) {
     settings ||= await this.resolveSettings();
     const model = settings?.embeddingModel;

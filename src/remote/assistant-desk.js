@@ -344,7 +344,7 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
     return true;
   }
 
-  return Object.freeze({ handle, removed: days.removed, forget: (deviceId) => passes.delete(String(deviceId)) });
+  return Object.freeze({ handle, learn, removed: days.removed, forget: (deviceId) => passes.delete(String(deviceId)) });
 }
 
 module.exports = { checkedOrders, createAssistantDesk, speakable };

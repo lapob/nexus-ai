@@ -261,3 +261,22 @@ test('Nexus: parla da persona e porta con sé ciò che sa di lui', async () => {
   assert.equal(consolidator.schedule('nexus-2026-12-27', { always: true }), true);
   await consolidator.shutdown();
 });
+
+test('Nexus: ciò che si dice a voce si ricorda anche per significato, qualunque sia la scelta per le chat', async () => {
+  const turns = Array.from({ length: 6 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `Parliamo della vacanza in Sardegna con il traghetto da Livorno, parte ${index + 1}.`, createdAt: index + 1 }));
+  const stored = [], embedded = [];
+  const memoryStore = {
+    consolidationRevision: () => null, rememberDerived: (entry) => { stored.push({ id: stored.length + 1, content: entry.content }); return true; }, markConsolidated() {},
+    missingEmbeddings: () => stored.filter((row) => !embedded.includes(row.id)), setEmbedding: (id, vector, model) => { assert.equal(model, 'significato'); embedded.push(id); return 1; }
+  };
+  const consolidator = new MemoryConsolidator({
+    aiRuntime: { chat: async () => ({ message: { content: JSON.stringify({ title: 'Vacanza', summary: 'Ha organizzato una vacanza in Sardegna con il traghetto da Livorno.', topics: ['vacanza'], facts: [] }) } }), embed: async (texts) => ({ vectors: texts.map(() => [1, 0]) }) },
+    memoryStore, conversationStore: { get: (id) => ({ id, title: 'A voce', updatedAt: 10, createdAt: 1, incomplete: false, turns }) },
+    getSettings: () => ({ memoryMode: 'explicit', chatModel: 'chat', embeddingModel: 'significato' })
+  });
+  consolidator.kept.add('nexus-2026-12-28');
+  assert.equal((await consolidator.consolidate('nexus-2026-12-28')).status, 'consolidated');
+  assert.equal(stored.length, 1);
+  assert.deepEqual(embedded, [1]);
+  await consolidator.shutdown();
+});

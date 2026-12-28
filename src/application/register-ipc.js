@@ -626,6 +626,11 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     const key = JSON.stringify(settings.ai);
     if (key !== activeConfig) await initializeRuntime(settings.ai, warmupContext);
   };
+  // Appena l'AI è pronta, ricordi e discorsi senza significato (nuovi, o di un modello precedente) lo ricevono in sottofondo.
+  const refreshMeanings = (settings) => {
+    remoteGateway.assistant?.learn?.();
+    void memoryConsolidator?.backfillEmbeddings(settings).catch((error) => logger.warn('Ricordi non ancora classificati per significato.', { error }));
+  };
   const aiWarmup = createWarmupSingleflight(async ({ preserveLoadedModel = false } = {}, warmupContext) => {
     // Il bootstrap, il retry e il keep-warm possono cadere nello stesso
     // intervallo. Una sola richiesta raggiunge Ollama; gli altri chiamanti
@@ -652,6 +657,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       preloadMs: Math.round(performance.now() - admittedAt),
       reportedLoadMs: Number.isFinite(prepared?.loadDurationNs) ? Math.round(prepared.loadDurationNs / 1_000_000) : null
     });
+    if (prepared?.remote !== true) refreshMeanings(settings);
     return { warmed: prepared?.warmed !== false, model: prepared?.model || model, remote: prepared?.remote === true, preserved: prepared?.preserved === true };
   });
   const aiReadiness = aiWarmup.status;
