@@ -2265,10 +2265,11 @@ class RemoteSessionGateway {
     return count;
   }
 
-  /** @param {boolean} open @param {{ minutes?: number }} [options] `minutes` 0: aperto finché non lo si chiude */
-  setPublicOpen(open, { minutes = 0 } = {}) {
+  /** @param {boolean} open @param {{ minutes?: number, parts?: string[] | null }} [options] `minutes` 0: aperto finché non lo si chiude; `parts`: solo queste, oltre alla chat */
+  setPublicOpen(open, { minutes = 0, parts = null } = {}) {
     if (!this.publicSwitch) throw Object.assign(new Error('Ingresso pubblico non gestito da questo server.'), { code: 'SERVICE_ACTION_NOT_ALLOWED' });
     this.state.publicOpen = open === true;
+    if (open === true && parts) this.state.publicKept = PUBLIC_PARTS.filter((part) => !parts.includes(part));
     this.state.publicUntil = open === true && minutes > 0 ? Date.now() + minutes * 60_000 : 0;
     this.telemetryCache = { expiresAt: 0, value: null };
     this.persist();
@@ -3577,10 +3578,13 @@ class RemoteSessionGateway {
         // A tempo: lo spegnimento del motore AI (0, 1, 2 o 4 ore) e l'ingresso pubblico (0 o da 5 minuti a un giorno).
         const minutes = action === 'ai-stop' || action === 'public-open' ? Number(body.minutes || 0) : 0;
         if (action === 'public-open' ? minutes !== 0 && !(Number.isInteger(minutes) && minutes >= 5 && minutes <= 1_440) : ![0, 60, 120, 240].includes(minutes)) return this.json(response, 400, { error: 'Durata non consentita.' });
+        // Aprendo si può dire che cosa: senza elenco resta ciò che era già concesso.
+        const parts = action === 'public-open' && body.parts !== undefined ? body.parts : null;
+        if (parts !== null && !(Array.isArray(parts) && parts.length <= PUBLIC_PARTS.length && parts.every((part) => PUBLIC_PARTS.includes(part)))) return this.json(response, 400, { error: 'Parte non riconosciuta.' });
         for (const [id, candidate] of this.adminTickets) if (candidate.expiresAt < Date.now()) this.adminTickets.delete(id);
         if (this.adminTickets.size >= MAX_ADMIN_TICKETS) return this.json(response, 429, { error: 'Troppe conferme amministrative in attesa.' });
         const ticket = {
-          id: crypto.randomUUID(), kind: 'service', action, minutes, deviceId: device.id,
+          id: crypto.randomUUID(), kind: 'service', action, minutes, parts, deviceId: device.id,
           subjectId: binding.subjectId, keyFingerprint: binding.keyFingerprint, identityBound: binding.verified,
           createdAt: Date.now(), expiresAt: Date.now() + ADMIN_TICKET_TTL_MS
         };
@@ -3618,7 +3622,7 @@ class RemoteSessionGateway {
         });
         const awaited = this.publicAwaited === true;
         const { woke = false, ...result } = ticket.action.startsWith('public-')
-          ? this.setPublicOpen(ticket.action === 'public-open', { minutes: ticket.minutes || 0 })
+          ? this.setPublicOpen(ticket.action === 'public-open', { minutes: ticket.minutes || 0, parts: ticket.parts })
           : /^(?:share|keep)-/.test(ticket.action) ? this.setPublicPart(ticket.action.split('-')[1], ticket.action.startsWith('share-'))
           : await this.serviceControlExecutor(ticket.action, { minutes: ticket.minutes || 0 });
         // «Pubblico» scelto ad AI spenta vale per la prossima accensione; uno spegnimento lo dimentica.

@@ -228,16 +228,21 @@ test('orologio: la pagina audio sa già che cosa suona e segue i cambiamenti sen
 
 test('privato e pubblico sono due facce del nucleo: passare di là non apre niente, apre solo il nucleo; vuole l’orologio sbloccato e la firma', () => {
   const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java'), door = watchFile('WatchDoor.java');
-  assert.match(pages, /if \(PublicAccess\.viewing\) commands\.togglePublic\(\); else commands\.toggleAll\(\);/);
+  assert.match(pages, /if \(!PublicAccess\.viewing\) commands\.toggleAll\(\); else if [^;]*commands\.closePublic\(\); else commands\.openTo\(PublicAccess\.ALL\);/);
+  // Gli altri hanno gli stessi tre moduli: AI, web e immagini si aprono uno per uno.
+  assert.match(pages, /if \(!engine\.isSelected\(\)\) \{ commands\.openTo\(name\); return; \}/);
+  assert.match(controlFile('PowerPanel.java'), /if \(ai\.lamp == OFF\) \{ open\(name\); return; \}/);
+  assert.match(controlFile('PowerPanel.java'), /else if \(ai\.lamp == OFF\) open\(\); else controls\.closePublic\(this::render\);/);
+  for (const source of [pages, controlFile('PowerPanel.java')]) assert.doesNotMatch(source, /(?:ai\.box|enginePart)\.setVisibility\([^V]*INVISIBLE/, 'l’AI resta in vista anche per gli altri');
   assert.match(controlFile('PowerPanel.java'), /if \(PublicAccess\.viewing\) toggleOpen\(\); else toggleAll\(\);/);
   for (const source of [door, controlFile('PublicDoor.java')]) {
     assert.match(source, /private void look\(boolean all\) \{\s+if \(all == PublicAccess\.viewing\) return;\s+PublicAccess\.viewing = all;/);
     assert.match(source, /implements SideDrag\.Track/, 'la luce si trascina');
-    assert.doesNotMatch(source, /togglePublic|openPublic|closePublic|PublicAccess\.(?:choose|close|sent)\(/, 'l’interruttore non apre né chiude');
+    assert.doesNotMatch(source, /openTo|openPublic|closePublic|PublicAccess\.(?:choose|close|sent)\(/, 'l’interruttore non apre né chiude');
   }
   assert.doesNotMatch(watchFile('WatchMenu.java'), /Pubblico|people/, 'nel menu non c’è un secondo comando');
   assert.match(door, /NAMES = \{ "Privato", "Pubblico" \}/);
-  assert.match(activity, /if \(open\) authenticator\.unlockedThen\(\(\) -> PublicAccess\.choose\(session, true,/);
+  assert.match(activity, /authenticator\.unlockedThen\(\(\) -> PublicAccess\.choose\(session, true, parts,/);
 });
 
 test('quanto è sotto sforzo il PC e per colpa di chi: stessa regola su telefono e orologio, si chiude solo con due tocchi', () => {
@@ -260,6 +265,7 @@ test('la luce di «Privato o Pubblico» è una sola su telefono e orologio, e al
   assert.doesNotMatch(light, /flash|warmth|glint/);
   assert.match(light, /start = held\(from\), end = held\(to\)/);
   for (const source of [phone, door]) assert.match(source, /\.walls\(/);
+  assert.match(read('android/shared-console/src/main/java/local/nexus/console/ui/NexusCanvasView.java'), /MeasureSpec\.EXACTLY \? MeasureSpec\.getSize\(heightSpec\) : getSuggestedMinimumHeight\(\)/, 'una luce di sfondo non allunga il suo contenitore');
   assert.match(controlFile('PowerPanel.java'), /part\.dye = android\.animation\.ValueAnimator/, 'un modulo cambia tinta senza lampeggiare');
 });
 

@@ -914,21 +914,29 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     }
 
     /** Aprire agli altri accende anche ciò che serve, come sul telefono. */
-    @Override public void togglePublic() {
+    @Override public void openTo(String... parts) {
         WatchTouch.feel(WatchTouch.PRESS);
-        boolean open = !PublicAccess.shown(snapshot) || AiPower.state(snapshot) == AiPower.PAUSED;
         Runnable refused = () -> accessDone(WatchTouch.REFUSED);
-        if (open) authenticator.unlockedThen(() -> PublicAccess.choose(session, true, this::opened, refused), refused);
-        else PublicAccess.choose(session, false, () -> accessDone(WatchTouch.DONE), refused);
+        authenticator.unlockedThen(() -> PublicAccess.choose(session, true, parts, this::opened, refused), refused);
+        accessShown();
+    }
+
+    @Override public void closePublic() {
+        WatchTouch.feel(WatchTouch.PRESS);
+        PublicAccess.close(session, () -> accessDone(WatchTouch.DONE), () -> accessDone(WatchTouch.REFUSED));
         accessShown();
     }
 
     private void opened() {
         accessDone(WatchTouch.DONE);
         if (!PublicAccess.open(snapshot)) return;
-        if (!AiPower.canStart(AiPower.state(snapshot))) { scene.pages.wakeShared(); return; }
-        AllPower.begin(AllPower.ALL_ON);
-        start("all-start");
+        boolean whole = PublicAccess.shares(snapshot, PublicAccess.SEARCH) && PublicAccess.shares(snapshot, PublicAccess.IMAGES);
+        if (AiPower.canStart(AiPower.state(snapshot))) {
+            if (whole) { AllPower.begin(AllPower.ALL_ON); start("all-start"); return; }
+            PowerPace.begin(PowerPace.AI);
+            start("ai-start");
+        }
+        scene.pages.wakeShared();
     }
 
     private void accessDone(int touch) { WatchTouch.feel(touch); accessShown(); }
@@ -951,8 +959,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         ask(spec, "service-plan", "service-execute", "/api/system/service/plan", json("action", "public-open", "minutes", minutes), ticket ->
             session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", ticket, "approved", true), result -> {
                 PublicAccess.settled(true);
-                if (snapshot != null) scene.pages.access(snapshot);
                 if (question == spec) leaveStage();
+                if (snapshot != null) opened();
             }, true, () -> failed(spec)));
     }
 

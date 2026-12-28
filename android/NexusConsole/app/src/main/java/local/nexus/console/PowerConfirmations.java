@@ -268,8 +268,8 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "ai-stop", "minutes", minutes));
     }
 
-    @Override public void openPublic(Runnable settled) {
-        authenticator.unlockedThen(() -> PublicAccess.choose(session, true, settled, () -> { settled.run(); Notice.show(ui.context(), "L’AI è rimasta privata: riprova tra poco"); }), settled);
+    @Override public void openPublic(String[] parts, Runnable settled) {
+        authenticator.unlockedThen(() -> PublicAccess.choose(session, true, parts, settled, () -> { settled.run(); Notice.show(ui.context(), "L’AI è rimasta privata: riprova tra poco"); }), settled);
     }
 
     @Override public void choosePublic() { planPublic(PublicAccess.USUAL_MINUTES); }
@@ -290,6 +290,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", approved, "approved", true), result -> {
                 PublicAccess.settled(true);
                 settle();
+                if (AiPower.canStart(AiPower.state(host.dashboardSnapshot()))) startAi();
             }, false, () -> failed());
         });
         ask(ask, "service-plan", "/api/system/service/plan", json("action", "public-open", "minutes", minutes));

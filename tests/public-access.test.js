@@ -53,8 +53,8 @@ async function server(t, { publicSwitch = true, ready = () => true, onMessage, e
     const challenge = await (await post(inside, '/api/device/challenge', { purpose }, phone.token)).json();
     return { deviceProof: { challengeId: challenge.challengeId, signature: crypto.sign(null, Buffer.from(challenge.payload, 'base64url'), keys.privateKey).toString('base64url') } };
   };
-  const command = async (action, minutes) => {
-    const { proposal } = await (await post(inside, '/api/system/service/plan', { action, minutes, ...(await signed('service-plan')) }, phone.token)).json();
+  const command = async (action, minutes, parts) => {
+    const { proposal } = await (await post(inside, '/api/system/service/plan', { action, minutes, parts, ...(await signed('service-plan')) }, phone.token)).json();
     return post(inside, '/api/system/service/execute', { ticketId: proposal.id, approved: true, ...(await signed('service-execute')) }, phone.token);
   };
   return { gateway, root, inside, outside, doorPath, post, enter, phone, command };
@@ -258,6 +258,13 @@ test('che cosa possono usare gli altri lo decide il PC: ciò che è tenuto non f
   assert.deepEqual(after.publicParts(), { search: false, images: false }, 'resta così anche dopo un riavvio');
   await command('share-images');
   assert.deepEqual(gateway.publicParts(), { search: false, images: true });
+  // Si apre esattamente ciò che si è scelto, in un colpo solo.
+  for (const [chosen, expected] of [[[], [false, false]], [['search'], [true, false]], [['search', 'images'], [true, true]], [undefined, [true, true]], [['images'], [false, true]]]) {
+    await command('public-close');
+    assert.equal((await command('public-open', 60, chosen)).status, 200);
+    assert.deepEqual(Object.values(gateway.publicParts()), expected, String(chosen));
+  }
+  await assert.rejects(command('public-open', 60, ['tutto']), 'una parte inventata non passa');
   assert.ok((await post(outside, '/api/system/service/plan', { action: 'share-search' }, visitor)).status >= 400);
   assert.ok((await post(inside, '/api/system/service/plan', { action: 'share-search' }, phone.token)).status >= 400, 'non senza firma');
 });

@@ -24,8 +24,8 @@ import org.json.JSONObject;
 /**
  * Accensione: l'unico posto da cui si accende e si spegne l'AI. Al centro il nucleo di comando, che accende o spegne tutto
  * e porta nell'anello una luce per parte; sotto, collegati da fili di luce, i tre moduli: motore AI, ricerca web e
- * immagini. Lo stesso nucleo ha due facce: «Privato» comanda ciò che è acceso per te, «Pubblico» apre e chiude agli altri e
- * sceglie che cosa possono usare. Riavvio e pausa a tempo del motore stanno tra i comandi, solo a motore acceso. Il PC resta fuori: ha il suo comando.
+ * immagini. Lo stesso nucleo ha due facce: «Privato» comanda ciò che è acceso per te, «Pubblico» ciò che
+ * possono usare gli altri, con gli stessi tre moduli: si apre soltanto quello che si accende lì. Riavvio e pausa a tempo del motore stanno tra i comandi, solo a motore acceso. Il PC resta fuori: ha il suo comando.
  */
 final class PowerPanel {
     private static final int WARM = CommandKeyView.WARM, OFF = CommandKeyView.OFF, MOVING = CommandKeyView.MOVING, ON = CommandKeyView.ON;
@@ -46,7 +46,7 @@ final class PowerPanel {
     private LightLinksView links;
     private PublicDoor door;
     private FrameLayout nucleus;
-    /** 0 la faccia tua, 1 quella degli altri; in mezzo i moduli stanno cambiando posto. */
+    /** 0 la faccia tua, 1 quella degli altri; in mezzo un'onda passa sul nucleo e sui moduli. */
     private final Glide turning;
     private float turn;
     private boolean stacked;
@@ -66,12 +66,9 @@ final class PowerPanel {
         CommandKeyView light;
         TextView words;
         int lamp = -1;
-        float shade = 1f, fade = 1f;
         android.graphics.drawable.GradientDrawable surface;
         android.animation.ValueAnimator dye;
         int fill, stroke;
-
-        void veil() { box.setAlpha(shade * fade); }
 
         Module(int part, String label, String on, String off) { this.part = part; this.label = label; this.on = on; this.off = off; power = new PartPower(part); }
     }
@@ -80,7 +77,7 @@ final class PowerPanel {
         this.ui = ui;
         this.controls = controls;
         this.resources = resources;
-        turning = new Glide(ui.motion(), true, .002f, value -> { turn = value; spread(); });
+        turning = new Glide(ui.motion(), true, .002f, value -> { turn = value; wave(); });
     }
 
     // #region Costruzione
@@ -161,7 +158,7 @@ final class PowerPanel {
 
         LinearLayout row = new LinearLayout(ui.context());
         row.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        module(row, ai, "AI", "nexus", "power:ai", stacked, this::toggleAi);
+        module(row, ai, "AI", "nexus", "power:ai", stacked, this::tapAi);
         module(row, research, "Web", "browser", "power:research", stacked, this::tapResearch);
         module(row, images, "Immagini", "image", "power:images", stacked, this::tapImages);
         // Il nucleo e il modulo indicato dal dito escono un poco dal loro posto: nessuno li taglia.
@@ -173,38 +170,29 @@ final class PowerPanel {
         if (stacked) links.setVisibility(View.GONE);
         for (Module part : new Module[] { ai, images, research }) links.link(core, part.box, true);
         aim();
-        row.addOnLayoutChangeListener((view, left, top, right, bottom, wasLeft, wasTop, wasRight, wasBottom) -> spread());
         turning.place(turn = PublicAccess.viewing ? 1f : 0f);
         return deck;
     }
 
-    /** Si è passati all'altra faccia: i moduli vanno al loro posto e ogni luce dice la cosa nuova. */
+    /** Si è passati all'altra faccia: tutto resta al suo posto, ogni luce dice la cosa nuova. */
     private void turned() {
         float goal = PublicAccess.viewing ? 1f : 0f;
-        if (card.isShown()) turning.to(goal, NexusMotion.SPRING); else { turning.place(turn = goal); spread(); }
+        if (card.isShown()) turning.to(goal, NexusMotion.SPRING); else { turning.place(turn = goal); wave(); }
         render();
     }
 
-    /** Dagli altri il motore non si vede: è il nucleo stesso. Web e immagini si riuniscono sotto di lui. */
-    private void spread() {
+    /** L'onda segue la luce dell'interruttore, da una parte all'altra: ogni modulo si raccoglie un poco mentre cambia. */
+    private void wave() {
         float at = Math.max(0f, Math.min(1f, turn));
-        ai.fade = Math.max(0f, 1f - 2.4f * at);
-        ai.veil();
-        ai.box.setVisibility(ai.fade == 0f ? View.INVISIBLE : View.VISIBLE);
-        // Chi esce si raccoglie verso il suo bordo di quanto avanza il vicino: non si toccano e niente finisce fuori.
-        ai.box.setPivotX(0f);
-        ai.box.setPivotY(stacked ? 0f : ai.box.getHeight() / 2f);
-        ai.box.setScaleX(1f - at / 2f);
-        ai.box.setScaleY(1f - at / 2f);
-        for (Module part : new Module[] { research, images }) {
-            if (stacked) part.box.setTranslationY(-turn * (ai.box.getHeight() + ui.dp(8)) / 2f);
-            else part.box.setTranslationX(-turn * (ai.box.getWidth() + ui.dp(8)) / 2f);
-        }
-        float dip = 1f - .1f * (float) Math.sin(Math.PI * at);
-        nucleus.setScaleX(dip);
-        nucleus.setScaleY(dip);
+        Module[] order = { ai, research, images };
+        for (int index = 0; index < order.length; index++) scale(order[index].box, 1f - .06f * dip(at * 1.5f - index * .25f));
+        scale(nucleus, 1f - .1f * dip(at));
         links.invalidate();
     }
+
+    private static float dip(float at) { return (float) Math.sin(Math.PI * Math.max(0f, Math.min(1f, at))); }
+
+    private static void scale(View view, float value) { view.setScaleX(value); view.setScaleY(value); }
 
     /** Tenendo premuto il nucleo e scorrendo verso un modulo spento si accende solo quello. */
     private void aim() {
@@ -212,7 +200,7 @@ final class PowerPanel {
         core.aim(new CommandKeyView.Aim() {
             @Override public boolean can(int index) {
                 Module part = order[index];
-                return part.lamp == OFF && !(PublicAccess.viewing && part == ai) && part.box.isEnabled() && part.box.getVisibility() == View.VISIBLE && (part != ai || AiPower.canStart(AiPower.state(snapshot)));
+                return part.lamp == OFF && part.box.isEnabled() && part.box.getVisibility() == View.VISIBLE && (part != ai || PublicAccess.viewing || AiPower.canStart(AiPower.state(snapshot)));
             }
 
             @Override public void point(int index) {
@@ -226,7 +214,7 @@ final class PowerPanel {
                 if (index >= 0) {
                     PowerTouch.choose();
                     links.fire(index);
-                    if (order[index] == ai) toggleAi();
+                    if (order[index] == ai) tapAi();
                     else if (order[index] == research) tapResearch();
                     else tapImages();
                 }
@@ -317,37 +305,49 @@ final class PowerPanel {
         else if (AiPower.canStop(state)) controls.planAi("ai-stop");
     }
 
+    private void tapAi() {
+        if (!PublicAccess.viewing) toggleAi();
+        else if (ai.lamp == OFF) open(); else controls.closePublic(this::render);
+    }
+
     private void tapResearch() { if (PublicAccess.viewing) allow(PublicAccess.SEARCH, research); else toggleResearch(research.power.ask(research.lamp != ON)); }
 
     private void tapImages() { if (PublicAccess.viewing) allow(PublicAccess.IMAGES, images); else toggleImages(images.power.ask(images.lamp != ON)); }
 
-    /** Tolto agli altri resta acceso per te; concesso, si accende anche sul PC se l'AI è già in moto. */
+    /** Tolto agli altri resta acceso per te; concesso, si accende anche sul PC. Se per loro è ancora tutto chiuso si apre con questa parte sola. */
     private void allow(String name, Module part) {
+        if (ai.lamp == OFF) { open(name); return; }
         boolean takes = part.lamp != OFF;
         if (takes || !PublicAccess.shares(snapshot, name)) controls.share(name, !takes, this::render);
         if (!takes) wake(part);
     }
 
     private void wake(Module part) {
-        if (AiPower.state(snapshot) != AiPower.READY) return;
         if (part == research && searchLamp == OFF) toggleResearch(research.power.ask(true));
         if (part == images && imagesLamp == OFF && images.box.getVisibility() == View.VISIBLE) toggleImages(images.power.ask(true));
     }
 
-    /** Aprire agli altri accende anche ciò che serve: una porta aperta su un motore spento non serve a nessuno. */
+    /** Il nucleo apre tutto o chiude tutto. Aprire accende anche ciò che serve: una porta aperta su un motore spento non serve a nessuno. */
     private void toggleOpen() {
         if (PublicAccess.shown(snapshot) && AiPower.state(snapshot) != AiPower.PAUSED) controls.closePublic(this::render);
-        else controls.openPublic(() -> {
+        else open(PublicAccess.ALL);
+        render();
+    }
+
+    /** Agli altri l'AI con le sole parti indicate. */
+    private void open(String... parts) {
+        controls.openPublic(parts, () -> {
             if (PublicAccess.open(snapshot)) {
-                if (AiPower.canStart(AiPower.state(snapshot))) { AllPower.begin(AllPower.ALL_ON); controls.planAll("all-start"); }
-                else {
-                    if (PublicAccess.shares(snapshot, PublicAccess.SEARCH)) wake(research);
-                    if (PublicAccess.shares(snapshot, PublicAccess.IMAGES)) wake(images);
+                boolean search = PublicAccess.shares(snapshot, PublicAccess.SEARCH), draw = PublicAccess.shares(snapshot, PublicAccess.IMAGES);
+                if (AiPower.canStart(AiPower.state(snapshot))) {
+                    if (search && draw) { AllPower.begin(AllPower.ALL_ON); controls.planAll("all-start"); render(); return; }
+                    controls.startAi();
                 }
+                if (search) wake(research);
+                if (draw) wake(images);
             }
             render();
         });
-        render();
     }
 
     private void toggleResearch(boolean on) { resources.care().switchSearch(on, () -> { research.power.forget(); render(); }); }
@@ -382,6 +382,8 @@ final class PowerPanel {
         images.box.setVisibility("none".equals(imageState) ? View.GONE : View.VISIBLE);
         show(images, lamp, !others && lamp == ON && until > 0 ? "Fino " + Formats.clock(until) : null, NexusUi.TEXT, !moving && ("on".equals(imageState) || "off".equals(imageState)), moving);
         if (others) renderOpen(aiState, moving && allOn, !"none".equals(imageState)); else renderCore(aiState, moving, allOn, !"none".equals(imageState));
+        // Uguale nelle due facce: passando dall'una all'altra la pagina non si sposta.
+        ui.reveal(stop, !moving && overall == AllPower.MIXED);
         engineFold.setOpen(!moving && AiPower.canRestart(aiState));
         boolean opening = door.render(snapshot);
         renderPc();
@@ -397,9 +399,13 @@ final class PowerPanel {
         boolean changing = state == AiPower.STARTING || state == AiPower.BUSY || moving && (allOn ? state != AiPower.READY : state != AiPower.PAUSED);
         boolean stuck = !changing && state == AiPower.DOWN;
         PowerPace.follow(PowerPace.AI, state == AiPower.READY, changing ? MOVING : state == AiPower.READY ? ON : OFF);
+        if (PublicAccess.viewing) {
+            show(ai, PublicAccess.lamp(snapshot, state), stuck ? "Non risponde" : null, stuck ? NexusUi.DANGER_TEXT : NexusUi.TEXT, !moving && !stuck && state != AiPower.UNKNOWN, moving || changing);
+            return;
+        }
         show(ai, changing ? MOVING : state == AiPower.READY ? ON : OFF,
             changing ? null : stuck ? "Non risponde" : state == AiPower.PAUSED && until > System.currentTimeMillis() ? "Fino " + Formats.clock(until) : null,
-            stuck ? NexusUi.DANGER_TEXT : NexusUi.TEXT, !moving && !PublicAccess.viewing && (AiPower.canStart(state) || AiPower.canStop(state)), moving || changing);
+            stuck ? NexusUi.DANGER_TEXT : NexusUi.TEXT, !moving && (AiPower.canStart(state) || AiPower.canStop(state)), moving || changing);
     }
 
     /** `text` prende il posto del nome solo quando c'è da sapere qualcosa che la luce non dice. `busy`: aspetta il PC, quindi non risponde al tocco ma non sbiadisce. */
@@ -418,9 +424,7 @@ final class PowerPanel {
         part.box.setContentDescription(part.label + (PublicAccess.viewing ? " per gli altri, " : ", ") + spoken);
         boolean enabled = usable && lamp != MOVING;
         part.box.setEnabled(enabled);
-        // Dagli altri il motore non si comanda, ma sta già uscendo di scena: non deve anche sbiadire di colpo.
-        part.shade = enabled || busy || lamp == MOVING || PublicAccess.viewing ? 1f : .5f;
-        part.veil();
+        part.box.setAlpha(enabled || busy || lamp == MOVING ? 1f : .5f);
         part.light.hold(true);
     }
 
@@ -454,18 +458,17 @@ final class PowerPanel {
     /** La faccia degli altri: il nucleo apre e chiude, l'anello e i fili dicono che cosa arriva fuori adesso. */
     private void renderOpen(int aiState, boolean rising, boolean withImages) {
         boolean asked = PublicAccess.shown(snapshot), live = PublicAccess.live(snapshot, aiState);
-        boolean waits = PublicAccess.moving(snapshot) || asked && (rising || aiState == AiPower.STARTING || aiState == AiPower.BUSY);
+        boolean waits = ai.lamp == MOVING;
         core.set("people", (waits ? "Sta cambiando. " : live ? "Aperta agli altri. " : "Chiusa agli altri. ") + (live || waits && asked ? "Chiudi: resta accesa solo per te" : "Apri la tua AI agli altri per un'ora"), false, true);
-        int state = waits ? MOVING : live ? ON : OFF, web = live ? research.lamp : OFF, pictures = live ? images.lamp : OFF;
+        int web = research.lamp, pictures = images.lamp;
         long started = rising ? PowerPace.started(PowerPace.AI) : 0L, expected = rising ? PowerPace.expected(PowerPace.AI) : 0L;
-        if (withImages) core.lamps(state, pictures, web); else core.lamps(state, web);
+        if (withImages) core.lamps(ai.lamp, pictures, web); else core.lamps(ai.lamp, web);
         core.pace(new long[] { started, 0L, 0L }, new long[] { expected, 0L, 0L });
-        links.states(OFF, pictures, web);
+        links.states(ai.lamp, pictures, web);
         if (!core.aiming()) core.setCaption(waits && rising ? PcPower.span(AllPower.elapsedMs()) : live || waits && asked ? "Chiudi" : "Apri");
         core.setEnabled(aiState != AiPower.UNKNOWN);
         core.hold(waits);
         heart.setMood(waits ? WARM : live ? NexusUi.ACCENT : NexusUi.MUTED, waits ? ControlCoreView.ENERGY_RESPONDING : live ? ControlCoreView.ENERGY_LISTENING : ControlCoreView.ENERGY_IDLE, waits || live ? 1f : .1f, heart.isShown());
-        ui.reveal(stop, false);
     }
 
     private void renderCore(int aiState, boolean moving, boolean allOn, boolean withImages) {
@@ -487,7 +490,6 @@ final class PowerPanel {
         heart.setMood(waits ? WARM : overall == AllPower.ALL_OFF || unknown ? NexusUi.MUTED : NexusUi.ACCENT,
             waits ? ControlCoreView.ENERGY_RESPONDING : on ? ControlCoreView.ENERGY_LISTENING : ControlCoreView.ENERGY_IDLE,
             waits || on ? 1f : overall == AllPower.MIXED ? .6f : .1f, heart.isShown());
-        ui.reveal(stop, !moving && overall == AllPower.MIXED);
     }
 
     private void renderPc() {

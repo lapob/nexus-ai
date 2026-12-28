@@ -141,7 +141,7 @@ test('NexusNXS Control espone diagnostica e alimentazione senza shell remota; il
   assert.match(controlFile('AssistantLink.java'), /\.put\("flow", true\)|"flow", true/, 'la voce del PC si sente mentre nasce');
   const power = controlFile('PowerConfirmations.java');
   // Un tocco sceglie: basta il dispositivo sbloccato adesso, altrimenti si passa dallo sblocco. La firma serve sempre.
-  assert.match(power, /openPublic\(Runnable settled\) \{\s+authenticator\.unlockedThen\(\(\) -> PublicAccess\.choose\(session, true,/);
+  assert.match(power, /openPublic\(String\[\] parts, Runnable settled\) \{\s+authenticator\.unlockedThen\(\(\) -> PublicAccess\.choose\(session, true, parts,/);
   assert.match(controlFile('DeviceAuthenticator.java'), /isDeviceSecure\(\) && !keyguard\.isDeviceLocked\(\)\) action\.run\(\); else authenticateThen\(action, onCancelled\);/);
   const access = controlFile('PublicAccess.java');
   assert.match(access, /requestWithProof\("service-plan"[\s\S]*requestWithProof\("service-execute"/);

@@ -20,8 +20,8 @@ interface ServiceControls {
     /** "all-start" subito; "all-stop" con la conferma di Spegni AI: motore AI, ricerca e immagini insieme, mai il PC. */
     void planAll(String action);
 
-    /** Apre l'AI a tutti per un'ora: sblocco del telefono, che dice cosa succede, e comando firmato. `settled` comunque finisca. */
-    void openPublic(Runnable settled);
+    /** Apre l'AI agli altri per un'ora, con le sole parti scelte: telefono sbloccato e comando firmato. `settled` comunque finisca. */
+    void openPublic(String[] parts, Runnable settled);
 
     /** Come sopra, scegliendo anche per quanto. */
     void choosePublic();

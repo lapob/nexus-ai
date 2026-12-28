@@ -68,6 +68,10 @@ final class PublicAccess {
         return !open(snapshot) ? "Solo tu" : visitors == 0 ? until > 0L ? "Fino alle " + Formats.clock(until) : "Aperta a tutti" : visitors == 1 ? "1 persona" : visitors + " persone";
     }
 
+    /** Le parti appena scelte aprendo, e ciò che si è toccato mentre l'apertura viaggiava. */
+    private static String[] chosen = {};
+    private static final Map<String, Boolean> later = new HashMap<>();
+
     static void sent(boolean open) { goal = open; told = false; askedAt = SystemClock.elapsedRealtime(); }
 
     /** Il PC ha risposto di sì. */
@@ -85,12 +89,17 @@ final class PublicAccess {
 
     private static boolean busy() { return carrier != null && !carrier.closed() && SystemClock.elapsedRealtime() - carriedAt < CARRY_MS; }
 
-    static void close(ConsoleSession session, Runnable done, Runnable failed) { choose(session, false, done, failed); }
+    static void close(ConsoleSession session, Runnable done, Runnable failed) { choose(session, false, new String[0], done, failed); }
 
     /** Un tocco dopo l'altro non si perde: mentre un comando viaggia si cambia la meta, e all'arrivo parte solo ciò che manca. */
-    static void choose(ConsoleSession session, boolean open, Runnable done, Runnable failed) {
+    static void choose(ConsoleSession session, boolean open, String[] parts, Runnable done, Runnable failed) {
         boolean carried = busy() && carrier == session;
         sent(open);
+        later.clear();
+        if (open) {
+            chosen = parts;
+            for (String part : ALL) { wanted.put(part, java.util.Arrays.asList(parts).contains(part)); askedParts.put(part, askedAt); }
+        }
         if (!carried) carry(session, open, true, done, failed);
     }
 
@@ -103,9 +112,12 @@ final class PublicAccess {
             if (again && goal != null) { carry(session, goal, false, done, failed); return; }
             carrier = null;
             forget();
+            later.clear();
+            wanted.clear();
             failed.run();
         };
-        session.requestWithProof("service-plan", "/api/system/service/plan", ConsoleSession.json("action", open ? "public-open" : "public-close", "minutes", open ? USUAL_MINUTES : 0), plan -> {
+        JSONObject body = open ? ConsoleSession.json("action", "public-open", "minutes", USUAL_MINUTES, "parts", new org.json.JSONArray(java.util.Arrays.asList(chosen))) : ConsoleSession.json("action", "public-close");
+        session.requestWithProof("service-plan", "/api/system/service/plan", body, plan -> {
             JSONObject proposal = plan.optJSONObject("proposal");
             if (proposal == null) { undo.run(); return; }
             session.requestWithProof("service-execute", "/api/system/service/execute",
@@ -114,6 +126,9 @@ final class PublicAccess {
                     if (goal != null && goal != open) { carry(session, goal, true, done, failed); return; }
                     carrier = null;
                     settled(open);
+                    Map<String, Boolean> touched = new HashMap<>(later);
+                    later.clear();
+                    if (open) for (Map.Entry<String, Boolean> part : touched.entrySet()) share(session, part.getKey(), part.getValue(), done, failed);
                     done.run();
                 }, true, undo);
         }, true, undo);
@@ -122,6 +137,7 @@ final class PublicAccess {
     // #region Che cosa possono usare gli altri
 
     static final String SEARCH = "search", IMAGES = "images";
+    static final String[] ALL = { SEARCH, IMAGES };
     private static final Map<String, Boolean> wanted = new HashMap<>();
     private static final Map<String, Long> askedParts = new HashMap<>(), carriedParts = new HashMap<>();
 
@@ -130,13 +146,20 @@ final class PublicAccess {
         JSONObject parts = known(snapshot) ? read(snapshot).optJSONObject("parts") : null;
         boolean measured = parts == null || parts.optBoolean(part, true);
         Boolean goal = wanted.get(part);
-        if (goal != null && !carried(part) && (goal == measured || SystemClock.elapsedRealtime() - askedParts.get(part) > PATIENCE_MS)) { wanted.remove(part); goal = null; }
+        if (goal != null && !busy() && !carried(part) && (goal == measured || SystemClock.elapsedRealtime() - askedParts.get(part) > PATIENCE_MS)) { wanted.remove(part); goal = null; }
         return goal != null ? goal : measured;
     }
 
-    /** Luce di una parte vista dagli altri: accesa se la possono usare davvero. A motore spento dice ciò che avranno. */
+    /** L'AI vista dagli altri: accesa solo se possono usarla davvero, adesso. */
+    static int lamp(JSONObject snapshot, int engine) {
+        boolean rising = engine == AiPower.STARTING || engine == AiPower.BUSY || AllPower.inProgress() && AllPower.target() == AllPower.ALL_ON;
+        return moving(snapshot) || shown(snapshot) && rising ? PartPower.MOVING : live(snapshot, engine) ? PartPower.ON : PartPower.OFF;
+    }
+
+    /** Una parte vista dagli altri: vive solo insieme alla loro AI. */
     static int lamp(JSONObject snapshot, String part, int measured, int engine) {
-        return !shares(snapshot, part) ? PartPower.OFF : engine == AiPower.PAUSED ? PartPower.ON : measured;
+        int whole = lamp(snapshot, engine);
+        return whole == PartPower.OFF || !shares(snapshot, part) ? PartPower.OFF : whole == PartPower.MOVING ? PartPower.MOVING : measured;
     }
 
     private static boolean carried(String part) {
@@ -148,6 +171,8 @@ final class PublicAccess {
     static void share(ConsoleSession session, String part, boolean on, Runnable done, Runnable failed) {
         wanted.put(part, on);
         askedParts.put(part, SystemClock.elapsedRealtime());
+        // L'apertura sta ancora viaggiando con la sua scelta: questa parte la segue.
+        if (busy() && Boolean.TRUE.equals(goal)) { later.put(part, on); return; }
         if (!carried(part)) carryPart(session, part, on, true, done, failed);
     }
 

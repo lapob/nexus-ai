@@ -33,8 +33,9 @@ final class WatchPages {
     interface Commands {
         void toggleAi();
         void toggleAll();
-        /** Apre agli altri, o richiude. */
-        void togglePublic();
+        /** Apre agli altri l'AI con le sole parti indicate, o richiude tutto. */
+        void openTo(String... parts);
+        void closePublic();
         /** Si guarda l'altra faccia del nucleo: la tua o quella degli altri. */
         void turned();
         /** Una parte che gli altri possono usare, oppure solo tu. */
@@ -83,7 +84,7 @@ final class WatchPages {
         this.ui = ui;
         this.size = size;
         this.commands = commands;
-        turning = new Glide(ui.motion(), true, .002f, value -> { turn = value; spread(); });
+        turning = new Glide(ui.motion(), true, .002f, value -> { turn = value; wave(); });
         for (int index = 0; index < COUNT; index++) pages[index] = new FrameLayout(ui.context());
         core(pages[CORE]);
         pc(pages[PC]);
@@ -169,10 +170,10 @@ final class WatchPages {
         all = new WatchKey(ui, Math.round(size * CORE_SIZE)).set("power", "Accendi tutto", false, true).lamps(WatchKey.OFF, WatchKey.OFF, WatchKey.OFF);
         all.clear();
         all.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        all.setOnClickListener(view -> { if (PublicAccess.viewing) commands.togglePublic(); else commands.toggleAll(); });
+        all.setOnClickListener(view -> { if (!PublicAccess.viewing) commands.toggleAll(); else if (PublicAccess.shown(latest) && AiPower.state(latest) != AiPower.PAUSED) commands.closePublic(); else commands.openTo(PublicAccess.ALL); });
         place(page, all, size, .5f, CORE_Y, 0f);
         engine = part("nexus");
-        engine.setOnClickListener(view -> commands.toggleAi());
+        engine.setOnClickListener(view -> { if (!PublicAccess.viewing) commands.toggleAi(); else if (engine.isSelected()) commands.closePublic(); else commands.openTo(); });
         search = part("browser");
         search.setOnClickListener(view -> { if (PublicAccess.viewing) allow(PublicAccess.SEARCH, search); else commands.toggleSearch(searchPower.ask(!search.isSelected())); });
         images = part("image");
@@ -191,30 +192,31 @@ final class WatchPages {
 
     // #region Le due facce del nucleo
 
-    /** 0 la tua, 1 quella degli altri; in mezzo le parti stanno cambiando posto. */
+    /** 0 la tua, 1 quella degli altri; in mezzo un'onda passa sulle parti, che restano al loro posto. */
     private float turn;
     private Glide turning;
     private int searchLamp, imagesLamp;
 
     private void turned() {
         float goal = PublicAccess.viewing ? 1f : 0f;
-        if (all.isShown()) turning.to(goal, NexusMotion.SPRING); else { turning.place(turn = goal); spread(); }
+        if (all.isShown()) turning.to(goal, NexusMotion.SPRING); else { turning.place(turn = goal); wave(); }
         if (latest != null) { power(latest, AiPower.state(latest)); access(latest); }
         commands.turned();
     }
 
-    /** Dagli altri il motore non si vede: è il nucleo stesso. Web e immagini si riuniscono sotto di lui. */
-    private void spread() {
-        float fade = Math.max(0f, 1f - 1.7f * Math.max(0f, turn));
-        enginePart.setAlpha(fade);
-        if (known) enginePart.setVisibility(fade == 0f ? View.INVISIBLE : View.VISIBLE);
-        reposition(searchPart, mix(.5f, .335f, turn), mix(.675f, .645f, turn), size);
-        reposition(imagesPart, mix(.795f, .665f, turn), mix(.6f, .645f, turn), size);
+    private void wave() {
+        View[] order = { enginePart, searchPart, imagesPart };
+        for (int index = 0; index < order.length; index++) {
+            float value = 1f - .08f * (float) Math.sin(Math.PI * Math.max(0f, Math.min(1f, turn * 1.5f - index * .25f)));
+            order[index].setScaleX(value);
+            order[index].setScaleY(value);
+        }
         links.invalidate();
     }
 
-    /** Tolta agli altri resta accesa per te; concessa, si accende anche sul PC se l'AI è già in moto. */
+    /** Tolta agli altri resta accesa per te; concessa, si accende anche sul PC. Se per loro è ancora tutto chiuso si apre con questa parte sola. */
     private void allow(String name, WatchKey key) {
+        if (!engine.isSelected()) { commands.openTo(name); return; }
         boolean takes = key.isSelected();
         if (takes || !PublicAccess.shares(latest, name)) commands.share(name, !takes);
         if (!takes) wake(name);
@@ -224,7 +226,6 @@ final class WatchPages {
     private void face(String sign) { all.set(sign, String.valueOf(all.getContentDescription()), false, true); }
 
     private void wake(String name) {
-        if (AiPower.state(latest) != AiPower.READY) return;
         if (name.equals(PublicAccess.SEARCH) && searchLamp == WatchKey.OFF) commands.toggleSearch(searchPower.ask(true));
         if (name.equals(PublicAccess.IMAGES) && imagesLamp == WatchKey.OFF && imagesPart.getVisibility() == View.VISIBLE) commands.toggleImages(imagesPower.ask(true));
     }
@@ -239,7 +240,6 @@ final class WatchPages {
         if (known) return;
         known = true;
         for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.VISIBLE);
-        spread();
         grow();
     }
 
@@ -262,7 +262,7 @@ final class WatchPages {
         WatchKey[] order = { engine, images, search };
         all.aim(new CommandKeyView.Aim() {
             @Override public boolean can(int part) {
-                return !(PublicAccess.viewing && order[part] == engine) && !order[part].isSelected() && order[part].isEnabled() && order[part].isShown() && (order[part] != engine || AiPower.canStart(AiPower.state(latest)));
+                return !order[part].isSelected() && order[part].isEnabled() && order[part].isShown() && (order[part] != engine || PublicAccess.viewing || AiPower.canStart(AiPower.state(latest)));
             }
 
             @Override public void point(int part) {
@@ -480,18 +480,16 @@ final class WatchPages {
         imagesLamp = imagesPower.read(drawing);
         boolean others = PublicAccess.viewing;
         int web = others ? PublicAccess.lamp(s, PublicAccess.SEARCH, searchLamp, ai) : searchLamp, pictures = others ? PublicAccess.lamp(s, PublicAccess.IMAGES, imagesLamp, ai) : imagesLamp;
-        light(engine, "Motore AI", engineLamp, !busy, busy);
+        int brain = others ? PublicAccess.lamp(s, ai) : engineLamp;
+        light(engine, others ? "AI per gli altri" : "Motore AI", brain, !busy && ai != AiPower.UNKNOWN && (!others || ai != AiPower.DOWN), busy);
         // Se non risponde si può comunque spegnere e riaccendere.
-        if (!busy && (AiPower.canStart(ai) || AiPower.canStop(ai))) engine.setEnabled(true);
+        if (!others && !busy && (AiPower.canStart(ai) || AiPower.canStop(ai))) engine.setEnabled(true);
         light(search, others ? "Ricerca web per gli altri" : "Ricerca web", web, !busy && !"unknown".equals(research), busy);
         light(images, others ? "Immagini per gli altri" : "Immagini", pictures, !busy && ("on".equals(drawing) || "off".equals(drawing)), busy);
         imagesPart.setVisibility(present ? View.VISIBLE : View.INVISIBLE);
-        if (others) engine.setEnabled(false);
-        boolean asked = PublicAccess.shown(s), live = PublicAccess.live(s, ai), waits = PublicAccess.moving(s) || asked && (busy && allOn || ai == AiPower.STARTING || ai == AiPower.BUSY);
-        int first = !others ? engineLamp : waits ? WatchKey.MOVING : live ? WatchKey.ON : WatchKey.OFF;
-        if (others && !live) web = pictures = WatchKey.OFF;
-        if (present) all.lamps(first, pictures, web); else all.lamps(first, web);
-        links.states(others ? WatchKey.OFF : engineLamp, pictures, web);
+        boolean asked = PublicAccess.shown(s), live = PublicAccess.live(s, ai), waits = others && brain == WatchKey.MOVING;
+        if (present) all.lamps(brain, pictures, web); else all.lamps(brain, web);
+        links.states(brain, pictures, web);
         PowerPace.follow(PowerPace.AI, ai == AiPower.READY, engineLamp);
         WatchKey[] keys = { engine, images, search };
         long[] started = new long[PowerPace.COUNT], expected = new long[PowerPace.COUNT];

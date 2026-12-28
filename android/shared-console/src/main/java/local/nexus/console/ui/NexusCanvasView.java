@@ -20,5 +20,11 @@ public abstract class NexusCanvasView extends View {
         setDefaultFocusHighlightEnabled(false);
     }
 
+    /** Chi riempie un contenitore non ne decide l'altezza: su un tablet in verticale lo allungherebbe fino in fondo. */
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthSpec),
+            MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(heightSpec) : getSuggestedMinimumHeight());
+    }
+
     protected final int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }

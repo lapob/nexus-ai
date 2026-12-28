@@ -241,8 +241,8 @@ final class ResourcePanel {
     /** Generatore di immagini, dall'interruttore in Accensione; `failed` rimette l'interruttore com'era. */
     void switchImages(boolean on, Runnable failed) {
         if (!acting.isEmpty()) { failed.run(); return; }
-        act(on ? "images-start" : "images-stop", on ? "Immagini accese"
-            : "Immagini spente", failed);
+        // Riuscito lo dice la luce del modulo.
+        act(on ? "images-start" : "images-stop", "", failed);
     }
 
     private void act(String action, String done) { act(action, done, () -> { }); }
@@ -317,5 +317,5 @@ final class ResourcePanel {
         return total;
     }
 
-    private void toast(String message) { Notice.show(ui.context(), message); }
+    private void toast(String message) { if (!message.isEmpty()) Notice.show(ui.context(), message); }
 }
