@@ -266,7 +266,7 @@ async function proxyAi(request: Request, env: Env, nonce: string): Promise<Respo
         "Permissions-Policy": "camera=(), microphone=(self), geolocation=(), payment=(), usb=()" },
     }), env.CF_VERSION_METADATA?.id, "shell");
   }
-  if (request.method === "GET" && (url.pathname === "/nexus-icon.png" || url.pathname === "/geist-latin.woff2")) {
+  if (request.method === "GET" && (url.pathname === "/nexus-icon.png" || url.pathname === "/nexus-icon-full.png" || url.pathname === "/geist-latin.woff2")) {
     return secureAiResponse(await aiAsset(request, env, url.pathname), env.CF_VERSION_METADATA?.id);
   }
   // The shell's own build (entry module, chunks, fonts) is copied to /ai-assets by sync-ai-shell: served from

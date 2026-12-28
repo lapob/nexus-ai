@@ -39,7 +39,8 @@ async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
   }
   if (!isPagePath(path)) {
     const assetUrl = new URL(url);
-    if (path === "/icon.png" || path === "/apple-icon.png") assetUrl.pathname = "/nexus-icon.png";
+    if (path === "/icon.png") assetUrl.pathname = "/nexus-icon.png";
+    if (path === "/apple-icon.png") assetUrl.pathname = "/nexus-icon-full.png";
     const asset = await env.ASSETS.fetch(new Request(assetUrl, request));
     if (asset.status !== 404) return asset;
     if (path.startsWith("/api/") || /\.[^/]+$/.test(path)) return new Response("Not found", { status: 404 });
