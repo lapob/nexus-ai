@@ -1,3 +1,5 @@
 # Impronte SHA-256 di file pubblici del riconoscimento vocale, non segreti.
 061ce9b1826c0e3bd5bd1e95bd358bdd0c009347:config/parakeet-runtime.json:generic-api-key:21
 061ce9b1826c0e3bd5bd1e95bd358bdd0c009347:config/parakeet-runtime.json:generic-api-key:26
+f32d96c8610c30f50fb2dbb5e7916008a4c33203:config/cohere-runtime.json:generic-api-key:48
+f32d96c8610c30f50fb2dbb5e7916008a4c33203:config/cohere-runtime.json:generic-api-key:51
