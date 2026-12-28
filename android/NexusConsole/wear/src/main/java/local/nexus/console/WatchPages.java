@@ -446,6 +446,17 @@ final class WatchPages {
         return cell;
     }
 
+    /** «100%» è più largo di due cifre: si stringe quel poco che serve, mai puntini al posto del numero. */
+    private void fit(TextView value, String next) {
+        float room = ((View) value.getParent()).getLayoutParams().width;
+        if (room <= 0f) return;
+        float full = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 21, value.getResources().getDisplayMetrics());
+        android.text.TextPaint paint = value.getPaint();
+        float wide = Math.max(paint.measureText(next), paint.measureText(value.getText().toString())) / paint.getTextSize() * full;
+        float fitted = (float) Math.floor(Math.min(full, full * (room - ui.dp(1)) / wide));
+        if (Math.abs(fitted - value.getTextSize()) >= 1f) value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, fitted);
+    }
+
     // #endregion
 
     // #region Dati
@@ -457,6 +468,7 @@ final class WatchPages {
         unfold();
         int[] percent = WatchMetrics.percents(s);
         for (int index = 0; index < 4; index++) {
+            fit(values[index], percent[index] + "%");
             ui.motion().countTo(values[index], percent[index], "%");
             if (surge.rises(index, percent[index], android.os.SystemClock.uptimeMillis())) Surge.beat(ui.motion(), values[index]);
             values[index].setTextColor(percent[index] >= 90 && index != WatchDial.VRAM ? NexusUi.DANGER_TEXT : NexusUi.TEXT);

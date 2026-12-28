@@ -56,9 +56,9 @@ final class WatchWave extends NexusCanvasView {
         easel = new Canvas(picture);
         first = fade(width, NexusUi.ACCENT);
         second = fade(width, SECOND);
-        // La luce sotto la linea nasce dal buio come lei: nessun bordo a sinistra.
+        // La luce sotto la linea nasce dal buio e nel buio finisce: nessun bordo ai lati.
         fill.setShader(new ComposeShader(new LinearGradient(0, 0, 0, height, Color.argb(80, 75, 231, 233), Color.TRANSPARENT, Shader.TileMode.CLAMP),
-            new LinearGradient(0, 0, width, 0, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN));
+            new LinearGradient(0, 0, width - dp(5), 0, new int[] { Color.TRANSPARENT, Color.BLACK, Color.TRANSPARENT }, new float[] { 0f, .8f, 1f }, Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN));
         paint();
     }
 

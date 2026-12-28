@@ -35,6 +35,7 @@ public final class Surge {
     /** Un battito solo, senza luce: chi è sotto sforzo lo ripete a ogni lettura. */
     public static void throb(Motion motion, android.view.View sign) {
         if (!motion.enabled() || motion.resting() || !sign.isShown()) return;
+        Motion.free(sign);
         sign.animate().cancel();
         sign.animate().scaleX(1.1f).scaleY(1.1f).setDuration(motion.duration(NexusMotion.RELEASE)).setInterpolator(motion.standard())
             .withEndAction(() -> sign.animate().scaleX(1f).scaleY(1f).setDuration(motion.duration(NexusMotion.SPRING)).setInterpolator(motion.standard()).start()).start();
@@ -42,6 +43,13 @@ public final class Surge {
 
     public static void beat(Motion motion, TextView value) {
         if (!motion.enabled() || motion.resting() || !value.isShown() || value.getTag(R.id.nexus_surge) != null) return;
+        Motion.free(value);
+        // Cresce da dove sta il numero, non dal centro della riga: altrimenti scivolerebbe di lato.
+        android.text.Layout words = value.getLayout();
+        if (words != null && words.getLineCount() > 0) {
+            value.setPivotX(value.getTotalPaddingLeft() + (words.getLineLeft(0) + words.getLineRight(0)) / 2f);
+            value.setPivotY(value.getTotalPaddingTop() + words.getHeight() / 2f);
+        }
         float density = value.getResources().getDisplayMetrics().density;
         ValueAnimator beat = ValueAnimator.ofFloat(0f, 2f);
         beat.setDuration(motion.duration(NexusMotion.BEATS));

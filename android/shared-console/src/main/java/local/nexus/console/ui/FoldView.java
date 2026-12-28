@@ -119,6 +119,33 @@ public final class FoldView extends ViewGroup {
         body.layout(0, 0, right - left, body.getMeasuredHeight());
     }
 
+    private static final float SOFT_DP = 30f;
+    private final Paint soft = new Paint();
+    private float softTall = -1f;
+
+    /** Mentre si apre taglia da sé, qualunque scheda la contenga, e il bordo si dissolve; aperta non taglia niente. */
+    @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+        if (shown >= 1f) { super.dispatchDraw(canvas); return; }
+        float height = getHeight(), tall = Math.min(height, SOFT_DP * getResources().getDisplayMetrics().density * Math.min(1f, (1f - shown) * 4f));
+        if (tall < 1f) {
+            int saved = canvas.save();
+            canvas.clipRect(0, 0, getWidth(), height);
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(saved);
+            return;
+        }
+        int saved = canvas.saveLayer(0f, 0f, getWidth(), height, null);
+        super.dispatchDraw(canvas);
+        if (tall != softTall) {
+            softTall = tall;
+            soft.setShader(new android.graphics.LinearGradient(0f, 0f, 0f, tall, 0x00000000, 0xFF000000, android.graphics.Shader.TileMode.CLAMP));
+            soft.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT));
+        }
+        canvas.translate(0f, height - tall);
+        canvas.drawRect(0f, 0f, getWidth(), tall, soft);
+        canvas.restoreToCount(saved);
+    }
+
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         // Pagina ricostruita a metà corsa: si torna subito allo stato finale.

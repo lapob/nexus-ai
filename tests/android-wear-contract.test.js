@@ -269,6 +269,16 @@ test('la luce di «Privato o Pubblico» è una sola su telefono e orologio, e al
   assert.match(controlFile('PowerPanel.java'), /part\.dye = android\.animation\.ValueAnimator/, 'un modulo cambia tinta senza lampeggiare');
 });
 
+test('ciò che pulsa non viene tagliato: né dalla riga né dai margini della scheda', () => {
+  const ui = (name) => read(`android/shared-console/src/main/java/local/nexus/console/ui/${name}.java`), surge = ui('Surge');
+  assert.match(ui('Motion'), /static void free\(View view\)[\s\S]{0,420}setClipChildren\(false\);\s+[^;]*setClipToPadding\(false\);/);
+  assert.match(ui('Motion'), /void breathe\([\s\S]{0,500}free\(view\);/);
+  assert.equal((surge.match(/Motion\.free\(/g) || []).length, 2);
+  assert.match(surge, /setPivotX\([^;]*getLineLeft\(0\) \+ words\.getLineRight\(0\)/, 'il numero cresce da sé stesso');
+  assert.match(read('android/NexusConsole/wear/src/main/java/local/nexus/console/WatchPages.java'), /fit\(values\[index\], percent\[index\] \+ "%"\);\s+ui\.motion\(\)\.countTo/, 'al polso 100% si legge intero');
+  assert.match(ui('FoldView'), /if \(shown >= 1f\)[^}]*\}[\s\S]{0,260}canvas\.clipRect[\s\S]{0,300}canvas\.saveLayer[\s\S]{0,500}DST_OUT/, 'ciò che si apre si taglia da solo, col bordo che sfuma');
+});
+
 // #region Grafica
 test('nessuna parola di stato sull’orologio: la dicono luce e segni, le parole restano a chi ascolta', () => {
   const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java'), stage = watchFile('WatchStage.java');

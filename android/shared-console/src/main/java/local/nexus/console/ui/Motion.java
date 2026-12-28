@@ -278,6 +278,15 @@ public final class Motion {
         child.setAlpha(1f); child.setTranslationY(0f); child.setScaleX(1f); child.setScaleY(1f);
     }
 
+    /** Chi pulsa supera di poco i suoi bordi: né la riga né la scheda, margini compresi, lo devono tagliare. */
+    static void free(View view) {
+        android.view.ViewParent around = view.getParent();
+        for (int level = 0; level < 2 && around instanceof android.view.ViewGroup && !(around instanceof FoldView); level++, around = around.getParent()) {
+            ((android.view.ViewGroup) around).setClipChildren(false);
+            ((android.view.ViewGroup) around).setClipToPadding(false);
+        }
+    }
+
     /**
      * Respiro dell'indicatore di presenza allineato al nucleo web/desktop: stessa
      * inspirazione di {@link NexusCoreBreath}, calcolata dal tempo reale (identica a
@@ -291,9 +300,7 @@ public final class Motion {
             view.setAlpha(1f); view.setScaleX(1f); view.setScaleY(1f);
             return;
         }
-        // Al massimo del respiro il punto supera di poco i suoi bordi: né la riga né la scheda lo devono tagliare.
-        android.view.ViewParent around = view.getParent();
-        for (int level = 0; level < 2 && around instanceof android.view.ViewGroup; level++, around = around.getParent()) ((android.view.ViewGroup) around).setClipChildren(false);
+        free(view);
         // Tempo respirato: a riposo si ferma con il punto e poi prosegue, senza salti.
         long[] lastApplied = { SystemClock.uptimeMillis() };
         float[] lived = { 0f };
