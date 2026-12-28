@@ -61,7 +61,7 @@ function aloud(phase) {
   if (/^Cerco sul web/.test(text)) return 'Lo cerco sul web.';
   if (pages) return `Ho trovato ${COUNTS[pages] || 'diverse pagine'}, ${pages === 1 ? 'la' : 'le'} leggo.`;
   if (/^Confronto \d+ fonti/.test(text)) return 'Confronto quello che ho trovato.';
-  if (/^(?:Ragiono|Ci penso)/.test(text)) return 'Fammici pensare un attimo.';
+  if (/^(?:Ragiono|Ci penso)/.test(text)) return 'Ci sto ragionando.';
   return '';
 }
 

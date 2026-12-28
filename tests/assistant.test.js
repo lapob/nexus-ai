@@ -319,7 +319,7 @@ test('mentre lavora dice che cosa sta facendo, e tace sui passaggi che non inter
   assert.equal(aloud('Leggo 1 pagina: example.com'), 'Ho trovato una pagina, la leggo.');
   assert.equal(aloud('Leggo 4 pagine: a.it, b.it, c.it…'), 'Ho trovato quattro pagine, le leggo.');
   assert.equal(aloud('Leggo 23 pagine: a.it…'), 'Ho trovato diverse pagine, le leggo.');
-  assert.equal(aloud('Ragiono e collego i dettagli…'), 'Fammici pensare un attimo.');
+  assert.equal(aloud('Ragiono e collego i dettagli…'), 'Ci sto ragionando.');
   for (const quiet of ['Genero la risposta…', 'Risposta pronta', 'Preparo l’intelligenza più adatta…', '', undefined]) assert.equal(aloud(quiet), '');
   assert.equal(speakable('Domani piove [1], poi migliora [2, 3].'), 'Domani piove, poi migliora.');
 });
