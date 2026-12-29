@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-/** «Torna in cima», lo stesso delle app: compare appena si scende e porta attorno quanta pagina è già passata. */
+/** «Torna in cima», lo stesso delle app: compare lasciata la prima schermata e porta attorno quanta pagina è già passata. */
 export function ToTop() {
   const button = useRef<HTMLButtonElement>(null);
 
@@ -14,7 +14,7 @@ export function ToTop() {
     const measure = () => { road = Math.max(1, document.documentElement.scrollHeight - window.innerHeight); later(); };
     const read = () => {
       frame = 0;
-      element.dataset.shown = String(window.scrollY > window.innerHeight * .35);
+      element.dataset.shown = String(window.scrollY > window.innerHeight * .55);
       element.style.setProperty("--passed", Math.min(1, window.scrollY / road).toFixed(3));
     };
     const later = () => { frame ||= requestAnimationFrame(read); };
