@@ -429,7 +429,8 @@ final class DashboardScreen {
     private void show(String name, boolean returning) {
         ready(name);
         boolean changed = !dashboardSection.equals(name);
-        if (!quietEntry) shell.dropBack();
+        boolean turned = !quietEntry && changed && anchor == null && shell.turnBack(dashboardPanels.get(name));
+        if (!quietEntry && !turned) shell.dropBack();
         List<String> order = new ArrayList<>(dashboardPanels.keySet());
         int direction = swiped != 0 ? swiped : returning ? -1 : Integer.compare(order.indexOf(name), order.indexOf(dashboardSection));
         if (changed) { rememberDashboardPosition(); apps.leaveSearch(); enteredAt = android.os.SystemClock.uptimeMillis(); }
@@ -437,10 +438,10 @@ final class DashboardScreen {
         dashboardSection = name;
         if (changed && INBOX.equals(leaving)) acknowledge();
         // La scena del passaggio mostra già la sezione al suo posto: nessuna seconda entrata.
-        boolean moved = quietEntry;
+        boolean moved = quietEntry || turned;
         if (changed && SYSTEM.equals(name) && lastDashboardSnapshot != null) system.update(lastDashboardSnapshot);
         if (changed) {
-            if (!returning) dashboardPositions.put(name, 0);
+            if (!returning && !turned) dashboardPositions.put(name, 0);
             shell.easeBars();
             // Una nuova sequenza touch interrompe lo scroller nativo; uno
             // smoothScrollBy(0, 0) puo invece ripristinare il vecchio offset.
@@ -546,13 +547,15 @@ final class DashboardScreen {
 
     /** Indietro, con il gesto o con il tasto: stessa uscita, la sezione di prima è già al suo posto sotto la scena. */
     void goBack() {
-        if (!shell.backShowing()) beginBack();
-        quietEntry = shell.backShowing();
         String target = previous();
+        // Un passaggio ancora in corso fra queste due pagine si volta da dove si trova; uno sotto il dito si compie.
+        boolean turned = shell.turnBack(dashboardPanels.get(target)), held = !turned && shell.backHeld();
+        if (!turned && !held) { shell.dropBack(); beginBack(); held = shell.backHeld(); }
+        quietEntry = turned || held;
         if (!trail.isEmpty()) trail.pop();
         show(target, true);
         quietEntry = false;
-        shell.commitBack();
+        if (held) shell.commitBack();
     }
 
     private boolean quietEntry;

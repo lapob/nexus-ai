@@ -46,7 +46,9 @@ final class AssistantScene extends FrameLayout {
     private State state = State.REST;
     private float arrived, raised;
     private int side;
-    private boolean asking, away;
+    private boolean asking, away, entered;
+    /** Uscita ancora da cominciare: aspetta che la nascita sia compiuta. */
+    private Runnable parting;
     /** Altezza delle parole mostrate adesso. */
     private float inked;
 
@@ -173,19 +175,31 @@ final class AssistantScene extends FrameLayout {
 
     /** Il cosmo si apre e il nucleo si compone al suo posto. */
     void enter() {
+        if (entered) return;
+        entered = true;
         cosmos.awaken();
         birth.to(1f, NexusMotion.SECTION_SWAP);
     }
 
-    /** Le stelle si disperdono e sotto torna Control. */
+    /** Più di così non si aspetta, qualunque cosa succeda allo schermo. */
+    private static final long LATEST_MS = 700L;
+
+    /** Le stelle si disperdono e sotto torna Control. Lasciato mentre nasce, prima finisce di nascere: mai due animazioni una sull'altra. */
     void leave(Runnable gone) {
         if (away) return;
         away = true;
         hush();
+        enter();
         // Una domanda ancora aperta se ne va con lui: i suoi tasti non restano sopra Control.
         for (View key : new View[] { yes, no }) key.animate().alpha(0f).setDuration(motion.duration(NexusMotion.EXIT)).start();
-        cosmos.scatter();
-        birth.to(0f, NexusMotion.SECTION_SWAP, gone);
+        parting = () -> {
+            if (parting == null) return;
+            parting = null;
+            cosmos.scatter();
+            birth.to(0f, NexusMotion.SECTION_SWAP, gone);
+        };
+        postDelayed(parting, LATEST_MS);
+        cosmos.complete(parting);
     }
 
     /** Il gesto Indietro comincia a scomporlo prima ancora di lasciarlo. */

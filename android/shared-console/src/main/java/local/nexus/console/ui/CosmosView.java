@@ -23,7 +23,7 @@ public final class CosmosView extends NexusCanvasView {
     public static final int REST = 0, LISTENING = 1, THINKING = 2, SPEAKING = 3;
 
     private static final int STARS = 150;
-    private static final float TURN = (float) (Math.PI * 2), LAND_S = .55f, ORBIT = 1.25f, SIZE = .71f, LEAVE_S = .34f, FIRST = .07f;
+    private static final float TURN = (float) (Math.PI * 2), LAND_S = .55f, ORBIT = 1.25f, SIZE = .71f, LEAVE_S = .34f, FIRST = .07f, HURRY = 3.4f;
     private final Paint star = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Nebula nebula = new Nebula(this::postInvalidate);
     private final boolean small;
@@ -43,8 +43,12 @@ public final class CosmosView extends NexusCanvasView {
     private float open, out, spun, full = 1f;
     /** Nascita, e verso dove va: 1 si raccoglie, 0 si disperde. */
     private float born, bornGoal = 1f;
+    /** Quanto lo sta scomponendo il gesto Indietro: si toglie dalla nascita senza interromperla. */
+    private float pulled, pullGoal;
+    /** Chi aspetta che la nascita sia compiuta. */
+    private Runnable whole;
     /** Quanto è vicino il PC: 1 ha risposto, più tenue se lontano. */
-    private float reached = .7f, sizeNow, light = .72f;
+    private float reached = .7f, sizeNow, formed, light = .72f;
     private int pc = ControlCoreView.PC_SOUGHT;
 
     /** Una cosa da fare: gira attorno al nucleo finché non è fatta. */
@@ -98,13 +102,25 @@ public final class CosmosView extends NexusCanvasView {
         wake();
     }
 
+    /** Lo si lascia mentre nasce: finisce di formarsi, più in fretta, e solo allora si va. */
+    public void complete(Runnable then) {
+        if (!motion.enabled() || born >= 1f) { then.run(); return; }
+        whole = then;
+        pullGoal = 0f;
+        wake();
+    }
+
     /** Le stelle si aprono e i grani tornano da dove erano venuti. */
-    public void scatter() { bornGoal = 0f; wake(); }
+    public void scatter() {
+        born *= 1f - pulled;
+        pulled = pullGoal = bornGoal = 0f;
+        wake();
+    }
 
     /** Il gesto Indietro comincia a scomporlo sotto il dito; {@link #gather} lo ricompone. */
-    public void pull(float progress) { born = bornGoal = 1f - .4f * progress; wake(); }
+    public void pull(float progress) { pullGoal = .4f * progress; wake(); }
 
-    public void gather() { bornGoal = 1f; wake(); }
+    public void gather() { pullGoal = 0f; wake(); }
 
     /** Il PC: cercato, presente o lontano ({@link ControlCoreView#PC_LIT} e gli altri). */
     public void setPc(int value) { pc = value; wake(); }
@@ -158,7 +174,7 @@ public final class CosmosView extends NexusCanvasView {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (radius <= 0f || presence <= .01f) { last = 0L; if (motion.enabled() && presence > 0f) postInvalidateOnAnimation(); return; }
-        boolean moving = motion.enabled() && isAttachedToWindow(), calm = state == REST && motion.resting() && moons.isEmpty() && born == bornGoal;
+        boolean moving = motion.enabled() && isAttachedToWindow(), calm = state == REST && motion.resting() && moons.isEmpty() && born == bornGoal && pulled == pullGoal;
         long now = SystemClock.uptimeMillis();
         float dt = last == 0L ? 0f : Math.min(.05f, (now - last) / 1000f);
         last = now;
@@ -166,9 +182,12 @@ public final class CosmosView extends NexusCanvasView {
         seconds += dt * tempo;
         float passed = dt;
         // Senza animazioni ogni cosa è subito al suo posto.
-        if (!moving) { dt = 10f; born = bornGoal; }
-        else if (born < bornGoal) born = Math.min(bornGoal, born + Math.min(dt, .034f) / ControlCoreView.BIRTH_S);
+        if (!moving) { dt = 10f; born = bornGoal; pulled = pullGoal; }
+        else if (born < bornGoal) born = Math.min(bornGoal, born + Math.min(dt, .034f) * (whole == null ? 1f : HURRY) / ControlCoreView.BIRTH_S);
         else if (born > bornGoal) born = Math.max(bornGoal, born - dt / LEAVE_S);
+        if (whole != null && born >= 1f) { post(whole); whole = null; }
+        pulled = Math.abs(pullGoal - pulled) < .002f ? pullGoal : near(pulled, pullGoal, 24f, dt);
+        formed = born * (1f - pulled);
         stream = near(stream, state == THINKING ? -.42f : state == SPEAKING ? .3f + .5f * voiced : state == LISTENING ? -.05f - .35f * voiced : .02f, 2.6f, dt);
         voiced += (level - voiced) * (1f - (float) Math.exp((level > voiced ? -22f : -7f) * dt));
         labour = near(labour, state == THINKING || !moons.isEmpty() ? 1f : 0f, 4f, dt);
@@ -183,7 +202,7 @@ public final class CosmosView extends NexusCanvasView {
         // Il respiro entra piano a nucleo formato, e lascia il posto alla voce e al lavoro.
         float ramp = moving ? Math.min(1f, Math.max(0f, (seconds - 1.2f) / 3f)) : 0f, breath = ramp * ramp * (3f - 2f * ramp) * (1f - .8f * Math.min(1f, voiced * 2f)) * (1f - open);
         float inhale = NexusCoreBreath.inhale(seconds), size = sizeNow = radius * (1f + .05f * voiced) * (1f + (NexusCoreBreath.zoom(seconds) - 1f) * .4f * breath);
-        nebula.draw(canvas, x, y, radius, seconds, (.54f + .2f * labour + .45f * voiced) * presence * born * (.5f + .5f * reached));
+        nebula.draw(canvas, x, y, radius, seconds, (.54f + .2f * labour + .45f * voiced) * presence * formed * (.5f + .5f * reached));
         sparks.begin(canvas);
         drawStars(passed * tempo);
         look.open = open;
@@ -192,11 +211,11 @@ public final class CosmosView extends NexusCanvasView {
         look.spun = spun;
         look.breath = .45f * breath;
         look.light = light * presence * (.45f + .55f * reached) * (1f + .6f * flash);
-        look.born = born;
+        look.born = formed;
         look.full = full;
         look.cool = Math.min(1f, reached * 1.2f);
         body.draw(sparks, x, y, size * SIZE, seconds, dp(1) * (small ? 1.3f : 1.45f), look);
-        sparks.point(x, y, dp(small ? 2 : 4) * (.9f + .2f * inhale + .5f * voiced + .8f * flash), Sparks.ink(HEART, 230 * light * born * presence));
+        sparks.point(x, y, dp(small ? 2 : 4) * (.9f + .2f * inhale + .5f * voiced + .8f * flash), Sparks.ink(HEART, 230 * light * formed * presence));
         sparks.end();
         drawMoons(canvas, passed, size * ORBIT);
 
@@ -207,7 +226,7 @@ public final class CosmosView extends NexusCanvasView {
             return;
         }
         // Ferma nell'attesa basta metà dei fotogrammi: chi guarda non lo nota, la batteria sì.
-        if (state == REST && moons.isEmpty() && born >= 1f && voiced < .01f && labour < .01f) postOnAnimationDelayed(next, 26L); else postInvalidateOnAnimation();
+        if (state == REST && moons.isEmpty() && born >= 1f && pulled == pullGoal && voiced < .01f && labour < .01f) postOnAnimationDelayed(next, 26L); else postInvalidateOnAnimation();
     }
 
     private static float near(float value, float goal, float speed, float dt) { return value + (goal - value) * (1f - (float) Math.exp(-speed * dt)); }
@@ -222,7 +241,7 @@ public final class CosmosView extends NexusCanvasView {
             float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
             // Nasce e svanisce ai due capi della strada: nessuna stella compare dal nulla.
             float edge = Math.min(1f, Math.min(at, 1f - at) * 7f), twinkle = .72f + .28f * (float) Math.sin(seconds * (.7f + heavy * 1.6f) + index);
-            int ink = Sparks.ink(index % 5 == 0 ? NexusUi.ACCENT : index % 7 == 0 ? BLUE_STAR : Color.WHITE, (78 + 177 * heavy * heavy) * edge * twinkle * open(x + cos * far, y + sin * far) * presence * born * ((index & 1) == 0 ? 1f : full));
+            int ink = Sparks.ink(index % 5 == 0 ? NexusUi.ACCENT : index % 7 == 0 ? BLUE_STAR : Color.WHITE, (78 + 177 * heavy * heavy) * edge * twinkle * open(x + cos * far, y + sin * far) * presence * formed * ((index & 1) == 0 ? 1f : full));
             float size = dp(1) * (.7f + 1.5f * heavy * heavy) * (.7f + .5f * at);
             sparks.point(x + cos * far, y + sin * far, size, ink);
             float tail = Math.min(radius * .5f, reach * Math.abs(stream) * .09f * (.3f + at)) * (stream > 0 ? -1f : 1f);

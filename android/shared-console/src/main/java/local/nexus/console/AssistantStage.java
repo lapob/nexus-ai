@@ -28,6 +28,7 @@ abstract class AssistantStage extends Activity implements ConsoleSession.Host, A
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean foreground = true, closed;
+    private boolean leaving;
     private final Motion motion = new Motion(() -> foreground && !closed);
     private FrameBudgetMonitor frames;
     private ConsoleSession session;
@@ -67,9 +68,10 @@ abstract class AssistantStage extends Activity implements ConsoleSession.Host, A
         // Prima la nascita, poi il resto: il primo fotogramma non aspetta né la firma né il microfono.
         scene.post(() -> {
             scene.enter();
+            if (leaving) return;
             scene.postOnAnimation(talk::open);
             // Aperto per parlare: ascolta subito.
-            if (saved == null) main.postDelayed(() -> { if (present()) talk.listen(); }, FIRST_WORD_MS);
+            if (saved == null) main.postDelayed(() -> { if (present() && !leaving) talk.listen(); }, FIRST_WORD_MS);
         });
     }
 
@@ -115,6 +117,7 @@ abstract class AssistantStage extends Activity implements ConsoleSession.Host, A
     @SuppressWarnings("deprecation")
     @Override public void close() {
         if (closed) return;
+        leaving = true;
         talk.halt();
         scene.leave(() -> { finish(); overridePendingTransition(0, 0); });
     }

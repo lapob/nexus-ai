@@ -705,7 +705,7 @@ final class ConsoleShell {
     private float gateAway;
 
     /** Prepara il ritorno a una sezione già pronta; false se il telefono non lo regge o non lo prevede. */
-    boolean beginBack(View page, View destination, int at) { return stage(page, destination, false, null, at); }
+    boolean beginBack(View page, View destination, int at) { return Build.VERSION.SDK_INT >= 29 && backShowing() && backScene.joins(page, destination) || stage(page, destination, false, null, at); }
 
     /** Passa da una sezione all'altra: verso destra la nuova arriva, verso sinistra quella aperta se ne va. */
     boolean slide(View page, View next, boolean forward, View anchor, int at) {
@@ -744,6 +744,12 @@ final class ConsoleShell {
     void backDrag(float progress, boolean fromLeftEdge, float drift) { if (Build.VERSION.SDK_INT >= 29 && backShowing()) backScene.drag(progress, fromLeftEdge, drift); }
 
     void commitBack() { if (Build.VERSION.SDK_INT >= 29 && backShowing()) backScene.commit(); }
+
+    /** Il passaggio in corso si volta verso {@code wanted}, se è una delle sue due pagine. */
+    boolean turnBack(View wanted) { return Build.VERSION.SDK_INT >= 29 && backShowing() && backScene.turn(wanted); }
+
+    /** Il passaggio è pronto o sotto il dito, non ancora lasciato andare. */
+    boolean backHeld() { return Build.VERSION.SDK_INT >= 29 && backShowing() && backScene.held(); }
 
     void dropBack() { if (Build.VERSION.SDK_INT >= 29 && backShowing()) backScene.finish(); }
 

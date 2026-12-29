@@ -384,3 +384,17 @@ test('dopo un picco: la scia, la calma e il peso di ogni programma, uguali su te
   assert.match(phone('StrainCard'), /fold\.isOpen\(\) \? program\.percent : 0, box\.isShown\(\)/);
   assert.match(shared('ui/WeightLightDrawable'), /if \(next == length\.goal\(\)\) return;/);
 });
+
+test('un ritorno rapido non taglia mai ciò che sta entrando', () => {
+  const shared = (name) => read(`android/shared-console/src/main/java/local/nexus/console/${name}.java`);
+  const phone = (name) => read(`android/NexusConsole/app/src/main/java/local/nexus/console/${name}.java`);
+  // Lasciato mentre nasce, il nucleo finisce di formarsi e solo allora si disperde: vale su telefono e polso.
+  assert.match(shared('AssistantScene'), /postDelayed\(parting, LATEST_MS\);\s+cosmos\.complete\(parting\);/);
+  assert.match(shared('AssistantScene'), /if \(parting == null\) return;/, 'si parte una volta sola');
+  assert.match(shared('ui/CosmosView'), /public void pull\(float progress\) \{ pullGoal =/, 'il gesto non sposta la nascita');
+  assert.match(shared('AssistantStage'), /present\(\) && !leaving/, 'uscendo non si mette in ascolto');
+  // Fra due sezioni il passaggio in corso si volta dal punto in cui è.
+  assert.match(phone('DashboardScreen'), /boolean turned = shell\.turnBack\(dashboardPanels\.get\(target\)\)/);
+  assert.match(shared('ui/BackScene'), /leave == toLeave && !leaving\.running\(\)/);
+  assert.match(shared('ui/BackScene'), /public void cancel\(\) \{ if \(!released\)/);
+});

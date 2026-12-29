@@ -67,9 +67,12 @@ public final class BackScene implements PageScrollView.Scene {
     }
 
     public boolean showing() { return showing; }
+    public boolean held() { return showing && !released; }
 
     /** Torna: {@code page} è aperta e uscirà, {@code destination} aspetta sotto, già scorsa di {@code at} o fino ad {@code anchor}. */
     public boolean begin(View page, View destination, int left, int pageTop, View anchor, int at) {
+        // Sta ancora entrando proprio da lì: prosegue, e a gesto compiuto torna indietro dal punto in cui è.
+        if (joins(page, destination)) return true;
         if (!prepare(page, destination, page, left, pageTop - scroll.getScrollY(), pageTop)) return false;
         destinationY -= anchor == null ? Math.max(0, Math.min(end(destination, pageTop), at)) : landing(destination, anchor, pageTop);
         return true;
@@ -170,8 +173,21 @@ public final class BackScene implements PageScrollView.Scene {
     /** Il dito si è alzato: tutto prosegue da dove si trova e alla velocità che aveva, e la pagina sotto viene avanti. */
     public void commit() { run(1f, 1f, -step); }
 
+    /** Il passaggio in corso, già lasciato andare, è proprio fra queste due pagine. */
+    public boolean joins(View one, View other) {
+        return showing && released && (one == page && other == destination || one == destination && other == page);
+    }
+
+    /** Una delle due pagine del passaggio in corso è di nuovo quella voluta: ci si volta senza tagliare e senza ricominciare. */
+    public boolean turn(View wanted) {
+        if (!showing || !released || wanted == null || wanted != page && wanted != destination) return false;
+        anchor = null;
+        if (wanted == page) run(0f, 0f, 0f); else commit();
+        return true;
+    }
+
     /** Gesto annullato: la pagina torna al suo posto con una molla. */
-    public void cancel() { run(0f, 0f, 0f); }
+    public void cancel() { if (!released) run(0f, 0f, 0f); }
 
     private void run(float toLift, float toLeave, float toAcross) {
         if (!showing) return;
@@ -180,7 +196,8 @@ public final class BackScene implements PageScrollView.Scene {
         // Chi fa più strada decide quando la scena è finita; gli altri sono già al loro posto.
         if (step != 0) { row.to(toAcross, PASSAGE, this::finish); return; }
         swaying.to(0f, PASSAGE);
-        if (leave == toLeave) { lifting.to(toLift, PASSAGE, this::finish); return; }
+        // Appena partita è ancora al suo inizio ma sta già andando altrove: conta anche dove era diretta.
+        if (leave == toLeave && !leaving.running()) { lifting.to(toLift, PASSAGE, this::finish); return; }
         lifting.to(toLift, PASSAGE);
         leaving.to(toLeave, PASSAGE, this::finish);
     }

@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Dopo un picco l'anello ne mostra la scia, poi il cielo si calma",
-        "Sotto ogni programma un filo di luce lungo quanto pesa",
-        "Nexus fa i conti all'istante e coglie meglio gli ordini detti a voce"
+        "Lasci Nexus mentre nasce: finisce di formarsi e poi si dissolve, senza tagli",
+        "Indietro a metà di un passaggio: la pagina si volta da dove si trova",
+        "Lo stesso sull'orologio"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.132.0";
+    static final String PICTURED = "1.133.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 
