@@ -9,6 +9,8 @@ const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu
 export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-29", label: "29 dicembre 2026", tag: "Nuovo", title: "Domande che continuano", text: "«Che tempo fa domani a Bologna?», poi solo «e a Napoli?». L’AI capisce che stai continuando la domanda di prima." },
+  { date: "2026-12-29", label: "29 dicembre 2026", tag: "Migliorato", title: "Un saluto resta un saluto", text: "«Buongiorno, come va oggi?» riceve subito una risposta, senza cercare sul web." },
   { date: "2026-12-28", label: "28 dicembre 2026", tag: "Nuovo", title: "Le tue immagini in 4K", text: "Un tocco e l’immagine appena creata diventa grande quanto uno schermo 4K. I dettagli si fanno nitidi, il soggetto e i colori restano quelli." },
   { date: "2026-12-28", label: "28 dicembre 2026", tag: "Nuovo", title: "Aperta per un’ora", text: "Chi possiede l’AI può aprirla a tutti a tempo: passata l’ora si richiude da sola." },
   { date: "2026-12-28", label: "28 dicembre 2026", tag: "Nuovo", title: "Un nucleo, un segno", text: "Il nuovo logo è un nucleo di luce con due bracci che scrivono una N: pulito, e su misura per ogni schermo. Sul sito, nella web app e nell’app per PC lo stesso nucleo prende vita. Si increspa quando ascolta e quando parla, e mentre pensa si apre in una galassia." },
