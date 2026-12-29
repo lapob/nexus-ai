@@ -1,3 +1,10 @@
+### NexusNXS 0.3.87 (29 dicembre 2026)
+
+- **Domande che continuano**: «E a Roma?», «e domani?». Dopo una domanda sul meteo o sulle notizie basta così, l'AI riprende la domanda di prima.
+- **Un saluto resta un saluto**: «come va oggi?» riceve subito una risposta, senza cercare sul web.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.86 (28 dicembre 2026)
 
 - **Un logo più pulito**: due bracci e un nucleo di luce, senza altro attorno.
