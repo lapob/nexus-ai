@@ -2,10 +2,10 @@
  * @module tests/wake-relay
  * @description Verifica il relay Wake-on-LAN privato dietro Tailscale Serve.
  */
+const { freePort } = require('./support/free-port');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -18,17 +18,6 @@ const target = { id: 'workstation', label: 'Workstation NexusNXS', mac: '02:11:2
 
 function tailnetHeaders(login = owner, extra = {}) {
   return { Host: serveHost, 'Tailscale-User-Login': login, ...extra };
-}
-
-async function freePort() {
-  const server = http.createServer();
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const port = server.address().port;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
 }
 
 async function fixture() {

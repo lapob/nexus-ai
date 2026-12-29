@@ -1,3 +1,4 @@
+const { freePort } = require('./support/free-port');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -13,7 +14,6 @@ const { RemoteSessionGateway } = require('../src/remote/remote-session-gateway')
 const { interpretOrder } = require('../src/remote/assistant-orders');
 
 const temporary = (t) => { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-door-')); t.after(() => fs.rmSync(root, { recursive: true, force: true })); return root; };
-const freePort = async () => { const probe = http.createServer(); await new Promise((resolve) => { probe.listen(0, '127.0.0.1', resolve); }); const { port } = probe.address(); await new Promise((resolve) => { probe.close(resolve); }); return port; };
 
 test('la porta privata si apre solo da dentro e con la chiave di adesso', (t) => {
   const filePath = path.join(temporary(t), 'x', 'door.json'), door = createPrivateDoor({ filePath });

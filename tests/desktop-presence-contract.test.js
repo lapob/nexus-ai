@@ -1,8 +1,8 @@
+const { freePort } = require('./support/free-port');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -14,14 +14,6 @@ const {
   presenceActionChangesState
 } = require('../src/remote/desktop-presence-contract');
 const { verifyReceiptDigest } = require('../src/security/action-receipt');
-
-async function freePort() {
-  const server = http.createServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = server.address().port;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
 
 function deviceKey() {
   const keys = crypto.generateKeyPairSync('ed25519');

@@ -44,6 +44,7 @@ const { speculativeInferencePolicy } = require('./speculative-inference-policy')
 const { parseAgentPlan } = require('../agents/action-runtime');
 const { agentModelFor, createGestureConsent, createNativeToolConsent, createTurnTools, runAgentTurn } = require('./agent-chat');
 const { AGENT_GUIDANCE, todayNote } = require('../agents/agent-loop');
+const { withCalendar } = require('../shared/coming-days');
 const { SUM_SCHEMA, sumAnswer, sumMessages } = require('./spoken-sum');
 const { companionDirective, companionMemories, companionMoment } = require('./companion');
 const { orderMessages, orderSchema } = require('./spoken-orders');
@@ -56,7 +57,7 @@ const { continuedQuestion, isClockQuestion, TIME_SENSITIVE_PATTERN } = require('
 const { createApprovalBroker } = require('../agents/action-tools');
 const { attachApprovalRelay } = require('../agents/approval-relay');
 const { extractAttachmentAsync } = require('./attachments');
-const { fitAttachmentContext } = require('./attachment-context');
+const { fitAttachmentContext, closestLines } = require('./attachment-context');
 const { decryptArchive, encryptArchive } = require('../infrastructure/storage/encrypted-backup');
 const { meaningScale, preferredMeaningModel } = require('../ai/meaning-models');
 const { explicitMemoryInstruction, memoryQueryText } = require('../infrastructure/storage/personal-memory-store');
@@ -123,6 +124,12 @@ function currentDateDirective(now = new Date()) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const formatted = new Intl.DateTimeFormat('it-IT', { timeZone, dateStyle: 'full', timeStyle: 'short' }).format(now);
   return `DATA E ORA CORRENTI: ${formatted} (${timeZone}). Usale per domande su oggi, giorni della settimana, scadenze e calcoli di date. Le tue conoscenze generali possono essere precedenti a questa data: per notizie, prezzi o eventi recenti servono fonti aggiornate.`;
+}
+
+/** La domanda sta prima e dopo il testo: in un documento lungo il modello altrimenti confonde righe simili. */
+function attachedQuestion(question, name, attached, budget) {
+  const fitted = fitAttachmentContext(attached, question, budget), closest = closestLines(attached, question);
+  return [question, formatUntrustedData(name, fitted, budget + 4_000), closest && formatUntrustedData('RIGHE_PIU_VICINE_ALLA_DOMANDA', closest, 2_000), closest && `DOMANDA: ${question}`].filter(Boolean).join('\n\n');
 }
 
 /** Per ritrovare un discorso vecchio non si fa aspettare chi parla: oltre questo tempo si cerca solo per parole. */
@@ -779,6 +786,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null, webSearch = false, researchAllowed = true, onResearch = null, companion = null }) => {
     const assertActive = () => { throwIfRequestAborted(signal); assertAuthorized?.(); };
     assertActive();
+    // Spazio per gli allegati: circa metà del contesto del modello (≈3 caratteri per token).
+    const attachmentBudget = () => Math.max(8_000, Math.floor(runtimeTuning.contextTokens * 3 * 0.5) - question.length);
     const workspace = publicGuest ? { active: false } : readWorkspace();
     const research = await researchQuestion({
       question: continuedQuestion(question, history),
@@ -804,8 +813,9 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         ...research.sources.map((source) => source.text)
       ]);
       const userContent = attachmentContext
-        ? `${question}\n\n${formatUntrustedData('MATERIALI_ALLEGATI_FORNITI', attachmentContext, 240_000)}`
+        ? attachedQuestion(question, 'MATERIALI_ALLEGATI_FORNITI', attachmentContext, attachmentBudget())
         : question;
+      const dated = withCalendar(userContent, { question });
       return {
         sources: research.sources,
         publicSources: research.citations,
@@ -818,7 +828,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
           { role: 'system', content: responseQualityDirective(question, { deep: mode === 'deep' }) },
           { role: 'system', content: conversationalGuidance(question, history) },
           { role: 'system', content: `${responseLanguageDirective(question, settings.personalization?.responseLanguage)}\n${conversationPreferenceDirective(settings.personalization)}` },
-          { role: 'user', content: userContent }
+          { role: 'user', content: dated }
         ]
       };
     }
@@ -837,12 +847,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       : 'SPAZIO DI LAVORO: nessuna cartella selezionata. Se la richiesta richiede file locali, chiedi di scegliere una cartella di lavoro.';
     const projectDirective = projectContextDirective(workspace);
     const qualityDirective = responseQualityDirective(question, { deep: mode === 'deep' });
-    // Spazio per gli allegati: circa metà del contesto del modello (≈3 caratteri per token).
-    const attachmentBudget = Math.max(8_000, Math.floor(runtimeTuning.contextTokens * 3 * 0.5) - question.length);
-    const fittedAttachments = attachmentContext ? fitAttachmentContext(attachmentContext, question, attachmentBudget) : '';
-    const userContent = fittedAttachments
-      ? `${question}\n\n${formatUntrustedData('MATERIALI_ALLEGATI', fittedAttachments, attachmentBudget + 4_000)}`
-      : question;
+    const userContent = withCalendar(attachmentContext ? attachedQuestion(question, 'MATERIALI_ALLEGATI', attachmentContext, attachmentBudget()) : question, { question });
     const approvedExamples = trainingStore.findRelevant(question, { limit: mode === 'deep' ? 3 : 2 });
     // Memoria automatica: ricerca semantica dei ricordi. Mai su profilo Lite, mai bloccante.
     if (memoryStore && (settings.memoryMode === 'automatic' || companion) && settings.embeddingModel && runtimeTuning.tier !== 'lite' && !publicGuest) {
@@ -2541,10 +2546,12 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   // Agente dell'app desktop: qui si sceglie solo il passo successivo; gli strumenti girano sul computer dell'utente.
   remoteGateway.onAgentStep = async ({ messages, tools, applications, mode, conversationPreferences, signal }) => {
     const transcript = agentTranscript(messages);
+    const asked = transcript.findLast((message) => message.role === 'user');
     const definitions = agentToolDefinitions(tools, { applications });
     const settings = await adaptiveSettings();
     await ensureRuntime(settings, { requireDistribution: true });
-    const question = [...transcript].reverse().find((message) => message.role === 'user').content;
+    const question = asked.content;
+    asked.content = withCalendar(question);
     const security = analyzeUntrustedContent(transcript.filter((message) => message.role === 'tool').map((message) => message.content));
     const parts = definitions.length ? requestPartsDirective(question) : '';
     const system = [

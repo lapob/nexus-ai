@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { fitAttachmentContext, FILE_SEPARATOR } = require('../src/application/attachment-context');
+const { fitAttachmentContext, closestLines, FILE_SEPARATOR } = require('../src/application/attachment-context');
 const { extractAttachmentAsync } = require('../src/application/attachments');
 const { validateChatRequest } = require('../src/ai/ai-provider');
 
@@ -65,4 +65,15 @@ test('i PDF del proprietario usano il profilo esteso, gli ospiti restano limitat
   const extracted = await extractAttachmentAsync(file, { extractPdf: async (_bytes, options) => { profile = options.profile; return { text: 'testo del PDF' }; } });
   assert.equal(profile, 'owner');
   assert.match(extracted.content, /testo del PDF/);
+});
+
+test('le righe con le parole più rare della domanda tornano in fondo, nell’ordine del testo', () => {
+  const cities = ['Milano', 'Bari', 'Lecce'];
+  const rows = Array.from({ length: 300 }, (_, index) => `Nota ${index}: la consegna ${1000 + index} parte da ${cities[index % 3]} con ${index % 70} colli.`);
+  const text = rows.join('\n');
+  assert.equal(closestLines(text, 'Da dove parte la consegna 1177?'), rows[177]);
+  assert.equal(closestLines(text, 'Confronta la consegna 1250 con la consegna 1003'), [rows[3], rows[250]].join('\n'));
+  assert.equal(closestLines(text, 'Fammi un riassunto delle consegne'), '', 'nessuna parola distingue una riga');
+  assert.equal(closestLines(rows.slice(0, 20).join('\n'), 'consegna 1003'), '', 'un testo breve si legge già bene');
+  assert.ok(closestLines('Parola '.repeat(2_000) + '. ' + 'Zeta unica. '.repeat(20), 'zeta unica').length <= 1_600);
 });

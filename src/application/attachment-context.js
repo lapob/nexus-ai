@@ -80,4 +80,38 @@ function fitAttachmentContext(text, question, budget) {
 
 // #endregion
 
-module.exports = { fitAttachmentContext, FILE_SEPARATOR };
+// #region 03 — Rilettura
+
+const REREAD_FROM = 6_000;
+const REREAD_LINES = 6;
+const REREAD_CHARS = 1_600;
+const plain = (value) => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * In un testo lungo il modello confonde facilmente righe simili. Le righe con le parole più rare della domanda
+ * tornano in fondo, nell'ordine originale; se nessuna parola distingue davvero una riga, nulla.
+ */
+function closestLines(text, question) {
+  const source = String(text || '');
+  if (source.length < REREAD_FROM) return '';
+  const wanted = terms(question);
+  const lines = source.split(/\n+|(?<=[.!?])\s+(?=[\p{Lu}«"])/u).map((line) => line.trim()).filter((line) => line.length > 2);
+  if (!wanted.length || lines.length < 12) return '';
+  const words = lines.map((line) => new Set(plain(line).match(/[\p{L}\p{N}]{3,}/gu) || []));
+  const weights = wanted.map((term) => {
+    const found = words.reduce((count, set) => count + (set.has(term) ? 1 : 0), 0);
+    return found ? Math.log(lines.length / found) : 0;
+  });
+  const scored = lines.map((line, index) => ({ line, index, value: wanted.reduce((sum, term, at) => sum + (words[index].has(term) ? weights[at] : 0), 0) }));
+  const best = scored.reduce((top, { value }) => Math.max(top, value), 0);
+  if (best < Math.log(20)) return '';
+  let used = 0;
+  return scored.filter(({ value }) => value >= best * 0.6)
+    .sort((left, right) => right.value - left.value || left.index - right.index).slice(0, REREAD_LINES)
+    .filter(({ line }) => { used += Math.min(line.length, 400); return used <= REREAD_CHARS; })
+    .sort((left, right) => left.index - right.index).map(({ line }) => line.slice(0, 400)).join('\n');
+}
+
+// #endregion
+
+module.exports = { fitAttachmentContext, closestLines, FILE_SEPARATOR };

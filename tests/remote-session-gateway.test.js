@@ -1,3 +1,4 @@
+const { freePort } = require('./support/free-port');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -428,14 +429,6 @@ test('Tailscale pubblica la radice del gateway e la ripara a ogni avvio', () => 
 });
 
 // Le porte rifiutate da fetch sono riservate per tutta la suite (tests/support).
-async function freePort() {
-  const server = http.createServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-remote-'));
   let record = {

@@ -50,3 +50,23 @@ test('le istruzioni di sistema contengono data e ora correnti', () => {
   assert.match(currentDateDirective(NOW), /DATA E ORA CORRENTI: .*2026/);
   assert.match(buildSystemPrompt({}, [], [], NOW), /DATA E ORA CORRENTI: .*novembre 2026/);
 });
+
+test('il calendario conta i giorni anche a cavallo dell’anno, del mese e dell’ora legale', () => {
+  const { comingDays } = require('../src/shared/coming-days');
+  const end = comingDays(new Date('2026-12-29T22:30:00+01:00'), 'Europe/Rome');
+  assert.match(end, /domani mercoledì 2026-12-30; dopodomani giovedì 2026-12-31; tra 3 giorni venerdì 2027-01-01; tra 4 giorni sabato 2027-01-02/);
+  assert.match(end, /tra 14 giorni martedì 2027-01-12\. Passati: ieri lunedì 2026-12-28; .*7 giorni fa martedì 2026-12-22\.$/);
+  // Poco dopo mezzanotte a Roma è ancora il giorno prima altrove; il 28 marzo 2027 dura 23 ore.
+  assert.match(comingDays(new Date('2027-03-27T00:10:00+01:00'), 'Europe/Rome'), /domani domenica 2027-03-28; dopodomani lunedì 2027-03-29; tra 3 giorni martedì 2027-03-30/);
+});
+
+test('il calendario accompagna la domanda solo se parla di giorni, e una volta sola', () => {
+  const { withCalendar } = require('../src/shared/coming-days');
+  for (const said of ['Ricordami di chiamare Luca sabato prossimo', 'Tra una settimana parto', 'Che giorno era ieri?', 'Meet me on Friday']) {
+    const dated = withCalendar(said);
+    assert.ok(dated.startsWith(said + '\n\nCALENDARIO'), said);
+    assert.equal(withCalendar(dated), dated);
+  }
+  for (const said of ['Scrivi una poesia sul mare', 'Il giornalista ha scritto un articolo', '']) assert.equal(withCalendar(said), said);
+  assert.equal(withCalendar('testo lungo che parla di lunedì', { question: 'Riassumi' }), 'testo lungo che parla di lunedì');
+});

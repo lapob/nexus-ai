@@ -2,6 +2,7 @@
  * @module agents/agent-loop
  * @description Ciclo agentico pianifica → agisci → osserva con function calling nativo, consenso, budget e annullamento.
  */
+const { withCalendar } = require('../shared/coming-days');
 const { AIError, AI_ERROR_CODES } = require('../ai/ai-errors');
 const { formatUntrustedData } = require('../application/prompt-security');
 const { neutralizeToolOutput } = require('./tool-output-guard');
@@ -186,7 +187,9 @@ class AgentLoop {
       return finish(direct, 'tools-unsupported', 1);
     }
 
-    const prepared = withGuidance(messages, todayNote(this.clock(), this.timeZone));
+    const asked = messages.findLastIndex((message) => message?.role === 'user');
+    const dated = messages.map((message, index) => (index === asked ? { ...message, content: withCalendar(message.content, { now: this.clock(), timeZone: this.timeZone }) } : message));
+    const prepared = withGuidance(dated, todayNote(this.clock(), this.timeZone));
     let transcript = prepared;
     let turnStart = prepared.length;
     const seen = new Map();
