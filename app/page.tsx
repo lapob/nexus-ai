@@ -6,7 +6,7 @@ import { HardNavigationLink } from "./components/HardNavigationLink";
 import { AstralHero } from "./components/AstralHero";
 import { CapabilityShowcase } from "./components/CapabilityShowcase";
 import { HomeStatus } from "./components/HomeStatus";
-import { SITE_UPDATES } from "./lib/site-updates";
+import { LATEST_UPDATES } from "./lib/update-anchor";
 
 const apps = [
   { name: "Sul tuo computer.", description: "Scrivi, analizza documenti e prepara codice. Con gli strumenti autorizzati, Nexus può aprire applicazioni e lavorare sui tuoi file. Il pet resta a portata di voce anche quando chiudi la finestra.", device: "desktop", href: "/desktop" },
@@ -23,7 +23,7 @@ export default function Home() {
     <StructuredData data={[{"@context":"https://schema.org","@type":"WebSite",name:"NexusNXS",url:"https://nexusnxs.com",inLanguage:"it-IT"},{"@context":"https://schema.org","@type":"Organization",name:"NexusNXS",url:"https://nexusnxs.com",logo:"https://nexusnxs.com/nexus-icon.png",email:"hello@nexusnxs.com"}]} />
     <AstralHero />
     <div className="home-badges">
-      <HardNavigationLink className="latest-update" href="/novita"><span>Novità</span>{SITE_UPDATES[0].title}<ArrowUpRight size={14} aria-hidden="true" /></HardNavigationLink>
+      <HardNavigationLink className="latest-update" href="/novita"><span>Novità</span>{LATEST_UPDATES[0].title}<ArrowUpRight size={14} aria-hidden="true" /></HardNavigationLink>
       <HomeStatus />
     </div>
     <section className="narrative-copy reveal" id="vision" data-cosmic-scene="right" data-cosmic-form="helix">

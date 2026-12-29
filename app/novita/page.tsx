@@ -5,7 +5,8 @@ import { SiteFooter } from "../components/SiteChrome";
 import { HardNavigationLink } from "../components/HardNavigationLink";
 import { CopyLinkButton } from "../components/CopyLinkButton";
 import { FeedButton } from "../components/FeedButton";
-import { SITE_UPDATES, updateAnchor } from "../lib/site-updates";
+import { SITE_UPDATES } from "../lib/site-updates";
+import { updateAnchor } from "../lib/update-anchor";
 
 export const metadata: Metadata = { title: "Novità — NexusNXS", description: "Le ultime funzioni di NexusNXS AI per web e PC, in ordine di uscita.", alternates: { canonical: "/novita" }, openGraph: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] }, twitter: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] } };
 

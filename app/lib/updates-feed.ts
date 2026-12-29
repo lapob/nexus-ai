@@ -1,4 +1,5 @@
-import { SITE_UPDATES, updateAnchor } from "./site-updates";
+import { SITE_UPDATES } from "./site-updates";
+import { updateAnchor } from "./update-anchor";
 
 export const UPDATES_FEED_PATH = "/novita/feed.xml";
 const ORIGIN = "https://nexusnxs.com";

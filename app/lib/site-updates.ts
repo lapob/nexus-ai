@@ -2,11 +2,7 @@
  * Novità pubbliche di NexusNXS AI (web e PC). Solo funzioni rilasciate e verificate;
  * niente strumenti privati del proprietario. Le più recenti in cima.
  */
-export type SiteUpdate = { date: string; label: string; title: string; text: string; tag: "Nuovo" | "Migliorato" | "Sicurezza" };
-
-const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-/** Ancora stabile di una novità: stessa nella pagina /novita, nel feed e nella ricerca rapida. */
-export const updateAnchor = (item: SiteUpdate) => `${item.date}-${slug(item.title)}`;
+import type { SiteUpdate } from "./update-anchor";
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
   { date: "2026-12-29", label: "29 dicembre 2026", tag: "Nuovo", title: "Domande che continuano", text: "«Che tempo fa domani a Bologna?», poi solo «e a Napoli?». L’AI capisce che stai continuando la domanda di prima." },

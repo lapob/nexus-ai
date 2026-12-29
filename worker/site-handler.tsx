@@ -1,5 +1,6 @@
 import { renderToReadableStream } from "react-dom/server.edge";
-import { SiteDocument, isPagePath, needsStatus } from "../app/site-document";
+import { viewOf } from "../app/pages";
+import { SiteDocument, needsStatus } from "../app/site-document";
 import { checkNexusNxsAi } from "../app/lib/service-status";
 import { readTimeline, type UptimeDatabase } from "../app/lib/uptime-history";
 import { GET as statusResponse } from "../app/api/status/route";
@@ -37,7 +38,8 @@ async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
     const browser = /text\/html/.test(request.headers.get("accept") ?? "");
     return new Response(updatesFeed(), { headers: { "Content-Type": `${browser ? "application/xml" : "application/atom+xml"}; charset=utf-8`, "Cache-Control": "public, max-age=3600", Vary: "Accept" } });
   }
-  if (!isPagePath(path)) {
+  const view = viewOf(path);
+  if (!view) {
     const assetUrl = new URL(url);
     if (path === "/icon.png") assetUrl.pathname = "/nexus-icon.png";
     if (path === "/apple-icon.png") assetUrl.pathname = "/nexus-icon-full.png";
@@ -45,14 +47,14 @@ async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
     if (asset.status !== 404) return asset;
     if (path.startsWith("/api/") || /\.[^/]+$/.test(path)) return new Response("Not found", { status: 404 });
   }
-  const data: SiteDocumentData = { pathname: path, nonce: request.headers.get("x-nexusnxs-csp-nonce") ?? undefined, assets: __NEXUS_SITE_ASSETS__ };
+  const data: SiteDocumentData = { pathname: path, nonce: request.headers.get("x-nexusnxs-csp-nonce") ?? undefined, assets: { script: __NEXUS_SITE_ASSETS__.script, styles: __NEXUS_SITE_ASSETS__.styles, modules: __NEXUS_SITE_ASSETS__.pages[path] ?? __NEXUS_SITE_ASSETS__.common } };
   if (needsStatus(path)) {
     const [snapshot, uptime] = await Promise.all([checkNexusNxsAi(), env.UPDATE_HEALTH ? readTimeline(env.UPDATE_HEALTH, new Date()) : Promise.resolve(null)]);
     data.status = { ...snapshot, checkedAt: snapshot.checkedAt.toISOString(), checkedAtLabel: snapshot.checkedAt.toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "medium", timeStyle: "medium" }), uptime };
   }
   let failed = false;
   const render = async () => {
-    const stream = await renderToReadableStream(<SiteDocument data={data} />, { nonce: data.nonce, onError() { failed = true; } });
+    const stream = await renderToReadableStream(<SiteDocument data={data} view={view} />, { nonce: data.nonce, onError() { failed = true; } });
     await stream.allReady;
     return stream;
   };
@@ -66,7 +68,7 @@ async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
     try { stream = await render(); }
     catch { data.globalFailed = true; stream = await render(); }
   }
-  const code = failed ? 500 : isPagePath(path) ? 200 : 404;
+  const code = failed ? 500 : view ? 200 : 404;
   return new Response(stream, { status: code, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...(code !== 200 ? { "X-Robots-Tag": "noindex" } : {}) } });
 }
 

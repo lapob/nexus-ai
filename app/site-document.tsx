@@ -1,15 +1,5 @@
 import { Component, type ReactNode } from "react";
 import RootLayout, { generateMetadata } from "./layout";
-import Home from "./page";
-import Desktop, { metadata as desktop } from "./desktop/page";
-import Downloads, { metadata as downloads } from "./downloads/page";
-import Security, { metadata as security } from "./security/page";
-import Status, { metadata as status } from "./status/page";
-import Privacy, { metadata as privacy } from "./privacy/page";
-import Terms, { metadata as terms } from "./terms/page";
-import Measurements, { metadata as measurements } from "./misure/page";
-import Updates, { metadata as updates } from "./novita/page";
-import Maintenance, { metadata as maintenance } from "./maintenance/page";
 import NotFound, { metadata as notFound } from "./not-found";
 import ErrorPage from "./error";
 import GlobalError from "./global-error";
@@ -17,25 +7,11 @@ import Loading from "./loading";
 import { SiteErrorBoundary } from "./components/SiteErrorBoundary";
 import { SiteMotionRuntime } from "./components/SiteMotionRuntime";
 import { NexusPresenceRuntime } from "./components/NexusPresenceRuntime";
-import type { Metadata, SiteDocumentData } from "./lib/site-metadata";
+import type { Metadata, SiteDocumentData, SiteView } from "./lib/site-metadata";
 
-const pages = {
-  "/": { Page: Home, metadata: {} },
-  "/desktop": { Page: Desktop, metadata: desktop },
-  "/downloads": { Page: Downloads, metadata: downloads },
-  "/security": { Page: Security, metadata: security },
-  "/privacy": { Page: Privacy, metadata: privacy },
-  "/terms": { Page: Terms, metadata: terms },
-  "/novita": { Page: Updates, metadata: updates },
-  "/maintenance": { Page: Maintenance, metadata: maintenance },
-};
 /** Pagine che mostrano lo stato raccolto dal Worker al momento della richiesta. */
-const statusPages = {
-  "/status": { Page: Status, metadata: status },
-  "/misure": { Page: Measurements, metadata: measurements },
-};
-export function needsStatus(pathname: string): pathname is keyof typeof statusPages { return Object.hasOwn(statusPages, pathname); }
-export function isPagePath(pathname: string) { return needsStatus(pathname) || Object.hasOwn(pages, pathname); }
+const STATUS_PAGES = new Set(["/status", "/misure"]);
+export const needsStatus = (pathname: string) => STATUS_PAGES.has(pathname);
 
 class DocumentBoundary extends Component<{ data: SiteDocumentData; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -45,18 +21,16 @@ class DocumentBoundary extends Component<{ data: SiteDocumentData; children: Rea
   }
 }
 
-export function SiteDocument({ data }: { data: SiteDocumentData }) {
-  const route = Object.hasOwn(pages, data.pathname) ? pages[data.pathname as keyof typeof pages] : null;
-  const statusPage = needsStatus(data.pathname) ? statusPages[data.pathname] : null;
+export function SiteDocument({ data, view }: { data: SiteDocumentData; view?: SiteView }) {
   const base = generateMetadata();
   const page: Metadata = data.failed ? { title: "NexusNXS — Richiede attenzione", robots: { index: false, follow: false } }
-    : statusPage ? statusPage.metadata : route?.metadata ?? { ...notFound, robots: { index: false, follow: true } };
+    : view?.metadata ?? { ...notFound, robots: { index: false, follow: true } };
   const title = page.title ?? base.title;
   const description = page.description ?? base.description;
   const canonical = new URL(page.alternates?.canonical ?? base.alternates.canonical, base.metadataBase).href;
   const og = { ...base.openGraph, ...page.openGraph };
   const twitter = { ...base.twitter, ...page.twitter };
-  const Page = route?.Page ?? NotFound;
+  const Page = view?.Page ?? NotFound;
   const head = <>
     <meta charSet="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -75,6 +49,7 @@ export function SiteDocument({ data }: { data: SiteDocumentData }) {
     <meta name="twitter:card" content={twitter.card} /><meta name="twitter:title" content={twitter.title} /><meta name="twitter:description" content={twitter.description} />
     {twitter.images.map((src) => <meta key={src} name="twitter:image" content={src} />)}
     {data.assets.styles.map((href) => <link key={href} rel="stylesheet" href={href} />)}
+    {data.assets.modules.map((href) => <link key={href} rel="modulepreload" href={href} />)}
   </>;
   const tail = <>
     <script id="nexus-site-state" nonce={data.nonce} type="application/json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />
@@ -87,7 +62,7 @@ export function SiteDocument({ data }: { data: SiteDocumentData }) {
   return <DocumentBoundary data={data}><RootLayout pathname={data.pathname} nonce={data.nonce} head={head} tail={tail}>
     <SiteErrorBoundary>
       {data.failed ? <ErrorPage error={new Error("NexusNXS page unavailable")} reset={() => window.location.reload()} />
-        : statusPage ? data.status ? <statusPage.Page status={data.status} /> : <Loading /> : <Page />}
+        : needsStatus(data.pathname) ? data.status ? <Page status={data.status} /> : <Loading /> : <Page />}
       <SiteMotionRuntime /><NexusPresenceRuntime />
     </SiteErrorBoundary>
   </RootLayout></DocumentBoundary>;

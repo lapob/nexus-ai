@@ -24,8 +24,12 @@ const kib = (bytes) => Math.round(bytes / 102.4) / 10;
 const site = (file) => !file.relative.startsWith("ai-assets/");
 const ai = (file) => file.relative.startsWith("ai-assets/");
 const aiEntry = files.filter((file) => ai(file) && /^ai-assets\/index-[A-Za-z0-9_-]+\.js$/.test(file.relative));
+const isPage = (file) => /^assets\/page-[\w-]+\.js$/.test(file.relative);
+const heaviestPage = Math.max(0, ...files.filter(isPage).map((file) => file.bytes));
 const checks = [
-  { label: "JavaScript client", actual: sum((file) => site(file) && file.relative.endsWith(".js")), maximum: 525 * 1024 },
+  // Ciò che scarica davvero una visita: avvio, blocco comune e la pagina più pesante.
+  { label: "JavaScript di una pagina", actual: sum((file) => /^assets\/(?:entry-client|shared)-[\w-]+\.js$/.test(file.relative)) + heaviestPage, maximum: 320 * 1024 },
+  { label: "JavaScript del sito", actual: sum((file) => site(file) && file.relative.endsWith(".js")), maximum: 400 * 1024 },
   // 334 KiB dal 27/12/2026: il testo che scorre e la pagina che lo accompagna devono esserci dalla prima risposta.
   { label: "AI: modulo d'ingresso", actual: aiEntry.length === 1 ? aiEntry[0].bytes : 0, maximum: 334 * 1024 },
   // 530 KiB dal 13/12/2026: progetti sincronizzati, spazio Codice e set completo di icone, tutti su richiesta
@@ -42,9 +46,8 @@ const checks = [
   // nexus-operational.css appartiene alla pagina statica di fallback e non
   // viene caricato insieme al bundle applicativo: sommarli falserebbe il peso
   // di una singola navigazione reale.
-  // Il Continuum e il footer astrale aggiungono meno di 2 KiB senza aumentare
-  // JavaScript o immagini: la nuova soglia resta stretta e verificabile.
-  { label: "CSS applicazione", actual: sum((file) => site(file) && file.relative.endsWith(".css") && file.relative !== "nexus-operational.css"), maximum: 100 * 1024 },
+  // 86 KiB dal 29/12/2026: tolte le regole mai usate e la libreria di stili; prima il tetto era 100.
+  { label: "CSS applicazione", actual: sum((file) => site(file) && file.relative.endsWith(".css") && file.relative !== "nexus-operational.css"), maximum: 86 * 1024 },
   { label: "CSS fallback operativo", actual: find("nexus-operational.css"), maximum: 12 * 1024 },
   { label: "Font condiviso Geist", actual: find("fonts/geist-latin.woff2"), maximum: 50 * 1024 },
   ...["home", "conversation", "code", "search"].map((view) => ({ label: `Foto dell'app: ${view}`, actual: find(`products/desktop-${view}.webp`), maximum: 190 * 1024 })),

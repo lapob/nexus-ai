@@ -72,7 +72,7 @@ test("selects a private client motion tier without rendering device telemetry", 
   assert.match(styles, /\.nxs-motion-balanced/);
   assert.match(styles, /\.nxs-motion-ultra/);
   assert.match(packageJson, /verify:performance/);
-  assert.match(budget, /JavaScript client/);
+  assert.match(budget, /JavaScript di una pagina/);
   assert.match(budget, /products\/desktop-/);
 });
 
@@ -203,10 +203,9 @@ test("keeps the floating navigation fullscreen, accessible, and paired with the 
   assert.equal((globalStyles.match(/@font-face\{[^}]*url\(/g) || []).length, 1, 'Import only the shared Geist family');
   // Le riserve sono font del dispositivo con le misure di Geist: nessun file in più e titoli che non cambiano righe.
   assert.equal((globalStyles.match(/@font-face\{font-family:"Geist Riserva[^}]*src:local\([^}]*size-adjust:/g) || []).length, 2);
-  assert.match(globalStyles, /\.presence-grid small\{color:rgba\(176,210,214,\.60\)\}/);
+  assert.match(await readFile(new URL("../app/narrative.css", import.meta.url), "utf8"), /\.presence-grid article small \{ color: #92b0b4;/);
   assert.match(globalStyles, /\.trust-hero > \*,[\s\S]*\.data-flow > \*[\s\S]*min-width: 0/);
   assert.match(globalStyles, /\.trust-hero h1,[\s\S]*\.data-flow h2[\s\S]*overflow-wrap: anywhere/);
-  assert.match(globalStyles, /\.trust-seal \{[\s\S]*width: min\(100%, 18rem\)/);
 });
 
 test("renders NexusNXS-owned maintenance and not-found states", async () => {

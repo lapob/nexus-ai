@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, Code2, CornerDownLeft, FileText, Gauge, House, Monitor, Rss, Search, ShieldCheck, Sparkles, X } from "lucide-react";
-import { SITE_UPDATES, updateAnchor } from "../lib/site-updates";
+import { LATEST_UPDATES, updateAnchor, type SiteUpdate } from "../lib/update-anchor";
 
 type Entry = { href: string; label: string; hint: string; Icon: typeof House; keys?: string };
 type Group = { title: string; entries: readonly Entry[] };
@@ -24,20 +24,20 @@ const PAGES: readonly Entry[] = [
 const QUICK = 6;
 
 const fold = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-const asEntry = (item: (typeof SITE_UPDATES)[number]): Entry => ({ href: `/novita#${updateAnchor(item)}`, label: item.title, hint: item.label.replace(/ \d{4}$/, ""), Icon: Sparkles });
+const asEntry = (item: SiteUpdate): Entry => ({ href: `/novita#${updateAnchor(item)}`, label: item.title, hint: item.label.replace(/ \d{4}$/, ""), Icon: Sparkles });
 const START: readonly Group[] = [
   { title: "Pagine", entries: PAGES.slice(0, QUICK) },
-  { title: "Ultime novità", entries: SITE_UPDATES.slice(0, 2).map(asEntry) },
+  { title: "Ultime novità", entries: LATEST_UPDATES.map(asEntry) },
 ];
 
 /** Trova chi contiene tutte le parole scritte; prima i titoli che iniziano così. */
-function search(typed: string): readonly Group[] {
+function search(typed: string, all: readonly SiteUpdate[]): readonly Group[] {
   const words = fold(typed).split(/\s+/).filter(Boolean);
   if (!words.length) return START;
   const has = (text: string) => { const folded = fold(text); return words.every((word) => folded.includes(word)); };
   const rank = (label: string) => fold(label).startsWith(words[0]) ? 0 : has(label) ? 1 : 2;
   const pages = PAGES.filter((item) => has(`${item.label} ${item.hint} ${item.keys}`)).sort((a, b) => rank(a.label) - rank(b.label)).slice(0, 4);
-  const updates = SITE_UPDATES.filter((item) => has(`${item.title} ${item.text}`)).sort((a, b) => rank(a.title) - rank(b.title)).slice(0, 3).map(asEntry);
+  const updates = all.filter((item) => has(`${item.title} ${item.text}`)).sort((a, b) => rank(a.title) - rank(b.title)).slice(0, 3).map(asEntry);
   return [{ title: "Pagine", entries: pages }, { title: "Novità", entries: updates }].filter((group) => group.entries.length);
 }
 
@@ -46,6 +46,7 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [all, setAll] = useState(LATEST_UPDATES);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -68,6 +69,8 @@ export function CommandPalette() {
   useEffect(() => {
     if (!open) return;
     field.current?.focus();
+    // L'elenco completo arriva mentre si scrive la prima lettera.
+    import("../lib/site-updates").then((module) => setAll(module.SITE_UPDATES), () => {});
     // Android: il gesto Indietro chiude la ricerca invece di lasciare la pagina.
     const Watcher = (window as unknown as { CloseWatcher?: new () => EventTarget & { destroy(): void } }).CloseWatcher;
     const watcher = Watcher && window.matchMedia("(any-pointer: coarse)").matches ? new Watcher() : null;
@@ -76,7 +79,7 @@ export function CommandPalette() {
   }, [open]);
 
   const typed = query.trim();
-  const groups = useMemo(() => search(typed), [typed]);
+  const groups = useMemo(() => search(typed, all), [typed, all]);
   const results = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
   useEffect(() => { list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }, [active, groups]);
 

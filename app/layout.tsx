@@ -1,3 +1,4 @@
+import "./base.css";
 import "./globals.css";
 import "./navigation.css";
 import "./experience.css";

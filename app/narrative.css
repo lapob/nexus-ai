@@ -26,7 +26,6 @@ html { scroll-padding-top: 96px; }
 .trust-seal::after { inset: 13%; border: 1px dashed #80d8d51f; background: none; transform: none; }
 .trust-seal svg { width: 34px; height: 34px; color: #9cefe9; filter: drop-shadow(0 0 14px #5fd8d299); }
 .trust-seal strong { color: #eef8f7; line-height: 1.35; text-shadow: 0 0 24px #5fd8d240; }
-.trust-seal > span, .trust-seal small { color: #9fc4c5; }
 /* Legibility pass (pixel-measured audit): small labels reach WCAG AA on the field,
    and the section label never touches the display heading below it. */
 .release-list dt { font-size: 12px; color: #b4d0d1; }
@@ -103,7 +102,7 @@ html { scroll-padding-top: 96px; }
   text-align: center;
   overflow: clip;
 }
-.astral-hero__track { min-height: 128svh; width: 100%; }
+.astral-hero__track { min-height: 128svh; }
 .astral-hero__scene { position: sticky; top: 76px; min-height: calc(100svh - 100px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 66vw) minmax(0, 1fr); align-items: center; flex: 0; width: 100%; }
 .home-continuum .astral-hero > .astral-hero__track { width: 100%; margin-inline: 0; }
 .astral-hero__scene .hero-entry { grid-column: 1 / -1; grid-row: 2; position: relative; z-index: 2; padding: 16px 24px 24px; text-align: center; }
@@ -111,8 +110,7 @@ html { scroll-padding-top: 96px; }
 .home-continuum .astral-hero__scene .home-neural-core { max-width: min(1100px, 60svh); }
 .hero-entry .primary-button { font-size:14px; gap:16px; display:inline-grid; grid-template-columns:minmax(0,1fr) 16px; justify-content:center; }
 .astral-hero .hero-product-name {
-  display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; grid-row: 1;
-  width: 100%; max-width: none; margin: 0; z-index: 2;
+  display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; grid-row: 1; margin: 0; z-index: 2;
   font-size: clamp(36px, 4.1vw, 68px); line-height: 1.15; font-weight: 500; letter-spacing: -.07em;
   pointer-events: none;
 }
@@ -128,10 +126,9 @@ html { scroll-padding-top: 96px; }
 .hero-word:last-child .hero-letter:nth-child(2) { animation-delay: .55s; }
 .hero-word:last-child .hero-letter:nth-child(3) { animation-delay: .65s; }
 @keyframes nxs-letter-arrive { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
-.astral-hero .home-neural-core { position: relative; grid-column: 2; grid-row: 1; width: 100%; max-width: min(1100px, 82svh); aspect-ratio: 1; margin: auto; filter: none; cursor: grab; touch-action: pan-y; }
+.astral-hero .home-neural-core { position: relative; grid-column: 2; grid-row: 1; width: 100%; aspect-ratio: 1; margin: auto; filter: none; cursor: grab; touch-action: pan-y; }
 .astral-hero .hero-intro { position: relative; z-index: 2; text-align: center; padding-top: 16px; margin-top: 0; }
-.astral-hero .hero-intro > p { margin: 0; color: #b8cacc; font-size: clamp(16px, 1.4vw, 20px); line-height: 1.6; }
-.home-continuum .astral-hero .hero-actions { width:100%; margin: 16px auto 0 !important; display: flex; justify-content: center; flex-wrap: wrap; gap: 20px 32px; }
+.home-continuum .astral-hero .hero-actions { margin: 16px auto 0 !important; display: flex; justify-content: center; flex-wrap: wrap; gap: 20px 32px; }
 .astral-hero .hero-actions a { position:relative; display:grid; grid-template-columns:minmax(0,1fr) 16px; align-items:center; gap:12px; width:fit-content; max-width:100%; padding-inline:0; margin-inline:auto; border-bottom:0; text-align:center; font-size:14px; }
 .astral-hero .hero-actions a span { position:static; transform:none; margin:0; }
 .astral-hero .hero-action-label { font-weight:600; }
@@ -152,7 +149,7 @@ html { scroll-padding-top: 96px; }
 .narrative-apps .app-card-visual { border: 0; background: none; margin: 0; height: auto; aspect-ratio: 16 / 9; overflow: visible; }
 
 /* Schermate opache: con la fusione "screen" le particelle di sfondo attraversavano l'immagine e coprivano il titolo dell'app. */
-.narrative-apps .app-card-visual__screen { background: #020405; border: 0; mix-blend-mode: normal; isolation: isolate; }
+.narrative-apps .app-card-visual__screen { background: #020405; mix-blend-mode: normal; isolation: isolate; }
 .narrative-apps .app-card-visual.desktop .app-card-visual__screen { width: 100%; max-width: 680px; transform: none; border: 1px solid color-mix(in oklch, #4be7e9 26%, #5b696a); border-radius: 12px; overflow: hidden;
   box-shadow: 0 30px 80px rgb(0 0 0 / .65), 0 0 0 1px rgb(75 231 233 / .05), 0 0 60px rgb(75 231 233 / .12); }
 .narrative-apps .app-card-visual.desktop img { display: block; width: 100%; height: auto; }
@@ -165,7 +162,6 @@ html { scroll-padding-top: 96px; }
 .narrative-page .astral-interlude { max-width: none; min-height: 72svh; padding: 0; margin: 0; }
 /* Sotto i 72svh la figura non fa in tempo a formarsi e resta il flusso della sezione vicina. */
 .cosmic-stage { height: 72svh; }
-.narrative-page .astral-interlude > p { position: relative; z-index: 1; max-width: 34ch; margin: -15svh auto 0; padding: 0 24px 10svh; }
 .narrative-page .one-nexus { padding-block: clamp(56px, 8vw, 120px); min-height: 0; }
 .product-narrative .product-facts, .product-narrative .feature-grid { border: 0; background: none; }
 .product-narrative .product-facts > div, .product-narrative .feature-grid > article { border: 0; background: none; box-shadow: none; }
