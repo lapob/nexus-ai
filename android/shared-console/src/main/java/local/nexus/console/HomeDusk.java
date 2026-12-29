@@ -27,13 +27,15 @@ final class HomeDusk {
     /** Comincia una ricerca: intanto si riconosce il router, così la risposta è pronta. */
     void begin() {
         stop();
+        // Un'accensione in corso si riprende subito da dov'era.
+        if (WakeMemory.since(context) > 0L) { main.post(dark); return; }
         if (!HomeLink.known(context) || !WakeOnLan.known(context)) return;
         WakeOnLan.place(context, () -> { });
         looks = 0;
         main.postDelayed(look, HomeLink.direct(context) ? DIRECT_MS : RELAYED_MS);
     }
 
-    void stop() { main.removeCallbacks(look); }
+    void stop() { main.removeCallbacks(look); main.removeCallbacks(dark); }
 
     private void look() {
         int place = WakeOnLan.place(context, () -> { });

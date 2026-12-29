@@ -20,7 +20,8 @@ test('orologio: manifest minimo, nessun backup, nessun ingresso da altre app', (
   // Si guarda solo se esiste una voce di sistema, di riserva a quella del PC.
   assert.deepEqual(manifest.match(/<queries>[\s\S]*?<\/queries>/)[0].match(/android:name="[^"]+"/g), ['android:name="android.intent.action.TTS_SERVICE"']);
   // Due servizi, il quadrante e gli aggiornamenti: li può chiamare soltanto il sistema. L'unico ricevitore è chiuso agli altri.
-  assert.equal((manifest.match(/<service\b/g) || []).length, 2);
+  assert.equal((manifest.match(/<service\b/g) || []).length, 3);
+  assert.match(manifest, /android:name="\.WakeJob"\s+android:exported="false"\s+android:permission="android\.permission\.BIND_JOB_SERVICE"/);
   assert.deepEqual(manifest.match(/<receiver\s[^>]*>/g).map((entry) => /android:exported="false"/.test(entry)), [true]);
   assert.match(manifest, /<service\s[^>]*FaceStatusService[^>]*android:permission="com\.google\.android\.wearable\.permission\.BIND_COMPLICATION_PROVIDER"/);
   // Il quadrante legge e basta: né associazione, né comandi.
@@ -327,7 +328,7 @@ test('orologio: stesso nucleo e stessi componenti di Control, in proporzione al 
   for (const file of ['WatchActivity.java', 'WatchScene.java', 'WatchPages.java', 'WatchStage.java']) assert.doesNotMatch(watchFile(file), /Notice\.|Toast/, file);
   // Fermo o in secondo piano non chiede fotogrammi né dati.
   assert.match(watchFile('WatchDial.java'), /if \(moving \|\| now < dotsUntil\) postInvalidateOnAnimation\(\);/);
-  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{[\s\S]{0,240}live\.stop\(\);/);
+  assert.match(watchFile('WatchActivity.java'), /onPause\(\) \{[\s\S]{0,360}live\.stop\(\);/);
 });
 // #endregion
 

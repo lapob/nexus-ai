@@ -567,7 +567,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     /** Il PC è spento e si è in casa: lo si sa prima che le strade più lente si arrendano. */
     private HomeDusk dusk;
 
-    private void nightfall() {
+    void nightfall() {
         if (destroyed || !foreground || dashboardVisible || currentScreen != SCREEN_DASHBOARD || !session.signedIn() || opening.ready()) return;
         gate.darken();
         main.postDelayed(() -> { if (foreground && !dashboardVisible && currentScreen == SCREEN_DASHBOARD && !opening.ready()) showOffline(); }, opening.left());
@@ -594,6 +594,10 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         loadDashboard();
     }
 
+    /** Con il PC acceso la risposta arriva prima, e non si chiede nulla a nessuno. */
+    private static final long EAR_MS = 700L;
+    private final Runnable ear = () -> { if (foreground && !destroyed && !dashboardVisible && currentScreen == SCREEN_DASHBOARD && session.signedIn()) gate.listen(); };
+
     private void loadDashboard() {
         currentScreen = SCREEN_DASHBOARD;
         if (dashboardLoadInFlight || telemetryInFlight) return;
@@ -603,9 +607,12 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         refreshDock(false);
         // Tutte le strade insieme: entra la prima che risponde, non la prima dell'elenco.
         dusk.begin();
+        main.removeCallbacks(ear);
+        main.postDelayed(ear, EAR_MS);
         session.reach("/api/system/telemetry", snapshot -> {
             if (mine == load) dashboardLoadInFlight = false;
             dusk.stop();
+            main.removeCallbacks(ear);
             if (!foreground || dashboardVisible || currentScreen != SCREEN_DASHBOARD && currentScreen != SCREEN_OFFLINE) return;
             currentScreen = SCREEN_DASHBOARD;
             arrive(snapshot);
@@ -653,6 +660,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         }
         main.removeCallbacks(refresh);
         dashboardVisible = true;
+        gate.arrived();
         gate.rest();
         telemetryFailures = 0;
         lastTelemetryAt = System.currentTimeMillis();

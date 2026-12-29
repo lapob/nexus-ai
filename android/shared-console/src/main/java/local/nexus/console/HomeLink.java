@@ -38,6 +38,9 @@ final class HomeLink {
     private static final Pattern TARGET = Pattern.compile("^https://((?:10\\.\\d{1,3}|192\\.168|172\\.(?:1[6-9]|2\\d|3[01]))\\.\\d{1,3}\\.\\d{1,3}):\\d{4,5}$");
     private static final Pattern PIN = Pattern.compile("^[0-9a-f]{64}$");
 
+    /** Il telefono visto dal PC: nella rete privata, o in quella di casa. */
+    private static final Pattern PHONE = Pattern.compile("^(?:100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])|10\\.\\d{1,3}|192\\.168|172\\.(?:1[6-9]|2\\d|3[01]))\\.\\d{1,3}\\.\\d{1,3}$");
+
     private static String factoryPin = "";
     private static SSLSocketFactory factory;
     /** Sempre lo stesso: con uno nuovo a ogni richiesta Android non riconoscerebbe la connessione già aperta e la rifarebbe da capo. */
@@ -49,11 +52,32 @@ final class HomeLink {
     static void remember(Context context, JSONObject snapshot) {
         JSONObject home = snapshot == null ? null : snapshot.optJSONObject("home");
         if (home == null) return;
+        meet(context, home.optString("from"));
         String url = home.optString("url"), pin = home.optString("pin"), echo = home.optString("echo");
         if (!TARGET.matcher(url).matches() || !PIN.matcher(pin).matches()) return;
         SharedPreferences prefs = prefs(context);
         if (url.equals(prefs.getString("url", "")) && pin.equals(prefs.getString("pin", "")) && echo.equals(prefs.getString("echo", ""))) return;
         prefs.edit().putString("url", url).putString("pin", pin).putString("echo", PIN.matcher(echo).matches() ? echo : "").apply();
+    }
+
+    /**
+     * L'orologio arriva al PC attraverso il telefono, quindi il mittente che il PC vede è lui: è lì che si chiede di
+     * un'accensione in corso ({@link WakeEcho}). Dal proprio Wi-Fi l'indirizzo di casa sarebbe quello dell'orologio.
+     */
+    private static void meet(Context context, String from) {
+        boolean home = !from.startsWith("100."), his = PHONE.matcher(from).matches() && LinkRoute.throughPhone(context) != null && !(home && direct(context));
+        String key = home ? "phoneHome" : "phonePrivate";
+        if (his && !from.equals(prefs(context).getString(key, ""))) prefs(context).edit().putString(key, from).apply();
+    }
+
+    /** Dove trovare il telefono a PC spento; vuoto se non lo si è mai saputo. */
+    static java.util.List<String> phones(Context context) {
+        java.util.List<String> known = new java.util.ArrayList<>();
+        for (String key : new String[] { "phoneHome", "phonePrivate" }) {
+            String address = prefs(context).getString(key, "");
+            if (!address.isEmpty()) known.add(address);
+        }
+        return known;
     }
 
     /** Segreto con cui telefono, orologio e PC si riconoscono in casa ({@link WakeEcho}); null se il PC non l'ha ancora detto. */

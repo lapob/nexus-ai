@@ -295,11 +295,6 @@ final class WakeOnLan {
 
     static String homeBroadcast(Context context) { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("broadcast", ""); }
 
-    static boolean owns(Context context, Network network, InetAddress address) {
-        LinkProperties link = context.getSystemService(ConnectivityManager.class).getLinkProperties(network);
-        return link != null && new Local(network, link, true, false).owns(address);
-    }
-
     static boolean vpnActive(Context context) {
         ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
         if (manager == null) return false;

@@ -1152,6 +1152,12 @@ test('telemetria privata di Control: salute runtime ridotta a fase, conteggi e n
       watchdog: { failures: 0, restartsLastHour: 1, checkedAt: 1_700_000_100_000 }
     });
     assert.doesNotMatch(JSON.stringify(telemetry), /segreto|sha256|11434|modelli|C:\\\\log/);
+    // A ognuno si dice solo da dove arriva lui, mai agli altri, e solo se è un indirizzo privato.
+    gateway.homeTargetProvider = () => ({ url: 'https://192.168.1.20:32443', pin: 'a', echo: 'b' });
+    const seen = async (forwarded) => (await (await fetch(`${baseUrl}/api/system/telemetry`, { headers: { ...headers, 'X-Forwarded-For': forwarded } })).json()).home;
+    gateway.telemetryCache = { value: null, expiresAt: 0 };
+    assert.deepEqual([(await seen('100.80.1.2')).from, (await seen('192.168.1.7')).from, (await seen('8.8.8.8')).from, (await seen('x')).from], ['100.80.1.2', '192.168.1.7', '', '']);
+    assert.equal('from' in gateway.telemetryCache.value.home, false);
     // La salute del runtime ha una cache propria: lo stream a 1 s non interroga il runtime a ogni frame.
     gateway.telemetryCache = { value: null, expiresAt: 0 };
     await (await fetch(`${baseUrl}/api/system/telemetry`, { headers })).json();

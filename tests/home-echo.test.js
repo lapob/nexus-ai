@@ -43,10 +43,39 @@ test('il PC pronto lo dice più volte, poi chiude; fermato prima non dice altro'
 });
 
 test('app e PC parlano la stessa lingua: porta, firma e tipi coincidono', () => {
-  const app = fs.readFileSync(path.join(__dirname, '../android/shared-console/src/main/java/local/nexus/console/WakeEcho.java'), 'utf8');
+  const source = (name) => fs.readFileSync(path.join(__dirname, `../android/shared-console/src/main/java/local/nexus/console/${name}.java`), 'utf8');
+  const app = source('WakeWire');
   assert.equal(Number(/PORT = ([\d_]+);/.exec(app)[1].replace('_', '')), ECHO_PORT);
   assert.match(app, /ASK = 0, WAKING = 1, AWAKE = 2/);
   assert.match(app, /"HmacSHA256"/);
   assert.match(app, /MessageDigest\.isEqual/, 'confronto a tempo costante');
-  assert.doesNotMatch(app, /WakeOnLan\.send|requestCommand|session\./, 'ascoltare non dà alcun potere: mostra e controlla soltanto');
+  for (const name of ['WakeWire', 'WakeEcho', 'WakeJob', 'WakeMemory']) {
+    assert.doesNotMatch(source(name), /WakeOnLan\.send|requestCommand|session\./, 'ascoltare non dà alcun potere: mostra e controlla soltanto');
+  }
+});
+
+test('un solo caricamento per telefono e orologio, da qualunque dei due parta', () => {
+  const read = (name) => fs.readFileSync(path.join(__dirname, '../android', name), 'utf8');
+  const shared = 'shared-console/src/main/java/local/nexus/console/';
+  const gate = read('NexusConsole/app/src/main/java/local/nexus/console/OfflineGate.java');
+  const wake = read('NexusConsole/wear/src/main/java/local/nexus/console/WatchWake.java');
+  const activity = read('NexusConsole/wear/src/main/java/local/nexus/console/WatchActivity.java');
+  // Prima si chiede, poi si propone di accendere.
+  assert.match(gate, /boolean canWake\(\) \{[^}]*echo\.settled\(\)/);
+  assert.match(wake, /boolean ready\(\) \{[^}]*echo\.settled\(\)/);
+  assert.match(gate, /if \(!gateOnScreen\(\) \|\| waking\(\)\) return;/, 'accesa dall\'altro durante lo sblocco: niente secondo segnale');
+  // L'istante resta scritto e si continua a dirlo anche con lo schermo spento, per i soli minuti dell'accensione.
+  for (const file of [gate, wake]) {
+    assert.match(file, /if \(waking\(\)\) WakeJob\.keep\(/);
+    assert.match(file, /WakeMemory\.begin\(/);
+    assert.match(file, /WakeMemory\.clear\(/);
+  }
+  const job = read(shared + 'WakeJob.java');
+  assert.match(job, /since \+ WakeMemory\.WINDOW_MS/);
+  assert.doesNotMatch(job, /setPeriodic|setPersisted|startForeground/);
+  // Stessa durata dell'anello, scritta una volta sola.
+  assert.match(gate, /WakeMemory\.EXPECTED_MS/);
+  assert.match(activity, /WakeMemory\.EXPECTED_MS/);
+  assert.match(read(shared + 'HomeDusk.java'), /WakeMemory\.since\(context\) > 0L\) \{ main\.post\(dark\)/);
+  assert.match(read(shared + 'WakeEcho.java'), /if \(!context[^\n]*FEATURE_WATCH\)\) attend\(next\);/, 'risponde solo il telefono');
 });

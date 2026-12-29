@@ -42,12 +42,12 @@ test('manifest minimizzano backup, debug e componenti esportati', () => {
       assert.match(intent, /android:targetClass="local\.nexus\.console\.NativeMainActivity"/);
     }
   }
-  // Servizi ammessi: i JobService di notifiche e aggiornamenti, non esportati e invocabili soltanto
+  // Servizi ammessi: i JobService di notifiche, aggiornamenti e accensione, non esportati e invocabili soltanto
   // da JobScheduler (BIND_JOB_SERVICE), e i tre riquadri delle impostazioni rapide, che
   // solo l'interfaccia di sistema può collegare (BIND_QUICK_SETTINGS_TILE).
   const services = consoleManifest().match(/<service\b[^>]*>/g) || [];
-  assert.equal(services.length, 5);
-  for (const name of ['NotificationWatchJob', 'UpdateJob']) {
+  assert.equal(services.length, 6);
+  for (const name of ['NotificationWatchJob', 'UpdateJob', 'WakeJob']) {
     const job = services.find((entry) => entry.includes(`android:name=".${name}"`));
     assert.ok(job, name);
     assert.match(job, /android:exported="false"/);

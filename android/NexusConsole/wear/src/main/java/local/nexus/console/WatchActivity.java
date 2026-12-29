@@ -104,7 +104,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         authenticator = new DeviceAuthenticator(this);
         updater = new WatchUpdater(this, session, this);
         opening = new Opening(this);
-        wake = new WatchWake(this, main, () -> { if (lost && isForeground()) showLost(); }, () -> { if (!online && isForeground() && session.signedIn()) seek(); });
+        wake = new WatchWake(this, main, this::wakeChanged, () -> { if (!online && isForeground() && session.signedIn()) seek(); });
         android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
         int size = Math.min(screen.widthPixels, screen.heightPixels);
         scene = new WatchScene(ui, size, this, this);
@@ -283,6 +283,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         wake.pause();
         dusk.stop();
         main.removeCallbacks(widen);
+        main.removeCallbacks(ear);
+        main.removeCallbacks(chase);
         main.removeCallbacks(enter);
         frames.stop();
         live.stop();
@@ -351,6 +353,19 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private static final long WIDEN_MS = 3_000L;
     private final Runnable widen = () -> { if (!online && isForeground()) wake.look(); };
     private int search;
+    /** Chi apre dopo chiede subito se il PC si sta già accendendo; con il PC acceso la risposta arriva prima e non si chiede nulla. */
+    private static final long EAR_MS = 700L;
+    private final Runnable ear = () -> { if (!online && isForeground() && session.signedIn()) wake.hear(); };
+    /** Durante l'accensione non si aspetta che una ricerca partita a PC spento si arrenda: ne parte un'altra. */
+    private static final long CHASE_MS = 4_000L;
+    private final Runnable chase = () -> { if (!online && isForeground() && wake.waking() && !opening.ready()) seek(); };
+
+    /** L'accensione è cominciata altrove, o è cambiato ciò che si può fare da qui. */
+    private void wakeChanged() {
+        if (online || !isForeground() || !session.signedIn()) return;
+        if (lost) showLost();
+        else if (wake.waking()) dusk.begin();
+    }
 
     /** Cerca il PC su tutte le strade insieme. Se intanto cambia la rete ne parte un'altra, e conta solo l'ultima caduta. */
     private void seek() {
@@ -358,12 +373,20 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         loading = true;
         main.removeCallbacks(retry);
         main.removeCallbacks(widen);
-        if (!online) { main.postDelayed(widen, WIDEN_MS); if (!lost) dusk.begin(); }
+        main.removeCallbacks(ear);
+        main.removeCallbacks(chase);
+        if (!online) {
+            main.postDelayed(widen, WIDEN_MS);
+            if (!lost) { dusk.begin(); main.postDelayed(ear, EAR_MS); }
+            if (wake.waking()) main.postDelayed(chase, CHASE_MS);
+        }
         session.reach("/api/system/telemetry", value -> {
             search++;
             loading = false;
             dusk.stop();
             main.removeCallbacks(widen);
+            main.removeCallbacks(ear);
+            main.removeCallbacks(chase);
             if (foreground) { onSnapshot(value); if (online) live.start(); }
         }, () -> {
             if (mine != search) return;
@@ -496,7 +519,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
             spec.said = "Il PC si accende";
             spec.pc = ControlCoreView.PC_SOUGHT;
             long start = SystemClock.uptimeMillis() - (SystemClock.elapsedRealtime() - wake.sentAt());
-            scene.setRing(start, start + WatchWake.EXPECTED_MS);
+            scene.setRing(start, start + WakeMemory.EXPECTED_MS);
             scene.ask(spec);
             return;
         }
@@ -508,10 +531,10 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         boolean starts = (off || !asked) && !restarting && wake.ready();
         // In casa il PC acceso risponde sempre: se il router c'è e lui tace, è spento.
         boolean down = off || starts && HomeLink.known(this);
-        if (restarting) {
+        if (restarting || !asked && wake.asking()) {
             spec.pc = ControlCoreView.PC_SOUGHT;
             spec.energy = ControlCoreView.ENERGY_THINKING;
-            spec.said = session.stirring() ? "PC acceso, il servizio si riavvia" : "Il PC ha smesso di rispondere, riprovo";
+            spec.said = session.stirring() ? "PC acceso, il servizio si riavvia" : !restarting ? "Cerco il PC" : "Il PC ha smesso di rispondere, riprovo";
             scene.ask(spec);
             return;
         }

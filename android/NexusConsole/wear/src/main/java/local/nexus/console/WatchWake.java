@@ -15,9 +15,6 @@ import android.os.SystemClock;
  * lo si chiede al sistema solo a PC irraggiungibile e si lascia appena c'è un'altra strada.
  */
 final class WatchWake {
-    static final long EXPECTED_MS = 90_000L;
-    private static final long WINDOW_MS = 180_000L;
-
     private final Context context;
     private final Handler main;
     private final Runnable changed, arrived;
@@ -40,24 +37,29 @@ final class WatchWake {
         this.arrived = arrived;
         echo = new WakeEcho(context, main, new WakeEcho.Heard() {
             @Override public void kindled(long since) {
-                if (SystemClock.elapsedRealtime() - since >= WINDOW_MS) return;
                 begin(since);
                 WatchTouch.feel(WatchTouch.STEP);
                 changed.run();
             }
             @Override public void awake() { arrived.run(); }
-            @Override public long since() { return waking() ? sentAt : 0L; }
+            @Override public void settled() { changed.run(); }
         });
+        sentAt = WakeMemory.since(context);
     }
 
     private void begin(long since) {
         sentAt = since;
         unanswered = false;
+        WakeMemory.begin(context, since);
         echo.tell();
     }
 
     /** Con la schermata d'attesa davanti si sente chi altro accende il PC. */
-    void hear() { echo.open(); }
+    void hear() {
+        WakeJob.stop(context);
+        if (sentAt == 0L) sentAt = WakeMemory.since(context);
+        echo.open();
+    }
 
     /** Con l'app davanti: il telefono torna vicino, o si accende il Wi-Fi, e la ricerca riparte in quel momento. */
     void follow() {
@@ -78,6 +80,8 @@ final class WatchWake {
     void pause() {
         echo.close();
         release();
+        // Abbassato il polso, il telefono deve poterlo sapere lo stesso.
+        if (waking()) WakeJob.keep(context);
         if (all != null) context.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(all);
         all = null;
         announced.clear();
@@ -103,19 +107,22 @@ final class WatchWake {
     }
 
     /** {@code byWifi}: il PC risponde proprio da questo Wi-Fi, e lasciarlo ora farebbe cadere il collegamento. */
-    void answered(boolean byWifi) { echo.close(); sentAt = 0L; unanswered = false; if (!byWifi) release(); }
+    void answered(boolean byWifi) { echo.close(); WakeJob.stop(context); WakeMemory.clear(context); sentAt = 0L; unanswered = false; if (!byWifi) release(); }
 
     /** Rete del PC ({@link WakeOnLan#place}). */
     int place() { return WakeOnLan.known(context) ? WakeOnLan.place(context, changed) : WakeOnLan.NO_LAN; }
 
-    boolean ready() { return !sending && WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.SAME_LAN; }
+    boolean ready() { return !sending && echo.settled() && WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.SAME_LAN; }
+
+    /** Si potrebbe accendere, ma prima si sta chiedendo al telefono se lo sta già facendo. */
+    boolean asking() { return !echo.settled() && place() == WakeOnLan.SAME_LAN; }
 
     /** La VPN dell'orologio non lascia raggiungere la rete di casa. */
     boolean blocked() { return WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.VPN_BLOCKS; }
 
     boolean waking() {
         if (sentAt <= 0L) return false;
-        if (SystemClock.elapsedRealtime() - sentAt < WINDOW_MS) return true;
+        if (SystemClock.elapsedRealtime() - sentAt < WakeMemory.WINDOW_MS) return true;
         sentAt = 0L;
         unanswered = true;
         return false;

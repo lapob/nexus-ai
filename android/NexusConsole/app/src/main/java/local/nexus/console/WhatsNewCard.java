@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Cominci a parlare al polso e continui dal telefono, o il contrario",
-        "Una risposta lasciata a metà riprende dalla stessa frase",
-        "Se sussurri, Nexus ti risponde sottovoce"
+        "Accendi il PC da un dispositivo e l'altro mostra subito lo stesso caricamento",
+        "Chiudi e riapri: l'accensione riprende dal punto in cui era",
+        "Un solo caricamento, dal tasto fino alle pagine"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.134.0";
+    static final String PICTURED = "1.135.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

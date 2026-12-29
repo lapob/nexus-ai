@@ -624,6 +624,14 @@ function requestAddress(request, { trustedCloudflare = false } = {}) {
   return peer;
 }
 
+/** Indirizzo privato da cui arriva chi chiede: lo si dice solo a lui, non autorizza nulla. L'orologio ci riconosce il telefono da cui passa. */
+function homewardAddress(request) {
+  const peer = isLoopbackRequest(request) ? String(request.headers?.['x-forwarded-for'] || '').split(',').pop().trim() : requestAddress(request);
+  return isIP(peer) === 4 && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(peer) ? peer : '';
+}
+
+const seenFrom = (request, snapshot) => snapshot?.home ? { ...snapshot, home: { ...snapshot.home, from: homewardAddress(request) } } : snapshot;
+
 function isLoopbackRequest(request) {
   return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(String(request?.socket?.remoteAddress || ''));
 }
@@ -2068,11 +2076,11 @@ class RemoteSessionGateway {
       stream.inFlight = true;
       try {
         let snapshot = await this.telemetrySnapshot();
-        this.writeDeviceStream(stream, `data: ${JSON.stringify({ type: 'telemetry', snapshot })}\n\n`, 'console');
+        this.writeDeviceStream(stream, `data: ${JSON.stringify({ type: 'telemetry', snapshot: seenFrom(request, snapshot) })}\n\n`, 'console');
         // Sensori al risveglio: i loro valori partono appena pronti, non al passo dopo.
         if (snapshot.activity?.waiting) {
           snapshot = await this.settledTelemetry();
-          this.writeDeviceStream(stream, `data: ${JSON.stringify({ type: 'telemetry', snapshot })}\n\n`, 'console');
+          this.writeDeviceStream(stream, `data: ${JSON.stringify({ type: 'telemetry', snapshot: seenFrom(request, snapshot) })}\n\n`, 'console');
         }
       } catch (error) {
         this.logger.warn?.('Telemetria live non disponibile.', { error: error?.message || String(error) });
@@ -3527,7 +3535,7 @@ class RemoteSessionGateway {
       if (request.method === 'GET' && url.pathname === '/api/system/telemetry') {
         if (!this.hasScope(device, 'console')) return this.json(response, 403, { error: 'Autorizzazione Console richiesta.' });
         this.prepareQuickStart();
-        return this.json(response, 200, await this.settledTelemetry());
+        return this.json(response, 200, seenFrom(request, await this.settledTelemetry()));
       }
       // Canale privato di aggiornamento di Control: stesso ingresso autenticato (Tailscale o tunnel), solo scope console.
       if (request.method === 'GET' && url.pathname === '/api/console/control-update') {
