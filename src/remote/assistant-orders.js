@@ -149,6 +149,12 @@ function order(text, { applications = [], sound = null }) {
     const found = outputNamed(match[1], sound.outputs);
     if (found) return found;
   }
+  // «Un po’ più basso», «alza la musica»: è il volume di tutto.
+  const nudge = text.match(/^(?:ancora )?(un po(?:co)? )?(?:di )?(?:piu (alto|forte|basso|piano)|(meno) forte)(?: ancora)?$/) || text.match(new RegExp(`^(?:(${UP})|${DOWN}) la musica( un po(?:co)?)?$`));
+  if (nudge && Number.isFinite(sound?.volume)) {
+    const up = nudge.length > 3 ? /alto|forte/.test(nudge[2] || '') : Boolean(nudge[1]), step = /\bun po/.test(text) ? 5 : 10;
+    return media('volume', Math.max(0, Math.min(100, sound.volume + (up ? step : -step))));
+  }
   if ((match = programOrder(text, sound))) return match;
   const louder = new RegExp(`^(?:${UP})\\b`).test(text) || /^volume (?:piu alto|su)$/.test(text), softer = new RegExp(`^(?:${DOWN})\\b`).test(text) || /^volume (?:piu basso|giu)$/.test(text);
   if (SOUND.test(text) || ((louder || softer) && /^\S+(?: un (?:po|poco))?$/.test(text))) {
@@ -305,6 +311,7 @@ function questionAbout(spoken) {
   if (/^(?:quanto spazio|come (?:sto|siamo|stiamo) (?:a|con lo|di) spazio|spazio (?:libero|sul disco))\b/.test(text) && !/\btelefono|casa|macchina\b/.test(text)) return 'space';
   if (/^(?:quanto|quanta corrente) (?:ho|abbiamo|ha) (?:speso|consumato)(?: (?:di corrente|di luce|di elettricita|il (?:pc|computer)))?(?: oggi)?$/.test(text)) return 'spent';
   if (/^(?:che cosa|cosa|chi|quale (?:app|programma)|quali (?:app|programmi)) (?:sta |stanno )?(?:occupa|occupando|usa|usando|consuma|consumando|mangia|mangiando) (?:piu |tutta la |la |tanta )?(?:memoria|ram)/.test(text)) return 'heavy';
+  if (/^(?:che cosa|cosa|chi|(?:che|quale) (?:app|applicazione|programma)) (?:sta |mi sta )?(?:pesa|pesando|rallenta|rallentando|affatica|affaticando|lavora|lavorando|consuma|consumando)\b(?: (?:di )?piu)?(?: (?:il|sul) (?:pc|computer)| adesso| ora)*$/.test(text)) return 'busy';
   const pc = /\b(?:pc|computer|gpu|cpu|processore|scheda (?:video|grafica)|ram)\b/.test(text);
   if (/\btemperatur[ae]\b|\bquanto scalda|\bgradi\b/.test(text) && (pc || /^(?:che |le |la )?temperatur[ae]$/.test(text))) return 'heat';
   if (/\bconsum[ao]\b|\bcorrente\b/.test(text) && pc) return 'energy';
@@ -324,6 +331,12 @@ function describe(about, { telemetry = {}, presence = null, sound = null, drives
   if (about === 'heavy') {
     const heaviest = (presence?.applications || []).filter((entry) => entry.memoryMb > 0).sort((one, two) => two.memoryMb - one.memoryMb).slice(0, 3);
     return heaviest.length ? `${heaviest.map((entry) => `${entry.label} ${giga(entry.memoryMb * 1024 ** 2)}`).join(', ')}.` : 'Nessun programma aperto occupa molta memoria.';
+  }
+  if (about === 'busy') {
+    const { cpu = [], gpu = [] } = telemetry.activity?.programs || {}, first = (rows) => rows.filter((row) => row.value >= 3).sort((one, two) => two.value - one.value)[0], on = first(cpu), drawn = first(gpu);
+    if (!on && !drawn) return 'Nessun programma sta pesando.';
+    const parts = [on ? `${on.name}, ${Math.round(on.value)} per cento del processore` : '', drawn ? `${on ? 'sulla scheda grafica ' : ''}${drawn.name}, ${Math.round(drawn.value)} per cento${on ? '' : ' della scheda grafica'}` : ''].filter(Boolean);
+    return `${parts.join('; ')}.`;
   }
   if (about === 'time') { const at = new Date(now), minutes = at.getMinutes(); return `${at.getHours() === 1 ? 'È l’una' : `Sono le ${at.getHours()}`}${minutes ? ` e ${minutes}` : ''}.`; }
   if (about === 'date') return `Oggi è ${new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).format(now)}.`;

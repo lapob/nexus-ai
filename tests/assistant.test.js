@@ -177,6 +177,15 @@ test('Nexus: si apre solo con la firma, e un ordine e una risposta stanno nello 
 
   assert.deepEqual((await (await call('understand', { text: 'apri Brave' }, { pass })).json()).commands, [{ do: 'open', id: 'brave', label: 'Brave' }]);
   assert.deepEqual((await (await call('understand', { text: 'Nexus, chiudilo' }, { pass })).json()).commands, [{ do: 'close', id: 'brave', label: 'Brave' }]);
+  // Un attacco di cortesia non copre l'ordine, e un programma che non c'è non ne apre un altro.
+  gateway.mediaExecutor = async () => ({ available: true, volume: 50, programs: [], outputs: [] });
+  const told = async (text) => (await call('understand', { text }, { pass })).json();
+  assert.deepEqual((await told('No, un po’ più basso.')).commands, [{ do: 'media', op: 'volume', value: 45 }]);
+  assert.deepEqual((await told('Va bene, alza la musica')).commands, [{ do: 'media', op: 'volume', value: 60 }]);
+  assert.deepEqual(await told('Apri Photoshop e alza il volume.'), { commands: [{ do: 'media', op: 'volume', value: 60 }], say: 'Non trovo Photoshop tra i programmi del PC. Volume al 60 per cento.' });
+  assert.deepEqual(await told('Va bene, grazie'), { commands: [], say: '' });
+  [...records.values()][0].turns.splice(-6);
+  gateway.mediaExecutor = null;
   assert.deepEqual((await (await call('understand', { text: 'Spegni il PC' }, { pass })).json()).commands, [{ do: 'power', action: 'shutdown' }]);
   assert.deepEqual(await (await call('understand', { text: 'Raccontami una storia' }, { pass })).json(), { commands: [], say: '' });
 
@@ -261,6 +270,9 @@ test('Nexus: sveglie, timer e promemoria finiscono all’ora giusta', () => {
   assert.deepEqual(asked('Avvisami tra mezz’ora'), { do: 'timer', seconds: 1_800, label: '' });
   assert.deepEqual(asked('Ricordami di chiamare Niccolò alle 18:30'), { do: 'alarm', hour: 18, minute: 30, label: 'Chiamare Niccolò' });
   assert.deepEqual(asked('svegliami domani alle sette e mezza'), { do: 'alarm', hour: 7, minute: 30, label: '' });
+  assert.deepEqual(asked('Ricordami di chiamare mamma domani, alle otto.'), { do: 'alarm', hour: 8, minute: 0, label: 'Chiamare mamma' });
+  assert.match(interpretOrder('ricordami domani alle 20 di pagare', { ...world, now }).say, /ventiquattro ore/, 'non suona il giorno sbagliato');
+  assert.deepEqual(interpretOrder('svegliami domani alle otto', { ...world, now: new Date(2026, 11, 27, 1, 0).getTime() }).commands[0], { do: 'alarm', hour: 8, minute: 0, label: '' });
   assert.deepEqual(asked('ricordami alle sei di uscire'), { do: 'alarm', hour: 18, minute: 0, label: 'Uscire' });
   assert.deepEqual(asked('svegliami alle sei'), { do: 'alarm', hour: 6, minute: 0, label: '' });
   for (const text of ['svegliami alle 25', 'ricordami domani alle 20 di pagare', 'timer di 90 ore', 'che ore sono a Tokyo?']) assert.equal(asked(text), null, text);

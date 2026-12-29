@@ -371,3 +371,16 @@ test('orologio: il nucleo comanda tutto o una parte, e spegnere l’AI chiede se
   assert.match(watchFile('WatchKey.java'), /class WatchKey extends CommandKeyView/, 'lo stesso tasto del telefono');
   for (const view of ['CommandKeyView', 'LightLinksView']) assert.match(read(`android/shared-console/src/main/java/local/nexus/console/ui/${view}.java`), /if \(!motion\.enabled\(\) \|\| !isShown\(\)\) return;/);
 });
+
+test('dopo un picco: la scia, la calma e il peso di ogni programma, uguali su telefono e orologio', () => {
+  const shared = (name) => read(`android/shared-console/src/main/java/local/nexus/console/${name}.java`);
+  const phone = (name) => read(`android/NexusConsole/app/src/main/java/local/nexus/console/${name}.java`);
+  assert.match(phone('DashboardScreen'), /if \(relief\.eased\(shownLoad\)\) shell\.relax\(\);/);
+  assert.match(watchFile('WatchActivity.java'), /if \(relief\.eased\(load\)\) scene\.calm\(\);/);
+  assert.match(phone('StrainCard'), /sign\.keepCrest\(\)/);
+  assert.match(watchFile('WatchDial.java'), /crestAt\[/);
+  // A riposo non si chiedono fotogrammi, e il filo del peso si anima solo ad elenco aperto.
+  assert.match(shared('ui/LevelRingView'), /motion\.resting\(\)/);
+  assert.match(phone('StrainCard'), /fold\.isOpen\(\) \? program\.percent : 0, box\.isShown\(\)/);
+  assert.match(shared('ui/WeightLightDrawable'), /if \(next == length\.goal\(\)\) return;/);
+});

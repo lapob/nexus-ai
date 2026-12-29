@@ -15,6 +15,8 @@ for (let ten = 2; ten < TENS.length; ten += 1) {
 const N = `(?:\\d{1,3}|${[...WORDS.keys()].sort((left, right) => right.length - left.length).join('|')})`;
 const LASTING = `(?:mezz ora|(?:un )?quarto d ora|(?:tre )?quarti d ora|(?:un ora|${N} or[ae])(?: e (?:mezz[ao]|un quarto|${N}(?: minut[oi])?))?|${N} minut[oi](?: e (?:mezzo|${N} second[oi]))?|${N} second[oi])`;
 const MOMENT = `(?:mezzanotte|mezzogiorno|${N}(?:(?: e|[ .])? ?(?:mezz[ao]|un quarto|tre quarti|${N})| meno (?:un quarto|${N}))?)(?: (?:di|del|della) (?:mattina|mattino|pomeriggio|sera|notte))?`;
+/** Prima dell'alba «domani» è ancora la mattina che viene. */
+const NIGHT_END = 5 * 60;
 const LONGEST_S = 24 * 60 * 60;
 
 const count = (word) => (/^\d+$/.test(word) ? Number(word) : WORDS.get(word));
@@ -53,8 +55,6 @@ function moment(text, { tomorrow, waking, now }) {
   const today = new Date(now), clock = today.getHours() * 60 + today.getMinutes();
   // «Alle 6» detto alle tre del pomeriggio è stasera; una sveglia invece è domattina.
   if (!part && !tomorrow && !waking && hour > 0 && hour < 12 && hour * 60 + minute <= clock && (hour + 12) * 60 + minute > clock) hour += 12;
-  // L'orologio suona alla prossima occasione: domani a un'ora che oggi deve ancora passare non si può promettere.
-  if (tomorrow && hour * 60 + minute > clock) return null;
   return { hour, minute };
 }
 
@@ -64,6 +64,13 @@ function title(text, spoken) {
   const said = new Map(String(spoken || '').split(/[\s'’]+/).map((word) => [simple(word), word.replace(/[.,;:!?]+$/, '')]));
   const clean = String(text || '').trim().slice(0, 80).split(' ').map((word) => said.get(word) || word).join(' ');
   return clean ? clean[0].toUpperCase() + clean.slice(1) : '';
+}
+/** Promettere un avviso che suonerebbe il giorno sbagliato è peggio che dirlo. */
+const TOO_FAR = 'Posso avvisarti entro le prossime ventiquattro ore. Ripetimelo più tardi, oppure me lo segno e basta.';
+function ringsWrongDay(text, { hour, minute }, now) {
+  if (/\b(?:dopodomani|(?:lune|marte|mercole|giove|vener)d[iì]|sabato|domenica|settimana|mese)(?![\p{L}])/iu.test(text)) return true;
+  const today = new Date(now), clock = today.getHours() * 60 + today.getMinutes();
+  return /\bdomani\b/i.test(text) && clock >= NIGHT_END && hour * 60 + minute > clock;
 }
 const face = ({ hour, minute }) => `${hour}:${String(minute).padStart(2, '0')}`;
 
@@ -103,7 +110,8 @@ const ALARMS = [
  * @param {string} text frase già ripulita dalle cortesie
  * @returns {{commands: object[], say: string}|null}
  */
-function clockOrder(text, { now = Date.now(), spoken = '' } = {}) {
+function clockOrder(said, { now = Date.now(), spoken = '' } = {}) {
+  const text = said.replace(/\s*,\s*/g, ' ');
   for (const pattern of TIMERS) {
     const found = text.match(pattern)?.groups;
     if (!found) continue;
@@ -117,6 +125,8 @@ function clockOrder(text, { now = Date.now(), spoken = '' } = {}) {
     const evening = found.day === 'stasera' && !/ (?:di|del|della) /.test(found.time) ? `${found.time} di sera` : found.time;
     const at = moment(evening, { tomorrow: found.day === 'domani', waking: /svegli/.test(text), now }), label = title(found.what, spoken);
     if (!at) return null;
+    // L'orologio suona alla prossima occasione: domani a un'ora che oggi deve ancora passare non si può promettere.
+    if (ringsWrongDay(text, at, now)) return { commands: [], say: TOO_FAR };
     return answer({ do: 'alarm', ...at, label });
   }
   return null;
@@ -152,4 +162,4 @@ function laterOrder(text, now) {
 
 // #endregion
 
-module.exports = { LONGEST_S, clockOrder, clockSaying, laterOrder };
+module.exports = { LONGEST_S, TOO_FAR, clockOrder, clockSaying, laterOrder, ringsWrongDay };

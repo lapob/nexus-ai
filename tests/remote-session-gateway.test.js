@@ -515,7 +515,7 @@ test('la preparazione non modifica memoria se la ricerca ignora un annullamento'
   const controller = new AbortController(); let writes = 0;
   const prepare = vm.runInNewContext(`${source.slice(start, end)}; prepare;`, {
     readWorkspace: () => ({ active: false }), distributionMode: 'developer', runtimeConfig: { research: {} },
-    webResearchService: {}, researchLanguage: () => 'it', logger: { warn() {} },
+    webResearchService: {}, researchLanguage: () => 'it', continuedQuestion: (question) => question, logger: { warn() {} },
     researchQuestion: async () => { controller.abort(); return { unavailable: false, policy: {}, sources: [], citations: [] }; },
     buildPublicResearchPrompt: () => '', applyExplicitMemoryInstruction: () => { writes++; throw new Error('memory mutated'); },
     throwIfRequestAborted: signal => { if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' }); }

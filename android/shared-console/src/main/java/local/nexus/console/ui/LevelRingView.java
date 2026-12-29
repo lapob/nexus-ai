@@ -28,6 +28,12 @@ public final class LevelRingView extends NexusCanvasView {
     private float shown, goal = -1f, mark = -1f;
     private int color = NexusUi.ACCENT;
     private boolean lit;
+    /** Il punto più alto appena toccato: dopo uno sforzo resta per qualche secondo, con una scia che torna al valore di adesso. */
+    private static final float DROP = .1f;
+    private boolean crested;
+    private float crest = -1f, crestLight;
+    private int crestColor;
+    private android.animation.ValueAnimator fading;
 
     public LevelRingView(NexusUi ui, String icon) {
         super(ui.context(), ui.motion());
@@ -50,11 +56,38 @@ public final class LevelRingView extends NexusCanvasView {
         float next = percent < 0 ? -1f : Math.min(100, percent) / 100f;
         if (next == goal && tint == color) return;
         boolean first = goal < 0f;
+        crest(goal, next);
         color = tint;
         goal = next;
         if (next < 0f || !motion.enabled() || !isShown() || Math.abs(next - (first ? 0f : shown)) < WORTH) { fill.place(shown = Math.max(0f, next)); invalidate(); return; }
         if (first) fill.place(0f);
         fill.to(next, NexusMotion.LEVEL);
+    }
+
+    public void keepCrest() { crested = true; }
+
+    private void crest(float from, float next) {
+        if (crest >= 0f && next >= crest) { forget(); return; }
+        if (!crested || crest >= 0f || from - next < DROP || !motion.enabled() || motion.resting() || !isShown()) return;
+        crest = from;
+        crestLight = 1f;
+        crestColor = color;
+        android.animation.ValueAnimator away = fading = android.animation.ValueAnimator.ofFloat(1f, 0f);
+        away.setStartDelay(NexusMotion.CREST_HOLD);
+        away.setDuration(motion.duration(NexusMotion.AMBIENT_PULSE));
+        away.addUpdateListener(animation -> { if (fading == away) { crestLight = (float) animation.getAnimatedValue(); invalidate(); } });
+        away.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) { if (fading == away) forget(); }
+        });
+        away.start();
+    }
+
+    private void forget() {
+        android.animation.ValueAnimator old = fading;
+        fading = null;
+        crest = -1f;
+        if (old != null) old.cancel();
+        invalidate();
     }
 
     /** Dov'era ieri a quest'ora: una tacca chiara sull'anello; un numero negativo la toglie. */
@@ -87,6 +120,7 @@ public final class LevelRingView extends NexusCanvasView {
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         fill.place(shown = Math.max(0f, goal));
+        forget();
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -104,6 +138,13 @@ public final class LevelRingView extends NexusCanvasView {
         ring.set(x - radius, y - radius, x + radius, y + radius);
         paint.setColor(TRACK);
         canvas.drawOval(ring, paint);
+        if (crest > shown) {
+            paint.setColor(crestColor);
+            paint.setAlpha(Math.round(70 * crestLight));
+            canvas.drawArc(ring, -90f + 360f * shown, 360f * (crest - shown), false, paint);
+            paint.setAlpha(Math.round(230 * crestLight));
+            canvas.drawArc(ring, -90f + 360f * crest, .5f, false, paint);
+        }
         if (shown > 0f) {
             paint.setColor(color);
             canvas.drawArc(ring, -90f, 360f * shown, false, paint);

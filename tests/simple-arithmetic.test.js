@@ -148,3 +148,18 @@ test('le migliaia non diventano decimali; se il dubbio resta risponde il modello
   assert.equal(simpleArithmeticSolution('Quanto fa 0,125 + 1?')?.value, 1.125);
   assert.equal(simpleArithmeticSolution('Quanto fa 1234.567 + 1?')?.value, 1235.567);
 });
+
+test('un conto a voce: lo imposta il modello, lo calcola il programma', () => {
+  const { calculate, sumAnswer } = require('../src/application/spoken-sum');
+  assert.equal(calculate('(3*6)/9'), 2);
+  assert.equal(calculate('-(2+3)*4'), -20);
+  for (const broken of ['2+', '2 3', 'process.exit()', '(1+2', '']) assert.ok(Number.isNaN(calculate(broken)), broken);
+  assert.equal(sumAnswer({ tipo: 'ora', conto: '7:15+230', frase: 'Arrivi alle X.' }), 'Arrivi alle 11:05.');
+  assert.equal(sumAnswer({ tipo: 'ora', conto: '21:20+135', frase: 'Finisce alle X:XX.' }), 'Finisce alle 23:35.');
+  assert.equal(sumAnswer({ tipo: 'durata', conto: '7:00-0:30', frase: 'Dormi X ore e X minuti.' }), 'Dormi 6 ore e 30 minuti.');
+  assert.equal(sumAnswer({ tipo: 'durata', conto: '7:00-23:00', frase: 'Passano X.' }), 'Passano 8 ore.');
+  assert.equal(sumAnswer({ tipo: 'ora', conto: '18/9', frase: 'Ci mettono X ore.' }), 'Ci mettono 2 ore.');
+  assert.equal(sumAnswer({ tipo: 'numero', conto: '100-37.5-20', frase: 'Ti restano X euro.' }), 'Ti restano 42 euro e 50.');
+  assert.equal(sumAnswer({ tipo: 'numero', conto: '(1.1-1)/2', frase: 'La palla costa X euro.' }), 'La palla costa 5 centesimi.');
+  for (const unsure of [{ tipo: 'nessuno', conto: '', frase: 'X' }, { tipo: 'numero', conto: '1/0', frase: 'X' }, { tipo: 'numero', conto: '3-9', frase: 'X mele' }, { tipo: 'numero', conto: '2+2', frase: 'Non so.' }, {}]) assert.equal(sumAnswer(unsure), '');
+});

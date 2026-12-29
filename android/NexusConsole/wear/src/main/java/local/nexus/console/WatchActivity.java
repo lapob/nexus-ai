@@ -198,6 +198,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private void effort(JSONObject value) {
         load += (LoadTone.of(value) - load) * .4f;
         scene.setLoad(load);
+        if (relief.eased(load)) scene.calm();
         if (scene.showing(strain)) strain.update(value);
         else if (strainShown) { strainShown = false; apps.setActive(appsWanted()); }
         // Sotto sforzo da minuti: si sente una volta sola. Ad app chiusa ci pensa la notifica del telefono.
@@ -231,6 +232,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
     private WatchStrain strain;
     private boolean strainShown;
     private float load;
+    private final Relief relief = new Relief();
     /** Ultimo carico prolungato già fatto sentire al polso. */
     private long strainedAt;
     private WatchOutputs outputs;

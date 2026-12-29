@@ -11,8 +11,8 @@ const { mendNames } = require('../voice/heard-names');
 const { createToneTrack, withoutTones } = require('../voice/speech-tones');
 const { explicitMemoryInstruction } = require('../infrastructure/storage/personal-memory-store');
 const { createAssistantDays } = require('./assistant-days');
-const { LONGEST_S } = require('./assistant-clock');
-const { cleanQuery, searches, siteLabel } = require('./desktop-pages');
+const { LONGEST_S, TOO_FAR, ringsWrongDay } = require('./assistant-clock');
+const { cleanQuery, searches, siteLabel, siteNamed } = require('./desktop-pages');
 const { describe, findApplication, interpretOrder, questionAbout, resumeOrder, sentence } = require('./assistant-orders');
 
 const PREFIX = '/api/console/assistant/';
@@ -42,11 +42,20 @@ const NAMED = /^(?:(?:ehi|hey|ok|okay|senti|ascolta)[\s,]+)?nexus(?: ?nxs)?[\s,.
 const THAT_ONE = /^(?:(?:ora|adesso|e|poi)\s+)?(chiudi|(?:ri)?apri)l[oa]\b/i;
 /** Domande, racconti e saluti vanno dritti alla risposta; il resto, se è breve, potrebbe essere un ordine detto a modo suo. */
 const JUST_TALK = /^(?:che|chi|cosa|come|quando|quant[oaie]|quale|quali|dove|perch[eé]|raccont|spieg|dimmi|parlami|scriv|traduci|ricordati|dimentica|ciao|buon|grazie|no\b|s[iì]\b|ok\b|certo|va bene|secondo te|sai\b)/i;
+/** «No, un po' più basso», «va bene, ricordamelo alle nove»: dopo l'attacco può esserci un ordine. */
+const LEAD = /^(?:(?:va bene|d['’]accordo|ok(?:ay)?|certo|s[iì]|no|perfetto|grazie|bene|dai|aspetta|scusa|anzi)[\s,.!;:]+)+(?=\S)/i;
 const AGREES = /^(?:s[iì]|ok|certo|va bene|vai|volentieri|dai)(?=$|[\s,.!])/i;
 /** Quanto forte deve parlare lui, non il PC: «parla più piano, che dormono tutti». */
 const SOFTER = /^(?:(?:ok|senti|dai|ora|adesso|per favore)[\s,.!]+){0,3}(?:mi )?(?:puoi |potresti |riesci a )?(?:(?:parl(?:a|ami|are|i)|rispond(?:i|imi|ere))(?: (?:un po['’]?|un poco))?(?: più)? (?:piano|sottovoce|a bassa voce)|abbassa(?:re)? la voce|sussurr(?:a|ami|are))(?![\p{L}])/iu;
 const ALOUD = /^(?:(?:ok|va bene|bene|dai|ora|adesso)[\s,.!]+){0,3}(?:puoi |potresti )?(?:(?:parl(?:a|ami|are)|torna a parlare)(?: (?:pure|di nuovo|tranquillamente))*(?: più)? (?:normal\p{L}*|forte|ad alta voce)|(?:alza(?:re)?|tira su) la voce)(?![\p{L}])/iu;
-const MAY_BE_ORDER = (text) => !JUST_TALK.test(text) && (!/\?\s*$/.test(text) || /^(?:mi )?(?:puoi|potresti|riesci)/i.test(text)) && text.split(/\s+/).length <= 18;
+const MAY_BE_ORDER = (said, text = said.replace(LEAD, '')) => !JUST_TALK.test(text) && (!/\?\s*$/.test(text) || /^(?:mi )?(?:puoi|potresti|riesci)/i.test(text)) && text.split(/\s+/).length <= 18;
+
+/** «Apri Spotify» quando Spotify non c'è: si dice, e non se ne apre un altro al suo posto. */
+const BY_NAME = /(?:^|[\s,])(?:(?:ri)?apri(?:mi)?|avvia(?:mi)?|lancia(?:mi)?|chiudi(?:mi)?)\s+(\p{Lu}[\p{L}\d'’.+-]*(?:\s+\p{Lu}[\p{L}\d'’.+-]*)*)/u;
+function notHere(text, applications) {
+  const match = applications.length ? text.replace(/^./, (first) => first.toLowerCase()).match(BY_NAME) : null, name = match?.[1].replace(/[.'’]+$/, '');
+  return !name || findApplication(name, applications) || siteNamed(name.toLowerCase()) ? null : { name, rest: text.slice(match.index + match[0].length).replace(/^[\s,.;]*(?:e |poi )*\s*/i, '') };
+}
 
 /** Testo da dire: senza segni di formattazione, codice, tabelle e indirizzi. */
 function speakable(value) {
@@ -227,11 +236,16 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
       if (say) return done(response, heard, { commands: [], say });
     }
     if (text.length > 160) return gateway.json(response, 200, { commands: [], say: '' });
-    const [presence, playing] = await Promise.all([gateway.desktopPresenceStatus(device, request), /volum|audio|music|bran|canzon|paus|play|alza|abbass|aument|diminu|riduc|ferma|riprend|riproduc|mut[oa]|silenz|metti|cuffi|cass[ea]|altoparl|televis|forte|sent|piano/i.test(text) ? sound() : null]);
+    const [presence, playing] = await Promise.all([gateway.desktopPresenceStatus(device, request), /volum|audio|music|bran|canzon|paus|play|alza|abbass|aument|diminu|riduc|ferma|riprend|riproduc|mut[oa]|silenz|metti|cuffi|cass[ea]|altoparl|televis|forte|sent|piano|bass|alt[oa]\b/i.test(text) ? sound() : null]);
     gateway.assertRequestAuthorized(request);
-    const applications = applicationsOf(presence), orders = interpretOrder(text, { applications, before: presence?.before, sound: playing, now: now() });
+    const applications = applicationsOf(presence), world = { applications, before: presence?.before, sound: playing, now: now() }, orders = interpretOrder(text, world) || interpretOrder(text.replace(LEAD, ''), world);
     if (orders?.asks) asked = { device: device.id, commands: orders.asks, until: now() + ASKED_MS };
     if (orders) return done(response, heard, orders);
+    const absent = notHere(text.replace(LEAD, ''), applications);
+    if (absent) {
+      const others = absent.rest ? interpretOrder(absent.rest, world) : null, also = others && !others.asks ? others : { commands: [], say: '' };
+      return done(response, heard, { commands: also.commands, say: `Non trovo ${absent.name} tra i programmi del PC. ${also.say}`.trim() });
+    }
     if (FILE_WORK.test(text) && gateway.onActionPlan && await gateway.isReady()) return gateway.json(response, 200, { commands: [{ do: 'task', instruction: text }], say: '' });
     const yes = AGREES.test(text) && /\?\s*$/.test(days.recent(1)[0]?.content || '');
     if ((yes || MAY_BE_ORDER(text)) && typeof gateway.onOrder === 'function' && await gateway.isReady()) {
@@ -245,6 +259,7 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
         commands = checkedOrders(chosen, applications, playing);
       } catch (error) { gateway.logger.warn?.('Ordine non interpretato dal modello.', { code: error?.code }); }
       gateway.assertRequestAuthorized(request);
+      if (commands.some((entry) => entry.do === 'alarm' && ringsWrongDay(text, entry, now()))) return done(response, heard, { commands: [], say: TOO_FAR });
       if (commands.length) return done(response, heard, { commands, say: sentence(commands) });
     }
     return gateway.json(response, 200, { commands: [], say: '' });

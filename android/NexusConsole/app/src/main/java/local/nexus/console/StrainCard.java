@@ -4,6 +4,7 @@ import local.nexus.console.ui.FoldView;
 import local.nexus.console.ui.LevelRingView;
 import local.nexus.console.ui.NexusUi;
 import local.nexus.console.ui.Surge;
+import local.nexus.console.ui.WeightLightDrawable;
 
 import local.nexus.motion.NexusMotion;
 
@@ -33,6 +34,7 @@ final class StrainCard {
     private final LinearLayout box;
     private final LevelRingView sign;
     private final FoldView fold;
+    private final WeightLightDrawable[] weights = new WeightLightDrawable[ROWS];
     private final View[] rows = new View[ROWS];
     private final TextView[] names = new TextView[ROWS], values = new TextView[ROWS];
     private final Button[] closes = new Button[ROWS];
@@ -57,6 +59,7 @@ final class StrainCard {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setMinimumHeight(ui.dp(52));
         sign = new LevelRingView(ui, "pulse");
+        sign.keepCrest();
         head.addView(sign, new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)));
         fill(head, 0);
         FoldView.Chevron turn = new FoldView.Chevron(ui.dp(18), ui.dp(2) * .8f, NexusUi.ACCENT);
@@ -89,6 +92,7 @@ final class StrainCard {
     }
 
     private void fill(LinearLayout row, int index) {
+        row.setBackground(weights[index] = new WeightLightDrawable(ui.motion(), ui.dp(48), ui.dp(34)));
         row.addView(names[index] = line(index == 0 ? 15 : 14, NexusUi.TEXT), new LinearLayout.LayoutParams(0, -2, 1));
         if (index == 0) ui.bold(names[index]);
         names[index].setPadding(ui.dp(12), 0, ui.dp(10), 0);
@@ -142,6 +146,8 @@ final class StrainCard {
         for (int index = 0; index < ROWS; index++) {
             HeavyPrograms.Program program = index < shown.size() ? shown.get(index) : null;
             if (index > 0) rows[index].setVisibility(program != null ? View.VISIBLE : index < most ? View.INVISIBLE : View.GONE);
+            // Le luci si confrontano tra loro: con l'elenco chiuso basta l'anello.
+            weights[index].setWeight(program != null && fold.isOpen() ? program.percent : 0, box.isShown());
             if (program == null) { ids[index] = ""; continue; }
             if (index == 0) ui.motion().say(names[index], program.name); else set(names[index], program.name);
             set(values[index], program.value);

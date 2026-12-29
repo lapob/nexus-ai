@@ -72,6 +72,43 @@ public final class ReactiveSkyDrawable extends Drawable {
         animator.start();
     }
 
+    /** Il PC ha smesso di faticare: una sola onda lenta attraversa lo sfondo, dall'alto, e si perde. */
+    public void relax() {
+        if (motion == null || !motion.enabled() || motion.resting() || !ValueAnimator.areAnimatorsEnabled() || relief != null) return;
+        ValueAnimator wave = relief = ValueAnimator.ofFloat(0f, 1f);
+        wave.setDuration(motion.duration(local.nexus.motion.NexusMotion.RELIEF));
+        wave.setInterpolator(new android.view.animation.PathInterpolator(.3f, .2f, .5f, 1f));
+        wave.addUpdateListener(animation -> { ripple = (float) animation.getAnimatedValue(); redraw(); });
+        wave.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) { relief = null; ripple = 0f; redraw(); }
+        });
+        wave.start();
+    }
+
+    private ValueAnimator relief;
+    private float ripple;
+    private final Paint crest = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+    private final android.graphics.Matrix spread = new android.graphics.Matrix();
+
+    private void redraw() {
+        invalidateSelf();
+        if (onShift != null) onShift.run();
+    }
+
+    private void drawRipple(Canvas canvas, Rect bounds) {
+        if (ripple <= 0f || ripple >= 1f) return;
+        if (crest.getShader() == null) {
+            int light = NexusUi.ACCENT & 0xffffff;
+            crest.setShader(new RadialGradient(0f, 0f, 1f, new int[] { light, light, light | 0x30000000, light }, new float[] { 0f, .45f, .8f, 1f }, Shader.TileMode.CLAMP));
+        }
+        float reach = (float) Math.hypot(bounds.width() / 2f, bounds.height()) * 1.8f * ripple;
+        spread.setScale(reach, reach);
+        spread.postTranslate(bounds.exactCenterX(), bounds.top);
+        crest.getShader().setLocalMatrix(spread);
+        crest.setAlpha(Math.round(255 * (float) Math.sin(Math.PI * ripple)));
+        canvas.drawRect(bounds, crest);
+    }
+
     public float level() { return level; }
 
     @Override protected void onBoundsChange(Rect bounds) { shaderLevel = -1f; }
@@ -88,6 +125,7 @@ public final class ReactiveSkyDrawable extends Drawable {
                 new float[] { 0f, .5f, 1f }, Shader.TileMode.CLAMP));
         }
         canvas.drawRect(bounds, paint);
+        drawRipple(canvas, bounds);
     }
 
     private static int mix(int from, int to, float t) {

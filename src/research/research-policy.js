@@ -35,6 +35,21 @@ const STABLE_FACT_PATTERN = /\b(?:capitale|capoluogo|confina\w*|lingu[ae]\s+uffi
 // Unione di due rami: tutto il testo è già nella richiesta. «citazioni» e le date al suo interno non chiedono il web.
 const PROVIDED_TEXT_PATTERN = /^\s*Unisci in una risposta sola le parti qui sotto\b/iu;
 
+// «Buongiorno, come va oggi?»: un saluto, non una notizia da cercare.
+const SMALL_TALK_PATTERN = /^(?:(?:ciao|ehi|hey|buon\s?(?:giorno|asera|dì)|salve|nexus|allora|senti)[\s,.!]+)*(?:e\s+)?(?:tu\s+)?(?:come\s+(?:va|stai|ti\s+senti|butta|andiamo)|(?:che|cosa)\s+(?:si\s+dice|si\s+fa|facciamo|fai|racconti|mi\s+racconti)|(?:sei|stai|ti\s+senti)\s+(?:pront[oa]|svegli[oa]|in\s+forma|bene|qui)|tutto\s+bene|(?:e\s+)?(?:adesso|oggi))(?:\s+(?:di\s+bello|bene|oggi|adesso|stamattina|stasera|nexus))*[\s?!.]*$/iu;
+
+const DAY = 'oggi|domani|dopodomani|stasera|stanotte|(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica';
+/** «E a Roma?», «e domani?» dopo una domanda sul meteo: la domanda di prima, col posto o il giorno nuovo. Le altre frasi restano come sono. */
+function continuedQuestion(question, history = []) {
+  const text = String(question || '').trim(), before = String([...history].reverse().find((turn) => turn?.role === 'user')?.content || '').replace(/^\[[^\]\n]+\]\n/, '');
+  const match = text.match(new RegExp(`^e\\s+(?:invece\\s+)?(?:per\\s+)?(?:(?:a|ad|in)\\s+(\\p{Lu}[\\p{L}'’ ]{1,40}?))?\\s*(${DAY})?(?:\\s+invece)?\\s*[?.!]*$`, 'iu'));
+  if (!before || !match || !(match[1] || match[2]) || before.length > 200 || !PUBLIC_FACT_PATTERN.test(before)) return text;
+  let next = before.trim().replace(/[?.!\s]+$/, '');
+  if (match[2]) { const day = new RegExp(`(?<![\\p{L}])(?:${DAY})(?![\\p{L}])`, 'iu'); next = day.test(next) ? next.replace(day, match[2]) : `${next} ${match[2]}`; }
+  if (match[1]) { const place = /(?<![\p{L}])(?:a|ad|in)\s+\p{Lu}[\p{L}'’]*(?:\s+\p{Lu}[\p{L}'’]*)*/u; next = place.test(next) ? next.replace(place, `a ${match[1]}`) : `${next} a ${match[1]}`; }
+  return `${next}?`;
+}
+
 // Data, ora e conteggi di giorni vengono dall'orologio di sistema, non dal web.
 // Prima «che giorno è oggi?» richiedeva la ricerca e, con SearXNG spento,
 // produceva una risposta "non verificabile" senza consultare il modello.
@@ -49,7 +64,7 @@ function researchIntent(question = '') {
   const text = String(question || '').trim();
   return {
     explicit: EXPLICIT_WEB_PATTERN.test(text),
-    timeSensitive: TIME_SENSITIVE_PATTERN.test(text) && !isClockQuestion(text) && !isPersonalTalk(text) && !(PERSONAL_PLANNING_PATTERN.test(text) && !PUBLIC_FACT_PATTERN.test(text)),
+    timeSensitive: TIME_SENSITIVE_PATTERN.test(text) && !isClockQuestion(text) && !SMALL_TALK_PATTERN.test(text) && !isPersonalTalk(text) && !(PERSONAL_PLANNING_PATTERN.test(text) && !PUBLIC_FACT_PATTERN.test(text)),
     research: RESEARCH_PATTERN.test(text),
     localOperation: LOCAL_OPERATION_PATTERN.test(text),
     containsPrivateLiteral: PRIVATE_LITERAL_PATTERN.test(text)
@@ -88,6 +103,7 @@ function webResearchPolicy({ question, mode = 'fast', hasAttachment = false, wor
 }
 
 module.exports = {
+  continuedQuestion,
   isClockQuestion,
   PRIVATE_LITERAL_PATTERN,
   TIME_SENSITIVE_PATTERN,

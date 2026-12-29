@@ -37,6 +37,8 @@ public final class NexusMotion {
     public static final int LEVEL = 760;
     /** Due battiti di luce su un valore che sale in fretta. */
     public static final int BEATS = 1700;
+    /** Il picco appena passato resta segnato, poi si perde; e l'onda con cui lo sfondo si distende quando il PC smette di faticare. */
+    public static final int CREST_HOLD = 2600, RELIEF = 2400;
     /** Ritorno in cima: durata da vicino, e quella che nessuna pagina supera. */
     public static final int RISE = 340, RISE_MAX = 780;
 

@@ -6,6 +6,8 @@ import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusCanvasView;
 import local.nexus.console.ui.NexusUi;
 
+import local.nexus.motion.NexusMotion;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -64,7 +66,30 @@ final class WatchDial extends NexusCanvasView {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
+    /** Il punto più alto appena toccato da ogni valore: resta segnato per qualche secondo, poi si perde. */
+    private static final float DROP = .1f;
+    private final float[] crest = { -1f, -1f, -1f, -1f };
+    private final long[] crestAt = new long[4];
+
+    private void crest(int index, float next, long now) {
+        if (crest[index] >= 0f && (next >= crest[index] || now - crestAt[index] > NexusMotion.CREST_HOLD + NexusMotion.AMBIENT_PULSE)) crest[index] = -1f;
+        if (crest[index] >= 0f || target[index] - next < DROP || !motion.enabled() || motion.resting() || !isShown()) return;
+        crest[index] = target[index];
+        crestAt[index] = now;
+        postInvalidateDelayed(NexusMotion.CREST_HOLD);
+    }
+
+    /** Quanto è ancora acceso il segno: pieno, poi sfuma. */
+    private float crestLight(int index, long now) {
+        return crest[index] < 0f ? 0f : Math.max(0f, Math.min(1f, 1f - (now - crestAt[index] - NexusMotion.CREST_HOLD) / (float) NexusMotion.AMBIENT_PULSE));
+    }
+
     void setMetrics(int cpu, int gpu, int ram, int vram) {
+        long now = SystemClock.uptimeMillis();
+        crest(CPU, cpu / 100f, now);
+        crest(GPU, gpu / 100f, now);
+        crest(RAM, ram / 100f, now);
+        crest(VRAM, vram / 100f, now);
         target[CPU] = cpu / 100f;
         target[GPU] = gpu / 100f;
         target[RAM] = ram / 100f;
@@ -200,6 +225,12 @@ final class WatchDial extends NexusCanvasView {
             float start = mix(mix(START[index], BOARD_START[index], board), FULL_START[index], grown[index]);
             float turn = mix(mix(TURN[index], BOARD_TURN[index], board), FULL_TURN, grown[index]);
             stroke(canvas, start, turn, TRACK, part);
+            float wake = crestLight(index, now) * part;
+            if (wake > .01f && crest[index] > shown[index]) {
+                stroke(canvas, start + turn * shown[index], turn * (crest[index] - shown[index]), NexusUi.ACCENT, .28f * wake);
+                stroke(canvas, start + turn * crest[index], .4f, NexusUi.ACCENT, .8f * wake);
+            }
+            moving |= wake > 0f && now - crestAt[index] >= NexusMotion.CREST_HOLD;
             if (shown[index] > .004f) level(canvas, start, turn * Math.min(1f, shown[index]),
                 index != VRAM && target[index] >= .9f ? NexusUi.DANGER : NexusUi.ACCENT, rise, part);
             if (yesterday[index] < 0f || part * board < .02f) continue;

@@ -5,6 +5,8 @@ import local.nexus.console.ui.Motion;
 import local.nexus.console.ui.NexusCanvasView;
 import local.nexus.console.ui.NexusUi;
 
+import local.nexus.motion.NexusMotion;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -146,6 +148,34 @@ final class WatchSky extends NexusCanvasView {
         invalidate();
     }
 
+    private long relaxedAt;
+    private final Paint relief = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+
+    /** Il PC ha smesso di faticare: un'onda sola, lenta, dal centro al bordo. */
+    void relax() {
+        if (!motion.enabled() || motion.resting() || relaxedAt != 0L) return;
+        relaxedAt = SystemClock.uptimeMillis();
+        invalidate();
+    }
+
+    private boolean drawRelief(Canvas canvas, long now, float size) {
+        if (relaxedAt == 0L) return false;
+        float part = (now - relaxedAt) / (float) NexusMotion.RELIEF;
+        if (part >= 1f) { relaxedAt = 0L; return false; }
+        if (relief.getShader() == null) {
+            int color = NexusUi.ACCENT & 0xffffff;
+            relief.setShader(new RadialGradient(0, 0, 1f, new int[] { color, color, color | 0x52000000, color }, new float[] { 0f, .45f, .8f, 1f }, Shader.TileMode.CLAMP));
+        }
+        float reach = size * .9f * (1f - (1f - part) * (1f - part));
+        relief.setAlpha(Math.round(255 * (float) Math.sin(Math.PI * part)));
+        canvas.save();
+        canvas.translate(size / 2f, size / 2f);
+        canvas.scale(reach, reach);
+        canvas.drawCircle(0, 0, 1f, relief);
+        canvas.restore();
+        return true;
+    }
+
     /** Strada fatta nell'elenco, in pixel. */
     void setScroll(float distance) {
         if (distance == scroll) return;
@@ -186,6 +216,8 @@ final class WatchSky extends NexusCanvasView {
         canvas.scale(reach, reach);
         canvas.drawCircle(0, 0, 1f, light);
         canvas.restore();
+
+        moving |= drawRelief(canvas, now, size);
 
         float travel = down + scroll / size * .5f;
         for (int index = 0; index < STARS; index++) {

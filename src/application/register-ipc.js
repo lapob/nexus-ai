@@ -44,6 +44,7 @@ const { speculativeInferencePolicy } = require('./speculative-inference-policy')
 const { parseAgentPlan } = require('../agents/action-runtime');
 const { agentModelFor, createGestureConsent, createNativeToolConsent, createTurnTools, runAgentTurn } = require('./agent-chat');
 const { AGENT_GUIDANCE, todayNote } = require('../agents/agent-loop');
+const { SUM_SCHEMA, sumAnswer, sumMessages } = require('./spoken-sum');
 const { companionDirective, companionMemories, companionMoment } = require('./companion');
 const { orderMessages, orderSchema } = require('./spoken-orders');
 const { agentToolDefinitions, agentTranscript, conclusionMessages, requestPartsDirective } = require('../agents/agent-catalog');
@@ -51,7 +52,7 @@ const { createAgentBrowser } = require('../infrastructure/electron/agent-browser
 const { createWindowDriver } = require('../infrastructure/windows/window-driver');
 const { captureDisplay } = require('../infrastructure/electron/screen-capture');
 const { MemoryConsolidator } = require('./memory-consolidation');
-const { isClockQuestion, TIME_SENSITIVE_PATTERN } = require('../research/research-policy');
+const { continuedQuestion, isClockQuestion, TIME_SENSITIVE_PATTERN } = require('../research/research-policy');
 const { createApprovalBroker } = require('../agents/action-tools');
 const { attachApprovalRelay } = require('../agents/approval-relay');
 const { extractAttachmentAsync } = require('./attachments');
@@ -780,7 +781,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     assertActive();
     const workspace = publicGuest ? { active: false } : readWorkspace();
     const research = await researchQuestion({
-      question,
+      question: continuedQuestion(question, history),
       mode,
       hasAttachment: Boolean(attachmentContext),
       workspaceActive: workspace.active === true,
@@ -2184,6 +2185,17 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       if (senderRequests.get(event.sender.id) === requestId) senderRequests.delete(event.sender.id);
     }
   });
+  /** Un conto detto a voce, impostato dal modello e calcolato dal programma; vuoto se non lo è. */
+  const spokenSum = async (question, settings, signal) => {
+    try {
+      await ensureRuntime(settings);
+      const result = await aiRuntime.chat({
+        requestId: `sum-${randomUUID()}`, model: settings.fastModel || settings.chatModel, mode: 'quick', think: false, temperature: 0, maxTokens: 260,
+        numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, signal, ...residencyOptions(settings, 'fast'), format: SUM_SCHEMA, messages: sumMessages(question)
+      });
+      return sumAnswer(JSON.parse(result.message.content));
+    } catch (error) { if (signal?.aborted) throw error; return ''; }
+  };
   const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, webSearch = false, research = true, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
     const assertRemoteActive = () => { throwIfRequestAborted(remoteSignal); assertAuthorized?.(); };
     assertRemoteActive();
@@ -2277,8 +2289,10 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         report(prepared.research.unavailable ? publicResearchUnavailablePhase(prepared.research) : publicSourcesPhase(prepared.publicSources), 'work', 'retrieve');
         if (prepared.publicSources?.length) { try { onSources?.(prepared.publicSources); } catch { /* le fonti restano comunque nella risposta */ } }
       } else report('Preparo l’intelligenza più adatta…', 'work', 'plan');
-      if (prepared.research.unavailable && prepared.research.policy.level === 'required') {
-        const answer = companion ? 'Adesso non riesco a cercare sul web, e non voglio dirti una cosa vecchia. Riproviamo tra poco.' : publicResearchUnavailableAnswer(parsed.question, prepared.research.emptyResults, prepared.research.provider);
+      const unanswerable = prepared.research.unavailable && prepared.research.policy.level === 'required';
+      const answer = !unanswerable ? companion && deliberateThinking && !remoteAttachmentCount ? await spokenSum(parsed.question, settings, controller.signal) : ''
+        : companion ? 'Adesso non riesco a cercare sul web, e non voglio dirti una cosa vecchia. Riproviamo tra poco.' : publicResearchUnavailableAnswer(parsed.question, prepared.research.emptyResults, prepared.research.provider);
+      if (answer) {
         publishRemoteToken(answer);
         report('Risposta pronta');
         const now = Date.now();

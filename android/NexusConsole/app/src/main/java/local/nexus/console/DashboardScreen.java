@@ -615,12 +615,14 @@ final class DashboardScreen {
     }
 
     private float shownLoad;
+    private final Relief relief = new Relief();
 
     /** L'emblema segue il carico: i picchi si vedono subito, la calma torna in pochi secondi invece di sfarfallare. */
     private void reflectLoad(JSONObject snapshot) {
         if (emblem == null) return;
         float load = LoadTone.of(snapshot);
         shownLoad = load > shownLoad ? load : shownLoad + (load - shownLoad) * .5f;
+        if (relief.eased(shownLoad)) shell.relax();
         emblem.setLoad(shownLoad, diagnosis.critical() ? NexusUi.DANGER : LoadTone.color(shownLoad));
         String spoken = "Carico del PC " + (diagnosis.critical() ? "con un problema da vedere" : LoadTone.words(shownLoad));
         if (!spoken.contentEquals(emblem.getContentDescription() == null ? "" : emblem.getContentDescription())) emblem.setContentDescription(spoken);

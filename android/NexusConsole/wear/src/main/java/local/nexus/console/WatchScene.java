@@ -142,6 +142,9 @@ final class WatchScene extends FrameLayout {
     /** La luce dietro ai valori del PC è il suo sforzo: ciano quando è tranquillo, ambra e poi rossa quando non lo è. */
     void setLoad(float load) { sky.setGlow(WatchPages.PC, LoadTone.color(load), .3f + .5f * load); }
 
+    /** Il PC ha smesso di faticare. */
+    void calm() { sky.relax(); }
+
     private boolean commanding;
 
     private void dressCore() {

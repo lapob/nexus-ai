@@ -59,6 +59,8 @@ final class ConsoleShell {
         applySkyLoad();
     }
 
+    void relax() { sky.relax(); }
+
     private void applySkyLoad() {
         float load = telemetryLoad;
         sky.setLoad(load);
