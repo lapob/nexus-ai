@@ -385,6 +385,18 @@ test('dopo un picco: la scia, la calma e il peso di ogni programma, uguali su te
   assert.match(shared('ui/WeightLightDrawable'), /if \(next == length\.goal\(\)\) return;/);
 });
 
+test('il discorso passa da un dispositivo all’altro, e a chi sussurra si risponde piano', () => {
+  const shared = (name) => read(`android/shared-console/src/main/java/local/nexus/console/${name}.java`);
+  const talk = shared('AssistantTalk'), stage = shared('AssistantStage');
+  // Vale su telefono e polso: il codice è lo stesso.
+  assert.match(talk, /if \(value\.optBoolean\("carries"\)\) pickUp\(\)/);
+  assert.match(stage, /!leaving\) talk\.greet\(\)/, 'il primo ascolto non cancella la risposta che riprende');
+  assert.match(talk, /if \(working \|\| understanding\) \{ yielded = true; return; \}/, 'un lavoro cominciato finisce');
+  assert.match(talk, /void rest\(\) \{\s+link\.unguard\(\);/, 'non più davanti, non aspetta più nulla');
+  assert.match(talk, /voice\.setSoft\(value\.optBoolean\("soft"\)\)/);
+  assert.match(shared('AssistantVoice'), /KEY_PARAM_VOLUME, quietly \? QUIET : 1f/);
+});
+
 test('un ritorno rapido non taglia mai ciò che sta entrando', () => {
   const shared = (name) => read(`android/shared-console/src/main/java/local/nexus/console/${name}.java`);
   const phone = (name) => read(`android/NexusConsole/app/src/main/java/local/nexus/console/${name}.java`);

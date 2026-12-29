@@ -40,11 +40,11 @@ final class AssistantVoice {
     private final AudioFocusRequest focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(SPEECH).build();
     private final ExecutorService asks = Executors.newSingleThreadExecutor(), plays = Executors.newSingleThreadExecutor();
     private volatile int turn;
-    private volatile boolean phoneOnly, held, cut, soft;
+    private volatile boolean phoneOnly, held, cut, soft, quietly;
     /** Forza del suono che sta uscendo adesso, 0 se tace. */
     private volatile float strength;
     /** La voce del telefono non dice quanto è forte: basta sapere che c'è. */
-    private static final float PHONE_STRENGTH = 2_600f, SOFT = .28f;
+    private static final float PHONE_STRENGTH = 2_600f, SOFT = .28f, QUIET = .35f;
     /** Ultime frasi dette: servono a riconoscere la propria voce se rientra dal microfono. */
     private final java.util.ArrayDeque<String> lately = new java.util.ArrayDeque<>();
     private TextToSpeech phone;
@@ -64,6 +64,9 @@ final class AssistantVoice {
         phoneOnly = !speaks;
         if (!speaks) wakePhone();
     }
+
+    /** A chi sussurra si risponde sottovoce: la voce del PC lo fa da sé, quella del dispositivo si abbassa. */
+    void setSoft(boolean value) { quietly = value; }
 
     boolean speaking() { return waiting > 0; }
     float strength() { return strength; }
@@ -227,7 +230,9 @@ final class AssistantVoice {
                 @Override public void onStop(String id, boolean interrupted) { said.countDown(); }
             });
             String plain = sentence.replaceAll("[*_`#|~]+", "").replaceAll("https?://\\S+", "");
-            if (phone.speak(plain, TextToSpeech.QUEUE_FLUSH, new Bundle(), "assistant") != TextToSpeech.SUCCESS) return false;
+            Bundle how = new Bundle();
+            how.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, quietly ? QUIET : 1f);
+            if (phone.speak(plain, TextToSpeech.QUEUE_FLUSH, how, "assistant") != TextToSpeech.SUCCESS) return false;
             said.await(40, java.util.concurrent.TimeUnit.SECONDS);
             strength = 0f;
             // Zittito a metà e poi lasciato proseguire: ridice la frase da capo.

@@ -57,6 +57,8 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
     /** Qualcuno sta parlando sopra l’assistente; quante volte si era sbagliato; che cosa fare finito il lavoro in corso. */
     private boolean cutting, cutSpeech;
     private int mistakes, unclear;
+    /** Collegato; e passato a un altro dispositivo mentre qui si finiva un lavoro. */
+    private boolean opened, yielded;
     /** Domanda che aspetta ancora la prima parola di risposta: ciò che si aggiunge adesso ne fa parte. */
     private String pending = "";
     /** Trascrizione partita in una pausa, prima di sapere se la frase era finita. */
@@ -84,8 +86,41 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
             voice.setPcSpeaks(value.optBoolean("speaks"));
             hears = value.optBoolean("hears");
             if (!hears && state == State.LISTENING) listen();
+            opened = true;
+            guard();
+            if (value.optBoolean("carries")) pickUp(); else scene.recall(value.optString("last"));
         });
     }
+
+    // #region Da un dispositivo all'altro
+
+    /** Davanti: se il discorso passa altrove, qui si tace. */
+    void guard() { if (opened && room.present()) link.guard(this::giveUp); }
+
+    /** La risposta cominciata sull'altro dispositivo riprende qui, dalla frase che si stava ascoltando. */
+    private void pickUp() {
+        if (!room.present() || state != State.REST && state != State.LISTENING) return;
+        halt();
+        engaged = room.canListen();
+        question = "";
+        show(State.THINKING);
+        writing = true;
+        told = false;
+        sentences = new AssistantSentences(voice::say);
+        keepCompany();
+        link.takeOver(this);
+    }
+
+    private void giveUp() {
+        ears.stop();
+        voice.stop();
+        engaged = cutting = false;
+        // Un comando partito da qui si compie, poi si lascia il posto.
+        if (working || understanding) { yielded = true; return; }
+        room.close();
+    }
+
+    // #endregion
 
     private void show(State next) { state = next; scene.show(next); }
 
@@ -96,6 +131,9 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         else if (state == State.THINKING) halt();
         else listen();
     }
+
+    /** Appena aperto si ascolta, a meno che non stia già riprendendo la risposta di un altro dispositivo. */
+    void greet() { if (state == State.REST) listen(); }
 
     void listen() {
         if (!room.present()) return;
@@ -125,6 +163,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
 
     /** L’assistente non è più davanti: microfono e voce si fermano sempre; ciò che il PC sta facendo finisce. */
     void rest() {
+        link.unguard();
         engaged = cutting = false;
         ears.stop();
         voice.stop();
@@ -222,13 +261,15 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         });
     }
 
+    private void softly(JSONObject value) { if (value != null) voice.setSoft(value.optBoolean("soft")); }
+
     private static String textOf(JSONObject value) { return value == null ? "" : value.optString("text").trim(); }
 
     private void heard(Early said) {
         early = null;
         String text = textOf(said.value);
         if (cutting) { cutIn(text); return; }
-        if (!text.isEmpty()) hear(text);
+        if (!text.isEmpty()) { softly(said.value); hear(text); }
         // Una volta si chiede di ripetere; poi era il rumore della stanza.
         else if (said.status == 422) { if (unclear++ == 0) reply("Non ho sentito bene, ripeti?"); else { engaged = false; show(State.REST); } }
         else trouble(said.status < 0 ? AWAY : said.value == null ? "Non ho capito" : said.value.optString("error", "Non ho capito"), null);
@@ -266,6 +307,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         link.understand(text, (status, value) -> {
             if (mine != turn) return;
             understanding = false;
+            if (yielded && (value == null || value.optJSONArray("commands") == null || value.optJSONArray("commands").length() == 0)) { room.close(); return; }
             if (status < 0 || value == null) { trouble(AWAY, () -> again(text)); return; }
             JSONArray commands = value.optJSONArray("commands");
             String say = value.optString("say");
@@ -301,7 +343,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
 
     /** Una risposta breve, già intera. */
     private void reply(String text) {
-        if (!text.isEmpty()) voice.say(text);
+        if (!text.isEmpty() && !yielded) voice.say(text);
         settle();
     }
 
@@ -355,7 +397,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         writing = false;
         if (status == 503 && "paused".equals(value.optString("status"))) { propose("L’AI è spenta. La accendo?", "power", "Accendi", this::wake); return; }
         String text = question;
-        trouble(status < 0 ? AWAY : value.optString("error", "La risposta non è arrivata"), () -> again(text));
+        trouble(status < 0 ? AWAY : value.optString("error", "La risposta non è arrivata"), text.isEmpty() ? this::listen : () -> again(text));
     }
 
     /** Una domanda dell’assistente: si risponde dicendo sì o no, oppure toccando. */
@@ -420,6 +462,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
     void onDone(String result, String trouble) {
         working = false;
         scene.release();
+        if (yielded) { room.close(); return; }
         if (!trouble.isEmpty()) { trouble(trouble, null); return; }
         if (!later.isEmpty()) { String next = later; later = ""; hear(next); return; }
         if (!result.isEmpty()) reply(result); else settle();

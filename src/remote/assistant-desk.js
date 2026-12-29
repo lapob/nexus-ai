@@ -9,8 +9,10 @@ const { MAX_SPEECH_AUDIO, pcmWave } = require('../voice/speech-segments');
 const { readWindowsDrives } = require('../infrastructure/windows/disk-space-watch');
 const { mendNames } = require('../voice/heard-names');
 const { createToneTrack, withoutTones } = require('../voice/speech-tones');
+const { whispered } = require('../voice/whispered');
 const { explicitMemoryInstruction } = require('../infrastructure/storage/personal-memory-store');
 const { createAssistantDays } = require('./assistant-days');
+const { SAME_MOMENT_MS, createAssistantFloor } = require('./assistant-floor');
 const { LONGEST_S, TOO_FAR, ringsWrongDay } = require('./assistant-clock');
 const { cleanQuery, searches, siteLabel, siteNamed } = require('./desktop-pages');
 const { describe, findApplication, interpretOrder, questionAbout, resumeOrder, sentence } = require('./assistant-orders');
@@ -33,8 +35,9 @@ const MAX_TEXT = 12_000;
 const MAX_SPOKEN = 1_200;
 const MAX_VOICE_BYTES = 1_024 * 1_024;
 const MAX_VOICE_SECONDS = 30;
+const MAX_LAST = 400;
 /** Richieste al minuto: larghe per una persona che parla, strette per un programma. */
-const LIMITS = Object.freeze({ open: 12, hear: 90, understand: 40, ask: 24, say: 90, afresh: 12 });
+const LIMITS = Object.freeze({ open: 12, hear: 90, understand: 40, ask: 24, say: 90, afresh: 12, floor: 30, follow: 12 });
 
 const FILE_WORK = /^(?:mi )?(?:crea|sposta|rinomina|copia|elimina|cancella|leggi|elenca|mostra|scrivi)(?:mi)?\b.*\b(?:file|cartell[ae]|document[oi])\b/i;
 const NAMED = /^(?:(?:ehi|hey|ok|okay|senti|ascolta)[\s,]+)?nexus(?: ?nxs)?[\s,.!:]+(?=\S)/i;
@@ -122,6 +125,10 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
   let tones = null;
   /** Gli si è chiesto di parlare piano: vale finché non gli si dice altro, al massimo per una notte. */
   let hushedUntil = 0;
+  /** L'ultima frase era sussurrata: si risponde allo stesso modo, a meno che non si sia chiesto di parlare normale. */
+  let whispers = false, aloudUntil = 0;
+  /** Il discorso è uno, i dispositivi più d'uno. */
+  const floor = createAssistantFloor({ now });
   /** Ordine già chiesto al modello mentre la frase viaggiava: vale solo per quella frase. */
   let foreseen = null;
   /** Fin dove il modello ha già riletto il discorso, e quando. */
@@ -218,11 +225,14 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
   async function understand(request, response, device) {
     const heard = await spoken(request);
     if (!heard) return gateway.json(response, 400, { error: 'Richiesta non valida.' });
+    floor.past();
     const answered = asked, ahead = foreseen;
     asked = foreseen = null;
     if (answered && answered.device === device.id && answered.until > now() && AGREES.test(heard) && heard.length < 40) return done(response, heard, { commands: answered.commands, say: sentence(answered.commands) });
     if (heard.length < 90 && (SOFTER.test(heard) || ALOUD.test(heard))) {
-      hushedUntil = SOFTER.test(heard) ? now() + HUSHED_MS : 0;
+      const softer = SOFTER.test(heard);
+      hushedUntil = softer ? now() + HUSHED_MS : 0;
+      aloudUntil = softer ? 0 : now() + HUSHED_MS;
       return done(response, heard, { commands: [], say: hushedUntil ? 'Va bene, parlo piano.' : 'Va bene, eccomi.' });
     }
     const text = named(heard);
@@ -268,6 +278,8 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
   // #endregion
   // #region Voce
 
+  const quietly = () => hushedUntil > now() || (whispers && aloudUntil <= now());
+
   const vocabulary = () => `Nexus, apri ${[...programs, 'NexusNXS'].join(', ')}. Come sta il PC? Spegni il PC, accendi l'AI, volume al 30, cerca su YouTube.`;
 
   async function hear(request, response, device) {
@@ -281,8 +293,8 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
         const result = await gateway.voiceTranscriber({ audio, language: 'it', timeoutSeconds: 55, signal, hint: vocabulary() });
         gateway.assertRequestAuthorized(request);
         const text = !heardWell(result) ? '' : mendNames(String(result?.text || '').trim().slice(0, 4_000), [...programs, 'NexusNXS']);
-        if (text) void foresee(text, { request, device });
-        return text ? gateway.json(response, 200, { text }) : gateway.json(response, 422, { error: 'Nessuna frase riconosciuta.', code: 'VOICE_NO_SPEECH' });
+        if (text) { whispers = whispered(audio) ?? whispers; void foresee(text, { request, device }); }
+        return text ? gateway.json(response, 200, { text, ...(quietly() ? { soft: true } : {}) }) : gateway.json(response, 422, { error: 'Nessuna frase riconosciuta.', code: 'VOICE_NO_SPEECH' });
       } catch (error) {
         if (signal.aborted) return undefined;
         const status = { VOICE_NO_SPEECH: 422, VOICE_BUSY: 409, VOICE_BACKEND_UNAVAILABLE: 503 }[error?.code];
@@ -303,13 +315,14 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
 
   /** La voce mentre nasce: i campioni partono appena pronti e chi ascolta non aspetta la fine della frase. */
   async function flow(request, response, { text, delivery, owner, headers, signal }) {
-    let sent = 0, format = null;
+    let sent = 0, format = null, voiced = null;
     const pass = (audio) => {
       if (signal.aborted || response.destroyed) return;
       const wave = pcmWave(audio);
       if (!format) {
         gateway.assertRequestAuthorized(request);
         format = wave.format;
+        voiced = floor.voice(text);
         response.writeHead(200, { 'Content-Type': `audio/pcm;rate=${format.readUInt32LE(4)};channels=${format.readUInt16LE(2)}`, ...headers });
       } else if (!wave.format.equals(format)) throw new Error('Formati vocali incompatibili.');
       sent += wave.data.length;
@@ -327,19 +340,21 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
       }
       if (!format && whole?.audio) pass(whole.audio);
     } catch (error) {
+      voiced?.(sent / format.readUInt32LE(8) * 1_000);
       if (error?.statusCode || error?.status) throw error;
       if (!format && !signal.aborted && !response.destroyed) return gateway.json(response, 503, { error: 'La voce non è pronta.', code: 'VOICE_BUSY' });
       // Frase interrotta a metà: chi ascolta se ne accorge dal collegamento chiuso.
       return response.destroy();
     }
     if (!format) return gateway.json(response, 503, { error: 'La voce non è pronta.', code: 'VOICE_BUSY' });
+    voiced?.(sent / format.readUInt32LE(8) * 1_000);
     return response.end();
   }
 
   async function say(request, response, device) {
     const body = await gateway.body(request, 16 * 1024), text = speakable(plainText(body.text));
     if (!text) return gateway.json(response, 400, { error: 'Niente da dire.' });
-    const delivery = hushedUntil > now() ? 'whisper' : tones?.toneOf(text) || 'calm';
+    const delivery = quietly() ? 'whisper' : tones?.toneOf(text) || 'calm';
     // Ad AI spenta il PC non carica la voce: parla il telefono con la sua.
     if (gateway.aiPaused() || !gateway.voiceOutputAvailable()) return gateway.json(response, 503, { error: 'Voce del PC spenta.', code: 'VOICE_OFF' });
     const headers = { 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'", 'Cross-Origin-Resource-Policy': 'same-origin' };
@@ -364,11 +379,50 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
     if (!await gateway.isReady()) return gateway.json(response, 503, { error: gateway.notReadyMessage('L’AI si sta preparando.'), status: gateway.runtimePhase(false) });
     const text = await spoken(request);
     if (!text) return gateway.json(response, 400, { error: 'Messaggio non valido.' });
-    const signal = gateway.deviceRequestContexts.get(request)?.controller?.signal;
+    const line = gateway.deviceRequestContexts.get(request)?.controller?.signal, talk = floor.begin(device.id), { signal } = talk;
+    // Se il discorso è passato a un altro dispositivo, chi lo ha lasciato non ferma la risposta.
+    line?.addEventListener('abort', () => talk.left(device.id), { once: true });
+    if (line?.aborted) talk.left(device.id);
+    gateway.activeVoiceRequests.add(talk);
     const assertAuthorized = () => { signal?.throwIfAborted(); gateway.assertServing(); gateway.assertRequestAuthorized(request); };
     assertAuthorized();
     const lastAt = days.lastAt(), day = days.today(), told = days.told(), track = tones = createToneTrack();
     if (read.from === null) read.from = told[0]?.createdAt || 0;
+    const { frame, close } = frames(response);
+    const token = (plain) => { talk.token(plain); frame({ type: 'token', token: plain }); };
+    try {
+      const updated = await gateway.onMessage({
+        conversation: { ...day, turns: told }, text, mode: 'fast', companion: { lastAt, recall: days.recall, forget: days.forget }, signal, assertAuthorized,
+        device: { id: device.id, name: device.name }, report: (message) => { const phase = { type: 'phase', text: String(message || '').slice(0, 160), say: aloud(message) }; talk.phase(phase); frame(phase); },
+        conversationPreferences: SPOKEN,
+        onToken: (part) => { const plain = track.feed(part); if (plain && !signal.aborted) token(plain); }
+      });
+      assertAuthorized();
+      const rest = track.feed('', true);
+      if (rest) token(rest);
+      const answer = withoutTones([...(updated?.turns || [])].reverse().find((turn) => turn.role === 'assistant')?.content || '');
+      // Ciò che va dimenticato non torna nell'archivio con la richiesta stessa.
+      if (answer) { if (explicitMemoryInstruction(text)?.action === 'forget') days.said('Dimentica una cosa.', 'Va bene.'); else days.said(text, String(answer)); }
+      talk.end(String(answer));
+      read.at = now();
+      if (days.told()[0]?.createdAt !== read.from) void catchUp();
+      learn();
+      gateway.securityEvents.append('console.ask', { severity: 'info', deviceId: device.id, deviceName: device.name, detail: `${text.length} caratteri` });
+      gateway.broadcast({ type: 'conversation', conversationId: day.id, updatedAt: now() }, 'chat');
+      frame({ type: 'complete', message: String(answer) });
+    } catch (error) {
+      if (!signal.aborted) gateway.logger.warn?.('Risposta a voce non completata.', { code: error?.code });
+      talk.end('', true);
+      frame({ type: 'error', error: 'La risposta non è stata completata.' });
+    } finally {
+      gateway.activeVoiceRequests.delete(talk);
+      close();
+    }
+    return undefined;
+  }
+
+  /** Una risposta un pezzo alla volta, con un segno di vita nelle attese. */
+  function frames(response) {
     const frame = (event) => {
       if (response.destroyed || response.writableEnded) return;
       if (!response.headersSent) response.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'", 'Cross-Origin-Resource-Policy': 'same-origin' });
@@ -377,33 +431,32 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
     frame({ type: 'start' });
     const heartbeat = setInterval(() => frame({ type: 'heartbeat' }), gateway.streamHeartbeatMs);
     heartbeat.unref?.();
-    try {
-      const updated = await gateway.onMessage({
-        conversation: { ...day, turns: told }, text, mode: 'fast', companion: { lastAt, recall: days.recall, forget: days.forget }, signal, assertAuthorized,
-        device: { id: device.id, name: device.name }, report: (message) => frame({ type: 'phase', text: String(message || '').slice(0, 160), say: aloud(message) }),
-        conversationPreferences: SPOKEN,
-        onToken: (token) => { const plain = track.feed(token); if (plain && !signal?.aborted) frame({ type: 'token', token: plain }); }
-      });
-      assertAuthorized();
-      const rest = track.feed('', true);
-      if (rest) frame({ type: 'token', token: rest });
-      const answer = withoutTones([...(updated?.turns || [])].reverse().find((turn) => turn.role === 'assistant')?.content || '');
-      // Ciò che va dimenticato non torna nell'archivio con la richiesta stessa.
-      if (answer) { if (explicitMemoryInstruction(text)?.action === 'forget') days.said('Dimentica una cosa.', 'Va bene.'); else days.said(text, String(answer)); }
-      read.at = now();
-      if (days.told()[0]?.createdAt !== read.from) void catchUp();
-      learn();
-      gateway.securityEvents.append('console.ask', { severity: 'info', deviceId: device.id, deviceName: device.name, detail: `${text.length} caratteri` });
-      gateway.broadcast({ type: 'conversation', conversationId: day.id, updatedAt: now() }, 'chat');
-      frame({ type: 'complete', message: String(answer) });
-    } catch (error) {
-      if (!signal?.aborted) gateway.logger.warn?.('Risposta a voce non completata.', { code: error?.code });
-      frame({ type: 'error', error: 'La risposta non è stata completata.' });
-    } finally {
-      clearInterval(heartbeat);
-      if (!response.writableEnded && !response.destroyed) response.end();
-    }
-    return undefined;
+    return { frame, close: () => { clearInterval(heartbeat); if (!response.writableEnded && !response.destroyed) response.end(); } };
+  }
+
+  /** La risposta cominciata altrove continua qui. */
+  function follow(response, device) {
+    const { frame, close } = frames(response);
+    let leave = null;
+    const finish = () => { leave?.(); close(); };
+    leave = floor.follow(device.id, (event) => {
+      if (event.type === 'error') frame({ type: 'error', error: 'La risposta non è stata completata.' });
+      else frame(event.type === 'complete' ? { type: 'complete', message: '' } : event);
+      if (event.type === 'complete' || event.type === 'error') close();
+    });
+    if (!leave) { frame({ type: 'complete', message: '' }); close(); return; }
+    response.once('close', finish);
+  }
+
+  /** Aprendo da un altro dispositivo: che cosa si porta con sé. */
+  function carried(device) {
+    const moved = floor.open(device.id);
+    if (!moved.same) return {};
+    // La domanda rimasta aperta aspetta il sì di chi ha la parola adesso.
+    if (asked) asked = { ...asked, device: device.id };
+    if (moved.answer) return { carries: true };
+    const last = days.recent(1)[0];
+    return last?.role === 'assistant' && now() - last.createdAt < SAME_MOMENT_MS ? { last: speakable(last.content).slice(0, MAX_LAST) } : {};
   }
 
   // #endregion
@@ -422,11 +475,18 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
       // Orecchio e voce si preparano adesso, non alla prima frase.
       gateway.voiceWarmUp?.();
       gateway.securityEvents.append('assistant.opened', { severity: 'info', address, deviceId: device.id, deviceName: device.name });
-      gateway.json(response, 201, { pass: pass(device), hears: gateway.voiceInputAvailable(), speaks: gateway.voiceOutputAvailable() && !gateway.aiPaused(), ready: await gateway.isReady(), paused: gateway.aiPaused() });
+      gateway.json(response, 201, { pass: pass(device), hears: gateway.voiceInputAvailable(), speaks: gateway.voiceOutputAvailable() && !gateway.aiPaused(), ready: await gateway.isReady(), paused: gateway.aiPaused(), ...carried(device) });
       void catchUp();
       return true;
     }
     if (!admitted(device, request)) { gateway.json(response, 403, { error: 'Riapri la voce.', code: 'ASSISTANT_CLOSED' }); return true; }
+    if (route === 'floor') {
+      const moved = await whileOpen(response, (signal) => floor.wait(device.id, signal));
+      if (!response.destroyed) gateway.json(response, 200, { moved });
+      return true;
+    }
+    if (route === 'follow') { follow(response, device); return true; }
+    if (route === 'hear' || route === 'understand' || route === 'ask') floor.use(device.id);
     if (route === 'hear') await hear(request, response, device);
     else if (route === 'understand') await understand(request, response, device);
     else if (route === 'say') await say(request, response, device);
@@ -435,7 +495,7 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
     return true;
   }
 
-  return Object.freeze({ handle, learn, removed: days.removed, forget: (deviceId) => passes.delete(String(deviceId)) });
+  return Object.freeze({ handle, learn, removed: days.removed, forget: (deviceId) => { floor.forget(String(deviceId)); return passes.delete(String(deviceId)); } });
 }
 
 module.exports = { aloud, checkedOrders, createAssistantDesk, speakable };

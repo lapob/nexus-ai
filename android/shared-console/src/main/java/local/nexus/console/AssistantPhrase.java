@@ -11,12 +11,15 @@ import java.util.ArrayDeque;
 final class AssistantPhrase {
     static final int RATE = 16_000, FRAME = RATE / 50;
     static final int GOING = 0, DONE = 1, NOTHING = 2;
-    private static final int FRAME_MS = 20, PATIENCE_MS = 7_000, PAUSE_MS = 950, EARLY_MS = 380, SHORTEST_MS = 260, LEAD_MS = 500, LONGEST_MS = 28_500, ROOM_MS = 160;
+    private static final int FRAME_MS = 20, PATIENCE_MS = 7_000, PAUSE_MS = 950, EARLY_MS = 380, SHORTEST_MS = 260, LEAD_MS = 500, FAR_LEAD_MS = 900, LONGEST_MS = 28_500, ROOM_MS = 160;
     /** Per interromperlo serve una voce più decisa di un colpo di tosse, e prima si ascolta come rimbomba. */
     private static final int OVER_MS = 240, INSISTS_MS = 520, LEARN_MS = 600, ECHO_FRAMES = 25;
     private static final float OVER_ECHO = 1.9f, FAINT = 500f;
     /** Una stanza più rumorosa di così è già una voce: chi parla subito non diventa il fondo. */
     private static final float LOUDEST_ROOM = 650f;
+    /** Forza di una voce, e quella di un sussurro: per il sussurro si aspetta un po' di più, o basterebbe un fruscio. */
+    private static final float VOICE = 260f, WHISPER = 75f;
+    private static final int FAINT_MS = 240;
 
     private final ByteArrayOutputStream phrase = new ByteArrayOutputStream();
     private final ArrayDeque<byte[]> lead = new ArrayDeque<>();
@@ -27,6 +30,8 @@ final class AssistantPhrase {
     private final float[] played = new float[ECHO_FRAMES];
     /** Quanto della voce dell’assistente rientra nel microfono. */
     private float echo;
+    /** Punto più forte di ciò che si sta dicendo. */
+    private float peak;
 
     AssistantPhrase() { this(false); }
 
@@ -52,7 +57,8 @@ final class AssistantPhrase {
             played[beat++ % ECHO_FRAMES] = playing;
             for (float value : played) loud = Math.max(loud, value);
         }
-        boolean voice = strength > Math.max(over ? 320f : 260f, Math.max(quiet * 2.6f, loud * echo * OVER_ECHO));
+        boolean voice = strength > Math.max(over ? 320f : peak >= VOICE ? VOICE : WHISPER, Math.max(quiet * 2.6f, loud * echo * OVER_ECHO));
+        if (voice) peak = Math.max(peak, strength); else if (!started && spoken == 0) peak = 0f;
         // Nelle pause si sente solo la stanza: non dice nulla di quanto rimbomba.
         if (loud > FAINT && !started) {
             float returned = (float) Math.sqrt(Math.max(0f, strength * strength - quiet * quiet)) / loud;
@@ -70,10 +76,11 @@ final class AssistantPhrase {
             return finish || silence >= patience || phrase.size() / (RATE * 2 / 1000) >= LONGEST_MS ? enough() : GOING;
         }
         lead.add(piece);
-        if (lead.size() * FRAME_MS > LEAD_MS) lead.poll();
+        // Un sussurro si riconosce più tardi: si tiene più di ciò che lo precede.
+        if (lead.size() * FRAME_MS > (over ? LEAD_MS : FAR_LEAD_MS)) lead.poll();
         spoken = voice ? spoken + FRAME_MS : Math.max(0, spoken - FRAME_MS / 2);
         waited += FRAME_MS;
-        if (spoken >= (over ? OVER_MS : SHORTEST_MS / 2)) { started = true; for (byte[] before : lead) phrase.write(before, 0, before.length); return GOING; }
+        if (spoken >= (over ? OVER_MS : peak >= VOICE ? SHORTEST_MS / 2 : FAINT_MS)) { started = true; for (byte[] before : lead) phrase.write(before, 0, before.length); return GOING; }
         return finish || !over && waited > PATIENCE_MS ? NOTHING : GOING;
     }
 

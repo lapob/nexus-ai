@@ -114,10 +114,15 @@ final class AssistantLink {
 
     // #region Una domanda, la risposta parola per parola
 
-    void ask(JSONObject body, Listening listening) {
+    void ask(JSONObject body, Listening listening) { listen("ask", body, listening); }
+
+    /** La risposta cominciata su un altro dispositivo continua qui. */
+    void takeOver(Listening listening) { listen("follow", new JSONObject(), listening); }
+
+    private void listen(String route, JSONObject body, Listening listening) {
         int mine = ++talk;
         byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
-        try { lanes.execute(() -> follow(mine, bytes, listening, true)); }
+        try { lanes.execute(() -> follow(mine, route, bytes, listening, true)); }
         catch (RejectedExecutionException closing) { /* NexusNXS si sta chiudendo */ }
     }
 
@@ -129,14 +134,14 @@ final class AssistantLink {
         if (open != null) new Thread(open::disconnect, "nexus-assistant-hush").start();
     }
 
-    private void follow(int mine, byte[] body, Listening listening, boolean again) {
+    private void follow(int mine, String route, byte[] body, Listening listening, boolean again) {
         Reply failed = new Reply(-1, null);
         for (String road : session.connectionCandidates()) {
             if (mine != talk) return;
             HttpURLConnection connection = null;
             boolean sent = false;
             try {
-                connection = dress(road + ROOT + "ask", body, "application/json");
+                connection = dress(road + ROOT + route, body, "application/json");
                 talking = connection;
                 sent = true;
                 int status = connection.getResponseCode();
@@ -157,7 +162,7 @@ final class AssistantLink {
             }
         }
         if (mine != talk) return;
-        if (again && failed.closed()) { reopen(); follow(mine, body, listening, false); return; }
+        if (again && failed.closed()) { reopen(); follow(mine, route, body, listening, false); return; }
         Reply reply = failed;
         host.runOnUi(() -> { if (mine == talk) listening.onFailed(reply.status, reply.json()); });
     }
@@ -175,6 +180,54 @@ final class AssistantLink {
             else if ("error".equals(type)) listening.onFailed(200, event);
         });
         return ends;
+    }
+
+    // #endregion
+
+    // #region Il discorso è uno solo
+
+    private static final long BREATH_MS = 5_000L;
+    private volatile int guard;
+    private volatile HttpURLConnection guarding;
+
+    /** Aspetta, senza chiedere di continuo, che il discorso passi a un altro dispositivo. */
+    void guard(Runnable moved) {
+        unguard();
+        int mine = guard;
+        Thread waits = new Thread(() -> {
+            while (mine == guard) {
+                int answer = held(mine);
+                if (mine != guard) return;
+                if (answer > 0) { host.runOnUi(() -> { if (mine == guard) moved.run(); }); return; }
+                if (answer < 0) try { Thread.sleep(BREATH_MS); } catch (InterruptedException closing) { return; }
+            }
+        }, "nexus-assistant-floor");
+        waits.setDaemon(true);
+        waits.start();
+    }
+
+    void unguard() {
+        guard++;
+        HttpURLConnection open = guarding;
+        guarding = null;
+        if (open != null) new Thread(open::disconnect, "nexus-assistant-hush").start();
+    }
+
+    /** 1 se è passato altrove, 0 se è ancora qui, -1 se il PC non ha risposto. */
+    private int held(int mine) {
+        for (String road : session.connectionCandidates()) {
+            if (mine != guard) return 0;
+            HttpURLConnection connection = null;
+            try {
+                connection = dress(road + ROOT + "floor", new byte[] { '{', '}' }, "application/json");
+                guarding = connection;
+                if (mine != guard) return 0;
+                if (connection.getResponseCode() != 200) return -1;
+                return new Reply(200, read(connection.getInputStream())).json().optBoolean("moved") ? 1 : 0;
+            } catch (Exception silent) { /* si prova la strada dopo */ }
+            finally { session.release(connection); if (guarding == connection) guarding = null; }
+        }
+        return -1;
     }
 
     // #endregion
@@ -247,6 +300,7 @@ final class AssistantLink {
     // #endregion
 
     void shutdown() {
+        unguard();
         hush();
         lanes.shutdownNow();
     }

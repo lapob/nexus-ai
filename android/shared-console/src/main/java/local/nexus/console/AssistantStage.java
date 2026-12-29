@@ -71,7 +71,7 @@ abstract class AssistantStage extends Activity implements ConsoleSession.Host, A
             if (leaving) return;
             scene.postOnAnimation(talk::open);
             // Aperto per parlare: ascolta subito.
-            if (saved == null) main.postDelayed(() -> { if (present() && !leaving) talk.listen(); }, FIRST_WORD_MS);
+            if (saved == null) main.postDelayed(() -> { if (present() && !leaving) talk.greet(); }, FIRST_WORD_MS);
         });
     }
 
@@ -92,6 +92,7 @@ abstract class AssistantStage extends Activity implements ConsoleSession.Host, A
         super.onResume();
         foreground = true;
         if (frames != null) frames.start();
+        if (talk != null) talk.guard();
         motion.stir();
     }
 

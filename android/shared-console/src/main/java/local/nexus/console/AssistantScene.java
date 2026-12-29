@@ -221,7 +221,7 @@ final class AssistantScene extends FrameLayout {
         setContentDescription(next == State.REST ? "NexusNXS: parla" : next == State.LISTENING ? "NexusNXS ti ascolta: ho finito" : next == State.THINKING ? "NexusNXS sta lavorando: ferma" : "NexusNXS parla: interrompi");
         if (next != State.REST) setKeepScreenOn(true);
         removeCallbacks(linger);
-        if (next == State.LISTENING && !asking) hush();
+        if (next == State.LISTENING && !asking) { if (recalled.isEmpty()) hush(); else remind(); }
         else if (next == State.REST) postDelayed(linger, LINGER_MS);
     }
 
@@ -243,8 +243,18 @@ final class AssistantScene extends FrameLayout {
     private List<String> pieces = List.of();
     private final Runnable linger = () -> { setKeepScreenOn(false); if (!asking) hush(); };
 
+    /** Ultime parole dette su un altro dispositivo: si rivedono finché non si parla. */
+    private String recalled = "";
+
+    void recall(String text) {
+        recalled = text;
+        if (state == State.LISTENING && !asking) remind();
+    }
+
+    private void remind() { if (!recalled.isEmpty()) write(AssistantWords.start(recalled, room()), NexusUi.MUTED); }
+
     /** Ciò che ha capito, più tenue: si vede se ha sentito giusto. */
-    void heard(String text) { write(AssistantWords.start(text, room()), NexusUi.MUTED); }
+    void heard(String text) { recalled = ""; write(AssistantWords.start(text, room()), NexusUi.MUTED); }
 
     /** Le parole del momento, mentre le dice. */
     void saying(String text, float progress) {
