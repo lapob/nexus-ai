@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { advanceSand, breatheCorePoint, chapterChoreo, coreBreath, coreZoom, followScroll, horizonPoint, pageFlight, parallaxY, streamPoint, strokeDistance, CORE_BREATH_RATE } from "./particle-drift";
+import { attachPageFeel } from "./page-feel";
 import { CORE_TINT_ONLINE, coreMood, coreStar, coreTints, placeStar, qaTime, type CoreStar } from "./nexus-core";
 
 type MotionTier = "lite" | "balanced" | "ultra";
@@ -848,6 +849,7 @@ export function SiteMotionRuntime() {
     };
     const onPointerLeave = () => { pointer.active = 0; releaseDrag(); };
     updateScroll();
+    const detachFeel = attachPageFeel(calm);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
     window.addEventListener("resize", resizeCosmicField, { passive: true });
@@ -859,6 +861,7 @@ export function SiteMotionRuntime() {
     document.documentElement.addEventListener("pointerleave", onPointerLeave);
 
     return () => {
+      detachFeel();
       releaseDrag();
       window.removeEventListener('pointerdown', startDrag);
       window.removeEventListener('pointerup', releaseDrag);

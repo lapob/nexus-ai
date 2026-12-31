@@ -59,7 +59,7 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 @media(prefers-reduced-motion:no-preference){.capabilities figure p{animation:cap-in .45s var(--nxs-ease) both}.nxs-palette{animation:nxs-fade .16s ease-out}.nxs-palette>div{animation:cap-in .24s var(--nxs-ease) both}.capabilities figure p:nth-child(2){animation-delay:.15s}.capabilities figure p:nth-child(3){animation-delay:.3s}}
 @keyframes nxs-fade{from{opacity:0}}
 @keyframes cap-in{from{opacity:0;transform:translateY(8px)}}
-.feed-button{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;color:var(--subtle);font:500 14px var(--font-sans);cursor:pointer;transition:color .2s,border-color .2s}.feed-button svg{color:var(--nxs-cyan)}.feed-button[data-copied]{color:var(--text);border-color:var(--success)}.feed-button[data-copied] svg{color:var(--success)}
+.feed-button{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;color:var(--subtle);font:500 14px var(--font-sans);cursor:pointer;transition:color .2s,border-color .2s,scale .32s var(--nxs-spring)}.feed-button svg{color:var(--nxs-cyan)}.feed-button[data-copied]{color:var(--text);border-color:var(--success)}.feed-button[data-copied] svg{color:var(--success)}
 .status-banner{border-radius:14px}.status-banner.paused{border-color:rgba(125,224,228,.22);color:var(--nxs-cyan)}.service-list .pause{color:var(--nxs-cyan)}
 /* Misure: righe piene di numeri, niente schede; le barre sono <meter> veri, letti anche dagli screen reader. */
 /* Il margine del titolo resta dentro la pagina: fuori spostava lo sfondo e lasciava una riga sotto il menu. */

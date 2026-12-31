@@ -212,9 +212,11 @@ body.menu-open .nexus-connectivity { visibility: hidden; pointer-events: none; }
   .nxs-desktop-header::before { content: ""; position: absolute; inset: 0 0 -28px; z-index: -1; pointer-events: none; background: linear-gradient(#040b10f7 58%, #040b10c2 74%, #040b1000); }
   .nxs-desktop-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 19px; font-weight: 650; letter-spacing: -.035em; }
   .nxs-desktop-brand img { object-fit: contain; }
-  .nxs-desktop-header nav { display: flex; align-items: center; gap: clamp(18px, 2.3vw, 40px); }
+  .nxs-desktop-header nav { position: relative; display: flex; align-items: center; gap: clamp(18px, 2.3vw, 40px); }
   .nxs-desktop-header nav a { display: inline-flex; align-items: center; min-height: 44px; color: #c5d5d7; font-size: 14px; font-weight: 500; transition: color .2s ease; }
   .nxs-desktop-header nav a:is(:hover, [aria-current="page"]) { color: #81eff0; }
+  .nxs-desktop-header nav::after { content: ""; position: absolute; left: 0; bottom: 5px; width: 100px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #52eef0 30% 70%, transparent); transform: translateX(var(--mark-x, 0)) scaleX(var(--mark-w, 0)); transform-origin: left; opacity: 0; transition: opacity .3s ease; pointer-events: none; }
+  .nxs-desktop-header nav[data-mark]::after { opacity: 1; transition: opacity .3s ease, transform .56s var(--nxs-glide); }
   .nxs-desktop-header a:focus-visible { outline: 2px solid #52eef0; outline-offset: 5px; border-radius: 4px; }
 }
 

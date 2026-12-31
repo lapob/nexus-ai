@@ -91,12 +91,13 @@
 @media (hover: hover) and (pointer: fine) {
   .product-mockup--real .device-frame,
   .app-card-visual__screen {
-    transition: transform .56s var(--nxs-glide), border-color .3s ease, box-shadow .3s ease;
+    /* Si sporge verso il puntatore: page-feel.ts muove le tre misure con una molla. */
+    transform: perspective(1200px) translate3d(0, calc(var(--lift, 0) * -5px), 0) rotateX(calc(var(--lean-y, 0) * -2.2deg)) rotateY(calc(var(--lean-x, 0) * 2.6deg));
+    transition: border-color .4s ease, box-shadow .5s ease;
   }
 
   .product-mockup--real .device-frame:hover,
   .app-card-visual__screen:hover {
-    transform: translate3d(0, -5px, 0);
     border-color: rgba(82, 238, 240, .26);
     box-shadow:
       0 2.6rem 8rem rgba(0, 0, 0, .68),

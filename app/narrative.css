@@ -259,8 +259,8 @@ html { scroll-padding-top: 96px; }
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .narrative-apps .app-card-visual.desktop .app-card-visual__screen:hover {
-    transform: translate3d(0, -5px, 0);
+  .narrative-apps .app-card-visual.desktop .app-card-visual__screen {
+    transform: perspective(1200px) translate3d(0, calc(var(--lift, 0) * -5px), 0) rotateX(calc(var(--lean-y, 0) * -2.2deg)) rotateY(calc(var(--lean-x, 0) * 2.6deg));
   }
 }
 
