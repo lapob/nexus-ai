@@ -5,6 +5,7 @@
 import type { SiteUpdate } from "./update-anchor";
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Icone tutte nuove", text: "Una sola famiglia, più leggera e con una luce dentro: la stessa sul sito, nella web app e nell’app per PC." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Legge le pagine, non solo i titoli", text: "Chiedi un prezzo, un orario o chi ricopre una carica: l’AI apre le pagine trovate, risponde col dato e indica la fonte che lo riporta. Se non è confermato, te lo dice." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Un sito più nitido", text: "Via gli aloni e le sfocature attorno ai testi: le stelle e le forme si vedono intere, da un bordo all’altro." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "Scegli il modello e quanto ragiona", text: "Sirio 3.0 per ogni giorno, Zenit 3.0 per i problemi difficili. E cinque livelli di ragionamento, da Basso a Max: l’ultimo risolve, poi verifica tutto da capo prima di rispondere." },
