@@ -421,6 +421,9 @@ class ManagedOllamaRuntime {
         OLLAMA_CONTEXT_LENGTH: String(this.runtimeTuning?.contextTokens || 4096),
         ...(DIRECT_LOAD ? { LLAMA_ARG_LOAD_MODE: 'dio' } : {}),
         LLAMA_ARG_FIT_TARGET: String(GPU_RESERVE_MIB),
+        // Il testo che si ripete (tabelle, correzioni, codice riscritto) si indovina da solo: +23% sui documenti, nulla cambia nel
+        // parlato, stesse parole. Il modello acceleratore di Gemma (MTP) rallenta le chat e blocca la memoria: misurato 31/12/2026.
+        LLAMA_ARG_SPEC_TYPE: 'ngram-simple',
         ...(gpuLibrary ? { OLLAMA_LLM_LIBRARY: gpuLibrary } : {})
       }
     });

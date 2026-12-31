@@ -1,23 +1,35 @@
 /**
  * @module voice/zonos-speech
- * @description Voce ZONOS3-Mini: voci italiane native a 44,1 kHz sulla sola CPU,
+ * @description Voce ZONOS3-Mini: una voce madrelingua per ogni lingua, a 44,1 kHz sulla sola CPU,
  * in streaming e interrompibile. Il server nativo ascolta solo su 127.0.0.1, con
  * porta e chiave casuali, e si chiude con questo processo.
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const http = require('node:http');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { addWavePreroll } = require('./neural-speech');
-const { PcmResampler, SpeechChunker, pcmFromFloat, waveFromPcm } = require('./speech-pcm');
-const { TONES } = require('./speech-tones');
+const { LeadTrimmer, PcmResampler, SpeechChunker, TailSoftener, pcmFromFloat, waveFromPcm } = require('./speech-pcm');
+const { PLAIN, TONES } = require('./speech-tones');
 
 const NATIVE_RATE = 44_100;
 const FRAMES_PER_SECOND = 15;
-const ZONOS_LANGUAGES = Object.freeze(['de', 'en', 'es', 'fr', 'it', 'pt']);
-const SERVER_LANGUAGES = Object.freeze({ en: 'en_us' });
-const VOICES = Object.freeze({ male: 'Lorenzo', female: 'Ginevra' });
+// Misurato il 31/12/2026: pezzi da sei e un respiro di 180 ms. Si sente dopo 580 ms invece di 930 e non resta mai senza suono;
+// pezzi più piccoli o meno respiro lasciano buchi nella prima parola.
+const STREAM_FRAMES = '6';
+const BREATH_SECONDS = .18;
+// Un processore resta libero per chi consegna la voce.
+const speechThreads = () => Math.max(2, Math.floor(os.cpus().length / 2) - 1);
+const ZONOS_LANGUAGES = Object.freeze(['ar', 'bg', 'bn', 'cs', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'he', 'hi', 'hu', 'id', 'it', 'ja', 'ko', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sv', 'zh']);
+const SERVER_LANGUAGES = Object.freeze({ en: 'en_us', fr: 'fr_fr', pt: 'pt_br', zh: 'cmn' });
+// Ognuno parla la sua lingua: un italiano che legge l’inglese si sente subito.
+const VOICES = Object.freeze({
+  it: Object.freeze({ male: 'Lorenzo', female: 'Ginevra' }), en: Object.freeze({ male: 'Wyatt', female: 'Savannah' }),
+  de: Object.freeze({ male: 'Wolfgang', female: 'Liesel' }), es: Object.freeze({ male: 'Rodrigo', female: 'Ximena' }),
+  fr: Object.freeze({ male: 'Gaspard', female: 'Ginevra' }), pt: Object.freeze({ male: 'Thiago', female: 'Leonor' }),
+  zh: Object.freeze({ male: 'Haoran', female: 'Meilin' }), ko: Object.freeze({ male: 'Minjun', female: 'Seoyeon' }), hi: Object.freeze({ male: 'Arjun', female: 'Ananya' })
+});
 // Una sintesi che non finisce mai non deve parlare a vuoto: tetto largo rispetto al testo.
 const maxFrames = (text) => Math.round(FRAMES_PER_SECOND * (6 + text.length / 6));
 
@@ -76,12 +88,13 @@ class ZonosSpeechService {
     if (!this.capabilities().available) return Promise.reject(new Error('Voce ZONOS3 non disponibile.'));
     const files = this.paths();
     const key = randomBytes(24).toString('hex');
-    const child = this.spawnProcess(files.server, [files.backbone, '--host', '127.0.0.1', '--port', '0', '--cpu', '--batch', '2', '--zac-threads', '2',
+    const child = this.spawnProcess(files.server, [files.backbone, '--host', '127.0.0.1', '--port', '0', '--cpu', '--batch', '2', '--zac-threads', '4',
       '--tts-default-voices-dir', files.voices], {
       cwd: path.dirname(files.server), windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'],
       env: { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, TEMP: process.env.TEMP, TMP: process.env.TMP,
         PATH: path.join(process.env.SystemRoot || 'C:\\Windows', 'System32'), ZONOS3_ACCESS_TOKEN: key, ZONOS3_EXIT_WITH_STDIN: '1',
-        ...(this.threads ? { OMP_NUM_THREADS: String(this.threads) } : {}) }
+        ZONOS3_PREFIX_STREAM_FIRST_CHUNK_FRAMES: STREAM_FRAMES, ZONOS3_PREFIX_STREAM_CHUNK_FRAMES: STREAM_FRAMES,
+        OMP_NUM_THREADS: String(this.threads || speechThreads()) }
     });
     const server = { child, key, port: 0, voices: {}, ready: null };
     this.server = server;
@@ -124,7 +137,10 @@ class ZonosSpeechService {
           try {
             const body = JSON.parse(Buffer.concat(parts).toString('utf8'));
             const speakers = Array.isArray(body) ? body : body.speakers;
-            for (const [gender, name] of Object.entries(VOICES)) server.voices[gender] = speakers.find((speaker) => String(speaker.label).startsWith(name)).id;
+            const idOf = (name) => speakers.find((speaker) => String(speaker.label).startsWith(name))?.id;
+            // Una voce che manca lascia il posto a quella italiana, che c’è sempre.
+            for (const [language, pair] of Object.entries(VOICES)) server.voices[language] = { male: idOf(pair.male) || idOf(VOICES.it.male), female: idOf(pair.female) || idOf(VOICES.it.female) };
+            if (!server.voices.it.male || !server.voices.it.female) throw new Error('Voci italiane assenti.');
             resolve();
           } catch (error) { reject(error); }
         });
@@ -174,9 +190,9 @@ class ZonosSpeechService {
       const server = await this.ensureServer();
       if (job.cancelled) throw cancelledError();
       const pcm = await this.stream(server, job, { text: clean, language: SERVER_LANGUAGES[language] || language, stream: true,
-        seed: 7, max_tokens: maxFrames(clean), speaker_embedding_id: server.voices[gender === 'female' ? 'female' : 'male'],
-        ...(Object.hasOwn(TONES, delivery) ? { controls: TONES[delivery] } : {}) }, onChunk);
-      return { backend: 'zonos3', mimeType: 'audio/wav', audio: addWavePreroll(waveFromPcm(pcm, this.sampleRate)),
+        seed: 7, max_tokens: maxFrames(clean), speaker_embedding_id: (server.voices[language] || server.voices.it)[gender === 'female' ? 'female' : 'male'],
+        controls: Object.hasOwn(TONES, delivery) ? TONES[delivery] : PLAIN }, onChunk);
+      return { backend: 'zonos3', mimeType: 'audio/wav', audio: waveFromPcm(pcm, this.sampleRate),
         metrics: { firstChunkMs: job.firstChunkMs, totalMs: Math.round(performance.now() - startedAt), audioMs: Math.round(pcm.length / 2 / this.sampleRate * 1000) } };
     } finally {
       if (this.active === job) this.active = null;
@@ -187,13 +203,15 @@ class ZonosSpeechService {
   stream(server, job, body, onChunk) {
     const startedAt = performance.now();
     const resampler = this.sampleRate === NATIVE_RATE ? null : new PcmResampler(NATIVE_RATE, this.sampleRate);
-    const chunker = typeof onChunk === 'function' ? new SpeechChunker({ emit: (chunk, index) => {
+    const chunker = typeof onChunk === 'function' ? new SpeechChunker({ growth: 1.2, emit: (chunk) => {
       if (job.cancelled) return undefined;
       job.firstChunkMs ??= Math.round(performance.now() - startedAt);
-      return onChunk(index ? chunk : { ...chunk, audio: addWavePreroll(chunk.audio) });
+      return onChunk(chunk);
     } }) : null;
+    const lead = new LeadTrimmer(this.sampleRate, { keepSeconds: BREATH_SECONDS }), tail = new TailSoftener(this.sampleRate);
     const parts = [];
-    const accept = (samples) => {
+    const accept = (heard, last = false) => {
+      const samples = tail.push(lead.push(heard, last), last);
       if (!samples.length) return;
       const pcm = pcmFromFloat(samples);
       parts.push(pcm);
@@ -224,7 +242,7 @@ class ZonosSpeechService {
         response.once('error', fail);
         response.once('end', () => {
           if (job.cancelled || !response.complete) { fail(); return; }
-          if (resampler) accept(resampler.push(new Float32Array(0), true));
+          accept(resampler ? resampler.push(new Float32Array(0), true) : new Float32Array(0), true);
           clearTimeout(timer);
           if (!parts.length) { reject(new Error('Audio ZONOS3 non valido.')); return; }
           Promise.resolve(chunker?.flush()).then(() => (job.cancelled ? reject(cancelledError()) : resolve(Buffer.concat(parts))), reject);

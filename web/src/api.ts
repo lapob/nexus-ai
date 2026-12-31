@@ -68,13 +68,15 @@ interface Session { token: string; expiresAt: number }
 
 let pending: Promise<Session> | null = null;
 
+const forgetSession = () => { try { window.sessionStorage.removeItem(SESSION_KEY); } catch { /* storage non disponibile */ } };
+
 async function bootstrap(): Promise<Session> {
   const response = await fetch('/api/guest/bootstrap', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit',
     body: JSON.stringify({ installationId: installationId() })
   });
   const body = await response.json().catch(() => ({}));
-  if (body.code === 'OWNER_ONLY') { window.dispatchEvent(new Event(ACCESS_CLOSED)); throw Object.assign(new Error('Questa AI è privata.'), { ownerOnly: true }); }
+  if (body.code === 'OWNER_ONLY') { forgetSession(); window.dispatchEvent(new Event(ACCESS_CLOSED)); throw Object.assign(new Error('Questa AI è privata.'), { ownerOnly: true }); }
   if (!response.ok || typeof body.token !== 'string') throw new Error(body.error || 'Sessione non disponibile. Riprova tra poco.');
   const session = { token: body.token, expiresAt: Number(body.expiresAt) || Date.now() + 30 * 60_000 };
   try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* sessione solo in memoria */ }
@@ -83,7 +85,14 @@ async function bootstrap(): Promise<Session> {
 
 /** L'ingresso è aperto? null se ora non risponde. */
 export async function admitted(): Promise<boolean | null> {
-  try { await session(); return true; } catch (failure) { return (failure as { ownerOnly?: boolean })?.ownerOnly ? false : null; }
+  try {
+    // Lo dice il server, non la chiave della scheda: quella sembra buona anche dopo che l'ingresso si è chiuso.
+    const response = await fetch('/api/status', { cache: 'no-store', credentials: 'omit' });
+    if (response.status === 403 && (await response.json().catch(() => ({}))).code === 'OWNER_ONLY') { forgetSession(); return false; }
+    if (!response.ok) return null;
+    await session();
+    return true;
+  } catch (failure) { return (failure as { ownerOnly?: boolean })?.ownerOnly ? false : null; }
 }
 
 /** Riusa il token della scheda finché valido; un solo bootstrap concorrente. */

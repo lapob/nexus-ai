@@ -84,7 +84,7 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [is-fullwidth-code-point](https://github.com/sindresorhus/is-fullwidth-code-point) | 3.0.0 | MIT |
 | [isexe](https://github.com/isaacs/isexe) | 2.0.0 | ISC |
 | [jose](https://github.com/panva/jose) | 6.2.13 | MIT |
-| [js-yaml](https://github.com/nodeca/js-yaml) | 4.3.2 | MIT |
+| [js-yaml](https://github.com/nodeca/js-yaml) | 4.3.3 | MIT |
 | [jsonfile](git@github.com:jprichardson/node-jsonfile) | 6.2.1 | MIT |
 | [lazy-val](https://github.com/develar/lazy-val) | 1.0.5 | MIT |
 | [locate-path](https://github.com/sindresorhus/locate-path) | 5.0.0 | MIT |
@@ -1440,7 +1440,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### js-yaml@4.3.2
+### js-yaml@4.3.3
 
 ```text
 (The MIT License)

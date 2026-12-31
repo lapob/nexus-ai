@@ -36,8 +36,6 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
     private static final int MISTAKES = 3;
     private static final String AWAY = "Il PC non risponde";
     private static final long TICK_MS = 200L;
-    /** Silenzio che basta quando la frase è completa, e quello che si concede a chi cerca le parole. */
-    private static final int ENDS_MS = 540, HANGS_MS = 1_800;
     private static final long LOOK_MS = 2_500L, WAKE_MS = 150_000L;
 
     private final AssistantScene scene;
@@ -257,7 +255,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
             mine.status = status;
             mine.value = value;
             if (mine.last) heard(mine);
-            else ears.linger(mine.pause, AssistantManners.complete(textOf(value)) ? ENDS_MS : HANGS_MS);
+            else ears.linger(mine.pause, AssistantManners.patience(textOf(value)));
         });
     }
 

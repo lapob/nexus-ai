@@ -16,6 +16,9 @@ const MODEL_CATALOG = Object.freeze({
   // Misurato 18/12/2026 su RX 9070 XT 16 GB a 32K: 13,5 di 13,8 GB in VRAM, 68 token/s in uscita
   // e 1.278 in lettura contro 13 e 684 di qwen3:14b; suite base 18/18.
   'gemma4:26b-a4b-it-qat': Object.freeze({ id: 'gemma4:26b-a4b-it-qat', productName: 'NexusNXS Apex', role: 'chat', downloadBytes: 15_634_200_848, minimumTier: 'ultra' }),
+  // Qwen4 35B-A3B (Apache 2.0): ragiona meglio di Gemma sui problemi difficili, ma occupa tutta la scheda e una parte della RAM. Non
+  // entra mai da solo nella scelta automatica: lo chiama chi sceglie «Approfondito». Si aggiunge a mano, vedi docs/AI_RUNTIME.md.
+  'qwen4:35b-a3b-iq3': Object.freeze({ id: 'qwen4:35b-a3b-iq3', productName: 'NexusNXS Zenith', role: 'deep', downloadBytes: 28_822_000_000, minimumTier: 'ultra', mapped: true, freeMemoryBytes: 6 * GIB }),
   // Harrier 0.6B (Microsoft, MIT), conversione GGUF Q8_0: si aggiunge a mano, vedi docs/AI_RUNTIME.md.
   'harrier-embedding:0.6b': Object.freeze({ id: 'harrier-embedding:0.6b', productName: 'NexusNXS Memory', role: 'memory', downloadBytes: 639_000_000, minimumTier: 'lite' }),
   'qwen3-embedding:0.6b': Object.freeze({ id: 'qwen3-embedding:0.6b', productName: 'NexusNXS Memory', role: 'memory', downloadBytes: 638_976_000, minimumTier: 'lite' })
@@ -104,7 +107,8 @@ function isUserSelectableModel(value) {
   // resta disponibile a Ollama per compatibilità, ma non è una scelta distinta
   // e comprensibile nell'interfaccia pubblica.
   return !/^nexus-nexus-personal(?::|$)/i.test(id)
-    && id !== 'qwen3:30b';
+    && id !== 'qwen3:30b'
+    && MODEL_CATALOG[id]?.role !== 'deep';
 }
 
 /**

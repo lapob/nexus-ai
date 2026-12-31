@@ -41,7 +41,7 @@ app.whenReady().then(async () => {
         .filter((node) => node.getClientRects().length).map((node) => node.getBoundingClientRect());
       const right = Math.max(...actions.map((box) => box.right));
       const drag = getComputedStyle(document.querySelector('.topbar')).getPropertyValue('app-region') || getComputedStyle(document.querySelector('.topbar')).webkitAppRegion;
-      const controls = [...document.querySelectorAll('.window-controls .window-control')].map((node) => node.getBoundingClientRect());
+      const controls = [...document.querySelectorAll('.topbar .window-controls .window-control')].map((node) => node.getBoundingClientRect());
       const bar = document.querySelector('.topbar'); const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:env(titlebar-area-x, -1px);width:env(titlebar-area-width, 3px);height:env(titlebar-area-height, 5px)'; document.body.append(probe); const pr = probe.getBoundingClientRect(); const sheet = [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((r) => r.cssText); } catch { return []; } }).join(' '); const tb = bar.getBoundingClientRect(); const cmd = [...bar.querySelectorAll('button')].pop()?.getBoundingClientRect(); return { barH: tb.height, iconMid: cmd ? cmd.top + cmd.height / 2 : null, pad: getComputedStyle(bar).paddingRight, probe: [pr.left, pr.width, pr.height], hasEnv: sheet.includes('titlebar-area'), hasDrag: /app-region/.test(sheet), visible: Boolean(wco?.visible), areaRight: area ? area.x + area.width : null, areaHeight: area?.height ?? null, actionsRight: right, viewport: innerWidth, drag,
         controls: controls.length, controlsRight: controls.length ? Math.max(...controls.map((box) => box.right)) : null,
         controlsMidOffset: controls.length ? Math.max(...controls.map((box) => Math.abs(box.top + box.height / 2 - (tb.top + tb.height / 2)))) : null,
@@ -75,11 +75,20 @@ app.whenReady().then(async () => {
     const crop = shot.thumbnail.crop({ x: Math.round((bounds.x + bounds.width - 420 - display.bounds.x) * scale), y: Math.round((bounds.y - display.bounds.y) * scale), width: Math.round(420 * scale), height: Math.round(90 * scale) });
     fs.writeFileSync(path.join(out, `overlay-${width}.png`), crop.toPNG());
     fs.writeFileSync(path.join(out, `window-${width}.png`), (await win.webContents.capturePage()).toPNG());
-    results.push({ width, ...metrics });
+    // Con una schermata davanti i tre controlli restano visibili, al loro posto e cliccabili.
+    const veiled = await win.webContents.executeJavaScript(`(() => {
+      const place = () => [...document.querySelectorAll('.topbar .window-control')].map((node) => { const box = node.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; });
+      const veil = document.createElement('div'); veil.className = 'overlay'; document.body.append(veil);
+      const shown = [...document.querySelectorAll('.window-layer .window-control')].map((node) => { const box = node.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2, node }; });
+      const free = shown.filter(({ x, y, node }) => node.contains(document.elementFromPoint(x, y))).length;
+      const shift = Math.max(...place().map(([x, y], index) => Math.hypot(x - shown[index].x, y - shown[index].y)));
+      veil.remove(); return { free, shift };
+    })()`);
+    results.push({ width, ...metrics, veiled });
   }
   win.destroy();
   fs.writeFileSync(path.join(out, 'overlay.json'), JSON.stringify(results, null, 2));
-  const broken = results.filter((entry) => entry.visible || entry.controls !== 3 || entry.controlsRight > entry.viewport - 4 || entry.controlsMidOffset > 1.5 || entry.drag !== 'drag' || entry.collisions.length);
+  const broken = results.filter((entry) => entry.visible || entry.controls !== 3 || entry.controlsRight > entry.viewport - 4 || entry.controlsMidOffset > 1.5 || entry.drag !== 'drag' || entry.collisions.length || entry.veiled.free !== 3 || entry.veiled.shift > 1.5);
   console.log(broken.length ? `Barra desktop non corretta: ${JSON.stringify(broken)}` : `Barra desktop corretta su ${results.length} larghezze: riduci/ingrandisci/chiudi integrati, centrati, nessuna collisione, trascinabile.`);
   app.exit(broken.length ? 1 : 0);
 });

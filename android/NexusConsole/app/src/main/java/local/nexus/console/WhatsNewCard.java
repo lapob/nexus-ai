@@ -24,9 +24,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Accendi il PC da un dispositivo e l'altro mostra subito lo stesso caricamento",
-        "Chiudi e riapri: l'accensione riprende dal punto in cui era",
-        "Un solo caricamento, dal tasto fino alle pagine"
+        "NexusNXS aspetta che tu abbia finito: una pausa per pensare non ti interrompe più",
+        "Voce più naturale: le frasi si chiudono dolcemente, senza tagli",
+        "Passaggi più morbidi fra pagine e pannelli"
     };
 
     /**

@@ -7,7 +7,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const { ZonosSpeechService, spokenText } = require('../src/voice/zonos-speech');
-const { PcmResampler, SpeechChunker, waveFromPcm } = require('../src/voice/speech-pcm');
+const { LeadTrimmer, PcmResampler, SpeechChunker, TailSoftener, waveFromPcm } = require('../src/voice/speech-pcm');
 const { FallbackSpeechService } = require('../src/voice/fallback-speech');
 const { RemoteSpeechQueue } = require('../src/voice/speech-arbiter');
 
@@ -28,7 +28,7 @@ function fakeServer(t, { hang = false } = {}) {
     state.spawns.push({ file, args, options });
     const server = http.createServer((request, response) => {
       if (request.headers.authorization !== `Bearer ${options.env.ZONOS3_ACCESS_TOKEN}`) { state.unauthorized += 1; response.writeHead(401).end(); return; }
-      if (request.url === '/v2/speakers') { response.end(JSON.stringify({ speakers: [{ id: 'g', label: 'Ginevra it F 1' }, { id: 'l', label: 'Lorenzo it M 1' }] })); return; }
+      if (request.url === '/v2/speakers') { response.end(JSON.stringify({ speakers: [{ id: 'g', label: 'Ginevra it F 1' }, { id: 'l', label: 'Lorenzo it M 1' }, { id: 'w', label: 'Wyatt en-American M 1' }] })); return; }
       const parts = []; request.on('data', (part) => parts.push(part)); request.on('end', () => {
         state.bodies.push(JSON.parse(Buffer.concat(parts)));
         response.on('close', () => { if (!response.writableEnded) state.closed += 1; });
@@ -47,7 +47,7 @@ function fakeServer(t, { hang = false } = {}) {
 
 const seconds = (audio, rate) => (audio.length - 44) / 2 / rate;
 
-test('ZONOS3 usa le voci italiane, la lingua giusta e un server locale con chiave propria', async (t) => {
+test('ZONOS3 usa voci madrelingua, la lingua giusta e un server locale con chiave propria', async (t) => {
   const { state, spawnProcess } = fakeServer(t);
   const voice = new ZonosSpeechService({ runtimeDirectory: runtime(t), spawnProcess });
   assert.equal(voice.capabilities().available, true);
@@ -55,16 +55,16 @@ test('ZONOS3 usa le voci italiane, la lingua giusta e un server locale con chiav
   const [result] = await Promise.all([voice.synthesize({ text: 'Ciao, sono NexusNXS.', gender: 'female', onChunk: (chunk) => chunks.push(chunk) }), voice.ensureServer()]);
   await voice.synthesize({ text: 'Hello.', language: 'en' });
   assert.equal(state.spawns.length, 1, 'un solo server, anche con richieste durante l’avvio');
-  assert.deepEqual(state.bodies.map((body) => [body.speaker_embedding_id, body.language, body.text]), [['g', 'it', 'Ciao, sono Nexus.'], ['l', 'en_us', 'Hello.']]);
+  assert.deepEqual(state.bodies.map((body) => [body.speaker_embedding_id, body.language, body.text]), [['g', 'it', 'Ciao, sono Nexus.'], ['w', 'en_us', 'Hello.']]);
   const { args, options } = state.spawns[0];
   assert.deepEqual(args.slice(1, 6), ['--host', '127.0.0.1', '--port', '0', '--cpu']);
   assert.match(options.env.ZONOS3_ACCESS_TOKEN, /^[a-f0-9]{48}$/);
   assert.equal(options.env.ZONOS3_EXIT_WITH_STDIN, '1', 'il server muore con il processo padre');
   assert.equal(options.env.NEXUS_VOICE_ENGINE, undefined);
   assert.equal(state.unauthorized, 0);
-  assert.ok(Math.abs(seconds(result.audio, 44_100) - 2.14) < .01);
+  assert.ok(Math.abs(seconds(result.audio, 44_100) - 2.34) < .01);
   assert.ok(chunks.length >= 2 && chunks.every((chunk, index) => chunk.seq === index));
-  assert.ok(Math.abs(chunks.reduce((sum, chunk) => sum + seconds(chunk.audio, 44_100), 0) - 2.14) < .01, 'nessun campione perso o ripetuto');
+  assert.ok(Math.abs(chunks.reduce((sum, chunk) => sum + seconds(chunk.audio, 44_100), 0) - 2.34) < .01, 'nessun campione perso o ripetuto');
   assert.equal(voice.shutdown(), true);
   assert.equal(voice.capabilities().available, false);
 });
@@ -160,4 +160,25 @@ test('un client che rifiuta un blocco interrompe la lettura', async () => {
   const chunker = new SpeechChunker({ emit: () => { throw new Error('client chiuso'); } });
   chunker.push({ audio: waveFromPcm(Buffer.alloc(48_000), 24_000) });
   await assert.rejects(chunker.flush(), /client chiuso/);
+});
+
+test('una frase non finisce mai a bocca aperta: si spegne e lascia un filo d’aria', () => {
+  const loud = Float32Array.from({ length: 1_000 }, () => .5), tail = new TailSoftener(1_000);
+  const first = tail.push(loud);
+  assert.equal(first.length, 965, 'trattiene solo gli ultimi istanti');
+  const closed = tail.push(new Float32Array(0), true);
+  assert.equal(closed.length, 195);
+  assert.ok(closed[0] > .49 && closed[17] < .3 && Math.abs(closed[34]) < 1e-6);
+  assert.ok(closed.slice(35).every((value) => value === 0));
+  assert.equal(new TailSoftener(1_000).push(new Float32Array(0), true).length, 0, 'nessun suono, nessuna aria');
+});
+
+test('l’attacco è sempre uguale: resta un respiro di silenzio, qualunque cosa faccia il motore', () => {
+  const voice = Float32Array.from({ length: 500 }, () => .5), quiet = (size) => new Float32Array(size);
+  const slow = new LeadTrimmer(1_000);
+  assert.equal(slow.push(quiet(150)).length, 0, 'il silenzio si trattiene');
+  assert.equal(slow.push(Float32Array.from([...quiet(100), ...voice])).length, 600);
+  assert.equal(slow.push(quiet(80)).length, 80, 'le pause dopo restano com’erano');
+  assert.equal(new LeadTrimmer(1_000).push(voice).length, 600, 'chi comincia subito prende fiato');
+  assert.equal(new LeadTrimmer(1_000).push(quiet(40), true).length, 40, 'un silenzio intero non sparisce');
 });

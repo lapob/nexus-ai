@@ -1,3 +1,12 @@
+### NexusNXS 0.3.88 (31 dicembre 2026)
+
+- **La finestra è sempre tua**: riduci, ingrandisci e chiudi restano a portata di mano sopra ogni schermata, anche quando l'AI è privata.
+- **Voce più naturale**: le frasi si chiudono dolcemente, e inglese, francese, tedesco, spagnolo, portoghese, cinese, coreano e hindi hanno la loro voce.
+- **Tutto al momento giusto**: quando chi possiede l'AI la chiude agli altri, l'app lo mostra subito.
+- **Movimenti più morbidi** fra pagine, menu e pannelli.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.87 (29 dicembre 2026)
 
 - **Domande che continuano**: «E a Roma?», «e domani?». Dopo una domanda sul meteo o sulle notizie basta così, l'AI riprende la domanda di prima.

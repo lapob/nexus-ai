@@ -8,12 +8,12 @@ package local.nexus.motion;
 public final class NexusMotion {
     private NexusMotion() {}
 
-    public static final int ENTER = 220;
-    public static final int EXIT = 150;
-    public static final int QUICK = 140;
+    public static final int ENTER = 300;
+    public static final int EXIT = 200;
+    public static final int QUICK = 170;
     public static final int FADE_DELAY = 12;
     public static final int CURSOR_PULSE = 520;
-    public static final int CONTENT_SWAP = 260;
+    public static final int CONTENT_SWAP = 330;
     public static final int MATERIALIZE = 430;
     public static final int AMBIENT_PULSE = 950;
     public static final int PRESS = 85;

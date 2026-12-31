@@ -280,8 +280,8 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /content\.setAlpha\(settling \? 0f : landing \? \.06f : enter \? \.2f : 1f\)/, 'cambiando superficie la pagina è subito piena');
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'android/shared-console/src/main/java/local/nexus/console/ui/BackScene.java'), 'utf8'), /\.setAlpha\([^)]*(?:glimpse|near)/, 'tra una sezione e l\'altra nessuna trasparenza');
   assert.match(consoleBuild, /shared-motion\/src\/main\/java/);
-  assert.match(sharedMotion, /public static final int ENTER = 220/);
-  assert.match(sharedMotion, /public static final int CONTENT_SWAP = 260/);
+  assert.match(sharedMotion, /public static final int ENTER = 300/);
+  assert.match(sharedMotion, /public static final int CONTENT_SWAP = 330/);
   assert.match(sharedMotion, /profileScale\(boolean lowRam, boolean powerSave\)/, 'uno schermo veloce non deve accorciare le animazioni');
   const { motion } = require('../config/nexus-design-tokens.json');
   assert.equal(Number(sharedMotion.match(/SPRING_DAMPING = ([\d.]+)/)[1]), motion.springDamping, 'la stessa molla su telefono, orologio, web e desktop');

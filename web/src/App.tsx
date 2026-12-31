@@ -204,6 +204,9 @@ function useMedia(query: string) {
   return matches;
 }
 
+/** Ogni quanto si guarda se l'ingresso è ancora aperto. */
+const ACCESS_LOOK_MS = 6_000;
+
 function useServiceStatus() {
   const [status, setStatus] = useState<ServiceStatus>('unknown');
   useEffect(() => {
@@ -380,12 +383,31 @@ export function App() {
   // Il proprietario può chiudere l'ingresso agli altri: lo si dice subito, prima di scrivere a vuoto.
   const [closed, setClosed] = useState(false);
   useEffect(() => {
-    const refused = () => setClosed(true);
+    if (!platform.admitted) return undefined;
+    let alive = true, timer = 0, shut = false;
+    const turn = (next: boolean) => {
+      if (!alive || next === shut) return;
+      shut = next;
+      setClosed(next);
+      if (!next) void platform.capabilities().then(setCaps);
+    };
+    // Chiude e riapre da sé, con la pagina aperta davanti; fuori vista non chiede nulla e guarda appena si torna.
+    const look = async () => {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      const allowed = await platform.admitted!().catch(() => null);
+      if (!alive) return;
+      if (allowed !== null) turn(!allowed);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(look, ACCESS_LOOK_MS);
+    };
+    const refused = () => turn(true);
+    void look();
     window.addEventListener(ACCESS_CLOSED, refused);
-    void platform.admitted?.().then((allowed) => { if (allowed === false) setClosed(true); });
-    return () => window.removeEventListener(ACCESS_CLOSED, refused);
+    window.addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    return () => { alive = false; window.clearTimeout(timer); window.removeEventListener(ACCESS_CLOSED, refused); window.removeEventListener('focus', look); document.removeEventListener('visibilitychange', look); };
   }, []);
-  const reopened = useCallback(() => { setClosed(false); void platform.capabilities().then(setCaps); }, []);
   useEffect(() => {
     const expired = () => setPaired(false);
     window.addEventListener('nxs-paired-expired', expired);
@@ -1330,9 +1352,10 @@ export function App() {
           {shortcutsOpen && <Suspense fallback={null}><Shortcuts onClose={() => setShortcutsOpen(false)} /></Suspense>}
           {settingsOpen && <Suspense key="settings" fallback={null}><Settings initialSection={settingsOpen} notify={notify} preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
           {!paired && <Suspense fallback={null}><PairingScreen onPaired={() => { setPaired(true); notify('Dispositivo collegato.'); }} /></Suspense>}
-          {closed && platform.admitted && <Suspense key="access" fallback={null}><AccessScreen admitted={platform.admitted} onEntered={reopened} /></Suspense>}
+          {closed && <Suspense key="access" fallback={null}><AccessScreen /></Suspense>}
         </AnimatePresence>
 
+        {typeof desktopBridge?.windowAction === 'function' && <Suspense fallback={null}><section className="window-layer" aria-label="Comandi della finestra"><WindowControls /></section></Suspense>}
         <GpuWarmup />
         <Suspense fallback={null}><Tooltips /></Suspense>
         <Confirmations />

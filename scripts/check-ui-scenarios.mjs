@@ -267,7 +267,26 @@ const scenarios = [
   { name: 'home-mobile', viewport: mobile, mobile: true, expect: ['.welcome h2'] },
   { name: 'home-landscape', viewport: { width: 844, height: 390 }, reducedMotion: 'reduce', expect: ['.welcome h2'] },
   { name: 'closed', viewport: desktop, closed: true, expect: ['.access-sheet a[href]'] },
+  // Nell'app desktop i controlli della finestra restano cliccabili anche con l'AI privata, a ogni misura.
+  { name: 'closed-window', viewport: desktop, closed: true, init: () => {
+    window.windowCalls = [];
+    const answers = { serviceAccess: false, windowAction: { maximized: false, fullscreen: false, focused: true } };
+    window.nexus = new Proxy({}, { get: (_target, name) => (name === 'then' ? undefined : String(name).startsWith('on') ? () => () => {} : async (action) => {
+      if (name === 'windowAction') window.windowCalls.push(action);
+      return answers[name] ?? null;
+    }) });
+  }, run: async (page) => {
+    await page.waitForSelector('.access-sheet');
+    for (const size of [{ width: 1920, height: 1080 }, { width: 1024, height: 640 }, { width: 720, height: 560 }, desktop]) {
+      await page.setViewportSize(size);
+      for (const action of ['minimize', 'size', 'close']) await page.click(`.window-layer [data-action="${action}"]`, { timeout: 3_000 });
+    }
+    const calls = await page.evaluate(() => window.windowCalls.filter((action) => action !== 'state').join());
+    if (calls !== Array(4).fill('minimize,toggle-maximize,close').join()) throw new Error(`controlli finestra non raggiungibili: ${calls}`);
+  }, expect: ['.access-sheet a[href]', '.window-layer [data-action="close"]'] },
   { name: 'closed-mobile', viewport: mobile, mobile: true, closed: true, expect: ['.access-sheet a[href]'] },
+  // Il proprietario chiude e riapre mentre la pagina è davanti: la schermata arriva e se ne va da sola.
+  { name: 'closed-live', viewport: desktop, closed: 'live', run: async (page) => { await page.waitForSelector('.composer textarea, textarea[aria-label="Messaggio"]'); await page.waitForSelector('.access-sheet', { timeout: 9_000 }); await page.waitForSelector('.access-sheet', { state: 'detached', timeout: 9_000 }); } },
   { name: 'closed-reopen', viewport: desktop, closed: 'reopen', run: async (page) => { await page.waitForSelector('.access-sheet'); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForSelector('.access-sheet', { state: 'detached' }); } },
   { name: 'slash-menu', viewport: desktop, run: async (page) => { await page.click('textarea[aria-label="Messaggio"]'); await page.keyboard.type('/r'); }, expect: ['.slash-menu li'] },
   { name: 'thread', viewport: desktop, state: thread, run: async (page) => { await page.hover('.message.user >> nth=0'); }, expect: ['.thread .message.assistant', '.inline-action'] },
@@ -831,9 +850,10 @@ for (const scenario of chosen) {
   // PC irraggiungibile: readyz e API rispondono come il gateway quando il servizio è spento.
   if (scenario.offline) await context.route(/\/(readyz|api\/)/, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ status: scenario.offline === true ? 'offline' : scenario.offline, retryAfter: 8 }) }));
   if (scenario.closed) {
-    let knocks = 0;
+    let knocks = 0, looks = 0;
     const answer = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    await context.route('**/api/guest/bootstrap', (route) => (scenario.closed === 'reopen' && ++knocks > 1 ? route.fallback() : answer(route, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' })));
+    if (scenario.closed === 'live') await context.route('**/api/status', (route) => (++looks === 2 ? answer(route, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' }) : answer(route, 200, { product: 'NexusNXS', anonymousAvailable: true })));
+    else await context.route('**/api/guest/bootstrap', (route) => (scenario.closed === 'reopen' && ++knocks > 1 ? route.fallback() : answer(route, 403, { error: 'Questa AI è privata.', code: 'OWNER_ONLY' })));
   }
   // Ospite della sandbox servito come in produzione (stessa pagina e CSP di src/shared/sandbox-host.js).
   await context.route('https://nexusnxs.com/sandbox/v1', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',

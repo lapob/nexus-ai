@@ -55,18 +55,18 @@ concordano, l’assistente chiede di ripetere. A 5 dB accetta le stesse 42 frasi
 npm run voice:provision:listening
 ```
 
-## Voce italiana
+## Voce
 
-La voce predefinita è **ZONOS3-Mini** (Zyphra, pesi Apache-2.0), con le voci
-italiane native Lorenzo e Ginevra. Gira sulla sola CPU: la memoria video resta
+La voce predefinita è **ZONOS3-Mini** (Zyphra, pesi Apache-2.0) in 27 lingue. Italiano (Lorenzo e Ginevra),
+inglese, tedesco, spagnolo, francese, portoghese, cinese, coreano e hindi hanno una voce madrelingua. Gira sulla sola CPU: la memoria video resta
 tutta al modello di chat. `FallbackSpeechService` passa a **Kokoro**
 (`im_nicola`, `if_sara`) quando il runtime manca o un errore arriva prima del
 primo suono; `NEXUS_VOICE_ENGINE=kokoro` usa soltanto Kokoro.
 
 | Processore a 8 core | ZONOS3-Mini | Kokoro |
 |---|---:|---:|
-| Primo suono, motore caldo | ~650 ms | 810–847 ms |
-| Tempo di sintesi per secondo di voce | 0,47–0,55 s | 0,13–0,14 s |
+| Primo suono, motore caldo | ~580 ms | 810–847 ms |
+| Tempo di sintesi per secondo di voce | 0,40–0,50 s | 0,13–0,14 s |
 | Frequenza | 44,1 kHz (24 kHz da remoto) | 24 kHz |
 | Memoria video | 0 | 0 |
 
@@ -74,6 +74,8 @@ primo suono; `NEXUS_VOICE_ENGINE=kokoro` usa soltanto Kokoro.
   termina insieme a NexusNXS perché legge fino alla chiusura del suo stdin.
 - I blocchi crescono durante la frase (`SpeechChunker`): il primo parte subito, i
   successivi restano sempre davanti alla riproduzione.
+- Ogni frase comincia con un respiro uguale (`LeadTrimmer`) e si spegne con un filo d’aria (`TailSoftener`). Niente
+  `speaker_cfg_scale`: sopra 1 il motore chiudeva le frasi mentre stava ancora parlando.
 - L'interruzione chiude la richiesta e lascia caldo il motore; dopo 15 minuti di
   silenzio il server si chiude e libera la memoria.
 - Desktop e richieste remote usano motori separati e non si fermano a vicenda.
@@ -82,14 +84,14 @@ primo suono; `NEXUS_VOICE_ENGINE=kokoro` usa soltanto Kokoro.
 
 In `vendor/zonos3` (escluso da Git) servono `bin/` con il server e le sue DLL, e
 `gguf/` con `backbone-ptq.gguf`, `zac-keep2.gguf`, `spk-encoder.gguf`,
-`steer.gguf` e `voices/Italian`, da `Zyphra/ZONOS3-Mini` su Hugging Face.
+`steer.gguf` e `voices/` con tutte le lingue, da `Zyphra/ZONOS3-Mini` su Hugging Face.
 Il server si compila dal sorgente `Zyphra/ZONOS3-Mini`, revisione
-`77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74`, con GCC per Windows, CMake, Ninja e Rust
+`9d9dfaae33f8b8303f22966e7b047fb976f261b2`, con GCC per Windows, CMake, Ninja e Rust
 (`x86_64-pc-windows-gnu`):
 
 ```powershell
 git apply config/patches/zonos3-windows.patch   # nella copia del sorgente
-cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DGGML_NATIVE=ON "-DCMAKE_EXE_LINKER_FLAGS=-static -s" servers/ggml
+cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DGGML_NATIVE=ON "-DCMAKE_C_FLAGS=-Wa,-muse-unaligned-vector-move" "-DCMAKE_CXX_FLAGS=-Wa,-muse-unaligned-vector-move" "-DCMAKE_EXE_LINKER_FLAGS=-static -s" servers/ggml
 cmake --build build --target zonos3-server
 ```
 

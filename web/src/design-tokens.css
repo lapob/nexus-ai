@@ -16,10 +16,10 @@
     --ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
     --spring: var(--ease-emphasized);
     --glide: var(--ease-emphasized);
-    --dur-quick: 140ms;
-    --dur-exit: 150ms;
-    --dur-enter: 220ms;
-    --dur-swap: 260ms;
+    --dur-quick: 170ms;
+    --dur-exit: 200ms;
+    --dur-enter: 300ms;
+    --dur-swap: 330ms;
     --dur-spring: 560ms;
     --travel: 16px;
     --scale-in: 0.987;

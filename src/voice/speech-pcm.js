@@ -79,7 +79,63 @@ class PcmResampler {
 
 // #endregion
 
-// #region 03 — Blocchi crescenti
+// #region 03 — Attacco e chiusura puliti
+
+/** La sintesi comincia con un paio di decimi di silenzio: ne resta solo un respiro, sempre uguale. */
+class LeadTrimmer {
+  constructor(sampleRate, { keepSeconds = .1, threshold = .012 } = {}) {
+    this.keep = Math.round(sampleRate * keepSeconds);
+    this.threshold = threshold;
+    this.held = new Float32Array(0);
+    this.started = false;
+  }
+
+  /** `last`: non arriverà altro, ciò che resta esce com'è. */
+  push(samples, last = false) {
+    if (this.started) return samples;
+    const heard = new Float32Array(this.held.length + samples.length);
+    heard.set(this.held); heard.set(samples, this.held.length);
+    const voice = heard.findIndex((value) => Math.abs(value) >= this.threshold);
+    if (voice < 0 && !last) { this.held = heard; return new Float32Array(0); }
+    this.started = true;
+    this.held = new Float32Array(0);
+    if (voice < 0) return heard;
+    if (voice >= this.keep) return heard.slice(voice - this.keep);
+    const padded = new Float32Array(heard.length + this.keep - voice);
+    padded.set(heard, this.keep - voice);
+    return padded;
+  }
+}
+
+/** Il motore a volte finisce a bocca ancora aperta: la frase si spegne e lascia un filo d’aria prima della prossima. */
+class TailSoftener {
+  constructor(sampleRate, { fadeSeconds = .035, airSeconds = .16 } = {}) {
+    this.fade = Math.round(sampleRate * fadeSeconds);
+    this.air = Math.round(sampleRate * airSeconds);
+    this.held = new Float32Array(0);
+  }
+
+  /** Trattiene solo gli ultimi istanti; con `last` li sfuma e aggiunge l’aria. */
+  push(samples, last = false) {
+    const heard = new Float32Array(this.held.length + samples.length);
+    heard.set(this.held); heard.set(samples, this.held.length);
+    if (!last) {
+      const ready = Math.max(0, heard.length - this.fade);
+      this.held = heard.slice(ready);
+      return heard.slice(0, ready);
+    }
+    this.held = new Float32Array(0);
+    if (!heard.length) return heard;
+    const start = Math.max(0, heard.length - this.fade), closed = new Float32Array(heard.length + this.air);
+    closed.set(heard);
+    for (let index = start; index < heard.length; index += 1) closed[index] *= .5 + .5 * Math.cos((Math.PI * (index - start + 1)) / (heard.length - start));
+    return closed;
+  }
+}
+
+// #endregion
+
+// #region 04 — Blocchi crescenti
 
 /**
  * Unisce blocchi piccoli in blocchi sempre più lunghi: il primo parte dopo pochi
@@ -135,4 +191,4 @@ class SpeechChunker {
 
 // #endregion
 
-module.exports = { PcmResampler, SpeechChunker, pcmFromFloat, waveFromPcm };
+module.exports = { LeadTrimmer, PcmResampler, SpeechChunker, TailSoftener, pcmFromFloat, waveFromPcm };

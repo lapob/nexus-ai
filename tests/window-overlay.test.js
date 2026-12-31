@@ -37,6 +37,12 @@ test('solo tre azioni note, mittente verificato, schermo intero ripristinabile',
   assert.match(preload, /\['minimize', 'toggle-maximize', 'close', 'state'\]\.includes\(action\)/);
 });
 
+test('nessuna schermata copre i controlli della finestra', () => {
+  assert.match(read('web/src/App.tsx'), /className="window-layer"[^>]*><WindowControls \/>/);
+  const level = Number(/\.window-layer \{[^}]*z-index: (\d+)/.exec(styles)[1]);
+  for (const veil of ['overlay', 'confirm-overlay', 'gen-zoom']) assert.ok(level > Number(new RegExp(`\\.${veil} \\{[^}]*z-index: (\\d+)`).exec(styles)[1]), veil);
+});
+
 test('etichette italiane chiare e icona che segue lo stato', () => {
   for (const label of ['Riduci a icona', 'Ingrandisci', 'Ripristina finestra', 'Esci da schermo intero', 'Chiudi']) assert.ok(controls.includes(label), label);
   assert.match(controls, /data-expanded=\{expanded\}/);

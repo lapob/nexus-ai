@@ -133,6 +133,13 @@
   /* Controlli finestra integrati: area di selezione contenuta, glifi nitidi a 1.5px, ingrandisci ⇄ ripristina
      si trasforma (un quadrato diventa due sovrapposti), chiudi si accende di rosso solo al passaggio. */
   .window-controls[data-placeholder] { width: 134px; height: 34px; }
+  /* Nessuna schermata può chiudere dentro chi usa l'app: sopra ogni velo riduci, ingrandisci e chiudi restano al loro posto. */
+  .window-layer { display: none; position: fixed; top: 0; right: max(8px, env(safe-area-inset-right)); z-index: 95; height: 56px; align-items: center; -webkit-app-region: no-drag; app-region: no-drag; }
+  :root:has(:is(.overlay, .gen-zoom)) .window-layer { display: flex; }
+  :root:has(.window-layer):has(:is(.overlay, .gen-zoom)) .topbar .window-controls { visibility: hidden; }
+  :root:has(.window-layer) .gen-zoom-bar { top: 60px; }
+  :root:has(.window-layer) .overlay { --overlay-top: max(56px, 12vh); }
+  @media (max-height: 760px) { :root:has(.window-layer) .overlay { --overlay-top: 56px; } }
   .window-controls { display: flex; align-items: center; gap: 2px; margin-left: 4px; padding-left: 8px; position: relative; }
   .window-controls::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 20px; translate: 0 -50%;
     background: linear-gradient(transparent, color-mix(in oklab, var(--hairline) 70%, transparent), transparent); }

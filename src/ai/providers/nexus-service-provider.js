@@ -223,7 +223,13 @@ class NexusServiceProvider {
 
   /** Il servizio riconosce questa installazione? null se ora non risponde. */
   async admitted() {
-    try { await this.ensureToken(); return true; } catch (error) { return error?.ownerOnly === true ? false : null; }
+    try {
+      const token = await this.ensureToken();
+      // Una chiave già in tasca non dice se l'ingresso è ancora aperto: lo dice il server.
+      const response = await this.request('/api/status', { health: true, headers: { Authorization: `Bearer ${token}` } });
+      if (response.status === 403 && (await response.json().catch(() => ({}))).code === 'OWNER_ONLY') { this.token = ''; this.tokenExpiresAt = 0; return false; }
+      return response.ok ? true : null;
+    } catch (error) { return error?.ownerOnly === true ? false : null; }
   }
 
   payload(request) {

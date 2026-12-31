@@ -172,7 +172,7 @@ async function inspectBridge(target) {
           const settingsDiagnostic = (() => { const sheet = document.querySelector('[aria-labelledby="settings-title"]'); const rect = sheet?.getBoundingClientRect(); return { present: Boolean(sheet), rect: rect ? [rect.left, rect.top, rect.right, rect.bottom] : null, viewport: [innerWidth, innerHeight], menuItems: [...document.querySelectorAll('.profile-menu [role=menuitem]')].map((item) => item.textContent), overlays: [...document.querySelectorAll('.overlay, [role=dialog]')].map((node) => node.className), errors: window.__smokeErrors || [] }; })();
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await wait(300);
-          const windowControls = document.querySelectorAll('.window-controls .window-control').length === 3
+          const windowControls = document.querySelectorAll('.topbar .window-controls .window-control').length === 3
             && typeof (await window.nexus.windowAction('state'))?.maximized === 'boolean';
           return {
             settingsByShortcut,

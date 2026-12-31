@@ -170,12 +170,17 @@ test('l’app entra da dentro quando il server è sullo stesso PC, altrimenti da
   t.after(() => { global.fetch = original; });
   const make = () => new NexusServiceProvider({ service: { baseUrl: 'https://ai.example.com', privateDoor: () => state.door } });
   assert.equal(await make().admitted(), true);
-  assert.deepEqual(calls, [['http://127.0.0.1:32145', state.door.key]]);
+  assert.deepEqual(calls, [['http://127.0.0.1:32145', state.door.key], ['http://127.0.0.1:32145', undefined]], 'la chiave serve solo per entrare');
   state.door = null; calls.length = 0;
   assert.equal(await make().admitted(), false);
   assert.deepEqual(calls, [['https://ai.example.com', undefined]], 'la chiave non esce mai dal PC');
   state.open = true;
-  assert.equal(await make().admitted(), true);
+  const visitor = make();
+  assert.equal(await visitor.admitted(), true);
+  state.open = false;
+  assert.equal(await visitor.admitted(), false, 'chiuso mentre l’app è aperta: se ne accorge anche con la chiave ancora valida');
+  state.open = true;
+  assert.equal(await visitor.admitted(), true, 'e rientra da sola');
 });
 
 test('aprire e chiudere di fila funziona sempre, anche mentre Control rilegge i valori', async (t) => {

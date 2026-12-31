@@ -3,10 +3,10 @@ export const EMPHASIZED = [0.2, 0, 0, 1] as const;
 export const STANDARD = [0.2, 0, 0.2, 1] as const;
 /** Durate in secondi, come le vuole framer-motion. */
 export const DURATION = {
-  quick: 0.14,
-  exit: 0.15,
-  enter: 0.22,
-  swap: 0.26,
+  quick: 0.17,
+  exit: 0.2,
+  enter: 0.3,
+  swap: 0.33,
   spring: 0.56,
 } as const;
 export const TRAVEL_PX = 16;

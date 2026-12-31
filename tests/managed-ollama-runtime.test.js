@@ -87,6 +87,7 @@ test('la libreria della scheda video si ricorda per versione e, se non vede più
         const pinned = options.env.OLLAMA_LLM_LIBRARY || '';
         asked.push(pinned); live = true;
         assert.equal(options.env.LLAMA_ARG_FIT_TARGET, '1536', 'margine misurato: niente ricerca dell’incastro a ogni avvio');
+        assert.equal(options.env.LLAMA_ARG_SPEC_TYPE, 'ngram-simple', 'ciò che si ripete si anticipa: più veloce a parità di risposta');
         fs.writeSync(options.stdio[2], visible || !pinned ? rocm : 'msg="inference compute" id=cpu library=cpu\n');
         return new EventEmitter();
       }, terminateProcess() { live = false; } });

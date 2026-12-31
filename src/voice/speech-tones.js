@@ -3,20 +3,26 @@
  * @description Il tono delle frasi: chi risponde lo segna tra parentesi quadre, il segno non si vede e non si legge, si sente.
  */
 
+/** La voce di ogni giorno: parla, non legge. Niente guida forzata: accorciava le parole e chiudeva le frasi a metà suono. */
+const PLAIN = Object.freeze({ 'delivery.conversational': 1 });
+
 /** Intensità scelte ascoltando il motore: l’emozione si riconosce e le parole restano nitide. */
 const TONES = Object.freeze({
-  joyful: Object.freeze({ 'emotions.happy': 1.5, 'expressive.expressive': 3 }),
+  joyful: Object.freeze({ 'expressive.expressive': 3, 'delivery.conversational': 1 }),
   curious: Object.freeze({ 'expressive.expressive': 4, 'delivery.conversational': 1 }),
   surprised: Object.freeze({ 'emotions.surprised': 2, 'expressive.expressive': 3 }),
-  sad: Object.freeze({ 'emotions.sad': 3 }),
+  sad: Object.freeze({ 'emotions.sad': 1.5, 'delivery.conversational': 1 }),
   soothing: Object.freeze({ 'emotions.serene': 3 }),
   playful: Object.freeze({ 'expressive.expressive': 4, 'delivery.conversational': 2 }),
+  relieved: Object.freeze({ 'emotions.relieved': 2.5 }),
+  fond: Object.freeze({ 'emotions.adoring': 1.5 }),
   whisper: Object.freeze({ 'delivery.whisper': 1.5 })
 });
 
 const NAMES = Object.freeze([
   [/^(?:gioi|felic|allegr|content|entusias)/, 'joyful'], [/^(?:curios|interess)/, 'curious'], [/^(?:sorpr|stup|meravigl)/, 'surprised'],
   [/^(?:trist|dispiac|empati|malincon)/, 'sad'], [/^(?:calm|seren|dolc|rassicur|tranquill)/, 'soothing'], [/^(?:ironi|scherz|gioc|divert)/, 'playful'],
+  [/^(?:solliev|sollev)/, 'relieved'], [/^(?:affett|tener|caro|cara)/, 'fond'],
   [/^(?:sottovoc|sussurr|piano)/, 'whisper']
 ]);
 const toneNamed = (word) => NAMES.find(([pattern]) => pattern.test(word))?.[1] || '';
@@ -66,4 +72,4 @@ function createToneTrack() {
 /** Una risposta intera senza i segni del tono. */
 const withoutTones = (value) => createToneTrack().feed(value, true);
 
-module.exports = { TONES, createToneTrack, withoutTones };
+module.exports = { PLAIN, TONES, createToneTrack, withoutTones };
