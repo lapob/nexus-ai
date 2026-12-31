@@ -5,7 +5,7 @@
  */
 import { useMemo, useState, type MouseEvent } from 'react';
 import { answerParts, mergePicks, type Pick, type Seam } from './branch-merge';
-import { branchRows, compareBranches, wordChanges, type Piece } from './branches';
+import { branchRows, compareBranches, wordChanges, type Piece } from './branch-tree';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import type { Conversation, Message } from './store';

@@ -10,7 +10,7 @@ import { useDesktopPresence, useDesktopUpdate } from './desktopPresence';
 import { desktopBridge, platform } from './platform';
 import { pairedToken } from './paired';
 import brandIcon from './assets/nexus-mark-ui.png';
-import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
+import { ACCEPT, formatSize, limitsFor, type Pending } from './attachments';
 import { Core, pulseCore, type CoreState } from './Core';
 import { Icon } from './Icon';
 import { mindName } from './minds';
@@ -39,7 +39,7 @@ import { createFollower, nextFollowState, type Follower } from './follow-scroll'
 import { createPace } from './stream-pace';
 import { drawingIn, filesIn, missingFile, withoutOrders } from './drawing';
 import { growTrail, settleTrail } from './steps';
-import { SourceList, Thinking, Trail } from './Trail';
+import { Thinking, Trail } from './Trail';
 import { easeSpeed } from './living-speed';
 import { keepSiteIcon } from './site-icon';
 import type { ImageEdit, ImageRequest, ImageSize } from './imagine';
@@ -92,15 +92,18 @@ const loadVoice = async () => voiceApi ?? (voiceApi = await loadVoiceModule());
 const loadImagineModule = loadChunk(() => import('./imagine'));
 let imagineApi: typeof import('./imagine') | null = null;
 const loadImagine = async () => imagineApi ?? (imagineApi = await loadImagineModule());
+const loadAttachmentFiles = loadChunk(() => import('./attachment-files'));
 const loadMarkdown = loadChunk(() => import('./Markdown'));
 const Markdown = lazy(() => loadMarkdown().then((module) => ({ default: module.Markdown })));
+const loadSourceList = loadChunk(() => import('./SourceList'));
+const SourceList = lazy(() => loadSourceList().then((module) => ({ default: module.SourceList })));
 const loadProjects = loadChunk(() => import('./Projects'));
 const ProjectsPage = lazy(() => loadProjects().then((module) => ({ default: module.ProjectsPage })));
 const BoardPage = lazy(loadChunk(() => import('./Board').then((module) => ({ default: module.Board }))));
 const ProjectSheet = lazy(() => loadProjects().then((module) => ({ default: module.ProjectSheet })));
 const VoiceCaption = lazy(loadChunk(() => import('./VoiceCaption').then((module) => ({ default: module.VoiceCaption }))));
 if (typeof window !== 'undefined') {
-  const warm = () => { void loadMarkdown().catch(() => null); void loadProjects().catch(() => null); void loadVoice().catch(() => null); void loadSettings().catch(() => null); void loadImagine().catch(() => null); void loadAgentExtras().catch(() => null); };
+  const warm = () => { void loadMarkdown().catch(() => null); void loadSourceList().catch(() => null); void loadAttachmentFiles().catch(() => null); void loadProjects().catch(() => null); void loadVoice().catch(() => null); void loadSettings().catch(() => null); void loadImagine().catch(() => null); void loadAgentExtras().catch(() => null); };
   if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 2_500 }); else setTimeout(warm, 1_200);
 }
 // Fuori dal primo caricamento: il pannello documenti si apre su richiesta, la scheda di aggiornamento esiste solo sul desktop.
@@ -472,6 +475,7 @@ export function App() {
 
   const addFiles = useCallback(async (files: File[]) => {
     if (!files.length) return;
+    const { prepareFiles } = await loadAttachmentFiles();
     const { accepted, errors } = await prepareFiles(files, pending, limitsFor(platform.kind));
     if (accepted.length) setPending((current) => [...current, ...accepted]);
     if (errors.length) notify(errors[0]);
@@ -1258,7 +1262,7 @@ export function App() {
                           <Trail items={message.trail} note={phase} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
                           {message.content ? <div className="answer-text" data-ignite={generating && message.id === conversation!.messages.at(-1)?.id ? '' : undefined}><Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense></div> : message.trail?.length ? null : <Thinking label={phase} />}
                           {message.files?.length ? <Suspense fallback={null}><MadeFiles names={message.files} text={message.content} notify={notify} /></Suspense> : null}
-                          {message.content ? <SourceList sources={message.sources} /> : null}
+                          {message.content && message.sources?.length ? <Suspense fallback={null}><SourceList sources={message.sources} /></Suspense> : null}
                           {message.memory && <Suspense fallback={null}><MemoryChip notice={message.memory} onView={desktopBridge ? () => setSettingsOpen('memory') : undefined}
                             onUndo={desktopBridge && message.memory.action === 'remember' && message.memory.id && !message.memory.undone ? async () => {
                               try {

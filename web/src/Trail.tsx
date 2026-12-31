@@ -65,18 +65,3 @@ export function Trail({ items = [], live, writing, note = '' }: { items?: TrailI
 export function Thinking({ label }: { label: string }) {
   return <p className="thinking" role="status" aria-label={label || 'Sto pensando'}><span className="dots" aria-hidden="true"><i /><i /><i /></span>{label.replace(/…$/u, '')}</p>;
 }
-
-export function SourceList({ sources = [] }: { sources?: Array<{ title?: string; url: string }> }) {
-  if (!sources.length) return null;
-  return (
-    <ul className="sources" aria-label="Fonti">
-      {sources.map((source, index) => (
-        <li key={`${index}-${source.url || source.title}`}>
-          {source.url
-            ? <a href={source.url} target="_blank" rel="noopener noreferrer" title={source.title || source.url}><SiteIcon host={siteHost(source.url)} /><span className="source-title">{source.title || siteHost(source.url)}</span><small>{siteHost(source.url)}</small></a>
-            : <span title="Nota locale"><span className="index">{index + 1}</span>{source.title}<small>nota locale</small></span>}
-        </li>
-      ))}
-    </ul>
-  );
-}

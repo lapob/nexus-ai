@@ -7,7 +7,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-const load = () => import(pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'branches.ts')).href);
+const source = (name) => import(pathToFileURL(path.join(__dirname, '..', 'web', 'src', name)).href);
+const load = async () => ({ ...await source('branches.ts'), ...await source('branch-tree.ts') });
 /** 'u:ciao' → domanda, 'a:ciao' → risposta; l'orario è la posizione più lo scarto del ramo. */
 const chat = (id, lines, start = 0) => ({ id, title: 'T', createdAt: start, updatedAt: start, messages: lines.map((line, index) => ({ id: `${id}-${index}`, role: line[0] === 'u' ? 'user' : 'assistant', content: line.slice(2), createdAt: start + index })) });
 
