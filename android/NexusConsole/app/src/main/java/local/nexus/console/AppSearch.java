@@ -191,7 +191,7 @@ final class AppSearch implements SearchField.Listener {
             order.add(row);
         }
         known = kept;
-        if (rows.show(order, 1, open >= 1f && !ui.motion().lowBudget())) frame.follow();
+        if (rows.show(order, 1, open >= 1f)) frame.follow();
     }
 
     private List<String> suggestions(Map<String, String> candidates) {

@@ -58,6 +58,9 @@ const CHANNELS = Object.freeze({
   memoryDigest: 'nexus:memory-digest',
   embedTexts: 'nexus:embed-texts',
   translateTexts: 'nexus:translate-texts',
+  imageCapability: 'nexus:image-capability',
+  imageWarm: 'nexus:image-warm',
+  imageCreate: 'nexus:image-create',
   memoryConfirm: 'nexus:memory-confirm',
   responseCacheStats: 'nexus:response-cache-stats',
   responseCacheClear: 'nexus:response-cache-clear',
@@ -158,7 +161,22 @@ function parseChatRequest(payload = {}, { turns = 16 } = {}) {
   const attachmentIds = Array.isArray(payload.attachmentIds)
     ? payload.attachmentIds.slice(0, 8).map((value) => asText(value, { name: 'ID allegato', max: 128, required: true }))
     : [];
-  return { question, mode, ...(payload.mode === 'peak' ? { peak: true } : {}), history, attachmentIds, effort: effortOf(payload.effort) };
+  return { question, mode, ...(payload.mode === 'peak' ? { peak: true } : {}), history, attachmentIds, effort: effortOf(payload.effort), ...(payload.canDraw === true ? { canDraw: true } : {}), ...(payload.canSave === true ? { canSave: true } : {}) };
+}
+
+const IMAGE_SIZES = new Set(['768x768', '1024x1024', '1024x1536', '1536x1024']);
+const MAX_IMAGE_SOURCE = 12 * 1024 * 1024;
+
+/** Immagine da creare, cambiare o ingrandire. */
+function parseImageRequest(payload = {}) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new NexusError('Richiesta immagine non valida.', { code: 'IPC_INPUT_INVALID' });
+  const prompt = asText(payload.prompt, { name: 'La descrizione', max: 2_000, required: true });
+  const size = IMAGE_SIZES.has(payload.size) ? payload.size : '1024x1024';
+  if (!['edit', 'upscale'].includes(payload.mode)) return { prompt, size };
+  const image = payload.image instanceof Uint8Array ? payload.image : null;
+  if (!image?.byteLength || image.byteLength > MAX_IMAGE_SOURCE) throw new NexusError('Immagine di partenza non valida.', { code: 'IPC_INPUT_INVALID' });
+  const strength = Number(payload.strength);
+  return { prompt, size, mode: payload.mode, base: asText(payload.base, { name: 'La descrizione di partenza', max: 2_000 }), image, ...(strength > 0 && strength <= 1 ? { strength } : {}) };
 }
 
 function parseClipboardText(value) {
@@ -242,6 +260,6 @@ function parseWorkflowDecision(value = {}) {
 }
 function parseProvisioningProfile(value) { const profile = asText(value, { name: 'Il profilo AI', max: 32, required: true }); if (!['lite', 'essential', 'complete', 'ultra'].includes(profile)) throw new NexusError('Profilo AI non valido.', { code: 'IPC_INPUT_INVALID' }); return profile; }
 
-module.exports = { CHANNELS, parseChatRequest, parseClipboardText, parseExternalUrl, parseEmbeddingRequest, parseModelName, parseRequestId, parseAgentInstruction, parseAgentPlanningRequest, parseActionTicket, parseWorkflowId, parseWorkflowCreate, parseWorkflowDecision, parseTrainingExample, parseProvisioningProfile, selectReasoningMode };
+module.exports = { CHANNELS, parseChatRequest, parseImageRequest, parseClipboardText, parseExternalUrl, parseEmbeddingRequest, parseModelName, parseRequestId, parseAgentInstruction, parseAgentPlanningRequest, parseActionTicket, parseWorkflowId, parseWorkflowCreate, parseWorkflowDecision, parseTrainingExample, parseProvisioningProfile, selectReasoningMode };
 
 // #endregion

@@ -20,6 +20,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { getAppearance, onAppearance } from './appearance';
+import { easeSpeed } from './living-speed';
 import { springEase } from './press';
 import { createCompanionMotion, type CompanionMotion } from './companion-springs';
 import { pickCompanionMood, type CompanionMood, type CompanionVoice } from './companion-mood';
@@ -27,6 +28,10 @@ export type { CompanionMood } from './companion-mood';
 const LABEL: Record<CompanionMood, string> = {
   idle: 'Nexo è pronto', thinking: 'Nexo sta pensando', working: 'Nexo sta scrivendo', done: 'Nexo ha finito', error: 'Nexo ha trovato un problema',
   listening: 'Nexo ti ascolta', speaking: 'Nexo sta parlando', waiting: 'Nexo aspetta il tuo consenso'
+};
+/** Quanto girano anello e luna in ogni umore, rispetto al loro passo tranquillo. */
+const PACE: Record<string, { ring: number; moon: number }> = {
+  thinking: { ring: 6, moon: 3.4 }, working: { ring: 3.4, moon: 1 }, listening: { ring: 3, moon: 1 }, waiting: { ring: 0.5, moon: 1 }, sleep: { ring: 0.3, moon: 0.3 }
 };
 const BUBBLE: Partial<Record<CompanionMood, string>> = { thinking: 'Ci penso…', working: 'Sto scrivendo', done: 'Fatto!', error: 'Qualcosa non va', listening: 'Ti ascolto', waiting: 'Serve il tuo ok' };
 /** Livello della voce (0–1) letto a ogni fotogramma: microfono mentre ascolta, audio mentre parla. */
@@ -454,6 +459,11 @@ function CompanionBody({ mood, level }: { mood: CompanionMood; level?: VoiceLeve
   const onWheel = (event: ReactWheelEvent<HTMLDivElement>) => { document.querySelector<HTMLElement>('.stage > .scroll')?.scrollBy({ top: event.deltaY, left: 0 }); };
 
   const shownMood = asleep && mood === 'idle' ? 'sleep' : loved && mood === 'idle' ? 'love' : mood;
+  useEffect(() => {
+    const pace = PACE[shownMood] ?? { ring: 1, moon: 1 };
+    easeSpeed(root.current, pace.ring, (_, effect) => effect.target?.classList.contains('companion-ring') === true);
+    easeSpeed(root.current, pace.moon, (animation) => animation.animationName === 'companion-moon' || animation.animationName === 'nexo-mote');
+  }, [shownMood]);
   return (
     <div ref={root} className="companion" data-mood={shownMood} data-dragging={dragging} data-settling={settling || undefined} data-yield={(yielding && !dragging) || undefined}
       data-side={position.x + SIZE / 2 > window.innerWidth / 2 ? 'left' : 'right'} data-bubble={position.y < 48 ? 'below' : undefined} style={{ left: position.x, top: position.y }}

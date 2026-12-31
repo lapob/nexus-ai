@@ -303,7 +303,7 @@ function Write-NexusComfyModelPaths {
   param([Parameter(Mandatory)][string]$ModelRoot, [Parameter(Mandatory)][string]$Path)
   # is_default: la copia veloce viene cercata per prima; la cartella portatile resta come seconda scelta.
   $base = $ModelRoot.Replace('\', '/').Replace("'", "''")
-  $yaml = "nexusnxs_fast:`n  base_path: '$base'`n  is_default: true`n  diffusion_models: diffusion_models`n  text_encoders: text_encoders`n  vae: vae`n  checkpoints: checkpoints`n"
+  $yaml = "nexusnxs_fast:`n  base_path: '$base'`n  is_default: true`n  diffusion_models: diffusion_models`n  text_encoders: text_encoders`n  vae: vae`n  loras: loras`n  checkpoints: checkpoints`n"
   [IO.Directory]::CreateDirectory((Split-Path $Path -Parent)) | Out-Null
   [IO.File]::WriteAllText($Path, $yaml, [Text.UTF8Encoding]::new($false))
 }

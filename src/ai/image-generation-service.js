@@ -171,16 +171,37 @@ function buildComfyWorkflow({ prompt, size, model, textEncoder = '', vae = '', w
 // Una scritta fra virgolette, o un lavoro da grafico: insegne, locandine, schermate, infografiche.
 const LETTERING = /["“«][^"”»]*\p{L}[^"”»]*["”»]|(?<!\p{L})(?:poster|flyer|leaflet|brochure|infographic|logo|lettering|typography|headline|billboard|banner|signboard|menu board|user interface|app screen|website design|book cover|album cover|business card|greeting card|invitation|label design|diagram|locandina|volantino|infografica|insegna|scritta|manifesto|copertina|biglietto|invito|etichetta|schermata|interfaccia|diagramma)(?!\p{L})/iu;
 const DESIGN_STEPS = 12;
-/** Sotto questa RAM libera resta il generatore leggero: il grafico ne chiede circa dieci. */
+/** Sotto questa RAM libera resta il generatore leggero: il grafico ne chiede circa dieci, il pittore meno. */
 const DESIGN_FREE_BYTES = 11 * 1024 ** 3;
+const PAINT_FREE_BYTES = 6 * 1024 ** 3;
+const PAINT_STEPS = 8;
+// Una quantità precisa di cose: «due bambini», «3 apples». Il pittore ne aggiunge volentieri una, il grafico conta.
+const COUNTED = /(?<!\p{L})(?:two|three|four|five|six|seven|eight|nine|ten|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|(?<![\d.,/:])(?:[2-9]|10))\s+(?!(?:quarters?|quarti|thirds?|terzi|mm|cm|km|pm|am)\b)\p{L}{3,}/iu;
 
-const drawsLettering = (prompt) => LETTERING.test(String(prompt || ''));
+const needsPrecision = (prompt) => LETTERING.test(String(prompt || '')) || COUNTED.test(String(prompt || ''));
 
 /** Richiesta di modifica così come l'ha scritta la persona: il grafico guarda l'immagine e cambia solo quello. */
 function designChange(change, strength) {
   const amount = Number(strength) || 0;
   const how = amount && amount < 0.7 ? ' Apply the change subtly.' : amount > 0.8 ? ' Apply the change boldly.' : '';
   return `${String(change).trim().replace(/([^.!?])$/, '$1.')}${how} Keep everything else in the picture exactly the same.`;
+}
+
+/** Il pittore (MOSS-Image, distillato a 8 passi): foto, persone, luce e scene. Senza CFG il testo negativo non serve. */
+function buildPaintWorkflow({ prompt, size, model, lora, textEncoder, vae, steps = PAINT_STEPS, seed = Math.floor(Math.random() * 2_147_483_647) }) {
+  const [width, height] = size.split('x').map(Number);
+  return {
+    1: { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } },
+    2: { class_type: 'LoraLoaderModelOnly', inputs: { model: ['1', 0], lora_name: lora, strength_model: 1 } },
+    3: { class_type: 'CLIPLoader', inputs: { clip_name: textEncoder, type: 'moss_image', device: 'default' } },
+    4: { class_type: 'VAELoader', inputs: { vae_name: vae } },
+    5: { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['3', 0] } },
+    6: { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['5', 0] } },
+    7: { class_type: 'EmptyFlux2LatentImage', inputs: { width, height, batch_size: 1 } },
+    8: { class_type: 'KSampler', inputs: { seed, steps, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: ['2', 0], positive: ['5', 0], negative: ['6', 0], latent_image: ['7', 0] } },
+    9: { class_type: 'VAEDecode', inputs: { samples: ['8', 0], vae: ['4', 0] } },
+    10: { class_type: 'SaveImage', inputs: { filename_prefix: 'NexusNXS', images: ['9', 0] } }
+  };
 }
 
 /** Il grafico (Ming-Image 0.2 Design): scrive giusto, conta giusto e modifica un'immagine senza ridisegnarla. */
@@ -218,7 +239,7 @@ function endpointUrl(endpoint, relativePath) {
 // #region 02 - Adapter provider
 
 class ImageGenerationService {
-  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', textEncoder = '', vae = '', weightDtype = 'default', upscaleModel = '', upscaleVae = '', designModel = '', designTextEncoder = '', designVae = '', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 60_000, ramIdleMs = 3 * 60_000, warmMinFreeBytes = 6 * 1024 ** 3, freeMemory = () => os.freemem(), fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
+  constructor({ endpoint = '', apiKey = '', model = '', protocol = 'openai', textEncoder = '', vae = '', weightDtype = 'default', upscaleModel = '', upscaleVae = '', designModel = '', designTextEncoder = '', designVae = '', paintModel = '', paintLora = '', paintTextEncoder = '', paintVae = '', outputRoot = '', timeoutMs = 90_000, retryWindowMs = 300_000, gpuGraceMs = 60_000, ramIdleMs = 3 * 60_000, warmMinFreeBytes = 6 * 1024 ** 3, freeMemory = () => os.freemem(), fetchImpl = globalThis.fetch, now = () => Date.now(), sleep = null } = {}) {
     this.endpoint = cleanEndpoint(endpoint);
     this.apiKey = String(apiKey || '').trim();
     this.model = String(model || '').trim().slice(0, 160);
@@ -232,6 +253,8 @@ class ImageGenerationService {
     this.upscaler = [upscaleModel, upscaleVae].every((name) => COMPONENT_NAME.test(String(name || '').trim())) ? { model: String(upscaleModel).trim(), vae: String(upscaleVae).trim() } : null;
     // Il grafico: senza i suoi tre file scritte e modifiche restano al generatore.
     this.designer = [designModel, designTextEncoder, designVae].every((name) => COMPONENT_NAME.test(String(name || '').trim())) ? { model: String(designModel).trim(), textEncoder: String(designTextEncoder).trim(), vae: String(designVae).trim() } : null;
+    // Il pittore: senza i suoi quattro file le scene restano al generatore.
+    this.painter = [paintModel, paintLora, paintTextEncoder, paintVae].every((name) => COMPONENT_NAME.test(String(name || '').trim())) ? { model: String(paintModel).trim(), lora: String(paintLora).trim(), textEncoder: String(paintTextEncoder).trim(), vae: String(paintVae).trim() } : null;
     // fp8: dimezza la VRAM del modello di diffusione, così convive con il modello linguistico nei 16 GB.
     this.weightDtype = WEIGHT_DTYPES.has(String(weightDtype || '').trim()) ? String(weightDtype).trim() : 'default';
     this.outputRoot = String(outputRoot || '').trim() ? path.resolve(String(outputRoot).trim()) : '';
@@ -515,6 +538,10 @@ class ImageGenerationService {
       designModel: env.NEXUS_IMAGE_DESIGN_MODEL || '',
       designTextEncoder: env.NEXUS_IMAGE_DESIGN_TEXT_ENCODER || '',
       designVae: env.NEXUS_IMAGE_DESIGN_VAE || '',
+      paintModel: env.NEXUS_IMAGE_PAINT_MODEL || '',
+      paintLora: env.NEXUS_IMAGE_PAINT_LORA || '',
+      paintTextEncoder: env.NEXUS_IMAGE_PAINT_TEXT_ENCODER || '',
+      paintVae: env.NEXUS_IMAGE_PAINT_VAE || '',
       outputRoot: env.NEXUS_IMAGE_OUTPUT_ROOT || '',
       timeoutMs: env.NEXUS_IMAGE_TIMEOUT_MS
     });
@@ -661,13 +688,16 @@ class ImageGenerationService {
     }
   }
 
-  /** Chi scrive o modifica è il grafico. Una zona disegnata a mano resta al generatore, che lavora solo lì dentro. */
+  /** RAM libera sufficiente per un modello grande; se non si riesce a leggerla, si prova. */
+  hasRoom(bytes) {
+    try { return !(Number(this.freeMemory()) < bytes); } catch { return true; }
+  }
+
+  /** Chi scrive, conta o modifica è il grafico. Una zona disegnata a mano resta al generatore, che lavora solo lì dentro. */
   designs({ prompt, change, mode, mask }) {
     if (!this.designer || mode === 'upscale' || mask) return false;
-    if (mode === 'edit' ? !change : !drawsLettering(prompt)) return false;
-    let free = Infinity;
-    try { free = Number(this.freeMemory()); } catch { free = Infinity; }
-    return !(free < DESIGN_FREE_BYTES);
+    if (mode === 'edit' ? !change : !needsPrecision(prompt)) return false;
+    return this.hasRoom(DESIGN_FREE_BYTES);
   }
 
   async runComfyWorkflow({ prompt, change = '', size, signal, mode, source, mask = '', strength, steps }) {
@@ -680,7 +710,8 @@ class ImageGenerationService {
     });
     const standard = () => buildComfyWorkflow({ prompt, size, model: this.model, textEncoder: this.textEncoder, vae: this.vae, weightDtype: this.weightDtype, mode, source, mask, strength, steps });
     const special = mode === 'upscale' && this.upscaler ? buildUpscaleWorkflow({ source, ...this.upscaler })
-      : this.designs({ prompt, change, mode, mask }) ? buildDesignWorkflow({ prompt: mode === 'edit' ? designChange(change, strength) : prompt, size, source, ...this.designer }) : null;
+      : this.designs({ prompt, change, mode, mask }) ? buildDesignWorkflow({ prompt: mode === 'edit' ? designChange(change, strength) : prompt, size, source, ...this.designer })
+        : mode === 'generate' && this.painter && this.hasRoom(PAINT_FREE_BYTES) ? buildPaintWorkflow({ prompt, size, steps: steps || PAINT_STEPS, ...this.painter }) : null;
     let queued = await submit(special || standard());
     // Quel modello non è installato: ComfyUI rifiuta subito, e l'immagine riesce lo stesso col generatore.
     if (special && queued.status === 400) {
@@ -750,4 +781,4 @@ class ImageGenerationService {
 
 // #endregion
 
-module.exports = { ImageGenerationService, buildComfyWorkflow, buildDesignWorkflow, buildUpscaleWorkflow, cleanEndpoint, detectImageMime, drawsLettering, markSynthetic, stripPngMetadata };
+module.exports = { ImageGenerationService, buildComfyWorkflow, buildDesignWorkflow, buildPaintWorkflow, buildUpscaleWorkflow, cleanEndpoint, detectImageMime, needsPrecision, markSynthetic, stripPngMetadata };

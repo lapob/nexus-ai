@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { ImageSwitch } = require('../src/ai/image-switch');
-const { ImageGenerationService, buildComfyWorkflow, buildDesignWorkflow, buildUpscaleWorkflow, cleanEndpoint, detectImageMime, drawsLettering, markSynthetic, stripPngMetadata } = require('../src/ai/image-generation-service');
+const { ImageGenerationService, buildComfyWorkflow, buildDesignWorkflow, buildPaintWorkflow, buildUpscaleWorkflow, cleanEndpoint, detectImageMime, needsPrecision, markSynthetic, stripPngMetadata } = require('../src/ai/image-generation-service');
 
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 
@@ -677,8 +677,8 @@ test('le immagini dell\'AI lo dichiarano nel file, senza toccare i pixel né dir
 });
 
 test('il grafico: scritte e modifiche passano da lui, foto e zone disegnate restano al generatore', async () => {
-  for (const text of ['A sign that reads "Forno del Borgo"', 'una locandina per la festa', 'A clean infographic about coffee', 'logo gufo']) assert.equal(drawsLettering(text), true, text);
-  for (const text of ['A red fox on moss at dawn', 'un pescatore sul molo', 'A 24" monitor on a desk', 'an analogous landscape']) assert.equal(drawsLettering(text), false, text);
+  for (const text of ['A sign that reads "Forno del Borgo"', 'una locandina per la festa', 'A clean infographic about coffee', 'logo gufo', 'three red apples on a table', 'una nonna e due bambini', '3 cats']) assert.equal(needsPrecision(text), true, text);
+  for (const text of ['A red fox on moss at dawn', 'un pescatore sul molo', 'A 24" monitor on a desk', 'an analogous landscape', 'portrait, 85 mm lens', 'a three quarters view', 'at f/2 with soft light', 'un sentiero nel bosco']) assert.equal(needsPrecision(text), false, text);
   const made = buildDesignWorkflow({ prompt: 'x', size: '1024x1536', model: 'm.safetensors', textEncoder: 't.safetensors', vae: 'v.safetensors' });
   assert.deepEqual([made[10].inputs.width, made[10].inputs.height, made[6].inputs.steps], [1024, 1536, 12]);
   assert.equal(made[4].inputs.vae, undefined);
@@ -711,6 +711,33 @@ test('il grafico: scritte e modifiche passano da lui, foto e zone disegnate rest
   assert.deepEqual(await drawn({ ...edit, mask: png }), ['generatore']);
   assert.deepEqual(await drawn(edit, { free: 6e9 }), ['generatore'], 'poca memoria libera: si resta leggeri');
   assert.equal((await drawn(edit, { status: 400 })).at(-1), 'generatore', 'non installato: l\'immagine riesce lo stesso');
+});
+
+test('il pittore: foto e scene passano da lui; con poca memoria o senza i suoi file resta il generatore', async () => {
+  const painter = { model: 'p.safetensors', lora: 'l.safetensors', textEncoder: 'q.safetensors', vae: 'v.safetensors' };
+  const flow = buildPaintWorkflow({ prompt: 'A fox', size: '1536x1024', ...painter });
+  assert.deepEqual([flow[7].inputs.width, flow[7].inputs.height, flow[8].inputs.steps, flow[2].inputs.lora_name], [1536, 1024, 8, 'l.safetensors']);
+  const names = { paintModel: painter.model, paintLora: painter.lora, paintTextEncoder: painter.textEncoder, paintVae: painter.vae };
+  const drawn = async (request, { status = 200, free = 24e9, ...rest } = {}) => {
+    const seen = [];
+    const service = new ImageGenerationService({ ...zBase, ...names, ...rest, freeMemory: () => free, sleep: async () => {}, fetchImpl: async (url, init) => {
+      if (url.endsWith('/upload/image')) return Response.json({ name: 'in.png', subfolder: '', type: 'input' });
+      if (url.endsWith('/prompt')) {
+        const kind = JSON.parse(init.body).prompt[2].class_type === 'LoraLoaderModelOnly' ? 'pittore' : 'generatore';
+        seen.push(kind);
+        return kind === 'pittore' && status !== 200 ? Response.json({ error: 'manca' }, { status }) : Response.json({ prompt_id: 'job-7' });
+      }
+      if (url.endsWith('/history/job-7')) return Response.json({ 'job-7': { outputs: { 10: { images: [{ filename: 'out.png', type: 'output' }] } } } });
+      return new Response(png, { headers: { 'content-type': 'image/png' } });
+    } });
+    await service.generate(request);
+    return seen;
+  };
+  assert.deepEqual(await drawn({ prompt: 'A red fox' }), ['pittore']);
+  assert.deepEqual(await drawn({ prompt: 'x', mode: 'edit', source: png }), ['generatore']);
+  assert.deepEqual(await drawn({ prompt: 'A red fox' }, { free: 4e9 }), ['generatore']);
+  assert.deepEqual(await drawn({ prompt: 'A red fox' }, { paintLora: '' }), ['generatore']);
+  assert.deepEqual(await drawn({ prompt: 'A red fox' }, { status: 400 }), ['pittore', 'generatore'], 'non installato: l\'immagine riesce lo stesso');
 });
 
 test('un errore di ComfyUI si dice subito, senza aspettare la scadenza', async () => {

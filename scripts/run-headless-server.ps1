@@ -31,6 +31,11 @@ $env:NEXUS_IMAGE_UPSCALE_VAE = if ($imageRuntimeConfig.upscale) { [string]$image
 $env:NEXUS_IMAGE_DESIGN_MODEL = if ($imageRuntimeConfig.design) { [string]$imageRuntimeConfig.design.name } else { '' }
 $env:NEXUS_IMAGE_DESIGN_TEXT_ENCODER = if ($imageRuntimeConfig.design) { [string]$imageRuntimeConfig.design.textEncoder.name } else { '' }
 $env:NEXUS_IMAGE_DESIGN_VAE = if ($imageRuntimeConfig.design) { [string]$imageRuntimeConfig.design.vae.name } else { '' }
+$imagePainter = $imageRuntimeConfig.paint
+$env:NEXUS_IMAGE_PAINT_MODEL = if ($imagePainter) { [string]$imagePainter.name } else { '' }
+$env:NEXUS_IMAGE_PAINT_LORA = if ($imagePainter) { [string]$imagePainter.lora.name } else { '' }
+$env:NEXUS_IMAGE_PAINT_TEXT_ENCODER = if ($imagePainter) { [string]$imagePainter.textEncoder.name } else { '' }
+$env:NEXUS_IMAGE_PAINT_VAE = if ($imagePainter) { [string]$imagePainter.vae.name } else { '' }
 $env:NEXUS_IMAGE_OUTPUT_ROOT = Join-Path $workspaceRoot '.services\comfyui\app\output'
 # The dedicated public listener binds only to loopback behind cloudflared.
 $env:NEXUS_TRUST_PUBLIC_CLOUDFLARE = '1'

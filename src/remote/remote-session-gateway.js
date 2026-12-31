@@ -260,6 +260,18 @@ function publicSourceList(sources) {
   }).slice(0, 8);
 }
 
+/** Fasi che il client sa pesare: quelle di circostanza non si raccontano, «note» resta nella traccia. */
+const PHASE_STEPS = new Set(['understand', 'plan', 'retrieve', 'verify', 'respond', 'note']);
+
+/** Ricerca dal vivo per il client: parole cercate, siti trovati e loro loghi, pagina letta. */
+function researchFrame(event) {
+  if (event?.stage === 'search') return { type: 'research', stage: 'search', queries: (event.queries || []).slice(0, 4).map((query) => plainText(query).slice(0, 160)) };
+  if (event?.stage === 'icon') return /^data:image\/[a-z+.-]+;base64,[A-Za-z0-9+/=]{16,70000}$/.test(event.icon) ? { type: 'research', stage: 'icon', host: String(event.host).slice(0, 253), icon: event.icon } : null;
+  const sources = publicSourceList(event?.stage === 'read' ? [{ url: event.url }] : event?.sources);
+  if (!sources.length) return null;
+  return event.stage === 'read' ? { type: 'research', stage: 'read', url: sources[0].url } : { type: 'research', stage: 'sources', sources };
+}
+
 function requestFailure(message, code, status = 400) {
   return Object.assign(new Error(message), { code, status });
 }
@@ -1249,10 +1261,13 @@ class RemoteSessionGateway {
     const attachmentDigest = crypto.createHash('sha256').update(JSON.stringify(Array.isArray(body.attachments) ? body.attachments : [])).digest('hex');
     const conversationPreferences = normalizeConversationPreferences(body.conversationPreferences);
     const effort = effortOf(body.effort);
-    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ text, history, mode, ...(peak ? { peak } : {}), requestedModel, attachmentDigest, conversationPreferences, effort })).digest('hex');
+    // L'immagine la crea poi il client, con la sua richiesta e i suoi limiti: qui si dice soltanto al modello che può chiederla.
+    const canDraw = body.canDraw === true && Boolean(this.imageGenerationService?.available) && this.shares(guest, 'images');
+    const canSave = body.canSave === true;
+    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ text, history, mode, ...(peak ? { peak } : {}), requestedModel, attachmentDigest, conversationPreferences, effort, ...(canDraw ? { canDraw } : {}), ...(canSave ? { canSave } : {}) })).digest('hex');
     const logicalId = clientMessageId || crypto.randomUUID();
     const key = crypto.createHash('sha256').update(`${guest.installationHash}:${logicalId}`).digest('hex');
-    return { key, fingerprint, clientMessageId, text, history, mode, peak, requestedModel, conversationPreferences, effort };
+    return { key, fingerprint, clientMessageId, text, history, mode, peak, requestedModel, conversationPreferences, effort, canDraw, canSave };
   }
 
   prepareGuestExecution(guest, body) {
@@ -1328,7 +1343,7 @@ class RemoteSessionGateway {
         }, controller.signal, descriptor.mode === 'fast' ? FAST_QUEUE_PRIORITY : DEEP_QUEUE_PRIORITY));
         this.assertServing();
         const report = (message, phase = 'work', step = '') => {
-          guest.activity = { text: String(message || '').slice(0, 160), phase, ...(['understand','plan','retrieve','verify','respond'].includes(step) ? {step} : {}), updatedAt: Date.now() };
+          guest.activity = { text: String(message || '').slice(0, 160), phase, ...(PHASE_STEPS.has(step) ? { step } : {}), updatedAt: Date.now() };
           execution.emit({ type: 'phase', activity: guest.activity });
         };
         report('Comprendo la richiesta…', 'work', 'understand');
@@ -1346,6 +1361,8 @@ class RemoteSessionGateway {
           peak: descriptor.peak,
           conversationPreferences: descriptor.conversationPreferences,
           effort: descriptor.effort,
+          canDraw: descriptor.canDraw,
+          canSave: descriptor.canSave,
           research: this.shares(guest, 'search'),
           requestedModel: await this.resolvePublicModel(descriptor.requestedModel),
           ephemeral: true,
@@ -1356,6 +1373,9 @@ class RemoteSessionGateway {
             const list = publicSourceList(sources);
             if (list.length && !controller.signal.aborted) { guestSources = list; execution.emit({ type: 'sources', sources: list }); }
           },
+          // Pensiero e ricerca dal vivo: si guardano mentre succedono, non si conservano qui.
+          onThought: (text) => { load.settle(); execution.emit({ type: 'thought', text }); },
+          onResearch: (event) => { const view = researchFrame(event); if (view && !controller.signal.aborted) execution.emit(view); },
           onToken: (token) => {
             if (controller.signal.aborted) return;
             const text = String(token || '');
@@ -4490,11 +4510,11 @@ class RemoteSessionGateway {
             });
             response.write(`${JSON.stringify(event)}\n`);
           };
-          const report = (message, phase = 'work') => {
+          const report = (message, phase = 'work', step = '') => {
             this.reportActivity(record.id, message, phase);
-            frame({ type: 'phase', activity: { text: String(message || '').slice(0, 160), phase } });
+            frame({ type: 'phase', activity: { text: String(message || '').slice(0, 160), phase, ...(PHASE_STEPS.has(step) ? { step } : {}) } });
           };
-          report('Comprendo la richiesta e preparo il contesto…');
+          report('Comprendo la richiesta e preparo il contesto…', 'work', 'understand');
           const load = this.loadAdvisor.watch({ audience: publicIngress ? 'public' : 'private', notify: report });
           const generationStartedAt = Date.now();
           try {
@@ -4507,7 +4527,7 @@ class RemoteSessionGateway {
             assertAuthorized();
             if (streaming) {
               live = true;
-              frame({ type: 'phase', activity: { text: 'Comprendo la richiesta e preparo il contesto…', phase: 'work' } });
+              frame({ type: 'phase', activity: { text: 'Comprendo la richiesta e preparo il contesto…', phase: 'work', step: 'understand' } });
               heartbeat = setInterval(() => frame({ type: 'heartbeat' }), this.streamHeartbeatMs); heartbeat.unref?.();
             }
             const onToken = streaming ? (token) => {
@@ -4519,7 +4539,7 @@ class RemoteSessionGateway {
             } : undefined;
             const choice = { mode: body.mode === 'deep' ? 'deep' : 'fast', effort: effortOf(body.effort) };
             this.countChoice(choice);
-            const updated = await this.onMessage({ conversation, text, ...choice, onSources: (sources) => { const list = publicSourceList(sources); if (list.length) frame({ type: 'sources', sources: list }); }, device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
+            const updated = await this.onMessage({ conversation, text, ...choice, onSources: (sources) => { const list = publicSourceList(sources); if (list.length) frame({ type: 'sources', sources: list }); }, ...(streaming ? { onThought: (text) => { load.settle(); frame({ type: 'thought', text }); }, onResearch: (event) => { const view = researchFrame(event); if (view) frame(view); } } : {}), device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
             assertAuthorized();
             if (messageKey) {
               this.completedRemoteMessages.set(messageKey, Date.now());

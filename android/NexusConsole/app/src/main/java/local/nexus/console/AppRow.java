@@ -216,8 +216,14 @@ final class AppRow extends LinearLayout {
             show.setImageDrawable(new NexusGlyphDrawable(ui.motion(), lower ? "tuck" : "front", Color.rgb(176, 214, 214), ui.dp(20)));
         }
         // Ridotta a icona la lastra si abbassa di luce: è aperta, ma non sulla scrivania.
-        if (icon.getTag() != Boolean.valueOf(look.tucked)) {
-            icon.setTag(Boolean.valueOf(look.tucked));
+        if (icon.getTag() == null) {
+            // Riga appena nata: prende la sua forma e basta, o coprirebbe l'icona che le sta volando incontro.
+            icon.setTag(look.tucked);
+            icon.setAlpha(look.tucked ? .5f : 1f);
+            icon.setScaleX(look.tucked ? .9f : 1f);
+            icon.setScaleY(look.tucked ? .9f : 1f);
+        } else if (!icon.getTag().equals(look.tucked)) {
+            icon.setTag(look.tucked);
             icon.animate().alpha(look.tucked ? .5f : 1f).scaleX(look.tucked ? .9f : 1f).scaleY(look.tucked ? .9f : 1f)
                 .setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.CONTENT_SWAP)).setInterpolator(ui.motion().emphasized()).start();
         }

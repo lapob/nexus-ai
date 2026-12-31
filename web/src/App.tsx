@@ -37,7 +37,11 @@ const WindowControls = lazy(loadChunk(() => import('./WindowControls').then((mod
 import { confirmDialog, currentConfirm, subscribeConfirm } from './confirm';
 import { createFollower, nextFollowState, type Follower } from './follow-scroll';
 import { createPace } from './stream-pace';
-import { mergeStep } from './steps';
+import { drawingIn, filesIn, missingFile, withoutOrders } from './drawing';
+import { growTrail, settleTrail } from './steps';
+import { SourceList, Thinking, Trail } from './Trail';
+import { easeSpeed } from './living-speed';
+import { keepSiteIcon } from './site-icon';
 import type { ImageEdit, ImageRequest, ImageSize } from './imagine';
 // Le immagini compaiono solo dopo una richiesta: il componente resta fuori dal modulo d'ingresso.
 const loadGeneratedImage = loadChunk(() => import('./GeneratedImage').then((module) => ({ default: module.GeneratedImage })));
@@ -64,6 +68,7 @@ const SearchDialog = lazy(loadChunk(() => import('./SearchDialog').then((module)
 // Suggerimenti a comparsa: servono solo al primo passaggio del puntatore, non al primo disegno.
 // Azioni sotto la risposta: servono solo a conversazione avviata, arrivano a parte.
 const AnswerActions = lazy(loadChunk(() => import('./AnswerActions')));
+const MadeFiles = lazy(() => import('./MadeFiles'));
 // Rami: solo per le chat che si dividono.
 const loadBranches = loadChunk(() => import('./BranchMap'));
 const BranchSwitch = lazy(() => loadBranches().then((module) => ({ default: module.BranchSwitch })));
@@ -71,7 +76,7 @@ const BranchMap = lazy(() => loadBranches().then((module) => ({ default: module.
 // Traduzione dei documenti: foglio, lettura dei formati e lavoro arrivano solo quando serve.
 const TranslateSheet = lazy(loadChunk(() => import('./TranslateSheet').then((module) => ({ default: module.TranslateSheet }))));
 const Tooltips = lazy(loadChunk(() => import('./Tooltips').then((module) => ({ default: module.Tooltips }))));
-import { shownImageId } from './store';
+import { keepExtras, shownImageId } from './store';
 import { leave, still } from './leave';
 import { useBackLayer } from './back-stack';
 import { activeConversation, appendMessage, assignProject, branchConversation, createProject, deleteConversation, getState, groupConversations, isCodeConversation, isPinned, newConversation, openProject, projectContext, projectFor, renameConversation, setState, setWorkspace, togglePin, uid, updateConversation, useStore, type Conversation, type Message, type Workspace } from './store';
@@ -355,8 +360,9 @@ export function App() {
   const touchY = useRef(0);
   // Ultimo gesto verso l'alto e ultima posizione: servono a non riagganciare il fondo mentre l'utente sale.
   const upGestureAt = useRef(0);
+  const goingUp = useRef(false);
   const lastScrollTop = useRef(0);
-  const releaseBottom = useCallback(() => { stickToBottom.current = false; upGestureAt.current = Date.now(); }, []);
+  const releaseBottom = useCallback(() => { stickToBottom.current = false; goingUp.current = true; upGestureAt.current = Date.now(); }, []);
   const [caps, setCaps] = useState<Capabilities>({ voiceInput: false, voiceOutput: false, attachments: true });
   const [pending, setPending] = useState<Pending[]>([]);
   const [recording, setRecording] = useState<Recording | null>(null);
@@ -378,7 +384,7 @@ export function App() {
   useEffect(() => {
     if (!paired) return;
     void platform.loadConversations().then((loaded) => {
-      if (loaded) setState((state) => ({ ...state, conversations: loaded.sort((a, b) => b.updatedAt - a.updatedAt), activeId: loaded.some((item) => item.id === state.activeId) ? state.activeId : null }));
+      if (loaded) setState((state) => ({ ...state, conversations: loaded.map((item) => keepExtras(item, state.conversations.find((known) => known.id === item.id))).sort((a, b) => b.updatedAt - a.updatedAt), activeId: loaded.some((item) => item.id === state.activeId) ? state.activeId : null }));
     }).catch(() => notify(platform.kind === 'paired' ? 'Conversazioni non raggiungibili: il server non risponde.' : 'Cronologia locale non disponibile.'));
   }, [paired]); // eslint-disable-line react-hooks/exhaustive-deps
   // Il proprietario può chiudere l'ingresso agli altri: lo si dice subito, prima di scrivere a vuoto.
@@ -478,20 +484,21 @@ export function App() {
   });
 
   /** Crea un'immagine sul server e la mostra nel thread; il file resta solo su questo dispositivo. */
-  const createImage = useCallback(async (text: string, request: ImageRequest, edit?: { kind: ImageEdit['kind']; source: string; base: string }) => {
+  const createImage = useCallback(async (text: string, request: ImageRequest, edit?: { kind: ImageEdit['kind']; source: string; base: string }, into?: { conversationId: string; messageId: string }) => {
     if (getState().generating || !platform.generateImage) return;
     void loadGeneratedImage().catch(() => {});
     stopSpeaking();
-    const conversationId = activeConversation()?.id ?? newConversation();
-    appendMessage(conversationId, { id: uid(), role: 'user', content: text, createdAt: Date.now() });
+    const conversationId = into?.conversationId ?? activeConversation()?.id ?? newConversation();
+    if (!into) appendMessage(conversationId, { id: uid(), role: 'user', content: text, createdAt: Date.now() });
     const startedAt = Date.now();
-    const assistant: Message = { id: uid(), role: 'assistant', createdAt: startedAt,
+    const assistant: Message = { id: into?.messageId ?? uid(), role: 'assistant', createdAt: startedAt,
       // Il testo entra nella cronologia del modello: così può parlare dell'immagine nei turni successivi.
       content: edit?.kind === 'upscale' ? `Ho ingrandito l'immagine in 4K: ${edit.base}`
         : edit ? `Ho modificato l'immagine (${request.prompt}): ${edit.base}` : `Ho creato un'immagine: ${request.prompt}`,
       image: { id: uid(), prompt: request.prompt, size: request.size, status: 'generating', startedAt, ...(edit ? { kind: edit.kind, source: edit.source, base: edit.base } : {}) } };
-    appendMessage(conversationId, assistant);
-    setDraft('');
+    // Chiesta dal modello: prende il posto della sua risposta, con la traccia di come ci è arrivato.
+    if (into) updateConversation(conversationId, (item) => ({ ...item, messages: item.messages.map((message) => message.id === assistant.id ? { ...message, content: assistant.content, image: assistant.image } : message) }));
+    else { appendMessage(conversationId, assistant); setDraft(''); }
     stickToBottom.current = true;
     const abort = new AbortController();
     controller.current = abort;
@@ -519,7 +526,6 @@ export function App() {
     } finally {
       if (controller.current === abort) controller.current = null;
       setState((state) => ({ ...state, generating: false, phase: '' }));
-      inputRef.current?.focus();
     }
   }, [notify, stopSpeaking]);
 
@@ -577,24 +583,37 @@ export function App() {
     const abort = new AbortController();
     controller.current = abort;
     pendingId.current = requestId;
-    setState((state) => ({ ...state, generating: true, phase: 'Mi collego…' }), { durable: false });
+    setState((state) => ({ ...state, generating: true, phase: '' }), { durable: false });
     const patch = (update: (message: Message) => Message, durable = false) => updateConversation(conversationId, (item) => ({
       ...item, messages: item.messages.map((message) => message.id === assistant.id ? update(message) : message)
     }), { durable });
-    let buffered = '';
+    let buffered = '', thought = '';
+    let drawing = '';
     const pace = createPace((content) => patch((message) => ({ ...message, content })), still);
+    // Il pensiero scorre con lo stesso passo della risposta.
+    const muse = createPace((text) => patch((message) => ({ ...message, trail: growTrail(message.trail, { type: 'thought', text }) })), still);
+    const thinkTo = (text: string) => { muse.stop(); if (text) patch((message) => ({ ...message, trail: settleTrail(growTrail(message.trail, { type: 'thought', text })) })); thought = ''; };
     try {
       await platform.send({
-        text, history, mode: forceDeep ? 'deep' : getState().mode, effort: getState().effort, clientMessageId: pendingId.current, preferences: getState().preferences, signal: abort.signal, attachments, conversationId, project: projectRef(conversationId),
+        text, history, mode: forceDeep ? 'deep' : getState().mode, effort: getState().effort, clientMessageId: pendingId.current, preferences: getState().preferences, signal: abort.signal, attachments, conversationId, project: projectRef(conversationId), canDraw: Boolean(able.images && platform.generateImage && !seam), canSave: !seam,
         onEvent: (event) => {
           if (event.type === 'token' || event.type === 'replace') {
+            if (thought) thinkTo(thought);
             buffered = event.type === 'token' ? buffered + event.token : event.text;
-            pace.show(buffered);
+            pace.show(withoutOrders(buffered));
             if (getState().phase) setState((state) => ({ ...state, phase: '' }), { durable: false });
           } else if (event.type === 'phase') {
             setState((state) => ({ ...state, phase: event.label }), { durable: false });
-            // Cronologia visibile dei passaggi (strumenti, ricerche, verifiche), senza duplicati consecutivi.
-            patch((message) => ({ ...message, steps: mergeStep(message.steps, event.label) }));
+            // Restano nella traccia solo i passaggi veri (strumenti, verifiche): attese e code si leggono e passano.
+            if (event.step) { if (thought) thinkTo(thought); patch((message) => ({ ...message, trail: growTrail(message.trail, { type: 'step', label: event.label }) })); }
+          } else if (event.type === 'site-icon') keepSiteIcon(event.host, event.icon);
+          else if (event.type === 'research') {
+            setState((state) => (state.phase ? { ...state, phase: '' } : state), { durable: false });
+            if (thought) thinkTo(thought);
+            patch((message) => ({ ...message, trail: growTrail(message.trail, event) }));
+          } else if (event.type === 'thought') {
+            setState((state) => (state.phase ? { ...state, phase: '' } : state), { durable: false });
+            thought += event.text; muse.show(thought);
           } else if (event.type === 'sources') { if (!seam) patch((message) => ({ ...message, sources: event.sources })); }
           else if (event.type === 'memory') patch((message) => ({ ...message, memory: event.memory }), true);
           else if (event.type === 'plan') patch((message) => ({ ...message, plan: event.plan }), true);
@@ -605,14 +624,19 @@ export function App() {
               ...(event.applied !== undefined && event.total !== undefined ? { applied: event.applied, total: event.total } : {}), ...(event.by ? { decidedBy: event.by } : {}) } : item) }), true);
           else if (event.type === 'approval-check') patch((message) => ({ ...message, approvals: message.approvals?.map((item) => item.ticketId === event.ticketId ? { ...item, check: event.check } : item) }), true);
           else if (event.type === 'complete') {
-            pace.stop(); finalText = event.message || buffered || seam?.text || '';
-            patch((message) => ({ ...message, content: finalText, ...(event.sources.length && !seam ? { sources: event.sources } : {}) }), true);
+            if (thought) thinkTo(thought);
+            pace.stop();
+            const whole = event.message || buffered || seam?.text || '';
+            drawing = seam ? '' : drawingIn(whole);
+            const named = filesIn(whole), files = named.length || seam || drawing ? named : missingFile(text, whole);
+            finalText = drawing || files.length ? withoutOrders(whole) : whole;
+            patch((message) => ({ ...message, trail: settleTrail(message.trail), content: finalText, ...(files.length ? { files } : {}), ...(event.sources.length && !seam ? { sources: event.sources } : {}) }), true);
           }
           else if (event.type === 'error') { pace.stop(); patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || event.error, error: !buffered, interrupted: Boolean(buffered) }), true); }
         }
       });
     } catch (error) {
-      pace.stop();
+      pace.stop(); muse.stop();
       const aborted = abort.signal.aborted;
       // Senza fusione le parti scelte restano comunque una risposta, una dopo l'altra.
       patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || (aborted ? 'Risposta interrotta.' : String((error as Error)?.message || 'Richiesta non riuscita.')), error: !buffered && !aborted, interrupted: aborted || Boolean(buffered) }), true);
@@ -621,8 +645,8 @@ export function App() {
       controller.current = null;
       answeredAt.current = performance.now();
       setState((state) => ({ ...state, generating: false, phase: '' }));
-      inputRef.current?.focus();
     }
+    if (drawing && platform.generateImage) { void createImage(text, { prompt: drawing, size: imagine?.sizeFor(`${text} ${drawing}`) ?? '1024x1024' }, undefined, { conversationId, messageId: assistant.id }); return null; }
     // Conversazione vocale: se hai parlato, l'entità risponde a voce.
     if (voice && autoSpeak && finalText && caps.voiceOutput) void speak(assistant.id, finalText);
     return finalText ? { id: assistant.id, text: finalText } : null;
@@ -796,6 +820,22 @@ export function App() {
     if (pendingId.current) void platform.cancel(pendingId.current);
   }, []);
 
+  // Scritto mentre la risposta arriva: aspetta qui e parte appena finisce, o subito se la si interrompe.
+  const [waiting, setWaiting] = useState('');
+  const submit = useCallback((text: string) => {
+    if (!getState().generating) { void send(text); return; }
+    if (!text.trim()) return;
+    setWaiting((current) => [current, text.trim()].filter(Boolean).join('\n'));
+    setDraft('');
+  }, [send]);
+  useEffect(() => {
+    if (generating || !waiting) return;
+    setWaiting('');
+    // Se la risposta non è arrivata, il testo torna nella casella: decide chi scrive.
+    if (offlineRef.current || activeConversation()?.messages.at(-1)?.error) setDraft((draft) => [waiting, draft].filter(Boolean).join('\n'));
+    else void send(waiting, { attach: [] });
+  }, [generating, waiting, send]);
+
   const startNew = useCallback(() => { if (!getState().generating) transition(() => { setProjectsOpen(false); newConversation(); setSidebarOpen(false); setCategory(null); setRoll((value) => value + 1); }); inputRef.current?.focus(); }, []);
 
   /** Mette un testo nel composer con il cursore in fondo (suggerimenti da completare, comandi «/»). */
@@ -851,6 +891,20 @@ export function App() {
     if (before !== null) requestAnimationFrame(() => { const after = place(); if (after !== null && scrollRef.current) scrollRef.current.scrollTop += after - before; });
   }, []);
   const toggleMode = useCallback(() => setState((state) => ({ ...state, mode: state.mode === 'fast' ? 'deep' : 'fast' })), []);
+
+  // Mentre lavora la casella vuota lascia il fuoco: su alcuni schermi il cursore del sistema restava acceso fuori dal suo posto.
+  // Basta scrivere e torna; a risposta finita torna da solo dove c'è una tastiera vera.
+  useEffect(() => {
+    const box = inputRef.current;
+    if (!box) return;
+    if (!generating) { if (document.activeElement === document.body && window.matchMedia('(hover: hover) and (pointer: fine)').matches) box.focus({ preventScroll: true }); return; }
+    if (!box.value && document.activeElement === box) box.blur();
+    const back = (event: KeyboardEvent) => {
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && document.activeElement === document.body) inputRef.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('keydown', back);
+    return () => window.removeEventListener('keydown', back);
+  }, [generating]);
 
   // Scorciatoie globali: ⌘K palette, ⌘⇧O nuova chat, Esc chiude i pannelli o ferma.
   useEffect(() => {
@@ -958,7 +1012,7 @@ export function App() {
       if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') { event.preventDefault(); applySlash(slash[selected]); return; }
       if (event.key === 'Escape') { event.preventDefault(); setDraft(''); return; }
     }
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(draft); }
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(draft); }
   };
 
   const empty = !conversation || conversation.messages.length === 0;
@@ -1117,21 +1171,21 @@ export function App() {
           <div className="scroll" ref={scrollRef}
             // Intenzione dell'utente, non posizione: il primo gesto verso l'alto stacca subito lo scorrimento
             // automatico (prima un piccolo scroll entro 80px veniva riportato giù a ogni token: effetto glitch).
-            onWheel={(event) => { if (event.deltaY < 0) releaseBottom(); }}
+            onWheel={(event) => { if (event.deltaY < 0) releaseBottom(); else if (event.deltaY > 0) goingUp.current = false; }}
             onTouchStart={(event) => { touchY.current = event.touches[0]?.clientY ?? 0; }}
-            onTouchMove={(event) => { const y = event.touches[0]?.clientY ?? 0; if (y > touchY.current + 4) releaseBottom(); touchY.current = y; }}
-            onKeyDown={(event) => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) releaseBottom(); }}
+            onTouchMove={(event) => { const y = event.touches[0]?.clientY ?? 0; if (y > touchY.current + 4) releaseBottom(); else if (y < touchY.current - 1) goingUp.current = false; touchY.current = y; }}
+            onKeyDown={(event) => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) releaseBottom(); else if (['ArrowDown', 'PageDown', 'End', ' '].includes(event.key)) goingUp.current = false; }}
             onPointerDown={(event) => {
               // Trascinamento della barra di scorrimento: il puntatore è sulla barra, fuori dal contenuto.
               const element = event.currentTarget;
-              if (event.clientX > element.getBoundingClientRect().left + element.clientWidth) releaseBottom();
+              if (event.clientX > element.getBoundingClientRect().left + element.clientWidth) { releaseBottom(); goingUp.current = false; }
             }}
             onScroll={(event) => {
               const element = event.currentTarget;
               const top = element.scrollTop;
               const distance = element.scrollHeight - top - element.clientHeight;
               // Si riaggancia solo scendendo davvero fino in fondo, o a gesto verso l'alto ormai concluso.
-              stickToBottom.current = nextFollowState({ stuck: stickToBottom.current, previousTop: lastScrollTop.current, top, distance, sinceUpGestureMs: Date.now() - upGestureAt.current });
+              stickToBottom.current = nextFollowState({ stuck: stickToBottom.current, previousTop: lastScrollTop.current, top, distance, sinceUpGestureMs: Date.now() - upGestureAt.current, goingUp: goingUp.current });
               lastScrollTop.current = top;
               const far = distance > 240 && !stickToBottom.current;
               if (far !== showJump) setShowJump(far);
@@ -1201,9 +1255,10 @@ export function App() {
                         ) : <div className="answer">
                           {message.plan?.length ? <Suspense fallback={null}><PlanCard plan={message.plan} live={generating && message.id === conversation!.messages.at(-1)?.id} /></Suspense> : null}
                           {message.approvals?.length ? <Suspense fallback={null}><DiffReview reviews={message.approvals} onDecide={(ticketId, approved, selection) => platform.decideApproval?.(ticketId, approved, selection) ?? Promise.resolve({ accepted: false })} /></Suspense> : null}
-                          <AgentTrail steps={message.steps} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
-                          {message.content ? <div className="answer-text" data-ignite={generating && message.id === conversation!.messages.at(-1)?.id ? '' : undefined}><Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense></div> : (message.steps?.length ?? 0) > 1 ? null : <Thinking label={phase} />}
-                          <SourceList sources={message.sources} />
+                          <Trail items={message.trail} note={phase} live={generating && message.id === conversation!.messages.at(-1)?.id} writing={Boolean(message.content)} />
+                          {message.content ? <div className="answer-text" data-ignite={generating && message.id === conversation!.messages.at(-1)?.id ? '' : undefined}><Suspense fallback={<div className="markdown markdown-pending">{message.content}</div>}><Markdown text={message.content} sources={message.sources} /></Suspense></div> : message.trail?.length ? null : <Thinking label={phase} />}
+                          {message.files?.length ? <Suspense fallback={null}><MadeFiles names={message.files} text={message.content} notify={notify} /></Suspense> : null}
+                          {message.content ? <SourceList sources={message.sources} /> : null}
                           {message.memory && <Suspense fallback={null}><MemoryChip notice={message.memory} onView={desktopBridge ? () => setSettingsOpen('memory') : undefined}
                             onUndo={desktopBridge && message.memory.action === 'remember' && message.memory.id && !message.memory.undone ? async () => {
                               try {
@@ -1217,7 +1272,7 @@ export function App() {
                           </p>}
                           {/* Un errore non si copia e non si valuta: serve solo riprovare. */}
                           {message.error && !generating && <button type="button" className="inline-action retry-answer" onClick={() => retryAnswer(message.id)}><Icon name="retry" size={16} />Riprova</button>}
-                          {message.content && !message.error && !generating && <Suspense fallback={null}><AnswerActions text={message.content} at={message.createdAt} onBranch={() => branch(message.id)}
+                          {message.content && !message.error && !(generating && message.id === conversation!.messages.at(-1)?.id) && <Suspense fallback={null}><AnswerActions busy={generating} text={message.content} at={message.createdAt} onBranch={() => branch(message.id)}
                             onOpen={message.content.length > 1_200 ? () => openPanel({ language: 'markdown', text: message.content }) : undefined}
                             rating={message.rating} onRate={message.requestId ? async (rating) => {
                               const previous = message.rating;
@@ -1253,7 +1308,8 @@ export function App() {
               </span>
             </section>
           ) : (
-          <form ref={composerRef} className="composer glass" data-core-breath="" data-recording={Boolean(recording)} data-offline={offline} data-service={status} data-generating={generating} onSubmit={(event) => { event.preventDefault(); void send(draft); }}>
+          <form ref={composerRef} className="composer glass" data-core-breath="" data-recording={Boolean(recording)} data-offline={offline} data-service={status} data-generating={generating} onSubmit={(event) => { event.preventDefault(); submit(draft); }}>
+            {generating && <span className="composer-flow" aria-hidden="true"><i /><i /></span>}
             <AnimatePresence>
               {showJump && !empty && (
                 <m.button key="jump" type="button" className="jump glass" aria-label="Torna in fondo" onClick={jumpToBottom}
@@ -1272,6 +1328,8 @@ export function App() {
                 ))}
               </m.ul>
             )}</AnimatePresence>
+            {waiting && <p className="waiting"><Icon name="forward" size={15} /><button type="button" title="Riprendi e modifica" onClick={() => { setWaiting(''); prefill([waiting, draft].filter(Boolean).join('\n')); }}>{waiting}</button>
+              <button type="button" className="icon-button small" aria-label="Togli il messaggio in attesa" onClick={() => setWaiting('')}><Icon name="close" /></button></p>}
             {pending.length > 0 && <ul className="attachment-list">{pending.map((item) => (
               <li key={item.id} className="attachment">
                 {item.preview ? <img src={item.preview} alt="" width="28" height="28" /> : <Icon name="file" size={16} />}
@@ -1302,8 +1360,8 @@ export function App() {
                 <button type="button" className="mic" data-active={Boolean(recording)} aria-pressed={Boolean(recording)} disabled={transcribing || (offline && !recording)}
                   aria-label={recording ? 'Termina e invia' : 'Parla con NexusNXS'} onClick={() => void toggleMic()}><Icon name="mic" /></button>
               )}
-              {generating
-                ? <button type="button" className="send stop" aria-label="Interrompi" onClick={stop}><Icon name="stop" /></button>
+              {generating && <button type="button" className="send stop" aria-label="Interrompi" onClick={stop}><Icon name="stop" /></button>}
+              {generating ? draft.trim() && <button type="submit" className="send" aria-label="Invia appena finisce" title="Parte appena finisce la risposta"><Icon name="arrow" /></button>
                 : <button type="submit" className="send" aria-label={offline ? `Invio non disponibile: ${blocked}` : 'Invia'} title={blocked || undefined} disabled={offline || (!draft.trim() && !pending.length) || Boolean(recording) || transcribing}><Icon name="arrow" /></button>}
             </div>
             <Suspense fallback={<div className="composer-context" aria-hidden="true" />}><ComposerContext code={workspace === 'code'} notify={notify} onEditProject={setProjectSheet} /></Suspense>
@@ -1386,63 +1444,10 @@ function GpuWarmup() {
   if (!on) return null;
   return (
     <div className="gpu-warmup" aria-hidden="true" inert>
-      <div className="agent-trail" data-live="true"><span className="trail-toggle"><Icon name="sparkles" size={15} /><span className="shimmer">NexusNXS</span></span></div>
+      <div className="agent-trail" data-live="true"><span className="trail-toggle"><span className="trail-light" /><span className="shimmer">NexusNXS</span></span></div>
       <p className="thinking"><span className="dots"><i /><i /><i /></span>NexusNXS</p>
-      <div className="composer" data-generating="true" />
+      <div className="composer" data-generating="true"><span className="composer-flow"><i /><i /></span></div>
       <ol className="thread" aria-busy="true"><li className="message assistant"><div className="markdown"><p>NexusNXS</p></div></li></ol>
-    </div>
-  );
-}
-
-function Thinking({ label }: { label: string }) {
-  return <p className="thinking" role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{label || 'Sto pensando…'}</p>;
-}
-
-/**
- * Cosa ha fatto l'agente per rispondere: passaggi visibili (strumenti, ricerche,
- * verifiche) e fonti. Durante la risposta resta aperto; dopo si richiude.
- */
-/**
- * Ragionamento visibile, come nei migliori assistenti: una sola riga con la fase corrente in
- * luce scorrevole mentre lavora; si richiude da sola appena inizia la risposta e resta apribile.
- */
-function AgentTrail({ steps = [], live, writing }: { steps?: string[]; live: boolean; writing: boolean }) {
-  const [open, setOpen] = useState<boolean | null>(null);
-  if (steps.length < 2) return null;
-  const expanded = open ?? (live && !writing);
-  const current = steps.at(-1) ?? '';
-  // Mentre lavora la pillola dice già il passaggio in corso: sotto restano solo quelli conclusi.
-  const listed = live ? steps.slice(0, -1) : steps;
-  const loaded = live && /sotto carico/u.test(current);
-  return (
-    <div className="agent-trail" data-live={live} data-load={loaded || undefined}>
-      <button type="button" className="trail-toggle" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
-        <Icon name={loaded ? 'clock' : live ? 'sparkles' : 'check'} size={15} />
-        <span className={live ? 'shimmer' : undefined} role={live ? 'status' : undefined}>{live ? current.replace(/…$/u, '') : `Ragionamento · ${steps.length} passaggi`}</span>
-        <span className="trail-chevron"><Icon name="chevron" size={14} /></span>
-      </button>
-      <div className="trail-body" data-open={expanded}>
-        <ol>{listed.map((step, index) => <li key={`${index}-${step}`} data-done>{step.replace(/…$/u, '')}</li>)}</ol>
-      </div>
-    </div>
-  );
-}
-
-function SourceList({ sources = [] }: { sources?: Array<{ title?: string; url: string }> }) {
-  const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
-  return (
-    <div className="agent-trail">
-      {sources.length > 0 && (
-        <ul className="sources" aria-label="Fonti">
-          {sources.map((source, index) => (
-            <li key={`${index}-${source.url || source.title}`}>
-              {source.url
-                ? <a href={source.url} target="_blank" rel="noopener noreferrer" title={source.title || source.url}><span className="index">{index + 1}</span>{source.title || host(source.url)}<small>{host(source.url)}</small></a>
-                : <span title="Nota locale"><span className="index">{index + 1}</span>{source.title}<small>nota locale</small></span>}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
@@ -1480,8 +1485,9 @@ function UserTurn({ message, disabled, onResend }: { message: Message; disabled:
       ) : (
         <p className="bubble" title={timeLabel(message.createdAt)}>{message.voice && <Icon name="mic" size={16} />}{message.content}</p>
       )}
-      {!editing && !disabled && (
-        <div className="turn-actions">
+      {/* Restano al loro posto anche mentre arriva la risposta: se sparissero la pagina scatterebbe. */}
+      {!editing && (
+        <div className="turn-actions" inert={disabled}>
           <button type="button" className="icon-button small" aria-label={copied ? 'Copiato' : 'Copia messaggio'} onClick={async () => {
             try { await navigator.clipboard.writeText(message.content); setCopied(true); window.setTimeout(() => setCopied(false), 1400); } catch { /* clipboard negata */ }
           }}><Icon name={copied ? 'check' : 'copy'} size={17} /></button>
@@ -1578,7 +1584,10 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
 /** Profilo in fondo a Orbita: da dove usi NexusNXS, stato del servizio e un menu con le impostazioni. */
 function ProfileMenu({ status, onSettings, onShortcuts }: { status: ServiceStatus; onSettings: () => void; onShortcuts: () => void }) {
   const [open, setOpen] = useState(false);
+  const [near, setNear] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  // L'anello accelera e rallenta senza mai saltare di posto.
+  useEffect(() => { easeSpeed(root.current, status === 'preparing' || status === 'unknown' ? 3 : near || open ? 2.2 : 1, (animation) => animation.animationName === 'avatar-orbit'); }, [near, open, status]);
   const who = platform.kind === 'desktop' ? 'Questo dispositivo' : platform.kind === 'paired' ? 'Dispositivo collegato' : 'Ospite';
   useEffect(() => {
     if (!open) return;
@@ -1590,7 +1599,7 @@ function ProfileMenu({ status, onSettings, onShortcuts }: { status: ServiceStatu
   }, [open]);
   const run = (action: () => void) => { setOpen(false); action(); };
   return (
-    <div className="profile" ref={root}>
+    <div className="profile" ref={root} onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)}>
       <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={`Profilo: ${who}, ${STATUS_LABEL[status]}`} title={who} onClick={() => setOpen((value) => !value)}>
         {/* Avatar-orbita: l'anello gira con lo stato del servizio, l'icona dice da dove stai usando NexusNXS. */}
         <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={16} /></span><span className="orbit-label">Profilo</span>

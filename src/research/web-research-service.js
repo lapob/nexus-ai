@@ -5,6 +5,7 @@
 
 const { createHash } = require('node:crypto');
 const { readSources } = require('./page-reader');
+const { siteIcons } = require('./site-icons');
 const { boundedResponseText, boundedResponseBytes } = require('../security/bounded-response');
 const { detectImageMime } = require('../ai/image-generation-service');
 const { PRIVATE_LITERAL_PATTERN } = require('./research-policy');
@@ -502,6 +503,9 @@ class WebResearchService {
 
   /** I brani utili delle pagine trovate. */
   readPages(sources, options) { return readSources(sources, options); }
+
+  /** I loghi dei siti trovati, uno a uno. */
+  siteIcons(sources, options) { return siteIcons(sources, options); }
 
   async search(query, { limit = 4, language = 'it', signal, freshOnly = false, timeRange = '' } = {}) {
     const normalizedQuery = cleanText(query, 500);

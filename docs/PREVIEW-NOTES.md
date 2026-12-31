@@ -1,3 +1,15 @@
+### NexusNXS 0.3.92 (31 dicembre 2026)
+
+- **Vedi che cosa fa**: mentre ragiona leggi i suoi pensieri, mentre cerca compaiono i siti con il loro logo e si accendono quando li legge.
+- **Immagini anche qui**: chiedi un disegno, una foto o un logo e l'app lo crea, attenendosi a ciò che hai chiesto.
+- **Immagini di un'altra categoria**: volti, mani e luce naturali, e le scritte scritte giuste.
+- **File veri**: «fammi un Excel», «scrivimela in Word». Il file si scarica con un tocco, i conti sono già fatti e restano formule.
+- **Scrivi mentre risponde**: il messaggio successivo aspetta il suo turno e parte da solo.
+- **Che ore sono a Tokyo?**: le ore nel mondo sono sempre esatte, ora legale compresa.
+- **Leggera su ogni PC**: molto meno lavoro sui computer lenti, e a riposo quasi niente.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.91 (31 dicembre 2026)
 
 - **Icone tutte nuove**: una sola famiglia, più leggere e con una luce dentro. Le stesse nell'app per PC e nella web app.

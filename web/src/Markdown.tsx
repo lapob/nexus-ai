@@ -2,6 +2,7 @@
  * @module web/Markdown
  * @description Markdown sicuro per lo streaming (web e desktop): solo elementi React (niente innerHTML), link solo https, codice copiabile, tabelle, callout, formule, liste numerate e checklist.
  */
+import { readableRows } from './table-math';
 import { createContext, memo, useContext, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { openPanel, worthPanel } from './panelStore';
@@ -11,7 +12,7 @@ export { readableMath };
 // #region 01 — Blocchi
 
 type Callout = 'note' | 'tip' | 'warning' | 'result';
-type Block =
+export type Block =
   | { kind: 'code'; language: string; text: string; open: boolean }
   | { kind: 'heading'; level: 2 | 3 | 4; text: string }
   | { kind: 'list'; ordered: boolean; start: number; items: Array<{ text: string; checked: boolean | null }> }
@@ -220,7 +221,7 @@ export const Markdown = memo(function Markdown({ text, sources = [] }: { text: s
             <div key={key} className="table-wrap" role="region" aria-label="Tabella" tabIndex={0}>
               <table>
                 <thead><tr>{block.header.map((cell, cellIndex) => <th key={cellIndex} style={{ textAlign: block.align[cellIndex] }}>{renderInline(cell, `${key}-h${cellIndex}`)}</th>)}</tr></thead>
-                <tbody>{block.rows.map((row, rowIndex) => (
+                <tbody>{readableRows(block.rows).map((row, rowIndex) => (
                   <tr key={rowIndex}>{block.header.map((_, cellIndex) => <td key={cellIndex} style={{ textAlign: block.align[cellIndex] }}>{renderInline(row[cellIndex] ?? '', `${key}-${rowIndex}-${cellIndex}`)}</td>)}</tr>
                 ))}</tbody>
               </table>

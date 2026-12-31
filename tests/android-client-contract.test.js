@@ -361,13 +361,15 @@ test('Control riduce il budget grafico con isteresi sui frame reali', () => {
   const privateMonitor = controlFile('FrameBudgetMonitor.java');
   const privateActivity = controlSources();
   for (const monitor of [privateMonitor]) {
-    assert.match(monitor, /Choreographer\.FrameCallback/);
+    assert.match(monitor, /OnFrameMetricsAvailableListener/, 'conta il lavoro, non la cadenza dello schermo');
+    assert.doesNotMatch(monitor, /Choreographer/);
     assert.match(monitor, /smoothedSlowRatio >= \.12f/);
     assert.match(monitor, /smoothedSlowRatio <= \.05f/);
     assert.match(monitor, /healthyWindows >= 3/);
     assert.match(monitor, /frameHealth\.constrained/);
   }
   assert.match(privateActivity, /new FrameBudgetMonitor/);
+  assert.match(controlFile('DesktopApps.java'), /seen && ui\.motion\(\)\.enabled\(\);/, 'aprire e chiudere un’app si vede sempre, anche in risparmio');
   assert.match(privateActivity, /frameBudgetMonitor\.start\(\)/);
   assert.match(privateActivity, /frameBudgetMonitor\.stop\(\)/);
   assert.doesNotMatch(privateActivity, /setLayerType\(View\.LAYER_TYPE_SOFTWARE/);

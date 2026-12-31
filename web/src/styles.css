@@ -2,9 +2,7 @@
 @layer reset, tokens, base, layout, components, motion;
 /* Colori, curve e durate generati dagli stessi token di NexusNXS Control. */
 @import './design-tokens.css';
-/* Angolo animabile per la luce che percorre i bordi (fuori dai layer: @property è globale). */
 @property --t { syntax: '<number>'; inherits: true; initial-value: 0; }
-@property --trail-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 /* Accento animabile: le scelte in Impostazioni › Aspetto sfumano invece di scattare. */
 @property --cyan { syntax: '<color>'; inherits: true; initial-value: transparent; }
 
@@ -313,28 +311,19 @@
   .memory-action:hover, .memory-action:focus-visible { background: color-mix(in oklab, var(--cyan) 12%, transparent); color: var(--ice); }
   @media (max-width: 599px) { .memory-action span { display: none; } .memory-action { width: 32px; padding: 0; justify-content: center; } }
   @keyframes memory-in { from { opacity: 0; translate: 0 6px; scale: .97; } }
-  .trail-toggle { display: inline-flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; min-height: 32px; padding: 4px 12px 4px 10px; border-radius: 99px; color: var(--mist);
-    border: 1px solid color-mix(in oklab, var(--hairline) 35%, transparent); background: color-mix(in oklab, var(--surface) 55%, transparent); transition: color var(--dur-exit), background var(--dur-exit), border-color var(--dur-exit); }
-  .trail-toggle:hover, .trail-toggle:focus-visible { color: var(--ice); border-color: color-mix(in oklab, var(--cyan) 30%, transparent); }
-  .trail-toggle > span:not(.trail-chevron) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* Al lavoro la frase si legge per intero, anche su due righe: sul telefono usciva dallo schermo. */
-  .agent-trail[data-live='true'] .trail-toggle { border-radius: 17px; text-align: start; }
-  .agent-trail[data-live='true'] .trail-toggle > span:not(.trail-chevron) { white-space: normal; text-wrap: balance; overflow-wrap: anywhere; line-height: 1.4; }
-  .trail-toggle > :is(.icon, .trail-chevron) { flex: none; }
-  /* Al lavoro: niente anelli squadrati sull'icona. La stella respira con un bagliore morbido
-     e una luce sottile percorre il bordo della pillola (gradiente conico su @property). */
-  .agent-trail[data-live='true'] .trail-toggle { position: relative; border-color: transparent;
-    background: linear-gradient(color-mix(in oklab, var(--surface) 82%, var(--ink)), color-mix(in oklab, var(--surface) 82%, var(--ink))) padding-box,
-      conic-gradient(from var(--trail-angle), color-mix(in oklab, var(--hairline) 30%, transparent) 0 62%, color-mix(in oklab, var(--cyan) 85%, transparent) 80%, color-mix(in oklab, var(--hairline) 30%, transparent) 96%) border-box;
-    animation: trail-sweep 2.6s linear infinite; }
-  .agent-trail[data-live='true'] .trail-toggle > .icon { color: var(--cyan); transform-origin: 50% 50%;
-    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--cyan) 60%, transparent)); animation: sparkle-breathe 1.8s var(--ease-standard) infinite; }
+  /* Traccia del lavoro: una riga di testo, senza cornici; sotto, quello che succede davvero. */
+  .trail-toggle { display: inline-flex; align-items: center; gap: 9px; justify-self: start; max-width: 100%; min-height: 32px; margin-left: -8px; padding: 4px 8px; border-radius: 10px; color: var(--mist); text-align: start; transition: color var(--dur-exit), background var(--dur-exit); }
+  .trail-toggle:hover, .trail-toggle:focus-visible { color: var(--ice); background: color-mix(in oklab, var(--cyan) 6%, transparent); }
+  .trail-toggle > span:not([class^='trail-']) { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+  .trail-toggle > :is(.trail-sites, .trail-light, .trail-chevron, .trail-time) { flex: none; }
+  .trail-light { position: relative; width: 8px; height: 8px; margin-inline: 3px; border-radius: 50%; background: var(--cyan); }
+  .trail-light::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--cyan) 55%, transparent), transparent); animation: trail-glow 1.1s var(--ease-standard) infinite alternate; }
+  .trail-time { font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--mist) 75%, transparent); }
   /* Attesa per carico: tono caldo e calmo, non un errore. */
-  .agent-trail[data-load] .trail-toggle > .icon { color: var(--danger-text); filter: none; }
+  .agent-trail[data-load] .trail-light { background: var(--danger-text); }
   .agent-trail[data-load] .shimmer { --mist: color-mix(in oklab, var(--danger-text) 82%, var(--ink)); }
-  @keyframes trail-sweep { to { --trail-angle: 360deg; } }
-  @keyframes sparkle-breathe { 0%, 100% { scale: .88; rotate: 0deg; opacity: .78; } 50% { scale: 1.06; rotate: 14deg; opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .agent-trail[data-live='true'] .trail-toggle, .agent-trail[data-live='true'] .trail-toggle > .icon { animation: none; } }
+  @keyframes trail-glow { from { opacity: .25; scale: .7; } to { opacity: 1; scale: 1.1; } }
+  @keyframes trail-in { from { opacity: 0; translate: 0 6px; } }
   .trail-chevron { display: grid; transition: rotate var(--dur-spring) var(--spring); }
   .trail-toggle[aria-expanded='true'] .trail-chevron { rotate: 180deg; }
   /* Luce che scorre sul testo della fase corrente (come "Thinking" negli assistenti migliori). */
@@ -344,9 +333,29 @@
   .trail-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows calc(var(--dur-spring) * .75) var(--glide), opacity var(--dur-enter); }
   .trail-body[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
   .trail-body > ol { min-height: 0; overflow: hidden; }
-  .agent-trail ol { list-style: none; margin: 0; padding: 8px 0 0 14px; display: grid; gap: 5px; color: var(--mist); border-left: 1px solid color-mix(in oklab, var(--hairline) 30%, transparent); margin-left: 17px; }
-  .agent-trail ol li { display: flex; gap: 8px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
-  .agent-trail ol li::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--success); translate: 0 -1px; }
+  .agent-trail :is(ol, ul) { list-style: none; margin: 0; padding: 0; }
+  .agent-trail ol { display: grid; gap: 12px; margin-left: 6px; padding: 0 0 0 17px; color: var(--mist); border-left: 1px solid color-mix(in oklab, var(--hairline) 34%, transparent); }
+  .agent-trail ol > li { min-width: 0; overflow-wrap: anywhere; animation: trail-in var(--dur-spring) var(--ease-glide) both; }
+  .agent-trail ol > li:first-child { margin-top: 6px; } .agent-trail ol > li:last-child { margin-bottom: 12px; }
+  .trail-query { display: inline-flex; align-items: center; gap: 7px; margin: 0 14px 4px 0; color: var(--ice); }
+  .trail-query .icon { flex: none; color: var(--cyan); }
+  .trail-search li { animation: trail-in var(--dur-spring) var(--ease-glide) calc(var(--i) * 70ms) both; }
+  .trail-search a { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 4px 8px; margin-inline: -8px; border-radius: 8px; color: var(--mist); text-decoration: none; transition: color var(--dur-quick), background var(--dur-quick); }
+  .trail-search a:is(:hover, :focus-visible) { color: var(--ice); background: color-mix(in oklab, var(--cyan) 6%, transparent); }
+  /* Il logo del sito: velato finché è solo trovato, pieno quando la pagina è stata letta. */
+  .site-icon { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; overflow: hidden; font-size: 10px; font-weight: 600; line-height: 1; color: var(--ice); background: color-mix(in oklab, var(--mist) 22%, var(--ink)); }
+  .site-icon img { display: block; width: 16px; height: 16px; border-radius: 4px; animation: site-icon-in var(--dur-swap) var(--ease-glide) both; }
+  @keyframes site-icon-in { from { opacity: 0; scale: .6; } }
+  .trail-search .site-icon { opacity: .5; transition: opacity var(--dur-swap), box-shadow var(--dur-swap); }
+  .trail-search li[data-read] .site-icon { opacity: 1; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 2.5px color-mix(in oklab, var(--cyan) 70%, transparent); }
+  .trail-sites { flex: none; display: inline-flex; gap: 4px; }
+  .trail-search a > span:not(.site-icon) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trail-search small { flex: none; margin-left: auto; font-size: var(--text-xs); color: color-mix(in oklab, var(--mist) 75%, transparent); }
+  .trail-thought { line-height: 1.6; }
+  .trail-thought p { margin: 0 0 .5em; } .trail-thought p:last-child { margin: 0; }
+  /* Dal vivo si vedono le ultime righe, come un pensiero che scorre; a cose fatte si legge tutto. */
+  .trail-thought[data-live] > div { display: flex; flex-direction: column; justify-content: flex-end; max-height: 8em; overflow: hidden; mask-image: linear-gradient(transparent, #000 2.4em); }
+  .trail-thought:not([data-live]) > div { max-height: min(46dvh, 420px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   /* Piano dell'agente: scheda in vetro con barra di avanzamento e passi animati. */
   .plan-card { display: grid; margin: 2px 0 8px; padding: 4px; border-radius: 16px; font-size: var(--text-m); background: color-mix(in oklab, var(--surface) 55%, transparent);
     border: 1px solid color-mix(in oklab, var(--hairline) 32%, transparent); animation: memory-in var(--dur-spring) var(--spring) both; transition: border-color var(--dur-swap); }
@@ -545,14 +554,15 @@
   .gen-compare:has(.gen-compare-range:focus-visible) { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .icon-button.active { color: var(--cyan); background: color-mix(in oklab, var(--cyan) 14%, transparent); }
   @media (prefers-reduced-motion: reduce) { .gen-image, .gen-open img, .gen-aurora, .gen-grain, .gen-compare { animation: none; } .gen-compare-knob { transition: none; } }
-  .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .sources { list-style: none; margin: 8px 0 2px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 /* Le fonti arrivano mentre la risposta si scrive: ognuna entra con un breve scorrimento. */
 .sources li { animation: source-in var(--dur-spring) var(--spring) both; }
 .sources li:nth-child(2) { animation-delay: 50ms; } .sources li:nth-child(3) { animation-delay: 100ms; } .sources li:nth-child(n + 4) { animation-delay: 150ms; }
 @keyframes source-in { from { opacity: 0; translate: 0 6px; } }
 @media (prefers-reduced-motion: reduce) { .sources li { animation: none; } }
-  .sources a, .sources li > span { display: inline-flex; align-items: center; gap: 7px; max-width: 280px; padding: 5px 10px 5px 5px; border-radius: 10px; color: var(--ice); text-decoration: none; background: color-mix(in oklab, var(--surface) 70%, transparent); border: 1px solid var(--glass-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sources a, .sources li > span { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; max-width: min(100%, 420px); padding: 5px 10px 5px 5px; font-size: var(--text-s); border-radius: 10px; color: var(--ice); text-decoration: none; background: color-mix(in oklab, var(--surface) 70%, transparent); border: 1px solid var(--glass-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sources a:hover { border-color: color-mix(in oklab, var(--cyan) 45%, transparent); }
+  .sources .site-icon { margin-left: 3px; } .source-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .sources .index { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: var(--text-xs); color: var(--ink); background: var(--cyan); }
   .sources small { color: var(--mist); font-size: var(--text-xs); }
   /* Citazioni in linea [n]: piccole pastiglie numerate che aprono la fonte (con titolo nel tooltip). */
@@ -582,7 +592,7 @@
   .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); animation: pulse .76s var(--ease-standard) infinite alternate; }
   .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
 
-  .composer textarea { display: block; width: 100%; resize: none; background: none; border: 0; outline: none; padding: 6px 0; font-size: var(--text-xl); line-height: 1.5; max-height: 40dvh; field-sizing: content; min-height: 1.5em; }
+  .composer textarea { caret-color: var(--cyan); display: block; width: 100%; resize: none; background: none; border: 0; outline: none; padding: 6px 0; font-size: var(--text-xl); line-height: 1.5; max-height: 40dvh; field-sizing: content; min-height: 1.5em; }
   .composer:focus-within { border-color: color-mix(in oklab, var(--cyan) 28%, transparent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--cyan) 7%, transparent); }
   .composer-bar { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
   .hint { flex: 1; min-width: 0; font-size: var(--text-xs); color: color-mix(in oklab, var(--mist) 70%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -751,6 +761,16 @@
 
   .user-turn { display: grid; justify-items: end; gap: 6px; }
   .bubble .icon { display: inline-block; width: 16px; height: 16px; margin: 0 6px -2px 0; color: var(--cyan); }
+  /* File chiesti: una scheda sola, tutta da toccare. */
+  .made-files { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; padding: 0; }
+  .made-files li { min-width: min(100%, 260px); max-width: 100%; animation: source-in var(--dur-spring) var(--spring) both; }
+  .made-files button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 10px 10px; border: 1px solid var(--glass-border); border-radius: 14px; font: inherit; text-align: left; color: var(--ice); background: color-mix(in oklab, var(--surface) 70%, transparent); cursor: pointer; transition: border-color var(--dur-quick), background var(--dur-quick); }
+  .made-files button:hover { border-color: color-mix(in oklab, var(--cyan) 45%, transparent); }
+  .made-files button > span:nth-child(2) { flex: 1; min-width: 0; display: grid; } .made-files b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-s); font-weight: 600; } .made-files small { color: var(--mist); font-size: var(--text-xs); }
+  .made-kind { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: var(--cyan); background: color-mix(in oklab, var(--cyan) 14%, transparent); }
+  /* Il messaggio successivo, in attesa che la risposta finisca. */
+  .waiting { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 0 6px; padding-left: 10px; border-radius: 12px; color: var(--mist); background: color-mix(in oklab, var(--surface) 60%, transparent); animation: source-in var(--dur-spring) var(--spring) both; }
+  .waiting > .icon { flex: none; } .waiting > button:first-of-type { flex: 1; min-width: 0; padding: 7px 0; border: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: inherit; font-size: var(--text-s); color: var(--ice); background: none; cursor: pointer; }
   .attachment-list { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .attachment { display: inline-flex; align-items: center; gap: 8px; max-width: 260px; padding: 4px 4px 4px 10px; border-radius: 12px; font-size: var(--text-s); color: var(--mist);
     background: color-mix(in oklab, var(--raised) 70%, transparent); border: 1px solid color-mix(in oklab, var(--hairline) 30%, transparent); }
@@ -908,8 +928,8 @@
   }
 
   .user-turn .turn-actions { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-quick); }
-  .user-turn:hover .turn-actions, .user-turn:focus-within .turn-actions { opacity: 1; }
-  @media (hover: none) { .user-turn .turn-actions { opacity: .7; } }
+  .user-turn:hover .turn-actions:not([inert]), .user-turn:focus-within .turn-actions:not([inert]) { opacity: 1; }
+  @media (hover: none) { .user-turn .turn-actions:not([inert]) { opacity: .7; } }
   .edit-box { width: min(100%, 620px); padding: 10px 12px; border-radius: 18px; border-color: color-mix(in oklab, var(--cyan) 30%, transparent); }
   .edit-box textarea { display: block; width: 100%; resize: none; background: none; border: 0; outline: none; font-size: var(--text-xl); line-height: 1.5; color: var(--ice); }
   .edit-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
@@ -956,8 +976,7 @@
   .edit-box, .title-input, .conversation .rename { transition: opacity var(--dur-exit) var(--ease-standard), translate var(--dur-spring) var(--spring); }
   @starting-style { .edit-box, .title-input, .conversation .rename { opacity: 0; translate: 0 6px; } }
   .core-layer.hero::before { content: ''; position: absolute; width: min(46vmin, 420px); aspect-ratio: 1; border-radius: 50%; grid-area: 1 / 1;
-    background: radial-gradient(closest-side, color-mix(in oklab, var(--cyan) 14%, transparent), transparent 70%); filter: blur(18px); animation: breathe 6s var(--ease-standard) infinite alternate; pointer-events: none; }
-  .core-layer[data-state='thinking']::before { animation-duration: 1.6s; }
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--cyan) 14%, transparent), color-mix(in oklab, var(--cyan) 5%, transparent) 45%, transparent 82%); animation: breathe 6s var(--ease-standard) infinite alternate; pointer-events: none; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   /* Minimal: lo stato è un punto luminoso, il piede della barra una fila di icone. */
   .status { padding: 0; width: 32px; height: 32px; justify-content: center; border: 0; }
@@ -1118,11 +1137,13 @@
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
   .chip:hover::after { opacity: 1; }
 
-  /* Mentre NexusNXS genera: un'aura luminosa percorre il bordo del composer. */
-  .composer[data-generating='true']::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 1;
-    background: conic-gradient(from var(--aura, 0deg), transparent 0 55%, color-mix(in oklab, var(--cyan) 85%, transparent) 72%, oklch(85% .12 165) 80%, transparent 92%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    animation: aura 2.6s linear infinite; }
+  /* Mentre lavora due luci scorrono sui bordi: si spostano e basta, nessun ridisegno della casella. */
+  .composer-flow { position: absolute; inset: -1px 22px; pointer-events: none; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .composer-flow i { display: block; height: 2px; overflow: hidden; }
+  .composer-flow i::before { content: ''; display: block; width: 46%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--cyan) 90%, transparent) 60%, oklch(85% .12 165) 78%, transparent); animation: composer-flow 2.6s var(--ease-standard) infinite; }
+  .composer-flow i:last-child { rotate: 180deg; }
+  .composer-flow i:last-child::before { animation-delay: 1.3s; }
+  @keyframes composer-flow { from { transform: translateX(-100%); } 70%, to { transform: translateX(218%); } }
   .composer[data-generating='true'] { box-shadow: 0 0 40px -12px color-mix(in oklab, var(--cyan) 45%, transparent); transition: box-shadow .4s; }
   .composer[data-service='offline'] { border-color: color-mix(in oklab, oklch(64% .2 25) 35%, transparent); }
 
@@ -1191,8 +1212,6 @@
 @property --lv { syntax: '<number>'; inherits: false; initial-value: 0; }
 
 /* Lunghezze registrate: le sfumature dei bordi si animano lungo la timeline di scroll. */
-@property --aura { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-@keyframes aura { to { --aura: 360deg; } }
 @keyframes indicator-in { from { opacity: 0; transform: scaleY(.2); } }
 @property --fade-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --fade-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
@@ -1627,14 +1646,11 @@
     background: linear-gradient(90deg, transparent, var(--ice)); box-shadow: 0 0 8px var(--cyan); opacity: 0; animation: nexo-star 1.3s cubic-bezier(.3, 0, .2, 1) var(--dur-enter) both; }
 
   /* Umori. Pensa: anello e luna veloci, sguardo in alto, puntini. */
-  .companion[data-mood='thinking'] .companion-ring { animation-duration: 1.4s; }
-  .companion[data-mood='thinking'] .companion-moon { animation-duration: 2s; }
   .companion[data-mood='thinking'] .companion-eye ellipse { translate: 0 -1.6px; }
   .companion[data-mood='thinking'] .companion-mouth { d: path('M29.5 39h5'); }
   .companion[data-mood='thinking'] .companion-dots { opacity: 1; scale: 1; }
   /* Scrive: piccoli rimbalzi e scintille in orbita. */
   .companion[data-mood='working'] .companion-body { animation: companion-hop 560ms var(--spring) infinite alternate; }
-  .companion[data-mood='working'] .companion-ring { animation-duration: 2.6s; }
   .companion[data-mood='working'] .companion-sparks circle { animation: companion-orbit 1.6s linear infinite; animation-delay: calc(var(--a) / 360deg * -1.6s); }
   .companion[data-mood='working'] .companion-mouth { d: path('M28.5 37.5q3.5 3.4 7 0'); }
   /* Finito: occhi felici, guance rosate, esplosione di scintille. */
@@ -1648,8 +1664,6 @@
   /* Sonno: occhi chiusi, respiro lento, «z» che salgono. */
   .companion[data-mood='sleep'] { --float-depth: 2.5px; }
   .companion[data-mood='sleep'] .companion-orb { animation: companion-breathe 6s ease-in-out infinite; filter: brightness(.8); }
-  .companion[data-mood='sleep'] :is(.companion-ring, .companion-moon) { animation-duration: 30s; }
-  .companion[data-mood='sleep'] .companion-motes circle { animation-duration: 40s; }
   .companion[data-mood='sleep'] .companion-lid { opacity: 1; }
   .companion[data-mood='sleep'] .companion-mouth { d: path('M30.5 38.5q1.5 1 3 0'); }
   .companion[data-mood='sleep'] .companion-zz i { animation: companion-z 3s ease-out infinite; }
@@ -1667,14 +1681,12 @@
   .companion[data-mood='speaking'] .companion-cheeks ellipse { opacity: calc(.15 + var(--talk, 0) * .5); }
   /* Ascolta: si sporge, l'anello pulsa col microfono. */
   .companion[data-mood='listening'] { --lean: -6deg; }
-  .companion[data-mood='listening'] .companion-ring { animation-duration: 3s; }
   .companion[data-mood='listening'] .companion-ring ellipse { stroke-opacity: calc(.5 + var(--talk, 0) * .5); stroke-width: calc(1.1px + var(--talk, 0) * 1.4px); }
   .companion[data-mood='listening'] .companion-orb { scale: calc(1 + var(--talk, 0) * .07); animation: none; }
   .companion[data-mood='listening'] .companion-mouth { d: path('M30 38.4q2 1.6 4 0'); }
   /* Aspetta il consenso: si inclina incuriosito, l'anello rallenta e si scalda, «chiede» con un saltello. */
   .companion[data-mood='waiting'] { --lean: 8deg; }
   .companion[data-mood='waiting'] .companion-body { animation: companion-ask 2.6s ease-in-out infinite; }
-  .companion[data-mood='waiting'] .companion-ring { animation-duration: 18s; }
   .companion[data-mood='waiting'] .companion-ring ellipse { stroke: color-mix(in oklab, var(--cyan) 30%, #ffc46b); stroke-opacity: .85; stroke-dasharray: 2 3; }
   .companion[data-mood='waiting'] .companion-talk { opacity: 1; scale: .7 .6; }
   .companion:is([data-mood='listening'], [data-mood='waiting']) .companion-eye ellipse { rx: 2.9px; ry: 3.9px; }
@@ -1781,12 +1793,11 @@
     background: conic-gradient(from 0deg, transparent 0 55%, color-mix(in oklab, var(--ring) 85%, transparent) 80%, var(--ring) 92%, transparent 100%);
     mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
     animation: avatar-orbit 3.6s linear infinite; }
-  .avatar[data-status='preparing'] .avatar-ring, .avatar[data-status='unknown'] .avatar-ring { --ring: var(--attention); animation-duration: 1.2s; }
+  .avatar[data-status='preparing'] .avatar-ring, .avatar[data-status='unknown'] .avatar-ring { --ring: var(--attention); }
   .avatar[data-status='offline'] .avatar-ring { --ring: var(--danger); animation: none; background: color-mix(in oklab, var(--danger) 55%, transparent); }
   /* Spenta: l'anello è fermo e quieto, non è un guasto. */
   .avatar[data-status='paused'] .avatar-ring { --ring: var(--mist); animation: none; background: color-mix(in oklab, var(--mist) 40%, transparent); }
   .avatar:is([data-status='offline'], [data-status='paused']) { filter: saturate(.5); }
-  .profile-button:hover .avatar-ring { animation-duration: 1.6s; }
   @keyframes avatar-orbit { to { rotate: 360deg; } }
   @media (prefers-reduced-motion: reduce) { .avatar-ring { animation: none; } }
 }
@@ -1932,7 +1943,12 @@
 :root[data-perf='lite'] :is(.palette, .sheet, .profile-menu, .select-panel, .slash-menu, .search-dialog, .toast, .tooltip, .code-env-menu, .topbar) { backdrop-filter: none; -webkit-backdrop-filter: none; }
 :root[data-perf='lite'] .glass { background: color-mix(in oklab, var(--ink) 94%, var(--cyan) 2%); }
 :root[data-perf='lite'] .core-layer.hero::before, :root[data-perf='lite'] .companion-nebula, :root[data-perf='lite'] .companion-motes, :root[data-perf='lite'] .companion-twinkle,
-:root[data-perf='lite'] .companion-shine, :root[data-perf='lite'] .companion-orb { animation: none; }
+:root[data-perf='lite'] .companion-shine, :root[data-perf='lite'] .companion-orb, :root[data-perf='lite'] .companion-ring, :root[data-perf='lite'] .companion-moon, :root[data-perf='lite'] .companion-shadow { animation: none; }
+/* Il testo del momento respira invece di farsi attraversare dalla luce: cambia solo l'opacità. */
+:root[data-perf='lite'] .shimmer { background: none; color: var(--ice); animation: trail-breathe 1.1s ease-in-out infinite alternate; }
+:root[data-perf='lite'] .core-layer::before, :root[data-perf='lite'] .thread[aria-busy='true'] .markdown > :last-child::after, :root[data-perf='lite'] .thread[aria-busy='true'] .markdown > :last-child > li:last-child::after { animation: none; }
+:root[data-perf='lite'] .gen-aurora { filter: none; animation: none; }
+@keyframes trail-breathe { from { opacity: .55; } }
 :root[data-perf='lite'] .companion-shadow { filter: none; opacity: .5; }
 /* iPhone e iPad (WebKit touch): i vetri sopra il nucleo animato ricalcolano la sfocatura a ogni fotogramma.
    Raggio più corto, stesso aspetto a colpo d'occhio, molto meno lavoro per la GPU del telefono. */

@@ -47,7 +47,12 @@ const server = http.createServer((request, response) => {
   if (pathname === '/api/guest/messages/stream') {
     response.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
     const events = [
-      ...['Comprendo la richiesta…', 'Comprendo la richiesta e preparo il contesto…', 'Raccolgo le informazioni utili…', 'Genero la risposta…'].map((text) => ({ type: 'phase', activity: { text, phase: 'work' } })),
+      { type: 'phase', activity: { text: 'Comprendo la richiesta…', phase: 'work', step: 'understand' } },
+      { type: 'research', stage: 'search', queries: ['parole di prova'] },
+      { type: 'research', stage: 'sources', sources: ['uno', 'due', 'tre'].map((name) => ({ title: `Pagina ${name}`, url: `https://${name}.example.org/pagina` })) },
+      { type: 'research', stage: 'icon', host: 'uno.example.org', icon: 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="8" fill="#0a7"/></svg>').toString('base64') },
+      { type: 'research', stage: 'read', url: 'https://uno.example.org/pagina' },
+      ...Array.from({ length: 24 }, (_, i) => ({ type: 'thought', text: `Pensiero numero ${i}: metto in fila le parole.\n` })),
       ...Array.from({ length: 120 }, (_, i) => ({ type: 'token', token: i % 12 === 11 ? `parola ${i}.\n\n` : `parola ${i} ` })),
       { type: 'complete' }
     ];
@@ -505,9 +510,12 @@ const scenarios = [
     msg('rt3', 'user', 'Ricorda che preferisco risposte brevi', now - 3000),
     { ...msg('rt4', 'assistant', 'Fatto, lo ricorderò.', now - 2500), memory: { action: 'remember', id: 7, content: 'Preferisce risposte brevi e dirette, con esempi pratici quando servono', count: 1 } },
     { ...msg('rt2', 'assistant', '### **2. Pannelli solari**\n\n**Descrizione:** produrre energia da fonti rinnovabili [1]. Un impianto domestico copre gran parte dei consumi [1, 2].', now - 2000),
-      sources: [{ title: 'Guida al fotovoltaico', url: 'https://example.org/fotovoltaico' }, { title: 'Consumi domestici', url: 'https://example.com/consumi' }], steps: ['Comprendo la richiesta e preparo il contesto…', 'Raccolgo le informazioni utili…', 'Genero la risposta…'] }] }, ...thread.conversations] },
+      sources: [{ title: 'Guida al fotovoltaico', url: 'https://example.org/fotovoltaico' }, { title: 'Consumi domestici', url: 'https://example.com/consumi' }], trail: [
+        { kind: 'search', queries: ['costo fotovoltaico casa'], sites: [{ title: 'Guida al fotovoltaico', url: 'https://example.org/fotovoltaico', read: true }, { title: 'Consumi domestici', url: 'https://example.com/consumi', read: true }] },
+        { kind: 'thought', text: 'Metto a confronto spesa e risparmio.\nCon 3.000 kWh l’anno il conto torna in circa otto anni.', from: now - 14_000, ms: 12_000 }] }] }, ...thread.conversations] },
   run: async (page) => {
     if (await page.$eval('.trail-body', (element) => element.dataset.open) !== 'false') throw new Error('ragionamento aperto a risposta finita');
+    if (await page.locator('.trail-toggle > span:not(.trail-sites, .trail-chevron)').innerText() !== 'Ho letto 2 pagine e ragionato per 12 secondi') throw new Error('riassunto del lavoro errato');
     await page.click('.trail-toggle'); await page.waitForTimeout(450);
     if (await page.$eval('.trail-body', (element) => element.dataset.open) !== 'true') throw new Error('il ragionamento non si apre');
     const weight = await page.$eval('.markdown :is(h2, h3, h4)', (element) => Math.max(...[element, ...element.querySelectorAll('*')].map((node) => Number(getComputedStyle(node).fontWeight))));
@@ -788,14 +796,33 @@ const scenarios = [
   run: async (page) => {
     await page.fill('textarea[aria-label="Messaggio"]', 'Scrivi una risposta lunga');
     await page.keyboard.press('Enter');
-    await page.waitForSelector('.trail-toggle'); await page.waitForTimeout(900);
+    // Casella vuota mentre lavora: niente cursore acceso; un tasto lo riporta.
+    if (await page.evaluate(() => document.activeElement?.tagName === 'TEXTAREA')) throw new Error('la casella vuota tiene il cursore mentre lavora');
+    await page.waitForSelector('.trail-search li[data-read]'); await page.waitForSelector('.trail-thought[data-live]');
+    if (!/Sto ragionando/.test(await page.locator('.trail-toggle').innerText())) throw new Error('il pensiero in corso non si vede');
+    await page.keyboard.press('a');
+    if (await page.$eval('textarea[aria-label="Messaggio"]', (box) => document.activeElement === box ? box.value : 'fuori') !== 'a') throw new Error('scrivendo non si torna nella casella');
+    // Il messaggio successivo si scrive adesso e parte da solo appena finisce questo.
+    await page.keyboard.press('Enter');
+    if (await page.locator('.waiting').innerText() !== 'a' || !(await page.$('.send.stop'))) throw new Error('il messaggio successivo non resta in attesa');
+    await page.waitForSelector('.answer-text'); await page.waitForTimeout(900);
     // Durante la generazione l'utente risale di poco: non deve essere riportato giù al token successivo.
-    await page.hover('.scroll'); await page.mouse.wheel(0, -60); await page.waitForTimeout(900);
-    const distance = await page.$eval('.scroll', (element) => element.scrollHeight - element.scrollTop - element.clientHeight);
-    if (distance < 40) throw new Error(`scorrimento verso l'alto annullato durante la risposta (distanza ${Math.round(distance)}px)`);
+    // Il ragionamento si richiude e la pagina si accorcia: crescendo la risposta, il punto letto resta quello.
+    const reading = await page.$eval('.scroll', (element) => element.scrollTop) - 60;
+    await page.hover('.scroll'); await page.mouse.wheel(0, -60);
+    await page.waitForFunction(() => { const element = document.querySelector('.scroll'); return element.scrollHeight - element.scrollTop - element.clientHeight >= 40 && document.querySelector('.trail-body').dataset.open === 'false'; }, null, { timeout: 8_000 }).catch(() => { throw new Error('scorrimento verso l\'alto annullato durante la risposta'); });
+    if (await page.$eval('.scroll', (element) => element.scrollTop) > reading + 2) throw new Error('la pagina ha spostato chi stava rileggendo');
     if (await page.$eval('.trail-body', (element) => element.dataset.open) !== 'false') throw new Error('il ragionamento resta aperto mentre la risposta viene scritta');
-    await page.waitForFunction(() => !document.querySelector('.composer[data-generating="true"]'), null, { timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelectorAll('.message.user').length === 10 && !document.querySelector('.waiting') && !document.querySelector('.composer[data-generating="true"]'), null, { timeout: 25_000 });
   }, expect: ['.thread .message.user'] },
+  { name: 'made-files', viewport: mobile, state: { ...thread, activeId: 'mf', conversations: [{ id: 'mf', title: 'Spese', createdAt: now, updatedAt: now,
+    messages: [msg('f1', 'user', 'Fammi un Excel delle spese', now - 2000), { ...msg('f2', 'assistant', '| Voce | Importo |\n| --- | --- |\n| Luce | 80,50 € |\n| Affitto | 600 € |\n| Totale | =SUM(B2:B3) |', now - 1000), files: ['spese.xlsx'] }] }, ...thread.conversations] },
+  run: async (page) => {
+    await page.waitForSelector('.made-files button');
+    if (!(await page.locator('.thread table').innerText()).includes('680,50 €')) throw new Error('nella tabella si legge la formula invece del risultato');
+    const [saved] = await Promise.all([page.waitForEvent('download'), page.click('.made-files button')]);
+    if (saved.suggestedFilename() !== 'spese.xlsx') throw new Error(`file inatteso: ${saved.suggestedFilename()}`);
+  }, expect: ['.made-files button'] },
   { name: 'ai-off', viewport: desktop, offline: 'paused', run: async (page) => {
     if (!(await page.locator('button.send').isDisabled())) throw new Error('invio attivo ad AI spenta');
     const shown = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll('[title],[aria-label],[placeholder]')].map((e) => `${e.title} ${e.getAttribute('aria-label')} ${e.getAttribute('placeholder')}`).join(' '));

@@ -8,6 +8,9 @@
 const CATCH_UP_MS = 110;
 /** Una quarantina di ridisegni al secondo: il testo si impagina ogni volta, mentre la pagina scorre a ogni fotogramma. */
 const BEAT_MS = 22;
+/** Dove il testo lo disegna il processore bastano venti ridisegni: l'occhio legge uguale e la pagina resta scorrevole. */
+const LITE_BEAT_MS = 48;
+const beat = () => (typeof document !== 'undefined' && document.documentElement.dataset.perf === 'lite' ? LITE_BEAT_MS : BEAT_MS);
 
 /** Quante lettere mostrare adesso. Non taglia mai a metà un carattere doppio (emoji). */
 export function nextReveal(text: string, shown: number, elapsedMs: number): number {
@@ -25,8 +28,8 @@ export function createPace(paint: (text: string) => void, calm: () => boolean): 
   let full = ''; let shown = 0; let frame = 0; let last = 0;
   const tick = (now: number) => {
     frame = 0;
-    if (now - last >= BEAT_MS) {
-      shown = calm() ? full.length : nextReveal(full, shown, Math.min(50, now - last));
+    if (now - last >= beat()) {
+      shown = calm() ? full.length : nextReveal(full, shown, Math.min(60, now - last));
       last = now;
       paint(full.slice(0, shown));
     }

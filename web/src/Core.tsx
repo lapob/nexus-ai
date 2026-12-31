@@ -10,6 +10,8 @@ import { coreBreath } from './core-breath';
 import type { Clip, CoreInput, CoreOutput, CoreState, startCoreEngine } from './core-render';
 import coreEngineUrl from './core-worker?worker&url';
 import { CORE_ACCENT_TINT, CORE_ENERGY as ENERGY, NEXUS_CORE_VERSION, qaTime, seasonPalette, type CorePalette } from './nexus-core';
+import { livingClock, watchPresence } from './doze';
+import { easeSpeed } from './living-speed';
 import { applyAppearance, effectiveAccent, getAppearance, onAppearance, seasonOf } from './appearance';
 
 /** Colore del nucleo dall'aspetto scelto: accento fisso, oppure tema stagionale animato. */
@@ -65,6 +67,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
     // Regressione visiva: `?nxs-qa-time=<s>` disegna un solo istante fisso (stesso aggancio del sito).
     const still = qaTime(window.location.search);
     const halted = () => reduced.matches || still !== null;
+    const living = livingClock(startedAt);
     canvas.dataset.coreVersion = NEXUS_CORE_VERSION;
     let send: (message: CoreInput) => void = () => {};
     let worker: Worker | null = null;
@@ -127,27 +130,36 @@ export function Core({ state, className, level, offline = false }: { state: Core
       // Forma dello stato: il livello conta solo mentre si ascolta o si parla.
       const loud = stateRef.current === 'listening' || stateRef.current === 'speaking' ? Math.min(1, (levelRef.current?.current ?? 0) * 2.4) : 0;
       if (stateRef.current !== lastState || Math.abs(loud - lastLevel) > 0.01) { lastState = stateRef.current; lastLevel = loud; send({ type: 'mode', state: lastState, level: loud }); }
-      const time = still ?? (reduced.matches ? 0 : (performance.timeOrigin + performance.now() - startedAt) / 1000);
+      const time = still ?? (reduced.matches ? 0 : living.time(performance.timeOrigin + performance.now()) / 1000);
       const ramp = reduced.matches ? 0 : Math.min(1, Math.max(0, (time - 1.2) / 3));
       // Il respiro è lento: 30 aggiornamenti al secondo bastano. Scriverlo a ogni fotogramma (120 Hz su ProMotion)
       // ricalcolava gli stili della pagina 120 volte al secondo e su Safari faceva scattare il nucleo.
-      const breathDue = still !== null || at - lastBreathAt >= 33;
+      const quiet = document.documentElement.dataset.perf === 'lite' && lastPulse !== '';
+      const breathDue = still !== null || (!quiet && at - lastBreathAt >= 33);
       const pulse = breathDue ? (ramp * ramp * (3 - 2 * ramp) * coreBreath(time, 0)).toFixed(3) : lastPulse;
       if (breathDue) { lastBreathAt = at; canvas.dataset.breath = pulse; }
       // L'area visibile cambia con lo scorrimento e la posa hero/ambiente: rilettura ogni 10 fotogrammi
       // (a layout pulito getBoundingClientRect non forza ricalcoli). Elementi del respiro ricercati con lo stesso passo:
       // un elemento appena montato si aggancia in una frazione di secondo, mentre il respiro è ancora vicino a dove era.
-      if (tick % 10 === 1) { measureClip(); breathing = document.querySelectorAll<HTMLElement>('[data-core-breath]'); lastPulse = ''; }
+      if (tick % 10 === 1) { measureClip(); breathing = document.querySelectorAll<HTMLElement>('[data-core-breath]'); if (!quiet) lastPulse = ''; }
       if (pulse !== lastPulse) { lastPulse = pulse; breathing.forEach((element) => element.style.setProperty('--core-breath', pulse)); }
-      if (!halted() && document.visibilityState === 'visible') frame = requestAnimationFrame(loop);
+      if (!halted() && !living.stopped(performance.timeOrigin + performance.now()) && document.visibilityState === 'visible') frame = requestAnimationFrame(loop);
     };
+    const stopPresence = halted() ? () => {} : watchPresence((awake) => {
+      const at = performance.timeOrigin + performance.now();
+      living.turn(awake, at);
+      canvas.dataset.doze = String(!awake);
+      send({ type: 'doze', awake, at });
+      cancelAnimationFrame(frame);
+      if (document.visibilityState === 'visible') frame = requestAnimationFrame(loop);
+    }, () => stateRef.current !== 'idle' && stateRef.current !== 'error');
     // Onda d'energia richiesta dalla pagina (pulseCore): niente puntatore, niente lavoro a ogni movimento del mouse.
     const onPulse = (event: Event) => { if (!halted()) send({ type: 'pulse', strength: Number((event as CustomEvent<number>).detail) || 0 }); };
     window.addEventListener(PULSE_EVENT, onPulse);
     // Profilo prestazioni del dispositivo (device-profile): in risparmio il nucleo scende a 30 fps e densità 1,5×.
     const onPerf = () => {
       const { perf, perfReason } = document.documentElement.dataset;
-      send({ type: 'power', saver: perf === 'lite', rest: ['scelta', 'batteria', 'risparmio-dati'].includes(perfReason || '') });
+      send({ type: 'power', saver: perf === 'lite', rest: ['scelta', 'batteria', 'risparmio-dati', 'grafica'].includes(perfReason || '') });
     };
     window.addEventListener('nxs-perf', onPerf);
     let lastOffline: boolean | null = null;
@@ -227,6 +239,7 @@ export function Core({ state, className, level, offline = false }: { state: Core
     function onDensity() { resize(); watchDensity(); }
     watchDensity();
     return () => {
+      stopPresence();
       stopAppearance();
       density?.removeEventListener('change', onDensity);
       layer?.removeEventListener('transitionend', settle);
@@ -244,7 +257,9 @@ export function Core({ state, className, level, offline = false }: { state: Core
     };
   }, []);
 
-  useEffect(() => { canvasRef.current?.dispatchEvent(new Event('nxs-core-state')); }, [state, offline]);
+  useEffect(() => { canvasRef.current?.dispatchEvent(new Event('nxs-core-state')); if (state !== 'idle') window.dispatchEvent(new Event('nxs-stir')); }, [state, offline]);
+  // L'alone respira più in fretta mentre pensa, senza ripartire.
+  useEffect(() => { easeSpeed(canvasRef.current?.parentElement, state === 'thinking' ? 3 : 1, (_, effect) => effect.pseudoElement === '::before'); }, [state]);
 
   return <canvas ref={canvasRef} className={className} aria-hidden="true" data-state={state} />;
 }

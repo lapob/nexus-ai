@@ -81,7 +81,7 @@ test('il provider pubblico inoltra la chat e ricompone lo stream NexusNXS', asyn
   await provider.setModel('nexus-balanced');
   const result = await provider.streamChat({ requestId: 'turn-1', model: 'nexus-balanced', mode: 'quick', messages: [{ role: 'user', content: 'Ciao' }] }, {
     onToken: (token) => tokens.push(token),
-    onThinking: (activity) => activities.push(activity)
+    onActivity: (activity) => activities.push(activity.text)
   });
   assert.equal(result.message.content, 'Ciao mondo');
   assert.deepEqual(tokens, ['Ciao ']);
@@ -284,4 +284,26 @@ test('lo stream non cambia endpoint dopo avere consegnato il primo token', async
   );
   assert.deepEqual(tokens, ['Già visibile']);
   assert.equal(calls.some((url) => url === 'https://backup.example.com/api/guest/messages/stream'), false);
+});
+
+test('l’app desktop crea immagini dal servizio e legge dal vivo pensiero e ricerca', async (t) => {
+  const originalFetch = global.fetch;
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ path: new URL(String(url)).pathname, options });
+    if (String(url).endsWith('/api/guest/bootstrap')) return new Response(JSON.stringify({ token: 'k', expiresAt: Date.now() + 86_400_000 }), { status: 201 });
+    if (String(url).endsWith('/api/capabilities')) return new Response(JSON.stringify({ capabilities: [{ id: 'image-generation', state: 'available', mode: 'edit' }] }));
+    if (String(url).endsWith('/images/generate')) return new Response(Buffer.from('png'), { headers: { 'Content-Type': 'image/png', 'X-Nexus-Image-Prompt': encodeURIComponent('a red cat') } });
+    return new Response([{ type: 'research', stage: 'search', queries: ['x'] }, { type: 'thought', text: '2 + 2 = 4\n' }, { type: 'token', token: 'Quattro' }, { type: 'complete', message: 'Quattro' }].map((event) => JSON.stringify(event)).join('\n') + '\n');
+  };
+  t.after(() => { global.fetch = originalFetch; });
+  const provider = new NexusServiceProvider({ service: { baseUrl: 'https://ai.example.com' } });
+  assert.deepEqual(await provider.imageCapability(), { available: true, edit: true });
+  const made = await provider.createImage({ prompt: 'un gatto rosso', size: '1024x1024', mode: 'edit', base: 'gatto', image: new Uint8Array([1, 2, 3]) });
+  assert.deepEqual([Buffer.from(made.bytes).toString(), made.mime, made.prompt], ['png', 'image/png', 'a red cat']);
+  assert.equal(JSON.parse(calls.at(-1).options.body).image, 'AQID');
+  const seen = [];
+  await provider.streamChat({ requestId: 't', canDraw: true, messages: [{ role: 'user', content: 'Quanto fa 2 + 2?' }] }, { onThinking: (text) => seen.push(text), onResearch: (event) => seen.push(event.stage) });
+  assert.deepEqual(seen, ['search', '2 + 2 = 4\n']);
+  assert.equal(JSON.parse(calls.at(-1).options.body).canDraw, true);
 });

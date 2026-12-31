@@ -6,12 +6,13 @@ import { useSyncExternalStore } from 'react';
 import type { ActionReview, ChatMode, Effort, PlanStep, Preferences, Source } from './api';
 import { isEffort, knowOwnMind } from './minds.ts';
 import { family } from './branches.ts';
+import type { TrailItem } from './steps.ts';
 // Archivio immagini caricato solo quando c'è qualcosa da cancellare: non pesa sull'avvio.
 const imageStore = () => import('./imagine.ts');
 
 /** Degli allegati si conservano solo nome, tipo e dimensione: i contenuti non vengono salvati. */
 export interface AttachmentMeta { name: string; mime: string; size: number }
-/** `steps`: passaggi visibili dell'agente (mai ragionamento interno), `sources`: fonti citate. */
+/** `trail`: ricerche, pensiero e passaggi veri prima della risposta; `sources`: fonti citate. */
 /** Ricordo salvato, aggiornato o dimenticato durante il turno (avviso con Vedi / Annulla). */
 export interface MemoryNotice { action: 'remember' | 'update' | 'forget'; id?: number | null; content?: string; count: number; undone?: boolean }
 /** Immagine generata: il file resta in IndexedDB su questo dispositivo, qui solo riferimento e prompt. */
@@ -23,7 +24,7 @@ export interface ImageNotice { id: string; prompt: string; refined?: string; siz
 export interface ImageAlternative { id: string; strength: number; status: 'generating' | 'done' | 'error'; seconds?: number }
 /** Immagine mostrata (e sorgente delle modifiche successive): l'intensità scelta, altrimenti l'originale. */
 export const shownImageId = (image: ImageNotice) => image.selected && image.alternatives?.some((item) => item.id === image.selected && item.status === 'done') ? image.selected : image.id;
-export interface Message { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Source[]; steps?: string[]; plan?: PlanStep[]; approvals?: ActionReview[]; memory?: MemoryNotice; error?: boolean; interrupted?: boolean; attachments?: AttachmentMeta[]; voice?: boolean; rating?: 'up' | 'down'; requestId?: string; image?: ImageNotice }
+export interface Message { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; sources?: Source[]; trail?: TrailItem[]; files?: string[]; plan?: PlanStep[]; approvals?: ActionReview[]; memory?: MemoryNotice; error?: boolean; interrupted?: boolean; attachments?: AttachmentMeta[]; voice?: boolean; rating?: 'up' | 'down'; requestId?: string; image?: ImageNotice }
 export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number; messages: Message[] }
 /** File di un progetto: solo testo estratto, conservato su questo dispositivo. */
 export interface ProjectFile { id: string; name: string; size: number; text: string }
@@ -170,6 +171,13 @@ export function setWorkspace(workspace: Workspace) {
 
 /** Una conversazione appartiene allo spazio di codice? */
 export const isCodeConversation = (id: string | null | undefined, current = state) => Boolean(id && current.workspaceOf[id] === 'code');
+
+/** L'archivio conserva soltanto il testo: immagini, fonti e traccia di ogni messaggio restano quelle già note qui. */
+export function keepExtras(stored: Conversation, known?: Conversation): Conversation {
+  if (!known) return stored;
+  const mine = new Map(known.messages.map((message) => [`${message.role}:${message.createdAt}`, message]));
+  return { ...stored, messages: stored.messages.map((message) => { const local = mine.get(`${message.role}:${message.createdAt}`); return local ? { ...local, content: message.content } : message; }) };
+}
 
 export function updateConversation(id: string, update: (conversation: Conversation) => Conversation, options?: { durable?: boolean }) {
   setState((current) => ({

@@ -8,7 +8,7 @@ test('respectful interaction preserves criticism, user control and honest limits
   assert.match(guidance, /Critiche, correzioni, disaccordo/);
   assert.match(guidance, /Non ostacolare mai interruzione, cancellazione/);
   assert.match(guidance, /non simulare sofferenza/);
-  assert.match(guidance, /problema persistente/);
+  assert.doesNotMatch(guidance, /persistente/, 'una parola sola non basta per attribuire una storia a chi scrive');
 });
 
 test('il planner operativo usa uno schema limitato agli strumenti disponibili', () => {
@@ -36,7 +36,7 @@ const { responseLanguageDirective } = require('../src/application/language-polic
 test('il prompt rende NEXUSNXS un collaboratore generalista e usa la memoria solo se pertinente', () => {
   const prompt = buildSystemPrompt();
   assert.match(prompt, /collaboratore digitale personale/i);
-  assert.match(prompt, /comprendi l'obiettivo reale/i);
+  assert.match(prompt, /Prendi la richiesta alla lettera/i);
   assert.match(prompt, /non rispondi con formule da centralino/i);
   assert.match(prompt, /cybersecurity non ha alcuna precedenza/i);
   assert.match(prompt, /conoscenza generale/i);
@@ -100,10 +100,11 @@ test('adatta il dialogo a conferme, correzioni e problemi persistenti', () => {
 
 test('una domanda informativa breve evita il formato enciclopedico decorativo', () => {
   const guidance = conversationalGuidance('Il Darién Gap');
-  assert.match(guidance, /100-220 parole/i);
+  assert.match(guidance, /lungo quanto serve/i);
   assert.match(guidance, /niente titoli/i);
   assert.match(guidance, /emoji/i);
-  assert.doesNotMatch(conversationalGuidance('Spiega in modo approfondito il Darién Gap'), /100-220 parole/i);
+  assert.doesNotMatch(conversationalGuidance('Spiega in modo approfondito il Darién Gap'), /lungo quanto serve/i);
+  for (const plain of ['Poi passa il sale', 'Ho un problema di geometria', 'Preferisco quella blu']) assert.doesNotMatch(conversationalGuidance(plain, [{ role: 'assistant', content: 'Ciao!' }]), /correzione|persistente|conferma/i, plain);
 });
 
 test('riconosce direttamente Notion quando è nel catalogo applicazioni', () => {

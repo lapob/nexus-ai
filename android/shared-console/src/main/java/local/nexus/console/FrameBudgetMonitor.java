@@ -1,41 +1,43 @@
 package local.nexus.console;
 
+import android.app.Activity;
 import android.content.Context;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Choreographer;
 import android.view.Display;
+import android.view.FrameMetrics;
+import android.view.Window;
 
 /**
- * Misura esclusivamente i tempi dei frame e adatta il budget, senza acquisire contenuti o input. Due gradini: prima si
+ * Misura quanto lavoro costa ogni fotogramma e adatta il budget, senza acquisire contenuti o input. Conta il lavoro, non
+ * la distanza tra un fotogramma e l'altro: lo schermo che rallenta da solo per risparmiare non è un telefono in affanno,
+ * e i fotogrammi si misurano solo quando ci sono, senza tenere sveglio lo schermo. Due gradini: prima si
  * tolgono gli effetti in più, poi, se non basta, anche il vetro sfocato. Oltre non si scende: resta tutto leggibile.
  */
-final class FrameBudgetMonitor implements Choreographer.FrameCallback {
+final class FrameBudgetMonitor implements Window.OnFrameMetricsAvailableListener {
     interface Listener { void onBudgetChanged(boolean constrained, float slowRatio); }
 
     private final Context context;
+    private final Window window;
     private final Listener listener;
-    private boolean running;
+    private boolean running, watching;
     private boolean constrained;
     private boolean minimal;
     private boolean hasSmoothedSample;
     private int healthyWindows;
-    private long previousNanos;
     private long windowFrames;
     private long windowSlowFrames;
-    private long slowFrameThresholdNanos = 24_000_000L;
+    private long slowFrameThresholdNanos = 32_000_000L;
     private float smoothedSlowRatio;
-    /** Se tutto scorre bene si misura a campione: chiedere ogni fotogramma terrebbe sveglio lo schermo per niente. */
+    /** Se tutto scorre bene si misura a campione. */
     private static final long REST_MS = 4_000L;
     private final Handler rest = new Handler(Looper.getMainLooper());
-    private final Runnable resume = () -> {
-        previousNanos = 0;
-        if (running) Choreographer.getInstance().postFrameCallback(this);
-    };
+    private final Runnable resume = () -> watch(running);
 
-    FrameBudgetMonitor(Context context, Listener listener) {
-        this.context = context.getApplicationContext();
+    FrameBudgetMonitor(Activity activity, Listener listener) {
+        context = activity.getApplicationContext();
+        window = activity.getWindow();
         this.listener = listener;
     }
 
@@ -47,40 +49,42 @@ final class FrameBudgetMonitor implements Choreographer.FrameCallback {
     void start() {
         if (running) return;
         running = true;
-        previousNanos = 0;
         updateFrameBudget();
-        Choreographer.getInstance().postFrameCallback(this);
+        watch(true);
     }
 
     void stop() {
         running = false;
         rest.removeCallbacks(resume);
-        Choreographer.getInstance().removeFrameCallback(this);
-        if (windowFrames > 0) completeWindow();
+        watch(false);
+        if (windowFrames >= WINDOW / 3) completeWindow();
+    }
+
+    private void watch(boolean wanted) {
+        if (wanted == watching) return;
+        watching = wanted;
+        if (wanted) window.addOnFrameMetricsAvailableListener(this, rest); else window.removeOnFrameMetricsAvailableListener(this);
     }
 
     void refreshBudget() { updateFrameBudget(); }
 
-    @Override public void doFrame(long frameTimeNanos) {
-        if (!running) return;
-        if (previousNanos > 0) {
-            long duration = frameTimeNanos - previousNanos;
-            windowFrames++;
-            if (duration > slowFrameThresholdNanos) windowSlowFrames++;
-        }
-        previousNanos = frameTimeNanos;
-        if (windowFrames >= 90) {
-            completeWindow();
-            if (!constrained && smoothedSlowRatio < .05f) { rest.postDelayed(resume, REST_MS); return; }
-        }
-        Choreographer.getInstance().postFrameCallback(this);
+    private static final int WINDOW = 90;
+
+    @Override public void onFrameMetricsAvailable(Window from, FrameMetrics metrics, int dropped) {
+        // Il primo disegno di una finestra costa sempre di più: non dice nulla di come scorre il resto.
+        if (!running || !watching || metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return;
+        windowFrames++;
+        if (metrics.getMetric(FrameMetrics.TOTAL_DURATION) > slowFrameThresholdNanos) windowSlowFrames++;
+        if (windowFrames < WINDOW) return;
+        completeWindow();
+        if (!constrained && smoothedSlowRatio < .05f) { watch(false); rest.postDelayed(resume, REST_MS); }
     }
 
     private void updateFrameBudget() {
         DisplayManager manager = context.getSystemService(DisplayManager.class);
         Display display = manager == null ? null : manager.getDisplay(Display.DEFAULT_DISPLAY);
         float refreshRate = display == null ? 60f : Math.max(30f, display.getRefreshRate());
-        slowFrameThresholdNanos = Math.max(12_000_000L, (long) ((1_000_000_000d / refreshRate) * 1.5d));
+        slowFrameThresholdNanos = Math.max(24_000_000L, (long) ((1_000_000_000d / refreshRate) * 2d));
     }
 
     private void completeWindow() {

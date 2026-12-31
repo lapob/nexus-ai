@@ -29,6 +29,10 @@ const service = new ImageGenerationService({
     protocol: runtime.provider,
     textEncoder: runtime.model.textEncoder?.name || '',
     vae: runtime.model.vae?.name || '',
+    paintModel: runtime.paint?.name || '',
+    paintLora: runtime.paint?.lora.name || '',
+    paintTextEncoder: runtime.paint?.textEncoder.name || '',
+    paintVae: runtime.paint?.vae.name || '',
     weightDtype: runtime.model.weightDtype || 'default',
     outputRoot: path.join(path.dirname(projectRoot), '.services', 'comfyui', 'app', 'output'),
     timeoutMs: runtime.timeoutMs

@@ -49,15 +49,15 @@ function pageUrl(value) {
   } catch { return null; }
 }
 
-/** Una pagina HTML; ogni rimando è ricontrollato come il primo indirizzo. */
-function fetchPage(address, { signal, language = 'it', allows = () => true, redirects = MAX_REDIRECTS } = {}) {
+/** Una pagina HTML, o con `binary` un'immagine intera; ogni rimando è ricontrollato come il primo indirizzo. */
+function fetchPage(address, { signal, language = 'it', allows = () => true, redirects = MAX_REDIRECTS, binary = false, maxBytes = MAX_BYTES } = {}) {
   const url = pageUrl(address);
   if (!url || !allows(url.hostname)) return Promise.reject(new Error('Pagina non ammessa.'));
   return new Promise((resolve, reject) => {
     const request = https.get(url, {
       lookup: publicLookup, agent: false, signal,
       // Niente che dica chi legge: né installazione né prodotto.
-      headers: { Accept: 'text/html', 'Accept-Encoding': 'gzip, br', 'Accept-Language': language === 'it' ? 'it,en;q=0.5' : 'en', 'User-Agent': 'Mozilla/5.0 (compatible)' }
+      headers: { Accept: binary ? 'image/*' : 'text/html', 'Accept-Encoding': 'gzip, br', 'Accept-Language': language === 'it' ? 'it,en;q=0.5' : 'en', 'User-Agent': 'Mozilla/5.0 (compatible)' }
     }, (response) => {
       const stop = (message) => { response.destroy(); reject(new Error(message)); };
       const { statusCode, headers } = response;
@@ -65,20 +65,21 @@ function fetchPage(address, { signal, language = 'it', allows = () => true, redi
         response.destroy();
         if (redirects <= 0) return reject(new Error('Troppi rimandi.'));
         let next; try { next = new URL(headers.location, url).href; } catch { return reject(new Error('Rimando non valido.')); }
-        return resolve(fetchPage(next, { signal, language, allows, redirects: redirects - 1 }));
+        return resolve(fetchPage(next, { signal, language, allows, redirects: redirects - 1, binary, maxBytes }));
       }
       if (statusCode !== 200) return stop(`Pagina non disponibile (${statusCode}).`);
-      if (!/^text\/html\b/i.test(headers['content-type'] || '')) return stop('Non è una pagina di testo.');
+      if (!binary && !/^text\/html\b/i.test(headers['content-type'] || '')) return stop('Non è una pagina di testo.');
       const encoding = String(headers['content-encoding'] || '').toLowerCase();
       const body = encoding === 'gzip' ? response.pipe(zlib.createGunzip()) : encoding === 'br' ? response.pipe(zlib.createBrotliDecompress()) : response;
       const chunks = []; let size = 0;
       body.on('data', (chunk) => {
         size += chunk.length;
         // Una pagina enorme si legge fin qui: l'inizio basta quasi sempre.
-        if (size <= MAX_BYTES) return chunks.push(chunk);
-        response.destroy(); body.destroy(); finish();
+        if (size <= maxBytes) return chunks.push(chunk);
+        response.destroy(); body.destroy();
+        if (binary) reject(new Error('Immagine troppo grande.')); else finish();
       });
-      const finish = () => { const latin = /charset=["']?(?:iso-8859-1|windows-1252)/i.test(headers['content-type'] || ''); resolve(new TextDecoder(latin ? 'windows-1252' : 'utf-8').decode(Buffer.concat(chunks))); };
+      const finish = () => { if (binary) return resolve(Buffer.concat(chunks)); const latin = /charset=["']?(?:iso-8859-1|windows-1252)/i.test(headers['content-type'] || ''); resolve(new TextDecoder(latin ? 'windows-1252' : 'utf-8').decode(Buffer.concat(chunks))); };
       body.on('end', finish); body.on('error', reject); response.on('error', reject);
     });
     request.on('error', reject);
@@ -203,15 +204,16 @@ function relevantPassages(html, question, budget = 1_600) {
 /**
  * Le stesse fonti, con i brani di quelle lette in tempo.
  * @param {object[]} sources
- * @param {{ question: string, signal?: AbortSignal, anywhere?: boolean, language?: string, read?: Function, waitMs?: number }} options
+ * @param {{ question: string, signal?: AbortSignal, anywhere?: boolean, language?: string, read?: Function, waitMs?: number, onRead?: (url: string) => void }} options
  */
-async function readSources(sources, { question, signal, anywhere = false, language = 'it', read = fetchPage, waitMs = READ_MS } = {}) {
+async function readSources(sources, { question, signal, anywhere = false, language = 'it', read = fetchPage, waitMs = READ_MS, onRead = () => {} } = {}) {
   const allows = anywhere ? () => true : (host) => KNOWN_HOSTS.test(host);
   const limit = AbortSignal.any([AbortSignal.timeout(waitMs), ...(signal ? [signal] : [])]);
   return Promise.all(sources.map(async (source, index) => {
     if (index >= 4 || !pageUrl(source.url) || !allows(new URL(source.url).hostname)) return source;
     try {
       const passage = relevantPassages(await read(source.url, { signal: limit, language, allows }), question);
+      if (passage) onRead(source.url);
       return passage ? { ...source, passage, text: `${source.text}\nDalla pagina:\n${passage}` } : source;
     } catch { return source; }
   }));
@@ -219,4 +221,4 @@ async function readSources(sources, { question, signal, anywhere = false, langua
 
 // #endregion
 
-module.exports = { fetchPage, isPublicAddress, pageUrl, readSources, relevantPassages, wordsOf };
+module.exports = { KNOWN_HOSTS, fetchPage, isPublicAddress, pageUrl, readSources, relevantPassages, tagEnd, wordsOf };

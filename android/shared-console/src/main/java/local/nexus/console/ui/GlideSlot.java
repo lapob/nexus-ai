@@ -68,7 +68,7 @@ public final class GlideSlot extends LinearLayout {
     }
 
     private boolean visibleNow() {
-        if (!motion.enabled() || motion.lowBudget() || !isLaidOut() || !isShown()) return false;
+        if (!motion.enabled() || !isLaidOut() || !isShown()) return false;
         getLocationInWindow(place);
         return place[1] + getHeight() >= 0 && place[1] < getRootView().getHeight();
     }

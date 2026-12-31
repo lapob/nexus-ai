@@ -317,8 +317,9 @@ async function researchQuestion({ question, mode = 'fast', hasAttachment = false
     if (!batches.length && failures.length) throw failures[0].reason;
     let sources = deduplicateSources(batches.map((batch) => batch.results), limit);
     progress({ stage: 'sources', sources: sources.map((source) => ({ title: String(source.title || ''), url: String(source.url || '') })) });
+    if (onProgress) void service.siteIcons?.(sources, { anywhere, signal, onIcon: (host, icon) => progress({ stage: 'icon', host, icon }) })?.catch?.(() => {});
     // Gli estratti sono due righe: il dato sta nella pagina. Per un riassunto delle notizie bastano i titoli.
-    if (service.readPages && newsTopic(queries[0]) !== '') sources = await service.readPages(sources, { question, language, anywhere, signal });
+    if (service.readPages && newsTopic(queries[0]) !== '') sources = await service.readPages(sources, { question, language, anywhere, signal, onRead: (url) => progress({ stage: 'read', url }) });
     if (signal?.aborted) throw signal.reason || new Error('Ricerca annullata.');
     return {
       policy,

@@ -32,6 +32,8 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     target: 'es2023',
+    // I primi browser che sanno mescolare i colori: per quelli prima l'app non si apre, i colori doppi sarebbero solo peso.
+    cssTarget: ['chrome111', 'firefox113', 'safari16.4'],
     cssCodeSplit: false,
     // Font e immagini restano file in /assets (la CSP non ammette data:); JS e CSS
     // vengono incorporati dal gateway con nonce (src/remote/public-web-app.js).

@@ -160,7 +160,7 @@ class AIRuntime {
       const result = await this.requireProvider().streamChat({ ...valid, signal: controller.signal }, {
         ...handlers,
         onStart: (...args) => emit('onStart', args),
-        onThinking: (...args) => emit('onThinking', args),
+        onThinking: (...args) => emit('onThinking', args), onActivity: (...args) => emit('onActivity', args), onResearch: (...args) => emit('onResearch', args),
         onToken: (...args) => {
           if (!active()) return;
           if (this.activity.get(valid.requestId) !== 'responding') {

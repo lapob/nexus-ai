@@ -73,7 +73,7 @@ test('un cambio di stato accelera il nucleo senza farlo saltare', () => {
   const core = read('core-render.ts');
   // tempo × energia ricalcola la fase da capo: dopo minuti di uso la sfera schizzava a ogni cambio di stato.
   assert.doesNotMatch(core, /time ?\* ?(dir ?\* ?)?\([^)]*energy/);
-  assert.match(core, /mode\.spun \+ elapsed \* \(/);
+  assert.match(core, /mode\.spun \+ elapsed \* living\.pace\(clock\) \* \(/);
   const css = read('styles.css');
   assert.doesNotMatch(css + read('App.tsx'), /core-hud/, 'attorno al nucleo solo la sua polvere: niente strisce di stato');
 });

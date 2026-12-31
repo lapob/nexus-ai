@@ -1050,7 +1050,8 @@ function bootstrapElectron({ env = process.env } = {}) {
             },
             extras: [
               // Copia veloce se il disco locale la contiene, altrimenti quella portatile.
-              { role: 'image', label: 'FLUX.2 klein 4B', directories: () => [imageModelDirectory()], only: (file) => !/^(?:ming_image|seedvr2)/i.test(file) },
+              { role: 'image', label: 'MOSS-Image', directories: () => [imageModelDirectory()], only: (file) => /^(?:moss|qwen3\.5_9b)/i.test(file) },
+              { role: 'image', label: 'FLUX.2 klein 4B', directories: () => [imageModelDirectory()], only: (file) => /^(?:flux|qwen_3_4b)/i.test(file) },
               { role: 'design', label: 'Ming-Image 0.2 Design', directories: () => [imageModelDirectory()], only: (file) => /^ming_image/i.test(file) },
               { role: 'upscale', label: 'SeedVR2 3B', directories: () => [imageModelDirectory()], only: (file) => /^seedvr2/i.test(file) },
               ...(qwenSpeechService.capabilities().available ? [{ role: 'voice', label: 'Qwen3-TTS', directories: () => [path.join(qwenRoot, 'gguf')] }] : []),

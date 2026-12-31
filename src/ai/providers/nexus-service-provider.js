@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { AIError, AI_ERROR_CODES, normalizeAIError } = require('../ai-errors');
 const { validateChatRequest } = require('../ai-provider');
 const { CircuitBreaker } = require('../circuit-breaker');
+const { boundedResponseBytes } = require('../../security/bounded-response');
 const { normalizeConversationPreferences } = require('../../shared/conversation-preferences');
 const { HEADER: PRIVATE_HEADER } = require('../../remote/private-door');
 
@@ -33,6 +34,9 @@ function publicActivityText(event) {
 const MAX_TEXT_CHARS = 12_000;
 /** Un blocco di voce arriva al massimo a 3 MB, scritti in base64. */
 const MAX_VOICE_FRAME = 4_400_000;
+const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+/** Una locandina o un 4K possono richiedere più di una risposta scritta. */
+const IMAGE_PATIENCE_MS = 200_000;
 /**
  * Il servizio accetta domande fino a 12.000 caratteri: i materiali più lunghi (documenti allegati) e le immagini viaggiano
  * come allegati, invece di far rifiutare la richiesta o di sparire.
@@ -102,14 +106,14 @@ class NexusServiceProvider {
       const breaker = this.breaker(endpoint);
       if (!breaker.permit()) { lastError = Object.assign(new Error('Endpoint temporaneamente sospeso.'), { code: 'CIRCUIT_OPEN' }); continue; }
       try {
-        const { health: _health, failover: _failover, excludeEndpoints: _excludeEndpoints, ...fetchOptions } = options;
+        const { health: _health, failover: _failover, excludeEndpoints: _excludeEndpoints, patience: _patience, ...fetchOptions } = options;
         const response = await fetch(`${endpoint}${path}`, {
           ...fetchOptions,
           headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}), ...(door && endpoint === door.url ? { [PRIVATE_HEADER]: door.key } : {}) },
           signal: AbortSignal.any([
             this.lifecycleController.signal,
             ...(options.signal ? [options.signal] : []),
-            AbortSignal.timeout(Math.min(this.timeoutMs, options.health ? 5_000 : this.timeoutMs))
+            AbortSignal.timeout(options.health ? Math.min(this.timeoutMs, 5_000) : options.patience || this.timeoutMs)
           ])
         });
         // Un server che risponde «AI spenta» o «in accensione» è sano: non è un guasto e non va sospeso.
@@ -236,6 +240,33 @@ class NexusServiceProvider {
     return body.texts.map(String);
   }
 
+  /** Il servizio crea immagini in questo momento? */
+  async imageCapability() {
+    const response = await this.request('/api/capabilities', { health: true });
+    const found = (await response.json().catch(() => ({}))).capabilities?.find?.((item) => item.id === 'image-generation');
+    const available = ['available', 'degraded'].includes(found?.state);
+    return { available, edit: available && found.mode === 'edit' };
+  }
+
+  async warmImages() {
+    const token = await this.ensureToken();
+    await (await this.request('/api/guest/images/warm', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{}' })).body?.cancel?.();
+  }
+
+  /** Immagine creata dal servizio: file e descrizione effettiva. */
+  async createImage({ image, ...request }, { signal } = {}, retried = false) {
+    const token = await this.ensureToken(retried);
+    const response = await this.request('/api/guest/images/generate', { method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'image/*' }, signal, patience: IMAGE_PATIENCE_MS,
+      body: JSON.stringify({ ...request, ...(image ? { image: Buffer.from(image).toString('base64') } : {}) }) });
+    if (response.status === 401 && !retried) { this.token = ''; this.tokenExpiresAt = 0; return this.createImage({ image, ...request }, { signal }, true); }
+    if (!response.ok) throw new AIError(response.status === 429 ? AI_ERROR_CODES.RATE_LIMITED : AI_ERROR_CODES.PROVIDER_UNAVAILABLE, String((await response.json().catch(() => ({}))).error || 'Generazione immagine non riuscita.').slice(0, 240), { provider: this.name, retryable: false });
+    const mime = String(response.headers.get('content-type') || '').split(';')[0];
+    if (!/^image\/(?:png|jpeg|webp)$/.test(mime)) throw new AIError(AI_ERROR_CODES.PROVIDER_UNAVAILABLE, 'Il servizio non ha restituito un’immagine valida.', { provider: this.name });
+    let prompt = request.prompt;
+    try { prompt = decodeURIComponent(response.headers.get('x-nexus-image-prompt') || '') || prompt; } catch { /* resta la descrizione di partenza */ }
+    return { bytes: await boundedResponseBytes(response, MAX_IMAGE_BYTES), mime, prompt };
+  }
+
   async ensureToken(force = false) {
     if (this.token && !force && this.tokenExpiresAt > Date.now() + 5 * 60_000) return this.token;
     if (this.tokenBootstrap) return this.tokenBootstrap;
@@ -271,6 +302,8 @@ class NexusServiceProvider {
       text,
       ...(attachments.length ? { attachments } : {}),
       ...(request.effort && request.effort !== 'medium' ? { effort: request.effort } : {}),
+      ...(request.canDraw === true ? { canDraw: true } : {}),
+      ...(request.canSave === true ? { canSave: true } : {}),
       history: messages.slice(0, -1).slice(-24),
       mode: request.peak === true ? 'peak' : request.mode === 'deep' ? 'deep' : 'fast',
       model: String(request.model || this.currentModel || 'automatic').slice(0, 128),
@@ -352,9 +385,11 @@ class NexusServiceProvider {
               const activity = publicActivityText(event);
               if (activity && activity !== lastActivity) {
                 lastActivity = activity;
-                handlers.onThinking?.(activity);
+                handlers.onActivity?.({ text: activity, step: String(event.activity?.step || '') });
               }
             }
+            if (event.type === 'thought' && event.text) handlers.onThinking?.(String(event.text).slice(0, 4_000));
+            if (event.type === 'research') handlers.onResearch?.(event);
             if (event.type === 'sources' && Array.isArray(event.sources)) handlers.onSources?.(event.sources.slice(0, 12));
             if (event.type === 'token') {
               const token = String(event.token || '');

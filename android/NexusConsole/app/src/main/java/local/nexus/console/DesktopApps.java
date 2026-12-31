@@ -319,16 +319,21 @@ final class DesktopApps {
         android.content.res.Configuration window = ui.context().getResources().getConfiguration();
         String next = library.revision() + open + "|" + closed + "|" + games + "|" + programs + "|" + desktopUnavailable + "|" + (claudeAppOpen == null) + "|" + window.screenWidthDp + "|" + window.fontScale;
         if (next.equals(layoutSignature)) return;
-        boolean animate = !layoutSignature.isEmpty() && seen && ui.motion().enabled() && !ui.motion().lowBudget();
+        boolean animate = !layoutSignature.isEmpty() && seen && ui.motion().enabled();
         if (!open.contains(glanced)) endGlance();
         List<View> gone = new ArrayList<>();
-        for (String id : lastOpen) if (!open.contains(id)) { AppRow row = openViews.remove(id); if (row != null) gone.add(row); }
+        for (String id : lastOpen) if (!open.contains(id)) {
+            AppRow row = openViews.remove(id);
+            if (row == null) continue;
+            gone.add(row);
+            if (animate) goHome(id, row);
+        }
         List<String> arrived = new ArrayList<>(open);
         arrived.removeAll(lastOpen);
         lastOpen = open;
         if (animate && !gone.isEmpty()) {
             sweeping = true;
-            local.nexus.console.ui.Sweep.out(ui, gone, () -> { sweeping = false; layoutApplications(); });
+            local.nexus.console.ui.Sweep.out(ui, gone, () -> { sweeping = false; layoutApplications(); land(); });
             return;
         }
         lastClosed = closed;
@@ -378,6 +383,7 @@ final class DesktopApps {
         fill(closedGrid, lastClosed, applications, animate);
         layoutCollection(applications, animate);
         tiles.keySet().removeIf(id -> tiles.get(id).getParent() == null);
+        land();
         if (!from.isEmpty()) openRows.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
             @Override public boolean onPreDraw() {
                 openRows.getViewTreeObserver().removeOnPreDrawListener(this);
@@ -392,6 +398,26 @@ final class DesktopApps {
                 return true;
             }
         });
+    }
+
+    /** Icone di app appena chiuse, sollevate in attesa che le tessere abbiano il loro posto. */
+    private final Map<String, PlateFlight> homing = new HashMap<>();
+
+    /** Chiusa: l'icona torna nella sua tessera, anche se la tessera nasce adesso. */
+    private void goHome(String id, AppRow row) {
+        AppPlateDrawable.Icon icon = library.icon(id);
+        AppPlateDrawable plate = new AppPlateDrawable(ui, library.glyph(id), icon, AppPlateDrawable.OPEN);
+        plate.become(AppPlateDrawable.CLOSED);
+        PlateFlight flight = PlateFlight.rise(ui, rendered, plate, icon == null ? NexusUi.ACCENT : icon.tint(), row.icon);
+        if (flight != null) homing.put(id, flight);
+    }
+
+    private void land() {
+        if (homing.isEmpty()) return;
+        Map<String, PlateFlight> flights = new HashMap<>(homing);
+        homing.clear();
+        // Le tessere nuove prendono il loro posto con la prossima misura.
+        rendered.post(() -> { for (Map.Entry<String, PlateFlight> flight : flights.entrySet()) flight.getValue().land(tiles.get(flight.getKey())); });
     }
 
     private static int[] plateCentre(Button tile) {

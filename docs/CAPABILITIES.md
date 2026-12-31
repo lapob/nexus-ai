@@ -20,7 +20,7 @@ budget o girare in CPU.
 | Memoria | Preferenze e fatti personali modificabili, con provenienza e scadenza; tutto ciò che si dice con l’assistente, per sempre, ritrovato per parole, significato e data | `personal-memory.sqlite3`, `talk.sqlite3` | Solo proprietario; web app e app pubblica non hanno memoria |
 | Accesso | Il proprietario entra sempre; agli altri l'AI si apre e si chiude da Control | — | Chiudere vale subito |
 | Visione | Legge immagini allegate (schermate, foto, documenti) | Gemma 4 26B, lo stesso modello della chat | Nessuno scambio in VRAM; i PC senza Gemma usano qwen3-vl |
-| Immagini | Genera e modifica immagini (anche con maschera e variazioni di stile); le ingrandisce in 4K senza ridisegnare il soggetto | ComfyUI + FLUX.2 [klein] 4B fp8 (4 passi, encoder Qwen3-4B, VAE FLUX.2); circa 5 s a 1024² (la prima dopo l'accensione da 6 a 30 s, secondo quanto è già in memoria); scritte, grafica e modifiche con Ming-Image Design (12 passi, 15–25 s), che cambia solo ciò che si chiede; ingrandimento con SeedVR2 in un solo passo, circa 40 s | Non contemporanea alla chat in VRAM; Z-Image-Turbo resta come ripiego in `config/local-image-runtime.json` |
+| Immagini | Genera e modifica immagini (anche con maschera e variazioni di stile); le ingrandisce in 4K senza ridisegnare il soggetto | ComfyUI + MOSS-Image con adattatore a 8 passi per foto e scene (circa 10 s a 1024²); scritte, quantità precise e modifiche con Ming-Image Design (12 passi, 15–25 s), che cambia solo ciò che si chiede; zone disegnate a mano e ripiego leggero con FLUX.2 [klein] 4B fp8 (4 passi); ingrandimento con SeedVR2 in un solo passo, circa 40 s | Non contemporanea alla chat in VRAM; Z-Image-Turbo resta come ripiego in `config/local-image-runtime.json` |
 | Voce | Risponde a voce mentre la frase nasce, si interrompe parlando; trascrizione locale in 25 lingue europee | Qwen3-TTS (predefinita, sulla scheda video quando c'è posto), ZONOS3-Mini e Kokoro di riserva; Parakeet TDT 0.6B v3 (CPU), Whisper di riserva | In Control solo l’assistente usa il microfono, mentre è a schermo; l'audio non si salva |
 | Azioni sul PC | Apre app e file, legge e scrive file, crea progetti multi-file, esegue script e `npm run` | `agents/action-tools.js`: `open_application`, `open_path`, `read_file`, `write_file(s)`, `run_script`, `run_command`, cestino | Solo nella cartella di lavoro, con consenso, checkpoint e ripristino; niente shell libera |
 | Integrazioni | Server MCP locali e flussi n8n configurati dal proprietario | `plugins/local-integrations.js`, `run_integration` | Solo integrazioni dichiarate e validate |
@@ -43,6 +43,8 @@ In ordine di valore per il proprietario. Ogni voce è un progetto a sé, con tes
    stesso seed, 1024²): klein 7–12 s contro 36–107 s, qualità pari o migliore su testo, ritratti e paesaggi;
    adottato. Il 31/12/2026 si è aggiunto Ming-Image Design per testo e modifiche: conta e scrive giusto dove klein
    sbagliava, e lascia intatto il resto dell'immagine. Sulle scritte piccole può ancora sbagliare una parola.
+   Lo stesso giorno MOSS-Image è diventato il generatore di foto e scene: sulle stesse richieste mani, volti e
+   oggetti escono giusti dove klein sbagliava. Ming resta per scritte e conteggi, dove è il più preciso.
 5. **Giochi**: aiuto durante il gioco (guida, lettura dello schermo) solo con la modalità gioco che libera la
    GPU; non deve rubare frame.
 

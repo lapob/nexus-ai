@@ -35,6 +35,9 @@ Model weights are downloaded by the user from their publishers and are never sto
 | [Gemma 4 26B-A4B QAT (main chat model, served by Ollama)](https://huggingface.co/google) | Apache-2.0 |  |
 | [Qwen3 (embedding and vision models, served by Ollama)](https://huggingface.co/Qwen) | Apache-2.0 |  |
 | [FLUX.2 [klein] 4B (image model, fp8) and FLUX.2 VAE](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) | Apache-2.0 |  |
+| [MOSS-Image by OpenMOSS (main image model, ComfyUI packaging)](https://huggingface.co/Comfy-Org/MOSS-Image) | Apache-2.0 |  |
+| [MOSS-Image SFT 8-step distillation adapter by lodestones](https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd) | Apache-2.0 |  |
+| [Qwen3.5 9B text encoder for MOSS-Image (ComfyUI packaging)](https://huggingface.co/Comfy-Org/MOSS-Image) | Apache-2.0 |  |
 | [Ming-Image Design by inclusionAI, with its Ling mini 2.0 text encoder and VAE (lettering and image editing model, ComfyUI packaging)](https://huggingface.co/Comfy-Org/Ming-Image) | MIT |  |
 | [SeedVR2 3B by ByteDance Seed (4K image upscaling model and VAE, fp8, ComfyUI packaging)](https://huggingface.co/ByteDance-Seed/SeedVR2-3B) | Apache-2.0 |  |
 | [Qwen3 4B text encoder for FLUX.2 [klein] (fp8, ComfyUI packaging)](https://huggingface.co/Comfy-Org/z_image_turbo) | Apache-2.0 |  |

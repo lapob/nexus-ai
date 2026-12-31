@@ -11,7 +11,7 @@ const { SANDBOX_HOST_HTML, sandboxHostPolicy } = require('../../shared/sandbox-h
 
 const RENDERER_ORIGIN = 'nexus://app';
 const RENDERER_ENTRY_URL = `${RENDERER_ORIGIN}/index.html`;
-const CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; connect-src 'none'; media-src 'self' blob:; frame-src nexus-sandbox://run; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'none'; media-src 'self' blob:; frame-src nexus-sandbox://run; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const CONTENT_TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',

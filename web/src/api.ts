@@ -3,8 +3,8 @@
  * @description Client del contratto pubblico esistente (/api/guest/*): sessione anonima, streaming NDJSON con ripresa, annullamento e cancellazione.
  */
 import type { Meaning } from './search';
-import { readStatus, type ReachedStatus } from './service-status';
-import { pause, retryDelay, type RetryCause } from './stream-retry';
+import { readStatus, type ReachedStatus } from './service-status.ts';
+import { pause, retryDelay, type RetryCause } from './stream-retry.ts';
 
 /** «peak» esiste solo nell'app del proprietario: il server lo riconosce, altrove vale come «deep». */
 export type ChatMode = 'fast' | 'deep' | 'peak';
@@ -38,7 +38,11 @@ export interface Preferences { responseStyle: 'concise' | 'natural' | 'detailed'
 export type StreamEvent =
   | { type: 'token'; token: string; cursor: number }
   | { type: 'replace'; text: string }
-  | { type: 'phase'; label: string }
+  /** `step`: un passaggio vero (strumento, verifica) da tenere nella traccia; senza, si legge e passa. */
+  | { type: 'phase'; label: string; step?: boolean }
+  | { type: 'thought'; text: string }
+  | { type: 'research'; stage: 'search' | 'sources' | 'read'; queries?: string[]; sources?: Source[]; url?: string }
+  | { type: 'site-icon'; host: string; icon: string }
   | { type: 'sources'; sources: Source[] }
   | { type: 'memory'; memory: { action: 'remember' | 'update' | 'forget'; id?: number | null; content?: string; count: number } }
   | { type: 'plan'; plan: PlanStep[] }
@@ -124,6 +128,10 @@ export interface StreamRequest {
   conversationPreferences: Preferences; signal: AbortSignal; onEvent: (event: StreamEvent) => void;
   attachments?: Attachment[];
   effort?: Effort;
+  /** Qui le immagini si possono creare: il modello può chiederne una invece di rispondere a parole. */
+  canDraw?: boolean;
+  /** Questa pagina sa comporre file Excel, Word e CSV dalla risposta. */
+  canSave?: boolean;
 }
 
 /**
@@ -152,7 +160,7 @@ export async function streamMessage(request: StreamRequest): Promise<void> {
     try {
       response = await authorized('/api/guest/messages/stream', {
         method: 'POST', signal: request.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: request.text, history: request.history.slice(-24), mode: request.mode, clientMessageId: request.clientMessageId, conversationPreferences: request.conversationPreferences, cursor, ...(request.effort && request.effort !== 'medium' ? { effort: request.effort } : {}),
+        body: JSON.stringify({ text: request.text, history: request.history.slice(-24), mode: request.mode, clientMessageId: request.clientMessageId, conversationPreferences: request.conversationPreferences, cursor, ...(request.effort && request.effort !== 'medium' ? { effort: request.effort } : {}), ...(request.canDraw ? { canDraw: true } : {}), ...(request.canSave ? { canSave: true } : {}),
           ...(request.attachments?.length ? { attachments: request.attachments.map(({ name, mime, data }) => ({ name, mime, data })) } : {}) })
       });
     } catch (error) {
@@ -196,9 +204,11 @@ export async function streamMessage(request: StreamRequest): Promise<void> {
             request.onEvent({ type: 'token', token: event.token, cursor });
           } else if (event.type === 'phase') {
             // Contratto del gateway: { type: 'phase', activity: { text, phase, step } }.
-            const activity = event.activity as { text?: unknown; phase?: unknown } | undefined;
-            const label = typeof activity?.text === 'string' ? activity.text : '';
-            if (label && activity?.phase !== 'done') request.onEvent({ type: 'phase', label: label.slice(0, 160) });
+            const phase = phaseEvent(event.activity);
+            if (phase) request.onEvent(phase);
+          } else if (event.type === 'thought' || event.type === 'research') {
+            const work = workEvent(event);
+            if (work) request.onEvent(work);
           } else if (event.type === 'sources' && Array.isArray(event.sources)) {
             request.onEvent({ type: 'sources', sources: normalizeSources(event.sources) });
           } else if (event.type === 'complete') {
@@ -219,6 +229,25 @@ export async function streamMessage(request: StreamRequest): Promise<void> {
     if (!await waitAndRetry('network', dropped ? 'Connessione persa: riprendo da dove ero…' : 'Riprendo la risposta…')) break;
   }
   if (!request.signal.aborted) request.onEvent({ type: 'error', error: 'Connessione interrotta. Riprova.' });
+}
+
+/** Fasi di circostanza (comprendo, preparo, formulo): il server le segna, qui non si raccontano. */
+const SILENT_STEPS = new Set(['understand', 'plan', 'retrieve', 'respond']);
+
+/** Una fase da mostrare, o niente se dice soltanto che sta lavorando. */
+export function phaseEvent(value: unknown): StreamEvent | null {
+  const activity = value as { text?: unknown; phase?: unknown; step?: unknown } | undefined;
+  if (typeof activity?.text !== 'string' || !activity.text || activity.phase === 'done' || activity.phase === 'error' || SILENT_STEPS.has(String(activity.step))) return null;
+  return { type: 'phase', label: activity.text.slice(0, 160), ...(activity.step === 'note' ? { step: true } : {}) };
+}
+
+/** Pensiero e ricerca dal vivo, uguali su web, dispositivo collegato e app desktop. */
+export function workEvent(event: Record<string, unknown>): StreamEvent | null {
+  if (event.type === 'thought') return typeof event.text === 'string' && event.text ? { type: 'thought', text: event.text.slice(0, 4_000) } : null;
+  if (event.stage === 'search') return { type: 'research', stage: 'search', queries: (Array.isArray(event.queries) ? event.queries : []).filter((query): query is string => typeof query === 'string' && query !== '').slice(0, 4).map((query) => query.slice(0, 160)) };
+  if (event.stage === 'sources') { const sources = normalizeSources(event.sources); return sources.length ? { type: 'research', stage: 'sources', sources } : null; }
+  if (event.stage === 'icon') return typeof event.host === 'string' && typeof event.icon === 'string' && /^data:image\//.test(event.icon) && event.icon.length < 70_100 ? { type: 'site-icon', host: event.host.slice(0, 253), icon: event.icon } : null;
+  return event.stage === 'read' && typeof event.url === 'string' && event.url.startsWith('https://') ? { type: 'research', stage: 'read', url: event.url } : null;
 }
 
 function normalizeSources(value: unknown): Source[] {

@@ -2,7 +2,7 @@
  * @module web/paired
  * @description Modalità associata della UI unica: il telefono (o un altro browser) collegato al PC con un codice usa le conversazioni del PC tramite l'ingresso privato. Il token resta su questo dispositivo e si rinnova ogni giorno.
  */
-import type { Capabilities, Source, StreamEvent } from './api';
+import { phaseEvent, workEvent, type Capabilities, type Source, type StreamEvent } from './api.ts';
 import type { Conversation } from './store';
 import type { Platform, SendRequest, StoredProject } from './platform';
 import { readStatus } from './service-status.ts';
@@ -112,8 +112,11 @@ export async function consumeStream(body: ReadableStream<BufferSource>, onEvent:
       text += event.token;
       onEvent({ type: 'token', token: event.token, cursor: Number(event.cursor) || text.length });
     } else if (event.type === 'phase') {
-      const activity = event.activity as { text?: unknown; phase?: unknown } | undefined;
-      if (typeof activity?.text === 'string' && activity.text && activity.phase !== 'done' && activity.phase !== 'error') onEvent({ type: 'phase', label: activity.text.slice(0, 160) });
+      const phase = phaseEvent(event.activity);
+      if (phase) onEvent(phase);
+    } else if (event.type === 'thought' || event.type === 'research') {
+      const work = workEvent(event);
+      if (work) onEvent(work);
     } else if (event.type === 'sources' && Array.isArray(event.sources)) {
       // Fonti appena trovate dalla ricerca: compaiono sotto la risposta mentre si scrive.
       onEvent({ type: 'sources', sources: (event.sources as Source[]).filter((item) => typeof item?.url === 'string' && item.url.startsWith('https://')).slice(0, 8) });

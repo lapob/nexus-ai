@@ -4,6 +4,7 @@
  * (p50/p95/p99/max, quota oltre 1,5 e 2 intervalli di vsync), long task e long animation frame, durante il respiro
  * del nucleo, il cambio conversazione (View Transitions), fogli e palette e una risposta in streaming simulata.
  * Con `--slow` (o `--slow=8`) simula un telefono debole: processore rallentato di 6 volte, 4 core, schermo 390×844 a 2x.
+ * Con `--office` simula un computer d'ufficio: processore rallentato di 4 volte e nessuna scheda grafica, schermo 1920×1080.
  * `--dist=cartella` misura un'altra build, `--only=testo` un solo scenario. Nessuna richiesta esce dalla macchina. Uso: npm run build:web && node scripts/measure-ui-motion.mjs
  * Risultato: qa-artifacts/ui-motion-frames.json
  */
@@ -19,6 +20,7 @@ const option = (name) => process.argv.find((value) => value === `--${name}` || v
 const dist = path.resolve(root, option('dist')?.split('=')[1] || 'web-dist');
 const only = option('only')?.split('=')[1];
 const slowdown = option('slow') ? Number(option('slow').split('=')[1]) || 6 : 0;
+const office = Boolean(option('office'));
 const resolveModule = (relative) => [path.join(root, 'node_modules'), path.join(root, '..', '.SITE', 'node_modules'), path.join(root, '..', '..', '.SITE', 'node_modules')]
   .map((base) => path.join(base, relative)).find((candidate) => fs.existsSync(candidate));
 const playwrightPath = resolveModule('playwright/index.mjs');
@@ -107,11 +109,12 @@ function summarize(name, { frames, longTasks, loaf }, vsync) {
   };
 }
 
-const browser = await chromium.launch({ headless: true, channel: 'chrome', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
+const browser = await chromium.launch({ headless: true, channel: 'chrome', args: office ? ['--disable-gpu', '--disable-features=WebGPU'] : ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
 const results = [];
 async function measure(name, { viewport = { width: 1440, height: 900 }, state = null, settle = 4500, run }) {
   if (only && !name.includes(only)) return;
   if (slowdown) viewport = { width: 390, height: 844 };
+  if (office) viewport = { width: 1920, height: 1080 };
   const context = await browser.newContext({ viewport, deviceScaleFactor: slowdown ? 2 : 1, hasTouch: slowdown > 0 });
   await context.addInitScript(installRecorder);
   if (state) await context.addInitScript((value) => localStorage.setItem('nxs.next.state.v1', value), JSON.stringify(state));
@@ -120,6 +123,11 @@ async function measure(name, { viewport = { width: 1440, height: 900 }, state = 
     const session = await context.newCDPSession(page);
     await session.send('Emulation.setHardwareConcurrencyOverride', { hardwareConcurrency: 4 });
     await session.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
+  }
+  if (office) {
+    const session = await context.newCDPSession(page);
+    await session.send('Emulation.setHardwareConcurrencyOverride', { hardwareConcurrency: 8 });
+    await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   }
   await page.goto(base);
   await page.waitForSelector('.composer, .live-panel');
@@ -143,7 +151,12 @@ async function measure(name, { viewport = { width: 1440, height: 900 }, state = 
   await context.close();
 }
 
-if (slowdown) {
+if (office) {
+  await measure('ufficio: primi secondi dopo l’apertura (6 s)', { settle: 300, run: (page) => page.waitForTimeout(6_000) });
+  await measure('ufficio: a riposo (5 s)', { settle: 12_000, run: (page) => page.waitForTimeout(5_000) });
+  await measure('ufficio: scrivere', { settle: 12_000, run: (page) => page.locator('textarea[aria-label="Messaggio"]').pressSequentially('Spiegami con parole semplici come funziona il respiro', { delay: 60 }) });
+  await measure('ufficio: menu del profilo ×5', { settle: 12_000, state: seeded, run: async (page) => { for (let i = 0; i < 5; i += 1) { await page.click('.profile-button'); await page.waitForTimeout(350); await page.mouse.click(900, 400); await page.waitForTimeout(350); } } });
+} else if (slowdown) {
   await measure('telefono lento: nucleo a riposo (5 s)', { run: (page) => page.waitForTimeout(5_000) });
   await measure('telefono lento: barra laterale ×4', { state: seeded, run: async (page) => {
     for (let i = 0; i < 4; i += 1) { await page.click('.sidebar-toggle'); await page.waitForTimeout(600); await page.mouse.click(380, 500); await page.waitForTimeout(600); }
@@ -180,7 +193,7 @@ server.close();
 
 const report = { measuredAt: new Date().toISOString(), engine: 'Chrome (Playwright, headless, WebGPU)', note: 'Intervalli rAF del thread principale; headless non misura il compositor del sistema operativo.', results };
 fs.mkdirSync(path.join(root, 'qa-artifacts'), { recursive: true });
-fs.writeFileSync(path.join(root, 'qa-artifacts', slowdown ? 'ui-motion-frames-slow.json' : 'ui-motion-frames.json'), `${JSON.stringify(report, null, 2)}\n`);
+fs.writeFileSync(path.join(root, 'qa-artifacts', office ? 'ui-motion-frames-office.json' : slowdown ? 'ui-motion-frames-slow.json' : 'ui-motion-frames.json'), `${JSON.stringify(report, null, 2)}\n`);
 console.table(results.map(({ scenario, backend, thread, p95, p99, max, over2Vsync, leapPx, longTasks, coreFrames, coreP99, coreMax, coreOver2Vsync }) =>
   ({ scenario, backend, thread, 'pagina p95': p95, 'pagina p99': p99, 'pagina max': max, 'pagina >2v': over2Vsync, 'salto px': leapPx, longTasks, 'nucleo fotogrammi': coreFrames, 'nucleo p99': coreP99, 'nucleo max': coreMax, 'nucleo >2v': coreOver2Vsync })));
 

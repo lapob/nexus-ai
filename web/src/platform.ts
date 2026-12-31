@@ -20,6 +20,9 @@ export interface ProjectRef { name: string; context: (budget: number) => string 
 export interface SendRequest {
   text: string; history: Turn[]; mode: ChatMode; clientMessageId: string; preferences: Preferences;
   effort?: Effort;
+  /** Il modello può chiedere un'immagine al posto delle parole. */
+  canDraw?: boolean;
+  canSave?: boolean;
   /** Conversazione locale di destinazione (usata dalla modalità associata). */
   conversationId?: string;
   /** Progetto della conversazione: istruzioni e file entrano come contesto, adattati al trasporto. */
@@ -145,11 +148,12 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
   return {
     kind: 'desktop',
     capabilities: async () => {
-      const [input, output] = await Promise.all([
+      const [input, output, images] = await Promise.all([
         Promise.resolve(bridge.voiceCapabilities?.()).catch(() => null),
-        Promise.resolve(bridge.neuralVoiceCapabilities?.()).catch(() => null)
+        Promise.resolve(bridge.neuralVoiceCapabilities?.()).catch(() => null),
+        Promise.resolve(bridge.imageCapability?.()).catch(() => null)
       ]);
-      return { voiceInput: input?.available === true, voiceOutput: output?.available === true, attachments: true };
+      return { voiceInput: input?.available === true, voiceOutput: output?.available === true, attachments: true, images: images?.available === true, imageEdit: images?.available === true && images.edit === true };
     },
     status: async () => {
       try { const health = await bridge.health(); return reachedStatus(health?.ok === true, health?.status); }
@@ -161,12 +165,13 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
       let content = '';
       let settled = false;
       const finish = (error?: Error) => { if (settled) return; settled = true; unsubscribe(); requests.delete(request.clientMessageId); if (error) reject(error); else resolve(); };
-      // Eventi del main process: start, phase, thinking, token, replace, sources, complete, error, cancel.
+      // Eventi del main process: start, phase, thought, research, token, replace, sources, complete, error, cancel.
       const unsubscribe = bridge.onStreamEvent((event: any) => {
         if (event?.requestId !== requestId) return;
         if (event.type === 'token' && typeof event.token === 'string') { content += event.token; request.onEvent({ type: 'token', token: event.token, cursor: content.length }); }
         else if (event.type === 'replace' && typeof event.token === 'string') { content = event.token; request.onEvent({ type: 'replace', text: content }); }
-        else if (event.type === 'phase' && event.phase?.label) request.onEvent({ type: 'phase', label: String(event.phase.label).slice(0, 160) });
+        else if (event.type === 'phase') { const phase = api.phaseEvent({ text: event.phase?.label, step: event.phase?.step }); if (phase) request.onEvent(phase); }
+        else if (event.type === 'thought' || event.type === 'research') { const work = api.workEvent(event); if (work) request.onEvent(work); }
         else if (event.type === 'sources' && Array.isArray(event.sources)) request.onEvent({ type: 'sources', sources: desktopSources(event.sources) });
         else if (event.type === 'memory' && event.memory && ['remember', 'update', 'forget'].includes(event.memory.action)) {
           const id = Number(event.memory.id);
@@ -197,7 +202,7 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
       Promise.resolve(bridge.streamChat({
         question: request.text, mode: request.mode, requestId,
         history: withProject(request.history, request.project, 46_000, 16),
-        attachmentIds: request.attachments.map((item) => item.id), ...(request.effort && request.effort !== 'medium' ? { effort: request.effort } : {})
+        attachmentIds: request.attachments.map((item) => item.id), ...(request.effort && request.effort !== 'medium' ? { effort: request.effort } : {}), ...(request.canDraw ? { canDraw: true } : {}), ...(request.canSave ? { canSave: true } : {})
       })).catch((error: Error) => finish(error));
     }),
     cancel: async (clientMessageId) => { const id = requests.get(clientMessageId); if (id) await bridge.cancel(id); },
@@ -246,7 +251,17 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
         }
       } finally { signal.removeEventListener('abort', stop); unsubscribe?.(); }
     },
-    generateImage: null,
+    generateImage: async (prompt, size, signal, operation) => {
+      const requestId = crypto.randomUUID();
+      const stop = () => { void bridge.cancel(requestId); };
+      signal.addEventListener('abort', stop, { once: true });
+      try {
+        const result = await bridge.createImage({ requestId, prompt: prompt.slice(0, 2_000), size, ...(operation ? { mode: operation.mode, base: operation.base.slice(0, 2_000), strength: operation.strength, image: new Uint8Array(await operation.image.arrayBuffer()) } : {}) });
+        if (!result?.bytes) throw new Error(String(result?.error || 'Generazione immagine non riuscita.'));
+        return { blob: new Blob([result.bytes], { type: result.mime }), prompt: String(result.prompt || prompt) };
+      } finally { signal.removeEventListener('abort', stop); }
+    },
+    warmImages: () => { void bridge.warmImages?.().catch(() => undefined); },
     pickAttachments: async () => {
       const selected = await bridge.selectAttachments() as Array<{ id: string; name: string; kind?: string; size?: number }>;
       return selected.map((item) => ({ id: item.id, name: item.name, mime: item.kind === 'image' ? 'image/*' : 'application/octet-stream', size: Number(item.size) || 0, data: '' }));

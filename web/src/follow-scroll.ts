@@ -16,15 +16,17 @@ export type FollowInput = {
   top: number;
   distance: number;
   sinceUpGestureMs: number;
+  /** L'ultimo gesto saliva: chi rilegge resta dov'è anche se la pagina, accorciandosi, porta il fondo da lui. */
+  goingUp: boolean;
 };
 
 /** Nuovo stato di aggancio dopo un evento di scorrimento. */
-export function nextFollowState({ stuck, previousTop, top, distance, sinceUpGestureMs }: FollowInput): boolean {
+export function nextFollowState({ stuck, previousTop, top, distance, sinceUpGestureMs, goingUp }: FollowInput): boolean {
   const movedUp = top < previousTop - 1;
   const movedDown = top > previousTop + 1;
   const recentUp = sinceUpGestureMs < UP_GESTURE_WINDOW_MS;
   if (movedUp && recentUp) return false;
-  if (distance < BOTTOM_EPSILON_PX && (movedDown || !recentUp)) return true;
+  if (distance < BOTTOM_EPSILON_PX && (stuck ? movedDown || !recentUp : !goingUp && (movedDown || !recentUp))) return true;
   return stuck;
 }
 

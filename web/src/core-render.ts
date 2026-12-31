@@ -5,6 +5,7 @@
  * thread della pagina: il nucleo non si ferma quando la UI rende, scorre o compone) o sul thread principale.
  * Nessun accesso al DOM: dimensioni, area visibile, movimento ridotto e visibilità arrivano dall'host (Core.tsx).
  */
+import { livingClock } from './doze.ts';
 import { adaptQuality } from './adaptive-quality';
 import { coreBreath, coreZoom, CORE_BREATH_WGSL, CORE_STAR_WGSL } from './core-breath';
 import { CORE_ENERGY, CORE_TINT_ONLINE, coreMood, corePulse, coreStar, coreTints, paletteTint, placeStar, pulseLift, type CoreKind, type CorePalette, type CorePose, type CoreState } from './nexus-core';
@@ -107,7 +108,8 @@ async function webgpuRenderer(canvas: Surface): Promise<Renderer | null> {
   const gpu: GpuAny = (navigator as unknown as { gpu?: GpuAny }).gpu;
   if (!gpu) return null;
   const adapter: GpuAny = await gpu.requestAdapter({ powerPreference: 'low-power' }).catch(() => null);
-  if (!adapter) return null;
+  // Un adattatore finto lo calcola il processore: il disegno in Canvas costa molto meno.
+  if (!adapter || adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter) return null;
   const device: GpuAny = await adapter.requestDevice().catch(() => null);
   if (!device) return null;
   const context: GpuAny = (canvas as HTMLCanvasElement).getContext('webgpu' as '2d');
@@ -210,6 +212,8 @@ export type CoreInput =
   | { type: 'palette'; palette: CorePalette }
   /** Profilo leggero: densità al massimo 1,25×. Con `rest` (batteria, risparmio dati, scelta dell'utente) anche 30 fps. */
   | { type: 'power'; saver: boolean; rest?: boolean }
+  /** Pagina senza nessuno davanti: il tempo rallenta fino a fermarsi (`awake` false) o riprende da dov'era. */
+  | { type: 'doze'; awake: boolean; at: number }
   | { type: 'stats' };
 /** Notizie dal motore all'host: backend scelto, qualità adattiva, istante QA disegnato, intervalli tra fotogrammi. */
 export type CoreOutput = { type: 'info'; backend?: string; quality?: string; qa?: 'ready' } | { type: 'stats'; intervals: number[] };
@@ -248,9 +252,11 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
   let calm = 0; // finestre fluide di fila: si risale solo dopo qualche secondo, senza altalena
   const apply = () => {
     // Sui telefoni (iPhone 3×, ProMotion 120 Hz) i grani sono già nitidi a 2×: oltre si pagava solo riempimento.
-    const cap = saver ? 1.25 : backend === 'canvas' || size.touch ? 2 : 3;
+    // Senza WebGPU disegna spesso il processore: un pixel del nucleo per ogni pixel della pagina.
+    const plain = backend === 'canvas' && !size.touch;
+    const cap = plain ? 0.8 : saver ? 1.25 : size.touch ? 2 : 3;
     // Limite di qualità: almeno 1 pixel reale per pixel CSS; sugli schermi a densità semplice, 7 su 10.
-    let ratio = Math.max(Math.min(size.dpr, cap) * quality, size.dpr > 1 ? 1 : 0.7);
+    let ratio = Math.max(Math.min(size.dpr, cap) * quality, plain ? 0.5 : size.dpr > 1 ? 1 : 0.7);
     const budget = size.touch ? 2_500_000 : 3840 * 2160;
     if (size.width * size.height * ratio * ratio > budget) ratio = Math.sqrt(budget / Math.max(1, size.width * size.height));
     const width = Math.max(1, Math.round(size.width * ratio)), height = Math.max(1, Math.round(size.height * ratio));
@@ -285,6 +291,9 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
   let tick = 0;
   // Fermo: movimento ridotto o istante QA. Il loop non gira, ogni cambiamento ridisegna un fotogramma.
   const halted = () => reduced || still !== null;
+  const living = livingClock(startedAt);
+  // Niente da animare adesso: ogni cambiamento ridisegna un fotogramma e basta.
+  const parked = () => halted() || living.stopped(now());
   let qaAnnounced = false;
   const loop = (at: number) => {
     if (disposed || !renderer) return;
@@ -298,9 +307,9 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     // Stesso passo a 30, 60 o 240 Hz.
     const ease = (rate: number) => halted() ? 1 : 1 - Math.exp(-elapsed * rate);
     energy += (target - energy) * ease(2.6);
-    const time = still ?? (reduced ? 0 : (clock - startedAt) / 1000);
+    const time = still ?? (reduced ? 0 : living.time(clock) / 1000);
     const talks = state === 'speaking' || state === 'responding';
-    mode.spun = halted() ? time * 0.12 : mode.spun + elapsed * (0.08 + 0.22 * energy + 0.3 * mode.voice);
+    mode.spun = halted() ? time * 0.12 : mode.spun + elapsed * living.pace(clock) * (0.08 + 0.22 * energy + 0.3 * mode.voice);
     const loud = state === 'listening' || state === 'speaking' ? 0.22 + 0.78 * level : state === 'responding' ? 0.3 : 0;
     mode.voice += (loud - mode.voice) * ease(9);
     mode.out += ((talks ? 1 : 0) - mode.out) * ease(4);
@@ -319,12 +328,12 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
     tick += 1;
     if (!((throttle || rest) && tick % 2 === 1 && !halted())) renderer.frame(time, Math.min(energy, mood.energyCap), breath, clip, react, mode);
     if (still !== null && !qaAnnounced) { qaAnnounced = true; emit({ type: 'info', qa: 'ready' }); }
-    if (!halted() && visible) frame = requestAnimationFrame(loop);
+    if (visible && !parked()) frame = requestAnimationFrame(loop);
   };
   const wake = () => { cancelAnimationFrame(frame); last = 0; previous = 0; if (visible) frame = requestAnimationFrame(loop); };
   (async () => {
     renderer = await webgpuRenderer(canvas).catch(() => null);
-    if (!renderer) { backend = 'canvas'; renderer = canvasRenderer(canvas, () => size.dpr); }
+    if (!renderer) { backend = 'canvas'; renderer = canvasRenderer(canvas, () => canvas.width / Math.max(1, size.width)); }
     if (disposed || !renderer) { renderer?.destroy(); return; }
     emit({ type: 'info', backend });
     apply();
@@ -333,8 +342,8 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
   return {
     send(message: CoreInput) {
       switch (message.type) {
-        case 'size': size = message; apply(); if (halted()) wake(); break;
-        case 'clip': clip = message.clip; if (halted()) wake(); break;
+        case 'size': size = message; apply(); if (parked()) wake(); break;
+        case 'clip': clip = message.clip; if (parked()) wake(); break;
         // A nucleo fermo un cambio di stato ridisegna un frame.
         case 'energy': target = message.target; if (halted()) { energy = target; wake(); } break;
         case 'mode': state = message.state; level = Math.min(1, Math.max(0, message.level)); if (halted()) wake(); break;
@@ -345,9 +354,10 @@ export function startCoreEngine(canvas: Surface, startedAt: number, energy0: num
           const running = corePulse((now() - pulse.at) / 1000, pulse.strength).amp;
           if (message.strength >= running) { pulse.at = now(); pulse.strength = Math.max(0, Math.min(1, message.strength)); }
         } break;
+        case 'doze': living.turn(message.awake, message.at); wake(); break;
         case 'power': saver = message.saver; rest = saver && message.rest === true; apply(); break;
-        case 'mood': offlineTarget = message.offline ? 1 : 0; if (halted()) wake(); break;
-        case 'palette': palette = message.palette; if (halted()) wake(); break;
+        case 'mood': offlineTarget = message.offline ? 1 : 0; if (parked()) wake(); break;
+        case 'palette': palette = message.palette; if (parked()) wake(); break;
         case 'stats': emit({ type: 'stats', intervals: intervals.splice(0) }); break;
       }
     },
