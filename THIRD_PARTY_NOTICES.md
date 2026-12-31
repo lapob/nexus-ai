@@ -32,6 +32,7 @@ Model weights are downloaded by the user from their publishers and are never sto
 
 | Model | License | Notes |
 | --- | --- | --- |
+| [Qwen4 35B-A3B by the Qwen team, Alibaba Cloud (deep reasoning model, GGUF by ISTA-DASLab and Unsloth, added by hand)](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF) | Apache-2.0 |  |
 | [Gemma 4 26B-A4B QAT (main chat model, served by Ollama)](https://huggingface.co/google) | Apache-2.0 |  |
 | [Qwen3 (embedding and vision models, served by Ollama)](https://huggingface.co/Qwen) | Apache-2.0 |  |
 | [FLUX.2 [klein] 4B (image model, fp8) and FLUX.2 VAE](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) | Apache-2.0 |  |

@@ -1,3 +1,11 @@
+### NexusNXS 0.3.89 (31 dicembre 2026)
+
+- **Una voce che sembra una persona**: parla sciolta, con le pause giuste e il tono di ciò che dice. La stessa in italiano, inglese, tedesco, spagnolo, francese, portoghese, russo, cinese, giapponese e coreano.
+- **Anche nell'app per PC**: quando sei collegato, le risposte si ascoltano con la voce nuova.
+- **Orari, prezzi e date** letti come li diresti tu.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.88 (31 dicembre 2026)
 
 - **La finestra è sempre tua**: riduci, ingrandisci e chiudi restano a portata di mano sopra ogni schermata, anche quando l'AI è privata.

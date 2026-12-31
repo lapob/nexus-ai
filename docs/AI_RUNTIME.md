@@ -96,6 +96,36 @@ Gli utenti selezionano soltanto modelli installati e approvati nel catalogo.
 
 Le risposte entrano nel dataset locale append-only soltanto dopo l'approvazione esplicita dell'utente. Il file `training-examples.jsonl` è salvato nei dati locali dell'app e costituisce la base verificabile per una futura pipeline LoRA/QLoRA; non modifica automaticamente i pesi. Una correzione o una scelta nel confronto genera anche una coppia `chosen`/`rejected` candidata per DPO. I contributi pubblici opt-in restano in `community-feedback-quarantine.jsonl` finché un revisore non li promuove esplicitamente.
 
+## Il livello più profondo
+
+«Approfondito» chiama **Qwen4 35B-A3B** (Apache-2.0) se è installato e ci sono almeno 6 GB di RAM liberi; altrimenti ragiona
+Gemma. I due si danno il cambio sulla scheda: il passaggio richiede circa 12 secondi, e dopo tre minuti di quiete torna Gemma.
+
+| RX 9070 XT, 32K | Gemma 4 26B | Qwen4 35B-A3B |
+|---|---:|---:|
+| Problemi di ragionamento | 8/10 | 10/10 |
+| Domande a cui si risponde «non lo so» | 12/12 | 10/12 |
+
+Si aggiunge a mano: i pesi `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS` di `ISTA-DASLab` e la tabella delle parole
+`Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf` di `unsloth`, entrambi su Hugging Face. La tabella prende il nome della seconda
+parte dei pesi, poi si uniscono e si registrano con un `Modelfile`:
+
+```text
+FROM ./qwen4.gguf
+RENDERER qwen4
+PARSER qwen4
+PARAMETER temperature 1
+PARAMETER top_k 20
+PARAMETER top_p 0.95
+PARAMETER min_p 0
+PARAMETER repeat_penalty 1
+```
+
+```powershell
+llama-gguf-split --merge Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf qwen4.gguf
+ollama create qwen4:35b-a3b-iq3 -f Modelfile
+```
+
 ## Stati
 
 - `OFFLINE`: API non raggiungibile o timeout;
