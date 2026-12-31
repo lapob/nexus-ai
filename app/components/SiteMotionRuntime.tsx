@@ -72,7 +72,7 @@ export function SiteMotionRuntime() {
   useEffect(() => {
     const root = document.documentElement;
     const runtime = navigator as RuntimeNavigator;
-    const tier = resolveMotionTier(runtime);
+    const reach = resolveMotionTier(runtime);
     const revealTargets = Array.from(document.querySelectorAll<HTMLElement>(REVEAL_SELECTOR));
     const ambientTargets = Array.from(document.querySelectorAll<HTMLElement>(AMBIENT_SELECTOR));
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -133,10 +133,13 @@ export function SiteMotionRuntime() {
     };
 
     root.classList.remove("nxs-motion-ready", "nxs-motion-preparing", ...MOTION_TIER_CLASSES);
-    root.classList.add("nxs-motion-preparing", `nxs-motion-${tier}`);
+    root.classList.add("nxs-motion-preparing");
+    const scene = attachCosmicScene({ root, tier: reach, still: qa, calm, quietPage });
+    // Without a graphics card the page keeps its forms and gives up the ornaments.
+    const tier: MotionTier = scene.soft ? "lite" : reach;
+    root.classList.add(`nxs-motion-${tier}`);
     root.dataset.motionTier = tier;
     root.dataset.nexusRoute = routeName;
-    const scene = attachCosmicScene({ root, tier, still: qa, calm, quietPage });
     measure();
     // Images and fonts can change the reading lanes without resizing the window.
     const layoutObserver = new ResizeObserver(measure);

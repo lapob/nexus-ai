@@ -5,6 +5,12 @@
 import type { SiteUpdate } from "./update-anchor";
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "La vedi lavorare", text: "Mentre ragiona leggi i suoi pensieri. Mentre cerca compaiono i siti, ognuno col suo logo, e si accendono quando li legge." },
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Immagini di un’altra categoria", text: "Volti, mani e luce sembrano fotografati, le quantità sono quelle che chiedi e le scritte escono giuste. Anche nell’app per PC." },
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "File veri, non solo testo", text: "«Fammi un Excel delle spese», «scrivimela in Word»: il file si scarica con un tocco. In chat leggi i totali, nel foglio restano formule." },
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "Scrivi mentre risponde", text: "Il messaggio successivo aspetta il suo turno e parte da solo. Puoi ancora cambiarlo o toglierlo." },
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Ti prende in parola", text: "Disegna e risponde su ciò che hai chiesto, senza aggiungere del suo. E l’ora nelle altre città è sempre esatta." },
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Fluida anche sui PC lenti", text: "Sito e app chiedono molto meno ai computer senza una scheda grafica potente, e quando li lasci lì si riposano." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Icone tutte nuove", text: "Una sola famiglia, più leggera e con una luce dentro: la stessa sul sito, nella web app e nell’app per PC." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Legge le pagine, non solo i titoli", text: "Chiedi un prezzo, un orario o chi ricopre una carica: l’AI apre le pagine trovate, risponde col dato e indica la fonte che lo riporta. Se non è confermato, te lo dice." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Un sito più nitido", text: "Via gli aloni e le sfocature attorno ai testi: le stelle e le forme si vedono intere, da un bordo all’altro." },

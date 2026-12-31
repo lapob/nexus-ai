@@ -275,6 +275,9 @@ const UNIFORMS = ["uView", "uPlaceA", "uPlaceB", "uPoseA", "uPoseB", "uClock", "
 export function createCosmicField(canvas: HTMLCanvasElement, options: { grains: number; stars: number; tints: readonly (readonly number[])[]; random: () => number; keep: boolean }) {
   const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: "low-power", preserveDrawingBuffer: options.keep });
   if (!gl) return null;
+  // Drawn by the processor when there is no graphics card to ask: every pixel and every grain then costs the whole computer.
+  const named = gl.getExtension("WEBGL_debug_renderer_info");
+  const soft = /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
   const { grains, stars, random } = options, total = stars + grains, data = new Float32Array(total * 12);
   for (let i = 0; i < total; i++) {
     const grain = i - stars, kind = grain % 4 === 1 ? "dust" : grain % 12 === 0 ? "heart" : "body";
@@ -322,6 +325,7 @@ export function createCosmicField(canvas: HTMLCanvasElement, options: { grains: 
   canvas.addEventListener("webglcontextrestored", back);
 
   return {
+    soft,
     resize(w: number, h: number, density: number) {
       width = w; height = h; ratio = density;
       const pixelWidth = Math.round(w * density), pixelHeight = Math.round(h * density);

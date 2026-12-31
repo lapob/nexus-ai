@@ -91,7 +91,9 @@ test("animates initially visible product cards after the prepared frame", async 
   assert.match(runtime, /target\.matches\(IMMEDIATE_REVEAL_SELECTOR\)/, "product heroes must remain immediately readable");
   assert.doesNotMatch(styles, /@keyframes nxs-hero-field-drift|@keyframes nxs-hero-orbit-spin/);
   assert.match(field, /gl\.clear\(/);
-  assert.match(scene, /wanted = Math\.max\(cap/, "a tired device gets fewer grains, not fewer frames");
+  assert.match(scene, /wanted = Math\.max\(limit/, "a tired device gets fewer grains, not fewer frames");
+  assert.match(scene, /asleep = true/, "a page nobody is using stops drawing");
+  assert.match(field, /swiftshader/, "without a graphics card the sky is drawn lighter");
   assert.match(scene, /inspection\.targetX/);
 });
 

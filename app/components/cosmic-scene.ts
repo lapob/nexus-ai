@@ -7,6 +7,10 @@ export type MotionTier = "lite" | "balanced" | "ultra";
 type Rect = { left: number; right: number; top: number; bottom: number };
 
 const GRAINS: Record<MotionTier, number> = { lite: 7_000, balanced: 20_000, ultra: 38_000 };
+/** Without a graphics card: few larger pixels, few grains, every other frame while nothing moves. */
+const SOFT_GRAINS = 3_200, SOFT_DENSITY = .6;
+/** Nobody at the page: the sky slows down, stops and frees the computer; the first gesture starts it again from there. */
+const AWAKE_MS = 45_000, ASIDE_MS = 12_000;
 const ARRIVAL_DELAY = .3, ARRIVAL_SECONDS = 2.6, RUSH_SECONDS = 1.6;
 const READING = ".narrative-copy > h2,.narrative-copy > p,.capabilities__head,.capabilities [role=tablist],.capabilities__copy,.narrative-app-copy,.presence-copy,.one-nexus-copy,.presence-grid,.inner-page h1,.inner-page h2,.inner-page p,.service-list,.legal-content,.legal-nav,.release-list,.security-summary,.footer-callout,.footer-links,.footer-bottom";
 /** Forms that carry their chapter alone; the others stay softer, behind the words or a screen. */
@@ -39,6 +43,7 @@ export function attachCosmicScene({ root, tier, still, calm, quietPage }: { root
   const cap = Math.round(GRAINS[tier] * Math.min(1, Math.max(.42, Math.sqrt(innerWidth * innerHeight / 1_300_000))));
   const stars = tier === "lite" ? 220 : 620;
   const field = createCosmicField(canvas, { grains: cap, stars, tints: coreTints(CORE_TINT_ONLINE, coreMood(0).cool), random, keep: calm() });
+  const soft = field?.soft === true, limit = soft ? Math.min(cap, SOFT_GRAINS) : cap;
   root.classList.toggle("nxs-no-field", !field);
 
   let width = 1, height = 1, maxScroll = 1, frameId = 0, lastFrame = 0, draws = 0, paintMs = 0;
@@ -53,8 +58,9 @@ export function attachCosmicScene({ root, tier, still, calm, quietPage }: { root
   const inspection = { id: -1, startX: 0, startY: 0, x: 0, y: 0, vx: 0, vy: 0, targetX: 0, targetY: 0 };
   const pointer = { x: 0, y: 0, frameX: 0, frameY: 0, vx: 0, vy: 0, time: 0, active: 0 };
   let ambient = 0, entry = 0, entryRate = 0, rushed = false, sky = 0, breathRamp = 0, turned = 0;
-  let wanted = cap, shown = cap, strained = 0, healthy = 0;
+  let wanted = limit, shown = limit, strained = 0, healthy = 0;
   const started = performance.now();
+  let stirredAt = started, pace = 1, asleep = false, beat = 0;
 
   // The hand moves cells of matter, not single grains: a few hundred cells whatever the number of stars.
   const cells: SandGrain[] = Array.from({ length: SAND_COLUMNS * SAND_ROWS }, () => ({ offsetX: 0, offsetY: 0, vx: 0, vy: 0, calm: 10 }));
@@ -81,7 +87,7 @@ export function attachCosmicScene({ root, tier, still, calm, quietPage }: { root
   const measure = () => {
     width = Math.max(1, window.innerWidth); height = Math.max(1, window.innerHeight);
     // Beyond 2x density (and ~4 MP) the extra pixels cost phones without a visible gain.
-    field?.resize(width, height, Math.min(window.devicePixelRatio || 1, tier === "lite" ? 1.5 : 2, Math.sqrt(4_000_000 / (width * height))));
+    field?.resize(width, height, soft ? SOFT_DENSITY : Math.min(window.devicePixelRatio || 1, tier === "lite" ? 1.5 : 2, Math.sqrt(4_000_000 / (width * height))));
     const bounds = document.querySelector(".home-neural-core")?.getBoundingClientRect();
     hero = bounds ? { x: bounds.left + bounds.width / 2, y: bounds.top + window.scrollY + bounds.height / 2, size: Math.min(bounds.width, bounds.height) } : null;
     heroReadScroll = Number.NaN;
@@ -186,15 +192,19 @@ export function attachCosmicScene({ root, tier, still, calm, quietPage }: { root
   function draw(now: number) {
     if (!canvas.isConnected) return;
     const paintStart = performance.now(), reduced = calm();
+    if (soft && !reduced && entry === 1 && Math.abs(window.scrollY - travel.position) < 1 && ++beat % 2) { frameId = requestAnimationFrame(draw); return; }
     const delta = Math.min(.25, Math.max(.001, (now - lastFrame) / 1000));
     lastFrame = now;
     if (!reduced) {
       // Calm mode only redraws on scroll: the long gaps between those frames are not strain.
-      strained = delta > .03 ? strained + delta : Math.max(0, strained - delta);
-      healthy = delta < .02 ? healthy + delta : 0;
-      if (strained > 1.5) { wanted = Math.max(cap * .3, wanted * .8); strained = 0; }
-      if (healthy > 8) { wanted = Math.min(cap, wanted * 1.1); healthy = 0; }
-      ambient += delta * .8;
+      strained = delta > (soft ? .055 : .03) ? strained + delta : Math.max(0, strained - delta);
+      healthy = delta < (soft ? .04 : .02) ? healthy + delta : 0;
+      if (strained > 1.5) { wanted = Math.max(limit * .3, wanted * .8); strained = 0; }
+      if (healthy > 8) { wanted = Math.min(limit, wanted * 1.1); healthy = 0; }
+      const alone = now - stirredAt > (document.hasFocus() ? AWAKE_MS : ASIDE_MS) && inspection.id === -1;
+      pace += ((alone ? 0 : 1) - pace) * (1 - Math.exp(-(alone ? 1.4 : 5) * delta));
+      if (alone && pace < .006) { asleep = true; root.toggleAttribute("data-motion-paused", true); }
+      ambient += delta * .8 * pace;
     }
     const time = still ?? (reduced ? 0 : ambient);
     if (still !== null) ambient = still;
@@ -244,12 +254,20 @@ export function attachCosmicScene({ root, tier, still, calm, quietPage }: { root
       draws: String(++draws), particles: String(Math.round(wanted)), backgroundParticles: String(stars), rotation: `${inspection.x.toFixed(3)},${inspection.y.toFixed(3)}`,
     });
     if (still !== null) canvas.dataset.qa = "ready";
-    if (!reduced && !document.hidden) frameId = requestAnimationFrame(draw);
+    if (!reduced && !document.hidden && !asleep) frameId = requestAnimationFrame(draw);
   }
+
 
   const resume = () => {
     cancelAnimationFrame(frameId);
     if (!document.hidden) { lastFrame = performance.now(); frameId = requestAnimationFrame(draw); }
+  };
+  const stirred = () => {
+    stirredAt = performance.now();
+    if (!asleep) return;
+    asleep = false;
+    root.toggleAttribute("data-motion-paused", document.hidden);
+    resume();
   };
   const release = () => { inspection.id = -1; root.classList.remove("nxs-field-dragging"); };
   const leave = () => { pointer.active = 0; release(); };
@@ -281,6 +299,7 @@ export function attachCosmicScene({ root, tier, still, calm, quietPage }: { root
   const layout = new ResizeObserver(measure), content = document.getElementById("site-content");
   if (content) layout.observe(content);
   const listeners = new AbortController(), passive = { passive: true, signal: listeners.signal };
+  for (const gesture of ["pointermove", "pointerdown", "keydown", "scroll", "touchstart", "focus", "resize"]) window.addEventListener(gesture, stirred, passive);
   window.addEventListener("resize", measure, passive);
   window.addEventListener("pointermove", move, passive);
   window.addEventListener("pointerdown", grab, passive);
@@ -290,7 +309,8 @@ export function attachCosmicScene({ root, tier, still, calm, quietPage }: { root
   root.addEventListener("pointerleave", leave, passive);
 
   return {
-    resume,
+    soft,
+    resume: () => { if (asleep) stirred(); else resume(); },
     /** Calm pages repaint only when they are scrolled. */
     repaint: () => { if (calm() && !document.hidden) draw(performance.now()); },
     detach() { listeners.abort(); layout.disconnect(); cancelAnimationFrame(frameId); release(); field?.destroy(); canvas.remove(); root.classList.remove("nxs-no-field"); },
