@@ -56,6 +56,7 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `agents/action-runtime.js` | piano, consenso monouso, applicazione parziale (`narrow`), esecuzione e audit |
 | `agents/agent-loop.js` | ciclo multi-step con function calling nativo, consenso, budget e annullamento |
 | `agents/typed-tools.js` | strumenti con schema JSON validato, sopra il ToolBus |
+| `research/page-reader.js` | apre le pagine trovate sul web e ne prende i brani utili |
 | `agents/core-tools.js` | strumenti base: ora, calcolo esatto, giorni tra date, ricerca web |
 | `agents/action-tools.js` | azioni PC e integrazioni MCP/n8n come strumenti `pc-*`/`mcp-*`, solo via ActionRuntime; lettura obbligatoria prima di sovrascrivere; mediatore del consenso nella chat |
 | `agents/approval-relay.js` | ponte locale finestra ↔ server: richieste di consenso aperte verso Control e rifiuto dal telefono (mai approvazione) |

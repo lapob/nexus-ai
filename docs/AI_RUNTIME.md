@@ -48,7 +48,8 @@ limiti, cache breve, HTTPS e normalizzazione. In `auto` usa Brave quando la
 chiave server è disponibile, altrimenti Wikipedia come fallback senza chiavi.
 
 Le fonti pubbliche vengono trattate come input non fidato e non possono
-autorizzare strumenti. Il modello riceve titolo, URL ed estratto e deve citare
+autorizzare strumenti. Il modello riceve titolo, URL, estratto e i brani
+delle pagine che rispondono alla domanda, e deve citare
 con link Markdown. Se la verifica era necessaria ma il provider non risponde,
 NexusNXS lo dichiara invece di presentare come aggiornato un dato non verificato.
 

@@ -4,6 +4,7 @@
  */
 
 const { createHash } = require('node:crypto');
+const { readSources } = require('./page-reader');
 const { boundedResponseText, boundedResponseBytes } = require('../security/bounded-response');
 const { detectImageMime } = require('../ai/image-generation-service');
 const { PRIVATE_LITERAL_PATTERN } = require('./research-policy');
@@ -498,6 +499,9 @@ class WebResearchService {
     this.logger?.info?.('Ricerca web completata.', { provider: 'rss', results: results.length });
     return { provider: 'rss', cached: false, retrievedAt, results };
   }
+
+  /** I brani utili delle pagine trovate. */
+  readPages(sources, options) { return readSources(sources, options); }
 
   async search(query, { limit = 4, language = 'it', signal, freshOnly = false, timeRange = '' } = {}) {
     const normalizedQuery = cleanText(query, 500);

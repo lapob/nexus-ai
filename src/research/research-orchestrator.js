@@ -202,11 +202,62 @@ function enforcePublicCitationUrls(text, citations = []) {
   return { text: safe, changed: safe !== value, rejected, accepted };
 }
 
-function ensurePublicCitation(text, citations = []) {
+/** «Domani, venerdì 1° gennaio 2027»: la data la dà il calendario, non la pagina. */
+function withoutNearDates(text, now = Date.now()) {
+  let value = String(text);
+  for (let offset = -1; offset <= 7; offset += 1) {
+    const date = new Date(now + offset * 86_400_000), day = date.getDate(), year = date.getFullYear();
+    for (const month of ['it', 'en'].map((language) => date.toLocaleDateString(language, { month: 'long' }))) {
+      value = value.replace(new RegExp(`(?<!\\d)${day}°?\\s+${month}(?:\\s+${year})?|${month}\\s+${day}(?:,?\\s+${year})?(?!\\d)`, 'giu'), ' ');
+    }
+  }
+  return value;
+}
+
+/** Numeri e nomi propri detti nella risposta e non già nella domanda: ciò che una fonte può confermare. */
+function claimsOf(text, question) {
+  const numbers = (value) => (String(value).match(/\d(?:[\d.,:]*\d)?/g) || []).map((number) => number.replace(/[.,]00$/, '').replace(/\D/g, '').replace(/^0+(?=\d)/, ''));
+  const names = (value) => String(value).match(/(?<![.!?:]\s|^|\n|[\p{L}])\p{Lu}[\p{L}’'-]{2,}/gu) || [];
+  const asked = String(question).toLowerCase(), askedNumbers = new Set(numbers(question));
+  return {
+    numbers: [...new Set(numbers(text).filter((number) => number.length > 1 && !askedNumbers.has(number)))],
+    names: [...new Set(names(text).map((name) => name.toLowerCase()).filter((name) => !asked.includes(name)))],
+    in: (value) => { const found = new Set(numbers(value)), lower = String(value).toLowerCase(); return { number: (claim) => found.has(claim), name: (claim) => lower.includes(claim) }; }
+  };
+}
+
+/** Le fonti che contengono davvero i dati della risposta: due al massimo, di più solo per un riassunto di molte notizie; e solo se insieme ne coprono la gran parte. */
+function supportingSources(text, sources = [], question = '') {
+  const claims = claimsOf(withoutNearDates(text), question), total = claims.numbers.length + claims.names.length;
+  if (!total) return [];
+  const rated = sources.map((source) => {
+    const has = claims.in(source.title + '\n' + (source.text || source.snippet || ''));
+    return { source, covers: new Set([...claims.numbers.filter(has.number), ...claims.names.filter(has.name)]) };
+  });
+  const chosen = [], covered = new Set(), most = sources.length > 4 ? 6 : 2;
+  while (chosen.length < most) {
+    const gain = (entry) => [...entry.covers].filter((claim) => !covered.has(claim)).length;
+    const best = rated.reduce((one, two) => (gain(two) > gain(one) ? two : one), rated[0]);
+    if (!best || !gain(best)) break;
+    chosen.push(best); best.covers.forEach((claim) => covered.add(claim));
+  }
+  // Un numero che nessuna fonte riporta non si può far passare per verificato.
+  if (claims.numbers.some((number) => !covered.has(number)) || covered.size / total < 0.6) return [];
+  return chosen.map((entry) => entry.source);
+}
+
+function ensurePublicCitation(text, citations = [], { sources: read = [], question = '' } = {}) {
   const checked = enforcePublicCitationUrls(text, citations);
   if (!citations.length || checked.accepted > 0) return { ...checked, added: false };
-  const sources = [];
+  const italian = researchLanguage(`${question} ${checked.text}`) === 'it';
+  const linked = new Set(citations.map((source) => canonicalCitationUrl(source.url)));
+  const supports = supportingSources(checked.text, read.filter((source) => linked.has(canonicalCitationUrl(source.url))), question);
+  if (supports.length) {
+    const links = supports.map((source) => `[${String(source.title || 'Fonte').replace(/[\[\]\r\n]/g, ' ').trim()}](${source.url})`).join(', ');
+    return { ...checked, text: `${checked.text.trim()}\n\n${italian ? (supports.length > 1 ? 'Fonti' : 'Fonte') : 'Source'}: ${links}`, changed: true, added: true, fallback: false };
+  }
   const seen = new Set();
+  const sources = [];
   for (const source of citations) {
     const url = canonicalCitationUrl(source.url);
     if (!url || seen.has(url)) continue;
@@ -216,10 +267,16 @@ function ensurePublicCitation(text, citations = []) {
     if (sources.length === 6) break;
   }
   if (!sources.length) return { ...checked, added: false };
+  // Risposta scritta leggendo le pagine, ma non confermata parola per parola: si tiene, e si dice dove ricontrollarla.
+  const opened = read.filter((source) => source.passage && seen.has(canonicalCitationUrl(source.url))).length;
+  if ((opened || read.length > 4) && checked.text.trim()) {
+    const heading = italian ? 'Da ricontrollare qui:' : 'Please double-check here:';
+    return { ...checked, text: `${checked.text.trim()}\n\n${heading}\n${sources.slice(0, 3).join('\n')}`, changed: true, added: true, fallback: false, unconfirmed: true };
+  }
   // La presenza di un risultato non dimostra che sostenga il testo generato.
   // Dopo una correzione senza citazioni restituiamo solo i riferimenti trovati,
   // senza attribuire arbitrariamente l'intera risposta alla prima fonte.
-  const introduction = researchLanguage(checked.text) === 'it'
+  const introduction = italian
     ? 'Ho recuperato queste pagine, ma non posso confermare la risposta con citazioni puntuali:'
     : 'I retrieved these pages, but could not confirm the answer with specific citations:';
   return {
@@ -236,7 +293,7 @@ function ensurePublicCitation(text, citations = []) {
 // #region 03 — Orchestrazione
 
 /** `onProgress` riceve le query appena partono e le fonti appena trovate: la ricerca si vede mentre lavora. */
-async function researchQuestion({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true, language = 'it', service, signal, onProgress = null } = {}) {
+async function researchQuestion({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true, language = 'it', anywhere = false, service, signal, onProgress = null } = {}) {
   const policy = webResearchPolicy({ question, mode, hasAttachment, workspaceActive, enabled: enabled && Boolean(service) });
   const progress = (event) => { try { onProgress?.(event); } catch { /* il resoconto non deve fermare la ricerca */ } };
   if (policy.level === 'none') return { policy, sources: [], citations: [], searched: false, unavailable: false, provider: 'off' };
@@ -258,8 +315,11 @@ async function researchQuestion({ question, mode = 'fast', hasAttachment = false
     const batches = outcomes.filter((outcome) => outcome.status === 'fulfilled').map((outcome) => outcome.value);
     const failures = outcomes.filter((outcome) => outcome.status === 'rejected');
     if (!batches.length && failures.length) throw failures[0].reason;
-    const sources = deduplicateSources(batches.map((batch) => batch.results), limit);
+    let sources = deduplicateSources(batches.map((batch) => batch.results), limit);
     progress({ stage: 'sources', sources: sources.map((source) => ({ title: String(source.title || ''), url: String(source.url || '') })) });
+    // Gli estratti sono due righe: il dato sta nella pagina. Per un riassunto delle notizie bastano i titoli.
+    if (service.readPages && newsTopic(queries[0]) !== '') sources = await service.readPages(sources, { question, language, anywhere, signal });
+    if (signal?.aborted) throw signal.reason || new Error('Ricerca annullata.');
     return {
       policy,
       queries: queries.length,
