@@ -51,22 +51,22 @@ test("fast scroll reversals retain one field and recover the current chapter",as
   }
 });
 
-test("reading shade is feathered and never blurs the moving field, on desktop and mobile", async ({page}) => {
+test("no veil or blur sits behind the words, on desktop and mobile", async ({page}) => {
   for(const width of [1440,390]) {
     await page.setViewportSize({width,height:844});
     await page.goto('/');
     await page.locator('#vision').scrollIntoViewIfNeeded();
     await expect(page.locator('#vision')).toHaveClass(/nxs-in-view/);
     await page.waitForTimeout(2000);
-    const treatment=await page.locator('#vision h2').evaluate(el=>{
-      const style=getComputedStyle(el,'::before');
-      return {blur:style.backdropFilter,shade:style.backgroundImage,background:style.backgroundColor,html:el.outerHTML,parent:el.parentElement?.className};
-    });
-    expect(treatment.blur,JSON.stringify(treatment)).toBe('none');
-    expect(treatment.shade).toMatch(/radial-gradient/);
-    expect(treatment.background).toBe('rgba(0, 0, 0, 0)');
+    const veils=await page.evaluate(()=>[...document.querySelectorAll('main *, body > div')].flatMap(el=>[null,'::before','::after'].flatMap(part=>{
+      const style=getComputedStyle(el,part);
+      const blurred=(style.backdropFilter||style.webkitBackdropFilter||'none')!=='none';
+      const shaded=part && el.matches('h1,h2,p,.narrative-app-copy,.presence-copy,.one-nexus-copy') && style.content!=='none' && style.backgroundImage!=='none';
+      return blurred||shaded ? [`${el.tagName}.${el.className}${part||''}`] : [];
+    })));
+    expect(veils).toEqual([]);
     await expect(page.locator('#site-content')).toHaveCSS('mix-blend-mode','normal');
-    await page.screenshot({path:`outputs/reading-shade-${width}.png`});
+    await page.screenshot({path:`outputs/reading-${width}.png`});
     if(width===390) {
       const reserved=await page.locator('#vision').evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom));
       // Spazio per la forma di particelle, senza lasciare mezzo schermo vuoto sotto il testo.
