@@ -31,6 +31,15 @@ test('hero entry stays separate from the introduction throughout scrolling', asy
   }
 });
 
+/** The test browser has no graphics card: these pages are told there is one, to see the full motion. */
+const withGraphicsCard = (context, renderer = "Test graphics card") => context.addInitScript((renderer) => {
+  for (const kind of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
+    if (!kind) continue;
+    const read = kind.prototype.getParameter;
+    kind.prototype.getParameter = function (name) { return name === 37446 || name === this.RENDERER ? renderer : read.call(this, name); };
+  }
+}, renderer);
+
 const publicRoutes = ["/", "/desktop", "/downloads", "/security", "/status", "/privacy", "/terms", "/novita", "/misure"];
 const responsiveRoutes = [...publicRoutes, "/maintenance", "/percorso-che-non-esiste"];
 
@@ -327,8 +336,11 @@ test("motion quality adapts without exposing hardware details in the interface",
     { expected: "lite", cores: 2, memory: 2, saveData: true, effectiveType: "2g" },
     { expected: "balanced", cores: 8, memory: 8, saveData: false, effectiveType: "4g" },
     { expected: "ultra", cores: 16, memory: 16, saveData: false, effectiveType: "4g" },
+    // A strong processor without a graphics card: the ornaments give way.
+    { expected: "lite", cores: 16, memory: 16, saveData: false, effectiveType: "4g", renderer: "Software renderer" },
   ]) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "dark" });
+    await withGraphicsCard(context, profile.renderer);
     await context.addInitScript((capability) => {
       Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, get: () => capability.cores });
       Object.defineProperty(navigator, "deviceMemory", { configurable: true, get: () => capability.memory });
@@ -348,6 +360,7 @@ test("motion quality adapts without exposing hardware details in the interface",
 
 test("homepage sections reveal on scroll through the shared motion runtime", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: "dark", reducedMotion: "no-preference" });
+  await withGraphicsCard(context);
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, get: () => 8 });
     Object.defineProperty(navigator, "deviceMemory", { configurable: true, get: () => 8 });
@@ -383,6 +396,7 @@ test("homepage sections reveal on scroll through the shared motion runtime", asy
 
 test("ambient motion only runs while its surface is near the viewport", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: "dark", reducedMotion: "no-preference" });
+  await withGraphicsCard(context);
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, get: () => 8 });
     Object.defineProperty(navigator, "deviceMemory", { configurable: true, get: () => 8 });
@@ -467,6 +481,7 @@ test("mobile status and security surfaces stay bounded around the floating contr
     { width: 592, height: 960 },
   ]) {
     const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "no-preference" });
+    await withGraphicsCard(context);
     await context.addInitScript(() => {
       Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, get: () => 8 });
       Object.defineProperty(navigator, "deviceMemory", { configurable: true, get: () => 8 });
