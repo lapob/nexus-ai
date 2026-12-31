@@ -102,8 +102,8 @@ Chi scrive sceglie il modello e, a parte, quanto deve ragionare:
 
 | Modello | Per che cosa |
 |---|---|
-| **Lampo** (`fast`) | ogni giorno: domande, testi, immagini, voce |
-| **Zenit** (`deep`) | problemi difficili, codice, analisi |
+| **Sirio 3.0** (`fast`) | ogni giorno: domande, testi, immagini, voce |
+| **Zenit 3.0** (`deep`) | problemi difficili, codice, analisi |
 
 | Ragionamento | Che cosa cambia |
 |---|---|

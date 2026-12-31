@@ -141,7 +141,7 @@ test('quanto ragionare lo sceglie chi scrive, «auto» lo decide la domanda', ()
   assert.deepEqual(['low', 'high', 'max', 'auto'].map((effort) => shouldUseDeliberateThinking({ question: sum, effort })), [false, true, true, true]);
   assert.deepEqual(['low', 'high', 'max', 'auto'].map((effort) => shouldUseDeliberateThinking({ question: 'Ciao', effort })), [false, true, true, false]);
   assert.deepEqual([effortOf('max'), effortOf('altro'), effortOf(undefined)], ['max', 'auto', 'auto']);
-  assert.ok(thinkingTokens('max') > thinkingTokens('high'));
+  assert.ok(thinkingTokens('high') > thinkingTokens('auto'));
   assert.deepEqual(recheckMessages([{ role: 'user', content: sum }], 'venerdì').map((turn) => turn.role), ['user', 'assistant', 'user']);
 });
 

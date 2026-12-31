@@ -32,6 +32,15 @@ function ownsFinger(target: Element | null, y: number): boolean {
   });
 }
 
+/** C'è ancora qualcosa da scorrere in quella direzione? Se no il browser prenderebbe il gesto per «Indietro» e lascerebbe la pagina. */
+function hasRoom(target: Element | null, dx: number): boolean {
+  for (let node = target; node && node !== document.body; node = node.parentElement) {
+    const room = dx > 0 ? node.scrollLeft : node.scrollWidth - node.clientWidth - node.scrollLeft;
+    if (room > 1 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return true;
+  }
+  return false;
+}
+
 /** Decide il gesto dato inizio, fine e contesto. Pura: testabile senza DOM. */
 export function swipeIntent(start: { x: number; y: number; t: number; inPanel: boolean; inScroller: boolean }, end: { x: number; y: number; t: number }, state: SwipeState, compact: boolean): keyof SwipeActions | null {
   const dx = end.x - start.x, dy = end.y - start.y;
@@ -67,14 +76,15 @@ export function attachSwipeGestures(live: { current: { state: SwipeState; action
       navigator.vibrate?.(8); // conferma tattile leggera dove supportata (Android)
     };
     const cancel = () => { start = null; };
-    // Si guarda soltanto: lo scorrimento resta sempre del browser, fluido. «Indietro» lo tiene fermo overscroll-behavior.
+    // Lo scorrimento resta sempre del browser, fluido: si ferma solo il gesto orizzontale che non scorre nulla.
     const move = (event: TouchEvent) => {
       if (!start || axis) return;
       const touch = event.touches[0];
       axis = swipeAxis(touch.clientX - start.x, touch.clientY - start.y);
       if (axis === 'y') start = null;
+      else if (axis && event.cancelable && !hasRoom(event.target instanceof Element ? event.target : null, touch.clientX - start.x)) event.preventDefault();
     };
-    document.addEventListener('touchmove', move, { passive: true });
+    document.addEventListener('touchmove', move, { passive: false });
     document.addEventListener('touchstart', down, { passive: true });
     document.addEventListener('touchend', up, { passive: true });
     document.addEventListener('touchcancel', cancel, { passive: true });

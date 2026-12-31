@@ -1320,8 +1320,8 @@ test('il catalogo pubblico usa alias NexusNXS senza esporre modelli o dimensioni
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.deepEqual(payload.models, [
-      { id: 'nexus-fast', name: 'Lampo', mode: 'fast', available: true },
-      { id: 'nexus-deep', name: 'Zenit', mode: 'deep', available: true }
+      { id: 'nexus-fast', name: 'Sirio 3.0', mode: 'fast', available: true },
+      { id: 'nexus-deep', name: 'Zenit 3.0', mode: 'deep', available: true }
     ]);
     const serialized = JSON.stringify(payload);
     assert.doesNotMatch(serialized, /qwen|provider|private-model|workstation|size/i);

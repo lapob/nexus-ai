@@ -6,8 +6,8 @@ import type { ChatMode, Effort } from './api';
 import type { IconName } from './Icon';
 
 export const MINDS: { mode: ChatMode; name: string; icon: IconName; hint: string }[] = [
-  { mode: 'fast', name: 'Lampo', icon: 'bolt', hint: 'Per ogni giorno: domande, testi, immagini e voce. Risponde subito.' },
-  { mode: 'deep', name: 'Zenit', icon: 'sparkles', hint: 'Il più capace: problemi difficili, codice e analisi. Ci mette un po’ di più.' }
+  { mode: 'fast', name: 'Sirio 3.0', icon: 'bolt', hint: 'Per ogni giorno: domande, testi, immagini e voce. Risponde subito.' },
+  { mode: 'deep', name: 'Zenit 3.0', icon: 'sparkles', hint: 'Il più capace: problemi difficili, codice e analisi. Ci mette un po’ di più.' }
 ];
 
 export const EFFORTS: { id: Effort; name: string; hint: string }[] = [

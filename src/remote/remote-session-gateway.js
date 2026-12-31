@@ -232,8 +232,8 @@ function publicModelEntries(models) {
   // workstation. Il router interno resta libero di selezionare il modello
   // migliore per qualita, latenza e carico senza rivelarne identita o taglia.
   return [
-    { internalId: 'automatic', public: { id: 'nexus-fast', name: 'Lampo', mode: 'fast', available: true } },
-    { internalId: 'automatic', public: { id: 'nexus-deep', name: 'Zenit', mode: 'deep', available: true } }
+    { internalId: 'automatic', public: { id: 'nexus-fast', name: 'Sirio 3.0', mode: 'fast', available: true } },
+    { internalId: 'automatic', public: { id: 'nexus-deep', name: 'Zenit 3.0', mode: 'deep', available: true } }
   ];
 }
 

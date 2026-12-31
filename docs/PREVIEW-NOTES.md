@@ -1,3 +1,11 @@
+### NexusNXS 0.3.90 (31 dicembre 2026)
+
+- **Scegli chi risponde**: Sirio 3.0 per ogni giorno, Zenit 3.0 per i problemi difficili.
+- **E quanto ci pensa**: Auto, Subito, A fondo o Massimo, che risolve e poi ricontrolla tutto da capo.
+- **Cerca sul web da sola**: prezzi, orari, persone, uscite. Quando il web ne sa di più la ricerca parte da sé, con le fonti.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.89 (31 dicembre 2026)
 
 - **Una voce che sembra una persona**: parla sciolta, con le pause giuste e il tono di ciò che dice. La stessa in italiano, inglese, tedesco, spagnolo, francese, portoghese, russo, cinese, giapponese e coreano.
