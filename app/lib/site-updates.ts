@@ -5,6 +5,8 @@
 import type { SiteUpdate } from "./update-anchor";
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Legge le pagine, non solo i titoli", text: "Chiedi un prezzo, un orario o chi ricopre una carica: l’AI apre le pagine trovate, risponde col dato e indica la fonte che lo riporta. Se non è confermato, te lo dice." },
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Un sito più nitido", text: "Via gli aloni e le sfocature attorno ai testi: le stelle e le forme si vedono intere, da un bordo all’altro." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "Scegli il modello e quanto ragiona", text: "Sirio 3.0 per ogni giorno, Zenit 3.0 per i problemi difficili. E cinque livelli di ragionamento, da Basso a Max: l’ultimo risolve, poi verifica tutto da capo prima di rispondere." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "Cerca sul web da sola", text: "Prezzi, orari, persone, uscite: quando il web ne sa di più la ricerca parte da sé, con le fonti. Niente da accendere." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Sul telefono scorre come deve", text: "Scorri i consigli e le categorie col dito, in ogni direzione, senza che si apra il menu. E si vedono anche sugli schermi piccoli." },

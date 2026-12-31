@@ -1,3 +1,10 @@
+/* The page fades before the navigation; at the very top there is nothing to hide, so the sky stays whole. */
+:root { --nxs-chrome-fade: linear-gradient(#050d11f7 60%, #050d1199 80%, #050d1100); }
+@supports (animation-timeline: scroll()) {
+  nav[aria-label="Homepage"]::before, .nxs-desktop-header::before { animation: nxs-chrome-fade linear both; animation-timeline: scroll(root); animation-range: 0 140px; }
+  @keyframes nxs-chrome-fade { from { opacity: 0; } }
+}
+
 .nxs-desktop-header { display: none; }
 
 .nxs-floating-brand,
@@ -48,7 +55,7 @@ nav[aria-label="Homepage"]::before {
   z-index: 100;
   height: calc(max(12px, env(safe-area-inset-top)) + 84px);
   pointer-events: none;
-  background: linear-gradient(#040b10f7 58%, #040b10c2 74%, #040b1000);
+  background: var(--nxs-chrome-fade);
 }
 
 .nxs-brand__icon { width: 38px; height: 38px; border-radius: 12px; object-fit: cover; }
@@ -209,7 +216,7 @@ body.menu-open .nexus-connectivity { visibility: hidden; pointer-events: none; }
     background: none;
     color: #eefafa;
   }
-  .nxs-desktop-header::before { content: ""; position: absolute; inset: 0 0 -28px; z-index: -1; pointer-events: none; background: linear-gradient(#040b10f7 58%, #040b10c2 74%, #040b1000); }
+  .nxs-desktop-header::before { content: ""; position: absolute; inset: 0 0 -16px; z-index: -1; pointer-events: none; background: var(--nxs-chrome-fade); }
   .nxs-desktop-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 19px; font-weight: 650; letter-spacing: -.035em; }
   .nxs-desktop-brand img { object-fit: contain; }
   .nxs-desktop-header nav { position: relative; display: flex; align-items: center; gap: clamp(18px, 2.3vw, 40px); }

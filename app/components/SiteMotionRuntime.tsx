@@ -137,16 +137,6 @@ export function SiteMotionRuntime() {
     root.dataset.motionTier = tier;
     root.dataset.nexusRoute = routeName;
     const scene = attachCosmicScene({ root, tier, still: qa, calm, quietPage });
-    // Soft optical edges on all four sides: content melts into the frame, never cut.
-    const edgeVeil = document.createElement("div");
-    edgeVeil.className = "nxs-edge-veil";
-    edgeVeil.setAttribute("aria-hidden", "true");
-    for (const side of ["top", "bottom", "left", "right"]) {
-      const band = document.createElement("span");
-      band.dataset.edge = side;
-      edgeVeil.append(band);
-    }
-    document.body.append(edgeVeil);
     measure();
     // Images and fonts can change the reading lanes without resizing the window.
     const layoutObserver = new ResizeObserver(measure);
@@ -268,7 +258,6 @@ export function SiteMotionRuntime() {
       delete root.dataset.motionTier;
       delete root.dataset.nexusRoute;
       root.style.removeProperty("--nxs-scroll");
-      edgeVeil.remove();
     };
   }, []);
 

@@ -159,7 +159,7 @@ vec3 infinity(float p) {
 // Closed in light: the meridians fan out from one line until the heart is all inside.
 vec3 cage(float p) {
   if (aSeed.y < .24) return ball(aSeed.x, aSeed.z)*(.1 + .008*sin(uClock.x*.9))*(aSeed.w > .8 ? .5 : 1.);
-  float k = ease(p*1.7 - .25);
+  float k = ease(p*2.6 - .2);
   if (aSeed.y < .74) {
     float lon = (floor(aSeed.z*14.) + .5)/14.*TAU*k + p*1.8 + uClock.x*.05, lat = (aSeed.x - .5)*3.1;
     return vec3(cos(lat)*cos(lon), sin(lat), cos(lat)*sin(lon))*.37;
@@ -206,10 +206,10 @@ float clearOfText(vec2 at) {
   for (int i = 0; i < uHalos; i++) {
     vec4 r = uHalo[i];
     vec2 d = max(max(r.xz - at, at - r.yw), 0.);
-    float w = max(0., 1. - length(d)/80.);
+    float w = max(0., 1. - length(d)/56.);
     fade = max(fade, w*w*(3. - 2.*w));
   }
-  return 1. - .94*fade;
+  return 1. - .86*fade;
 }
 void main() {
   float drift = uClock.x, small = min(uView.x, uView.y), span = uView.y + 80.;

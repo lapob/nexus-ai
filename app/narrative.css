@@ -69,26 +69,6 @@ html { scroll-padding-top: 96px; }
 .narrative-page p, .product-narrative p { text-wrap: pretty; }
 .narrative-page h2 em { color: #94e5e7; }
 
-/* A feathered shade behind reading surfaces, never on the glyphs: particles dim under the text.
-   Painted once (no backdrop blur to recompute while the field moves), so phones scroll freely. */
-.narrative-app-copy, .presence-copy, .one-nexus-copy,
-.narrative-copy > p, .narrative-copy > h2,
-.product-narrative h1, .product-narrative h2, .product-narrative p {
-  position:relative; isolation:isolate;
-}
-.narrative-app-copy::before, .presence-copy::before, .one-nexus-copy::before,
-.narrative-copy > p::before, .narrative-copy > h2::before,
-.product-narrative h1::before, .product-narrative h2::before, .product-narrative p::before {
-  content:''; position:absolute; inset:-32px -40px; z-index:-1;
-  pointer-events:none; background:radial-gradient(closest-side, #020607b8 30%, #02060700);
-}
-@media(max-width:800px){
-  .narrative-app-copy::before, .presence-copy::before, .one-nexus-copy::before,
-  .narrative-copy > p::before, .narrative-copy > h2::before {
-    inset:-24px -20px;
-  }
-}
-
 /* The wordmarks flank the core without sharing its hit area. Narrow screens
    reflow the title below it, never shrink the core into an unreadable strip. */
 .home-continuum .astral-hero {
@@ -142,7 +122,7 @@ html { scroll-padding-top: 96px; }
 .narrative-apps { padding: 0 var(--page-pad); }
 /* Nessun pannello a bordi netti: il campo cosmico scorre libero dietro testo e schermata. */
 .narrative-apps .app-grid { display: flex; flex-direction: column; max-width: var(--content-max); margin: auto; gap: clamp(100px, 13vw, 220px); background: none; border: 0; }
-.narrative-apps .app-card { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); align-items: center; gap: clamp(36px, 6vw, 100px); padding: 0; background: none; border: 0; border-radius: 0; backdrop-filter: none; box-shadow: none; overflow: visible; }
+.narrative-apps .app-card { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); align-items: center; gap: clamp(36px, 6vw, 100px); padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
 .narrative-app-copy h2 { margin: 0 0 24px; }
 .narrative-apps .app-card::before, .narrative-apps .app-card::after { display: none; }
 .narrative-apps .app-card:hover { transform: none; border: 0; background: none; box-shadow: none; }
@@ -155,7 +135,7 @@ html { scroll-padding-top: 96px; }
 .narrative-apps .app-card-visual.desktop img { display: block; width: 100%; height: auto; }
 .narrative-page .device-frame { background: #020405; mix-blend-mode: normal; isolation: isolate; }
 .narrative-page .presence-system { margin-block: clamp(56px, 8vw, 120px); }
-.narrative-page .presence-grid article { background: none; border: 0; border-radius: 0; backdrop-filter: none; padding-inline: 0; }
+.narrative-page .presence-grid article { background: none; border: 0; border-radius: 0; padding-inline: 0; }
 .narrative-page .presence-grid article small { color: #92b0b4; font-size: 14px; line-height: 1.5; }
 .narrative-page .presence-grid article > i { display: none; }
 .narrative-forms { padding-block: 32px 80px; }
