@@ -41,6 +41,26 @@ test('il client desktop pubblico trascrive il WAV tramite il servizio NexusNXS',
   assert.ok(Buffer.isBuffer(calls.at(-1).options.body));
 });
 
+test('la voce del servizio arriva a blocchi in ordine e si accetta solo se finisce', async (t) => {
+  const originalFetch = global.fetch, calls = [];
+  const frame = (value) => JSON.stringify(value) + '\n';
+  let lines = [frame({ type: 'audio', index: 0, audio: Buffer.from('uno').toString('base64') }) + '{"type":"aud', 'io","index":1,"audio":"' + Buffer.from('due').toString('base64') + '"}\n' + frame({ type: 'done', segments: 2 })];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith('/api/guest/bootstrap')) return new Response(JSON.stringify({ token: 'voice-token', expiresAt: Date.now() + 86_400_000 }), { status: 201 });
+    return new Response(new ReadableStream({ start(controller) { for (const line of lines) controller.enqueue(new TextEncoder().encode(line)); controller.close(); } }), { status: 200 });
+  };
+  t.after(() => { global.fetch = originalFetch; });
+  const provider = new NexusServiceProvider({ service: { baseUrl: 'https://ai.example.com' } });
+  const heard = [], onChunk = (chunk) => heard.push(chunk.audio.toString());
+  assert.deepEqual(await provider.synthesizeSpeech({ text: 'Ciao', onChunk }), { backend: 'nexus-service', streamed: true, segments: 2 });
+  assert.deepEqual(heard, ['uno', 'due']);
+  assert.equal(calls.at(-1).options.headers.Accept, 'application/x-ndjson');
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { text: 'Ciao', language: 'it', gender: 'male', delivery: 'warm' });
+  lines = [frame({ type: 'audio', index: 0, audio: '' })];
+  await assert.rejects(provider.synthesizeSpeech({ text: 'Ciao', onChunk }), /Voce NexusNXS non disponibile/);
+});
+
 test('il servizio vocale pubblico rifiuta payload che non sono WAV', async () => {
   const provider = new NexusServiceProvider({ service: { baseUrl: 'https://ai.example.com' } });
   await assert.rejects(provider.transcribeAudio(Buffer.alloc(48)), /Registrazione vocale non valida/);

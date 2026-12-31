@@ -185,6 +185,11 @@ class AIRuntime {
     if (typeof provider.transcribeAudio !== 'function') throw new AIError(AI_ERROR_CODES.CONFIGURATION_INVALID, 'La trascrizione vocale non è disponibile.', { provider: this.providerName });
     try { return await provider.transcribeAudio(audio, options); } catch (error) { throw normalizeAIError(error, this.providerName); }
   }
+  /** La voce del servizio, se chi risponde ne ha una; altrimenti null e parla quella di questo computer. */
+  synthesizeVoice(request) {
+    const provider = this.requireProvider();
+    return typeof provider.synthesizeSpeech === 'function' ? provider.synthesizeSpeech(request) : null;
+  }
   async submitFeedback(example) {
     const provider = this.requireProvider();
     if (typeof provider.submitFeedback !== 'function') throw new AIError(AI_ERROR_CODES.CONFIGURATION_INVALID, 'La raccolta dei contributi non è disponibile.', { provider: this.providerName });

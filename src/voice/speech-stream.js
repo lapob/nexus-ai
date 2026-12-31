@@ -34,4 +34,38 @@ async function synthesizeWithRelay({ synthesize, relay, options }) {
 
 // #endregion
 
-module.exports = { MAX_CHUNK_BYTES, createChunkRelay, synthesizeWithRelay };
+// #region La voce migliore per prima
+
+/**
+ * Chi usa il servizio sente la voce del servizio; quella del computer parla solo se l'altra non è mai cominciata.
+ * Dopo un rifiuto si aspetta un minuto prima di riprovare, così le frasi seguenti partono subito.
+ */
+function createServiceFirstVoice({ service, local, pauseMs = 60_000, now = () => Date.now() }) {
+  let current = null, quietUntil = 0;
+  return {
+    async synthesize(options) {
+      current?.abort();
+      const turn = current = new AbortController();
+      if (typeof options.onChunk === 'function' && now() >= quietUntil) {
+        let heard = 0;
+        try {
+          const result = await service({ ...options, signal: turn.signal, onChunk: (chunk) => { if (turn.signal.aborted) return undefined; heard += 1; return options.onChunk(chunk); } });
+          if (result && !turn.signal.aborted) return result;
+        } catch (error) {
+          if (!turn.signal.aborted) {
+            quietUntil = now() + pauseMs;
+            // Una parte si è già sentita: ripeterla con un’altra voce la direbbe due volte.
+            if (heard) throw error;
+          }
+        }
+        if (turn.signal.aborted) throw Object.assign(new Error('Sintesi vocale interrotta.'), { code: 'VOICE_CANCELLED' });
+      }
+      return local.synthesize(options);
+    },
+    stop() { const active = Boolean(current && !current.signal.aborted); current?.abort(); current = null; return active; }
+  };
+}
+
+// #endregion
+
+module.exports = { MAX_CHUNK_BYTES, createChunkRelay, createServiceFirstVoice, synthesizeWithRelay };

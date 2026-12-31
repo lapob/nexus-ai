@@ -1,7 +1,6 @@
 /**
  * @module voice/fallback-speech
- * @description Voce principale con riserva automatica: ZONOS3 se pronto, altrimenti Kokoro,
- * con la stessa interfaccia di un motore solo.
+ * @description Voce principale con riserva automatica, con la stessa interfaccia di un motore solo: si possono mettere in fila.
  */
 
 // #region 01 — Scelta del motore
@@ -33,7 +32,7 @@ class FallbackSpeechService {
     const primaryReady = primary.available === true && this.now() >= this.disabledUntil;
     const languages = [...new Set([...(fallback.available ? fallback.languages || [] : []), ...(primaryReady ? primary.languages || [] : [])])].sort();
     return { ...fallback, available: Boolean(fallback.available || primaryReady), backend: primaryReady ? primary.backend : fallback.backend,
-      fallbackBackend: fallback.available ? fallback.backend : null, streaming: primaryReady, languages };
+      fallbackBackend: fallback.available ? fallback.backend : null, streaming: primaryReady || fallback.streaming === true, languages };
   }
 
   async synthesize(options = {}) {
@@ -53,14 +52,16 @@ class FallbackSpeechService {
         if (error?.code === 'VOICE_CANCELLED') throw error;
         this.failures += 1;
         if (this.failures >= this.failureLimit) { this.disabledUntil = this.now() + this.cooldownMs; this.failures = 0; }
-        // Parte della frase è già stata ascoltata: ripeterla con Kokoro la direbbe due volte.
+        // Parte della frase è già stata ascoltata: ripeterla con un’altra voce la direbbe due volte.
         if (emitted > 0) throw error;
       }
     }
-    const result = await this.fallback.synthesize(plain);
+    // Una riserva che parla mentre genera consegna i suoi blocchi da sola.
+    const streaming = forward && this.fallback.capabilities?.().streaming === true;
+    const result = await this.fallback.synthesize(streaming ? { ...plain, onChunk: forward } : plain);
     this.lastBackend = result?.backend || null;
-    // In streaming anche Kokoro consegna il segmento intero come blocco.
-    if (forward && result?.audio) forward({ ...result, seq: 0 });
+    // In streaming anche una riserva che parla intera consegna il segmento intero come blocco.
+    if (forward && !streaming && result?.audio) forward({ ...result, seq: 0 });
     return result;
   }
 
@@ -79,7 +80,13 @@ class FallbackSpeechService {
     return primary || fallback;
   }
 
-  release() { return this.primary?.release?.() || false; }
+  leaveGpu() { return this.primary?.leaveGpu?.() || false; }
+
+  release() {
+    const primary = this.primary?.release?.() || false;
+    const fallback = this.fallback?.release?.() || false;
+    return primary || fallback;
+  }
 
   shutdown() {
     const primary = this.primary?.shutdown?.() || false;

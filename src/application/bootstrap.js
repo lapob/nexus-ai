@@ -78,6 +78,7 @@ const { LocalIntegrations, connectionsFromFile, disableConnectionInFile } = requ
 const { NeuralSpeechService } = require('../voice/neural-speech');
 const { RemoteSpeechQueue } = require('../voice/speech-arbiter');
 const { FallbackSpeechService } = require('../voice/fallback-speech');
+const { QwenSpeechService } = require('../voice/qwen-speech');
 const { ZonosSpeechService } = require('../voice/zonos-speech');
 recordModuleStage('agents-voice');
 const { TrainingStore } = require('../infrastructure/storage/training-store');
@@ -199,7 +200,17 @@ function bootstrapElectron({ env = process.env } = {}) {
   });
   app.on('render-process-gone', (_event, _contents, details) => crashReports.append('renderer', details));
   app.on('child-process-gone', (_event, details) => crashReports.append('child', details));
+  // Qwen3-TTS è la voce principale dove il suo motore è presente. NEXUS_VOICE_ENGINE=zonos3 o kokoro la escludono.
+  const voiceEngine = String(env.NEXUS_VOICE_ENGINE || '').trim().toLowerCase();
+  const qwenRoot = process.env.NEXUS_QWEN_VOICE_ROOT || (app.isPackaged ? path.join(process.resourcesPath, 'qwen-voice') : path.join(appRoot, 'vendor', 'qwen-voice'));
+  let imagesHoldGpu = () => false;
+  // La voce sale sulla scheda solo accanto a un’AI già caricata: prima le toglierebbe il posto.
+  const voicePlace = async () => (!managedRuntime.paused && !imagesHoldGpu() && (await managedRuntime.healthReport()).vramBytes > 4 * 1024 ** 3 ? 'gpu' : 'cpu');
+  const qwenVoice = () => new QwenSpeechService({ runtimeDirectory: qwenRoot, enabled: !['kokoro', 'zonos3'].includes(voiceEngine), place: voicePlace });
+  const qwenSpeechService = qwenVoice();
   const managedRuntime = new ManagedOllamaRuntime({
+    // Misurato il 31/12/2026 su RX 9070 XT: AI a 79 parole al secondo, voce pronta in 0,03 s anche mentre l’AI scrive.
+    voiceReserveMib: qwenSpeechService.capabilities().available ? 1_664 : 0,
     enabled: managedRuntimeEnabled,
     securityUsage: managedRuntimeSecurityUsage({ serverMode, isPackaged: app.isPackaged }),
     resourcesPath: app.isPackaged ? process.resourcesPath : path.join(appRoot, 'vendor'),
@@ -358,17 +369,16 @@ function bootstrapElectron({ env = process.env } = {}) {
       : path.join(appRoot, 'vendor', 'kokoro'),
     pythonRuntimeDirectory
   });
-  // ZONOS3-Mini (CPU) è la voce predefinita quando il suo runtime è presente; Kokoro è la riserva.
-  // NEXUS_VOICE_ENGINE=kokoro la esclude.
+  // ZONOS3-Mini (processore) parla le lingue che mancano alla voce principale e ne è la riserva; dopo viene Kokoro.
   const zonosRoot = process.env.NEXUS_ZONOS_ROOT || (app.isPackaged ? path.join(process.resourcesPath, 'zonos3') : path.join(appRoot, 'vendor', 'zonos3'));
-  const zonosEnabled = String(env.NEXUS_VOICE_ENGINE || '').trim().toLowerCase() !== 'kokoro';
+  const zonosEnabled = voiceEngine !== 'kokoro';
   const zonosSpeechService = new ZonosSpeechService({ runtimeDirectory: zonosRoot, enabled: zonosEnabled });
-  const neuralSpeechService = new FallbackSpeechService({ primary: zonosSpeechService, fallback: kokoroSpeechService });
+  const neuralSpeechService = new FallbackSpeechService({ primary: qwenSpeechService, fallback: new FallbackSpeechService({ primary: zonosSpeechService, fallback: kokoroSpeechService }) });
   // Motori separati dal desktop; 24 kHz come la riserva: stessa banda di prima per chi ascolta da fuori casa.
-  const remoteNeuralSpeech = new FallbackSpeechService({
+  const remoteNeuralSpeech = new FallbackSpeechService({ primary: qwenVoice(), fallback: new FallbackSpeechService({
     primary: new ZonosSpeechService({ runtimeDirectory: zonosRoot, enabled: zonosEnabled, sampleRate: 24_000 }),
     fallback: new NeuralSpeechService({ runtimeDirectory: kokoroSpeechService.runtimeDirectory, workerPath: kokoroSpeechService.workerPath, pythonRuntimeDirectory })
-  });
+  }) });
   const remoteSpeechQueue = new RemoteSpeechQueue({ neural: remoteNeuralSpeech });
   /** Spegnere l’AI libera anche la voce: da sola terrebbe più di un gigabyte di RAM per nulla. */
   const pauseAi = (options) => { managedRuntime.pause(options); remoteNeuralSpeech.release(); };
@@ -641,7 +651,8 @@ function bootstrapElectron({ env = process.env } = {}) {
       const imageGenerationService = ImageGenerationService.fromEnvironment(env);
       // Una sola GPU per chat e immagini: il modello linguistico cede la VRAM mentre si disegna
       // (mai durante una risposta) e la riprende dalla cache RAM al messaggio successivo.
-      imageGenerationService.releaseChatMemory = (options) => aiRuntime.releaseMemory(options);
+      imagesHoldGpu = () => imageGenerationService.holdingGpu;
+      imageGenerationService.releaseChatMemory = (options) => { remoteNeuralSpeech.leaveGpu(); return aiRuntime.releaseMemory(options); };
       imageGenerationService.restoreChatMemory = () => ipcServices?.warmupAI?.({ preserveLoadedModel: true })
         ?.catch?.((error) => logger.warn('Ripristino del modello dopo l’immagine rimandato.', { error }));
       // Durante la finestra immagini una risposta in arrivo riprende subito la GPU (ComfyUI si chiude).
@@ -673,7 +684,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         imageService: imageGenerationService,
         modelReport: () => managedRuntime.healthReport(),
         // Motore AI spento dal proprietario: la GPU è già libera, la modalità gioco riesce subito (non «occupato»).
-        releaseChat: () => (managedRuntime.paused ? Promise.resolve(true) : aiRuntime.releaseMemory().then((result) => Array.isArray(result?.released))),
+        releaseChat: () => (remoteNeuralSpeech.leaveGpu(), managedRuntime.paused ? Promise.resolve(true) : aiRuntime.releaseMemory().then((result) => Array.isArray(result?.released))),
         warmChat: () => ipcServices?.warmupAI?.({ preserveLoadedModel: true }),
         aiOff: () => managedRuntime.paused === true,
         // Soglia del risparmio automatico di VRAM scelta in Control (sopravvive ai riavvii).
@@ -1040,6 +1051,7 @@ function bootstrapElectron({ env = process.env } = {}) {
             extras: [
               // Copia veloce se il disco locale la contiene, altrimenti quella portatile.
               { role: 'image', label: 'FLUX.2 klein 4B', directories: () => [imageModelDirectory()] },
+              ...(qwenSpeechService.capabilities().available ? [{ role: 'voice', label: 'Qwen3-TTS', directories: () => [path.join(qwenRoot, 'gguf')] }] : []),
               ...(zonosSpeechService.capabilities().available ? [{ role: 'voice', label: 'ZONOS3-Mini', directories: () => [path.join(zonosRoot, 'gguf')] }] : []),
               { role: 'voice', label: 'Kokoro', directories: () => [path.join(kokoroSpeechService.runtimeDirectory, 'models')] },
               { role: 'hearing', label: 'Whisper', directories: () => [whisperDirectory] }

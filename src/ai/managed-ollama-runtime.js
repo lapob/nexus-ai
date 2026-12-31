@@ -167,6 +167,7 @@ function terminateOwnedProcessTree(child, platform = process.platform, runTaskki
 class ManagedOllamaRuntime {
   constructor(options = {}) {
     this.enabled = options.enabled === true;
+    this.gpuReserveMib = GPU_RESERVE_MIB + Math.max(0, Number(options.voiceReserveMib) || 0);
     this.resourcesPath = options.resourcesPath;
     this.executableOverride = options.executablePath ? path.resolve(options.executablePath) : '';
     this.userDataPath = options.userDataPath;
@@ -420,7 +421,7 @@ class ManagedOllamaRuntime {
         OLLAMA_NUM_PARALLEL: String(this.runtimeTuning?.parallelRequests || 1),
         OLLAMA_CONTEXT_LENGTH: String(this.runtimeTuning?.contextTokens || 4096),
         ...(DIRECT_LOAD ? { LLAMA_ARG_LOAD_MODE: 'dio' } : {}),
-        LLAMA_ARG_FIT_TARGET: String(GPU_RESERVE_MIB),
+        LLAMA_ARG_FIT_TARGET: String(this.gpuReserveMib),
         // Il testo che si ripete (tabelle, correzioni, codice riscritto) si indovina da solo: +23% sui documenti, nulla cambia nel
         // parlato, stesse parole. Il modello acceleratore di Gemma (MTP) rallenta le chat e blocca la memoria: misurato 31/12/2026.
         LLAMA_ARG_SPEC_TYPE: 'ngram-simple',

@@ -82,7 +82,10 @@ web/vite.config.ts          Build pubblica → web-dist, incorporata dal gateway
 | `remote/assistant-desk.js` | L’assistente: accesso firmato, ascolto, ordini, risposte e voce; giornate in `assistant-days.js`, ordini in `assistant-orders.js`, sveglie e orari in `assistant-clock.js`, siti in `desktop-pages.js` |
 | `application/session-memory.js` | programmi aperti nell'ultima seduta, per «Dove eravamo?» |
 | `application/companion.js` | come parla l’assistente e quali ricordi porta con sé; ordini detti a modo proprio in `spoken-orders.js` |
-| `voice/zonos-speech.js` | voce principale ZONOS3-Mini: server locale, streaming, interruzione |
+| `voice/qwen-speech.js` | voce principale Qwen3-TTS: scheda video solo mentre si parla, altrimenti processore |
+| `voice/spoken-italian.js` | numeri, orari, date e prezzi letti a parole |
+| `voice/speech-receiver.js` | riceve la voce mentre nasce: attacco e chiusura puliti, interruzione |
+| `voice/zonos-speech.js` | ZONOS3-Mini: le altre lingue e la riserva, sul processore |
 | `voice/neural-speech.js` | worker Kokoro, timeout e cancellazione last-one-wins |
 | `remote/windows-system-info.js` | inventario del PC per Control: stato ogni minuto, scheda tecnica ogni 30 minuti, in secondo piano |
 | `docs/VOICE_RUNTIME.md` | flusso, interruzione e criteri della risposta parlata |

@@ -39,7 +39,7 @@ const { assertRuntimeAdmission } = require('../ai/managed-ollama-runtime');
 const { cleanImagePrompt, imagePromptMessages } = require('../ai/image-prompt');
 const { SpeechArbiter } = require('../voice/speech-arbiter');
 const { createInAppDialog } = require('../infrastructure/electron/in-app-dialog');
-const { createChunkRelay, synthesizeWithRelay } = require('../voice/speech-stream');
+const { createChunkRelay, createServiceFirstVoice, synthesizeWithRelay } = require('../voice/speech-stream');
 const { createDeepMind } = require('./deep-mind');
 const { speculativeInferencePolicy } = require('./speculative-inference-policy');
 const { parseAgentPlan } = require('../agents/action-runtime');
@@ -506,6 +506,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   };
   const senderRequests = new Map(); const requestSignals = new Map(); const attachmentStore = new Map(); let activeConfig = JSON.stringify(runtimeConfig.ai); let provisioningController = null;
   const naturalSpeech = new SpeechArbiter({ neural: neuralSpeechService });
+  const spokenAnswer = createServiceFirstVoice({ service: (request) => aiRuntime.synthesizeVoice?.(request) ?? null, local: naturalSpeech });
   let speculativePolicyCache = { key: '', expiresAt: 0, value: null };
   const inferencePolicy = (settings, mode) => {
     const key = `${mode}\u0000${settings.fastModel || ''}\u0000${settings.chatModel || ''}`;
@@ -1643,15 +1644,16 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     const relay = createChunkRelay({ stream: options.stream, streamId: options.streamId,
       send: (payload) => { if (!sender.isDestroyed?.()) sender.send(CHANNELS.neuralVoiceChunk, payload); } });
     return synthesizeWithRelay({
-      synthesize: (request) => naturalSpeech.synthesize(request),
+      synthesize: (request) => spokenAnswer.synthesize(request),
       relay,
       options: { text, gender, language, delivery }
     });
   });
   ipcMain.handle(CHANNELS.neuralVoiceStop, (event) => {
     assertTrustedSender(event);
+    const stopped = spokenAnswer.stop();
     naturalSpeech.invalidate();
-    return neuralSpeechService.stop();
+    return neuralSpeechService.stop() || stopped;
   });
   ipcMain.handle(CHANNELS.voiceStop, (event) => { assertTrustedSender(event); return speechService.stop(); });
   ipcMain.handle(CHANNELS.voiceFinish, (event) => { assertTrustedSender(event); return speechService.finish(); });

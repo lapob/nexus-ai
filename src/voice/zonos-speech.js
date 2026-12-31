@@ -10,7 +10,8 @@ const http = require('node:http');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { LeadTrimmer, PcmResampler, SpeechChunker, TailSoftener, pcmFromFloat, waveFromPcm } = require('./speech-pcm');
+const { waveFromPcm } = require('./speech-pcm');
+const { cancelledSpeech, receiveSpeech } = require('./speech-receiver');
 const { PLAIN, TONES } = require('./speech-tones');
 
 const NATIVE_RATE = 44_100;
@@ -32,8 +33,6 @@ const VOICES = Object.freeze({
 });
 // Una sintesi che non finisce mai non deve parlare a vuoto: tetto largo rispetto al testo.
 const maxFrames = (text) => Math.round(FRAMES_PER_SECOND * (6 + text.length / 6));
-
-const cancelledError = () => Object.assign(new Error('Sintesi ZONOS3 interrotta.'), { code: 'VOICE_CANCELLED' });
 
 // #region 01 — Testo parlato
 
@@ -188,7 +187,7 @@ class ZonosSpeechService {
     const startedAt = performance.now();
     try {
       const server = await this.ensureServer();
-      if (job.cancelled) throw cancelledError();
+      if (job.cancelled) throw cancelledSpeech('ZONOS3');
       const pcm = await this.stream(server, job, { text: clean, language: SERVER_LANGUAGES[language] || language, stream: true,
         seed: 7, max_tokens: maxFrames(clean), speaker_embedding_id: (server.voices[language] || server.voices.it)[gender === 'female' ? 'female' : 'male'],
         controls: Object.hasOwn(TONES, delivery) ? TONES[delivery] : PLAIN }, onChunk);
@@ -201,55 +200,9 @@ class ZonosSpeechService {
   }
 
   stream(server, job, body, onChunk) {
-    const startedAt = performance.now();
-    const resampler = this.sampleRate === NATIVE_RATE ? null : new PcmResampler(NATIVE_RATE, this.sampleRate);
-    const chunker = typeof onChunk === 'function' ? new SpeechChunker({ growth: 1.2, emit: (chunk) => {
-      if (job.cancelled) return undefined;
-      job.firstChunkMs ??= Math.round(performance.now() - startedAt);
-      return onChunk(chunk);
-    } }) : null;
-    const lead = new LeadTrimmer(this.sampleRate, { keepSeconds: BREATH_SECONDS }), tail = new TailSoftener(this.sampleRate);
-    const parts = [];
-    const accept = (heard, last = false) => {
-      const samples = tail.push(lead.push(heard, last), last);
-      if (!samples.length) return;
-      const pcm = pcmFromFloat(samples);
-      parts.push(pcm);
-      chunker?.push({ backend: 'zonos3', mimeType: 'audio/wav', audio: waveFromPcm(pcm, this.sampleRate) });
-    };
-    return new Promise((resolve, reject) => {
-      const payload = JSON.stringify(body);
-      const request = this.call(server, 'POST', '/v2/generate', payload);
-      job.request = request;
-      const fail = () => { clearTimeout(timer); request.destroy(); reject(job.cancelled ? cancelledError() : new Error('Sintesi ZONOS3 non riuscita.')); };
-      job.fail = fail;
-      const timer = setTimeout(fail, Math.min(90_000, 20_000 + body.text.length * 120));
-      timer.unref?.();
-      request.once('error', fail);
-      request.once('response', (response) => {
-        if (response.statusCode !== 200) { response.resume(); fail(); return; }
-        let rest = Buffer.alloc(0);
-        response.on('data', (part) => {
-          if (job.cancelled) return;
-          const bytes = rest.length ? Buffer.concat([rest, part]) : part;
-          const count = Math.floor(bytes.length / 4);
-          const samples = new Float32Array(count);
-          for (let index = 0; index < count; index += 1) samples[index] = bytes.readFloatLE(index * 4);
-          rest = bytes.subarray(count * 4);
-          accept(resampler ? resampler.push(samples) : samples);
-        });
-        response.once('aborted', fail);
-        response.once('error', fail);
-        response.once('end', () => {
-          if (job.cancelled || !response.complete) { fail(); return; }
-          accept(resampler ? resampler.push(new Float32Array(0), true) : new Float32Array(0), true);
-          clearTimeout(timer);
-          if (!parts.length) { reject(new Error('Audio ZONOS3 non valido.')); return; }
-          Promise.resolve(chunker?.flush()).then(() => (job.cancelled ? reject(cancelledError()) : resolve(Buffer.concat(parts))), reject);
-        });
-      });
-      request.end(payload);
-    });
+    const payload = JSON.stringify(body);
+    return receiveSpeech({ name: 'ZONOS3', backend: 'zonos3', job, payload, onChunk, open: () => this.call(server, 'POST', '/v2/generate', payload),
+      format: 'f32', inputRate: NATIVE_RATE, sampleRate: this.sampleRate, breathSeconds: BREATH_SECONDS, timeoutMs: Math.min(90_000, 20_000 + body.text.length * 120) });
   }
 
   /** Interruzione immediata: chiudere la richiesta ferma la sintesi, il server resta pronto. */

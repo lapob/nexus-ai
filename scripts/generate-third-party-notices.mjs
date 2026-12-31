@@ -69,6 +69,11 @@ export const NON_NPM_COMPONENTS = Object.freeze([
     source: 'https://github.com/espeak-ng/espeak-ng'
   },
   {
+    name: 'audio.cpp (speech server for Qwen3-TTS, with ggml)', license: 'Apache-2.0',
+    scope: 'Voice server run as a separate local process; not in the repository or installer',
+    source: 'https://github.com/0xShug0/audio.cpp'
+  },
+  {
     name: 'zonos3-server (ggml port of ZONOS3, with ggml, cpp-httplib and Rust text normalisation)', license: 'MIT / Apache-2.0 (per component)',
     scope: 'Voice server built from upstream source with config/patches/zonos3-windows.patch and run as a separate local process; not in the repository or installer',
     source: 'https://github.com/Zyphra/ZONOS3-Mini'
@@ -94,7 +99,8 @@ export const MODEL_COMPONENTS = Object.freeze([
   { name: 'FLUX.2 [klein] 4B (image model, fp8) and FLUX.2 VAE', license: 'Apache-2.0', source: 'https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8' },
   { name: 'SeedVR2 3B by ByteDance Seed (4K image upscaling model and VAE, fp8, ComfyUI packaging)', license: 'Apache-2.0', source: 'https://huggingface.co/ByteDance-Seed/SeedVR2-3B' },
   { name: 'Qwen3 4B text encoder for FLUX.2 [klein] (fp8, ComfyUI packaging)', license: 'Apache-2.0', source: 'https://huggingface.co/Comfy-Org/z_image_turbo' },
-  { name: 'ZONOS3-Mini by Zyphra (main voice model, GGUF, with the Italian default voices)', license: 'Apache-2.0', source: 'https://huggingface.co/Zyphra/ZONOS3-Mini' },
+  { name: 'Qwen3-TTS 1.7B CustomVoice by the Qwen team, Alibaba Cloud (main voice model, GGUF q8_0)', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice' },
+  { name: 'ZONOS3-Mini by Zyphra (voice for the other languages and fallback, GGUF, with the Italian default voices)', license: 'Apache-2.0', source: 'https://huggingface.co/Zyphra/ZONOS3-Mini' },
   { name: 'Kokoro-82M (fallback voice model, ONNX export bundled with the Windows installer)', license: 'Apache-2.0', source: 'https://huggingface.co/hexgrad/Kokoro-82M' },
   { name: 'Cohere Transcribe 2 Nano by Cohere Labs (main speech recognition model, int8 ONNX conversion by the sherpa-onnx project)', license: 'Apache-2.0', source: 'https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano' },
   { name: 'Parakeet TDT 0.6B v3 by NVIDIA (fallback speech recognition model, int8 ONNX conversion by the sherpa-onnx project)', license: 'CC-BY-4.0', source: 'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3' },

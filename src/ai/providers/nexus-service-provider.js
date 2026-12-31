@@ -31,6 +31,8 @@ function publicActivityText(event) {
 }
 
 const MAX_TEXT_CHARS = 12_000;
+/** Un blocco di voce arriva al massimo a 3 MB, scritti in base64. */
+const MAX_VOICE_FRAME = 4_400_000;
 /**
  * Il servizio accetta domande fino a 12.000 caratteri: i materiali più lunghi (documenti allegati) e le immagini viaggiano
  * come allegati, invece di far rifiutare la richiesta o di sparire.
@@ -76,7 +78,7 @@ class NexusServiceProvider {
     return this.getCapabilities();
   }
 
-  getCapabilities() { return { chat: true, streaming: true, tools: true, vision: true, voiceTranscription: true, embeddings: false, modelManagement: false, remoteInference: true }; }
+  getCapabilities() { return { chat: true, streaming: true, tools: true, vision: true, voiceTranscription: true, voiceSynthesis: true, embeddings: false, modelManagement: false, remoteInference: true }; }
   getCurrentModel() { return this.currentModel; }
   breaker(endpoint) {
     if (!this.breakers.has(endpoint)) this.breakers.set(endpoint, new CircuitBreaker());
@@ -193,6 +195,33 @@ class NexusServiceProvider {
       throw new AIError(code, result.error || 'Trascrizione NexusNXS non disponibile.', { provider: this.name, retryable: response.status >= 429 });
     }
     return { ...result, text: String(result.text || '').trim(), language: String(result.language || language || 'auto'), backend: 'nexus-service', available: true, local: false };
+  }
+
+  /** La voce del servizio, mentre nasce: ogni blocco è una WAV intera, in ordine. */
+  async synthesizeSpeech({ text, language = 'it', gender = 'male', delivery = 'warm', signal, onChunk } = {}, retried = false) {
+    const token = await this.ensureToken(retried);
+    const response = await this.request('/api/guest/voice/synthesize', { method: 'POST', signal, body: JSON.stringify({ text, language, gender, delivery }),
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/x-ndjson' } });
+    if (response.status === 401 && !retried) { this.token = ''; this.tokenExpiresAt = 0; return this.synthesizeSpeech({ text, language, gender, delivery, signal, onChunk }, true); }
+    const unavailable = () => new AIError(response.status === 429 ? AI_ERROR_CODES.RATE_LIMITED : AI_ERROR_CODES.PROVIDER_UNAVAILABLE, 'Voce NexusNXS non disponibile.', { provider: this.name, retryable: true });
+    if (!response.ok || !response.body) { await response.body?.cancel?.().catch(() => {}); throw unavailable(); }
+    const decoder = new TextDecoder();
+    let held = '', segments = 0, done = false;
+    for await (const part of response.body) {
+      held += decoder.decode(part, { stream: true });
+      if (held.length > MAX_VOICE_FRAME) throw unavailable();
+      const lines = held.split('\n');
+      held = lines.pop();
+      for (const line of lines.filter(Boolean)) {
+        const frame = JSON.parse(line);
+        if (frame.type === 'done') { done = true; continue; }
+        if (frame.type !== 'audio' || frame.index !== segments) throw unavailable();
+        segments += 1;
+        await onChunk?.({ backend: this.name, mimeType: 'audio/wav', audio: Buffer.from(String(frame.audio || ''), 'base64') });
+      }
+    }
+    if (!done || !segments) throw unavailable();
+    return { backend: this.name, streamed: true, segments };
   }
 
   /** Brani di un documento: tornano tradotti uno per uno. */

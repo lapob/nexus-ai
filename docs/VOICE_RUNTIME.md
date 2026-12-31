@@ -11,7 +11,7 @@ Microfono WebAudio
   -> ParakeetTranscriber sul server, NativeSpeechService (Whisper.cpp) nell'app e di riserva
   -> AI locale
   -> prepareSpokenText (riepilogo per la voce)
-  -> ZonosSpeechService (ZONOS3-Mini), NeuralSpeechService (Kokoro) o voce di sistema
+  -> QwenSpeechService (Qwen3-TTS), ZonosSpeechService (ZONOS3-Mini), NeuralSpeechService (Kokoro) o voce di sistema
 ```
 
 La risposta completa resta visibile. La sintesi legge al massimo due frasi,
@@ -57,9 +57,27 @@ npm run voice:provision:listening
 
 ## Voce
 
-La voce predefinita è **ZONOS3-Mini** (Zyphra, pesi Apache-2.0) in 27 lingue. Italiano (Lorenzo e Ginevra),
-inglese, tedesco, spagnolo, francese, portoghese, cinese, coreano e hindi hanno una voce madrelingua. Gira sulla sola CPU: la memoria video resta
-tutta al modello di chat. `FallbackSpeechService` passa a **Kokoro**
+La voce predefinita è **Qwen3-TTS 1.7B CustomVoice** (pesi Apache-2.0), scelta all'ascolto: la stessa persona in
+italiano, inglese, tedesco, spagnolo, francese, portoghese, russo, cinese, giapponese e coreano, con un tono che
+segue le parole. Il motore è [audio.cpp](https://github.com/0xShug0/audio.cpp) (Apache-2.0).
+
+| | Scheda video | Processore a 8 core |
+|---|---:|---:|
+| Primo suono, motore caldo | ~35 ms | ~1,1 s |
+| Tempo di sintesi per secondo di voce | 0,16–0,25 s | 0,87 s |
+| Memoria | ~2,8 GB video | ~2,8 GB RAM |
+
+- Sale sulla scheda quando qualcuno parla con l'assistente e il modello di chat è già caricato; dopo un minuto di
+  silenzio la lascia. Il modello di chat riserva il posto (`voiceReserveMib`): 79 parole al secondo invece di 103,
+  circa 45 mentre la voce è accesa.
+- Se la scheda serve alle immagini o a un gioco, finisce la frase e continua sul processore: stessa voce.
+- L'app desktop collegata al servizio usa la voce del servizio; quella del computer parla solo se l'altra non comincia.
+
+In `vendor/qwen-voice` (escluso da Git) servono `bin/` con `audiocpp_server.exe`, le sue DLL e `model_specs`, e
+`gguf/qwen3-tts-customvoice-q8_0.gguf` da `audio-cpp/audio.cpp-gguf` su Hugging Face.
+
+Le altre lingue, e la riserva, sono di **ZONOS3-Mini** (Zyphra, pesi Apache-2.0), 27 in tutto. Italiano (Lorenzo e Ginevra),
+inglese, tedesco, spagnolo, francese, portoghese, cinese, coreano e hindi hanno una voce madrelingua. Gira sulla sola CPU. `FallbackSpeechService` passa a **Kokoro**
 (`im_nicola`, `if_sara`) quando il runtime manca o un errore arriva prima del
 primo suono; `NEXUS_VOICE_ENGINE=kokoro` usa soltanto Kokoro.
 
@@ -101,7 +119,7 @@ Accanto all'eseguibile vanno copiate `libgomp-1.dll`, `libdl.dll`,
 ## Verifica
 
 ```powershell
-node --test tests/zonos-speech.test.js tests/speech-stream.test.js tests/speech-arbiter.test.js tests/neural-speech.test.js
+node --test tests/qwen-speech.test.js tests/zonos-speech.test.js tests/speech-stream.test.js tests/speech-arbiter.test.js tests/neural-speech.test.js
 npm run typecheck
 npm run verify
 ```
