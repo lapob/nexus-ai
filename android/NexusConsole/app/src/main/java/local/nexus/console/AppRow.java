@@ -32,6 +32,8 @@ final class AppRow extends LinearLayout {
         CharSequence shown = "";
         AppPlateDrawable.Icon icon;
         boolean open, pending, arriving, front, unavailable, best;
+        /** {@code tucked}: ridotta a icona sul PC; {@code tucks}: adesso ci si può ridurre. */
+        boolean tucked, tucks;
         /** Monitor accesi sul PC e quello su cui sta la finestra, contando da sinistra; -1 se non si sa. */
         int monitors, place = -1;
         float share = -1f;
@@ -45,9 +47,11 @@ final class AppRow extends LinearLayout {
         void look(String id);
         /** Porta la finestra sul monitor accanto. */
         void move(String id);
+        /** Riduce a icona la finestra sul PC. */
+        void tuck(String id);
         /** Il dito si è appoggiato su un comando: la sfida firmata può partire. */
         void prepare(View view);
-        /** Il dito la tiene: si solleva, sul segno passa davanti e in fondo allo schermo si chiude. */
+        /** Il dito la tiene: si solleva, sul segno si riduce a icona o torna davanti, e in fondo allo schermo si chiude. */
         boolean lift(String id);
     }
 
@@ -61,7 +65,9 @@ final class AppRow extends LinearLayout {
     private final ImageView show, close;
     private final local.nexus.console.ui.ScreensDrawable screens;
     private String surface = "";
-    private boolean movable;
+    private boolean movable, tucks;
+    /** Lo stesso tasto: porta davanti la finestra, o riduce a icona quella che lo è già. */
+    private boolean lowers;
     private Runnable single;
     /** Tempo per il secondo tocco: abbastanza per un doppio tocco naturale, poco da sentire in quello singolo. */
     private static final long SECOND_TAP_MS = 230L;
@@ -102,7 +108,7 @@ final class AppRow extends LinearLayout {
         open.setPadding(ui.dp(10), 0, ui.dp(9), 0);
         open.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         line.addView(open);
-        show = command("front", "app-show:" + id, () -> actions.show(id), actions);
+        show = command("front", "app-show:" + id, () -> { if (lowers) actions.tuck(id); else actions.show(id); }, actions);
         close = command("close-app", "app-close:" + id, () -> actions.close(id), actions);
         if (!result) {
             // Tutta la riga si apre e mostra la finestra. La luce del tocco esce appena dai bordi della riga.
@@ -116,9 +122,11 @@ final class AppRow extends LinearLayout {
             line.setAccessibilityDelegate(new AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View view, android.view.accessibility.AccessibilityNodeInfo info) {
                     super.onInitializeAccessibilityNodeInfo(view, info);
+                    if (tucks) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.tuck_app, "Riduci a icona"));
                     if (movable) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.move_app, "Sposta sull'altro monitor"));
                 }
                 @Override public boolean performAccessibilityAction(View view, int action, android.os.Bundle arguments) {
+                    if (action == R.id.tuck_app && tucks) { actions.tuck(id); return true; }
                     if (action != R.id.move_app || !movable) return super.performAccessibilityAction(view, action, arguments);
                     actions.move(id);
                     return true;
@@ -160,7 +168,7 @@ final class AppRow extends LinearLayout {
         icon.animate().cancel();
         icon.animate().translationX(way).alpha(0f).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.EXIT)).setInterpolator(ui.motion().standard()).withEndAction(() -> {
             icon.setTranslationX(-way);
-            icon.animate().translationX(0f).alpha(1f).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
+            icon.animate().translationX(0f).alpha(Boolean.TRUE.equals(icon.getTag()) ? .5f : 1f).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.SPRING)).setInterpolator(ui.motion().spring()).start();
         }).start();
     }
 
@@ -198,13 +206,25 @@ final class AppRow extends LinearLayout {
         boolean closed = !look.open;
         open.setVisibility(result && closed && !look.pending ? VISIBLE : GONE);
         open.setTextColor(look.best ? NexusUi.ACCENT : NexusUi.MUTED);
-        ui.reveal(show, look.open && !look.front);
+        tucks = look.tucks && !look.pending;
+        boolean lower = look.front && look.tucks;
+        if (lower != lowers) {
+            lowers = lower;
+            show.setImageDrawable(new NexusGlyphDrawable(ui.motion(), lower ? "tuck" : "front", Color.rgb(176, 214, 214), ui.dp(20)));
+        }
+        // Ridotta a icona la lastra si abbassa di luce: è aperta, ma non sulla scrivania.
+        if (icon.getTag() != Boolean.valueOf(look.tucked)) {
+            icon.setTag(Boolean.valueOf(look.tucked));
+            icon.animate().alpha(look.tucked ? .5f : 1f).scaleX(look.tucked ? .9f : 1f).scaleY(look.tucked ? .9f : 1f)
+                .setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.CONTENT_SWAP)).setInterpolator(ui.motion().emphasized()).start();
+        }
+        ui.reveal(show, look.open && (!look.front || lower));
         // In arrivo la riga ha già la sua forma: il comando per chiudere si accende quando la finestra c'è.
         ui.reveal(close, look.open || look.arriving && !result);
         close.animate().alpha(look.arriving ? .3f : 1f).setDuration(ui.motion().duration(local.nexus.motion.NexusMotion.CONTENT_SWAP)).start();
         show.setEnabled(!look.pending);
         close.setEnabled(!look.pending);
-        describe(show, "Porta " + look.label + " in primo piano sul PC");
+        describe(show, lower ? "Riduci a icona " + look.label + " sul PC" : "Porta " + look.label + " in primo piano sul PC");
         describe(close, "Chiudi " + look.label + " sul PC");
         if (!result) {
             words.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);

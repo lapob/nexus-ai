@@ -4,7 +4,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createWindowPreview, moveApplication, pairApplications, placesOf } = require('../src/infrastructure/windows/window-preview');
+const { createWindowPreview, moveApplication, pairApplications, placesOf, tuckApplication, tuckedOf } = require('../src/infrastructure/windows/window-preview');
 const { parseLook, parseMove, parseScan } = require('../src/infrastructure/windows/window-probe');
 
 const scan = {
@@ -60,6 +60,17 @@ test('la finestra si sposta sul monitor accanto e lo stato dice dove sta ogni ap
   const read = parseScan('P\t5\t30\t\tC:\\a.exe\nW\t1\t5\t0\t1\nW\t2\t5\t0\t-1\nS\t2\nF\t5\t0');
   assert.equal(read.monitors, 2);
   assert.deepEqual(read.windows.map(({ monitor }) => monitor), [1, undefined]);
+});
+
+test('un\'app si riduce a icona, e lo è solo se sulla scrivania non resta nulla', async () => {
+  const special = { claude: ({ id }) => id === 2 }, asked = [];
+  const probe = (answer) => ({ scan: async () => scan, tuck: async (windows) => { asked.push(windows); return answer; } });
+  await tuckApplication('chrome', { probe: probe({ monitor: 1 }), special });
+  await assert.rejects(tuckApplication('claude', { probe: probe({ reason: 'busy' }), special }), { code: 'DESKTOP_APP_TUCK_FAILED', reason: 'busy' });
+  await assert.rejects(tuckApplication('notepad', { probe: probe({ monitor: 1 }), special }), { reason: 'closed' });
+  assert.deepEqual(asked, [['11'], ['22']], 'chiusa: nessun comando parte');
+  const read = parseScan('P\t5\t30\t\tC:\\chrome.exe\nP\t6\t30\t\tC:\\vlc.exe\nP\t7\t30\t\tC:\\code.exe\nW\t1\t5\t0\t0\t1\nW\t2\t5\t0\t0\t2\nW\t3\t6\t0\t0\t1\nW\t4\t6\t0\t0\t0\nW\t5\t7\t0\t0\t0\nS\t1\nF\t7\t0');
+  assert.deepEqual(tuckedOf(['chrome', 'vlc', 'vscode', 'notepad'], read, { special: {} }), ['chrome']);
 });
 
 test('due app si affiancano quando hanno entrambe una finestra, la prima a sinistra', async () => {

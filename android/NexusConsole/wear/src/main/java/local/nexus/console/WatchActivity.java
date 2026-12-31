@@ -531,7 +531,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         boolean starts = (off || !asked) && !restarting && wake.ready();
         // In casa il PC acceso risponde sempre: se il router c'è e lui tace, è spento.
         boolean down = off || starts && HomeLink.known(this);
-        if (restarting || !asked && wake.asking()) {
+        if (restarting || !asked && (wake.asking() || wake.busy())) {
             spec.pc = ControlCoreView.PC_SOUGHT;
             spec.energy = ControlCoreView.ENERGY_THINKING;
             spec.said = session.stirring() ? "PC acceso, il servizio si riavvia" : !restarting ? "Cerco il PC" : "Il PC ha smesso di rispondere, riprovo";

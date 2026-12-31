@@ -97,6 +97,20 @@ final class HomeLink {
     /** Questo dispositivo è lui stesso nella rete del PC, senza passare dal telefono. */
     static boolean direct(Context context) { return network(context, prefs(context).getString("url", "")) != null; }
 
+    /** Il PC accetta o rifiuta una connessione: in ogni caso è acceso, anche se è troppo occupato per rispondere. Da non chiamare sul thread principale. */
+    static boolean stirs(Context context, int waitMs) {
+        String url = prefs(context).getString("url", "");
+        Network network = network(context, url);
+        boolean answered = false;
+        if (network == null) return answered;
+        try (java.net.Socket socket = WakeOnLan.vpnActive(context) ? new java.net.Socket() : network.getSocketFactory().createSocket()) {
+            URL target = new URL(url);
+            socket.connect(new java.net.InetSocketAddress(target.getHost(), target.getPort()), waitMs);
+            answered = socket.isConnected();
+        } catch (IOException silent) { answered = silent.getMessage() != null && silent.getMessage().contains("ECONNREFUSED"); }
+        return answered;
+    }
+
     static boolean owns(Context context, URL target) {
         String url = prefs(context).getString("url", "");
         return !url.isEmpty() && (target.getProtocol() + "://" + target.getAuthority()).equals(url);

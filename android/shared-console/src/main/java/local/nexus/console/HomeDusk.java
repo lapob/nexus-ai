@@ -31,6 +31,7 @@ final class HomeDusk {
         if (WakeMemory.since(context) > 0L) { main.post(dark); return; }
         if (!HomeLink.known(context) || !WakeOnLan.known(context)) return;
         WakeOnLan.place(context, () -> { });
+        HomeSign.feel(context, () -> { });
         looks = 0;
         main.postDelayed(look, HomeLink.direct(context) ? DIRECT_MS : RELAYED_MS);
     }
@@ -39,7 +40,9 @@ final class HomeDusk {
 
     private void look() {
         int place = WakeOnLan.place(context, () -> { });
-        if (place == WakeOnLan.SAME_LAN) dark.run();
-        else if (place == WakeOnLan.CHECKING && ++looks < LOOKS) main.postDelayed(look, LOOK_MS);
+        // Accetta la connessione ma tarda a rispondere: è acceso e occupato, la ricerca continua.
+        if (place == WakeOnLan.SAME_LAN && HomeSign.up()) return;
+        if (place == WakeOnLan.SAME_LAN && !HomeSign.asking()) dark.run();
+        else if ((place == WakeOnLan.CHECKING || place == WakeOnLan.SAME_LAN) && ++looks < LOOKS) main.postDelayed(look, LOOK_MS);
     }
 }

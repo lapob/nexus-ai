@@ -22,6 +22,7 @@ const PRESENCE_ACTIONS = Object.freeze([
   'close-application',
   'move-application',
   'pair-applications',
+  'minimize-application',
   'open-page',
   'select-display'
 ]);
@@ -34,7 +35,9 @@ const INSTALLED_APPLICATION_ID = /^pc-[0-9a-f]{12}$/;
 const APPLICATION_ID = { test: (id) => APPLICATION_IDS.includes(id) || INSTALLED_APPLICATION_ID.test(id) };
 /** Si spostano anche NexusNXS e Claude, che per aprirsi e chiudersi hanno comandi propri. */
 const MOVABLE_ID = { test: (id) => id === 'nexusnxs' || id === 'claude' || APPLICATION_ID.test(id) };
-const APPLICATION_ACTIONS = Object.freeze(['open-application', 'close-application', 'move-application', 'pair-applications']);
+const APPLICATION_ACTIONS = Object.freeze(['open-application', 'close-application', 'move-application', 'pair-applications', 'minimize-application']);
+/** Supremo gira come amministratore: la sua finestra non accetta di essere ridotta da qui. */
+const TUCKABLE_ID = { test: (id) => id !== 'supremo' && MOVABLE_ID.test(id) };
 /** Si possono riprendere com'erano: le pagine del browser e il monitor dove stavano. */
 const RESTORABLE = Object.freeze(['open-application', 'open-claude', 'open-full-app']);
 const MAX_MONITORS = 8;
@@ -116,6 +119,13 @@ function monitorFields(source) {
   return { monitors, places: Object.freeze(places) };
 }
 
+/** Le app aperte ma ridotte a icona: solo identificatori. */
+function minimizedField(source, applications) {
+  if (!Array.isArray(source.minimized)) return {};
+  const open = (id) => (id === 'claude' ? source.claudeOpen === true : id === 'nexusnxs' ? source.fullAppOpen === true : applications.some((entry) => entry.id === id && entry.state === 'open'));
+  return { minimized: Object.freeze([...new Set(source.minimized)].filter((id) => MOVABLE_ID.test(id) && open(id)).slice(0, MAX_APPLICATIONS)) };
+}
+
 function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now = Date.now() } = {}) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const selectedCandidate = logicalDisplayId(source.selectedDisplayId);
@@ -140,6 +150,7 @@ function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now 
     ...memoryField('claudeMemoryMb', source.claudeOpen, source.claudeMemoryMb),
     applications,
     foregroundApplicationId,
+    ...minimizedField(source, applications),
     ...monitorFields(source),
     // Che cosa era aperto nella seduta precedente: solo identificatori.
     ...(Array.isArray(source.before) && source.before.length ? { before: Object.freeze(source.before.filter((id) => MOVABLE_ID.test(id)).slice(0, 10)) } : {}),
@@ -172,7 +183,7 @@ function normalizePresenceAction(value) {
   }
   const besideId = String(source.besideId || '').trim();
   const pairs = action === 'pair-applications';
-  if (APPLICATION_ACTIONS.includes(action) && !(pairs || action === 'move-application' ? MOVABLE_ID : APPLICATION_ID).test(applicationId)) {
+  if (APPLICATION_ACTIONS.includes(action) && !(action === 'minimize-application' ? TUCKABLE_ID : pairs || action === 'move-application' ? MOVABLE_ID : APPLICATION_ID).test(applicationId)) {
     throw presenceFailure('Applicazione non consentita.', 'PRESENCE_APPLICATION_INVALID');
   }
   if (pairs ? !MOVABLE_ID.test(besideId) || besideId === applicationId : source.besideId != null) {
@@ -224,6 +235,9 @@ function assertPresenceActionAuthorized(status, request) {
   if (request.action === 'pair-applications' && !(isOpen(status, request.applicationId) && isOpen(status, request.besideId))) {
     throw presenceFailure('Per affiancarle servono due applicazioni aperte.', 'PRESENCE_APPLICATION_UNAVAILABLE', 409);
   }
+  if (request.action === 'minimize-application' && !isOpen(status, request.applicationId)) {
+    throw presenceFailure('Applicazione senza finestre aperte.', 'PRESENCE_APPLICATION_UNAVAILABLE', 409);
+  }
   assertMovable(status, request);
 }
 
@@ -251,6 +265,7 @@ function presenceActionChangesState(status, request) {
   if (request.action === 'close-application') {
     return status.applications.find((entry) => entry.id === request.applicationId)?.state !== 'closed';
   }
+  if (request.action === 'minimize-application') return !status.minimized?.includes(request.applicationId);
   if (request.action === 'open-page') return true;
   // Lo spostamento è sempre un cambiamento; che la finestra sia arrivata lo controlla chi la sposta.
   if (request.action === 'move-application' || request.action === 'pair-applications') return true;
@@ -274,6 +289,7 @@ function presencePostconditionSatisfied(status, request) {
   // Che la pagina sia arrivata lo sa il browser: qui basta che Windows l'abbia presa in carico.
   if (request.action === 'open-page') return true;
   if (request.action === 'move-application') return status.places?.[request.applicationId] !== undefined;
+  if (request.action === 'minimize-application') return status.minimized?.includes(request.applicationId) === true;
   if (request.action === 'pair-applications') return isOpen(status, request.applicationId) && isOpen(status, request.besideId);
   return status.selectedDisplayId === request.displayId;
 }
@@ -288,6 +304,7 @@ function presenceActionPreview(request) {
   if (request.action === 'open-application') return 'Apri una applicazione autorizzata sul computer, o portala in primo piano.';
   if (request.action === 'close-application') return 'Chiudi una applicazione autorizzata sul computer.';
   if (request.action === 'move-application') return 'Sposta la finestra di una applicazione sull\'altro monitor.';
+  if (request.action === 'minimize-application') return 'Riduci a icona la finestra di una applicazione.';
   if (request.action === 'open-page') return 'Apri una pagina nel browser del computer.';
   if (request.action === 'pair-applications') return 'Affianca due applicazioni aperte sullo stesso monitor.';
   return 'Sposta il nucleo su un display autorizzato.';

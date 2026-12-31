@@ -24,7 +24,7 @@ import java.util.Map;
  */
 public final class NexusGlyphDrawable extends Drawable {
     private static final Map<String, Path> symbolPaths = new HashMap<>();
-    /** Segni disegnati qui: l'occhio, la lente, i cursori, il timer, la puntina e, finché non arriva l'icona vera, uno per programma. Griglia 24, solo tratto. */
+    /** Segni disegnati qui: l'occhio, la freccia che riduce a icona, la lente, i cursori, il timer, la puntina e, finché non arriva l'icona vera, uno per programma. Griglia 24, solo tratto. */
     private static final Map<String, String> PROGRAMS = drawn(
         "voice", "M4 10.4v3.2M8 7.4v9.2M12 4.2v15.6M16 7.4v9.2M20 10.4v3.2",
         "mic", "M12 3.4a2.8 2.8 0 0 1 2.8 2.8v5.2a2.8 2.8 0 0 1 -5.6 0V6.2a2.8 2.8 0 0 1 2.8 -2.8M5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4v3.2",
@@ -35,6 +35,7 @@ public final class NexusGlyphDrawable extends Drawable {
         "send-file", "M13.2 3.4H7.2a1.7 1.7 0 0 0 -1.7 1.7v13.8a1.7 1.7 0 0 0 1.7 1.7h9.6a1.7 1.7 0 0 0 1.7 -1.7V8.7zM13.2 3.4v5.3h5.3M12 17.3v-5.6M9.5 14l2.5 -2.4l2.5 2.4",
         "pin", "M9 3.6h6l-.8 6l3.1 3.6H6.7l3.1 -3.6zM12 13.2v7.2",
         "look", "M2.8 12c2.2 -4 5.4 -6.2 9.2 -6.2s7 2.2 9.2 6.2c-2.2 4 -5.4 6.2 -9.2 6.2s-7 -2.2 -9.2 -6.2M9.3 12a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0",
+        "tuck", "M12 4.2v9.4M8.2 10l3.8 3.8l3.8 -3.8M5.4 18.8h13.2",
         "search", "M4.6 10.6a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M15 15l4.6 4.6",
         "claude", "M12 3v5.4M12 15.6V21M3 12h5.4M15.6 12H21M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9",
         "chrome", "M3.4 12a8.6 8.6 0 1 0 17.2 0a8.6 8.6 0 1 0 -17.2 0M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0M12 8.6h7.9M14.95 13.7l-3.9 6.9M9.05 13.7L5 6.9",

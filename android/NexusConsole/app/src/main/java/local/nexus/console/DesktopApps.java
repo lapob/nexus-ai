@@ -63,7 +63,7 @@ final class DesktopApps {
     private static final String[][] EXPECTED = {
         { "brave", "Brave" }, { "terminal", "Terminale" }, { "supremo", "Supremo" }, { "notepad", "Note" }, { "server-console", "Console server" }
     };
-    private static final String MOVE = "move-application", PAIR = "pair-applications";
+    private static final String MOVE = "move-application", PAIR = "pair-applications", TUCK = "minimize-application";
     private static final String SERVER_CONSOLE = "server-console";
     /** «Chiudi tutte» non tocca ciò che serve a lavorare e a restare collegati al PC. */
     private static final List<String> KEEP_OPEN = List.of("nexusnxs", "claude", "supremo", SERVER_CONSOLE);
@@ -417,6 +417,7 @@ final class DesktopApps {
         @Override public void close(String id) { DesktopApps.this.close(id, name(id)); }
         @Override public void look(String id) { glance(id); }
         @Override public void move(String id) { DesktopApps.this.move(id); }
+        @Override public void tuck(String id) { DesktopApps.this.tuck(id); }
         @Override public void prepare(View view) { prepareOnTouch(view); }
         @Override public boolean lift(String id) { return !pending(id) && host.lift(cargo(id)); }
     };
@@ -457,6 +458,8 @@ final class DesktopApps {
         look.pending = pending(id);
         look.arriving = arriving(id);
         look.front = look.open && id.equals(foregroundId);
+        look.tucked = look.open && (tucked.contains(id) || tucking.contains(id));
+        look.tucks = tucks(id);
         look.unavailable = desktopUnavailable;
         look.monitors = monitors;
         look.place = placeOf(id);
@@ -466,7 +469,7 @@ final class DesktopApps {
         // A dire che è RAM c'è il filo sotto; quella davanti si riconosce dalla luce.
         look.spoken = look.open ? statusOf(id) : note.isEmpty() ? item != null && item.game ? "Gioco" : "Programma" : note;
         int megabytes = memory.getOrDefault(id, 0);
-        look.status = look.pending || moving.containsKey(id) ? note : look.open && starting.contains(id) ? look.spoken : !look.open ? look.spoken : megabytes > 0 ? ram(megabytes).replace(" di RAM", "") : "";
+        look.status = tucking.contains(id) ? "" : look.pending || moving.containsKey(id) ? note : look.open && starting.contains(id) ? look.spoken : !look.open ? look.spoken : megabytes > 0 ? ram(megabytes).replace(" di RAM", "") : "";
         return look;
     }
 
@@ -598,7 +601,7 @@ final class DesktopApps {
 
     /** Cosa dire di un'app chiusa, oltre al nome: di solito niente. */
     private String noteOf(String id) {
-        return moving.containsKey(id) ? "La sposto…" : pending(id) ? Boolean.TRUE.equals(pending.get(id)) ? "Apertura…" : "Chiusura…" : Boolean.TRUE.equals(knownState(id)) ? "Aperta" : desktopUnavailable ? "" : knownState(id) == null ? "" : background.contains(id) ? "In background"
+        return moving.containsKey(id) ? "La sposto…" : tucking.contains(id) ? "La riduco…" : pending(id) ? Boolean.TRUE.equals(pending.get(id)) ? "Apertura…" : "Chiusura…" : Boolean.TRUE.equals(knownState(id)) ? "Aperta" : desktopUnavailable ? "" : knownState(id) == null ? "" : background.contains(id) ? "In background"
             : "supremo".equals(id) && !Boolean.TRUE.equals(applicationAdminReady.get(id)) ? "Configura UAC sul PC" : "";
     }
 
@@ -644,12 +647,15 @@ final class DesktopApps {
         String first = launched;
         boolean pairs = !first.isEmpty() && !first.equals(id) && android.os.SystemClock.uptimeMillis() - launchedAt < BESIDE_MS && !SERVER_CONSOLE.equals(first)
             && (pending(first) || Boolean.TRUE.equals(knownState(first)));
-        LiftedMark.Cargo cargo = new LiftedMark.Cargo(plateOf(id), () -> {
+        // Già sulla scrivania: riaprirla non direbbe nulla, sul segno si riduce a icona.
+        boolean lowers = !pairs && tucks(id);
+        LiftedMark.Cargo cargo = new LiftedMark.Cargo(plateOf(id), lowers ? () -> tuck(id) : () -> {
             launched = pairs ? "" : id;
             launchedAt = android.os.SystemClock.uptimeMillis();
             couple = pairs ? new String[] { first, id } : null;
             openOrShow(id, name(id), !open);
         });
+        cargo.lowers = lowers;
         if (open) cargo.close = () -> close(id, name(id));
         if (pairs) cargo.beside = plateOf(first);
         return cargo;
@@ -717,12 +723,13 @@ final class DesktopApps {
 
     private String statusOf(String id) {
         if (moving.containsKey(id)) return "La sposto…";
+        if (tucking.contains(id)) return "La riduco…";
         if (pending(id)) return Boolean.TRUE.equals(pending.get(id)) ? "La porto davanti…" : "Chiusura…";
         if (Boolean.FALSE.equals(knownState(id))) return "Chiusa";
         if (starting.contains(id)) return "In avvio…";
         // Che è aperta lo dice già il titolo del riquadro: qui restano la RAM e, se serve, il primo piano.
         int megabytes = memory.getOrDefault(id, 0);
-        String status = id.equals(foregroundId) ? "In primo piano" + (megabytes > 0 ? ", " + ram(megabytes) : "") : megabytes > 0 ? ram(megabytes) : "Aperta";
+        String status = tucked.contains(id) ? "Ridotta a icona" + (megabytes > 0 ? ", " + ram(megabytes) : "") : id.equals(foregroundId) ? "In primo piano" + (megabytes > 0 ? ", " + ram(megabytes) : "") : megabytes > 0 ? ram(megabytes) : "Aperta";
         if ("supremo".equals(id) && !Boolean.TRUE.equals(applicationAdminReady.get(id))) status += ", UAC limitato";
         if (SERVER_CONSOLE.equals(id)) status += ", chiuderla non ferma il server";
         return status;
@@ -752,9 +759,25 @@ final class DesktopApps {
         return HeavyPrograms.owner(program, open, programs);
     }
 
-    boolean leaving(String id) { return Boolean.FALSE.equals(pending.get(id)); }
+    boolean leaving(String id) { return !tucking.contains(id) && Boolean.FALSE.equals(pending.get(id)); }
 
     void shut(String id) { close(id, name(id)); }
+
+    /** Ridotte a icona secondo il PC, e quelle che ci stanno andando adesso. */
+    private final java.util.Set<String> tucked = new java.util.HashSet<>(), tucking = new java.util.HashSet<>();
+    /** Il PC di adesso conosce questo comando. */
+    private boolean tuckable;
+
+    private boolean tucks(String id) {
+        return tuckable && !desktopUnavailable && !"supremo".equals(id) && Boolean.TRUE.equals(knownState(id)) && !starting.contains(id) && !tucked.contains(id) && !pending(id);
+    }
+
+    /** L'icona si abbassa subito; se il PC non conferma torna com'era. */
+    private void tuck(String id) {
+        if (!tucks(id)) return;
+        tucking.add(id);
+        controlDesktopApp(TUCK, id, "", name(id));
+    }
 
     /** Monitor accesi sul PC e quello di ogni app aperta. */
     private int monitors;
@@ -937,7 +960,7 @@ final class DesktopApps {
             }
             // Il nome sta sempre davanti e la frase non dipende dal suo genere («Chrome», «Impostazioni»).
             String name = commandLabel(action, applicationId);
-            finishDesktopCommand(action, applicationId, "", MOVE.equals(action) ? name + ": la finestra non si è spostata sul PC." : PAIR.equals(action) ? name + ": le due finestre non si sono affiancate." : action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
+            finishDesktopCommand(action, applicationId, "", TUCK.equals(action) ? name + ": la finestra non si è ridotta a icona." : MOVE.equals(action) ? name + ": la finestra non si è spostata sul PC." : PAIR.equals(action) ? name + ": le due finestre non si sono affiancate." : action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
                 : name + ": la finestra è ancora sul PC, forse chiede di salvare.");
             if (action.startsWith("open-")) refreshDesktopControlStatus(true);
         }, true, () -> finishDesktopCommand(action, applicationId, "",
@@ -947,7 +970,7 @@ final class DesktopApps {
     private String commandLabel(String action, String applicationId) {
         if (action.endsWith("full-app")) return "NexusNXS";
         if (action.endsWith("claude")) return "Claude";
-        if (MOVE.equals(action) || PAIR.equals(action)) return name(applicationId);
+        if (TUCK.equals(action) || MOVE.equals(action) || PAIR.equals(action)) return name(applicationId);
         String label = (installed(applicationId) ? installedLabels : labels).get(applicationId);
         return label == null || label.isEmpty() ? "Programma" : label;
     }
@@ -959,6 +982,7 @@ final class DesktopApps {
             JSONObject seen = result.optJSONObject("places");
             return seen != null && moving.containsKey(applicationId) && seen.optInt(applicationId, -1) == placeOf(applicationId);
         }
+        if (TUCK.equals(action)) return tuckedIn(result).contains(applicationId);
         boolean expectedOpen = action.startsWith("open-");
         if (action.endsWith("full-app")) return expectedOpen == "open".equals(result.optString("fullApp"));
         if (action.endsWith("claude")) return expectedOpen == "open".equals(result.optString("claude"));
@@ -973,6 +997,13 @@ final class DesktopApps {
         return false;
     }
 
+    private static java.util.Set<String> tuckedIn(JSONObject status) {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        JSONArray seen = status.optJSONArray("minimized");
+        for (int index = 0; seen != null && index < seen.length(); index++) ids.add(seen.optString(index));
+        return ids;
+    }
+
     private String applicationIdForAction(String action) {
         if (action.endsWith("full-app")) return "nexusnxs";
         if (action.endsWith("claude")) return "claude";
@@ -985,8 +1016,10 @@ final class DesktopApps {
         boolean opening = Boolean.TRUE.equals(pending.remove(id));
         lastCommandAt = android.os.SystemClock.uptimeMillis();
         // Uno spostamento lo racconta già la luce sul monitor: nessuna frase, a meno che non sia riuscito.
-        boolean moved = moving.containsKey(id);
-        if (moved && !done.isEmpty()) places.put(id, placeOf(id));
+        boolean lowered = tucking.remove(id), moved = lowered || moving.containsKey(id);
+        if (lowered && !done.isEmpty()) { tucked.add(id); if (id.equals(foregroundId)) foregroundId = ""; }
+        else if (moved && !done.isEmpty()) places.put(id, placeOf(id));
+        else if (!done.isEmpty()) tucked.remove(id);
         moving.remove(id);
         if (!moved && !done.isEmpty()) {
             // Le righe e i loro stati cambiano adesso, tutti insieme: la lettura dal PC conferma dopo.
@@ -1046,6 +1079,9 @@ final class DesktopApps {
         background.clear();
         starting.clear();
         places.clear();
+        tucked.clear();
+        tucked.addAll(tuckedIn(result));
+        tuckable = result.optJSONArray("allowedActions") != null && result.optJSONArray("allowedActions").toString().contains("\"" + TUCK + "\"");
         monitors = result.optInt("monitors");
         JSONObject seen = result.optJSONObject("places");
         if (seen != null) for (java.util.Iterator<String> ids = seen.keys(); ids.hasNext();) { String id = ids.next(); places.put(id, seen.optInt(id, -1)); }

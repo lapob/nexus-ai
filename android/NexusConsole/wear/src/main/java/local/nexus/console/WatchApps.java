@@ -71,7 +71,7 @@ final class WatchApps {
 
     private static final class App {
         String label;
-        boolean open, background, starting, closable;
+        boolean open, background, starting, closable, tucked;
         int memory;
         List<String> programs = new ArrayList<>();
     }
@@ -90,6 +90,12 @@ final class WatchApps {
     /** Comandi dati e non ancora confermati dal PC: vero se si apre. */
     private final Map<String, Boolean> pending = new HashMap<>();
     private final Map<String, String> troubles = new HashMap<>();
+    /** Fra i comandi in corso, quelli che riducono a icona. */
+    private final Set<String> tucking = new HashSet<>();
+    /** Il PC di adesso conosce questo comando. */
+    private boolean tuckable;
+
+    private boolean tucks(String id) { return tuckable && available && !"supremo".equals(id) && app(id).open && !app(id).tucked && !app(id).starting && !pending.containsKey(id); }
     /** Le più usate si scelgono entrando: aprire un'app non rimescola l'elenco. */
     private List<String> often = new ArrayList<>();
     private final Set<String> openedHere = new HashSet<>();
@@ -196,7 +202,7 @@ final class WatchApps {
     String state(String id) {
         App app = app(id);
         Boolean moving = pending.get(id);
-        return moving != null ? moving ? app.open ? "La porto davanti…" : "Apro…" : "Chiudo…"
+        return moving != null ? moving ? app.open ? "La porto davanti…" : "Apro…" : tucking.contains(id) ? "La riduco…" : "Chiudo…"
             : id.equals(asking) ? "Chiudere?" : troubles.containsKey(id) ? troubles.get(id)
             : app.starting ? "In avvio…" : app.open ? app.memory > 0 ? ram(app) : "" : "";
     }
@@ -204,7 +210,7 @@ final class WatchApps {
     /** Ciò che sullo schermo si capisce dalla luce, a voce. */
     String spoken(String id) {
         App app = app(id);
-        String state = state(id), place = !app.open ? app.background ? "In background" : "" : id.equals(front) ? "Davanti" : "Aperta";
+        String state = state(id), place = !app.open ? app.background ? "In background" : "" : app.tucked ? "Ridotta a icona" : id.equals(front) ? "Davanti" : "Aperta";
         return state.isEmpty() ? place : place.isEmpty() ? state : place + ", " + state;
     }
 
@@ -360,6 +366,9 @@ final class WatchApps {
             if ("claude".equals(own[0])) app.memory = value.optInt("claudeMemoryMb");
             apps.put(own[0], app);
         }
+        tuckable = available && value.optJSONArray("allowedActions") != null && value.optJSONArray("allowedActions").toString().contains("\"minimize-application\"");
+        JSONArray low = available ? value.optJSONArray("minimized") : null;
+        for (int index = 0; low != null && index < low.length(); index++) if (apps.containsKey(low.optString(index))) apps.get(low.optString(index)).tucked = true;
         library.sync(value.optString("libraryRevision"), this::arrange);
         arrange();
     }
@@ -699,6 +708,7 @@ final class WatchApps {
             Boolean moving = pending.get(id);
             boolean sure = id.equals(asking);
             AppPlateDrawable.Icon picture = library.icon(id, WatchApps.this::redraw);
+            icon.setAlpha(app.tucked || tucking.contains(id) ? .5f : 1f);
             String next = id + app.open + moving + (picture != null) + library.revision();
             if (!next.equals(look)) {
                 look = next;
@@ -746,7 +756,9 @@ final class WatchApps {
         boolean pinned = pins().contains(id);
         touchedAt = SystemClock.uptimeMillis();
         List<WatchList.Row> actions = new ArrayList<>();
-        actions.add(new WatchList.Row(app.open ? "Porta davanti" : "Apri").glyph("front").action("", () -> { sheets.close(); asking = ""; choose(id); }));
+        // Portarla davanti lo fa già un tocco: tenendola premuta, se è sulla scrivania, si riduce a icona.
+        if (tucks(id)) actions.add(new WatchList.Row("Riduci").glyph("tuck").action("", () -> { sheets.close(); asking = ""; tucking.add(id); command(id, false); }));
+        else actions.add(new WatchList.Row(app.open ? "Porta davanti" : "Apri").glyph("front").action("", () -> { sheets.close(); asking = ""; choose(id); }));
         if (app.open) actions.add(new WatchList.Row("Guarda").glyph("look").action("", () ->
             sheets.open(new WatchLook(ui, session, main, size, id, app.label, () -> active, () -> { sheets.close(); asking = ""; choose(id); }), size / 2f, size / 2f)));
         // Chi arriva fin qui ha già scelto l'app e poi il comando: è la seconda conferma.
@@ -911,7 +923,7 @@ final class WatchApps {
     private void send(String id, boolean opening) {
         String verb = opening ? "open-" : "close-", own = "";
         for (String[] core : CORE) if (core[0].equals(id)) own = core[3];
-        JSONObject command = own.isEmpty() ? json("action", verb + "application", "applicationId", id) : json("action", verb + own);
+        JSONObject command = tucking.contains(id) ? json("action", "minimize-application", "applicationId", id) : own.isEmpty() ? json("action", verb + "application", "applicationId", id) : json("action", verb + own);
         Runnable unsure = () -> verify(id, opening, VERIFY);
         session.requestCommandWithProof("presence-plan", "/api/presence/plan", command, plan -> {
             if (!plan.optBoolean("changed", true)) { done(id, opening, ""); return; }
@@ -924,10 +936,10 @@ final class WatchApps {
 
     /** Risposta persa o finestra lenta: prima di dire che non è riuscito si guarda lo stato vero, più di una volta. */
     private void verify(String id, boolean opening, int left) {
-        String trouble = opening ? "Non ancora comparsa" : "Forse chiede di salvare";
+        String trouble = tucking.contains(id) ? "Non si riduce" : opening ? "Non ancora comparsa" : "Forse chiede di salvare";
         main.postDelayed(() -> session.request("GET", "/api/presence/status", null, true, value -> {
             read(value);
-            if (app(id).open == opening) done(id, opening, "");
+            if (tucking.contains(id) ? app(id).tucked : app(id).open == opening) done(id, opening, "");
             else if (left > 1) verify(id, opening, left - 1);
             else done(id, opening, trouble);
         }, true, () -> done(id, opening, "Il PC non risponde")), VERIFY_MS);
@@ -939,7 +951,10 @@ final class WatchApps {
         pending.remove(id);
         running = Math.max(0, running - 1);
         App app = apps.computeIfAbsent(id, this::app);
-        if (trouble.isEmpty()) {
+        if (tucking.remove(id)) {
+            if (trouble.isEmpty()) { app.tucked = true; if (id.equals(front)) front = ""; } else troubles.put(id, trouble);
+        } else if (trouble.isEmpty()) {
+            app.tucked = false;
             app.open = opening;
             if (opening) { front = id; } else if (id.equals(front)) front = "";
             outcome = app.label + (opening ? ", aperta" : ", chiusa");

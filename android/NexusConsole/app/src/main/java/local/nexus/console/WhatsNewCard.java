@@ -24,16 +24,16 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Accendere e spegnere è un movimento solo: la luce cresce, si riempie, si ritira",
-        "Su «Pubblico» anche le Immagini mostrano quanto manca",
-        "In «Modelli» e «Uso» vedi Sirio 3.0, Zenit 3.0 e quanto vengono scelti"
+        "L'accensione del PC compare solo quando sei davvero nella rete di casa",
+        "Se il PC è acceso ma occupato, Control continua a cercarlo e non lo dà per spento",
+        "Porta un'app aperta sul segno e si riduce a icona: anche a voce e dal polso"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.138.0";
+    static final String PICTURED = "1.139.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

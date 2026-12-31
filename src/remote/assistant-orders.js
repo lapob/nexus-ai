@@ -141,6 +141,10 @@ function order(text, { applications = [], sound = null }) {
   if (/\b(?:precedente|indietro)\b/.test(text) && TRACK.test(text)) return media('previous');
   if ((match = text.match(new RegExp(`^(${ON}|${OFF}) (?:la )?torcia(?: del telefono)?$`)))) return { do: 'torch', on: new RegExp(`^(?:${ON})$`).test(match[1]) };
   if (/^(?:annulla|ferma|blocca) (?:lo |il )?(?:spegnimento|riavvio|timer di spegnimento)(?: del (?:pc|computer))?$|^(?:non spegnere|lascia acceso)(?: piu)?(?: il (?:pc|computer))?$/.test(text)) return { do: 'keep-on' };
+  if ((match = text.match(/^(?:riduci|ridurre|metti|abbassa|manda) (.+?) (?:a|ad|in|come) icona$/) || text.match(/^(?:minimizza|minimizzare) (.+)$/))) {
+    const found = findApplication(match[1], applications);
+    return found ? { do: 'tuck', id: found.id, label: found.label } : null;
+  }
   if ((match = text.match(/^(?:sposta|spostare|metti|porta) (.+?) (?:sull altro|nell altro|su un altro|sul secondo|sull altr[oa]) (?:monitor|schermo|display)$/))) {
     const found = findApplication(match[1], applications);
     return found ? { do: 'move', id: found.id, label: found.label } : null;
@@ -201,6 +205,7 @@ function sentence(commands) {
     if (entry.do === 'none') parts.push(entry.say);
     else if (entry.do === 'page') parts.push(entry.query ? `Cerco ${entry.query} su ${entry.label}.` : `Apro ${entry.label}.`);
     else if (entry.do === 'move') parts.push(`Sposto ${entry.label} sull’altro monitor.`);
+    else if (entry.do === 'tuck') parts.push(`Riduco ${entry.label} a icona.`);
     else if (entry.do === 'pair') parts.push(`Affianco ${entry.label} e ${entry.beside}.`);
     else if (entry.do === 'torch') parts.push(entry.on ? 'Torcia accesa.' : 'Torcia spenta.');
     else if (entry.do === 'route') parts.push(`Ecco la strada per ${entry.place}.`);

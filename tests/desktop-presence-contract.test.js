@@ -11,7 +11,8 @@ const {
   PRESENCE_ACTIONS,
   normalizeDesktopPresenceStatus,
   normalizePresenceAction,
-  presenceActionChangesState
+  presenceActionChangesState,
+  presencePostconditionSatisfied,
 } = require('../src/remote/desktop-presence-contract');
 const { verifyReceiptDigest } = require('../src/security/action-receipt');
 
@@ -334,6 +335,19 @@ test('un doppio tocco sposta solo una finestra aperta, e solo se i monitor sono 
   assert.throws(() => move('explorer.exe'), { code: 'PRESENCE_APPLICATION_INVALID' });
   assert.throws(() => normalizePresenceAction({ action: 'open-application', applicationId: 'claude' }), { code: 'PRESENCE_APPLICATION_INVALID' });
   assert.equal('monitors' in read({}), false, 'un ponte che non li conosce non inventa monitor');
+});
+
+test('a icona si riduce solo ciò che è aperto e non lo è già', () => {
+  const tuck = (applicationId) => normalizePresenceAction({ action: 'minimize-application', applicationId });
+  const status = normalizeDesktopPresenceStatus({ available: true, claudeOpen: true, allowedActions: ['minimize-application'], minimized: ['claude', 'vlc', 'notepad', '../x'],
+    applications: [{ id: 'notepad', available: true, open: true }, { id: 'vlc', available: true, open: false }, { id: 'brave', available: true, open: true }] });
+  assert.deepEqual(status.minimized, ['claude', 'notepad'], 'una chiusa non è a icona');
+  assert.equal(presenceActionChangesState(status, tuck('brave')), true);
+  assert.equal(presenceActionChangesState(status, tuck('claude')), false);
+  assert.equal(presencePostconditionSatisfied(status, tuck('notepad')), true);
+  assert.equal(presencePostconditionSatisfied(status, tuck('brave')), false);
+  assert.throws(() => presenceActionChangesState(status, tuck('vlc')), { code: 'PRESENCE_APPLICATION_UNAVAILABLE' });
+  assert.throws(() => tuck('supremo'), { code: 'PRESENCE_APPLICATION_INVALID' });
 });
 
 test('si affiancano solo due app diverse, note e già aperte', () => {

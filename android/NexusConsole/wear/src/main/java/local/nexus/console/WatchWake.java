@@ -59,6 +59,7 @@ final class WatchWake {
         WakeJob.stop(context);
         if (sentAt == 0L) sentAt = WakeMemory.since(context);
         echo.open();
+        HomeSign.feel(context, changed);
     }
 
     /** Con l'app davanti: il telefono torna vicino, o si accende il Wi-Fi, e la ricerca riparte in quel momento. */
@@ -112,10 +113,13 @@ final class WatchWake {
     /** Rete del PC ({@link WakeOnLan#place}). */
     int place() { return WakeOnLan.known(context) ? WakeOnLan.place(context, changed) : WakeOnLan.NO_LAN; }
 
-    boolean ready() { return !sending && echo.settled() && WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.SAME_LAN; }
+    /** In casa la macchina accetta la connessione ma il server tarda: è accesa e occupata. */
+    boolean busy() { return HomeSign.up() && place() == WakeOnLan.SAME_LAN; }
+
+    boolean ready() { return !sending && echo.settled() && !HomeSign.up() && !HomeSign.unsure() && WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.SAME_LAN; }
 
     /** Si potrebbe accendere, ma prima si sta chiedendo al telefono se lo sta già facendo. */
-    boolean asking() { return !echo.settled() && place() == WakeOnLan.SAME_LAN; }
+    boolean asking() { return (!echo.settled() || HomeSign.unsure()) && place() == WakeOnLan.SAME_LAN; }
 
     /** La VPN dell'orologio non lascia raggiungere la rete di casa. */
     boolean blocked() { return WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.VPN_BLOCKS; }

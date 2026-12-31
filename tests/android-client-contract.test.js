@@ -435,7 +435,7 @@ test('Control 1.43: offline un solo orologio, il conto alla rovescia non si azze
   // Richiamato a varco già aperto, ridisegna soltanto: controlla solo all'ingresso o a conto scaduto.
   assert.match(gate, /if \(entering \|\| \(!gateProbeInFlight && SystemClock\.elapsedRealtime\(\) >= nextProbeAt\)\) probeGate\(\);\s*else updatePulseLine\(\);/);
   // Ogni controllo del varco ritenta anche l'app, nello stesso istante mostrato.
-  assert.match(gate, /gateProbeInFlight = true;[\s\S]{0,240}host\.reconnectNow\(\);/);
+  assert.match(gate, /gateProbeInFlight = true;[\s\S]{0,320}host\.reconnectNow\(\);/);
   // Si sincronizza da solo: nessun tasto per riprovare, e un controllo vecchio non decide più nulla.
   assert.doesNotMatch(gate, /"Riprova"/);
   assert.match(gate, /if \(mine != probe\) return;/);
@@ -644,6 +644,17 @@ test('Control: accensione del PC solo dalla sua stessa rete, varco in una scherm
   assert.match(wake, /caps\.hasTransport\(NetworkCapabilities\.TRANSPORT_VPN\)\) continue;/);
   assert.match(wake, /if \(bound \|\| local\.owns\(socket\.getLocalAddress\(\)\)\) return socket;/, 'senza vincolo si controlla da dove esce');
   assert.match(wake, /place\(context, \(\) -> \{ \}\) != SAME_LAN\) \{ main\.post\(\(\) -> done\.sent\(false\)\); return; \}/, 'ricontrollo all\'invio');
+  // Un'altra rete con gli stessi indirizzi e un router muto non è casa: serve proprio l'impronta.
+  assert.match(wake, /if \(router\.isEmpty\(\)\) return ELSEWHERE;/);
+  assert.match(wake, /if \(!found\.isEmpty\(\)\) return found\.equals\(router\) \? SAME_LAN : ELSEWHERE;\s*\}\s*\} catch \(IOException silent\) \{[^}]*\}\s*\}\s*return ELSEWHERE;|if \(!found\.isEmpty\(\)\) return found\.equals\(router\) \? SAME_LAN : ELSEWHERE;\s*\} catch \(IOException silent\) \{[^}]*\}\s*\}\s*return ELSEWHERE;/);
+  assert.equal((wake.match(/\? SAME_LAN/g) || []).length, 2, 'nessun altro modo di dirsi a casa');
+  // Un'app già sulla scrivania non si riapre: tenuta premuta e portata sul segno si riduce a icona, qui e al polso.
+  assert.match(controlFile('DesktopApps.java'), /lowers \? \(\) -> tuck\(id\) : \(\) -> \{/);
+  assert.match(controlFile('DesktopApps.java'), /tuckable && !desktopUnavailable && !"supremo"\.equals\(id\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'android/NexusConsole/wear/src/main/java/local/nexus/console/WatchApps.java'), 'utf8'), /if \(tucks\(id\)\) actions\.add\(new WatchList\.Row\("Riduci"\)/);
+  // Un PC acceso ma occupato accetta la connessione: non si propone di accenderlo.
+  assert.match(controlFile('OfflineGate.java'), /canWake\(\) \{[^}]*!HomeSign\.up\(\)/);
+  assert.match(controlFile('HomeDusk.java'), /SAME_LAN && HomeSign\.up\(\)\) return;/);
   assert.match(wake, /if \(at \+ 4 \+ length > data\.length\) break;/, 'lettura del saluto entro i dati ricevuti');
   const gate = controlFile('OfflineGate.java');
   assert.match(gate, /place == WakeOnLan\.SAME_LAN; \}/);

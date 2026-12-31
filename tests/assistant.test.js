@@ -65,6 +65,7 @@ test('Nexus: un programma, un’uscita, una finestra o lo spegnimento a tempo', 
   assert.deepEqual(first('Alza il volume di 20'), { do: 'media', op: 'volume', value: 60 });
   assert.deepEqual(first('Passa alle cuffie'), { do: 'media', op: 'output', value: 'o1', label: 'Cuffie' });
   assert.deepEqual(first('Sposta Brave sull’altro monitor'), { do: 'move', id: 'brave', label: 'Brave' });
+  for (const words of ['Riduci Brave a icona', 'Minimizza Brave']) assert.deepEqual(first(words), { do: 'tuck', id: 'brave', label: 'Brave' });
   assert.deepEqual(first('Affianca Brave e Steam'), { do: 'pair', id: 'brave', label: 'Brave', besideId: 'app:steam', beside: 'Steam' });
   assert.deepEqual(first('Spegni il PC tra mezz’ora'), { do: 'power', action: 'shutdown', minutes: 30 });
   assert.deepEqual(first('Spegni il PC alle 23'), { do: 'power', action: 'shutdown', minutes: 290 });

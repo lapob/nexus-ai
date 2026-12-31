@@ -13,6 +13,7 @@ const MAX_JPEG_CHARS = 480_000;
 /** Lato lungo per lo schermo dell'orologio. */
 const SMALL_SIDE = 640;
 
+// #region 01 — Quali finestre e che cosa si vede
 /** Finestre dell'app nella fotografia attuale: catalogo fisso, console del server, voci speciali o programmi installati. */
 function windowsOf(id, scan, { special = {}, installed = () => [] } = {}) {
   const files = (matches) => scan.windows
@@ -38,12 +39,30 @@ function createWindowPreview({ probe, special, installed, now = Date.now } = {})
   };
 }
 
+// #endregion
+// #region 02 — Spostare, ridurre, affiancare
 /** Porta la finestra di un'app sul monitor accanto e dice dov'è arrivata. */
 async function moveApplication(id, { probe, special, installed }) {
   const windows = windowsOf(id, await probe.scan(), { special, installed });
   const { monitor, reason } = windows.length ? await probe.move(windows) : { reason: 'closed' };
   if (monitor === undefined) throw Object.assign(new Error('La finestra non si è spostata.'), { code: 'DESKTOP_APP_MOVE_FAILED', reason });
   return monitor;
+}
+
+/** Riduce a icona le finestre di un'app: riuscito solo se Windows conferma che sono nella barra. */
+async function tuckApplication(id, { probe, special, installed }) {
+  const windows = windowsOf(id, await probe.scan(), { special, installed });
+  const { monitor, reason } = windows.length ? await probe.tuck(windows) : { reason: 'closed' };
+  if (monitor === undefined) throw Object.assign(new Error('La finestra non si è ridotta a icona.'), { code: 'DESKTOP_APP_TUCK_FAILED', reason });
+}
+
+/** Le app ridotte a icona: una finestra nella barra e nessuna rimasta sulla scrivania. */
+function tuckedOf(ids, scan, { special, installed }) {
+  const seen = new Map(scan.windows.map((entry) => [entry.window, entry]));
+  return ids.filter((id) => {
+    const windows = windowsOf(id, scan, { special, installed }).map((window) => seen.get(window)).filter((entry) => entry && !entry.fixed);
+    return windows.length > 0 && windows.every((entry) => entry.iconic);
+  });
 }
 
 /** Due app fianco a fianco. Una appena aperta può non avere ancora la finestra: la si aspetta per poco. */
@@ -73,4 +92,6 @@ function placesOf(ids, scan, { special, installed }) {
   return places;
 }
 
-module.exports = { createWindowPreview, moveApplication, pairApplications, placesOf, windowsOf };
+// #endregion
+
+module.exports = { createWindowPreview, moveApplication, pairApplications, placesOf, tuckApplication, tuckedOf, windowsOf };

@@ -4009,7 +4009,7 @@ class RemoteSessionGateway {
           proposal: {
             id: ticket.id,
             action: ticket.action,
-            risk: ['open-full-app', 'open-application', 'close-application', 'move-application', 'pair-applications', 'open-page'].includes(ticket.action) ? 'medium' : 'low',
+            risk: ['open-full-app', 'open-application', 'close-application', 'move-application', 'pair-applications', 'minimize-application', 'open-page'].includes(ticket.action) ? 'medium' : 'low',
             requiresApproval: true,
             expiresAt: ticket.expiresAt,
             preview: presenceActionPreview(presenceRequest)

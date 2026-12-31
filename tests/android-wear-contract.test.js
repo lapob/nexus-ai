@@ -87,7 +87,7 @@ test('orologio: raggiunge il PC attraverso il telefono, con la cifratura che res
 
 test('orologio: dal telefono il segnale parte solo se risponde proprio il router del PC', () => {
   const wake = controlFile('WakeOnLan.java');
-  assert.match(wake, /local\.relayed && router\.isEmpty\(\)\) return ELSEWHERE/);
+  assert.match(wake, /if \(router\.isEmpty\(\)\) return ELSEWHERE/);
   assert.match(wake, /fingerprint\(socket\)\.equals\(router\) \? SAME_LAN : ELSEWHERE/);
   assert.match(wake, /EVERY_HOST = "224\.0\.0\.1"/);
 });

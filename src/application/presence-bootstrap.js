@@ -18,7 +18,7 @@ const { catalogIconSources, readApplicationIcons } = require('../infrastructure/
 const { buildCatalog, pictureSources, readInventory } = require('../infrastructure/windows/installed-applications');
 const { createInstalledApplications } = require('../infrastructure/windows/installed-application-control');
 const { createWindowProbe } = require('../infrastructure/windows/window-probe');
-const { createWindowPreview, moveApplication, pairApplications, placesOf } = require('../infrastructure/windows/window-preview');
+const { createWindowPreview, moveApplication, pairApplications, placesOf, tuckApplication, tuckedOf } = require('../infrastructure/windows/window-preview');
 const { INSTALLED_APPLICATION_ID } = require('../remote/desktop-presence-contract');
 const { pageUrl } = require('../remote/desktop-pages');
 const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop-library');
@@ -231,6 +231,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
   });
   let installedOpen = [];
   let places = {};
+  let minimized = [];
   /** Le app fuori dal catalogo fisso, riconosciute dal loro processo. */
   const special = { claude: isClaude, nexusnxs: ({ id }) => id === processLockState(uiLockPath).pid };
   const sessionMemory = createSessionMemory({ filePath: path.join(sharedDataRoot, 'last-session.json') });
@@ -245,14 +246,15 @@ async function bootstrapPresence({ env = process.env } = {}) {
     const ahead = scan.processes.get(scan.foreground);
     const own = ahead && isClaude(ahead) ? 'claude' : ahead && ahead.id === processLockState(uiLockPath).pid ? 'nexusnxs' : '';
     const opened = [...applications, ...others.applications].filter(({ open }) => open).map(({ id }) => id);
-    const placed = placesOf(['nexusnxs', 'claude', ...opened], scan, { special, installed: (id) => others.windows.get(id) || [] });
+    const everyone = ['nexusnxs', 'claude', ...opened], reach = { special, installed: (id) => others.windows.get(id) || [] };
+    const placed = placesOf(everyone, scan, reach);
     sessionMemory.note({ open: [...(claudeWindows(scan).length ? ['claude'] : []), ...(processLockState(uiLockPath).running ? ['nexusnxs'] : []), ...opened], places: placed });
-    return { monitors: scan.monitors, places: placed, claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId || own };
+    return { monitors: scan.monitors, places: placed, minimized: tuckedOf(everyone, scan, reach), claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId || own };
   };
   const desktopStatus = createDesktopStatusSampler({
     initial: { claudeOpen: null, applications: [], installedOpen: [], foregroundApplicationId: '' },
     load: () => lookAround(),
-    onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; installedOpen = value.installedOpen; places = value.places; },
+    onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; installedOpen = value.installedOpen; places = value.places; minimized = value.minimized; },
     onError: error => logger.debug?.('Desktop status refresh unavailable.', { code: error?.code })
   });
   let backgroundActivity = 'idle';
@@ -428,6 +430,11 @@ async function bootstrapPresence({ env = process.env } = {}) {
         places = { ...places, [command.applicationId]: monitor };
         return;
       }
+      if (command.action === 'minimize-application') {
+        await tuckApplication(command.applicationId, { probe, special, installed: installed.windowsOf });
+        minimized = [...new Set([...minimized, command.applicationId])];
+        return;
+      }
       if (command.action === 'pair-applications') {
         const monitor = await pairApplications(command.applicationId, command.besideId, { probe, special, installed: installed.windowsOf });
         places = { ...places, [command.applicationId]: monitor, [command.besideId]: monitor };
@@ -503,7 +510,10 @@ async function bootstrapPresence({ env = process.env } = {}) {
       throw Object.assign(new Error('Azione Presence non consentita.'), { code: 'PRESENCE_ACTION_NOT_ALLOWED' });
       } finally {
         if (command.restore) putBack(command.applicationId || (command.action === 'open-claude' ? 'claude' : 'nexusnxs')).catch((error) => logger.debug?.('Finestra non rimessa al suo posto.', { code: error?.code }));
-        desktopStatus.patch({ claudeOpen, applications, installedOpen, places });
+        // Qualunque altro comando la riporta sulla scrivania, o la chiude.
+        const back = command.action === 'minimize-application' ? [] : [command.applicationId, command.besideId, command.action.endsWith('claude') ? 'claude' : '', command.action.endsWith('full-app') ? 'nexusnxs' : ''];
+        minimized = minimized.filter((id) => !back.includes(id));
+        desktopStatus.patch({ claudeOpen, applications, installedOpen, places, minimized });
       }
     },
     protectSecret: bridgeSecretProtection.protectSecret

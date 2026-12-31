@@ -62,6 +62,8 @@ final class LiftedMark extends FrameLayout {
         final AppPlateDrawable icon;
         /** Lasciata sul segno; altrove torna al suo posto. */
         final Runnable open;
+        /** È già sulla scrivania: il segno la riduce a icona. */
+        boolean lowers;
         /** Lanciata in fondo allo schermo: si chiude sul PC; null se è già chiusa. */
         Runnable close;
         /** L'app appena aperta dal segno: portandogliene un'altra le due si affiancano. */
@@ -79,6 +81,8 @@ final class LiftedMark extends FrameLayout {
     private final Home home;
     private final ControlCoreView core;
     private final ImageView plate, beside;
+    /** Nel vuoto del nucleo, che cosa succede lasciandola lì: si vede solo quando la riduce a icona. */
+    private final ImageView sign;
     private final Depth depth;
     private final HourRing hour;
     private final TextView moment;
@@ -117,6 +121,11 @@ final class LiftedMark extends FrameLayout {
         beside.setAlpha(0f);
         beside.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(beside, new LayoutParams(ui.dp(AppPlateDrawable.SIZE_DP), ui.dp(AppPlateDrawable.SIZE_DP)));
+        sign = new ImageView(ui.context());
+        sign.setImageDrawable(new local.nexus.console.ui.NexusGlyphDrawable(motion, "tuck", NexusUi.TEXT, ui.dp(34)));
+        sign.setAlpha(0f);
+        sign.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(sign, new LayoutParams(ui.dp(34), ui.dp(34)));
         plate = new ImageView(ui.context());
         plate.setVisibility(INVISIBLE);
         plate.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -171,6 +180,8 @@ final class LiftedMark extends FrameLayout {
         core.setAlpha(mine);
         put(hour, nowX, nowY);
         put(moment, nowX, nowY);
+        put(sign, nowX, nowY);
+        sign.setAlpha(cargo != null && cargo.lowers ? Math.max(0f, eased * 2f - 1f) : 0f);
         put(beside, nowX - ui.dp(SEAT_DP), nowY);
         beside.setAlpha(cargo != null && cargo.beside != null ? Math.max(0f, eased * 2f - 1f) : 0f);
         hour.setAlpha(carrying ? 0f : Math.max(0f, Math.min(1f, (eased - .55f) / .45f)));
@@ -438,7 +449,7 @@ final class LiftedMark extends FrameLayout {
     private Cargo cargo;
 
     /**
-     * Un'app si solleva sotto il dito: il segno la apre, il fondo dello schermo la chiude. Coordinate dello schermo.
+     * Un'app si solleva sotto il dito: il segno la apre (o la riduce a icona, se è già sulla scrivania), il fondo dello schermo la chiude. Coordinate dello schermo.
      */
     void lift(Cargo load, float rawX, float rawY, int top) {
         drop();
@@ -465,7 +476,7 @@ final class LiftedMark extends FrameLayout {
         beside.animate().cancel();
         beside.setScaleX(.8f);
         beside.setScaleY(.8f);
-        core.setHollow(load.beside != null, motion.enabled());
+        core.setHollow(load.beside != null || load.lowers, motion.enabled());
         depth.bottom(home.systemBottom());
         plate.setImageDrawable(load.icon);
         plate.setAlpha(1f);
@@ -516,6 +527,7 @@ final class LiftedMark extends FrameLayout {
         core.setCharge(over ? 1f : .9f * near * near);
         core.lean((px - goalX) / Math.max(1f, away) * .5f * near, (py - goalY) / Math.max(1f, away) * .5f * near);
         boolean two = cargo != null && cargo.beside != null;
+        if (cargo != null && cargo.lowers) { sign.setScaleX(over ? 1.16f : 1f); sign.setScaleY(over ? 1.16f : 1f); }
         float pull = over ? two ? .92f : .35f : 0f, seat = two ? ui.dp(SEAT_DP) : 0f;
         put(plate, px + (goalX + seat - px) * pull, py + (goalY - py) * pull);
     }
@@ -537,6 +549,10 @@ final class LiftedMark extends FrameLayout {
                 plate.animate().translationX(goalX + ui.dp(SEAT_DP) - plate.getWidth() / 2f).translationY(goalY - plate.getHeight() / 2f).scaleX(.8f).scaleY(.8f)
                     .setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.spring()).start();
                 postDelayed(() -> { if (!carrying) return; for (View half : new View[] { plate, beside }) half.animate().alpha(0f).setDuration(motion.duration(NexusMotion.EXIT)).start(); }, motion.duration(NexusMotion.SECTION_SWAP));
+            } else if (cargo.lowers) {
+                // Come sul PC: scende e si appiattisce sulla linea della barra.
+                plate.animate().translationX(goalX - plate.getWidth() / 2f).translationY(goalY + ui.dp(12) - plate.getHeight() / 2f).scaleX(.5f).scaleY(.06f).alpha(0f)
+                    .setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.emphasized()).start();
             } else plate.animate().translationX(goalX - plate.getWidth() / 2f).translationY(goalY - plate.getHeight() / 2f).scaleX(.2f).scaleY(.2f).alpha(0f)
                 .setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.emphasized()).start();
             // L'app è entrata nel segno: un attimo di luce piena, poi torna accanto al nome.

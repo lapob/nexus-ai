@@ -17,7 +17,6 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.net.ConnectException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.Inet4Address;
@@ -34,8 +33,8 @@ import java.util.regex.Pattern;
  * Accensione del PC dal telefono (Wake-on-LAN), solo dalla rete a cui è collegato il PC. Mentre il server è online
  * Control memorizza la scheda cablata (MAC e broadcast) e l'identità della rete: gateway e impronta del
  * certificato del router, misurate dal PC. A PC spento il comando compare solo se la rete Wi-Fi del telefono ha
- * la stessa sottorete, lo stesso gateway e lo stesso router: molte case usano 192.168.1.x, gli indirizzi da soli
- * non bastano. Il pacchetto magico va al broadcast privato, mai a un indirizzo pubblico.
+ * la stessa sottorete, lo stesso gateway e lo stesso router: molte reti usano 192.168.1.x, gli indirizzi da soli
+ * non bastano. Fa fede solo l'impronta: un router che tace o non si fa riconoscere non è quello di casa. Il pacchetto magico va al broadcast privato, mai a un indirizzo pubblico.
  *
  * Con una VPN attiva (Tailscale) Android elenca anche il tunnel, con i trasporti della rete che lo regge: qui si
  * sceglie sempre la rete vera. Una VPN può anche vietare alle app di legarsi al Wi-Fi: allora il socket resta libero e
@@ -99,16 +98,14 @@ final class WakeOnLan {
         // Il gateway arriva dal PC: senza, la rete non è identificabile e il comando resta nascosto.
         if (!local.home) return ELSEWHERE;
         boolean vpn = vpnActive(context);
-        // Router senza pagina HTTPS: restano sottorete e gateway.
-        if (router.isEmpty() && !vpn) return SAME_LAN;
-        // Dal telefono non si leggono sottorete e gateway: fa fede solo il certificato del router.
-        if (local.relayed && router.isEmpty()) return ELSEWHERE;
+        // Senza l'impronta del router nessuna rete è riconoscibile: il comando resta nascosto.
+        if (router.isEmpty()) return ELSEWHERE;
         String key = local.network + "|" + gateway + "|" + router + "|" + vpn;
         if (!key.equals(verifiedKey)) { verifiedKey = key; verdict = CHECKING; verdictAt = 0L; }
         if (verdict == SAME_LAN || verifying || (verdictAt > 0L && SystemClock.elapsedRealtime() - verdictAt < RETRY_MS)) return verdict;
         verifying = true;
         new Thread(() -> {
-            int found = local.relayed ? judgeRelayed(local, gateway, router) : judge(local, gateway, router, vpn);
+            int found = local.relayed ? judgeRelayed(local, gateway, router) : judge(local, gateway, router);
             synchronized (WakeOnLan.class) {
                 verifying = false;
                 if (key.equals(verifiedKey)) { verdict = found; verdictAt = SystemClock.elapsedRealtime(); }
@@ -119,22 +116,18 @@ final class WakeOnLan {
     }
 
     /**
-     * È il router del PC? Un certificato diverso, o un router che rifiuta la connessione, dice di no. Se tace, con la VPN
-     * attiva è lei a chiudere la rete di casa; senza VPN valgono sottorete e gateway, già uguali.
+     * È il router del PC? Solo la sua impronta dice di sì. Appena entrati in una rete può tacere un momento: glielo si
+     * chiede due volte, poi si riprova con calma ({@link #RETRY_MS}).
      */
-    private static int judge(Local local, String gateway, String router, boolean vpn) {
-        try (Socket socket = reach(local, gateway)) {
-            if (socket == null) return VPN_BLOCKS;
-            if (router.isEmpty()) return SAME_LAN;
-            String found = fingerprint(socket);
-            return found.isEmpty() || found.equals(router) ? SAME_LAN : ELSEWHERE;
-        } catch (ConnectException refused) {
-            // Rifiuta subito: risponde, quindi la rete è raggiungibile, ma chi ha una pagina HTTPS non rifiuta.
-            boolean answered = refused.getMessage() != null && refused.getMessage().contains("ECONNREFUSED");
-            return answered ? router.isEmpty() ? SAME_LAN : ELSEWHERE : vpn ? VPN_BLOCKS : SAME_LAN;
-        } catch (IOException silent) {
-            return vpn ? VPN_BLOCKS : SAME_LAN;
+    private static int judge(Local local, String gateway, String router) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try (Socket socket = reach(local, gateway)) {
+                if (socket == null) return VPN_BLOCKS;
+                String found = fingerprint(socket);
+                if (!found.isEmpty()) return found.equals(router) ? SAME_LAN : ELSEWHERE;
+            } catch (IOException silent) { /* si richiede */ }
         }
+        return ELSEWHERE;
     }
 
     /** Visto dall'orologio, il telefono è a casa solo se da lui risponde proprio il router del PC. */
@@ -177,7 +170,13 @@ final class WakeOnLan {
             try { local.network.bindSocket(socket); } catch (IOException forbidden) { bound = false; }
             // Il divieto lascia il socket inservibile su alcune versioni: se ne apre uno nuovo.
             if (!bound) { socket.close(); socket = new Socket(); }
-            socket.connect(new InetSocketAddress(gateway, 443), 2_500);
+            try { socket.connect(new InetSocketAddress(gateway, 443), 2_500); }
+            catch (IOException silent) {
+                // Senza poter scegliere il Wi-Fi, il silenzio è della VPN.
+                if (bound) throw silent;
+                socket.close();
+                return null;
+            }
             if (bound || local.owns(socket.getLocalAddress())) return socket;
             socket.close();
             return null;

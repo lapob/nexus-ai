@@ -193,7 +193,7 @@ final class OfflineGate {
         place = known ? WakeOnLan.place(ui.context(), this::renderIfShown) : WakeOnLan.NO_LAN;
         String key = gateKind + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
             + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff()
-            + ":" + echo.settled() + ":" + known + ":" + place + ":" + host.networked() + ":" + factsShown + ":" + (factsShown ? attemptsKey() : "");
+            + ":" + echo.settled() + ":" + HomeSign.up() + ":" + known + ":" + place + ":" + host.networked() + ":" + factsShown + ":" + (factsShown ? attemptsKey() : "");
         if (key.equals(renderedGateKey) && isRendered()) return;
         // Dal collegamento (o da un altro stato del varco) cambia sul posto; dalla dashboard entra con una dissolvenza.
         shell.stage().present(OWNER, spec(), true);
@@ -220,7 +220,7 @@ final class OfflineGate {
     }
 
     /** Il comando esiste solo sulla rete del PC: altrove il segnale non può arrivare. */
-    private boolean canWake() { return gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()) && echo.settled() && place == WakeOnLan.SAME_LAN; }
+    private boolean canWake() { return gateKind == PC_OFFLINE && WakeOnLan.known(ui.context()) && echo.settled() && !HomeSign.up() && !HomeSign.unsure() && place == WakeOnLan.SAME_LAN; }
 
     private void toggleFacts() {
         factsShown = !factsShown;
@@ -312,6 +312,7 @@ final class OfflineGate {
         gateProbeInFlight = true;
         int mine = ++probe;
         listen();
+        HomeSign.feel(ui.context(), this::renderIfShown);
         if (gateKind == PROBING) dusk.begin();
         // Stesso istante del conto alla rovescia: anche l'app ritenta, così non esiste un secondo orologio.
         host.reconnectNow();
@@ -352,6 +353,10 @@ final class OfflineGate {
                 noteAttempt("PC acceso, il server non risponde (" + status + ")");
                 gateKind = SERVER_OFFLINE;
                 gateRescueAvailable = false;
+            } else if (!waking() && HomeSign.up() && WakeOnLan.place(ui.context(), this::renderIfShown) == WakeOnLan.SAME_LAN) {
+                // La macchina accetta la connessione: è accesa e occupata, si continua a cercare.
+                noteAttempt("PC acceso, risponde piano");
+                gateKind = PROBING;
             } else {
                 noteAttempt(session.rescueFailure().isEmpty() ? "Nessuna risposta" : session.rescueFailure());
                 gateKind = PC_OFFLINE;

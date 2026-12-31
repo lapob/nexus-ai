@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="move_app" type="id" />
+    <item name="tuck_app" type="id" />
 </resources>

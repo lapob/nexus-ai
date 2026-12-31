@@ -30,6 +30,7 @@ public static class NexusWindows {
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetStyle(IntPtr window, int index);
   [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint id);
@@ -92,6 +93,17 @@ public static class NexusWindows {
     SetWindowPos(window, IntPtr.Zero, x, y, width, height, 0x0010);
     if (zoomed) ShowWindow(window, 3);
     for (int wait = 0; wait < 12; wait++) { if (screens.IndexOf(MonitorFromWindow(window, 2)) == next) return "M\t" + next + "\n"; System.Threading.Thread.Sleep(50); }
+    return "N\tdenied\n";
+  }
+  // Avvisi e finestre senza il loro pulsante non si riducono: farlo le lascerebbe a terra, fuori dalla barra.
+  static bool Shrinks(IntPtr window) { return (GetStyle(window, -16) & 0x20000) != 0; }
+  // Tutte le finestre dell'app vanno nella barra; conta solo se ci sono arrivate davvero.
+  public static string Tuck(string[] handles) {
+    var windows = new List<IntPtr>();
+    foreach (var handle in handles) { var window = new IntPtr(long.Parse(handle)); if (!IsIconic(window) && Shrinks(window)) windows.Add(window); }
+    if (windows.Count == 0) return "N\tdenied\n";
+    foreach (var window in windows) { if (IsHungAppWindow(window)) return "N\tbusy\n"; ShowWindow(window, 6); }
+    for (int wait = 0; wait < 12; wait++) { if (windows.TrueForAll(IsIconic)) return "M\t1\n"; System.Threading.Thread.Sleep(50); }
     return "N\tdenied\n";
   }
   static IntPtr Nearest(string[] handles, int from, int until) {
@@ -164,7 +176,7 @@ public static class NexusWindows {
       int hidden;
       if (!IsWindowVisible(window) || Title(window).Length == 0) return true;
       if (DwmGetWindowAttribute(window, 14, out hidden, 4) == 0 && hidden != 0) return true;
-      text.Append("W\t").Append(window.ToInt64()).Append('\t').Append(Owner(window, paths)).Append('\t').Append(Console(window)).Append('\t').Append(screens.IndexOf(Where(window))).Append('\n');
+      text.Append("W\t").Append(window.ToInt64()).Append('\t').Append(Owner(window, paths)).Append('\t').Append(Console(window)).Append('\t').Append(screens.IndexOf(Where(window))).Append('\t').Append(IsIconic(window) ? 1 : Shrinks(window) ? 0 : 2).Append('\n');
       return true;
     }, IntPtr.Zero);
     text.Append("S\t").Append(screens.Count).Append('\n');
@@ -225,6 +237,7 @@ while ($null -ne ($line=[Console]::In.ReadLine())) {
     elseif ($parts[0] -eq 'close') { foreach ($window in $parts[1..($parts.Count-1)]) { [NexusWindows]::Close([long]$window) } }
     elseif ($parts[0] -eq 'look') { [Console]::Out.Write([NexusWindows]::Look([string[]]$parts[2..($parts.Count-1)], [int]$parts[1])) }
     elseif ($parts[0] -eq 'move') { [Console]::Out.Write([NexusWindows]::Move([string[]]$parts[1..($parts.Count-1)])) }
+    elseif ($parts[0] -eq 'tuck') { [Console]::Out.Write([NexusWindows]::Tuck([string[]]$parts[1..($parts.Count-1)])) }
     elseif ($parts[0] -eq 'pair') { [Console]::Out.Write([NexusWindows]::Pair([string[]]$parts[1..($parts.Count-1)])) }
     elseif ($parts[0] -eq 'front') { [NexusWindows]::Front([long]$parts[1]) }
   } catch { }
@@ -243,9 +256,9 @@ function parseScan(text) {
   let foregroundConsole = false;
   let monitors = 0;
   for (const line of String(text).split('\n')) {
-    const [type, first, second, family, file] = line.replace(/\r$/, '').split('\t');
+    const [type, first, second, family, file, held] = line.replace(/\r$/, '').split('\t');
     if (type === 'P' && file) processes.set(Number(first), { id: Number(first), memoryMb: Number(second) || 0, family, file: file.toLowerCase() });
-    else if (type === 'W') windows.push({ window: first, process: Number(second), console: family === '1', ...(Number(file) >= 0 && file ? { monitor: Number(file) } : {}) });
+    else if (type === 'W') windows.push({ window: first, process: Number(second), console: family === '1', ...(Number(file) >= 0 && file ? { monitor: Number(file) } : {}), ...(held === '1' ? { iconic: true } : held === '2' ? { fixed: true } : {}) });
     else if (type === 'S') monitors = Number(first) || 0;
     else if (type === 'F') { foreground = Number(first); foregroundConsole = second === '1'; }
   }
@@ -324,6 +337,7 @@ function createWindowProbe({ env = process.env, spawnProcess = spawn, idleMs = I
     look: async (windows, side = LOOK_SIDE) => parseLook(await ask(`look ${side} ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
     close: (windows) => windows.length ? ask(`close ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`) : Promise.resolve(''),
     move: async (windows) => parseMove(await ask(`move ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
+    tuck: async (windows) => parseMove(await ask(`tuck ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
     /** La prima a sinistra e la seconda a destra, sul monitor della prima. */
     pair: async (first, second) => {
       const [left, right] = [first, second].map((windows) => windows.filter((id) => /^-?\d+$/.test(id)));
