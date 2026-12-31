@@ -82,7 +82,7 @@ h1,h2,h3,p{overflow-wrap:break-word}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* NexusNXS app-native theme — source: desktop and Android design systems */
-:root{--muted:rgba(176,210,214,.42);--line:rgba(125,224,228,.11);--surface:#091113;--soft-line:rgba(125,224,228,.11);--text:#e9fdff;--subtle:rgba(201,238,241,.64);--success:#58e8bd;--warning:#bd9f4f}
+:root{--muted:rgba(176,210,214,.42);--line:rgba(125,224,228,.11);--soft-line:rgba(125,224,228,.11);--text:#e9fdff;--subtle:rgba(201,238,241,.64);--success:#58e8bd;--warning:#bd9f4f}
 h1 em,h2 em,.section-heading h2,.security h2,footer h2,.app-card h3,.architecture-band h2,.one-nexus h2,.data-flow h2,.feature-grid h3,.control-grid h2,.release-list h2,.verify-guide h2,.report-band h2,.status-note h2,.release-notes h2,.uptime-panel h2,.legal-hero h1{font-family:var(--font-sans),Geist,system-ui,sans-serif;font-style:normal}
 :where(a,button):focus-visible{outline-color:#72f4ff}.primary-button:hover{color:#020405}.text-link{border-color:rgba(125,224,228,.22)}.section-heading>p,.one-nexus-copy p,.product-copy>p,.trust-hero>div>p,.download-hero>p{color:rgba(201,238,241,.64)}
 .presence-system{margin:0 auto 110px;padding:clamp(44px,7vw,90px);display:grid;grid-template-columns:.85fr 1.15fr;gap:clamp(42px,7vw,100px);align-items:center;border:1px solid rgba(125,224,228,.1);border-radius:1.2rem}.presence-copy h2{margin:22px 0}.presence-copy>p:last-child{max-width:500px;color:rgba(201,238,241,.6)}.presence-grid{display:grid;gap:10px}.presence-grid article{display:grid;grid-template-columns:46px 1fr auto;gap:14px;align-items:center;min-height:76px;padding:12px 16px}.presence-grid article>span{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:rgba(82,238,240,.055);color:#52eef0}.presence-grid article div{display:grid;gap:4px}.presence-grid strong{font-size:14px}.presence-grid article>i{width:7px;height:7px;border-radius:50%;background:#52eef0;box-shadow:0 0 .75rem rgba(82,238,240,.4)}.presence-grid article[data-state="listening"]>span,.presence-grid article[data-state="listening"]>i{color:#58e8bd;background-color:#58e8bd}.presence-grid article[data-state="thinking"]>span{color:#7fbdff}.presence-grid article[data-state="thinking"]>i{background:#7fbdff;box-shadow:0 0 .75rem rgba(127,189,255,.4)}.presence-grid article[data-state="responding"]>span{color:#b2efff}.presence-grid article[data-state="responding"]>i{background:#b2efff}.presence-grid article[data-state="executing"]>span{color:#bd9f4f}.presence-grid article[data-state="executing"]>i{background:#bd9f4f;box-shadow:0 0 .75rem rgba(189,159,79,.38)}.presence-grid article[data-state="listening"]>span{background:rgba(88,232,189,.055)}
@@ -126,7 +126,6 @@ h1 em,h2 em,.section-heading h2,.security h2,footer h2,.app-card h3,.architectur
 
 /* Modern minimal interface — compact scale, resilient reveal, NexusNXS identity */
 :root {
-  --nxs-display-size: clamp(3rem, 5.5vw, 4.5rem);
   --nxs-page-title-size: clamp(2.625rem, 4.8vw, 4rem);
   --nxs-section-title-size: clamp(2rem, 3.8vw, 3.25rem);
   --nxs-copy-size: clamp(.9375rem, 1.2vw, 1.0625rem);
@@ -325,7 +324,6 @@ body {
 
 @media (max-width: 820px) {
   :root {
-    --nxs-display-size: clamp(2.625rem, 12vw, 3.625rem);
     --nxs-page-title-size: clamp(2.375rem, 10vw, 3.375rem);
     --nxs-section-title-size: clamp(1.875rem, 8vw, 2.75rem);
     --nxs-section-space: 4rem;
