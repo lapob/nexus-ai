@@ -37,8 +37,11 @@ final class AiPower {
     }
 
     /** Un comando appena inviato tiene spenti i pulsanti finché lo stato non cambia davvero. */
-    static synchronized void markPending() {
-        if (lastRaw == UNKNOWN) return;
+    static synchronized void markPending() { markPending(UNKNOWN); }
+
+    /** `wanted`: dove porta il comando. Se il motore è già lì non cambierà nulla, e non c'è niente da aspettare. */
+    static synchronized void markPending(int wanted) {
+        if (lastRaw == UNKNOWN || lastRaw == wanted) return;
         pendingFrom = lastRaw;
         pendingGuessed = false;
         pendingUntil = SystemClock.elapsedRealtime() + PENDING_MS;

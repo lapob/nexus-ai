@@ -25,7 +25,7 @@ final class PartPower {
 
     /** Chiesto da qui e non ancora misurato. */
     boolean ask(boolean on) {
-        if (on) PowerPace.begin(part); else PowerPace.clear(part);
+        if (on) PowerPace.begin(part); else PowerPace.end(part);
         goal = on;
         askedAt = SystemClock.elapsedRealtime();
         return on;

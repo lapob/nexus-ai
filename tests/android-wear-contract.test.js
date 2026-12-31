@@ -358,8 +358,14 @@ test('orologio: il nucleo comanda tutto o una parte, e spegnere l’AI chiede se
   assert.match(activity, /partFailed\(String part\) \{\s*scene\.pages\.forget\(\);/, 'un comando non riuscito non lascia luci in attesa');
   // L'anello prevede solo da misure vere.
   const shared = (name) => read(`android/shared-console/src/main/java/local/nexus/console/${name}.java`);
-  assert.match(shared('PowerPace'), /if \(known\.length == 0\) return 0L;/);
+  assert.match(shared('PowerPace'), /if \(known\.length == 0\) return down\[part\] \? PartPower\.SEEN_MS : 0L;/);
   assert.match(shared('PowerPace'), /startedAt\[part\] != 0L && watched\) learn\(/, 'si impara solo da un comando partito da qui e seguito fino in fondo');
+  // Accensione e spegnimento: nessuno stato compare o sparisce di colpo, e chi è già arrivato non resta in attesa.
+  assert.match(shared('PowerPace'), /static void endAll\(\)/);
+  assert.match(shared('AiPower'), /if \(lastRaw == UNKNOWN \|\| lastRaw == wanted\) return;/, 'un comando che non cambia il motore non lo lascia in attesa');
+  assert.match(shared('PublicAccess'), /PowerPace\.promise\(PowerPace\.AI\);[\s\S]*PowerPace\.unpromise\(\);/, 'aprendo a tutti la luce parte dal tocco');
+  for (const source of [pages, controlFile('PowerPanel.java')]) assert.match(source, /PublicAccess\.pace\(/, 'anche Web e Immagini per gli altri hanno il loro passo');
+  assert.match(shared('ui/CommandKeyView'), /float trailing = wait\[index\] \* \(1f - sure\[index\]\);/);
   // Al tatto si contano: AI una spinta, Immagini tre colpi, Web due; insieme parlano a turno e seguono la vibrazione al tocco.
   const touch = shared('PowerTouch');
   const beats = touch.match(/BEATS = \{([\s\S]*?)\n    \};/)[1].trim().split('\n').map((line) => (line.match(/\{ \d/g) || []).length);

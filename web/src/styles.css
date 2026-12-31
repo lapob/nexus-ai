@@ -34,7 +34,7 @@
 
 @layer base {
   /* Gli swipe orizzontali sono gesti dell'app: niente "indietro" accidentale del browser. */
-  html, body { overscroll-behavior-x: none; overflow-x: clip; }
+  html, body { overscroll-behavior: none; overflow-x: clip; }
   /* Sul telefono niente riquadro grigio/blu del browser al tocco: il feedback è la pressione morbida di press.ts,
      contenuta nel controllo stesso. */
   html { -webkit-tap-highlight-color: transparent; }
@@ -857,8 +857,16 @@
   .welcome:is([data-fit='5'], [data-fit='6']) > .suggestions { display: none; }
   /* Colonna stretta: le categorie si dividono in due righe pari invece di lasciarne due sole sotto. */
   @media (min-width: 600px) and (min-height: 501px) { .scroll { container: scena / inline-size; } @container scena (max-width: 850px) { .categories { max-width: 560px; } } }
-/* Telefoni piccoli: le schede finirebbero sotto il campo di scrittura; restano le categorie. */
-@media (max-width: 599px) and (max-height: 700px) { .welcome > .suggestions { display: none; } }
+/* Telefono con la barra del browser: il nucleo si raccoglie e i consigli restano in vista, sopra il campo di scrittura. */
+@media (max-width: 599px) and (max-height: 700px) {
+  .welcome { gap: 8px; }
+  .welcome > .core-slot { width: clamp(80px, 16vh, 108px); }
+  .suggestions .chip { padding: 10px 14px; }
+}
+/* Più bassi di così i consigli finirebbero sotto il campo di scrittura; restano le categorie. */
+@media (max-width: 599px) and (max-height: 599px) { .welcome > .suggestions { display: none; } }
+/* Righe che scorrono di lato: arrivate al bordo si fermano lì, senza passare il gesto alla pagina o al browser. */
+.categories, .suggestions { overscroll-behavior-x: contain; }
 /* Le tacche dell'anello non arrivano sul titolo. */
 @media (max-width: 599px) and (min-height: 640px) { .welcome > .core-slot { margin-bottom: clamp(8px, 1.8vh, 18px); } }
   @media (max-height: 640px) { .welcome > p { display: none; } }

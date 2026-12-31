@@ -46,8 +46,10 @@ public class CommandKeyView extends NexusCanvasView {
     private float[] lit = { };
     /** Per ogni luce: da quando si accende e quanto dovrebbe metterci; 0 = non si sa. */
     private long[] since = { }, expected = { };
-    /** Luci arrivate da un anello che si riempiva: finiscono di crescere da lì, non dal centro. */
-    private boolean[] filled = { };
+    /** Per ogni luce, da 0 a 1: quanto è in attesa, quanto si conosce il suo passo, il chiarore dell'arrivo. Sfumano tutte: nessuno stato compare o sparisce di colpo. */
+    private float[] wait = { }, sure = { }, bloom = { };
+    /** Cresce e cala da un capo, non dal centro; e, in attesa, se si sta spegnendo. */
+    private boolean[] edge = { }, falls = { };
     /** Quanto è acceso l'insieme e quanto è in attesa: convergono piano, il vetro non scatta. */
     private float glow, heat;
     private long lastFrame;
@@ -112,24 +114,35 @@ public class CommandKeyView extends NexusCanvasView {
             trail = null;
             since = new long[states.length];
             expected = new long[states.length];
-            filled = new boolean[states.length];
+            wait = new float[states.length];
+            sure = new float[states.length];
+            bloom = new float[states.length];
+            edge = new boolean[states.length];
+            falls = new boolean[states.length];
+            for (int index = 0; index < states.length; index++) wait[index] = states[index] == MOVING ? 1f : 0f;
         } else for (int index = 0; index < states.length; index++) {
             if (states[index] == lamps[index]) continue;
-            filled[index] = states[index] == ON && lamps[index] == MOVING && paced(index);
-            if (filled[index]) lit[index] = progress(index);
+            if (states[index] == MOVING) {
+                falls[index] = lamps[index] == ON;
+                since[index] = expected[index] = 0L;
+            } else if (states[index] == ON && lamps[index] == MOVING) bloom[index] = 1f;
         }
         lamps = states.clone();
         invalidate();
         return this;
     }
 
-    /** Passo delle luci in attesa, da dopo {@link #lamps}: inizio (`elapsedRealtime`) e durata prevista. Con entrambi la luce si riempie, senza è una scia. */
+    /** Passo delle luci in attesa, da dopo {@link #lamps}: inizio (`elapsedRealtime`) e durata prevista. Con entrambi la luce si riempie o si svuota, senza è una scia. */
     public void pace(long[] started, long[] lasting) {
         for (int index = 0; index < since.length; index++) {
             if (lamps[index] != MOVING) continue;
             since[index] = started[index];
             expected[index] = lasting[index];
-            if (paced(index)) invalidate();
+            if (!paced(index)) continue;
+            // Se il passo si conosce già alla partenza la scia non si vede nemmeno.
+            if (wait[index] < .05f) sure[index] = 1f;
+            if (lit[index] < .02f || lit[index] > .98f) edge[index] = true;
+            invalidate();
         }
     }
 
@@ -511,7 +524,7 @@ public class CommandKeyView extends NexusCanvasView {
         canvas.drawCircle(center, center, radius, paint);
     }
 
-    /** Le luci accese crescono dal loro centro con un lampo; quella in attesa è una scia. Ferme non chiedono fotogrammi. */
+    /** Ogni luce è un arco solo, che cresce, cala e cambia colore senza stacchi; se il suo passo non si conosce, sopra corre una scia. Ferme non chiedono fotogrammi. */
     private boolean drawLamps(Canvas canvas, long now, float ease, boolean many) {
         float stroke = size * (many ? .032f : .05f), inset = stroke * 1.15f + ui.dp(1), part = 360f / lamps.length, full = many ? part - 16f : 360f;
         ring.set(inset, inset, size - inset, size - inset);
@@ -520,39 +533,44 @@ public class CommandKeyView extends NexusCanvasView {
         paint.setStrokeCap(many ? Paint.Cap.ROUND : Paint.Cap.BUTT);
         boolean moves = false;
         for (int index = 0; index < lamps.length; index++) {
-            float goal = lamps[index] == ON ? 1f : 0f, middle = 210f + part * index;
+            boolean changing = lamps[index] == MOVING, known = changing && paced(index);
+            float goal = known ? falls[index] ? 1f - progress(index) : progress(index) : lamps[index] == ON ? 1f : 0f, middle = 210f + part * index;
             lit[index] += (goal - lit[index]) * ease;
-            if (Math.abs(goal - lit[index]) < .004f) lit[index] = goal; else moves = true;
-            arc(canvas, middle - full / 2f, full, stroke, TRACK, 255);
+            // Chi segue il tempo è sempre un soffio indietro: non basta a chiedere fotogrammi in più.
+            if (Math.abs(goal - lit[index]) > (changing ? .03f : .004f)) moves = true; else if (!changing) lit[index] = goal;
+            moves |= toward(wait, index, changing ? 1f : 0f, ease) | changing && toward(sure, index, known ? 1f : 0f, ease) | toward(bloom, index, 0f, ease * .5f);
+            float from = middle - full / 2f, tint = wait[index] * sure[index];
+            arc(canvas, from, full, stroke, TRACK, 255);
+            if (wait[index] > 0f) arc(canvas, from, full, stroke, WARM, Math.round(44 * wait[index]));
             if (lit[index] > 0f) {
-                float sweep = full * lit[index], start = !filled[index] ? middle - sweep / 2f : many ? middle - full / 2f : 270f, flash = (float) Math.sin(Math.PI * lit[index]);
-                arc(canvas, start, sweep, stroke * 2.1f, NexusUi.ACCENT, Math.round(38 + 90 * flash));
-                arc(canvas, start, sweep, stroke, NexusUi.ACCENT, 255);
+                float sweep = full * lit[index], start = !edge[index] ? middle - sweep / 2f : many ? from : 270f, flash = Math.max((float) Math.sin(Math.PI * lit[index]) * (1f - tint), bloom[index]);
+                int color = ControlCoreView.blend(NexusUi.ACCENT, WARM, tint);
+                Paint.Cap cap = paint.getStrokeCap();
+                if (tint > 0f) paint.setStrokeCap(Paint.Cap.ROUND);
+                arc(canvas, start, sweep, stroke * 2.1f, color, Math.round(38 + 90 * flash));
+                arc(canvas, start, sweep, stroke, color, 255);
+                if (edge[index] && tint > 0f) arc(canvas, start + sweep, .1f, stroke * 1.15f, Color.rgb(255, 240, 220), Math.round(255 * tint));
+                paint.setStrokeCap(cap);
             }
-            if (lamps[index] != MOVING) continue;
-            if (paced(index)) fill(canvas, many ? middle - full / 2f : 270f, full, full * progress(index), stroke);
-            else comet(canvas, now, middle - full / 2f, full, stroke, many);
+            float trailing = wait[index] * (1f - sure[index]);
+            if (trailing > 0f) comet(canvas, now, from, full, stroke, many, trailing);
         }
         paint.setStrokeCap(Paint.Cap.BUTT);
         return moves;
     }
 
-    /** L'anello si riempie: ciò che manca resta in penombra, la punta è la più chiara. */
-    private void fill(Canvas canvas, float from, float full, float sweep, float stroke) {
-        arc(canvas, from, full, stroke, WARM, 44);
-        Paint.Cap cap = paint.getStrokeCap();
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        arc(canvas, from, sweep, stroke * 1.9f, WARM, 40);
-        arc(canvas, from, sweep, stroke, WARM, 235);
-        arc(canvas, from + sweep, .1f, stroke * 1.15f, Color.rgb(255, 240, 220), 255);
-        paint.setStrokeCap(cap);
+    /** Un passo verso la meta; vero finché non ci arriva. */
+    private static boolean toward(float[] values, int index, float goal, float ease) {
+        values[index] += (goal - values[index]) * ease;
+        if (Math.abs(goal - values[index]) >= .01f) return true;
+        values[index] = goal;
+        return false;
     }
 
     /** Una scia che nasce a un capo e muore all'altro; su un anello intero gira senza fine. Una sfumatura sola, che ruota con la testa. */
-    private void comet(Canvas canvas, long now, float from, float full, float stroke, boolean many) {
+    private void comet(Canvas canvas, long now, float from, float full, float stroke, boolean many, float shown) {
         float turn = motion.enabled() ? now % LAP_MS / (float) LAP_MS : .62f, tail = many ? full * .62f : 150f;
         float head = many ? from + (full + tail) * turn : from + 360f * turn;
-        arc(canvas, from, full, stroke, WARM, 44);
         if (trail == null) {
             float end = tail / 360f;
             // Oltre la testa il colore resta pieno quanto basta alla sua punta tonda; la giuntura della sfumatura sta fuori dal tratto.
@@ -565,7 +583,7 @@ public class CommandKeyView extends NexusCanvasView {
         if (stop <= start) return;
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setShader(trail);
-        arc(canvas, start, stop - start, stroke, Color.BLACK, 255);
+        arc(canvas, start, stop - start, stroke, Color.BLACK, Math.round(255 * shown));
         paint.setShader(null);
         if (!many) paint.setStrokeCap(Paint.Cap.BUTT);
     }

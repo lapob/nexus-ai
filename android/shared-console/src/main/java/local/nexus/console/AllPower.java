@@ -56,7 +56,7 @@ final class AllPower {
     static synchronized void begin(int wanted) {
         target = wanted;
         startedAt = SystemClock.elapsedRealtime();
-        if (wanted == ALL_ON) PowerPace.beginAll(); else PowerPace.clearAll();
+        if (wanted == ALL_ON) PowerPace.beginAll(); else PowerPace.endAll();
     }
 
     /** Comando non partito (rete, conferma annullata): il cronometro si ferma senza risultato. */

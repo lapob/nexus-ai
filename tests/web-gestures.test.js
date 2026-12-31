@@ -4,6 +4,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -34,4 +35,16 @@ test('il pannello si chiude scorrendo a destra, ma non quando si scorre codice o
   assert.equal(swipeIntent(at(80, 300, 0, { inPanel: true }), { x: 260, y: 305, t: 160 }, panel, true), 'closePanel');
   assert.equal(swipeIntent(at(80, 300, 0, { inPanel: true, inScroller: true }), { x: 260, y: 305, t: 160 }, panel, true), null);
   assert.equal(swipeIntent(at(80), { x: 260, y: 300, t: 160 }, panel, true), null, 'col pannello aperto non si apre la cronologia');
+});
+
+test('il verso del dito si decide all inizio: in verticale e in obliquo si scorre la pagina', async () => {
+  const { swipeAxis } = await load();
+  assert.equal(swipeAxis(4, 3), null, 'troppo presto per dirlo');
+  assert.equal(swipeAxis(20, 4), 'x');
+  assert.equal(swipeAxis(-20, 4), 'x');
+  assert.equal(swipeAxis(3, 20), 'y');
+  assert.equal(swipeAxis(14, 12), 'y', 'in obliquo vince la pagina');
+  const source = fs.readFileSync(path.join(__dirname, '../web/src/gestures.ts'), 'utf8');
+  assert.doesNotMatch(source, /preventDefault|passive: false/, 'lo scorrimento resta del browser');
+  assert.match(source, /'\.categories, \.suggestions'/);
 });

@@ -92,8 +92,8 @@ test('AI engine commands are enabled only when they make sense', () => {
   assert.match(power, /"warming"\.equals\(runtime\.optString\("phase"\)\) \? STARTING : DOWN/);
   assert.match(power, /if \(raw == pendingFrom && !pendingGuessed\) return BUSY;/, 'a sent command keeps buttons off until the state changes, with a time limit');
   const confirmations = read('PowerConfirmations.java');
-  assert.match(confirmations, /public void startAi\(\) \{[\s\S]{0,160}AiPower\.markPending\(\);/);
-  assert.match(confirmations, /if \(!"ai-start"\.equals\(action\)\) AiPower\.markPending\(\);/);
+  assert.match(confirmations, /public void startAi\(\) \{[\s\S]{0,160}AiPower\.markPending\(AiPower\.READY\);/);
+  assert.match(confirmations, /if \("ai-stop"\.equals\(action\)\) \{ PowerPace\.end\(PowerPace\.AI\); AiPower\.markPending\(AiPower\.PAUSED\); \}/);
 });
 
 test('one-tap update: the notification previews the notes and «Aggiorna ora» installs with the same checks', () => {

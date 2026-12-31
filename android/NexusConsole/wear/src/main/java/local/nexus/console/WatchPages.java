@@ -506,15 +506,16 @@ final class WatchPages {
         WatchKey[] keys = { engine, images, search };
         long[] started = new long[PowerPace.COUNT], expected = new long[PowerPace.COUNT];
         for (int part = 0; part < PowerPace.COUNT; part++) {
-            started[part] = PowerPace.started(part);
-            expected[part] = PowerPace.expected(part);
+            long[] pace = others ? PublicAccess.pace(s, part, ai) : new long[] { PowerPace.started(part), PowerPace.expected(part) };
+            started[part] = pace[0];
+            expected[part] = pace[1];
             keys[part].pace(new long[] { started[part] }, new long[] { expected[part] });
         }
         all.pace(present ? started : new long[] { started[0], started[2] }, present ? expected : new long[] { expected[0], expected[2] });
         all.hold(others ? waits : busy);
         latest = s;
         all.removeCallbacks(again);
-        if (busy || waits || searchPower.moving() || imagesPower.moving()) all.postDelayed(again, 1_000L);
+        if (busy || waits || searchPower.moving() || imagesPower.moving()) all.postDelayed(again, 500L);
         if (others) {
             all.setEnabled(ai != AiPower.UNKNOWN);
             face("people");

@@ -69,6 +69,7 @@ final class PowerPanel {
         android.graphics.drawable.GradientDrawable surface;
         android.animation.ValueAnimator dye;
         int fill, stroke;
+        float alpha = 1f;
 
         Module(int part, String label, String on, String off) { this.part = part; this.label = label; this.on = on; this.off = off; power = new PartPower(part); }
     }
@@ -254,6 +255,7 @@ final class PowerPanel {
         box.addView(words, stacked ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-2, -2));
         part.lamp = -1;
         part.surface = null;
+        part.alpha = 1f;
         LinearLayout.LayoutParams params = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
         if (row.getChildCount() > 0) params.setMargins(stacked ? 0 : ui.dp(8), stacked ? ui.dp(8) : 0, 0, 0);
         row.addView(box, params);
@@ -363,7 +365,7 @@ final class PowerPanel {
         render();
     }
 
-    /** Disegna lo stato misurato; finché qualcosa cambia si ridisegna ogni secondo. */
+    /** Disegna lo stato misurato; finché qualcosa cambia si ridisegna più volte al secondo, così l'arrivo si vede appena c'è. */
     private void render() {
         if (card == null) return;
         int aiState = AiPower.state(snapshot);
@@ -389,7 +391,7 @@ final class PowerPanel {
         renderPc();
 
         card.removeCallbacks(ticker);
-        if (moving || opening || research.power.moving() || images.power.moving()) card.postDelayed(ticker, 1_000L);
+        if (moving || opening || research.power.moving() || images.power.moving()) card.postDelayed(ticker, 400L);
     }
 
     private void renderAi(int state, boolean moving, boolean allOn) {
@@ -418,14 +420,30 @@ final class PowerPanel {
             int stroke = lamp == ON ? Color.argb(96, 101, 221, 218) : lamp == MOVING ? Color.argb(84, 246, 205, 160) : Color.argb(26, 132, 190, 192);
             dye(part, fill, stroke);
         }
-        part.light.pace(new long[] { PowerPace.started(part.part) }, new long[] { PowerPace.expected(part.part) });
+        pace(part.light, part);
         if (!shown.contentEquals(part.words.getText())) part.words.setText(shown);
         part.words.setTextColor(color);
         part.box.setContentDescription(part.label + (PublicAccess.viewing ? " per gli altri, " : ", ") + spoken);
         boolean enabled = usable && lamp != MOVING;
         part.box.setEnabled(enabled);
-        part.box.setAlpha(enabled || busy || lamp == MOVING ? 1f : .5f);
+        float alpha = enabled || busy || lamp == MOVING ? 1f : .5f;
+        if (alpha != part.alpha) {
+            part.alpha = alpha;
+            if (part.box.isShown() && ui.motion().enabled()) part.box.animate().alpha(alpha).setDuration(ui.motion().duration(NexusMotion.QUICK)).start(); else part.box.setAlpha(alpha);
+        }
         part.light.hold(true);
+    }
+
+    /** Ogni luce segue il passo della sua parte, uguale sull'anello e sul modulo. */
+    private void pace(CommandKeyView light, Module... parts) {
+        long[] started = new long[parts.length], expected = new long[parts.length];
+        for (int index = 0; index < parts.length; index++) {
+            int part = parts[index].part;
+            long[] pace = PublicAccess.viewing ? PublicAccess.pace(snapshot, part, AiPower.state(snapshot)) : new long[] { PowerPace.started(part), PowerPace.expected(part) };
+            started[index] = pace[0];
+            expected[index] = pace[1];
+        }
+        light.pace(started, expected);
     }
 
     /** La superficie passa da una tinta all'altra: sostituirla di colpo faceva lampeggiare il modulo. */
@@ -461,9 +479,8 @@ final class PowerPanel {
         boolean waits = ai.lamp == MOVING;
         core.set("people", (waits ? "Sta cambiando. " : live ? "Aperta agli altri. " : "Chiusa agli altri. ") + (live || waits && asked ? "Chiudi: resta accesa solo per te" : "Apri la tua AI agli altri per un'ora"), false, true);
         int web = research.lamp, pictures = images.lamp;
-        long started = rising ? PowerPace.started(PowerPace.AI) : 0L, expected = rising ? PowerPace.expected(PowerPace.AI) : 0L;
         if (withImages) core.lamps(ai.lamp, pictures, web); else core.lamps(ai.lamp, web);
-        core.pace(new long[] { started, 0L, 0L }, new long[] { expected, 0L, 0L });
+        if (withImages) pace(core, ai, images, research); else pace(core, ai, research);
         links.states(ai.lamp, pictures, web);
         if (!core.aiming()) core.setCaption(waits && rising ? PcPower.span(AllPower.elapsedMs()) : live || waits && asked ? "Chiudi" : "Apri");
         core.setEnabled(aiState != AiPower.UNKNOWN);
@@ -480,8 +497,7 @@ final class PowerPanel {
 
         core.set("power", spoken + (on ? "Spegni tutto: motore AI, ricerca web e immagini, dopo la conferma. Il PC resta acceso" : "Accendi tutto: motore AI, ricerca web e immagini sul PC"), false, true);
         if (withImages) core.lamps(ai.lamp, images.lamp, research.lamp); else core.lamps(ai.lamp, research.lamp);
-        core.pace(withImages ? new long[] { PowerPace.started(PowerPace.AI), PowerPace.started(PowerPace.IMAGES), PowerPace.started(PowerPace.RESEARCH) } : new long[] { PowerPace.started(PowerPace.AI), PowerPace.started(PowerPace.RESEARCH) },
-            withImages ? new long[] { PowerPace.expected(PowerPace.AI), PowerPace.expected(PowerPace.IMAGES), PowerPace.expected(PowerPace.RESEARCH) } : new long[] { PowerPace.expected(PowerPace.AI), PowerPace.expected(PowerPace.RESEARCH) });
+        if (withImages) pace(core, ai, images, research); else pace(core, ai, research);
         links.states(ai.lamp, images.lamp, research.lamp);
         if (!core.aiming()) core.setCaption(moving ? PcPower.span(AllPower.elapsedMs()) : unknown ? "" : on ? "Spegni" : "Accendi");
         core.setEnabled(!moving && !unknown && aiState != AiPower.BUSY);

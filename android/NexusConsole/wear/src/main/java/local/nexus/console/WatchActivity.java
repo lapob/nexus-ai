@@ -1019,7 +1019,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     /** Accendere non toglie nulla: parte subito, sempre con la firma della chiave dell'orologio. */
     private void start(String action) {
-        AiPower.markPending();
+        AiPower.markPending(AiPower.READY);
         scene.pages.update(snapshot);
         coreMood();
         signed(action, () -> { AllPower.cancel(); outcome("Non riuscito", "L’AI è rimasta spenta"); });
@@ -1036,7 +1036,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
 
     private void service(String ticket, WatchStage.Spec spec, Runnable undo) {
         session.requestWithProof("service-execute", "/api/system/service/execute", json("ticketId", ticket, "approved", true), result -> {
-            AiPower.markPending();
+            PowerPace.end(PowerPace.AI);
+            AiPower.markPending(AiPower.PAUSED);
             if (question == spec) leaveStage();
         }, true, () -> { if (undo != null) undo.run(); failed(spec); });
     }

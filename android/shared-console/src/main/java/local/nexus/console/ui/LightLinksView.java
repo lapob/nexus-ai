@@ -13,8 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Fili di luce dal tasto centrale alle parti che comanda: spento un filo scuro, mentre cambia un impulso che parte dal
- * centro, acceso una linea piena. Sta dietro a tutto e ricava ogni punto da dove si trovano davvero i tasti.
+ * Fili di luce dal tasto centrale alle parti che comanda: spento un filo scuro, acceso una linea piena; mentre si accende
+ * un impulso parte dal centro, mentre si spegne vi ritorna. Sta dietro a tutto e ricava ogni punto da dove si trovano davvero i tasti.
  */
 @SuppressLint("ViewConstructor")
 public final class LightLinksView extends NexusCanvasView {
@@ -35,7 +35,10 @@ public final class LightLinksView extends NexusCanvasView {
         View from, to;
         boolean module;
         int state = -1;
-        float lit, aim, x1, y1, x2, y2;
+        /** `wait`: quanto si vede l'impulso; `falls`: la parte si sta spegnendo. */
+        float lit, wait, aim, x1, y1, x2, y2;
+        boolean falls;
+        long since;
         final Path path = new Path();
         final PathMeasure measure = new PathMeasure();
     }
@@ -65,6 +68,10 @@ public final class LightLinksView extends NexusCanvasView {
             if (link.state == values[index]) continue;
             // La prima lettura si mostra com'è; solo un cambio si vede arrivare.
             if (link.state < 0) link.lit = values[index] == CommandKeyView.ON ? 1f : 0f;
+            if (values[index] == CommandKeyView.MOVING) {
+                link.falls = link.state == CommandKeyView.ON;
+                if (link.wait == 0f) link.since = SystemClock.uptimeMillis();
+            }
             link.state = values[index];
             invalidate();
         }
@@ -178,13 +185,17 @@ public final class LightLinksView extends NexusCanvasView {
                     }
                 }
             }
-            if (link.state != CommandKeyView.MOVING) continue;
-            waits = true;
-            float turn = motion.enabled() ? now % LAP_MS / (float) LAP_MS : .6f, tail = length * .55f, head = (length + tail) * turn;
+            boolean changing = link.state == CommandKeyView.MOVING;
+            waits |= changing;
+            link.wait += ((changing ? 1f : 0f) - link.wait) * ease;
+            if (Math.abs((changing ? 1f : 0f) - link.wait) < .01f) link.wait = changing ? 1f : 0f; else moves = true;
+            if (link.wait == 0f) continue;
+            float turn = motion.enabled() ? (now - link.since) % LAP_MS / (float) LAP_MS : .6f, tail = length * .55f, head = (length + tail) * turn;
+            float first = Math.max(0f, head - tail), last = Math.min(length, head);
             piece.rewind();
-            if (!link.measure.getSegment(Math.max(0f, head - tail), Math.min(length, head), piece, true)) continue;
-            draw(canvas, piece, 6f, CommandKeyView.WARM, 44);
-            draw(canvas, piece, 2f, CommandKeyView.WARM, 255);
+            if (!link.measure.getSegment(link.falls ? length - last : first, link.falls ? length - first : last, piece, true)) continue;
+            draw(canvas, piece, 6f, CommandKeyView.WARM, Math.round(44 * link.wait));
+            draw(canvas, piece, 2f, CommandKeyView.WARM, Math.round(255 * link.wait));
         }
         lastFrame = moves || waits ? now : 0L;
         if (!motion.enabled() || !isShown()) return;

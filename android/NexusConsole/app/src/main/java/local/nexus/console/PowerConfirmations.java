@@ -308,7 +308,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     @Override public void startAi() {
         // L'accensione parte subito: i comandi si spengono già al tocco, prima della risposta del PC.
         PowerPace.begin(PowerPace.AI);
-        AiPower.markPending();
+        AiPower.markPending(AiPower.READY);
         session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "ai-start"), result -> {
             JSONObject proposal = result.optJSONObject("proposal");
             if (proposal != null) executeAi("ai-start", proposal.optString("id")); else unstarted();
@@ -321,7 +321,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
     @Override public void planAll(String action) {
         if ("all-start".equals(action)) {
             // Accendere non toglie nulla: parte subito, come Accendi AI.
-            AiPower.markPending();
+            AiPower.markPending(AiPower.READY);
             session.requestWithProof("service-plan", "/api/system/service/plan", json("action", "all-start"), result -> {
                 JSONObject proposal = result.optJSONObject("proposal");
                 if (proposal != null) executeAll("all-start", proposal.optString("id"));
@@ -342,7 +342,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         if ("all-stop".equals(action)) { AllPower.begin(AllPower.ALL_OFF); sending(true); }
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
-                if ("all-stop".equals(action)) { AiPower.markPending(); PublicAccess.withAll(host.dashboardSnapshot()); }
+                if ("all-stop".equals(action)) { AiPower.markPending(AiPower.PAUSED); PublicAccess.withAll(host.dashboardSnapshot()); }
                 whenVisible(() -> { if (host.screen() == SCREEN_POWER) host.cancelPowerConfirmation(); });
             }, false, () -> { AllPower.cancel(); failed(); });
     }
@@ -352,7 +352,8 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
         session.requestWithProof("service-execute", "/api/system/service/execute",
             json("ticketId", ticket, "approved", true), result -> {
                 // I comandi del motore restano spenti finché la telemetria non riporta il nuovo stato.
-                if (!"ai-start".equals(action)) AiPower.markPending();
+                if ("ai-stop".equals(action)) { PowerPace.end(PowerPace.AI); AiPower.markPending(AiPower.PAUSED); }
+                else if (!"ai-start".equals(action)) AiPower.markPending();
                 // Il collegamento resta: si torna alla dashboard, che segue lo stato del motore dalla telemetria live.
                 settle();
             }, false, () -> { if ("ai-start".equals(action)) unstarted(); failed(); });

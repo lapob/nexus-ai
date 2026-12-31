@@ -98,6 +98,9 @@ final class PublicAccess {
         later.clear();
         if (open) {
             chosen = parts;
+            // Accendere viene subito dopo: le luci spente cominciano a riempirsi già da questo tocco.
+            PowerPace.promise(PowerPace.AI);
+            for (String part : parts) PowerPace.promise(SEARCH.equals(part) ? PowerPace.RESEARCH : PowerPace.IMAGES);
             for (String part : ALL) { wanted.put(part, java.util.Arrays.asList(parts).contains(part)); askedParts.put(part, askedAt); }
         }
         if (!carried) carry(session, open, true, done, failed);
@@ -114,6 +117,7 @@ final class PublicAccess {
             forget();
             later.clear();
             wanted.clear();
+            PowerPace.unpromise();
             failed.run();
         };
         JSONObject body = open ? ConsoleSession.json("action", "public-open", "minutes", USUAL_MINUTES, "parts", new org.json.JSONArray(java.util.Arrays.asList(chosen))) : ConsoleSession.json("action", "public-close");
@@ -160,6 +164,13 @@ final class PublicAccess {
     static int lamp(JSONObject snapshot, String part, int measured, int engine) {
         int whole = lamp(snapshot, engine);
         return whole == PartPower.OFF || !shares(snapshot, part) ? PartPower.OFF : whole == PartPower.MOVING ? PartPower.MOVING : measured;
+    }
+
+    /** Inizio e durata prevista di ciò che gli altri vedono cambiare: finché si apre o l'AI si accende tutto arriva insieme, poi ogni parte ha il suo passo. */
+    static long[] pace(JSONObject snapshot, int part, int engine) {
+        if (lamp(snapshot, engine) != PartPower.MOVING) return new long[] { PowerPace.started(part), PowerPace.expected(part) };
+        if (shown(snapshot) && engine != AiPower.READY) return new long[] { PowerPace.started(PowerPace.AI), PowerPace.expected(PowerPace.AI) };
+        return new long[] { askedAt, PartPower.SEEN_MS };
     }
 
     private static boolean carried(String part) {

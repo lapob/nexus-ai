@@ -126,7 +126,7 @@ final class AssistantHands {
         if ("public-close".equals(action)) { PublicAccess.close(session, then, () -> trouble(mine, "L'AI è rimasta aperta a tutti")); return; }
         boolean ai = !"search-start".equals(action);
         Runnable failed = () -> trouble(mine, ai ? "L'AI non si è accesa" : "La ricerca non si è accesa");
-        if (ai) AiPower.markPending();
+        if (ai) { PowerPace.begin(PowerPace.AI); AiPower.markPending(AiPower.READY); }
         session.requestWithProof("service-plan", "/api/system/service/plan", ConsoleSession.json("action", action), plan -> {
             JSONObject proposal = plan.optJSONObject("proposal");
             if (proposal == null) { failed.run(); return; }
