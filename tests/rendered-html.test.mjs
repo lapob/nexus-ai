@@ -52,22 +52,24 @@ test("keeps production metadata and portable scripts", async () => {
 });
 
 test("selects a private client motion tier without rendering device telemetry", async () => {
-  const [runtime, styles, packageJson, budget] = await Promise.all([
+  const [runtime, scene, field, styles, packageJson, budget] = await Promise.all([
     readFile(new URL("../app/components/SiteMotionRuntime.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/cosmic-scene.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/cosmic-field.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/experience.css", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
     readFile(new URL("../scripts/check-performance-budget.mjs", import.meta.url), "utf8"),
   ]);
-  assert.match(runtime, /type MotionTier = "lite" \| "balanced" \| "ultra"/);
+  assert.match(scene, /type MotionTier = "lite" \| "balanced" \| "ultra"/);
   assert.match(runtime, /saveData === true/);
   assert.match(runtime, /hardwareConcurrency/);
   assert.match(runtime, /deviceMemory/);
   assert.match(runtime, /root\.dataset\.motionTier = tier/);
-  assert.match(runtime, /responsiveLane/, "the particle field moves beside readable content");
-  assert.doesNotMatch(runtime, /readingZones/, "text must not punch rectangular masks into the field");
-  assert.match(runtime, /parallaxY\(/, "stars follow the page and wrap only outside the frame");
-  assert.match(runtime, /followScroll\(/, "particles ease after the page, they never jump with it");
-  assert.match(runtime, /sectionAnchors/, "chapter transitions follow actual layout, not assumed equal section heights");
+  assert.match(scene, /const lane = /, "the particle field moves beside readable content");
+  assert.match(scene, /pushWords/, "words soften the field around them, they never punch rectangular masks into it");
+  assert.match(field, /uClock\.y/, "stars follow the page and wrap only outside the frame");
+  assert.match(scene, /followScroll\(/, "particles ease after the page, they never jump with it");
+  assert.match(scene, /anchors = tops\.map/, "chapter transitions follow actual layout, not assumed equal section heights");
   assert.match(styles, /\.nxs-motion-lite/);
   assert.match(styles, /\.nxs-motion-balanced/);
   assert.match(styles, /\.nxs-motion-ultra/);
@@ -77,8 +79,10 @@ test("selects a private client motion tier without rendering device telemetry", 
 });
 
 test("animates initially visible product cards after the prepared frame", async () => {
-  const [runtime, styles] = await Promise.all([
+  const [runtime, scene, field, styles] = await Promise.all([
     readFile(new URL("../app/components/SiteMotionRuntime.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/cosmic-scene.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/cosmic-field.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
   assert.match(runtime, /const initiallyVisible: HTMLElement\[\] = \[\]/);
@@ -86,9 +90,9 @@ test("animates initially visible product cards after the prepared frame", async 
   assert.match(runtime, /requestAnimationFrame\(\(\) => initiallyVisible\.forEach\(showTarget\)\)/);
   assert.match(runtime, /target\.matches\(IMMEDIATE_REVEAL_SELECTOR\)/, "product heroes must remain immediately readable");
   assert.doesNotMatch(styles, /@keyframes nxs-hero-field-drift|@keyframes nxs-hero-orbit-spin/);
-  assert.match(runtime, /cosmicContext\.clearRect/);
-  assert.match(runtime, /activeParticles = Math\.max/);
-  assert.match(runtime, /inspection\.targetX/);
+  assert.match(field, /gl\.clear\(/);
+  assert.match(scene, /wanted = Math\.max\(cap/, "a tired device gets fewer grains, not fewer frames");
+  assert.match(scene, /inspection\.targetX/);
 });
 
 test("keeps public product claims aligned with the current client architecture", async () => {
