@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   adaptiveModelSelection,
   canonicalModelId,
@@ -26,7 +28,7 @@ test('seleziona profili differenti in base alle risorse reali', () => {
 test('il profilo Ultra usa il modello misurato su 16 GB di VRAM, unico e sempre caldo', () => {
   assert.equal(MODEL_PROFILES.ultra.main, 'gemma4:26b-a4b-it-qat');
   assert.equal(MODEL_PROFILES.ultra.fast, MODEL_PROFILES.ultra.main);
-  assert.equal(publicModelName('gemma4:26b-a4b-it-qat'), 'NexusNXS Apex');
+  assert.equal(publicModelName('gemma4:26b-a4b-it-qat'), 'Sirio 3.0');
   assert.equal(modelSuitability('gemma4:26b-a4b-it-qat', { totalMemoryBytes: 32 * GIB, gpuMemoryBytes: 12 * GIB, cpuThreads: 16 }).compatible, false);
 });
 
@@ -157,4 +159,11 @@ test('un modello di prova installato non diventa il principale in automatico', (
   assert.deepEqual(automaticChatCandidates(models).map((m) => m.id), ['qwen3:8b', 'qwen3:14b']);
   assert.equal(adaptiveModelSelection(automaticChatCandidates(models), hardware).chatModel, 'qwen3:14b');
   assert.equal(automaticChatCandidates([{ id: 'gpt-oss:20b', size: 1 }]).length, 1, 'senza modelli del catalogo resta ciò che c’è');
+});
+
+test('i due modelli hanno lo stesso nome nella web app, sul server e in Control', async () => {
+  const { MINDS } = await import('../web/src/minds.ts');
+  assert.deepEqual(['gemma4:26b-a4b-it-qat', 'qwen4:35b-a3b-iq3'].map(publicModelName), MINDS.map((mind) => mind.name));
+  const control = fs.readFileSync(path.join(__dirname, '../android/NexusConsole/app/src/main/java/local/nexus/console/ServicesSection.java'), 'utf8');
+  for (const mind of MINDS) assert.match(control, new RegExp(`"${mind.mode}", "${mind.name.replace('.', '\\.')}"`));
 });

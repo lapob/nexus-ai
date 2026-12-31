@@ -249,7 +249,8 @@ test('che cosa possono usare gli altri lo decide il PC: ciò che è tenuto non f
   assert.equal(gateway.publicOpen(), true, 'togliere una parte non chiude');
   assert.equal(await ask(outside, visitor, 'messages', { text: 'e adesso?', effort: 'low' }), 200);
   assert.equal(await ask(inside, mine, 'messages', { text: 'e per me?', effort: 'altro' }), 200);
-  assert.deepEqual(asked, [[true, 'max'], [false, 'low'], [true, 'auto']]);
+  assert.deepEqual(asked, [[true, 'max'], [false, 'low'], [true, 'medium']]);
+  assert.equal(gateway.choices.max, 1, 'Control sa quante volte si sceglie ogni livello');
   assert.equal(await ask(outside, visitor, 'images/generate', { prompt: 'una mela' }), 503);
   assert.equal(await ask(outside, visitor, 'images/search', { query: 'mela' }), 503);
   assert.equal(made.length, 0, 'non arriva nemmeno al generatore');

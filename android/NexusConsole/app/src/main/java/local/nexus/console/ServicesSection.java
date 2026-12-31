@@ -17,6 +17,12 @@ import org.json.JSONObject;
  * Ciò che dipende dal motore si vede solo a motore acceso.
  */
 final class ServicesSection {
+    /** Voce della telemetria e nome mostrato, nell'ordine della web app. */
+    private static final String[][] CHOICES = {
+        { "fast", "Sirio 3.0" }, { "deep", "Zenit 3.0" }, { "low", "Ragionamento Basso" }, { "medium", "Ragionamento Medio" },
+        { "high", "Ragionamento Alto" }, { "extra", "Ragionamento Extra" }, { "max", "Ragionamento Max" }
+    };
+
     private final NexusUi ui;
     private final ServiceControls controls;
     private final ResourcePanel resources;
@@ -24,6 +30,8 @@ final class ServicesSection {
     private TopicBoard.Topic usage;
     private int engine = AiPower.UNKNOWN;
     private TextView requests, sessions, streams;
+    private LinearLayout choices;
+    private String chosen = "";
 
     ServicesSection(NexusUi ui, ServiceControls controls, ResourcePanel resources) {
         this.ui = ui;
@@ -65,6 +73,9 @@ final class ServicesSection {
         sessions = serviceMetric(metrics, "Sessioni", stacked);
         streams = serviceMetric(metrics, "Connessi", stacked);
         card.addView(metrics);
+        choices = new LinearLayout(ui.context());
+        choices.setOrientation(LinearLayout.VERTICAL);
+        card.addView(choices, new LinearLayout.LayoutParams(-1, -2));
         count(snapshot);
     }
 
@@ -77,6 +88,24 @@ final class ServicesSection {
         set(requests, Formats.requestCount(service.optJSONObject("requests")));
         set(sessions, service.optInt("anonymousSessions"));
         set(streams, service.optInt("connectedStreams"));
+        choose(service.optJSONObject("choices"));
+    }
+
+    /** Quale modello e quanto ragionamento si scelgono, da quando il server è acceso: solo ciò che è stato usato. */
+    private void choose(JSONObject counts) {
+        String next = counts == null ? "" : counts.toString();
+        if (next.equals(chosen)) return;
+        chosen = next;
+        choices.removeAllViews();
+        for (String[] pair : CHOICES) {
+            int times = counts == null ? 0 : counts.optInt(pair[0]);
+            if (times == 0) continue;
+            LinearLayout row = new LinearLayout(ui.context());
+            row.setPadding(ui.dp(4), ui.dp(9), ui.dp(4), 0);
+            row.addView(ui.text(pair[1], 13, NexusUi.MUTED), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(ui.bold(ui.text(String.valueOf(times), 13, NexusUi.TEXT)));
+            choices.addView(row);
+        }
     }
 
     private static void set(TextView view, int value) {

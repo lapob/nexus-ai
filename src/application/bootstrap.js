@@ -1050,10 +1050,14 @@ function bootstrapElectron({ env = process.env } = {}) {
             },
             extras: [
               // Copia veloce se il disco locale la contiene, altrimenti quella portatile.
-              { role: 'image', label: 'FLUX.2 klein 4B', directories: () => [imageModelDirectory()] },
+              { role: 'image', label: 'FLUX.2 klein 4B', directories: () => [imageModelDirectory()], only: (file) => !/^(?:ming_image|seedvr2)/i.test(file) },
+              { role: 'design', label: 'Ming-Image 0.2 Design', directories: () => [imageModelDirectory()], only: (file) => /^ming_image/i.test(file) },
+              { role: 'upscale', label: 'SeedVR2 3B', directories: () => [imageModelDirectory()], only: (file) => /^seedvr2/i.test(file) },
               ...(qwenSpeechService.capabilities().available ? [{ role: 'voice', label: 'Qwen3-TTS', directories: () => [path.join(qwenRoot, 'gguf')] }] : []),
               ...(zonosSpeechService.capabilities().available ? [{ role: 'voice', label: 'ZONOS3-Mini', directories: () => [path.join(zonosRoot, 'gguf')] }] : []),
               { role: 'voice', label: 'Kokoro', directories: () => [path.join(kokoroSpeechService.runtimeDirectory, 'models')] },
+              ...(app.isPackaged ? [] : [['Cohere Transcribe 2 Nano', 'cohere'], ['Parakeet', 'parakeet']])
+                .map(([label, id]) => ({ role: 'hearing', label, directories: () => [path.join(appRoot, 'vendor', id)] })),
               { role: 'hearing', label: 'Whisper', directories: () => [whisperDirectory] }
             ]
           });

@@ -61,10 +61,10 @@ function MenuChip({ label, icon, chip, align = 'start', title, children }: {
   );
 }
 
-function Choice({ icon, title, hint, checked, onPick }: { icon: IconName; title: string; hint: string; checked: boolean; onPick: () => void }) {
+function Choice({ icon, title, hint, checked, onPick }: { icon?: IconName; title: string; hint: string; checked: boolean; onPick: () => void }) {
   return (
-    <button type="button" role="menuitemradio" aria-checked={checked} onClick={onPick}>
-      <span className="code-env-icon"><Icon name={icon} size={17} /></span>
+    <button type="button" role="menuitemradio" aria-checked={checked} data-plain={!icon || undefined} onClick={onPick}>
+      {icon && <span className="code-env-icon"><Icon name={icon} size={17} /></span>}
       <span className="code-env-text"><strong>{title}</strong><small>{hint}</small></span>
       {checked ? <Icon name="check" size={16} /> : <span aria-hidden="true" />}
     </button>
@@ -132,12 +132,12 @@ function ModePicker() {
   const level = Math.max(0, EFFORTS.findIndex((item) => item.id === effort));
   const { agent, toggle } = useAgentMode();
   return (
-    <MenuChip label={`Modello: ${mindName(mode)}, ragionamento ${EFFORTS[level].name}${agent ? ', agente attivo' : ''}`} title="Modello e ragionamento" align="end"
-      chip={<span className="context-model">{agent && <span className="context-web" title="Agente attivo"><Icon name="wand" size={14} /></span>}<strong>{mindName(mode)}</strong>{effort !== 'auto' && <span>{EFFORTS[level].name}</span>}</span>}>
+    <MenuChip label={`${mindName(mode)} ${EFFORTS[level].name}: modello e ragionamento${agent ? ', agente attivo' : ''}`} title="Modello e ragionamento" align="end"
+      chip={<span className="context-model">{agent && <span className="context-web" title="Agente attivo"><Icon name="wand" size={14} /></span>}<strong>{mindName(mode)}</strong>{' '}<span>{EFFORTS[level].name}</span></span>}>
       {(close) => (
         <>
           <p className="code-env-title">Modello</p>
-          {MINDS.map((mind) => <Choice key={mind.mode} icon={mind.icon} title={mind.name} hint={mind.hint} checked={mode === mind.mode} onPick={() => { setState((state) => ({ ...state, mode: mind.mode })); close(); }} />)}
+          {MINDS.map((mind) => <Choice key={mind.mode} title={mind.name} hint={mind.hint} checked={mode === mind.mode} onPick={() => { setState((state) => ({ ...state, mode: mind.mode })); close(); }} />)}
           <p className="code-env-title" id="effort-title">Ragionamento</p>
           <div className="effort" role="group" aria-labelledby="effort-title" style={{ '--at': level } as CSSProperties}>
             <i aria-hidden="true" />

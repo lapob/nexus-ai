@@ -58,12 +58,14 @@ export function attachSwipeGestures(live: { current: { state: SwipeState; action
   {
     let start: Parameters<typeof swipeIntent>[0] | null = null;
     let axis: ReturnType<typeof swipeAxis> = null;
+    let held = false; // gesto orizzontale che non scorre nulla: tenuto fermo fino alla fine, un solo movimento libero basterebbe al browser
     const compact = window.matchMedia('(max-width: 839px)');
     const down = (event: TouchEvent) => {
       if (event.touches.length !== 1) { start = null; return; }
       const touch = event.touches[0];
       const target = event.target instanceof Element ? event.target : null;
       axis = null;
+      held = false;
       start = { x: touch.clientX, y: touch.clientY, t: performance.now(), inPanel: Boolean(target?.closest('.doc-panel, .panel')), inScroller: ownsFinger(target, touch.clientY) };
     };
     const up = (event: TouchEvent) => {
@@ -78,11 +80,12 @@ export function attachSwipeGestures(live: { current: { state: SwipeState; action
     const cancel = () => { start = null; };
     // Lo scorrimento resta sempre del browser, fluido: si ferma solo il gesto orizzontale che non scorre nulla.
     const move = (event: TouchEvent) => {
+      if (held && event.cancelable) event.preventDefault();
       if (!start || axis) return;
       const touch = event.touches[0];
       axis = swipeAxis(touch.clientX - start.x, touch.clientY - start.y);
       if (axis === 'y') start = null;
-      else if (axis && event.cancelable && !hasRoom(event.target instanceof Element ? event.target : null, touch.clientX - start.x)) event.preventDefault();
+      else if (axis && event.cancelable && !hasRoom(event.target instanceof Element ? event.target : null, touch.clientX - start.x)) { held = true; event.preventDefault(); }
     };
     document.addEventListener('touchmove', move, { passive: false });
     document.addEventListener('touchstart', down, { passive: true });

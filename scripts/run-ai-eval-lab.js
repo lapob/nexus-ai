@@ -150,7 +150,7 @@ function buildInferencePayload({ suite, item, model, deep, inferenceOptions = {}
       top_k: Number.isFinite(inference.topK) ? inference.topK : 20,
       repeat_penalty: Number.isFinite(inference.repeatPenalty) ? inference.repeatPenalty : 1.05,
       num_ctx: Number.isFinite(inference.contextTokens) ? inference.contextTokens : 4096,
-      num_predict: (deliberate ? thinkingTokens('auto') : 0) + (deep
+      num_predict: (deliberate ? thinkingTokens('medium') : 0) + (deep
         ? (Number.isFinite(inference.deepOutputTokens) ? inference.deepOutputTokens : 768)
         : (Number.isFinite(inference.quickOutputTokens) ? inference.quickOutputTokens : 256)),
       ...inferenceOptions,

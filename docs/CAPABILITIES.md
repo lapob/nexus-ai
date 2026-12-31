@@ -15,7 +15,7 @@ budget o girare in CPU.
 
 | Area | Cosa | Componenti | Limiti |
 | --- | --- | --- | --- |
-| Conversazione | Chat in italiano, due modelli (Sirio 3.0 e Zenit 3.0) e quattro livelli di ragionamento | Gemma 4 26B A4B QAT via Ollama gestito, Qwen4 35B A3B per il livello più profondo; 87–99 token/s misurati il 20/12/2026 | Un utente alla volta usa la GPU al massimo; contesto 32K |
+| Conversazione | Chat in italiano, due modelli (Sirio 3.0 e Zenit 3.0) e cinque livelli di ragionamento | Gemma 4 26B A4B QAT via Ollama gestito, Qwen4 35B A3B per il livello più profondo; 87–99 token/s misurati il 20/12/2026 | Un utente alla volta usa la GPU al massimo; contesto 32K |
 | Ricerca | Ricerca web con fonti citate, che parte da sola quando serve; ciò che riguarda te viene dalla memoria personale | `web-search`, `recall-memory` | Le fonti web pubbliche dipendono dalla rete; niente navigazione interattiva |
 | Memoria | Preferenze e fatti personali modificabili, con provenienza e scadenza; tutto ciò che si dice con l’assistente, per sempre, ritrovato per parole, significato e data | `personal-memory.sqlite3`, `talk.sqlite3` | Solo proprietario; web app e app pubblica non hanno memoria |
 | Accesso | Il proprietario entra sempre; agli altri l'AI si apre e si chiude da Control | — | Chiudere vale subito |

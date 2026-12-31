@@ -1,7 +1,7 @@
 ### NexusNXS 0.3.90 (31 dicembre 2026)
 
 - **Scegli chi risponde**: Sirio 3.0 per ogni giorno, Zenit 3.0 per i problemi difficili.
-- **E quanto ci pensa**: Auto, Subito, A fondo o Massimo, che risolve e poi ricontrolla tutto da capo.
+- **E quanto ragiona**: Basso, Medio, Alto, Extra o Max, che risolve e poi verifica tutto da capo.
 - **Cerca sul web da sola**: prezzi, orari, persone, uscite. Quando il web ne sa di più la ricerca parte da sé, con le fonti.
 
 L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.

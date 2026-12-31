@@ -612,7 +612,7 @@ test('la risposta istantanea ricontrolla l autorizzazione prima di salvare', asy
   let authorized = true; let writes = 0;
   const chat = vm.runInNewContext(`${source.slice(start, end)}; remoteChat;`, {
     distributionMode: 'developer', ensureRuntime: async () => {},
-    performance, throwIfRequestAborted() {}, effortOf: () => 'auto', parseChatRequest: () => ({ question: 'ciao', mode: 'fast', history: [] }),
+    performance, throwIfRequestAborted() {}, effortOf: () => 'medium', parseChatRequest: () => ({ question: 'ciao', mode: 'fast', history: [] }),
     normalizeConversationPreferences: () => ({ responseLanguage: 'auto' }), getSettings: () => ({}),
     strictToolRoutingReply: () => 'Risposta sintetica', performanceStore: null,
     conversationStore: { save: value => { writes++; return value; } }

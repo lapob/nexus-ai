@@ -45,6 +45,6 @@ test('il verso del dito si decide all inizio: in verticale e in obliquo si scorr
   assert.equal(swipeAxis(3, 20), 'y');
   assert.equal(swipeAxis(14, 12), 'y', 'in obliquo vince la pagina');
   const source = fs.readFileSync(path.join(__dirname, '../web/src/gestures.ts'), 'utf8');
-  assert.match(source, /!hasRoom\([^\n]*preventDefault\(\)/, 'si ferma solo ciò che non scorre: il browser non torna indietro');
+  assert.match(source, /!hasRoom\([^\n]*held = true; event\.preventDefault\(\)/, 'si ferma solo ciò che non scorre: il browser non torna indietro');
   assert.match(source, /'\.categories, \.suggestions'/);
 });

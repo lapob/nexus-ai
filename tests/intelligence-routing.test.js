@@ -136,12 +136,12 @@ test('riserva il ragionamento lungo ai problemi che ne traggono beneficio', () =
     'Chi era il presidente nel 1998 e nel 2004?']) assert.equal(shouldUseDeliberateThinking({ question }), false, question);
 });
 
-test('quanto ragionare lo sceglie chi scrive, «auto» lo decide la domanda', () => {
+test('quanto ragionare lo sceglie chi scrive, «medio» lo decide la domanda', () => {
   const sum = 'Oggi è mercoledì. Che giorno sarà tra 100 giorni?';
-  assert.deepEqual(['low', 'high', 'max', 'auto'].map((effort) => shouldUseDeliberateThinking({ question: sum, effort })), [false, true, true, true]);
-  assert.deepEqual(['low', 'high', 'max', 'auto'].map((effort) => shouldUseDeliberateThinking({ question: 'Ciao', effort })), [false, true, true, false]);
-  assert.deepEqual([effortOf('max'), effortOf('altro'), effortOf(undefined)], ['max', 'auto', 'auto']);
-  assert.ok(thinkingTokens('high') > thinkingTokens('auto'));
+  assert.deepEqual(['low', 'high', 'max', 'medium'].map((effort) => shouldUseDeliberateThinking({ question: sum, effort })), [false, true, true, true]);
+  assert.deepEqual(['low', 'high', 'max', 'medium'].map((effort) => shouldUseDeliberateThinking({ question: 'Ciao', effort })), [false, true, true, false]);
+  assert.deepEqual([effortOf('max'), effortOf('altro'), effortOf(undefined)], ['max', 'medium', 'medium']);
+  assert.ok(thinkingTokens('extra') > thinkingTokens('high') && thinkingTokens('high') > thinkingTokens('medium'));
   assert.deepEqual(recheckMessages([{ role: 'user', content: sum }], 'venerdì').map((turn) => turn.role), ['user', 'assistant', 'user']);
 });
 

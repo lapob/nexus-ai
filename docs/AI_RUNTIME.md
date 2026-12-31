@@ -107,12 +107,13 @@ Chi scrive sceglie il modello e, a parte, quanto deve ragionare:
 
 | Ragionamento | Che cosa cambia |
 |---|---|
-| **Auto** (`auto`) | lo decide la domanda (`intelligence-routing.js`) |
-| **Subito** (`low`) | risponde senza ragionare |
-| **A fondo** (`high`) | ragiona sempre |
-| **Massimo** (`max`) | risolve, poi ricontrolla da capo la propria soluzione prima di mostrarla |
+| **Basso** (`low`) | risponde senza ragionare |
+| **Medio** (`medium`) | lo decide la domanda (`intelligence-routing.js`) |
+| **Alto** (`high`) | ragiona sempre |
+| **Extra** (`extra`) | ragiona sempre, con il doppio dello spazio |
+| **Max** (`max`) | come Extra, poi ricontrolla da capo la propria soluzione prima di mostrarla |
 
-A voce il ragionamento resta su Auto. La ricerca sul web parte da sola quando il web risponde meglio della memoria
+A voce il ragionamento resta su Medio. La ricerca sul web parte da sola quando il web risponde meglio della memoria
 (`research-policy.js`) e la parte Web è accesa: senza fonti risponde il modello, tranne sui dati che cambiano.
 
 Zenit chiama **Qwen4 35B-A3B** (Apache-2.0) se è installato e ci sono almeno 6 GB di RAM liberi; altrimenti ragiona

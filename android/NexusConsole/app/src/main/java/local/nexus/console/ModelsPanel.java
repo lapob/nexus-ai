@@ -81,17 +81,20 @@ final class ModelsPanel {
         LinearLayout card = slot;
         card.setTag("models");
         topic.say(gb(last.optDouble("totalBytes")), "");
-        // In vista il modello che risponde; gli altri si aprono sul posto.
+        // In vista i modelli che rispondono; gli altri si aprono sul posto.
         FoldView others = new FoldView(ui, all);
-        int shown = 0;
+        int shown = 0, hidden = 0;
         for (int index = 0; index < models.length(); index++) {
             JSONObject model = models.optJSONObject(index);
             // Un server non ancora aggiornato elenca anche i modelli di prova: qui contano solo quelli in uso.
             if (model == null || !model.optBoolean("inUse")) continue;
-            if (shown > 0) others.body().addView(ui.divider());
-            (shown++ == 0 ? card : others.body()).addView(row(model));
+            boolean answers = shown == 0 || "deep".equals(model.optString("role"));
+            LinearLayout place = answers ? card : others.body();
+            if (shown++ > 0) place.addView(ui.divider());
+            place.addView(row(model));
+            if (!answers) hidden++;
         }
-        if (shown < 2) return;
+        if (hidden == 0) return;
         card.addView(others, new LinearLayout.LayoutParams(-1, -2));
         card.addView(ui.moreRow(others, shown, open -> all = open), ui.foldRow());
     }
@@ -119,10 +122,13 @@ final class ModelsPanel {
 
     private static String role(String role) {
         switch (role) {
-            case "chat": return "Conversazione e agente";
+            case "chat": return "Ogni giorno";
+            case "deep": return "Problemi complessi";
             case "memory": return "Memoria e ricerca";
             case "vision": return "Legge le immagini";
             case "image": return "Crea immagini";
+            case "design": return "Immagini con scritte e modifiche";
+            case "upscale": return "Immagini in 4K";
             case "voice": return "Voce";
             case "hearing": return "Ascolto";
             default: return "";

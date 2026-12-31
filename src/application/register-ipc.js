@@ -63,7 +63,7 @@ const { decryptArchive, encryptArchive } = require('../infrastructure/storage/en
 const { meaningScale, preferredMeaningModel } = require('../ai/meaning-models');
 const { explicitMemoryInstruction, memoryQueryText } = require('../infrastructure/storage/personal-memory-store');
 const { configureContinuityTask, continuityTaskStatus, createTrackedExecFileRunner } = require('../infrastructure/windows/continuity-task');
-const { MODEL_PROFILES, adaptiveModelSelection, automaticChatCandidates, isUserSelectableModel, modelSuitability, preferredVisionModel, profileModels, provisioningStatus, publicModelName } = require('../ai/model-manifest');
+const { MODEL_CATALOG, MODEL_PROFILES, adaptiveModelSelection, automaticChatCandidates, isUserSelectableModel, modelSuitability, preferredVisionModel, profileModels, provisioningStatus, publicModelName } = require('../ai/model-manifest');
 const { CHANNELS, parseChatRequest, parseClipboardText, parseExternalUrl, parseEmbeddingRequest, parseModelName, parseRequestId, parseAgentInstruction, parseAgentPlanningRequest, parseActionTicket, parseWorkflowId, parseWorkflowCreate, parseWorkflowDecision, parseTrainingExample, parseProvisioningProfile } = require('./ipc-contracts');
 const { MODEL_WARMUP_TIMEOUT_MS, createAdaptiveSettingsResolver, createWarmupSingleflight, residentModelOptions } = require('./runtime-warmup-policy');
 const { enforcePublicCitationUrls, ensurePublicCitation, researchLanguage, researchQuestion } = require('../research/research-orchestrator');
@@ -780,7 +780,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       return attachment.content;
     }).join('\n\n========\n\n');
   };
-  /** «Massimo»: prima una soluzione che non si mostra, poi la domanda di ricontrollarla. Se la prima non riesce si risponde come sempre. */
+  /** «Max»: prima una soluzione che non si mostra, poi la domanda di ricontrollarla. Se la prima non riesce si risponde come sempre. */
   const draftFirst = async (messages, solve, signal, onRecheck) => {
     try {
       const draft = String((await solve(messages)).message?.content || '').trim();
@@ -1919,7 +1919,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       throwIfRequestAborted(controller.signal);
       if (settings.deepMind) { deliberateThinking = parsed.effort !== 'low'; restDeepMind = deepMind.hold(settings); } else deepMind.daily();
       const attachmentContext = resolveAttachmentContext(attachmentIds, event.sender.id);
-      const cacheAllowed = parsed.effort === 'auto' && canUseResponseCache({ question, mode, history, attachmentIds });
+      const cacheAllowed = parsed.effort === 'medium' && canUseResponseCache({ question, mode, history, attachmentIds });
       const cacheNamespace = cacheAllowed ? responseCacheNamespace(settings) : '';
       const cached = cacheAllowed ? responseCache?.find(question, { namespace: cacheNamespace }) : null;
       if (cached) {
@@ -2083,7 +2083,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       });
       const streamToNaturalStop = async (model) => {
         if (!inferenceStartedAt) inferenceStartedAt = performance.now();
-        // «Massimo» sul PC: il servizio pubblico lo fa già da sé.
+        // «Max» sul PC: il servizio pubblico lo fa già da sé.
         const turn = parsed.effort === 'max' && distributionMode !== 'public'
           ? await draftFirst(prepared.messages, (messages) => streamWithModel(model, messages, false, `${requestId}-draft`, () => {}), controller.signal, () => emit(event, { type: 'phase', requestId, phase: { step: 'verify', label: 'Ricontrollo la soluzione da capo' } }))
           : prepared.messages;
@@ -2226,7 +2226,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       return sumAnswer(JSON.parse(result.message.content));
     } catch (error) { if (signal?.aborted) throw error; return ''; }
   };
-  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, effort: requestedEffort = 'auto', research = true, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
+  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, effort: requestedEffort = 'medium', research = true, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
     const assertRemoteActive = () => { throwIfRequestAborted(remoteSignal); assertAuthorized?.(); };
     assertRemoteActive();
     if (ephemeral || publicIngress || distributionMode === 'server') {
@@ -2237,7 +2237,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     report('Comprendo la richiesta e preparo il contesto…');
     const parsed = parseChatRequest({ question: text, mode, history: conversation.turns }, companion ? { turns: 2_000 } : {});
     // A voce non si aspetta: decide sempre la domanda.
-    const effort = companion ? 'auto' : effortOf(requestedEffort);
+    const effort = companion ? 'medium' : effortOf(requestedEffort);
     const talkedTurns = Math.min(16, parsed.history.length);
     const hasRemoteAttachments = Boolean(attachments?.context || attachments?.images?.length);
     const instantReply = !hasRemoteAttachments && parsed.mode !== 'deep' && normalizeConversationPreferences(conversationPreferences, ephemeral ? {} : getSettings().personalization).responseLanguage === 'auto'
@@ -2711,7 +2711,9 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   // Modelli che la configurazione usa davvero: la pulizia dei modelli di prova non li tocca mai.
   const modelsInUse = () => {
     const settings = getSettings();
-    return [settings.model, settings.chatModel, settings.fastModel, settings.embeddingModel].filter((name) => typeof name === 'string' && name.trim());
+    // In coda i modelli profondi: si danno il cambio con quello di ogni giorno, quindi non compaiono nelle impostazioni.
+    const deep = Object.values(MODEL_CATALOG).filter((model) => model.role === 'deep').map((model) => model.id);
+    return [settings.model, settings.chatModel, settings.fastModel, settings.embeddingModel, ...deep].filter((name) => typeof name === 'string' && name.trim());
   };
   return {
     modelsInUse,

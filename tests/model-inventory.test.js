@@ -27,16 +27,17 @@ test('elenco modelli: solo quelli in uso, nei due formati di manifest, con immag
     const image = path.join(root, 'immagini');
     fs.mkdirSync(path.join(image, 'unet'), { recursive: true });
     fs.writeFileSync(path.join(image, 'unet', 'flux.safetensors'), Buffer.alloc(300));
+    fs.writeFileSync(path.join(image, 'unet', 'ming_image.safetensors'), Buffer.alloc(200));
     fs.writeFileSync(path.join(image, 'note.txt'), 'non un peso');
     const inventory = createModelInventory({
       library: root, modelsInUse: () => ['Gemma4:26b-a4b-it-qat', 'qwen3-vl:8b', 'mai-installato:1b'],
-      extras: [{ role: 'image', label: 'FLUX.2 klein 4B', directories: () => [image] }, { role: 'voice', label: 'Voce', directories: () => [path.join(root, 'assente')] }]
+      extras: [{ role: 'image', label: 'FLUX.2 klein 4B', directories: () => [image], only: (file) => !file.startsWith('ming') }, { role: 'design', label: 'Ming', directories: () => [image], only: (file) => file.startsWith('ming') }, { role: 'voice', label: 'Voce', directories: () => [path.join(root, 'assente')] }]
     })();
     assert.deepEqual(inventory.models.map((model) => [model.name, model.role, model.bytes]), [
-      ['gemma4:26b-a4b-it-qat', 'chat', 1000], ['qwen3-vl:8b', 'vision', 600], ['FLUX.2 klein 4B', 'image', 300]
+      ['gemma4:26b-a4b-it-qat', 'chat', 1000], ['qwen3-vl:8b', 'vision', 600], ['FLUX.2 klein 4B', 'image', 300], ['Ming', 'design', 200]
     ]);
-    assert.equal(inventory.models[0].label, 'NexusNXS Apex');
-    assert.equal(inventory.totalBytes, 1900);
+    assert.equal(inventory.models[0].label, 'Sirio 3.0');
+    assert.equal(inventory.totalBytes, 2100);
     assert.ok(!JSON.stringify(inventory).includes(path.basename(root)), 'nessun percorso verso il telefono');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

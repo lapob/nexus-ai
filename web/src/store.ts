@@ -59,7 +59,7 @@ const MAX_CONVERSATIONS = 100;
 const MAX_MESSAGES = 120;
 
 const DEFAULT_STATE: State = {
-  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, workspace: 'chat', workspaceOf: {}, familyOf: {}, activeId: null, mode: 'fast', effort: 'auto',
+  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, workspace: 'chat', workspaceOf: {}, familyOf: {}, activeId: null, mode: 'fast', effort: 'medium',
   preferences: { responseStyle: 'natural', tone: 'neutral', responseLanguage: 'auto' },
   generating: false, phase: ''
 };
@@ -86,7 +86,7 @@ function load(): State {
     const activeId = conversations.some((item) => item.id === parsed.activeId) ? parsed.activeId : null;
     // «web» era un interruttore: ora la ricerca parte da sola quando serve.
     const { web: _web, ...kept } = parsed;
-    return { ...DEFAULT_STATE, ...kept, mode: parsed.mode === 'deep' ? 'deep' : 'fast', effort: isEffort(parsed.effort) ? parsed.effort : 'auto', conversations, activeId, workspaceOf, familyOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
+    return { ...DEFAULT_STATE, ...kept, mode: parsed.mode === 'deep' ? 'deep' : 'fast', effort: isEffort(parsed.effort) ? parsed.effort : 'medium', conversations, activeId, workspaceOf, familyOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
       projects, projectOf, projectView: known.has(parsed.projectView) ? parsed.projectView : null, generating: false, phase: '' };
   } catch { return DEFAULT_STATE; }
 }

@@ -93,20 +93,20 @@ function needsWorkingOut(text) {
 
 /** Risposta e ragionamento condividono lo stesso tetto di parole: chi ragiona ne riceve di più. */
 const THINKING_TOKENS = 5_000;
-/** Chi chiede di pensarci accetta di aspettare: misurato il 31/12/2026, i conti lunghi superano 9.000 parole di ragionamento. */
-const DEEP_THINKING_TOKENS = 9_000;
+// Chi chiede di pensarci di più accetta di aspettare: misurato il 31/12/2026, i conti lunghi superano 9.000 parole di ragionamento.
 
-/** Quanto ragionare lo sceglie chi scrive; «auto» lo capisce dalla domanda. */
-const effortOf = (value) => (['low', 'high', 'max'].includes(value) ? value : 'auto');
-const thinkingTokens = (effort) => (effort === 'high' || effort === 'max' ? DEEP_THINKING_TOKENS : THINKING_TOKENS);
+/** Quanto ragionare lo sceglie chi scrive; «medium» lo capisce dalla domanda. */
+const EFFORT_TOKENS = Object.freeze({ low: THINKING_TOKENS, medium: THINKING_TOKENS, high: 8_000, extra: 16_000, max: 16_000 });
+const effortOf = (value) => (typeof value === 'string' && Object.hasOwn(EFFORT_TOKENS, value) ? value : 'medium');
+const thinkingTokens = (effort) => EFFORT_TOKENS[effortOf(effort)];
 
 const RECHECK = 'Rileggi la tua risposta come un revisore severo: rifai i conti per un’altra strada, prova un caso semplice, cerca condizioni dimenticate e affermazioni che non puoi sostenere. Correggi ogni errore. Poi scrivi la risposta finale completa nella lingua e nel formato della domanda, senza accennare alla revisione.';
 
-/** «Massimo»: alla prima soluzione, mai mostrata, ne segue una seconda che la ricontrolla da capo. */
+/** «Max»: alla prima soluzione, mai mostrata, ne segue una seconda che la ricontrolla da capo. */
 function recheckMessages(messages, draft) { return [...messages, { role: 'assistant', content: draft }, { role: 'user', content: RECHECK }]; }
 
-function shouldUseDeliberateThinking({ question, requestedMode = 'fast', effort = 'auto' } = {}) {
-  if (effort !== 'auto') return effort !== 'low';
+function shouldUseDeliberateThinking({ question, requestedMode = 'fast', effort = 'medium' } = {}) {
+  if (effort !== 'medium') return effort !== 'low';
   // Il modello principale è già più capace del fast model. Attivare una lunga
   // traccia di ragionamento per ogni codice, allegato o richiesta "Pro" può
   // moltiplicare il TTFT senza migliorare il risultato. La abilitiamo soltanto

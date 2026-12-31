@@ -40,6 +40,7 @@ const { ToolBus } = require('../agents/tool-bus');
 const { normalizeArtifacts } = require('../application/artifact-stream');
 const { translationRequest } = require('../application/text-translation');
 const { effortOf } = require('../application/intelligence-routing');
+const { publicModelName } = require('../ai/model-manifest');
 const { normalizeConversationPreferences } = require('../shared/conversation-preferences');
 const { deviceGraph } = require('./device-graph');
 const { DeviceNotificationHub } = require('./device-notification-hub');
@@ -232,8 +233,8 @@ function publicModelEntries(models) {
   // workstation. Il router interno resta libero di selezionare il modello
   // migliore per qualita, latenza e carico senza rivelarne identita o taglia.
   return [
-    { internalId: 'automatic', public: { id: 'nexus-fast', name: 'Sirio 3.0', mode: 'fast', available: true } },
-    { internalId: 'automatic', public: { id: 'nexus-deep', name: 'Zenit 3.0', mode: 'deep', available: true } }
+    { internalId: 'automatic', public: { id: 'nexus-fast', name: publicModelName('gemma4:26b-a4b-it-qat'), mode: 'fast', available: true } },
+    { internalId: 'automatic', public: { id: 'nexus-deep', name: publicModelName('qwen4:35b-a3b-iq3'), mode: 'deep', available: true } }
   ];
 }
 
@@ -975,6 +976,7 @@ class RemoteSessionGateway {
     this.guestSessions = new Map();
     /** Con `publicSwitch` l'ingresso pubblico si apre e si chiude da Control, e nasce chiuso. */
     this.publicSwitch = publicSwitch === true;
+    this.choices = {};
     this.privateDoor = createPrivateDoor({ filePath: privateDoorPath });
     this.publicConnections = new Set();
     this.crowd = createCrowd();
@@ -1267,13 +1269,20 @@ class RemoteSessionGateway {
       this.securityEvents.append('knowledge.extraction.blocked', { severity: 'critical', detail: 'Pattern di estrazione progressiva', sessionId: guest.id });
       throw requestFailure('Questa richiesta non può accedere alla struttura interna del servizio.', 'GUEST_EXTRACTION_BLOCKED', 403);
     }
-    const requestCost = (descriptor.mode === 'deep' ? 4 : 2) * (descriptor.effort === 'max' ? 2 : 1);
+    const requestCost = (descriptor.mode === 'deep' ? 4 : 2) * (['extra', 'max'].includes(descriptor.effort) ? 2 : 1);
     if (!this.guestDailyAllowed(guest, 'message', requestCost, 240)) {
       throw requestFailure('Limite giornaliero raggiunto. Riprova più tardi.', 'GUEST_DAILY_LIMIT', 429);
     }
     this.requestLedger.begin(descriptor.key, descriptor.fingerprint, guest.installationHash);
+    this.countChoice(descriptor);
     const execution = this.startGuestExecution(guest, body, descriptor);
     return { descriptor, state: 'started', entry: null, execution };
+  }
+
+  /** Quale modello e quanto ragionamento si scelgono, per Control: solo quante volte, mai chi né che cosa. */
+  countChoice({ mode, effort }) {
+    this.choices[mode] = (this.choices[mode] || 0) + 1;
+    this.choices[effort] = (this.choices[effort] || 0) + 1;
   }
 
   /** Stessi confini di un messaggio: frequenza, quota giornaliera propria e tentativi di estrazione del servizio. */
@@ -2009,6 +2018,7 @@ class RemoteSessionGateway {
           aiQuickStart: this.aiPaused() && typeof this.aiQuickStartProvider === 'function' ? this.aiQuickStartProvider() === true : false,
           uptimeSeconds: Math.round(process.uptime()),
           requests: this.guestCapacity(),
+          choices: this.choices,
           anonymousSessions: this.guestSessions.size,
           connectedStreams: this.eventStreams.size + this.telemetryStreams.size,
           // Centro di comando: stato misurato di ricerca locale e immagini, insieme al motore AI (solo stati, niente indirizzi).
@@ -4504,7 +4514,9 @@ class RemoteSessionGateway {
               streamCursor += value.length;
               frame({ type: 'token', token: value, cursor: streamCursor });
             } : undefined;
-            const updated = await this.onMessage({ conversation, text, mode: body.mode === 'deep' ? 'deep' : 'fast', effort: effortOf(body.effort), onSources: (sources) => { const list = publicSourceList(sources); if (list.length) frame({ type: 'sources', sources: list }); }, device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
+            const choice = { mode: body.mode === 'deep' ? 'deep' : 'fast', effort: effortOf(body.effort) };
+            this.countChoice(choice);
+            const updated = await this.onMessage({ conversation, text, ...choice, onSources: (sources) => { const list = publicSourceList(sources); if (list.length) frame({ type: 'sources', sources: list }); }, device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
             assertAuthorized();
             if (messageKey) {
               this.completedRemoteMessages.set(messageKey, Date.now());
