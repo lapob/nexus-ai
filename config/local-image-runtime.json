@@ -38,5 +38,23 @@
       "expectedBytes": 501324814,
       "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1"
     }
+  },
+  "design": {
+    "family": "ming-image",
+    "name": "ming_image_0.2_design_int8_convrot.safetensors",
+    "source": "https://huggingface.co/Comfy-Org/Ming-Image",
+    "license": "mit",
+    "expectedBytes": 6175239953,
+    "sha256": "40732a86d99e47df8decc99acdee45ee42fd5d7ea6d3c70d5b6d40ec999a55a1",
+    "textEncoder": {
+      "name": "ming_image_0.2_ling_mini_2.0_w4a8.safetensors",
+      "expectedBytes": 12813574339,
+      "sha256": "568f398909e5333877f8eae6167f97550541b6b568cf130da7b6900083c20cb0"
+    },
+    "vae": {
+      "name": "ming_image_vae_bf16.safetensors",
+      "expectedBytes": 253816696,
+      "sha256": "7f5bed402dc8c77dc2e0ab1929a85d4df433b7cf7b599dfa8c353da98db0b90a"
+    }
   }
 }

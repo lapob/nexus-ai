@@ -98,6 +98,7 @@ export const MODEL_COMPONENTS = Object.freeze([
   { name: 'Gemma 4 26B-A4B QAT (main chat model, served by Ollama)', license: 'Apache-2.0', source: 'https://huggingface.co/google' },
   { name: 'Qwen3 (embedding and vision models, served by Ollama)', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen' },
   { name: 'FLUX.2 [klein] 4B (image model, fp8) and FLUX.2 VAE', license: 'Apache-2.0', source: 'https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8' },
+  { name: 'Ming-Image Design by inclusionAI, with its Ling mini 2.0 text encoder and VAE (lettering and image editing model, ComfyUI packaging)', license: 'MIT', source: 'https://huggingface.co/Comfy-Org/Ming-Image' },
   { name: 'SeedVR2 3B by ByteDance Seed (4K image upscaling model and VAE, fp8, ComfyUI packaging)', license: 'Apache-2.0', source: 'https://huggingface.co/ByteDance-Seed/SeedVR2-3B' },
   { name: 'Qwen3 4B text encoder for FLUX.2 [klein] (fp8, ComfyUI packaging)', license: 'Apache-2.0', source: 'https://huggingface.co/Comfy-Org/z_image_turbo' },
   { name: 'Qwen3-TTS 1.7B CustomVoice by the Qwen team, Alibaba Cloud (main voice model, GGUF q8_0)', license: 'Apache-2.0', source: 'https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice' },

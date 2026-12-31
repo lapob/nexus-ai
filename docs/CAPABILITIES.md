@@ -20,7 +20,7 @@ budget o girare in CPU.
 | Memoria | Preferenze e fatti personali modificabili, con provenienza e scadenza; tutto ciò che si dice con l’assistente, per sempre, ritrovato per parole, significato e data | `personal-memory.sqlite3`, `talk.sqlite3` | Solo proprietario; web app e app pubblica non hanno memoria |
 | Accesso | Il proprietario entra sempre; agli altri l'AI si apre e si chiude da Control | — | Chiudere vale subito |
 | Visione | Legge immagini allegate (schermate, foto, documenti) | Gemma 4 26B, lo stesso modello della chat | Nessuno scambio in VRAM; i PC senza Gemma usano qwen3-vl |
-| Immagini | Genera e modifica immagini (anche con maschera e variazioni di stile); le ingrandisce in 4K senza ridisegnare il soggetto | ComfyUI + FLUX.2 [klein] 4B fp8 (4 passi, encoder Qwen3-4B, VAE FLUX.2); 7–12 s a 1024², ~4 GB di VRAM; ingrandimento con SeedVR2 in un solo passo, circa 40 s | Non contemporanea alla chat in VRAM; Z-Image-Turbo resta come ripiego in `config/local-image-runtime.json` |
+| Immagini | Genera e modifica immagini (anche con maschera e variazioni di stile); le ingrandisce in 4K senza ridisegnare il soggetto | ComfyUI + FLUX.2 [klein] 4B fp8 (4 passi, encoder Qwen3-4B, VAE FLUX.2); circa 6 s a 1024² da spento e 5 dopo; scritte, grafica e modifiche con Ming-Image Design (12 passi, 15–25 s), che cambia solo ciò che si chiede; ingrandimento con SeedVR2 in un solo passo, circa 40 s | Non contemporanea alla chat in VRAM; Z-Image-Turbo resta come ripiego in `config/local-image-runtime.json` |
 | Voce | Risponde a voce mentre la frase nasce, si interrompe parlando; trascrizione locale in 25 lingue europee | ZONOS3-Mini (predefinita, CPU), Kokoro di riserva; Parakeet TDT 0.6B v3 (CPU), Whisper di riserva | In Control solo l’assistente usa il microfono, mentre è a schermo; l'audio non si salva |
 | Azioni sul PC | Apre app e file, legge e scrive file, crea progetti multi-file, esegue script e `npm run` | `agents/action-tools.js`: `open_application`, `open_path`, `read_file`, `write_file(s)`, `run_script`, `run_command`, cestino | Solo nella cartella di lavoro, con consenso, checkpoint e ripristino; niente shell libera |
 | Integrazioni | Server MCP locali e flussi n8n configurati dal proprietario | `plugins/local-integrations.js`, `run_integration` | Solo integrazioni dichiarate e validate |
@@ -41,7 +41,8 @@ In ordine di valore per il proprietario. Ogni voce è un progetto a sé, con tes
    permesso (lettura, clic, completo). Rischio più alto: va dopo il browser.
 4. **Immagini al massimo**: fatto il 20/12/2026 il confronto Z-Image-Turbo contro FLUX.2 [klein] 4B (8 prompt,
    stesso seed, 1024²): klein 7–12 s contro 36–107 s, qualità pari o migliore su testo, ritratti e paesaggi;
-   adottato. Prossimo passo: la modifica con immagini di riferimento multiple, che klein supporta.
+   adottato. Il 31/12/2026 si è aggiunto Ming-Image Design per testo e modifiche: conta e scrive giusto dove klein
+   sbagliava, e lascia intatto il resto dell'immagine. Sulle scritte piccole può ancora sbagliare una parola.
 5. **Giochi**: aiuto durante il gioco (guida, lettura dello schermo) solo con la modalità gioco che libera la
    GPU; non deve rubare frame.
 

@@ -2606,7 +2606,7 @@ class RemoteSessionGateway {
       this.imageGenerationService.wake?.();
       // Ingrandimento: stessa descrizione, nessuna riscrittura. Modifica: descrizione nuova completa.
       const refined = body.enhance === false || mode === 'upscale' ? prompt : await this.refineImagePrompt(prompt, imageController.signal, mode === 'edit' ? base : '');
-      const result = await this.imageGenerationService.generate({ prompt: refined, size, signal: imageController.signal, mode, source, mask, strength: body.strength });
+      const result = await this.imageGenerationService.generate({ prompt: refined, change: mode === 'edit' ? prompt : '', size, signal: imageController.signal, mode, source, mask, strength: body.strength });
       if (imageController.signal.aborted || response.destroyed) return;
       this.assertServing();
       response.writeHead(200, {

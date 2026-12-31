@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { ImageSwitch } = require('../src/ai/image-switch');
-const { ImageGenerationService, buildComfyWorkflow, buildUpscaleWorkflow, cleanEndpoint, detectImageMime, markSynthetic, stripPngMetadata } = require('../src/ai/image-generation-service');
+const { ImageGenerationService, buildComfyWorkflow, buildDesignWorkflow, buildUpscaleWorkflow, cleanEndpoint, detectImageMime, drawsLettering, markSynthetic, stripPngMetadata } = require('../src/ai/image-generation-service');
 
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 
@@ -674,4 +674,46 @@ test('le immagini dell\'AI lo dichiarano nel file, senza toccare i pixel né dir
     assert.doesNotMatch(marked.toString('latin1'), /flux|qwen|comfy/i);
   }
   assert.deepEqual(markSynthetic(Buffer.from('RIFF')), Buffer.from('RIFF'));
+});
+
+test('il grafico: scritte e modifiche passano da lui, foto e zone disegnate restano al generatore', async () => {
+  for (const text of ['A sign that reads "Forno del Borgo"', 'una locandina per la festa', 'A clean infographic about coffee', 'logo gufo']) assert.equal(drawsLettering(text), true, text);
+  for (const text of ['A red fox on moss at dawn', 'un pescatore sul molo', 'A 24" monitor on a desk', 'an analogous landscape']) assert.equal(drawsLettering(text), false, text);
+  const made = buildDesignWorkflow({ prompt: 'x', size: '1024x1536', model: 'm.safetensors', textEncoder: 't.safetensors', vae: 'v.safetensors' });
+  assert.deepEqual([made[10].inputs.width, made[10].inputs.height, made[6].inputs.steps], [1024, 1536, 12]);
+  assert.equal(made[4].inputs.vae, undefined);
+  const changed = buildDesignWorkflow({ prompt: 'x', size: '1024x1024', source: 'in.png', model: 'm.safetensors', textEncoder: 't.safetensors', vae: 'v.safetensors' });
+  assert.deepEqual(changed[4].inputs['images.image_1'], ['21', 0], 'l\'immagine si guarda, non si ricomincia');
+  assert.deepEqual(changed[10].inputs.width, ['22', 0], 'stesse proporzioni di partenza');
+
+  const names = { designModel: 'm.safetensors', designTextEncoder: 't.safetensors', designVae: 'v.safetensors' };
+  const drawn = async (request, { status = 200, free = 24e9 } = {}) => {
+    const seen = [];
+    const service = new ImageGenerationService({ ...zBase, ...names, freeMemory: () => free, sleep: async () => {}, fetchImpl: async (url, init) => {
+      if (url.endsWith('/upload/image')) return Response.json({ name: 'in.png', subfolder: '', type: 'input' });
+      if (url.endsWith('/prompt')) {
+        const flow = JSON.parse(init.body).prompt, designer = flow[4]?.class_type === 'TextEncodeMingImageEdit';
+        seen.push(designer ? flow[4].inputs.prompt : 'generatore');
+        return designer && status !== 200 ? Response.json({ error: 'manca' }, { status }) : Response.json({ prompt_id: 'job-5' });
+      }
+      if (url.endsWith('/history/job-5')) return Response.json({ 'job-5': { outputs: { 13: { images: [{ filename: 'out.png', type: 'output' }] } } } });
+      return new Response(png, { headers: { 'content-type': 'image/png' } });
+    } });
+    await service.generate(request);
+    return seen;
+  };
+  const edit = { prompt: 'scena intera', change: 'metti la neve', mode: 'edit', source: png };
+  assert.deepEqual(await drawn({ prompt: 'A red fox' }), ['generatore']);
+  assert.deepEqual(await drawn({ prompt: 'A sign "Bar"' }), ['A sign "Bar"']);
+  assert.deepEqual(await drawn(edit), ['metti la neve. Keep everything else in the picture exactly the same.'], 'le parole di chi chiede, non la scena riscritta');
+  assert.match((await drawn({ ...edit, strength: .55 }))[0], /subtly/);
+  assert.match((await drawn({ ...edit, strength: .88 }))[0], /boldly/);
+  assert.deepEqual(await drawn({ ...edit, mask: png }), ['generatore']);
+  assert.deepEqual(await drawn(edit, { free: 6e9 }), ['generatore'], 'poca memoria libera: si resta leggeri');
+  assert.equal((await drawn(edit, { status: 400 })).at(-1), 'generatore', 'non installato: l\'immagine riesce lo stesso');
+});
+
+test('un errore di ComfyUI si dice subito, senza aspettare la scadenza', async () => {
+  const service = new ImageGenerationService({ ...zBase, sleep: async () => {}, fetchImpl: async (url) => url.endsWith('/prompt') ? Response.json({ prompt_id: 'job-6' }) : Response.json({ 'job-6': { outputs: {}, status: { status_str: 'error', completed: false } } }) });
+  await assert.rejects(service.generate({ prompt: 'x' }), { code: 'IMAGE_PROVIDER_ERROR' });
 });

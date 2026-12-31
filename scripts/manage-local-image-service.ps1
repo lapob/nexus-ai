@@ -115,10 +115,13 @@ if ($Action -eq 'start') {
     '--disable-api-nodes',
     '--disable-all-custom-nodes',
     '--disable-metadata',
-    # Misurato su RX 9070 XT: il campionamento dura <1 s, il tempo andava in ricarica del checkpoint
-    # (cache a pressione RAM) e nella decodifica VAE con split attention. SDPA + cache LRU dei nodi.
     '--use-pytorch-cross-attention',
-    '--cache-lru', '12',
+    # I pesi vanno dal disco alla scheda video senza fermarsi nella RAM: la prima immagine passa da 42 a 6 secondi e
+    # il grafico non riempie più i 32 GB. Senza cache dei nodi: riusando un modello già scaricato con il caricamento
+    # dinamico, su questa scheda uscivano immagini rovinate (31/12/2026); da capo sono identiche byte per byte.
+    '--enable-dynamic-vram',
+    '--fast-disk',
+    '--cache-none',
     # Pesi parcheggiati in RAM normale, non bloccata: Windows può recuperarla se serve (misurati 10,75 GiB bloccati).
     '--disable-pinned-memory'
   )
