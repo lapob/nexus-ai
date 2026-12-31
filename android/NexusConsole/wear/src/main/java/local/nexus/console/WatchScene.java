@@ -307,9 +307,6 @@ final class WatchScene extends FrameLayout {
 
     // #region Posizioni
 
-    /** Quanto si raccoglie una pagina mentre se ne va, sul tondo del vetro. */
-    private static final float PAGE_SCALE = .9f;
-
     private void layoutScene() {
         float open = Math.max(0f, Math.min(1f, stageOpen)), covered = Math.max(0f, Math.min(1f, sheetOpen));
         View cover = sheetView();
@@ -323,13 +320,13 @@ final class WatchScene extends FrameLayout {
             // Tornando, la pagina esce a destra e il nucleo arriva da sinistra, senza passare per quelle in mezzo.
             boolean arrives = returning > 0f && index == WatchPages.CORE;
             float away = arrives ? 0f : index - position, near = arrives ? returning : (1f - Math.min(1f, Math.abs(away))) * (1f - returning);
-            // Tra una pagina e l'altra niente trasparenza: scorrono intere, una dopo l'altra come su un nastro.
+            // Tra una pagina e l'altra niente trasparenza e una misura sola: scorrono intere, una dopo l'altra come su un nastro.
             // Le parole della pagina se ne vanno prima che arrivino quelle della domanda: mai due scritte nello stesso punto.
             float alpha = (near > 0f ? 1f : 0f) * Math.max(0f, 1f - 2.4f * open) * (1f - covered) * (1f - covered);
             boolean shown = alpha > .004f;
             if (shown != (view.getVisibility() == VISIBLE)) view.setVisibility(shown ? VISIBLE : INVISIBLE);
             if (!shown) continue;
-            float scale = (PAGE_SCALE + (1f - PAGE_SCALE) * near) * (1f - .08f * open) * (1f + .12f * covered);
+            float scale = (1f - .08f * open) * (1f + .12f * covered);
             view.setAlpha(alpha);
             WatchLens.focus(view, motion.enabled() ? Math.max(covered, open) : 0f);
             view.setTranslationX(arrives ? (returning - 1f) * size : returning * size + (across ? away * size : 0f));
@@ -343,7 +340,7 @@ final class WatchScene extends FrameLayout {
         if (coreShown != (coreHolder.getVisibility() == VISIBLE)) coreHolder.setVisibility(coreShown ? VISIBLE : INVISIBLE);
         if (coreShown) {
             // Il nucleo e il tasto che ha davanti sono una cosa sola: stessa scala, stessa strada della pagina.
-            float away = returning > 0f ? 0f : WatchPages.CORE - position, homeScale = (PAGE_SCALE + (1f - PAGE_SCALE) * home) * (1f + .12f * covered), atHome = homeScale * WatchPages.CORE_SIZE / .42f, scale = atHome + (STAGE_SCALE + (ALONE_SCALE - STAGE_SCALE) * alone - atHome) * stageOpen;
+            float away = returning > 0f ? 0f : WatchPages.CORE - position, homeScale = 1f + .12f * covered, atHome = homeScale * WatchPages.CORE_SIZE / .42f, scale = atHome + (STAGE_SCALE + (ALONE_SCALE - STAGE_SCALE) * alone - atHome) * stageOpen;
             float homeY = .5f + (WatchPages.CORE_Y - .5f + pages.coreDrift() / size) * homeScale + (across ? 0f : away), y = homeY + (STAGE_Y + (.5f - STAGE_Y) * alone - homeY) * stageOpen, half = size * CORE_BASE / 2f;
             coreHolder.setAlpha(alpha);
             coreHolder.setScaleX(scale);

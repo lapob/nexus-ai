@@ -143,6 +143,7 @@ test('orologio: la vibrazione ha tre forze e rispetta quella di sistema; la cope
 
 test('orologio: Indietro risale di un gradino e non esce mai da Control; una domanda toglie di mezzo i fogli', () => {
   const scene = watchFile('WatchScene.java');
+  assert.match(scene, /float scale = \(1f - \.08f \* open\) \* \(1f \+ \.12f \* covered\);/, 'cambiando pagina la misura resta quella');
   assert.match(scene, /if \(trail\.isEmpty\(\)\) closeSheet\(\);\s+else openSheet\(trail\.peek\(\)/);
   assert.match(scene, /if \(page == WatchPages\.CORE\) \{ listener\.onMenu\([^;]*\); return; \}/);
   assert.doesNotMatch(watchFile('WatchActivity.java'), /[^.\w]finish\(\)|moveTaskToBack/);
