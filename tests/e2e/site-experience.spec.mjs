@@ -200,7 +200,7 @@ test("the mobile navigation is icon-only, fullscreen and keyboard safe at every 
     await toggle.click();
     const navigation = page.getByRole("navigation", { name: "Navigazione principale" });
     await expect(navigation).toBeVisible();
-    await page.waitForTimeout(300);
+    await navigation.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))));
     await expect(page.getByRole("button", { name: "Chiudi navigazione" })).toHaveAttribute("aria-expanded", "true");
 
     const state = await page.evaluate(() => {
