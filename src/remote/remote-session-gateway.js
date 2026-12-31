@@ -39,6 +39,7 @@ const { createCapabilityManifest } = require('../core/capability-registry');
 const { ToolBus } = require('../agents/tool-bus');
 const { normalizeArtifacts } = require('../application/artifact-stream');
 const { translationRequest } = require('../application/text-translation');
+const { effortOf } = require('../application/intelligence-routing');
 const { normalizeConversationPreferences } = require('../shared/conversation-preferences');
 const { deviceGraph } = require('./device-graph');
 const { DeviceNotificationHub } = require('./device-notification-hub');
@@ -231,8 +232,8 @@ function publicModelEntries(models) {
   // workstation. Il router interno resta libero di selezionare il modello
   // migliore per qualita, latenza e carico senza rivelarne identita o taglia.
   return [
-    { internalId: 'automatic', public: { id: 'nexus-fast', name: 'NexusNXS Rapido', mode: 'fast', available: true } },
-    { internalId: 'automatic', public: { id: 'nexus-deep', name: 'NexusNXS Pro', mode: 'deep', available: true } }
+    { internalId: 'automatic', public: { id: 'nexus-fast', name: 'Lampo', mode: 'fast', available: true } },
+    { internalId: 'automatic', public: { id: 'nexus-deep', name: 'Zenit', mode: 'deep', available: true } }
   ];
 }
 
@@ -1244,11 +1245,11 @@ class RemoteSessionGateway {
     const requestedModel = /^[a-z0-9._:/-]{1,128}$/i.test(String(body.model || '')) ? String(body.model) : 'automatic';
     const attachmentDigest = crypto.createHash('sha256').update(JSON.stringify(Array.isArray(body.attachments) ? body.attachments : [])).digest('hex');
     const conversationPreferences = normalizeConversationPreferences(body.conversationPreferences);
-    const webSearch = body.web === true && this.shares(guest, 'search');
-    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ text, history, mode, requestedModel, attachmentDigest, conversationPreferences, webSearch })).digest('hex');
+    const effort = effortOf(body.effort);
+    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ text, history, mode, requestedModel, attachmentDigest, conversationPreferences, effort })).digest('hex');
     const logicalId = clientMessageId || crypto.randomUUID();
     const key = crypto.createHash('sha256').update(`${guest.installationHash}:${logicalId}`).digest('hex');
-    return { key, fingerprint, clientMessageId, text, history, mode, requestedModel, conversationPreferences, webSearch };
+    return { key, fingerprint, clientMessageId, text, history, mode, requestedModel, conversationPreferences, effort };
   }
 
   prepareGuestExecution(guest, body) {
@@ -1266,7 +1267,7 @@ class RemoteSessionGateway {
       this.securityEvents.append('knowledge.extraction.blocked', { severity: 'critical', detail: 'Pattern di estrazione progressiva', sessionId: guest.id });
       throw requestFailure('Questa richiesta non può accedere alla struttura interna del servizio.', 'GUEST_EXTRACTION_BLOCKED', 403);
     }
-    const requestCost = descriptor.mode === 'deep' ? 4 : 2;
+    const requestCost = (descriptor.mode === 'deep' ? 4 : 2) * (descriptor.effort === 'max' ? 2 : 1);
     if (!this.guestDailyAllowed(guest, 'message', requestCost, 240)) {
       throw requestFailure('Limite giornaliero raggiunto. Riprova più tardi.', 'GUEST_DAILY_LIMIT', 429);
     }
@@ -1332,7 +1333,7 @@ class RemoteSessionGateway {
           text: descriptor.text,
           mode: descriptor.mode,
           conversationPreferences: descriptor.conversationPreferences,
-          webSearch: descriptor.webSearch === true,
+          effort: descriptor.effort,
           research: this.shares(guest, 'search'),
           requestedModel: await this.resolvePublicModel(descriptor.requestedModel),
           ephemeral: true,
@@ -4503,7 +4504,7 @@ class RemoteSessionGateway {
               streamCursor += value.length;
               frame({ type: 'token', token: value, cursor: streamCursor });
             } : undefined;
-            const updated = await this.onMessage({ conversation, text, mode: body.mode === 'deep' ? 'deep' : 'fast', webSearch: body.web === true, onSources: (sources) => { const list = publicSourceList(sources); if (list.length) frame({ type: 'sources', sources: list }); }, device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
+            const updated = await this.onMessage({ conversation, text, mode: body.mode === 'deep' ? 'deep' : 'fast', effort: effortOf(body.effort), onSources: (sources) => { const list = publicSourceList(sources); if (list.length) frame({ type: 'sources', sources: list }); }, device: { id: device.id, name: device.name }, publicIngress, report, signal, assertAuthorized, attachments, ...(onToken ? { onToken } : {}) });
             assertAuthorized();
             if (messageKey) {
               this.completedRemoteMessages.set(messageKey, Date.now());

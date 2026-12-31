@@ -234,7 +234,7 @@ test('«Pubblico» scelto ad AI spenta resta scelto quando la si accende; uno sp
 
 test('che cosa possono usare gli altri lo decide il PC: ciò che è tenuto non funziona da fuori, il proprietario ha tutto', async (t) => {
   const asked = [];
-  const { gateway, root, inside, outside, doorPath, post, enter, phone, command } = await server(t, { onMessage: async ({ research, webSearch }) => { asked.push([research, webSearch]); return { turns: [{ role: 'assistant', content: 'x' }] }; } });
+  const { gateway, root, inside, outside, doorPath, post, enter, phone, command } = await server(t, { onMessage: async ({ research, effort }) => { asked.push([research, effort]); return { turns: [{ role: 'assistant', content: 'x' }] }; } });
   const made = [];
   gateway.imageGenerationService = { available: true, generate: async () => { made.push(1); throw Object.assign(new Error('finto'), { code: 'IMAGE_BUSY' }); } };
   gateway.webImageSearch = async () => ({ images: [] });
@@ -243,13 +243,13 @@ test('che cosa possono usare gli altri lo decide il PC: ciò che è tenuto non f
   await command('public-open');
   const visitor = (await (await enter(outside)).json()).token, mine = (await (await enter(inside, { [HEADER]: readPrivateDoor(doorPath).key })).json()).token;
   const ask = (base, token, route, body) => post(base, `/api/guest/${route}`, body, token).then((response) => response.status);
-  assert.equal(await ask(outside, visitor, 'messages', { text: 'ciao', web: true }), 200);
+  assert.equal(await ask(outside, visitor, 'messages', { text: 'ciao', effort: 'max' }), 200);
   for (const action of ['keep-search', 'keep-images']) assert.equal((await command(action)).status, 200, action);
   assert.deepEqual(await parts(), { search: false, images: false });
   assert.equal(gateway.publicOpen(), true, 'togliere una parte non chiude');
-  assert.equal(await ask(outside, visitor, 'messages', { text: 'e adesso?', web: true }), 200);
-  assert.equal(await ask(inside, mine, 'messages', { text: 'e per me?', web: true }), 200);
-  assert.deepEqual(asked, [[true, true], [false, false], [true, true]]);
+  assert.equal(await ask(outside, visitor, 'messages', { text: 'e adesso?', effort: 'low' }), 200);
+  assert.equal(await ask(inside, mine, 'messages', { text: 'e per me?', effort: 'altro' }), 200);
+  assert.deepEqual(asked, [[true, 'max'], [false, 'low'], [true, 'auto']]);
   assert.equal(await ask(outside, visitor, 'images/generate', { prompt: 'una mela' }), 503);
   assert.equal(await ask(outside, visitor, 'images/search', { query: 'mela' }), 503);
   assert.equal(made.length, 0, 'non arriva nemmeno al generatore');

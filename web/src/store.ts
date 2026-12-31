@@ -3,7 +3,8 @@
  * @description Conversazioni solo locali (nessun account): stato esterno minimo con useSyncExternalStore e persistenza limitata.
  */
 import { useSyncExternalStore } from 'react';
-import type { ActionReview, ChatMode, PlanStep, Preferences, Source } from './api';
+import type { ActionReview, ChatMode, Effort, PlanStep, Preferences, Source } from './api';
+import { isEffort } from './minds.ts';
 import { family } from './branches.ts';
 // Archivio immagini caricato solo quando c'è qualcosa da cancellare: non pesa sull'avvio.
 const imageStore = () => import('./imagine.ts');
@@ -47,8 +48,7 @@ export interface State {
   familyOf: Record<string, string>;
   activeId: string | null;
   mode: ChatMode;
-  /** Ricerca web dal vivo per ogni messaggio (interruttore «Web» nel compositore). */
-  web: boolean;
+  effort: Effort;
   preferences: Preferences;
   generating: boolean;
   phase: string;
@@ -59,7 +59,7 @@ const MAX_CONVERSATIONS = 100;
 const MAX_MESSAGES = 120;
 
 const DEFAULT_STATE: State = {
-  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, workspace: 'chat', workspaceOf: {}, familyOf: {}, activeId: null, mode: 'fast', web: false,
+  conversations: [], pinned: [], projects: [], projectOf: {}, projectView: null, workspace: 'chat', workspaceOf: {}, familyOf: {}, activeId: null, mode: 'fast', effort: 'auto',
   preferences: { responseStyle: 'natural', tone: 'neutral', responseLanguage: 'auto' },
   generating: false, phase: ''
 };
@@ -84,7 +84,9 @@ function load(): State {
     const familyOf = Object.fromEntries(Object.entries(parsed.familyOf && typeof parsed.familyOf === 'object' ? parsed.familyOf : {})
       .filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
     const activeId = conversations.some((item) => item.id === parsed.activeId) ? parsed.activeId : null;
-    return { ...DEFAULT_STATE, ...parsed, web: parsed.web === true, conversations, activeId, workspaceOf, familyOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
+    // «web» era un interruttore: ora la ricerca parte da sola quando serve.
+    const { web: _web, ...kept } = parsed;
+    return { ...DEFAULT_STATE, ...kept, mode: parsed.mode === 'deep' ? 'deep' : 'fast', effort: isEffort(parsed.effort) ? parsed.effort : 'auto', conversations, activeId, workspaceOf, familyOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
       projects, projectOf, projectView: known.has(parsed.projectView) ? parsed.projectView : null, generating: false, phase: '' };
   } catch { return DEFAULT_STATE; }
 }
@@ -290,7 +292,7 @@ export function projectContext(project: Project, budget: number): string {
 
 export function clearAll() {
   void imageStore().then((module) => module.clearImages()).catch(() => null);
-  setState((current) => ({ ...DEFAULT_STATE, preferences: current.preferences, mode: current.mode, web: current.web, workspace: current.workspace }));
+  setState((current) => ({ ...DEFAULT_STATE, preferences: current.preferences, mode: current.mode, effort: current.effort, workspace: current.workspace }));
 }
 
 /** Gruppi della cronologia come nelle app di chat moderne: fissate, oggi, ieri, 7 e 30 giorni, prima. */

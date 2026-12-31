@@ -3,6 +3,7 @@
  * @description Definisce canali IPC autoritativi e validatori dei payload.
  */
 const { NexusError } = require('../core/errors');
+const { effortOf } = require('./intelligence-routing');
 
 // #region 01 — Canali autorizzati
 
@@ -157,7 +158,7 @@ function parseChatRequest(payload = {}, { turns = 16 } = {}) {
   const attachmentIds = Array.isArray(payload.attachmentIds)
     ? payload.attachmentIds.slice(0, 8).map((value) => asText(value, { name: 'ID allegato', max: 128, required: true }))
     : [];
-  return { question, mode, history, attachmentIds, webSearch: payload.web === true };
+  return { question, mode, history, attachmentIds, effort: effortOf(payload.effort) };
 }
 
 function parseClipboardText(value) {

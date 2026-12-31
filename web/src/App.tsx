@@ -13,6 +13,7 @@ import brandIcon from './assets/nexus-mark-ui.png';
 import { ACCEPT, formatSize, limitsFor, prepareFiles, type Pending } from './attachments';
 import { Core, pulseCore, type CoreState } from './Core';
 import { Icon } from './Icon';
+import { mindName } from './minds';
 import { useMenuPlacement } from './menu-placement';
 import { VoiceWave } from './VoiceWave';
 import { CATEGORIES, greeting, mixedSuggestions, needsInput, sample } from './prompts';
@@ -584,7 +585,7 @@ export function App() {
     const pace = createPace((content) => patch((message) => ({ ...message, content })), still);
     try {
       await platform.send({
-        text, history, mode: forceDeep ? 'deep' : getState().mode, web: !seam && getState().web, clientMessageId: pendingId.current, preferences: getState().preferences, signal: abort.signal, attachments, conversationId, project: projectRef(conversationId),
+        text, history, mode: forceDeep ? 'deep' : getState().mode, effort: getState().effort, clientMessageId: pendingId.current, preferences: getState().preferences, signal: abort.signal, attachments, conversationId, project: projectRef(conversationId),
         onEvent: (event) => {
           if (event.type === 'token' || event.type === 'replace') {
             buffered = event.type === 'token' ? buffered + event.token : event.text;
@@ -1305,7 +1306,7 @@ export function App() {
                 ? <button type="button" className="send stop" aria-label="Interrompi" onClick={stop}><Icon name="stop" /></button>
                 : <button type="submit" className="send" aria-label={offline ? `Invio non disponibile: ${blocked}` : 'Invia'} title={blocked || undefined} disabled={offline || (!draft.trim() && !pending.length) || Boolean(recording) || transcribing}><Icon name="arrow" /></button>}
             </div>
-            <Suspense fallback={<div className="composer-context" aria-hidden="true" />}><ComposerContext live={caps.web !== false} code={workspace === 'code'} notify={notify} onEditProject={setProjectSheet} /></Suspense>
+            <Suspense fallback={<div className="composer-context" aria-hidden="true" />}><ComposerContext code={workspace === 'code'} notify={notify} onEditProject={setProjectSheet} /></Suspense>
           </form>
           )}
         </main>
@@ -1324,7 +1325,7 @@ export function App() {
               ...(currentProject ? [{ id: 'move-out', label: `Togli dal progetto «${currentProject.name}»`, icon: 'folder' as const, run: () => assignProject(conversation.id, null) }] : [])
             ] : []),
             ...projects.slice(0, 8).map((item) => ({ id: `open-${item.id}`, label: `Apri progetto «${item.name}»`, hint: 'Progetto', icon: 'folder' as const, run: () => transition(() => openProject(item.id)) })),
-            { id: 'mode', label: mode === 'fast' ? 'Passa a modalità Approfondita' : 'Passa a modalità Rapida', icon: mode === 'fast' ? 'sparkles' : 'bolt', run: toggleMode },
+            { id: 'mode', label: `Passa a ${mindName(mode === 'fast' ? 'deep' : 'fast')}`, icon: mode === 'fast' ? 'sparkles' : 'bolt', run: toggleMode },
             ...(conversation?.messages.length ? [
               { id: 'pin', label: fixed ? 'Rimuovi dalle fissate' : 'Fissa conversazione', icon: 'pin' as const, run: () => togglePin(conversation.id) },
               ...(branches > 1 ? [{ id: 'branches', label: 'Rami di questa conversazione', icon: 'branch' as const, run: () => setBranchMap(true) }] : []),

@@ -21,7 +21,7 @@ export default function AnswerActions({ text, at, onBranch, onOpen, onRetry, onS
         try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1400); } catch { /* clipboard negata */ }
       }}><Icon name={copied ? 'check' : 'copy'} /></button>
       <button type="button" className="icon-button small" aria-label="Rigenera risposta" title="Rigenera" onClick={() => onRetry(false)}><Icon name="retry" /></button>
-      {canDeepen && <button type="button" className="icon-button small deepen" aria-label="Rifai in modo approfondito" title="Rifai in modo approfondito (modello più grande)" onClick={() => onRetry(true)}><Icon name="sparkles" /></button>}
+      {canDeepen && <button type="button" className="icon-button small deepen" aria-label="Rifai con Zenit" title="Rifai con Zenit, il modello più capace" onClick={() => onRetry(true)}><Icon name="sparkles" /></button>}
       {onOpen && <button type="button" className="icon-button small" aria-label="Apri come documento nel pannello" title="Apri come documento" onClick={onOpen}><Icon name="panel" /></button>}
       {onBranch && <button type="button" className="icon-button small" aria-label="Dirama da qui" title="Dirama da qui: nuova conversazione fino a questa risposta" onClick={onBranch}><Icon name="branch" /></button>}
     </div>

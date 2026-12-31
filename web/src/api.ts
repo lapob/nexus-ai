@@ -7,6 +7,8 @@ import { readStatus, type ReachedStatus } from './service-status';
 import { pause, retryDelay, type RetryCause } from './stream-retry';
 
 export type ChatMode = 'fast' | 'deep';
+/** Quanto ragionare prima di rispondere. */
+export type Effort = 'auto' | 'low' | 'high' | 'max';
 export interface Turn { role: 'user' | 'assistant'; content: string }
 /** `url` vuoto: fonte senza indirizzo sicuro, mostrata senza link. */
 export interface Source { title?: string; url: string; snippet?: string }
@@ -120,7 +122,7 @@ export interface StreamRequest {
   text: string; history: Turn[]; mode: ChatMode; clientMessageId: string;
   conversationPreferences: Preferences; signal: AbortSignal; onEvent: (event: StreamEvent) => void;
   attachments?: Attachment[];
-  web?: boolean;
+  effort?: Effort;
 }
 
 /**
@@ -149,7 +151,7 @@ export async function streamMessage(request: StreamRequest): Promise<void> {
     try {
       response = await authorized('/api/guest/messages/stream', {
         method: 'POST', signal: request.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: request.text, history: request.history.slice(-24), mode: request.mode, clientMessageId: request.clientMessageId, conversationPreferences: request.conversationPreferences, cursor, ...(request.web ? { web: true } : {}),
+        body: JSON.stringify({ text: request.text, history: request.history.slice(-24), mode: request.mode, clientMessageId: request.clientMessageId, conversationPreferences: request.conversationPreferences, cursor, ...(request.effort && request.effort !== 'auto' ? { effort: request.effort } : {}),
           ...(request.attachments?.length ? { attachments: request.attachments.map(({ name, mime, data }) => ({ name, mime, data })) } : {}) })
       });
     } catch (error) {

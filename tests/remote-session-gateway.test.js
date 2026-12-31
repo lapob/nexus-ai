@@ -612,7 +612,7 @@ test('la risposta istantanea ricontrolla l autorizzazione prima di salvare', asy
   let authorized = true; let writes = 0;
   const chat = vm.runInNewContext(`${source.slice(start, end)}; remoteChat;`, {
     distributionMode: 'developer', ensureRuntime: async () => {},
-    performance, throwIfRequestAborted() {}, parseChatRequest: () => ({ question: 'ciao', mode: 'fast', history: [] }),
+    performance, throwIfRequestAborted() {}, effortOf: () => 'auto', parseChatRequest: () => ({ question: 'ciao', mode: 'fast', history: [] }),
     normalizeConversationPreferences: () => ({ responseLanguage: 'auto' }), getSettings: () => ({}),
     strictToolRoutingReply: () => 'Risposta sintetica', performanceStore: null,
     conversationStore: { save: value => { writes++; return value; } }
@@ -1320,8 +1320,8 @@ test('il catalogo pubblico usa alias NexusNXS senza esporre modelli o dimensioni
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.deepEqual(payload.models, [
-      { id: 'nexus-fast', name: 'NexusNXS Rapido', mode: 'fast', available: true },
-      { id: 'nexus-deep', name: 'NexusNXS Pro', mode: 'deep', available: true }
+      { id: 'nexus-fast', name: 'Lampo', mode: 'fast', available: true },
+      { id: 'nexus-deep', name: 'Zenit', mode: 'deep', available: true }
     ]);
     const serialized = JSON.stringify(payload);
     assert.doesNotMatch(serialized, /qwen|provider|private-model|workstation|size/i);

@@ -96,9 +96,26 @@ Gli utenti selezionano soltanto modelli installati e approvati nel catalogo.
 
 Le risposte entrano nel dataset locale append-only soltanto dopo l'approvazione esplicita dell'utente. Il file `training-examples.jsonl` è salvato nei dati locali dell'app e costituisce la base verificabile per una futura pipeline LoRA/QLoRA; non modifica automaticamente i pesi. Una correzione o una scelta nel confronto genera anche una coppia `chosen`/`rejected` candidata per DPO. I contributi pubblici opt-in restano in `community-feedback-quarantine.jsonl` finché un revisore non li promuove esplicitamente.
 
-## Il livello più profondo
+## Modelli e ragionamento
 
-«Approfondito» chiama **Qwen4 35B-A3B** (Apache-2.0) se è installato e ci sono almeno 6 GB di RAM liberi; altrimenti ragiona
+Chi scrive sceglie il modello e, a parte, quanto deve ragionare:
+
+| Modello | Per che cosa |
+|---|---|
+| **Lampo** (`fast`) | ogni giorno: domande, testi, immagini, voce |
+| **Zenit** (`deep`) | problemi difficili, codice, analisi |
+
+| Ragionamento | Che cosa cambia |
+|---|---|
+| **Auto** (`auto`) | lo decide la domanda (`intelligence-routing.js`) |
+| **Subito** (`low`) | risponde senza ragionare |
+| **A fondo** (`high`) | ragiona sempre |
+| **Massimo** (`max`) | risolve, poi ricontrolla da capo la propria soluzione prima di mostrarla |
+
+A voce il ragionamento resta su Auto. La ricerca sul web parte da sola quando il web risponde meglio della memoria
+(`research-policy.js`) e la parte Web è accesa: senza fonti risponde il modello, tranne sui dati che cambiano.
+
+Zenit chiama **Qwen4 35B-A3B** (Apache-2.0) se è installato e ci sono almeno 6 GB di RAM liberi; altrimenti ragiona
 Gemma. I due si danno il cambio sulla scheda: il passaggio richiede circa 12 secondi, e dopo tre minuti di quiete torna Gemma.
 
 | RX 9070 XT, 32K | Gemma 4 26B | Qwen4 35B-A3B |

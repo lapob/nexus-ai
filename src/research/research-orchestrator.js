@@ -236,8 +236,8 @@ function ensurePublicCitation(text, citations = []) {
 // #region 03 — Orchestrazione
 
 /** `onProgress` riceve le query appena partono e le fonti appena trovate: la ricerca si vede mentre lavora. */
-async function researchQuestion({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true, force = false, language = 'it', service, signal, onProgress = null } = {}) {
-  const policy = webResearchPolicy({ question, mode, hasAttachment, workspaceActive, enabled: enabled && Boolean(service), force });
+async function researchQuestion({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true, language = 'it', service, signal, onProgress = null } = {}) {
+  const policy = webResearchPolicy({ question, mode, hasAttachment, workspaceActive, enabled: enabled && Boolean(service) });
   const progress = (event) => { try { onProgress?.(event); } catch { /* il resoconto non deve fermare la ricerca */ } };
   if (policy.level === 'none') return { policy, sources: [], citations: [], searched: false, unavailable: false, provider: 'off' };
   let queries = deriveResearchQueries(question, policy.maxQueries), limit = policy.maxResults;

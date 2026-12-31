@@ -3,7 +3,7 @@
  * @description Una sola interfaccia cosmica, due trasporti: API pubbliche sul web, ponte IPC sicuro (motore locale, cronologia su disco, voce locale) nell'app desktop.
  */
 import * as api from './api';
-import type { ActionReview, ApprovalOutcome, HunkSelection, Capabilities, ChatMode, DiffHunk, GeneratedImage, ImageOperation, Preferences, ReviewFile, StreamEvent, Turn } from './api';
+import type { ActionReview, ApprovalOutcome, HunkSelection, Capabilities, ChatMode, DiffHunk, Effort, GeneratedImage, ImageOperation, Preferences, ReviewFile, StreamEvent, Turn } from './api';
 import type { Pending } from './attachments';
 import type { Conversation } from './store';
 import { isPairedIngress, pairedPlatform } from './paired';
@@ -19,8 +19,7 @@ export interface ProjectRef { name: string; context: (budget: number) => string 
 
 export interface SendRequest {
   text: string; history: Turn[]; mode: ChatMode; clientMessageId: string; preferences: Preferences;
-  /** Cerca sempre sul web prima di rispondere. */
-  web?: boolean;
+  effort?: Effort;
   /** Conversazione locale di destinazione (usata dalla modalità associata). */
   conversationId?: string;
   /** Progetto della conversazione: istruzioni e file entrano come contesto, adattati al trasporto. */
@@ -198,7 +197,7 @@ function desktopPlatform(bridge: Bridge): Platform {  const requests = new Map<s
       Promise.resolve(bridge.streamChat({
         question: request.text, mode: request.mode, requestId,
         history: withProject(request.history, request.project, 46_000, 16),
-        attachmentIds: request.attachments.map((item) => item.id), ...(request.web ? { web: true } : {})
+        attachmentIds: request.attachments.map((item) => item.id), ...(request.effort && request.effort !== 'auto' ? { effort: request.effort } : {})
       })).catch((error: Error) => finish(error));
     }),
     cancel: async (clientMessageId) => { const id = requests.get(clientMessageId); if (id) await bridge.cancel(id); },

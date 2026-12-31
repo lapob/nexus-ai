@@ -24,9 +24,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Una voce nuova: parla sciolta, come una persona, e legge bene orari, prezzi e date",
-        "Cambi sezione e la luce scivola da una scheda all’altra senza cambiare misura",
-        "Con «Approfondito» la tua AI ragiona più a fondo sui problemi difficili"
+        "Accendere e spegnere è un movimento solo: la luce cresce, si riempie, si ritira",
+        "Su «Pubblico» anche le Immagini mostrano quanto manca",
+        "Ciò che è già acceso resta acceso: niente attese a vuoto"
     };
 
     /**

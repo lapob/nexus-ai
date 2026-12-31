@@ -11,7 +11,7 @@ const DAILY = 'gemma4:26b-a4b-it-qat';
 const settings = Object.freeze({ chatModel: DAILY, fastModel: DAILY });
 const mind = (more = {}) => createDeepMind({ listModels: async () => [{ id: DAILY }, { id: DEEP }], comeBack: async () => {}, freeMemory: () => 20 * GIB, ...more });
 
-test('chi sceglie «Approfondito» riceve il modello profondo, gli altri quello di sempre', async () => {
+test('chi sceglie «Zenit» riceve il modello profondo, gli altri quello di sempre', async () => {
   assert.deepEqual(await mind().settingsFor(settings, true), { chatModel: DEEP, fastModel: DEEP, deepMind: true });
   assert.equal(await mind().settingsFor(settings, false), settings);
 });

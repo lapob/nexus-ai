@@ -18,7 +18,7 @@ const MODEL_CATALOG = Object.freeze({
   'gemma4:26b-a4b-it-qat': Object.freeze({ id: 'gemma4:26b-a4b-it-qat', productName: 'NexusNXS Apex', role: 'chat', downloadBytes: 15_634_200_848, minimumTier: 'ultra' }),
   // Qwen4 35B-A3B (Apache 2.0, pesi a 3,25 bit scelti strato per strato). Misurato il 31/12/2026 su RX 9070 XT, 32K: ragionamento 10/10,
   // strumenti 8/8, 70 token/s accanto alla voce, pronto in 12 s. Gemma resta per ogni giorno: più onesta e con un italiano migliore. Non
-  // entra mai da solo nella scelta automatica: lo chiama chi sceglie «Approfondito». Si aggiunge a mano, vedi docs/AI_RUNTIME.md.
+  // entra mai da solo nella scelta automatica: lo chiama chi sceglie «Zenit». Si aggiunge a mano, vedi docs/AI_RUNTIME.md.
   'qwen4:35b-a3b-iq3': Object.freeze({ id: 'qwen4:35b-a3b-iq3', productName: 'NexusNXS Zenith', role: 'deep', downloadBytes: 27_058_187_968, minimumTier: 'ultra', mapped: true, freeMemoryBytes: 6 * GIB }),
   // Harrier 0.6B (Microsoft, MIT), conversione GGUF Q8_0: si aggiunge a mano, vedi docs/AI_RUNTIME.md.
   'harrier-embedding:0.6b': Object.freeze({ id: 'harrier-embedding:0.6b', productName: 'NexusNXS Memory', role: 'memory', downloadBytes: 639_000_000, minimumTier: 'lite' }),

@@ -1,6 +1,6 @@
 /**
  * @module application/deep-mind
- * @description Il livello massimo: chi sceglie «Approfondito» riceve il modello che ragiona di più. Occupa la stessa scheda di quello
+ * @description Il livello massimo: chi sceglie «Zenit» riceve il modello che ragiona di più. Occupa la stessa scheda di quello
  * di ogni giorno, quindi si danno il cambio: arriva quando serve e dopo un po' di quiete torna l'altro.
  */
 const os = require('node:os');

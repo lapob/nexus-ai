@@ -1,15 +1,16 @@
 /**
  * @module web/ComposerContext
  * @description Riga di contesto sotto la casella del messaggio, come in Claude Code: a sinistra il progetto
- * («Inizia da zero» o il progetto scelto) e, nello spazio Codice, dove lavora (Locale/Cloud); a destra la modalità
- * di risposta (Rapido/Approfondito). Ogni scelta è un menu contenuto, navigabile da tastiera. Caricato dopo l'avvio.
+ * («Inizia da zero» o il progetto scelto) e, nello spazio Codice, dove lavora (Locale/Cloud); a destra il modello
+ * e quanto ragiona. Ogni scelta è un menu contenuto, navigabile da tastiera. Caricato dopo l'avvio.
  */
 import { AnimatePresence, m } from 'framer-motion';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { desktopBridge } from './platform';
 import { CodeEnvironment } from './CodeEnvironment';
 import { useMenuPlacement } from './menu-placement';
+import { EFFORTS, MINDS, mindName } from './minds';
 import { assignProject, createProject, getState, openProject, projectFor, setState, useStore } from './store';
 
 const MENU_MOTION = {
@@ -31,12 +32,13 @@ function MenuChip({ label, icon, chip, align = 'start', title, children }: {
     const away = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); root.current?.querySelector<HTMLButtonElement>('.context-chip')?.focus(); return; }
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      const forward = event.key === 'ArrowDown' || event.key === 'ArrowRight';
+      if (!forward && event.key !== 'ArrowUp' && event.key !== 'ArrowLeft') return;
       const items = [...(root.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
       if (!items.length) return;
       event.preventDefault();
       const at = items.indexOf(document.activeElement as HTMLElement);
-      items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+      items[(at + (forward ? 1 : -1) + items.length) % items.length].focus();
     };
     document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', key, true);
@@ -123,26 +125,25 @@ function useAgentMode() {
   return { agent, toggle };
 }
 
-/** Modalità di risposta, a destra come il selettore del modello in Claude; dentro anche la ricerca web dal vivo. */
-function ModePicker({ live }: { live: boolean }) {
+/** Modello e ragionamento. Cambiando livello il menu resta aperto: si legge che cosa fa ciascuno. */
+function ModePicker() {
   const mode = useStore((state) => state.mode);
-  const web = useStore((state) => state.web) && live;
+  const effort = useStore((state) => state.effort);
+  const level = Math.max(0, EFFORTS.findIndex((item) => item.id === effort));
   const { agent, toggle } = useAgentMode();
-  const set = (next: 'fast' | 'deep') => setState((state) => ({ ...state, mode: next }));
   return (
-    <MenuChip label={`NexusNXS ${mode === 'deep' ? 'Approfondito' : 'Rapido'}${agent ? ', agente attivo' : ''}${web ? ', con ricerca web' : ''}: modalità di risposta`} title="Modalità di risposta" align="end"
-      chip={<span className="context-model">{agent && <span className="context-web" title="Agente attivo"><Icon name="wand" size={14} /></span>}{web && <span className="context-web" title="Ricerca web attiva"><Icon name="globe" size={14} /></span>}<strong>NexusNXS</strong>{' '}<span>{mode === 'deep' ? 'Approfondito' : 'Rapido'}</span></span>}>
+    <MenuChip label={`Modello: ${mindName(mode)}, ragionamento ${EFFORTS[level].name}${agent ? ', agente attivo' : ''}`} title="Modello e ragionamento" align="end"
+      chip={<span className="context-model">{agent && <span className="context-web" title="Agente attivo"><Icon name="wand" size={14} /></span>}<strong>{mindName(mode)}</strong>{effort !== 'auto' && <span>{EFFORTS[level].name}</span>}</span>}>
       {(close) => (
         <>
-          <p className="code-env-title">Modalità di risposta</p>
-          <Choice icon="bolt" title="Rapido" hint="Risponde subito con il modello veloce. Ideale per quasi tutto." checked={mode !== 'deep'} onPick={() => { set('fast'); close(); }} />
-          <Choice icon="sparkles" title="Approfondito" hint="Ragiona più a lungo e risponde in modo più completo. Più lento." checked={mode === 'deep'} onPick={() => { set('deep'); close(); }} />
-          {live && <><p className="code-env-title">Fonti</p>
-          <button type="button" role="menuitemcheckbox" aria-checked={web} onClick={() => setState((state) => ({ ...state, web: !state.web }))}>
-            <span className="code-env-icon"><Icon name="globe" size={17} /></span>
-            <span className="code-env-text"><strong>Cerca sul web</strong><small>Ogni risposta parte da una ricerca dal vivo, con le fonti citate.</small></span>
-            <span className={`context-switch${web ? ' on' : ''}`} aria-hidden="true"><i /></span>
-          </button></>}
+          <p className="code-env-title">Modello</p>
+          {MINDS.map((mind) => <Choice key={mind.mode} icon={mind.icon} title={mind.name} hint={mind.hint} checked={mode === mind.mode} onPick={() => { setState((state) => ({ ...state, mode: mind.mode })); close(); }} />)}
+          <p className="code-env-title" id="effort-title">Ragionamento</p>
+          <div className="effort" role="group" aria-labelledby="effort-title" style={{ '--at': level } as CSSProperties}>
+            <i aria-hidden="true" />
+            {EFFORTS.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={effort === item.id} title={item.hint} onClick={() => setState((state) => ({ ...state, effort: item.id }))}>{item.name}</button>)}
+          </div>
+          <p className="effort-hint" key={effort}>{EFFORTS[level].hint}</p>
           {__DESKTOP_UI__ && <>
             <p className="code-env-title">Azioni</p>
             <button type="button" role="menuitemcheckbox" aria-checked={agent} onClick={toggle}>
@@ -157,14 +158,14 @@ function ModePicker({ live }: { live: boolean }) {
   );
 }
 
-export function ComposerContext({ live, code, notify, onEditProject }: { /** C'è la ricerca sul web. */ live: boolean; code: boolean; notify: (text: string) => void; onEditProject: (id: string) => void }) {
+export function ComposerContext({ code, notify, onEditProject }: { code: boolean; notify: (text: string) => void; onEditProject: (id: string) => void }) {
   const name = useStore((state) => (projectFor(state.activeId, state) ?? state.projects.find((item) => item.id === state.projectView))?.name ?? null);
   return (
     <div className="composer-context">
       <ProjectPicker notify={notify} onEditProject={onEditProject} />
       {code && <CodeEnvironment projectName={name} notify={notify} />}
       <span className="context-spacer" aria-hidden="true" />
-      <ModePicker live={live} />
+      <ModePicker />
     </div>
   );
 }

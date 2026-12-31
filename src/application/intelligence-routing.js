@@ -94,7 +94,17 @@ function needsWorkingOut(text) {
 /** Risposta e ragionamento condividono lo stesso tetto di parole: chi ragiona ne riceve di più. */
 const THINKING_TOKENS = 5_000;
 
-function shouldUseDeliberateThinking({ question, requestedMode = 'fast' } = {}) {
+/** Quanto ragionare lo sceglie chi scrive; «auto» lo capisce dalla domanda. */
+const effortOf = (value) => (['low', 'high', 'max'].includes(value) ? value : 'auto');
+const thinkingTokens = (effort) => (effort === 'max' ? 9_000 : THINKING_TOKENS);
+
+const RECHECK = 'Rileggi la tua risposta come un revisore severo: rifai i conti per un’altra strada, prova un caso semplice, cerca condizioni dimenticate e affermazioni che non puoi sostenere. Correggi ogni errore. Poi scrivi la risposta finale completa nella lingua e nel formato della domanda, senza accennare alla revisione.';
+
+/** «Massimo»: alla prima soluzione, mai mostrata, ne segue una seconda che la ricontrolla da capo. */
+function recheckMessages(messages, draft) { return [...messages, { role: 'assistant', content: draft }, { role: 'user', content: RECHECK }]; }
+
+function shouldUseDeliberateThinking({ question, requestedMode = 'fast', effort = 'auto' } = {}) {
+  if (effort !== 'auto') return effort !== 'low';
   // Il modello principale è già più capace del fast model. Attivare una lunga
   // traccia di ragionamento per ogni codice, allegato o richiesta "Pro" può
   // moltiplicare il TTFT senza migliorare il risultato. La abilitiamo soltanto
@@ -177,4 +187,4 @@ function instantConversationalReply(question, language = 'it') {
 
 // #endregion
 
-module.exports = { THINKING_TOKENS, intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply, requiresClarification };
+module.exports = { effortOf, thinkingTokens, recheckMessages, intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply, requiresClarification };

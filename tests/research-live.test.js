@@ -1,17 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { webResearchPolicy } = require('../src/research/research-policy');
 const { researchQuestion, publicQuerySeed } = require('../src/research/research-orchestrator');
-
-test('ricerca forzata dal compositore: sempre attiva, più fonti, mai con dati privati nel testo', () => {
-  const plain = webResearchPolicy({ question: 'Spiegami la fotosintesi', force: true });
-  assert.equal(plain.reason, 'user-web');
-  assert.equal(plain.level, 'preferred');
-  assert.ok(plain.maxResults >= 6);
-  assert.equal(webResearchPolicy({ question: 'Che tempo fa oggi a Roma?', force: true }).level, 'required');
-  assert.equal(webResearchPolicy({ question: 'Spiegami la fotosintesi' }).level === 'none', true);
-  assert.equal(webResearchPolicy({ question: 'Cerca questo errore: password=hunter2abc in C:\\Users\\x', force: true }).maxQueries, 0);
-});
 
 test('query pulite: dalla richiesta colloquiale resta l argomento', () => {
   assert.equal(publicQuerySeed("Spiegami in breve cos'è il Model Context Protocol"), 'il Model Context Protocol');
@@ -22,7 +11,7 @@ test('query pulite: dalla richiesta colloquiale resta l argomento', () => {
 test('la ricerca racconta le fasi: prima le query, poi le fonti trovate', async () => {
   const events = [];
   const service = { search: async ({ query }) => ({ provider: 'test', results: [{ title: `Pagina su ${query}`, url: 'https://example.org/a', snippet: 'testo' }] }) };
-  await researchQuestion({ question: 'Spiegami la fotosintesi', force: true, service, onProgress: (event) => events.push(event.stage) });
+  await researchQuestion({ question: 'Chi è Ada Lovelace?', service, onProgress: (event) => events.push(event.stage) });
   assert.deepEqual(events.slice(0, 2), ['search', 'sources']);
 });
 

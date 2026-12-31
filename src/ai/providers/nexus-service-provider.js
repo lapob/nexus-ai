@@ -268,7 +268,7 @@ class NexusServiceProvider {
     return {
       text,
       ...(attachments.length ? { attachments } : {}),
-      ...(request.webSearch === true ? { web: true } : {}),
+      ...(request.effort && request.effort !== 'auto' ? { effort: request.effort } : {}),
       history: messages.slice(0, -1).slice(-24),
       mode: request.mode === 'deep' ? 'deep' : 'fast',
       model: String(request.model || this.currentModel || 'automatic').slice(0, 128),

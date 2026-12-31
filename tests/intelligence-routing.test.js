@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply } = require('../src/application/intelligence-routing');
+const { effortOf, thinkingTokens, recheckMessages, intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply } = require('../src/application/intelligence-routing');
 
 test('modalita profonda e allegati non cancellano il rischio o la revisione', () => {
   for (const options of [{ requestedMode: 'deep' }, { attachmentCount: 1 }]) {
@@ -134,6 +134,15 @@ test('riserva il ragionamento lungo ai problemi che ne traggono beneficio', () =
     'Un treno parte alle 21:47 e arriva alle 06:12: quanto dura il viaggio?', 'Three pumps fill a tank in 4 hours. How long do 6 pumps take?']) assert.equal(shouldUseDeliberateThinking({ question }), true, question);
   for (const question of ['Quanti abitanti ha Roma?', 'Quanto è alto l’Everest?', 'Scrivi una frase di esattamente 12 parole sul mare', 'Riassumi il capitolo 3 in 5 punti', 'Consigliami 3 film degli anni 90',
     'Chi era il presidente nel 1998 e nel 2004?']) assert.equal(shouldUseDeliberateThinking({ question }), false, question);
+});
+
+test('quanto ragionare lo sceglie chi scrive, «auto» lo decide la domanda', () => {
+  const sum = 'Oggi è mercoledì. Che giorno sarà tra 100 giorni?';
+  assert.deepEqual(['low', 'high', 'max', 'auto'].map((effort) => shouldUseDeliberateThinking({ question: sum, effort })), [false, true, true, true]);
+  assert.deepEqual(['low', 'high', 'max', 'auto'].map((effort) => shouldUseDeliberateThinking({ question: 'Ciao', effort })), [false, true, true, false]);
+  assert.deepEqual([effortOf('max'), effortOf('altro'), effortOf(undefined)], ['max', 'auto', 'auto']);
+  assert.ok(thinkingTokens('max') > thinkingTokens('high'));
+  assert.deepEqual(recheckMessages([{ role: 'user', content: sum }], 'venerdì').map((turn) => turn.role), ['user', 'assistant', 'user']);
 });
 
 test('usa il modello rapido per richieste ordinarie e riserva il principale ai casi complessi', () => {

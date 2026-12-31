@@ -15,7 +15,7 @@ const { compactConversationHistory } = require('./context-compaction');
 const { createContinuationTokenPublisher, continuationDelta, continuationMessages } = require('./response-continuation');
 const { fileURLToPath } = require('node:url');
 const { conversationalGuidance } = require('./reasoning');
-const { THINKING_TOKENS, intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply } = require('./intelligence-routing');
+const { effortOf, thinkingTokens, recheckMessages, intelligenceSignals, resolveIntelligenceMode, shouldUseDeliberateThinking, shouldPreferFastExecutionModel, instantConversationalReply } = require('./intelligence-routing');
 const {
   responseQualityDirective, validateResponse, shouldReviewResponse, hasStrictOutputConstraint,
   strictWordCountSchema, strictWordCountAnswer
@@ -780,13 +780,22 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       return attachment.content;
     }).join('\n\n========\n\n');
   };
+  /** «Massimo»: prima una soluzione che non si mostra, poi la domanda di ricontrollarla. Se la prima non riesce si risponde come sempre. */
+  const draftFirst = async (messages, solve, signal, onRecheck) => {
+    try {
+      const draft = String((await solve(messages)).message?.content || '').trim();
+      if (!draft) return messages;
+      onRecheck();
+      return recheckMessages(messages, draft);
+    } catch (error) { throwIfRequestAborted(signal); logger.warn('Prima soluzione non riuscita: si risponde direttamente.', { error }); return messages; }
+  };
   /** Immagini degli allegati autorizzati (già validati da resolveAttachmentContext), al massimo 2 per messaggio. */
   const resolveAttachmentImages = (attachmentIds, senderId) => attachmentIds
     .flatMap((id) => { const attachment = attachmentStore.get(id); return attachment?.senderId === senderId && Array.isArray(attachment.images) ? attachment.images : []; })
     .slice(0, 2);
   /** L’inizio di ogni risposta a voce, sempre identico: il modello lo rilegge solo se è cambiato. */
   const companionSystem = (personalization, question) => ({ role: 'system', content: `${buildSystemPrompt(personalization, [], [], null)}\n\n${responseLanguageDirective(question, personalization?.responseLanguage)}\n\n${companionDirective()}` });
-  const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null, webSearch = false, researchAllowed = true, onResearch = null, companion = null }) => {
+  const prepare = async ({ question, mode, history, settings, signal, attachmentContext = '', publicGuest = false, assertAuthorized = null, researchAllowed = true, onResearch = null, companion = null }) => {
     const assertActive = () => { throwIfRequestAborted(signal); assertAuthorized?.(); };
     assertActive();
     // Spazio per gli allegati: circa metà del contesto del modello (≈3 caratteri per token).
@@ -800,7 +809,6 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       enabled: researchAllowed && distributionMode !== 'public' && runtimeConfig.research?.enabled !== false && webResearchService?.enabled !== false,
       language: researchLanguage(question),
       service: webResearchService,
-      force: webSearch === true,
       onProgress: onResearch,
       signal
     });
@@ -1793,7 +1801,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     const parsed = parseChatRequest(payload);
     const { question, history, attachmentIds } = parsed;
     const mode = resolveIntelligenceMode({ question, requestedMode: parsed.mode, attachmentCount: attachmentIds.length, historyCount: history.length });
-    const deliberateThinking = shouldUseDeliberateThinking({ question, requestedMode: parsed.mode });
+    const deliberateThinking = shouldUseDeliberateThinking({ question, requestedMode: parsed.mode, effort: parsed.effort });
     const requestId = payload.requestId ? parseRequestId(payload.requestId) : randomUUID();
     cancelSenderRequest(event.sender.id);
     const instantReply = attachmentIds.length === 0 && parsed.mode !== 'deep' && normalizeConversationPreferences(getSettings().personalization).responseLanguage === 'auto'
@@ -1808,7 +1816,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       const settings = await adaptiveSettings();
       throwIfRequestAborted(controller.signal);
       const attachmentContext = resolveAttachmentContext(attachmentIds, event.sender.id);
-      const prepared = await prepare({ question, mode, history, settings, signal: controller.signal, attachmentContext, webSearch: parsed.webSearch });
+      const prepared = await prepare({ question, mode, history, settings, signal: controller.signal, attachmentContext });
       if (prepared.research.unavailable && prepared.research.policy.level === 'required') {
         return { answer: publicResearchUnavailableAnswer(question, prepared.research.emptyResults, prepared.research.provider), sources: [], mode, requestId, usage: { promptTokens: 0, completionTokens: 0 } };
       }
@@ -1820,7 +1828,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         requestId: think === deliberateThinking ? requestId : `${requestId}-direct`, model: selectedModel, messages: prepared.messages, mode: mode === 'deep' ? 'deep' : 'quick',
         ...residencyOptions(settings, mode),
         think,
-        temperature: settings.temperature, maxTokens: (mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens) + (think ? THINKING_TOKENS : 0),
+        temperature: settings.temperature, maxTokens: (mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens) + (think ? thinkingTokens(parsed.effort) : 0),
         numCtx: runtimeTuning.contextTokens, keepAlive: runtimeTuning.keepAlive, timeoutMs: requestTimeout(think ? 'deep' : mode), signal: controller.signal
       });
       let result = await answerWith(deliberateThinking);
@@ -1862,7 +1870,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   ipcMain.handle(CHANNELS.streamChat, async (event, payload = {}) => {
     assertTrustedSender(event);
     const parsed = parseChatRequest(payload); const { question, history, attachmentIds } = parsed; const signals = intelligenceSignals({ question, requestedMode: parsed.mode, attachmentCount: attachmentIds.length, historyCount: history.length }); const mode = signals.mode;
-    let deliberateThinking = shouldUseDeliberateThinking({ question, requestedMode: parsed.mode });
+    let deliberateThinking = shouldUseDeliberateThinking({ question, requestedMode: parsed.mode, effort: parsed.effort });
     let restDeepMind = () => {};
     const requestId = parseRequestId(payload.requestId);
     const startedAt = performance.now();
@@ -1909,9 +1917,9 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       emit(event, { type: 'phase', requestId, phase: { step: 'understand', label: 'Comprendo la richiesta e i suoi vincoli' } });
       settings = await deepMind.settingsFor(await adaptiveSettings(), distributionMode !== 'public' && parsed.mode === 'deep' && !resolveAttachmentImages(attachmentIds, event.sender.id).length);
       throwIfRequestAborted(controller.signal);
-      if (settings.deepMind) { deliberateThinking = true; restDeepMind = deepMind.hold(settings); } else deepMind.daily();
+      if (settings.deepMind) { deliberateThinking = parsed.effort !== 'low'; restDeepMind = deepMind.hold(settings); } else deepMind.daily();
       const attachmentContext = resolveAttachmentContext(attachmentIds, event.sender.id);
-      const cacheAllowed = canUseResponseCache({ question, mode, history, attachmentIds });
+      const cacheAllowed = parsed.effort === 'auto' && canUseResponseCache({ question, mode, history, attachmentIds });
       const cacheNamespace = cacheAllowed ? responseCacheNamespace(settings) : '';
       const cached = cacheAllowed ? responseCache?.find(question, { namespace: cacheNamespace }) : null;
       if (cached) {
@@ -1927,7 +1935,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         return result;
       }
       emit(event, { type: 'phase', requestId, phase: { step: 'plan', label: attachmentIds.length ? 'Leggo i file e organizzo il contesto' : 'Organizzo la conversazione e il contesto' } });
-      const prepared = await prepare({ question, mode, history, settings, signal: controller.signal, attachmentContext, webSearch: parsed.webSearch });
+      const prepared = await prepare({ question, mode, history, settings, signal: controller.signal, attachmentContext });
       preparedAt = performance.now();
       // Immagini (es. cattura dello schermo): vanno al modello visivo sull'ultimo messaggio dell'utente.
       const attachmentImages = resolveAttachmentImages(attachmentIds, event.sender.id);
@@ -2035,11 +2043,10 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         messages,
         mode: mode === 'deep' ? 'deep' : 'quick',
         ...(attachmentImages.length && model !== settings.chatModel ? {} : residencyOptions(settings, mode)),
-        // Il servizio cerca sul web solo se lo chiede l’utente dal menu della chat.
-        ...(distributionMode === 'public' && parsed.webSearch ? { webSearch: true } : {}),
+        ...(distributionMode === 'public' ? { effort: parsed.effort } : {}),
         think,
         temperature: settings.temperature,
-        maxTokens: (mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens) + (think ? THINKING_TOKENS : 0),
+        maxTokens: (mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens) + (think ? thinkingTokens(parsed.effort) : 0),
         numCtx: runtimeTuning.contextTokens,
         keepAlive: runtimeTuning.keepAlive,
         timeoutMs: requestTimeout(think ? 'deep' : mode),
@@ -2076,7 +2083,11 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       });
       const streamToNaturalStop = async (model) => {
         if (!inferenceStartedAt) inferenceStartedAt = performance.now();
-        let result = await streamWithModel(model, prepared.messages, false);
+        // «Massimo» sul PC: il servizio pubblico lo fa già da sé.
+        const turn = parsed.effort === 'max' && distributionMode !== 'public'
+          ? await draftFirst(prepared.messages, (messages) => streamWithModel(model, messages, false, `${requestId}-draft`, () => {}), controller.signal, () => emit(event, { type: 'phase', requestId, phase: { step: 'verify', label: 'Ricontrollo la soluzione da capo' } }))
+          : prepared.messages;
+        let result = await streamWithModel(model, turn, false);
         // Ragionamento finito fuori misura senza una risposta: si risponde direttamente, mai una bolla vuota.
         if (deliberateThinking && !String(result.message?.content || '').trim()) result = await streamWithModel(model, prepared.messages, false, `${requestId}-direct`, null, false);
         let combinedAnswer = String(result.message?.content || '');
@@ -2215,7 +2226,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       return sumAnswer(JSON.parse(result.message.content));
     } catch (error) { if (signal?.aborted) throw error; return ''; }
   };
-  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, webSearch = false, research = true, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
+  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, effort: requestedEffort = 'auto', research = true, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
     const assertRemoteActive = () => { throwIfRequestAborted(remoteSignal); assertAuthorized?.(); };
     assertRemoteActive();
     if (ephemeral || publicIngress || distributionMode === 'server') {
@@ -2225,6 +2236,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     const remoteStartedAt = performance.now();
     report('Comprendo la richiesta e preparo il contesto…');
     const parsed = parseChatRequest({ question: text, mode, history: conversation.turns }, companion ? { turns: 2_000 } : {});
+    // A voce non si aspetta: decide sempre la domanda.
+    const effort = companion ? 'auto' : effortOf(requestedEffort);
     const talkedTurns = Math.min(16, parsed.history.length);
     const hasRemoteAttachments = Boolean(attachments?.context || attachments?.images?.length);
     const instantReply = !hasRemoteAttachments && parsed.mode !== 'deep' && normalizeConversationPreferences(conversationPreferences, ephemeral ? {} : getSettings().personalization).responseLanguage === 'auto'
@@ -2253,7 +2266,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       historyCount: talkedTurns
     });
     const resolvedMode = remoteSignals.mode;
-    let deliberateThinking = shouldUseDeliberateThinking({ question: parsed.question, requestedMode: parsed.mode });
+    let deliberateThinking = shouldUseDeliberateThinking({ question: parsed.question, requestedMode: parsed.mode, effort });
     let restDeepMind = () => {};
     const requestId = randomUUID();
     let remoteFirstTokenAt = null;
@@ -2291,13 +2304,13 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       // Una sessione pubblica non eredita il profilo privato del proprietario.
       const preferences = normalizeConversationPreferences(conversationPreferences, ephemeral ? {} : settings.personalization);
       settings = { ...settings, personalization: { ...(ephemeral ? {} : settings.personalization), ...preferences } };
-      // «Approfondito» scelto da chi scrive: ragiona il modello più capace. A voce e sulle immagini resta quello di ogni giorno.
+      // «Zenit» scelto da chi scrive: ragiona il modello più capace. A voce e sulle immagini resta quello di ogni giorno.
       settings = await deepMind.settingsFor(settings, parsed.mode === 'deep' && requestedModel === 'automatic' && !companion && !attachments.images?.length);
-      if (settings.deepMind) { deliberateThinking = true; restDeepMind = deepMind.hold(settings); report('Chiamo l’intelligenza più profonda…', 'work', 'plan'); } else deepMind.daily();
+      if (settings.deepMind) { deliberateThinking = effort !== 'low'; restDeepMind = deepMind.hold(settings); report('Chiamo l’intelligenza più profonda…', 'work', 'plan'); } else deepMind.daily();
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
       report('Raccolgo le informazioni utili…', 'work', 'retrieve');
-      const prepared = await prepare({ question: parsed.question, mode: resolvedMode, history: parsed.history, settings, signal: controller.signal, attachmentContext: attachments.context || '', publicGuest: ephemeral, assertAuthorized, webSearch, researchAllowed: research, companion,
+      const prepared = await prepare({ question: parsed.question, mode: resolvedMode, history: parsed.history, settings, signal: controller.signal, attachmentContext: attachments.context || '', publicGuest: ephemeral, assertAuthorized, researchAllowed: research, companion,
         // Ricerca dal vivo: la fase mostra la query appena parte e i siti appena arrivano.
         onResearch: (event) => report(researchPhase(event), 'work', 'retrieve') });
       throwIfRequestAborted(controller.signal);
@@ -2372,7 +2385,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         temperature: settings.temperature,
         // Il primo segmento resta rapido; se raggiunge il limite, il server lo
         // prosegue senza trasformare una risposta parziale in un falso successo.
-        maxTokens: remoteTokenLimit + (think ? THINKING_TOKENS : 0),
+        maxTokens: remoteTokenLimit + (think ? thinkingTokens(effort) : 0),
         numCtx: runtimeTuning.contextTokens,
         keepAlive: runtimeTuning.keepAlive,
         timeoutMs: requestTimeout(think ? 'deep' : resolvedMode),
@@ -2383,7 +2396,8 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         onThinking: () => { if (!pondering) { pondering = true; report('Ragiono e collego i dettagli…', 'work', 'plan'); } },
         onStart: () => report('Genero la risposta…', 'work', 'respond')
       });
-      let result = await streamRemoteSegment(requestId, messages, onAnswerToken, deliberateThinking).catch(async (error) => {
+      const turn = effort === 'max' ? await draftFirst(messages, (draft) => streamRemoteSegment(`${requestId}-draft`, draft, () => {}, true), controller.signal, () => report('Ricontrollo la soluzione da capo…', 'work', 'verify')) : messages;
+      let result = await streamRemoteSegment(requestId, turn, onAnswerToken, deliberateThinking).catch(async (error) => {
         // Il modello profondo non ce l'ha fatta prima di dire una parola: risponde quello di ogni giorno.
         if (!settings.deepMind || controller.signal.aborted || remoteFirstTokenAt) throw error;
         logger.warn('Modello profondo non disponibile: risponde quello di ogni giorno.', { requestId, error });

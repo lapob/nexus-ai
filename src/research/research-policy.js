@@ -32,6 +32,22 @@ function isPersonalTalk(text) {
 // «Qual è la capitale del Kazakistan oggi?»: il dato cambia di rado. Si cerca, ma senza fonti risponde il modello.
 const STABLE_FACT_PATTERN = /\b(?:capitale|capoluogo|confina\w*|lingu[ae]\s+ufficial[ei]|significat[oi]|significa|definizione|sinonim[oi]|fiume|montagna|monte|pianet[ai]|capital\s+(?:city\s+)?of|meaning|definition)\b/iu;
 
+// Domande che il web risponde meglio della memoria anche senza dire «oggi»: persone e cose con un nome, prezzi, orari, acquisti, uscite, anni recenti.
+// Si cerca una volta sola; senza fonti risponde comunque il modello.
+const LOOKUP_PATTERN = /(?<![\p{L}])(?:quanto\s+(?:costa|costano|guadagna|vale)|dove\s+(?:si\s+)?(?:compr\p{L}*|trov\p{L}*\s+in\s+vendita|(?:posso\s+)?veder\p{L}*|si\s+vede)|(?:conviene|vale\s+la\s+pena)\s+(?:comprar|acquistar|prender)\p{L}*|(?:miglior[ei]?|consigliami)\s+(?:\p{L}+\s+){0,3}?(?:smartphone|telefon\p{L}*|portatil\p{L}*|notebook|tablet|cuffi\p{L}*|monitor|tv|televisor\p{L}*|auto|macchin\p{L}*|bici\p{L}*|hotel|alberg\p{L}*|ristorant\p{L}*|voli?|assicurazion\p{L}*|scheda\s+(?:video|grafica)|process\p{L}+)|orar[io]\s+(?:di|del|dei|degli|della|delle|apertura)|a\s+che\s+ora\s+(?:apre|chiude|gioca|inizia)|recensioni|quando\s+(?:esc[eo]\p{L}*|uscir\p{L}*|gioca\p{L}*|si\s+(?:gioca|vota|tiene))|quanti\s+abitanti|popolazione\s+(?:di|del|della)|numero\s+di\s+telefono\s+(?:di|del|della)|how\s+much\s+(?:is|does|are)\s+(?:the|an?)|where\s+can\s+i\s+(?:buy|watch)|when\s+(?:does|is|will)\s+\p{L}[^?]{0,40}\b(?:come\s+out|release|open)|reviews?\s+of|population\s+of)(?![\p{L}])/iu;
+/** «Chi è Nome Cognome», «parlami di Nome»: un nome proprio, con la maiuscola. */
+const NAMED_PATTERN = /(?:^|[\s,.!?])(?:[Cc]hi\s+(?:è|e['’]|sono|ha\s+(?:fondato|vinto|inventato|scritto|diretto))|[Cc](?:he\s+c)?os(?:a\s+(?:è|sono|fa)|['’]è)|(?:[Pp]arlami|[Dd]immi\s+(?:qualcosa|tutto))\s+(?:di|del|della|dello|dei|degli|su)|[Ww]ho\s+(?:is|are|founded|won|invented)|[Ww]hat\s+is|[Tt]ell\s+me\s+about)\s+(?:(?:l['’]\s*|il\s+|la\s+|lo\s+|i\s+|gli\s+|le\s+|the\s+))?\p{Lu}[\p{L}\d'’-]+/u;
+const RECENT_YEAR_PATTERN = /(?<![\d.,])20(?:2[4-9]|3\d)(?![\d.,]*\d)/u;
+const CREATES_PATTERN = /^\s*(?:(?:per\s+favore|please)[\s,]+)?(?:scriv\p{L}*|crea\p{L}*|genera\p{L}*|inventa\p{L}*|disegna\p{L}*|traduc\p{L}*|riscriv\p{L}*|corregg\p{L}*|riassum\p{L}*|calcola\p{L}*|risolv\p{L}*|immagina\p{L}*|write|create|translate|rewrite|fix|summari[sz]e|imagine|calculate|solve)(?![\p{L}])/iu;
+const WORKS_OUT_PATTERN = /\b(?:sconto|percentual\p{L}*|in\s+tutto|totale|se\s+(?:compro|ne\s+compro|un[ao]?))(?![\p{L}])/iu;
+
+function isLookup(text) {
+  if (text.length > 300 || CREATES_PATTERN.test(text) || (isClockQuestion(text) && !/\ba\s+che\s+ora\b/iu.test(text)) || ABOUT_ME_PATTERN.test(text.replace(/\b(?:vorrei|voglio)\s+sapere\b|\bposso\b/giu, ' ').replace(/(?<![\p{L}])i(?=\s)/gu, ' '))) return false;
+  if (NAMED_PATTERN.test(text)) return true;
+  if (WORKS_OUT_PATTERN.test(text)) return false;
+  return LOOKUP_PATTERN.test(text) || (RECENT_YEAR_PATTERN.test(text) && WANTS_FACT_PATTERN.test(text) && (text.match(/\d+/g) || []).length === 1);
+}
+
 // Unione di due rami: tutto il testo è già nella richiesta. «citazioni» e le date al suo interno non chiedono il web.
 const PROVIDED_TEXT_PATTERN = /^\s*Unisci in una risposta sola le parti qui sotto\b/iu;
 
@@ -75,15 +91,12 @@ function researchIntent(question = '') {
 
 // #region 02 — Politica e budget
 
-/** `force`: l'utente ha acceso «Web» nel compositore: si cerca sempre, con più query e fonti, tranne con dati privati nel testo. */
-function webResearchPolicy({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true, force = false } = {}) {
+function webResearchPolicy({ question, mode = 'fast', hasAttachment = false, workspaceActive = false, enabled = true } = {}) {
   const intent = researchIntent(question);
   if (!enabled) return { level: 'none', reason: 'disabled', maxQueries: 0, maxResults: 0, intent };
   if (!String(question || '').trim()) return { level: 'none', reason: 'empty', maxQueries: 0, maxResults: 0, intent };
   if (intent.containsPrivateLiteral) return { level: 'none', reason: 'privacy-boundary', maxQueries: 0, maxResults: 0, intent };
   if (PROVIDED_TEXT_PATTERN.test(question)) return { level: 'none', reason: 'provided-text', maxQueries: 0, maxResults: 0, intent };
-  // Senza fonti, una domanda di attualità resta senza risposta inventata; le altre ripiegano su ciò che il modello sa.
-  if (force) return { level: intent.timeSensitive || intent.explicit ? 'required' : 'preferred', reason: 'user-web', maxQueries: mode === 'deep' ? 3 : 2, maxResults: mode === 'deep' ? 8 : 6, intent };
   if (intent.timeSensitive && !intent.explicit && STABLE_FACT_PATTERN.test(question) && !PUBLIC_FACT_PATTERN.test(question)) {
     return { level: 'preferred', reason: 'stable-fact', maxQueries: 1, maxResults: 4, intent };
   }
@@ -99,6 +112,7 @@ function webResearchPolicy({ question, mode = 'fast', hasAttachment = false, wor
       intent
     };
   }
+  if (isLookup(String(question))) return { level: 'preferred', reason: 'lookup', maxQueries: 1, maxResults: mode === 'deep' ? 6 : 4, intent };
   return { level: 'none', reason: 'model-sufficient', maxQueries: 0, maxResults: 0, intent };
 }
 
