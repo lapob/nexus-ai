@@ -24,9 +24,9 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "NexusNXS aspetta che tu abbia finito: una pausa per pensare non ti interrompe più",
-        "Voce più naturale: le frasi si chiudono dolcemente, senza tagli",
-        "Passaggi più morbidi fra pagine e pannelli"
+        "Una voce nuova: parla sciolta, come una persona, e legge bene orari, prezzi e date",
+        "Cambi sezione e la luce scivola da una scheda all’altra senza cambiare misura",
+        "Con «Approfondito» la tua AI ragiona più a fondo sui problemi difficili"
     };
 
     /**

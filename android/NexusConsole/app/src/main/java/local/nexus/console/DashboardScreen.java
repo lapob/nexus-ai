@@ -374,7 +374,7 @@ final class DashboardScreen {
         LinearLayout inboxPanel = new LinearLayout(ui.context());
         inboxPanel.setOrientation(LinearLayout.VERTICAL);
         dashboardPanels.put(INBOX, inboxPanel);
-        // La luce delle schede sporge appena per lo slancio.
+        // L'emblema sporge appena dal bordo.
         navigation.setClipChildren(false);
         navigation.setClipToPadding(false);
         navigation.addView(strip, new LinearLayout.LayoutParams(-1, -2));
@@ -527,7 +527,7 @@ final class DashboardScreen {
     }
 
     /**
-     * Indietro predittivo: mentre il dito scorre, la sezione corrente si ritira e la luce delle schede si allunga
+     * Indietro predittivo: mentre il dito scorre, la sezione corrente si ritira e la luce delle schede si sposta
      * verso quella dove porterà il gesto. progress = 0 riporta tutto com'era.
      */
     void previewBack(float progress) {

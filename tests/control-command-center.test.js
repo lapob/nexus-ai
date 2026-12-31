@@ -279,6 +279,7 @@ test('le schede si cambiano col dito, senza rubare il gesto a chi lo usa', () =>
   assert.match(shell, /!imeVisible && !searching && !touches\(powerDock\)/, 'mai dai comandi di alimentazione o mentre si scrive');
   assert.match(shell, /if \(motion\.lowBudget\(\) && anchor == null\)/, 'con il budget ridotto la pagina non passa dal vuoto');
   assert.match(dashboard, /show\(beside, true\)/, 'ogni scheda riprende dal punto lasciato');
+  assert.match(strip, /light\.setBounds\(start, tab\.getTop\(\), start \+ tab\.getWidth\(\), tab\.getBottom\(\)\);/, 'la luce ha sempre la misura di una scheda');
   assert.match(strip, /clipOutPath\(shape\)/, 'i nomi cambiano colore sul bordo della luce');
 });
 
