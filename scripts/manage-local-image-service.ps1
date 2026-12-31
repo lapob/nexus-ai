@@ -116,7 +116,7 @@ if ($Action -eq 'start') {
     '--disable-all-custom-nodes',
     '--disable-metadata',
     '--use-pytorch-cross-attention',
-    # I pesi vanno dal disco alla scheda video senza fermarsi nella RAM: la prima immagine passa da 42 a 6 secondi e
+    # I pesi vanno dal disco alla scheda video senza fermarsi nella RAM: la prima immagine arriva prima (42 s contro 6-29) e
     # il grafico non riempie più i 32 GB. Senza cache dei nodi: riusando un modello già scaricato con il caricamento
     # dinamico, su questa scheda uscivano immagini rovinate (31/12/2026); da capo sono identiche byte per byte.
     '--enable-dynamic-vram',
