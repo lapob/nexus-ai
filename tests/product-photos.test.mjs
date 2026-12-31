@@ -23,3 +23,11 @@ test("ogni foto pubblicata è usata e ha le dimensioni dichiarate", async () => 
     assert.equal(bytes.readUIntLE(27, 3) + 1, photos.height * 2, file);
   }
 });
+
+test("the mark on every page is the clean one, never the older starry drawing", async () => {
+  const { default: sharp } = await import("sharp");
+  const pixels = await sharp("public/nexus-mark.webp").ensureAlpha().raw().toBuffer();
+  let full = 0, soft = 0;
+  for (let at = 3; at < pixels.length; at += 4) if (pixels[at] > 250) full += 1; else if (pixels[at] > 0) soft += 1;
+  assert.ok(full > 0 && soft / full < 0.3, `${soft} soft pixels against ${full}`);
+});
