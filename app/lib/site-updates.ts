@@ -5,6 +5,9 @@
 import type { SiteUpdate } from "./update-anchor";
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "Scegli il modello e quanto ragiona", text: "Sirio 3.0 per ogni giorno, Zenit 3.0 per i problemi difficili. E cinque livelli di ragionamento, da Basso a Max: l’ultimo risolve, poi verifica tutto da capo prima di rispondere." },
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "Cerca sul web da sola", text: "Prezzi, orari, persone, uscite: quando il web ne sa di più la ricerca parte da sé, con le fonti. Niente da accendere." },
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Sul telefono scorre come deve", text: "Scorri i consigli e le categorie col dito, in ogni direzione, senza che si apra il menu. E si vedono anche sugli schermi piccoli." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "Una voce che sembra una persona", text: "Parla sciolta, con le pause giuste e il tono di ciò che dice. La stessa voce in dieci lingue, anche nell’app per PC. Orari, prezzi e date li legge come li diresti tu." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "La finestra è sempre tua", text: "Nell’app per PC riduci, ingrandisci e chiudi restano a portata di mano sopra ogni schermata, anche quando l’AI è privata." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Frasi che si chiudono dolcemente", text: "La voce non taglia più la fine delle frasi. E inglese, francese, tedesco, spagnolo, portoghese, cinese, coreano e hindi hanno la loro voce." },

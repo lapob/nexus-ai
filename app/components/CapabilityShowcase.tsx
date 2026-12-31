@@ -6,7 +6,7 @@ import { HardNavigationLink } from "./HardNavigationLink";
 
 /** Quattro cose che NexusNXS AI fa oggi: schede accessibili con un’anteprima dimostrativa per ciascuna. */
 const CAPABILITIES = [
-  { id: "talk", Icon: MessageCircle, label: "Conversa", title: "Risposte che prendono forma mentre scrivi.", text: "Testo ordinato, codice evidenziato, fonti consultabili. Rapido per le domande brevi, approfondito quando serve.",
+  { id: "talk", Icon: MessageCircle, label: "Conversa", title: "Risposte che prendono forma mentre scrivi.", text: "Testo ordinato, codice evidenziato, fonti consultabili. Sirio 3.0 per ogni giorno, Zenit 3.0 per i problemi difficili.",
     demo: [{ who: "tu", line: "Spiegami la differenza tra RAM e VRAM" }, { who: "nexus", line: "La RAM serve al processore; la VRAM alla scheda video…" }, { who: "nexus", line: "In breve: i modelli AI locali vivono nella VRAM." }] },
   { id: "find", Icon: Search, label: "Ritrova", title: "Cerca nelle chat per significato.", text: "Non ricordi le parole esatte? Scrivi l’idea: “viaggio in Asia” trova la conversazione su Kyoto.",
     demo: [{ who: "tu", line: "viaggio in Asia" }, { who: "nexus", line: "Itinerario di 5 giorni a Kyoto · simile" }, { who: "nexus", line: "Cosa mettere in valigia a Tokyo · simile" }] },
