@@ -363,10 +363,13 @@
     "app-builder-lib": {
       "@electron/get": "5.1.0"
     },
-    "minimatch@>=7.0.0 <11.0.8": "11.0.12",
-    "tar": "8.1.7",
+    "minimatch@>=7.0.0 <11.0.25": "11.0.31",
+    "tar": "8.2.3",
     "plist": "5.0.1",
-    "@electron/asar": "4.3.4",
+    "@electron/asar": {
+        ".": "4.3.4",
+        "glob": "15.0.20"
+      },
     "temp": {
       "rimraf": "6.1.5"
     }
