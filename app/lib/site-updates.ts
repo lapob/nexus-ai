@@ -5,6 +5,7 @@
 import type { SiteUpdate } from "./update-anchor";
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "Una voce che sembra una persona", text: "Parla sciolta, con le pause giuste e il tono di ciò che dice. La stessa voce in dieci lingue, anche nell’app per PC. Orari, prezzi e date li legge come li diresti tu." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "La finestra è sempre tua", text: "Nell’app per PC riduci, ingrandisci e chiudi restano a portata di mano sopra ogni schermata, anche quando l’AI è privata." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Frasi che si chiudono dolcemente", text: "La voce non taglia più la fine delle frasi. E inglese, francese, tedesco, spagnolo, portoghese, cinese, coreano e hindi hanno la loro voce." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Un cielo che cambia forma", text: "Scorrendo il sito, il nucleo si apre in una galassia, poi le stesse stelle diventano un’elica, un portatile, un pianeta. Ogni tratto di pagina le trasforma, e tornando su la storia si riavvolge. La rotella non va più a scatti." },
