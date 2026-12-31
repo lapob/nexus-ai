@@ -10,6 +10,6 @@ export default async function* annotateFailures(events) {
     if (type !== 'test:fail' || data.details?.error?.failureType === 'subtestsFailed') continue;
     const cause = data.details?.error?.cause ?? data.details?.error;
     const file = data.file ? String(data.file).replace(/\\/g, '/').replace(/^.*\/(?=tests\/)/, '') : 'tests';
-    yield `::error file=${file},line=${data.line ?? 1}::${escape(`${data.name}: ${cause?.message ?? 'fallito'}`.slice(0, 900))}\n`;
+    yield `::error file=${file},line=${data.line ?? 1}::${escape(`${data.name}: ${cause?.message ?? 'fallito'}${cause?.cause?.code ? ` (${cause.cause.code})` : ''}`.slice(0, 900))}\n`;
   }
 }
