@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { RemoteSessionGateway, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTailscalePeer, isTrustedConsoleBootstrap, guestAttachments, authenticatedRouteLimit, slidingWindowAllowed, PUBLIC_AI_BUILT, guestSafeError } = require('../src/remote/remote-session-gateway');
+const { RemoteSessionGateway, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTrustedConsoleBootstrap, guestAttachments, authenticatedRouteLimit, slidingWindowAllowed, PUBLIC_AI_BUILT, guestSafeError } = require('../src/remote/remote-session-gateway');
 
 test('ospiti: solo errori scritti per loro, mai dettagli interni del servizio', () => {
   assert.equal(guestSafeError(Object.assign(new Error('Limite giornaliero raggiunto.'), { code: 'GUEST_DAILY_LIMIT' })), true);
@@ -168,16 +168,10 @@ test('la quota di bootstrap di un visitatore non blocca gli altri e il listener 
   } finally { await gateway.stop(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('riconosce soltanto peer nel range privato Tailscale', () => {
-  assert.equal(isTailscalePeer({ socket: { remoteAddress: '100.104.213.84' } }), true);
-  assert.equal(isTailscalePeer({ socket: { remoteAddress: '192.168.1.20' } }), false);
-  assert.equal(isTailscalePeer({ socket: { remoteAddress: '203.0.113.2' } }), false);
-});
-
 test('la Console automatica richiede identità Tailscale Serve su loopback', () => {
   const trustedHeaders = { host: 'nxs-core-01.example.ts.net', 'tailscale-user-login': 'owner@example.test' };
   assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '127.0.0.1' }, headers: trustedHeaders }), true);
-  assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '100.104.213.84' }, headers: {} }), false);
+  assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '100.88.1.4' }, headers: {} }), false);
   assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '127.0.0.1' }, headers: {} }), false);
   assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '127.0.0.1' }, headers: { ...trustedHeaders, host: 'ai.nexusnxs.com' } }), false);
   assert.equal(isTrustedConsoleBootstrap({ socket: { remoteAddress: '127.0.0.1' }, headers: { ...trustedHeaders, 'cf-ray': 'public-ingress' } }), false);

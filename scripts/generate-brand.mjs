@@ -152,7 +152,7 @@ async function write() {
     images.push(size > 64 ? { size, png: await png(size, look) } : { size, rgba: await sharp(svg(size, look)).ensureAlpha().raw().toBuffer() });
   }
   save('build/icon.ico', toIco(images));
-  const site = [path.join(root, '..', '.SITE'), path.join(root, '..', '..', '.SITE')].find((folder) => fs.existsSync(path.join(folder, 'package.json')));
+  const { siteRoot: site } = createRequire(import.meta.url)('./sync-brand-assets.js');
   if (!site) console.warn('sito non trovato: il suo logo resta quello di prima.');
   else save(path.relative(root, path.join(site, 'public', 'nexus-mark.webp')), await sharp(svg(184, { radius: 0.42 })).webp({ quality: 92, alphaQuality: 100 }).toBuffer());
   const shared = 'android/shared-console/src/main/res/drawable/';

@@ -2,7 +2,7 @@
  * @module infrastructure/electron/app-lifecycle
  * @description Adapter infrastrutturale Electron isolato dalla logica applicativa.
  */
-const { app, BrowserWindow, Menu, session } = require('electron');
+const { app, Menu, session } = require('electron');
 const { SANDBOX_DESKTOP_URL } = require('../../shared/sandbox-host');
 
 // #region 01 — Sicurezza della sessione

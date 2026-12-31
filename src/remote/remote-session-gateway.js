@@ -650,11 +650,6 @@ function pseudonymousAccessId(address, secret) {
   return crypto.createHmac('sha256', secret).update(normalized).digest('hex').slice(0, 12);
 }
 
-function isTailscalePeer(request) {
-  const peer = String(request.socket.remoteAddress || '').replace(/^::ffff:/, '');
-  return /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(peer);
-}
-
 function isTrustedConsoleBootstrap(request) {
   const peer = String(request?.socket?.remoteAddress || '');
   const login = String(request?.headers?.['tailscale-user-login'] || '').trim();
@@ -4572,4 +4567,4 @@ class RemoteSessionGateway {
 // #endregion
 
 // PUBLIC_AI_* servono anche al sito (.SITE/scripts/sync-ai-shell.mjs): non sono export inutilizzati.
-module.exports = { warmSystemReadings, PUBLIC_AI_HTML, PUBLIC_AI_BUILT, PUBLIC_AI_MANIFEST, PUBLIC_AI_SERVICE_WORKER, RemoteSessionGateway, guestSafeError, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTailscalePeer, isTrustedConsoleBootstrap, guestAttachments, deviceAttachments, authenticatedRouteLimit, slidingWindowAllowed, parseDeviceIdentityEnrollment, verifyDevicePublicKeySignature };
+module.exports = { warmSystemReadings, PUBLIC_AI_HTML, PUBLIC_AI_BUILT, PUBLIC_AI_MANIFEST, PUBLIC_AI_SERVICE_WORKER, RemoteSessionGateway, guestSafeError, tokenHash, readState, privateAddresses, cleanPublicUrl, requestAddress, isLoopbackRequest, pseudonymousAccessId, isTrustedConsoleBootstrap, guestAttachments, deviceAttachments, authenticatedRouteLimit, slidingWindowAllowed, parseDeviceIdentityEnrollment, verifyDevicePublicKeySignature };

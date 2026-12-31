@@ -86,8 +86,3 @@ export function setAppearance(patch: Partial<Appearance>) {
   applyAppearance(current);
   for (const listener of listeners) listener(current);
 }
-
-/** Movimento effettivo: «auto» segue il sistema operativo. */
-export function motionReduced(value = current) {
-  return value.motion === 'reduced' || (value.motion === 'auto' && Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
-}

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { pngDimensions, sha256 } = require('../scripts/sync-brand-assets');
+const { pngDimensions, resolveAsset, sha256, siteRoot } = require('../scripts/sync-brand-assets');
 
 const root = path.resolve(__dirname, '..');
 const config = JSON.parse(fs.readFileSync(path.join(root, 'config', 'brand-assets.json'), 'utf8'));
@@ -13,14 +13,11 @@ test('canonical public icon has the declared dimensions', () => {
 });
 
 for (const [source, relative] of [...config.exactCopies.map((copy) => [config.canonical, copy]), ...config.fullBleedCopies.map((copy) => [config.fullBleed, copy])]) {
-  const destination = path.resolve(root, relative);
-  const external = path.relative(root, destination).startsWith(`..${path.sep}`);
-  const externalRoot = path.resolve(root, '..', relative.split('/')[1]);
   test(`public brand copy matches its source: ${relative}`, {
-    skip: external && !fs.existsSync(externalRoot) ? 'Separate website checkout is not present; brand:check remains required for workstation releases.' : false,
+    skip: !siteRoot ? 'Separate website checkout is not present; brand:check remains required for workstation releases.' : false,
   }, () => {
     const expected = sha256(fs.readFileSync(path.resolve(root, source)));
-    assert.equal(sha256(fs.readFileSync(path.resolve(root, relative))), expected, relative);
+    assert.equal(sha256(fs.readFileSync(resolveAsset(relative))), expected, relative);
   });
 }
 

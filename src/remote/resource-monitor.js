@@ -220,7 +220,6 @@ class ResourceMonitor {
     this.historyTimer.unref?.();
   }
 
-  stopHistory() { if (this.historyTimer) clearInterval(this.historyTimer); this.historyTimer = null; }
 
   // #endregion
 

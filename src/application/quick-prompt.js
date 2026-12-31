@@ -64,8 +64,4 @@ function takeQuickPayload(root, { now = Date.now() } = {}) {
   } catch { return null; }
 }
 
-function takeQuickPrompt(root, options) {
-  return takeQuickPayload(root, options)?.text || null;
-}
-
-module.exports = { composeSelectionPrompt, takeQuickPayload, takeQuickPrompt, writeQuickPrompt };
+module.exports = { composeSelectionPrompt, takeQuickPayload, writeQuickPrompt };

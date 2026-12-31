@@ -14,8 +14,6 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  PRESENCE_PROTOCOL_VERSION,
-  PRESENCE_ACTIONS,
   normalizeDesktopPresenceStatus,
   normalizePresenceAction
 } = require('./desktop-presence-contract');

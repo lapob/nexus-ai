@@ -39,10 +39,8 @@ test('tema stagionale: stagione e feste dalla data, accento effettivo e attribut
 });
 
 test('applica l’aspetto come attributi della radice', async () => {
-  const { applyAppearance, motionReduced } = await load();
+  const { applyAppearance } = await load();
   const root = { dataset: {} };
   applyAppearance({ accent: 'solar', motion: 'full', text: 'large', density: 'comfortable', companion: 'on', power: 'saver' }, root);
   assert.deepEqual({ ...root.dataset }, { accent: 'solar', motion: 'full', text: 'large', density: 'comfortable', power: 'saver' });
-  assert.equal(motionReduced({ accent: 'cyan', motion: 'reduced', text: 'normal', density: 'comfortable' }), true);
-  assert.equal(motionReduced({ accent: 'cyan', motion: 'full', text: 'normal', density: 'comfortable' }), false);
 });

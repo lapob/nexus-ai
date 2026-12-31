@@ -1,13 +1,13 @@
 {
   "canonical": "build/icon.png",
   "exactCopies": [
-    "../.site/public/nexus-icon.png",
-    "../.site/app/icon.png"
+    "site:public/nexus-icon.png",
+    "site:app/icon.png"
   ],
   "fullBleed": "build/icon-full.png",
   "fullBleedCopies": [
-    "../.site/public/nexus-icon-full.png",
-    "../.site/app/apple-icon.png"
+    "site:public/nexus-icon-full.png",
+    "site:app/apple-icon.png"
   ],
   "platformVariants": [
     {

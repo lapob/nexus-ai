@@ -1,5 +1,5 @@
 const test = require('node:test');
-const { takeQuickPayload } = require('../src/application/quick-prompt');
+const { takeQuickPayload, writeQuickPrompt } = require('../src/application/quick-prompt');
 
 test('barra rapida: la cattura dello schermo viaggia una volta sola e solo se valida', () => {
   const fsx = require('node:fs'); const osx = require('node:os'); const pathx = require('node:path'); const assertx = require('node:assert/strict');
@@ -31,17 +31,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { takeQuickPrompt, writeQuickPrompt } = require('../src/application/quick-prompt');
 
 test('la domanda della barra rapida si legge una sola volta, pulita e limitata', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nxs-quick-'));
   try {
     assert.equal(writeQuickPrompt(root, '  Ciao\u0000 Nexus  ', { now: 1_000 }), true);
-    assert.equal(takeQuickPrompt(root, { now: 2_000 }), 'Ciao Nexus');
-    assert.equal(takeQuickPrompt(root, { now: 2_000 }), null);
+    assert.equal(takeQuickPayload(root, { now: 2_000 }).text, 'Ciao Nexus');
+    assert.equal(takeQuickPayload(root, { now: 2_000 }), null);
     assert.equal(writeQuickPrompt(root, '   '), false);
     writeQuickPrompt(root, 'x'.repeat(19_000), { now: 1_000 });
-    assert.equal(takeQuickPrompt(root, { now: 1_500 }).length, 12_000);
+    assert.equal(takeQuickPayload(root, { now: 1_500 }).text.length, 12_000);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -49,11 +48,11 @@ test('una domanda vecchia, dal futuro o malformata viene scartata e cancellata',
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nxs-quick-'));
   try {
     writeQuickPrompt(root, 'vecchia', { now: 0 });
-    assert.equal(takeQuickPrompt(root, { now: 120_000 }), null);
+    assert.equal(takeQuickPayload(root, { now: 120_000 }), null);
     writeQuickPrompt(root, 'futura', { now: 100_000 });
-    assert.equal(takeQuickPrompt(root, { now: 0 }), null);
+    assert.equal(takeQuickPayload(root, { now: 0 }), null);
     fs.writeFileSync(path.join(root, 'quick-prompt.json'), '{rotto');
-    assert.equal(takeQuickPrompt(root), null);
+    assert.equal(takeQuickPayload(root), null);
     assert.equal(fs.existsSync(path.join(root, 'quick-prompt.json')), false);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
