@@ -350,6 +350,26 @@ test('a icona si riduce solo ciò che è aperto e non lo è già', () => {
   assert.throws(() => tuck('supremo'), { code: 'PRESENCE_APPLICATION_INVALID' });
 });
 
+test('la scrivania si libera tutta insieme e si rimette com’era solo se è stata liberata', () => {
+  const act = (action) => normalizePresenceAction({ action }), read = (more) => normalizeDesktopPresenceStatus({ available: true, allowedActions: ['minimize-all', 'restore-all', 'open-application'], monitors: 2, ...more });
+  assert.deepEqual(act('minimize-all'), { version: 1, action: 'minimize-all' });
+  assert.throws(() => normalizePresenceAction({ action: 'restore-all', applicationId: 'brave' }), { code: 'PRESENCE_APPLICATION_UNEXPECTED' });
+  const full = read({ activeMonitor: 1 }), empty = read({ swept: true, activeMonitor: 5 });
+  assert.deepEqual([full.swept, empty.swept, full.activeMonitor, empty.activeMonitor], [undefined, true, 1, undefined]);
+  assert.equal(read({ monitors: 1, activeMonitor: 0 }).activeMonitor, undefined, 'con un monitor solo non c’è nulla da dire');
+  assert.equal(presenceActionChangesState(full, act('minimize-all')), true);
+  assert.equal(presenceActionChangesState(full, act('restore-all')), false);
+  assert.equal(presenceActionChangesState(empty, act('restore-all')), true);
+  assert.equal(presencePostconditionSatisfied(empty, act('minimize-all')), true);
+  assert.equal(presencePostconditionSatisfied(full, act('minimize-all')), false);
+  assert.equal(presencePostconditionSatisfied(full, act('restore-all')), true);
+});
+
+test('una ridotta a icona si riapre anche se il PC la crede ancora davanti', () => {
+  const status = normalizeDesktopPresenceStatus({ available: true, allowedActions: ['open-application'], foregroundApplicationId: 'brave', minimized: ['brave'], applications: [{ id: 'brave', available: true, open: true, canClose: true }] });
+  assert.equal(presenceActionChangesState(status, normalizePresenceAction({ action: 'open-application', applicationId: 'brave' })), true);
+});
+
 test('si affiancano solo due app diverse, note e già aperte', () => {
   const status = normalizeDesktopPresenceStatus({ available: true, claudeOpen: true, allowedActions: ['pair-applications'], applications: [{ id: 'notepad', available: true, open: true }, { id: 'vlc', available: true, open: false }] });
   const pair = (applicationId, besideId) => normalizePresenceAction({ action: 'pair-applications', applicationId, besideId });

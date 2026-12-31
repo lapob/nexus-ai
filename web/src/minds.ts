@@ -4,7 +4,8 @@
  */
 import type { ChatMode, Effort } from './api';
 
-export const MINDS: { mode: ChatMode; name: string; hint: string }[] = [
+type Mind = { mode: ChatMode; name: string; hint: string };
+export const MINDS: Mind[] = [
   { mode: 'fast', name: 'Sirio 3.0', hint: 'Veloce, per le attività di ogni giorno' },
   { mode: 'deep', name: 'Zenit 3.0', hint: 'Il più capace, per i problemi complessi' }
 ];
@@ -17,5 +18,9 @@ export const EFFORTS: { id: Effort; name: string; hint: string }[] = [
   { id: 'max', name: 'Max', hint: 'Ragionamento esteso e verifica' }
 ];
 
-export const mindName = (mode: ChatMode) => MINDS.find((mind) => mind.mode === mode)!.name;
+/** Un modello in più lo annuncia il server, col suo nome, e solo a chi spetta. */
+let own: Mind | null = null;
+export const knowOwnMind = (name: string) => { own = name ? { mode: 'peak', name, hint: 'Il più potente, solo per te. Più lento' } : null; };
+export const minds = (): Mind[] => (own ? [...MINDS, own] : MINDS);
+export const mindName = (mode: ChatMode) => (minds().find((mind) => mind.mode === mode) ?? MINDS[1]).name;
 export const isEffort = (value: unknown): value is Effort => EFFORTS.some((effort) => effort.id === value);

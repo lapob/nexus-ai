@@ -1297,17 +1297,19 @@ test('readiness applica timeout e singleflight quando il provider resta appeso',
 
 test('il catalogo pubblico usa alias NexusNXS senza esporre modelli o dimensioni locali', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-remote-public-models-'));
-  let requestedModel = null;
+  let requestedModel = null, asked = null;
   const gateway = new RemoteSessionGateway({
     statePath: path.join(root, 'remote-access.json'),
     conversationStore: { list: () => [], save: (record) => record },
     modelProvider: async () => [
+      { id: 'nemochonk:95b-a7b-iq2', size: 28_143_000_000, capabilities: { chat: true } },
       { id: 'qwen3:8b', name: 'qwen3:8b', size: 5_225_388_164, capabilities: { chat: true } },
       { id: 'provider/private-model:latest', name: 'workstation-secret', size: 42, capabilities: { chat: true } },
       { id: 'qwen3-embedding:0.6b', size: 638_976_000, capabilities: { chat: false } }
     ],
-    onMessage: async ({ conversation, text, requestedModel: selection }) => {
+    onMessage: async ({ conversation, text, requestedModel: selection, mode, peak }) => {
       requestedModel = selection;
+      asked = [mode, peak === true];
       return { ...conversation, turns: [...conversation.turns, { role: 'user', content: text }, { role: 'assistant', content: 'ok' }] };
     },
     logger: { info() {}, warn() {} }
@@ -1324,7 +1326,7 @@ test('il catalogo pubblico usa alias NexusNXS senza esporre modelli o dimensioni
       { id: 'nexus-deep', name: 'Zenit 3.0', mode: 'deep', available: true }
     ]);
     const serialized = JSON.stringify(payload);
-    assert.doesNotMatch(serialized, /qwen|provider|private-model|workstation|size/i);
+    assert.doesNotMatch(serialized, /qwen|provider|private-model|workstation|size|nemochonk|orione|peak/i);
 
     const guest = await bootstrapGuest(baseUrl);
     const chat = await fetch(`${baseUrl}/api/guest/messages`, {
@@ -1334,6 +1336,17 @@ test('il catalogo pubblico usa alias NexusNXS senza esporre modelli o dimensioni
     });
     assert.equal(chat.status, 200);
     assert.equal(requestedModel, 'automatic', 'il profilo pubblico non deve fissare un artefatto della workstation');
+    // Il più grande risponde solo al proprietario dal suo PC: chi è in visita non lo vede e, chiedendolo, riceve quello profondo.
+    const headers = { Authorization: `Bearer ${guest.token}`, 'Content-Type': 'application/json' };
+    const names = async () => (await (await fetch(`${baseUrl}/api/models`, { headers })).json()).models.map((model) => model.name);
+    const peak = (text) => fetch(`${baseUrl}/api/guest/messages`, { method: 'POST', headers, body: JSON.stringify({ text, history: [], mode: 'peak' }) });
+    assert.deepEqual(await names(), ['Sirio 3.0', 'Zenit 3.0']);
+    assert.equal((await peak('Prima prova')).status, 200);
+    assert.deepEqual(asked, ['deep', false]);
+    for (const session of gateway.guestSessions.values()) session.owner = true;
+    assert.deepEqual(await names(), ['Sirio 3.0', 'Zenit 3.0', 'Orione 3.0']);
+    assert.equal((await peak('Seconda prova')).status, 200);
+    assert.deepEqual(asked, ['deep', true]);
   } finally {
     await gateway.stop();
     fs.rmSync(root, { recursive: true, force: true });

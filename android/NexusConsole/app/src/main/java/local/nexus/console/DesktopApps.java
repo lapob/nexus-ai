@@ -63,7 +63,9 @@ final class DesktopApps {
     private static final String[][] EXPECTED = {
         { "brave", "Brave" }, { "terminal", "Terminale" }, { "supremo", "Supremo" }, { "notepad", "Note" }, { "server-console", "Console server" }
     };
-    private static final String MOVE = "move-application", PAIR = "pair-applications", TUCK = "minimize-application";
+    private static final String MOVE = "move-application", PAIR = "pair-applications", TUCK = "minimize-application", CLEAR = "minimize-all", REFILL = "restore-all";
+    /** Il comando che riguarda tutta la scrivania, tra quelli in corso. */
+    private static final String DESK = "desk";
     private static final String SERVER_CONSOLE = "server-console";
     /** «Chiudi tutte» non tocca ciò che serve a lavorare e a restare collegati al PC. */
     private static final List<String> KEEP_OPEN = List.of("nexusnxs", "claude", "supremo", SERVER_CONSOLE);
@@ -83,6 +85,8 @@ final class DesktopApps {
     private LinearLayout rendered, browse, openCard, openEmpty;
     private TileGrid openRows, closedGrid, gamesGrid, programsGrid, restGrid;
     private CloseAll closeAll;
+    private Button desk;
+    private String deskGlyph = "";
     private FoldView fold;
     private Button more;
     private AppSearch search;
@@ -169,7 +173,19 @@ final class DesktopApps {
         openEmpty = new LinearLayout(ui.context());
         openEmpty.setOrientation(LinearLayout.VERTICAL);
         openCard.addView(openEmpty, new LinearLayout.LayoutParams(-1, -2));
-        closeAll = new CloseAll(openCard);
+        LinearLayout foot = new LinearLayout(ui.context());
+        foot.setClipChildren(false);
+        foot.setBaselineAligned(false);
+        LinearLayout.LayoutParams under = ui.wrapBlock();
+        under.topMargin = ui.dp(10);
+        openCard.addView(foot, under);
+        closeAll = new CloseAll(foot);
+        desk = ui.symbol("desk-clear", NexusUi.TEXT, false);
+        desk.setTag("app-desk");
+        desk.setOnClickListener(view -> clearDesk());
+        foot.addView(desk, new LinearLayout.LayoutParams(0, -1, 1));
+        deskGlyph = "";
+        openCard.addView(new ShakeSense(ui.context(), this::shaken));
         closedHeading = heading("Da aprire");
         closedGrid = grid(closedHeading);
         gamesHeading = heading("Giochi");
@@ -402,6 +418,7 @@ final class DesktopApps {
         for (Map.Entry<String, AppRow> row : openViews.entrySet()) if (Boolean.TRUE.equals(knownState(row.getKey())) || pending(row.getKey())) row.getValue().dress(look(row.getKey(), applications.getOrDefault(row.getKey(), row.getKey())));
         for (Map.Entry<String, Button> tile : tiles.entrySet()) dress(tile.getValue(), tile.getKey(), applications.getOrDefault(tile.getKey(), tile.getKey()));
         closeAll.setEnabled(pending.isEmpty());
+        dressDesk();
         summarize();
     }
 
@@ -457,8 +474,8 @@ final class DesktopApps {
         look.open = Boolean.TRUE.equals(knownState(id));
         look.pending = pending(id);
         look.arriving = arriving(id);
-        look.front = look.open && id.equals(foregroundId);
-        look.tucked = look.open && (tucked.contains(id) || tucking.contains(id));
+        look.tucked = look.open && !rising.contains(id) && (tucked.contains(id) || tucking.contains(id));
+        look.front = look.open && !look.tucked && id.equals(foregroundId);
         look.tucks = tucks(id);
         look.unavailable = desktopUnavailable;
         look.monitors = monitors;
@@ -544,8 +561,25 @@ final class DesktopApps {
         int megabytes = 0;
         for (String id : lastOpen) megabytes += memory.getOrDefault(id, 0);
         if (!lastOpen.isEmpty()) detail = "   " + lastOpen.size() + " app" + (megabytes > 0 ? ", " + ram(megabytes).replace(" di RAM", "") : "");
-        if (openHeading == null || (title + detail).contentEquals(openHeading.getText())) return;
+        if (openHeading == null) return;
+        showScreens();
+        if ((title + detail).contentEquals(openHeading.getText())) return;
         openHeading.setText(ui.counted(title, detail.trim()));
+    }
+
+    private local.nexus.console.ui.ScreensDrawable screens;
+    private int screensSaid = -1;
+
+    /** Accanto al titolo, i monitor del PC: la luce sta su quello dove si lavora e ci scivola quando si cambia. */
+    private void showScreens() {
+        boolean seen = monitors > 1 && watched >= 0 && !desktopUnavailable;
+        android.graphics.drawable.Drawable now = openHeading.getCompoundDrawablesRelative()[2];
+        if (screens == null || seen && now == null) screens = new local.nexus.console.ui.ScreensDrawable(ui, 1.35f);
+        if (seen && screens.show(monitors, watched) || seen != (now != null)) openHeading.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, seen ? screens : null, null);
+        int said = seen ? watched : -1;
+        if (said == screensSaid && openHeading.getContentDescription() != null) return;
+        screensSaid = said;
+        openHeading.setContentDescription(seen ? "Aperte sul PC. Stai lavorando sul monitor " + (watched + 1) + " di " + monitors : null);
     }
 
     private static String ram(int megabytes) {
@@ -558,13 +592,11 @@ final class DesktopApps {
         private List<String> ids = new ArrayList<>();
         private final Runnable calm = this::rest;
 
-        CloseAll(LinearLayout card) {
+        CloseAll(LinearLayout foot) {
             button = ui.action("", "close-app", NexusUi.MUTED, false, false);
             button.setTag("app-close-all");
             button.setOnClickListener(view -> press());
-            LinearLayout.LayoutParams params = ui.wrapBlock();
-            params.topMargin = ui.dp(10);
-            card.addView(button, params);
+            foot.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
         }
 
         private void press() {
@@ -595,6 +627,8 @@ final class DesktopApps {
         }
 
         void setEnabled(boolean enabled) { button.setEnabled(enabled); }
+
+        boolean shown() { return button.getVisibility() == View.VISIBLE; }
     }
 
     private boolean pending(String id) { return pending.containsKey(id); }
@@ -779,8 +813,61 @@ final class DesktopApps {
         controlDesktopApp(TUCK, id, "", name(id));
     }
 
-    /** Monitor accesi sul PC e quello di ogni app aperta. */
-    private int monitors;
+    /** Le finestre scese tutte insieme possono tornare su; quelle che ci stanno andando adesso, nell'uno e nell'altro verso. */
+    private boolean swept, sweepable;
+    private final java.util.Set<String> lowered = new java.util.HashSet<>(), rising = new java.util.HashSet<>();
+
+    /** Libera la scrivania del PC, o rimette le finestre com'erano: le icone si muovono tutte insieme, subito. */
+    private void clearDesk() {
+        if (!sweepable || desktopUnavailable || pending(DESK)) return;
+        if (swept) rising.addAll(lowered);
+        else {
+            lowered.clear();
+            for (String id : lastOpen) if (tucks(id)) lowered.add(id);
+            if (lowered.isEmpty()) return;
+            tucking.addAll(lowered);
+        }
+        controlDesktopApp(swept ? REFILL : CLEAR, "", DESK);
+    }
+
+    private void shaken() {
+        if (!host.onDashboard() || searching() || !pending.isEmpty() || !sweepable || desktopUnavailable) return;
+        desk.performHapticFeedback(android.os.Build.VERSION.SDK_INT >= 30 ? android.view.HapticFeedbackConstants.CONFIRM : android.view.HapticFeedbackConstants.LONG_PRESS);
+        clearDesk();
+    }
+
+    private void deskDone(String action, boolean good) {
+        if (good) {
+            swept = CLEAR.equals(action);
+            if (swept) { tucked.addAll(lowered); foregroundId = ""; } else { tucked.removeAll(lowered); lowered.clear(); }
+        }
+        tucking.removeAll(lowered);
+        rising.clear();
+    }
+
+    private void dressDesk() {
+        boolean back = pending(DESK) != swept, some = swept || pending(DESK);
+        for (String id : lastOpen) some |= tucks(id);
+        desk.setVisibility(sweepable && some ? View.VISIBLE : View.GONE);
+        desk.setEnabled(!pending(DESK));
+        // Da solo occupa la riga; accanto a «Chiudi» è un tasto quadrato.
+        LinearLayout.LayoutParams place = (LinearLayout.LayoutParams) desk.getLayoutParams();
+        boolean beside = closeAll.shown();
+        if (beside != (place.weight == 0f)) {
+            place.width = beside ? ui.dp(60) : 0;
+            place.weight = beside ? 0f : 1f;
+            place.leftMargin = beside ? ui.dp(8) : 0;
+            desk.setLayoutParams(place);
+        }
+        String glyph = back ? "desk-back" : "desk-clear";
+        if (glyph.equals(deskGlyph)) return;
+        deskGlyph = glyph;
+        ui.dressSymbol(desk, glyph, back ? NexusUi.ACCENT : NexusUi.TEXT, false);
+        desk.setContentDescription(back ? "Riporta su le finestre del PC" : "Riduci a icona tutte le finestre del PC");
+    }
+
+    /** Monitor accesi sul PC, quello su cui si lavora e quello di ogni app aperta. */
+    private int monitors, watched = -1;
     private final Map<String, Integer> places = new HashMap<>();
     /** App in viaggio verso il monitor accanto: da quale è partita. */
     private final Map<String, Integer> moving = new HashMap<>();
@@ -960,7 +1047,7 @@ final class DesktopApps {
             }
             // Il nome sta sempre davanti e la frase non dipende dal suo genere («Chrome», «Impostazioni»).
             String name = commandLabel(action, applicationId);
-            finishDesktopCommand(action, applicationId, "", TUCK.equals(action) ? name + ": la finestra non si è ridotta a icona." : MOVE.equals(action) ? name + ": la finestra non si è spostata sul PC." : PAIR.equals(action) ? name + ": le due finestre non si sono affiancate." : action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
+            finishDesktopCommand(action, applicationId, "", CLEAR.equals(action) ? "Le finestre del PC non si sono ridotte." : REFILL.equals(action) ? "Le finestre del PC non sono tornate su." : TUCK.equals(action) ? name + ": la finestra non si è ridotta a icona." : MOVE.equals(action) ? name + ": la finestra non si è spostata sul PC." : PAIR.equals(action) ? name + ": le due finestre non si sono affiancate." : action.startsWith("open-") ? name + ": la finestra non è ancora comparsa sul PC. Attendi qualche secondo."
                 : name + ": la finestra è ancora sul PC, forse chiede di salvare.");
             if (action.startsWith("open-")) refreshDesktopControlStatus(true);
         }, true, () -> finishDesktopCommand(action, applicationId, "",
@@ -970,6 +1057,7 @@ final class DesktopApps {
     private String commandLabel(String action, String applicationId) {
         if (action.endsWith("full-app")) return "NexusNXS";
         if (action.endsWith("claude")) return "Claude";
+        if (action.endsWith("-all")) return "Le finestre";
         if (TUCK.equals(action) || MOVE.equals(action) || PAIR.equals(action)) return name(applicationId);
         String label = (installed(applicationId) ? installedLabels : labels).get(applicationId);
         return label == null || label.isEmpty() ? "Programma" : label;
@@ -983,6 +1071,7 @@ final class DesktopApps {
             return seen != null && moving.containsKey(applicationId) && seen.optInt(applicationId, -1) == placeOf(applicationId);
         }
         if (TUCK.equals(action)) return tuckedIn(result).contains(applicationId);
+        if (DESK.equals(applicationIdForAction(action))) return result.optBoolean("swept") == CLEAR.equals(action);
         boolean expectedOpen = action.startsWith("open-");
         if (action.endsWith("full-app")) return expectedOpen == "open".equals(result.optString("fullApp"));
         if (action.endsWith("claude")) return expectedOpen == "open".equals(result.optString("claude"));
@@ -1007,7 +1096,7 @@ final class DesktopApps {
     private String applicationIdForAction(String action) {
         if (action.endsWith("full-app")) return "nexusnxs";
         if (action.endsWith("claude")) return "claude";
-        return "";
+        return action.endsWith("-all") ? DESK : "";
     }
 
     /** Un comando è finito: parte il prossimo in coda; quando non ne restano, l'esito di tutti in una frase sola. */
@@ -1016,8 +1105,9 @@ final class DesktopApps {
         boolean opening = Boolean.TRUE.equals(pending.remove(id));
         lastCommandAt = android.os.SystemClock.uptimeMillis();
         // Uno spostamento lo racconta già la luce sul monitor: nessuna frase, a meno che non sia riuscito.
-        boolean lowered = tucking.remove(id), moved = lowered || moving.containsKey(id);
-        if (lowered && !done.isEmpty()) { tucked.add(id); if (id.equals(foregroundId)) foregroundId = ""; }
+        boolean whole = DESK.equals(id), low = !whole && tucking.remove(id), moved = whole || low || moving.containsKey(id);
+        if (whole) deskDone(action, !done.isEmpty());
+        else if (low && !done.isEmpty()) { tucked.add(id); if (id.equals(foregroundId)) foregroundId = ""; }
         else if (moved && !done.isEmpty()) places.put(id, placeOf(id));
         else if (!done.isEmpty()) tucked.remove(id);
         moving.remove(id);
@@ -1025,6 +1115,7 @@ final class DesktopApps {
             // Le righe e i loro stati cambiano adesso, tutti insieme: la lettura dal PC conferma dopo.
             if (opening) opened.put(id, lastCommandAt); else opened.remove(id);
             setKnown(id, opening);
+            if (opening) foregroundId = id;
         }
         running = Math.max(0, running - 1);
         if (!moved && !done.isEmpty()) {
@@ -1082,7 +1173,10 @@ final class DesktopApps {
         tucked.clear();
         tucked.addAll(tuckedIn(result));
         tuckable = result.optJSONArray("allowedActions") != null && result.optJSONArray("allowedActions").toString().contains("\"" + TUCK + "\"");
+        sweepable = result.optJSONArray("allowedActions") != null && result.optJSONArray("allowedActions").toString().contains("\"" + CLEAR + "\"");
+        swept = result.optBoolean("swept");
         monitors = result.optInt("monitors");
+        watched = result.optInt("activeMonitor", -1);
         JSONObject seen = result.optJSONObject("places");
         if (seen != null) for (java.util.Iterator<String> ids = seen.keys(); ids.hasNext();) { String id = ids.next(); places.put(id, seen.optInt(id, -1)); }
         desktopUnavailable = !result.optBoolean("available", false);

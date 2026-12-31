@@ -65,7 +65,7 @@ final class AppRow extends LinearLayout {
     private final ImageView show, close;
     private final local.nexus.console.ui.ScreensDrawable screens;
     private String surface = "";
-    private boolean movable, tucks;
+    private boolean movable, tucks, tucked;
     /** Lo stesso tasto: porta davanti la finestra, o riduce a icona quella che lo è già. */
     private boolean lowers;
     private Runnable single;
@@ -150,6 +150,8 @@ final class AppRow extends LinearLayout {
             return;
         }
         line.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+        // Ridotta a icona non c'è una finestra da guardare: un tocco la riporta davanti.
+        if (tucked) { actions.show(id); return; }
         if (!movable) { actions.look(id); return; }
         single = () -> { single = null; actions.look(id); };
         postDelayed(single, SECOND_TAP_MS);
@@ -207,6 +209,7 @@ final class AppRow extends LinearLayout {
         open.setVisibility(result && closed && !look.pending ? VISIBLE : GONE);
         open.setTextColor(look.best ? NexusUi.ACCENT : NexusUi.MUTED);
         tucks = look.tucks && !look.pending;
+        tucked = look.tucked && !look.pending;
         boolean lower = look.front && look.tucks;
         if (lower != lowers) {
             lowers = lower;
@@ -228,7 +231,7 @@ final class AppRow extends LinearLayout {
         describe(close, "Chiudi " + look.label + " sul PC");
         if (!result) {
             words.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            line.setContentDescription(look.label + ", " + look.spoken.toLowerCase(Locale.ROOT) + (glancing() ? ". Tocca per nascondere la finestra" : ". Tocca per vedere la finestra") + (look.monitors > 1 && look.place >= 0 ? ". Monitor " + (look.place + 1) + " di " + look.monitors : ""));
+            line.setContentDescription(look.label + ", " + look.spoken.toLowerCase(Locale.ROOT) + (tucked ? ". Ridotta a icona. Tocca per riportarla davanti" : glancing() ? ". Tocca per nascondere la finestra" : ". Tocca per vedere la finestra") + (look.monitors > 1 && look.place >= 0 ? ". Monitor " + (look.place + 1) + " di " + look.monitors : ""));
             return;
         }
         boolean opens = closed && !look.pending && !look.unavailable;

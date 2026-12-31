@@ -206,6 +206,8 @@ function sentence(commands) {
     else if (entry.do === 'page') parts.push(entry.query ? `Cerco ${entry.query} su ${entry.label}.` : `Apro ${entry.label}.`);
     else if (entry.do === 'move') parts.push(`Sposto ${entry.label} sull’altro monitor.`);
     else if (entry.do === 'tuck') parts.push(`Riduco ${entry.label} a icona.`);
+    else if (entry.do === 'sweep') parts.push('Libero la scrivania.');
+    else if (entry.do === 'unsweep') parts.push('Riporto su le finestre.');
     else if (entry.do === 'pair') parts.push(`Affianco ${entry.label} e ${entry.beside}.`);
     else if (entry.do === 'torch') parts.push(entry.on ? 'Torcia accesa.' : 'Torcia spenta.');
     else if (entry.do === 'route') parts.push(`Ecco la strada per ${entry.place}.`);
@@ -236,7 +238,10 @@ function pieces(text) {
 const ROUTE = /^(?:(?:ehi|nexus(?: ?nxs)?|per favore|mi puoi|puoi)[\s,]+)*(?:portami|naviga(?:tore)?(?: verso| per)?|(?:dammi |dimmi )?(?:le )?indicazioni(?: stradali)?(?: per)?|(?:mostrami |dimmi )?la strada(?: per)?|come (?:ci )?arrivo(?= (?:a|ad|al|alla|in|da|dal)\b| all))\s+(?:(?:a|ad|al|allo|alla|ai|alle|in|da|dal|per|verso)\s+|all['’]\s*)?(\S.{1,90}?)[\s.!?]*$/i;
 
 /** Ordini che si leggono interi, con le parole come sono state dette: una ricerca o un posto possono contenere qualunque cosa. */
-function wholeOrder(spoken, text, { applications = [], before = [], now = Date.now() }) {
+const SWEEP = /^(?:(?:riduci|ridurre|minimizza|minimizzare|nascondi|nascondere) (?:tutto|tutte|(?:tutte )?le (?:finestre|app))|abbassa (?:tutte )?le finestre|metti (?:tutto|tutte le finestre) (?:a|in) icona|(?:mostra(?:mi)?|fammi vedere|libera(?:mi)?|torna al|vai al) (?:il |la )?(?:desktop|scrivania))(?: (?:a|ad|in) icona)?$/;
+const UNSWEEP = /^(?:riporta|rimetti|ripristina|rialza|ridammi|tira|porta)(?: su| indietro)? (?:tutte )?le (?:finestre|app)(?: (?:su|indietro|sul desktop|com era(?:no)?(?: prima)?|come prima|di prima|al loro posto))?$/;
+
+function wholeOrder(spoken, text, { applications = [], before = [], swept = null, now = Date.now() }) {
   const page = pageOrder(spoken);
   if (page) return [page];
   const route = String(spoken).trim().match(ROUTE);
@@ -246,6 +251,8 @@ function wholeOrder(spoken, text, { applications = [], before = [], now = Date.n
     const [left, right] = [both[1], both[2]].map((name) => findApplication(name, applications));
     if (left && right && left.id !== right.id) return [{ do: 'pair', id: left.id, label: left.label, besideId: right.id, beside: right.label }];
   }
+  if (SWEEP.test(text)) return [{ do: 'sweep' }];
+  if (UNSWEEP.test(text) && (swept || !BEFORE.test(text))) return swept === false ? { commands: [], say: 'Non c’è niente da riportare su.' } : [{ do: 'unsweep' }];
   if (BEFORE.test(text)) return resumeOrder(before, applications);
   if (/^(?:chiudi|chiudere) (?:tutto|tutte le (?:app|finestre|applicazioni)|tutti i programmi)$/.test(text)) {
     const open = applications.filter((entry) => entry.open && entry.canClose);

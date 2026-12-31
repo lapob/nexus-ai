@@ -19,7 +19,7 @@ import org.json.JSONObject;
 final class ServicesSection {
     /** Voce della telemetria e nome mostrato, nell'ordine della web app. */
     private static final String[][] CHOICES = {
-        { "fast", "Sirio 3.0" }, { "deep", "Zenit 3.0" }, { "low", "Ragionamento Basso" }, { "medium", "Ragionamento Medio" },
+        { "fast", "Sirio 3.0" }, { "deep", "Zenit 3.0" }, { "peak", "Orione 3.0" }, { "low", "Ragionamento Basso" }, { "medium", "Ragionamento Medio" },
         { "high", "Ragionamento Alto" }, { "extra", "Ragionamento Extra" }, { "max", "Ragionamento Max" }
     };
 

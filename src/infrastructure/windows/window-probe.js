@@ -28,6 +28,7 @@ public static class NexusWindows {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window, int command);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
   [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetStyle(IntPtr window, int index);
@@ -53,6 +54,10 @@ public static class NexusWindows {
   [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr window, ref Placement placement);
   [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+  [StructLayout(LayoutKind.Sequential)] struct Spot { public int X, Y; }
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out Spot spot);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Spot spot, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
   static Screen Info(IntPtr monitor) { var info = new Screen(); info.Size = Marshal.SizeOf(typeof(Screen)); GetMonitorInfo(monitor, ref info); return info; }
   // Da sinistra a destra, poi dall'alto: lo stesso ordine con cui si guardano sulla scrivania.
   static List<IntPtr> Screens() {
@@ -106,6 +111,28 @@ public static class NexusWindows {
     for (int wait = 0; wait < 12; wait++) { if (windows.TrueForAll(IsIconic)) return "M\t1\n"; System.Threading.Thread.Sleep(50); }
     return "N\tdenied\n";
   }
+  // La scrivania si libera: chi non risponde o appartiene a un amministratore resta dov'è. Quella davanti per ultima, così il fuoco non salta dall'una all'altra.
+  public static string Sweep(string[] handles) {
+    IntPtr front = GetForegroundWindow(); var windows = new List<IntPtr>();
+    foreach (var handle in handles) { var window = new IntPtr(long.Parse(handle)); if (!IsIconic(window) && Shrinks(window) && !IsHungAppWindow(window)) windows.Add(window); }
+    foreach (var window in windows) if (window != front) ShowWindowAsync(window, 7);
+    if (windows.Contains(front)) ShowWindowAsync(front, 6);
+    return Settled(windows, true);
+  }
+  // Tornano nell'ordine in cui erano, dalla più lontana a quella che stava davanti.
+  public static string Unsweep(string[] handles) {
+    var windows = new List<IntPtr>();
+    for (int index = handles.Length - 1; index >= 0; index--) { var window = new IntPtr(long.Parse(handles[index])); if (IsIconic(window) && !IsHungAppWindow(window)) windows.Add(window); }
+    foreach (var window in windows) ShowWindow(window, 9);
+    if (windows.Count > 0) Front(windows[windows.Count - 1].ToInt64());
+    return Settled(windows, false);
+  }
+  static string Settled(List<IntPtr> windows, bool down) {
+    for (int wait = 0; wait < 16 && !windows.TrueForAll(delegate(IntPtr window) { return IsIconic(window) == down; }); wait++) System.Threading.Thread.Sleep(50);
+    var text = new StringBuilder("D");
+    foreach (var window in windows) if (IsIconic(window) == down) text.Append('\t').Append(window.ToInt64());
+    return text.Append('\n').ToString();
+  }
   static IntPtr Nearest(string[] handles, int from, int until) {
     for (int index = from; index < until; index++) { var candidate = new IntPtr(long.Parse(handles[index])); if (!IsIconic(candidate)) return candidate; }
     return new IntPtr(long.Parse(handles[from]));
@@ -153,6 +180,12 @@ public static class NexusWindows {
     }
     return id;
   }
+  // Dove si sta lavorando: il monitor della finestra davanti; sulla scrivania vuota, quello del puntatore.
+  static IntPtr Watched(IntPtr front) {
+    Spot spot;
+    if (front != IntPtr.Zero && front != GetShellWindow() && Title(front).Length > 0) return Where(front);
+    return GetCursorPos(out spot) ? MonitorFromPoint(spot, 2) : IntPtr.Zero;
+  }
   public static string Scan() {
     var screens = Screens();
     var text = new StringBuilder(); var paths = new Dictionary<uint, string>();
@@ -181,7 +214,9 @@ public static class NexusWindows {
     }, IntPtr.Zero);
     text.Append("S\t").Append(screens.Count).Append('\n');
     IntPtr front = GetForegroundWindow();
-    text.Append("F\t").Append(front == IntPtr.Zero ? 0 : Owner(front, paths)).Append('\t').Append(front == IntPtr.Zero ? 0 : Console(front)).Append('\n');
+    // Appena ridotta a icona, Windows la dice ancora davanti: non lo è.
+    if (front != IntPtr.Zero && IsIconic(front)) front = IntPtr.Zero;
+    text.Append("F\t").Append(front == IntPtr.Zero ? 0 : Owner(front, paths)).Append('\t').Append(front == IntPtr.Zero ? 0 : Console(front)).Append('\t').Append(screens.IndexOf(Watched(front))).Append('\n');
     return text.ToString();
   }
   // Un'immagine della finestra più grande tra quelle date, ridotta e in memoria: la finestra non si sposta e non passa davanti.
@@ -238,6 +273,8 @@ while ($null -ne ($line=[Console]::In.ReadLine())) {
     elseif ($parts[0] -eq 'look') { [Console]::Out.Write([NexusWindows]::Look([string[]]$parts[2..($parts.Count-1)], [int]$parts[1])) }
     elseif ($parts[0] -eq 'move') { [Console]::Out.Write([NexusWindows]::Move([string[]]$parts[1..($parts.Count-1)])) }
     elseif ($parts[0] -eq 'tuck') { [Console]::Out.Write([NexusWindows]::Tuck([string[]]$parts[1..($parts.Count-1)])) }
+    elseif ($parts[0] -eq 'sweep') { [Console]::Out.Write([NexusWindows]::Sweep([string[]]$parts[1..($parts.Count-1)])) }
+    elseif ($parts[0] -eq 'unsweep') { [Console]::Out.Write([NexusWindows]::Unsweep([string[]]$parts[1..($parts.Count-1)])) }
     elseif ($parts[0] -eq 'pair') { [Console]::Out.Write([NexusWindows]::Pair([string[]]$parts[1..($parts.Count-1)])) }
     elseif ($parts[0] -eq 'front') { [NexusWindows]::Front([long]$parts[1]) }
   } catch { }
@@ -255,14 +292,15 @@ function parseScan(text) {
   let foreground = 0;
   let foregroundConsole = false;
   let monitors = 0;
+  let active = -1;
   for (const line of String(text).split('\n')) {
     const [type, first, second, family, file, held] = line.replace(/\r$/, '').split('\t');
     if (type === 'P' && file) processes.set(Number(first), { id: Number(first), memoryMb: Number(second) || 0, family, file: file.toLowerCase() });
     else if (type === 'W') windows.push({ window: first, process: Number(second), console: family === '1', ...(Number(file) >= 0 && file ? { monitor: Number(file) } : {}), ...(held === '1' ? { iconic: true } : held === '2' ? { fixed: true } : {}) });
     else if (type === 'S') monitors = Number(first) || 0;
-    else if (type === 'F') { foreground = Number(first); foregroundConsole = second === '1'; }
+    else if (type === 'F') { foreground = Number(first); foregroundConsole = second === '1'; active = family === undefined || family === '' ? -1 : Number(family); }
   }
-  return { processes, windows, foreground, foregroundConsole, monitors };
+  return { processes, windows, foreground, foregroundConsole, monitors, active };
 }
 
 /** Immagine della finestra, oppure il motivo per cui non c'è. */
@@ -276,6 +314,12 @@ function parseLook(text) {
 function parseMove(text) {
   const [type, value] = String(text).trim().split('\t');
   return type === 'M' && /^\d+$/.test(value) ? { monitor: Number(value) } : { reason: type === 'N' ? value : 'denied' };
+}
+
+/** Le finestre che Windows conferma arrivate dove si voleva. */
+function parseSettled(text) {
+  const [type, ...windows] = String(text).trim().split('\t');
+  return type === 'D' ? windows.filter((id) => /^-?\d+$/.test(id)) : [];
 }
 
 function createWindowProbe({ env = process.env, spawnProcess = spawn, idleMs = IDLE_MS, answerMs = ANSWER_MS } = {}) {
@@ -338,6 +382,8 @@ function createWindowProbe({ env = process.env, spawnProcess = spawn, idleMs = I
     close: (windows) => windows.length ? ask(`close ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`) : Promise.resolve(''),
     move: async (windows) => parseMove(await ask(`move ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
     tuck: async (windows) => parseMove(await ask(`tuck ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
+    sweep: async (windows) => parseSettled(await ask(`sweep ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
+    unsweep: async (windows) => parseSettled(await ask(`unsweep ${windows.filter((id) => /^-?\d+$/.test(id)).join(' ')}`)),
     /** La prima a sinistra e la seconda a destra, sul monitor della prima. */
     pair: async (first, second) => {
       const [left, right] = [first, second].map((windows) => windows.filter((id) => /^-?\d+$/.test(id)));
@@ -350,4 +396,4 @@ function createWindowProbe({ env = process.env, spawnProcess = spawn, idleMs = I
 
 // #endregion
 
-module.exports = { createWindowProbe, parseLook, parseMove, parseScan };
+module.exports = { createWindowProbe, parseLook, parseMove, parseScan, parseSettled };

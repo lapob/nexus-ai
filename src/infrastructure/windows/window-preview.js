@@ -56,6 +56,21 @@ async function tuckApplication(id, { probe, special, installed }) {
   if (monitor === undefined) throw Object.assign(new Error('La finestra non si è ridotta a icona.'), { code: 'DESKTOP_APP_TUCK_FAILED', reason });
 }
 
+/** Libera la scrivania: tutte le finestre nella barra. Restituisce quelle scese, per poterle riportare su. */
+async function clearDesk({ probe }) {
+  const windows = (await probe.scan()).windows.filter((entry) => !entry.iconic && !entry.fixed).map((entry) => entry.window);
+  const down = windows.length ? await probe.sweep(windows) : [];
+  if (!down.length) throw Object.assign(new Error('Nessuna finestra si è ridotta a icona.'), { code: 'DESKTOP_CLEAR_FAILED' });
+  return windows.filter((window) => down.includes(window));
+}
+
+/** Riporta su solo le finestre scese insieme: quelle che erano già nella barra restano lì. */
+async function refillDesk(windows, { probe }) {
+  const up = windows.length ? await probe.unsweep(windows) : [];
+  if (!up.length) throw Object.assign(new Error('Le finestre non sono tornate.'), { code: 'DESKTOP_REFILL_FAILED' });
+  return up;
+}
+
 /** Le app ridotte a icona: una finestra nella barra e nessuna rimasta sulla scrivania. */
 function tuckedOf(ids, scan, { special, installed }) {
   const seen = new Map(scan.windows.map((entry) => [entry.window, entry]));
@@ -94,4 +109,4 @@ function placesOf(ids, scan, { special, installed }) {
 
 // #endregion
 
-module.exports = { createWindowPreview, moveApplication, pairApplications, placesOf, tuckApplication, tuckedOf, windowsOf };
+module.exports = { clearDesk, createWindowPreview, moveApplication, pairApplications, placesOf, refillDesk, tuckApplication, tuckedOf, windowsOf };

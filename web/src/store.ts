@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { ActionReview, ChatMode, Effort, PlanStep, Preferences, Source } from './api';
-import { isEffort } from './minds.ts';
+import { isEffort, knowOwnMind } from './minds.ts';
 import { family } from './branches.ts';
 // Archivio immagini caricato solo quando c'è qualcosa da cancellare: non pesa sull'avvio.
 const imageStore = () => import('./imagine.ts');
@@ -48,6 +48,8 @@ export interface State {
   familyOf: Record<string, string>;
   activeId: string | null;
   mode: ChatMode;
+  /** Il modello in più che il server ha annunciato a questa installazione, se c'è. */
+  ownMind?: string;
   effort: Effort;
   preferences: Preferences;
   generating: boolean;
@@ -86,7 +88,9 @@ function load(): State {
     const activeId = conversations.some((item) => item.id === parsed.activeId) ? parsed.activeId : null;
     // «web» era un interruttore: ora la ricerca parte da sola quando serve.
     const { web: _web, ...kept } = parsed;
-    return { ...DEFAULT_STATE, ...kept, mode: parsed.mode === 'deep' ? 'deep' : 'fast', effort: isEffort(parsed.effort) ? parsed.effort : 'medium', conversations, activeId, workspaceOf, familyOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
+    const ownMind = typeof parsed.ownMind === 'string' ? parsed.ownMind.slice(0, 40) : '';
+    knowOwnMind(ownMind);
+    return { ...DEFAULT_STATE, ...kept, ownMind, mode: parsed.mode === 'peak' && ownMind ? 'peak' : ['deep', 'peak'].includes(parsed.mode) ? 'deep' : 'fast', effort: isEffort(parsed.effort) ? parsed.effort : 'medium', conversations, activeId, workspaceOf, familyOf, workspace: parsed.workspace === 'code' ? 'code' : 'chat', pinned: Array.isArray(parsed.pinned) ? parsed.pinned.filter((id: unknown) => typeof id === 'string') : [],
       projects, projectOf, projectView: known.has(parsed.projectView) ? parsed.projectView : null, generating: false, phase: '' };
   } catch { return DEFAULT_STATE; }
 }

@@ -6,7 +6,8 @@ import type { Meaning } from './search';
 import { readStatus, type ReachedStatus } from './service-status';
 import { pause, retryDelay, type RetryCause } from './stream-retry';
 
-export type ChatMode = 'fast' | 'deep';
+/** «peak» esiste solo nell'app del proprietario: il server lo riconosce, altrove vale come «deep». */
+export type ChatMode = 'fast' | 'deep' | 'peak';
 /** Quanto ragionare prima di rispondere. */
 export type Effort = 'low' | 'medium' | 'high' | 'extra' | 'max';
 export interface Turn { role: 'user' | 'assistant'; content: string }

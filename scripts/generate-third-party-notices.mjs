@@ -35,10 +35,6 @@ export const ALLOWED_LICENSES = Object.freeze(new Set([
 /** Components that are not npm packages. Kept here so the notice has one source. */
 export const NON_NPM_COMPONENTS = Object.freeze([
   {
-    name: 'Material Symbols (Rounded)', license: 'Apache-2.0', scope: 'Icon paths embedded in the web app and Control',
-    source: 'https://github.com/google/material-design-icons'
-  },
-  {
     name: 'Geist (variable font)', license: 'OFL-1.1', scope: 'Typeface of the web app, the desktop app, its Windows installer and the Android Control app',
     source: 'https://github.com/vercel/geist-font'
   },

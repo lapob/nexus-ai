@@ -334,7 +334,7 @@ final class AssistantTalk implements AssistantEars.Heard, AssistantVoice.Listene
         List<String> glyphs = new ArrayList<>();
         for (int index = 0; index < commands.length(); index++) {
             String kind = commands.optJSONObject(index).optString("do");
-            glyphs.add("open".equals(kind) ? "front" : "close".equals(kind) ? "close-app" : "media".equals(kind) ? "volume" : "task".equals(kind) ? "folder" : "timer".equals(kind) || "alarm".equals(kind) ? "bell" : "page".equals(kind) ? "browser" : "move".equals(kind) || "pair".equals(kind) ? "front" : "tuck".equals(kind) ? "tuck" : "torch".equals(kind) || "route".equals(kind) ? "phone" : "power");
+            glyphs.add("open".equals(kind) ? "front" : "close".equals(kind) ? "close-app" : "media".equals(kind) ? "volume" : "task".equals(kind) ? "folder" : "timer".equals(kind) || "alarm".equals(kind) ? "bell" : "page".equals(kind) ? "browser" : "move".equals(kind) || "pair".equals(kind) || "unsweep".equals(kind) ? "front" : "tuck".equals(kind) || "sweep".equals(kind) ? "tuck" : "torch".equals(kind) || "route".equals(kind) ? "phone" : "power");
         }
         return glyphs;
     }

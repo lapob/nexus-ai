@@ -47,7 +47,7 @@ final class WatchApps {
     /** «Chiudi tutte» non tocca ciò che serve a lavorare e a restare collegati al PC, come sul telefono. */
     private static final List<String> KEEP_OPEN = List.of("nexusnxs", "claude", "supremo");
     private static final String[][] CORE = { { "nexusnxs", "NexusNXS", "fullApp", "full-app" }, { "claude", "Claude", "claude", "claude" } };
-    private static final String ALL = "*", INDEX = "#";
+    private static final String ALL = "*", INDEX = "#", DESK = "desk";
     private static final long REFRESH_MS = 4_000L, NOTE_MS = 2_600L, STILL_MS = 2_200L, ASK_MS = 4_000L, VERIFY_MS = 650L;
     /** Il PC accetta dodici comandi al minuto da un dispositivo: gli altri aspettano, invece di essere rifiutati. */
     private static final int PARALLEL = 4, PER_MINUTE = 11, FAVOURITES = 4, VERIFY = 4;
@@ -92,8 +92,9 @@ final class WatchApps {
     private final Map<String, String> troubles = new HashMap<>();
     /** Fra i comandi in corso, quelli che riducono a icona. */
     private final Set<String> tucking = new HashSet<>();
-    /** Il PC di adesso conosce questo comando. */
-    private boolean tuckable;
+    /** Il PC di adesso conosce questi comandi; e le finestre scese tutte insieme possono tornare su. */
+    private boolean tuckable, sweepable, swept;
+    private int monitors, watched = -1;
 
     private boolean tucks(String id) { return tuckable && available && !"supremo".equals(id) && app(id).open && !app(id).tucked && !app(id).starting && !pending.containsKey(id); }
     /** Le più usate si scelgono entrando: aprire un'app non rimescola l'elenco. */
@@ -367,6 +368,10 @@ final class WatchApps {
             apps.put(own[0], app);
         }
         tuckable = available && value.optJSONArray("allowedActions") != null && value.optJSONArray("allowedActions").toString().contains("\"minimize-application\"");
+        sweepable = available && value.optJSONArray("allowedActions") != null && value.optJSONArray("allowedActions").toString().contains("\"minimize-all\"");
+        swept = available && value.optBoolean("swept");
+        monitors = available ? value.optInt("monitors") : 0;
+        watched = value.optInt("activeMonitor", -1);
         JSONArray low = available ? value.optJSONArray("minimized") : null;
         for (int index = 0; low != null && index < low.length(); index++) if (apps.containsKey(low.optString(index))) apps.get(low.optString(index)).tucked = true;
         library.sync(value.optString("libraryRevision"), this::arrange);
@@ -491,6 +496,7 @@ final class WatchApps {
         List<Row> result = new ArrayList<>();
         result.add(new Row(TITLE, ""));
         for (String id : open) result.add(new Row(APP, id));
+        if (sweepable && (swept || onDesk())) result.add(new Row(EVERY, DESK));
         if (closable(open).size() > 1) result.add(new Row(EVERY, ALL));
         if (ids.size() > 12) result.add(new Row(EVERY, INDEX));
         section(result, "Fissate", pinned);
@@ -499,6 +505,11 @@ final class WatchApps {
         section(result, "Programmi", rest);
         result.add(new Row(END, ""));
         return result;
+    }
+
+    private boolean onDesk() {
+        for (App app : apps.values()) if (app.open && !app.tucked) return true;
+        return false;
     }
 
     private static void section(List<Row> into, String name, List<String> ids) {
@@ -605,6 +616,7 @@ final class WatchApps {
     private final class Holder {
         final FrameLayout root = new FrameLayout(ui.context());
         final int kind;
+        local.nexus.console.ui.ScreensDrawable screens;
         LinearLayout card;
         ImageView icon;
         TextView name, detail;
@@ -628,7 +640,9 @@ final class WatchApps {
             words.addView(name, new LinearLayout.LayoutParams(-1, -2));
             if (kind == TITLE || kind == APP) {
                 detail = text(12, NexusUi.MUTED);
-                words.addView(detail, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(kind == TITLE ? -2 : -1, -2);
+                line.gravity = kind == TITLE ? Gravity.CENTER_HORIZONTAL : Gravity.NO_GRAVITY;
+                words.addView(detail, line);
             }
             if (kind == TITLE || kind == SECTION) {
                 name.setAccessibilityHeading(true);
@@ -662,7 +676,7 @@ final class WatchApps {
             } else card.addView(words, new LinearLayout.LayoutParams(-1, -2));
             card.setFocusable(true);
             card.setStateListAnimator(press(card));
-            card.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); if (INDEX.equals(id)) openIndex(view); else if (kind == EVERY) askClose(ALL); else choose(id); });
+            card.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); if (INDEX.equals(id)) openIndex(view); else if (DESK.equals(id)) { asking = ""; command(DESK, swept); } else if (kind == EVERY) askClose(ALL); else choose(id); });
             FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(Math.round(size * .81f), ui.dp(kind == EVERY ? 44 : 52), Gravity.CENTER);
             place.setMargins(0, ui.dp(3), 0, ui.dp(3));
             root.addView(card, place);
@@ -673,12 +687,24 @@ final class WatchApps {
             if (kind == TITLE) {
                 name.setVisibility(View.GONE);
                 ui.motion().reword(detail, !outcome.isEmpty() ? outcome : !known ? "Leggo…" : count());
+                showScreens();
             } else if (kind == SECTION) set(name, id);
             else if (kind == EVERY) {
                 boolean sure = ALL.equals(id) && ALL.equals(asking);
-                ui.motion().reword(name, INDEX.equals(id) ? "Vai a…" : sure ? "Conferma" : "Chiudi tutte");
+                ui.motion().reword(name, INDEX.equals(id) ? "Vai a…" : DESK.equals(id) ? pending.containsKey(DESK) != swept ? "Riporta su" : "Riduci tutte" : sure ? "Conferma" : "Chiudi tutte");
                 name.setTextColor(sure ? NexusUi.DANGER_TEXT : NexusUi.MUTED);
             } else if (kind == APP) showApp();
+        }
+
+        /** Accanto al conto, i monitor del PC: la luce sta su quello dove si lavora. */
+        private void showScreens() {
+            boolean seen = monitors > 1 && watched >= 0;
+            if (screens == null) screens = new local.nexus.console.ui.ScreensDrawable(ui, 1.1f);
+            if (seen && screens.show(monitors, watched) || seen != (detail.getCompoundDrawablesRelative()[0] != null)) {
+                detail.setCompoundDrawablePadding(ui.dp(7));
+                detail.setCompoundDrawablesRelativeWithIntrinsicBounds(seen ? screens : null, null, null, null);
+            }
+            detail.setContentDescription(seen ? count() + ". Stai lavorando sul monitor " + (watched + 1) + " di " + monitors : null);
         }
 
         /** Con il tasto per chiudere accanto, un nome lungo si stringe un poco prima di essere tagliato. */
@@ -923,7 +949,7 @@ final class WatchApps {
     private void send(String id, boolean opening) {
         String verb = opening ? "open-" : "close-", own = "";
         for (String[] core : CORE) if (core[0].equals(id)) own = core[3];
-        JSONObject command = tucking.contains(id) ? json("action", "minimize-application", "applicationId", id) : own.isEmpty() ? json("action", verb + "application", "applicationId", id) : json("action", verb + own);
+        JSONObject command = DESK.equals(id) ? json("action", opening ? "restore-all" : "minimize-all") : tucking.contains(id) ? json("action", "minimize-application", "applicationId", id) : own.isEmpty() ? json("action", verb + "application", "applicationId", id) : json("action", verb + own);
         Runnable unsure = () -> verify(id, opening, VERIFY);
         session.requestCommandWithProof("presence-plan", "/api/presence/plan", command, plan -> {
             if (!plan.optBoolean("changed", true)) { done(id, opening, ""); return; }
@@ -936,10 +962,10 @@ final class WatchApps {
 
     /** Risposta persa o finestra lenta: prima di dire che non è riuscito si guarda lo stato vero, più di una volta. */
     private void verify(String id, boolean opening, int left) {
-        String trouble = tucking.contains(id) ? "Non si riduce" : opening ? "Non ancora comparsa" : "Forse chiede di salvare";
+        String trouble = DESK.equals(id) ? "Non è riuscito" : tucking.contains(id) ? "Non si riduce" : opening ? "Non ancora comparsa" : "Forse chiede di salvare";
         main.postDelayed(() -> session.request("GET", "/api/presence/status", null, true, value -> {
             read(value);
-            if (tucking.contains(id) ? app(id).tucked : app(id).open == opening) done(id, opening, "");
+            if (DESK.equals(id) ? swept != opening : tucking.contains(id) ? app(id).tucked : app(id).open == opening) done(id, opening, "");
             else if (left > 1) verify(id, opening, left - 1);
             else done(id, opening, trouble);
         }, true, () -> done(id, opening, "Il PC non risponde")), VERIFY_MS);
@@ -950,8 +976,11 @@ final class WatchApps {
     private void done(String id, boolean opening, String trouble) {
         pending.remove(id);
         running = Math.max(0, running - 1);
-        App app = apps.computeIfAbsent(id, this::app);
-        if (tucking.remove(id)) {
+        App app = DESK.equals(id) ? null : apps.computeIfAbsent(id, this::app);
+        if (app == null) {
+            if (trouble.isEmpty()) { swept = !opening; for (Map.Entry<String, App> each : apps.entrySet()) if (each.getValue().open && !"supremo".equals(each.getKey())) each.getValue().tucked = !opening; if (!opening) front = ""; }
+            else { outcome = trouble; main.removeCallbacks(quiet); main.postDelayed(quiet, NOTE_MS); }
+        } else if (tucking.remove(id)) {
             if (trouble.isEmpty()) { app.tucked = true; if (id.equals(front)) front = ""; } else troubles.put(id, trouble);
         } else if (trouble.isEmpty()) {
             app.tucked = false;

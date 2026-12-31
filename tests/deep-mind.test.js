@@ -49,6 +49,26 @@ test('se è già in memoria la sua stessa RAM non conta come mancante', async ()
   done(); deep.daily();
 });
 
+test('il più grande arriva solo a chi lo chiama; se la RAM non basta risponde quello profondo', async () => {
+  const PEAK = Object.values(MODEL_CATALOG).find((entry) => entry.role === 'peak').id, listModels = async () => [{ id: DAILY }, { id: DEEP }, { id: PEAK }];
+  let free = 20 * GIB;
+  const own = mind({ listModels, freeMemory: () => free });
+  assert.equal((await own.settingsFor(settings, true)).chatModel, DEEP, '«Zenit» resta «Zenit»');
+  const on = await own.settingsFor(settings, true, true);
+  assert.equal(on.chatModel, PEAK);
+  const done = own.hold(on);
+  free = 3 * GIB;
+  assert.equal((await own.settingsFor(settings, true, true)).chatModel, PEAK, 'la RAM che occupa è sua');
+  assert.equal((await own.settingsFor(settings, true)).chatModel, DEEP, 'andandosene lascia il posto');
+  done(); own.daily();
+  assert.equal(await own.settingsFor(settings, true, true), settings);
+  free = 10 * GIB;
+  assert.equal((await own.settingsFor(settings, true, true)).chatModel, DEEP);
+  assert.equal((await mind().settingsFor(settings, true, true)).chatModel, DEEP, 'non installato');
+  assert.equal(isUserSelectableModel(PEAK), false);
+  assert.equal(automaticChatCandidates().some((entry) => (entry.id || entry) === PEAK), false);
+});
+
 test('il modello profondo non entra da solo nelle scelte automatiche né nell’elenco', () => {
   assert.equal(automaticChatCandidates().some((entry) => (entry.id || entry) === DEEP), false);
   assert.equal(isUserSelectableModel(DEEP), false);

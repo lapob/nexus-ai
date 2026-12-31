@@ -157,11 +157,13 @@ class NexusServiceProvider {
   }
 
   async listModels() {
-    const response = await this.request('/api/models', { health: true });
+    // Con la propria chiave il server può aggiungere ciò che riserva a questa installazione.
+    const token = this.tokenExpiresAt > Date.now() ? this.token : '';
+    const response = await this.request('/api/models', { health: true, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) });
     if (!response.ok) throw new AIError(AI_ERROR_CODES.PROVIDER_UNAVAILABLE, 'Modelli NexusNXS non disponibili.', { provider: this.name, retryable: true });
     const body = await response.json();
     return (Array.isArray(body.models) ? body.models : []).slice(0, 32).map((model) => ({
-      id: String(model.id || model.name), name: String(model.name || model.id), provider: this.name,
+      id: String(model.id || model.name), name: String(model.name || model.id), provider: this.name, ...(model.mode === 'peak' ? { peak: true } : {}),
       capabilities: { chat: true, streaming: true, embeddings: false }, remote: true, available: model.available !== false
     }));
   }
@@ -270,7 +272,7 @@ class NexusServiceProvider {
       ...(attachments.length ? { attachments } : {}),
       ...(request.effort && request.effort !== 'medium' ? { effort: request.effort } : {}),
       history: messages.slice(0, -1).slice(-24),
-      mode: request.mode === 'deep' ? 'deep' : 'fast',
+      mode: request.peak === true ? 'peak' : request.mode === 'deep' ? 'deep' : 'fast',
       model: String(request.model || this.currentModel || 'automatic').slice(0, 128),
       conversationPreferences: this.conversationPreferences,
       clientMessageId: crypto.createHash('sha256').update(request.requestId).digest('hex').slice(0, 40)

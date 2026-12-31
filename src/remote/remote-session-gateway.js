@@ -40,7 +40,7 @@ const { ToolBus } = require('../agents/tool-bus');
 const { normalizeArtifacts } = require('../application/artifact-stream');
 const { translationRequest } = require('../application/text-translation');
 const { effortOf } = require('../application/intelligence-routing');
-const { publicModelName } = require('../ai/model-manifest');
+const { MODEL_CATALOG, canonicalModelId, publicModelName } = require('../ai/model-manifest');
 const { normalizeConversationPreferences } = require('../shared/conversation-preferences');
 const { deviceGraph } = require('./device-graph');
 const { DeviceNotificationHub } = require('./device-notification-hub');
@@ -236,6 +236,12 @@ function publicModelEntries(models) {
     { internalId: 'automatic', public: { id: 'nexus-fast', name: publicModelName('gemma4:26b-a4b-it-qat'), mode: 'fast', available: true } },
     { internalId: 'automatic', public: { id: 'nexus-deep', name: publicModelName('qwen4:35b-a3b-iq3'), mode: 'deep', available: true } }
   ];
+}
+
+/** Il modello che risponde solo al proprietario dal suo PC, se c'è: ai visitatori non se ne dice nulla. */
+function ownerModelEntry(models) {
+  const own = (Array.isArray(models) ? models : []).find((model) => MODEL_CATALOG[canonicalModelId(model)]?.role === 'peak');
+  return own ? [{ id: 'nexus-peak', name: publicModelName(own.id), mode: 'peak', available: true }] : [];
 }
 
 /** Fonti pubbliche per il client: solo titolo e indirizzo https, al massimo 8, senza estratti. */
@@ -1243,15 +1249,15 @@ class RemoteSessionGateway {
     const history = Array.isArray(body.history)
       ? body.history.slice(-24).map((turn) => ({ role: turn?.role === 'assistant' ? 'assistant' : 'user', content: String(turn?.content || '').slice(0, 4_000) }))
       : [];
-    const mode = body.mode === 'deep' ? 'deep' : 'fast';
+    const mode = ['deep', 'peak'].includes(body.mode) ? 'deep' : 'fast', peak = body.mode === 'peak' && guest.owner === true;
     const requestedModel = /^[a-z0-9._:/-]{1,128}$/i.test(String(body.model || '')) ? String(body.model) : 'automatic';
     const attachmentDigest = crypto.createHash('sha256').update(JSON.stringify(Array.isArray(body.attachments) ? body.attachments : [])).digest('hex');
     const conversationPreferences = normalizeConversationPreferences(body.conversationPreferences);
     const effort = effortOf(body.effort);
-    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ text, history, mode, requestedModel, attachmentDigest, conversationPreferences, effort })).digest('hex');
+    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ text, history, mode, ...(peak ? { peak } : {}), requestedModel, attachmentDigest, conversationPreferences, effort })).digest('hex');
     const logicalId = clientMessageId || crypto.randomUUID();
     const key = crypto.createHash('sha256').update(`${guest.installationHash}:${logicalId}`).digest('hex');
-    return { key, fingerprint, clientMessageId, text, history, mode, requestedModel, conversationPreferences, effort };
+    return { key, fingerprint, clientMessageId, text, history, mode, peak, requestedModel, conversationPreferences, effort };
   }
 
   prepareGuestExecution(guest, body) {
@@ -1280,8 +1286,9 @@ class RemoteSessionGateway {
   }
 
   /** Quale modello e quanto ragionamento si scelgono, per Control: solo quante volte, mai chi né che cosa. */
-  countChoice({ mode, effort }) {
-    this.choices[mode] = (this.choices[mode] || 0) + 1;
+  countChoice({ mode, peak, effort }) {
+    const mind = peak ? 'peak' : mode;
+    this.choices[mind] = (this.choices[mind] || 0) + 1;
     this.choices[effort] = (this.choices[effort] || 0) + 1;
   }
 
@@ -1341,6 +1348,7 @@ class RemoteSessionGateway {
           conversation,
           text: descriptor.text,
           mode: descriptor.mode,
+          peak: descriptor.peak,
           conversationPreferences: descriptor.conversationPreferences,
           effort: descriptor.effort,
           research: this.shares(guest, 'search'),
@@ -2903,7 +2911,7 @@ class RemoteSessionGateway {
       }
       if (request.method === 'GET' && url.pathname === '/api/models') {
         const models = this.modelProvider ? await this.modelProvider() : [];
-        return this.json(response, 200, { models: publicModelEntries(models).map((entry) => entry.public) });
+        return this.json(response, 200, { models: [...publicModelEntries(models).map((entry) => entry.public), ...(!publicIngress && this.guestSession(request)?.owner ? ownerModelEntry(models) : [])] });
       }
       if (request.method === 'POST' && url.pathname === '/api/guest/bootstrap') {
         const address = requestAddress(request, { trustedCloudflare: publicIngress && this.trustPublicCloudflare });
@@ -4009,7 +4017,7 @@ class RemoteSessionGateway {
           proposal: {
             id: ticket.id,
             action: ticket.action,
-            risk: ['open-full-app', 'open-application', 'close-application', 'move-application', 'pair-applications', 'minimize-application', 'open-page'].includes(ticket.action) ? 'medium' : 'low',
+            risk: ['open-full-app', 'open-application', 'close-application', 'move-application', 'pair-applications', 'minimize-application', 'minimize-all', 'restore-all', 'open-page'].includes(ticket.action) ? 'medium' : 'low',
             requiresApproval: true,
             expiresAt: ticket.expiresAt,
             preview: presenceActionPreview(presenceRequest)

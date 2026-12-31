@@ -148,7 +148,7 @@ function parseExternalUrl(value) {
 function parseChatRequest(payload = {}, { turns = 16 } = {}) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new NexusError('Richiesta chat non valida.', { code: 'IPC_INPUT_INVALID' });
   const question = asText(payload.question, { name: 'La domanda', max: 48000, required: true, requiredMessage: 'La domanda è obbligatoria.' });
-  const mode = selectReasoningMode(question, payload.mode === 'deep' ? 'deep' : 'fast');
+  const mode = selectReasoningMode(question, ['deep', 'peak'].includes(payload.mode) ? 'deep' : 'fast');
   const history = Array.isArray(payload.history)
     ? payload.history.slice(-turns).filter((item) => item && ['user', 'assistant'].includes(item.role)).map((item) => ({
       role: item.role,
@@ -158,7 +158,7 @@ function parseChatRequest(payload = {}, { turns = 16 } = {}) {
   const attachmentIds = Array.isArray(payload.attachmentIds)
     ? payload.attachmentIds.slice(0, 8).map((value) => asText(value, { name: 'ID allegato', max: 128, required: true }))
     : [];
-  return { question, mode, history, attachmentIds, effort: effortOf(payload.effort) };
+  return { question, mode, ...(payload.mode === 'peak' ? { peak: true } : {}), history, attachmentIds, effort: effortOf(payload.effort) };
 }
 
 function parseClipboardText(value) {

@@ -30,7 +30,7 @@ function readable(id) {
 }
 
 /** Posto nell'elenco: chi risponde sta in cima. */
-const rank = (role) => ['chat', 'deep'].indexOf(role) + 1 || 3;
+const rank = (role) => ['chat', 'deep', 'peak'].indexOf(role) + 1 || 4;
 
 function roleOf(name) {
   if (VISION_MODELS.includes(name)) return 'vision';

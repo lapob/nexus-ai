@@ -2,10 +2,10 @@
 /**
  * Compila le icone Lucide (ISC) usate dall'app in un solo tracciato SVG ciascuna: stessa geometria del set,
  * nessun componente o runtime nel bundle. Cerchi, rettangoli, linee e poligoni diventano comandi di path
- * equivalenti; il tratto (1,75, terminali arrotondati) lo applica il componente Icon.
+ * equivalenti; il tratto lo applica chi disegna. Control, sul telefono e al polso, usa le stesse forme.
  *
- *   npm run icons:generate          rigenera web/src/icon-paths.ts
- *   npm run icons:generate -- --check   fallisce se il file non è aggiornato
+ *   npm run icons:generate          rigenera web/src/icon-paths.ts e NexusSymbolPaths.java
+ *   npm run icons:generate -- --check   fallisce se i file non sono aggiornati
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +14,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = path.join(ROOT, 'node_modules', 'lucide-react', 'dist', 'esm', 'icons');
 const TARGET = path.join(ROOT, 'web', 'src', 'icon-paths.ts');
+const CONTROL_TARGET = path.join(ROOT, 'android', 'shared-motion', 'src', 'main', 'java', 'local', 'nexus', 'motion', 'NexusSymbolPaths.java');
 
 /** Nome stabile nell'app → nome del file Lucide. */
 export const ICON_MAP = Object.freeze({
@@ -30,6 +31,25 @@ export const ICON_MAP = Object.freeze({
   eye: 'eye', upload: 'upload', wrap: 'wrap-text', shield: 'shield-check', alert: 'triangle-alert', chat: 'message-circle',
   compose: 'square-pen', columns: 'columns-2', stack: 'layers', info: 'info', palette: 'palette', grip: 'grip-vertical', board: 'workflow', minus: 'minus', cloud: 'cloud'
 });
+
+/** Segno di Control → file Lucide: la stessa famiglia di web e desktop. */
+export const CONTROL_MAP = Object.freeze({
+  apps: 'layout-grid', dashboard: 'layout-dashboard', system: 'cpu', services: 'layers', bell: 'bell', shield: 'shield-check', warning: 'triangle-alert', ok: 'circle-check',
+  power: 'power', energy: 'zap', restart: 'rotate-cw', stop: 'square', 'close-app': 'x', front: 'square-arrow-up', tuck: 'square-arrow-down', 'desk-clear': 'panel-bottom-close', 'desk-back': 'panel-bottom-open',
+  search: 'search', look: 'eye', pin: 'pin', tune: 'sliders-horizontal', timer: 'timer', mic: 'mic', voice: 'audio-lines', volume: 'volume-2', people: 'users', person: 'user',
+  folder: 'folder', 'folder-open': 'folder-open', note: 'file-text', 'send-file': 'file-up', image: 'image', video: 'clapperboard', code: 'code-xml', terminal: 'square-terminal', chat: 'message-circle',
+  browser: 'globe', game: 'gamepad-2', phone: 'smartphone', supremo: 'monitor', network: 'network', update: 'download', backup: 'database', disk: 'hard-drive', gpu: 'gpu', ram: 'memory-stick',
+  heat: 'thermometer', load: 'gauge', pulse: 'activity', claude: 'sparkle', chrome: 'globe', brave: 'shield', vlc: 'circle-play', obs: 'video'
+});
+
+/** Segni che la famiglia non ha, disegnati con le stesse regole: griglia 24, solo tratto. */
+const CONTROL_OWN = Object.freeze({
+  take: 'M9 4.5H7a2 2 0 0 0 -2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-13a2 2 0 0 0 -2 -2h-2M9.5 2.5h5a.5 .5 0 0 1 .5 .5v3a.5 .5 0 0 1 -.5 .5h-5a.5 .5 0 0 1 -.5 -.5v-3a.5 .5 0 0 1 .5 -.5zM12 10.5v6.5M9 14.2l3 3l3 -3',
+  give: 'M9 4.5H7a2 2 0 0 0 -2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-13a2 2 0 0 0 -2 -2h-2M9.5 2.5h5a.5 .5 0 0 1 .5 .5v3a.5 .5 0 0 1 -.5 .5h-5a.5 .5 0 0 1 -.5 -.5v-3a.5 .5 0 0 1 .5 -.5zM12 17.2v-6.5M9 13.7l3 -3l3 3'
+});
+
+/** Le parti chiuse di un'icona: ricevono un velo tenue del loro colore. Un giro completo vale anche senza Z. */
+export const closedPart = (part) => /z\s*$/i.test(part) || /^M[\d.]+ [\d.]+a([\d.]+) ([\d.]+) 0 1 0 [\d.]+ 0a\1 \2 0 1 0 -[\d.]+ 0$/.test(part.trim());
 
 const n = (value) => {
   const text = String(Math.round(Number(value) * 1000) / 1000);
@@ -92,17 +112,51 @@ async function iconNodes(file, depth = 0) {
   return alias ? iconNodes(alias, depth + 1) : null;
 }
 
+async function iconPath(file) {
+  const nodes = await iconNodes(file);
+  if (!Array.isArray(nodes)) throw new Error(`Icona Lucide mancante: ${file}`);
+  return nodes.map(([tag, attributes]) => elementToPath(tag, attributes)).join('');
+}
+
+const lucideVersion = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', 'lucide-react', 'package.json'), 'utf8')).version;
+
+export async function buildControlSource() {
+  const icons = { ...CONTROL_OWN };
+  for (const [name, file] of Object.entries(CONTROL_MAP)) icons[name] = await iconPath(file);
+  const names = Object.keys(icons).sort(), cases = (pick) => names.map((name) => [name, pick(icons[name])]).filter(([, d]) => d).map(([name, d]) => `            case "${name}": return "${d}";`).join('\n');
+  return `// GENERATO da scripts/generate-icon-paths.mjs: icone Lucide ${lucideVersion()} (ISC, © Lucide Contributors), licenza inclusa in Control. Non modificare a mano.
+package local.nexus.motion;
+
+public final class NexusSymbolPaths {
+    private NexusSymbolPaths() {}
+
+    /** Tratti su griglia 24. */
+    public static String path(String name) {
+        switch (name) {
+${cases((d) => d)}
+            default: return path("apps");
+        }
+    }
+
+    /** Le sole parti chiuse, per il velo di colore sotto i tratti; vuoto se non ce ne sono. */
+    public static String body(String name) {
+        switch (name) {
+${cases((d) => d.split(/(?=M)/).filter(closedPart).join(''))}
+            default: return "";
+        }
+    }
+}
+`;
+}
+
 export async function buildIconSource() {
   const lines = [];
   for (const [name, file] of Object.entries(ICON_MAP)) {
-    const nodes = await iconNodes(file);
-    if (!Array.isArray(nodes)) throw new Error(`Icona Lucide mancante: ${file}`);
-    lines.push(`  ${name}: '${nodes.map(([tag, attributes]) => elementToPath(tag, attributes)).join('')}',`);
+    lines.push(`  ${name}: '${await iconPath(file)}',`);
   }
-  const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', 'lucide-react', 'package.json'), 'utf8')).version;
   return `/**
  * @module web/icon-paths
- * @description GENERATO da scripts/generate-icon-paths.mjs: icone Lucide ${version} (ISC, © Lucide Contributors),
+ * @description GENERATO da scripts/generate-icon-paths.mjs: icone Lucide ${lucideVersion()} (ISC, © Lucide Contributors),
  * un tracciato per icona. Non modificare a mano: aggiorna ICON_MAP nello script e rigenera.
  */
 export const ICON_PATHS = {
@@ -112,13 +166,11 @@ ${lines.join('\n')}
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const next = await buildIconSource();
-  const current = fs.existsSync(TARGET) ? fs.readFileSync(TARGET, 'utf8').replace(/\r\n/g, '\n') : '';
-  if (process.argv.includes('--check')) {
-    if (current !== next) { console.error('web/src/icon-paths.ts non è aggiornato: npm run icons:generate'); process.exit(1); }
-    console.log('Icone aggiornate.');
-  } else {
-    fs.writeFileSync(TARGET, next);
-    console.log(`Scritte ${Object.keys(ICON_MAP).length} icone in web/src/icon-paths.ts.`);
+  for (const [target, next] of [[TARGET, await buildIconSource()], [CONTROL_TARGET, await buildControlSource()]]) {
+    const name = path.relative(ROOT, target);
+    if (process.argv.includes('--check')) {
+      if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n') !== next) { console.error(`${name} non è aggiornato: npm run icons:generate`); process.exit(1); }
+    } else fs.writeFileSync(target, next);
   }
+  console.log(`Icone aggiornate: ${Object.keys(ICON_MAP).length} per web e desktop, ${Object.keys(CONTROL_MAP).length + Object.keys(CONTROL_OWN).length} per Control.`);
 }

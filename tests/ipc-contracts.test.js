@@ -20,6 +20,8 @@ test('normalizza e limita il payload chat', () => {
   const history = Array.from({ length: 12 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `m${index}` }));
   const payload = parseChatRequest({ question: '  test  ', mode: 'deep', history });
   assert.equal(payload.question, 'test');
+  assert.equal('peak' in payload, false);
+  assert.deepEqual([parseChatRequest({ question: 'x', mode: 'peak' })].map(({ mode, peak }) => [mode, peak]), [['deep', true]]);
   assert.equal(payload.history.length, 12);
   assert.deepEqual(parseChatRequest({ question: 'x', attachmentIds: ['a', 'b'] }).attachmentIds, ['a', 'b']);
   assert.equal(parseChatRequest({ question: 'x', attachmentIds: Array.from({ length: 12 }, (_, index) => `a-${index}`) }).attachmentIds.length, 8);

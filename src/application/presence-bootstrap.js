@@ -18,7 +18,7 @@ const { catalogIconSources, readApplicationIcons } = require('../infrastructure/
 const { buildCatalog, pictureSources, readInventory } = require('../infrastructure/windows/installed-applications');
 const { createInstalledApplications } = require('../infrastructure/windows/installed-application-control');
 const { createWindowProbe } = require('../infrastructure/windows/window-probe');
-const { createWindowPreview, moveApplication, pairApplications, placesOf, tuckApplication, tuckedOf } = require('../infrastructure/windows/window-preview');
+const { clearDesk, createWindowPreview, moveApplication, pairApplications, placesOf, refillDesk, tuckApplication, tuckedOf } = require('../infrastructure/windows/window-preview');
 const { INSTALLED_APPLICATION_ID } = require('../remote/desktop-presence-contract');
 const { pageUrl } = require('../remote/desktop-pages');
 const { createDesktopLibraryReader, publishDesktopLibrary } = require('./desktop-library');
@@ -232,11 +232,14 @@ async function bootstrapPresence({ env = process.env } = {}) {
   let installedOpen = [];
   let places = {};
   let minimized = [];
+  /** Le finestre scese insieme, dalla più vicina: chi è stata riaperta o chiusa esce da qui. */
+  let swept = [];
   /** Le app fuori dal catalogo fisso, riconosciute dal loro processo. */
   const special = { claude: isClaude, nexusnxs: ({ id }) => id === processLockState(uiLockPath).pid };
   const sessionMemory = createSessionMemory({ filePath: path.join(sharedDataRoot, 'last-session.json') });
   const lookAround = async ({ quiet = false } = {}) => {
     const scan = await probe.scan();
+    if (swept.length) swept = swept.filter((window) => scan.windows.some((entry) => entry.window === window && entry.iconic));
     const snapshot = snapshotFromScan(scan);
     let claudeMemoryMb = 0;
     const [applications, others] = await Promise.all([
@@ -249,12 +252,13 @@ async function bootstrapPresence({ env = process.env } = {}) {
     const everyone = ['nexusnxs', 'claude', ...opened], reach = { special, installed: (id) => others.windows.get(id) || [] };
     const placed = placesOf(everyone, scan, reach);
     sessionMemory.note({ open: [...(claudeWindows(scan).length ? ['claude'] : []), ...(processLockState(uiLockPath).running ? ['nexusnxs'] : []), ...opened], places: placed });
-    return { monitors: scan.monitors, places: placed, minimized: tuckedOf(everyone, scan, reach), claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId || own };
+    return { monitors: scan.monitors, activeMonitor: scan.active, swept: swept.length > 0, places: placed, minimized: tuckedOf(everyone, scan, reach), claudeOpen: claudeInScan(scan), claudeMemoryMb, applications, installedOpen: others.applications, foregroundApplicationId: snapshot.foreground || others.foregroundApplicationId || own };
   };
+  const adopt = (value) => { ({ claudeOpen, applications, installedOpen, places, minimized } = value); };
   const desktopStatus = createDesktopStatusSampler({
     initial: { claudeOpen: null, applications: [], installedOpen: [], foregroundApplicationId: '' },
     load: () => lookAround(),
-    onUpdate: value => { claudeOpen = value.claudeOpen; applications = value.applications; installedOpen = value.installedOpen; places = value.places; minimized = value.minimized; },
+    onUpdate: value => adopt(value),
     onError: error => logger.debug?.('Desktop status refresh unavailable.', { code: error?.code })
   });
   let backgroundActivity = 'idle';
@@ -433,6 +437,14 @@ async function bootstrapPresence({ env = process.env } = {}) {
       if (command.action === 'minimize-application') {
         await tuckApplication(command.applicationId, { probe, special, installed: installed.windowsOf });
         minimized = [...new Set([...minimized, command.applicationId])];
+        return;
+      }
+      if (command.action === 'minimize-all' || command.action === 'restore-all') {
+        if (command.action === 'minimize-all') swept = await clearDesk({ probe });
+        else { await refillDesk(swept, { probe }); swept = []; }
+        const seen = await lookAround();
+        adopt(seen);
+        desktopStatus.patch({ swept: swept.length > 0, activeMonitor: seen.activeMonitor, foregroundApplicationId: seen.foregroundApplicationId });
         return;
       }
       if (command.action === 'pair-applications') {

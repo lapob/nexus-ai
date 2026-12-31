@@ -1267,7 +1267,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       provisioningController = null;
     }
   });
-  ipcMain.handle(CHANNELS.listModels, async (event) => { assertTrustedSender(event); try { const settings = getSettings(); await ensureRuntime(settings); return (await aiRuntime.listModels()).filter(isUserSelectableModel).map((model) => distributionMode === 'public' ? { ...model, name: publicModelName(model.id), installed: true, compatible: true } : { ...model, name: publicModelName(model.id), installed: true, ...modelSuitability(model.id, hardwareProfile) }); } catch (error) { logger.warn('Elenco modelli non disponibile.', { error }); return []; } });
+  ipcMain.handle(CHANNELS.listModels, async (event) => { assertTrustedSender(event); try { const settings = getSettings(); await ensureRuntime(settings); return (await aiRuntime.listModels()).filter(isUserSelectableModel).map((model) => distributionMode === 'public' ? { ...model, name: publicModelName(model), installed: true, compatible: true } : { ...model, name: publicModelName(model.id), installed: true, ...modelSuitability(model.id, hardwareProfile) }); } catch (error) { logger.warn('Elenco modelli non disponibile.', { error }); return []; } });
   ipcMain.handle(CHANNELS.setModel, async (event, value) => { assertTrustedSender(event); const model = parseModelName(value); const settings = getSettings(); await ensureRuntime(settings); await aiRuntime.setModel(model); const updated = mergeRuntimeSettings(settings, { chatModel: model, autoSelectModel: false }); persistSettings(updated); return { model, health: await aiRuntime.health(), settings: publicSettings(updated) }; });
   ipcMain.handle(CHANNELS.cancel, (event, value) => { assertTrustedSender(event); const requestId = value ? parseRequestId(value) : senderRequests.get(event.sender.id); if (!requestId) return false; if (senderRequests.get(event.sender.id) === requestId) senderRequests.delete(event.sender.id); return cancelTrackedRequest(requestId, { requestSignals, aiRuntime }); });
   ipcMain.handle(CHANNELS.copy, async (event, text) => { assertTrustedSender(event); await clipboard.writeText(parseClipboardText(text)); return true; });
@@ -1916,7 +1916,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
     let selectedModel = null;
     try {
       emit(event, { type: 'phase', requestId, phase: { step: 'understand', label: 'Comprendo la richiesta e i suoi vincoli' } });
-      settings = await deepMind.settingsFor(await adaptiveSettings(), distributionMode !== 'public' && parsed.mode === 'deep' && !resolveAttachmentImages(attachmentIds, event.sender.id).length);
+      settings = await deepMind.settingsFor(await adaptiveSettings(), distributionMode !== 'public' && parsed.mode === 'deep' && !resolveAttachmentImages(attachmentIds, event.sender.id).length, parsed.peak);
       throwIfRequestAborted(controller.signal);
       if (settings.deepMind) { deliberateThinking = parsed.effort !== 'low'; restDeepMind = deepMind.hold(settings); } else deepMind.daily();
       const attachmentContext = resolveAttachmentContext(attachmentIds, event.sender.id);
@@ -2044,7 +2044,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
         messages,
         mode: mode === 'deep' ? 'deep' : 'quick',
         ...(attachmentImages.length && model !== settings.chatModel ? {} : residencyOptions(settings, mode)),
-        ...(distributionMode === 'public' ? { effort: parsed.effort } : {}),
+        ...(distributionMode === 'public' ? { effort: parsed.effort, peak: parsed.peak === true } : {}),
         think,
         temperature: settings.temperature,
         maxTokens: (mode === 'deep' ? runtimeTuning.deepTokens : runtimeTuning.quickTokens) + (think ? thinkingTokens(parsed.effort) : 0),
@@ -2227,7 +2227,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       return sumAnswer(JSON.parse(result.message.content));
     } catch (error) { if (signal?.aborted) throw error; return ''; }
   };
-  const remoteChat = async ({ conversation, text, mode, requestedModel = 'automatic', conversationPreferences = null, effort: requestedEffort = 'medium', research = true, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
+  const remoteChat = async ({ conversation, text, mode, peak = false, requestedModel = 'automatic', conversationPreferences = null, effort: requestedEffort = 'medium', research = true, onSources = null, report = () => {}, onToken = () => {}, ephemeral = false, publicIngress = false, attachments = { context: '', images: [] }, signal: remoteSignal = null, assertAuthorized = null, companion = null }) => {
     const assertRemoteActive = () => { throwIfRequestAborted(remoteSignal); assertAuthorized?.(); };
     assertRemoteActive();
     if (ephemeral || publicIngress || distributionMode === 'server') {
@@ -2306,7 +2306,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       const preferences = normalizeConversationPreferences(conversationPreferences, ephemeral ? {} : settings.personalization);
       settings = { ...settings, personalization: { ...(ephemeral ? {} : settings.personalization), ...preferences } };
       // «Zenit» scelto da chi scrive: ragiona il modello più capace. A voce e sulle immagini resta quello di ogni giorno.
-      settings = await deepMind.settingsFor(settings, parsed.mode === 'deep' && requestedModel === 'automatic' && !companion && !attachments.images?.length);
+      settings = await deepMind.settingsFor(settings, parsed.mode === 'deep' && requestedModel === 'automatic' && !companion && !attachments.images?.length, peak);
       if (settings.deepMind) { deliberateThinking = effort !== 'low'; restDeepMind = deepMind.hold(settings); report('Chiamo l’intelligenza più profonda…', 'work', 'plan'); } else deepMind.daily();
       throwIfRequestAborted(controller.signal);
       assertRemoteActive();
@@ -2713,7 +2713,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
   const modelsInUse = () => {
     const settings = getSettings();
     // In coda i modelli profondi: si danno il cambio con quello di ogni giorno, quindi non compaiono nelle impostazioni.
-    const deep = Object.values(MODEL_CATALOG).filter((model) => model.role === 'deep').map((model) => model.id);
+    const deep = Object.values(MODEL_CATALOG).filter((model) => ['deep', 'peak'].includes(model.role)).map((model) => model.id);
     return [settings.model, settings.chatModel, settings.fastModel, settings.embeddingModel, ...deep].filter((name) => typeof name === 'string' && name.trim());
   };
   return {

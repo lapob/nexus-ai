@@ -216,7 +216,7 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
       const [presence, playing, ready] = await Promise.all([gateway.desktopPresenceStatus(device, request), sound(), gateway.isReady()]);
       if (mine !== foreseen || !ready) return;
       const applications = applicationsOf(presence);
-      if (interpretOrder(text, { applications, before: presence?.before, sound: playing, now: now() })) return;
+      if (interpretOrder(text, { applications, before: presence?.before, swept: presence?.swept === true, sound: playing, now: now() })) return;
       mine.chosen = readOrder(text, { applications, playing, signal: mine.controller.signal });
       mine.chosen.catch(() => {});
     } catch { /* lo si chiede al momento giusto */ }
@@ -248,7 +248,7 @@ function createAssistantDesk({ gateway, checkVoice, plainText, now = Date.now })
     if (text.length > 160) return gateway.json(response, 200, { commands: [], say: '' });
     const [presence, playing] = await Promise.all([gateway.desktopPresenceStatus(device, request), /volum|audio|music|bran|canzon|paus|play|alza|abbass|aument|diminu|riduc|ferma|riprend|riproduc|mut[oa]|silenz|metti|cuffi|cass[ea]|altoparl|televis|forte|sent|piano|bass|alt[oa]\b/i.test(text) ? sound() : null]);
     gateway.assertRequestAuthorized(request);
-    const applications = applicationsOf(presence), world = { applications, before: presence?.before, sound: playing, now: now() }, orders = interpretOrder(text, world) || interpretOrder(text.replace(LEAD, ''), world);
+    const applications = applicationsOf(presence), world = { applications, before: presence?.before, swept: presence?.swept === true, sound: playing, now: now() }, orders = interpretOrder(text, world) || interpretOrder(text.replace(LEAD, ''), world);
     if (orders?.asks) asked = { device: device.id, commands: orders.asks, until: now() + ASKED_MS };
     if (orders) return done(response, heard, orders);
     const absent = notHere(text.replace(LEAD, ''), applications);

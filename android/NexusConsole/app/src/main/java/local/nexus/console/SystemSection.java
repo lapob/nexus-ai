@@ -50,7 +50,7 @@ final class SystemSection {
         TopicBoard board = new TopicBoard(ui, "system");
         system.addView(board, new LinearLayout.LayoutParams(-1, -2));
         hardware.build((title, label, glyph, feed) -> topic(board, title, label, glyph, feed).card(), snapshot);
-        resources.attachEnergy(topic(board, "Corrente", "Corrente", "power", (topic, s) -> {
+        resources.attachEnergy(topic(board, "Corrente", "Corrente", "energy", (topic, s) -> {
             JSONObject energy = s.optJSONObject("energy");
             // Un server senza registro della corrente non lascia un riquadro vuoto.
             topic.present(energy != null);
@@ -250,7 +250,7 @@ final class SystemSection {
     static final String SOURCE_URL = "https://github.com/lapob/nexus-ai";
     static final String NOTICES_URL = SOURCE_URL + "/blob/main/THIRD_PARTY_NOTICES.md";
     static final String PROJECT_LICENSE = "AGPL-3.0 · software libero";
-    static final String THIRD_PARTY_SUMMARY = "Geist (OFL-1.1) · Material Symbols e AndroidX (Apache-2.0)";
+    static final String THIRD_PARTY_SUMMARY = "Geist (OFL-1.1) · Lucide (ISC) · AndroidX (Apache-2.0)";
 
     /** Pulsante che apre un indirizzo HTTPS nel browser; senza browser resta un avviso, mai un crash. */
     private android.widget.Button openLink(String label, String glyph, String url) {

@@ -1229,7 +1229,7 @@ export function App() {
                               }
                             } : undefined}
                             speaking={speakingId === message.id} canSpeak={caps.voiceOutput}
-                            onSpeak={() => speakingId === message.id ? stopSpeaking() : void speak(message.id, message.content)} onRetry={(deep) => retryAnswer(message.id, deep)} canDeepen={mode !== 'deep'} /></Suspense>}
+                            onSpeak={() => speakingId === message.id ? stopSpeaking() : void speak(message.id, message.content)} onRetry={(deep) => retryAnswer(message.id, deep)} canDeepen={mode === 'fast'} /></Suspense>}
                         </div>
                       )}
                       {branches > 1 && <Suspense fallback={null}><BranchSwitch index={position} disabled={generating} onSwitch={switchBranch} onMap={() => setBranchMap(true)} /></Suspense>}

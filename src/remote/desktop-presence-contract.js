@@ -23,6 +23,8 @@ const PRESENCE_ACTIONS = Object.freeze([
   'move-application',
   'pair-applications',
   'minimize-application',
+  'minimize-all',
+  'restore-all',
   'open-page',
   'select-display'
 ]);
@@ -108,7 +110,7 @@ function normalizeApplications(value) {
   return Object.freeze(applications);
 }
 
-/** Quanti monitor sono accesi e su quale, contando da sinistra, sta ogni app aperta: mai misure, nomi o posizioni. */
+/** Quanti monitor sono accesi, su quale si sta lavorando e su quale, contando da sinistra, sta ogni app aperta: mai misure, nomi o posizioni. */
 function monitorFields(source) {
   const monitors = Math.min(MAX_MONITORS, Math.trunc(Number(source.monitors) || 0));
   if (monitors < 1) return {};
@@ -116,7 +118,8 @@ function monitorFields(source) {
   if (monitors > 1 && source.places && typeof source.places === 'object') for (const [id, place] of Object.entries(source.places).slice(0, MAX_APPLICATIONS)) {
     if (MOVABLE_ID.test(id) && Number.isInteger(place) && place >= 0 && place < monitors) places[id] = place;
   }
-  return { monitors, places: Object.freeze(places) };
+  const active = Number.isInteger(source.activeMonitor) && monitors > 1 && source.activeMonitor >= 0 && source.activeMonitor < monitors ? { activeMonitor: source.activeMonitor } : {};
+  return { monitors, places: Object.freeze(places), ...active };
 }
 
 /** Le app aperte ma ridotte a icona: solo identificatori. */
@@ -152,6 +155,8 @@ function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now 
     foregroundApplicationId,
     ...minimizedField(source, applications),
     ...monitorFields(source),
+    // Le finestre sono scese tutte insieme e possono tornare su.
+    ...(source.swept === true ? { swept: true } : {}),
     // Che cosa era aperto nella seduta precedente: solo identificatori.
     ...(Array.isArray(source.before) && source.before.length ? { before: Object.freeze(source.before.filter((id) => MOVABLE_ID.test(id)).slice(0, 10)) } : {}),
     ...(/^[0-9a-f]{12}$/.test(source.libraryRevision) ? { libraryRevision: source.libraryRevision } : {}),
@@ -261,12 +266,13 @@ function presenceActionChangesState(status, request) {
   if (request.action === 'open-full-app' || request.action === 'open-claude') return true;
   if (request.action === 'close-full-app') return status.fullApp !== 'closed';
   if (request.action === 'close-claude') return status.claude !== 'closed';
-  if (request.action === 'open-application') return status.foregroundApplicationId !== request.applicationId;
+  if (request.action === 'open-application') return status.foregroundApplicationId !== request.applicationId || status.minimized?.includes(request.applicationId) === true;
   if (request.action === 'close-application') {
     return status.applications.find((entry) => entry.id === request.applicationId)?.state !== 'closed';
   }
   if (request.action === 'minimize-application') return !status.minimized?.includes(request.applicationId);
-  if (request.action === 'open-page') return true;
+  if (request.action === 'restore-all') return status.swept === true;
+  if (request.action === 'open-page' || request.action === 'minimize-all') return true;
   // Lo spostamento è sempre un cambiamento; che la finestra sia arrivata lo controlla chi la sposta.
   if (request.action === 'move-application' || request.action === 'pair-applications') return true;
   return status.selectedDisplayId !== request.displayId;
@@ -290,6 +296,7 @@ function presencePostconditionSatisfied(status, request) {
   if (request.action === 'open-page') return true;
   if (request.action === 'move-application') return status.places?.[request.applicationId] !== undefined;
   if (request.action === 'minimize-application') return status.minimized?.includes(request.applicationId) === true;
+  if (request.action === 'minimize-all' || request.action === 'restore-all') return (status.swept === true) === (request.action === 'minimize-all');
   if (request.action === 'pair-applications') return isOpen(status, request.applicationId) && isOpen(status, request.besideId);
   return status.selectedDisplayId === request.displayId;
 }
@@ -305,6 +312,8 @@ function presenceActionPreview(request) {
   if (request.action === 'close-application') return 'Chiudi una applicazione autorizzata sul computer.';
   if (request.action === 'move-application') return 'Sposta la finestra di una applicazione sull\'altro monitor.';
   if (request.action === 'minimize-application') return 'Riduci a icona la finestra di una applicazione.';
+  if (request.action === 'minimize-all') return 'Riduci a icona tutte le finestre del computer.';
+  if (request.action === 'restore-all') return 'Riporta sul desktop le finestre ridotte insieme.';
   if (request.action === 'open-page') return 'Apri una pagina nel browser del computer.';
   if (request.action === 'pair-applications') return 'Affianca due applicazioni aperte sullo stesso monitor.';
   return 'Sposta il nucleo su un display autorizzato.';

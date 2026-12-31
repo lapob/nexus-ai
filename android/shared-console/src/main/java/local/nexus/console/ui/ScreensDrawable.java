@@ -23,9 +23,11 @@ public final class ScreensDrawable extends Drawable {
     private float place;
     private ValueAnimator slide;
 
-    public ScreensDrawable(NexusUi ui) {
+    public ScreensDrawable(NexusUi ui) { this(ui, 1f); }
+
+    public ScreensDrawable(NexusUi ui, float scale) {
         motion = ui.motion();
-        unit = ui.context().getResources().getDisplayMetrics().density;
+        unit = scale * ui.context().getResources().getDisplayMetrics().density;
         frame.setStyle(Paint.Style.STROKE);
         frame.setStrokeWidth(unit);
         frame.setColor(Color.rgb(96, 134, 136));

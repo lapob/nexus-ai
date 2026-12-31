@@ -10,7 +10,7 @@ import { Icon, type IconName } from './Icon';
 import { desktopBridge } from './platform';
 import { CodeEnvironment } from './CodeEnvironment';
 import { useMenuPlacement } from './menu-placement';
-import { EFFORTS, MINDS, mindName } from './minds';
+import { EFFORTS, knowOwnMind, mindName, minds } from './minds';
 import { assignProject, createProject, getState, openProject, projectFor, setState, useStore } from './store';
 
 const MENU_MOTION = {
@@ -125,10 +125,25 @@ function useAgentMode() {
   return { agent, toggle };
 }
 
+/** Solo app desktop: chiede al server se per questa installazione c'è un modello in più. Se non risponde resta ciò che si sapeva. */
+function OwnMind() {
+  useEffect(() => {
+    const bridge = desktopBridge as unknown as { listModels?: () => Promise<{ name?: string; peak?: boolean }[]> } | null;
+    void bridge?.listModels?.().then((models) => {
+      if (!Array.isArray(models) || !models.length) return;
+      const name = String(models.find((model) => model.peak)?.name || '').slice(0, 40);
+      knowOwnMind(name);
+      setState((state) => (state.ownMind || '') === name ? state : { ...state, ownMind: name, mode: !name && state.mode === 'peak' ? 'deep' : state.mode });
+    }).catch(() => {});
+  }, []);
+  return null;
+}
+
 /** Modello e ragionamento. Cambiando livello il menu resta aperto: si legge che cosa fa ciascuno. */
 function ModePicker() {
   const mode = useStore((state) => state.mode);
   const effort = useStore((state) => state.effort);
+  useStore((state) => state.ownMind);
   const level = Math.max(0, EFFORTS.findIndex((item) => item.id === effort));
   const { agent, toggle } = useAgentMode();
   return (
@@ -137,7 +152,8 @@ function ModePicker() {
       {(close) => (
         <>
           <p className="code-env-title">Modello</p>
-          {MINDS.map((mind) => <Choice key={mind.mode} title={mind.name} hint={mind.hint} checked={mode === mind.mode} onPick={() => { setState((state) => ({ ...state, mode: mind.mode })); close(); }} />)}
+          {__DESKTOP_UI__ && <OwnMind />}
+          {minds().map((mind) => <Choice key={mind.mode} title={mind.name} hint={mind.hint} checked={mode === mind.mode} onPick={() => { setState((state) => ({ ...state, mode: mind.mode })); close(); }} />)}
           <p className="code-env-title" id="effort-title">Ragionamento</p>
           <div className="effort" role="group" aria-labelledby="effort-title" style={{ '--at': level } as CSSProperties}>
             <i aria-hidden="true" />

@@ -145,6 +145,36 @@ llama-gguf-split --merge Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf qwen4
 ollama create qwen4:35b-a3b-iq3 -f Modelfile
 ```
 
+### Un terzo modello, per chi possiede il PC
+
+**Orione 3.0** (`peak`) chiama **NemoChonk Nano 95B-A7B**: lo vede e lo usa solo il proprietario, dall'app per PC. A chi è
+in visita non viene mostrato, e la sua licenza chiede un accordo a parte a chi offre il modello come servizio: per questo
+resta fuori dal pubblico. Servono 17 GB di RAM liberi; se mancano risponde Zenit. Arriva in circa 20 secondi e nelle nostre
+prove scrive 38 token al secondo su RX 9070 XT.
+
+| RX 9070 XT, 32K | Qwen4 35B-A3B | NemoChonk 95B-A7B |
+|---|---:|---:|
+| Domande difficili | 17/26 | 24/26 |
+| Domande a cui si risponde «non lo so» | 12/12 | 11/12 |
+
+Si aggiunge a mano dai pesi `NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ2_XXS` di `ISTA-DASLab`, tenendo il testo della
+licenza insieme al modello:
+
+```text
+FROM ./NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ2_XXS.gguf
+RENDERER nemochonk
+PARSER nemochonk
+PARAMETER temperature 1
+PARAMETER top_p 1
+PARAMETER min_p 0.01
+PARAMETER top_k 0
+LICENSE """(testo di LICENSE.md)"""
+```
+
+```powershell
+ollama create nemochonk:95b-a7b-iq2 -f Modelfile
+```
+
 ## Stati
 
 - `OFFLINE`: API non raggiungibile o timeout;

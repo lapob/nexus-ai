@@ -244,7 +244,7 @@ final class InstrumentBoard {
         LinearLayout card = surface("Corrente", "Tocca per vedere che cosa consuma");
         card.setTag("tile:Corrente");
         energyNow = ui.bold(line(15, NexusUi.TEXT));
-        card.addView(heading("power", "Corrente", energyNow));
+        card.addView(heading("energy", "Corrente", energyNow));
         energyDetail = ui.text("", 12, NexusUi.MUTED);
         energyDetail.setPadding(0, ui.dp(5), 0, 0);
         card.addView(energyDetail);

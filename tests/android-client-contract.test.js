@@ -105,7 +105,7 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
   assert.match(activity, /infoRow\("Ultimo evento"/);
   assert.match(activity, /updateSecurityOverview\(summary\)/, 'il refresh deve aggiornare il pannello tecnico senza ricostruire la dashboard');
   assert.match(activity, /private void returnToDashboard\(\)[\s\S]*lastDashboardSnapshot[\s\S]*renderDashboard\(lastDashboardSnapshot\)/, 'Indietro deve ripristinare subito la dashboard in cache');
-  assert.match(activity, /symbolPaths\.get\(name\)/, 'i vettori operativi devono essere riusati senza parsing ad ogni aggiornamento');
+  assert.match(activity, /symbolPaths\.get\(key\)/, 'i vettori operativi devono essere riusati senza parsing ad ogni aggiornamento');
   assert.doesNotMatch(activity, /density \* \.96f/, 'la densità non deve essere applicata due volte al tratto');
   assert.match(manifest, /android:enableOnBackInvokedCallback="true"/);
   assert.match(activity, /reverseContentTransition = true/);
@@ -271,7 +271,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.match(activity, /: la finestra non è ancora comparsa sul PC\. Attendi qualche secondo\./);
   assert.match(activity, /: il PC non ha risposto\. Controlla se il comando è riuscito\./);
   assert.match(activity, /"supremo", "Supremo"/);
-  assert.match(activity, /case "supremo": return "RemoteDesktop"/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../android/shared-motion/src/main/java/local/nexus/motion/NexusSymbolPaths.java'), 'utf8'), /case "supremo": return "M/);
   assert.match(activity, /Configura UAC sul PC/);
   assert.match(activity, /, UAC limitato/);
   assert.doesNotMatch(activity, /"settings", "Impostazioni", "settings"/);
@@ -648,6 +648,10 @@ test('Control: accensione del PC solo dalla sua stessa rete, varco in una scherm
   assert.match(wake, /if \(router\.isEmpty\(\)\) return ELSEWHERE;/);
   assert.match(wake, /if \(!found\.isEmpty\(\)\) return found\.equals\(router\) \? SAME_LAN : ELSEWHERE;\s*\}\s*\} catch \(IOException silent\) \{[^}]*\}\s*\}\s*return ELSEWHERE;|if \(!found\.isEmpty\(\)\) return found\.equals\(router\) \? SAME_LAN : ELSEWHERE;\s*\} catch \(IOException silent\) \{[^}]*\}\s*\}\s*return ELSEWHERE;/);
   assert.equal((wake.match(/\? SAME_LAN/g) || []).length, 2, 'nessun altro modo di dirsi a casa');
+  // Una ridotta a icona torna davanti con un tocco solo, dalla riga o dal suo tasto; e lo scuotimento si ascolta solo a schermo.
+  assert.match(controlFile('AppRow.java'), /if \(tucked\) \{ actions\.show\(id\); return; \}/);
+  assert.match(controlFile('DesktopApps.java'), /look\.front = look\.open && !look\.tucked/);
+  assert.match(controlFile('ShakeSense.java'), /onVisibilityAggregated\(boolean visible\)[\s\S]*listen\(visible\)/);
   // Un'app già sulla scrivania non si riapre: tenuta premuta e portata sul segno si riduce a icona, qui e al polso.
   assert.match(controlFile('DesktopApps.java'), /lowers \? \(\) -> tuck\(id\) : \(\) -> \{/);
   assert.match(controlFile('DesktopApps.java'), /tuckable && !desktopUnavailable && !"supremo"\.equals\(id\)/);

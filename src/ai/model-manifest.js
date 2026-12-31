@@ -20,6 +20,10 @@ const MODEL_CATALOG = Object.freeze({
   // strumenti 8/8, 70 token/s accanto alla voce, pronto in 12 s. Gemma resta per ogni giorno: più onesta e con un italiano migliore. Non
   // entra mai da solo nella scelta automatica: lo chiama chi sceglie «Zenit». Si aggiunge a mano, vedi docs/AI_RUNTIME.md.
   'qwen4:35b-a3b-iq3': Object.freeze({ id: 'qwen4:35b-a3b-iq3', productName: 'Zenit 3.0', role: 'deep', downloadBytes: 27_058_187_968, minimumTier: 'ultra', mapped: true, freeMemoryBytes: 6 * GIB }),
+  // NemoChonk Nano 95B-A7B (Mistral 5 Ecosystem, pesi a 2 bit scelti strato per strato). Misurato il 31/12/2026: problemi difficili 24/26
+  // contro 17/26 di Zenit, 38 token/s, pronto in 21 s, 10 GB di RAM ancora liberi. Un po' meno prudente sui fatti. La licenza ammette l'uso
+  // proprio, non un servizio ad altri: risponde solo al proprietario dal suo PC, mai ai visitatori.
+  'nemochonk:95b-a7b-iq2': Object.freeze({ id: 'nemochonk:95b-a7b-iq2', productName: 'Orione 3.0', role: 'peak', downloadBytes: 28_143_000_000, minimumTier: 'ultra', freeMemoryBytes: 17 * GIB }),
   // Harrier 0.6B (Microsoft, MIT), conversione GGUF Q8_0: si aggiunge a mano, vedi docs/AI_RUNTIME.md.
   'harrier-embedding:0.6b': Object.freeze({ id: 'harrier-embedding:0.6b', productName: 'NexusNXS Memory', role: 'memory', downloadBytes: 639_000_000, minimumTier: 'lite' }),
   'qwen3-embedding:0.6b': Object.freeze({ id: 'qwen3-embedding:0.6b', productName: 'NexusNXS Memory', role: 'memory', downloadBytes: 638_976_000, minimumTier: 'lite' })
@@ -109,7 +113,7 @@ function isUserSelectableModel(value) {
   // e comprensibile nell'interfaccia pubblica.
   return !/^nexus-nexus-personal(?::|$)/i.test(id)
     && id !== 'qwen3:30b'
-    && MODEL_CATALOG[id]?.role !== 'deep';
+    && !['deep', 'peak'].includes(MODEL_CATALOG[id]?.role);
 }
 
 /**

@@ -1,3 +1,10 @@
+### NexusNXS 0.3.91 (31 dicembre 2026)
+
+- **Icone tutte nuove**: una sola famiglia, più leggere e con una luce dentro. Le stesse nell'app per PC e nella web app.
+- **Più curata**: menu dei modelli e dettagli rifiniti.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.90 (31 dicembre 2026)
 
 - **Scegli chi risponde**: Sirio 3.0 per ogni giorno, Zenit 3.0 per i problemi difficili.

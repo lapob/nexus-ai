@@ -31,3 +31,12 @@ test('web/src/icon-paths.ts corrisponde al set Lucide installato', async (t) => 
   // Nessuna sotto-figura relativa all'inizio dopo l'unione.
   assert.doesNotMatch(current, /: 'm/);
 });
+
+test('Control disegna la stessa famiglia, e ogni segno che usa esiste', async (t) => {
+  if (!fs.existsSync(path.join(__dirname, '..', 'node_modules', 'lucide-react', 'dist', 'esm', 'icons'))) return t.skip('lucide-react non installato');
+  const { buildControlSource, closedPart } = await load();
+  const file = path.join(__dirname, '..', 'android/shared-motion/src/main/java/local/nexus/motion/NexusSymbolPaths.java'), current = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(current, await buildControlSource(), 'rigenerare con npm run icons:generate');
+  for (const name of ['front', 'tuck', 'desk-clear', 'desk-back', 'close-app', 'power', 'restart']) assert.match(current, new RegExp(`case "${name}": return "M`), name);
+  assert.ok(closedPart('M3 3h18v18h-18Z') && closedPart('M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0') && !closedPart('M12 4v9'));
+});

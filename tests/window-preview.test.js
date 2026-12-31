@@ -4,8 +4,8 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createWindowPreview, moveApplication, pairApplications, placesOf, tuckApplication, tuckedOf } = require('../src/infrastructure/windows/window-preview');
-const { parseLook, parseMove, parseScan } = require('../src/infrastructure/windows/window-probe');
+const { clearDesk, createWindowPreview, moveApplication, pairApplications, placesOf, refillDesk, tuckApplication, tuckedOf } = require('../src/infrastructure/windows/window-preview');
+const { parseLook, parseMove, parseScan, parseSettled } = require('../src/infrastructure/windows/window-probe');
 
 const scan = {
   processes: new Map([[1, { id: 1, file: 'c:\\chrome.exe' }], [2, { id: 2, file: 'c:\\altro.exe' }], [3, { id: 3, file: 'c:\\windowsterminal.exe' }]]),
@@ -60,6 +60,8 @@ test('la finestra si sposta sul monitor accanto e lo stato dice dove sta ogni ap
   const read = parseScan('P\t5\t30\t\tC:\\a.exe\nW\t1\t5\t0\t1\nW\t2\t5\t0\t-1\nS\t2\nF\t5\t0');
   assert.equal(read.monitors, 2);
   assert.deepEqual(read.windows.map(({ monitor }) => monitor), [1, undefined]);
+  assert.equal(read.active, -1, 'un osservatore di prima non lo dice');
+  assert.equal(parseScan('S\t2\nF\t5\t0\t1').active, 1);
 });
 
 test('un\'app si riduce a icona, e lo è solo se sulla scrivania non resta nulla', async () => {
@@ -71,6 +73,17 @@ test('un\'app si riduce a icona, e lo è solo se sulla scrivania non resta nulla
   assert.deepEqual(asked, [['11'], ['22']], 'chiusa: nessun comando parte');
   const read = parseScan('P\t5\t30\t\tC:\\chrome.exe\nP\t6\t30\t\tC:\\vlc.exe\nP\t7\t30\t\tC:\\code.exe\nW\t1\t5\t0\t0\t1\nW\t2\t5\t0\t0\t2\nW\t3\t6\t0\t0\t1\nW\t4\t6\t0\t0\t0\nW\t5\t7\t0\t0\t0\nS\t1\nF\t7\t0');
   assert.deepEqual(tuckedOf(['chrome', 'vlc', 'vscode', 'notepad'], read, { special: {} }), ['chrome']);
+});
+
+test('la scrivania si libera: tornano su solo le finestre scese insieme', async () => {
+  const windows = [{ window: '1' }, { window: '2', iconic: true }, { window: '3', fixed: true }, { window: '4' }, { window: '5' }], asked = [];
+  const probe = (answer) => ({ scan: async () => ({ windows }), sweep: async (list) => { asked.push(list); return answer; }, unsweep: async (list) => { asked.push(list); return answer; } });
+  assert.deepEqual(await clearDesk({ probe: probe(['5', '1']) }), ['1', '5'], 'chi non è scesa non si riporta su, e l’ordine resta quello della scrivania');
+  await assert.rejects(clearDesk({ probe: probe([]) }), { code: 'DESKTOP_CLEAR_FAILED' });
+  assert.deepEqual(await refillDesk(['1', '5'], { probe: probe(['5', '1']) }), ['5', '1']);
+  await assert.rejects(refillDesk([], { probe: probe(['1']) }), { code: 'DESKTOP_REFILL_FAILED' });
+  assert.deepEqual(asked, [['1', '4', '5'], ['1', '4', '5'], ['1', '5']]);
+  assert.deepEqual([parseSettled('D\t12\t-3\tx\r\n'), parseSettled('D\n'), parseSettled('')], [['12', '-3'], [], []]);
 });
 
 test('due app si affiancano quando hanno entrambe una finestra, la prima a sinistra', async () => {
