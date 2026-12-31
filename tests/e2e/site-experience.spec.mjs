@@ -109,7 +109,7 @@ test("the homepage loads real product captures without CSP or runtime errors", a
   // The PC client uses its real capture; the shared field flows behind it as a bridge current.
   await expect(page.locator("a[href='/android']")).toHaveCount(0);
   await expect(page.locator(".app-card-visual.desktop img")).toHaveCount(1);
-  await expect(page.locator(".app-card[data-cosmic-form='stream']")).toHaveCount(1);
+  await expect(page.locator(".app-card[data-cosmic-form='laptop']")).toHaveCount(1);
   // Lazy captures: Firefox and WebKit start loading closer to the viewport than Chromium, so wait for the decode.
   await expect.poll(() => page.locator(".app-card-visual img").evaluateAll((images) =>
     images.every((image) => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0)), { timeout: 7_500 }).toBe(true);
@@ -394,10 +394,9 @@ test("ambient motion only runs while its surface is near the viewport", async ({
   await expect(hero).toHaveClass(/nxs-ambient-active/);
   const core = page.locator(".nxs-cosmic-field");
   await expect(core).toHaveAttribute("data-particles", /\d+/);
-  const initialHeroTransform = await core.evaluate((canvas) => canvas.toDataURL());
-  // Lettering now precedes the field. Observe its actual entrance instead of
-  // requiring moving pixels during the intentional initial text-only phase.
-  await expect.poll(async () => (await core.evaluate((canvas) => canvas.toDataURL())) !== initialHeroTransform).toBe(true);
+  // Lettering precedes the field: its entrance is observed as it really advances.
+  const drawn = async () => Number(await core.getAttribute("data-draws"));
+  await expect.poll(async () => Number(await core.getAttribute("data-arrival"))).toBeGreaterThan(.05);
 
   const surface = page.locator(".presence-system");
 
@@ -406,9 +405,8 @@ test("ambient motion only runs while its surface is near the viewport", async ({
   await surface.scrollIntoViewIfNeeded();
   await expect(hero).not.toHaveClass(/nxs-ambient-active/);
   await page.waitForTimeout(150);
-  const pausedCore = await core.evaluate((canvas) => canvas.toDataURL());
-  await page.waitForTimeout(150);
-  expect(await core.evaluate((canvas) => canvas.toDataURL())).not.toBe(pausedCore);
+  const before = await drawn();
+  await expect.poll(drawn).toBeGreaterThan(before);
   await expect(surface).toHaveClass(/nxs-ambient-active/);
   await context.close();
 });
@@ -665,7 +663,11 @@ test("reduced motion preserves painted particles through layout resize scroll an
   await page.goto("/", { waitUntil: "networkidle" });
   const field = page.locator(".nxs-cosmic-field");
   const painted = () => field.evaluate(canvas => {
-    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    const copy = document.createElement("canvas");
+    copy.width = canvas.width; copy.height = canvas.height;
+    const ink = copy.getContext("2d");
+    ink.drawImage(canvas, 0, 0);
+    const pixels = ink.getImageData(0, 0, copy.width, copy.height).data;
     let visible = 0;
     for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) visible++;
     return visible;
@@ -695,16 +697,15 @@ test("the hero core breathes apart and back together, and stays composed with re
   await page.goto("/");
   const field = page.locator(".nxs-cosmic-field");
   await expect(field).toHaveAttribute("data-arrival", "1.000", { timeout: 18000 });
-  // A whole breath lasts ~14 s: within one cycle the core loosens (scatter) and the global breath moves.
-  await expect.poll(async () => Number(await field.getAttribute("data-core-scatter")), { timeout: 20000, intervals: [250] }).toBeGreaterThan(.5);
+  // A whole breath lasts ~14 s: within one cycle the core loosens and gathers again.
+  await expect.poll(async () => Math.abs(Number(await field.getAttribute("data-core-breath"))), { timeout: 20000, intervals: [250] }).toBeGreaterThan(.5);
   const breaths = new Set();
   // Sample past the longest hold (~4.7 s composed) so the global breath must move.
   for (let i = 0; i < 14; i++) { breaths.add(await field.getAttribute("data-core-breath")); await page.waitForTimeout(450); }
   expect(breaths.size).toBeGreaterThan(1);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForTimeout(300);
-  expect(Number(await field.getAttribute("data-core-scatter"))).toBe(0);
-  expect(Number(await field.getAttribute("data-core-breath"))).toBe(0);
+  expect(Math.abs(Number(await field.getAttribute("data-core-breath")))).toBe(0);
 });
 
 test("reloading and scrolling at once never composes the form in a single frame", async ({ page }) => {

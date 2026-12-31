@@ -5,7 +5,7 @@
 import type { SiteUpdate } from "./update-anchor";
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
-  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Il sito segue la mano", text: "La rotella non va più a scatti: la pagina scivola e si ferma con dolcezza. Schermate, pulsanti e icone si sporgono appena verso il puntatore." },
+  { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Un cielo che cambia forma", text: "Scorrendo il sito, il nucleo si apre in una galassia, poi le stesse stelle diventano un’elica, un portatile, un pianeta. Ogni tratto di pagina le trasforma, e tornando su la storia si riavvolge. La rotella non va più a scatti." },
   { date: "2026-12-29", label: "29 dicembre 2026", tag: "Nuovo", title: "Domande che continuano", text: "«Che tempo fa domani a Bologna?», poi solo «e a Napoli?». L’AI capisce che stai continuando la domanda di prima." },
   { date: "2026-12-29", label: "29 dicembre 2026", tag: "Migliorato", title: "Un saluto resta un saluto", text: "«Buongiorno, come va oggi?» riceve subito una risposta, senza cercare sul web." },
   { date: "2026-12-28", label: "28 dicembre 2026", tag: "Nuovo", title: "Le tue immagini in 4K", text: "Un tocco e l’immagine appena creata diventa grande quanto uno schermo 4K. I dettagli si fanno nitidi, il soggetto e i colori restano quelli." },

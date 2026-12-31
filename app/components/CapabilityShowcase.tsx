@@ -27,7 +27,7 @@ export function CapabilityShowcase() {
     if (target === undefined) return;
     event.preventDefault(); select(target);
   };
-  return <section className="capabilities reveal" aria-labelledby="capabilities-title" data-cosmic-scene="left" data-cosmic-form="stream">
+  return <section className="capabilities reveal" aria-labelledby="capabilities-title" data-cosmic-scene="left" data-cosmic-form="four">
     <div className="capabilities__head">
       <h2 id="capabilities-title">Quattro gesti.<br /><em>Un solo assistente.</em></h2>
     </div>

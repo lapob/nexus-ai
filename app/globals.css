@@ -497,6 +497,8 @@ body { isolation: isolate; }
 }
 .nxs-motion-lite .nxs-cosmic-field { opacity: .9; }
 @media (prefers-reduced-motion: reduce) { .nxs-cosmic-field { opacity: .9; } }
+/* Senza WebGL2 il nucleo resta una luce ferma: mai un vuoto al suo posto. */
+.nxs-no-field .home-neural-core { background: radial-gradient(closest-side, rgb(200 248 255 / .5), rgb(74 230 232 / .16) 34%, transparent 72%); }
 /* The field itself feathers out on all four sides (no hard canvas border). */
 .nxs-cosmic-field {
   --nxs-feather-x: clamp(28px, 7vw, 120px);

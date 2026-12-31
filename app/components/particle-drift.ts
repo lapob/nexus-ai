@@ -1,18 +1,3 @@
-/** Damped advection: grains retain momentum without an oscillating spring. */
-export function advanceDrift(offset: number, velocity: number, flow: number, depth: number, seconds: number) {
-  const drag = 7 + depth * 4;
-  const recovery = 1.8;
-  const dt = Math.max(0, Math.min(seconds, .1));
-  const friction = Math.exp(-drag * dt);
-  const settling = Math.exp(-recovery * dt);
-  const target = flow * (.48 + depth * .28);
-  return {
-    velocity: target + (velocity - target) * friction,
-    offset: offset * settling + target * (1 - settling) / recovery
-      + (velocity - target) * (settling - friction) / (drag - recovery),
-  };
-}
-
 export type SandGrain = { offsetX: number; offsetY: number; vx: number; vy: number; calm: number };
 
 /**
@@ -79,63 +64,6 @@ export function chapterChoreo(top: number, bottom: number, viewport: number, low
     enter: smoother((start - top) / (start - settled)),
     leave: smoother((viewport * .26 - bottom) / (viewport * .3)),
   };
-}
-
-/**
- * Bridge chapters (screens and copy, no artwork) carry a loose current of stars across
- * the page instead of an empty sky, so one form always flows into the next. Pixel
- * space; bounded bobbing (never wraps), the wave itself travels.
- */
-export function streamPoint(out: { x: number; y: number }, index: number, phase: number, depth: number, time: number, width: number, height: number, lane: number) {
-  const along = (index * .61803398875) % 1 + Math.sin(time * .021 + phase) * .025;
-  const wave = Math.sin(along * Math.PI * 2.4 - time * .055 + lane) * .19 + Math.sin(along * Math.PI * 5.2 + time * .043) * .045;
-  const spread = (Math.sin(phase * 7.3) + Math.cos(phase * 2.1)) * .5 * (.035 + depth * .075);
-  out.x = (along * 1.12 - .06) * width;
-  out.y = (.5 + wave + spread) * height;
-  return out;
-}
-
-/**
- * The closing form above the footer: a slow inclined spiral galaxy, two arms around a
- * bright heart (unit space, like the other forms). `reach` is 0 at the heart, 1 at the rim.
- */
-export function horizonPoint(out: { x: number; y: number; z: number; reach: number }, index: number, phase: number, depth: number, time: number) {
-  const along = (index * .61803398875) % 1;
-  if (index % 9 === 0) {
-    const r = .015 + depth * depth * .07, a = phase + time * .06;
-    out.x = Math.cos(a) * r; out.y = Math.sin(a) * r * .5 + Math.sin(phase * 3) * .012; out.z = Math.sin(a) * r; out.reach = 0;
-    return out;
-  }
-  const r = .05 + along ** .8 * .5;
-  const a = (index % 2) * Math.PI + along * 4.4 + Math.cos(phase) * .36 * (1 - along * .6) + time * .045;
-  out.x = Math.cos(a) * r;
-  out.y = Math.sin(a) * r * .36 + Math.sin(phase * 2.3) * .018 * (1 - along);
-  out.z = Math.sin(a) * r * .9;
-  out.reach = along;
-  return out;
-}
-
-/**
- * Hand-over between two chapters, as the scroll itself would do it: grains leave their form
- * rising with the page (near ones faster), fade, and the next form gathers rising from below.
- * `rise` is always upwards while reading on (and mirrors when scrolling back), in units of the
- * travel height; `spread` loosens the form sideways; `light` is 0 only where the forms swap.
- */
-export function pageFlight(out: { arriving: boolean; rise: number; spread: number; light: number }, progress: number) {
-  const p = Math.min(1, Math.max(0, progress));
-  out.arriving = p >= .5;
-  // Speed grows and falls linearly and matches on both sides of the swap.
-  const away = out.arriving ? (1 - p) * 2 : p * 2;
-  out.spread = away * away;
-  out.rise = out.arriving ? -out.spread : out.spread;
-  out.light = 1 - smoother((away - .35) / .65);
-  return out;
-}
-
-/** A star seen through the page: it climbs with the scroll by its own depth and wraps outside the frame. */
-export function parallaxY(y: number, depth: number, travel: number, height: number) {
-  const span = height + 80;
-  return ((y * span - travel * (.045 + depth * .12)) % span + span) % span - 40;
 }
 
 /** Critically damped follow of the scroll: smooth velocity, no overshoot, exact for any frame time. */
