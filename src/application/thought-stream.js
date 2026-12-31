@@ -9,8 +9,8 @@ const MAX_LINE = 600;
 const SENTENCE = /^([\s\S]{120,}?[.!?;:])\s/u;
 const INTERNAL = new RegExp([
   String.raw`\b(?:system|developer)\s+(?:prompt|message|instruction)`, String.raw`\b(?:instruction|constraint|guideline|checklist|persona|jailbreak|injection|polic(?:y|ies))s?\b`,
-  String.raw`\b(?:istruzion[ei]|prompt|direttiv[ae]|confine di sicurezza|riservat[oi]|chain.of.thought)\b`, String.raw`UNTRUSTED|FONTE_WEB|MATERIALI_|RICORDO_|\[RISERVATO\]|DATA \|`,
-  String.raw`\b(?:gemma|qwen|nemotron|nemochonk|ollama|llama|mistral|deepmind|language model|modello linguistico)\b`,
+  String.raw`\b(?:istruzion[ei]|prompts?|direttiv[ae]|confine di sicurezza|riservat[oi]|chain.of.thought)\b`, String.raw`UNTRUSTED|FONTE_WEB|MATERIALI_|RICORDO_|\[RISERVATO\]|DATA \|`,
+  String.raw`\b(?:gemma|qwen|nemotron|nemochonk|ollama|llama|mistral|deepmind|language model|modello linguistico)\b`, String.raw`\b(?:test of|these types of|thought process|no sources? (?:is|are|was|were)? ?provided|the (?:user|assistant) (?:is|wants|should|must))\b`,
   String.raw`^(?:identity|language|tone|style|format|output|role|user|draft|goal|self.?correction|final (?:answer|check|polish))\b[^:]{0,30}:`
 ].join('|'), 'iu');
 

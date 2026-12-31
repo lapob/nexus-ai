@@ -36,6 +36,21 @@ const STABLE_FACT_PATTERN = /\b(?:capitale|capoluogo|confina\w*|lingu[ae]\s+uffi
 // Si cerca una volta sola; senza fonti risponde comunque il modello.
 // Anche chi ricopre una carica: «chi è il sindaco di Bologna» cambia, e a memoria si sbaglia.
 const LOOKUP_PATTERN = /(?<![\p{L}])(?:chi\s+(?:è|e['’]|sono)\s+(?:oggi\s+|adesso\s+|ora\s+)?(?:(?:il|la|lo|i|gli|le)\s+|l['’]\s*)(?:(?:nuov|attual|prim)\p{L}+\s+)?(?:sindac|president|ministr|premier|governator|assessor|direttor|amministrator|ceo|papa|re\b|regina|segretari|rettor|allenator|capitan|vescov|campion|leader|proprietari|fondator|titolar)\p{L}*|who\s+is\s+the\s+(?:current\s+)?(?:mayor|president|prime\s+minister|minister|governor|ceo|pope|king|queen|coach|captain|leader|owner|founder)|quanto\s+(?:costa|costano|guadagna|vale)|dove\s+(?:si\s+)?(?:compr\p{L}*|trov\p{L}*\s+in\s+vendita|(?:posso\s+)?veder\p{L}*|si\s+vede)|(?:conviene|vale\s+la\s+pena)\s+(?:comprar|acquistar|prender)\p{L}*|(?:miglior[ei]?|consigliami)\s+(?:\p{L}+\s+){0,3}?(?:smartphone|telefon\p{L}*|portatil\p{L}*|notebook|tablet|cuffi\p{L}*|monitor|tv|televisor\p{L}*|auto|macchin\p{L}*|bici\p{L}*|hotel|alberg\p{L}*|ristorant\p{L}*|voli?|assicurazion\p{L}*|scheda\s+(?:video|grafica)|process\p{L}+)|orar[io]\s+(?:di|del|dei|degli|della|delle|apertura)|a\s+che\s+ora\s+(?:apre|chiude|gioca|inizia)|recensioni|quando\s+(?:esc[eo]\p{L}*|uscir\p{L}*|gioca\p{L}*|si\s+(?:gioca|vota|tiene))|quanti\s+abitanti|popolazione\s+(?:di|del|della)|numero\s+di\s+telefono\s+(?:di|del|della)|how\s+much\s+(?:is|does|are)\s+(?:the|an?)|where\s+can\s+i\s+(?:buy|watch)|when\s+(?:does|is|will)\s+\p{L}[^?]{0,40}\b(?:come\s+out|release|open)|reviews?\s+of|population\s+of)(?![\p{L}])/iu;
+// Quello che succede nel mondo: partite, spettacoli, uscite, scioperi, quotazioni, scadenze. A memoria si può solo sbagliare.
+const HAPPENING = String.raw`partit[ae]|giornata|gara|gran\s+premio|derby|finale|serie\s+[ab]|champions(?:\s+league)?|europa\s+league|coppa|mondiali|europei|olimpiadi|formula\s+(?:1|uno)|motogp|moto\s*gp|giro\s+d['’]italia|tour\s+de\s+france|sanremo|super\s+bowl|oscar|concert[oi]|tour|festival|mostr[ae]|fier[ae]|event[oi]|spettacol[oi]|puntat[ae]|episodi[oi]?|stagion[ei]|film|elezion[ei]|scioper[oi]|eclissi|sald[oi]|match|game|race|concerts?|events?|episode|season|movies?`;
+const HAPPENING_PATTERN = new RegExp([
+  String.raw`(?:prossim[oaie]|next|upcoming)\s+(?:\p{L}+\s+){0,2}?(?:${HAPPENING})`,
+  String.raw`(?:quando|a\s+che\s+ora|dove|when)\s+(?:(?:è|e['’]|sono|c['’]è|ci\s+sono|inizia\p{L}*|comincia\p{L}*|finisc\p{L}*|si\s+gioca\p{L}*|is|are|does)\s+)(?:(?:il|la|lo|i|gli|le|the)\s+|l['’]\s*)?(?:\p{L}+\s+)?(?:${HAPPENING})`,
+  String.raw`(?:c['’]è|ci\s+sono|c['’]è\s+stat[oa]|ci\s+sono\s+stat[ei])\s+(?:(?:un[oa]?|degli|dei|delle|qualche)\s+)?(?:scioper\p{L}*|terremot\p{L}*|concert\p{L}*|event[oi]|mostr[ae]|partit[ae])`,
+  String.raw`(?:event[oi]|concert[oi]|mostr[ae]|spettacol[oi]|ristorant[ei]|farmaci[ae]|hotel|alberg(?:o|hi)|mercatin[oi])\s+(?:ci\s+sono\s+)?(?:a|ad|in|vicino\s+a|near)\s+\p{Lu}\p{L}+`,
+  String.raw`chi\s+(?:ha\s+vinto|vince|gioca|è\s+morto|canta\s+a)(?!\s+(?:la\s+nostra|tra\s+noi|a\s+(?:tris|carte)))|who\s+(?:won|is\s+playing)|(?:è|e['’])\s+mort[oa]\s+\p{L}+`,
+  String.raw`com(?:e\s+(?:è|e['’])|['’]è)\s+(?:finit[oa]|andat[oa])\s+(?:(?:il|la)\s+|l['’]\s*)?(?:\p{Lu}\p{L}+\s*-\s*\p{Lu}\p{L}*|${HAPPENING})|come\s+ha\s+fatto\s+(?:il|la|l['’])\s*\p{Lu}\p{L}+|quanto\s+(?:ha|hanno)\s+fatto\s+(?:il|la|l['’])\s*\p{Lu}`,
+  String.raw`film\s+(?:\p{L}+\s+){0,3}?al\s+cinema|(?:stasera|oggi|domani)\s+(?:in|alla)\s+(?:tv|televisione)|dove\s+(?:si\s+)?ved\p{L}*\s+(?:la|il)\s+(?:${HAPPENING})`,
+  String.raw`(?:a\s+)?quanto\s+(?:sta|stanno|è\s+(?:arrivat[oa]|quotat[oa]))\s+(?:(?:il|la|lo|i|le)\s+|l['’]\s*)?(?:bitcoin|ethereum|euro|dollaro|sterlina|yen|oro|argento|petrolio|gas|benzina|diesel|btp|spread|ftse|nasdaq|azion\p{L}*)|(?:debito|pil|inflazione|tasso|disoccupazione|spread)\s+(?:di\s+\p{L}+\s+)?(?:italian[oa]|europe[oa]|bce|tedesc[oa]|frances[e]|american[oa])`,
+  String.raw`quando\s+(?:scad\p{L}*|si\s+(?:paga|presenta)\p{L}*|(?:apr|chiud)\p{L}*)\s+(?:(?:il|la|lo|i|gli|le)\s+|l['’]\s*)`,
+  String.raw`(?:smartphone|telefon\p{L}*|portatil\p{L}*|notebook|tablet|cuffie|monitor|tv|televisor\p{L}*|aut[oa]|bici|scheda\s+video)\s+miglior[ei]?(?:\s+da\s+comprare)?|(?:tren[oi]|vol[oi]|autobus|aere[oi])\s+(?:per|da|delle)\s+[^?]{1,50}(?:ritardo|orari|cancellat)`
+].map((part) => `(?<![\\p{L}])(?:${part})(?![\\p{L}])`).join('|'), 'iu');
+
 /** «Chi è Nome Cognome», «parlami di Nome»: un nome proprio, con la maiuscola. */
 const NAMED_PATTERN = /(?:^|[\s,.!?])(?:[Cc]hi\s+(?:è|e['’]|sono|ha\s+(?:fondato|vinto|inventato|scritto|diretto))|[Cc](?:he\s+c)?os(?:a\s+(?:è|sono|fa)|['’]è)|(?:[Pp]arlami|[Dd]immi\s+(?:qualcosa|tutto))\s+(?:di|del|della|dello|dei|degli|su)|[Ww]ho\s+(?:is|are|founded|won|invented)|[Ww]hat\s+is|[Tt]ell\s+me\s+about)\s+(?:(?:l['’]\s*|il\s+|la\s+|lo\s+|i\s+|gli\s+|le\s+|the\s+))?\p{Lu}[\p{L}\d'’-]+/u;
 const RECENT_YEAR_PATTERN = /(?<![\d.,])20(?:2[4-9]|3\d)(?![\d.,]*\d)/u;
@@ -43,10 +58,10 @@ const CREATES_PATTERN = /^\s*(?:(?:per\s+favore|please)[\s,]+)?(?:scriv\p{L}*|cr
 const WORKS_OUT_PATTERN = /\b(?:sconto|percentual\p{L}*|in\s+tutto|totale|se\s+(?:compro|ne\s+compro|un[ao]?))(?![\p{L}])/iu;
 
 function isLookup(text) {
-  if (text.length > 300 || CREATES_PATTERN.test(text) || (isClockQuestion(text) && !/\ba\s+che\s+ora\b/iu.test(text)) || ABOUT_ME_PATTERN.test(text.replace(/\b(?:vorrei|voglio)\s+sapere\b|\bposso\b/giu, ' ').replace(/(?<![\p{L}])i(?=\s)/gu, ' '))) return false;
+  if (text.length > 300 || CREATES_PATTERN.test(text) || (isClockQuestion(text) && !/\ba\s+che\s+ora\b/iu.test(text)) || ABOUT_ME_PATTERN.test(text.replace(/\b(?:vorrei|voglio)\s+sapere\b|\bposso\b|\bmi\s+(?:consigli|sai|puoi|dici|trovi|cerchi)\b/giu, ' ').replace(/(?<![\p{L}])i(?=\s)/gu, ' '))) return false;
   if (NAMED_PATTERN.test(text)) return true;
   if (WORKS_OUT_PATTERN.test(text)) return false;
-  return LOOKUP_PATTERN.test(text) || (RECENT_YEAR_PATTERN.test(text) && WANTS_FACT_PATTERN.test(text) && (text.match(/\d+/g) || []).length === 1);
+  return LOOKUP_PATTERN.test(text) || HAPPENING_PATTERN.test(text) || (RECENT_YEAR_PATTERN.test(text) && WANTS_FACT_PATTERN.test(text) && (text.match(/\d+/g) || []).length === 1);
 }
 
 // Unione di due rami: tutto il testo è già nella richiesta. «citazioni» e le date al suo interno non chiedono il web.
